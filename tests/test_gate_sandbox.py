@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import socket
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -165,6 +166,31 @@ class SandboxTest(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "first start"):
             sandbox.write_world(b"archive")
         self.assertEqual(1, len(docker.changes))
+
+    def test_refuses_to_start_while_something_listens_on_either_port(self):
+        self.docker()
+        with socket.create_server(("127.0.0.1", 0)) as listener:
+            busy = listener.getsockname()[1]
+            with socket.create_server(("127.0.0.1", 0)) as other:
+                free = other.getsockname()[1]
+            for ports in ((busy, free), (free, busy)):
+                with self.subTest(ports=ports), self.assertRaisesRegex(Refused, str(busy)):
+                    gate_sandbox.Sandbox(*ports).require_free()
+
+    def test_a_game_rule_the_server_did_not_take_is_an_error(self):
+        box = {"cx": 0, "cz": 0, "count_x": 1, "count_z": 1}
+        sandbox = gate_sandbox.Sandbox(1, 2)
+
+        def console(*command):
+            if command[0] != "gamerule":
+                return "The difficulty is Peaceful"
+            rule = command[1]
+            value = gate_sandbox.GAME_RULES[rule]
+            return f"Gamerule {rule} is currently set to: {'3' if rule == 'randomTickSpeed' else value}"
+
+        with patch.object(sandbox, "console", console):
+            with self.assertRaisesRegex(RuntimeError, "did not take randomTickSpeed"):
+                sandbox.configure(box)
 
     def test_no_command_reaches_a_server_that_is_not_its_own(self):
         docker = self.docker()
