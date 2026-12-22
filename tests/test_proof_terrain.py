@@ -403,6 +403,20 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(22, len(CASES))
         self.assertEqual(set(t.TERRAINS), {case.terrain for case in CASES.values()})
 
+    def test_each_case_with_a_real_cut_names_the_cut_of_its_own_build(self):
+        named = {case.name: case.real for case in CASES.values() if case.real}
+
+        self.assertEqual(
+            {
+                "ridge-tunnel": "ridge-tunnel",
+                "portal-bents": "portal-bents",
+                "through-arch": "through-arch",
+                "hollow-wall": "hollow-wall",
+                "copy-style": "portal-bents",
+            },
+            named,
+        )
+
     def test_every_named_point_lies_in_its_box(self):
         for case in CASES.values():
             low, high = case.box
@@ -652,54 +666,77 @@ class StraitTest(TerrainTest):
 
 
 class RidgeTest(TerrainTest):
-    roof_top = t.RIDGE_FLOOR + t.BORE_CLEAR + t.BORE_ROOF
+    def roof_top(self, name):
+        points = CASES[name].points
+        return points["line"][0][1] + points["clear"] + points["roof"]
 
-    def bore(self, z):
-        """Every column of a bore between the portals."""
-        for x in span(t.RIDGE_FACES):
-            for dz in range(-(t.BORE_WIDTH // 2), t.BORE_WIDTH // 2 + 1):
-                yield x, z + dz
+    def bore(self, name):
+        """Every column of a case's bore between the portals."""
+        points = CASES[name].points
+        (_, _, z), _ = points["line"]
+        half = points["width"] // 2
+        for x in span(points["portals_x"]):
+            for column in range(z - half, z + half + 1):
+                yield x, column
 
-    def cover(self, x, z):
+    def cover(self, name, x, z):
         """The unbroken solid ground on top of the bore's roof."""
         land = ground("ridge")
         height = 0
-        while land.block(x, self.roof_top + 1 + height, z) in NATURAL:
+        while land.block(x, self.roof_top(name) + 1 + height, z) in NATURAL:
             height += 1
         return height
 
     def test_the_ridge_is_173_blocks_through_between_steep_faces(self):
         land = ground("ridge")
-        first, last = t.RIDGE_FACES
 
-        self.assertEqual(173, last - first + 1)
-        for z in (t.RIDGE_Z, t.THIN_Z):
-            outside = [land.surface(x, z) for x in (first - 1, last + 1)]
-            self.assertEqual([t.RIDGE_FLOOR] * 2, outside)
-            self.assertTrue(all(land.surface(x, z) > self.roof_top for x in (first, last)))
+        for name in ("ridge-tunnel", "thin-roof"):
+            points = CASES[name].points
+            (start, floor, z), (end, _, _) = points["line"]
+            first, last = points["portals_x"]
+            with self.subTest(name):
+                self.assertEqual(173, last - first + 1)
+                self.assertTrue(start < first and last < end)
+                outside = [land.surface(x, z) for x in (first - 1, last + 1)]
+                self.assertEqual([floor] * 2, outside)
+                roof = self.roof_top(name)
+                self.assertTrue(all(land.surface(x, z) > roof for x in (first, last)))
 
     def test_the_first_bore_has_two_layers_of_cover_everywhere(self):
-        for x, z in self.bore(t.RIDGE_Z):
-            self.assertGreaterEqual(self.cover(x, z), t.MIN_COVER, (x, z))
+        least = CASES["ridge-tunnel"].points["min_cover"]
+
+        for x, z in self.bore("ridge-tunnel"):
+            self.assertGreaterEqual(self.cover("ridge-tunnel", x, z), least, (x, z))
 
     def test_the_second_bore_is_thin_under_the_pond_alone(self):
-        thin = {(x, z) for x, z in self.bore(t.THIN_Z) if self.cover(x, z) < t.MIN_COVER}
+        points = CASES["thin-roof"].points
+        bore = set(self.bore("thin-roof"))
 
-        pond_x, pond_z = t.POND
-        under = {(x, z) for x, z in self.bore(t.THIN_Z) if x in span(pond_x) and z in span(pond_z)}
+        thin = {(x, z) for x, z in bore if self.cover("thin-roof", x, z) < points["min_cover"]}
+
+        under = {
+            (x, z)
+            for x, z in bore
+            if x in span(points["pond_x"]) and z in span(points["pond_z"])
+        }
         self.assertTrue(under)
         self.assertEqual(under, thin)
         for x, z in under:
-            self.assertEqual("water", ground("ridge").block(x, t.POND_BED + 1, z))
+            self.assertEqual("water", ground("ridge").block(x, points["pond_bed_y"] + 1, z))
+            self.assertEqual("water", ground("ridge").block(x, points["pond_level"], z))
 
     def test_the_pond_stands_clear_of_the_first_bore(self):
-        nearest = t.RIDGE_Z + t.BORE_WIDTH // 2
+        points = CASES["thin-roof"].points
 
-        self.assertGreater(t.POND[1][0] - nearest, t.MIN_COVER)
+        nearest = max(z for _, z in self.bore("ridge-tunnel"))
+
+        self.assertGreater(points["pond_z"][0] - nearest, points["min_cover"])
 
     def test_the_cave_opens_into_the_first_bore_and_nowhere_else(self):
         land = ground("ridge")
-        waiting, seen = [t.CAVE_CENTER], {t.CAVE_CENTER}
+        points = CASES["ridge-tunnel"].points
+        floor = points["line"][0][1]
+        waiting, seen = [points["cave_center"]], {points["cave_center"]}
         while waiting:
             x, y, z = waiting.pop()
             self.assertLess(y, land.surface(x, z), "The cave reaches the open air")
@@ -709,10 +746,10 @@ class RidgeTest(TerrainTest):
                     seen.add(beside)
                     waiting.append(beside)
 
-        inside = set(self.bore(t.RIDGE_Z))
-        self.assertTrue(any((x, z) in inside and y > t.RIDGE_FLOOR for x, y, z in seen))
+        inside = set(self.bore("ridge-tunnel"))
+        self.assertTrue(any((x, z) in inside and y > floor for x, y, z in seen))
         self.assertTrue(any((x, z) not in inside for x, _, z in seen))
-        self.assertTrue(any(y < t.RIDGE_FLOOR for _, y, _ in seen))
+        self.assertTrue(any(y < floor for _, y, _ in seen))
 
 
 class WallTest(TerrainTest):
@@ -826,6 +863,16 @@ class WallTest(TerrainTest):
         front = wall_z + math.floor((top - road_y - 1) * batter)
 
         self.assertLess(front, road_z - DECK_WIDTH // 2)
+
+    def test_the_wall_of_the_city_cut_holds_rock_above_the_road(self):
+        case = CASES["everything-together"]
+        land = ground("city")
+        (_, road_y, _), _ = case.points["road"]
+
+        for (x, z), (dx, dz) in walk(case.points["wall"]):
+            behind = [land.bearing(x - away * dx, z - away * dz) for away in range(1, 11)]
+            with self.subTest(x=x, z=z):
+                self.assertGreater(max(behind), road_y)
 
     def test_the_buttressed_wall_is_high_enough_for_piers_above_the_ground(self):
         case = CASES["unplanned-structures"]
@@ -971,18 +1018,22 @@ class WaterTest(TerrainTest):
 class GroundTest(TerrainTest):
     def test_the_conduits_lie_in_rock_below_ground_their_shafts_reach(self):
         land = ground("sewers")
-        first, second, third = (t.CONDUITS[name] for name in ("first", "second", "third"))
+        points = CASES["sewer-network"].points
+        first, second, third = (points[name] for name in ("first", "second", "third"))
+        size = points["size"]
 
         self.assertEqual((first[0][1], first[0][2]), (second[0][1], second[0][2]))
         self.assertTrue(first[0][0] < second[0][0] < first[1][0])
         self.assertTrue(first[0][0] < third[0][0] < first[1][0])
         self.assertTrue(third[0][2] < first[0][2] < third[1][2])
-        self.assertLess(third[0][1] + t.CONDUIT_SIZE, first[0][1])
+        # The third has its own roof, the first its own floor, and rock is left between them.
+        roof, floor = third[0][1] + size, first[0][1] - 1
+        self.assertGreaterEqual(floor - roof - 1, 1)
         for start, end in (first, second, third):
             for x in range(start[0], end[0] + 1):
                 for z in range(start[2], end[2] + 1):
-                    self.assertGreaterEqual(land.rock(x, z), start[1] + t.CONDUIT_SIZE + 2)
-        for x, y, z in CASES["sewer-network"].points["shafts"]:
+                    self.assertGreaterEqual(land.rock(x, z), start[1] + size + 2)
+        for x, y, z in points["shafts"]:
             self.assertEqual(y, land.surface(x, z))
 
     def test_the_median_has_roadway_on_both_sides_and_each_outer_edge_on_one(self):
@@ -1029,6 +1080,8 @@ class GroundTest(TerrainTest):
         # along as the corner itself.
         self.assertEqual((abs(bz - az), abs(cx - bx)), (first, second))
         self.assertEqual(6, case.points["grade"])
+        self.assertEqual(9, case.points["width"])
+        self.assertGreater(case.points["radius"], case.points["width"] // 2, "No sharp turn")
         for rise, stations in ((by - ay, first), (cy - by, second)):
             self.assertEqual(stations, 6 * rise, "Neither steeper nor flatter")
 
@@ -1160,7 +1213,12 @@ class GroundTest(TerrainTest):
         channel = span(case.points["channel_x"])
         (valley_start, _, _), (valley_end, _, _) = case.points["bridge"]
         (tunnel_start, _, _), (tunnel_end, _, _) = case.points["tunnel"]
+        (road_start, _, _), (road_end, _, _) = case.points["road"]
 
+        for name in ("bridge", "tunnel"):
+            (first, *at_first), (last, *at_last) = case.points[name]
+            self.assertEqual(([road, z], [road, z]), (at_first, at_last), name)
+            self.assertTrue(road_start <= first < last < road_end, name)
         self.assertWaterFills("city", channel, range(64), t.CITY_CHANNEL_LEVEL)
         for x in channel:
             self.assertGreaterEqual(len(land.water_heights(x, z)), 2, x)
