@@ -1,7 +1,7 @@
 """What the gate owns, and what it refuses to touch. Nothing here runs Docker or opens a socket."""
 
 from dataclasses import dataclass
-import re
+import os
 
 PREFIX = "urban-infrastructure-gate"
 LABEL = "org.assemblyengine.urban-infrastructure-gate"
@@ -52,13 +52,18 @@ def require_unclaimed(resources):
 
 
 def require_no_credentials(source):
-    """An Engine source with a user or password in it would reach logs and evidence."""
+    """An Engine source with a user, password or token in it would reach logs and evidence.
+
+    A path that exists here holds none. In anything else `@` can follow a user or password and `?`
+    can start a query that carries a token, so both are refused.
+    """
     text = str(source)
-    if ("://" in text and "@" in text) or re.match(r"[^/]*@[^/]*:", text):
+    if not os.path.exists(text) and ("@" in text or "?" in text):
         # The message must not repeat the source.
         raise Refused(
-            "Refusing an --engine-source that holds a user or password. Use a Git credential "
-            "helper, or a host alias in the SSH configuration."
+            "Refusing an --engine-source that holds @ or ? and is not a local path, since it may "
+            "hold a user, password or token. Use a Git credential helper, or a host alias in the "
+            "SSH configuration."
         )
 
 

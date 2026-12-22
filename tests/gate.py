@@ -52,7 +52,16 @@ def wait_ticks(text):
 
 
 def arguments(argv):
-    parser = argparse.ArgumentParser(prog="gate.py", description=__doc__.splitlines()[0])
+    # A line that cannot be read may hold an Engine source with a password or token in it.
+    private = any("@" in one or "?" in one for one in argv)
+
+    class Parser(argparse.ArgumentParser):
+        def error(self, message):
+            if private:
+                message = "the command line holds @ or ? and could not be read, so none is repeated"
+            super().error(message)
+
+    parser = Parser(prog="gate.py", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
 
     run = commands.add_parser("run", help="run one case on a new sandbox")

@@ -672,16 +672,77 @@ class InterruptionTest(unittest.TestCase):
 
 
 class CommandTest(unittest.TestCase):
+    def stubbed(self, passed=True):
+        """The command with no run, no sandbox and a lock of its own."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        result = {
+            "passed": passed,
+            "failures": [] if passed else ["the stub failed"],
+            "findings": [],
+            "walk": {"left_up": False},
+        }
+        for name, replacement in {
+            "LOCK": Path(folder.name) / "lock",
+            "pinned_runtime": lambda: Path("runtime"),
+            "run_case": lambda *_: (Path("result.json"), result),
+            "remove_owned": list,
+            "print": lambda *_, **__: None,
+        }.items():
+            patcher = patch.object(gate, name, replacement, create=True)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def test_refuses_an_engine_source_with_a_user_or_password_without_repeating_it(self):
+        self.stubbed()
         for source in (
             "https://user:EXAMPLE-SECRET@host.example/engine.git",
             "https://EXAMPLE-SECRET@host.example/engine.git",
+            "https://host.example/engine.git?private_token=EXAMPLE-SECRET",
             "EXAMPLE-SECRET@host.example:engine.git",
+            "user:EXAMPLE-SECRET@host.example/engine.git",
+            "ssh:user:EXAMPLE-SECRET@host.example:engine.git",
         ):
             with self.subTest(source=source.replace("EXAMPLE-SECRET", "...")):
                 with self.assertRaises(Refused) as refused:
                     gate.main(["run", "post", "--engine-source", source])
                 self.assertNotIn("EXAMPLE-SECRET", str(refused.exception))
+
+    def test_refuses_the_ssh_forms_with_a_user_and_accepts_a_path_that_exists(self):
+        self.stubbed()
+        for source in ("git@host.example:engine.git", "ssh://git@host.example/engine.git"):
+            with self.subTest(source=source), self.assertRaises(Refused):
+                gate.main(["run", "post", "--engine-source", source])
+
+        with tempfile.TemporaryDirectory() as folder:
+            local = Path(folder) / "a@b?"
+            local.mkdir()
+
+            self.assertEqual(0, gate.main(["run", "post", "--engine-source", str(local)]))
+
+    def test_a_command_line_it_cannot_read_does_not_repeat_an_engine_source(self):
+        source = "https://user:EXAMPLE-SECRET@host.example/engine.git"
+        for command in (
+            ["down", "--engine-source", source],
+            ["run", "post", "--engine-sources=" + source],
+            ["run", "post", "--wait-ticks", source],
+            ["run", "post", "--timeout", source],
+            ["run", source],
+            [source],
+        ):
+            written = io.StringIO()
+            with self.subTest(command=command[:-1]), self.assertRaises(SystemExit):
+                with contextlib.redirect_stderr(written):
+                    gate.arguments(command)
+            self.assertNotIn("EXAMPLE-SECRET", written.getvalue())
+            self.assertIn("none is repeated", written.getvalue())
+
+    def test_a_command_line_without_a_credential_mark_keeps_its_own_message(self):
+        written = io.StringIO()
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(written):
+            gate.arguments(["run", "pots"])
+
+        self.assertIn("pots", written.getvalue())
 
     def test_refuses_a_wait_too_short_for_lava_to_move(self):
         for count in ("-5", "1", "59"):

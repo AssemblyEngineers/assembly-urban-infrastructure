@@ -292,7 +292,9 @@ way.
 
 The first run clones the pinned Engine revision under `build/gate` and builds its sync mod there.
 The clone comes from the `assembly-engine` directory beside this repository's main checkout;
-`--engine-source` names another path or a URL, which must not hold a user or password.
+`--engine-source` names another path or a URL. Unless it is a path that exists, it must not hold
+`@` or `?`, so that no user, password or token reaches a log. Name an SSH user in the SSH
+configuration, under a host alias.
 
 Each run goes through these steps:
 
