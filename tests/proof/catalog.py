@@ -50,8 +50,8 @@ def case(name, terrain, shows, real=None, **points):
 # The cuts themselves are private, since they come from a world people play on.
 REAL_CUTS = MappingProxyType({
     "ridge-tunnel": RealCut(
-        "e90cdf1b8dfbf840557211abba358c2da6959992648b8ee6564eb87339becf53",
-        1_711_605,
+        "922e6a0e9691b4f26575bad4446bbe19625efeade0bc5dad3991cd4adcc582e8",
+        3_647_695,
     ),
     "portal-bents": RealCut(
         "e8c13b84d6d044d7a1e008c89db988d4ae47e6587ae37116f75f8654160809d3",
