@@ -79,12 +79,16 @@ class Ground:
     def rock(self, x, z):
         return self.highest(x, z, {"stone"})
 
+    def highest_courses(self, x, z, courses):
+        """The top of the highest run of `courses` rock blocks."""
+        place = self.marked(x, z, {"stone", "bedrock"}).rfind(b"\1" * courses)
+        if place < 0:
+            raise AssertionError(f"Column {x}, {z} has no {courses} courses of rock")
+        return MIN_Y + place + courses - 1
+
     def bearing(self, x, z):
         """The contract's bearing: the highest rock with two more rock blocks under it."""
-        place = self.marked(x, z, {"stone", "bedrock"}).rfind(b"\1\1\1")
-        if place < 0:
-            raise AssertionError(f"Column {x}, {z} has no bearing")
-        return MIN_Y + place + 2
+        return self.highest_courses(x, z, 3)
 
     def water_heights(self, x, z):
         return [MIN_Y + found.start() for found in re.finditer(b"\1", self.marked(x, z, {"water"}))]
@@ -869,11 +873,14 @@ class WallTest(TerrainTest):
                 if z not in span(zs):
                     self.assertEqual((usual, usual), (land.rock(x, z), land.bearing(x, z)))
                     continue
-                # The first stone from above is no bearing, with soil below it and above the rock.
-                self.assertEqual((crust, deep), (land.rock(x, z), land.bearing(x, z)))
-                soil = {land.block(x, y, z) for y in range(deep + 1, crust)}
-                self.assertEqual({"dirt"}, soil)
-                self.assertGreaterEqual(len(range(deep + 1, crust)), 2)
+                # A rule that asks for one course of rock, or for two, founds on the crust. The
+                # contract asks for three and goes down to the rock.
+                founded = [land.highest_courses(x, z, courses) for courses in (1, 2)]
+                self.assertEqual([crust, crust], founded)
+                self.assertEqual(deep, land.bearing(x, z))
+                under_crust = range(deep + 1, crust - 1)
+                self.assertGreaterEqual(len(under_crust), 2)
+                self.assertEqual({"dirt"}, {land.block(x, y, z) for y in under_crust})
                 self.assertEqual({"dirt"}, {land.block(x, y, z) for y in range(crust + 1, 0)})
 
     def test_each_retaining_wall_has_its_top_at_the_ground_it_holds(self):

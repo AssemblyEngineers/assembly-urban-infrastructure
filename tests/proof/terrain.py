@@ -364,8 +364,8 @@ def ridge(land):
 
 # A cut face along z. Behind the first stretch lies a hollow longer than the wall that goes in front
 # of it, and reaching as far behind that wall as its default returns do. Under the wall is a pocket
-# of soil below a crust of stone one block thick, which does not bear. The second stretch is a plain
-# steep cut.
+# of soil below a crust of stone two blocks thick, which does not bear, since bearing takes a third.
+# The second stretch is a plain steep cut.
 CUT_WALL_X = 23
 CUT_CREST = 10
 HEADWALL_Z = (16, 31)
@@ -396,7 +396,7 @@ def cut(land):
         return POCKET_ROCK if pocket else cut_surface(x, z) - SOIL_DEPTH
 
     land.ground(cut_surface, rock)
-    land.fill(POCKET[0], (POCKET_CRUST, POCKET_CRUST), POCKET[1], STONE)
+    land.fill(POCKET[0], (POCKET_CRUST - 1, POCKET_CRUST), POCKET[1], STONE)
 
 
 # A lake with a shore for a quay, and a valley with a reservoir behind an earth bank, where a dam
