@@ -260,8 +260,8 @@ no design can use them.
   height of the station nearest to it in plan, the earlier one when two are as near, and only
   columns whose station is in the stretch count. The kind of the structure gives the deck's width,
   so it asks for this check. A line that runs straight along x or z, no steeper than 1 in 1, has no
-  such step at any width. Slants and sharp corners can, and a line that passes over itself two or
-  more blocks higher always does.
+  such step at any width. Slants and sharp corners can. A line whose deck passes over or directly
+  beside itself two or more blocks higher or lower is refused, since a column has one height.
 * A structure may not touch a box of its `keep` or one that the site protects. The stop is for the
   first it meets, those of `keep` first in written order. Each kind asks this of its own cells.
 
