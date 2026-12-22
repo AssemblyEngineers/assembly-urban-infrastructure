@@ -86,9 +86,9 @@ rounding.
 
 Where a guide, a drawn section or a bridge's own deck changes height from one station to the next,
 its column at the higher of the two also fills the cells down to the lowest cell of the other. The
-two then share a face, and a climbing beam has no break in it. Each unbroken run of cells in a column
-of a section is joined by itself, in the role of its lowest block, and only into cells the section
-leaves empty.
+two then share a face, and a climbing beam has no break in it. Each unbroken run of cells in a
+column of a section is joined by itself, in the role of its lowest block, and only into cells the
+section leaves empty.
 
 These joining cells count for nothing else. A lowest cell, here, in a soffit or at the top of a
 support, is taken without them. The deck of a host is read as it stands. Nothing else is joined, so
@@ -329,7 +329,8 @@ A brace whose two ends are the same support joins its two legs. It has `to_side 
 neither `every`, `at` nor `reach`, and it is laid at each station of the support.
 
 An end on a guide is at the guide's height, which is its highest cell. An end on a support is at the
-highest cell of its outermost column, or at `center` of the column at its `across`. A brace between two different supports has an `at` or an
+highest cell of its outermost column, or at `center` of the column at its `across`. A brace between
+two different supports has an `at` or an
 `every`.
 
 A brace between two guides that both have `side = both` is laid on each side. With
@@ -419,9 +420,9 @@ Where two parts of one structure reach the same cell, the first of these that ha
 
 So a tower passes through its cable and a crossbeam ends at the rib without either being cut.
 
-The deck of a host belongs to another element, and the Engine reports two elements that set one cell.
-So cells of a host's deck are left out of the structure, and a brace line that would take one stops
-the solve.
+The deck of a host belongs to another element, and the Engine reports two elements that set one
+cell. So cells of a host's deck are left out of the structure, and a brace line that would take one
+stops the solve.
 
 ## Wall types
 
@@ -576,10 +577,10 @@ Earthworks stops on a thinner roof over an opening.
 A layer is one block thick and goes round the box that the clear space and the layers before it
 make. Its roof and its floor lie directly above and below that box and are as wide as it, or one
 block wider on each side when the layer has walls too. Its walls stand directly beside the box and
-are as high as it. So a layer's own corner belongs to its roof or its floor, and the example has two layers of
-roof as wide as each other. Between them the layers have to cover all four sides, since a lining has
-no gap to the ground outside. A tunnel that carries something keeps its host's deck and puts its
-floor under it.
+are as high as it. So a layer's own corner belongs to its roof or its floor, and the example has two
+layers of roof as wide as each other. Between them the layers have to cover all four sides, since a
+lining has no gap to the ground outside. A tunnel that carries something keeps its host's deck and
+puts its floor under it.
 
 A tunnel whose `section` names a section of the kit draws its lining from that instead, and the
 type's `lining` is not used. The section's empty cells have to hold the clear width and height.
@@ -657,8 +658,8 @@ changes it in a step between two that do not. Two things follow:
 
 * A height has a key at both stations beside each change. With a key at one of them, a level run
   would slope toward the next key.
-* The solver writes the cells that [join a climb](#heights) itself, as sections with no name, and the
-  Engine adds none. The Engine joins two neighboring sections only when their parts match, tag
+* The solver writes the cells that [join a climb](#heights) itself, as sections with no name, and
+  the Engine adds none. The Engine joins two neighboring sections only when their parts match, tag
   included. So the tag of every part in the key of an odd station ends in one more character, the
   same for all, and the tags are otherwise of one length, which keeps their order. That holds for
   walls and linings too, where a joining cell would stand in the rock or in the clear space.
