@@ -1,0 +1,17 @@
+kit modded_block {
+  version = 1
+  roles = {
+    deck = "minecraft:smooth_stone"
+    parapet = "fixturemod:lattice_railing"
+  }
+  legend = { p = parapet d = deck }
+}
+
+section footway {
+  bay = 1
+  at = [2, 1]
+  rows = [
+    "p...p",
+    "ddddd"
+  ]
+}
