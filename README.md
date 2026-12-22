@@ -140,14 +140,20 @@ station nearest to it in plan, or of the earlier one when two are as near.
 ### Declaring the reads
 
 The kind of the reading element names its host with a member of type `ELEMENT` or `ELEMENTS`
-and declares a `Read.OfDigest` through that member. `ae solve --stale` then solves the host
-first, and the reading element's saved solution goes stale when the host changes. A solver can
-read only the elements that its target names directly.
+and declares a `Read.OfDigest` through that member. The declaration orders the solves, so
+`ae solve --stale` solves the host first, and it lets the reader call `digestOf` for the host.
+A solver can read only the elements that its target names directly.
+
+The declaration does not make the reader's saved solution stale when the host changes. The
+reader has to do that itself: its solver saves the digest that `digestOf` gives for the host in
+its payload, and its lowerer compares the saved digest with `digestOf` and refuses with
+`stale_solution` when they differ.
 
 `HostLine` refuses a named element that has no `line`, fewer than two corners, no `radius`
 member, a number of radii other than one for each inner corner, no odd `width`, a line that
-cannot be laid or that misses a sharp corner, or a rounded corner that climbs. It does not apply
-a host's own limits, such as a steepest grade.
+cannot be laid or that misses a sharp corner, or a rounded corner that climbs. A reader that
+takes the host from the solve's `Problem` also refuses a corner outside the site and a width
+wider than the site. `HostLine` does not apply a host's own limits, such as a steepest grade.
 
 ### The stand-in road
 
@@ -171,12 +177,20 @@ not either, because Earthworks' format has no room to record what a formation wa
 After editing `line`, `radius` or `width`, solve the road again by name with
 `ae solve road --component roadfixture --solver formation`.
 
+When an edit leaves members that no deck can be laid from, such as a missing radius or an even
+width, the lowerer refuses with `stale_solution`. `ae plan` then reports the road as needing a
+solve, and the solve gives the reason. It uses that word because the Engine runs no solver while
+the lowerer refuses in other words. A deck that lowers but that the Engine finds fault with, such
+as one with cells outside the site or with blocks left floating, also stops the solve, with the
+Engine's finding instead of the road's reason.
+
 The road's solve stops, with the reason and the member at fault, when:
 
 * the line has fewer than two corners, a corner lies outside the site, or two corners in a row
   share a column
 * there is not one radius for each inner corner, or a radius is below 0 or above 33554432
-* the width is even, below 3 or wider than the site
+* the line is more than 65,536 blocks long, counted along x and z
+* the width is even, below 3, above 65 or wider than the site
 * the line or a deck of that width cannot be laid, the line misses one of its sharp corners, or
   the deck leaves the site
 * a stretch both curves and climbs
@@ -210,6 +224,8 @@ accepts both results and plans them with no findings against a synthetic two-chu
 compares the post's saved bytes and cells and the road's formation and deck with values written
 by hand. Inside the square that holds the road's one curve, it checks the deck's height and shape
 rather than each cell. It then edits the post, solves it by name with `ae solve` and plans again.
+Last it edits the road into members no deck can be laid from, and checks that planning asks for a
+solve and that the solve gives the reason.
 
 In another copy of the site it adds an earthwork that lists the road in `fits`, and checks that
 `ae solve --stale` solves the road first and then the earthwork. It does not accept or plan the

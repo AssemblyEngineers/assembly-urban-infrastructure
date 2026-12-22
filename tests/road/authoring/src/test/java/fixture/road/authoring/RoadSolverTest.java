@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
 import org.assemblyengine.authoring.api.Stop;
@@ -90,6 +91,55 @@ final class RoadSolverTest {
     }
   }
 
+  /// The nearest a climb may come to a sharp turn on a deck 5 wide, which is 2 stations. The turns
+  /// are of 45 degrees: beside a right angle, a leg of 1 cell cannot be laid at all.
+  @Nested
+  class ClimbsBesideSharpTurns {
+    @Test
+    void aClimbMayEndHalfTheDeckWidthBeforeTheTurn() {
+      assertTrue(!beforeTheTurn(18).rows().isEmpty());
+    }
+
+    @Test
+    void aClimbThatEndsOneStationCloserIsRefused() {
+      assertStop(beforeTheTurn(19), "too close to the turn at corner 3", "line", 2);
+    }
+
+    @Test
+    void aClimbMayStartHalfTheDeckWidthAfterTheTurn() {
+      assertTrue(!afterTheTurn(22).rows().isEmpty());
+    }
+
+    @Test
+    void aClimbThatStartsOneStationCloserIsRefused() {
+      assertStop(afterTheTurn(21), "too close to the turn at corner 2", "line", 1);
+    }
+
+    /// East to a turn at x = 20 and off to the south-east, with a climb of 2 blocks that ends at
+    /// `top`.
+    private TestSite beforeTheTurn(int top) {
+      return new TestSite(
+          List.of(
+              corner(0, DECK, 0),
+              corner(top, DECK + 2, 0),
+              corner(20, DECK + 2, 0),
+              corner(30, DECK + 2, 10)),
+          5);
+    }
+
+    /// South-east to a turn at (20, 20) and east from there, with a climb of 2 blocks that starts
+    /// at `foot`.
+    private TestSite afterTheTurn(int foot) {
+      return new TestSite(
+          List.of(
+              corner(0, DECK, 0),
+              corner(20, DECK, 20),
+              corner(foot, DECK, 20),
+              corner(40, DECK + 2, 20)),
+          5);
+    }
+  }
+
   /// Members that no line can be laid from.
   @Nested
   class Members {
@@ -127,6 +177,42 @@ final class RoadSolverTest {
       var site = new TestSite(bend(), 3).radius(-1L);
 
       assertStop(site, "Radius 1 is -1", "radius", 0);
+    }
+
+    @Test
+    void theLargestRadiusAPathTakesAndOneLarger() {
+      var largest = new TestSite(bend(), 3).radius(33_554_432L);
+      var larger = new TestSite(bend(), 3).radius(33_554_433L);
+
+      // The largest one passes the members' check and is too large only for these legs.
+      assertStop(largest, "A radius is too large", "radius", -1);
+      assertStop(larger, "Radius 1 is 33554433", "radius", 0);
+    }
+
+    @Test
+    void aRadiusOnAStraightCornerIsNoCurve() {
+      var site =
+          new TestSite(List.of(corner(0, DECK, 0), corner(10, DECK, 0), corner(22, DECK + 2, 0)), 3)
+              .radius(4L);
+
+      assertTrue(!site.rows().isEmpty());
+    }
+
+    @Test
+    void aDeckWiderThanARoadTakes() {
+      var site = new TestSite(bend(), 67);
+
+      assertStop(site, "A road takes at most 65", "width", -1);
+    }
+
+    @Test
+    void aLineLongerThanARoadTakes() {
+      var line = new ArrayList<Position>();
+      for (int i = 0; i <= 1100; i++) {
+        line.add(corner(i % 2 == 0 ? 0 : 60, DECK, 0));
+      }
+
+      assertStop(new TestSite(line, 3), "66000 blocks long", "line", -1);
     }
 
     @Test

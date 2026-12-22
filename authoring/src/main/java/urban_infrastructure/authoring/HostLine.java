@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Line;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -10,6 +11,7 @@ import java.util.Map;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -43,12 +45,18 @@ record HostLine(
     }
   }
 
-  /// Reads the host that the solve's target names. The target's kind declares a digest read of that
-  /// member, so that its solve follows the host's and goes stale with it.
+  /// Reads the host that the solve's target names, refusing one that reaches outside the site
+  /// before any of it is laid.
   ///
-  /// @throws Refusal when the named element cannot be read as a host
+  /// The target's kind declares a digest read of the member that names the host, which orders the
+  /// host's solve first. It does not make the target's saved solution stale: its solver saves the
+  /// host's digest, and its lowerer compares it.
+  ///
+  /// @throws Refusal when the named element cannot be read as a host of this site
   static HostLine read(Problem problem, Name host) {
-    return read(problem.named(host));
+    Element element = problem.named(host);
+    requireWithin(problem.bounds(), element);
+    return read(element);
   }
 
   /// @throws Refusal when the element cannot be read as a host
@@ -70,6 +78,33 @@ record HostLine(
 
     List<Position> stations = stations(host, corners, radii, walk);
     return new HostLine(corners, line, stations, roadway(band, stations));
+  }
+
+  /// Laying a line and its deck costs as much as they are long and wide, so neither may be larger
+  /// than the site.
+  private static void requireWithin(Box site, Element host) {
+    List<Position> corners = corners(host);
+    for (int i = 0; i < corners.size(); i++) {
+      Position at = corners.get(i);
+      if (!contains(site, at)) {
+        throw refusal(host, "has corner " + (i + 1) + " of its line outside the site");
+      }
+    }
+
+    long width = width(host);
+    long span = Math.max(site.max().x() - site.min().x(), site.max().z() - site.min().z()) + 1;
+    if (width > span) {
+      throw refusal(host, "is " + width + " blocks wide, which is wider than the site");
+    }
+  }
+
+  private static boolean contains(Box box, Position at) {
+    return at.x() >= box.min().x()
+        && at.x() <= box.max().x()
+        && at.y() >= box.min().y()
+        && at.y() <= box.max().y()
+        && at.z() >= box.min().z()
+        && at.z() <= box.max().z();
   }
 
   private static List<Position> corners(Element host) {
@@ -182,12 +217,18 @@ record HostLine(
   }
 
   /// The height `step` stations into a run of `run` stations, rounded to a whole block with halves
-  /// going up.
+  /// going up. The sum is taken in big integers, so no height a site can hold overflows it.
   private static long height(long from, long to, long step, long run) {
     if (run == 0) {
       return to;
     }
-    return from + Math.floorDiv(2 * (to - from) * step + run, 2 * run);
+
+    BigInteger rise = BigInteger.valueOf(to).subtract(BigInteger.valueOf(from));
+    BigInteger twice = BigInteger.valueOf(run).shiftLeft(1);
+    BigInteger sum = rise.multiply(BigInteger.valueOf(step).shiftLeft(1)).add(twice.shiftRight(1));
+    // `mod` is never negative, so this divides toward the block below.
+    BigInteger climbed = sum.subtract(sum.mod(twice)).divide(twice);
+    return BigInteger.valueOf(from).add(climbed).longValueExact();
   }
 
   /// Gives each column of the deck the height of the station nearest to it in plan, the earlier one
@@ -210,9 +251,10 @@ record HostLine(
     return new Position(column.x(), station.y(), column.z());
   }
 
-  /// Looks at the square rings around a column, nearest first, until no farther ring can hold a
-  /// nearer station.
-  private static int nearest(Position column, Map<Position, Integer> firstStations) {
+  /// The station nearest to a column in plan, the earlier one when two are as near. It looks at the
+  /// square rings around the column, nearest first, until no farther ring can hold a station as
+  /// near.
+  static int nearest(Position column, Map<Position, Integer> firstStations) {
     long best = Long.MAX_VALUE;
     int nearest = 0;
     for (long ring = 0; ring * ring <= best; ring++) {

@@ -13,7 +13,75 @@ import org.assemblyengine.extension.api.space.Position;
 /// needs no station of its own. This class is in the Engine part, so it keeps to the bytecode
 /// allow-list and reports no reasons: the solver checks a design before asking for heights.
 public final class Profile {
+  /// The widest deck a road takes. The lowerer cannot see the site, so the road has limits of its
+  /// own on what it will lay.
+  public static final long MAX_WIDTH = 65;
+
+  /// The longest line a road takes, in blocks along x and z added over its legs.
+  public static final long MAX_LENGTH = 65_536;
+
+  /// The largest radius a walked path takes.
+  public static final long MAX_RADIUS = 33_554_432;
+
+  /// A surface with an edge on each side.
+  public static final long LEAST_WIDTH = 3;
+
+  /// The farthest a corner may lie from 0 along any axis, so that no height overflows.
+  private static final long MAX_COORDINATE = 33_554_432;
+
   private Profile() {}
+
+  /// Whether the members are ones a deck can be laid from: an odd width, one radius for each inner
+  /// corner where radii are written, and corners that a line can run through. The path itself can
+  /// still refuse the line.
+  public static boolean takes(
+      List<Position> corners, boolean radiiWritten, List<Long> inner, long width) {
+    if (width < LEAST_WIDTH || width > MAX_WIDTH || width % 2 == 0) {
+      return false;
+    }
+    if (radiiWritten && inner.size() != corners.size() - 2) {
+      return false;
+    }
+    for (long radius : inner) {
+      if (radius < 0 || radius > MAX_RADIUS) {
+        return false;
+      }
+    }
+    return takesCorners(corners);
+  }
+
+  /// Whether there are two corners or more, each within reach and in another column than the one
+  /// before, on a line that is not too long.
+  private static boolean takesCorners(List<Position> corners) {
+    if (corners.size() < 2) {
+      return false;
+    }
+
+    for (int i = 0; i < corners.size(); i++) {
+      Position corner = corners.get(i);
+      if (beyondReach(corner.x()) || beyondReach(corner.y()) || beyondReach(corner.z())) {
+        return false;
+      }
+      if (i > 0 && corner.x() == corners.get(i - 1).x() && corner.z() == corners.get(i - 1).z()) {
+        return false;
+      }
+    }
+    return length(corners) <= MAX_LENGTH;
+  }
+
+  private static boolean beyondReach(long coordinate) {
+    return coordinate < -MAX_COORDINATE || coordinate > MAX_COORDINATE;
+  }
+
+  /// The blocks along x and z added over the legs, for corners within reach.
+  public static long length(List<Position> corners) {
+    long length = 0;
+    for (int i = 1; i < corners.size(); i++) {
+      length += StrictMath.abs(corners.get(i).x() - corners.get(i - 1).x());
+      length += StrictMath.abs(corners.get(i).z() - corners.get(i - 1).z());
+    }
+    return length;
+  }
 
   /// The corners moved to one height, as a walked path takes them.
   public static List<Position> level(List<Position> corners, long y) {

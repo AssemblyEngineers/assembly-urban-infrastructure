@@ -12,3 +12,8 @@ dependencies {
 }
 
 tasks.test { useJUnitPlatform() }
+
+// Nothing here ships, so no jar of this project goes beside the component in build/libs.
+tasks.withType(Jar).configureEach {
+    destinationDirectory = layout.buildDirectory.dir('libs')
+}
