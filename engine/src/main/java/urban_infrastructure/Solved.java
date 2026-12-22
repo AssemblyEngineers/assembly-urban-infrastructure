@@ -52,15 +52,18 @@ public final class Solved {
   /// follows.
   public static final int MAX_OFFSET = 4096;
 
-  /// The most stations of a line.
+  /// The most stations of a line. Its legs from corner to corner, each measured along x and along
+  /// z, come to one less at most, since the Engine's work to lay a line grows with them.
   public static final int MAX_STATIONS = 1_048_576;
+
+  /// The most properties of a block state.
+  public static final int MAX_PROPERTIES = 64;
 
   /// The number of spatial classes a part can have. Their codes are the places in the array of
   /// roles that [#read] takes: body, surface, edge, overlay, fixture and earth that yields.
   public static final int CLASSES = 6;
 
-  static final int NONE = -1;
-
+  private static final int NONE = Table.NONE;
   private static final int INPUT_BYTES = 38;
   private static final int NAME_BYTES = 2;
   private static final int STATE_BYTES = 6;
@@ -70,23 +73,32 @@ public final class Solved {
   private static final int KEY_BYTES = 8;
   private static final int SECTION_BYTES = 20;
   private static final int SLOT_BYTES = 24;
-  private static final int POINT_BYTES = 13;
+  private static final int POINT_BYTES = 17;
   private static final int BRACE_BYTES = 52;
-  private static final int SUPPORT_BYTES = 15;
+  private static final int SUPPORT_BYTES = 16;
   private static final int CELL_BYTES = 20;
 
   private final Wire wire;
   private final Role[] roles;
-  private final List<Name> names = new ArrayList<Name>();
-  private final List<BlockState> palette = new ArrayList<BlockState>();
-  private final List<Part> parts = new ArrayList<Part>();
+  private final Table<Name> names;
+  private final Table<BlockState> palette;
+  private final Table<Part> parts;
   private final List<SolvedCell> cells = new ArrayList<SolvedCell>();
   private int revision;
   private SolvedLine line;
 
+  // Of the line being read: the structure's first and last station, and which names its sections
+  // have.
+  private int first;
+  private int last;
+  private boolean[] built;
+
   private Solved(Wire wire, Role[] roles) {
     this.wire = wire;
     this.roles = roles;
+    names = new Table<Name>(wire, "name");
+    palette = new Table<BlockState>(wire, "block state");
+    parts = new Table<Part>(wire, "part");
   }
 
   /// Reads a solved file, once its inputs are known to be those of today.
@@ -108,6 +120,9 @@ public final class Solved {
     if (solved.wire.choice("line flag", 1) == 1) solved.line = solved.readLine();
     solved.readCells();
     solved.wire.finish();
+    solved.names.finish();
+    solved.palette.finish();
+    solved.parts.finish();
     return solved;
   }
 
@@ -182,97 +197,145 @@ public final class Solved {
   // The tables that the rest of the file points into
 
   private void readTables() throws LoweringRefusal {
-    int nameCount = wire.count("names", NAME_BYTES);
+    int nameCount = wire.count("names", NAME_BYTES, Table.MAX_ENTRIES);
     for (int i = 0; i < nameCount; i++) {
-      names.add(new Name(wire.name("name")));
+      String text = wire.name("name");
+      names.add(text, new Name(text));
     }
 
-    int stateCount = wire.count("block states", STATE_BYTES);
+    int stateCount = wire.count("block states", STATE_BYTES, Table.MAX_ENTRIES);
     for (int i = 0; i < stateCount; i++) {
-      palette.add(readState());
+      readState();
     }
 
-    int partCount = wire.count("parts", PART_BYTES);
+    int partCount = wire.count("parts", PART_BYTES, Table.MAX_ENTRIES);
     for (int i = 0; i < partCount; i++) {
-      parts.add(readPart());
+      readPart();
     }
   }
 
-  private BlockState readState() throws LoweringRefusal {
+  private void readState() throws LoweringRefusal {
     String block = wire.token("block");
-    int count = wire.count("block properties", PROPERTY_BYTES);
+    int count = wire.count("block properties", PROPERTY_BYTES, MAX_PROPERTIES);
     var properties = new TreeMap<String, String>();
 
+    // No token has a space, so two states cannot have one key.
+    String key = block;
     int previous = NONE;
     for (int i = 0; i < count; i++) {
       int offset = wire.offset();
       String property = wire.token("block property");
       if (previous != NONE && !wire.precedes(previous, offset)) {
-        throw Wire.damaged("the block property " + property + " is out of order or repeated");
+        throw wire.broken("a block property is out of order or repeated");
       }
       previous = offset;
-      properties.put(property, wire.token("block property value"));
+      String value = wire.token("block property value");
+      properties.put(property, value);
+      key = key + " " + property + " " + value;
     }
-    return new BlockState(block, properties);
+    palette.add(key, new BlockState(block, properties));
   }
 
-  private Part readPart() throws LoweringRefusal {
+  private void readPart() throws LoweringRefusal {
     int code = wire.choice("spatial class", CLASSES - 1);
     Role role = roles[code];
     if (role == null) {
-      throw Wire.damaged("it has a part of class " + code + ", which this kind never uses");
+      throw wire.broken("it has a part of class " + code + ", which this kind never uses");
     }
     String tag = wire.token("tag");
-    BlockState content = palette.get(index("block of a part", palette.size()));
-    if (role.spatialClass() == SpatialClass.EARTH) {
-      return Part.earth(role, tag, content, Firmness.YIELDING);
-    }
-    return Part.of(role, tag, content);
+    int state = palette.index("block of a part");
+    BlockState content = palette.get(state);
+    parts.add(
+        code + " " + tag + " " + state,
+        role.spatialClass() == SpatialClass.EARTH
+            ? Part.earth(role, tag, content, Firmness.YIELDING)
+            : Part.of(role, tag, content));
   }
 
   // The line
 
   private SolvedLine readLine() throws LoweringRefusal {
-    int hostStation = wire.word("host station", SolvedLine.NO_HOST, MAX_STATIONS - 1);
     long height = wire.word("height of the line", MIN_HEIGHT, MAX_HEIGHT);
-
-    int corners = wire.count("corners", CORNER_BYTES);
-    if (corners < 2) throw Wire.damaged("the line has fewer than two corners");
     var path = new ArrayList<Anchor>();
     var radii = new ArrayList<Long>();
-    for (int i = 0; i < corners; i++) {
-      long x = coordinate("x of a corner");
-      long z = coordinate("z of a corner");
-      boolean end = i == 0 || i == corners - 1;
-      path.add(new Anchor.At(new Position(x, height, z)));
-      radii.add(Long.valueOf(wire.word("radius", 0, end ? 0 : MAX_COORDINATE)));
-    }
+    long length = readCorners(height, path, radii);
 
-    int stations = wire.word("number of stations", 1, MAX_STATIONS);
+    // No arc is longer than the corner it cuts off, so a line has at most a station for each step
+    // along its legs and one more.
+    int stations = wire.word("number of stations", 1, (int) length + 1);
+    first = wire.word("structure's first station", 0, stations - 1);
+    last = wire.word("structure's last station", first, stations - 1);
+    built = new boolean[names.size()];
+
     List<Key> keys = readKeys(stations);
     var slots = new ArrayList<Slot>();
     var points = new ArrayList<List<SolvedSlotPoint>>();
     readSlots(slots, points);
-    List<Brace> braces = readBraces(stations);
+    List<Brace> braces = readBraces();
     var sweep = new Form.Sweep(path, radii, Path.Laying.WALKED, List.of(), slots, keys, braces);
-    return new SolvedLine(hostStation, stations, sweep, points, readSupports(stations));
+    return new SolvedLine(stations, first, last, sweep, points, readSupports());
   }
 
+  /// Reads the corners and their radii, and gives the length of the legs between them.
+  private long readCorners(long height, List<Anchor> path, List<Long> radii)
+      throws LoweringRefusal {
+    int count = wire.count("corners", CORNER_BYTES);
+    if (count < 2) throw wire.broken("the line has fewer than two corners");
+
+    long length = 0;
+    int previousX = 0;
+    int previousZ = 0;
+    for (int i = 0; i < count; i++) {
+      int x = coordinate("x of a corner");
+      int z = coordinate("z of a corner");
+      boolean end = i == 0 || i == count - 1;
+      int radius = wire.word("radius", 0, end ? 0 : MAX_COORDINATE);
+      if (i > 0) length += distance(previousX, x) + distance(previousZ, z);
+      if (length >= MAX_STATIONS) {
+        throw wire.broken("the line is longer than " + (MAX_STATIONS - 1) + " blocks");
+      }
+      previousX = x;
+      previousZ = z;
+      path.add(new Anchor.At(new Position(x, height, z)));
+      radii.add(Long.valueOf(radius));
+    }
+    return length;
+  }
+
+  private static long distance(long from, long to) {
+    return from < to ? to - from : from - to;
+  }
+
+  /// Reads the keys. The Engine lays the first key's sections from the start of the line and the
+  /// last key's to its end, so a structure that covers a part of its line has a key without
+  /// sections on each side that it stops short of.
   private List<Key> readKeys(int stations) throws LoweringRefusal {
     int count = wire.count("keys", KEY_BYTES);
-    if (count == 0) throw Wire.damaged("the line has no key");
+    if (count == 0) throw wire.broken("the line has no key");
 
     var keys = new ArrayList<Key>();
     int next = 0;
+    int station = 0;
+    int sectionCount = 0;
     for (int i = 0; i < count; i++) {
-      int station = wire.word("station of a key", next, stations - 1);
+      station = wire.word("station of a key", next, stations - 1);
       next = station + 1;
-      int sectionCount = wire.count("sections", SECTION_BYTES);
+      sectionCount = wire.count("sections", SECTION_BYTES);
+      if (sectionCount > 0 && (station < first || station > last)) {
+        throw wire.broken("a key outside the structure has sections");
+      }
+      if (i == 0 && first > 0 && (station > 0 || sectionCount > 0)) {
+        throw wire.broken("no key without sections is at the start of the line");
+      }
+
       var sections = new ArrayList<Section>();
       for (int j = 0; j < sectionCount; j++) {
         sections.add(readSection());
       }
       keys.add(new Key(new Place.Station(station), sections));
+    }
+    if (last < stations - 1 && (station != last + 1 || sectionCount > 0)) {
+      throw wire.broken("the last key is not one without sections right after the structure");
     }
     return keys;
   }
@@ -282,27 +345,44 @@ public final class Solved {
     int up = offset("lowest cell of a section");
     int toUp = wire.word("highest cell of a section", up, MAX_OFFSET);
     Part part = part("part of a section");
-    return new Section(across, up, toUp, part, optionalName("name of a section"));
+    int name = names.optionalIndex("name of a section");
+    if (name == NONE) return new Section(across, up, toUp, part, Optional.empty());
+
+    built[name] = true;
+    return new Section(across, up, toUp, part, Optional.of(names.get(name)));
   }
 
   private void readSlots(List<Slot> slots, List<List<SolvedSlotPoint>> points)
       throws LoweringRefusal {
     int count = wire.count("slots", SLOT_BYTES);
+    var taken = new boolean[names.size()];
     for (int i = 0; i < count; i++) {
-      Name name = name("name of a slot");
+      int name = names.index("name of a slot");
+      if (taken[name]) throw wire.broken("two slots have one name");
+      taken[name] = true;
       int across = offset("across of a slot");
       int up = offset("height of a slot");
       int every = wire.word("spacing of a slot", 1, MAX_STATIONS);
-      slots.add(new Slot(name, across, up, every, optionalName("section a slot follows")));
-
-      int pointCount = wire.count("points of a slot", POINT_BYTES);
-      var places = new ArrayList<SolvedSlotPoint>();
-      for (int j = 0; j < pointCount; j++) {
-        Position at = position("point of a slot");
-        places.add(new SolvedSlotPoint(at, side(wire.choice("facing of a point", 3))));
-      }
-      points.add(places);
+      Name follows = section("section a slot follows");
+      slots.add(new Slot(names.get(name), across, up, every, Optional.of(follows)));
+      points.add(readPoints(every));
     }
+  }
+
+  private List<SolvedSlotPoint> readPoints(int every) throws LoweringRefusal {
+    int count = wire.count("points of a slot", POINT_BYTES);
+    var points = new ArrayList<SolvedSlotPoint>();
+    int next = first;
+    for (int i = 0; i < count; i++) {
+      int station = wire.word("station of a point", next, last);
+      if (station % every != 0) {
+        throw wire.broken("a point is at station " + station + ", but every is " + every);
+      }
+      next = station + 1;
+      Position at = position("point of a slot");
+      points.add(new SolvedSlotPoint(station, at, side(wire.choice("facing of a point", 3))));
+    }
+    return points;
   }
 
   private static Side side(int code) {
@@ -311,7 +391,7 @@ public final class Solved {
     return code == 2 ? Side.SOUTH : Side.WEST;
   }
 
-  private List<Brace> readBraces(int stations) throws LoweringRefusal {
+  private List<Brace> readBraces() throws LoweringRefusal {
     int count = wire.count("braces", BRACE_BYTES);
     var braces = new ArrayList<Brace>();
     for (int i = 0; i < count; i++) {
@@ -319,7 +399,7 @@ public final class Solved {
       Brace.End to = readEnd();
       int step = wire.word("step of a brace", -MAX_STATIONS, MAX_STATIONS);
       int every = wire.word("spacing of a brace", 1, MAX_STATIONS);
-      int start = wire.word("first station of a brace", 0, stations - 1);
+      int start = wire.word("first station of a brace", first, last);
       Part flat = part("flat part of a brace");
       Part gentle = part("gentle part of a brace");
       Part diagonal = part("diagonal part of a brace");
@@ -331,38 +411,40 @@ public final class Solved {
   }
 
   private Brace.End readEnd() throws LoweringRefusal {
-    Name section = name("section of a brace's end");
+    Name section = section("section of a brace's end");
     int across = offset("across of a brace's end");
     return new Brace.End(section, across, offset("height of a brace's end"));
   }
 
-  private List<SolvedSupport> readSupports(int stations) throws LoweringRefusal {
+  private List<SolvedSupport> readSupports() throws LoweringRefusal {
     int count = wire.count("supports", SUPPORT_BYTES);
     var supports = new ArrayList<SolvedSupport>();
-    int previousEntry = 0;
-    int previousPlanned = 0;
+    SolvedSupport previous = null;
     for (int i = 0; i < count; i++) {
-      int entry = wire.word("entry of a support", previousEntry, Wire.MAX_WORD);
-      if (entry > previousEntry) previousPlanned = 0;
-      String part = name("part of a support").text();
-      int planned = wire.word("planned station of a support", previousPlanned, stations - 1);
-      previousEntry = entry;
-      previousPlanned = planned;
-
-      int outcome = wire.choice("outcome of a support", SolvedSupport.SKIPPED);
-      String reason = outcome == SolvedSupport.PLACED ? "" : wire.token("reason of a support");
-      supports.add(
-          outcome == SolvedSupport.SKIPPED
-              ? SolvedSupport.skipped(entry, part, planned, reason)
-              : readStanding(entry, part, planned, reason, stations));
+      SolvedSupport support = readSupport();
+      if (previous != null && !precedes(previous, support)) {
+        throw wire.broken("a support is out of order or repeated");
+      }
+      previous = support;
+      supports.add(support);
     }
     return supports;
   }
 
-  private SolvedSupport readStanding(
-      int entry, String part, int planned, String reason, int stations) throws LoweringRefusal {
-    int first = wire.word("first station of a support", 0, stations - 1);
-    int last = wire.word("last station of a support", first, stations - 1);
+  private SolvedSupport readSupport() throws LoweringRefusal {
+    int entry = wire.word("entry of a support", 0, Wire.MAX_WORD);
+    String part = names.get(names.index("part of a support")).text();
+    int planned = wire.word("planned station of a support", first, last);
+    int side = wire.choice("side of a support", SolvedSupport.RIGHT);
+
+    int outcome = wire.choice("outcome of a support", SolvedSupport.SKIPPED);
+    String reason = outcome == SolvedSupport.PLACED ? "" : wire.token("reason of a support");
+    if (outcome == SolvedSupport.SKIPPED) {
+      return SolvedSupport.skipped(entry, part, planned, side, reason);
+    }
+
+    int from = wire.word("first station of a support", first, last);
+    int to = wire.word("last station of a support", from, last);
     int left = offset("left side of a support");
     int right = wire.word("right side of a support", left, MAX_OFFSET);
     int base = wire.word("base of a support", MIN_HEIGHT, MAX_HEIGHT);
@@ -371,10 +453,18 @@ public final class Solved {
         entry,
         part,
         planned,
+        side,
         reason,
-        new int[] {first, last},
+        new int[] {from, to},
         new int[] {left, right},
         new int[] {base, top});
+  }
+
+  /// The order of the supports: by entry, then planned station, then side.
+  private static boolean precedes(SolvedSupport left, SolvedSupport right) {
+    if (left.entry() != right.entry()) return left.entry() < right.entry();
+    if (left.planned() != right.planned()) return left.planned() < right.planned();
+    return left.side() < right.side();
   }
 
   // The cells
@@ -385,15 +475,15 @@ public final class Solved {
     for (int i = 0; i < count; i++) {
       Position at = position("cell");
       if (previous != null && !precedes(previous, at)) {
-        throw Wire.damaged(
+        throw wire.broken(
             "the cell " + at.x() + " " + at.y() + " " + at.z() + " is out of order or repeated");
       }
       previous = at;
 
-      int expected = wire.word("block expected in a cell", NONE, palette.size() - 1);
-      int part = wire.word("part of a cell", NONE, parts.size() - 1);
+      int expected = palette.optionalIndex("block expected in a cell");
+      int part = parts.optionalIndex("part of a cell");
       if (expected == NONE && part == NONE) {
-        throw Wire.damaged("a cell neither expects a block nor gets a part");
+        throw wire.broken("a cell neither expects a block nor gets a part");
       }
       cells.add(
           new SolvedCell(
@@ -427,20 +517,14 @@ public final class Solved {
     return wire.word(what, -MAX_OFFSET, MAX_OFFSET);
   }
 
-  private int index(String what, int size) throws LoweringRefusal {
-    return wire.word(what, 0, size - 1);
-  }
-
   private Part part(String what) throws LoweringRefusal {
-    return parts.get(index(what, parts.size()));
+    return parts.get(parts.index(what));
   }
 
-  private Name name(String what) throws LoweringRefusal {
-    return names.get(index(what, names.size()));
-  }
-
-  private Optional<Name> optionalName(String what) throws LoweringRefusal {
-    int index = wire.word(what, NONE, names.size() - 1);
-    return index == NONE ? Optional.empty() : Optional.of(names.get(index));
+  /// Reads the name of a section, which one of the keys has.
+  private Name section(String what) throws LoweringRefusal {
+    int index = names.index(what);
+    if (!built[index]) throw wire.broken("no key has the " + what);
+    return names.get(index);
   }
 }

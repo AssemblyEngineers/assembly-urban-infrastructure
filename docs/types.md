@@ -393,10 +393,11 @@ parapet. A `fixtures` element names it, and so can a part kind of another extens
 | `follows` | Name, refers to `guide` | Required | The guide or support it runs along |
 | `across` | Integer, -64 to 64 | 0 | Moves it across, outward for a guide on a side |
 | `up` | Integer, -384 to 384 | 0 | Moves it up. 1 is on top of the guide |
-| `every` | Integer, 1 to 4096 | 1 | The spacing of its places, from the structure's first station |
+| `every` | Integer, 1 to 4096 | 1 | The spacing of its places, counted from the start of the line |
 
-The Engine's slots count from the first station and have no start, so a slot's places are not
-centered. Leave `every` at 1 where a `fixtures` element will choose among them, since it has a
+The Engine's slots count from the start of a line and have no start of their own, so a slot's places
+are not centered. A structure that carries another element is on that element's line, so its places
+are at multiples of `every` along the host, wherever the structure begins. Leave `every` at 1 where a `fixtures` element will choose among them, since it has a
 spacing of its own.
 
 A slot that follows a guide with `side = both` becomes two of the Engine's slots, with `_left` and
@@ -640,7 +641,7 @@ reads.
 
 | In a type | In the Engine's forms |
 | --- | --- |
-| The structure | One `Form.Sweep` along its line, walked, with keys |
+| The structure | One `Form.Sweep` along its line, walked, with keys. For a structure that carries another element that is the whole line of its host, with a key without sections before the structure and one after it, and stations count from its start |
 | A guide that is built | One `Section` for each of its columns in each key, from its height down to `deep`. The column at `across` has the guide's name, with `_left` or `_right` added for `side = both`. A key stands at both stations beside every change of height, and where the guide starts and stops |
 | A guide that is not built | Nothing. What uses it is placed from the built column on the same line when there is one, else from the nearest one inside that, else from the nearest outside. At `center` the nearest on the right comes before one as near on the left. The cell this gives is the guide's place there. An end of a brace or a slot that is moved across is placed in the same way. The solver names the columns it places things from |
 | A support | Sections with the heights of its columns, in keys at the first station it covers and the one after its last. Its cap is a section of the same keys. Its footing has keys of its own, `footing_out` stations wider each way |
