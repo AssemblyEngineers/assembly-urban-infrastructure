@@ -202,7 +202,7 @@ record HostLine(LaidLine laid, List<Position> roadway) {
   /// Gives each column of the deck the height of the station nearest to it in plan, the earlier one
   /// when two are as near.
   private static List<Position> roadway(List<Path.BandCell> band, List<Position> stations) {
-    Map<Position, Integer> firstStations = firstStations(stations);
+    Map<Position, Integer> firstStations = firstStations(stations, 0, stations.size() - 1);
 
     return band.stream()
         .map(Path.BandCell::at)
@@ -211,10 +211,10 @@ record HostLine(LaidLine laid, List<Position> roadway) {
         .toList();
   }
 
-  /// The first station in each column the line passes, by the column at y 0.
-  static Map<Position, Integer> firstStations(List<Position> stations) {
+  /// The first station in each column that a run of the stations passes, by the column at y 0.
+  static Map<Position, Integer> firstStations(List<Position> stations, int from, int to) {
     var firstStations = new HashMap<Position, Integer>();
-    for (int station = 0; station < stations.size(); station++) {
+    for (int station = from; station <= to; station++) {
       Position at = stations.get(station);
       firstStations.putIfAbsent(new Position(at.x(), 0, at.z()), station);
     }

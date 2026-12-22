@@ -8,6 +8,10 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
@@ -30,6 +34,7 @@ import org.assemblyengine.extension.api.space.Position;
 ///   height
 /// @param first the structure's first station
 /// @param last the structure's last station
+/// @param runs the runs of the whole line, in station order
 /// @param source the member that gives the line, which a stop about its shape names
 record StructureLine(
     List<Position> corners,
@@ -38,6 +43,7 @@ record StructureLine(
     List<Position> stations,
     int first,
     int last,
+    List<LaidLine.Run> runs,
     StopSubject source) {
   private static final Name PATH = new Name("path");
   private static final Name RADIUS = new Name("radius");
@@ -64,6 +70,7 @@ record StructureLine(
     corners = List.copyOf(corners);
     radii = List.copyOf(radii);
     stations = List.copyOf(stations);
+    runs = List.copyOf(runs);
   }
 
   private record Stretch(LaidLine laid, int first, int last) {}
@@ -107,6 +114,7 @@ record StructureLine(
         laid.stations(),
         stretch.first(),
         stretch.last(),
+        laid.runs(),
         subject(structure, own ? PATH : CARRIES));
   }
 
@@ -313,45 +321,144 @@ record StructureLine(
     }
   }
 
-  /// The radii are at fault when the same corners can be laid sharp. The one named is the first
-  /// found that cannot be added to those before it, found by halving so that a long line is not
-  /// walked once for each corner.
+  /// Names the member at fault where the Engine cannot lay a path, by trying a few corners at a
+  /// time. A radius that helps one corner says nothing about the next, so each is tried on its own.
+  /// When every few corners can be laid, the stop is for the whole path.
   private static Refusal unfit(
       Element structure, List<Position> corners, List<Long> radii, String cause) {
-    String name = structure.name().text();
-    if (!lays(corners, radii, 0)) {
-      return new Refusal("The path of " + name + " cannot be laid: " + cause + ".", around(corners))
-          .at(subject(structure, PATH));
+    List<Integer> fault = fault(corners, radii, Line::stations);
+    if (fault.size() == 1) {
+      return unfitCorner(structure, corners, radii, fault.getFirst());
     }
 
-    int fits = 0;
-    int fails = corners.size() - 2;
-    while (fails - fits > 1) {
-      int middle = (fits + fails) / 2;
-      if (lays(corners, radii, middle)) {
-        fits = middle;
-      } else {
-        fails = middle;
-      }
+    if (fault.size() == 2) {
+      return unfitPair(structure, corners, radii, fault.getLast());
     }
     return new Refusal(
-            "The radius "
-                + radii.get(fails)
-                + " at corner "
-                + (fails + 1)
-                + " of "
-                + name
-                + " does not fit the line. Lower it or move the corners apart.",
-            around(corners.subList(fails - 1, fails + 2)))
-        .at(subject(structure, RADIUS, fails - 1));
+            "The path of " + structure.name().text() + " cannot be laid: " + cause + ".",
+            around(corners))
+        .at(subject(structure, PATH));
   }
 
-  /// Whether the corners can be laid and walked with the radii up to one corner and the rest sharp.
-  private static boolean lays(List<Position> corners, List<Long> radii, int upTo) {
-    var some = new ArrayList<Long>(radii.subList(0, upTo + 1));
-    some.addAll(Collections.nCopies(corners.size() - some.size(), 0L));
+  /// The stop for two neighboring corners that can each be laid alone and not together. Sharp
+  /// corners have no arc to lower.
+  private static Refusal unfitPair(
+      Element structure, List<Position> corners, List<Long> radii, int second) {
+    String name = structure.name().text();
+    String both = " at corners " + second + " and " + (second + 1);
+    String room = " do not both fit on the leg between them. ";
+    Box box = around(corners.subList(second - 2, second + 2));
+
+    if (radii.get(second - 1) > 0 || radii.get(second) > 0) {
+      return new Refusal(
+              "The arcs"
+                  + both
+                  + " of "
+                  + name
+                  + room
+                  + "Lower a radius or move the corners apart.",
+              box)
+          .at(subject(structure, RADIUS, second - 1));
+    }
+    return new Refusal("The turns of " + name + both + room + "Move the corners apart.", box)
+        .at(
+            structure.has(RADIUS)
+                ? subject(structure, RADIUS, second - 1)
+                : subject(structure, PATH, second));
+  }
+
+  /// The stop for a corner that cannot be laid with its two neighbors alone. A turn that cannot be
+  /// laid sharp takes either a radius of 1 or none at all, so 0 and 1 tell the cases apart.
+  private static Refusal unfitCorner(
+      Element structure, List<Position> corners, List<Long> radii, int corner) {
+    String name = structure.name().text();
+    List<Position> few = corners.subList(corner - 1, corner + 2);
+    long radius = radii.get(corner);
+
+    if (goesStraightBack(few)) {
+      return new Refusal(
+              "The path of " + name + " folds back on itself at corner " + (corner + 1) + ".",
+              around(few))
+          .at(subject(structure, PATH, corner));
+    }
+    if (radius > 0 && lays(few, 0, Line::stations) || radius > 1 && lays(few, 1, Line::stations)) {
+      return new Refusal(
+              "The radius "
+                  + radius
+                  + " at corner "
+                  + (corner + 1)
+                  + " of "
+                  + name
+                  + " does not fit the line. Lower it or move the corners apart.",
+              around(few))
+          .at(subject(structure, RADIUS, corner - 1));
+    }
+    if (radius == 0 && lays(few, 1, Line::stations)) {
+      return new Refusal(
+              "The turn of "
+                  + name
+                  + " at corner "
+                  + (corner + 1)
+                  + " is too sharp for radius 0. Give the corner a radius or move the corners.",
+              around(few))
+          .at(
+              structure.has(RADIUS)
+                  ? subject(structure, RADIUS, corner - 1)
+                  : subject(structure, PATH, corner));
+    }
+    return new Refusal(
+            "The turn of "
+                + name
+                + " at corner "
+                + (corner + 1)
+                + " is too sharp to lay with any radius. Move the corners.",
+            around(few))
+        .at(subject(structure, PATH, corner));
+  }
+
+  /// Whether the second leg of three corners runs straight back along the first.
+  private static boolean goesStraightBack(List<Position> few) {
+    Position before = few.get(0);
+    Position at = few.get(1);
+    Position after = few.get(2);
+    long inX = at.x() - before.x();
+    long inZ = at.z() - before.z();
+    long outX = after.x() - at.x();
+    long outZ = after.z() - at.z();
+    return inX * outZ == inZ * outX && inX * outX + inZ * outZ < 0;
+  }
+
+  /// Where a line fails a use of it, found by trying a few of its corners at a time, in line order:
+  /// each inner corner with its two neighbors, then each two inner corners with the corners outside
+  /// them.
+  ///
+  /// @param use lays what is asked of the line, and throws [IllegalArgumentException] when it
+  ///   cannot
+  /// @return the indexes of the one or two inner corners, or nothing when every few corners pass
+  private static List<Integer> fault(List<Position> corners, List<Long> radii, Consumer<Line> use) {
+    for (int inner = 1; inner <= 2; inner++) {
+      for (int first = 1; first + inner < corners.size(); first++) {
+        var few = corners.subList(first - 1, first + inner + 1);
+        var rounded = new ArrayList<Long>();
+        rounded.add(0L);
+        rounded.addAll(radii.subList(first, first + inner));
+        rounded.add(0L);
+        if (!lays(few, rounded, use)) {
+          return IntStream.range(first, first + inner).boxed().toList();
+        }
+      }
+    }
+    return List.of();
+  }
+
+  /// Whether three corners can be used with a radius at the middle one.
+  private static boolean lays(List<Position> few, long radius, Consumer<Line> use) {
+    return lays(few, List.of(0L, radius, 0L), use);
+  }
+
+  private static boolean lays(List<Position> corners, List<Long> radii, Consumer<Line> use) {
     try {
-      new Line(corners, some).stations();
+      use.accept(new Line(corners, radii));
       return true;
     } catch (IllegalArgumentException unfit) {
       return false;
@@ -499,7 +606,9 @@ record StructureLine(
   /// station nearest to it in plan, the earlier one when two are as near. Only columns whose
   /// station lies in the structure's stretch count.
   ///
-  /// The kind of the structure gives the offsets, so it makes this call.
+  /// The kind of the structure gives the offsets, so it makes this call. The time grows with the
+  /// cube of the width, as the columns grow with it and the search for each one's station with its
+  /// square, so a kind has to bound its width.
   ///
   /// @param left the lowest offset across the line, negative to its left
   /// @param right the highest offset
@@ -526,34 +635,126 @@ record StructureLine(
   }
 
   /// The station of each column of the band that counts toward the stretch, by the column at y 0.
+  ///
+  /// The deck around the stretch is the band of the corners near it, so another pass of the line
+  /// adds no column that this deck does not cover. A column takes the station nearest to it on the
+  /// whole line. Where that station is farther beyond the stretch than the deck is wide, another
+  /// pass is nearer than the stretch, and the column takes the nearest station of the stretch and
+  /// that margin instead.
   private Map<Position, Integer> deck(long left, long right) {
     List<Path.BandCell> band;
     try {
       band = line.path().band(left, right);
     } catch (IllegalArgumentException unfit) {
-      throw new Refusal(
-              "A deck from "
-                  + left
-                  + " to "
-                  + right
-                  + " across cannot be laid along the line of "
-                  + source.element().text()
-                  + ": "
-                  + unfit.getMessage()
-                  + ".",
-              around(stations.subList(first, last + 1)))
-          .at(source);
+      throw unfitDeck(left, right, unfit.getMessage());
     }
 
-    Map<Position, Integer> firstStations = HostLine.firstStations(stations);
+    // A band that was laid has offsets the Engine takes, which an int holds.
+    int margin = (int) Math.max(right - left + 1, Math.max(Math.abs(left), Math.abs(right)));
+    int from = Math.max(0, first - margin);
+    int to = Math.min(stations.size() - 1, last + margin);
+    Set<Position> around =
+        from == 0 && to == stations.size() - 1
+            ? columns(band)
+            : bandAround(band, left, right, from, to);
+    Map<Position, Integer> whole = HostLine.firstStations(stations, 0, stations.size() - 1);
+    Map<Position, Integer> near = HostLine.firstStations(stations, from, to);
+    Map<Position, Integer> own = HostLine.firstStations(stations, first, last);
+
     var deck = new HashMap<Position, Integer>();
     for (Path.BandCell cell : band) {
-      int station = HostLine.nearest(cell.at(), firstStations);
+      if (!around.contains(cell.at())) {
+        continue;
+      }
+
+      int station = HostLine.nearest(cell.at(), whole);
+      if (station < from || station > to) {
+        // The corners near the stretch can run far past it, and a search from there is long.
+        if (!reaches(own, cell.at(), margin)) {
+          continue;
+        }
+        station = HostLine.nearest(cell.at(), near);
+      }
       if (station >= first && station <= last) {
         deck.put(cell.at(), station);
       }
     }
     return deck;
+  }
+
+  private static Set<Position> columns(List<Path.BandCell> band) {
+    return band.stream().map(Path.BandCell::at).collect(Collectors.toSet());
+  }
+
+  /// The columns the deck covers around some stations without the line's other passes: the band of
+  /// the corners whose runs touch them. A few layouts can be laid as a whole and not in part, and
+  /// then every column of the line's band counts.
+  private Set<Position> bandAround(
+      List<Path.BandCell> band, long left, long right, int from, int to) {
+    int begin = 0;
+    int end = corners.size() - 1;
+    for (LaidLine.Run run : runs) {
+      if (run.end() <= from) {
+        begin = run.corner();
+      }
+      if (run.end() >= to) {
+        end = run.corner();
+        break;
+      }
+    }
+
+    var rounded = new ArrayList<>(radii.subList(begin, end + 1));
+    rounded.set(0, 0L);
+    rounded.set(rounded.size() - 1, 0L);
+    try {
+      var near = new Line(corners.subList(begin, end + 1), rounded);
+      return columns(near.path().band(left, right));
+    } catch (IllegalArgumentException unfit) {
+      return columns(band);
+    }
+  }
+
+  /// Whether some station is at most `distance` cells from a column along x and along z.
+  private static boolean reaches(Map<Position, Integer> stations, Position column, int distance) {
+    for (long dx = -distance; dx <= distance; dx++) {
+      for (long dz = -distance; dz <= distance; dz++) {
+        if (stations.containsKey(new Position(column.x() + dx, 0, column.z() + dz))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// The stop for a band that cannot be laid. The cause can be anywhere on the line, the stretch or
+  /// not, so it names the corners where a few of them alone cannot carry the band.
+  private Refusal unfitDeck(long left, long right, String cause) {
+    List<Integer> fault = fault(corners, radii, few -> few.path().band(left, right));
+    String where = "";
+    Box box = around(stations.subList(first, last + 1));
+    if (!fault.isEmpty()) {
+      int start = fault.getFirst();
+      int end = fault.getLast();
+      where =
+          fault.size() == 1
+              ? " at corner " + (start + 1) + " of the line"
+              : " at corners " + (start + 1) + " and " + (end + 1) + " of the line";
+      box = around(corners.subList(start - 1, end + 2));
+    }
+
+    return new Refusal(
+            "A deck from "
+                + left
+                + " to "
+                + right
+                + " across cannot be laid along the line of "
+                + source.element().text()
+                + where
+                + ": "
+                + cause
+                + ".",
+            box)
+        .at(source);
   }
 
   private void requireStep(Position column, int station, Position beside, int other) {
