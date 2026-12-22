@@ -22,7 +22,7 @@ Start with Git, a Java 25 JDK and Python 3.10 or newer as `python3`. The build u
 
 | Package repository | Modules |
 | --- | --- |
-| Assembly Engine | `extension-api:0.5.23`, `authoring-api:0.2.3` |
+| Assembly Engine | `extension-api:0.5.24`, `authoring-api:0.2.4` |
 | Assembly Studio | `studio-api:1.8.0`, `studio-testkit:1.8.0` (tests only) |
 | Earthworks | `earthworks-authoring:0.1.0`, `earthworks:0.1.0` (the component jar, for the offline site) |
 
@@ -80,8 +80,8 @@ against the result.
 
 [`gradle/engine-runtime.json`](gradle/engine-runtime.json) pins the Engine revision, the Studio
 revision whose installer builds it, the digest of the vanilla physics pack, the Earthworks
-version and the runtime's `path` below your home directory. The Engine revision is the one
-Earthworks pins, so a runtime provisioned for Earthworks 0.1.0 serves both.
+version and the runtime's `path` below your home directory. Earthworks 0.1.0 pins an earlier
+Engine revision, so a runtime provisioned for it is not enough here.
 
 To provision it, run the following from the root of this repository. The Studio installer
 builds the pinned Engine without opening the desktop app and puts it at the pinned `path`. It
@@ -465,7 +465,7 @@ changes.
 
 Urban Infrastructure requires Earthworks, which requires the `vanilla_1_20_1` physics pack.
 The command below uses shell variables that the build does not read. Set `ENGINE` to an Engine
-installation that accepts extension API 0.5.23, `AE_VANILLA_PACK` to the pack's jar (the pinned
+installation that accepts extension API 0.5.24, `AE_VANILLA_PACK` to the pack's jar (the pinned
 runtime has it at `packs/vanilla-1.20.1/vanilla-1.20.1.jar`), and `EARTHWORKS_JAR` and
 `URBAN_INFRASTRUCTURE_JAR` to the absolute paths of the two component jars. Run this from the
 site directory.

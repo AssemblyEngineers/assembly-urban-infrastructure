@@ -102,9 +102,7 @@ or not. Otherwise an update that changes `std_piers` would leave every bridge th
 its old solution. The Engine has to know the default to give that digest, so a kind declares it
 rather than picking one in its solver.
 
-A kind that names other elements adds them the same way, with no change to the format. The published
-Engine has neither `Element.dataFileDigest` nor defaults for these two members yet, and the first
-kind waits for the one that has them.
+A kind that names other elements adds them the same way, with no change to the format.
 
 Each kind has one method in the engine part that builds its `SolvedInputs`. Its solver and its
 lowerer both call it, so they cannot disagree about which inputs count or in what order.
