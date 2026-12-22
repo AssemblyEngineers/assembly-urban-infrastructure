@@ -22,11 +22,6 @@ Set `githubPackagesUsername` and `githubPackagesPassword` in your user Gradle pr
 set `ORG_GRADLE_PROJECT_githubPackagesUsername` and `ORG_GRADLE_PROJECT_githubPackagesPassword`.
 Use a GitHub username and a token with read access to the packages.
 
-Earthworks has not published `earthworks-authoring:0.1.0` yet, so for now the whole build
-needs a [local Maven repository](#build-from-a-local-maven-repository). With GitHub Packages
-alone, `./gradlew :studio:build` works. The `engine` tests check the whole component jar, so
-they need the authoring part too.
-
 ```sh
 git clone https://github.com/AssemblyEngineers/assembly-urban-infrastructure.git
 cd assembly-urban-infrastructure
@@ -49,35 +44,18 @@ The host supplies the APIs, and Earthworks supplies its own classes.
 builds of one revision give the same bytes.
 
 The tests hold `component.json` to the pinned API levels and the entry classes, check the
-contents and reproducibility of the component jar, and run the Studio entry through the
-published testkit's `StudioModuleChecks` and `TokenLint`.
+contents of the component jar and that packing the same parts twice gives the same bytes, and
+run the Studio entry through the published testkit's `StudioModuleChecks` and `TokenLint`.
 
 ### Build from a local Maven repository
 
 `-PapiRepository=/absolute/path/to/maven` takes every module in the table from that directory
 instead of GitHub Packages. It needs the jars and Maven metadata for each one.
 
-To supply `earthworks-authoring:0.1.0` before it is published, take the authoring part out of
-an `earthworks.jar` built from an Earthworks checkout and give it a minimal POM.
-
-```sh
-api_repository=/absolute/path/to/maven
-earthworks_jar=/absolute/path/to/earthworks.jar
-version_dir="$api_repository/org/assemblyengine/earthworks-authoring/0.1.0"
-mkdir -p "$version_dir" &&
-unzip -p "$earthworks_jar" META-INF/assembly/authoring.jar \
-  > "$version_dir/earthworks-authoring-0.1.0.jar" &&
-cat > "$version_dir/earthworks-authoring-0.1.0.pom" <<'POM'
-<project xmlns="http://maven.apache.org/POM/4.0.0">
-  <modelVersion>4.0.0</modelVersion>
-  <groupId>org.assemblyengine</groupId>
-  <artifactId>earthworks-authoring</artifactId>
-  <version>0.1.0</version>
-</project>
-POM
-```
-
-Then run the checks against it.
+To fill it, run `./gradlew publishAllPublicationsToStagingRepository` in checkouts of the
+Engine, Studio and Earthworks at the versions above, and copy each repository it stages into
+the one directory. Each README says where its staged repository is. Then run the checks
+against the result.
 
 ```sh
 ./gradlew -PapiRepository=/absolute/path/to/maven spotlessCheck javaQuality build
