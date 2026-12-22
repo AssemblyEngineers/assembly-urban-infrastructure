@@ -29,9 +29,10 @@ import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SolvedSlotPoint;
 import urban_infrastructure.SolvedSupport;
 
-/// The solution in `tests/formats/aeui-v1.hex`: a ten-block bridge under a road, with a pier that
-/// was moved, one that was left out, a lamp slot, and a former pier's cell that is given back. It
-/// uses every section of the format and stands for no real design.
+/// The solution in `tests/formats/aeui-v1.hex`: a bridge on the middle of a road that turns three
+/// times, with a pair of legs of which one was moved and one left out, a lamp slot, and a former
+/// pier's cells that are given back. It uses every section, every class and every facing of the
+/// format, and stands for no real design.
 final class SolvedExample {
   static final int REVISION = 3;
 
@@ -44,13 +45,16 @@ final class SolvedExample {
     role("ground", SpatialClass.EARTH)
   };
 
-  static final BlockState STONE = new BlockState("minecraft:stone", Map.of());
-  static final BlockState BRICKS = new BlockState("minecraft:stone_bricks", Map.of());
+  static final BlockState STONE = state("minecraft:stone");
+  static final BlockState BRICKS = state("minecraft:stone_bricks");
   static final BlockState STAIRS =
       new BlockState("minecraft:stone_brick_stairs", Map.of("half", "top", "facing", "north"));
 
   static final Part BEAM = Part.of(ROLES[0], "b0", BRICKS);
+  static final Part DECK = Part.of(ROLES[1], "a1", STONE);
   static final Part RAIL = Part.of(ROLES[2], "c0", STAIRS);
+  static final Part STRIPE = Part.of(ROLES[3], "d0", state("minecraft:white_carpet"));
+  static final Part LAMP = Part.of(ROLES[4], "e0", state("minecraft:lantern"));
   static final Part GROUND = Part.earth(ROLES[5], "a0", STONE, Firmness.YIELDING);
 
   private static final Name CHORD = new Name("chord");
@@ -60,6 +64,10 @@ final class SolvedExample {
 
   static Role role(String name, SpatialClass spatialClass) {
     return new Role(new RoleName("urban_infrastructure:" + name), spatialClass, Scope.UNSCOPED);
+  }
+
+  private static BlockState state(String block) {
+    return new BlockState(block, Map.of());
   }
 
   static ByteBuffer digest(int octet) {
@@ -81,80 +89,119 @@ final class SolvedExample {
     return ByteBuffer.wrap(new byte[] {'A', 'E', 'F', 'M', 1, 0, 0, 0, 0}).asReadOnlyBuffer();
   }
 
+  /// The line of the road: 37 stations, of which the bridge covers those from 4 to 34.
   static SolvedLine line() {
-    List<Anchor> path = List.of(at(new Position(100, 70, -20)), at(new Position(109, 70, -20)));
-    var chord = new Section(0, -2, -1, BEAM, Optional.of(CHORD));
-    var left = new Section(-2, 1, 1, RAIL, Optional.of(RAILING));
-    var right = new Section(2, 1, 1, RAIL, Optional.empty());
-    var keys =
-        List.of(
-            new Key(new Place.Station(0), List.of(chord, left, right)),
-            new Key(new Place.Station(9), List.of(chord)));
-    var slot = new Slot(new Name("lamps"), 0, 1, 4, Optional.of(RAILING));
-    var points =
-        List.of(
-            new SolvedSlotPoint(new Position(100, 72, -22), Side.EAST),
-            new SolvedSlotPoint(new Position(104, 72, -22), Side.EAST));
-    var brace =
-        new Brace(
-            new Brace.End(CHORD),
-            new Brace.End(RAILING, 0, -1),
-            3,
-            4,
-            1,
-            new Brace.Parts(BEAM, RAIL, RAIL, BEAM));
+    List<Anchor> path = path(at(100, -20), at(112, -20), at(112, -10), at(104, -10), at(104, -16));
     var sweep =
         new Form.Sweep(
             path,
-            List.of(0L, 0L),
+            List.of(0L, 2L, 0L, 0L, 0L),
             Path.Laying.WALKED,
             List.of(),
-            List.of(slot),
-            keys,
-            List.of(brace));
-
-    var supports =
+            List.of(new Slot(new Name("lamps"), 0, 1, 8, Optional.of(RAILING))),
+            keys(),
+            List.of(
+                new Brace(
+                    new Brace.End(CHORD),
+                    new Brace.End(RAILING, 0, -1),
+                    -3,
+                    4,
+                    7,
+                    new Brace.Parts(BEAM, RAIL, DECK, BEAM))));
+    var points =
         List.of(
-            SolvedSupport.standing(
-                0, "pier", 2, "", new int[] {2, 3}, new int[] {-1, 0}, new int[] {60, 67}),
-            SolvedSupport.standing(
-                0,
-                "pier",
-                5,
-                "no_bearing",
-                new int[] {6, 7},
-                new int[] {-1, 0},
-                new int[] {58, 67}),
-            SolvedSupport.skipped(0, "pier", 8, "over_road"));
-    return new SolvedLine(12, 10, sweep, List.of(points), supports);
+            new SolvedSlotPoint(8, new Position(108, 72, -22), Side.EAST),
+            new SolvedSlotPoint(16, new Position(114, 72, -16), Side.SOUTH),
+            new SolvedSlotPoint(24, new Position(110, 72, -8), Side.WEST),
+            new SolvedSlotPoint(32, new Position(102, 72, -12), Side.NORTH));
+    return new SolvedLine(37, 4, 34, sweep, List.of(points), supports());
+  }
+
+  private static List<Key> keys() {
+    var chord = new Section(0, -2, -1, BEAM, Optional.of(CHORD));
+    var deck = new Section(0, 0, DECK);
+    var stripe = new Section(0, 1, STRIPE);
+    var left = new Section(-2, 1, 1, RAIL, Optional.of(RAILING));
+    var right = new Section(2, 1, 1, RAIL, Optional.empty());
+    return List.of(key(0), key(4, chord, deck, stripe, left, right), key(33, chord, deck), key(35));
+  }
+
+  private static Key key(int station, Section... sections) {
+    return new Key(new Place.Station(station), List.of(sections));
+  }
+
+  static List<SolvedSupport> supports() {
+    return List.of(
+        SolvedSupport.standing(
+            0,
+            "pier",
+            10,
+            SolvedSupport.LEFT,
+            "",
+            new int[] {10, 11},
+            new int[] {-3, -2},
+            new int[] {60, 67}),
+        SolvedSupport.standing(
+            0,
+            "pier",
+            10,
+            SolvedSupport.RIGHT,
+            "no_bearing",
+            new int[] {9, 10},
+            new int[] {2, 3},
+            new int[] {58, 67}),
+        SolvedSupport.skipped(0, "pier", 22, SolvedSupport.RIGHT, "over_road"),
+        SolvedSupport.standing(
+            1,
+            "tower",
+            6,
+            SolvedSupport.CENTER,
+            "",
+            new int[] {5, 7},
+            new int[] {-1, 1},
+            new int[] {59, 90}));
   }
 
   /// A line of its own that turns once, in an arc.
   static SolvedLine curvedLine() {
-    List<Position> corners =
-        List.of(new Position(0, 70, 0), new Position(30, 70, 0), new Position(30, 70, 30));
-    List<Anchor> path = List.of(at(corners.get(0)), at(corners.get(1)), at(corners.get(2)));
-    List<Long> radii = List.of(0L, 12L, 0L);
-    var key = new Key(new Place.Station(0), List.of(new Section(0, 0, BEAM)));
+    var beam = new Section(0, 0, BEAM);
     var sweep =
         new Form.Sweep(
-            path, radii, Path.Laying.WALKED, List.of(), List.of(), List.of(key), List.of());
-    int stations = new Path(corners, radii).cells(0).size();
-    return new SolvedLine(SolvedLine.NO_HOST, stations, sweep, List.of(), List.of());
+            path(at(0, 0), at(30, 0), at(30, 30)),
+            List.of(0L, 12L, 0L),
+            Path.Laying.WALKED,
+            List.of(),
+            List.of(),
+            List.of(key(0, beam)),
+            List.of());
+    return whole(sweep);
   }
 
-  private static Anchor at(Position position) {
-    return new Anchor.At(position);
+  /// A structure that covers the whole of its line.
+  static SolvedLine whole(Form.Sweep sweep) {
+    List<Position> corners =
+        sweep.path().stream().map(anchor -> ((Anchor.At) anchor).position()).toList();
+    int stations = new Path(corners, sweep.radii()).cells(0).size();
+    return new SolvedLine(stations, 0, stations - 1, sweep, List.of(), List.of());
+  }
+
+  private static Position at(int x, int z) {
+    return new Position(x, 70, z);
+  }
+
+  private static List<Anchor> path(Position... corners) {
+    return Arrays.stream(corners).map(corner -> (Anchor) new Anchor.At(corner)).toList();
   }
 
   static List<SolvedCell> cells() {
     return List.of(
+        new SolvedCell(new Position(103, 61, -19), BRICKS, GROUND),
+        new SolvedCell(new Position(103, 60, -19), BRICKS, null),
         new SolvedCell(
             new Position(103, 66, -20),
             new BlockState("minecraft:oak_leaves", Map.of("persistent", "false")),
             null),
-        new SolvedCell(new Position(103, 61, -20), BRICKS, GROUND),
-        new SolvedCell(new Position(101, 69, -23), null, BEAM));
+        new SolvedCell(new Position(101, 69, -23), null, LAMP));
   }
 
   static ByteBuffer write() {

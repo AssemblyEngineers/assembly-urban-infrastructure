@@ -9,9 +9,9 @@ forms and decides nothing itself. This document is the contract for the bytes in
 | The formation | The structure's `formation` member, a second solved member | AEFM, which is Earthworks' |
 | The intact ground | This component's own store | AEGS, which is Earthworks' |
 
-The Engine adds an envelope of its own to every solved file. It records the settings and the
-protections of the site, the kind's declaration and what the solver read of the world, and refuses
-the file when they change. AEUI does not repeat any of that.
+The Engine adds an envelope of its own to every solved file. It records the settings of the site,
+its bounds and its protections, the registry defaults the solver read and what it read of the world,
+and refuses the file when they change. AEUI does not repeat any of that.
 
 ## AEUI
 
@@ -40,7 +40,8 @@ Some integers point into a table that comes earlier in the file, by the place of
 
 One solution has one encoding:
 
-* Each table holds a value once, in the order the file first uses it.
+* Each table holds a value once, in the order the file first points at it, and none that nothing
+  points at.
 * Lists whose order means nothing are sorted, as said below.
 * Nothing in the file is a time, a path on disk or a version of anything but the format and the
   solver.
@@ -54,6 +55,9 @@ One solution has one encoding:
 | World heights | -2,048 to 2,047 |
 | Places beside or above the line, or beside what a slot or a brace follows | -4,096 to 4,096 |
 | Stations of a line | 1 to 1,048,576 |
+| The legs of a line from corner to corner, each measured along x and along z | 1,048,575 together |
+| Entries of a table | 65,536 |
+| Properties of a block state | 64 |
 
 A solution that would take more than the limit stops the solve with a message that asks for the
 structure to be split. A section takes 20 bytes and a cell 20, so a file has room for about 800,000
@@ -86,8 +90,15 @@ for a member that names one thing), and a digest:
 | Each crossed element | `Element.digestOf` of `crosses`, at each place |
 | The kit | `Element.dataFileDigest` of `kit`, the digest of the file's bytes |
 
-A member that the design leaves out has no input. That it was left out is part of the structure's
-own digest. A kind that names other elements adds them the same way, with no change to the format.
+A member that the design leaves out has no input, so writing it later makes the file stale. A member
+with a default is the exception: `type` and `kit` have the input of what the default names, written
+or not. Otherwise an update that changes `std_piers` would leave every bridge that relies on it with
+its old solution. The Engine has to know the default to give that digest, so a kind declares it
+rather than picking one in its solver.
+
+A kind that names other elements adds them the same way, with no change to the format. The published
+Engine has neither `Element.dataFileDigest` nor defaults for these two members yet, and the first
+kind waits for the one that has them.
 
 Each kind has one method in the engine part that builds its `SolvedInputs`. Its solver and its
 lowerer both call it, so they cannot disagree about which inputs count or in what order.
@@ -140,10 +151,10 @@ With the flag come these fields:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| host station | integer | The station of the carried element that is the structure's first, or -1 for a path of its own |
 | height | integer | The world height that everything on the line is measured from |
 | corners | list, from 2 | x, z and the radius of the arc there, as integers. The first and the last radius are 0 |
 | stations | integer | The number of stations, as the Engine's `Path` counts the cells of the line |
+| first, last | 2 integers | The structure's first and last station |
 | keys | list, from 1 | See below |
 | slots | list | See below |
 | braces | list | See below |
@@ -151,20 +162,39 @@ With the flag come these fields:
 
 The line is always walked, one face at a time, and lies at one height. Slopes are in the keys.
 
+The line of a structure that carries another element is the whole line of that element, with its
+corners and radii, however short the structure is. Between two cells of a slanted line there is more
+than one way to step, and a line of its own from the first cell of a bridge to the last would leave
+the road's in between. It could not begin inside a curve either. A structure on a path of its own
+covers its whole line, so its first station is 0 and its last is the last of the line.
+
+Every station in the file counts from the start of the line, and not from the structure's first
+station as those in [structure types](types.md#words) do. The first station is the difference.
+
 A key is a station and a list of sections. The stations go up from key to key. A place given as a
-fraction of the line is resolved by the solver, whose rounding is part of the answer. A section is
-five integers: the column across the line, its lowest and its highest cell above the line, its part,
-and its name or -1.
+fraction of the structure is resolved by the solver, whose rounding is part of the answer. A section
+is five integers: the column across the line, its lowest and its highest cell above the line, its
+part, and its name or -1.
+
+A key with sections lies on the structure. The Engine lays the first key from the start of the line
+and the last one to its end, so where the structure leaves a stretch of its line free, a key without
+sections says so:
+
+* Before it, there is one at station 0.
+* After it, there is one at the station after its last.
 
 A slot is five integers: its name, the column across, the height above, the spacing, and the section
-it follows or -1. Then comes a list of its points, each with x, z and y as integers and the way the
-line runs there as a byte: 0 north, 1 east, 2 south, 3 west. They are the points the Engine gives the
-slot, in order along the line, saved so that a `fixtures` element can use them without laying the
-line again. The lowerer does not need them.
+it follows. No two slots have one name, and one of the keys has the section. Then comes a list of
+the slot's points along the line, each with its station, then x, z and y, as integers, and the way
+the line runs there as a byte: 0 north, 1 east, 2 south, 3 west. The points are those the Engine
+gives the slot: one at each station that the spacing divides and that has the section. The solver
+works them out and saves them so that a `fixtures` element can use them without laying the line
+again. The lowerer does not need them, and neither the writer nor the reader lays the line to check
+them.
 
 A brace is an end, another end, three integers for the step, the spacing and the first station, and
-the parts for a flat, a gentle, a diagonal and a steep line. An end is the name of a section and how
-far across and up from it, as integers.
+the parts for a flat, a gentle, a diagonal and a steep line. An end is the name of a section that
+one of the keys has, and how far across and up from it, as integers.
 
 The Engine's `Section`, `Slot` and `Brace` say what these numbers do. The order of keys, sections,
 slots and braces is the order the Engine gets them in, which counts when two of them meet in a cell.
@@ -177,12 +207,14 @@ each side has one for each leg. Nothing is built from it: the review and the pla
 | entry | integer | Its place among the `supports` of the type, from 0 |
 | part | integer | The name of the role its column is built of |
 | planned | integer | The station the type wants its middle at |
+| side | byte | 0 under the line, 1 to its left, 2 to its right |
 | outcome | byte | 0 it stands there, 1 it was moved, 2 it was left out |
 | reason | token | Only when it was moved or left out: why, such as `no_bearing` |
 | extent | 6 integers | Only when it stands: the first and last station, the leftmost and rightmost column, and the world heights of its lowest and highest block, a footing and a cap included |
 
-They are sorted by entry and then by planned station. The reason is a word and not a number, so a
-new one needs no new version. A reader shows one it does not know as it is.
+They are sorted by entry, then by planned station, then by side, and no two agree in all three. The
+reason is a word and not a number, so a new one needs no new version. A reader shows one it does not
+know as it is.
 
 ### Cells
 
@@ -229,9 +261,11 @@ name.
 
 ## An example, byte by byte
 
-[`tests/formats/aeui-v1.hex`](../tests/formats/aeui-v1.hex) is a bridge of ten stations under a road,
-with one support in its place, one moved and one left out, a slot, a brace, a formation and three
-cells. Its digests are not real ones. The bytes are on the left, in order and complete.
+[`tests/formats/aeui-v1.hex`](../tests/formats/aeui-v1.hex) is a bridge under the middle of a road
+that turns three times. It covers stations 4 to 34 of the road's 37, and has two supports in their
+place, one moved and one left out, a slot, a brace, a formation and four cells. It uses each spatial
+class and each facing. Its digests are not real ones. The bytes are on the left, in order and
+complete.
 
 ```text
 41455549                                      magic, AEUI
@@ -258,78 +292,115 @@ cells. Its digests are not real ones. The bytes are on the left, in order and co
 01                                            formation, 1 for yes: 1
 00000009                                      its length: 9
 e7e0bf22                                      its CRC-32
-00000004                                      names: 4
+00000005                                      names: 5
 05 63686f7264                                 name 0: 5 characters, chord
 07 7261696c696e67                             name 1: 7 characters, railing
 05 6c616d7073                                 name 2: 5 characters, lamps
 04 70696572                                   name 3: 4 characters, pier
-00000004                                      block states: 4
+05 746f776572                                 name 4: 5 characters, tower
+00000006                                      block states: 6
 16 6d696e6563726166743a73746f6e655f627269636b73  block 0: 22 characters, minecraft:stone_bricks
 00000000                                      properties: 0
-1c 6d696e6563726166743a73746f6e655f627269636b5f737461697273  block 1: 28 characters, minecraft:stone_brick_stairs
+0f 6d696e6563726166743a73746f6e65             block 1: 15 characters, minecraft:stone
+00000000                                      properties: 0
+16 6d696e6563726166743a77686974655f636172706574  block 2: 22 characters, minecraft:white_carpet
+00000000                                      properties: 0
+1c 6d696e6563726166743a73746f6e655f627269636b5f737461697273  block 3: 28 characters, minecraft:stone_brick_stairs
 00000002                                      properties: 2
 06 666163696e67                               property: 6 characters, facing
 05 6e6f727468                                 value: 5 characters, north
 04 68616c66                                   property: 4 characters, half
 03 746f70                                     value: 3 characters, top
-0f 6d696e6563726166743a73746f6e65             block 2: 15 characters, minecraft:stone
+11 6d696e6563726166743a6c616e7465726e         block 4: 17 characters, minecraft:lantern
 00000000                                      properties: 0
-14 6d696e6563726166743a6f616b5f6c6561766573   block 3: 20 characters, minecraft:oak_leaves
+14 6d696e6563726166743a6f616b5f6c6561766573   block 5: 20 characters, minecraft:oak_leaves
 00000001                                      properties: 1
 0a 70657273697374656e74                       property: 10 characters, persistent
 05 66616c7365                                 value: 5 characters, false
-00000003                                      parts: 3
+00000006                                      parts: 6
 00                                            part 0, spatial class: 0, body
 02 6230                                       tag: 2 characters, b0
 00000000                                      its block state: 0
-02                                            part 1, spatial class: 2, edge
-02 6330                                       tag: 2 characters, c0
+01                                            part 1, spatial class: 1, surface
+02 6131                                       tag: 2 characters, a1
 00000001                                      its block state: 1
-05                                            part 2, spatial class: 5, earth
-02 6130                                       tag: 2 characters, a0
+03                                            part 2, spatial class: 3, overlay
+02 6430                                       tag: 2 characters, d0
 00000002                                      its block state: 2
+02                                            part 3, spatial class: 2, edge
+02 6330                                       tag: 2 characters, c0
+00000003                                      its block state: 3
+04                                            part 4, spatial class: 4, fixture
+02 6530                                       tag: 2 characters, e0
+00000004                                      its block state: 4
+05                                            part 5, spatial class: 5, earth
+02 6130                                       tag: 2 characters, a0
+00000001                                      its block state: 1
 01                                            line, 1 for yes: 1
-0000000c                                      station of the host at the first station: 12
 00000046                                      height of the line: 70
-00000002                                      corners: 2
+00000005                                      corners: 5
 00000064 ffffffec 00000000                    corner 0, x, z, radius: 100, -20, 0
-0000006d ffffffec 00000000                    corner 1, x, z, radius: 109, -20, 0
-0000000a                                      stations: 10
-00000002                                      keys: 2
+00000070 ffffffec 00000002                    corner 1, x, z, radius: 112, -20, 2
+00000070 fffffff6 00000000                    corner 2, x, z, radius: 112, -10, 0
+00000068 fffffff6 00000000                    corner 3, x, z, radius: 104, -10, 0
+00000068 fffffff0 00000000                    corner 4, x, z, radius: 104, -16, 0
+00000025                                      stations of the line: 37
+00000004                                      first station of the structure: 4
+00000022                                      last station of the structure: 34
+00000004                                      keys: 4
 00000000                                      key 0, station: 0
-00000003                                      sections: 3
+00000000                                      sections: 0
+00000004                                      key 1, station: 4
+00000005                                      sections: 5
 00000000 fffffffe ffffffff 00000000 00000000  across, up, to up, part, name: 0, -2, -1, 0, 0
-fffffffe 00000001 00000001 00000001 00000001  across, up, to up, part, name: -2, 1, 1, 1, 1
-00000002 00000001 00000001 00000001 ffffffff  across, up, to up, part, name: 2, 1, 1, 1, -1
-00000009                                      key 1, station: 9
-00000001                                      sections: 1
+00000000 00000000 00000000 00000001 ffffffff  across, up, to up, part, name: 0, 0, 0, 1, -1
+00000000 00000001 00000001 00000002 ffffffff  across, up, to up, part, name: 0, 1, 1, 2, -1
+fffffffe 00000001 00000001 00000003 00000001  across, up, to up, part, name: -2, 1, 1, 3, 1
+00000002 00000001 00000001 00000003 ffffffff  across, up, to up, part, name: 2, 1, 1, 3, -1
+00000021                                      key 2, station: 33
+00000002                                      sections: 2
 00000000 fffffffe ffffffff 00000000 00000000  across, up, to up, part, name: 0, -2, -1, 0, 0
+00000000 00000000 00000000 00000001 ffffffff  across, up, to up, part, name: 0, 0, 0, 1, -1
+00000023                                      key 3, station: 35
+00000000                                      sections: 0
 00000001                                      slots: 1
-00000002 00000000 00000001 00000004 00000001  slot 0, name, across, up, every, follows: 2, 0, 1, 4, 1
-00000002                                      points: 2
-00000064 ffffffea 00000048                    x, z, y: 100, -22, 72
+00000002 00000000 00000001 00000008 00000001  slot 0, name, across, up, every, follows: 2, 0, 1, 8, 1
+00000004                                      points: 4
+00000008 0000006c ffffffea 00000048           station, x, z, y: 8, 108, -22, 72
 01                                            facing: 1, east
-00000068 ffffffea 00000048                    x, z, y: 104, -22, 72
-01                                            facing: 1, east
+00000010 00000072 fffffff0 00000048           station, x, z, y: 16, 114, -16, 72
+02                                            facing: 2, south
+00000018 0000006e fffffff8 00000048           station, x, z, y: 24, 110, -8, 72
+03                                            facing: 3, west
+00000020 00000066 fffffff4 00000048           station, x, z, y: 32, 102, -12, 72
+00                                            facing: 0, north
 00000001                                      braces: 1
 00000000 00000000 00000000                    from, name, across, up: 0, 0, 0
 00000001 00000000 ffffffff                    to, name, across, up: 1, 0, -1
-00000003 00000004 00000001                    step, every, start: 3, 4, 1
-00000000 00000001 00000001 00000000           parts flat, gentle, diagonal, steep: 0, 1, 1, 0
-00000003                                      supports: 3
-00000000 00000003 00000002                    support 0, entry, part, planned station: 0, 3, 2
+fffffffd 00000004 00000007                    step, every, start: -3, 4, 7
+00000000 00000003 00000001 00000000           parts flat, gentle, diagonal, steep: 0, 3, 1, 0
+00000004                                      supports: 4
+00000000 00000003 0000000a                    support 0, entry, part, planned station: 0, 3, 10
+01                                            side: 1, left
 00                                            outcome: 0, placed
-00000002 00000003 ffffffff 00000000 0000003c 00000043  stations from, to, columns from, to, base, top: 2, 3, -1, 0, 60, 67
-00000000 00000003 00000005                    support 1, entry, part, planned station: 0, 3, 5
+0000000a 0000000b fffffffd fffffffe 0000003c 00000043  stations from, to, columns from, to, base, top: 10, 11, -3, -2, 60, 67
+00000000 00000003 0000000a                    support 1, entry, part, planned station: 0, 3, 10
+02                                            side: 2, right
 01                                            outcome: 1, moved
 0a 6e6f5f62656172696e67                       reason: 10 characters, no_bearing
-00000006 00000007 ffffffff 00000000 0000003a 00000043  stations from, to, columns from, to, base, top: 6, 7, -1, 0, 58, 67
-00000000 00000003 00000008                    support 2, entry, part, planned station: 0, 3, 8
+00000009 0000000a 00000002 00000003 0000003a 00000043  stations from, to, columns from, to, base, top: 9, 10, 2, 3, 58, 67
+00000000 00000003 00000016                    support 2, entry, part, planned station: 0, 3, 22
+02                                            side: 2, right
 02                                            outcome: 2, left out
 09 6f7665725f726f6164                         reason: 9 characters, over_road
-00000003                                      cells: 3
-00000065 ffffffe9 00000045 ffffffff 00000000  cell 0, x, z, y, expected, part: 101, -23, 69, -1, 0
-00000067 ffffffec 0000003d 00000000 00000002  cell 1, x, z, y, expected, part: 103, -20, 61, 0, 2
-00000067 ffffffec 00000042 00000003 ffffffff  cell 2, x, z, y, expected, part: 103, -20, 66, 3, -1
-a2836d48                                      CRC-32 of everything above
+00000001 00000004 00000006                    support 3, entry, part, planned station: 1, 4, 6
+00                                            side: 0, center
+00                                            outcome: 0, placed
+00000005 00000007 ffffffff 00000001 0000003b 0000005a  stations from, to, columns from, to, base, top: 5, 7, -1, 1, 59, 90
+00000004                                      cells: 4
+00000065 ffffffe9 00000045 ffffffff 00000004  cell 0, x, z, y, expected, part: 101, -23, 69, -1, 4
+00000067 ffffffec 00000042 00000005 ffffffff  cell 1, x, z, y, expected, part: 103, -20, 66, 5, -1
+00000067 ffffffed 0000003c 00000000 ffffffff  cell 2, x, z, y, expected, part: 103, -19, 60, 0, -1
+00000067 ffffffed 0000003d 00000000 00000005  cell 3, x, z, y, expected, part: 103, -19, 61, 0, 5
+3842fdcb                                      CRC-32 of everything above
 ```

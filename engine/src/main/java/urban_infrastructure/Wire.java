@@ -61,6 +61,12 @@ final class Wire {
     return new LoweringRefusal("Saved solution is damaged: " + reason + ".");
   }
 
+  /// A refusal for what was read just now. Its text never quotes a token of the file, since a
+  /// refusal has room for 200 characters and a token can have 255.
+  LoweringRefusal broken(String reason) {
+    return damaged(reason + " (before byte " + cursor + ")");
+  }
+
   int octet(String what) throws LoweringRefusal {
     if (cursor >= end) throw truncated(what);
     return bytes.get(cursor++) & 255;
@@ -78,16 +84,7 @@ final class Wire {
   int word(String what, int least, int most) throws LoweringRefusal {
     int value = word(what);
     if (value < least || value > most) {
-      throw damaged(
-          "the "
-              + what
-              + " is "
-              + value
-              + ", which is not from "
-              + least
-              + " to "
-              + most
-              + before());
+      throw broken("the " + what + " is " + value + ", which is not from " + least + " to " + most);
     }
     return value;
   }
@@ -96,7 +93,7 @@ final class Wire {
   int choice(String what, int most) throws LoweringRefusal {
     int value = octet(what);
     if (value > most) {
-      throw damaged("the " + what + " is " + value + ", which is not from 0 to " + most + before());
+      throw broken("the " + what + " is " + value + ", which is not from 0 to " + most);
     }
     return value;
   }
@@ -104,13 +101,13 @@ final class Wire {
   /// The number of entries of a list, which is no more than the bytes left could hold. So a damaged
   /// count cannot make a reader ask for more memory than the file is large.
   int count(String what, int leastEntryBytes) throws LoweringRefusal {
-    int count = word("number of " + what);
-    int most = (end - cursor) / leastEntryBytes;
-    if (count < 0 || count > most) {
-      throw damaged(
-          "the number of " + what + " is " + count + ", which is not from 0 to " + most + before());
-    }
-    return count;
+    return count(what, leastEntryBytes, MAX_WORD);
+  }
+
+  /// The number of entries of a list that has a limit of its own.
+  int count(String what, int leastEntryBytes, int most) throws LoweringRefusal {
+    int room = (end - cursor - WORD_BYTES) / leastEntryBytes;
+    return word("number of " + what, 0, room < most ? room : most);
   }
 
   /// Whether the next bytes are this digest. The cursor passes them either way.
@@ -128,14 +125,14 @@ final class Wire {
   /// A text of 1 to 255 characters of the token alphabet, with its length in one byte before it.
   String token(String what) throws LoweringRefusal {
     int length = octet(what);
-    if (length == 0) throw damaged("the " + what + " is empty" + before());
+    if (length == 0) throw broken("the " + what + " is empty");
     if (length > end - cursor) throw truncated(what);
 
     String text = "";
     for (int i = 0; i < length; i++) {
       int character = octet(what);
       if (!inToken(character)) {
-        throw damaged("the " + what + " has a character it may not have" + before());
+        throw broken("the " + what + " has a character it may not have");
       }
       text = text + (char) character;
     }
@@ -150,7 +147,7 @@ final class Wire {
     for (int i = start; i < cursor; i++) {
       int character = bytes.get(i);
       if (!inName(character) || i == start && !isLetter(character)) {
-        throw damaged("the " + what + " " + text + " is not a name" + before());
+        throw broken("the " + what + " is not a name");
       }
     }
     return text;
@@ -186,10 +183,6 @@ final class Wire {
 
   private LoweringRefusal truncated(String what) {
     return damaged("it ends inside the " + what + " at byte " + cursor);
-  }
-
-  private String before() {
-    return " (before byte " + cursor + ")";
   }
 
   private static boolean inToken(int character) {

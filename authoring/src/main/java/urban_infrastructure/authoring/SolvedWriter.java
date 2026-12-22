@@ -40,7 +40,8 @@ import urban_infrastructure.SolvedSupport;
 /// describes. [Solved] reads it.
 ///
 /// One solution has one encoding. The tables hold each value once, in the order the file first uses
-/// it, and the cells are sorted, so the order a solver found things in leaves no trace.
+/// it, and the supports and the cells are sorted, so the order a solver found those in leaves no
+/// trace.
 public final class SolvedWriter {
   private static final int NONE = -1;
 
@@ -48,6 +49,11 @@ public final class SolvedWriter {
       Comparator.comparingLong((SolvedCell cell) -> cell.at().x())
           .thenComparingLong(cell -> cell.at().z())
           .thenComparingLong(cell -> cell.at().y());
+
+  private static final Comparator<SolvedSupport> SUPPORT_ORDER =
+      Comparator.comparingInt(SolvedSupport::entry)
+          .thenComparingInt(SolvedSupport::planned)
+          .thenComparingInt(SolvedSupport::side);
 
   private final Map<Name, Integer> names = new LinkedHashMap<>();
   private final Map<BlockState, Integer> palette = new LinkedHashMap<>();
@@ -92,13 +98,15 @@ public final class SolvedWriter {
       List<SolvedCell> cells) {
     var writer = new SolvedWriter();
     List<SolvedCell> ordered = cells.stream().sorted(CELL_ORDER).toList();
-    writer.collect(line, ordered);
+    List<SolvedSupport> supports =
+        line == null ? List.of() : line.supports().stream().sorted(SUPPORT_ORDER).toList();
+    writer.collect(line, supports, ordered);
 
     try {
       writer.header(revision, inputs, formation);
       writer.tables();
       writer.data.writeByte(line == null ? 0 : 1);
-      if (line != null) writer.line(line);
+      if (line != null) writer.line(line, supports);
       writer.cells(ordered);
       writer.checksum();
     } catch (IOException e) {
@@ -118,10 +126,13 @@ public final class SolvedWriter {
 
   // The tables, filled in the order the file uses what they hold
 
-  private void collect(SolvedLine line, List<SolvedCell> cells) {
+  private void collect(SolvedLine line, List<SolvedSupport> supports, List<SolvedCell> cells) {
     if (line != null) {
       requireWritable(line);
-      collect(line);
+      collect(line.sweep());
+    }
+    for (SolvedSupport support : supports) {
+      add(names, new Name(support.part()));
     }
     for (SolvedCell cell : cells) {
       if (cell.part() != null) add(cell.part());
@@ -135,8 +146,7 @@ public final class SolvedWriter {
     }
   }
 
-  private void collect(SolvedLine line) {
-    Form.Sweep sweep = line.sweep();
+  private void collect(Form.Sweep sweep) {
     for (Key key : sweep.keys()) {
       for (Section section : key.sections()) {
         add(section.part());
@@ -153,9 +163,6 @@ public final class SolvedWriter {
       for (Part part : slopes(brace)) {
         add(part);
       }
-    }
-    for (SolvedSupport support : line.supports()) {
-      add(names, new Name(support.part()));
     }
   }
 
@@ -276,10 +283,9 @@ public final class SolvedWriter {
     }
   }
 
-  private void line(SolvedLine line) throws IOException {
+  private void line(SolvedLine line, List<SolvedSupport> supports) throws IOException {
     Form.Sweep sweep = line.sweep();
     List<Position> corners = corners(sweep);
-    data.writeInt(line.hostStation());
     integer(corners.getFirst().y());
     data.writeInt(corners.size());
     for (int i = 0; i < corners.size(); i++) {
@@ -288,11 +294,13 @@ public final class SolvedWriter {
       integer(sweep.radii().get(i));
     }
     data.writeInt(line.stations());
+    data.writeInt(line.first());
+    data.writeInt(line.last());
 
     keys(sweep.keys());
     slots(sweep.slots(), line.pointLists());
     braces(sweep.braces());
-    supports(line.supports());
+    supports(supports);
   }
 
   private void keys(List<Key> keys) throws IOException {
@@ -321,10 +329,15 @@ public final class SolvedWriter {
       integer(slot.across());
       integer(slot.up());
       integer(slot.every());
-      optionalName(slot.follows());
+      Name follows =
+          slot.follows()
+              .orElseThrow(() ->
+                  new IllegalArgumentException("This cannot be saved: a slot follows no section."));
+      data.writeInt(names.get(follows));
 
       data.writeInt(points.get(i).size());
       for (SolvedSlotPoint point : points.get(i)) {
+        data.writeInt(point.station());
         position(point.at());
         data.writeByte(code(point.facing()));
       }
@@ -365,6 +378,7 @@ public final class SolvedWriter {
       data.writeInt(support.entry());
       data.writeInt(names.get(new Name(support.part())));
       data.writeInt(support.planned());
+      data.writeByte(support.side());
       data.writeByte(support.outcome());
       if (support.outcome() != SolvedSupport.PLACED) token(support.reason());
       if (support.outcome() != SolvedSupport.SKIPPED) {
