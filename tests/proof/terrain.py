@@ -396,19 +396,20 @@ def cut(land):
 
 
 # A lake with a shore for a quay, and a valley with a reservoir behind an earth bank, where a dam
-# goes. The bank is soil down to the valley's rock and wide enough to hold all of a `std_dam`,
-# batter and footing included.
+# goes. The bank is soil down to the valley's rock and no thicker than the top of a `std_dam`, so
+# the dam takes its place with the back of its footing in the water, and without the dam the water
+# runs.
 SHORE_LAKE = ((8, 39), (4, 43))
 SHORE_LEVEL = 0
 SHORE_Y = 2
 QUAY_X = 40
 QUAY_Z = (8, 39)
 DAM_VALLEY_Z = 80
-DAM_BANK = (56, 71)
+DAM_BANK = (60, 63)
 DAM_LINE_X = 63
 DAM_CREST = 8
 DAM_Z = (64, 96)
-RESERVOIR = (16, 55)
+RESERVOIR = (16, 59)
 RESERVOIR_LEVEL = 6
 
 

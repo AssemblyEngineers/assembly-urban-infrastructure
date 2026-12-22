@@ -28,6 +28,9 @@ DECK_WIDTH = 9
 CLEAR_OVER_ROAD = 4
 CLEAR_OVER_WATER = 6
 FILLED_HEIGHT = 2
+# What the contract gives a wall whose type says nothing.
+WALL_THICK = 2
+WALL_RETURNS = 3
 TOWARD = {"north": (0, -1), "south": (0, 1), "east": (1, 0), "west": (-1, 0)}
 
 
@@ -206,6 +209,65 @@ def guide_height(guide, length, place, deck):
         + 2 * (start + end - 2 * middle) * along**2
     )
     return math.floor(deck + height + Fraction(1, 2))
+
+
+def wall_cells(land, line, kind, returns=0):
+    """The cells that a wall of a type puts up to the top of a straight line: its body, its footing
+    and `returns` blocks turned back from the back of the wall at each end."""
+    wall = structure_type(kind)
+    thick = number(wall, "thick", WALL_THICK)
+    batter, batter_back = number(wall, "batter", 0), number(wall, "batter_back", 0)
+    out, deep = number(wall, "footing_out", 1), number(wall, "footing_deep", 1)
+    top = line[0][1]
+    stations = list(walk(line))
+    cells = set()
+
+    for index, ((x, z), (dx, dz)) in enumerate(stations):
+        # An offset counts from the line toward the front.
+        def column(offset, low, high):
+            cx, cz = x + offset * dx, z + offset * dz
+            return {(cx, y, cz) for y in range(low, high + 1)}
+
+        def bearing(offset):
+            return land.bearing(x + offset * dx, z + offset * dz)
+
+        taken = []
+        for offset in range(-24, 25):
+            for y in range(bearing(offset) + 1, top + 1):
+                behind = thick - 1 + math.floor((top - y) * batter_back)
+                if -behind <= offset <= math.floor((top - y) * batter):
+                    cells |= column(offset, y, y)
+                    taken.append(offset)
+        past = [*range(min(taken) - out, min(taken)), *range(max(taken) + 1, max(taken) + out + 1)]
+        for offset in past:
+            cells |= column(offset, bearing(offset) + 1, bearing(offset) + deep)
+        if index < thick or index >= len(stations) - thick:
+            for offset in range(1 - thick - returns, 1 - thick):
+                cells |= column(offset, bearing(offset) + 1, top)
+    return cells
+
+
+def water_runs(land, opened, xs, zs):
+    """The cells inside `xs` and `zs` that water runs into, sideways and down, once `opened` are
+    air. How far one source reaches is not counted."""
+    waiting = [
+        (x, y, z)
+        for x in xs
+        for z in zs
+        for y in land.water_heights(x, z)
+        if (x, y, z) not in opened
+    ]
+    reached = set()
+
+    while waiting:
+        x, y, z = waiting.pop()
+        for cell in ((x - 1, y, z), (x + 1, y, z), (x, y, z - 1), (x, y, z + 1), (x, y - 1, z)):
+            if cell in reached or cell[0] not in xs or cell[2] not in zs:
+                continue
+            if cell in opened or land.block(*cell) == "air":
+                reached.add(cell)
+                waiting.append(cell)
+    return reached
 
 
 class TerrainTest(unittest.TestCase):
@@ -750,27 +812,36 @@ class WaterTest(TerrainTest):
             top = case.points["quay"][0][1]
             self.assertSolid("shore", [(x, y, z) for y in range(top + 1)])
 
-    def test_the_whole_dam_stands_in_the_earth_bank_down_to_the_valleys_rock(self):
+    def test_the_dam_takes_the_place_of_the_bank_that_holds_its_water(self):
         land = ground("shore")
-        line = CASES["quay-and-dam"].points["dam"]
-        top = line[0][1]
-        dam = structure_type("std_dam")
-        thick, batter, back, out = (
-            number(dam, field) for field in ("thick", "batter", "batter_back", "footing_out")
-        )
+        case = CASES["quay-and-dam"]
+        line = case.points["dam"]
+        top, level = line[0][1], case.points["reservoir_level"]
+        thick = number(structure_type("std_dam"), "thick")
         # Far down the valley, where nothing stands on its floor and sides.
         downstream = 100
 
         for (x, z), (dx, dz) in walk(line):
             self.assertEqual((1, 0), (dx, dz), "The front faces down the valley")
-            rock = land.rock(downstream, z)
-            depth = top - (rock + 1)
-            front = math.floor(depth * batter) + out
-            behind = thick - 1 + math.floor(depth * back) + out
-            for column in range(x - behind, x + front + 1):
+            rock = land.bearing(downstream, z)
+            for column in range(x - thick + 1, x + 1):
                 with self.subTest(x=column, z=z):
                     self.assertEqual(top, land.surface(column, z))
-                    self.assertEqual(rock, land.rock(column, z))
+                    self.assertEqual(rock, land.bearing(column, z))
+            if land.surface(downstream, z) < level:
+                behind = land.water_heights(x - thick, z)
+                self.assertEqual(level, max(behind, default=None), (x, z))
+
+    def test_the_dam_displaces_water_which_runs_down_the_valley_without_it(self):
+        land = ground("shore")
+        line = CASES["quay-and-dam"].points["dam"]
+
+        dam = wall_cells(land, line, "std_dam")
+
+        self.assertTrue([cell for cell in dam if land.block(*cell) == "water"])
+        downstream = max(x for x, _, _ in dam) + 8
+        reached = water_runs(land, dam, range(112), range(48, 112))
+        self.assertTrue(any(x > downstream for x, _, _ in reached))
 
     def test_the_dam_holds_the_reservoir_above_a_dry_valley(self):
         case = CASES["quay-and-dam"]
