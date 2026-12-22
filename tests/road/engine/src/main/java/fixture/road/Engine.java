@@ -69,15 +69,20 @@ public final class Engine implements Component {
       requireSolved(road);
 
       List<Position> corners = road.positions(LINE);
+      boolean written = road.has(RADIUS);
+      List<Long> inner = written ? road.integers(RADIUS) : List.<Long>of();
+      long width = road.integer(WIDTH);
+      if (!Profile.takes(corners, written, inner, width)) {
+        throw unlayable();
+      }
+
       long base = corners.get(0).y();
       List<Position> plan = Profile.level(corners, base);
-      List<Long> radii =
-          Profile.radii(corners.size(), road.has(RADIUS) ? road.integers(RADIUS) : List.<Long>of());
-
-      List<Path.Cell> walk = new Path(plan, radii, Path.Laying.WALKED).cells(0);
+      List<Long> radii = Profile.radii(corners.size(), inner);
+      List<Path.Cell> walk = walk(plan, radii, width / 2);
       int[] stations = Profile.cornerStations(corners, radii, walk);
       if (stations == null) {
-        throw new LoweringRefusal("the line misses one of its corners");
+        throw unlayable();
       }
       long[] heights = Profile.heights(corners, stations, walk.size());
 
@@ -92,8 +97,31 @@ public final class Engine implements Component {
               Path.Laying.WALKED,
               List.of(),
               List.of(),
-              keys(heights, base, road.integer(WIDTH) / 2),
+              keys(heights, base, width / 2),
               List.of()));
+    }
+
+    /// The cells of the line, once it can be laid at every offset the deck has.
+    private static List<Path.Cell> walk(List<Position> plan, List<Long> radii, long half)
+        throws LoweringRefusal {
+      try {
+        var path = new Path(plan, radii, Path.Laying.WALKED);
+        for (long across = -half; across <= half; across++) {
+          if (!path.fitsAt(across)) {
+            throw unlayable();
+          }
+        }
+        return path.cells(0);
+      } catch (IllegalArgumentException unfit) {
+        throw unlayable();
+      }
+    }
+
+    /// The members are not ones this deck can be laid from. The Engine runs no solver on an element
+    /// whose lowerer refuses in words of its own, so the refusal calls the saved solution stale,
+    /// which lets the solve run and give the reason.
+    private static LoweringRefusal unlayable() {
+      return new LoweringRefusal("stale_solution");
     }
 
     /// The solved formation is what says the design passed the solver's checks. The refusal words

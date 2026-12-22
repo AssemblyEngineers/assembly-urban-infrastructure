@@ -18,10 +18,6 @@ record Design(Name road, List<Position> corners, List<Long> radii, long width) {
   private static final Name LINE = new Name("line");
   private static final Name RADIUS = new Name("radius");
   private static final Name WIDTH = new Name("width");
-  private static final long MAX_RADIUS = 33_554_432;
-
-  /// A surface with an edge on each side.
-  private static final long LEAST_WIDTH = 3;
 
   /// Reads the members, refusing what no line can be laid from.
   static Design read(Element road, Box bounds) {
@@ -55,6 +51,18 @@ record Design(Name road, List<Position> corners, List<Long> radii, long width) {
             i, "Corners " + i + " and " + (i + 1) + " of the road's line share one column.");
       }
     }
+
+    long length = Profile.length(corners);
+    if (length > Profile.MAX_LENGTH) {
+      throw new Refusal(
+          "The road's line is "
+              + length
+              + " blocks long, counted along x and z. A road takes at most "
+              + Profile.MAX_LENGTH
+              + ".",
+          around(0, corners.size() - 1),
+          line());
+    }
   }
 
   private void checkRadii(boolean written, List<Long> inner) {
@@ -72,14 +80,14 @@ record Design(Name road, List<Position> corners, List<Long> radii, long width) {
 
     for (int i = 0; i < inner.size(); i++) {
       long radius = inner.get(i);
-      if (radius < 0 || radius > MAX_RADIUS) {
+      if (radius < 0 || radius > Profile.MAX_RADIUS) {
         throw new Refusal(
             "Radius "
                 + (i + 1)
                 + " is "
                 + radius
                 + ". Use 0 for a sharp corner or a radius up to "
-                + MAX_RADIUS
+                + Profile.MAX_RADIUS
                 + " blocks.",
             around(i + 1, i + 1),
             new StopSubject(road, RADIUS, i));
@@ -88,10 +96,10 @@ record Design(Name road, List<Position> corners, List<Long> radii, long width) {
   }
 
   private void checkWidth(Box bounds) {
-    if (width < LEAST_WIDTH || width % 2 == 0) {
+    if (width < Profile.LEAST_WIDTH || width % 2 == 0) {
       throw refuseWidth(
           "The deck width must be an odd number of at least "
-              + LEAST_WIDTH
+              + Profile.LEAST_WIDTH
               + ", not "
               + width
               + ".",
@@ -102,6 +110,11 @@ record Design(Name road, List<Position> corners, List<Long> radii, long width) {
         Math.max(bounds.max().x() - bounds.min().x(), bounds.max().z() - bounds.min().z()) + 1;
     if (width > span) {
       throw refuseWidth("A deck " + width + " blocks wide is wider than the site.", bounds);
+    }
+    if (width > Profile.MAX_WIDTH) {
+      throw refuseWidth(
+          "The deck width is " + width + ". A road takes at most " + Profile.MAX_WIDTH + ".",
+          around(0, corners.size() - 1));
     }
   }
 

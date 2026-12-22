@@ -17,6 +17,12 @@ FIXTURE = ROOT / "fixture"
 STONE = {"block": "minecraft:stone", "properties": {}}
 # The solved data file member of each fixture element.
 MEMBERS = {"post": "column", "road": "formation", "grade": "solved"}
+# Edits no deck can be laid from: what road.ae writes, what replaces it and the solve's reason.
+ROAD_EDITS = (
+    ("radius = [4, 0, 0]", "radius = [4, 0]", "one radius for each corner between its ends: 3, not 2"),
+    ("radius = [4, 0, 0]", "radius = [9, 0, 0]", "A radius is too large"),
+    ("width = 3", "width = 4", "an odd number of at least 3, not 4"),
+)
 
 
 def run(ae, site, *args, expect=0):
@@ -131,6 +137,22 @@ def solve_stale(ae, site, inputs):
     return dict(zip(names, events[-1]["review"], strict=True))
 
 
+def assert_bad_road_waits_for_solve(ae, site, inputs):
+    """A road with an accepted formation, edited into members no deck can be laid from, asks to be
+    solved again, and the solve says why."""
+    design = site / "road.ae"
+    accepted = design.read_text()
+    one = ("road", "--component", "roadfixture", "--solver", "formation")
+    for written, edit, reason in ROAD_EDITS:
+        assert written in accepted, written
+        design.write_text(accepted.replace(written, edit))
+        assert_waits_for_solve(ae, site, inputs, {"road": "stale"})
+        result = run(ae, site, "solve", *one, *inputs, expect=1)[-1]["result"]
+        assert result["outcome"] == "stopped", result
+        assert reason in result["report"]["summary"], result
+    design.write_text(accepted)
+
+
 def verify_solve_and_plan(runtime, target):
     """The fixture kinds are pending, solved by the real workers, accepted and planned.
 
@@ -159,6 +181,7 @@ def verify_solve_and_plan(runtime, target):
         accept_solution(site, run(ae, site, "solve", *one, *inputs)[-1]["result"], "post", "column")
         assert solved_payload(site, "post", "column") == b"\x01\x03"
         assert_plan(ae, site, inputs, height=3)
+        assert_bad_road_waits_for_solve(ae, site, inputs)
     print("solved and planned the fixture kinds")
 
 
