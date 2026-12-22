@@ -81,7 +81,7 @@ def crossing(floor, road):
         "road_high_y": floor + 1,
         "road_high_z": (t.ROAD_STEP_Z, 47),
         "river_x": t.VALLEY_RIVER,
-        "river_level": floor - 1,
+        "river_level": floor - t.VALLEY_RIVER_DROP,
     }
 
 

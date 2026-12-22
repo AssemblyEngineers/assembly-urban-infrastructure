@@ -23,9 +23,10 @@ TYPES = (PROOF.parents[1] / "fixture/types.ae").read_text(encoding="utf-8")
 NATURAL = frozenset({"bedrock", "stone", "dirt", "grass_block", "gravel"})
 # The deck the bents and piers below are tried with.
 DECK_WIDTH = 9
-# What the design asks to be free over a road, and the height up to which it fills instead of
-# standing a pier.
+# What the design asks to be free over a road and over water, and the height up to which it fills
+# instead of standing a pier.
 CLEAR_OVER_ROAD = 4
+CLEAR_OVER_WATER = 6
 FILLED_HEIGHT = 2
 TOWARD = {"north": (0, -1), "south": (0, 1), "east": (1, 0), "west": (-1, 0)}
 
@@ -74,6 +75,13 @@ class Ground:
 
     def rock(self, x, z):
         return self.highest(x, z, {"stone"})
+
+    def bearing(self, x, z):
+        """The contract's bearing: the highest rock with two more rock blocks under it."""
+        place = self.marked(x, z, {"stone", "bedrock"}).rfind(b"\1\1\1")
+        if place < 0:
+            raise AssertionError(f"Column {x}, {z} has no bearing")
+        return MIN_Y + place + 2
 
     def water_heights(self, x, z):
         return [MIN_Y + found.start() for found in re.finditer(b"\1", self.marked(x, z, {"water"}))]
@@ -174,19 +182,30 @@ def walk(line):
         yield (x + step * dx, z + step * dz), (-dz, dx)
 
 
+def footings(line):
+    """Each footing under the bents of a line of `std_bents`: the bent's first x and the columns of
+    the footing along and across. The type gives no `footing_out`, so it is 1."""
+    (start, _, z), (end, _, _) = line
+    long, out = number(structure_type("std_bents"), "long", 2), 1
+    for first in bents(line):
+        xs = range(max(start, first - out), min(end, first + long - 1 + out) + 1)
+        for side in legs(z):
+            yield first, xs, range(side[0] - out, side[-1] + out + 1)
+
+
 class TerrainTest(unittest.TestCase):
     def assertBears(self, name, xs, zs):
-        """The footprint lies on one rock surface with at most 1 block of fall and at least two
-        more solid natural blocks below, with no water or paving on the columns."""
+        """The footprint of one footing bears. The rule is the contract's bearing, which is the
+        highest rock with two more rock blocks under it, plus at most 1 block of fall across the
+        footprint, which the design asks for and the contract does not. No column of it has water
+        or a road on it."""
         land = ground(name)
-        tops = [land.rock(x, z) for x in xs for z in zs]
+        tops = [land.bearing(x, z) for x in xs for z in zs]
         self.assertLessEqual(max(tops) - min(tops), 1, (name, xs, zs, tops))
         for x in xs:
             for z in zs:
-                top = land.rock(x, z)
-                below = {land.block(x, top - 1, z), land.block(x, top - 2, z)}
-                self.assertLessEqual(below, {"stone", "bedrock"}, (name, x, z))
-                self.assertNotEqual("water", land.block(x, land.surface(x, z) + 1, z))
+                above = land.block(x, land.surface(x, z) + 1, z)
+                self.assertNotIn(above, {"water", "gray_concrete"}, (name, x, z))
 
     def assertWaterFills(self, name, xs, zs, level):
         land = ground(name)
@@ -358,13 +377,13 @@ class ValleyTest(TerrainTest):
             with self.subTest(name):
                 self.assertEqual({every}, gaps(bents(line)))
 
-    def test_the_valleys_road_and_river_each_lie_between_two_bents(self):
+    def test_the_valleys_road_and_river_each_lie_between_two_footings(self):
         for name in ("portal-bents", "low-soffit", "moved-bridge", "built-since-solving"):
             case = CASES[name]
             line = case.points.get("moved_line", case.points["line"])
-            taken = {x for first in bents(line) for x in (first, first + 1)}
+            taken = {x for _, xs, _ in footings(line) for x in xs}
             with self.subTest(name):
-                self.assertEqual(9, len(span(case.points["road_x"])))
+                self.assertEqual(8, len(span(case.points["road_x"])))
                 for crossed in ("road_x", "river_x"):
                     self.assertFalse(taken & set(span(case.points[crossed])), crossed)
 
@@ -413,6 +432,19 @@ class ValleyTest(TerrainTest):
         self.assertEqual(CLEAR_OVER_ROAD, free[0])
         self.assertEqual(CLEAR_OVER_ROAD - 1, min(free.values()))
 
+    def test_no_water_under_a_line_is_nearer_the_deck_than_a_deck_may_be(self):
+        for name, terrain, ((start, deck, z), (end, _, _)) in self.valley_lines():
+            land = ground(terrain)
+            over_water = [
+                deck - max(heights) - 1
+                for x in range(start, end + 1)
+                for column in range(z - DECK_WIDTH // 2, z + DECK_WIDTH // 2 + 1)
+                if (heights := land.water_heights(x, column))
+            ]
+            with self.subTest(name):
+                self.assertTrue(over_water)
+                self.assertGreaterEqual(min(over_water), CLEAR_OVER_WATER)
+
     def test_each_road_runs_across_the_whole_box(self):
         for name in ("portal-bents", "road-below"):
             case = CASES[name]
@@ -424,15 +456,27 @@ class ValleyTest(TerrainTest):
                     self.assertEqual("gray_concrete", land.block(x, top, z), (name, x, z))
                     self.assertEqual("air", land.block(x, top + 1, z), (name, x, z))
 
-    def test_every_bent_that_stands_has_rock_under_both_legs(self):
+    def test_every_footing_that_stands_bears_clear_of_the_road_and_river(self):
         skipped = CASES["road-below"].points["bent_in_road_x"]
         for name, terrain, line in self.valley_lines():
-            for x in bents(line):
-                if name == "road-below" and x == skipped:
+            road = set(span(CASES[name].points["road_x"]))
+            river = set(span(CASES[name].points["river_x"]))
+            for first, xs, zs in footings(line):
+                if name == "road-below" and first == skipped:
                     continue
-                for side in legs(line[0][2]):
-                    with self.subTest(case=name, x=x, z=side):
-                        self.assertBears(terrain, (x, x + 1), side)
+                with self.subTest(case=name, x=first, z=zs):
+                    self.assertFalse(set(xs) & (road | river))
+                    self.assertBears(terrain, xs, zs)
+
+    def test_the_moved_line_shares_no_footing_with_the_old_one(self):
+        case = CASES["moved-bridge"]
+
+        old, new = (
+            {(x, z) for _, xs, zs in footings(case.points[line]) for x in xs for z in zs}
+            for line in ("line", "moved_line")
+        )
+
+        self.assertFalse(old & new)
 
     def test_each_river_is_water_for_its_full_width_and_closed_on_its_banks(self):
         for name in ("portal-bents", "road-below"):
