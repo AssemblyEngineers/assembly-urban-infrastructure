@@ -160,6 +160,7 @@ CASES = MappingProxyType({
             pocket_x=t.POCKET[0],
             pocket_z=t.POCKET[1],
             pocket_rock_y=t.POCKET_ROCK,
+            pocket_crust_y=t.POCKET_CRUST,
         ),
         case(
             "wall-and-earthwork",
