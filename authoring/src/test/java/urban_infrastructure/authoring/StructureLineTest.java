@@ -839,6 +839,21 @@ final class StructureLineTest {
     assertDoesNotThrow(() -> carriedOn(before, site, 3, 5).requireSteps(0, 0));
   }
 
+  @Test
+  void findsAStepAtColumnsNearerAlongXAndZThanInAStraightLine() {
+    var site = box(-70, 0, -40, 90, 2000, 40);
+    var line =
+        List.of(
+            at(0, 1000, 0), at(3, 1000, -3), at(10, 1000, -14), at(-6, 996, -14), at(-3, 1001, 0));
+
+    StructureLine structure = carriedOn(line, site, 8, 43);
+
+    // Column (3, -10) is 2 along x and 3 along z from station 12, past 3 and a half in a straight
+    // line.
+    Refusal refusal = assertThrows(Refusal.class, () -> structure.requireSteps(-2, 2));
+    assertTrue(refusal.getMessage().contains("at station 12, "), refusal.getMessage());
+  }
+
   private static StructureLine carriedOn(List<Position> line, Box site, long from, long to) {
     Map<String, Object> road = Map.of("line", line, "width", 1L);
     Map<String, Object> structure =

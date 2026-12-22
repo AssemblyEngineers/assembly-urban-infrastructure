@@ -259,12 +259,14 @@ no design can use them.
 * A deck may not step two blocks or more between two columns that share a side. The kind of the
   structure gives the deck's width, as offsets across the line, so it asks for this check.
   * A column has the height of the nearest station in plan, the earlier one when two are as near,
-    among the stations of the stretch and a margin of the deck's width on either side. It counts
-    when that station is in the stretch.
+    among the stations of the stretch and a margin on either side. The margin is as long as the
+    deck is wide, or as long as the larger offset where that is more. The column counts when its
+    station is in the stretch.
   * A station is looked for no farther along x or z than the larger offset, one block more for a
-    column that lies that far out. The line elsewhere takes no column from the stretch. Another
-    pass of it can still add a column within that reach, at the stretch's height, and a step
-    can follow from that.
+    column that lies that far out. No station outside that window gives a column its height.
+  * Near another pass of the same line, within the deck's reach, a column of that pass can count
+    at the stretch's height. A step can then be reported that the stretch alone does not have, or
+    named at another station.
   * The columns are the band of the whole line, so where another pass of a host runs nearer to a
     column than the stretch does, the column can fall outside the offsets and is not part of the
     deck.

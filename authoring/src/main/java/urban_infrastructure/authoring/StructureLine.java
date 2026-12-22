@@ -662,17 +662,21 @@ record StructureLine(
 
   /// The station of each column of the band that counts toward the stretch, by the column at y 0.
   ///
-  /// A column takes the nearest station of a window, the stretch and a margin of the deck's width
-  /// on either side, looked for no farther along x and along z than the deck reaches. One with no
-  /// station there is not part of this deck. The rest of the line has no say, so another pass of it
-  /// takes no column from the stretch and adds only those the deck reaches. A line that turns back
-  /// beside itself is such a pass where it leaves the window.
+  /// A column takes the nearest station of a window, looked for no farther along x and along z than
+  /// the deck reaches. One with no station there is not part of this deck. The window is the
+  /// stretch and a margin on either side, as long as the deck is wide or as the larger offset where
+  /// that is more. No station outside the window is looked at. A line that turns back beside itself
+  /// is another pass where it leaves the window.
   ///
   /// The reach is the larger offset, and one more for a column that lies that far out: stations are
   /// walked block by block, so such a column can be a cell farther from its station. Without the
   /// extra cell steps are missed, and with it for every column a deck beside another pass is
-  /// refused. With offsets that differ on each side, a column of another pass on the narrow side
-  /// can still count within the wider reach.
+  /// refused.
+  ///
+  /// What stays: another pass of the line within the reach can add columns that the stretch alone
+  /// does not have, at the stretch's heights, so a step can be reported that the stretch alone does
+  /// not have, or named at another station. With offsets that differ on each side this also happens
+  /// on the narrow side.
   ///
   /// The band is the whole line's, which gives a column to the pass nearest to it. A column of the
   /// stretch that another pass is nearer to lies at another offset there, and is not laid at all
