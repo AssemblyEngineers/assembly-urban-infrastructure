@@ -985,19 +985,39 @@ class GroundTest(TerrainTest):
         for x, y, z in CASES["sewer-network"].points["shafts"]:
             self.assertEqual(y, land.surface(x, z))
 
-    def test_the_median_has_roadway_on_both_sides_and_the_outer_edge_on_one(self):
+    def test_the_median_has_roadway_on_both_sides_and_each_outer_edge_on_one(self):
+        case = CASES["lamps"]
         land = ground("street")
-        near, far = t.CARRIAGEWAYS
 
-        for x in range(64):
-            for z in (*span(near), *span(far)):
-                self.assertEqual("gray_concrete", land.block(x, t.STREET_Y, z))
-            self.assertEqual("grass_block", land.block(x, t.STREET_Y, t.MEDIAN_Z))
-            self.assertEqual("grass_block", land.block(x, t.STREET_Y, t.OUTER_EDGE_Z))
-        self.assertTrue(near[1] < t.MEDIAN_Z < far[0])
-        self.assertLess(t.OUTER_EDGE_Z, near[0])
-        road_rows = [z for z in range(t.OUTER_EDGE_Z) if land.block(0, 0, z) == "gray_concrete"]
-        self.assertEqual([], road_rows)
+        def roadway(name):
+            """The sides of a lamp line that have roadway, looking along the line."""
+            found = set()
+            for (x, z), (dx, dz) in walk(case.points[name]):
+                y = case.points[name][0][1]
+                stands_on = (land.block(x, y, z), land.block(x, y + 1, z))
+                self.assertEqual(("grass_block", "air"), stands_on)
+                found.add(
+                    frozenset(
+                        side
+                        for side, turn in (("right", 1), ("left", -1))
+                        for away in range(1, 13)
+                        if land.block(x + turn * away * dx, y, z + turn * away * dz)
+                        == "gray_concrete"
+                    )
+                )
+            self.assertEqual(1, len(found), name)
+            return found.pop()
+
+        near, far = roadway("near_outer_edge"), roadway("far_outer_edge")
+
+        self.assertEqual({"right", "left"}, roadway("median"))
+        # The road is on a different side of each edge, so one turn for all lamps fails one.
+        self.assertEqual([1, 1], [len(near), len(far)])
+        self.assertNotEqual(near, far)
+        for name in ("near_roadway_z", "far_roadway_z"):
+            for x in range(64):
+                for z in span(case.points[name]):
+                    self.assertEqual("gray_concrete", land.block(x, 0, z), (x, z))
 
     def test_each_leg_of_the_climb_rises_exactly_1_in_6_by_station(self):
         case = CASES["climbing-curve"]

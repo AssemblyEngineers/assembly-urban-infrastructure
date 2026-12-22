@@ -494,7 +494,7 @@ def steps(land):
 STREET_Y = 0
 CARRIAGEWAYS = ((14, 20), (26, 32))
 MEDIAN_Z = 23
-OUTER_EDGE_Z = 11
+OUTER_EDGES_Z = (11, 35)
 KERBS_Z = (13, 33)
 STREET_LINE = (0, 63)
 
