@@ -1,3 +1,8 @@
 rootProject.name = 'assembly-urban-infrastructure'
 
 include 'engine', 'authoring', 'studio'
+
+// The offline tests install this component's dependent, which is never published.
+include 'postEngine', 'postAuthoring'
+project(':postEngine').projectDir = file('tests/post/engine')
+project(':postAuthoring').projectDir = file('tests/post/authoring')

@@ -1,0 +1,32 @@
+// The fixture component comes in two builds that differ in one class: the block of a post. The
+// second reads a clock to choose it, so the offline test can show the loader refusing it.
+sourceSets {
+    main { java.srcDir 'src/allowed/java' }
+    forbidden { java.srcDirs = ['src/main/java', 'src/forbidden/java'] }
+}
+
+dependencies {
+    compileOnly rootProject.extensionApi
+    forbiddenCompileOnly rootProject.extensionApi
+}
+
+// Nothing here ships, so no jar of this project goes beside the component in build/libs.
+tasks.withType(Jar).configureEach {
+    destinationDirectory = layout.buildDirectory.dir('libs')
+}
+
+def authoringJar = project(':postAuthoring').tasks.named('jar', Jar).flatMap { it.archiveFile }
+def registerComponentJar = { String task, String file, SourceSet engine ->
+    tasks.register(task, Jar) {
+        archiveFileName = file
+        destinationDirectory = rootProject.layout.buildDirectory.dir('fixture-components')
+        from rootProject.file('tests/post/component.json')
+        from engine.output
+        from(authoringJar) {
+            into 'META-INF/assembly'
+            rename { 'authoring.jar' }
+        }
+    }
+}
+registerComponentJar('postJar', 'postfixture.jar', sourceSets.main)
+registerComponentJar('forbiddenPostJar', 'postfixture-forbidden.jar', sourceSets.forbidden)
