@@ -6,3 +6,8 @@ include 'engine', 'authoring', 'studio'
 include 'postEngine', 'postAuthoring'
 project(':postEngine').projectDir = file('tests/post/engine')
 project(':postAuthoring').projectDir = file('tests/post/authoring')
+
+// They also install a stand-in road for this component to carry, which is never published either.
+include 'roadEngine', 'roadAuthoring'
+project(':roadEngine').projectDir = file('tests/road/engine')
+project(':roadAuthoring').projectDir = file('tests/road/authoring')

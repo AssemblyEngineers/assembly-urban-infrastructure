@@ -1,0 +1,7 @@
+earthwork grade {
+  areas = [{ box = { min = [0, -64, 0] max = [31, 8, 15] } }]
+  cut_slope = 1
+  fill_slope = 1
+  replant = none
+  fits = [road]
+}
