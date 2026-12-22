@@ -3,9 +3,13 @@
 Urban Infrastructure is an Assembly Engine extension for the things a city needs that aren't
 buildings, such as bridges, tunnels, retaining walls and sewers. It builds on
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks), which shapes the
-ground around them. What builds today is an empty component: the Engine, the authoring worker
-and Studio each have an entry class that registers nothing, so a design cannot declare a
-structure yet.
+ground around them. What builds today registers no element kind, so a design cannot declare a
+structure yet. The Engine part declares the site settings, and the entry classes of the authoring
+worker and Studio register nothing.
+
+A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
+blocks that stay clear over a road and over water across its full width. Nothing reads them yet, and
+the range of 1 to 64 they declare is shown by editors but not enforced by the Engine.
 
 [Structure types](docs/types.md) is the contract for the elements that say how a bridge, a wall or a
 tunnel is made. [Saved formats](docs/formats.md) is the contract for the file a solver saves its answer
@@ -113,8 +117,10 @@ every listed jar's hash, the launcher's hash, the executables and the physics pa
 
 A structure carries or crosses an element of another component, such as a road, which is its
 host. No structure exists yet. What exists is `HostLine` in `urban_infrastructure.authoring`,
-which reads a host's line for the structures to come. It is package-private, so other components
-cannot call it. A host has to keep its members as described here for it to be read.
+which reads a host's line for the structures to come, its radii, stations and deck footprint
+included. It lays the line with the same code that lays [a structure's own](#a-structures-line-and-stretch).
+It is package-private, so other components cannot call it. A host has to keep its members as
+described here for it to be read.
 
 ### Members of a host
 
@@ -165,7 +171,8 @@ corners, no `radius` member, a number of radii other than one for each inner cor
 `width`, a line that cannot be laid or that folds back on itself, a width that cannot be laid
 around the line's turns, or a rounded corner that climbs. A reader that takes the host from the
 solve's `Problem` also refuses a corner outside the site and a width wider than the site.
-`HostLine` does not apply a host's own limits, such as a steepest grade.
+`HostLine` does not apply a host's own limits, such as a steepest grade. A structure that carries
+the host applies its own, as [below](#a-structures-line-and-stretch).
 
 ### The stand-in road
 
@@ -216,6 +223,45 @@ The road's solve stops, with the reason and the member at fault, when:
 
 The last three limits on climbs exist because one sweep gives each column the height of a station
 beside it. Without them some columns of the deck would get two blocks.
+
+## A structure's line and stretch
+
+A structure follows a line of its own or the line of the element it carries, and covers a stretch
+of it from a first to a last station. `StructureLine` and `KeepOut` in
+`urban_infrastructure.authoring` apply these rules. No element kind declares the members yet, so
+no design can use them.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `path` | Positions | The corners of a line of its own, with their heights |
+| `radius` | Integers | For `path`: one radius for each inner corner, from 0 (sharp) to 33554432. Left out, every corner is sharp |
+| `carries` | Element | The host whose line it follows |
+| `from`, `to` | Integer | For `carries`: the first and last station, counted from the start of the host's line. Left out, they are 0 and the host's last station |
+| `max_grade` | Number | The steepest a run may be, 1/6 when left out. 0 or less allows no climb |
+| `keep` | Records of `box` | Boxes the structure may not touch |
+
+* Exactly one of `path` and `carries` is given. With `path`, `from` and `to` are not read, and with
+  `carries`, `radius` is not read.
+* A `path` has from 2 to 1,024 corners, all inside the site, and no two in a row in one column. Its
+  stations and heights follow [the rules for a host](#members-of-a-host), and the structure covers
+  all of them.
+* A carried line is the whole line of the host, however short the stretch. `from` is below `to`,
+  both on the line. A reversed pair is refused and not swapped.
+* A line that both curves and climbs is refused. For a carried line that refuses the whole host,
+  wherever the stretch is.
+* A run lies between two neighboring corners that lie on stations, and its grade is its rise or fall
+  over its number of stations. A run steeper than `max_grade`, with two neighboring stations in the
+  stretch, stops the solve. The grades are compared exactly.
+* A deck may not step two blocks or more between two columns that share a side. Each column has the
+  height of the station nearest to it in plan, the earlier one when two are as near, and only
+  columns whose station is in the stretch count. The kind of the structure gives the deck's width,
+  so it asks for this check. A line that runs straight along x or z, no steeper than 1 in 1, has no
+  such step at any width. Slants and sharp corners can, and a line that passes over itself two or
+  more blocks higher always does.
+* A structure may not touch a box of its `keep` or one that the site protects. The stop is for the
+  first it meets, those of `keep` first in written order. Each kind asks this of its own cells.
+
+Each stop gives its reason, a box and, where one is at fault, the member and its entry.
 
 ## Offline checks
 
