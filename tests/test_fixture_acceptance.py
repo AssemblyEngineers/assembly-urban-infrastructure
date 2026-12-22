@@ -1,5 +1,6 @@
 """Check the offline editor's guards on the one file an accepted solve replaces."""
 
+import json
 from pathlib import Path
 import struct
 from tempfile import TemporaryDirectory
@@ -77,7 +78,61 @@ class FixtureAcceptanceTest(unittest.TestCase):
                 self.assertFalse((self.site / "data").exists())
                 self.assertEqual(b"design", self.design.read_bytes())
 
-    def test_refuses_a_stopped_solve_and_an_offer_with_more_than_one_file(self):
+    def offer_store(self):
+        ground = self.site / ".ae/jobs" / ("a" * 64) / "store/post/ground.aeground"
+        ground.parent.mkdir(parents=True)
+        ground.write_bytes(b"ground")
+        target = self.site / "data/stores/earthworks/post/ground.aeground"
+        record = {
+            "path": "post/ground.aeground",
+            "oldUri": ground.as_uri(),
+            "newUri": target.as_uri(),
+            "fingerprint": digest(b"ground"),
+        }
+        store = {
+            "kind": "solverStore",
+            "directory": "data/stores/earthworks",
+            "fingerprint": digest(b"[]"),
+            "designFingerprint": self.solved["designFingerprint"],
+            "solutionFingerprint": self.solved["solutionFingerprint"],
+            "files": [record],
+        }
+        self.result["edit"]["documentChanges"].append(store)
+        return store, record, target
+
+    def test_accepts_a_store_file_beside_the_solution_and_over_an_earlier_one(self):
+        store, _, ground = self.offer_store()
+        self.accept()
+        self.assertEqual(b"solution", self.target.read_bytes())
+        self.assertEqual(b"ground", ground.read_bytes())
+
+        # The Engine's digest of a store that holds this one owner and file.
+        entries = [["post/", None], ["post/ground.aeground", digest(b"ground")]]
+        store["fingerprint"] = digest(json.dumps(entries, separators=(",", ":")).encode())
+        self.solved["previousFingerprint"] = digest(b"solution")
+        self.accept()
+        ground.write_bytes(b"newer")
+        with self.assertRaisesRegex(ValueError, "store changed"):
+            self.accept()
+
+    def test_moves_nothing_when_a_store_offer_is_wrong(self):
+        store, record, ground = self.offer_store()
+        for offered, field, value in (
+            (store, "directory", "data/solved"),
+            (store, "directory", "data/stores/.."),
+            (store, "designFingerprint", digest(b"older design")),
+            (store, "fingerprint", digest(b"another store")),
+            (record, "path", "other/ground.aeground"),
+            (record, "path", "post/../../ground.aeground"),
+            (record, "fingerprint", digest(b"another solve")),
+            (record, "newUri", self.design.as_uri()),
+        ):
+            with self.subTest(field=field, value=value), patch.dict(offered, {field: value}):
+                with self.assertRaises(ValueError):
+                    self.accept()
+                self.assertFalse((self.site / "data").exists())
+
+    def test_refuses_a_stopped_solve_and_an_incomplete_store_offer(self):
         for field, value in (
             ("outcome", "stopped"),
             ("job", "../outside"),
