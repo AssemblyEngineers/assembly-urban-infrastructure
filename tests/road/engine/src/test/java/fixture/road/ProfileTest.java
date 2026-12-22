@@ -85,10 +85,13 @@ final class ProfileTest {
     var dropped = List.of(at(0, 0), at(0, 4), at(1, 2));
     var before = List.of(at(4, 5), at(1, 1), at(2, 2), at(2, 3), at(1, 0));
     var backwards = List.of(at(0, 5), at(1, 0), at(1, 1), at(0, 0));
+    // The whole walk is shorter than the one up to corner 2.
+    var shorter = List.of(at(0, 0), at(5, 2), at(4, 2));
 
     assertEquals(1, Profile.folded(stations(dropped, List.of(0L, 0L, 0L))));
     assertEquals(1, Profile.folded(stations(before, List.of(0L, 0L, 2L, 0L, 0L))));
     assertEquals(2, Profile.folded(stations(backwards, List.of(0L, 0L, 0L, 0L))));
+    assertEquals(1, Profile.folded(stations(shorter, List.of(0L, 0L, 0L))));
   }
 
   @Test
