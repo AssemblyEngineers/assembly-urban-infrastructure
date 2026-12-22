@@ -719,36 +719,86 @@ class WallTest(TerrainTest):
     def test_the_cut_is_steep_in_front_of_both_walls(self):
         land = ground("cut")
 
-        for z in span(t.EARTHWORK_WALL_Z):
-            self.assertEqual(0, land.surface(t.CUT_WALL_X, z))
-            self.assertGreaterEqual(land.surface(t.CUT_WALL_X + 2, z), 8)
-        for z in span(t.HEADWALL_Z):
-            self.assertEqual(0, land.surface(t.CUT_WALL_X, z))
+        for (x, z), (dx, dz) in walk(CASES["wall-and-earthwork"].points["line"]):
+            self.assertEqual(0, land.surface(x, z))
+            self.assertGreaterEqual(land.surface(x - 2 * dx, z - 2 * dz), 8)
+        for (x, z), _ in walk(CASES["hollow-wall"].points["line"]):
+            self.assertEqual(0, land.surface(x, z))
 
     def test_the_hollow_behind_the_headwall_runs_past_both_its_ends(self):
         land = ground("cut")
-        xs, zs = t.HOLLOW
+        points = CASES["hollow-wall"].points
+        xs, zs = points["hollow_x"], points["hollow_z"]
+        (_, top, start), (_, _, end) = points["line"]
 
-        self.assertLess(zs[0], t.HEADWALL_Z[0])
-        self.assertGreater(zs[1], t.HEADWALL_Z[1])
+        self.assertLess(zs[0], start)
+        self.assertGreater(zs[1], end)
         for x in span(xs):
             for z in span(zs):
-                self.assertEqual(t.HOLLOW_Y, land.surface(x, z))
+                self.assertEqual(points["hollow_y"], land.surface(x, z))
         for z in span(zs):
-            self.assertEqual(t.CUT_CREST, land.surface(xs[1] + 1, z))
+            self.assertEqual(top, land.surface(xs[1] + 1, z))
         for z in (zs[0] - 1, zs[1] + 1):
-            self.assertEqual(t.CUT_CREST, land.surface(xs[0], z))
+            self.assertEqual(top, land.surface(xs[0], z))
 
-    def test_bearing_under_the_headwall_drops_in_a_pocket_of_soil(self):
+    def test_the_default_returns_close_the_hollow_behind_the_headwall(self):
         land = ground("cut")
-        xs, zs = t.POCKET
+        line = CASES["hollow-wall"].points["line"]
+        top = line[0][1]
+        stations = list(walk(line))
+        (x, z), (dx, dz) = stations[len(stations) // 2]
+        behind = (x - WALL_THICK * dx, z - WALL_THICK * dz)
+        floor = land.surface(*behind)
 
-        self.assertIn(t.CUT_WALL_X, span(xs))
-        for z in span(t.HEADWALL_Z):
-            rock = land.rock(t.CUT_WALL_X, z)
-            self.assertEqual(t.POCKET_ROCK if z in span(zs) else -3, rock, z)
-            soil = {land.block(t.CUT_WALL_X, y, z) for y in range(rock + 1, 0)}
-            self.assertEqual({"dirt"}, soil)
+        # The type gives no `returns`, so the contract's own number holds.
+        self.assertNotIn("returns =", structure_type("std_retaining"))
+        # The ground behind falls away to about the level in front, not by a step or two.
+        self.assertLessEqual(floor, land.surface(x + dx, z + dz) + 1)
+
+        def reaches_the_front(wall):
+            start = (behind[0], floor + 1, behind[1])
+            waiting, seen = [start], {start}
+            while waiting:
+                cx, cy, cz = waiting.pop()
+                if (cx - x) * dx + (cz - z) * dz > 0:
+                    return True
+                for step in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
+                    cell = (cx + step[0], cy + step[1], cz + step[2])
+                    inside = 0 <= cell[0] <= 47 and -16 <= cell[1] <= top and 0 <= cell[2] <= 79
+                    free = inside and cell not in seen and cell not in wall
+                    if free and land.block(*cell) == "air":
+                        seen.add(cell)
+                        waiting.append(cell)
+            return False
+
+        for returns, open_to_front in ((WALL_RETURNS, False), (WALL_RETURNS - 1, True), (0, True)):
+            with self.subTest(returns=returns):
+                wall = wall_cells(land, line, "std_retaining", returns)
+                self.assertNotIn((behind[0], floor + 1, behind[1]), wall)
+                self.assertEqual(open_to_front, reaches_the_front(wall))
+
+    def test_bearing_under_the_headwall_drops_below_a_crust_of_stone(self):
+        land = ground("cut")
+        points = CASES["hollow-wall"].points
+        xs, zs = points["pocket_x"], points["pocket_z"]
+        deep, crust = points["pocket_rock_y"], points["pocket_crust_y"]
+        line = points["line"]
+        x = line[0][0]
+        usual = -3
+
+        self.assertIn(x, span(xs))
+        self.assertTrue(any(z in span(zs) for (_, z), _ in walk(line)))
+        for (_, z), _ in walk(line):
+            with self.subTest(z=z):
+                if z not in span(zs):
+                    self.assertEqual((usual, usual), (land.rock(x, z), land.bearing(x, z)))
+                    continue
+                # The first stone from above is no bearing, with soil below it and above the rock.
+                self.assertEqual((crust, deep), (land.rock(x, z), land.bearing(x, z)))
+                soil = {land.block(x, y, z) for y in range(deep + 1, crust)}
+                self.assertEqual({"dirt"}, soil)
+                self.assertGreaterEqual(len(range(deep + 1, crust)), 2)
+                self.assertEqual({"dirt"}, {land.block(x, y, z) for y in range(crust + 1, 0)})
 
     def test_each_retaining_wall_has_its_top_at_the_ground_it_holds(self):
         for name, point in (
