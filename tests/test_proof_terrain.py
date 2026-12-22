@@ -28,6 +28,8 @@ DECK_WIDTH = 9
 CLEAR_OVER_ROAD = 4
 CLEAR_OVER_WATER = 6
 FILLED_HEIGHT = 2
+# How many blocks out the side of a fill takes for each block down, as `fixture/grade.ae` has it.
+FILL_SLOPE = 1
 # What the contract gives a wall whose type says nothing.
 WALL_THICK = 2
 WALL_RETURNS = 3
@@ -499,8 +501,13 @@ class ValleyTest(TerrainTest):
             ("road-below", "line"),
             ("low-soffit", "line"),
             ("moved-bridge", "moved_line"),
+            ("deleted-bridge", "line"),
+            ("built-since-solving", "line"),
         ):
             yield name, CASES[name].terrain, CASES[name].points[point]
+
+    def valley_cases(self):
+        return [case for case in CASES.values() if case.terrain in ("valley", "wide_road")]
 
     def test_even_spacing_puts_a_bent_every_12_stations_on_each_line(self):
         every = number(structure_type("std_bents"), "every")
@@ -510,6 +517,13 @@ class ValleyTest(TerrainTest):
         for name, _, line in self.valley_lines():
             with self.subTest(name):
                 self.assertEqual({every}, gaps(bents(line)))
+
+    def test_the_cases_about_a_solved_bridge_start_from_one_bridge(self):
+        solved = CASES["portal-bents"].points["line"]
+
+        for name in ("deleted-bridge", "moved-bridge", "built-since-solving"):
+            with self.subTest(name):
+                self.assertEqual(solved, CASES[name].points["line"])
 
     def test_the_valleys_road_and_river_each_lie_between_two_footings(self):
         for name in ("portal-bents", "low-soffit", "moved-bridge", "built-since-solving"):
@@ -580,15 +594,14 @@ class ValleyTest(TerrainTest):
                 self.assertGreaterEqual(min(over_water), CLEAR_OVER_WATER)
 
     def test_each_road_runs_across_the_whole_box(self):
-        for name in ("portal-bents", "road-below"):
-            case = CASES[name]
+        for case in self.valley_cases():
             land = ground(case.terrain)
             for x in span(case.points["road_x"]):
                 for z in range(48):
                     high = z >= case.points["road_high_z"][0]
                     top = case.points["road_high_y" if high else "road_y"]
-                    self.assertEqual("gray_concrete", land.block(x, top, z), (name, x, z))
-                    self.assertEqual("air", land.block(x, top + 1, z), (name, x, z))
+                    self.assertEqual("gray_concrete", land.block(x, top, z), (case.name, x, z))
+                    self.assertEqual("air", land.block(x, top + 1, z), (case.name, x, z))
 
     def test_every_footing_that_stands_bears_clear_of_the_road_and_river(self):
         skipped = CASES["road-below"].points["bent_in_road_x"]
@@ -613,13 +626,16 @@ class ValleyTest(TerrainTest):
         self.assertFalse(old & new)
 
     def test_each_river_is_water_for_its_full_width_and_closed_on_its_banks(self):
-        for name in ("portal-bents", "road-below"):
-            case = CASES[name]
+        for case in self.valley_cases():
             first, last = case.points["river_x"]
             level = case.points["river_level"]
             river = span(case.points["river_x"])
+            land = ground(case.terrain)
 
             self.assertWaterFills(case.terrain, river, range(48), level)
+            for x in river:
+                for z in range(48):
+                    self.assertEqual(level, max(land.water_heights(x, z)), (case.name, x, z))
             banks = [(x, level, z) for x in (first - 1, last + 1) for z in range(48)]
             self.assertSolid(case.terrain, banks)
             self.assertSolid(case.terrain, [(x, level, z) for z in (-1, 48) for x in river])
@@ -657,6 +673,23 @@ class StraitTest(TerrainTest):
         banks = [(x, level, z) for x in (first - 1, last + 1) for z in range(48)]
         self.assertSolid("strait", banks)
         self.assertSolid("strait", [(x, level, z) for z in (-1, 48) for x in water])
+
+    def test_each_deck_over_the_strait_clears_the_water_and_lands_on_both_banks(self):
+        for name in ("through-arch", "piers-in-water"):
+            case = CASES[name]
+            (start, deck, z), (end, _, _) = case.points["line"]
+            land = ground(case.terrain)
+            over_water = [
+                deck - max(heights) - 1
+                for x in range(start, end + 1)
+                for column in range(z - DECK_WIDTH // 2, z + DECK_WIDTH // 2 + 1)
+                if (heights := land.water_heights(x, column))
+            ]
+            with self.subTest(name):
+                self.assertTrue(over_water)
+                self.assertGreaterEqual(min(over_water), CLEAR_OVER_WATER)
+                self.assertEqual([deck - 1] * 2, [land.surface(x, z) for x in (start, end)])
+                self.assertTrue(all(land.surface(x, z) < deck for x in range(start, end + 1)))
 
     def test_hangers_posts_and_crossbeams_stand_exactly_every_6(self):
         arch = structure_type("std_arch")
@@ -1006,6 +1039,10 @@ class WaterTest(TerrainTest):
                 self.assertEqual([], land.water_heights(column, z), (column, z))
         for end in (near - 1, far + 1):
             self.assertGreater(land.surface(x, end), level)
+        # The line crosses all of the valley that lies below the water, seen past the bank.
+        for z in range(48, 112):
+            if land.surface(100, z) < level:
+                self.assertTrue(near <= z <= far, z)
 
     def test_the_lock_and_the_weir_each_join_deep_water_at_two_levels(self):
         case = CASES["lock-and-weir"]
@@ -1081,6 +1118,12 @@ class WaterTest(TerrainTest):
             self.assertGreaterEqual(len(land.water_heights(x, z)), 2, x)
         self.assertSolid("culvert", [(x, level, z) for x in (channel[0] - 1, channel[1] + 1)])
         self.assertGreaterEqual(road - 1 - level, 2)
+        # The road stands on fill, and the fill's sides come down inside the box.
+        (_, _, low_z), (_, _, high_z) = case.box
+        for x in range(start, end + 1):
+            height = road - land.surface(x, z)
+            reach = DECK_WIDTH // 2 + FILL_SLOPE * height
+            self.assertTrue(low_z <= z - reach and z + reach <= high_z, (x, height))
 
 
 class GroundTest(TerrainTest):
@@ -1103,6 +1146,21 @@ class GroundTest(TerrainTest):
                     self.assertGreaterEqual(land.rock(x, z), start[1] + size + 2)
         for x, y, z in points["shafts"]:
             self.assertEqual(y, land.surface(x, z))
+
+    def test_a_shaft_stands_over_every_end_of_a_conduit_that_joins_no_other(self):
+        points = CASES["sewer-network"].points
+        conduits = [points[name] for name in ("first", "second", "third")]
+
+        def lies_on(place, conduit):
+            return all(low <= one <= high for low, one, high in zip(conduit[0], place, conduit[1]))
+
+        open_ends = {
+            (x, z)
+            for conduit in conduits
+            for x, y, z in conduit
+            if sum(lies_on((x, y, z), other) for other in conduits) == 1
+        }
+        self.assertEqual(open_ends, {(x, z) for x, _, z in points["shafts"]})
 
     def test_the_median_has_roadway_on_both_sides_and_each_outer_edge_on_one(self):
         case = CASES["lamps"]
@@ -1133,6 +1191,12 @@ class GroundTest(TerrainTest):
         # The road is on a different side of each edge, so one turn for all lamps fails one.
         self.assertEqual([1, 1], [len(near), len(far)])
         self.assertNotEqual(near, far)
+        # Each roadway named lies between the median and the outer edge on its side.
+        median = case.points["median"][0][2]
+        for side, roadway_z in (("near", "near_roadway_z"), ("far", "far_roadway_z")):
+            edge = case.points[side + "_outer_edge"][0][2]
+            first, last = case.points[roadway_z]
+            self.assertTrue(min(edge, median) < first <= last < max(edge, median), side)
         for name in ("near_roadway_z", "far_roadway_z"):
             for x in range(64):
                 for z in span(case.points[name]):
@@ -1183,6 +1247,27 @@ class GroundTest(TerrainTest):
                     rock = land.rock(x, z)
                     column = {land.block(x, y, z) for y in range(rock + 1, t.BUILT_DECK - 2)}
                     self.assertEqual({"polished_deepslate"}, column)
+
+    def test_the_reference_box_holds_the_whole_built_bridge(self):
+        land = ground("built_bridge")
+        (low_x, low_y, low_z), (high_x, high_y, high_z) = CASES["copy-style"].points[
+            "reference_box"
+        ]
+        made = set(land.names) - NATURAL - {"air", "water"}
+
+        built = [
+            (x, MIN_Y + found.start(), z)
+            for x, z in land.columns
+            for found in re.finditer(b"\1", land.marked(x, z, made))
+        ]
+
+        self.assertTrue(built)
+        outside = [
+            (x, y, z)
+            for x, y, z in built
+            if not (low_x <= x <= high_x and low_y <= y <= high_y and low_z <= z <= high_z)
+        ]
+        self.assertEqual([], outside)
 
     def test_the_haunches_of_the_built_bridge_lean_on_its_legs(self):
         land = ground("built_bridge")
