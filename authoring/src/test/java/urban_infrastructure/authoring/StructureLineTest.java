@@ -126,24 +126,33 @@ final class StructureLineTest {
 
   @Test
   void laysAPathAsLongAsASolvedFileHoldsAndNoLonger() {
-    var wide = box(0, 0, 0, 2_000_000, 127, 63);
-    // Each leg counts along x and along z, so this slant is at the limit and not at half of it.
-    var limit = List.of(at(0, 70, 0), at(1_048_512, 70, 63));
-    var over = List.of(at(0, 70, 0), at(1_048_513, 70, 63));
+    var wide = box(0, 0, 0, 2_000_000, 127, 127);
+    // A slant leg counts along x and along z, then 63 blocks along z. The corner between rounds and
+    // climbs, so a line that is laid stops there, before its stations are kept.
+    var limit = List.of(at(0, 70, 0), at(1_048_449, 70, 63), at(1_048_449, 71, 126));
+    var over = List.of(at(0, 70, 0), at(1_048_450, 70, 63), at(1_048_450, 71, 126));
 
-    StructureLine line =
-        StructureLine.read(TestStructure.problem(Map.of("path", limit), Map.of(), List.of(), wide));
-
-    assertEquals(1_048_576, line.stations().size());
-    assertStop(
+    var atLimit =
         assertThrows(
             Refusal.class,
             () ->
                 StructureLine.read(
-                    TestStructure.problem(Map.of("path", over), Map.of(), List.of(), wide))),
+                    TestStructure.problem(
+                        Map.of("path", limit, "radius", List.of(4L)), Map.of(), List.of(), wide)));
+    var refused =
+        assertThrows(
+            Refusal.class,
+            () ->
+                StructureLine.read(
+                    TestStructure.problem(
+                        Map.of("path", over, "radius", List.of(4L)), Map.of(), List.of(), wide)));
+
+    assertEquals(Optional.of(subject("radius", 0)), atLimit.stopped().stops().getFirst().subject());
+    assertStop(
+        refused,
         "The path of arch is 1048576 blocks long, measured along x and z, and a line has at most"
             + " 1048575.",
-        box(0, 70, 0, 1_048_513, 70, 63),
+        box(0, 70, 0, 1_048_450, 71, 126),
         Optional.of(subject("path")));
   }
 

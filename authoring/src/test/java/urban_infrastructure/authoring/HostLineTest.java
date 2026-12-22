@@ -294,18 +294,20 @@ final class HostLineTest {
 
   @Test
   void refusesALineLongerThanASolvedFileHolds() {
-    var site = new Box(new Position(0, 0, 0), new Position(2_000_000, 127, 63));
-    // A line at the limit is laid far enough to find the corner that climbs.
-    var limit =
-        List.of(new Position(0, 70, 0), new Position(1_048_512, 70, 0), at(1_048_512, 71, 63));
-    var over = List.of(new Position(0, 70, 0), at(1_048_513, 70, 63));
+    var site = new Box(new Position(0, 0, 0), new Position(2_000_000, 127, 127));
+    // A slant leg counts along x and along z. The corner after it rounds and climbs, so a line that
+    // is laid is refused for that.
+    var limit = List.of(at(0, 70, 0), at(1_048_449, 70, 63), at(1_048_449, 71, 126));
+    var over = List.of(at(0, 70, 0), at(1_048_450, 70, 63), at(1_048_450, 71, 126));
 
     var atLimit =
         assertThrows(
             HostLine.Refusal.class,
             () -> read(Map.of("line", limit, "radius", List.of(4L), "width", 1L), site));
     var refused =
-        assertThrows(HostLine.Refusal.class, () -> read(Map.of("line", over, "width", 1L), site));
+        assertThrows(
+            HostLine.Refusal.class,
+            () -> read(Map.of("line", over, "radius", List.of(4L), "width", 1L), site));
 
     assertEquals(
         "The element road both curves and climbs at corner 2 of its line.", atLimit.getMessage());
