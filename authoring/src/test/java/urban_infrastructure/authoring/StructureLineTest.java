@@ -356,6 +356,9 @@ final class StructureLineTest {
 
     assertDoesNotThrow(() -> read(Map.of("path", path, "max_grade", new Rational(7, 30))));
     assertThrows(Refusal.class, () -> read(Map.of("path", path, "max_grade", justUnder)));
+    // A limit that 30 stations of it would carry past a long.
+    var huge = new Rational(1_000_000_000_000_000_000L, 1);
+    assertDoesNotThrow(() -> read(Map.of("path", path, "max_grade", huge)));
   }
 
   @Test
