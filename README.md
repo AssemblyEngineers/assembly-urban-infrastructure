@@ -96,6 +96,9 @@ git -C "$sources/assembly-studio" checkout --detach "$studio_revision" &&
 )
 ```
 
+Delete `build/integration` before running this again, since the clones refuse a directory that
+already holds one.
+
 To keep the runtime somewhere else, add `-PengineRuntimes=/absolute/path/to/runtimes` to the
 `installEngine` line and set `AE_RUNTIME` to the revision's directory inside it.
 
@@ -130,21 +133,23 @@ it, since the next build overwrites it.
 
 | Variable | Read by | Meaning |
 | --- | --- | --- |
-| `AE_RUNTIME` | `fixtureSite`, `planTest` | Absolute path of the Engine installation to use instead of the pinned `path` |
+| `AE_RUNTIME` | `fixtureSite`, `planTest` | Absolute path of the Engine installation to use instead of the pinned `path`. It must be the pinned revision |
+| `AE_PLAN_MAX_HEAP` | The runtime's `ae plan`, in `planTest` | Java heap limit for planning, such as `4g`. The launcher uses `6g` when it is unset |
+| `AE_STUDIO_RUNTIMES` | The Studio installer, when provisioning | Directory to install runtimes in, as `-PengineRuntimes` gives it. When it is set, set `AE_RUNTIME` too |
 | `ORG_GRADLE_PROJECT_githubPackagesUsername` | Gradle | GitHub username for the package repositories, instead of the user property |
 | `ORG_GRADLE_PROJECT_githubPackagesPassword` | Gradle | Token with read access to the packages, instead of the user property |
 
 ## Install into a site
 
 Urban Infrastructure requires Earthworks, which requires the `vanilla_1_20_1` physics pack.
-The commands below use shell variables that the build does not read. Set `AE_RUNTIME` to an
-Engine installation that accepts extension API 0.5.23, `AE_VANILLA_PACK` to the pack's jar (the
-pinned runtime has it at `packs/vanilla-1.20.1/vanilla-1.20.1.jar`), and `EARTHWORKS_JAR` and
+The command below uses shell variables that the build does not read. Set `ENGINE` to an Engine
+installation that accepts extension API 0.5.23, `AE_VANILLA_PACK` to the pack's jar (the pinned
+runtime has it at `packs/vanilla-1.20.1/vanilla-1.20.1.jar`), and `EARTHWORKS_JAR` and
 `URBAN_INFRASTRUCTURE_JAR` to the absolute paths of the two component jars. Run this from the
 site directory.
 
 ```sh
-"$AE_RUNTIME/ae" component add --file "$AE_VANILLA_PACK" --file "$EARTHWORKS_JAR" \
+"$ENGINE/ae" component add --file "$AE_VANILLA_PACK" --file "$EARTHWORKS_JAR" \
   --file "$URBAN_INFRASTRUCTURE_JAR"
 ```
 

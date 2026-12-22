@@ -1,6 +1,7 @@
 """Exercise failed and interrupted fixture publication with disposable sites."""
 
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -66,6 +67,30 @@ class FixturePublicationTest(unittest.TestCase):
                 raise RuntimeError("refused")
         self.assertEqual("first", self.published())
         self.assertFalse(self.previous.exists())
+
+    def test_a_run_stopped_while_deleting_the_old_site_does_not_block_the_next(self):
+        self.publish("first")
+
+        def stop_once_the_marker_is_gone(path, *args, **options):
+            for marker in Path(path).rglob(OWNERSHIP_MARKER):
+                marker.unlink()
+            raise KeyboardInterrupt
+
+        with patch.object(shutil, "rmtree", stop_once_the_marker_is_gone):
+            with self.assertRaises(KeyboardInterrupt):
+                self.publish("second")
+        self.assertEqual("second", self.published())
+        self.publish("third")
+        self.assertEqual("third", self.published())
+
+    def test_refuses_a_directory_put_in_place_of_the_site_during_installation(self):
+        self.publish("first")
+        with self.assertRaisesRegex(ValueError, "not a fixture site"):
+            with staging_site(self.target):
+                self.target.rename(self.root / "moved")
+                self.target.mkdir()
+                (self.target / "notes.txt").write_text("unrelated")
+        self.assertEqual("unrelated", (self.target / "notes.txt").read_text())
 
     def test_a_failed_rename_restores_the_previous_site(self):
         self.publish("first")

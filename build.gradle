@@ -87,7 +87,10 @@ apply from: 'gradle/java-quality.gradle'
 
 def enginePin = new groovy.json.JsonSlurper().parse(file('gradle/engine-runtime.json'))
 def defaultRuntime = new File(System.getProperty('user.home'), enginePin.path)
-def runtime = file(providers.environmentVariable('AE_RUNTIME').getOrElse(defaultRuntime.path))
+def runtime = file(providers.environmentVariable('AE_RUNTIME').filter { !it.isEmpty() }
+    .getOrElse(defaultRuntime.path))
+// -E keeps PYTHONOPTIMIZE, which removes assert statements, from switching the checks off.
+def python = ['python3', '-E', '-B']
 ext.extensionApi = 'org.assemblyengine:extension-api:0.5.23'
 ext.authoringApi = 'org.assemblyengine:authoring-api:0.2.3'
 // The pin is the one place the Earthworks version is written. The authoring API compiled against
@@ -163,12 +166,18 @@ engine.tasks.named('assemble') { dependsOn urbanInfrastructureJar }
 tasks.register('validateRuntimePin', Exec) {
     group = 'verification'
     description = 'Checks the runtime pin and that it names the Earthworks version compiled against.'
-    commandLine 'python3', '-B', 'tests/fixture_runtime.py', earthworksAuthoringApi
+    commandLine python + 'tests/fixture_runtime.py'
+    // Read from what the authoring module declares, so a version written there is caught.
+    argumentProviders.add({
+        project(':authoring').configurations.compileOnly.dependencies
+            .findAll { it.name == 'earthworks-authoring' }
+            .collect { "${it.group}:${it.name}:${it.version}".toString() }
+    } as CommandLineArgumentProvider)
 }
 tasks.register('fixtureTests', Exec) {
     group = 'verification'
     description = 'Checks runtime validation, fixture publication and solve acceptance.'
-    commandLine 'python3', '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_fixture*.py'
+    commandLine python + ['-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_fixture*.py']
 }
 
 def fixtureDirectory = layout.buildDirectory.dir('fixture')
@@ -181,7 +190,7 @@ tasks.register('fixtureSite', Exec) {
     description = 'Installs the pinned components into an offline site under build/fixture.'
     dependsOn componentJar, ':postEngine:postJar'
     inputs.files(configurations.earthworksComponent)
-    commandLine 'python3', '-B', 'tests/fixture.py', 'install', runtime
+    commandLine python + ['tests/fixture.py', 'install', runtime]
     argumentProviders.add({
         [fixtureDirectory.get().asFile.absolutePath,
          componentJar.get().asFile.absolutePath,
@@ -194,7 +203,7 @@ tasks.register('planTest', Exec) {
     description = 'Solves and plans a dependent kind, and checks that the loader refuses a clock.'
     dependsOn 'fixtureSite', ':postEngine:forbiddenPostJar'
     inputs.files(configurations.earthworksComponent)
-    commandLine 'python3', '-B', 'tests/fixture.py', 'verify', runtime
+    commandLine python + ['tests/fixture.py', 'verify', runtime]
     argumentProviders.add({
         [fixtureDirectory.get().asFile.absolutePath,
          componentJar.get().asFile.absolutePath,
