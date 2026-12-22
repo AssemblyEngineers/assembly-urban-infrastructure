@@ -10,7 +10,8 @@ water. `CASES[name].world()` returns the capture in the form a live gate case ta
 
 A box holds whole chunks from the origin, and the capture has one more chunk on every side, because
 a gate compares no box that reaches the edge of its capture. A column is bedrock, stone, two blocks
-of dirt and a block of grass, and footings bear on the stone. All water lies inside the box.
+of dirt and a block of grass, with deeper soil where a case needs it, and footings bear on the
+stone. All water lies inside the box.
 
 ## Cases
 
@@ -19,8 +20,8 @@ of dirt and a block of grass, and footings bear on the stone. All water lies ins
 | `ridge-tunnel` | `ridge` | 7 clear blocks throughout, a two-layer roof, ribs and lamps at spacing, 2 layers of cover, and the ridge restored, with the cave lined through |
 | `portal-bents` | `valley` | Bents at 12-block centers, founded legs and the crosshead on the soffit |
 | `through-arch` | `strait` | Ribs 4 deep, hangers and beams every 6, and a look accepted in game |
-| `road-below` | `valley` | The bent that would stand in the road is skipped, the span doubles and clearance holds across the full width |
-| `low-soffit` | `valley` | The check fails a deck with 3 clear blocks over the road |
+| `road-below` | `wide_road` | The bent that would stand in the road is skipped, the span doubles and clearance holds across the full width, with exactly 4 clear at the road's higher side and 5 at the center line |
+| `low-soffit` | `valley` | The check fails a deck with 4 clear blocks over the road at the center line and 3 at its higher side, so only a check of the full width fails it |
 | `hollow-wall` | `cut` | A wall unbroken to bearing on three solid courses, with returns that close the hollow |
 | `wall-and-earthwork` | `cut` | The earthwork slopes away from the wall's face, and a second solve gives the same answer |
 | `quay-and-dam` | `shore` | A whole-area water diff shows only the stated changes |
@@ -52,8 +53,13 @@ Some cases also run on a cut of a world that people play on. The cuts are privat
 organization's test data repository. This repository holds only the name, the SHA-256 digest and the
 size in bytes of each, in `REAL_CUTS` of `catalog.py`.
 
+The cuts hold the finished builds, so a structure cannot be solved on the same line there. They are
+for measuring and looking at the build a case came from, and for reading by the check. Solving
+happens on the synthetic ground. The registry `proofTest` gives a cut is derived from the blocks the
+cut shows. That is enough to plan an empty design and not good enough for a solve.
+
 `proofTest` looks for `<name>.json` in `~/Library/Caches/AssemblyUrbanInfrastructure/real-terrain-v1`.
-`-PrealTerrainCache=<folder>` or `AE_REAL_TERRAIN_CACHE` names another folder. A cut that is not
-there is skipped, and the run lists what it skipped and why. `-PrealTerrain=absent` or
-`AE_REAL_TERRAIN=absent` skips every cut without looking. A file whose size or digest differs from
-the record fails the run.
+`-PrealTerrainCache=<folder>` or `AE_REAL_TERRAIN_CACHE` names another folder, which has to exist.
+A cut that is not there is skipped, and the run lists what it skipped and why.
+`-PrealTerrain=absent` or `AE_REAL_TERRAIN=absent` skips every cut without looking. A file whose
+size or digest differs from the record fails the run.

@@ -1,8 +1,12 @@
 """The proof cases: the ground of each, the box it takes, what it must show and the named points.
 
 A point is `(x, y, z)`. A line is its two ends, where y is that of the surface block of the deck,
-road or bore floor. A span such as `road_x` is its first and last block along that axis, a `box` is
-its two corners, and a `level` is the y of the highest water block.
+road or bore floor. A wall's line is the front of its top, as `docs/types.md` has it: y is that of
+the wall's highest block without its coping, which the wall gets with `top = line`, and the ends are
+in the order that puts the front on the right. The `lock` and `weir` lines run from one water to the
+other, with y the level at each end. A span such as `road_x` is its first and last block along that
+axis, a `box` is its two corners, and a `level` is the y of the highest water block. `road_high_y`
+is the height of a road where `road_high_z` says it is a block higher.
 """
 
 from dataclasses import dataclass
@@ -67,13 +71,21 @@ REAL_CUTS = MappingProxyType({
     ),
 })
 
-VALLEY = {
-    "line": line(t.VALLEY_LINE, t.VALLEY_DECK, t.VALLEY_Z),
-    "road_x": t.VALLEY_ROAD,
-    "road_y": t.VALLEY_ROAD_Y,
-    "river_x": t.VALLEY_RIVER,
-    "river_level": t.VALLEY_RIVER_LEVEL,
-}
+
+def crossing(floor, road):
+    """The points of a valley whose floor is at `floor`, with its road at `road`."""
+    return {
+        "line": line(t.VALLEY_LINE, t.VALLEY_DECK, t.VALLEY_Z),
+        "road_x": road,
+        "road_y": floor,
+        "road_high_y": floor + 1,
+        "road_high_z": (t.ROAD_STEP_Z, 47),
+        "river_x": t.VALLEY_RIVER,
+        "river_level": floor - 1,
+    }
+
+
+VALLEY = crossing(t.VALLEY_FLOOR, t.VALLEY_ROAD)
 STRAIT = {
     "line": line(t.STRAIT_LINE, t.STRAIT_DECK, t.STRAIT_Z),
     "water_x": t.STRAIT_WATER,
@@ -107,7 +119,7 @@ CASES = MappingProxyType({
             "valley",
             "Bents at 12-block centers, founded legs and the crosshead on the soffit",
             real="portal-bents",
-            spacing=t.VALLEY_SPACING,
+            spacing=12,
             **VALLEY,
         ),
         case(
@@ -119,17 +131,19 @@ CASES = MappingProxyType({
         ),
         case(
             "road-below",
-            "valley",
+            "wide_road",
             "The bent that would stand in the road is skipped, the span doubles and clearance "
-            "holds across the full width",
-            spacing=t.VALLEY_SPACING,
-            bent_in_road_x=52,
-            **VALLEY,
+            "holds across the full width, with exactly 4 clear at the road's higher side and 5 at "
+            "the center line",
+            spacing=12,
+            bent_in_road_x=57,
+            **crossing(t.WIDE_ROAD_FLOOR, t.WIDE_ROAD),
         ),
         case(
             "low-soffit",
             "valley",
-            "The check fails a deck with 3 clear blocks over the road",
+            "The check fails a deck with 4 clear blocks over the road at the center line and 3 at "
+            "its higher side, so only a check of the full width fails it",
             **VALLEY
             | {"line": line(t.VALLEY_LOW_LINE, t.VALLEY_LOW_DECK, t.VALLEY_Z)},
         ),
@@ -161,8 +175,8 @@ CASES = MappingProxyType({
             "A whole-area water diff shows only the stated changes",
             quay=((t.QUAY_X, t.SHORE_Y, t.QUAY_Z[0]), (t.QUAY_X, t.SHORE_Y, t.QUAY_Z[1])),
             lake_level=t.SHORE_LEVEL,
-            dam=((t.DAM_BANK[0] + 1, t.DAM_CREST, t.DAM_Z[0]),
-                 (t.DAM_BANK[0] + 1, t.DAM_CREST, t.DAM_Z[1])),
+            dam=((t.DAM_LINE_X, t.DAM_CREST, t.DAM_Z[1]),
+                 (t.DAM_LINE_X, t.DAM_CREST, t.DAM_Z[0])),
             reservoir_level=t.RESERVOIR_LEVEL,
         ),
         case(
@@ -257,6 +271,7 @@ CASES = MappingProxyType({
             "A kit with a block whose connections nothing describes stops the job, which names it",
             line=line(t.GAP_LINE, t.GAP_DECK, t.GAP_Z),
             kit="kits/modded_block.aekit",
+            type="std_piers",
             block=t.MODDED,
         ),
         case(
@@ -266,7 +281,7 @@ CASES = MappingProxyType({
             "byte the same",
             road=line(t.CITY_LINE, t.CITY_ROAD_Y, t.CITY_Z),
             channel_x=t.CITY_CHANNEL,
-            wall=line(t.CITY_CUT, t.CITY_ROAD_Y, t.CITY_WALL_Z),
+            wall=line(t.CITY_CUT, t.CITY_CUT_CREST, t.CITY_WALL_Z),
             bridge=line(
                 (t.CITY_VALLEY[0] - 1, t.CITY_VALLEY[1] + 1), t.CITY_ROAD_Y, t.CITY_Z
             ),
@@ -290,6 +305,7 @@ CASES = MappingProxyType({
             corners=t.CLIMB_CORNERS,
             radius=t.CLIMB_RADIUS,
             width=t.CLIMB_WIDTH,
+            stations=t.CLIMB_STATIONS,
             grade=t.CLIMB_GRADE,
         ),
     )
