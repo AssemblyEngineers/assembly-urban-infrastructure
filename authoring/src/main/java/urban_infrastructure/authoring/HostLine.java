@@ -225,13 +225,19 @@ record HostLine(LaidLine laid, List<Position> roadway) {
     return new Position(column.x(), station.y(), column.z());
   }
 
-  /// The station nearest to a column in plan, the earlier one when two are as near. It looks at the
+  /// The station nearest to a column in plan, the earlier one when two are as near.
+  static int nearest(Position column, Map<Position, Integer> firstStations) {
+    return nearest(column, firstStations, Integer.MAX_VALUE);
+  }
+
+  /// The station nearest to a column in plan among those at most `limit` cells from it along x and
+  /// along z, the earlier one when two are as near, or -1 when there is none. It looks at the
   /// square rings around the column, nearest first, until no farther ring can hold a station as
   /// near.
-  static int nearest(Position column, Map<Position, Integer> firstStations) {
+  static int nearest(Position column, Map<Position, Integer> firstStations, long limit) {
     long best = Long.MAX_VALUE;
-    int nearest = 0;
-    for (long ring = 0; ring * ring <= best; ring++) {
+    int nearest = -1;
+    for (long ring = 0; ring <= limit && ring * ring <= best; ring++) {
       for (long dx = -ring; dx <= ring; dx++) {
         long step = Math.abs(dx) == ring ? 1 : 2 * ring;
         for (long dz = -ring; dz <= ring; dz += step) {

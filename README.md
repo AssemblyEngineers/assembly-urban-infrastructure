@@ -256,14 +256,21 @@ no design can use them.
 * A run lies between two neighboring corners that lie on stations, and its grade is its rise or fall
   over its number of stations. A run steeper than `max_grade`, with two neighboring stations in the
   stretch, stops the solve. The grades are compared exactly.
-* A deck may not step two blocks or more between two columns that share a side. Each column has the
-  height of the station nearest to it in plan, the earlier one when two are as near, and only
-  columns whose station is in the stretch count. The kind of the structure gives the deck's width,
-  so it asks for this check. A line that runs straight along x or z, no steeper than 1 in 1, has no
-  such step at any width. Slants and sharp corners can. A deck that passes over or directly beside
-  itself two or more blocks higher or lower is refused when both passes are in the stretch, since a
-  column has one height. Another pass of a host, over or under the deck and outside the stretch,
-  takes no column from it.
+* A deck may not step two blocks or more between two columns that share a side. The kind of the
+  structure gives the deck's width, as offsets across the line, so it asks for this check.
+  * A column has the height of the nearest station in plan, the earlier one when two are as near,
+    among the stations of the stretch and a margin of the deck's width on either side. It counts
+    when that station is in the stretch.
+  * A station is looked for no farther along x or z than the larger offset, one block more for a
+    column that lies that far out. The line elsewhere takes no column from the stretch. Another
+    pass of it can still add a column within that reach, at the stretch's height, and a step
+    can follow from that.
+  * The columns are the band of the whole line, so where another pass of a host runs nearer to a
+    column than the stretch does, the column can fall outside the offsets and is not part of the
+    deck.
+  * A line that runs straight along x or z, no steeper than 1 in 1, has no step at any width.
+    Slants and sharp corners can. A deck that passes over or directly beside itself two or more
+    blocks higher or lower is refused when both passes are in the stretch.
 * A structure may not touch a box of its `keep` or one that the site protects. The stop is for the
   first it meets, those of `keep` first in written order. Each kind asks this of its own cells.
 
