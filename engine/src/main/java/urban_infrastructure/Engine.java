@@ -1,10 +1,62 @@
 package urban_infrastructure;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.assemblyengine.extension.api.Component;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.extension.api.MemberPresentation.Declaration;
+import org.assemblyengine.extension.api.MemberPresentation.Group;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
+import org.assemblyengine.extension.api.SettingsDeclaration;
 
-/// The entry the Engine loads for Urban Infrastructure. It registers no element kinds yet.
+/// The entry the Engine loads for Urban Infrastructure. It registers the site settings and no
+/// element kinds yet.
 public final class Engine implements Component {
+  private static final Name CLEARANCES = new Name("clearances");
+
   @Override
-  public void register(Registry registry) {}
+  public void register(Registry registry) {
+    registry.settings(settings());
+  }
+
+  /// Declares the room a structure leaves over what it crosses, the same for every structure of a
+  /// site.
+  private static SettingsDeclaration settings() {
+    List<Declaration> declarations =
+        List.of(
+            clearance(
+                "clear_over_road",
+                "Clearance over roads",
+                "Set how many blocks stay clear over a road, across its full width.",
+                4),
+            clearance(
+                "clear_over_water",
+                "Clearance over water",
+                "Set how many blocks stay clear over water, across its full width.",
+                6));
+    var members = new ArrayList<Member>();
+    for (Declaration declaration : declarations) {
+      members.add(declaration.member());
+    }
+    return new SettingsDeclaration(new Name("urban_infrastructure"), members)
+        .withPresentation(
+            new MemberPresentation.Kind(
+                declarations, List.of(new Group(CLEARANCES, "Clearances"))));
+  }
+
+  private static Declaration clearance(String name, String label, String description, long blocks) {
+    return Member.optional(new Name(name), Member.Type.INTEGER)
+        .withPresentation(
+            MemberPresentation.builder()
+                .label(label)
+                .description(description)
+                .group(CLEARANCES)
+                .unit("blocks")
+                .minimum(1)
+                .maximum(64)
+                .defaultValue(blocks)
+                .build());
+  }
 }

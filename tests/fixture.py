@@ -90,7 +90,7 @@ def install(runtime, target, component, earthworks, post, road):
         "roadfixture": road,
     }
     with staging_site(target) as site:
-        for name in ("site.ae", "post.ae", "road.ae"):
+        for name in ("site.ae", "settings.ae", "post.ae", "road.ae"):
             shutil.copyfile(FIXTURE / name, site / name)
         add_components(runtime, site, jars.values())
         check_lock(site, jars)

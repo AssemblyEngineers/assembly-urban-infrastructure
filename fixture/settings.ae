@@ -1,0 +1,5 @@
+# The room a structure leaves over what it crosses, written at the defaults.
+settings urban_infrastructure {
+  clear_over_road = 4
+  clear_over_water = 6
+}
