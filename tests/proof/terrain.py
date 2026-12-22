@@ -288,14 +288,18 @@ def valley(floor, road):
     return shape
 
 
-# Wide deep water between two rock banks. The line is 138 stations long, which even spacing divides
-# into bays of 6 exactly.
+# Wide deep water between two banks. The line is 138 stations long, which even spacing divides into
+# bays of 6 exactly. The ribs of an arch start 9 blocks under the deck, so the rock lies deep at
+# both ends of the line for the springings to stand on it.
 STRAIT_WATER = (26, 133)
 STRAIT_LEVEL = -1
 STRAIT_BED = -17
 STRAIT_DECK = 8
 STRAIT_LINE = (10, 148)
 STRAIT_Z = 24
+# How deep the rock lies, and how far in from each end of the line.
+STRAIT_BANK_ROCK = -7
+STRAIT_BANK_REACH = 6
 
 
 def strait_surface(x, _z):
@@ -309,8 +313,14 @@ def strait_floor(x, _z):
     return max(STRAIT_BED, STRAIT_LEVEL - 1 - from_shore)
 
 
+def strait_rock(x, z):
+    if min(x - STRAIT_LINE[0], STRAIT_LINE[1] - x) <= STRAIT_BANK_REACH:
+        return STRAIT_BANK_ROCK
+    return strait_surface(x, z) - SOIL_DEPTH
+
+
 def strait(land):
-    land.ground(strait_surface)
+    land.ground(strait_surface, strait_rock)
     land.water(STRAIT_WATER, (0, 47), STRAIT_LEVEL, strait_floor)
 
 

@@ -193,6 +193,21 @@ def footings(line):
             yield first, xs, range(side[0] - out, side[-1] + out + 1)
 
 
+def guide_height(guide, length, place, deck):
+    """The height of a built guide at a station, as the contract works it out."""
+    up, share = number(guide, "up", 0), number(guide, "share", 0)
+    start = up + share * length
+    end = number(guide, "up_end", up) + number(guide, "share_end", share) * length
+    middle = number(guide, "up_middle", 0) + number(guide, "share_middle", 0) * length
+    along = Fraction(place, length)
+    height = (
+        start
+        + (4 * middle - 3 * start - end) * along
+        + 2 * (start + end - 2 * middle) * along**2
+    )
+    return math.floor(deck + height + Fraction(1, 2))
+
+
 class TerrainTest(unittest.TestCase):
     def assertBears(self, name, xs, zs):
         """The footprint of one footing bears. The rule is the contract's bearing, which is the
@@ -552,14 +567,26 @@ class StraitTest(TerrainTest):
         land = ground("strait")
         foot = record(structure_type("std_arch"), "part = springing at = 0")
         long, across = number(foot, "long"), number(foot, "across")
+        rib = record(structure_type("std_arch"), "name = rib")
         outer = DECK_WIDTH // 2 + across
+        # The springing gives no `footing_out` and no `footing_deep`, so each is 1.
+        out, footing = 1, 1
 
-        self.assertGreaterEqual(deck - CASES["through-arch"].points["water_level"] - 1, 6)
+        water = CASES["through-arch"].points["water_level"]
+        self.assertGreaterEqual(deck - water - 1, CLEAR_OVER_WATER)
         self.assertEqual([deck - 1] * 2, [land.surface(x, z) for x in (start, end)])
         for place in (0, end - start):
-            first = start + station(end - start, place, long)
-            for side in ((z - outer, z - outer + 1), (z + outer - 1, z + outer)):
-                self.assertBears("strait", range(first, first + long), side)
+            first = station(end - start, place, long)
+            # A support stops directly under the guide it holds, as the guide is at its middle.
+            top = guide_height(rib, end - start, first + long // 2, deck) - number(rib, "deep")
+            low_x = max(start, start + first - out)
+            xs = range(low_x, min(end, start + first + long - 1 + out) + 1)
+            for low in (z - outer, z + outer - 1):
+                zs = range(low - out, low + 1 + out + 1)
+                with self.subTest(x=xs, z=zs):
+                    self.assertBears("strait", xs, zs)
+                    rock = max(land.bearing(x, column) for x in xs for column in zs)
+                    self.assertGreater(top, rock + footing, "The springing sets no column")
 
 
 class RidgeTest(TerrainTest):
