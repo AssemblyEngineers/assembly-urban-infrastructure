@@ -629,7 +629,7 @@ the field and the value:
 ## What reaches the lowerer
 
 A lowerer cannot read a type. The solver reads all of it, works out where everything is for one line
-and writes that to the structure's solved file, with the type's digest. The lowerer compares the
+and writes that to the structure's [solved file](formats.md), with the type's digest. The lowerer compares the
 digest, refuses with `stale_solution` when it differs, and otherwise turns the file into forms
 without deciding anything.
 

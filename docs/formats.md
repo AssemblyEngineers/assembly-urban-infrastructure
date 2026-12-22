@@ -1,0 +1,335 @@
+# Saved formats
+
+A solver works a structure out once and saves the answer. The lowerer turns the saved answer into
+forms and decides nothing itself. This document is the contract for the bytes in between.
+
+| File | Where | Format |
+| --- | --- | --- |
+| The solved file | The structure's `solved` member, `data/solved/<element>.solved` | AEUI, described here |
+| The formation | The structure's `formation` member, a second solved member | AEFM, which is Earthworks' |
+| The intact ground | This component's own store | AEGS, which is Earthworks' |
+
+The Engine adds an envelope of its own to every solved file. It records the settings and the
+protections of the site, the kind's declaration and what the solver read of the world, and refuses
+the file when they change. AEUI does not repeat any of that.
+
+## AEUI
+
+One format serves every kind of structure: `bridge`, `tunnel`, `wall`, `culvert`, `conduit`, `lock`,
+`weir` and `fixtures`. What differs between them is which sections are empty. So there is one reader,
+one writer and one set of examples.
+
+`SolvedWriter` in the authoring part writes it and `Solved` in the engine part reads it.
+[`tests/formats/aeui-v1.hex`](../tests/formats/aeui-v1.hex) is an example of version 1, and
+[the last section](#an-example-byte-by-byte) explains each of its bytes.
+
+### Encoding
+
+| Type | Bytes |
+| --- | --- |
+| byte | One, unsigned |
+| integer | Four, signed, the highest byte first |
+| token | A byte with the length, 1 to 255, then that many characters from `a` to `z`, `0` to `9` and `_ : . / -` |
+| name | A token that starts with a letter and holds only letters, digits and `_` |
+| digest | 32, a SHA-256 digest that the Engine gives |
+| flag | A byte that is 0 or 1 |
+| list | An integer with the number of entries, then the entries |
+
+Some integers point into a table that comes earlier in the file, by the place of the entry from 0.
+-1 stands for none where a field allows it.
+
+One solution has one encoding:
+
+* Each table holds a value once, in the order the file first uses it.
+* Lists whose order means nothing are sorted, as said below.
+* Nothing in the file is a time, a path on disk or a version of anything but the format and the
+  solver.
+
+### Limits
+
+| What | Limit |
+| --- | --- |
+| The file | 16,777,216 bytes |
+| x and z | -33,554,432 to 33,554,432, as far as the Engine lays a line that turns |
+| World heights | -2,048 to 2,047 |
+| Places beside or above the line, or beside what a slot or a brace follows | -4,096 to 4,096 |
+| Stations of a line | 1 to 1,048,576 |
+
+A solution that would take more than the limit stops the solve with a message that asks for the
+structure to be split. A section takes 20 bytes and a cell 20, so a file has room for about 800,000
+of them together. The reader refuses a larger file without reading it.
+
+The number of entries in a list is checked against the bytes that are left before any of them is
+read, so a damaged file cannot ask for more memory than its size accounts for.
+
+### Header
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| magic | 4 bytes | `AEUI` in ASCII |
+| version | byte | 1 |
+| solver revision | integer, from 1 | Raised when a solver gives another answer to the same question. Nothing is refused for it. It tells a person why two files differ |
+| kind | name | The kind of the structure, which its own digest does not cover |
+| own digest | digest | The structure's own members, from `Element.digest()` |
+| inputs | list | What else the structure was solved from |
+| formation | flag | Whether the structure has a formation file |
+| formation length | integer | Only with the flag |
+| formation checksum | integer | Only with the flag. The CRC-32 of the formation file |
+
+An input is the name of the member that names it, its place in that member's list as an integer (0
+for a member that names one thing), and a digest:
+
+| Input | Digest |
+| --- | --- |
+| The type | `Element.digestOf` of the member `type` |
+| The carried element | `Element.digestOf` of `carries` |
+| Each crossed element | `Element.digestOf` of `crosses`, at each place |
+| The kit | `Element.dataFileDigest` of `kit`, the digest of the file's bytes |
+
+A member that the design leaves out has no input. That it was left out is part of the structure's
+own digest. A kind that names other elements adds them the same way, with no change to the format.
+
+Each kind has one method in the engine part that builds its `SolvedInputs`. Its solver and its
+lowerer both call it, so they cannot disagree about which inputs count or in what order.
+
+### When a file is refused
+
+| What the reader finds | What it answers |
+| --- | --- |
+| Another kind, another digest, or an input added, left out or in another place | `stale_solution`, which the Engine reports as a solution that has to be solved again |
+| A formation file that is not the one of this solve, or is missing, or is there when none belongs | `stale_solution` |
+| A version it does not know | A sentence that says to solve again or install the component that solved it |
+| Anything that breaks this document | `Saved solution is damaged`, with the field and the byte |
+
+The checksum is compared first and the inputs next. Everything after them is checked before any of it
+is used. A reader never fails in another way: an exception in a lowerer would stop the plan of the
+whole site and not only of this structure.
+
+The solved file and the formation are two halves of one answer. The checksum of the formation keeps
+somebody who restores only one of them from planning a bridge over ground that was shaped for
+another. The intact ground names the digest of its solved file in its own format.
+
+### Tables
+
+| Table | Entry |
+| --- | --- |
+| names | A name. Sections, slots, braces and supports point here |
+| block states | A token with the block's id, then a list of properties, each a token with its name and one with its value, in the order of their names |
+| parts | A byte with the spatial class, a token with the tag, and the place of its block state |
+
+| Class | Spatial class | Used for |
+| --- | --- | --- |
+| 0 | body | Piers, legs, footings, caps, beams, ribs, braces, linings and walls |
+| 1 | surface | The top of a deck the structure builds itself |
+| 2 | edge | Its parapets and curbs |
+| 3 | overlay | Markings |
+| 4 | fixture | Lamps and other parts at a slot |
+| 5 | earth, yielding | Ground that a moved structure gives back |
+
+The roles themselves are not in the file. The lowerer has one for each class. Tags order the parts of
+one class, as [structure types](types.md#what-reaches-the-lowerer) says.
+
+The blocks are in the file, so the lowerer reads no kit. It compares the digest of the kit's bytes,
+which are then known to be the ones the solver took the blocks from. A block that needs block entity
+data cannot be saved.
+
+### Line
+
+A flag says whether the structure has a line. The kinds that only set cells of their own have none.
+With the flag come these fields:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| host station | integer | The station of the carried element that is the structure's first, or -1 for a path of its own |
+| height | integer | The world height that everything on the line is measured from |
+| corners | list, from 2 | x, z and the radius of the arc there, as integers. The first and the last radius are 0 |
+| stations | integer | The number of stations, as the Engine's `Path` counts the cells of the line |
+| keys | list, from 1 | See below |
+| slots | list | See below |
+| braces | list | See below |
+| supports | list | See below |
+
+The line is always walked, one face at a time, and lies at one height. Slopes are in the keys.
+
+A key is a station and a list of sections. The stations go up from key to key. A place given as a
+fraction of the line is resolved by the solver, whose rounding is part of the answer. A section is
+five integers: the column across the line, its lowest and its highest cell above the line, its part,
+and its name or -1.
+
+A slot is five integers: its name, the column across, the height above, the spacing, and the section
+it follows or -1. Then comes a list of its points, each with x, z and y as integers and the way the
+line runs there as a byte: 0 north, 1 east, 2 south, 3 west. They are the points the Engine gives the
+slot, in order along the line, saved so that a `fixtures` element can use them without laying the
+line again. The lowerer does not need them.
+
+A brace is an end, another end, three integers for the step, the spacing and the first station, and
+the parts for a flat, a gentle, a diagonal and a steep line. An end is the name of a section and how
+far across and up from it, as integers.
+
+The Engine's `Section`, `Slot` and `Brace` say what these numbers do. The order of keys, sections,
+slots and braces is the order the Engine gets them in, which counts when two of them meet in a cell.
+
+A support says what became of one entry of the type's `supports` at one place. A support with a leg on
+each side has one for each leg. Nothing is built from it: the review and the plan's report use it.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| entry | integer | Its place among the `supports` of the type, from 0 |
+| part | integer | The name of the role its column is built of |
+| planned | integer | The station the type wants its middle at |
+| outcome | byte | 0 it stands there, 1 it was moved, 2 it was left out |
+| reason | token | Only when it was moved or left out: why, such as `no_bearing` |
+| extent | 6 integers | Only when it stands: the first and last station, the leftmost and rightmost column, and the world heights of its lowest and highest block, a footing and a cap included |
+
+They are sorted by entry and then by planned station. The reason is a word and not a number, so a
+new one needs no new version. A reader shows one it does not know as it is.
+
+### Cells
+
+The last section is a list of the cells that the structure sets or clears one by one, apart from what
+lies along its line. Every structure has the list, with a line or without.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| x, z, y | 3 integers | The cell |
+| expected | integer | The block state the solver found there, or -1 when the cell may hold anything |
+| part | integer | What the cell is given, or -1 to clear it |
+
+At least one of the last two is not -1. The cells are sorted by x, then z, then y, and none comes
+twice, so no cell can be both cleared and set.
+
+| Use | Expected | Part |
+| --- | --- | --- |
+| A tree, or the natural blocks in a tunnel's clear space, removed | The block | -1 |
+| Ground given back where a pier stood | The pier's block | The recorded ground, of class 5 |
+| Air given back where a pier stood | The pier's block | -1 |
+| A part at a slot, or the shaft of a conduit | The block, or -1 | The part |
+
+The file keeps the whole block state it expects. The Engine's guards compare the block's id only.
+
+### Checksum
+
+The last four bytes are the CRC-32 of every byte before them, as `java.util.zip.CRC32` gives it.
+
+## Changing the format
+
+A change of any byte that this document fixes is a new version. It needs:
+
+1. The new version in this document, beside what it changes.
+2. A file `tests/formats/aeui-v<version>.hex`, with the older ones left as they are.
+3. `Solved.VERSION` raised.
+
+`SolvedFormatTest` fails when the writer's bytes are no longer those of the example of its version,
+when a version has no example and when the table below does not match the example. No component has
+been released with this format, so nothing reads an older version yet. Once one has, a reader has to
+keep reading the versions that were released.
+
+These are not changes of the format: a new kind, a member that adds an input, a reason, a tag, and a
+name.
+
+## An example, byte by byte
+
+[`tests/formats/aeui-v1.hex`](../tests/formats/aeui-v1.hex) is a bridge of ten stations under a road,
+with one support in its place, one moved and one left out, a slot, a brace, a formation and three
+cells. Its digests are not real ones. The bytes are on the left, in order and complete.
+
+```text
+41455549                                      magic, AEUI
+01                                            version: 1
+00000003                                      solver revision: 3
+06 627269646765                               kind: 6 characters, bridge
+1111111111111111111111111111111111111111111111111111111111111111  digest of the structure's own members
+00000005                                      inputs: 5
+04 74797065                                   member: 4 characters, type
+00000000                                      index in the member's list: 0
+2222222222222222222222222222222222222222222222222222222222222222  digest of what it names
+07 63617272696573                             member: 7 characters, carries
+00000000                                      index in the member's list: 0
+3333333333333333333333333333333333333333333333333333333333333333  digest of what it names
+07 63726f73736573                             member: 7 characters, crosses
+00000000                                      index in the member's list: 0
+4444444444444444444444444444444444444444444444444444444444444444  digest of what it names
+07 63726f73736573                             member: 7 characters, crosses
+00000001                                      index in the member's list: 1
+5555555555555555555555555555555555555555555555555555555555555555  digest of what it names
+03 6b6974                                     member: 3 characters, kit
+00000000                                      index in the member's list: 0
+6666666666666666666666666666666666666666666666666666666666666666  digest of what it names
+01                                            formation, 1 for yes: 1
+00000009                                      its length: 9
+e7e0bf22                                      its CRC-32
+00000004                                      names: 4
+05 63686f7264                                 name 0: 5 characters, chord
+07 7261696c696e67                             name 1: 7 characters, railing
+05 6c616d7073                                 name 2: 5 characters, lamps
+04 70696572                                   name 3: 4 characters, pier
+00000004                                      block states: 4
+16 6d696e6563726166743a73746f6e655f627269636b73  block 0: 22 characters, minecraft:stone_bricks
+00000000                                      properties: 0
+1c 6d696e6563726166743a73746f6e655f627269636b5f737461697273  block 1: 28 characters, minecraft:stone_brick_stairs
+00000002                                      properties: 2
+06 666163696e67                               property: 6 characters, facing
+05 6e6f727468                                 value: 5 characters, north
+04 68616c66                                   property: 4 characters, half
+03 746f70                                     value: 3 characters, top
+0f 6d696e6563726166743a73746f6e65             block 2: 15 characters, minecraft:stone
+00000000                                      properties: 0
+14 6d696e6563726166743a6f616b5f6c6561766573   block 3: 20 characters, minecraft:oak_leaves
+00000001                                      properties: 1
+0a 70657273697374656e74                       property: 10 characters, persistent
+05 66616c7365                                 value: 5 characters, false
+00000003                                      parts: 3
+00                                            part 0, spatial class: 0, body
+02 6230                                       tag: 2 characters, b0
+00000000                                      its block state: 0
+02                                            part 1, spatial class: 2, edge
+02 6330                                       tag: 2 characters, c0
+00000001                                      its block state: 1
+05                                            part 2, spatial class: 5, earth
+02 6130                                       tag: 2 characters, a0
+00000002                                      its block state: 2
+01                                            line, 1 for yes: 1
+0000000c                                      station of the host at the first station: 12
+00000046                                      height of the line: 70
+00000002                                      corners: 2
+00000064 ffffffec 00000000                    corner 0, x, z, radius: 100, -20, 0
+0000006d ffffffec 00000000                    corner 1, x, z, radius: 109, -20, 0
+0000000a                                      stations: 10
+00000002                                      keys: 2
+00000000                                      key 0, station: 0
+00000003                                      sections: 3
+00000000 fffffffe ffffffff 00000000 00000000  across, up, to up, part, name: 0, -2, -1, 0, 0
+fffffffe 00000001 00000001 00000001 00000001  across, up, to up, part, name: -2, 1, 1, 1, 1
+00000002 00000001 00000001 00000001 ffffffff  across, up, to up, part, name: 2, 1, 1, 1, -1
+00000009                                      key 1, station: 9
+00000001                                      sections: 1
+00000000 fffffffe ffffffff 00000000 00000000  across, up, to up, part, name: 0, -2, -1, 0, 0
+00000001                                      slots: 1
+00000002 00000000 00000001 00000004 00000001  slot 0, name, across, up, every, follows: 2, 0, 1, 4, 1
+00000002                                      points: 2
+00000064 ffffffea 00000048                    x, z, y: 100, -22, 72
+01                                            facing: 1, east
+00000068 ffffffea 00000048                    x, z, y: 104, -22, 72
+01                                            facing: 1, east
+00000001                                      braces: 1
+00000000 00000000 00000000                    from, name, across, up: 0, 0, 0
+00000001 00000000 ffffffff                    to, name, across, up: 1, 0, -1
+00000003 00000004 00000001                    step, every, start: 3, 4, 1
+00000000 00000001 00000001 00000000           parts flat, gentle, diagonal, steep: 0, 1, 1, 0
+00000003                                      supports: 3
+00000000 00000003 00000002                    support 0, entry, part, planned station: 0, 3, 2
+00                                            outcome: 0, placed
+00000002 00000003 ffffffff 00000000 0000003c 00000043  stations from, to, columns from, to, base, top: 2, 3, -1, 0, 60, 67
+00000000 00000003 00000005                    support 1, entry, part, planned station: 0, 3, 5
+01                                            outcome: 1, moved
+0a 6e6f5f62656172696e67                       reason: 10 characters, no_bearing
+00000006 00000007 ffffffff 00000000 0000003a 00000043  stations from, to, columns from, to, base, top: 6, 7, -1, 0, 58, 67
+00000000 00000003 00000008                    support 2, entry, part, planned station: 0, 3, 8
+02                                            outcome: 2, left out
+09 6f7665725f726f6164                         reason: 9 characters, over_road
+00000003                                      cells: 3
+00000065 ffffffe9 00000045 ffffffff 00000000  cell 0, x, z, y, expected, part: 101, -23, 69, -1, 0
+00000067 ffffffec 0000003d 00000000 00000002  cell 1, x, z, y, expected, part: 103, -20, 61, 0, 2
+00000067 ffffffec 00000042 00000003 ffffffff  cell 2, x, z, y, expected, part: 103, -20, 66, 3, -1
+a2836d48                                      CRC-32 of everything above
+```

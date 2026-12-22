@@ -1,0 +1,439 @@
+package urban_infrastructure.authoring;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.zip.CRC32;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.lowering.Anchor;
+import org.assemblyengine.extension.api.lowering.Brace;
+import org.assemblyengine.extension.api.lowering.Firmness;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Key;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.lowering.Place;
+import org.assemblyengine.extension.api.lowering.Section;
+import org.assemblyengine.extension.api.lowering.Slot;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Path;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.extension.api.space.Side;
+import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedCell;
+import urban_infrastructure.SolvedInputs;
+import urban_infrastructure.SolvedLine;
+import urban_infrastructure.SolvedSlotPoint;
+import urban_infrastructure.SolvedSupport;
+
+/// Writes a structure's solved file, the AEUI format that `docs/formats.md` in the repository
+/// describes. [Solved] reads it.
+///
+/// One solution has one encoding. The tables hold each value once, in the order the file first uses
+/// it, and the cells are sorted, so the order a solver found things in leaves no trace.
+public final class SolvedWriter {
+  private static final int NONE = -1;
+
+  private static final Comparator<SolvedCell> CELL_ORDER =
+      Comparator.comparingLong((SolvedCell cell) -> cell.at().x())
+          .thenComparingLong(cell -> cell.at().z())
+          .thenComparingLong(cell -> cell.at().y());
+
+  private final Map<Name, Integer> names = new LinkedHashMap<>();
+  private final Map<BlockState, Integer> palette = new LinkedHashMap<>();
+  private final Map<Part, Integer> parts = new LinkedHashMap<>();
+  private final Role[] roles = new Role[Solved.CLASSES];
+  private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+  private final DataOutputStream data = new DataOutputStream(buffer);
+
+  private SolvedWriter() {}
+
+  /// A solution too large for its file. The solver turns it into a stop that asks for the structure
+  /// to be split.
+  public static final class TooLarge extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    private TooLarge(int size) {
+      super(
+          "The solution takes "
+              + size
+              + " bytes, and a solved file holds at most "
+              + Solved.MAX_BYTES
+              + ". Split the structure into two shorter ones.");
+    }
+  }
+
+  /// Encodes a solution, and reads it back before returning it, so no solver can save a file that
+  /// its lowerer would call damaged.
+  ///
+  /// @param revision the revision of the solver, from 1, for a person who compares two files
+  /// @param inputs what the structure was solved from
+  /// @param formation the structure's formation file, or null when it has none
+  /// @param line the line and what is laid along it, or null for a structure without one
+  /// @param cells the cells set or cleared one by one, in any order, each at most once
+  /// @return the file
+  /// @throws TooLarge when the file would be larger than [Solved#MAX_BYTES]
+  /// @throws IllegalArgumentException when the solution holds something the format cannot
+  public static ByteBuffer write(
+      int revision,
+      SolvedInputs inputs,
+      ByteBuffer formation,
+      SolvedLine line,
+      List<SolvedCell> cells) {
+    var writer = new SolvedWriter();
+    List<SolvedCell> ordered = cells.stream().sorted(CELL_ORDER).toList();
+    writer.collect(line, ordered);
+
+    try {
+      writer.header(revision, inputs, formation);
+      writer.tables();
+      writer.data.writeByte(line == null ? 0 : 1);
+      if (line != null) writer.line(line);
+      writer.cells(ordered);
+      writer.checksum();
+    } catch (IOException e) {
+      throw new UncheckedIOException("writing to memory failed", e);
+    }
+
+    int size = writer.buffer.size();
+    if (size > Solved.MAX_BYTES) throw new TooLarge(size);
+    ByteBuffer file = ByteBuffer.wrap(writer.buffer.toByteArray()).asReadOnlyBuffer();
+    try {
+      Solved.read(file, writer.roles, inputs, formation);
+    } catch (LoweringRefusal refusal) {
+      throw new IllegalArgumentException(refusal.getMessage(), refusal);
+    }
+    return file;
+  }
+
+  // The tables, filled in the order the file uses what they hold
+
+  private void collect(SolvedLine line, List<SolvedCell> cells) {
+    if (line != null) {
+      requireWritable(line);
+      collect(line);
+    }
+    for (SolvedCell cell : cells) {
+      if (cell.part() != null) add(cell.part());
+    }
+    // The states of the parts come first, since the parts are the first to use the palette.
+    for (Part part : parts.keySet()) {
+      add(palette, part.content());
+    }
+    for (SolvedCell cell : cells) {
+      if (cell.expected() != null) add(palette, cell.expected());
+    }
+  }
+
+  private void collect(SolvedLine line) {
+    Form.Sweep sweep = line.sweep();
+    for (Key key : sweep.keys()) {
+      for (Section section : key.sections()) {
+        add(section.part());
+        section.name().ifPresent(name -> add(names, name));
+      }
+    }
+    for (Slot slot : sweep.slots()) {
+      add(names, slot.name());
+      slot.follows().ifPresent(name -> add(names, name));
+    }
+    for (Brace brace : sweep.braces()) {
+      add(names, brace.from().section());
+      add(names, brace.to().section());
+      for (Part part : slopes(brace)) {
+        add(part);
+      }
+    }
+    for (SolvedSupport support : line.supports()) {
+      add(names, new Name(support.part()));
+    }
+  }
+
+  /// The format leaves out what the lowerer always does the same way, so a sweep that does it
+  /// another way is refused here and not written wrong.
+  private static void requireWritable(SolvedLine line) {
+    Form.Sweep sweep = line.sweep();
+    require(sweep.laying() == Path.Laying.WALKED, "a line is walked");
+    require(sweep.profile().isEmpty(), "a line has keys in place of a fixed profile");
+    require(sweep.slots().size() == line.pointLists().size(), "each slot has a list of points");
+
+    List<Position> corners = corners(sweep);
+    long height = corners.getFirst().y();
+    require(corners.stream().allMatch(at -> at.y() == height), "a line has one height");
+
+    int stations = new Path(corners, sweep.radii(), Path.Laying.WALKED).cells(0).size();
+    require(
+        stations == line.stations(),
+        "the line has " + stations + " stations, not " + line.stations());
+  }
+
+  private static void require(boolean holds, String rule) {
+    if (!holds) throw new IllegalArgumentException("This cannot be saved: " + rule + ".");
+  }
+
+  private static List<Position> corners(Form.Sweep sweep) {
+    var corners = new ArrayList<Position>();
+    for (Anchor anchor : sweep.path()) {
+      if (!(anchor instanceof Anchor.At at)) {
+        throw new IllegalArgumentException("This cannot be saved: a corner is a fixed position.");
+      }
+      corners.add(at.position());
+    }
+    return corners;
+  }
+
+  private void add(Part part) {
+    require(part.payload().isEmpty(), "a part has no block entity data");
+    int code = code(part);
+    require(roles[code] == null || roles[code].equals(part.role()), "a class has one role");
+    roles[code] = part.role();
+    add(parts, part);
+  }
+
+  private static <T> void add(Map<T, Integer> table, T value) {
+    table.putIfAbsent(value, table.size());
+  }
+
+  private static List<Part> slopes(Brace brace) {
+    Brace.Parts parts = brace.parts();
+    return List.of(parts.flat(), parts.gentle(), parts.diagonal(), parts.steep());
+  }
+
+  private static int code(Part part) {
+    return switch (part.role().spatialClass()) {
+      case BODY -> 0;
+      case SURFACE -> 1;
+      case EDGE -> 2;
+      case OVERLAY -> 3;
+      case FIXTURE -> 4;
+      case EARTH -> {
+        require(part.firmness().equals(Optional.of(Firmness.YIELDING)), "earth yields");
+        yield 5;
+      }
+      case ENVELOPE ->
+          throw new IllegalArgumentException(
+              "This cannot be saved: a structure has no part of class "
+                  + SpatialClass.ENVELOPE.text()
+                  + ".");
+    };
+  }
+
+  // The file, section by section
+
+  private void header(int revision, SolvedInputs inputs, ByteBuffer formation) throws IOException {
+    data.writeInt(Solved.MAGIC);
+    data.writeByte(Solved.VERSION);
+    data.writeInt(revision);
+    token(inputs.kind().text());
+    digest(inputs.own());
+
+    data.writeInt(inputs.size());
+    for (int i = 0; i < inputs.size(); i++) {
+      token(inputs.member(i).text());
+      data.writeInt(inputs.index(i));
+      digest(inputs.digest(i));
+    }
+
+    data.writeByte(formation == null ? 0 : 1);
+    if (formation != null) {
+      byte[] content = bytes(formation);
+      data.writeInt(content.length);
+      data.writeInt(crc(content));
+    }
+  }
+
+  private void tables() throws IOException {
+    data.writeInt(names.size());
+    for (Name name : names.keySet()) {
+      token(name.text());
+    }
+
+    data.writeInt(palette.size());
+    for (BlockState state : palette.keySet()) {
+      token(state.block());
+      data.writeInt(state.properties().size());
+      for (var property : state.properties().entrySet()) {
+        token(property.getKey());
+        token(property.getValue());
+      }
+    }
+
+    data.writeInt(parts.size());
+    for (Part part : parts.keySet()) {
+      data.writeByte(code(part));
+      token(part.tag());
+      data.writeInt(palette.get(part.content()));
+    }
+  }
+
+  private void line(SolvedLine line) throws IOException {
+    Form.Sweep sweep = line.sweep();
+    List<Position> corners = corners(sweep);
+    data.writeInt(line.hostStation());
+    integer(corners.getFirst().y());
+    data.writeInt(corners.size());
+    for (int i = 0; i < corners.size(); i++) {
+      integer(corners.get(i).x());
+      integer(corners.get(i).z());
+      integer(sweep.radii().get(i));
+    }
+    data.writeInt(line.stations());
+
+    keys(sweep.keys());
+    slots(sweep.slots(), line.pointLists());
+    braces(sweep.braces());
+    supports(line.supports());
+  }
+
+  private void keys(List<Key> keys) throws IOException {
+    data.writeInt(keys.size());
+    for (Key key : keys) {
+      if (!(key.at() instanceof Place.Station station)) {
+        throw new IllegalArgumentException("This cannot be saved: a key is at a station.");
+      }
+      integer(station.index());
+      data.writeInt(key.sections().size());
+      for (Section section : key.sections()) {
+        integer(section.across());
+        integer(section.up());
+        integer(section.toUp());
+        data.writeInt(parts.get(section.part()));
+        optionalName(section.name());
+      }
+    }
+  }
+
+  private void slots(List<Slot> slots, List<List<SolvedSlotPoint>> points) throws IOException {
+    data.writeInt(slots.size());
+    for (int i = 0; i < slots.size(); i++) {
+      Slot slot = slots.get(i);
+      data.writeInt(names.get(slot.name()));
+      integer(slot.across());
+      integer(slot.up());
+      integer(slot.every());
+      optionalName(slot.follows());
+
+      data.writeInt(points.get(i).size());
+      for (SolvedSlotPoint point : points.get(i)) {
+        position(point.at());
+        data.writeByte(code(point.facing()));
+      }
+    }
+  }
+
+  private static int code(Side side) {
+    return switch (side) {
+      case NORTH -> 0;
+      case EAST -> 1;
+      case SOUTH -> 2;
+      case WEST -> 3;
+      case UP, DOWN ->
+          throw new IllegalArgumentException("This cannot be saved: a slot faces a level side.");
+    };
+  }
+
+  private void braces(List<Brace> braces) throws IOException {
+    data.writeInt(braces.size());
+    for (Brace brace : braces) {
+      for (Brace.End end : List.of(brace.from(), brace.to())) {
+        data.writeInt(names.get(end.section()));
+        integer(end.across());
+        integer(end.up());
+      }
+      integer(brace.step());
+      integer(brace.every());
+      integer(brace.start());
+      for (Part part : slopes(brace)) {
+        data.writeInt(parts.get(part));
+      }
+    }
+  }
+
+  private void supports(List<SolvedSupport> supports) throws IOException {
+    data.writeInt(supports.size());
+    for (SolvedSupport support : supports) {
+      data.writeInt(support.entry());
+      data.writeInt(names.get(new Name(support.part())));
+      data.writeInt(support.planned());
+      data.writeByte(support.outcome());
+      if (support.outcome() != SolvedSupport.PLACED) token(support.reason());
+      if (support.outcome() != SolvedSupport.SKIPPED) {
+        data.writeInt(support.firstStation());
+        data.writeInt(support.lastStation());
+        data.writeInt(support.left());
+        data.writeInt(support.right());
+        data.writeInt(support.base());
+        data.writeInt(support.top());
+      }
+    }
+  }
+
+  private void cells(List<SolvedCell> cells) throws IOException {
+    data.writeInt(cells.size());
+    for (SolvedCell cell : cells) {
+      position(cell.at());
+      data.writeInt(cell.expected() == null ? NONE : palette.get(cell.expected()));
+      data.writeInt(cell.part() == null ? NONE : parts.get(cell.part()));
+    }
+  }
+
+  private void checksum() throws IOException {
+    data.writeInt(crc(buffer.toByteArray()));
+  }
+
+  // Single values
+
+  /// Writes a number of the Engine's, which are longer than the format's. The reader then holds it
+  /// to the narrower range of its field.
+  private void integer(long value) throws IOException {
+    require(value == (int) value, "the number " + value + " takes more than four bytes");
+    data.writeInt((int) value);
+  }
+
+  private void position(Position at) throws IOException {
+    integer(at.x());
+    integer(at.z());
+    integer(at.y());
+  }
+
+  private void optionalName(Optional<Name> name) throws IOException {
+    data.writeInt(name.isEmpty() ? NONE : names.get(name.get()));
+  }
+
+  /// Writes a text of the token alphabet, each character of which takes one byte.
+  private void token(String text) throws IOException {
+    require(
+        text.matches("[a-z0-9_:./-]{1,255}"),
+        "\"" + text + "\" is not 1 to 255 characters from a to z, 0 to 9 and _ : . / -");
+    data.writeByte(text.length());
+    data.writeBytes(text);
+  }
+
+  private void digest(ByteBuffer digest) throws IOException {
+    byte[] content = bytes(digest);
+    require(content.length == 32, "a digest has 32 bytes, not " + content.length);
+    data.write(content);
+  }
+
+  private static byte[] bytes(ByteBuffer buffer) {
+    var content = new byte[buffer.remaining()];
+    buffer.duplicate().get(content);
+    return content;
+  }
+
+  private static int crc(byte[] content) {
+    var checksum = new CRC32();
+    checksum.update(content);
+    return (int) checksum.getValue();
+  }
+}
