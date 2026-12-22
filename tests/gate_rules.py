@@ -1,9 +1,11 @@
 """What the gate owns, and what it refuses to touch. Nothing here runs Docker or opens a socket."""
 
 from dataclasses import dataclass
+import re
 
 PREFIX = "urban-infrastructure-gate"
 LABEL = "org.assemblyengine.urban-infrastructure-gate"
+CHECKOUT_LABEL = LABEL + ".checkout"
 PROJECT_LABEL = "com.docker.compose.project"
 LOOPBACK = "127.0.0.1"
 
@@ -46,6 +48,17 @@ def require_unclaimed(resources):
         raise Refused(
             f"A gate sandbox is already running ({', '.join(running)}). "
             "Remove it with `python3 -E -B tests/gate.py down`."
+        )
+
+
+def require_no_credentials(source):
+    """An Engine source with a user or password in it would reach logs and evidence."""
+    text = str(source)
+    if ("://" in text and "@" in text) or re.match(r"[^/]*@[^/]*:", text):
+        # The message must not repeat the source.
+        raise Refused(
+            "Refusing an --engine-source that holds a user or password. Use a Git credential "
+            "helper, or a host alias in the SSH configuration."
         )
 
 

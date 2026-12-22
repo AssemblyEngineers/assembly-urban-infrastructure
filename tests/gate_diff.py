@@ -1,9 +1,12 @@
-"""Compare captures cell for cell, keeping what a plan writes apart from what changed without it."""
+"""Compare captures cell for cell, keeping what a plan writes apart from what changed without it.
 
+The comparisons cover every cell of a capture, not only the box a case's plan must stay in.
+"""
+
+from collections import Counter
 import json
 
 from fixture_capture import AIR, MIN_Y, PLANE, canonical
-from gate_capture import box_positions
 
 # Blocks that are water or lava, or hold water whatever their properties say.
 FLUID_BLOCKS = frozenset({
@@ -15,6 +18,27 @@ FLUID_BLOCKS = frozenset({
     "minecraft:kelp",
     "minecraft:kelp_plant",
 })
+
+COMPASS = ("north", "east", "south", "west")
+# The sides a fluid can leave a cell by, and the face the neighbor on that side turns toward it.
+SIDES = {
+    "down": ((0, -1, 0), "up"),
+    "north": ((0, 0, -1), "south"),
+    "east": ((1, 0, 0), "west"),
+    "south": ((0, 0, 1), "north"),
+    "west": ((-1, 0, 0), "east"),
+}
+# The properties the game changes when a block next to it appears or goes, by the block id's ending.
+CONNECTIONS = {
+    "_fence": set(COMPASS),
+    "_pane": set(COMPASS),
+    "_wall": {*COMPASS, "up"},
+    "_stairs": {"shape"},
+    "_fence_gate": {"in_wall"},
+    "minecraft:iron_bars": set(COMPASS),
+    "minecraft:redstone_wire": set(COMPASS),
+    "minecraft:tripwire": set(COMPASS),
+}
 
 
 def holds_fluid(content):
@@ -36,6 +60,111 @@ def planned_contents(cells):
     return planned
 
 
+def shaped_faces(state):
+    """The sides on which a slab or a stair holds its water in.
+
+    No other waterlogged block, and no water or lava by itself, is taken to hold anything in.
+    """
+    block, properties = state["block"], state["properties"]
+    if block.endswith("_slab"):
+        halves = {"bottom": {"down"}, "top": {"up"}, "double": {"down", "up", *COMPASS}}
+        return halves.get(properties.get("type"), set())
+    if block.endswith("_stairs"):
+        faces = {"down" if properties.get("half") == "bottom" else "up"}
+        facing = COMPASS.index(properties["facing"])
+        turns = {"straight": (0,), "inner_left": (0, -1), "inner_right": (0, 1)}
+        faces.update(COMPASS[(facing + turn) % 4] for turn in turns.get(properties["shape"], ()))
+        return faces
+    return set()
+
+
+def full_face(blocks, state, side):
+    """Whether the registry's blocks give the state a full face on that side."""
+    traits = blocks.get(state["block"], {}).get("traits", {})
+    return any(
+        side in one["faces"]
+        and all(state["properties"].get(name) == value for name, value in one["when"].items())
+        for one in traits.get("sturdy", ())
+    )
+
+
+def _kind_of_fluid(state):
+    return "lava" if state["block"] == "minecraft:lava" else "water"
+
+
+def _would_enter(blocks, fluid, neighbor, face):
+    """Whether the fluid would change the neighbor, which turns `face` toward it.
+
+    Flowing water and lava cannot enter a block that can be waterlogged. Anything the registry
+    does not give a full face is taken to let them in.
+    """
+    if holds_fluid(canonical(neighbor)):
+        return _kind_of_fluid(neighbor) != fluid
+    return "waterlogged" not in neighbor["properties"] and not full_face(blocks, neighbor, face)
+
+
+def unmoved_fluid(after, planned, blocks):
+    """The water and lava the plan wrote that has a side open and has not flowed out of it.
+
+    The game schedules no tick for a waterlogged block the plan writes, so it stays dry around until
+    a neighbor changes, however long the wait is. `blocks` is the `blocks` table of the registry.
+    """
+    found = []
+    for position, content in sorted(planned.items()):
+        if not (holds_fluid(content) and holds_fluid(after.content(position))):
+            continue
+        state = after.state(position)
+        held = shaped_faces(state)
+        x, y, z = position
+        open_sides = [
+            side
+            for side, ((dx, dy, dz), face) in SIDES.items()
+            if side not in held
+            and y + dy >= MIN_Y
+            and _would_enter(
+                blocks, _kind_of_fluid(state), after.state((x + dx, y + dy, z + dz)), face
+            )
+        ]
+        if open_sides:
+            found.append({"at": list(position), "holds": state, "open": open_sides})
+    return found
+
+
+def _connection_only(old, new):
+    if old["block"] != new["block"]:
+        return False
+    allowed = next(
+        (names for ending, names in CONNECTIONS.items() if old["block"].endswith(ending)), set()
+    )
+    changed = {
+        name
+        for name in old["properties"].keys() | new["properties"].keys()
+        if old["properties"].get(name) != new["properties"].get(name)
+    }
+    return bool(changed) and changed <= allowed
+
+
+def connection_updates(before, after, planned):
+    """The blocks beside a planned cell that changed only how they connect, by position."""
+    found = {}
+    for position, old, new in differences(before, after):
+        x, y, z = position
+        offsets = ((0, 1, 0), *(offset for offset, _ in SIDES.values()))
+        if (
+            position not in planned
+            and _connection_only(old, new)
+            and any((x + dx, y + dy, z + dz) in planned for dx, dy, dz in offsets)
+        ):
+            found[position] = {"at": list(position), "before": old, "after": new}
+    return found
+
+
+def _touched(before, after, planned):
+    """Each position the plan writes or the captures differ at, by y, then z, then x."""
+    changed = {position for position, _, _ in differences(before, after)}
+    return sorted(changed | planned.keys(), key=lambda position: position[::-1])
+
+
 def _record(position, before, after, expected):
     return {
         "at": list(position),
@@ -45,42 +174,52 @@ def _record(position, before, after, expected):
     }
 
 
-def water_diff(before, after, box, planned):
-    """The water and lava changes of a box, in two lists.
+def _fluid_cells(capture):
+    return sum(
+        count
+        for cells in capture.chunks.values()
+        for content, count in Counter(cells).items()
+        if holds_fluid(content)
+    )
+
+
+def water_diff(before, after, planned, connected=()):
+    """The water and lava changes of the captures, in two lists.
 
     `planned` holds the cells the plan writes into or out of water or lava. `unplanned` holds every
     cell that does not hold what it should, which is the plan's content where the plan writes and
     the earlier content everywhere else. A planned cell can be in both, as a cell the plan cleared
-    is when water then flows into it.
+    is when water then flows into it. A cell in `connected` only changed how it connects.
     """
-    result = {"planned": [], "unplanned": [], "fluid_cells_before": 0, "fluid_cells_after": 0}
-    fluid = {}
-
-    def is_fluid(content):
-        if content not in fluid:
-            fluid[content] = holds_fluid(content)
-        return fluid[content]
-
-    for position in box_positions(box):
+    result = {
+        "planned": [],
+        "unplanned": [],
+        "fluid_cells_before": _fluid_cells(before),
+        "fluid_cells_after": _fluid_cells(after),
+    }
+    for position in _touched(before, after, planned):
         old, new = before.content(position), after.content(position)
         expected = planned.get(position, old)
-        result["fluid_cells_before"] += is_fluid(old)
-        result["fluid_cells_after"] += is_fluid(new)
-
-        if expected != old and (is_fluid(old) or is_fluid(expected)):
+        if expected != old and (holds_fluid(old) or holds_fluid(expected)):
             result["planned"].append(_record(position, old, new, expected))
-        if new != expected and (is_fluid(old) or is_fluid(new) or is_fluid(expected)):
+        if position in connected:
+            continue
+        if new != expected and any(map(holds_fluid, (old, new, expected))):
             result["unplanned"].append(_record(position, old, new, expected))
     return result
 
 
-def other_changes(before, after, box, planned):
-    """The unplanned changes of a box among cells that hold no water or lava."""
+def other_changes(before, after, planned, connected=()):
+    """The unplanned changes among cells that hold no water or lava."""
     changes = []
-    for position in box_positions(box):
+    for position in _touched(before, after, planned):
         old, new = before.content(position), after.content(position)
         expected = planned.get(position, old)
-        if new != expected and not any(map(holds_fluid, (old, new, expected))):
+        if (
+            position not in connected
+            and new != expected
+            and not any(map(holds_fluid, (old, new, expected)))
+        ):
             changes.append(_record(position, old, new, expected))
     return changes
 

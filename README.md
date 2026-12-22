@@ -269,35 +269,41 @@ A live gate applies a plan to a real server, compares the world cell for cell an
 Gates are run by hand. They are not part of `check` or `build`, and CI does not run them.
 
 A gate needs Docker on this machine, Git, the [pinned Engine runtime](#provision-the-engine-runtime)
-and an Engine repository that holds the pinned revision. Build the fixture site, then name a case.
+and an Engine repository that holds the pinned revision. Name a case. The run first builds the
+fixture site from the checkout with `./gradlew fixtureSite`, so it needs what that task needs.
 
 ```sh
-./gradlew fixtureSite
 python3 -E -B tests/gate.py run post
 ```
 
 | Case | What it does | Expected |
 | --- | --- | --- |
 | `post` | Applies the fixture component's two posts and rolls them back | Passes with an empty water diff |
-| `bank-leak` | Clears one cell of a bank that holds water | Fails: water runs out, and the Engine refuses the rollback |
+| `pad-post` | Applies an earthwork and the posts that stand in its fill, and rolls them back | Passes with an empty water diff |
+| `bank-leak` | Clears one cell of a bank that holds water | Passes when water runs out and the Engine refuses the rollback |
 
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
 ticks run with no player online, so run it after changing the harness. Its rollback is refused
 because water then stands in the cell the plan cleared, which the rollback expects to hold air.
-The sandbox is removed afterwards either way.
+It fails if either of those is missing, or if anything other than what follows from them goes
+wrong. The sandbox is removed afterwards either way.
 
 The first run clones the pinned Engine revision under `build/gate` and builds its sync mod there.
 The clone comes from the `assembly-engine` directory beside this repository's main checkout;
-`--engine-source` names another path or a URL.
+`--engine-source` names another path or a URL, which must not hold a user or password.
 
 Each run goes through these steps:
 
-1. Start a new server whose world is written from the case's capture, and check that the server
-   loaded exactly those cells.
+1. Build the fixture site, and start a new server whose world is written from the case's capture.
+   Check that the server loaded exactly those cells.
 2. Turn off random ticks, mob griefing, weather, fire and spawning, and forceload the capture's
    chunks. Fluid ticks stay on.
-3. Capture, plan, apply, wait the case's time in game ticks and capture again.
-4. Roll back, let water settle, capture again and compare with the start.
+3. Capture, then solve and accept whatever has no current solution, and plan. A solver that
+   `ae solve --stale` does not offer, such as an earthwork's, is run for its element by name.
+4. Refuse a plan with a cell outside the case's box, or with an element of its designs that holds
+   no planned cell.
+5. Apply, wait the case's time in game ticks and capture again.
+6. Roll back, let water settle, capture again and compare with the start.
 
 `--wait-ticks 12000` waits ten minutes of game time, and `--timeout` bounds the whole run in
 seconds. A run that fails, is interrupted or times out still attempts the rollback, writes its
@@ -310,7 +316,8 @@ network whose names start the same way, published on 127.0.0.1 ports 25590 and 2
 (`--game-port`, `--sync-port`). A run refuses to start when one of those names exists without the
 label `org.assemblyengine.urban-infrastructure-gate`, when a sandbox is still running or when a
 port is taken. Keys are made for each sandbox, kept in `build/gate/sandbox` in files only their
-owner can read, and removed with it.
+owner can read, and removed with it. One gate command runs at a time on a machine, from whichever
+checkout.
 
 ### Evidence and walking the result
 
@@ -318,8 +325,26 @@ Each run writes `build/gate/runs/<time>-<case>-<id>/result.json` beside its capt
 with the plan and receipts, and the server's log. No run replaces another's directory. `build` is
 not under version control, so copy what an issue links to before it is cleaned.
 
-The result lists the water and lava cells the plan wrote under `water.planned` and the cells that
-changed without the plan under `water.unplanned`. A case passes only when the second is empty.
+Captures are compared whole, not only inside the case's box. The result lists:
+
+- `water.planned`: the water and lava cells the plan wrote.
+- `water.unplanned`: the water and lava cells that changed without the plan.
+- `water.unmoved`: the water and lava the plan wrote that still has a side it should flow out of.
+- `other_changes`: every other block that changed without the plan.
+- `connection_updates`: blocks beside a planned cell that only changed how they connect, such as a
+  fence, wall, pane or stair shape.
+
+A case passes only when `water.unplanned`, `water.unmoved` and `other_changes` are empty, apart
+from the cells the case allows. `findings` holds everything a run saw against the case, and
+`failures` what of that fails it.
+
+The game schedules no tick for a waterlogged block a plan writes, so it lets no water out until a
+neighbor changes, and waiting longer does not help. The gate therefore judges `water.unmoved` from
+the capture: each side of the cell and the one below, against what lies there. Only the full faces
+of slabs and stairs hold water in. Every other waterlogged block counts as open on all sides, which
+fails some blocks that would in fact keep their water. A neighbor keeps the fluid out when it
+already holds the same fluid, can be waterlogged, or has a full face toward the cell in the
+registry.
 
 `--leave-up` keeps the server running and applies the plan again after the rollback has been
 checked. The result's `walk` entry has the address and the camera spots. Join with a Minecraft
@@ -330,14 +355,18 @@ docker exec urban-infrastructure-gate rcon-cli op <your name>
 python3 -E -B tests/gate.py down
 ```
 
-`down` removes the sandbox.
+`down` removes the sandbox, and its key files from the checkout that made it, which may be another
+one.
 
 ### Add a case
 
 A case is a `Case` in [`tests/gate_cases.py`](tests/gate_cases.py): its design files, the capture
-the world starts from, the box whose water is compared, whether that diff must be empty, the wait
-in ticks and the camera spots. `captured(path)` starts from a snapshot that `ae fetch snapshot`
-stored. The box must lie at least one chunk inside the capture. The save writer places blocks and
+the world starts from, the box the plan must stay inside, whether the plan may write water or lava,
+the wait in ticks and the camera spots. It can also name `allowed_changes`, the cells whose blocks
+may change without the plan, each with a reason, `writes_nothing`, the elements that are meant to
+hold no planned cell, and `expect=LEAK` for a control. `captured(path)` starts from a snapshot that
+`ae fetch snapshot` stored. The box must lie at least one chunk inside the capture. A new kind of
+element with a solver needs a line in `SOLVERS` in [`tests/gate_engine.py`](tests/gate_engine.py). The save writer places blocks and
 biomes of the overworld, and refuses a capture that holds a block entity. A capture holds no
 pending fluid ticks, so water caught while it was flowing stays still until something beside it
 changes.
@@ -347,7 +376,7 @@ changes.
 | Variable | Read by | Meaning |
 | --- | --- | --- |
 | `AE_RUNTIME` | `fixtureSite`, `planTest`, the live gate | Absolute path of the Engine installation to use instead of the pinned `path`. It must be the pinned revision |
-| `AE_PLAN_MAX_HEAP` | The runtime's `ae plan`, in `planTest` | Java heap limit for planning, such as `4g`. The launcher uses `6g` when it is unset |
+| `AE_PLAN_MAX_HEAP` | The runtime's `ae plan`, in `planTest` and the live gate | Java heap limit for planning, such as `4g`. When it is unset the launcher uses `6g`, and the live gate passes `2g` |
 | `AE_STUDIO_RUNTIMES` | The Studio installer, when provisioning | Directory to install runtimes in, as `-PengineRuntimes` gives it. When it is set, set `AE_RUNTIME` too |
 | `ORG_GRADLE_PROJECT_githubPackagesUsername` | Gradle | GitHub username for the package repositories, instead of the user property |
 | `ORG_GRADLE_PROJECT_githubPackagesPassword` | Gradle | Token with read access to the packages, instead of the user property |

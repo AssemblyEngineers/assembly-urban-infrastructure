@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import time
@@ -21,6 +22,15 @@ from gate_capture import DIMENSION, Capture
 SERVER_NAME = "gate"
 COMMAND_TIMEOUT_SECONDS = 1800
 FETCH_TIMEOUT_SECONDS = 900
+BUILD_TIMEOUT_SECONDS = 3600
+# The element kinds that have a solver: its component, its name and the member it saves.
+SOLVERS = {
+    "earthwork": ("earthworks", "earthwork", "solved"),
+    "fixture_post": ("postfixture", "column", "column"),
+}
+# A string or a comment, whose braces mean nothing, and then what opens or closes a block.
+UNREAD = re.compile(r'"(?:\\.|[^"\\])*"|#[^\n]*')
+BLOCKS = re.compile(r"\b([a-z_][a-z0-9_]*)\s+([a-z_][a-z0-9_]*)\s*\{|([{}])")
 
 
 class GateFailure(AssertionError):
@@ -32,11 +42,52 @@ class Plan:
     id: str
     cells: list
     files: dict
+    elements: list
 
 
-def prepare_site(directory, designs, fixture=ROOT / "build/fixture"):
+def build_fixture(log, root=ROOT):
+    """Build the components from the checkout's source and install them into the fixture site.
+
+    A run does this itself, so that the commit its result names is the code it tested.
+    """
+    print("building the fixture site, log in", log, flush=True)
+    with log.open("wb") as output:
+        result = subprocess.run(
+            [str(root / "gradlew"), "--console=plain", "fixtureSite"],
+            cwd=root,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            timeout=BUILD_TIMEOUT_SECONDS,
+            check=False,
+        )
+    if result.returncode:
+        raise GateFailure(f"`./gradlew fixtureSite` failed, see {log}")
+
+
+def declared_elements(site):
+    """The `(kind, name)` of each element the site's design files declare."""
+    found = []
+    for design in sorted(site.glob("*.ae")):
+        if not design.is_file():
+            continue
+        depth = 0
+        for match in BLOCKS.finditer(UNREAD.sub('""', design.read_text(encoding="utf-8"))):
+            if match[3] == "}":
+                depth -= 1
+                continue
+            if depth == 0 and match[1] not in (None, "site"):
+                found.append((match[1], match[2]))
+            depth += 1
+    return found
+
+
+def prepare_site(
+    directory,
+    designs,
+    fixture=ROOT / "build/fixture",
+    jar=ROOT / "build/libs/urban_infrastructure.jar",
+):
     """A copy of the installed fixture site that holds these designs and no others."""
-    jar = ROOT / "build/libs/urban_infrastructure.jar"
     if not jar.is_file() or not fixture.is_dir():
         raise GateFailure("No fixture site. Run `./gradlew fixtureSite` first.")
     with private_site(fixture) as source:
@@ -66,6 +117,7 @@ class Session:
         self.target = ("--servers", str(servers), "--server", SERVER_NAME)
         self.chunk_box = chunk_box
         self.registry = None
+        self.registry_file = None
         self.snapshots = {}
 
     def run(self, *arguments):
@@ -92,7 +144,13 @@ class Session:
         return event
 
     def fetch_registry(self):
-        self.registry = Path(self.finished("fetch", "registry", *self.target)["path"]).stem
+        path = Path(self.finished("fetch", "registry", *self.target)["path"])
+        self.registry = path.stem
+        self.registry_file = self.site / path
+
+    def blocks(self):
+        """What the registry says of each block."""
+        return json.loads(self.registry_file.read_bytes())["blocks"]
 
     def capture(self, name):
         """Fetch the capture's chunks once every one is readable, and keep a copy as evidence."""
@@ -132,12 +190,10 @@ class Session:
         return ("--registry", self.registry, "--snapshot", self.snapshots[snapshot])
 
     def plan(self, snapshot):
-        """Plan against a named capture, solving first whatever the plan is waiting for."""
+        """Plan against a named capture, solving first whatever has no current solution."""
         inputs = self.selectors(snapshot)
+        self.solve(inputs)
         event = self.run("plan", *inputs)
-        if event["event"] == "refused" and event.get("reason") == "needs_solve":
-            self.solve_stale(inputs)
-            event = self.run("plan", *inputs)
         if event["event"] != "finished":
             raise GateFailure(f"ae plan did not finish: {json.dumps(event)}")
 
@@ -150,18 +206,35 @@ class Session:
             for path in sorted(directory.rglob("*"))
             if path.is_file()
         }
-        return Plan(event["plan_id"], planned_cells(directory), files)
+        declared = {name for _, name in declared_elements(self.site)}
+        elements = sorted(declared | set(manifest["elements"]))
+        return Plan(event["plan_id"], planned_cells(directory), files, elements)
 
-    def solve_stale(self, inputs):
-        """Solve every pending element and accept each solution, as an editor would.
+    def solve(self, inputs):
+        """Solve whatever has no current solution and accept each one, as an editor would.
 
-        A solved file is named `<element>.<member>`, and its element's design must be
+        `ae solve --stale` offers a solution that has gone stale, but not the first one of an
+        element whose lowering does not ask for it, such as an earthwork: `ae plan` accepts that
+        element and it writes nothing. Those are solved by name. An element's design must be
         `<element>.ae`.
         """
         for result in self.finished("solve", "--stale", *inputs)["review"]:
-            (change,) = result["edit"]["documentChanges"]
-            element, member = Path(unquote(urlsplit(change["newUri"]).path)).name.split(".")
-            accept_solution(self.site, result, element, member)
+            self.accept(result)
+        for kind, name in declared_elements(self.site):
+            if kind not in SOLVERS:
+                continue
+            component, solver, member = SOLVERS[kind]
+            if not (self.site / "data/solved" / f"{name}.{member}").is_file():
+                chosen = ("--component", component, "--solver", solver)
+                self.accept(self.finished("solve", name, *chosen, *inputs)["result"])
+
+    def accept(self, result):
+        """Accept what one solve offers: its solved file, and the store files beside it."""
+        if result["outcome"] != "done":
+            raise GateFailure(f"A solve did not finish: {json.dumps(result['report'])}")
+        change = result["edit"]["documentChanges"][0]
+        element, member = Path(unquote(urlsplit(change["newUri"]).path)).name.split(".")
+        accept_solution(self.site, result, element, member)
 
     def apply(self, plan_id):
         return self.run("apply", plan_id, *self.target)

@@ -9,24 +9,25 @@ import fcntl
 import os
 from pathlib import Path
 import sys
-import tempfile
 
 from fixture_runtime import PIN, RuntimeRefused, validate_runtime
 from gate_cases import CASES
-from gate_rules import PREFIX, Refused
+from gate_rules import PREFIX, Refused, require_no_credentials
 from gate_run import run_case
 from gate_sandbox import remove_owned
 
 GAME_PORT = 25590
 SYNC_PORT = 28790
 REFUSED_EXIT = 2
+# A fixed path: the temporary directory differs between shells, and each would get its own lock.
+LOCK = Path(f"/tmp/{PREFIX}-{os.getuid()}.lock")
 
 
 @contextmanager
 def machine_lock():
     """One gate command at a time, from whichever checkout: they all use the same names."""
-    path = Path(tempfile.gettempdir()) / f"{PREFIX}.lock"
-    with path.open("a") as held:
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW
+    with os.fdopen(os.open(LOCK, flags, 0o600), "a") as held:
         try:
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -41,6 +42,13 @@ def pinned_runtime():
     return runtime
 
 
+def positive(text):
+    number = int(text)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+
 def arguments(argv):
     parser = argparse.ArgumentParser(prog="gate.py", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -48,7 +56,9 @@ def arguments(argv):
     run = commands.add_parser("run", help="run one case on a new sandbox")
     run.add_argument("case", choices=sorted(CASES))
     run.add_argument("--leave-up", action="store_true", help="keep the server up to walk it")
-    run.add_argument("--wait-ticks", type=int, help="game ticks to wait, instead of the case's")
+    run.add_argument(
+        "--wait-ticks", type=positive, help="game ticks to wait, instead of the case's"
+    )
     run.add_argument(
         "--engine-source",
         help="Engine repository to clone the pinned revision from, a path or a URL; "
@@ -66,6 +76,8 @@ def arguments(argv):
 
 def main(argv):
     options = arguments(argv)
+    if options.command == "run" and options.engine_source:
+        require_no_credentials(options.engine_source)
     with machine_lock():
         if options.command == "down":
             print("removed", ", ".join(remove_owned()) or "nothing")
@@ -74,6 +86,9 @@ def main(argv):
         path, result = run_case(CASES[options.case], pinned_runtime(), options)
         for failure in result["failures"]:
             print("failed:", failure)
+        if result["passed"]:
+            for finding in result["findings"]:
+                print("expected:", finding["message"])
         print("passed" if result["passed"] else "failed", path)
         if result["walk"]["left_up"]:
             print("the server is up at", result["walk"]["address"], "until `gate.py down`")

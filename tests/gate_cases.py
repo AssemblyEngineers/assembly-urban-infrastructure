@@ -5,10 +5,14 @@ import json
 from pathlib import Path
 from typing import Callable
 
+from fixture_capture import GROUND_Y, SOIL_DEPTH
 from fixture_runtime import ROOT
-from gate_capture import DIRT, SOURCE, flat_capture
+from gate_capture import DIRT, SOURCE, STONE, flat_capture
 
 DESIGNS = ROOT / "tests/gate-cases"
+# What a case expects of its run: to pass every check, or to leak and be refused its rollback.
+PASS = "pass"
+LEAK = "leak"
 
 
 @dataclass(frozen=True)
@@ -28,14 +32,19 @@ class Camera:
 class Case:
     """One gate.
 
-    `world` gives the capture the sandbox starts from. `box` is the inclusive box of cells whose
-    water and lava are compared, and must lie at least one chunk inside the capture, so that no
-    compared cell borders terrain the server generated. An element that needs a solve must be in a
-    design file of its own name.
+    `world` gives the capture the sandbox starts from. `box` is the inclusive box of cells the plan
+    must stay inside, and must lie at least one chunk inside the capture, so that no planned cell
+    borders terrain the server generated. An element that needs a solve must be in a design file of
+    its own name.
 
-    A water or lava cell that changed without the plan always fails a case.
-    `water_diff_must_be_empty` also fails it when the plan itself writes into or out of water or
-    lava.
+    A water or lava cell that changed without the plan always fails a case, and so does any other
+    block that changed without it, anywhere in the capture. `allowed_changes` lists as
+    `((x, y, z), reason)` the cells whose block may. `water_diff_must_be_empty` also fails the case
+    when the plan itself writes into or out of water or lava. Every element of the designs must
+    hold a planned cell, except those `writes_nothing` names.
+
+    With `expect = LEAK` the run succeeds only when unplanned water is found and the rollback is
+    refused for it, and nothing else went wrong.
     """
 
     name: str
@@ -45,6 +54,15 @@ class Case:
     water_diff_must_be_empty: bool
     wait_ticks: int
     cameras: tuple
+    expect: str = PASS
+    writes_nothing: tuple = ()
+    allowed_changes: tuple = ()
+
+    def __post_init__(self):
+        if self.expect not in (PASS, LEAK):
+            raise ValueError(f"Case {self.name} expects {self.expect}, neither a pass nor a leak")
+        if not all(reason.strip() for _, reason in self.allowed_changes):
+            raise ValueError(f"Case {self.name} allows a change without a reason")
 
 
 def captured(path):
@@ -71,6 +89,12 @@ def bank_world():
     return flat_capture(63, 63, 3, 3, (bank, pool))
 
 
+def rock_world():
+    """Flat ground with stone under its soil, which an earthwork needs to back its new ground."""
+    rock = (((-16, -64, -16), (31, GROUND_Y - SOIL_DEPTH, 31)), STONE)
+    return flat_capture(-1, -1, 3, 3, (rock,))
+
+
 POST = Case(
     name="post",
     designs=(ROOT / "fixture/site.ae", ROOT / "fixture/post.ae"),
@@ -81,8 +105,20 @@ POST = Case(
     cameras=(Camera("both posts", (4, -58, 3), -45.0, 15.0),),
 )
 
-# The harness's own control. It must fail with a water diff, which also shows that fluid ticks run
-# in the forceloaded chunks with no player online.
+# Two elements share cells: the earthwork fills the pad around the posts standing in it. It also
+# shows that an earthwork is solved by name and its ground store accepted.
+PAD_POST = Case(
+    name="pad-post",
+    designs=tuple(DESIGNS / "pad-post" / name for name in ("site.ae", "grade.ae", "post.ae")),
+    world=rock_world,
+    box=((0, -64, 0), (15, 8, 15)),
+    water_diff_must_be_empty=True,
+    wait_ticks=200,
+    cameras=(Camera("the pad and its posts", (4, -54, 1), -30.0, 30.0),),
+)
+
+# The harness's own control. It must find the leak and be refused the rollback, which also shows
+# that fluid ticks run in the forceloaded chunks with no player online.
 BANK_LEAK = Case(
     name="bank-leak",
     designs=(DESIGNS / "bank-leak/site.ae", DESIGNS / "bank-leak/breach.ae"),
@@ -91,6 +127,7 @@ BANK_LEAK = Case(
     water_diff_must_be_empty=True,
     wait_ticks=400,
     cameras=(Camera("the breach from the south east", (1038, -55, 1037), 130.0, 30.0),),
+    expect=LEAK,
 )
 
-CASES = {case.name: case for case in (POST, BANK_LEAK)}
+CASES = {case.name: case for case in (POST, PAD_POST, BANK_LEAK)}

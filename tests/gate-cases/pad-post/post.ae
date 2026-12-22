@@ -1,0 +1,4 @@
+fixture_post post {
+  feet = [[7, -60, 7], [9, -60, 7]]
+  height = 2
+}
