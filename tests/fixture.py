@@ -1,0 +1,179 @@
+"""Install the pinned components into an offline site, then solve and plan it with the runtime."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from fixture_acceptance import accept_solution, solved_payload
+from fixture_capture import AIR, planned_cells, world
+from fixture_publication import private_site, staging_site
+from fixture_runtime import ROOT, RuntimeRefused, sha, validate_runtime
+
+FIXTURE = ROOT / "fixture"
+STONE = {"block": "minecraft:stone", "properties": {}}
+
+
+def run(ae, site, *args, expect=0):
+    result = subprocess.run(
+        [str(ae), "--json", *args],
+        cwd=site,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    if result.returncode != expect:
+        raise AssertionError(
+            f"{args}: wanted {expect}, got {result.returncode}\n{result.stdout}\n{result.stderr}"
+        )
+    return [json.loads(line) for line in result.stdout.splitlines()]
+
+
+def selectors(site):
+    registry, snapshot = world(site)
+    return ("--registry", registry, "--snapshot", snapshot)
+
+
+def add_components(runtime, site, jars, expect=0):
+    files = [argument for jar in jars for argument in ("--file", str(jar))]
+    return run(runtime / "ae", site, "component", "add", *files, expect=expect)
+
+
+def check_lock(site, jars):
+    """The lock names exactly the requested jars, and the site holds their bytes."""
+    expected = {name: "sha256:" + sha(jar.read_bytes()) for name, jar in jars.items()}
+    locked = json.loads((site / "ae.lock").read_text()).get("components")
+    if locked != expected:
+        raise ValueError(f"The component lock does not match the requested jars: {locked}")
+    for name, fingerprint in expected.items():
+        digest = fingerprint.removeprefix("sha256:")
+        if sha((site / ".ae/components" / (digest + ".jar")).read_bytes()) != digest:
+            raise ValueError(f"The installed {name} component differs from the requested jar")
+
+
+def install(runtime, target, component, earthworks, post):
+    """Publish the fixture site once the real loader has accepted every component.
+
+    The loader holds each component to the bytecode allow-list as it adds it, so a forbidden class
+    in this component's Engine part fails here.
+    """
+    jars = {
+        "vanilla_1_20_1": validate_runtime(runtime),
+        "earthworks": earthworks,
+        "urban_infrastructure": component,
+        "postfixture": post,
+    }
+    with staging_site(target) as site:
+        for name in ("site.ae", "post.ae"):
+            shutil.copyfile(FIXTURE / name, site / name)
+        add_components(runtime, site, jars.values())
+        check_lock(site, jars)
+        selectors(site)
+    print("fixture site", target)
+
+
+def post_cells(height):
+    """The design's two stone posts standing on the dirt, in plan order: by height, then by x."""
+    return [
+        {
+            "at": [x, y, 7],
+            "kind": "write",
+            "from": AIR,
+            "to": STONE,
+            "owner": {"element": "post", "role": "postfixture:post"},
+        }
+        for y in range(-60, -60 + height)
+        for x in (7, 9)
+    ]
+
+
+def assert_waits_for_solve(ae, site, inputs, cause):
+    event = run(ae, site, "plan", *inputs, expect=1)[-1]
+    assert event["event"] == "refused" and event["reason"] == "needs_solve", event
+    (finding,) = event["findings"]
+    assert (finding["code"], finding["cause"], finding["name"], finding["standing"]) == (
+        "AE3005",
+        cause,
+        "post",
+        "pending",
+    ), finding
+
+
+def assert_plan(ae, site, inputs, height):
+    event = run(ae, site, "plan", *inputs)[-1]
+    assert event["event"] == "finished" and event["findings"] == [], event
+    plan = site / event["path"]
+    manifest = json.loads((plan / "manifest.json").read_bytes())
+    assert manifest["blocking"] is False, manifest
+    cells = planned_cells(plan)
+    assert cells == post_cells(height), cells
+
+
+def verify_solve_and_plan(runtime, target):
+    """A dependent's kind is pending, solved by the real worker, accepted and planned.
+
+    The first round solves every stale element at once. The second edits the design and names the
+    one element, so both forms of `ae solve` run against the published site.
+    """
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        inputs = selectors(site)
+        assert_waits_for_solve(ae, site, inputs, "absent")
+        event = run(ae, site, "solve", "--stale", *inputs)[-1]
+        assert event["event"] == "finished", event
+        (result,) = event["review"]
+        accept_solution(site, result, "post", "column")
+        assert solved_payload(site, "post", "column") == b"\x01\x02"
+        assert_plan(ae, site, inputs, height=2)
+
+        design = site / "post.ae"
+        text = design.read_text()
+        edited = text.replace("height = 2", "height = 3")
+        assert edited != text, text
+        design.write_text(edited)
+        assert_waits_for_solve(ae, site, inputs, "stale")
+        one = ("post", "--component", "postfixture", "--solver", "column")
+        accept_solution(site, run(ae, site, "solve", *one, *inputs)[-1]["result"], "post", "column")
+        assert solved_payload(site, "post", "column") == b"\x01\x03"
+        assert_plan(ae, site, inputs, height=3)
+    print("solved and planned a dependent kind")
+
+
+def verify_allow_list(runtime, component, earthworks, forbidden):
+    """The loader refuses a build of the fixture component that reads a clock, and locks nothing."""
+    pack = validate_runtime(runtime)
+    with tempfile.TemporaryDirectory() as folder:
+        site = Path(folder)
+        shutil.copyfile(FIXTURE / "site.ae", site / "site.ae")
+        jars = (pack, earthworks, component, forbidden)
+        event = add_components(runtime, site, jars, expect=1)[-1]
+        assert event["event"] == "refused", event
+        (finding,) = event["findings"]
+        assert (finding["code"], finding["cause"], finding["name"]) == (
+            "AE8006",
+            "unlisted_class",
+            "postfixture",
+        ), finding
+        assert 'in "fixture.post.Material": "java.lang.System"' in finding["message"], finding
+        assert not (site / "ae.lock").exists()
+    print("allow-list refusal:", finding["message"])
+
+
+def verify(runtime, target, component, earthworks, forbidden):
+    validate_runtime(runtime)
+    verify_solve_and_plan(runtime, target)
+    verify_allow_list(runtime, component, earthworks, forbidden)
+
+
+if __name__ == "__main__":
+    command, *args = sys.argv[1:]
+    commands = {"install": install, "verify": verify}
+    if command not in commands:
+        raise SystemExit("expected install or verify")
+    try:
+        commands[command](*map(Path, args))
+    except RuntimeRefused as refusal:
+        raise SystemExit(str(refusal))
