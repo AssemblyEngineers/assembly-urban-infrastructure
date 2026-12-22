@@ -1,0 +1,3 @@
+rootProject.name = 'assembly-urban-infrastructure'
+
+include 'engine', 'authoring', 'studio'

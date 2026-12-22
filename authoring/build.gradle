@@ -1,0 +1,20 @@
+dependencies {
+    compileOnly rootProject.authoringApi, rootProject.extensionApi
+    // Earthworks supplies its own classes at run time, so none of its dependencies come along.
+    compileOnly(rootProject.earthworksAuthoringApi) { transitive = false }
+    testImplementation rootProject.authoringApi, rootProject.extensionApi
+    testImplementation platform("org.junit:junit-bom:${rootProject.junitVersion}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.jar { archiveFileName = 'authoring.jar' }
+
+tasks.test {
+    useJUnitPlatform()
+    // LibraryTest reads component.json from the root.
+    workingDir rootProject.projectDir
+    inputs.file(rootProject.file('component.json')).withPropertyName('descriptor')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty 'urban_infrastructure.authoringApi', rootProject.authoringApi.tokenize(':').last()
+}

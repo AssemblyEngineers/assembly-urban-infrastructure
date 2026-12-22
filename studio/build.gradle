@@ -1,0 +1,23 @@
+def studioApi = 'org.assemblyengine:studio-api:1.8.0'
+
+dependencies {
+    compileOnly studioApi
+    testImplementation studioApi
+    testImplementation 'org.assemblyengine:studio-testkit:1.8.0'
+    testImplementation platform("org.junit:junit-bom:${rootProject.junitVersion}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.jar { archiveFileName = 'studio.jar' }
+
+tasks.test {
+    useJUnitPlatform()
+    systemProperty 'java.awt.headless', 'true'
+    // StudioModuleTest reads the sources and component.json from the root.
+    workingDir rootProject.projectDir
+    inputs.file(rootProject.file('component.json')).withPropertyName('descriptor')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(file('src/main/java')).withPropertyName('studioSources')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

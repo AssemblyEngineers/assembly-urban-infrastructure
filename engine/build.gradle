@@ -1,0 +1,25 @@
+dependencies {
+    compileOnly rootProject.extensionApi
+    testImplementation rootProject.extensionApi
+    testImplementation platform("org.junit:junit-bom:${rootProject.junitVersion}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.jar { destinationDirectory = layout.buildDirectory.dir('libs') }
+
+tasks.test {
+    useJUnitPlatform()
+    // The descriptor and component jar tests read component.json from the root.
+    workingDir rootProject.projectDir
+    inputs.file(rootProject.file('component.json')).withPropertyName('descriptor')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.componentJar).withPropertyName('componentJar')
+        .withPathSensitivity(PathSensitivity.NONE)
+    inputs.file(rootProject.reassembledComponentJar).withPropertyName('reassembledComponentJar')
+        .withPathSensitivity(PathSensitivity.NONE)
+    systemProperty 'urban_infrastructure.jar', rootProject.componentJar.get().asFile.absolutePath
+    systemProperty 'urban_infrastructure.reassembled',
+        rootProject.reassembledComponentJar.get().asFile.absolutePath
+    systemProperty 'urban_infrastructure.extensionApi', rootProject.extensionApi.tokenize(':').last()
+}

@@ -1,0 +1,151 @@
+plugins {
+    id 'base'
+    id 'com.diffplug.spotless' version '8.12.0'
+}
+
+def apiRepository = providers.gradleProperty('apiRepository')
+if (apiRepository.isPresent()) {
+    def directory = new File(apiRepository.get())
+    if (!directory.isAbsolute() || !directory.isDirectory()) {
+        throw new GradleException('apiRepository must name an existing absolute directory')
+    }
+}
+
+allprojects {
+    repositories {
+        if (apiRepository.isPresent()) {
+            exclusiveContent {
+                forRepository {
+                    maven {
+                        name = 'localAssemblyApis'
+                        url = rootProject.uri(apiRepository.get())
+                    }
+                }
+                filter {
+                    includeModule('org.assemblyengine', 'extension-api')
+                    includeModule('org.assemblyengine', 'authoring-api')
+                    includeModule('org.assemblyengine', 'studio-api')
+                    includeModule('org.assemblyengine', 'studio-testkit')
+                    includeModule('org.assemblyengine', 'earthworks')
+                    includeModule('org.assemblyengine', 'earthworks-authoring')
+                }
+            }
+        } else {
+            exclusiveContent {
+                forRepository {
+                    maven {
+                        name = 'githubPackages'
+                        url = uri('https://maven.pkg.github.com/assemblyengineers/assembly-engine')
+                        credentials {
+                            username = providers.gradleProperty('githubPackagesUsername').orNull
+                            password = providers.gradleProperty('githubPackagesPassword').orNull
+                        }
+                    }
+                }
+                filter {
+                    includeModule('org.assemblyengine', 'extension-api')
+                    includeModule('org.assemblyengine', 'authoring-api')
+                }
+            }
+            exclusiveContent {
+                forRepository {
+                    maven {
+                        name = 'githubPackagesStudio'
+                        url = uri('https://maven.pkg.github.com/assemblyengineers/assembly-studio')
+                        credentials {
+                            username = providers.gradleProperty('githubPackagesUsername').orNull
+                            password = providers.gradleProperty('githubPackagesPassword').orNull
+                        }
+                    }
+                }
+                filter {
+                    includeModule('org.assemblyengine', 'studio-api')
+                    includeModule('org.assemblyengine', 'studio-testkit')
+                }
+            }
+            exclusiveContent {
+                forRepository {
+                    maven {
+                        name = 'githubPackagesEarthworks'
+                        url = uri('https://maven.pkg.github.com/assemblyengineers/assembly-earthworks')
+                        credentials {
+                            username = providers.gradleProperty('githubPackagesUsername').orNull
+                            password = providers.gradleProperty('githubPackagesPassword').orNull
+                        }
+                    }
+                }
+                filter {
+                    includeModule('org.assemblyengine', 'earthworks')
+                    includeModule('org.assemblyengine', 'earthworks-authoring')
+                }
+            }
+        }
+        mavenCentral()
+    }
+}
+apply from: 'gradle/java-quality.gradle'
+
+ext.extensionApi = 'org.assemblyengine:extension-api:0.5.23'
+ext.authoringApi = 'org.assemblyengine:authoring-api:0.2.3'
+ext.earthworksAuthoringApi = 'org.assemblyengine:earthworks-authoring:0.1.0'
+ext.junitVersion = '6.1.3'
+
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'com.diffplug.spotless'
+
+    java {
+        toolchain { languageVersion = JavaLanguageVersion.of(25) }
+    }
+    // This project's own test compile input needs classes, not an absent resources directory.
+    // The dependency configuration still supplies the API jars and test libraries.
+    sourceSets.test.compileClasspath =
+        sourceSets.main.output.classesDirs + configurations.testCompileClasspath
+    spotless {
+        java {
+            target 'src/**/*.java'
+            googleJavaFormat('2.0.0')
+            forbidWildcardImports()
+            endWithNewline()
+        }
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.release = 25
+        options.encoding = 'UTF-8'
+        options.compilerArgs.addAll(['-Xlint:all', '-Werror'])
+    }
+    tasks.withType(Jar).configureEach {
+        destinationDirectory = rootProject.layout.buildDirectory.dir('libs')
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+        entryCompression = ZipEntryCompression.STORED
+    }
+}
+
+def engine = project(':engine')
+def authoringJar = project(':authoring').tasks.named('jar', Jar).flatMap { it.archiveFile }
+def studioJar = project(':studio').tasks.named('jar', Jar).flatMap { it.archiveFile }
+// Only the distribution includes host-specific modules. Java dependencies get the plain Engine jar.
+def componentContents = engine.copySpec {
+    from engine.sourceSets.main.output
+    from rootProject.file('component.json')
+    from(studioJar) { into 'META-INF/assembly' }
+    from(authoringJar) { into 'META-INF/assembly' }
+}
+def urbanInfrastructureJar = engine.tasks.register('urbanInfrastructureJar', Jar) {
+    archiveFileName = 'urban_infrastructure.jar'
+    with componentContents
+}
+// A second assembly of the same inputs, which the jar test compares with the first byte for byte.
+def reassembledJar = engine.tasks.register('urbanInfrastructureReassembledJar', Jar) {
+    archiveFileName = 'urban_infrastructure.jar'
+    destinationDirectory = engine.layout.buildDirectory.dir('reassembled')
+    with componentContents
+}
+ext.componentJar = urbanInfrastructureJar.flatMap { it.archiveFile }
+ext.reassembledComponentJar = reassembledJar.flatMap { it.archiveFile }
+engine.tasks.named('assemble') { dependsOn urbanInfrastructureJar }
+
+tasks.assemble { dependsOn urbanInfrastructureJar }
+tasks.check { dependsOn subprojects.collect { it.tasks.named('check') } }
