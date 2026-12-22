@@ -401,8 +401,9 @@ def cut(land):
 
 # A lake with a shore for a quay, and a valley with a reservoir behind an earth bank, where a dam
 # goes. The bank is soil down to the valley's rock and no thicker than the top of a `std_dam`, so
-# the dam takes its place with the back of its footing in the water, and without the dam the water
-# runs.
+# the dam takes its place with the back of its footing in the water. Where the bank is taken away
+# and no dam stands, the water comes into the pit the dam would fill and runs no further, and a
+# diff of the whole area shows the cells it takes.
 SHORE_LAKE = ((8, 39), (4, 43))
 SHORE_LEVEL = 0
 SHORE_Y = 2

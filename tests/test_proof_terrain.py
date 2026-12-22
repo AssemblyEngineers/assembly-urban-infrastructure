@@ -247,27 +247,66 @@ def wall_cells(land, line, kind, returns=0):
     return cells
 
 
-def water_runs(land, opened, xs, zs):
-    """The cells inside `xs` and `zs` that water runs into, sideways and down, once `opened` are
-    air. How far one source reaches is not counted."""
-    waiting = [
+def beside(x, y, z):
+    """The four cells that share a side face with a cell."""
+    return (x - 1, y, z), (x + 1, y, z), (x, y, z - 1), (x, y, z + 1)
+
+
+def water_runs(land, opened, xs, zs, built=frozenset()):
+    """The cells inside `xs` and `zs` that water runs into once `opened` are air and `built`
+    are full blocks. A cell in both is built.
+
+    This is the game's flow in outline. Water over an open cell pours into it, and spreads sideways
+    too only if it is a source or stands between three. Flowing water that lies on water does not
+    spread sideways. Water that lands on a block spreads up to 7 cells, one level less with each,
+    and has its full reach again after a fall. Flowing water that lies on a block or a source,
+    between two sources, becomes a source. When the game's water spreads sideways it heads for the
+    nearest drop. That search is left out, so the game's water spreads less than this says.
+    """
+
+    def content(cell):
+        if cell in built:
+            return "built"
+        return "air" if cell in opened else land.block(*cell)
+
+    still = frozenset(
         (x, y, z)
         for x in xs
         for z in zs
         for y in land.water_heights(x, z)
-        if (x, y, z) not in opened
-    ]
-    reached = set()
+        if content((x, y, z)) == "water"
+    )
+    sources = set(still)
+    # A source and falling water have level 8.
+    levels = dict.fromkeys(sources, 8)
+    waiting = list(sources)
+
+    def flows_into(cell, level):
+        inside = cell[0] in xs and cell[2] in zs
+        if inside and content(cell) == "air" and levels.get(cell, 0) < level:
+            levels[cell] = level
+            waiting.append(cell)
+
+    def lies_on_a_block(x, y, z):
+        return content((x, y - 1, z)) not in ("air", "water")
 
     while waiting:
-        x, y, z = waiting.pop()
-        for cell in ((x - 1, y, z), (x + 1, y, z), (x, y, z - 1), (x, y, z + 1), (x, y - 1, z)):
-            if cell in reached or cell[0] not in xs or cell[2] not in zs:
-                continue
-            if cell in opened or land.block(*cell) == "air":
-                reached.add(cell)
-                waiting.append(cell)
-    return reached
+        while waiting:
+            x, y, z = cell = waiting.pop()
+            flows_into((x, y - 1, z), 8)
+            among_sources = sum(side in sources for side in beside(x, y, z))
+            if cell in sources or lies_on_a_block(x, y, z) or among_sources >= 3:
+                for side in beside(x, y, z):
+                    flows_into(side, levels[cell] - 1)
+
+        for cell in levels.keys() - sources:
+            x, y, z = cell
+            held = lies_on_a_block(x, y, z) or (x, y - 1, z) in sources
+            if held and sum(side in sources for side in beside(x, y, z)) >= 2:
+                sources.add(cell)
+                levels[cell] = 8
+                waiting.extend(one for one in (cell, *beside(x, y, z)) if one in levels)
+    return levels.keys() - still
 
 
 class TerrainTest(unittest.TestCase):
@@ -929,16 +968,19 @@ class WaterTest(TerrainTest):
                 behind = land.water_heights(x - thick, z)
                 self.assertEqual(level, max(behind, default=None), (x, z))
 
-    def test_the_dam_displaces_water_which_runs_down_the_valley_without_it(self):
+    def test_a_dam_of_air_fills_its_own_pit_which_a_diff_of_the_area_shows(self):
         land = ground("shore")
+        (low_x, _, low_z), (high_x, _, high_z) = CASES["quay-and-dam"].box
         line = CASES["quay-and-dam"].points["dam"]
-
         dam = wall_cells(land, line, "std_dam")
 
+        reached = water_runs(land, dam, range(low_x, high_x + 1), range(low_z, high_z + 1))
+
+        # The dam stands in the water, so it has water to displace.
         self.assertTrue([cell for cell in dam if land.block(*cell) == "water"])
-        downstream = max(x for x, _, _ in dam) + 8
-        reached = water_runs(land, dam, range(112), range(48, 112))
-        self.assertTrue(any(x > downstream for x, _, _ in reached))
+        # Cells of the bank and under the valley's floor turn to water.
+        self.assertTrue([cell for cell in reached if land.block(*cell) != "water"])
+        self.assertLessEqual(reached, dam)
 
     def test_the_dam_holds_the_reservoir_above_a_dry_valley(self):
         case = CASES["quay-and-dam"]
@@ -987,19 +1029,38 @@ class WaterTest(TerrainTest):
             (first, _, z), (last, _, _) = case.points[name]
             run = range(first, last + 1)
             for across in (-3, -2, 2, 3):
-                below = [x for x in run if land.surface(x, z + across) < upper]
+                below = [x for x in run if land.surface(x, z + across) < lower]
                 with self.subTest(name, across=across):
                     self.assertGreaterEqual(len(below), len(run) // 2)
-            # A passage 3 wide from one water to the other, with no wall beside it.
-            passage = {
-                (x, y, z + across)
-                for x in run
-                for y in range(lower + 1, upper + 1)
-                for across in (-1, 0, 1)
-            }
-            reached = water_runs(land, passage, range(96), range(48))
-            with self.subTest(name):
-                self.assertTrue(any(x in run and abs(cz - z) > 3 for x, _, cz in reached))
+
+            # A quay on each side of a passage 3 wide, its front toward the passage.
+            top = upper + 1
+            north = ((first, top, z - 2), (last, top, z - 2))
+            south = ((last, top, z + 2), (first, top, z + 2))
+            walls = wall_cells(land, north, "std_quay") | wall_cells(land, south, "std_quay")
+            ground_top = max(land.surface(x, z) for x in run)
+            deepest = min(land.water_heights(first - 1, z))
+
+            # Every level at which the passage meets the upper water.
+            for level in range(deepest, upper + 1):
+                passage = {
+                    (x, y, z + across)
+                    for x in run
+                    for y in range(level, ground_top + 1)
+                    for across in (-1, 0, 1)
+                }
+                gates = [("open", frozenset())]
+                if level <= lower:
+                    # A chamber that stands at the lower level, with the upper end shut.
+                    gates.append(("shut", {cell for cell in passage if cell[0] == first}))
+                for gate, shut in gates:
+                    with self.subTest(name, level=level, upper_end=gate):
+                        bare = water_runs(land, passage, range(96), range(48), shut)
+                        self.assertTrue([cell for cell in bare if abs(cell[2] - z) > 1])
+
+                        walled = water_runs(land, passage, range(96), range(48), walls | shut)
+                        self.assertTrue(walled)
+                        self.assertEqual([], [cell for cell in walled if abs(cell[2] - z) > 1])
 
     def test_the_channel_crosses_the_road_line_deep_enough_for_a_culvert(self):
         case = CASES["culvert"]
