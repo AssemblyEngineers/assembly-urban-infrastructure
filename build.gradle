@@ -176,7 +176,7 @@ tasks.register('validateRuntimePin', Exec) {
 }
 tasks.register('fixtureTests', Exec) {
     group = 'verification'
-    description = 'Runs the Python unit tests of the fixture checks and the live gate harness.'
+    description = 'Runs the Python unit tests of the fixture checks, gate harness and proof terrain.'
     commandLine python + ['-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py']
 }
 
@@ -214,8 +214,28 @@ tasks.register('planTest', Exec) {
     } as CommandLineArgumentProvider)
 }
 
+// The cuts of real worlds are kept outside the checkout. A property names another folder for them
+// or says that there are none, and otherwise the environment decides.
+tasks.register('proofTest', Exec) {
+    group = 'verification'
+    description = 'Plans an empty design over the ground of every proof case.'
+    dependsOn 'fixtureSite'
+    commandLine python + ['tests/proof_sites.py', runtime]
+    def cache = providers.gradleProperty('realTerrainCache')
+    def real = providers.gradleProperty('realTerrain')
+    if (cache.isPresent()) {
+        environment 'AE_REAL_TERRAIN_CACHE', file(cache.get()).absolutePath
+    }
+    if (real.isPresent()) {
+        environment 'AE_REAL_TERRAIN', real.get()
+    }
+    argumentProviders.add({
+        [fixtureDirectory.get().asFile.absolutePath]
+    } as CommandLineArgumentProvider)
+}
+
 tasks.assemble { dependsOn urbanInfrastructureJar }
 tasks.check {
-    dependsOn 'validateRuntimePin', 'fixtureTests', 'fixtureSite', 'planTest'
+    dependsOn 'validateRuntimePin', 'fixtureTests', 'fixtureSite', 'planTest', 'proofTest'
     dependsOn subprojects.collect { it.tasks.named('check') }
 }

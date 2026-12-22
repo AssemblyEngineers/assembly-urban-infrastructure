@@ -224,9 +224,10 @@ beside it. Without them some columns of the deck would get two blocks.
 | Task | What it does | Needs the runtime |
 | --- | --- | --- |
 | `validateRuntimePin` | Checks that the pin is well formed and that the build compiles against the Earthworks it names | No |
-| `fixtureTests` | Python tests for the runtime pin, site publication, solve acceptance and the gate harness | No |
+| `fixtureTests` | Python tests for the runtime pin, site publication, solve acceptance, the gate harness and the proof terrain | No |
 | `fixtureSite` | Installs the components into a site under `build/fixture` with `ae component add --file` | Yes |
 | `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, and checks that the loader refuses a forbidden class | Yes |
+| `proofTest` | Plans an empty design over the [ground of each proof case](tests/proof/README.md), and over the real cuts that are there | Yes |
 
 The loader holds every component to the extension API's bytecode allow-list as it is added, so
 a forbidden class in this component's Engine part fails `fixtureSite` with the Engine's finding.
@@ -389,8 +390,10 @@ changes.
 
 | Variable | Read by | Meaning |
 | --- | --- | --- |
-| `AE_RUNTIME` | `fixtureSite`, `planTest`, the live gate | Absolute path of the Engine installation to use instead of the pinned `path`. It must be the pinned revision |
-| `AE_PLAN_MAX_HEAP` | The runtime's `ae plan`, in `planTest` and the live gate | Java heap limit for planning, such as `4g`. When it is unset the launcher uses `6g`, and the live gate passes `2g` |
+| `AE_RUNTIME` | `fixtureSite`, `planTest`, `proofTest`, the live gate | Absolute path of the Engine installation to use instead of the pinned `path`. It must be the pinned revision |
+| `AE_PLAN_MAX_HEAP` | The runtime's `ae plan`, in `planTest`, `proofTest` and the live gate | Java heap limit for planning, such as `4g`. When it is unset the launcher uses `6g`, and `proofTest` and the live gate pass `2g` |
+| `AE_REAL_TERRAIN_CACHE` | `proofTest` | Folder of the [real cuts](tests/proof/README.md#real-cuts), as `-PrealTerrainCache` gives it |
+| `AE_REAL_TERRAIN` | `proofTest` | `absent` skips the real cuts, as `-PrealTerrain=absent` does |
 | `AE_STUDIO_RUNTIMES` | The Studio installer, when provisioning | Directory to install runtimes in, as `-PengineRuntimes` gives it. When it is set, set `AE_RUNTIME` too |
 | `ORG_GRADLE_PROJECT_githubPackagesUsername` | Gradle | GitHub username for the package repositories, instead of the user property |
 | `ORG_GRADLE_PROJECT_githubPackagesPassword` | Gradle | Token with read access to the packages, instead of the user property |
