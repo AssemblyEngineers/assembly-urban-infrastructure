@@ -129,6 +129,19 @@ do not run `ae check`, which verifies the receipt of an apply to a live world.
 `build/fixture` is replaced only after a whole installation succeeds. Copy it before editing
 it, since the next build overwrites it.
 
+## What CI runs
+
+Every push runs the [Verify workflow](.github/workflows/verify.yml), which calls the
+organization's shared [Java workflow](https://github.com/AssemblyEngineers/.github/blob/main/.github/workflows/java-ci.yml)
+at a pinned commit. It assembles the component from the published packages alone, builds and
+installs the pinned Engine runtime, runs `spotlessCheck` and `javaQuality`, checks that
+Checkstyle covered every tracked `.java` file, then runs `./gradlew build fixtureSite`.
+Earthworks comes from its published package at the pinned version. The only credential is the
+job's own token.
+
+CI opens no Studio window and connects to no Minecraft server. Finding the packaged module in a
+Studio host, taking screenshots and applying a plan in a live sandbox are run by hand.
+
 ## Environment variables
 
 | Variable | Read by | Meaning |
