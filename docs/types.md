@@ -393,12 +393,12 @@ parapet. A `fixtures` element names it, and so can a part kind of another extens
 | `follows` | Name, refers to `guide` | Required | The guide or support it runs along |
 | `across` | Integer, -64 to 64 | 0 | Moves it across, outward for a guide on a side |
 | `up` | Integer, -384 to 384 | 0 | Moves it up. 1 is on top of the guide |
-| `every` | Integer, 1 to 4096 | 1 | The spacing of its places, counted from the start of the line |
+| `every` | Integer, 1 to 4096 | 1 | The spacing of its places, counted from the start of the line, which for a structure that carries another element is the start of that element |
 
 The Engine's slots count from the start of a line and have no start of their own, so a slot's places
 are not centered. A structure that carries another element is on that element's line, so its places
-are at multiples of `every` along the host, wherever the structure begins. Leave `every` at 1 where a `fixtures` element will choose among them, since it has a
-spacing of its own.
+are at multiples of `every` along the host, wherever the structure begins. Leave `every` at 1 where
+a `fixtures` element will choose among them, since it has a spacing of its own.
 
 A slot that follows a guide with `side = both` becomes two of the Engine's slots, with `_left` and
 `_right` added to its name. A `fixtures` element that names the slot without either uses both.

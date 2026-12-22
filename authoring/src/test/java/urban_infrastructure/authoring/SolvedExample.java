@@ -58,7 +58,7 @@ final class SolvedExample {
   static final Part GROUND = Part.earth(ROLES[5], "a0", STONE, Firmness.YIELDING);
 
   private static final Name CHORD = new Name("chord");
-  private static final Name RAILING = new Name("railing");
+  static final Name RAILING = new Name("railing");
 
   private SolvedExample() {}
 
@@ -150,6 +150,7 @@ final class SolvedExample {
             new int[] {9, 10},
             new int[] {2, 3},
             new int[] {58, 67}),
+        SolvedSupport.skipped(0, "pier", 22, SolvedSupport.LEFT, "over_road"),
         SolvedSupport.skipped(0, "pier", 22, SolvedSupport.RIGHT, "over_road"),
         SolvedSupport.standing(
             1,

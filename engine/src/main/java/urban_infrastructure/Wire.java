@@ -26,16 +26,16 @@ final class Wire {
 
   private int cursor;
 
-  /// Checks the size and then the checksum of everything before it, so that no field of a damaged
-  /// file is ever believed.
+  /// Checks the size and then the checksum of everything before it, so that no field of a file that
+  /// was cut short or merged is ever believed. Such a file is no solution at all, and the structure
+  /// has to be solved again.
   Wire(ByteBuffer bytes, int largest) throws LoweringRefusal {
     this.bytes = bytes;
     int size = bytes.remaining();
-    if (size > largest) throw damaged("it holds " + size + " bytes, more than " + largest);
-    if (size < CHECKSUM_BYTES) throw damaged("it is too short to hold a checksum");
+    if (size > largest || size < CHECKSUM_BYTES) throw stale();
 
     end = size - CHECKSUM_BYTES;
-    if (checksum(bytes, end) != wordAt(end)) throw damaged("the checksum does not match");
+    if (checksum(bytes, end) != wordAt(end)) throw stale();
   }
 
   /// The CRC-32 of the first `length` bytes, as `java.util.zip.CRC32` gives it, which a lowerer may
@@ -57,8 +57,17 @@ final class Wire {
     return ~checksum;
   }
 
+  /// The refusal that lets a solve run. The Engine runs no solver on a site where a lowerer refuses
+  /// in words of its own, so a file that a solve would replace has to be refused with this one.
+  static LoweringRefusal stale() {
+    return new LoweringRefusal("stale_solution");
+  }
+
+  /// A refusal of a file that is whole and still breaks the format, which only a defect in a
+  /// component gives. It keeps the site from being solved until the file is gone, so it says so.
   static LoweringRefusal damaged(String reason) {
-    return new LoweringRefusal("Saved solution is damaged: " + reason + ".");
+    return new LoweringRefusal(
+        "Saved solution is damaged: " + reason + ". Delete it and solve again.");
   }
 
   /// A refusal for what was read just now. Its text never quotes a token of the file, since a

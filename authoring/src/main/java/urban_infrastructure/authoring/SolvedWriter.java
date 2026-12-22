@@ -64,18 +64,49 @@ public final class SolvedWriter {
 
   private SolvedWriter() {}
 
-  /// A solution too large for its file. The solver turns it into a stop that asks for the structure
-  /// to be split.
+  /// A solution too large for its file. Its message is for the person who solves, so the solver
+  /// gives it as the reason it stops.
   public static final class TooLarge extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
-    private TooLarge(int size) {
-      super(
+    private TooLarge(String message) {
+      super(message);
+    }
+
+    private static TooLarge solution(String size, int most) {
+      return new TooLarge(
           "The solution takes "
               + size
-              + " bytes, and a solved file holds at most "
-              + Solved.MAX_BYTES
+              + ", and a solved file holds at most "
+              + most
               + ". Split the structure into two shorter ones.");
+    }
+  }
+
+  /// A structure that reaches to where its line cannot be laid beside a bend. The bend can lie
+  /// outside the structure, since the Engine lays every column along the whole line. The message is
+  /// for the person who solves, so the solver gives it as the reason it stops.
+  public static final class Unlayable extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    private final transient Position bend;
+
+    private Unlayable(long across, Position bend) {
+      super(
+          "The structure reaches "
+              + Math.abs(across)
+              + (across < 0 ? " to the left" : " to the right")
+              + " of its line, where the line cannot be laid past its bend at X "
+              + bend.x()
+              + ", Z "
+              + bend.z()
+              + ". Give the bend another radius or the structure another width.");
+      this.bend = bend;
+    }
+
+    /// @return the corner of the bend, at the height of the line
+    public Position bend() {
+      return bend;
     }
   }
 
@@ -88,7 +119,8 @@ public final class SolvedWriter {
   /// @param line the line and what is laid along it, or null for a structure without one
   /// @param cells the cells set or cleared one by one, in any order, each at most once
   /// @return the file
-  /// @throws TooLarge when the file would be larger than [Solved#MAX_BYTES]
+  /// @throws TooLarge when the file, one of its tables or the line would pass its limit
+  /// @throws Unlayable when the Engine could not lay a section beside a bend of the line
   /// @throws IllegalArgumentException when the solution holds something the format cannot
   public static ByteBuffer write(
       int revision,
@@ -114,7 +146,7 @@ public final class SolvedWriter {
     }
 
     int size = writer.buffer.size();
-    if (size > Solved.MAX_BYTES) throw new TooLarge(size);
+    if (size > Solved.MAX_BYTES) throw TooLarge.solution(size + " bytes", Solved.MAX_BYTES);
     ByteBuffer file = ByteBuffer.wrap(writer.buffer.toByteArray()).asReadOnlyBuffer();
     try {
       Solved.read(file, writer.roles, inputs, formation);
@@ -143,6 +175,15 @@ public final class SolvedWriter {
     }
     for (SolvedCell cell : cells) {
       if (cell.expected() != null) add(palette, cell.expected());
+    }
+    requireRoom(names, "names");
+    requireRoom(palette, "block states");
+    requireRoom(parts, "parts");
+  }
+
+  private static void requireRoom(Map<?, ?> table, String entries) {
+    if (table.size() > Solved.MAX_ENTRIES) {
+      throw TooLarge.solution(table.size() + " " + entries, Solved.MAX_ENTRIES);
     }
   }
 
@@ -178,10 +219,57 @@ public final class SolvedWriter {
     long height = corners.getFirst().y();
     require(corners.stream().allMatch(at -> at.y() == height), "a line has one height");
 
-    int stations = new Path(corners, sweep.radii(), Path.Laying.WALKED).cells(0).size();
+    requireShort(corners);
+    var path = new Path(corners, sweep.radii(), Path.Laying.WALKED);
+    int stations = path.cells(0).size();
     require(
         stations == line.stations(),
         "the line has " + stations + " stations, not " + line.stations());
+    requireLayable(sweep, corners, path);
+  }
+
+  private static void requireShort(List<Position> corners) {
+    long length = 0;
+    for (int i = 1; i < corners.size(); i++) {
+      Position from = corners.get(i - 1);
+      Position to = corners.get(i);
+      length += Math.abs(to.x() - from.x()) + Math.abs(to.z() - from.z());
+    }
+    if (length >= Solved.MAX_STATIONS) {
+      throw new TooLarge(
+          "The line is "
+              + length
+              + " blocks long, measured along X and Z, and a structure's line has at most "
+              + (Solved.MAX_STATIONS - 1)
+              + ". Split the line into shorter ones.");
+    }
+  }
+
+  /// Asks for each column of the structure what the Engine asks before it lays a sweep. Every
+  /// column counts, since beside a fold a line can be laid farther out and not nearer in.
+  private static void requireLayable(Form.Sweep sweep, List<Position> corners, Path path) {
+    sweep.keys().stream()
+        .flatMap(key -> key.sections().stream())
+        .map(Section::across)
+        .distinct()
+        .sorted(Comparator.<Long>comparingLong(Math::abs).thenComparing(Comparator.naturalOrder()))
+        .filter(across -> !path.fitsAt(across))
+        .findFirst()
+        .ifPresent(across -> {
+          throw new Unlayable(across, unfitBend(corners, sweep.radii(), across));
+        });
+  }
+
+  /// The bend at which a line first cannot be laid at an offset: the last one of the shortest part
+  /// of the line, from its start, that cannot.
+  private static Position unfitBend(List<Position> corners, List<Long> radii, long across) {
+    for (int bend = 1; bend < corners.size() - 2; bend++) {
+      var partRadii = new ArrayList<Long>(radii.subList(0, bend + 1));
+      partRadii.add(0L);
+      var part = new Path(corners.subList(0, bend + 2), partRadii, Path.Laying.WALKED);
+      if (!part.fitsAt(across)) return corners.get(bend);
+    }
+    return corners.get(corners.size() - 2);
   }
 
   private static void require(boolean holds, String rule) {
