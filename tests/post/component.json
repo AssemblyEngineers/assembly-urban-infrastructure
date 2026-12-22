@@ -1,0 +1,8 @@
+{
+  "id": "postfixture",
+  "api": "0.5.23",
+  "entry": "fixture.post.Engine",
+  "exports": [],
+  "requires": ["urban_infrastructure"],
+  "authoring": {"api": "0.2.3", "entry": "fixture.post.authoring.Posts", "exports": []}
+}

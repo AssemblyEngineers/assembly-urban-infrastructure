@@ -1,0 +1,5 @@
+dependencies { compileOnly rootProject.authoringApi, rootProject.extensionApi }
+
+tasks.withType(Jar).configureEach {
+    destinationDirectory = layout.buildDirectory.dir('libs')
+}
