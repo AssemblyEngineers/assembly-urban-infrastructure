@@ -1,0 +1,535 @@
+package urban_infrastructure.authoring;
+
+import earthworks.authoring.Line;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.StopSubject;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Path;
+import org.assemblyengine.extension.api.space.Position;
+
+/// The line a structure follows and the stretch of it the structure covers. The line is the
+/// structure's own `path`, or the whole line of the element it `carries`. The README's "A
+/// structure's line and stretch" states the rules.
+///
+/// Every station here counts from the start of the line, as in a saved solution.
+///
+/// @param corners the written corners, with their heights
+/// @param radii the radius at each corner, 0 at both ends
+/// @param line the corners laid in plan
+/// @param stations one cell for each station of the whole line, in station order, at its surface
+///   height
+/// @param first the structure's first station
+/// @param last the structure's last station
+/// @param source the member that gives the line, which a stop about its shape names
+record StructureLine(
+    List<Position> corners,
+    List<Long> radii,
+    Line line,
+    List<Position> stations,
+    int first,
+    int last,
+    StopSubject source) {
+  private static final Name PATH = new Name("path");
+  private static final Name RADIUS = new Name("radius");
+  private static final Name MAX_GRADE = new Name("max_grade");
+  private static final Name CARRIES = new Name("carries");
+  private static final Name FROM = new Name("from");
+  private static final Name TO = new Name("to");
+
+  private static final Rational DEFAULT_MAX_GRADE = new Rational(1, 6);
+
+  /// The largest radius the Engine's walked path takes, 2 to the 25. Earthworks 0.1.0 does not
+  /// publish it.
+  private static final long MAX_RADIUS = 33_554_432;
+
+  /// The steps to the four columns that share a side with a column.
+  private static final List<Position> SIDES =
+      List.of(
+          new Position(-1, 0, 0),
+          new Position(1, 0, 0),
+          new Position(0, 0, -1),
+          new Position(0, 0, 1));
+
+  StructureLine {
+    corners = List.copyOf(corners);
+    radii = List.copyOf(radii);
+    stations = List.copyOf(stations);
+  }
+
+  private record Stretch(LaidLine laid, int first, int last) {}
+
+  /// Reads the line of the solve's target, which gives exactly one of `path` and `carries`.
+  ///
+  /// @throws Refusal when the line or the stretch cannot be built as written
+  static StructureLine read(Problem problem) {
+    Element structure = problem.element();
+    boolean own = structure.has(PATH);
+    boolean carried = structure.has(CARRIES);
+    if (own && carried) {
+      throw new Refusal(
+              "The element "
+                  + structure.name().text()
+                  + " has both a path and carries. Keep the path for a line of its own, or carries"
+                  + " to follow another element.",
+              problem.bounds())
+          .at(subject(structure, CARRIES));
+    }
+    if (!own && !carried) {
+      throw new Refusal(
+              "The element "
+                  + structure.name().text()
+                  + " has no line. Give it a path, or name in carries the element it follows.",
+              problem.bounds())
+          .at(subject(structure, PATH));
+    }
+
+    Stretch stretch = own ? own(problem) : carried(problem);
+    requireGrades(structure, own, stretch);
+
+    LaidLine laid = stretch.laid();
+    return new StructureLine(
+        laid.corners(),
+        laid.radii(),
+        laid.line(),
+        laid.stations(),
+        stretch.first(),
+        stretch.last(),
+        subject(structure, own ? PATH : CARRIES));
+  }
+
+  private static Stretch own(Problem problem) {
+    Element structure = problem.element();
+    List<Position> corners = corners(structure, problem.bounds());
+    List<Long> radii = radii(structure, corners);
+    LaidLine laid = lay(structure, corners, radii);
+    return new Stretch(laid, 0, laid.stations().size() - 1);
+  }
+
+  /// The corners of `path`. They are held to the site before anything is laid, since laying costs
+  /// as much as the line is long.
+  private static List<Position> corners(Element structure, Box site) {
+    String name = structure.name().text();
+    List<Position> corners = structure.positions(PATH);
+    if (corners.size() < 2 || corners.size() > LaidLine.MAX_CORNERS) {
+      throw new Refusal(
+              "The path of "
+                  + name
+                  + " needs from 2 to "
+                  + LaidLine.MAX_CORNERS
+                  + " corners, not "
+                  + corners.size()
+                  + ".",
+              corners.isEmpty() ? site : around(corners))
+          .at(subject(structure, PATH));
+    }
+
+    for (int i = 0; i < corners.size(); i++) {
+      Position at = corners.get(i);
+      if (!HostLine.contains(site, at)) {
+        throw new Refusal(
+                "Corner "
+                    + (i + 1)
+                    + " of the path of "
+                    + name
+                    + ", at ["
+                    + at.x()
+                    + ", "
+                    + at.y()
+                    + ", "
+                    + at.z()
+                    + "], is outside the site.",
+                new Box(at, at))
+            .at(subject(structure, PATH, i));
+      }
+    }
+
+    for (int i = 1; i < corners.size(); i++) {
+      Position before = corners.get(i - 1);
+      Position at = corners.get(i);
+      if (before.x() == at.x() && before.z() == at.z()) {
+        throw new Refusal(
+                "Corners "
+                    + i
+                    + " and "
+                    + (i + 1)
+                    + " of the path of "
+                    + name
+                    + " are in one column, so the line has no direction between them.",
+                around(List.of(before, at)))
+            .at(subject(structure, PATH, i));
+      }
+    }
+    return corners;
+  }
+
+  /// The radius at every corner, 0 at both ends. Every corner is sharp when `radius` is left out.
+  private static List<Long> radii(Element structure, List<Position> corners) {
+    if (!structure.has(RADIUS)) {
+      return Collections.nCopies(corners.size(), 0L);
+    }
+
+    String name = structure.name().text();
+    List<Long> inner = structure.integers(RADIUS);
+    if (inner.size() != corners.size() - 2) {
+      throw new Refusal(
+              "The path of "
+                  + name
+                  + " needs one radius for each inner corner: "
+                  + (corners.size() - 2)
+                  + ", not "
+                  + inner.size()
+                  + ".",
+              around(corners))
+          .at(subject(structure, RADIUS));
+    }
+
+    var radii = new ArrayList<Long>();
+    radii.add(0L);
+    for (int entry = 0; entry < inner.size(); entry++) {
+      long radius = inner.get(entry);
+      if (radius < 0 || radius > MAX_RADIUS) {
+        Position corner = corners.get(entry + 1);
+        throw new Refusal(
+                "The radius at corner "
+                    + (entry + 2)
+                    + " of "
+                    + name
+                    + " is "
+                    + radius
+                    + ". A radius is from 0, for a sharp corner, to "
+                    + MAX_RADIUS
+                    + ".",
+                new Box(corner, corner))
+            .at(subject(structure, RADIUS, entry));
+      }
+      radii.add(radius);
+    }
+    radii.add(0L);
+    return radii;
+  }
+
+  private static LaidLine lay(Element structure, List<Position> corners, List<Long> radii) {
+    try {
+      return LaidLine.of(corners, radii);
+    } catch (LaidLine.Unlayable unlayable) {
+      String name = structure.name().text();
+      int corner = unlayable.corner();
+      throw switch (unlayable.fault()) {
+        case UNFIT -> unfit(structure, corners, radii, unlayable.getMessage());
+        case FOLDED ->
+            new Refusal(
+                    "The path of " + name + " folds back on itself at corner " + (corner + 1) + ".",
+                    around(corners.subList(corner - 1, corner + 1)))
+                .at(subject(structure, PATH, corner));
+        case CURVED_CLIMB ->
+            new Refusal(
+                    "The path of "
+                        + name
+                        + " both curves and climbs at corner "
+                        + (corner + 1)
+                        + ". Give the corner and the corners on either side of it one height, or"
+                        + " give it radius 0.",
+                    around(corners.subList(corner - 1, corner + 2)))
+                .at(subject(structure, RADIUS, corner - 1));
+      };
+    }
+  }
+
+  /// The radii are at fault when the same corners can be laid sharp. The one named is the first
+  /// found that cannot be added to those before it, found by halving so that a long line is not
+  /// walked once for each corner.
+  private static Refusal unfit(
+      Element structure, List<Position> corners, List<Long> radii, String cause) {
+    String name = structure.name().text();
+    if (!lays(corners, radii, 0)) {
+      return new Refusal("The path of " + name + " cannot be laid: " + cause + ".", around(corners))
+          .at(subject(structure, PATH));
+    }
+
+    int fits = 0;
+    int fails = corners.size() - 2;
+    while (fails - fits > 1) {
+      int middle = (fits + fails) / 2;
+      if (lays(corners, radii, middle)) {
+        fits = middle;
+      } else {
+        fails = middle;
+      }
+    }
+    return new Refusal(
+            "The radius "
+                + radii.get(fails)
+                + " at corner "
+                + (fails + 1)
+                + " of "
+                + name
+                + " does not fit the line. Lower it or move the corners apart.",
+            around(corners.subList(fails - 1, fails + 2)))
+        .at(subject(structure, RADIUS, fails - 1));
+  }
+
+  /// Whether the corners can be laid and walked with the radii up to one corner and the rest sharp.
+  private static boolean lays(List<Position> corners, List<Long> radii, int upTo) {
+    var some = new ArrayList<Long>(radii.subList(0, upTo + 1));
+    some.addAll(Collections.nCopies(corners.size() - some.size(), 0L));
+    try {
+      new Line(corners, some).stations();
+      return true;
+    } catch (IllegalArgumentException unfit) {
+      return false;
+    }
+  }
+
+  private static Stretch carried(Problem problem) {
+    Element structure = problem.element();
+    Name host = structure.element(CARRIES);
+    HostLine road;
+    try {
+      road = HostLine.read(problem, host);
+    } catch (HostLine.Refusal refused) {
+      // The host's refusal gives no place, so the stop covers the site.
+      throw new Refusal(refused.getMessage(), problem.bounds()).at(subject(structure, CARRIES));
+    }
+
+    List<Position> stations = road.stations();
+    int end = stations.size() - 1;
+    int from = station(structure, FROM, 0, host, stations);
+    int to = station(structure, TO, end, host, stations);
+    if (from < to) {
+      return new Stretch(road.laid(), from, to);
+    }
+
+    String name = structure.name().text();
+    Box between = around(stations.subList(to, from + 1));
+    if (from > to) {
+      throw new Refusal(
+              "The from of "
+                  + name
+                  + ", "
+                  + from
+                  + ", is past its to, "
+                  + to
+                  + ". Write from = "
+                  + to
+                  + " and to = "
+                  + from
+                  + ".",
+              between)
+          .at(subject(structure, FROM));
+    }
+    throw new Refusal(
+            "The from and to of "
+                + name
+                + " are both station "
+                + from
+                + ", and a structure has at least two stations. Write a from below its to.",
+            between)
+        .at(subject(structure, structure.has(TO) ? TO : FROM));
+  }
+
+  /// The station a member gives, or the one that stands for it when the member is left out.
+  private static int station(
+      Element structure, Name member, int otherwise, Name host, List<Position> stations) {
+    if (!structure.has(member)) {
+      return otherwise;
+    }
+
+    long station = structure.integer(member);
+    int end = stations.size() - 1;
+    if (station >= 0 && station <= end) {
+      return (int) station;
+    }
+
+    Position nearest = stations.get(station < 0 ? 0 : end);
+    throw new Refusal(
+            "The "
+                + member.text()
+                + " of "
+                + structure.name().text()
+                + " is station "
+                + station
+                + ", but the line of "
+                + host.text()
+                + " has stations 0 to "
+                + end
+                + ".",
+            new Box(nearest, nearest))
+        .at(subject(structure, member));
+  }
+
+  /// Refuses a run steeper than `max_grade` that has two neighboring stations in the stretch.
+  private static void requireGrades(Element structure, boolean own, Stretch stretch) {
+    Rational limit = structure.has(MAX_GRADE) ? structure.number(MAX_GRADE) : DEFAULT_MAX_GRADE;
+    LaidLine laid = stretch.laid();
+    for (LaidLine.Run run : laid.runs()) {
+      int enters = Math.max(run.start(), stretch.first());
+      int leaves = Math.min(run.end(), stretch.last());
+      if (enters >= leaves) {
+        continue;
+      }
+
+      long climbed = laid.stations().get(run.end()).y() - laid.stations().get(run.start()).y();
+      BigInteger rise = BigInteger.valueOf(climbed).abs();
+      BigInteger length = BigInteger.valueOf(run.end() - run.start());
+      // Cross-multiplied, so the comparison is exact.
+      BigInteger steepness = rise.multiply(BigInteger.valueOf(limit.denominator()));
+      BigInteger allowed = length.multiply(BigInteger.valueOf(limit.numerator()));
+      if (rise.signum() == 0 || steepness.compareTo(allowed) <= 0) {
+        continue;
+      }
+
+      String name = structure.name().text();
+      String line =
+          own
+              ? "The path of " + name
+              : "The line of "
+                  + structure.element(CARRIES).text()
+                  + ", which "
+                  + name
+                  + " carries,";
+      String most =
+          limit.numerator() > 0
+              ? "the limit of "
+                  + grade(
+                      BigInteger.valueOf(limit.numerator()),
+                      BigInteger.valueOf(limit.denominator()))
+              : "the limit, which allows no climb";
+      throw new Refusal(
+              line
+                  + (climbed > 0 ? " climbs " : " falls ")
+                  + grade(rise, length)
+                  + " from station "
+                  + enters
+                  + ", steeper than "
+                  + most
+                  + ".",
+              around(laid.stations().subList(enters, leaves + 1)))
+          .at(own ? subject(structure, PATH, run.corner()) : subject(structure, CARRIES));
+    }
+  }
+
+  /// A grade as "1 in N" when it is one, and as the rise in the run otherwise.
+  private static String grade(BigInteger rise, BigInteger run) {
+    if (run.mod(rise).signum() == 0) {
+      return "1 in " + run.divide(rise);
+    }
+    return rise + " in " + run;
+  }
+
+  /// Refuses a deck with a step of two blocks or more between two columns that share a side. The
+  /// deck is the band of the line from one offset to another, and each column has the height of the
+  /// station nearest to it in plan, the earlier one when two are as near. Only columns whose
+  /// station lies in the structure's stretch count.
+  ///
+  /// The kind of the structure gives the offsets, so it makes this call.
+  ///
+  /// @param left the lowest offset across the line, negative to its left
+  /// @param right the highest offset
+  /// @throws Refusal for the step at the earliest station, or when the band cannot be laid
+  void requireSteps(long left, long right) {
+    Map<Position, Integer> deck = deck(left, right);
+    var columns =
+        deck.keySet().stream()
+            .sorted(
+                Comparator.<Position>comparingInt(deck::get)
+                    .thenComparingLong(Position::x)
+                    .thenComparingLong(Position::z))
+            .toList();
+
+    for (Position column : columns) {
+      for (Position side : SIDES) {
+        var beside = new Position(column.x() + side.x(), 0, column.z() + side.z());
+        Integer other = deck.get(beside);
+        if (other != null) {
+          requireStep(column, deck.get(column), beside, other);
+        }
+      }
+    }
+  }
+
+  /// The station of each column of the band that counts toward the stretch, by the column at y 0.
+  private Map<Position, Integer> deck(long left, long right) {
+    List<Path.BandCell> band;
+    try {
+      band = line.path().band(left, right);
+    } catch (IllegalArgumentException unfit) {
+      throw new Refusal(
+              "A deck from "
+                  + left
+                  + " to "
+                  + right
+                  + " across cannot be laid along the line of "
+                  + source.element().text()
+                  + ": "
+                  + unfit.getMessage()
+                  + ".",
+              around(stations.subList(first, last + 1)))
+          .at(source);
+    }
+
+    Map<Position, Integer> firstStations = HostLine.firstStations(stations);
+    var deck = new HashMap<Position, Integer>();
+    for (Path.BandCell cell : band) {
+      int station = HostLine.nearest(cell.at(), firstStations);
+      if (station >= first && station <= last) {
+        deck.put(cell.at(), station);
+      }
+    }
+    return deck;
+  }
+
+  private void requireStep(Position column, int station, Position beside, int other) {
+    Position here = new Position(column.x(), stations.get(station).y(), column.z());
+    Position there = new Position(beside.x(), stations.get(other).y(), beside.z());
+    long step = Math.abs(there.y() - here.y());
+    if (step < 2) {
+      return;
+    }
+
+    throw new Refusal(
+            "The deck of "
+                + source.element().text()
+                + " steps "
+                + step
+                + " blocks at station "
+                + station
+                + ", to the column beside it at station "
+                + other
+                + ". Climb over a longer run, turn less sharply or narrow the deck.",
+            around(List.of(here, there)))
+        .at(source);
+  }
+
+  /// The smallest box that holds some cells.
+  private static Box around(List<Position> cells) {
+    Position min = cells.getFirst();
+    Position max = min;
+    for (Position at : cells) {
+      min =
+          new Position(
+              Math.min(min.x(), at.x()), Math.min(min.y(), at.y()), Math.min(min.z(), at.z()));
+      max =
+          new Position(
+              Math.max(max.x(), at.x()), Math.max(max.y(), at.y()), Math.max(max.z(), at.z()));
+    }
+    return new Box(min, max);
+  }
+
+  private static StopSubject subject(Element structure, Name member) {
+    return new StopSubject(structure.name(), member);
+  }
+
+  private static StopSubject subject(Element structure, Name member, int entry) {
+    return new StopSubject(structure.name(), member, entry);
+  }
+}

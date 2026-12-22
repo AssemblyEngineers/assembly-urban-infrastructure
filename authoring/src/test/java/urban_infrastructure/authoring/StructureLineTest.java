@@ -1,0 +1,536 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static urban_infrastructure.authoring.TestStructure.ARCH;
+import static urban_infrastructure.authoring.TestStructure.ROAD;
+import static urban_infrastructure.authoring.TestStructure.SITE;
+import static urban_infrastructure.authoring.TestStructure.assertStop;
+import static urban_infrastructure.authoring.TestStructure.box;
+import static urban_infrastructure.authoring.TestStructure.subject;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.IntStream;
+import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+
+final class StructureLineTest {
+  /// Level for 20 stations along x, then 5 blocks up in the next 10.
+  private static final Map<String, Object> ROAD_MEMBERS =
+      Map.of("line", List.of(at(0, 70, 0), at(20, 70, 0), at(30, 75, 0)), "width", 3L);
+
+  /// The same road climbing 2 blocks a station after its level part.
+  private static final Map<String, Object> STAIR_MEMBERS =
+      Map.of("line", List.of(at(0, 70, 0), at(10, 70, 0), at(14, 78, 0)), "width", 3L);
+
+  private static final Rational TWO_IN_ONE = new Rational(2, 1);
+
+  @Test
+  void laysItsOwnPathWithARoundedCornerFromStationZeroToTheLast() {
+    var path = List.of(at(0, 70, 4), at(0, 70, 0), at(4, 70, 0), at(16, 72, 0));
+
+    StructureLine line = read(Map.of("path", path, "radius", List.of(2L, 0L)));
+
+    assertEquals(path, line.corners());
+    assertEquals(List.of(0L, 2L, 0L, 0L), line.radii());
+    assertEquals(21, line.stations().size());
+    assertEquals(at(1, 70, 1), line.stations().get(4));
+    assertEquals(at(16, 72, 0), line.stations().get(20));
+    assertEquals(21, line.line().stations().size());
+    assertEquals(0, line.first());
+    assertEquals(20, line.last());
+    assertEquals(subject("path"), line.source());
+  }
+
+  @Test
+  void takesEveryCornerAsSharpWhenRadiusIsLeftOut() {
+    StructureLine line = read(Map.of("path", List.of(at(0, 70, 0), at(6, 70, 0), at(6, 70, 6))));
+
+    assertEquals(List.of(0L, 0L, 0L), line.radii());
+    assertEquals(at(6, 70, 0), line.stations().get(6));
+  }
+
+  @Test
+  void carriesTheWholeLineOfItsHostFromItsStartToItsEndWhenNoStretchIsWritten() {
+    StructureLine line = carried(Map.of("max_grade", new Rational(1, 2)));
+    HostLine road = HostLine.read(TestStructure.element(ROAD, ROAD_MEMBERS));
+
+    assertEquals(road.stations(), line.stations());
+    assertEquals(road.corners(), line.corners());
+    assertEquals(road.radii(), line.radii());
+    assertEquals(0, line.first());
+    assertEquals(30, line.last());
+    assertEquals(subject("carries"), line.source());
+  }
+
+  @Test
+  void countsFromAndToFromTheStartOfTheHostsLineAndKeepsTheWholeLine() {
+    StructureLine line = carried(Map.of("from", 4L, "to", 19L));
+
+    assertEquals(4, line.first());
+    assertEquals(19, line.last());
+    assertEquals(31, line.stations().size());
+    assertEquals(at(0, 70, 0), line.stations().getFirst());
+  }
+
+  @Test
+  void refusesAStructureWithNeitherAPathNorSomethingToCarry() {
+    assertStop(
+        refused(Map.of()),
+        "The element arch has no line. Give it a path, or name in carries the element it follows.",
+        SITE,
+        Optional.of(subject("path")));
+  }
+
+  @Test
+  void refusesAStructureWithBothAPathAndSomethingToCarry() {
+    var path = List.of(at(0, 70, 0), at(6, 70, 0));
+
+    assertStop(
+        refused(Map.of("path", path, "carries", ROAD)),
+        "The element arch has both a path and carries. Keep the path for a line of its own, or"
+            + " carries to follow another element.",
+        SITE,
+        Optional.of(subject("carries")));
+  }
+
+  @Test
+  void refusesFewerThanTwoCorners() {
+    assertStop(
+        refused(Map.of("path", List.of(at(3, 70, 4)))),
+        "The path of arch needs from 2 to 1024 corners, not 1.",
+        box(3, 70, 4, 3, 70, 4),
+        Optional.of(subject("path")));
+    assertStop(
+        refused(Map.of("path", List.of())),
+        "The path of arch needs from 2 to 1024 corners, not 0.",
+        SITE,
+        Optional.of(subject("path")));
+  }
+
+  @Test
+  void refusesMoreThanOneThousandAndTwentyFourCorners() {
+    assertEquals(1024, read(Map.of("path", zigzag(1024))).corners().size());
+    assertStop(
+        refused(Map.of("path", zigzag(1025))),
+        "The path of arch needs from 2 to 1024 corners, not 1025.",
+        box(0, 70, 0, 63, 70, 16),
+        Optional.of(subject("path")));
+  }
+
+  @Test
+  void namesACornerOutsideTheSiteBeforeLayingAnything() {
+    // Laid, this line would run for 30 million cells and fold back on itself.
+    var path = List.of(at(0, 70, 0), at(30_000_000, 70, 0), at(0, 70, 0));
+
+    assertStop(
+        refused(Map.of("path", path)),
+        "Corner 2 of the path of arch, at [30000000, 70, 0], is outside the site.",
+        box(30_000_000, 70, 0, 30_000_000, 70, 0),
+        Optional.of(subject("path", 1)));
+  }
+
+  @Test
+  void refusesTwoNeighboringCornersInOneColumn() {
+    var path = List.of(at(0, 70, 0), at(5, 70, 0), at(5, 74, 0), at(9, 74, 0));
+
+    assertStop(
+        refused(Map.of("path", path)),
+        "Corners 2 and 3 of the path of arch are in one column, so the line has no direction"
+            + " between them.",
+        box(5, 70, 0, 5, 74, 0),
+        Optional.of(subject("path", 2)));
+  }
+
+  @Test
+  void refusesOtherThanOneRadiusForEachInnerCorner() {
+    var path = List.of(at(0, 70, 0), at(6, 70, 0), at(6, 70, 6));
+
+    assertStop(
+        refused(Map.of("path", path, "radius", List.of(1L, 1L))),
+        "The path of arch needs one radius for each inner corner: 1, not 2.",
+        box(0, 70, 0, 6, 70, 6),
+        Optional.of(subject("radius")));
+  }
+
+  @Test
+  void refusesARadiusOutsideWhatALineCanBeRoundedBy() {
+    var path = List.of(at(0, 70, 0), at(20, 70, 0), at(20, 70, 20));
+
+    for (long radius : new long[] {-1, 33_554_433}) {
+      assertStop(
+          refused(Map.of("path", path, "radius", List.of(radius))),
+          "The radius at corner 2 of arch is "
+              + radius
+              + ". A radius is from 0, for a sharp corner, to 33554432.",
+          box(20, 70, 0, 20, 70, 0),
+          Optional.of(subject("radius", 0)));
+    }
+    // The largest radius is taken as written, and then does not fit these legs.
+    assertStop(
+        refused(Map.of("path", path, "radius", List.of(33_554_432L))),
+        "The radius 33554432 at corner 2 of arch does not fit the line. Lower it or move the"
+            + " corners apart.",
+        box(0, 70, 0, 20, 70, 20),
+        Optional.of(subject("radius", 0)));
+  }
+
+  @Test
+  void namesTheRadiusWhoseArcDoesNotFit() {
+    var path =
+        List.of(
+            at(0, 70, 0),
+            at(20, 70, 0),
+            at(20, 70, 20),
+            at(40, 70, 20),
+            at(40, 70, 40),
+            at(60, 70, 40));
+
+    for (int entry = 0; entry < 4; entry++) {
+      var radius = new ArrayList<>(List.of(2L, 2L, 2L, 2L));
+      radius.set(entry, 30L);
+
+      Refusal refused = refused(Map.of("path", path, "radius", radius));
+
+      assertEquals(
+          Optional.of(subject("radius", entry)),
+          refused.stopped().stops().getFirst().subject(),
+          refused.getMessage());
+      assertEquals(
+          "The radius 30 at corner "
+              + (entry + 2)
+              + " of arch does not fit the line. Lower it or move the corners apart.",
+          refused.getMessage());
+    }
+  }
+
+  @Test
+  void refusesAPathThatCannotBeLaidEvenWithSharpCorners() {
+    var path = List.of(at(2, 70, 3), at(0, 70, 0), at(1, 70, 2));
+
+    assertStop(
+        refused(Map.of("path", path)),
+        "The path of arch cannot be laid: the line folds back on itself too far.",
+        box(0, 70, 0, 2, 70, 3),
+        Optional.of(subject("path")));
+  }
+
+  @Test
+  void refusesAPathThatFoldsBackAtACorner() {
+    var path = List.of(at(0, 70, 0), at(0, 70, 4), at(1, 70, 2));
+
+    assertStop(
+        refused(Map.of("path", path)),
+        "The path of arch folds back on itself at corner 2.",
+        box(0, 70, 0, 0, 70, 4),
+        Optional.of(subject("path", 1)));
+  }
+
+  @Test
+  void refusesARoundedCornerThatClimbs() {
+    var path = List.of(at(0, 70, 0), at(20, 70, 0), at(20, 71, 20));
+
+    assertStop(
+        refused(Map.of("path", path, "radius", List.of(4L))),
+        "The path of arch both curves and climbs at corner 2. Give the corner and the corners on"
+            + " either side of it one height, or give it radius 0.",
+        box(0, 70, 0, 20, 71, 20),
+        Optional.of(subject("radius", 0)));
+  }
+
+  @Test
+  void saysAtCarriesWhatIsWrongWithTheHost() {
+    var road = new HashMap<>(ROAD_MEMBERS);
+    road.put("line", List.of(at(0, 70, 0), at(20, 70, 0), at(20, 71, 20)));
+    road.put("radius", List.of(4L));
+
+    var refused =
+        assertThrows(
+            Refusal.class,
+            () ->
+                StructureLine.read(
+                    TestStructure.problem(Map.of("carries", ROAD), road, List.of())));
+
+    assertStop(
+        refused,
+        "The element road both curves and climbs at corner 2 of its line.",
+        SITE,
+        Optional.of(subject("carries")));
+  }
+
+  @Test
+  void refusesAReversedStretchAndSaysWhatToWrite() {
+    assertStop(
+        refusedCarried(Map.of("from", 12L, "to", 4L)),
+        "The from of arch, 12, is past its to, 4. Write from = 4 and to = 12.",
+        box(4, 70, 0, 12, 70, 0),
+        Optional.of(subject("from")));
+  }
+
+  @Test
+  void refusesAStretchOfOneStation() {
+    String both =
+        "The from and to of arch are both station %d, and a structure has at least two stations."
+            + " Write a from below its to.";
+
+    assertStop(
+        refusedCarried(Map.of("from", 7L, "to", 7L)),
+        both.formatted(7),
+        box(7, 70, 0, 7, 70, 0),
+        Optional.of(subject("to")));
+    assertStop(
+        refusedCarried(Map.of("to", 0L)),
+        both.formatted(0),
+        box(0, 70, 0, 0, 70, 0),
+        Optional.of(subject("to")));
+    assertStop(
+        refusedCarried(Map.of("from", 30L)),
+        both.formatted(30),
+        box(30, 75, 0, 30, 75, 0),
+        Optional.of(subject("from")));
+    assertEquals(1, carried(Map.of("from", 7L, "to", 8L)).last() - 7);
+  }
+
+  @Test
+  void refusesAStationOffTheLineAndGivesTheLastOne() {
+    for (String member : List.of("from", "to")) {
+      assertStop(
+          refusedCarried(Map.of(member, -1L)),
+          "The " + member + " of arch is station -1, but the line of road has stations 0 to 30.",
+          box(0, 70, 0, 0, 70, 0),
+          Optional.of(subject(member)));
+      assertStop(
+          refusedCarried(Map.of(member, 31L)),
+          "The " + member + " of arch is station 31, but the line of road has stations 0 to 30.",
+          box(30, 75, 0, 30, 75, 0),
+          Optional.of(subject(member)));
+    }
+    // A station that would fit an int once cut down to one.
+    assertStop(
+        refusedCarried(Map.of("to", 4_294_967_300L)),
+        "The to of arch is station 4294967300, but the line of road has stations 0 to 30.",
+        box(30, 75, 0, 30, 75, 0),
+        Optional.of(subject("to")));
+  }
+
+  @Test
+  void takesARunAtTheDefaultLimitOfOneInSix() {
+    var path = List.of(at(0, 70, 0), at(12, 72, 0), at(24, 70, 0));
+
+    assertDoesNotThrow(() -> read(Map.of("path", path)));
+  }
+
+  @Test
+  void refusesARunSteeperThanOneInSixAndNamesItsStationGradeAndLimit() {
+    var path = List.of(at(0, 70, 0), at(20, 70, 0), at(30, 72, 0), at(40, 72, 0));
+
+    assertStop(
+        refused(Map.of("path", path)),
+        "The path of arch climbs 1 in 5 from station 20, steeper than the limit of 1 in 6.",
+        box(20, 70, 0, 30, 72, 0),
+        Optional.of(subject("path", 2)));
+  }
+
+  @Test
+  void givesAFallThatIsNoOneInNAsItsRiseAndRun() {
+    var path = List.of(at(0, 80, 0), at(10, 77, 0));
+
+    assertStop(
+        refused(Map.of("path", path, "max_grade", new Rational(2, 7))),
+        "The path of arch falls 3 in 10 from station 0, steeper than the limit of 2 in 7.",
+        box(0, 77, 0, 10, 80, 0),
+        Optional.of(subject("path", 1)));
+  }
+
+  @Test
+  void comparesAGradeWithMaxGradeExactly() {
+    var path = List.of(at(0, 70, 0), at(30, 77, 0));
+    // Under 7 in 30 by less than a float tells apart, and too large to multiply in a long.
+    var justUnder = new Rational(700_000_000_000_000_000L, 3_000_000_000_000_000_001L);
+
+    assertDoesNotThrow(() -> read(Map.of("path", path, "max_grade", new Rational(7, 30))));
+    assertThrows(Refusal.class, () -> read(Map.of("path", path, "max_grade", justUnder)));
+  }
+
+  @Test
+  void allowsNoClimbAtAMaxGradeOfZeroOrLess() {
+    var climbing = List.of(at(0, 70, 0), at(30, 71, 0));
+    var level = List.of(at(0, 70, 0), at(30, 70, 0));
+
+    for (Rational limit : List.of(new Rational(0, 1), new Rational(-1, 6))) {
+      assertDoesNotThrow(() -> read(Map.of("path", level, "max_grade", limit)));
+      assertStop(
+          refused(Map.of("path", climbing, "max_grade", limit)),
+          "The path of arch climbs 1 in 30 from station 0, steeper than the limit, which allows no"
+              + " climb.",
+          box(0, 70, 0, 30, 71, 0),
+          Optional.of(subject("path", 1)));
+    }
+  }
+
+  @Test
+  void holdsTheCarriedLineToTheGradeWithinTheStretchOnly() {
+    // The road climbs from station 20, so a stretch that ends there has no two stations on it.
+    assertDoesNotThrow(() -> carried(Map.of("to", 20L)));
+    assertStop(
+        refusedCarried(Map.of("to", 21L)),
+        "The line of road, which arch carries, climbs 1 in 2 from station 20, steeper than the"
+            + " limit of 1 in 6.",
+        box(20, 70, 0, 21, 71, 0),
+        Optional.of(subject("carries")));
+    assertStop(
+        refusedCarried(Map.of("from", 24L, "to", 26L)),
+        "The line of road, which arch carries, climbs 1 in 2 from station 24, steeper than the"
+            + " limit of 1 in 6.",
+        box(24, 72, 0, 26, 73, 0),
+        Optional.of(subject("carries")));
+  }
+
+  @Test
+  void ignoresASteepRunBeforeTheStretch() {
+    var road = Map.of("line", List.of(at(0, 75, 0), at(10, 70, 0), at(30, 70, 0)), "width", 3L);
+
+    assertDoesNotThrow(() -> carried(Map.of("from", 10L), road));
+    assertThrows(Refusal.class, () -> carried(Map.of("from", 9L), road));
+  }
+
+  @Test
+  void findsNoStepOnADeckThatClimbsStraightAlongAnAxis() {
+    var path = List.of(at(0, 64, 0), at(24, 76, 0));
+
+    StructureLine line = read(Map.of("path", path, "max_grade", new Rational(1, 2)));
+
+    assertDoesNotThrow(() -> line.requireSteps(-32, 32));
+  }
+
+  @Test
+  void takesAStepOfOneBlockAndRefusesOneOfTwo() {
+    var path = List.of(at(0, 64, 0), at(6, 70, 0));
+    var steep = List.of(at(0, 64, 0), at(6, 76, 0));
+
+    assertDoesNotThrow(
+        () -> read(Map.of("path", path, "max_grade", TWO_IN_ONE)).requireSteps(0, 0));
+    StructureLine line = read(Map.of("path", steep, "max_grade", TWO_IN_ONE));
+
+    assertStop(
+        assertThrows(Refusal.class, () -> line.requireSteps(0, 0)),
+        "The deck of arch steps 2 blocks at station 0, to the column beside it at station 1. Climb"
+            + " over a longer run, turn less sharply or narrow the deck.",
+        box(0, 64, 0, 1, 66, 0),
+        Optional.of(subject("path")));
+  }
+
+  @Test
+  void takesColumnsThatOnlyMeetAtACornerAsApart() {
+    // Each station of this slant is 1 block up, so two columns meeting at a corner differ by 2.
+    var path = List.of(at(0, 64, 0), at(6, 76, 6));
+
+    StructureLine line = read(Map.of("path", path, "max_grade", new Rational(1, 1)));
+
+    assertDoesNotThrow(() -> line.requireSteps(0, 0));
+  }
+
+  @Test
+  void refusesAStepOnAWideSlantThatANarrowDeckTakes() {
+    var path = List.of(at(0, 64, 0), at(30, 109, 60));
+
+    StructureLine line = read(Map.of("path", path, "max_grade", new Rational(1, 2)));
+
+    assertDoesNotThrow(() -> line.requireSteps(0, 0));
+    assertThrows(Refusal.class, () -> line.requireSteps(0, 1));
+  }
+
+  @Test
+  void refusesAStepAcrossTheInsideOfASharpClimbingCorner() {
+    var path = List.of(at(0, 64, 0), at(36, 70, 0), at(36, 76, 36));
+
+    StructureLine line = read(Map.of("path", path));
+
+    assertDoesNotThrow(() -> line.requireSteps(-3, 3));
+    assertStop(
+        assertThrows(Refusal.class, () -> line.requireSteps(-4, 4)),
+        "The deck of arch steps 2 blocks at station 32, to the column beside it at station 40."
+            + " Climb over a longer run, turn less sharply or narrow the deck.",
+        box(32, 69, 4, 33, 71, 4),
+        Optional.of(subject("path")));
+  }
+
+  @Test
+  void countsOnlyTheColumnsOfTheStretchForSteps() {
+    // Station 10 is the last level one, and the road climbs 2 blocks to station 11.
+    var level = carried(Map.of("to", 10L, "max_grade", TWO_IN_ONE), STAIR_MEMBERS);
+    var past = carried(Map.of("to", 11L, "max_grade", TWO_IN_ONE), STAIR_MEMBERS);
+
+    assertDoesNotThrow(() -> level.requireSteps(-1, 1));
+    assertStop(
+        assertThrows(Refusal.class, () -> past.requireSteps(-1, 1)),
+        "The deck of arch steps 2 blocks at station 10, to the column beside it at station 11."
+            + " Climb over a longer run, turn less sharply or narrow the deck.",
+        box(10, 70, -1, 11, 72, -1),
+        Optional.of(subject("carries")));
+  }
+
+  @Test
+  void countsNoColumnBeforeTheStretchForSteps() {
+    var road = Map.of("line", List.of(at(0, 78, 0), at(4, 70, 0), at(14, 70, 0)), "width", 3L);
+
+    var level = carried(Map.of("from", 4L, "max_grade", TWO_IN_ONE), road);
+    var before = carried(Map.of("from", 3L, "max_grade", TWO_IN_ONE), road);
+
+    assertDoesNotThrow(() -> level.requireSteps(-1, 1));
+    assertThrows(Refusal.class, () -> before.requireSteps(-1, 1));
+  }
+
+  @Test
+  void refusesADeckThatItsLineCannotCarry() {
+    var path = List.of(at(0, 64, 0), at(20, 64, 0), at(20, 64, 2));
+
+    StructureLine line = read(Map.of("path", path));
+
+    assertStop(
+        assertThrows(Refusal.class, () -> line.requireSteps(-4, 4)),
+        "A deck from -4 to 4 across cannot be laid along the line of arch: the path cannot be laid"
+            + " at an offset of 4.",
+        box(0, 64, 0, 20, 64, 2),
+        Optional.of(subject("path")));
+  }
+
+  /// Corners in rows of 64 along x, each next to the one before it.
+  private static List<Position> zigzag(int corners) {
+    return IntStream.range(0, corners)
+        .mapToObj(i -> at(i / 64 % 2 == 0 ? i % 64 : 63 - i % 64, 70, i / 64))
+        .toList();
+  }
+
+  private static Position at(long x, long y, long z) {
+    return new Position(x, y, z);
+  }
+
+  private static StructureLine read(Map<String, Object> members) {
+    return StructureLine.read(TestStructure.problem(members));
+  }
+
+  private static Refusal refused(Map<String, Object> members) {
+    return assertThrows(Refusal.class, () -> read(members), ARCH.text());
+  }
+
+  private static StructureLine carried(Map<String, Object> members) {
+    return carried(members, ROAD_MEMBERS);
+  }
+
+  private static StructureLine carried(Map<String, Object> members, Map<String, Object> road) {
+    var structure = new HashMap<>(members);
+    structure.put("carries", ROAD);
+    return StructureLine.read(TestStructure.problem(structure, road, List.of()));
+  }
+
+  private static Refusal refusedCarried(Map<String, Object> members) {
+    return assertThrows(Refusal.class, () -> carried(members));
+  }
+}
