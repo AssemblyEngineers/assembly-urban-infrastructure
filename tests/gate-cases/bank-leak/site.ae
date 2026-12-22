@@ -1,0 +1,5 @@
+site urban_infrastructure_bank_leak {
+  language = 1
+  dimension = "minecraft:overworld"
+  bounds = { min = [1024, -64, 1024] max = [1039, 8, 1039] }
+}

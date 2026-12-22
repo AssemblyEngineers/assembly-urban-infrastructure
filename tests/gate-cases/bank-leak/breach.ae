@@ -1,0 +1,4 @@
+cells breach {
+  box = { min = [1033, -60, 1031] max = [1033, -60, 1031] }
+  block = "minecraft:air"
+}

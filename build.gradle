@@ -176,8 +176,8 @@ tasks.register('validateRuntimePin', Exec) {
 }
 tasks.register('fixtureTests', Exec) {
     group = 'verification'
-    description = 'Checks runtime validation, fixture publication and solve acceptance.'
-    commandLine python + ['-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_fixture*.py']
+    description = 'Runs the Python unit tests of the fixture checks and the live gate harness.'
+    commandLine python + ['-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py']
 }
 
 def fixtureDirectory = layout.buildDirectory.dir('fixture')
