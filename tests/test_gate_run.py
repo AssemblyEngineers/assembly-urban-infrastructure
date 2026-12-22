@@ -14,7 +14,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from fixture_capture import AIR
 import gate
@@ -300,6 +300,13 @@ class RunTest(unittest.TestCase):
     def kinds(self, result):
         return {finding["kind"] for finding in result["findings"]}
 
+    def test_one_allowed_cell_does_not_excuse_the_others_after_the_rollback(self):
+        self.after_rollback({FAR: STONE, DRY: AIR})
+
+        result = self.go(allowed_changes=((FAR, "it settles there"),))
+
+        self.assert_failed(result, "1 cells differ from the start")
+
     def test_an_allowed_cell_that_holds_fluid_after_the_rollback_is_not_excused(self):
         for state in (FLOWING, LAVA):
             with self.subTest(state=state):
@@ -330,6 +337,11 @@ class RunTest(unittest.TestCase):
         self.run_.answers["check"] = {"event": "finished", "verdict": "differs"}
 
         self.assert_failed(self.go(), "ae check answered differs")
+
+    def test_a_check_that_could_not_judge_does_not_count_as_landed(self):
+        self.run_.answers["check"] = {"event": "finished", "verdict": "not_checked"}
+
+        self.assert_failed(self.go(), "ae check answered not_checked")
 
     def test_a_refused_apply_fails_and_is_not_waited_on(self):
         self.run_.answers["apply"] = {"event": "refused"}
@@ -428,6 +440,15 @@ class RunTest(unittest.TestCase):
 
                 self.assert_failed(self.go(expect=LEAK), "the run had no refused rollback")
 
+    def test_a_leak_case_fails_when_the_rollback_is_refused_for_another_cause(self):
+        self.leak()
+        self.run_.answers["rollback"] = {
+            "event": "refused",
+            "findings": [{"cause": "receipt_unknown", "message": "receipt_unknown."}],
+        }
+
+        self.assert_failed(self.go(expect=LEAK), "the run had no refused rollback")
+
     def test_a_leak_case_fails_when_ae_check_could_not_judge(self):
         for answer in (
             {"event": "finished", "verdict": "not_checked"},
@@ -472,6 +493,17 @@ class RunTest(unittest.TestCase):
 
         self.assertEqual("the world as the failed rollback left it", result["walk"]["holds"])
         self.assertEqual(1, self.run_.calls.count("apply p-1"))
+
+    def test_the_runs_time_limit_is_set_and_cleared(self):
+        options = SimpleNamespace(
+            game_port=1, sync_port=2, wait_ticks=None, timeout=1234, leave_up=False,
+            engine_source=None,
+        )
+
+        with patch.object(gate_run.signal, "alarm") as alarm:
+            gate_run.run_case(self.case(), Path("runtime"), options)
+
+        self.assertEqual([call(1234), call(0)], alarm.call_args_list)
 
     def test_the_wait_the_command_line_asks_for_is_the_one_waited(self):
         options = SimpleNamespace(
@@ -692,6 +724,20 @@ class CommandTest(unittest.TestCase):
             patcher = patch.object(gate, name, replacement, create=True)
             patcher.start()
             self.addCleanup(patcher.stop)
+
+    def test_a_failed_gate_exits_nonzero_and_a_passed_one_does_not(self):
+        for passed, code in ((False, 1), (True, 0)):
+            with self.subTest(passed=passed):
+                self.stubbed(passed)
+
+                self.assertEqual(code, gate.main(["run", "post"]))
+
+    def test_neither_run_nor_down_goes_on_while_another_command_holds_the_lock(self):
+        self.stubbed()
+        with gate.machine_lock():
+            for command in (["run", "post"], ["down"]):
+                with self.subTest(command=command), self.assertRaisesRegex(Refused, "Another"):
+                    gate.main(command)
 
     def test_refuses_an_engine_source_with_a_user_or_password_without_repeating_it(self):
         self.stubbed()

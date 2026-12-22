@@ -4,7 +4,9 @@ import copy
 from pathlib import Path
 import unittest
 
+from fixture_runtime import ROOT
 from gate_rules import (
+    CHECKOUT_LABEL,
     FORWARD_PORT,
     GAME_PORT,
     LABEL,
@@ -138,6 +140,13 @@ class ComposeTest(unittest.TestCase):
             for resource in compose[group].values():
                 self.assertTrue(resource["name"].startswith(PREFIX))
                 self.assertEqual("true", resource["labels"][LABEL])
+
+    def test_everything_is_labeled_with_the_checkout_that_made_it(self):
+        compose = compose_file(Path("/work/sandbox"), 25590, 28790)
+
+        for group in ("services", "volumes", "networks"):
+            for resource in compose[group].values():
+                self.assertEqual(str(ROOT), resource["labels"][CHECKOUT_LABEL])
 
     def test_no_secret_is_written_into_the_compose_project(self):
         compose = str(compose_file(Path("/work/sandbox"), 25590, 28790))

@@ -7,6 +7,8 @@ import unittest
 from unittest.mock import patch
 
 from fixture_runtime import sha
+from gate_capture import flat_capture
+import gate_engine
 from gate_engine import GateFailure, Session, build_fixture, declared_elements, prepare_site
 from fixture_publication import OWNERSHIP_MARKER
 
@@ -120,6 +122,33 @@ class PlanTest(unittest.TestCase):
         self.plan()
 
         self.assertEqual(["solve --stale", "plan"], self.commands)
+
+    def test_accepts_what_a_finished_solve_offers(self):
+        uri = (self.site / "data/solved/grade.solved").as_uri()
+        result = {"outcome": "done", "edit": {"documentChanges": [{"newUri": uri}]}}
+
+        with patch.object(gate_engine, "accept_solution") as accept:
+            self.session.accept(result)
+
+        accept.assert_called_once_with(self.site, result, "grade", "solved")
+
+    def test_checks_a_receipt_against_the_snapshot_of_that_name(self):
+        def fetched(*_arguments):
+            path = f"{next(digests)}.json"
+            (self.site / path).write_text(json.dumps(flat_capture(0, 0, 1, 1)))
+            return {"path": path}
+
+        digests = iter(("first", "second"))
+        self.session.chunk_box = {"cx": 0, "cz": 0, "count_x": 1, "count_z": 1}
+        self.session.captures = self.site / "captures"
+        with patch.object(self.session, "finished", fetched):
+            self.session.capture("before")
+            self.session.capture("after")
+
+        with patch.object(self.session, "run", lambda *arguments: arguments):
+            self.assertEqual(
+                ("check", "r-1", "--snapshot", "second"), self.session.check("r-1", "after")
+            )
 
     def test_refuses_a_blocked_plan(self):
         self.blocking = True

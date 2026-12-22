@@ -151,6 +151,19 @@ class ConnectionTest(unittest.TestCase):
         self.assertEqual([], water_diff(before, after, planned, connected)["unplanned"])
         self.assertEqual([], other_changes(before, after, planned, connected))
 
+    def test_a_planned_cell_that_changed_only_how_it_connects_still_counts(self):
+        at, beside = (2, -60, 2), (3, -60, 2)
+        planned = planned_contents([write(at, AIR, STONE), write(beside, AIR, fence())])
+        before = capture((beside, fence()))
+        after = capture((at, STONE), (beside, fence(west="true")))
+
+        connected = connection_updates(before, after, planned)
+
+        self.assertEqual({}, connected)
+        self.assertEqual(
+            [beside], positions(water_diff(before, after, planned, connected)["unplanned"])
+        )
+
     def test_a_change_of_anything_else_or_away_from_the_plan_still_counts(self):
         at = (2, -60, 2)
         planned = planned_contents([write(at, AIR, STONE)])
@@ -347,6 +360,22 @@ class UnmovedFluidTest(unittest.TestCase):
 
         self.assertEqual([], unmoved_fluid(capture(), planned, BLOCKS))
         self.assertEqual([], unmoved_fluid(capture((self.AT, SLAB)), {}, BLOCKS))
+
+
+class CaptureTest(unittest.TestCase):
+    def test_a_chunk_with_too_few_cells_is_refused(self):
+        snapshot = flat_capture(0, 0, 1, 1)
+        snapshot["chunks"][0]["runs"][-1] -= 1
+
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            Capture(snapshot)
+
+    def test_a_chunk_the_server_could_not_read_is_refused(self):
+        snapshot = flat_capture(0, 0, 1, 1)
+        snapshot["chunks"][0]["status"] = "unloaded"
+
+        with self.assertRaisesRegex(ValueError, "is unloaded"):
+            Capture(snapshot)
 
 
 class DifferencesTest(unittest.TestCase):
