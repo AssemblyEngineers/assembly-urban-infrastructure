@@ -1,7 +1,6 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Line;
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -18,26 +17,37 @@ import org.assemblyengine.extension.api.space.Position;
 /// The line a host element keeps, as a structure that carries or crosses it reads it. The README's
 /// "API for other extensions" states the rules this follows.
 ///
-/// @param corners the written corners, with their heights
-/// @param line the corners laid in plan
-/// @param stations one cell for each station, in station order, at its surface height
+/// @param laid the host's corners laid in plan, with a height for every station
 /// @param roadway one cell for each column under the deck, at the height of the station nearest to
 ///   it, in order of x and then z. Where the line passes over itself a column still has one height,
 ///   so this does not say where the other deck is
-record HostLine(
-    List<Position> corners, Line line, List<Position> stations, List<Position> roadway) {
+record HostLine(LaidLine laid, List<Position> roadway) {
   private static final Name LINE = new Name("line");
   private static final Name RADIUS = new Name("radius");
   private static final Name WIDTH = new Name("width");
 
-  /// The most corners a host's line may have. Each one the line passes through costs a walk of the
-  /// line up to it.
-  private static final int MAX_CORNERS = 1024;
-
   HostLine {
-    corners = List.copyOf(corners);
-    stations = List.copyOf(stations);
     roadway = List.copyOf(roadway);
+  }
+
+  /// The written corners, with their heights.
+  List<Position> corners() {
+    return laid.corners();
+  }
+
+  /// The radius at every corner, 0 at both ends.
+  List<Long> radii() {
+    return laid.radii();
+  }
+
+  /// The corners laid in plan.
+  Line line() {
+    return laid.line();
+  }
+
+  /// One cell for each station, in station order, at its surface height.
+  List<Position> stations() {
+    return laid.stations();
   }
 
   /// A host that cannot be read, with the reason in plain words. The caller locates it on its own
@@ -70,27 +80,33 @@ record HostLine(
     List<Long> radii = radii(host, corners.size());
     long width = width(host);
 
-    Line line;
-    List<Path.Cell> walk;
-    try {
-      line = new Line(corners, radii);
-      walk = line.stations();
-    } catch (IllegalArgumentException unfit) {
-      throw unlayable(host, unfit);
-    }
-
     // The corners are checked first, since a line that folds back on itself says more than a deck
     // that cannot be laid along it.
-    List<Position> stations = stations(host, corners, radii, walk);
+    LaidLine laid = lay(host, corners, radii);
 
     List<Path.BandCell> band;
     try {
-      band = line.cells(width);
+      band = laid.line().cells(width);
     } catch (IllegalArgumentException unfit) {
       throw refusal(
           host, "has a deck " + width + " wide that its line cannot carry: " + unfit.getMessage());
     }
-    return new HostLine(corners, line, stations, roadway(band, stations));
+    return new HostLine(laid, roadway(band, laid.stations()));
+  }
+
+  private static LaidLine lay(Element host, List<Position> corners, List<Long> radii) {
+    try {
+      return LaidLine.of(corners, radii);
+    } catch (LaidLine.Unlayable unlayable) {
+      int corner = unlayable.corner() + 1;
+      String problem =
+          switch (unlayable.fault()) {
+            case UNFIT -> "has a line that cannot be laid: " + unlayable.getMessage();
+            case FOLDED -> "has a line that folds back on itself at corner " + corner;
+            case CURVED_CLIMB -> "both curves and climbs at corner " + corner + " of its line";
+          };
+      throw refusal(host, problem);
+    }
   }
 
   /// Laying a line and its deck costs as much as they are long and wide, so neither may be larger
@@ -111,7 +127,7 @@ record HostLine(
     }
   }
 
-  private static boolean contains(Box box, Position at) {
+  static boolean contains(Box box, Position at) {
     return at.x() >= box.min().x()
         && at.x() <= box.max().x()
         && at.y() >= box.min().y()
@@ -131,8 +147,9 @@ record HostLine(
     if (corners.size() < 2) {
       throw refusal(host, "has a line of fewer than two corners");
     }
-    if (corners.size() > MAX_CORNERS) {
-      throw refusal(host, "has a line of " + corners.size() + " corners, more than " + MAX_CORNERS);
+    if (corners.size() > LaidLine.MAX_CORNERS) {
+      throw refusal(
+          host, "has a line of " + corners.size() + " corners, more than " + LaidLine.MAX_CORNERS);
     }
     return corners;
   }
@@ -172,124 +189,26 @@ record HostLine(
     return width;
   }
 
-  /// Gives every station its height. The ends and the corners the line passes through lie on
-  /// stations, and the height changes evenly between them. An arc and the legs beside it are level,
-  /// so a rounded corner needs no station of its own.
-  private static List<Position> stations(
-      Element host, List<Position> corners, List<Long> radii, List<Path.Cell> walk) {
-    var heights = new long[walk.size()];
-    Position from = corners.getFirst();
-    int start = 0;
-
-    for (int i = 1; i < corners.size(); i++) {
-      Position corner = corners.get(i);
-      if (i < corners.size() - 1 && curves(corners, radii, i)) {
-        requireLevel(host, corners, i);
-        continue;
-      }
-
-      int end = i == corners.size() - 1 ? walk.size() - 1 : station(host, corners, radii, walk, i);
-      if (end <= start) {
-        throw folded(host, i);
-      }
-      for (int station = start; station <= end; station++) {
-        heights[station] = height(from.y(), corner.y(), station - start, end - start);
-      }
-      from = corner;
-      start = end;
-    }
-
-    var stations = new ArrayList<Position>(walk.size());
-    for (int station = 0; station < walk.size(); station++) {
-      Position at = walk.get(station).at();
-      stations.add(new Position(at.x(), heights[station], at.z()));
-    }
-    return stations;
-  }
-
-  /// Whether the line turns in an arc at an inner corner.
-  private static boolean curves(List<Position> corners, List<Long> radii, int i) {
-    Position before = corners.get(i - 1);
-    Position at = corners.get(i);
-    Position after = corners.get(i + 1);
-    long cross =
-        (at.x() - before.x()) * (after.z() - at.z()) - (at.z() - before.z()) * (after.x() - at.x());
-    return radii.get(i) > 0 && cross != 0;
-  }
-
-  private static void requireLevel(Element host, List<Position> corners, int i) {
-    long height = corners.get(i).y();
-    if (corners.get(i - 1).y() != height || corners.get(i + 1).y() != height) {
-      throw refusal(host, "both curves and climbs at corner " + (i + 1) + " of its line");
-    }
-  }
-
-  /// The station of a corner the line passes through: the last cell of the line made of the corners
-  /// up to it.
-  ///
-  /// That walk is not always the start of the whole line's. A walk undoes a step that goes straight
-  /// back, so where a line folds back on itself, laying the next leg takes cells out from before
-  /// the corner. Such a line is refused.
-  private static int station(
-      Element host, List<Position> corners, List<Long> radii, List<Path.Cell> walk, int corner) {
-    var rounded = new ArrayList<>(radii.subList(0, corner));
-    rounded.add(0L);
-
-    List<Path.Cell> prefix;
-    try {
-      prefix = new Line(corners.subList(0, corner + 1), rounded).stations();
-    } catch (IllegalArgumentException unfit) {
-      throw folded(host, corner);
-    }
-
-    if (prefix.size() > walk.size()) {
-      throw folded(host, corner);
-    }
-    for (int i = 0; i < prefix.size(); i++) {
-      if (!prefix.get(i).at().equals(walk.get(i).at())) {
-        throw folded(host, corner);
-      }
-    }
-    return prefix.size() - 1;
-  }
-
-  private static Refusal folded(Element host, int corner) {
-    return refusal(host, "has a line that folds back on itself at corner " + (corner + 1));
-  }
-
-  private static Refusal unlayable(Element host, IllegalArgumentException unfit) {
-    return refusal(host, "has a line that cannot be laid: " + unfit.getMessage());
-  }
-
-  /// The height `step` stations into a run of `run` stations, rounded to a whole block with halves
-  /// going up. The sum is taken in big integers, so no height a site can hold overflows it.
-  private static long height(long from, long to, long step, long run) {
-    if (run == 0) {
-      return to;
-    }
-
-    BigInteger rise = BigInteger.valueOf(to).subtract(BigInteger.valueOf(from));
-    BigInteger twice = BigInteger.valueOf(run).shiftLeft(1);
-    BigInteger sum = rise.multiply(BigInteger.valueOf(step).shiftLeft(1)).add(twice.shiftRight(1));
-    // `mod` is never negative, so this divides toward the block below.
-    BigInteger climbed = sum.subtract(sum.mod(twice)).divide(twice);
-    return BigInteger.valueOf(from).add(climbed).longValueExact();
-  }
-
   /// Gives each column of the deck the height of the station nearest to it in plan, the earlier one
   /// when two are as near.
   private static List<Position> roadway(List<Path.BandCell> band, List<Position> stations) {
-    var firstStations = new HashMap<Position, Integer>();
-    for (int station = 0; station < stations.size(); station++) {
-      Position at = stations.get(station);
-      firstStations.putIfAbsent(new Position(at.x(), 0, at.z()), station);
-    }
+    Map<Position, Integer> firstStations = firstStations(stations);
 
     return band.stream()
         .map(Path.BandCell::at)
         .sorted(Comparator.comparingLong(Position::x).thenComparingLong(Position::z))
         .map(column -> onSurface(column, stations.get(nearest(column, firstStations))))
         .toList();
+  }
+
+  /// The first station in each column the line passes, by the column at y 0.
+  static Map<Position, Integer> firstStations(List<Position> stations) {
+    var firstStations = new HashMap<Position, Integer>();
+    for (int station = 0; station < stations.size(); station++) {
+      Position at = stations.get(station);
+      firstStations.putIfAbsent(new Position(at.x(), 0, at.z()), station);
+    }
+    return firstStations;
   }
 
   private static Position onSurface(Position column, Position station) {
