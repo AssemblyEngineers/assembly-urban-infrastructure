@@ -237,11 +237,12 @@ no design can use them.
 | `radius` | Integers | For `path`: one radius for each inner corner, from 0 (sharp) to 33554432. Left out, every corner is sharp |
 | `carries` | Element | The host whose line it follows |
 | `from`, `to` | Integer | For `carries`: the first and last station, counted from the start of the host's line. Left out, they are 0 and the host's last station |
-| `max_grade` | Number | The steepest a run may be, 1/6 when left out. 0 or less allows no climb |
+| `max_grade` | Number | The steepest a run may be, 1/6 when left out. 0 is a level line, and below 0 is refused |
 | `keep` | Records of `box` | Boxes the structure may not touch |
 
-* Exactly one of `path` and `carries` is given. With `path`, `from` and `to` are not read, and with
-  `carries`, `radius` is not read.
+* Exactly one of `path` and `carries` is given. `from` or `to` beside `path` is refused, since a
+  structure on its own path covers all of it, and so is `radius` beside `carries`, since a carried
+  line has the radii of its host.
 * A `path` has from 2 to 1,024 corners, all inside the site, and no two in a row in one column. Its
   stations and heights follow [the rules for a host](#members-of-a-host), and the structure covers
   all of them.
