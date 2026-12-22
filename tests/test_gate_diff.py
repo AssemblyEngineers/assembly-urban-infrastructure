@@ -17,6 +17,7 @@ from gate_diff import (
 )
 
 FLOWING = block_state("minecraft:water", level="1")
+LAVA = block_state("minecraft:lava", level="0")
 
 
 def cell(position):
@@ -186,10 +187,18 @@ BLOCKS = {
     for name in ("minecraft:stone", "minecraft:dirt", "minecraft:bedrock", "minecraft:stone_bricks")
 }
 BLOCKS["minecraft:snow"] = {
-    "traits": {"sturdy": [{"faces": ["down"], "when": {"layers": "1"}}]}
+    "traits": {
+        "sturdy": [
+            {"faces": ["down"], "when": {"layers": "1"}},
+            {**FULL, "when": {"layers": "8"}},
+        ]
+    }
 }
 BRICKS = block_state("minecraft:stone_bricks")
 SLAB = block_state("minecraft:stone_slab", type="bottom", waterlogged="true")
+DRY_SLAB = block_state("minecraft:stone_slab", type="bottom", waterlogged="false")
+# Waterlogged, and open on every side.
+CHAIN = block_state("minecraft:chain", waterlogged="true")
 
 
 def stair(facing="north", half="bottom", shape="straight"):
@@ -253,8 +262,14 @@ class UnmovedFluidTest(unittest.TestCase):
 
                 self.assertEqual({self.AT: sides}, found)
 
-    def test_a_source_held_in_on_every_side_stays_and_is_not_reported(self):
-        self.assertEqual({}, unmoved([(self.AT, SOURCE)], *self.walled()))
+    def test_a_block_held_in_on_every_side_stays_and_is_not_reported(self):
+        self.assertEqual({}, unmoved([(self.AT, CHAIN)], *self.walled()))
+
+    def test_water_and_lava_blocks_tick_by_themselves_and_are_left_to_the_wait(self):
+        lava = block_state("minecraft:lava", level="0")
+        for state in (SOURCE, FLOWING, lava):
+            with self.subTest(state=state):
+                self.assertEqual({}, unmoved([(self.AT, state)]))
 
     def test_a_row_is_open_at_the_front_of_each_block_and_closed_between_them(self):
         row = [((x, -59, 5), stair()) for x in (4, 5, 6)]
@@ -266,28 +281,69 @@ class UnmovedFluidTest(unittest.TestCase):
         self.assertEqual(["east", "south"], found[6, -59, 5])
 
     def test_any_other_waterlogged_block_is_open_wherever_its_neighbor_is(self):
-        chain = block_state("minecraft:chain", waterlogged="true")
+        self.assertEqual({self.AT: ["east"]}, unmoved([(self.AT, CHAIN)], *self.walled("EAST")))
 
-        self.assertEqual({self.AT: ["east"]}, unmoved([(self.AT, chain)], *self.walled("EAST")))
+    def test_a_dry_block_between_two_waters_takes_a_source_and_is_open(self):
+        trench = [(at, BRICKS) for at in (
+            (3, -59, 5), (7, -59, 5),
+            *((x, -59, z) for x in (4, 5, 6) for z in (4, 6)),
+            *((x, -60, 5) for x in (4, 5, 6)),
+        )]
+        lantern = block_state("minecraft:lantern", hanging="false", waterlogged="false")
+        for name, dry in (("slab", DRY_SLAB), ("lantern", lantern)):
+            with self.subTest(name):
+                written = [((4, -59, 5), SLAB), ((5, -59, 5), dry), ((6, -59, 5), SLAB)]
+
+                found = unmoved(written, *trench)
+
+                self.assertEqual({(4, -59, 5): ["east"], (6, -59, 5): ["west"]}, found)
+
+    def test_a_dry_block_beside_one_water_or_with_a_full_face_stays_dry(self):
+        x, y, z = self.EAST
+        double = block_state("minecraft:stone_slab", type="double", waterlogged="false")
+        blocks = {**BLOCKS, "minecraft:stone_slab": {"traits": {"sturdy": [
+            {**FULL, "when": {"type": "double"}}
+        ]}}}
+        second = ((x + 1, y, z), SOURCE)
+        under = ((x, y - 1, z), SOURCE)
+        for name, neighbor, around, held in (
+            ("one water", DRY_SLAB, [], True),
+            ("water below it", DRY_SLAB, [under], True),
+            ("lava beside it", DRY_SLAB, [((x + 1, y, z), LAVA)], True),
+            ("two waters", DRY_SLAB, [second], False),
+            ("two waters and a full face", double, [second], True),
+        ):
+            with self.subTest(name):
+                walls = [one for one in self.walled("EAST") if one[0] != under[0]]
+                planned = planned_contents([write(self.AT, AIR, CHAIN)])
+                after = capture(*walls, (self.EAST, neighbor), *around, (self.AT, CHAIN))
+
+                self.assertEqual(held, not unmoved_fluid(after, planned, blocks))
+
+    def test_snow_washes_away_however_deep_it_is(self):
+        snow = block_state("minecraft:snow", layers="8")
+
+        found = unmoved([(self.AT, CHAIN)], *self.walled("EAST"), (self.EAST, snow))
+
+        self.assertEqual({self.AT: ["east"]}, found)
 
     def test_a_neighbor_keeps_fluid_out_only_when_it_is_full_wet_or_could_be_waterlogged(self):
         dry_fence = block_state("minecraft:oak_fence", waterlogged="false")
-        lava = block_state("minecraft:lava", level="0")
         for name, neighbor, held in (
             ("fence", dry_fence, True),
             ("water", FLOWING, True),
-            ("lava", lava, False),
+            ("lava", LAVA, False),
             ("thin snow", block_state("minecraft:snow", layers="1"), False),
             ("torch", block_state("minecraft:torch"), False),
         ):
             with self.subTest(name):
                 around = [*self.walled("EAST"), (self.EAST, neighbor)]
-                found = unmoved([(self.AT, SOURCE)], *around)
+                found = unmoved([(self.AT, CHAIN)], *around)
 
                 self.assertEqual({} if held else {self.AT: ["east"]}, found)
 
     def test_only_what_the_plan_wrote_and_still_holds_is_judged(self):
-        planned = planned_contents([write(self.AT, AIR, SOURCE)])
+        planned = planned_contents([write(self.AT, AIR, SLAB)])
 
         self.assertEqual([], unmoved_fluid(capture(), planned, BLOCKS))
         self.assertEqual([], unmoved_fluid(capture((self.AT, SLAB)), {}, BLOCKS))

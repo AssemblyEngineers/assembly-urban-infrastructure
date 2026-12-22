@@ -17,6 +17,7 @@ from gate_cases import PASS, require_margin
 from gate_diff import (
     connection_updates,
     differences,
+    holds_fluid,
     other_changes,
     planned_contents,
     unmoved_fluid,
@@ -138,8 +139,8 @@ def judge(case, water, changes, check):
     if water["unmoved"]:
         found.append((
             "unmoved_fluid",
-            f"{len(water['unmoved'])} water or lava cells the plan wrote have a side open and have "
-            "not moved yet",
+            f"{len(water['unmoved'])} waterlogged or water plant cells the plan wrote have a side "
+            "open and have not moved yet",
         ))
     if case.water_diff_must_be_empty and water["planned"]:
         count = len(water["planned"])
@@ -150,8 +151,11 @@ def judge(case, water, changes, check):
     refused = [one for one in changes if "allowed" not in one]
     if refused:
         found.append(("other_change", f"{len(refused)} blocks changed without the plan"))
-    if check.get("verdict") != "landed":
-        found.append(("check", f"ae check answered {check.get('verdict', check['event'])}"))
+    answered = check.get("verdict")
+    if answered != "landed":
+        # Only a difference can follow from a leak. A check that could not judge is its own kind.
+        kind = "check" if answered == "differs" else "check_incomplete"
+        found.append((kind, f"ae check answered {answered or check['event']}"))
     return found
 
 
@@ -195,9 +199,8 @@ def apply(session, sandbox, plan, result, name, interruptions):
     return result[name]
 
 
-def apply_and_compare(session, sandbox, case, before, plan, result, interruptions):
+def apply_and_compare(session, sandbox, case, before, plan, planned, result, interruptions):
     """Apply the plan, wait in game time and compare the world with what the plan says."""
-    planned = planned_contents(plan.cells)
     answer = apply(session, sandbox, plan, result, "apply", interruptions)
     if answer["event"] != "finished":
         raise GateFailure("ae apply did not finish, see `apply`")
@@ -222,7 +225,7 @@ def apply_and_compare(session, sandbox, case, before, plan, result, interruption
         find(result, kind, message)
 
 
-def restore(session, sandbox, case, before, result):
+def restore(session, sandbox, case, before, planned, result):
     """Roll back every apply that may still stand, then hold the world to what it was before."""
     result["rollbacks"] = []
     for receipt in session.outstanding():
@@ -243,12 +246,34 @@ def restore(session, sandbox, case, before, result):
             )
 
     sandbox.wait_ticks(SETTLE_TICKS)
-    changed = differences(before, session.capture("restored"))
+    restored = session.capture("restored")
+    changed = differences(before, restored)
     result["restored"] = {"cells_compared": before.cell_count(), **listed(changed)}
+    judge_restored(case, before, restored, planned, changed, result)
+
+
+def judge_restored(case, before, restored, planned, changed, result):
+    """Record the cells that are not as they were before the apply.
+
+    A case's allowance covers only a cell the plan does not write and that held no water or lava
+    before and holds none now.
+    """
     allowed = dict(case.allowed_changes)
-    left = [position for position, _, _ in changed if position not in allowed]
+    wet = {
+        position
+        for position, _, _ in changed
+        if holds_fluid(before.content(position)) or holds_fluid(restored.content(position))
+    }
+    left = [
+        position
+        for position, _, _ in changed
+        if position not in allowed or position in planned or position in wet
+    ]
     if left:
-        find(result, "restore", f"{len(left)} cells differ from the start after rollback")
+        # A leak leaves behind cells the plan wrote and cells of its water, and nothing else.
+        explained = all(position in planned or position in wet for position in left)
+        kind = "restore" if explained else "restore_unexplained"
+        find(result, kind, f"{len(left)} cells differ from the start after rollback")
 
 
 def exercise(session, sandbox, case, world, result, interruptions):
@@ -271,12 +296,24 @@ def exercise(session, sandbox, case, world, result, interruptions):
                 "files_sha256": plan.files,
             }
             check_plan(case, plan)
+            planned = planned_contents(plan.cells)
             applying = True
-            apply_and_compare(session, sandbox, case, before, plan, result, interruptions)
+            apply_and_compare(
+                session, sandbox, case, before, plan, planned, result, interruptions
+            )
     finally:
         if applying:
             attempt(
-                result, "rollback", "rollback", restore, session, sandbox, case, before, result
+                result,
+                "rollback",
+                "rollback",
+                restore,
+                session,
+                sandbox,
+                case,
+                before,
+                planned,
+                result,
             )
     return plan
 

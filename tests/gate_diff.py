@@ -20,6 +20,9 @@ FLUID_BLOCKS = frozenset({
 })
 
 COMPASS = ("north", "east", "south", "west")
+# Placing one of these queues its fluid tick, so the wait itself shows where it goes.
+SELF_TICKING = frozenset({"minecraft:water", "minecraft:lava"})
+
 # The sides a fluid can leave a cell by, and the face the neighbor on that side turns toward it.
 SIDES = {
     "down": ((0, -1, 0), "up"),
@@ -63,7 +66,7 @@ def planned_contents(cells):
 def shaped_faces(state):
     """The sides on which a slab or a stair holds its water in.
 
-    No other waterlogged block, and no water or lava by itself, is taken to hold anything in.
+    No other waterlogged block, and no water plant, is taken to hold anything in.
     """
     block, properties = state["block"], state["properties"]
     if block.endswith("_slab"):
@@ -79,7 +82,12 @@ def shaped_faces(state):
 
 
 def full_face(blocks, state, side):
-    """Whether the registry's blocks give the state a full face on that side."""
+    """Whether the registry's blocks give the state a full face on that side.
+
+    Snow never counts: water washes it away, even at eight layers.
+    """
+    if state["block"] == "minecraft:snow":
+        return False
     traits = blocks.get(state["block"], {}).get("traits", {})
     return any(
         side in one["faces"]
@@ -88,32 +96,51 @@ def full_face(blocks, state, side):
     )
 
 
-def _kind_of_fluid(state):
-    return "lava" if state["block"] == "minecraft:lava" else "water"
+def _water_sides(after, position):
+    """How many of the four horizontal sides of a cell hold water."""
+    x, y, z = position
+    contents = [
+        after.content((x + dx, y + dy, z + dz))
+        for (dx, dy, dz), _ in (SIDES[side] for side in COMPASS)
+    ]
+    return sum(
+        holds_fluid(content) and json.loads(content)["block"] != "minecraft:lava"
+        for content in contents
+    )
 
 
-def _would_enter(blocks, fluid, neighbor, face):
-    """Whether the fluid would change the neighbor, which turns `face` toward it.
+def _would_enter(blocks, after, position, face):
+    """Whether water would change the neighbor at `position`, which turns `face` toward it.
 
-    Flowing water and lava cannot enter a block that can be waterlogged. Anything the registry
-    does not give a full face is taken to let them in.
+    Flowing water cannot enter a block that can be waterlogged, but the game forms a source between
+    two sources, and that does enter one beside them. Anything the registry does not give a full
+    face is taken to let water in.
     """
-    if holds_fluid(canonical(neighbor)):
-        return _kind_of_fluid(neighbor) != fluid
-    return "waterlogged" not in neighbor["properties"] and not full_face(blocks, neighbor, face)
+    neighbor = after.state(position)
+    if holds_fluid(after.content(position)):
+        return neighbor["block"] == "minecraft:lava"
+    if full_face(blocks, neighbor, face):
+        return False
+    if "waterlogged" not in neighbor["properties"]:
+        return True
+    return face in COMPASS and _water_sides(after, position) >= 2
 
 
 def unmoved_fluid(after, planned, blocks):
-    """The water and lava the plan wrote that has a side open and has not flowed out of it.
+    """The water the plan wrote that has a side open and has not flowed out of it.
 
-    The game schedules no tick for a waterlogged block the plan writes, so it stays dry around until
-    a neighbor changes, however long the wait is. `blocks` is the `blocks` table of the registry.
+    This judges waterlogged blocks and water plants. The game schedules no tick for a waterlogged
+    block the plan writes, so it stays dry around until a neighbor changes, however long the wait
+    is. A water or lava block ticks when it is placed, so an open side of one shows as unplanned
+    fluid after the wait. `blocks` is the `blocks` table of the registry.
     """
     found = []
     for position, content in sorted(planned.items()):
         if not (holds_fluid(content) and holds_fluid(after.content(position))):
             continue
         state = after.state(position)
+        if state["block"] in SELF_TICKING:
+            continue
         held = shaped_faces(state)
         x, y, z = position
         open_sides = [
@@ -121,9 +148,7 @@ def unmoved_fluid(after, planned, blocks):
             for side, ((dx, dy, dz), face) in SIDES.items()
             if side not in held
             and y + dy >= MIN_Y
-            and _would_enter(
-                blocks, _kind_of_fluid(state), after.state((x + dx, y + dy, z + dz)), face
-            )
+            and _would_enter(blocks, after, (x + dx, y + dy, z + dz), face)
         ]
         if open_sides:
             found.append({"at": list(position), "holds": state, "open": open_sides})
