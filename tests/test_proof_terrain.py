@@ -876,9 +876,33 @@ class WaterTest(TerrainTest):
                         heights = land.water_heights(x, z + across)
                         self.assertEqual(level, max(heights, default=None))
                         self.assertGreaterEqual(len(heights), 3)
-                self.assertSolid(
-                    "steps", [(x, upper, z + across) for x in range(first, last + 1)]
-                )
+                self.assertSolid("steps", [(first, upper, z + across)])
+        (_, _, lock_z), _ = case.points["lock"]
+        (_, _, weir_z), _ = case.points["weir"]
+        self.assertGreater(abs(lock_z - weir_z), DECK_WIDTH, "Their walls stand apart")
+
+    def test_only_walls_hold_the_water_beside_the_lock_and_the_weir(self):
+        case = CASES["lock-and-weir"]
+        land = ground("steps")
+        upper, lower = case.points["upper_level"], case.points["lower_level"]
+
+        for name in ("lock", "weir"):
+            (first, _, z), (last, _, _) = case.points[name]
+            run = range(first, last + 1)
+            for across in (-3, -2, 2, 3):
+                below = [x for x in run if land.surface(x, z + across) < upper]
+                with self.subTest(name, across=across):
+                    self.assertGreaterEqual(len(below), len(run) // 2)
+            # A passage 3 wide from one water to the other, with no wall beside it.
+            passage = {
+                (x, y, z + across)
+                for x in run
+                for y in range(lower + 1, upper + 1)
+                for across in (-1, 0, 1)
+            }
+            reached = water_runs(land, passage, range(96), range(48))
+            with self.subTest(name):
+                self.assertTrue(any(x in run and abs(cz - z) > 3 for x, _, cz in reached))
 
     def test_the_channel_crosses_the_road_line_deep_enough_for_a_culvert(self):
         case = CASES["culvert"]
