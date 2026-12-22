@@ -10,10 +10,13 @@ import tempfile
 from fixture_acceptance import accept_solution, solved_payload
 from fixture_capture import AIR, planned_cells, world
 from fixture_publication import private_site, staging_site
+from fixture_road import check_deck, check_formation
 from fixture_runtime import ROOT, RuntimeRefused, sha, validate_runtime
 
 FIXTURE = ROOT / "fixture"
 STONE = {"block": "minecraft:stone", "properties": {}}
+# The solved data file member of each fixture element.
+MEMBERS = {"post": "column", "road": "formation", "grade": "solved"}
 
 
 def run(ae, site, *args, expect=0):
@@ -56,7 +59,7 @@ def check_lock(site, jars):
             raise ValueError(f"The installed {name} component differs from the requested jar")
 
 
-def install(runtime, target, component, earthworks, post):
+def install(runtime, target, component, earthworks, post, road):
     """Publish the fixture site once the real loader has accepted every component.
 
     The loader holds each component to the bytecode allow-list as it adds it, so a forbidden class
@@ -67,9 +70,10 @@ def install(runtime, target, component, earthworks, post):
         "earthworks": earthworks,
         "urban_infrastructure": component,
         "postfixture": post,
+        "roadfixture": road,
     }
     with staging_site(target) as site:
-        for name in ("site.ae", "post.ae"):
+        for name in ("site.ae", "post.ae", "road.ae"):
             shutil.copyfile(FIXTURE / name, site / name)
         add_components(runtime, site, jars.values())
         check_lock(site, jars)
@@ -92,30 +96,43 @@ def post_cells(height):
     ]
 
 
-def assert_waits_for_solve(ae, site, inputs, cause):
+def assert_waits_for_solve(ae, site, inputs, pending):
+    """Planning refuses until each pending element, by name, is solved for the given cause."""
     event = run(ae, site, "plan", *inputs, expect=1)[-1]
     assert event["event"] == "refused" and event["reason"] == "needs_solve", event
-    (finding,) = event["findings"]
-    assert (finding["code"], finding["cause"], finding["name"], finding["standing"]) == (
-        "AE3005",
-        cause,
-        "post",
-        "pending",
-    ), finding
+    found = {
+        finding["name"]: (finding["code"], finding["cause"], finding["standing"])
+        for finding in event["findings"]
+    }
+    expected = {name: ("AE3005", cause, "pending") for name, cause in pending.items()}
+    assert found == expected and len(event["findings"]) == len(pending), event["findings"]
 
 
 def assert_plan(ae, site, inputs, height):
+    """Plan with no findings, and give the road's deck by column."""
     event = run(ae, site, "plan", *inputs)[-1]
     assert event["event"] == "finished" and event["findings"] == [], event
     plan = site / event["path"]
     manifest = json.loads((plan / "manifest.json").read_bytes())
     assert manifest["blocking"] is False, manifest
+
     cells = planned_cells(plan)
-    assert cells == post_cells(height), cells
+    deck = [cell for cell in cells if cell["owner"]["element"] == "road"]
+    posts = [cell for cell in cells if cell["owner"]["element"] != "road"]
+    assert posts == post_cells(height), posts
+    return check_deck(deck)
+
+
+def solve_stale(ae, site, inputs):
+    """Solve every pending element, and give each result by element name in the order they ran."""
+    events = run(ae, site, "solve", "--stale", *inputs)
+    assert events[-1]["event"] == "finished", events[-1]
+    names = [event["element"] for event in events if event["event"] == "job"]
+    return dict(zip(names, events[-1]["review"], strict=True))
 
 
 def verify_solve_and_plan(runtime, target):
-    """A dependent's kind is pending, solved by the real worker, accepted and planned.
+    """The fixture kinds are pending, solved by the real workers, accepted and planned.
 
     The first round solves every stale element at once. The second edits the design and names the
     one element, so both forms of `ae solve` run against the published site.
@@ -123,25 +140,38 @@ def verify_solve_and_plan(runtime, target):
     ae = runtime / "ae"
     with private_site(target) as site:
         inputs = selectors(site)
-        assert_waits_for_solve(ae, site, inputs, "absent")
-        event = run(ae, site, "solve", "--stale", *inputs)[-1]
-        assert event["event"] == "finished", event
-        (result,) = event["review"]
-        accept_solution(site, result, "post", "column")
+        assert_waits_for_solve(ae, site, inputs, {"post": "absent", "road": "absent"})
+        results = solve_stale(ae, site, inputs)
+        assert sorted(results) == ["post", "road"], results
+        for name, result in results.items():
+            accept_solution(site, result, name, MEMBERS[name])
         assert solved_payload(site, "post", "column") == b"\x01\x02"
-        assert_plan(ae, site, inputs, height=2)
+        deck = assert_plan(ae, site, inputs, height=2)
+        check_formation(solved_payload(site, "road", "formation"), deck)
 
         design = site / "post.ae"
         text = design.read_text()
         edited = text.replace("height = 2", "height = 3")
         assert edited != text, text
         design.write_text(edited)
-        assert_waits_for_solve(ae, site, inputs, "stale")
+        assert_waits_for_solve(ae, site, inputs, {"post": "stale"})
         one = ("post", "--component", "postfixture", "--solver", "column")
         accept_solution(site, run(ae, site, "solve", *one, *inputs)[-1]["result"], "post", "column")
         assert solved_payload(site, "post", "column") == b"\x01\x03"
         assert_plan(ae, site, inputs, height=3)
-    print("solved and planned a dependent kind")
+    print("solved and planned the fixture kinds")
+
+
+def verify_earthwork_follows_road(runtime, target):
+    """An earthwork that lists the road in `fits` solves after it, in one `ae solve --stale`."""
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        (site / "post.ae").unlink()
+        shutil.copyfile(FIXTURE / "grade.ae", site / "grade.ae")
+        results = solve_stale(ae, site, selectors(site))
+        assert list(results) == ["road", "grade"], list(results)
+        assert all(result["outcome"] == "done" for result in results.values()), results
+    print("solved an earthwork after the road it fits")
 
 
 def verify_allow_list(runtime, component, earthworks, forbidden):
@@ -167,6 +197,7 @@ def verify_allow_list(runtime, component, earthworks, forbidden):
 def verify(runtime, target, component, earthworks, forbidden):
     validate_runtime(runtime)
     verify_solve_and_plan(runtime, target)
+    verify_earthwork_follows_road(runtime, target)
     verify_allow_list(runtime, component, earthworks, forbidden)
 
 

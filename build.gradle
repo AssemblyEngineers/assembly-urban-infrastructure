@@ -184,23 +184,25 @@ def fixtureDirectory = layout.buildDirectory.dir('fixture')
 def fixtureComponents = layout.buildDirectory.dir('fixture-components')
 def postJar = fixtureComponents.map { it.file('postfixture.jar') }
 def forbiddenPostJar = fixtureComponents.map { it.file('postfixture-forbidden.jar') }
+def roadJar = fixtureComponents.map { it.file('roadfixture.jar') }
 // Installing the assembled component exercises the real loader's bytecode checks.
 tasks.register('fixtureSite', Exec) {
     group = 'verification'
     description = 'Installs the pinned components into an offline site under build/fixture.'
-    dependsOn componentJar, ':postEngine:postJar'
+    dependsOn componentJar, ':postEngine:postJar', ':roadEngine:roadJar'
     inputs.files(configurations.earthworksComponent)
     commandLine python + ['tests/fixture.py', 'install', runtime]
     argumentProviders.add({
         [fixtureDirectory.get().asFile.absolutePath,
          componentJar.get().asFile.absolutePath,
          configurations.earthworksComponent.singleFile.absolutePath,
-         postJar.get().asFile.absolutePath]
+         postJar.get().asFile.absolutePath,
+         roadJar.get().asFile.absolutePath]
     } as CommandLineArgumentProvider)
 }
 tasks.register('planTest', Exec) {
     group = 'verification'
-    description = 'Solves and plans a dependent kind, and checks that the loader refuses a clock.'
+    description = 'Solves and plans the fixture kinds, and checks that the loader refuses a clock.'
     dependsOn 'fixtureSite', ':postEngine:forbiddenPostJar'
     inputs.files(configurations.earthworksComponent)
     commandLine python + ['tests/fixture.py', 'verify', runtime]

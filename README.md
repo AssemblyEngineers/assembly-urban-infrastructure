@@ -105,6 +105,90 @@ To keep the runtime somewhere else, add `-PengineRuntimes=/absolute/path/to/runt
 Before using a runtime, the build checks its `.installed` record against the pin: the revision,
 every listed jar's hash, the launcher's hash, the executables and the physics pack.
 
+## API for other extensions
+
+A structure carries or crosses an element of another component, such as a road, which is its
+host. No structure exists yet. What exists is `HostLine` in `urban_infrastructure.authoring`,
+which reads a host's line for the structures to come. It is package-private, so other components
+cannot call it. A host has to keep its members as described here for it to be read.
+
+### Members of a host
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `line` | Positions | The corners in order. The y of a corner is the y of the surface block there |
+| `radius` | Integers | One radius for each inner corner, 0 for a sharp one. The member has to be declared. An optional one that is left out means every corner is sharp |
+| `width` | Integer | The deck width in blocks, odd |
+
+A structure that carries an element reads all three. It counts the stations and works out their
+heights as follows.
+
+* The line is laid in plan with Earthworks' `Line`, which ignores the heights. It passes through
+  each sharp corner and rounds the others.
+* A station is one cell of the finished line's walk, counted from 0 at the first corner, curves
+  included.
+* The two ends and each corner where the line does not turn in an arc lie on stations. Between two
+  of them the height changes evenly from station to station, worked out in whole numbers and
+  rounded once to a whole block, with halves going up. A run on a slant has a station for each
+  step along x or z.
+* A corner that the line rounds has to have the same height as the corners on either side of it.
+
+A structure that crosses an element reads its roadway footprint, which comes from the same three
+members. The footprint is the columns of `Line.cells(width)`, each with the height of the
+station nearest to it in plan, or of the earlier one when two are as near.
+
+### Declaring the reads
+
+The kind of the reading element names its host with a member of type `ELEMENT` or `ELEMENTS`
+and declares a `Read.OfDigest` through that member. `ae solve --stale` then solves the host
+first, and the reading element's saved solution goes stale when the host changes. A solver can
+read only the elements that its target names directly.
+
+`HostLine` refuses a named element that has no `line`, fewer than two corners, no `radius`
+member, a number of radii other than one for each inner corner, no odd `width`, a line that
+cannot be laid or that misses a sharp corner, or a rounded corner that climbs. It does not apply
+a host's own limits, such as a steepest grade.
+
+### The stand-in road
+
+No road component exists yet, so the tests use their own, [`tests/road`](tests/road/), with the
+component id `roadfixture` and one kind, `test_road`. It is installed only in the offline
+fixture site and is never published.
+
+It keeps `line`, `radius`, `width` and a solved `formation` in Earthworks' format, which an
+earthwork reads when it lists the road in `fits`. It owns its deck, one walked sweep with a gray
+concrete surface and a smooth stone edge on each side, so a structure that carries it builds only
+underneath.
+
+A station stands on the ground when the highest rock or soil block under the center of the deck
+has at most 2 cells between it and the deck, and is at most 8 blocks above the deck's
+surface. At those stations the formation pins the block directly under the deck across the whole
+width, with 9 clear cells above it for the deck and 8 blocks over it. It asks for nothing
+elsewhere.
+
+The Engine does not compare a saved formation with its road's members. The road's lowerer does
+not either, because Earthworks' format has no room to record what a formation was solved from.
+After editing `line`, `radius` or `width`, solve the road again by name with
+`ae solve road --component roadfixture --solver formation`.
+
+The road's solve stops, with the reason and the member at fault, when:
+
+* the line has fewer than two corners, a corner lies outside the site, or two corners in a row
+  share a column
+* there is not one radius for each inner corner, or a radius is below 0 or above 33554432
+* the width is even, below 3 or wider than the site
+* the line or a deck of that width cannot be laid, the line misses one of its sharp corners, or
+  the deck leaves the site
+* a stretch both curves and climbs
+* a run is steeper than 1 in 6
+* a climbing run is on a slant instead of along x or z
+* a climb comes within half the deck width of a sharp turn
+* the road comes back within its width of itself at another height
+* the ground under it was not captured
+
+The last three limits on climbs exist because one sweep gives each column the height of a station
+beside it. Without them some columns of the deck would get two blocks.
+
 ## Offline checks
 
 `check` runs these without a Minecraft server.
@@ -114,17 +198,24 @@ every listed jar's hash, the launcher's hash, the executables and the physics pa
 | `validateRuntimePin` | Checks that the pin is well formed and that the build compiles against the Earthworks it names | No |
 | `fixtureTests` | Python tests for runtime validation, site publication and solve acceptance | No |
 | `fixtureSite` | Installs the components into a site under `build/fixture` with `ae component add --file` | Yes |
-| `planTest` | Solves and plans a dependent kind, and checks that the loader refuses a forbidden class | Yes |
+| `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, and checks that the loader refuses a forbidden class | Yes |
 
 The loader holds every component to the extension API's bytecode allow-list as it is added, so
 a forbidden class in this component's Engine part fails `fixtureSite` with the Engine's finding.
 
-Urban Infrastructure has no element kind of its own yet, so the site also holds a small
-[fixture component](tests/post/) that requires it. `planTest` solves that component's one kind
-with `ae solve --stale` and again with `ae solve`, accepts both results, and compares the saved
-bytes and every planned cell against a synthetic one-chunk world. It also installs a second
-build of the fixture component that reads a clock, and expects the refusal. The offline checks
-do not run `ae check`, which verifies the receipt of an apply to a live world.
+Urban Infrastructure has no element kind of its own yet, so the site also holds two fixture
+components: a [small one](tests/post/) that requires it, and the
+[stand-in road](#the-stand-in-road). `planTest` solves a post and a road with `ae solve --stale`,
+accepts both results and plans them with no findings against a synthetic two-chunk world. It
+compares the post's saved bytes and cells and the road's formation and deck with values written
+by hand. Inside the square that holds the road's one curve, it checks the deck's height and shape
+rather than each cell. It then edits the post, solves it by name with `ae solve` and plans again.
+
+In another copy of the site it adds an earthwork that lists the road in `fits`, and checks that
+`ae solve --stale` solves the road first and then the earthwork. It does not accept or plan the
+earthwork. It also installs a second build of the fixture component that reads a clock, and
+expects the refusal. The offline checks do not run `ae check`, which verifies the receipt of an
+apply to a live world.
 
 `build/fixture` is replaced only after a whole installation succeeds. Copy it before editing
 it, since the next build overwrites it.

@@ -1,0 +1,14 @@
+dependencies {
+    // The road's authoring part shares the height rule of its own Engine part.
+    compileOnly project(':roadEngine')
+    compileOnly rootProject.authoringApi, rootProject.extensionApi
+    compileOnly(rootProject.earthworksAuthoringApi) { transitive = false }
+    testImplementation project(':roadEngine')
+    testImplementation rootProject.authoringApi, rootProject.extensionApi
+    testImplementation(rootProject.earthworksAuthoringApi) { transitive = false }
+    testImplementation platform("org.junit:junit-bom:${rootProject.junitVersion}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.test { useJUnitPlatform() }

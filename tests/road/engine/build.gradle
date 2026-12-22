@@ -1,0 +1,27 @@
+dependencies {
+    compileOnly rootProject.extensionApi
+    testImplementation rootProject.extensionApi
+    testImplementation platform("org.junit:junit-bom:${rootProject.junitVersion}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.test { useJUnitPlatform() }
+
+// Nothing here ships, so no jar of this project goes beside the component in build/libs.
+tasks.withType(Jar).configureEach {
+    destinationDirectory = layout.buildDirectory.dir('libs')
+}
+
+// The stand-in road: a host with a line, for the offline tests to carry and grade.
+def authoringJar = project(':roadAuthoring').tasks.named('jar', Jar).flatMap { it.archiveFile }
+tasks.register('roadJar', Jar) {
+    archiveFileName = 'roadfixture.jar'
+    destinationDirectory = rootProject.layout.buildDirectory.dir('fixture-components')
+    from rootProject.file('tests/road/component.json')
+    from sourceSets.main.output
+    from(authoringJar) {
+        into 'META-INF/assembly'
+        rename { 'authoring.jar' }
+    }
+}

@@ -1,4 +1,4 @@
-"""Create the synthetic one-chunk world the fixture plans against, and read what a plan changes."""
+"""Create the synthetic two-chunk world the fixture plans against, and read what a plan changes."""
 
 import json
 
@@ -7,9 +7,33 @@ from fixture_runtime import sha
 MIN_Y = -64
 HEIGHT = 384
 PLANE = 16 * 16
+CHUNKS_X = 2
 GROUND_Y = -61
 SOIL_DEPTH = 3
 AIR = {"block": "minecraft:air", "properties": {}}
+
+
+# The ground under the climbing road, by x, where it is not at GROUND_Y: a rise with a valley
+# under the top of the road. It steps one block at a time, so an earthwork may hold it as it is.
+RISE = {
+    **{x: -60 for x in (*range(11, 17), 23, 27)},
+    **{x: -59 for x in (*range(17, 23), 28)},
+    **{x: -58 for x in range(29, 32)},
+}
+
+
+def chunk_runs(chunk_x):
+    """The palette runs of one chunk, layer by layer from the lowest, each layer in z then x."""
+    runs = []
+    for y in range(MIN_Y, MIN_Y + HEIGHT):
+        for index in range(PLANE):
+            top = RISE.get(chunk_x * 16 + index % 16, GROUND_Y)
+            block = 0 if y <= top - SOIL_DEPTH else 1 if y <= top else 2
+            if runs and runs[-2] == block:
+                runs[-1] += 1
+            else:
+                runs += [block, 1]
+    return runs
 
 
 def canonical(value):
@@ -36,42 +60,34 @@ def family(sturdy):
 
 
 def world(site):
-    """Save flat ground with its topmost dirt at GROUND_Y, over bedrock down to the lowest layer.
+    """Save flat ground with its topmost dirt at GROUND_Y but for the rise, over stone down to the
+    lowest layer.
 
     Returns the registry and snapshot IDs. The same content always gets the same IDs.
     """
     families = {
-        "minecraft:bedrock": family(True),
         "minecraft:dirt": family(True),
         "minecraft:air": family(False),
         "minecraft:stone": family(True),
+        "minecraft:gray_concrete": family(True),
+        "minecraft:smooth_stone": family(True),
     }
     registry = {"game": "1.20.1", "mods": {"minecraft": "1.20.1"}, "blocks": families}
 
-    layers = GROUND_Y - MIN_Y + 1
-    chunk = {
-        "chunk": [0, 0],
-        "status": "ok",
-        "palette": [
-            {"block": block, "properties": {}}
-            for block in ("minecraft:bedrock", "minecraft:dirt", "minecraft:air")
-        ],
-        "runs": [
-            0,
-            PLANE * (layers - SOIL_DEPTH),
-            1,
-            PLANE * SOIL_DEPTH,
-            2,
-            PLANE * (HEIGHT - layers),
-        ],
-    }
+    palette = [
+        {"block": block, "properties": {}}
+        for block in ("minecraft:stone", "minecraft:dirt", "minecraft:air")
+    ]
     snapshot = {
         "dimension": "minecraft:overworld",
         "tick": 800,
         "min_y": MIN_Y,
         "height": HEIGHT,
-        "box": {"cx": 0, "cz": 0, "count_x": 1, "count_z": 1},
-        "chunks": [chunk],
+        "box": {"cx": 0, "cz": 0, "count_x": CHUNKS_X, "count_z": 1},
+        "chunks": [
+            {"chunk": [x, 0], "status": "ok", "palette": palette, "runs": chunk_runs(x)}
+            for x in range(CHUNKS_X)
+        ],
     }
     return (
         save_capture(site / ".ae/registry", registry),
