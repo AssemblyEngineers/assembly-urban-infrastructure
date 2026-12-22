@@ -19,7 +19,7 @@ final class DescriptorTest {
     String expected =
         """
         {"id":"urban_infrastructure","api":"%s","entry":"%s",\
-        "exports":[],"requires":["earthworks"],\
+        "exports":["urban_infrastructure"],"requires":["earthworks"],\
         """
             .formatted(api, Engine.class.getName());
     assertTrue(descriptor.startsWith(expected), descriptor);

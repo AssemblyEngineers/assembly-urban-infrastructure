@@ -18,12 +18,26 @@ import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.StructureMembers;
 
 /// The line a structure follows and the stretch of it the structure covers. The line is the
 /// structure's own `path`, or the whole line of the element it `carries`. The README's "A
 /// structure's line and stretch" states the rules.
 ///
 /// Every station here counts from the start of the line, as in a saved solution.
+///
+/// A solver of a structure reads it, checks its deck and lays its cells along [#stations], from
+/// [#first] to [#last]:
+///
+/// ```java
+/// try {
+///   StructureLine line = StructureLine.read(problem);
+///   line.requireSteps(-1, 1);
+///   ...
+/// } catch (Refusal refused) {
+///   return refused.stopped();
+/// }
+/// ```
 ///
 /// @param corners the written corners, with their heights
 /// @param radii the radius at each corner, 0 at both ends
@@ -33,7 +47,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param first the structure's first station
 /// @param last the structure's last station
 /// @param source the member that gives the line, which a stop about its shape names
-record StructureLine(
+public record StructureLine(
     List<Position> corners,
     List<Long> radii,
     Line line,
@@ -41,18 +55,12 @@ record StructureLine(
     int first,
     int last,
     StopSubject source) {
-  private static final Name PATH = new Name("path");
-  private static final Name RADIUS = new Name("radius");
-  private static final Name MAX_GRADE = new Name("max_grade");
-  private static final Name CARRIES = new Name("carries");
-  private static final Name FROM = new Name("from");
-  private static final Name TO = new Name("to");
-
-  private static final Rational DEFAULT_MAX_GRADE = new Rational(1, 6);
-
-  /// The largest radius the Engine's walked path takes, 2 to the 25. Earthworks 0.1.0 does not
-  /// publish it.
-  private static final long MAX_RADIUS = 33_554_432;
+  private static final Name PATH = StructureMembers.PATH.name();
+  private static final Name RADIUS = StructureMembers.RADIUS.name();
+  private static final Name MAX_GRADE = StructureMembers.MAX_GRADE.name();
+  private static final Name CARRIES = StructureMembers.CARRIES.name();
+  private static final Name FROM = StructureMembers.FROM.name();
+  private static final Name TO = StructureMembers.TO.name();
 
   /// The steps to the four columns that share a side with a column.
   private static final List<Position> SIDES =
@@ -62,7 +70,7 @@ record StructureLine(
           new Position(0, 0, -1),
           new Position(0, 0, 1));
 
-  StructureLine {
+  public StructureLine {
     corners = List.copyOf(corners);
     radii = List.copyOf(radii);
     stations = List.copyOf(stations);
@@ -70,10 +78,11 @@ record StructureLine(
 
   private record Stretch(LaidLine laid, int first, int last) {}
 
-  /// Reads the line of the solve's target, which gives exactly one of `path` and `carries`.
+  /// Reads the line of the solve's target, which gives exactly one of `path` and `carries`. The
+  /// target is of a kind declared with [StructureMembers].
   ///
   /// @throws Refusal when the line or the stretch cannot be built as written
-  static StructureLine read(Problem problem) {
+  public static StructureLine read(Problem problem) {
     Element structure = problem.element();
     boolean own = structure.has(PATH);
     boolean carried = structure.has(CARRIES);
@@ -147,11 +156,7 @@ record StructureLine(
   /// The steepest a run may be. A grade has no direction, so it is never below 0.
   private static Rational maxGrade(Problem problem) {
     Element structure = problem.element();
-    if (!structure.has(MAX_GRADE)) {
-      return DEFAULT_MAX_GRADE;
-    }
-
-    Rational limit = structure.number(MAX_GRADE);
+    Rational limit = structure.numberOrDefault(StructureMembers.MAX_GRADE);
     if (limit.numerator() < 0) {
       throw new Refusal(
               "The max_grade of "
@@ -267,7 +272,7 @@ record StructureLine(
     radii.add(0L);
     for (int entry = 0; entry < inner.size(); entry++) {
       long radius = inner.get(entry);
-      if (radius < 0 || radius > MAX_RADIUS) {
+      if (radius < 0 || radius > StructureMembers.MAX_RADIUS) {
         Position corner = corners.get(entry + 1);
         throw new Refusal(
                 "The radius at corner "
@@ -277,7 +282,7 @@ record StructureLine(
                     + " is "
                     + radius
                     + ". A radius is from 0, for a sharp corner, to "
-                    + MAX_RADIUS
+                    + StructureMembers.MAX_RADIUS
                     + ".",
                 new Box(corner, corner))
             .at(subject(structure, RADIUS, entry));
@@ -639,7 +644,7 @@ record StructureLine(
   /// @param left the lowest offset across the line, negative to its left
   /// @param right the highest offset
   /// @throws Refusal for the step at the earliest station, or when the band cannot be laid
-  void requireSteps(long left, long right) {
+  public void requireSteps(long left, long right) {
     Map<Position, Integer> deck = deck(left, right);
     var columns =
         deck.keySet().stream()

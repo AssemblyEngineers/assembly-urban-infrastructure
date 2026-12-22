@@ -1,0 +1,221 @@
+package urban_infrastructure;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.extension.api.MemberPresentation.Declaration;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.read.Read;
+
+/// The members that every kind of structure declares, whether it is a bridge, a wall or a tunnel,
+/// and what its solver and its lowerer read of them. The README's "The members of a structure" says
+/// what each one means.
+///
+/// A component that declares such a kind requires `urban_infrastructure` and adds its own members
+/// to these:
+///
+/// ```java
+/// List<MemberPresentation.Declaration> declarations =
+///     StructureMembers.declarations("my_component:kits/plain.aekit");
+/// declarations.add(width());
+/// registry.elementKind(
+///     new ElementKind(
+///             new Name("my_bridge"),
+///             StructureMembers.members(declarations),
+///             List.of(),
+///             List.of(StructureMembers.CARRIED),
+///             new MyLowerer())
+///         .withPresentation(new MemberPresentation.Kind(declarations, List.of())));
+/// ```
+///
+/// Its solver saves [#inputs] with the answer, and its lowerer compares them with today's:
+///
+/// ```java
+/// ByteBuffer file = StructureMembers.solvedFile(structure);
+/// SolvedInputs inputs = StructureMembers.inputs(new Name("my_bridge"), structure);
+/// Solved solved = Solved.read(file, roles, inputs, null);
+/// ```
+public final class StructureMembers {
+  /// The corners of a line of the structure's own.
+  public static final Member PATH = Member.optional(new Name("path"), Member.Type.POSITIONS);
+
+  /// One radius for each inner corner of [#PATH].
+  public static final Member RADIUS = Member.optional(new Name("radius"), Member.Type.INTEGERS);
+
+  /// The host whose line the structure follows.
+  public static final Member CARRIES = Member.optional(new Name("carries"), Member.Type.ELEMENT);
+
+  /// The first station of the stretch of a carried line.
+  public static final Member FROM = Member.optional(new Name("from"), Member.Type.INTEGER);
+
+  /// The last station of the stretch of a carried line.
+  public static final Member TO = Member.optional(new Name("to"), Member.Type.INTEGER);
+
+  /// The steepest a run of the line may be, 1/6 when the design leaves it out.
+  public static final Member MAX_GRADE = Member.optional(new Name("max_grade"), Member.Type.NUMBER);
+
+  /// The field of a record of [#KEEP].
+  public static final Member BOX = new Member(new Name("box"), Member.Type.BOX);
+
+  /// The boxes the structure may not touch.
+  public static final Member KEEP = Member.optional(Member.records(new Name("keep"), BOX));
+
+  /// The kit that gives the structure its blocks. Read it with [Element#kitOrDefault], since the
+  /// design can leave it out.
+  public static final Member KIT = Member.optional(Member.kitFile(new Name("kit")));
+
+  /// A section of the kit. The Engine cannot look the name up, since each structure picks its kit.
+  public static final Member SECTION =
+      Member.optional(Member.openName(new Name("section"), new Name("section")));
+
+  /// The file the solver saves its answer in. A design cannot write it.
+  public static final Member SOLVED = Member.solvedDataFile(new Name("solved"));
+
+  /// The read of the carried element, which every kind declares. It has the host solved first and
+  /// lets [#inputs] take the host's digest.
+  public static final Read CARRIED = new Read.OfDigest(CARRIES.name());
+
+  /// The largest radius the Engine's walked path takes, 2 to the 25.
+  public static final long MAX_RADIUS = 33_554_432;
+
+  private StructureMembers() {}
+
+  /// The declarations of every shared member that a design can write, with what an editor shows of
+  /// each. [#SOLVED] has none, so take the kind's members from [#members].
+  ///
+  /// @param defaultKit the kit of a structure that names none, as a library's id, a colon and a
+  ///   path, such as `urban_infrastructure:kits/plain_stone.aekit`
+  /// @return the declarations, in a list the caller can add the kind's own to
+  public static List<Declaration> declarations(String defaultKit) {
+    var declarations = new ArrayList<Declaration>();
+    addLine(declarations);
+    addLimits(declarations);
+    addLook(declarations, defaultKit);
+    return declarations;
+  }
+
+  /// The members of a kind of structure: one for each declaration, and then [#SOLVED].
+  ///
+  /// @param declarations those of [#declarations] and the kind's own
+  /// @return the members, in a list the caller can add to, for a second solved file
+  public static List<Member> members(List<Declaration> declarations) {
+    var members = new ArrayList<Member>();
+    for (Declaration declaration : declarations) {
+      members.add(declaration.member());
+    }
+    members.add(SOLVED);
+    return members;
+  }
+
+  /// The bytes of a structure's solved file.
+  ///
+  /// @throws LoweringRefusal with the reason `missing_solution` when nothing is solved, which the
+  ///   Engine takes as a reason to run the solver
+  public static ByteBuffer solvedFile(Element structure) throws LoweringRefusal {
+    try {
+      return structure.dataFile(SOLVED.name());
+    } catch (IllegalStateException unsolved) {
+      throw new LoweringRefusal("missing_solution");
+    }
+  }
+
+  /// What a structure is solved from: its own members, the element it carries and the bytes of its
+  /// kit, the default one included. A kind that names more adds it to what this gives. The solver
+  /// and the lowerer both call this, so they cannot disagree about which inputs count.
+  ///
+  /// @param kind the name of the structure's kind
+  /// @param structure an element of a kind declared with these members and [#CARRIED]
+  public static SolvedInputs inputs(Name kind, Element structure) {
+    var inputs = new SolvedInputs(kind, structure.digest());
+    if (structure.has(CARRIES.name())) {
+      inputs.with(CARRIES.name(), structure.digestOf(CARRIES.name()));
+    }
+    return inputs.with(KIT.name(), structure.dataFileDigest(KIT.name()));
+  }
+
+  /// The members that say which line the structure follows.
+  private static void addLine(List<Declaration> declarations) {
+    declarations.add(
+        PATH.withPresentation(
+            facts(
+                    "Path",
+                    "The corners of a line of its own, in order, with their heights. Give path or"
+                        + " carries, not both.")
+                .build()));
+    declarations.add(
+        RADIUS.withPresentation(
+            facts(
+                    "Corner radii",
+                    "One radius for each inner corner of path, 0 for a sharp one. Left out, every"
+                        + " corner is sharp.")
+                .unit("blocks")
+                .minimum(0)
+                .maximum(MAX_RADIUS)
+                .build()));
+    declarations.add(
+        CARRIES.withPresentation(
+            facts(
+                    "Carries",
+                    "The element whose line the structure follows. Give path or carries, not both.")
+                .build()));
+    declarations.add(
+        FROM.withPresentation(
+            station(
+                "First station",
+                "The first station of the stretch, counted from the start of the line of carries."
+                    + " Left out, it is 0.")));
+    declarations.add(
+        TO.withPresentation(
+            station(
+                "Last station",
+                "The last station of the stretch, counted from the start of the line of carries."
+                    + " Left out, it is the last one.")));
+  }
+
+  /// The members that say what the structure may not do.
+  private static void addLimits(List<Declaration> declarations) {
+    declarations.add(
+        MAX_GRADE.withPresentation(
+            facts(
+                    "Steepest grade",
+                    "The most a run may rise or fall for each station. 0 is a level line.")
+                .unit("blocks per station")
+                .minimum(new Rational(0, 1))
+                .defaultValue(new Rational(1, 6))
+                .build()));
+    declarations.add(
+        KEEP.withPresentation(facts("Keep clear", "Boxes the structure may not touch.").build())
+            .withFields(
+                BOX.withPresentation(
+                    facts("Box", "A box of cells, both corners included.").build())));
+  }
+
+  /// The members that say what the structure looks like.
+  private static void addLook(List<Declaration> declarations, String defaultKit) {
+    declarations.add(
+        KIT.withPresentation(
+            facts("Kit", "The kit that gives the structure its blocks.")
+                .defaultDataFile(defaultKit)
+                .build()));
+    declarations.add(
+        SECTION.withPresentation(
+            facts("Kit section", "The section of the kit that draws the cross-section.").build()));
+  }
+
+  private static MemberPresentation station(String label, String description) {
+    return facts(label, description)
+        .unit("stations")
+        .minimum(0)
+        .maximum(Solved.MAX_STATIONS - 1)
+        .build();
+  }
+
+  private static MemberPresentation.Builder facts(String label, String description) {
+    return MemberPresentation.builder().label(label).description(description);
+  }
+}

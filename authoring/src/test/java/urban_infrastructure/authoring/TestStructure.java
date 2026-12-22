@@ -11,7 +11,9 @@ import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -63,6 +65,11 @@ final class TestStructure {
             (_, method, arguments) -> {
               if (method.getName().equals("name")) {
                 return name;
+              }
+              if (method.getName().equals("numberOrDefault")) {
+                // max_grade is the one number with a default.
+                String member = ((Member) arguments[0]).name().text();
+                return members.getOrDefault(member, new Rational(1, 6));
               }
 
               Object value = members.get(((Name) arguments[0]).text());

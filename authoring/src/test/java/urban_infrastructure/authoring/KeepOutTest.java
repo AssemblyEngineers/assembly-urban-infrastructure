@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
 final class KeepOutTest {
@@ -80,6 +81,30 @@ final class KeepOutTest {
             box(5, 65, 10, 5, 65, 12))) {
       assertEquals(Optional.empty(), keepOut.met(beside), beside.toString());
     }
+  }
+
+  @Test
+  void stopsForTheFirstBoxThatAnyOfTheCellsMeetsAndNotForTheBoxOfTheFirstCell() {
+    var keepOut = read(Map.of("keep", List.of(SHED, GARDEN)), List.of());
+
+    // The first cell meets only the second box, and the second cell only the first.
+    Refusal refused =
+        keepOut.met(List.of(new Position(0, 60, 0), new Position(9, 70, 9))).orElseThrow();
+
+    assertStop(
+        refused,
+        "The structure arch would touch keep box 1, from [3, 60, 3] to [9, 70, 9].",
+        SHED,
+        Optional.of(subject("keep", 0)));
+  }
+
+  @Test
+  void findsNoStopForCellsThatMissEveryBox() {
+    var keepOut = read(Map.of("keep", List.of(SHED)), List.of(GARDEN));
+
+    Optional<Refusal> met = keepOut.met(List.of(new Position(10, 65, 5), new Position(5, 59, 5)));
+
+    assertEquals(Optional.empty(), met);
   }
 
   private static KeepOut read(Map<String, Object> members, List<Box> protections) {
