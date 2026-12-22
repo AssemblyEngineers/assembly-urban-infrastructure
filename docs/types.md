@@ -26,6 +26,7 @@ has, so for now nothing reads a type.
 | Soffit | The lowest cell of the deck at a station |
 | Guide | A named line along a structure, at its own height and to one side of it |
 | Role | A name for a block, which the kit defines |
+| Bearing | The highest natural rock block of a column of ground that has two more under it, as Earthworks tells rock from soil. Soil, loose blocks and anything built do not bear, so a column of a structure goes down through them |
 
 Every distance along a structure is in stations and every other distance is in blocks. On a run
 along x or z a station is a block. A run on a slant has a station for each step along x or z, so 12
@@ -54,6 +55,10 @@ Guides and supports say which side of the structure they belong to in `side`.
 | `left`, `right` | The outermost column of the structure on that side | Outward, so 0 is the edge column, 1 is just outside it and -1 just inside |
 | `both` | As `left` and `right` | Two mirrored copies, one on each side |
 
+The copies are mirrored in where things stand and how high. The Engine lays a sloped brace cell by
+cell and rounds a half one way, so the cells of two mirrored lines can differ by one where the slope
+passes exactly between two blocks.
+
 The structure's outermost columns are those of the deck of a bridge, the top of a wall without its
 coping, and the clear space of a tunnel. This is how one type fits decks of any width.
 
@@ -71,7 +76,7 @@ the line.
 | `bridge_type` | `deck` | The surface block of the deck |
 | `bridge_type` | `soffit` | The lowest cell of the deck. -1 is directly under it |
 | `wall_type` | `top` | The highest block of the wall, not counting its coping |
-| `wall_type` | `foot` | The lowest block of the wall, not counting its footing |
+| `wall_type` | `foot` | The lowest block of the wall's front, not counting its footing |
 | `tunnel_type` | `floor` | The lowest clear cell |
 | `tunnel_type` | `crown` | The highest clear cell |
 
@@ -79,16 +84,34 @@ Heights are worked out exactly and rounded once, to the nearest whole block, wit
 The height of the line, the shape of the guide and any share of the length are added before that one
 rounding.
 
-### Fractions
+Where a guide, a drawn section or a bridge's own deck changes height from one station to the next,
+its column at the higher of the two also fills the cells down to the lowest cell of the other. The
+two then share a face, and a climbing beam has no break in it.
 
-A fraction from 0 to 1 names a place along a structure: 0 is its first station and 1 its last. It is
-rounded to the nearest station. A fraction halfway between two stations goes to the one nearer the
-middle, so a symmetric type gives a symmetric structure.
+### Places along the line
 
-A structure with an odd length has no middle station. There, a guide or a stretch that ends at `1/2`
-ends at the lower of the two stations beside the middle, and one that begins at `1/2` begins at the
-upper one. A support at `1/2` can be centered only if its `long` is odd on an even length and even
-on an odd one. Otherwise it stands half a block toward the start.
+A fraction from 0 to 1 names a place along a structure: 0 is its first station, 1 its last, and the
+fraction `t` is `t` times the length. [Spacing](#spacing) gives places too. A place can fall between
+two stations. What stands there is put on stations in this way:
+
+* Something one station long takes the nearest station. Halfway between two, it takes the one nearer
+  the middle of the structure.
+* Something `long` stations thick covers the `long` stations whose middle is nearest its place. When
+  two choices are as near, it takes the one nearer the middle.
+* When both choices are also as near the middle, it takes the earlier one. That happens only to
+  something at the exact middle.
+* What would reach past either end of the structure is moved in until it does not.
+
+For a place in a span, the middle is that of the span. With these rules a symmetric type gives a
+symmetric structure, except for a thing at the exact middle whose thickness does not fit there: an
+odd length has two middle stations and an even one has one.
+
+A guide or a stretch that ends at `1/2` of an odd length ends at the lower of the two middle
+stations, and one that begins there begins at the upper one.
+
+Something several stations long that needs one height, as a support does under a guide, takes the
+height at its middle station. When it has two, it takes the one nearer the middle of the structure,
+or the earlier one when both are as near.
 
 ## Bridge types
 
@@ -98,18 +121,19 @@ bridge_type through_arch {
   guides = [
     { name = rib side = both across = 2 up = -9 up_middle = 3 share_middle = 1/8 wide = 2 deep = 4 part = rib },
     { name = edge side = both across = 1 },
-    { name = under side = both across = 1 base = soffit up = -1 }
+    { name = under side = both across = 1 base = soffit up = -1 },
+    { name = rail side = both }
   ]
   supports = [
     { part = springing at = 0 to = rib side = both across = 2 long = 3 footing = footing },
     { part = springing at = 1 to = rib side = both across = 2 long = 3 footing = footing }
   ]
   braces = [
-    { brace = hanger from = rib to = edge where = above every = 6 },
-    { brace = post from = rib to = edge where = below every = 6 },
+    { brace = hanger from = rib from_across = -1 to = edge where = above every = 6 },
+    { brace = post from = rib from_across = -1 to = edge where = below every = 6 },
     { brace = crossbeam from = under to = under to_side = opposite every = 6 }
   ]
-  slots = [{ name = parapet follows = edge up = 1 every = 1 }]
+  slots = [{ name = parapet follows = rail up = 1 every = 1 }]
 }
 ```
 
@@ -126,7 +150,7 @@ every 6 blocks.
 | `braces` | Records | None | Straight members between guides |
 | `slots` | Records | None | Places other elements bind to |
 | `max_span` | Integer, 1 to 4096 | No limit | The most stations between two neighboring supports, not counting their own |
-| `abutment` | Role, kit | The `part` of the first support | What the wall under each end of the deck is built of |
+| `abutment` | Role, kit | The `part` of the first support | What the wall under each end of the deck is built of. A type with no supports has to give it |
 
 A bridge always has an abutment at each end. The bridge and the ground decide its size, so a type
 gives only its role. An abutment counts as a support for `max_span`. A solve that finds a longer gap
@@ -134,14 +158,14 @@ stops and gives both numbers.
 
 ### Supports
 
-A support is a column from what it holds down to solid ground. A bridge can have several entries:
-the towers of a suspension bridge are one and its anchorages another.
+A support is a column from what it holds down to [bearing](#words). A bridge can have several
+entries: the towers of a suspension bridge are one and its anchorages another.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `name` | Name, defines `guide` | None | A name for braces and slots to use |
 | `part` | Role, kit | Required | What the column is built of |
-| `every` | Integer, 1 to 4096 | | Repeats the support, this many stations from the middle of one to the middle of the next |
+| `every` | Integer, 1 to 4096 | | Repeats the support at about this many stations from the middle of one to the middle of the next |
 | `at` | Number, 0 to 1 | | Stands it once, at this fraction of the structure |
 | `least` | Integer, 1 to `every` | Half of `every`, rounded up | The closest two repeated supports may come |
 | `within` | Integer, 0 to 4096 | 4 | How many stations a support with `at` may move either way to find ground |
@@ -150,32 +174,44 @@ the towers of a suspension bridge are one and its anchorages another.
 | `side` | `center`, `left`, `right`, `both` | `center` | Which side it stands on. `both` makes two legs |
 | `across` | Integer, -64 to 64 | 0 | Where it stands across the line |
 | `to` | Name, refers to `guide` | The deck | The guide it holds up |
-| `rise` | Integer, -384 to 384 | 0 | How far its top is above what it holds |
+| `rise` | Integer, -384 to 384 | 0 | How far its top is above what it holds. 0 is no rise |
 | `share_rise` | Number, -4 to 4 | 0 | Adds this share of the structure's length to `rise` |
 | `cap` | Role, kit | No cap | A beam across the top |
 | `cap_deep` | Integer, 1 to 64 | 1 | How deep the cap is |
 | `cap_out` | Integer, 0 to 64 | 0 | How far the cap reaches past the deck on each side |
 | `footing` | Role, kit | No footing | A wider base under each column |
-| `footing_out` | Integer, 1 to 16 | 1 | How far the footing reaches past the column all round |
+| `footing_out` | Integer, 1 to 16 | 1 | How far the footing reaches past the column all round. It is cut off at the ends of the structure |
 | `footing_deep` | Integer, 1 to 64 | 1 | How deep the footing is |
 
-Exactly one of `every` and `at` is given.
+Exactly one of `every` and `at` is given. A support with `at` stands at that place. Repeated ones
+stand at the places that [even spacing](#spacing) gives. A bridge has one at each place but the
+first and the last, where its abutments are.
 
-The top of a support:
+The top of a support, which has a rise when `rise` or `share_rise` is not 0:
 
-* With neither `to`, `rise` nor `share_rise`, its highest block is directly under the soffit. With a
-  cap, that block is the cap's.
-* With `to`, it is directly under the lowest cell of that guide, at the middle of the support. A
-  positive `rise` takes it on past the guide.
-* With a rise and no `to`, the rise counts from the surface of the deck. This is how a tower stands
-  above it.
+* With neither `to` nor a rise, its highest block is directly under the soffit. With a cap, that
+  block is the cap's.
+* With `to` and no rise, it is directly under the lowest cell of that guide.
+* With `to` and a rise, it is the rise above the guide's height. A rise of 3 ends 3 blocks above the
+  guide's highest cell.
+* With a rise and no `to`, it is the rise above the surface of the deck.
+
+A support that rises past the deck has to stand beside it. Its columns run inward from `across`, so
+two columns beside the deck are `across = 2` with `wide = 2`. With `across = 1` one of them would
+stand in the edge of the deck.
+
+The foot of a support is level. Its lowest block, or its footing's, is directly above the highest
+bearing under it, and the cells between it and lower bearing are filled with the same role. The
+footing is directly under the column.
 
 A cap runs across the whole deck, under the soffit. A support with `to` or a rise takes no cap.
 
 A support's `at` or `every` is where the type wants it. The solver moves it when it would stand in a
 roadway, on soil or in a box that has to be kept, by no more than `within`, `least` and `max_span`
 allow, and the review says which moved and why. A bridge's own `span` replaces `every`. A support
-that would reach past either end of the structure is moved in until it does not.
+that would reach past either end of the structure is moved in until it does not. When the solver
+moves a support that has `at`, every end of a guide at the same fraction moves by as many stations,
+so a cable still peaks over its tower.
 
 Whether a support may stand in water is not part of a type. The bridge says so with `in_water`.
 
@@ -208,7 +244,8 @@ Height along a guide:
 * With neither `up_middle` nor `share_middle` it is a straight line from one end to the other.
 * With either, it is the parabola through its two ends and its middle. For heights `a`, `m` and `b`
   at the start, middle and end, the height a fraction `t` of the way along is
-  `a + (4m - 3a - b)t + 2(a + b - 2m)t²`.
+  `a + (4m - 3a - b)t + 2(a + b - 2m)t²`. `t` is 0 at the station where the guide's stretch begins
+  and 1 at the one where it ends, after both are put on stations.
 * A share is of the length of the whole structure, or of the span when `over = span`. It is not of
   the guide's own stretch, so two guides that meet can be given the same height there. A share lets
   one type fit any length: `share_middle = 1/8` is a rise of an eighth of the length.
@@ -219,7 +256,8 @@ fraction with the same height.
 
 With `over = span`, a guide is repeated in each span, and its fractions are of that span. A span is
 the stations between two neighboring supports of the same entry and does not include the supports'
-own. The first span starts at the structure's first station and the last one ends at its last. Only
+own. The first span starts at the structure's first station and the last one ends at its last. The
+length of a span is one less than its number of stations, as a structure's is. Only
 entries with `every` divide a structure into spans, and a type that uses `over = span` has exactly
 one of them. An aqueduct is a rib with `over = span`.
 
@@ -237,10 +275,10 @@ in its cross-section, such as a box chord.
 | `every` | Integer, 1 to 4096 | At every station | Draws it only at a spacing |
 | `long` | Integer, 1 to 64 | 1 | How many stations each one covers when it has `every` |
 
-`every` is spaced as [a brace's](#spacing) is, with `spacing = even`. A guide with `side = both`
-gets the section as it is drawn on the right and mirrored left to right on the left. Only the grid
-is mirrored, not the states of its blocks. A section whose blocks have a left and a right hand needs
-two guides, one on each side, and a kit section for each.
+With `every`, it is drawn at the places that [even spacing](#spacing) gives. A guide with
+`side = both` gets the section as it is drawn on the right and mirrored left to right on the left.
+Only the grid is mirrored, not the states of its blocks. A section whose blocks have a left and a
+right hand needs two guides, one on each side, and a kit section for each.
 
 The section of a bridge's own deck is not here. The bridge picks it with its `section` member, and a
 bridge that carries something has none.
@@ -275,8 +313,12 @@ A brace is laid in one of three ways:
 * With neither, one of its ends is a support, and it is laid once for each of them. `reach` says
   where the other end is.
 
+A brace whose two ends are the same support joins its two legs. It has `to_side = opposite` and
+neither `every`, `at` nor `reach`, and it is laid at each station of the support.
+
 An end on a guide is at the guide's height, which is its highest cell. An end on a support is at the
-highest cell of its column. If both ends are supports, the brace has an `at` or an `every`.
+highest cell of its outermost column. A brace between two different supports has an `at` or an
+`every`.
 
 A brace between two guides that both have `side = both` is laid on each side. With
 `to_side = opposite` it is laid once, from the left guide to the right one, and both its guides need
@@ -290,28 +332,31 @@ lower. Where they are level, only `any` lays it. `where` looks at the points aft
 
 #### Spacing
 
-The stretch that a repeated brace fills has places along it where a line can start. They are
-numbered from 0 at the stretch's first station. With `over = span` guides, each span is a stretch.
+Supports, sections, braces, ribs and lamps that repeat stand at places along a stretch, numbered
+from 0 at its first station. For a brace that is the stretch where both its guides run, or each span
+for guides with `over = span`. For the others it is the structure.
 
 With `spacing = even`, a whole number of equal bays fits the stretch:
 
 1. For a stretch of length `L`, the number of bays `n` is `L / every`, rounded to the nearest whole
    number with halves going down, and at least 1.
-2. If `L` is odd and `n` is even, a place would fall between the two middle stations. Then `n`
-   becomes the odd number next to it that is nearer to `L / every`, or the lower one when both are
-   as near.
-3. Place `k` is at `kL / n`, rounded to the nearest station, with halves going toward the middle.
+2. If `n` is even, one of them stands in the middle, which it can do only when `L` is even and it is
+   an odd number of stations long, or `L` is odd and it is an even number long. A brace is one
+   station long. Otherwise `n` becomes the odd number next to it that is nearer to `L / every`, or
+   the lower one when both are as near.
+3. Place `k` is at `kL / n`, which is put on stations [as every place is](#places-along-the-line).
 
 So 108 stations with `every = 6` have 18 bays of 6. A length of 47 with `every = 6` has 7 bays of 6
 or 7 stations, the same from either end.
 
-With `spacing = fixed`, place `k` is at `k` times `every`, and the last bay is as long as what is
-left. The result is not symmetric.
+With `spacing = fixed`, place `k` is at `k` times `every`, and the last place is the last of these
+in the stretch. The result is not symmetric.
 
 `start` leaves out that many places at each end with `even` spacing, and at the beginning only with
-`fixed`. `step` counts in bays and can be a fraction, and the end it gives is rounded in the same
-way: `step = 1` ends at the next place and `step = 1/2` halfway to it. A line whose end lies outside
-the stretch is left out.
+`fixed`. `step` counts in bays and can be a fraction: `step = 1` ends at the next place and
+`step = 1/2` halfway to it. The place where a line ends is worked out exactly and then put on a
+station. An end at the exact middle of an odd length goes to the middle station nearer to where the
+line starts. A line whose end lies outside the stretch is left out.
 
 A type that leans its braces one way, such as `step = 1` alone, is not symmetric. Give it a second
 brace that leans the other way, or guides that each cover half of the structure.
@@ -321,8 +366,8 @@ brace that leans the other way, or guides that each cover half of the structure.
 `reach` is a share of the length of the structure, forward when it is above 0 and back when it is
 below. It is rounded to the nearest station with halves going toward 0. From a support, it counts
 from the last station of the support when it goes forward and from the first when it goes back, so a
-fan from a tower is the same on both sides. With `reach = 0` the brace is laid at each station of the
-support and is as thick as it is.
+fan from a tower is the same on both sides. With `reach = 0` the brace is laid at each station of
+the support and is as thick as it is.
 
 ### Slots
 
@@ -356,8 +401,9 @@ Where two parts of one structure reach the same cell, the first of these that ha
 1. The deck
 2. Guides, in the order they are written
 3. Sections, in the order they are written
-4. Caps, columns and footings
-5. Braces, in the order they are written
+4. Caps, columns and footings, in the order the supports are written
+5. Abutments
+6. Braces, in the order they are written
 
 So a tower passes through its cable and a crossbeam ends at the rib without either being cut.
 
@@ -415,20 +461,23 @@ wins over the type's.
 
 The top:
 
-* With `top = crest`, it is `top_up` blocks above the highest natural ground beside the wall at that
-  station, front or back.
+* With `top = crest`, it is `top_up` blocks above the highest natural ground at that station in the
+  two columns beside the wall's top, the one in front of it and the one behind.
 * With `top = line`, it is at the height of the line.
-* With `top_height`, it is that many blocks above the line, so a level path gives a level top. A wall
-  with both a `top` and a `top_height` uses `top_height`.
+* With `top_height`, it is that many blocks above the line, so a level path gives a level top. A
+  wall with both a `top` and a `top_height` uses `top_height`.
 * A coping goes on top of that. It adds a block to the height.
 
-Each column of a wall goes down to solid ground. At a depth of `d` blocks below the top, the front
-stands `d` times `batter` blocks further out than it does at the top, rounded down to a whole block.
+Each column of a wall goes down to its own [bearing](#words). At a depth of `d` blocks below the
+top, the front stands `d` times `batter` blocks further out than it does at the top, rounded down to
+a whole block. The footing is the lowest `footing_deep` blocks of every column, and of the columns
+`footing_out` past the foot at the front and the back. A return is as thick as the wall.
 
 `faces = back` gives the earthwork beside the wall a face to slope away from, along its back.
-`holds = water` makes the wall count as the bank of the water beside it. Its blocks have to seal, its
-ends have to tie into a bank or another such wall, and the check compares every water cell before and
-after. The solver finds which side the water is on. A quay has both and a dam only `holds = water`.
+`holds = water` makes the wall count as the bank of the water beside it. Its blocks have to seal,
+its ends have to tie into a bank or another such wall, and the check compares every water cell
+before and after. The solver finds which side the water is on. A quay has both and a dam only
+`holds = water`.
 
 ### Courses
 
@@ -438,7 +487,7 @@ after. The solver finds which side the water is on. A quay has both and a dam on
 | `deep` | Integer, 1 to 64 | 1 | How many courses it is |
 | `from` | `top`, `foot` | `top` | Which end of the wall it is counted from |
 | `offset` | Integer, 0 to 384 | 0 | How many courses to leave before it |
-| `every` | Integer, 1 to 384 | Once | Repeats it after this many courses. It is more than `deep` |
+| `every` | Integer, 1 to 384 | Once | Repeats it, this many courses from the start of one band to the start of the next. It is more than `deep` |
 
 Courses run at a height measured from the top or the foot at each station, so they step where the
 wall does. Where two bands meet, the later record wins.
@@ -446,9 +495,9 @@ wall does. Where two bands meet, the later record wins.
 ### What differs from a bridge
 
 * A guide's `base` is `top` or `foot`.
-* A support is a buttress or a pier beside the wall. It needs no `to`. With neither `to`, `rise` nor
-  `share_rise`, its top is level with the wall's. A rise counts from the top of the wall and can be
-  below 0.
+* A support is a buttress or a pier beside the wall. It needs no `to`. With neither `to` nor a rise,
+  its top is level with the wall's. A rise with no `to` counts from the top of the wall and can be
+  below 0. Repeated supports stand at every place, the first and the last included.
 * A support has no `cap`, `cap_deep` or `cap_out`.
 * A guide has no `over`, and a type has no `max_span`, since a wall stands on the ground along its
   whole length.
@@ -489,7 +538,7 @@ and floor of two, with a rib every 6 blocks and a lamp set into the roof every 8
 | `rib` | Role, kit | No ribs | A ring that takes the place of the innermost layer |
 | `rib_every` | Integer, 2 to 4096 | 6 | The spacing of the ribs |
 | `rib_long` | Integer, 1 to 64 | 1 | How many stations a rib covers. It is less than `rib_every` |
-| `lamp` | Role, kit | No lamps | A light set flush in the roof, over the middle |
+| `lamp` | Role, kit | No lamps | A light set flush in the roof, directly over the line |
 | `lamp_every` | Integer, 1 to 4096 | 8 | The spacing of the lamps |
 | `portal` | Role, kit | The `part` of the first lining layer | What each portal is built of |
 | `portal_form` | `headwall`, `collar`, `flush` | `headwall` | The shape of a portal |
@@ -507,10 +556,13 @@ Earthworks stops on a thinner roof over an opening.
 | `part` | Role, kit | Required | What the layer is built of |
 | `where` | `all`, `roof`, `walls`, `floor` | `all` | Which sides of the clear space it covers |
 
-A layer is one block thick. Each lies directly outside the ones before it on the sides that it
-covers, so the example has two layers of roof. A corner belongs to the roof or the floor and not to
-the walls. Between them the layers have to cover all four sides, since a lining has no gap to the
-ground outside. A tunnel that carries something keeps its host's deck and puts its floor under it.
+A layer is one block thick and goes round the box that the clear space and the layers before it
+make. Its roof and its floor lie directly above and below that box and are as wide as it, or one
+block wider on each side when the layer has walls too. Its walls stand directly beside the box and
+are as high as it. So a corner belongs to the roof or the floor, and the example has two layers of
+roof as wide as each other. Between them the layers have to cover all four sides, since a lining has
+no gap to the ground outside. A tunnel that carries something keeps its host's deck and puts its
+floor under it.
 
 A tunnel whose `section` names a section of the kit draws its lining from that instead, and the
 type's `lining` is not used. The section's empty cells have to hold the clear width and height.
@@ -520,10 +572,10 @@ space. Where a rib and a lamp meet, the lamp stays.
 
 ### Portals
 
-A `headwall` is a wall across the mouth, founded as every wall is, with a face for the earthwork
-outside. A `collar` is a ring around the mouth one block longer than the bore, for a tunnel that
-comes out of a cliff. `flush` ends the lining at the ground and builds nothing more. The solver finds
-where a portal stands, so a type cannot say.
+A `headwall` is a wall one station thick across the mouth, founded as every wall is, with a face for
+the earthwork outside. A `collar` is a ring around the mouth one block longer than the bore, for a
+tunnel that comes out of a cliff. `flush` ends the lining at the ground and builds nothing more. The
+solver finds where a portal stands, so a type cannot say.
 
 ### What differs from a bridge
 
@@ -531,7 +583,8 @@ where a portal stands, so a type cannot say.
 * A type has no `supports` and no `max_span`, and a guide has no `over`. A tunnel is held by the
   ground around it.
 * The clear space comes first in [which cell wins](#which-cell-wins). A guide, section or brace that
-  would take a clear cell stops the solve and names the record. The lining comes after the braces.
+  would take a clear cell stops the solve and names the record. After the braces come the lamps, the
+  ribs, the lining and the portals.
 
 ## The structure and its type
 
@@ -547,6 +600,8 @@ the field and the value:
 * `from` not less than `to`, or a guide that starts and ends at one station
 * `over = span` without exactly one support that has `every`
 * a brace with no `every` or `at` and no support at either end
+* two sections or slots with one name, once `_left` and `_right` are added
+* a brace line with no built section at its station to be placed from
 * a brace, a section, a part or a role that the kit lacks
 * more than 64 records in one member
 * a span over `max_span`
@@ -566,22 +621,33 @@ reads.
 | In a type | In the Engine's forms |
 | --- | --- |
 | The structure | One `Form.Sweep` along its line, walked, with keys |
-| A guide that is built | One `Section` for each of its columns in each key, from its height down to `deep`. The column at `across` has the guide's name, with `_left` or `_right` added for `side = both`. A key stands wherever a height changes and where the guide starts and stops |
-| A guide that is not built | Nothing. What uses it is placed from a section that is built, with offsets worked out for that station |
-| A support | Sections with the heights of its columns, in keys at the first station it covers and the one after its last. Its cap and its footing are sections of the same keys |
+| A guide that is built | One `Section` for each of its columns in each key, from its height down to `deep`. The column at `across` has the guide's name, with `_left` or `_right` added for `side = both`. A key stands at both stations beside every change of height, and where the guide starts and stops |
+| A guide that is not built | Nothing. What uses it is placed from the built column on the same line when there is one, else from the nearest one inside that, else from the nearest outside. The cell this gives is the guide's place there |
+| A support | Sections with the heights of its columns, in keys at the first station it covers and the one after its last. Its cap is a section of the same keys. Its footing has keys of its own, `footing_out` stations wider each way |
 | A kit section | A `Section` for each run of one role in each of its columns, at the stations it is drawn at |
 | A brace | One `Brace` for each run of lines whose stations are evenly spaced and whose ends are the same distance from the sections they are placed from, with the four parts of the kit's brace entry. `step` and `start` are in stations there |
 | A slot | One `Slot`, or two for `side = both`, with `follows` the name of the section |
-| Courses, coping, lining, ribs and lamps | Sections, as for a support |
+| Courses, coping, abutments, lining, ribs, lamps and portals | Sections, as for a support |
+| The clear space of a tunnel | Removals of the natural blocks in it, which the solved file records as intact ground |
 
-The Engine moves a section between two keys only when the keys match in number, order, name and part,
-and otherwise changes it in a step. A guide keeps its place in the order of sections along its whole
-stretch, so that its cells join where it climbs.
+The order in [which cell wins](#which-cell-wins) goes into the `tag` of each part. With equal tags
+the Engine lets a later section win and a brace win over any section, which is the other way round.
+
+The Engine moves a section evenly between two keys that match in number, order, name and part, and
+changes it in a step between two that do not. Two things follow:
+
+* A height has a key at both stations beside each change. With a key at one of them, a level run
+  would slope toward the next key.
+* The solver writes the cells that [join a climb](#heights) itself, since the Engine joins only
+  between keys that match and a support that begins or ends beside the climb makes them differ. They
+  are sections with no name. They stand first in the key of an even station and last in that of an
+  odd one, so no two neighboring keys with such cells match and the Engine adds none of its own.
 
 ## The built-in types
 
 Every built-in type is written in this contract, with nothing added. They are in
-[`fixture/types.ae`](../fixture/types.ae) until the library that ships them exists. Copy one, rename it and change it.
+[`fixture/types.ae`](../fixture/types.ae) until the library that ships them exists. Copy one, rename
+it and change it.
 
 | Bridge | Wall | Tunnel |
 | --- | --- | --- |
