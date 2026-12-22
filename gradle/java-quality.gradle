@@ -1,0 +1,60 @@
+// Keep the analyzer off every application and extension classpath.
+apply plugin: 'checkstyle'
+
+checkstyle {
+    toolVersion = '14.5.0'
+    sourceSets = []
+}
+
+// One report also covers included builds and fixture components without compiling them.
+def sourceRoots = allprojects.collect { it.file('src') }
+sourceRoots.addAll(['build-logic/src', 'gate-checks/src', 'fixtures', 'conformance', 'tools']
+        .collect { file(it) })
+// Nested test projects contribute their own src roots above. Omit their build directories.
+sourceRoots.add(fileTree('tests') { include '*.java' })
+
+// With parallel execution a root check can otherwise read a subproject mid-format.
+// Ordering keeps standalone checks read-only when no formatter was requested.
+def formatters = allprojects.collect { project ->
+    project.tasks.matching { it.name == 'spotlessApply' }
+}
+tasks.withType(Checkstyle).configureEach {
+    mustRunAfter formatters
+    // Reports contain absolute source paths, so cache entries belong to one checkout.
+    inputs.property('reportSourceRoot', layout.projectDirectory.asFile.canonicalPath)
+}
+
+def javaQuality = tasks.register('javaQuality', Checkstyle) {
+    group = 'verification'
+    description = 'Checks Java style, method length and control flow across the repository.'
+    source sourceRoots
+    include '**/*.java'
+    maxWarnings = 0
+    classpath = files()
+    configFile = file('gradle/checkstyle.xml')
+    maxHeapSize = '2g'
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+tasks.named('check') { dependsOn javaQuality }
+
+// A quick local check for work in progress. The full check also runs in a source archive.
+def base = providers.gradleProperty('qualityBase')
+if (base.isPresent()) {
+    def changed = providers.exec {
+        commandLine 'git', 'diff', '--relative', '--name-only', '-z', '--diff-filter=ACMR',
+                base.get(), '--', '*.java'
+    }.standardOutput.asText.map { paths -> paths.tokenize('\u0000') }
+
+    def changedJavaQuality = tasks.register('changedJavaQuality', Checkstyle) {
+        group = 'verification'
+        description = 'Enforces method limits on Java files changed since the requested Git revision.'
+        source files(changed).asFileTree.matching { include '**/*.java' }
+        classpath = files()
+        configFile = file('gradle/checkstyle.xml')
+        maxWarnings = 0
+        maxHeapSize = '2g'
+    }
+}
