@@ -25,9 +25,11 @@ def run(ae, site, *args, expect=0):
         timeout=120,
         check=False,
     )
-    if result.returncode != expect:
+    # A launcher that never starts also exits 1, and says why on stderr alone.
+    if result.returncode != expect or not result.stdout.strip():
         raise AssertionError(
-            f"{args}: wanted {expect}, got {result.returncode}\n{result.stdout}\n{result.stderr}"
+            f"{args}: wanted {expect} and events, got {result.returncode}\n"
+            f"{result.stdout}\n{result.stderr}"
         )
     return [json.loads(line) for line in result.stdout.splitlines()]
 
