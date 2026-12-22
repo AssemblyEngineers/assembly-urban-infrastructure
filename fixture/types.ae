@@ -1,20 +1,20 @@
-// The built-in structure types and three that nobody planned for, in the contract of docs/types.md.
+# The built-in structure types and three that nobody planned for, in the contract of docs/types.md.
 
-// A viaduct over land, on a small pier every 8 blocks.
+# A viaduct over land, on a small pier every 8 blocks.
 bridge_type std_piers {
   guides = [{ name = edge side = both }]
   supports = [{ part = pier every = 8 footing = footing }]
   slots = [{ name = parapet follows = edge up = 1 }]
 }
 
-// Crosses other roads. Two legs stand at the edges of the deck under a crosshead.
+# Crosses other roads. Two legs stand at the edges of the deck under a crosshead.
 bridge_type std_bents {
   guides = [{ name = edge side = both }]
   supports = [{ part = leg every = 12 side = both cap = cap cap_deep = 2 footing = footing }]
   slots = [{ name = parapet follows = edge up = 1 }]
 }
 
-// One short span on a single beam.
+# One short span on a single beam.
 bridge_type std_beam {
   max_span = 16
   guides = [
@@ -28,7 +28,7 @@ bridge_type std_beam {
   slots = [{ name = parapet follows = edge up = 1 }]
 }
 
-// A long span. The deck passes through two ribs and hangs from them where they are above it.
+# A long span. The deck passes through two ribs and hangs from them where they are above it.
 bridge_type std_arch {
   max_span = 160
   guides = [
@@ -49,7 +49,7 @@ bridge_type std_arch {
   slots = [{ name = parapet follows = rail up = 1 }]
 }
 
-// A long plain span between two trusses, with crossbeams under the deck.
+# A long plain span between two trusses, with crossbeams under the deck.
 bridge_type std_truss {
   max_span = 96
   guides = [
@@ -69,7 +69,7 @@ bridge_type std_truss {
   slots = [{ name = chord follows = top up = 1 }]
 }
 
-// The longest spans. The cables dip between two towers and run down to an anchorage at each bank.
+# The longest spans. The cables dip between two towers and run down to an anchorage at each bank.
 bridge_type std_suspension {
   max_span = 256
   abutment = anchorage
@@ -90,7 +90,7 @@ bridge_type std_suspension {
   slots = [{ name = parapet follows = rail up = 1 }]
 }
 
-// Holds up a steep cut or the edge of a terrace.
+# Holds up a steep cut or the edge of a terrace.
 wall_type std_retaining {
   part = wall
   batter = 1/8
@@ -102,7 +102,7 @@ wall_type std_retaining {
   slots = [{ name = coping follows = crown up = 2 }]
 }
 
-// Closes the ground around the end of a passage.
+# Closes the ground around the end of a passage.
 wall_type std_headwall {
   part = wall
   courses = [{ part = band }]
@@ -112,7 +112,7 @@ wall_type std_headwall {
   top_up = 1
 }
 
-// Edges water, with ground behind it.
+# Edges water, with ground behind it.
 wall_type std_quay {
   part = wall
   thick = 3
@@ -126,7 +126,7 @@ wall_type std_quay {
   slots = [{ name = mooring follows = crown across = -1 up = 2 }]
 }
 
-// Holds water up across a valley. It widens on both sides toward its foot.
+# Holds water up across a valley. It widens on both sides toward its foot.
 wall_type std_dam {
   part = wall
   thick = 4
@@ -143,7 +143,7 @@ wall_type std_dam {
   slots = [{ name = coping follows = crown up = 2 }]
 }
 
-// Stands free, with ground on neither side held.
+# Stands free, with ground on neither side held.
 wall_type std_barrier {
   part = wall
   thick = 1
@@ -152,7 +152,7 @@ wall_type std_barrier {
   returns = 0
 }
 
-// Cut through rock and lined, with the ground above left alone.
+# Cut through rock and lined, with the ground above left alone.
 tunnel_type std_bored {
   lining = [
     { part = lining },
@@ -166,7 +166,7 @@ tunnel_type std_bored {
   slots = [{ name = wall follows = wall across = -1 }]
 }
 
-// Built in an open cut, with the ground put back over the box.
+# Built in an open cut, with the ground put back over the box.
 tunnel_type std_covered {
   method = covered
   lining = [
@@ -181,7 +181,7 @@ tunnel_type std_covered {
   slots = [{ name = wall follows = wall across = -1 }]
 }
 
-// A bridge with walls and a pitched roof on rafters.
+# A bridge with walls and a pitched roof on rafters.
 bridge_type covered_bridge {
   max_span = 32
   guides = [
@@ -199,7 +199,7 @@ bridge_type covered_bridge {
   ]
 }
 
-// A wall held up by half arches that lean on piers standing clear of it.
+# A wall held up by half arches that lean on piers standing clear of it.
 wall_type flying_buttress {
   part = wall
   top = line
@@ -215,7 +215,7 @@ wall_type flying_buttress {
   slots = [{ name = pinnacle follows = pier up = 1 }]
 }
 
-// A deck hung by stays that fan out from the top of a pair of towers in the middle.
+# A deck hung by stays that fan out from the top of a pair of towers in the middle.
 bridge_type cable_stayed_fan {
   max_span = 128
   abutment = anchorage
