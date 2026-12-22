@@ -1,0 +1,107 @@
+"""Check the offline editor's guards on the one file an accepted solve replaces."""
+
+from pathlib import Path
+import struct
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from fixture_acceptance import accept_solution, digest, solved_payload
+
+
+class FixtureAcceptanceTest(unittest.TestCase):
+    def setUp(self):
+        workspace = TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.site = Path(workspace.name).resolve()
+        self.target = self.site / "data/solved/post.column"
+        job = "a" * 64
+        self.staged = self.site / ".ae/jobs" / job / "solution"
+        self.staged.parent.mkdir(parents=True)
+        self.staged.write_bytes(b"solution")
+        self.design = self.site / "post.ae"
+        self.design.write_bytes(b"design")
+        self.solved = {
+            "kind": "solvedFile",
+            "version": None,
+            "designUri": self.design.as_uri(),
+            "oldUri": self.staged.as_uri(),
+            "newUri": self.target.as_uri(),
+            "designFingerprint": digest(b"design"),
+            "solutionFingerprint": digest(b"solution"),
+            "previousFingerprint": None,
+        }
+        self.result = {
+            "outcome": "done",
+            "refused": None,
+            "job": job,
+            "edit": {"documentChanges": [self.solved]},
+        }
+
+    def accept(self):
+        accept_solution(self.site, self.result, "post", "column")
+
+    def seed_previous(self):
+        self.target.parent.mkdir(parents=True)
+        self.target.write_bytes(b"old solution")
+        self.solved["previousFingerprint"] = digest(b"old solution")
+
+    def test_creates_the_first_solution_and_replaces_a_matching_one(self):
+        self.accept()
+        self.assertEqual(b"solution", self.target.read_bytes())
+        self.target.write_bytes(b"old solution")
+        self.solved["previousFingerprint"] = digest(b"old solution")
+        self.accept()
+        self.assertEqual(b"solution", self.target.read_bytes())
+
+    def test_a_solution_changed_since_the_solve_is_kept(self):
+        self.seed_previous()
+        self.target.write_bytes(b"newer solution")
+        with self.assertRaisesRegex(ValueError, "solution changed"):
+            self.accept()
+        self.assertEqual(b"newer solution", self.target.read_bytes())
+
+    def test_guards_the_offer_before_creating_any_output(self):
+        for field, value in (
+            ("designFingerprint", digest(b"older design")),
+            ("solutionFingerprint", digest(b"another solve")),
+            ("version", 1),
+            ("kind", "solverStore"),
+            ("designUri", self.staged.as_uri()),
+            ("oldUri", "file://other/solution"),
+            ("newUri", self.design.as_uri()),
+        ):
+            with self.subTest(field=field), patch.dict(self.solved, {field: value}):
+                with self.assertRaises(ValueError):
+                    self.accept()
+                self.assertFalse((self.site / "data").exists())
+                self.assertEqual(b"design", self.design.read_bytes())
+
+    def test_refuses_a_stopped_solve_and_an_offer_with_more_than_one_file(self):
+        for field, value in (
+            ("outcome", "stopped"),
+            ("job", "../outside"),
+            ("edit", {"documentChanges": [self.solved, {"kind": "solverStore"}]}),
+        ):
+            with self.subTest(field=field), patch.dict(self.result, {field: value}):
+                with self.assertRaises(ValueError):
+                    self.accept()
+                self.assertFalse((self.site / "data").exists())
+
+    def test_refuses_a_redirected_destination(self):
+        (self.site / "data").symlink_to(self.staged.parent, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "direct path"):
+            self.accept()
+        self.assertFalse((self.staged.parent / "solved").exists())
+
+    def test_reads_the_payload_after_the_job_data_header(self):
+        self.target.parent.mkdir(parents=True)
+        self.target.write_bytes(b"AEJOBDAT\1" + struct.pack(">I", 2) + b"{}" + b"payload")
+        self.assertEqual(b"payload", solved_payload(self.site, "post", "column"))
+        self.target.write_bytes(b"payload")
+        with self.assertRaisesRegex(ValueError, "header"):
+            solved_payload(self.site, "post", "column")
+
+
+if __name__ == "__main__":
+    unittest.main()

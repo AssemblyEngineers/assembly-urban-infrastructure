@@ -85,10 +85,23 @@ allprojects {
 }
 apply from: 'gradle/java-quality.gradle'
 
+def enginePin = new groovy.json.JsonSlurper().parse(file('gradle/engine-runtime.json'))
+def defaultRuntime = new File(System.getProperty('user.home'), enginePin.path)
+def runtime = file(providers.environmentVariable('AE_RUNTIME').getOrElse(defaultRuntime.path))
 ext.extensionApi = 'org.assemblyengine:extension-api:0.5.23'
 ext.authoringApi = 'org.assemblyengine:authoring-api:0.2.3'
-ext.earthworksAuthoringApi = 'org.assemblyengine:earthworks-authoring:0.1.0'
+// The pin is the one place the Earthworks version is written. The authoring API compiled against
+// and the component installed in the fixture site both follow it.
+ext.earthworksAuthoringApi = "org.assemblyengine:earthworks-authoring:${enginePin.earthworks}"
 ext.junitVersion = '6.1.3'
+
+// The component jar a fixture site installs. The harness is given its path.
+configurations {
+    earthworksComponent { transitive = false }
+}
+dependencies {
+    earthworksComponent "org.assemblyengine:earthworks:${enginePin.earthworks}"
+}
 
 subprojects {
     apply plugin: 'java'
@@ -147,5 +160,51 @@ ext.componentJar = urbanInfrastructureJar.flatMap { it.archiveFile }
 ext.reassembledComponentJar = reassembledJar.flatMap { it.archiveFile }
 engine.tasks.named('assemble') { dependsOn urbanInfrastructureJar }
 
+tasks.register('validateRuntimePin', Exec) {
+    group = 'verification'
+    description = 'Checks the runtime pin and that it names the Earthworks version compiled against.'
+    commandLine 'python3', '-B', 'tests/fixture_runtime.py', earthworksAuthoringApi
+}
+tasks.register('fixtureTests', Exec) {
+    group = 'verification'
+    description = 'Checks runtime validation, fixture publication and solve acceptance.'
+    commandLine 'python3', '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_fixture*.py'
+}
+
+def fixtureDirectory = layout.buildDirectory.dir('fixture')
+def fixtureComponents = layout.buildDirectory.dir('fixture-components')
+def postJar = fixtureComponents.map { it.file('postfixture.jar') }
+def forbiddenPostJar = fixtureComponents.map { it.file('postfixture-forbidden.jar') }
+// Installing the assembled component exercises the real loader's bytecode checks.
+tasks.register('fixtureSite', Exec) {
+    group = 'verification'
+    description = 'Installs the pinned components into an offline site under build/fixture.'
+    dependsOn componentJar, ':postEngine:postJar'
+    inputs.files(configurations.earthworksComponent)
+    commandLine 'python3', '-B', 'tests/fixture.py', 'install', runtime
+    argumentProviders.add({
+        [fixtureDirectory.get().asFile.absolutePath,
+         componentJar.get().asFile.absolutePath,
+         configurations.earthworksComponent.singleFile.absolutePath,
+         postJar.get().asFile.absolutePath]
+    } as CommandLineArgumentProvider)
+}
+tasks.register('planTest', Exec) {
+    group = 'verification'
+    description = 'Solves and plans a dependent kind, and checks that the loader refuses a clock.'
+    dependsOn 'fixtureSite', ':postEngine:forbiddenPostJar'
+    inputs.files(configurations.earthworksComponent)
+    commandLine 'python3', '-B', 'tests/fixture.py', 'verify', runtime
+    argumentProviders.add({
+        [fixtureDirectory.get().asFile.absolutePath,
+         componentJar.get().asFile.absolutePath,
+         configurations.earthworksComponent.singleFile.absolutePath,
+         forbiddenPostJar.get().asFile.absolutePath]
+    } as CommandLineArgumentProvider)
+}
+
 tasks.assemble { dependsOn urbanInfrastructureJar }
-tasks.check { dependsOn subprojects.collect { it.tasks.named('check') } }
+tasks.check {
+    dependsOn 'validateRuntimePin', 'fixtureTests', 'fixtureSite', 'planTest'
+    dependsOn subprojects.collect { it.tasks.named('check') }
+}
