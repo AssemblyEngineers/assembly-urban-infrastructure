@@ -15,6 +15,10 @@ and refuses the file when they change. AEUI does not repeat any of that.
 
 ## AEUI
 
+A solve gives one solved member, so the solved file and the formation each have a solver. Both work
+out the whole answer and each gives its half, so they can run in either order. The structure is
+stale until both are accepted.
+
 One format serves every kind of structure: `bridge`, `tunnel`, `wall`, `culvert`, `conduit`, `lock`,
 `weir` and `fixtures`. What differs between them is which sections are empty. So there is one reader,
 one writer and one set of examples.
@@ -43,6 +47,8 @@ One solution has one encoding:
 * Each table holds a value once, in the order the file first points at it, and none that nothing
   points at.
 * Lists whose order means nothing are sorted, as said below.
+* A solver writes no key that changes nothing, such as a second one without sections before the
+  structure. The reader does not look for one.
 * Nothing in the file is a time, a path on disk or a version of anything but the format and the
   solver.
 
@@ -59,9 +65,9 @@ One solution has one encoding:
 | Entries of a table | 65,536 |
 | Properties of a block state | 64 |
 
-A solution that would take more than the limit stops the solve with a message that asks for the
-structure to be split. A section takes 20 bytes and a cell 20, so a file has room for about 800,000
-of them together. The reader refuses a larger file without reading it.
+A solution over the limit of the file, of a table or of the line stops the solve with a message that
+says so and what to split. A section takes 20 bytes and a cell 20, so a file has room for about
+800,000 of them together. The reader refuses a larger file without reading it.
 
 The number of entries in a list is checked against the bytes that are left before any of them is
 read, so a damaged file cannot ask for more memory than its size accounts for.
@@ -109,8 +115,13 @@ lowerer both call it, so they cannot disagree about which inputs count or in wha
 | --- | --- |
 | Another kind, another digest, or an input added, left out or in another place | `stale_solution`, which the Engine reports as a solution that has to be solved again |
 | A formation file that is not the one of this solve, or is missing, or is there when none belongs | `stale_solution` |
-| A version it does not know | A sentence that says to solve again or install the component that solved it |
-| Anything that breaks this document | `Saved solution is damaged`, with the field and the byte |
+| Bytes that are no file of this version: another magic or version, a wrong checksum, or a file over the limit | `stale_solution` |
+| A file with the right checksum that breaks this document | `Saved solution is damaged`, with the field and the byte, and that the file has to be deleted |
+
+The Engine runs no solver, on any element of the site, while a lowerer refuses in words of its own.
+Only `stale_solution` lets a solve run and replace the file. The last row is the exception on
+purpose: a merge or a cut gives a wrong checksum, so only a defect in a component can write such a
+file, and a silent solve would hide it.
 
 The checksum is compared first and the inputs next. Everything after them is checked before any of it
 is used. A reader never fails in another way: an exception in a lowerer would stop the plan of the
@@ -196,11 +207,18 @@ A brace is an end, another end, three integers for the step, the spacing and the
 the parts for a flat, a gentle, a diagonal and a steep line. An end is the name of a section that
 one of the keys has, and how far across and up from it, as integers.
 
+The Engine lays every section's column along the whole line, whatever stretch its keys give it, and
+refuses the structure when one cannot be laid beside a bend. So a pier leg 7 to the right of a road
+can be refused for a bend that the bridge does not reach. The writer asks the same of each column
+and stops the solve with the column and the bend. The road or the width of the structure has to
+change then.
+
 The Engine's `Section`, `Slot` and `Brace` say what these numbers do. The order of keys, sections,
 slots and braces is the order the Engine gets them in, which counts when two of them meet in a cell.
 
 A support says what became of one entry of the type's `supports` at one place. A support with a leg on
-each side has one for each leg. Nothing is built from it: the review and the plan's report use it.
+each side has one for each leg, also for a leg that was left out. The reader does not check that.
+Nothing is built from a support: the review and the plan's report use it.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -263,9 +281,9 @@ name.
 
 [`tests/formats/aeui-v1.hex`](../tests/formats/aeui-v1.hex) is a bridge under the middle of a road
 that turns three times. It covers stations 4 to 34 of the road's 37, and has two supports in their
-place, one moved and one left out, a slot, a brace, a formation and four cells. It uses each spatial
-class and each facing. Its digests are not real ones. The bytes are on the left, in order and
-complete.
+place, one moved and one left out on both sides, a slot, a brace, a formation and four cells. It uses
+each spatial class and each facing. Its digests are not real ones. The bytes are on the left, in
+order and complete.
 
 ```text
 41455549                                      magic, AEUI
@@ -379,7 +397,7 @@ fffffffe 00000001 00000001 00000003 00000001  across, up, to up, part, name: -2,
 00000001 00000000 ffffffff                    to, name, across, up: 1, 0, -1
 fffffffd 00000004 00000007                    step, every, start: -3, 4, 7
 00000000 00000003 00000001 00000000           parts flat, gentle, diagonal, steep: 0, 3, 1, 0
-00000004                                      supports: 4
+00000005                                      supports: 5
 00000000 00000003 0000000a                    support 0, entry, part, planned station: 0, 3, 10
 01                                            side: 1, left
 00                                            outcome: 0, placed
@@ -390,10 +408,14 @@ fffffffd 00000004 00000007                    step, every, start: -3, 4, 7
 0a 6e6f5f62656172696e67                       reason: 10 characters, no_bearing
 00000009 0000000a 00000002 00000003 0000003a 00000043  stations from, to, columns from, to, base, top: 9, 10, 2, 3, 58, 67
 00000000 00000003 00000016                    support 2, entry, part, planned station: 0, 3, 22
+01                                            side: 1, left
+02                                            outcome: 2, left out
+09 6f7665725f726f6164                         reason: 9 characters, over_road
+00000000 00000003 00000016                    support 3, entry, part, planned station: 0, 3, 22
 02                                            side: 2, right
 02                                            outcome: 2, left out
 09 6f7665725f726f6164                         reason: 9 characters, over_road
-00000001 00000004 00000006                    support 3, entry, part, planned station: 1, 4, 6
+00000001 00000004 00000006                    support 4, entry, part, planned station: 1, 4, 6
 00                                            side: 0, center
 00                                            outcome: 0, placed
 00000005 00000007 ffffffff 00000001 0000003b 0000005a  stations from, to, columns from, to, base, top: 5, 7, -1, 1, 59, 90
@@ -402,5 +424,5 @@ fffffffd 00000004 00000007                    step, every, start: -3, 4, 7
 00000067 ffffffec 00000042 00000005 ffffffff  cell 1, x, z, y, expected, part: 103, -20, 66, 5, -1
 00000067 ffffffed 0000003c 00000000 ffffffff  cell 2, x, z, y, expected, part: 103, -19, 60, 0, -1
 00000067 ffffffed 0000003d 00000000 00000005  cell 3, x, z, y, expected, part: 103, -19, 61, 0, 5
-3842fdcb                                      CRC-32 of everything above
+392c330d                                      CRC-32 of everything above
 ```

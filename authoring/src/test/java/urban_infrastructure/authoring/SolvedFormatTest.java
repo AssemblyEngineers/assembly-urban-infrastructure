@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -197,7 +198,7 @@ final class SolvedFormatTest {
     assertEquals(SolvedSupport.MOVED, moved.outcome());
     assertEquals("no_bearing", moved.reason());
     assertEquals(58, moved.base());
-    SolvedSupport left = line.supports().get(2);
+    SolvedSupport left = line.supports().get(3);
     assertEquals(SolvedSupport.SKIPPED, left.outcome());
     assertEquals(SolvedSupport.RIGHT, left.side());
 
@@ -384,16 +385,19 @@ final class SolvedFormatTest {
               () -> Solved.read(file, SolvedExample.ROLES, SolvedExample.inputs(), formation));
       assertEquals("stale_solution", refusal.getMessage());
     }
+
+    ByteBuffer without = SolvedWriter.write(1, SolvedExample.inputs(), null, null, List.of());
+    assertEquals("stale_solution", refusal(bytes(without)));
   }
 
-  // Files that are damaged
+  // Files that are no file of this version, or a damaged one
 
   @Test
   void refusesAFileCutShortAnywhere() {
     byte[] file = bytes(SolvedExample.write());
     for (int length = 0; length < file.length; length++) {
       byte[] cut = Arrays.copyOf(file, length);
-      assertTrue(refusal(cut).startsWith("Saved solution is damaged: "), "length " + length);
+      assertEquals("stale_solution", refusal(cut), "length " + length);
       if (length >= 8) assertThrows(LoweringRefusal.class, () -> read(sealed(cut)));
     }
   }
@@ -455,10 +459,12 @@ final class SolvedFormatTest {
           slot 0                         | 4 |         2 | no key has the section a slot follows
           station, x, z, y               | 0 |         0 | station of a point
           station, x, z, y               | 0 |        40 | station of a point
+          station, x, z, y: 16           | 0 |         8 | station of a point
           station, x, z, y               | 3 |      2048 | y of a point
           from, name, across, up         | 0 |         2 | no key has the section of a brace's end
           from, name, across, up         | 1 |      4097 | across of a brace's end
           step, every, start             | 0 |  -1048577 | step of a brace
+          step, every, start             | 0 |   1048577 | step of a brace
           step, every, start             | 1 |         0 | spacing of a brace
           step, every, start             | 2 |         3 | first station of a brace
           step, every, start             | 2 |        35 | first station of a brace
@@ -466,11 +472,12 @@ final class SolvedFormatTest {
           support 0                      | 2 |         3 | planned station
           support 0                      | 2 |        35 | planned station
           support 1                      | 2 |         9 | out of order or repeated
-          support 3                      | 0 |         0 | out of order or repeated
+          support 4                      | 0 |         0 | out of order or repeated
           stations from, to              | 0 |         3 | first station of a support
           stations from, to              | 1 |        35 | last station of a support
           stations from, to              | 2 |     -4097 | left side of a support
           stations from, to              | 3 |        -4 | right side of a support
+          stations from, to              | 3 |      4097 | right side of a support
           stations from, to              | 4 |     -2049 | base of a support
           stations from, to              | 5 |        59 | top of a support
           cell 0                         | 0 | -33554433 | x of a cell
@@ -478,7 +485,7 @@ final class SolvedFormatTest {
           cell 0                         | 4 |        -1 | neither expects a block
           cell 2                         | 1 |       -21 | out of order or repeated
           cell 3                         | 2 |        60 | out of order or repeated
-          support 3                      | 1 |         3 | nothing uses the name 4
+          support 4                      | 1 |         3 | nothing uses the name 4
           slot 0                         | 0 |         3 | before anything uses 2
           """)
   void refusesAFieldThatBreaksItsRule(String row, int field, int value, String message) {
@@ -486,6 +493,7 @@ final class SolvedFormatTest {
 
     assertTrue(refusal.startsWith("Saved solution is damaged: "), refusal);
     assertTrue(refusal.contains(message), refusal);
+    assertTrue(refusal.endsWith(" Delete it and solve again."), refusal);
   }
 
   @Test
@@ -527,8 +535,9 @@ final class SolvedFormatTest {
 
   @Test
   void aTableAndABlockStateHaveLimits() {
-    byte[] room = new byte[400_000];
-    byte[] names = cut("names", new byte[] {0, 1, 0, 1}, room);
+    byte[] room = new byte[500_000];
+    byte[] tooMany = {0, 1, 0, 1};
+    byte[] none = new byte[4];
     byte[] properties =
         cut(
             "names",
@@ -538,8 +547,60 @@ final class SolvedFormatTest {
             new byte[] {0, 0, 0, 65},
             room);
 
-    assertTrue(refusal(names).contains("which is not from 0 to 65536"));
+    for (byte[] table :
+        List.of(
+            cut("names", tooMany, room),
+            cut("names", none, tooMany, room),
+            cut("names", none, none, tooMany, room))) {
+      assertTrue(refusal(table).contains("which is not from 0 to 65536"));
+    }
     assertTrue(refusal(properties).contains("which is not from 0 to 64"));
+  }
+
+  @Test
+  void aTableHoldsNothingThatIsNotUsed() {
+    byte[] one = {0, 0, 0, 1};
+    byte[] none = new byte[4];
+    byte[] part = {0, 1, 'a', 0, 0, 0, 0};
+    byte[] noLine = new byte[1];
+    byte[] state = cut("names", none, one, token("a"), none, none, noLine, none);
+    byte[] unusedPart = cut("names", none, one, token("a"), none, one, part, noLine, none);
+
+    assertTrue(refusal(state).contains("nothing uses the block state 0"));
+    assertTrue(refusal(unusedPart).contains("nothing uses the part 0"));
+  }
+
+  @Test
+  void aTokenHasOnlyItsAlphabet() {
+    for (String row : List.of("block 1", "property: 6", "value: 5", "tag", "reason")) {
+      for (char other : " ,;@AZ[`{\u007f".toCharArray()) {
+        String refusal = refusal(withBytes(row, 1, (byte) other));
+        assertTrue(refusal.contains("a character it may not have"), row + ": " + refusal);
+      }
+    }
+
+    byte[] all = token("abcdefghijklmnopqrstuvwxyz0123456789_:./-");
+    byte[] none = new byte[4];
+    byte[] file = cut("names", none, new byte[] {0, 0, 0, 1}, all, none, none, new byte[1], none);
+    assertTrue(refusal(file).contains("nothing uses the block state 0"));
+  }
+
+  @Test
+  void refusesAPartOfAClassTheKindNeverUses() {
+    Role[] roles = SolvedExample.ROLES.clone();
+    roles[4] = null;
+
+    var refusal =
+        assertThrows(
+            LoweringRefusal.class,
+            () ->
+                Solved.read(
+                    SolvedExample.write(),
+                    roles,
+                    SolvedExample.inputs(),
+                    SolvedExample.formation()));
+
+    assertTrue(refusal.getMessage().contains("a part of class 4, which this kind never uses"));
   }
 
   /// A refusal takes 200 characters and fails on more, and a token has up to 255.
@@ -569,30 +630,23 @@ final class SolvedFormatTest {
     }
   }
 
+  /// The Engine runs no solver on the site while a lowerer refuses in words of its own, so a file
+  /// that only a new solve can replace is refused as a stale one.
   @Test
-  void refusesAFileOverTheLimitUnread() {
-    String refusal = refusal(new byte[Solved.MAX_BYTES + 1]);
+  void bytesThatAreNoFileOfThisVersionAreSolvedAgain() {
+    byte[] merged = bytes(SolvedExample.write());
+    merged[60] ^= 1;
+    byte[] otherMagic = bytes(SolvedExample.write());
+    otherMagic[3] = 'X';
+    byte[] otherVersion = bytes(SolvedExample.write());
+    otherVersion[4] = 2;
+    // Without a look at its size, this one would be refused for the data after its last cell.
+    byte[] tooLarge = Arrays.copyOf(bytes(SolvedExample.write()), Solved.MAX_BYTES + 1);
 
-    assertTrue(refusal.contains("it holds 16777217 bytes, more than 16777216"), refusal);
-  }
-
-  @Test
-  void refusesAChangedByteByTheChecksum() {
-    byte[] file = bytes(SolvedExample.write());
-    file[60] ^= 1;
-
-    assertEquals("Saved solution is damaged: the checksum does not match.", refusal(file));
-  }
-
-  @Test
-  void refusesAnotherVersionAndSaysWhatToDo() {
-    byte[] file = bytes(SolvedExample.write());
-    file[4] = 2;
-
-    assertEquals(
-        "Saved solution has format version 2, and this component reads version 1. Solve the"
-            + " structure again, or install the component that solved it.",
-        refusal(sealed(file)));
+    for (byte[] file :
+        List.of(merged, sealed(otherMagic), sealed(otherVersion), sealed(tooLarge))) {
+      assertEquals("stale_solution", refusal(file));
+    }
   }
 
   @Test
@@ -731,5 +785,179 @@ final class SolvedFormatTest {
             () -> SolvedWriter.write(1, SolvedExample.inputs(), null, null, cells));
 
     assertTrue(stop.getMessage().contains("at most 16777216"), stop.getMessage());
+  }
+
+  /// A line with one column of a beam at some stations and nothing at the others.
+  private static SolvedLine beamed(
+      List<Position> corners, long radius, int first, int last, long across) {
+    List<Long> radii = new ArrayList<>(Collections.nCopies(corners.size(), radius));
+    radii.set(0, 0L);
+    radii.set(corners.size() - 1, 0L);
+    int stations = new org.assemblyengine.extension.api.space.Path(corners, radii).cells(0).size();
+    List<Section> beam = List.of(new Section(across, 0, SolvedExample.BEAM));
+    var sweep =
+        new Form.Sweep(
+            corners.stream().map(corner -> (Anchor) new Anchor.At(corner)).toList(),
+            radii,
+            org.assemblyengine.extension.api.space.Path.Laying.WALKED,
+            List.of(),
+            List.of(),
+            List.of(
+                new Key(new Place.Station(0), List.of()),
+                new Key(new Place.Station(first), beam),
+                new Key(new Place.Station(last + 1), List.of())),
+            List.of());
+    return new SolvedLine(stations, first, last, sweep, List.of(), List.of());
+  }
+
+  private static Position corner(int x, int z) {
+    return new Position(x, 70, z);
+  }
+
+  /// The Engine lays a column along the whole line, so a bend that the structure does not reach can
+  /// still refuse it.
+  @Test
+  void stopsWhereAColumnCannotBeLaidBesideABend() {
+    List<Position> corners =
+        List.of(
+            corner(0, 0),
+            corner(100, 0),
+            corner(100, -100),
+            corner(300, -100),
+            corner(300, -94),
+            corner(200, -94));
+
+    SolvedWriter.write(1, SolvedExample.inputs(), null, beamed(corners, 0, 10, 50, 2), List.of());
+    var stop =
+        assertThrows(
+            SolvedWriter.Unlayable.class,
+            () ->
+                SolvedWriter.write(
+                    1, SolvedExample.inputs(), null, beamed(corners, 0, 10, 50, 7), List.of()));
+
+    assertEquals(corner(300, -100), stop.bend());
+    assertEquals(
+        "The structure reaches 7 to the right of its line, where the line cannot be laid past its"
+            + " bend at X 300, Z -100. Give the bend another radius or the structure another"
+            + " width.",
+        stop.getMessage());
+  }
+
+  /// Between two arcs of one radius the line cannot be laid at that offset, and can farther out.
+  @Test
+  void asksForEachColumnAndNotOnlyTheOutermost() {
+    List<Position> hairpin = List.of(corner(0, 0), corner(200, 0), corner(200, 12), corner(0, 12));
+
+    for (int across : new int[] {5, 7}) {
+      SolvedLine line = beamed(hairpin, 6, 50, 100, across);
+      SolvedWriter.write(1, SolvedExample.inputs(), null, line, List.of());
+    }
+    assertThrows(
+        SolvedWriter.Unlayable.class,
+        () ->
+            SolvedWriter.write(
+                1, SolvedExample.inputs(), null, beamed(hairpin, 6, 50, 100, 6), List.of()));
+  }
+
+  @Test
+  void refusesToWriteSectionsAfterTheStructure() {
+    SolvedLine line = SolvedExample.line();
+    List<Key> keys = line.sweep().keys();
+    List<Section> deck = keys.get(2).sections();
+
+    for (int station : new int[] {34, 35}) {
+      var late = new ArrayList<Key>(keys.subList(0, 3));
+      late.add(new Key(new Place.Station(station), deck));
+      assertTrue(unwritable(withKeys(line, late), List.of()).contains("key"));
+    }
+  }
+
+  private static SolvedLine withKeys(SolvedLine line, List<Key> keys) {
+    Form.Sweep sweep = line.sweep();
+    var changed =
+        new Form.Sweep(
+            sweep.path(),
+            sweep.radii(),
+            sweep.laying(),
+            List.of(),
+            sweep.slots(),
+            keys,
+            sweep.braces());
+    return new SolvedLine(
+        line.stations(), line.first(), line.last(), changed, line.pointLists(), line.supports());
+  }
+
+  @Test
+  void refusesToWriteASlotPointAfterTheStructure() {
+    SolvedLine line = SolvedExample.line();
+    Form.Sweep sweep = line.sweep();
+    var slot = new Slot(new Name("lamps"), 0, 1, 1, Optional.of(SolvedExample.RAILING));
+    var close =
+        new Form.Sweep(
+            sweep.path(),
+            sweep.radii(),
+            sweep.laying(),
+            List.of(),
+            List.of(slot),
+            sweep.keys(),
+            sweep.braces());
+    var after = List.of(List.of(new SolvedSlotPoint(35, corner(104, -15), Side.NORTH)));
+
+    String message = unwritable(new SolvedLine(37, 4, 34, close, after, List.of()), List.of());
+
+    assertTrue(message.contains("station of a point is 35"), message);
+  }
+
+  @Test
+  void refusesToWriteANumberOfMoreThanFourBytes() {
+    var far = new SolvedCell(new Position(4_294_967_301L, 2, 3), null, SolvedExample.BEAM);
+
+    assertTrue(unwritable(null, List.of(far)).contains("takes more than four bytes"));
+  }
+
+  @Test
+  void refusesToWriteADigestOfAnotherLength() {
+    var inputs = new SolvedInputs(new Name("bridge"), ByteBuffer.wrap(new byte[31]));
+
+    var refused =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> SolvedWriter.write(1, inputs, null, null, List.of()));
+
+    assertTrue(refused.getMessage().contains("a digest has 32 bytes, not 31"));
+  }
+
+  private static ByteBuffer writeParts(int count) {
+    var cells = new ArrayList<SolvedCell>();
+    for (int i = 0; i < count; i++) {
+      var part = Part.of(SolvedExample.ROLES[0], "b" + i, SolvedExample.STONE);
+      cells.add(new SolvedCell(new Position(i, 0, 0), null, part));
+    }
+    return SolvedWriter.write(1, SolvedExample.inputs(), null, null, cells);
+  }
+
+  @Test
+  void aTableMayBeFullAndNoFuller() {
+    writeParts(65_536);
+
+    var stop = assertThrows(SolvedWriter.TooLarge.class, () -> writeParts(65_537));
+    assertEquals(
+        "The solution takes 65537 parts, and a solved file holds at most 65536. Split the"
+            + " structure into two shorter ones.",
+        stop.getMessage());
+  }
+
+  @Test
+  void aLineMayReachItsLengthAndNoFarther() {
+    SolvedLine longest = beamed(List.of(corner(0, 0), corner(1_048_575, 0)), 0, 1, 9, 0);
+    SolvedLine longer = beamed(List.of(corner(0, 0), corner(1_048_576, 0)), 0, 1, 9, 0);
+
+    SolvedWriter.write(1, SolvedExample.inputs(), null, longest, List.of());
+    var stop =
+        assertThrows(
+            SolvedWriter.TooLarge.class,
+            () -> SolvedWriter.write(1, SolvedExample.inputs(), null, longer, List.of()));
+
+    assertTrue(stop.getMessage().startsWith("The line is 1048576 blocks long"));
   }
 }

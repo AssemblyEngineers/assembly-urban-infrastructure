@@ -56,6 +56,9 @@ public final class Solved {
   /// z, come to one less at most, since the Engine's work to lay a line grows with them.
   public static final int MAX_STATIONS = 1_048_576;
 
+  /// The most entries of each table.
+  public static final int MAX_ENTRIES = 65_536;
+
   /// The most properties of a block state.
   public static final int MAX_PROPERTIES = 64;
 
@@ -110,7 +113,8 @@ public final class Solved {
   /// @param formation the structure's formation file, or null when it has none
   /// @return the solution
   /// @throws LoweringRefusal with the reason `stale_solution` when the inputs or the formation are
-  ///   not those of the solve, and with a sentence when the file is damaged or of a later version
+  ///   not those of the solve or the bytes are not those of a file of this version, and with a
+  ///   sentence when such a file breaks the format
   public static Solved read(
       ByteBuffer bytes, Role[] roles, SolvedInputs inputs, ByteBuffer formation)
       throws LoweringRefusal {
@@ -144,25 +148,15 @@ public final class Solved {
   // The header
 
   private void readHeader(SolvedInputs inputs, ByteBuffer formation) throws LoweringRefusal {
-    if (wire.word("magic") != MAGIC) {
-      throw new LoweringRefusal("Saved solution is not a solved file of Urban Infrastructure.");
-    }
-    int version = wire.octet("version");
-    if (version != VERSION) {
-      throw new LoweringRefusal(
-          "Saved solution has format version "
-              + version
-              + ", and this component reads version "
-              + VERSION
-              + ". Solve the structure again, or install the component that solved it.");
-    }
+    if (wire.word("magic") != MAGIC) throw Wire.stale();
+    if (wire.octet("version") != VERSION) throw Wire.stale();
     revision = wire.word("solver revision", 1, Wire.MAX_WORD);
 
     boolean fresh = wire.name("kind").equals(inputs.kind().text());
     if (!wire.digestIs("own digest", inputs.own())) fresh = false;
     if (!readInputs(inputs)) fresh = false;
     if (!readFormation(formation)) fresh = false;
-    if (!fresh) throw new LoweringRefusal("stale_solution");
+    if (!fresh) throw Wire.stale();
   }
 
   private boolean readInputs(SolvedInputs inputs) throws LoweringRefusal {
@@ -197,18 +191,18 @@ public final class Solved {
   // The tables that the rest of the file points into
 
   private void readTables() throws LoweringRefusal {
-    int nameCount = wire.count("names", NAME_BYTES, Table.MAX_ENTRIES);
+    int nameCount = wire.count("names", NAME_BYTES, MAX_ENTRIES);
     for (int i = 0; i < nameCount; i++) {
       String text = wire.name("name");
       names.add(text, new Name(text));
     }
 
-    int stateCount = wire.count("block states", STATE_BYTES, Table.MAX_ENTRIES);
+    int stateCount = wire.count("block states", STATE_BYTES, MAX_ENTRIES);
     for (int i = 0; i < stateCount; i++) {
       readState();
     }
 
-    int partCount = wire.count("parts", PART_BYTES, Table.MAX_ENTRIES);
+    int partCount = wire.count("parts", PART_BYTES, MAX_ENTRIES);
     for (int i = 0; i < partCount; i++) {
       readPart();
     }

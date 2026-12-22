@@ -10,9 +10,6 @@ import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 /// It holds a file to its one encoding: an entry comes once, and the entries are in the order the
 /// file first points at them, with none it never points at.
 final class Table<T> {
-  /// The most entries of a table.
-  static final int MAX_ENTRIES = 65_536;
-
   /// The place that stands for no entry.
   static final int NONE = -1;
 
