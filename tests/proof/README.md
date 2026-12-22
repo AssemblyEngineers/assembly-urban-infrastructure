@@ -10,8 +10,8 @@ water. `CASES[name].world()` returns the capture in the form a live gate case ta
 
 A box holds whole chunks from the origin, and the capture has one more chunk on every side, because
 a gate compares no box that reaches the edge of its capture. A column is bedrock, stone, two blocks
-of dirt and a block of grass, with deeper soil where a case needs it, and footings bear on the
-stone. All water lies inside the box.
+of dirt and a block of grass, with deeper soil where a case needs it, and footings bear on stone
+that has two more blocks of stone under it. All water lies inside the box.
 
 ## Cases
 

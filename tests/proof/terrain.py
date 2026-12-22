@@ -5,8 +5,8 @@ holds whole chunks from the origin, and the capture has one more chunk on every 
 live gate compares no box that reaches the edge of its capture.
 
 A column is bedrock, stone, two blocks of dirt and a block of grass, with deeper soil where a case
-needs it. Footings bear on the stone. Every water body lies inside the case's box, so the ground
-around it holds it.
+needs it. Footings bear on stone that has two more blocks of stone under it. Every water body lies
+inside the case's box, so the ground around it holds it.
 
 The constants below are the features the catalog names and the tests check.
 """
@@ -243,24 +243,29 @@ class Terrain:
 
 
 # The valley: two plateaus, slopes of 1 in 2 and a flat floor with a road and a river. The lines
-# have lengths at which even spacing puts a bent every 12 stations exactly, with the road and the
-# river each between two bents. In `wide_road` the floor is higher and the road so wide around one
-# bent that the solver has nowhere to move it. Both roads are a block higher from `ROAD_STEP_Z` on,
-# so clearance differs across a deck.
+# have lengths at which even spacing puts a bent every 12 stations exactly. A bent 2 stations long
+# has a footing 4 long, so the road and the river each take the 8 columns that two footings leave
+# free, and the slopes start where each footing on them spans one step of the ground and not two.
+# In `wide_road` the floor is higher and the road so wide around one bent that the solver has
+# nowhere to move it. Both roads are a block higher from `ROAD_STEP_Z` on, so clearance differs
+# across a deck. The river lies low enough that the low deck has the 6 clear blocks a deck needs
+# over water, so only the road fails it.
 VALLEY_DECK = 14
 VALLEY_LINE = (10, 117)
 VALLEY_Z = 24
 VALLEY_MOVED_Z = 36
-VALLEY_SLOPES = (15, 112)
+VALLEY_SLOPES = (14, 113)
 VALLEY_FLOOR = 0
-VALLEY_ROAD = (47, 55)
+VALLEY_ROAD = (48, 55)
 WIDE_ROAD_FLOOR = 8
 WIDE_ROAD = (51, 65)
 ROAD_STEP_Z = 27
-VALLEY_RIVER = (71, 78)
+VALLEY_RIVER = (72, 79)
+# How far the river's water lies under the floor.
+VALLEY_RIVER_DROP = 2
 VALLEY_LOW_DECK = 5
 VALLEY_LOW_LINE = (33, 94)
-VALLEY_HOUSE = ((79, 1, 19), (85, 5, 23))
+VALLEY_HOUSE = ((80, 1, 19), (86, 5, 23))
 
 
 def valley(floor, road):
@@ -277,7 +282,8 @@ def valley(floor, road):
                 top = floor + (z >= ROAD_STEP_Z)
                 land.column(x, z, floor, top - 1, DIRT)
                 land.column(x, z, top, top, ROAD)
-        land.water(VALLEY_RIVER, (0, 47), floor - 1, lambda x, z: floor - 4)
+        level = floor - VALLEY_RIVER_DROP
+        land.water(VALLEY_RIVER, (0, 47), level, lambda x, z: level - 3)
 
     return shape
 
