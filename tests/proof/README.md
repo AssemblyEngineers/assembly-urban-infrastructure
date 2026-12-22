@@ -13,6 +13,10 @@ a gate compares no box that reaches the edge of its capture. A column is bedrock
 of dirt and a block of grass, with deeper soil where a case needs it, and footings bear on stone
 that has two more blocks of stone under it. All water lies inside the box.
 
+The two lakes of `steps` each have a rim, and the ground between the rims lies under the water of
+the lower lake. A passage from one lake to the other therefore stands free of the ground there, and
+only the walls of a lock or a weir hold its water.
+
 ## Cases
 
 | Case | Terrain | Must show |
