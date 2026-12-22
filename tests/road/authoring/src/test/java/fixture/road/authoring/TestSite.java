@@ -25,7 +25,7 @@ import org.assemblyengine.extension.api.space.Position;
 final class TestSite {
   static final int GROUND = 63;
 
-  final Box bounds = new Box(new Position(-8, 0, -8), new Position(63, 127, 63));
+  Box bounds = new Box(new Position(-8, 0, -8), new Position(63, 127, 63));
   private final Map<String, Object> members = new HashMap<>();
   private final Map<Position, Integer> tops = new HashMap<>();
   private boolean captured = true;
@@ -41,6 +41,12 @@ final class TestSite {
 
   TestSite radius(Long... radius) {
     members.put("radius", List.of(radius));
+    return this;
+  }
+
+  /// Takes a site of another size.
+  TestSite bounds(Position min, Position max) {
+    bounds = new Box(min, max);
     return this;
   }
 

@@ -9,6 +9,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
@@ -153,10 +154,128 @@ final class HostLineTest {
 
   @Test
   void refusesALineThatMissesASharpCorner() {
+    // The next leg starts straight back, which takes the corner's own cell out of the walk.
     var line = List.of(new Position(0, 70, 0), new Position(0, 70, 4), new Position(1, 70, 2));
 
     assertRefused(
-        Map.of("line", line, "radius", List.of(0L), "width", 1L), "misses its corner at 0, 4");
+        Map.of("line", line, "radius", List.of(0L), "width", 1L),
+        "folds back on itself at corner 2");
+  }
+
+  @Test
+  void refusesAFoldTooDeepThatOnlyWalkingFinds() {
+    var line = List.of(new Position(2, 70, 3), new Position(0, 70, 0), new Position(1, 70, 2));
+
+    assertRefused(
+        Map.of("line", line, "radius", List.of(0L), "width", 1L),
+        "cannot be laid: the line folds back on itself too far");
+  }
+
+  @Test
+  void refusesALineThatFoldsBackBeforeACornerItStillPasses() {
+    // Corner 2's column holds the same station in both walks, but the cells before it differ.
+    var line =
+        List.of(
+            new Position(4, 70, 5),
+            new Position(1, 70, 1),
+            new Position(2, 70, 2),
+            new Position(2, 70, 3),
+            new Position(1, 70, 0));
+
+    assertRefused(
+        Map.of("line", line, "radius", List.of(0L, 2L, 0L), "width", 1L),
+        "folds back on itself at corner 2");
+  }
+
+  @Test
+  void refusesALineWhoseStationsGoBackwards() {
+    // Each prefix starts the whole walk, but corner 3 comes a station before corner 2.
+    var line =
+        List.of(
+            new Position(0, 70, 5),
+            new Position(1, 70, 0),
+            new Position(1, 70, 1),
+            new Position(0, 70, 0));
+
+    assertRefused(
+        Map.of("line", line, "radius", List.of(0L, 0L), "width", 1L),
+        "folds back on itself at corner 3");
+  }
+
+  @Test
+  void findsACornerThatAnEarlierLegCrossesAtItsOwnStation() {
+    // South to (6, 10), round a square and back through (6, 6), then east and up one block.
+    var line =
+        List.of(
+            new Position(6, 64, 2),
+            new Position(6, 64, 10),
+            new Position(2, 64, 10),
+            new Position(2, 64, 6),
+            new Position(6, 64, 6),
+            new Position(31, 65, 6));
+
+    List<Position> stations =
+        read(Map.of("line", line, "radius", List.of(1L, 1L, 1L, 0L), "width", 3L)).stations();
+
+    // 8 cells south, 4 west, 4 north and 4 east reach the corner at station 20, and 25 cells
+    // more reach the end. The climb is half done 13 cells on, at x = 19.
+    assertEquals(46, stations.size());
+    assertEquals(new Position(6, 64, 6), stations.get(4));
+    assertEquals(new Position(6, 64, 6), stations.get(20));
+    for (int station = 20; station <= 45; station++) {
+      int x = station - 14;
+      assertEquals(new Position(x, x < 19 ? 64 : 65, 6), stations.get(station));
+    }
+  }
+
+  @Test
+  void climbsFromTheSecondPassThroughACornersColumn() {
+    // East, south, west and then north across the first leg, climbing from where it crosses.
+    var line =
+        List.of(
+            new Position(0, 64, 30),
+            new Position(40, 64, 30),
+            new Position(40, 64, 50),
+            new Position(25, 64, 50),
+            new Position(25, 64, 30),
+            new Position(25, 70, -40));
+
+    List<Position> stations =
+        read(Map.of("line", line, "radius", List.of(5L, 5L, 5L, 0L), "width", 3L)).stations();
+
+    // 40, 20, 15 and 20 cells reach the corner at station 95, and 70 cells more reach the end.
+    assertEquals(166, stations.size());
+    assertEquals(new Position(25, 64, 30), stations.get(25));
+    for (int station = 0; station <= 95; station++) {
+      assertEquals(64, stations.get(station).y(), "station " + station);
+    }
+    // 6 blocks in 70 cells: each block starts at the first cell past half of the one before it.
+    int[] firstCells = {6, 18, 30, 41, 53, 65};
+    for (int step = 0; step <= 70; step++) {
+      long height = 64;
+      for (int first : firstCells) {
+        height += step >= first ? 1 : 0;
+      }
+      assertEquals(new Position(25, height, 30 - step), stations.get(95 + step));
+    }
+  }
+
+  @Test
+  void takesAsManyCornersAsALineMayHave() {
+    HostLine road = HostLine.read(element(Map.of("line", straight(1024), "width", 1L)));
+
+    assertEquals(1024, road.stations().size());
+  }
+
+  @Test
+  void refusesMoreCornersThanALineMayHave() {
+    assertRefused(
+        Map.of("line", straight(1025), "width", 1L), "has a line of 1025 corners, more than 1024");
+  }
+
+  /// A straight line along x with a corner in every cell.
+  private static List<Position> straight(int corners) {
+    return IntStream.range(0, corners).mapToObj(x -> new Position(x, 70, 0)).toList();
   }
 
   @Test

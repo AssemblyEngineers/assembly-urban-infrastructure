@@ -6,11 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.LongStream;
+import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
-/// The heights of a run, worked out by hand, and the members a deck can be laid from.
+/// The corners' stations and the heights of a run, worked out by hand, and the members a deck can
+/// be laid from.
 final class ProfileTest {
   private static Position at(long x, long z) {
     return new Position(x, 70, z);
@@ -64,6 +67,42 @@ final class ProfileTest {
     assertFalse(Profile.takes(List.of(at(0, 0), at(65_536, 1)), false, List.of(), 3));
     var high = new Position(8, 33_554_433, 0);
     assertFalse(Profile.takes(List.of(at(0, 0), high), false, List.of(), 3));
+  }
+
+  @Test
+  void findsACornerThatAnEarlierLegCrossesAtItsOwnStation() {
+    var square = List.of(at(6, 2), at(6, 10), at(2, 10), at(2, 6), at(6, 6), at(31, 6));
+    var crossing = List.of(at(0, 30), at(40, 30), at(40, 50), at(25, 50), at(25, 30), at(25, -40));
+
+    assertArrayEquals(
+        new int[] {0, -1, -1, -1, 20, 45}, stations(square, List.of(0L, 1L, 1L, 1L, 0L, 0L)));
+    assertArrayEquals(
+        new int[] {0, -1, -1, -1, 95, 165}, stations(crossing, List.of(0L, 5L, 5L, 5L, 0L, 0L)));
+  }
+
+  @Test
+  void marksTheCornerWhereALineFoldsBack() {
+    var dropped = List.of(at(0, 0), at(0, 4), at(1, 2));
+    var before = List.of(at(4, 5), at(1, 1), at(2, 2), at(2, 3), at(1, 0));
+    var backwards = List.of(at(0, 5), at(1, 0), at(1, 1), at(0, 0));
+
+    assertEquals(1, Profile.folded(stations(dropped, List.of(0L, 0L, 0L))));
+    assertEquals(1, Profile.folded(stations(before, List.of(0L, 0L, 2L, 0L, 0L))));
+    assertEquals(2, Profile.folded(stations(backwards, List.of(0L, 0L, 0L, 0L))));
+  }
+
+  @Test
+  void takesAsManyCornersAsARoadMayHave() {
+    var most = IntStream.range(0, 1024).mapToObj(x -> at(x, 0)).toList();
+    var more = IntStream.range(0, 1025).mapToObj(x -> at(x, 0)).toList();
+
+    assertTrue(Profile.takes(most, false, List.of(), 3));
+    assertFalse(Profile.takes(more, false, List.of(), 3));
+  }
+
+  private static int[] stations(List<Position> corners, List<Long> radii) {
+    var walk = new Path(corners, radii, Path.Laying.WALKED).cells(0);
+    return Profile.cornerStations(corners, radii, walk);
   }
 
   @Test

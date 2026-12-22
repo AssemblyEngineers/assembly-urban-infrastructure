@@ -81,7 +81,7 @@ public final class Engine implements Component {
       List<Long> radii = Profile.radii(corners.size(), inner);
       List<Path.Cell> walk = walk(plan, radii, width / 2);
       int[] stations = Profile.cornerStations(corners, radii, walk);
-      if (stations == null) {
+      if (Profile.folded(stations) >= 0) {
         throw unlayable();
       }
       long[] heights = Profile.heights(corners, stations, walk.size());
