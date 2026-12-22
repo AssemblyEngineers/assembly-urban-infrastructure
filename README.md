@@ -159,9 +159,9 @@ its payload, and its lowerer compares the saved digest with `digestOf` and refus
 `HostLine` refuses a named element that has no `line`, fewer than two or more than 1,024
 corners, no `radius` member, a number of radii other than one for each inner corner, no odd
 `width`, a line that cannot be laid or that folds back on itself, a width that cannot be laid
-around the line's turns, or a rounded corner that climbs. A reader that takes the host from the solve's `Problem` also refuses a corner outside
-the site and a width wider than the site. `HostLine` does not apply a host's own limits, such as
-a steepest grade.
+around the line's turns, or a rounded corner that climbs. A reader that takes the host from the
+solve's `Problem` also refuses a corner outside the site and a width wider than the site.
+`HostLine` does not apply a host's own limits, such as a steepest grade.
 
 ### The stand-in road
 
