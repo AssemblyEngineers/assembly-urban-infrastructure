@@ -7,6 +7,9 @@ ground around them. What builds today is an empty component: the Engine, the aut
 and Studio each have an entry class that registers nothing, so a design cannot declare a
 structure yet.
 
+[Structure types](docs/types.md) is the contract for the elements that say how a bridge, a wall or a
+tunnel is made.
+
 ## Build and check
 
 Start with Git, a Java 25 JDK and Python 3.10 or newer as `python3`. The build uses the Gradle
