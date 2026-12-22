@@ -1,0 +1,13 @@
+name: Verify
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  java:
+    uses: AssemblyEngineers/.github/.github/workflows/java-ci.yml@60e38b0ad2ad329a3bc320e57d7c30457bc97ee6
