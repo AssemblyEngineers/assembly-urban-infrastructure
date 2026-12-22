@@ -1,6 +1,7 @@
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 from fixture_runtime import sha
 from proof import real
@@ -30,6 +31,19 @@ class RealCutTest(unittest.TestCase):
 
         self.assertIsNone(capture)
         self.assertIn(str(self.folder / "example.json"), skipped)
+
+    def test_skips_when_the_default_folder_is_not_there(self):
+        with mock.patch.object(real, "DEFAULT_FOLDER", self.folder / "missing"):
+            capture, skipped = real.find("example", CUT, {})
+
+        self.assertIsNone(capture)
+        self.assertIn("no file at", skipped)
+
+    def test_refuses_a_named_folder_that_is_not_there(self):
+        missing = {real.FOLDER: str(self.folder / "missing")}
+
+        with self.assertRaisesRegex(ValueError, "not a folder"):
+            real.find("example", CUT, missing)
 
     def test_skips_every_cut_when_told_they_are_absent(self):
         (self.folder / "example.json").write_bytes(CAPTURE)

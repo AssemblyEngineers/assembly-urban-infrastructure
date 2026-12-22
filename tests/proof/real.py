@@ -1,7 +1,7 @@
 """Find the cuts of real worlds that some proof cases also run on.
 
-The cuts are kept outside this repository. A cut that is not there is skipped, and one whose bytes
-are not the recorded ones is an error.
+The cuts are kept outside this repository. A cut that is not there is skipped. A folder that was
+named and does not exist is an error, and so is a cut whose bytes are not the recorded ones.
 """
 
 import json
@@ -23,7 +23,10 @@ def find(name, cut, environment):
     if setting == "absent":
         return None, "the run was told that the real cuts are absent"
 
-    path = Path(environment.get(FOLDER) or DEFAULT_FOLDER) / (name + ".json")
+    named = environment.get(FOLDER)
+    if named and not Path(named).is_dir():
+        raise ValueError(f"{FOLDER} names {named}, which is not a folder")
+    path = Path(named or DEFAULT_FOLDER) / (name + ".json")
     if not path.exists():
         return None, f"no file at {path}"
     data = path.read_bytes()

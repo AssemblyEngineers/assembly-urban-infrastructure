@@ -4,8 +4,9 @@ Each terrain is a function of the column, so one checkout always gives the same 
 holds whole chunks from the origin, and the capture has one more chunk on every side, because the
 live gate compares no box that reaches the edge of its capture.
 
-A column is bedrock, stone, two blocks of dirt and a block of grass. Footings bear on the stone.
-Every water body lies inside the case's box, so the ground around it holds it.
+A column is bedrock, stone, two blocks of dirt and a block of grass, with deeper soil where a case
+needs it. Footings bear on the stone. Every water body lies inside the case's box, so the ground
+around it holds it.
 
 The constants below are the features the catalog names and the tests check.
 """
@@ -241,40 +242,53 @@ class Terrain:
         return land.snapshot()
 
 
-# The valley: two plateaus, slopes of 1 in 2 and a flat floor with a road and a river. The road
-# lies where an evenly spaced bent would stand, and the river between two of them.
+# The valley: two plateaus, slopes of 1 in 2 and a flat floor with a road and a river. The lines
+# have lengths at which even spacing puts a bent every 12 stations exactly, with the road and the
+# river each between two bents. In `wide_road` the floor is higher and the road so wide around one
+# bent that the solver has nowhere to move it. Both roads are a block higher from `ROAD_STEP_Z` on,
+# so clearance differs across a deck.
 VALLEY_DECK = 14
-VALLEY_LINE = (4, 124)
+VALLEY_LINE = (10, 117)
 VALLEY_Z = 24
 VALLEY_MOVED_Z = 36
-VALLEY_SPACING = 12
-VALLEY_ROAD = (48, 56)
-VALLEY_ROAD_Y = 0
-VALLEY_RIVER = (66, 73)
-VALLEY_RIVER_LEVEL = -1
-VALLEY_LOW_DECK = 4
-VALLEY_LOW_LINE = (28, 100)
-VALLEY_HOUSE = ((38, 1, 19), (44, 5, 23))
+VALLEY_SLOPES = (15, 112)
+VALLEY_FLOOR = 0
+VALLEY_ROAD = (47, 55)
+WIDE_ROAD_FLOOR = 8
+WIDE_ROAD = (51, 65)
+ROAD_STEP_Z = 27
+VALLEY_RIVER = (71, 78)
+VALLEY_LOW_DECK = 5
+VALLEY_LOW_LINE = (33, 94)
+VALLEY_HOUSE = ((79, 1, 19), (85, 5, 23))
 
 
-def valley_surface(x, _z):
-    return max(0, 13 - max(0, x - 8) // 2, 13 - max(0, 120 - x) // 2)
+def valley(floor, road):
+    """The valley with its floor at `floor` and a road from `road[0]` to `road[1]`."""
+
+    def surface(x, _z):
+        west, east = VALLEY_SLOPES
+        return max(floor, 13 - max(0, x - west) // 2, 13 - max(0, east - x) // 2)
+
+    def shape(land):
+        land.ground(surface)
+        for x, z in land.columns():
+            if road[0] <= x <= road[1]:
+                top = floor + (z >= ROAD_STEP_Z)
+                land.column(x, z, floor, top - 1, DIRT)
+                land.column(x, z, top, top, ROAD)
+        land.water(VALLEY_RIVER, (0, 47), floor - 1, lambda x, z: floor - 4)
+
+    return shape
 
 
-def valley(land):
-    land.ground(valley_surface)
-    for x, z in land.columns():
-        if VALLEY_ROAD[0] <= x <= VALLEY_ROAD[1]:
-            land.column(x, z, VALLEY_ROAD_Y, VALLEY_ROAD_Y, ROAD)
-    land.water(VALLEY_RIVER, (0, 47), VALLEY_RIVER_LEVEL, lambda x, z: -4)
-
-
-# Wide deep water between two rock banks.
+# Wide deep water between two rock banks. The line is 138 stations long, which even spacing divides
+# into bays of 6 exactly.
 STRAIT_WATER = (26, 133)
 STRAIT_LEVEL = -1
 STRAIT_BED = -17
 STRAIT_DECK = 8
-STRAIT_LINE = (8, 151)
+STRAIT_LINE = (10, 148)
 STRAIT_Z = 24
 
 
@@ -366,31 +380,41 @@ def cut(land):
 
 
 # A lake with a shore for a quay, and a valley with a reservoir behind an earth bank, where a dam
-# goes.
+# goes. The bank is soil down to the valley's rock and wide enough to hold all of a `std_dam`,
+# batter and footing included.
 SHORE_LAKE = ((8, 39), (4, 43))
 SHORE_LEVEL = 0
 SHORE_Y = 2
 QUAY_X = 40
 QUAY_Z = (8, 39)
 DAM_VALLEY_Z = 80
-DAM_BANK = (56, 59)
+DAM_BANK = (56, 71)
+DAM_LINE_X = 63
 DAM_CREST = 8
 DAM_Z = (64, 96)
 RESERVOIR = (16, 55)
 RESERVOIR_LEVEL = 6
 
 
+def valley_side(z):
+    """The surface of the dammed valley, which the bank stands on."""
+    return min(14, max(0, abs(z - DAM_VALLEY_Z) - 10))
+
+
 def shore_surface(x, z):
     if z < 48:
         return SHORE_Y
-    side = min(14, max(0, abs(z - DAM_VALLEY_Z) - 10))
     if x < RESERVOIR[0] or DAM_BANK[0] <= x <= DAM_BANK[1]:
-        return max(side, DAM_CREST)
-    return side
+        return max(valley_side(z), DAM_CREST)
+    return valley_side(z)
 
 
 def shore(land):
-    land.ground(shore_surface)
+    def rock(x, z):
+        banked = z >= 48 and DAM_BANK[0] <= x <= DAM_BANK[1]
+        return (valley_side(z) if banked else shore_surface(x, z)) - SOIL_DEPTH
+
+    land.ground(shore_surface, rock)
     land.water(*SHORE_LAKE, SHORE_LEVEL, lambda x, z: max(-6, -1 - (SHORE_LAKE[0][1] - x) // 2))
     land.water(RESERVOIR, (48, 111), RESERVOIR_LEVEL, shore_surface)
 
@@ -456,15 +480,18 @@ def street(land):
             land.column(x, z, STREET_Y, STREET_Y, KERB)
 
 
-# Flat ground under a line that rises around a curve, and a bank where it lands.
-CLIMB_CORNERS = ((8, 1, 56), (8, 8, 8), (72, 17, 8))
+# Flat ground under a line that rises around a curve, and a bank where it lands. The stations are
+# those of the Engine's `Path`: up to the one nearest the rounded corner, and from there to the end.
+# Each leg has 6 of them for each block it climbs.
+CLIMB_CORNERS = ((8, 1, 56), (8, 9, 8), (74, 20, 8))
+CLIMB_STATIONS = (48, 66)
 CLIMB_RADIUS = 24
 CLIMB_WIDTH = 9
 CLIMB_GRADE = 6
 
 
 def climb_surface(x, _z):
-    return min(CLIMB_CORNERS[-1][1] - 1, max(0, x - 56))
+    return min(CLIMB_CORNERS[-1][1] - 1, max(0, x - 55))
 
 
 def climb(land):
@@ -537,14 +564,16 @@ def gap(land):
     land.ground(lambda x, z: 0 if GAP[0] <= x <= GAP[1] else GAP_DECK - 1)
 
 
-# One road through everything: over a channel, past a cut, across a valley and through a ridge.
+# One road through everything: over a channel, past a cut, across a valley and through a ridge. The
+# wall of the cut stands far enough back that its batter stays out of a 9-wide road.
 CITY_ROAD_Y = 4
 CITY_Z = 32
 CITY_LINE = (4, 200)
 CITY_CHANNEL = (22, 24)
 CITY_CHANNEL_LEVEL = 1
 CITY_CUT = (36, 64)
-CITY_WALL_Z = 27
+CITY_WALL_Z = 26
+CITY_CUT_CREST = 14
 CITY_VALLEY = (72, 103)
 CITY_VALLEY_FLOOR = -8
 CITY_FACES = (120, 184)
@@ -552,7 +581,7 @@ CITY_FACES = (120, 184)
 
 def city_surface(x, z):
     if CITY_CUT[0] <= x <= CITY_CUT[1] and z < CITY_WALL_Z:
-        return min(14, CITY_ROAD_Y + 4 * (CITY_WALL_Z - z))
+        return min(CITY_CUT_CREST, CITY_ROAD_Y + 4 * (CITY_WALL_Z - z))
     if CITY_VALLEY[0] <= x <= CITY_VALLEY[1]:
         depth = min(x - CITY_VALLEY[0], CITY_VALLEY[1] - x) + 1
         return max(CITY_VALLEY_FLOOR, CITY_ROAD_Y - depth)
@@ -573,8 +602,9 @@ GULLY = (40, 55)
 STREAM = (46, 49)
 STREAM_LEVEL = -1
 COVERED_LINE = ((34, 7, 16), (61, 7, 16))
-BUTTRESS_LINE = ((16, 7, 44), (96, 7, 44))
-BUTTRESS_FEET_Z = 52
+# The top of the buttressed wall, high enough that its piers stand clear of the ground.
+BUTTRESS_LINE = ((16, 22, 44), (96, 22, 44))
+BUTTRESS_FEET_Z = (50, 51)
 WIDE_GAP = (16, 95)
 WIDE_FLOOR = -10
 FAN_LINE = ((8, 7, 80), (103, 7, 80))
@@ -596,7 +626,8 @@ def workshop(land):
 TERRAINS = {
     terrain.name: terrain
     for terrain in (
-        Terrain("valley", (8, 3), 47, valley),
+        Terrain("valley", (8, 3), 47, valley(VALLEY_FLOOR, VALLEY_ROAD)),
+        Terrain("wide_road", (8, 3), 47, valley(WIDE_ROAD_FLOOR, WIDE_ROAD)),
         Terrain("strait", (10, 3), 63, strait),
         Terrain("ridge", (14, 4), 47, ridge),
         Terrain("cut", (3, 5), 31, cut),
@@ -607,7 +638,15 @@ TERRAINS = {
         Terrain("street", (4, 3), 31, street),
         Terrain("climb", (6, 4), 47, climb),
         Terrain("built_bridge", (5, 4), 31, built_bridge),
-        Terrain("gap", (3, 2), 31, gap, (MODDED,)),
+        Terrain(
+            "gap",
+            (3, 2),
+            31,
+            gap,
+            # The blocks of the case's kit.
+            (MODDED, "minecraft:smooth_stone", "minecraft:stone_bricks",
+             "minecraft:polished_deepslate"),
+        ),
         Terrain("city", (13, 4), 47, city),
         Terrain("workshop", (7, 6), 47, workshop),
     )

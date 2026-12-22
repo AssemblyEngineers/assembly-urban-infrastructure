@@ -3,6 +3,8 @@ kit modded_block {
   roles = {
     deck = "minecraft:smooth_stone"
     parapet = "fixturemod:lattice_railing"
+    pier = "minecraft:stone_bricks"
+    footing = "minecraft:polished_deepslate"
   }
   legend = { p = parapet d = deck }
 }
