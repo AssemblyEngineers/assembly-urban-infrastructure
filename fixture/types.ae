@@ -42,8 +42,8 @@ bridge_type std_arch {
     { part = springing at = 1 to = rib side = both across = 2 long = 3 footing = footing }
   ]
   braces = [
-    { brace = hanger from = rib to = edge where = above every = 6 },
-    { brace = post from = rib to = edge where = below every = 6 },
+    { brace = hanger from = rib from_across = -1 to = edge where = above every = 6 },
+    { brace = post from = rib from_across = -1 to = edge where = below every = 6 },
     { brace = crossbeam from = under to = under to_side = opposite every = 6 }
   ]
   slots = [{ name = parapet follows = rail up = 1 }]
@@ -54,7 +54,7 @@ bridge_type std_truss {
   max_span = 96
   guides = [
     { name = bottom side = both across = 1 part = chord },
-    { name = top side = both across = 1 up = 6 part = chord },
+    { name = top side = both across = 1 up = 7 part = chord },
     { name = under side = both across = 1 base = soffit up = -1 }
   ]
   supports = [
@@ -72,6 +72,7 @@ bridge_type std_truss {
 // The longest spans. The cables dip between two towers and run down to an anchorage at each bank.
 bridge_type std_suspension {
   max_span = 256
+  abutment = anchorage
   guides = [
     { name = cable side = both across = 1 from = 1/4 to = 3/4 up = 3 share = 1/8 up_middle = 3 part = cable },
     { name = stay_start side = both across = 1 to = 1/4 up_end = 3 share_end = 1/8 part = cable },
@@ -80,10 +81,10 @@ bridge_type std_suspension {
     { name = rail side = both }
   ]
   supports = [
-    { part = tower at = 1/4 to = cable side = both across = 1 rise = 3 long = 3 footing = footing },
-    { part = tower at = 3/4 to = cable side = both across = 1 rise = 3 long = 3 footing = footing },
-    { part = anchorage at = 0 to = stay_start side = both across = 1 long = 4 footing = footing },
-    { part = anchorage at = 1 to = stay_end side = both across = 1 long = 4 footing = footing }
+    { part = tower at = 1/4 to = cable side = both across = 2 rise = 3 long = 3 footing = footing },
+    { part = tower at = 3/4 to = cable side = both across = 2 rise = 3 long = 3 footing = footing },
+    { part = anchorage at = 0 to = stay_start side = both across = 2 long = 4 footing = footing },
+    { part = anchorage at = 1 to = stay_end side = both across = 2 long = 4 footing = footing }
   ]
   braces = [{ brace = hanger from = cable to = edge every = 6 start = 1 }]
   slots = [{ name = parapet follows = rail up = 1 }]
@@ -186,7 +187,7 @@ bridge_type covered_bridge {
   guides = [
     { name = sill side = both up = 1 part = beam },
     { name = plate side = both up = 5 part = beam },
-    { name = ridge up = 9 part = beam }
+    { name = ridge up = 10 part = beam }
   ]
   supports = [
     { part = pier at = 0 side = both footing = footing },
@@ -217,16 +218,18 @@ wall_type flying_buttress {
 // A deck hung by stays that fan out from the top of a pair of towers in the middle.
 bridge_type cable_stayed_fan {
   max_span = 128
+  abutment = anchorage
   guides = [{ name = edge side = both across = 1 part = beam }]
   supports = [
-    { name = tower part = tower at = 1/2 side = both across = 1 rise = 6 share_rise = 1/5 long = 2 footing = footing }
+    { name = tower part = tower at = 1/2 side = both across = 2 rise = 6 share_rise = 1/5 long = 2 footing = footing }
   ]
   braces = [
-    { brace = hanger from = tower to = edge reach = 1/8 },
-    { brace = hanger from = tower to = edge reach = -1/8 },
-    { brace = hanger from = tower to = edge reach = 1/4 },
-    { brace = hanger from = tower to = edge reach = -1/4 },
-    { brace = hanger from = tower to = edge reach = 3/8 },
-    { brace = hanger from = tower to = edge reach = -3/8 }
+    { brace = hanger from = tower from_across = -1 to = edge reach = 1/8 },
+    { brace = hanger from = tower from_across = -1 to = edge reach = -1/8 },
+    { brace = hanger from = tower from_across = -1 to = edge reach = 1/4 },
+    { brace = hanger from = tower from_across = -1 to = edge reach = -1/4 },
+    { brace = hanger from = tower from_across = -1 to = edge reach = 3/8 },
+    { brace = hanger from = tower from_across = -1 to = edge reach = -3/8 },
+    { brace = crossbeam from = tower to = tower to_side = opposite }
   ]
 }
