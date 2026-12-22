@@ -1,0 +1,7 @@
+earthwork grade {
+  areas = [{ box = { min = [3, -64, 3] max = [13, -50, 11] } }]
+  pads = [{ box = { min = [6, -64, 6] max = [10, -50, 8] } level = -58 }]
+  cut_slope = 1
+  fill_slope = 1
+  replant = none
+}

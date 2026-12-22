@@ -5,6 +5,7 @@ import shutil
 import subprocess
 
 from fixture_runtime import PIN, ROOT, sha
+from gate_rules import require_no_credentials
 
 MODULE = "sync-mod-1.20.1"
 BUILD_TIMEOUT_SECONDS = 3600
@@ -33,6 +34,8 @@ def git(directory, *arguments):
 
 def sync_mod(work, source=None, revision=PIN["revision"]):
     """The mod jar built from the revision, and its digest. A finished build is used again."""
+    if source:
+        require_no_credentials(source)
     jar = work / "mod" / revision / "assembly-sync.jar"
     record = jar.with_suffix(".sha256")
     if jar.is_file() and record.is_file() and sha(jar.read_bytes()) == record.read_text():

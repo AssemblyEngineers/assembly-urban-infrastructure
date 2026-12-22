@@ -1,0 +1,136 @@
+"""The site a run works in and what it asks of `ae`, with the commands stubbed."""
+
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from fixture_runtime import sha
+from gate_engine import GateFailure, Session, build_fixture, declared_elements, prepare_site
+from fixture_publication import OWNERSHIP_MARKER
+
+GRADE = """# A comment about a block { that is not one.
+earthwork grade {
+  areas = [{ box = { min = [3, -64, 3] max = [13, -50, 11] } }]
+  note = "not a block {"
+}
+"""
+
+
+class SiteTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+
+    def test_lists_the_elements_of_the_designs_and_nothing_nested_in_them(self):
+        (self.root / "site.ae").write_text('site s {\n  bounds = { min = [0] }\n}\n')
+        (self.root / "grade.ae").write_text(GRADE)
+        (self.root / "post.ae").write_text("fixture_post post {\n  height = 2\n}\n")
+
+        self.assertEqual(
+            [("earthwork", "grade"), ("fixture_post", "post")], declared_elements(self.root)
+        )
+
+    def test_refuses_a_fixture_site_installed_from_another_jar(self):
+        fixture = self.root / "fixture"
+        fixture.mkdir()
+        (fixture / OWNERSHIP_MARKER).touch()
+        jar = self.root / "component.jar"
+        jar.write_bytes(b"built now")
+        lock = {"components": {"urban_infrastructure": "sha256:" + sha(b"built earlier")}}
+        (fixture / "ae.lock").write_text(json.dumps(lock))
+
+        with self.assertRaisesRegex(GateFailure, "stale"):
+            prepare_site(self.root / "stale", (), fixture, jar)
+
+        lock["components"]["urban_infrastructure"] = "sha256:" + sha(b"built now")
+        (fixture / "ae.lock").write_text(json.dumps(lock))
+        self.assertEqual(lock["components"], prepare_site(self.root / "site", (), fixture, jar))
+
+    def test_a_run_builds_the_fixture_site_itself_and_stops_if_that_fails(self):
+        wrapper = self.root / "gradlew"
+        wrapper.write_text('#!/bin/sh\necho "$@"\ntest ! -e broken\n')
+        wrapper.chmod(0o700)
+        log = self.root / "fixtureSite.log"
+
+        with patch("builtins.print"):
+            build_fixture(log, self.root)
+            self.assertIn("fixtureSite", log.read_text())
+            (self.root / "broken").touch()
+            with self.assertRaisesRegex(GateFailure, "failed"):
+                build_fixture(log, self.root)
+
+
+class PlanTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name).resolve()
+        self.site = root / "site"
+        self.site.mkdir()
+        self.session = Session(root, root, root / "servers.json", {})
+        self.session.registry = "registry"
+        self.session.snapshots = {"before": "snapshot"}
+        self.commands = []
+        self.blocking = False
+
+        (self.site / "grade.ae").write_text(GRADE)
+        plan = self.site / "plan"
+        (plan / "cells").mkdir(parents=True)
+        (plan / "cells/c.0.0.json").write_text("[]")
+
+    def finished(self, *arguments):
+        self.commands.append(" ".join(arguments[:-4]))
+        if arguments[1] == "--stale":
+            return {"review": []}
+        return {"result": {"named": True}}
+
+    def run_ae(self, *arguments):
+        self.commands.append(arguments[0])
+        manifest = {"blocking": self.blocking, "elements": ["other"]}
+        (self.site / "plan/manifest.json").write_text(json.dumps(manifest))
+        return {"event": "finished", "path": "plan", "plan_id": "p-1", "findings": []}
+
+    def plan(self):
+        with patch.object(self.session, "finished", self.finished):
+            with patch.object(self.session, "run", self.run_ae):
+                with patch.object(self.session, "accept") as accept:
+                    return self.session.plan("before"), accept
+
+    def test_solves_by_name_an_element_whose_solution_stale_does_not_offer(self):
+        plan, accept = self.plan()
+
+        self.assertEqual(
+            [
+                "solve --stale",
+                "solve grade --component earthworks --solver earthwork",
+                "plan",
+            ],
+            self.commands,
+        )
+        accept.assert_called_once_with({"named": True})
+        self.assertEqual(["grade", "other"], plan.elements)
+
+    def test_leaves_an_element_that_has_a_solution(self):
+        (self.site / "data/solved").mkdir(parents=True)
+        (self.site / "data/solved/grade.solved").write_bytes(b"solved")
+
+        self.plan()
+
+        self.assertEqual(["solve --stale", "plan"], self.commands)
+
+    def test_refuses_a_blocked_plan(self):
+        self.blocking = True
+
+        with self.assertRaisesRegex(GateFailure, "blocked"):
+            self.plan()
+
+    def test_a_solve_that_stopped_is_not_accepted(self):
+        with self.assertRaisesRegex(GateFailure, "did not finish"):
+            self.session.accept({"outcome": "stopped", "report": {"summary": "no rock"}})
+
+
+if __name__ == "__main__":
+    unittest.main()

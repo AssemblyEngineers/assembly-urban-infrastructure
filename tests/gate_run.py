@@ -1,7 +1,8 @@
 """The steps every case goes through, and what goes into its result file.
 
 A run that fails, is interrupted or times out still rolls back what it applied, writes the failure
-into its result and stops its containers, unless it was asked to leave them up.
+into its result and stops its containers, unless it was asked to leave them up. Each step records
+what it finds, and the case's expectation decides at the end which findings fail the run.
 """
 
 from contextlib import contextmanager
@@ -12,9 +13,16 @@ import traceback
 from fixture_capture import canonical
 from fixture_runtime import PIN, ROOT, sha
 from gate_capture import Capture
-from gate_cases import require_margin
-from gate_diff import differences, other_changes, planned_contents, water_diff
-from gate_engine import GateFailure, Session, prepare_site
+from gate_cases import PASS, require_margin
+from gate_diff import (
+    connection_updates,
+    differences,
+    other_changes,
+    planned_contents,
+    unmoved_fluid,
+    water_diff,
+)
+from gate_engine import GateFailure, Session, build_fixture, prepare_site
 from gate_evidence import new_run_directory, timestamp, write_result
 from gate_mod import git, sync_mod
 from gate_rules import LOOPBACK
@@ -26,6 +34,9 @@ RUNS = WORK / "runs"
 # Long enough for flowing water that has lost its source to drain away.
 SETTLE_TICKS = 400
 LISTED_CELLS = 1000
+# What a leak case has to find, and what follows from it.
+LEAK_FINDINGS = frozenset({"unplanned_water", "rollback_refused"})
+LEAK_CONSEQUENCES = frozenset({"check", "restore"})
 
 
 class Interrupted(BaseException):
@@ -33,13 +44,17 @@ class Interrupted(BaseException):
 
 
 class Interruptions:
-    """Raise once on the first signal, and let cleanup finish whatever arrives after it."""
+    """Raise once, on the first signal, and only inside `interruptible`.
+
+    Everywhere else a signal is only recorded, so cleanup has no point at which one can cut it.
+    """
 
     SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGALRM)
 
     def __init__(self):
         self.received = None
         self.raised = False
+        self.open = False
         self.held = 0
 
     def install(self):
@@ -48,12 +63,27 @@ class Interruptions:
 
     def handle(self, number, _frame):
         self.received = self.received or signal.Signals(number).name
-        if self.held or self.raised:
+        if not self.open or self.held or self.raised:
             # `print` cannot be entered again, and the signal may have arrived inside one.
-            os.write(2, f"{self.received} received, finishing cleanup first\n".encode())
+            os.write(2, f"{self.received} received\n".encode())
             return
         self.raised = True
         raise Interrupted(self.received)
+
+    def _raise_received(self):
+        if self.received and self.open and not self.held and not self.raised:
+            self.raised = True
+            raise Interrupted(self.received)
+
+    @contextmanager
+    def interruptible(self):
+        """Work that a signal may stop. One that arrived earlier stops it before it starts."""
+        self.open = True
+        try:
+            self._raise_received()
+            yield
+        finally:
+            self.open = False
 
     @contextmanager
     def held_off(self):
@@ -63,9 +93,29 @@ class Interruptions:
             yield
         finally:
             self.held -= 1
-        if self.received and not self.held and not self.raised:
-            self.raised = True
-            raise Interrupted(self.received)
+        self._raise_received()
+
+
+def find(result, kind, message):
+    """Record something a passing run would not have."""
+    result["findings"].append({"kind": kind, "message": message})
+
+
+def verdict(expect, findings):
+    """Why the run failed, one line each. None means it did what its case expects."""
+    messages = [one["message"] for one in findings]
+    if expect == PASS:
+        return messages
+    kinds = {one["kind"] for one in findings}
+    if LEAK_FINDINGS <= kinds <= LEAK_FINDINGS | LEAK_CONSEQUENCES:
+        return []
+    needed = {"unplanned_water": "unplanned water", "rollback_refused": "refused rollback"}
+    missing = [
+        f"The case expects a leak, and the run had no {name}"
+        for kind, name in needed.items()
+        if kind not in kinds
+    ]
+    return messages + missing
 
 
 def listed(changes):
@@ -79,54 +129,100 @@ def listed(changes):
     }
 
 
-def judge(case, water, check):
-    """Why the applied world does not satisfy the case, one line for each reason."""
-    failures = []
+def judge(case, water, changes, check):
+    """What the applied world shows against the case, as `(kind, message)` pairs."""
+    found = []
     if water["unplanned"]:
-        failures.append(
-            f"{len(water['unplanned'])} water or lava cells changed without the plan"
-        )
+        count = len(water["unplanned"])
+        found.append(("unplanned_water", f"{count} water or lava cells changed without the plan"))
+    if water["unmoved"]:
+        found.append((
+            "unmoved_fluid",
+            f"{len(water['unmoved'])} water or lava cells the plan wrote have a side open and have "
+            "not moved yet",
+        ))
     if case.water_diff_must_be_empty and water["planned"]:
-        failures.append(
-            f"The plan writes {len(water['planned'])} water or lava cells, and the case allows none"
-        )
+        count = len(water["planned"])
+        found.append((
+            "planned_water",
+            f"The plan writes {count} water or lava cells, and the case allows none",
+        ))
+    refused = [one for one in changes if "allowed" not in one]
+    if refused:
+        found.append(("other_change", f"{len(refused)} blocks changed without the plan"))
     if check.get("verdict") != "landed":
-        failures.append(f"ae check answered {check.get('verdict', check['event'])}")
-    return failures
+        found.append(("check", f"ae check answered {check.get('verdict', check['event'])}"))
+    return found
 
 
-def attempt(result, step, action, *arguments):
+def check_plan(case, plan):
+    """Refuse a plan the run could not judge, or one that leaves an element of the case out."""
+    low, high = case.box
+    outside = [
+        cell["at"]
+        for cell in plan.cells
+        if not all(low[axis] <= cell["at"][axis] <= high[axis] for axis in range(3))
+    ]
+    if outside:
+        raise GateFailure(
+            f"{len(outside)} planned cells lie outside the compared box, such as {outside[0]}"
+        )
+    owners = {cell["owner"]["element"] for cell in plan.cells if cell.get("owner")}
+    empty = sorted(set(plan.elements) - owners - set(case.writes_nothing))
+    if empty:
+        raise GateFailure(
+            f"No planned cell belongs to {', '.join(empty)}. An element that needs a solve may "
+            "not have been solved."
+        )
+
+
+def attempt(result, kind, step, action, *arguments):
     """Run a cleanup step, and record its failure without losing the steps after it."""
     try:
         action(*arguments)
     except Exception as error:
-        result["failures"].append(f"The {step} failed: {type(error).__name__}: {error}")
+        find(result, kind, f"The {step} failed: {type(error).__name__}: {error}")
 
 
-def apply(session, sandbox, plan, interruptions):
-    """Apply the plan. A signal waits for the answer, so no receipt is left half known."""
+def apply(session, sandbox, plan, result, name, interruptions):
+    """Apply the plan and record the answer under `name`.
+
+    A signal waits for the answer, so no receipt is left half known.
+    """
     sandbox.require_own()
     with interruptions.held_off():
-        return session.apply(plan.id)
+        result[name] = session.apply(plan.id)
+    return result[name]
 
 
 def apply_and_compare(session, sandbox, case, before, plan, result, interruptions):
     """Apply the plan, wait in game time and compare the world with what the plan says."""
     planned = planned_contents(plan.cells)
-    result["apply"] = apply(session, sandbox, plan, interruptions)
-    if result["apply"]["event"] != "finished":
+    answer = apply(session, sandbox, plan, result, "apply", interruptions)
+    if answer["event"] != "finished":
         raise GateFailure("ae apply did not finish, see `apply`")
 
     print(f"waiting {result['wait_ticks']} ticks of game time", flush=True)
     result["waited"] = sandbox.wait_ticks(result["wait_ticks"])
     after = session.capture("after")
-    result["water"] = {"box": case.box, **water_diff(before, after, case.box, planned)}
-    result["other_changes"] = other_changes(before, after, case.box, planned)
-    result["check"] = session.check(result["apply"]["receipt_id"], "after")
-    result["failures"] += judge(case, result["water"], result["check"])
+    connected = connection_updates(before, after, planned)
+    result["connection_updates"] = list(connected.values())
+    result["water"] = {
+        **water_diff(before, after, planned, connected),
+        "unmoved": unmoved_fluid(after, planned, session.blocks()),
+    }
+    changes = other_changes(before, after, planned, connected)
+    allowed = dict(case.allowed_changes)
+    for change in changes:
+        if tuple(change["at"]) in allowed:
+            change["allowed"] = allowed[tuple(change["at"])]
+    result["other_changes"] = changes
+    result["check"] = session.check(answer["receipt_id"], "after")
+    for kind, message in judge(case, result["water"], changes, result["check"]):
+        find(result, kind, message)
 
 
-def restore(session, sandbox, before, result):
+def restore(session, sandbox, case, before, result):
     """Roll back every apply that may still stand, then hold the world to what it was before."""
     result["rollbacks"] = []
     for receipt in session.outstanding():
@@ -134,32 +230,54 @@ def restore(session, sandbox, before, result):
         answer = session.rollback(receipt)
         result["rollbacks"].append(answer)
         if answer["event"] != "finished":
-            findings = "; ".join(one["message"] for one in answer.get("findings", ()))
-            result["failures"].append(f"Rolling back {receipt} did not finish: {findings}")
+            findings = answer.get("findings", ())
+            # The Engine refuses a cell that no longer holds what the apply wrote.
+            changed_cell = answer["event"] == "refused" and any(
+                one.get("cause") == "expectation_failed" for one in findings
+            )
+            messages = "; ".join(one["message"] for one in findings)
+            find(
+                result,
+                "rollback_refused" if changed_cell else "rollback",
+                f"Rolling back {receipt} did not finish: {messages}",
+            )
 
     sandbox.wait_ticks(SETTLE_TICKS)
     changed = differences(before, session.capture("restored"))
     result["restored"] = {"cells_compared": before.cell_count(), **listed(changed)}
-    if changed:
-        result["failures"].append(f"{len(changed)} cells differ from the start after rollback")
+    allowed = dict(case.allowed_changes)
+    left = [position for position, _, _ in changed if position not in allowed]
+    if left:
+        find(result, "restore", f"{len(left)} cells differ from the start after rollback")
 
 
 def exercise(session, sandbox, case, world, result, interruptions):
     """Capture, plan, apply, compare and roll back. The rollback is attempted whatever happens."""
-    session.fetch_registry()
-    before = session.capture("before")
-    loaded = differences(Capture(world), before)
-    result["world"]["differences_from_capture"] = listed(loaded)
-    if loaded:
-        raise GateFailure(f"The server loaded {len(loaded)} cells other than the capture's")
-
-    plan = session.plan("before")
-    result["plan"] = {"id": plan.id, "cells": plan.cells, "files_sha256": plan.files}
+    applying = False
     try:
-        apply_and_compare(session, sandbox, case, before, plan, result, interruptions)
+        with interruptions.interruptible():
+            session.fetch_registry()
+            before = session.capture("before")
+            loaded = differences(Capture(world), before)
+            result["world"]["differences_from_capture"] = listed(loaded)
+            if loaded:
+                raise GateFailure(f"The server loaded {len(loaded)} cells other than the capture's")
+
+            plan = session.plan("before")
+            result["plan"] = {
+                "id": plan.id,
+                "elements": plan.elements,
+                "cells": plan.cells,
+                "files_sha256": plan.files,
+            }
+            check_plan(case, plan)
+            applying = True
+            apply_and_compare(session, sandbox, case, before, plan, result, interruptions)
     finally:
-        with interruptions.held_off():
-            attempt(result, "rollback", restore, session, sandbox, before, result)
+        if applying:
+            attempt(
+                result, "rollback", "rollback", restore, session, sandbox, case, before, result
+            )
     return plan
 
 
@@ -167,8 +285,7 @@ def reapply(session, sandbox, plan, result, interruptions):
     """Put the plan back for a person to walk. Only a world that matches its start takes it."""
     if result.get("restored", {}).get("count") != 0:
         return "the world as the failed rollback left it"
-    result["walk_apply"] = apply(session, sandbox, plan, interruptions)
-    if result["walk_apply"]["event"] != "finished":
+    if apply(session, sandbox, plan, result, "walk_apply", interruptions)["event"] != "finished":
         raise GateFailure("The plan could not be applied again for the walk")
     return "the applied plan"
 
@@ -197,16 +314,24 @@ def walk(case, sandbox, left_up, holds):
     }
 
 
-def finish(directory, sandbox, case, result, created, leave_up):
+def finish(directory, sandbox, case, result, interruptions, leave_up):
     """Save the server's log, stop the sandbox unless it stays up, and write the result."""
     holds = result.pop("holds", "the world as the run left it")
-    if created:
+    if sandbox.claimed:
         log = directory / "server.log"
-        attempt(result, "server log", lambda: log.write_text(sandbox.log(), encoding="utf-8"))
-    if created and not leave_up:
-        attempt(result, "removal of the sandbox", remove_owned)
+        attempt(
+            result, "error", "server log",
+            lambda: log.write_text(sandbox.log(), encoding="utf-8"),
+        )
+    if sandbox.claimed and not leave_up:
+        attempt(result, "error", "removal of the sandbox", remove_owned)
 
-    result["walk"] = walk(case, sandbox, created and leave_up, holds)
+    result["walk"] = walk(case, sandbox, sandbox.claimed and leave_up, holds)
+    result["interrupted_by"] = interruptions.received
+    # One that arrived during cleanup stopped nothing, and still counts against the run.
+    if interruptions.received and not interruptions.raised:
+        find(result, "error", f"Interrupted by {interruptions.received}")
+    result["failures"] = verdict(case.expect, result["findings"])
     result["finished"] = timestamp()
     result["passed"] = not result["failures"]
     return write_result(directory, result, sandbox.secrets)
@@ -223,9 +348,10 @@ def run_case(case, runtime, options):
     directory = new_run_directory(RUNS, case.name)
     result = {
         "case": case.name,
+        "expects": case.expect,
         "started": timestamp(),
-        "failures": [],
-        "wait_ticks": options.wait_ticks or case.wait_ticks,
+        "findings": [],
+        "wait_ticks": case.wait_ticks if options.wait_ticks is None else options.wait_ticks,
         "engine_revision": PIN["revision"],
         "image": IMAGE,
     }
@@ -234,27 +360,26 @@ def run_case(case, runtime, options):
     interruptions.install()
     signal.alarm(options.timeout)
 
-    created = False
     try:
-        result["harness"] = harness_revision()
-        sandbox.require_free()
-        mod, digest = sync_mod(WORK, options.engine_source)
-        result["sync_mod_sha256"] = digest
-        result["components"] = prepare_site(directory / "site", case.designs)
+        with interruptions.interruptible():
+            result["harness"] = harness_revision()
+            sandbox.require_free()
+            build_fixture(directory / "fixtureSite.log")
+            mod, digest = sync_mod(WORK, options.engine_source)
+            result["sync_mod_sha256"] = digest
+            result["components"] = prepare_site(directory / "site", case.designs)
 
-        created = True
-        world = start_sandbox(sandbox, case, runtime, mod, result)
-        servers = sandbox.write_servers((directory / "site").resolve())
-        session = Session(runtime, directory, servers, world["box"])
+            world = start_sandbox(sandbox, case, runtime, mod, result)
+            servers = sandbox.write_servers((directory / "site").resolve())
+            session = Session(runtime, directory, servers, world["box"])
         plan = exercise(session, sandbox, case, world, result, interruptions)
         if options.leave_up:
-            result["holds"] = reapply(session, sandbox, plan, result, interruptions)
+            with interruptions.interruptible():
+                result["holds"] = reapply(session, sandbox, plan, result, interruptions)
     except (Exception, Interrupted) as failure:
-        result["failures"].append(f"{type(failure).__name__}: {failure}")
+        find(result, "error", f"{type(failure).__name__}: {failure}")
         result["traceback"] = traceback.format_exc()
     finally:
         signal.alarm(0)
-        interruptions.raised = True
-        result["interrupted_by"] = interruptions.received
-        path = finish(directory, sandbox, case, result, created, options.leave_up)
+        path = finish(directory, sandbox, case, result, interruptions, options.leave_up)
     return path, result

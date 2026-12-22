@@ -7,11 +7,13 @@ gate's own resources, and only after the rules in `gate_rules` have accepted wha
 import http.client
 import json
 import os
+from pathlib import Path
 import re
 import secrets
 import shutil
 import socket
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -19,6 +21,7 @@ import urllib.request
 from fixture_runtime import ROOT
 from gate_evidence import scrub
 from gate_rules import (
+    CHECKOUT_LABEL,
     FORWARD_PORT,
     FORWARDER,
     GAME_PORT,
@@ -43,7 +46,8 @@ IMAGE = (
 )
 SYNC_LISTEN_PORT = 28741
 FORWARD_LISTEN_PORT = int(FORWARD_PORT.split("/")[0])
-DIRECTORY = ROOT / "build/gate/sandbox"
+SANDBOX = "build/gate/sandbox"
+DIRECTORY = ROOT / SANDBOX
 START_TIMEOUT_SECONDS = 1800
 STALL_TIMEOUT_SECONDS = 600
 
@@ -136,8 +140,20 @@ def inventory():
     return found
 
 
+def holds_sandbox(directory):
+    """Whether the directory is one the gate wrote a sandbox's files in."""
+    try:
+        compose = json.loads((directory / "compose.yaml").read_bytes())
+        return compose["name"] == PREFIX
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def remove_owned():
-    """Stop and remove what carries the harness's label, and its secrets. Leaves all else alone."""
+    """Stop and remove what carries the harness's label, and its secrets. Leaves all else alone.
+
+    The key files are in the checkout that made the sandbox, which its label names.
+    """
     check_docker()
     order = {"container": 0, "volume": 1, "network": 2}
     # The forwarder shares the server's network namespace, so it goes first.
@@ -152,7 +168,17 @@ def remove_owned():
         else:
             docker(one.kind, "rm", one.name)
     shutil.rmtree(DIRECTORY, ignore_errors=True)
-    return [f"{one.kind} {one.name}" for one in resources if one.owned()]
+    removed = [f"{one.kind} {one.name}" for one in resources if one.owned()]
+
+    checkouts = {one.labels.get(CHECKOUT_LABEL) for one in resources if one.owned()}
+    for checkout in sorted(checkouts - {None, str(ROOT)}):
+        directory = Path(checkout) / SANDBOX
+        if holds_sandbox(directory):
+            shutil.rmtree(directory)
+            removed.append(f"key files {directory}")
+        elif directory.exists():
+            print(directory, "is not a gate sandbox, so it stays", file=sys.stderr)
+    return removed
 
 
 def write_private(path, data):
@@ -171,7 +197,7 @@ def port_in_use(port):
 
 def compose_file(directory, game_port, sync_port):
     """The compose project, written as JSON, which Compose reads as YAML."""
-    owned = {LABEL: "true", LABEL + ".checkout": str(ROOT)}
+    owned = {LABEL: "true", CHECKOUT_LABEL: str(ROOT)}
     seed = directory / "seed"
     return {
         "name": PREFIX,
@@ -225,6 +251,8 @@ class Sandbox:
         self.key = secrets.token_urlsafe(32)
         self.rcon_password = secrets.token_urlsafe(32)
         self.volume_is_new = False
+        # Set once the sandbox on this machine is this run's to remove.
+        self.claimed = False
 
     @property
     def secrets(self):
@@ -239,6 +267,9 @@ class Sandbox:
 
     def create(self, mod_jar, runtime):
         """Write the seed files and create the containers, without starting them."""
+        # Another sandbox may have started while this run was building.
+        self.require_free()
+        self.claimed = True
         remove_owned()
         self.directory.parent.mkdir(parents=True, exist_ok=True)
         self.directory.mkdir(mode=0o700)

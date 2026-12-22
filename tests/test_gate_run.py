@@ -1,19 +1,498 @@
-"""Evidence, verdicts, interruption and the case declarations, with no server."""
+"""A whole run against a stubbed sandbox and Engine: what it does, in what order, and its verdict.
 
+The stub holds one small world that apply and rollback change, so a run that mixed up its captures
+or skipped a step would see the wrong cells.
+"""
+
+from functools import lru_cache
 import json
 from pathlib import Path
 import signal
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from gate_capture import STONE, Capture, flat_capture
-from gate_cases import CASES, captured, require_margin
-from gate_engine import Session
+from fixture_capture import AIR
+import gate
+from gate_capture import DIRT, SOURCE, STONE, Capture, block_state, flat_capture
+from gate_cases import CASES, LEAK, Camera, Case, captured, require_margin
+from gate_engine import GateFailure, Plan, Session
 from gate_evidence import REDACTED, RESULT, new_run_directory, write_result
-from gate_run import Interrupted, Interruptions, finish, judge, restore
+from gate_rules import Refused
+import gate_run
 from gate_sandbox import Sandbox, write_private
+
+AT = (7, -60, 7)
+BESIDE = (8, -60, 7)
+FAR = (1, -60, 1)
+FLOWING = block_state("minecraft:water", level="1")
+
+
+@lru_cache(maxsize=None)
+def world_with(fills):
+    cells = [((at, at), json.loads(state)) for at, state in fills]
+    return flat_capture(0, 0, 1, 1, cells)
+
+
+@lru_cache(maxsize=None)
+def capture_with(fills):
+    return Capture(world_with(fills))
+
+
+def written(at=AT, state=STONE, element="post"):
+    return {"at": list(at), "kind": "write", "from": AIR, "to": state,
+            "owner": {"element": element, "role": "x:y"}}
+
+
+class FakeRun:
+    """The sandbox and the session of one run, as one world that apply and rollback change."""
+
+    claimed = False
+    game_port = 25590
+    secrets = ("sandbox-key", "rcon-password")
+
+    def __init__(self):
+        self.calls = []
+        self.cells = [written()]
+        self.elements = ["post"]
+        # What the server loaded beyond the case's world.
+        self.loaded = {}
+        self.applied = {}
+        # What the game itself does while the gate waits after an apply.
+        self.physics = {}
+        self.waiting = {}
+        self.answers = {}
+        self.fails = {}
+
+    def call(self, *name):
+        self.calls.append(" ".join(map(str, name)))
+        failure = self.fails.pop(self.calls[-1], None)
+        if failure:
+            raise failure
+
+    # The sandbox.
+    def require_free(self):
+        self.call("require_free")
+
+    def create(self, _mod, _runtime):
+        self.call("create")
+        self.claimed = True
+
+    def write_world(self, _archive):
+        self.call("write_world")
+
+    def start(self):
+        self.call("start")
+
+    def configure(self, _box):
+        self.call("configure")
+        return {}
+
+    def require_settings(self, _box):
+        self.call("require_settings")
+        return {}
+
+    def write_servers(self, site):
+        return site / "servers.json"
+
+    def require_own(self):
+        self.call("require_own")
+
+    def wait_ticks(self, count):
+        self.call("wait", count)
+        self.physics.update(self.waiting)
+        return {"asked": count}
+
+    def log(self):
+        self.call("log")
+        return "the server's log"
+
+    # The session.
+    def fetch_registry(self):
+        self.call("fetch_registry")
+
+    def blocks(self):
+        full = {"faces": ["down", "up", "north", "south", "west", "east"], "when": {}}
+        names = ("stone", "dirt", "bedrock")
+        return {f"minecraft:{name}": {"traits": {"sturdy": [full]}} for name in names}
+
+    def capture(self, name):
+        self.call("capture", name)
+        fills = {**self.loaded, **self.applied, **self.physics}
+        return capture_with(tuple(sorted((at, json.dumps(state)) for at, state in fills.items())))
+
+    def plan(self, snapshot):
+        self.call("plan", snapshot)
+        return Plan("p-1", self.cells, {}, self.elements)
+
+    def apply(self, plan_id):
+        self.call("apply", plan_id)
+        answer = self.answers.get("apply", {"event": "finished", "receipt_id": "r-1"})
+        if answer["event"] == "finished":
+            self.applied = {
+                tuple(cell["at"]): cell.get("to", AIR)
+                for cell in self.cells
+                if cell["kind"] != "confirm"
+            }
+        return answer
+
+    def check(self, _receipt, snapshot):
+        self.call("check", snapshot)
+        return self.answers.get("check", {"event": "finished", "verdict": "landed"})
+
+    def outstanding(self):
+        return ["r-1"] if self.applied else []
+
+    def rollback(self, receipt):
+        self.call("rollback", receipt)
+        answer = self.answers.get("rollback", {"event": "finished"})
+        if answer["event"] == "finished":
+            self.applied = {}
+        return answer
+
+
+REFUSED_ROLLBACK = {
+    "event": "refused",
+    "findings": [{"cause": "expectation_failed", "message": "expectation_failed."}],
+}
+
+
+class RunTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        handlers = {number: signal.getsignal(number) for number in gate_run.Interruptions.SIGNALS}
+        self.addCleanup(lambda: [signal.signal(*one) for one in handlers.items()])
+
+        self.run_ = run = FakeRun()
+        self.world = world_with(())
+        for name, replacement in {
+            "RUNS": self.root,
+            "Sandbox": lambda *_: run,
+            "Session": lambda *_: run,
+            "harness_revision": lambda: {},
+            "build_fixture": lambda _log: run.call("build_fixture"),
+            "sync_mod": lambda *_: (run.call("sync_mod") or Path("mod.jar"), "digest"),
+            "prepare_site": lambda *_: run.call("prepare_site") or {},
+            "remove_owned": lambda: run.call("remove_owned"),
+            "world_archive": lambda _world: b"",
+            "require_margin": lambda *_: None,
+            "print": lambda *_, **__: None,
+        }.items():
+            patcher = patch.object(gate_run, name, replacement, create=True)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        quiet = patch.object(gate_run.os, "write")
+        quiet.start()
+        self.addCleanup(quiet.stop)
+
+    def case(self, **changes):
+        values = {
+            "name": "stub",
+            "designs": (),
+            "world": lambda: self.world,
+            "box": ((0, -64, 0), (15, 8, 15)),
+            "water_diff_must_be_empty": False,
+            "wait_ticks": 200,
+            "cameras": (Camera("here", (0, 0, 0), 0.0, 0.0),),
+        }
+        return Case(**{**values, **changes})
+
+    def go(self, leave_up=False, **changes):
+        options = SimpleNamespace(
+            game_port=1, sync_port=2, wait_ticks=None, timeout=0, leave_up=leave_up,
+            engine_source=None,
+        )
+        path, result = gate_run.run_case(self.case(**changes), Path("runtime"), options)
+        self.assertEqual(json.loads(path.read_text())["failures"], result["failures"])
+        self.path = path
+        return result
+
+    def assert_failed(self, result, *messages):
+        self.assertFalse(result["passed"])
+        for message in messages:
+            self.assertTrue(
+                any(message in failure for failure in result["failures"]),
+                f"{message!r} is not in {result['failures']}",
+            )
+
+    def test_a_run_that_sees_nothing_wrong_passes_after_every_step_in_order(self):
+        result = self.go()
+
+        self.assertEqual([], result["failures"])
+        self.assertTrue(result["passed"])
+        self.assertEqual(
+            [
+                "require_free", "build_fixture", "sync_mod", "prepare_site",
+                "create", "write_world", "start", "configure", "require_settings",
+                "fetch_registry", "capture before", "plan before",
+                "require_own", "apply p-1", "wait 200", "capture after", "check after",
+                "require_own", "rollback r-1", "wait 400", "capture restored",
+                "log", "remove_owned",
+            ],
+            self.run_.calls,
+        )
+        self.assertEqual("the server's log", (self.path.parent / "server.log").read_text())
+
+    def test_water_that_moves_during_the_wait_fails(self):
+        self.run_.waiting = {BESIDE: FLOWING}
+
+        result = self.go()
+
+        self.assert_failed(result, "1 water or lava cells changed without the plan")
+        self.assert_failed(result, "1 cells differ from the start")
+
+    def test_water_the_plan_wrote_that_has_an_open_side_fails(self):
+        self.run_.cells = [written(state=SOURCE)]
+
+        result = self.go()
+
+        self.assert_failed(result, "have not moved yet")
+        self.assertEqual([list(AT)], [one["at"] for one in result["water"]["unmoved"]])
+
+    def test_planned_water_fails_only_a_case_that_allows_none(self):
+        self.run_.loaded = {(AT[0] + dx, AT[1] + dy, AT[2] + dz): DIRT for dx, dy, dz in (
+            (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1))}
+        self.world = world_with(tuple((at, json.dumps(DIRT)) for at in sorted(self.run_.loaded)))
+        self.run_.cells = [written(state=SOURCE)]
+
+        self.assertEqual([], self.go()["failures"])
+        self.assert_failed(self.go(water_diff_must_be_empty=True), "the case allows none")
+
+    def test_any_other_unplanned_change_fails_unless_the_case_allows_its_cell(self):
+        self.run_.waiting = {FAR: STONE}
+        self.assert_failed(self.go(), "1 blocks changed without the plan")
+
+        self.run_.physics = {}
+        result = self.go(allowed_changes=((FAR, "it settles there"),))
+
+        self.assertEqual([], result["failures"])
+        self.assertEqual("it settles there", result["other_changes"][0]["allowed"])
+
+    def test_a_case_cannot_allow_a_change_without_a_reason(self):
+        with self.assertRaisesRegex(ValueError, "reason"):
+            self.case(allowed_changes=((FAR, " "),))
+
+    def test_the_verdict_of_ae_check_counts(self):
+        self.run_.answers["check"] = {"event": "finished", "verdict": "differs"}
+
+        self.assert_failed(self.go(), "ae check answered differs")
+
+    def test_a_refused_apply_fails_and_is_not_waited_on(self):
+        self.run_.answers["apply"] = {"event": "refused"}
+
+        result = self.go()
+
+        self.assert_failed(result, "ae apply did not finish")
+        self.assertNotIn("wait 200", self.run_.calls)
+        self.assertIn("capture restored", self.run_.calls)
+
+    def test_a_server_that_loaded_other_cells_is_refused_before_planning(self):
+        self.run_.loaded = {FAR: STONE}
+
+        result = self.go()
+
+        self.assert_failed(result, "The server loaded 1 cells other than the capture's")
+        self.assertNotIn("plan before", self.run_.calls)
+        self.assertIn("remove_owned", self.run_.calls)
+
+    def test_a_planned_cell_outside_the_box_is_refused_before_the_apply(self):
+        self.run_.cells = [written(), written((16, -60, 7))]
+
+        self.assert_failed(self.go(), "1 planned cells lie outside the compared box")
+        self.assertNotIn("apply p-1", self.run_.calls)
+
+    def test_an_element_that_holds_no_planned_cell_is_refused_unless_the_case_says_so(self):
+        self.run_.elements = ["grade", "post"]
+
+        self.assert_failed(self.go(), "No planned cell belongs to grade")
+        self.assertNotIn("apply p-1", self.run_.calls)
+        self.assertEqual([], self.go(writes_nothing=("grade",))["failures"])
+
+    def test_an_exception_is_recorded_and_the_apply_is_still_rolled_back(self):
+        for step in ("apply p-1", "wait 200", "capture after", "check after"):
+            with self.subTest(step=step):
+                self.run_.calls.clear()
+                self.run_.fails[step] = RuntimeError("the stub broke")
+
+                result = self.go()
+
+                self.assert_failed(result, "RuntimeError: the stub broke")
+                self.assertIn("capture restored", self.run_.calls)
+                self.assertEqual({}, self.run_.applied)
+                self.assertIn("remove_owned", self.run_.calls)
+
+    def test_a_cleanup_step_that_fails_is_recorded(self):
+        for step, message in (
+            ("rollback r-1", "The rollback failed"),
+            ("log", "The server log failed"),
+            ("remove_owned", "The removal of the sandbox failed"),
+        ):
+            with self.subTest(step=step):
+                self.run_.applied = {}
+                self.run_.fails[step] = RuntimeError("the stub broke")
+
+                self.assert_failed(self.go(), message)
+
+    def test_a_refusal_before_the_sandbox_is_claimed_removes_nothing(self):
+        self.run_.fails["create"] = Refused("another sandbox appeared")
+
+        self.assert_failed(self.go(), "another sandbox appeared")
+        self.assertNotIn("remove_owned", self.run_.calls)
+        self.assertNotIn("log", self.run_.calls)
+
+    def leak(self):
+        self.run_.cells = [written(state=STONE)]
+        self.run_.waiting = {BESIDE: FLOWING}
+        self.run_.answers["rollback"] = REFUSED_ROLLBACK
+        self.run_.answers["check"] = {"event": "finished", "verdict": "differs"}
+
+    def test_a_leak_case_passes_on_unplanned_water_and_a_refused_rollback(self):
+        self.leak()
+
+        result = self.go(expect=LEAK)
+
+        self.assertEqual([], result["failures"])
+        self.assertTrue(result["passed"])
+        self.assertEqual(
+            {"unplanned_water", "check", "rollback_refused", "restore"},
+            {finding["kind"] for finding in result["findings"]},
+        )
+
+    def test_a_leak_case_fails_when_the_water_diff_sees_nothing(self):
+        self.leak()
+        self.run_.waiting = {}
+
+        self.assert_failed(self.go(expect=LEAK), "the run had no unplanned water")
+
+    def test_a_leak_case_fails_when_the_rollback_is_accepted_or_fails_another_way(self):
+        for answer in ({"event": "finished"}, {"event": "failed", "findings": []}):
+            with self.subTest(answer=answer["event"]):
+                self.run_.physics = {}
+                self.run_.applied = {}
+                self.leak()
+                self.run_.answers["rollback"] = answer
+
+                self.assert_failed(self.go(expect=LEAK), "the run had no refused rollback")
+
+    def test_a_leak_case_fails_when_an_error_comes_with_the_leak(self):
+        self.leak()
+        self.run_.fails["capture restored"] = RuntimeError("the stub broke")
+
+        self.assert_failed(self.go(expect=LEAK), "the stub broke")
+
+    def test_left_up_the_plan_is_applied_again_only_on_a_restored_world(self):
+        result = self.go(leave_up=True)
+
+        self.assertEqual("the applied plan", result["walk"]["holds"])
+        self.assertEqual(2, self.run_.calls.count("apply p-1"))
+        self.assertNotIn("remove_owned", self.run_.calls)
+
+        self.run_.calls.clear()
+        self.run_.applied = {}
+        self.run_.waiting = {BESIDE: FLOWING}
+        result = self.go(leave_up=True)
+
+        self.assertEqual("the world as the failed rollback left it", result["walk"]["holds"])
+        self.assertEqual(1, self.run_.calls.count("apply p-1"))
+
+    def test_the_wait_the_command_line_asks_for_is_the_one_waited(self):
+        options = SimpleNamespace(
+            game_port=1, sync_port=2, wait_ticks=1, timeout=0, leave_up=False, engine_source=None
+        )
+
+        gate_run.run_case(self.case(), Path("runtime"), options)
+
+        self.assertIn("wait 1", self.run_.calls)
+
+    def test_a_signal_during_the_apply_waits_for_its_answer_and_rolls_back(self):
+        apply = self.run_.apply
+
+        def interrupted(plan_id):
+            signal.raise_signal(signal.SIGTERM)
+            return apply(plan_id)
+
+        with patch.object(self.run_, "apply", interrupted):
+            result = self.go()
+
+        self.assert_failed(result, "Interrupted: SIGTERM")
+        self.assertEqual("r-1", result["apply"]["receipt_id"])
+        self.assertNotIn("wait 200", self.run_.calls)
+        self.assertEqual({}, self.run_.applied)
+
+    def test_a_signal_during_the_rollback_lets_it_finish_and_fails_the_run(self):
+        rollback = self.run_.rollback
+
+        def interrupted(receipt):
+            signal.raise_signal(signal.SIGINT)
+            return rollback(receipt)
+
+        with patch.object(self.run_, "rollback", interrupted):
+            result = self.go()
+
+        self.assert_failed(result, "Interrupted by SIGINT")
+        self.assertIn("capture restored", self.run_.calls)
+        self.assertEqual(0, result["restored"]["count"])
+
+    def test_a_signal_at_any_line_of_a_run_leaves_a_result_and_no_standing_apply(self):
+        source = gate_run.__file__
+        lines = [0]
+
+        def deliver(at):
+            count = [0]
+
+            def trace(frame, event, _argument):
+                if frame.f_code.co_filename != source or frame.f_code.co_name in (
+                    "handle", "listed", "judge", "walk", "<genexpr>", "<listcomp>",
+                ):
+                    return None
+                if event == "line":
+                    count[0] += 1
+                    # Before the handlers are installed a signal ends an untouched process.
+                    installed = getattr(signal.getsignal(signal.SIGINT), "__name__", "")
+                    if count[0] == at and installed == "handle":
+                        signal.raise_signal(signal.SIGINT)
+                lines[0] = count[0]
+                return trace
+
+            self.run_.calls.clear()
+            self.run_.applied, self.run_.claimed = {}, False
+            previous = sys.gettrace()
+            signal.signal(signal.SIGINT, signal.default_int_handler)
+            sys.settrace(trace)
+            try:
+                return self.go()
+            finally:
+                sys.settrace(previous)
+
+        deliver(0)
+        total = lines[0]
+        self.assertGreater(total, 100)
+        interrupted = 0
+        for at in range(1, total + 1):
+            with self.subTest(line=at):
+                result = deliver(at)
+
+                self.assertTrue(self.path.is_file())
+                self.assertEqual({}, self.run_.applied)
+                if self.run_.claimed:
+                    self.assertIn("remove_owned", self.run_.calls)
+                if result["interrupted_by"]:
+                    interrupted += 1
+        self.assertGreater(interrupted, 100)
+
+
+class StartTest(unittest.TestCase):
+    def test_a_world_without_a_chunk_around_the_box_is_refused_before_anything_is_made(self):
+        case = SimpleNamespace(
+            world=lambda: flat_capture(0, 0, 3, 3), box=((15, 0, 16), (16, 0, 16))
+        )
+
+        with self.assertRaisesRegex(ValueError, "edge"):
+            gate_run.start_sandbox(None, case, None, None, {})
 
 
 class EvidenceTest(unittest.TestCase):
@@ -34,9 +513,12 @@ class EvidenceTest(unittest.TestCase):
 
     def test_the_result_of_a_run_holds_neither_key_nor_password(self):
         sandbox = Sandbox(25590, 28790)
-        result = {"failures": [f"401 for {sandbox.key}"], "log": sandbox.rcon_password}
+        findings = [{"kind": "error", "message": f"401 for {sandbox.key}"}]
+        result = {"findings": findings, "log": sandbox.rcon_password}
 
-        path = finish(self.root, sandbox, CASES["post"], result, created=False, leave_up=False)
+        path = gate_run.finish(
+            self.root, sandbox, CASES["post"], result, gate_run.Interruptions(), False
+        )
 
         text = path.read_text()
         for secret in sandbox.secrets:
@@ -52,41 +534,6 @@ class EvidenceTest(unittest.TestCase):
         path = self.root / "secrets.env"
         write_private(path, b"value")
         self.assertEqual(0o600, path.stat().st_mode & 0o777)
-
-
-class VerdictTest(unittest.TestCase):
-    def test_unplanned_water_always_fails_and_planned_water_only_where_none_is_allowed(self):
-        landed = {"event": "finished", "verdict": "landed"}
-        dry = SimpleNamespace(water_diff_must_be_empty=True)
-        wet = SimpleNamespace(water_diff_must_be_empty=False)
-
-        self.assertEqual([], judge(dry, {"planned": [], "unplanned": []}, landed))
-        self.assertEqual([], judge(wet, {"planned": [{}], "unplanned": []}, landed))
-        self.assertEqual(1, len(judge(dry, {"planned": [{}], "unplanned": []}, landed)))
-        self.assertEqual(1, len(judge(wet, {"planned": [], "unplanned": [{}]}, landed)))
-        differs = {"event": "finished", "verdict": "differs"}
-        self.assertEqual(1, len(judge(wet, {"planned": [], "unplanned": []}, differs)))
-
-    def test_a_refused_rollback_and_a_world_left_changed_are_both_failures(self):
-        before = Capture(flat_capture(0, 0, 1, 1))
-        cell = ((1, -60, 1), (1, -60, 1))
-        left = Capture(flat_capture(0, 0, 1, 1, [(cell, STONE)]))
-        sent = []
-        refused = {"event": "refused", "findings": [{"message": "expectation_failed"}]}
-        session = SimpleNamespace(
-            outstanding=lambda: ["r-000000000001"],
-            rollback=lambda receipt: sent.append(receipt) or refused,
-            capture=lambda name: left,
-        )
-        sandbox = SimpleNamespace(require_own=lambda: None, wait_ticks=lambda ticks: None)
-        result = {"failures": []}
-
-        restore(session, sandbox, before, result)
-
-        self.assertEqual(["r-000000000001"], sent)
-        self.assertEqual(1, result["restored"]["count"])
-        self.assertEqual(2, len(result["failures"]))
-        self.assertIn("expectation_failed", result["failures"][0])
 
 
 class OutstandingTest(unittest.TestCase):
@@ -111,30 +558,70 @@ class OutstandingTest(unittest.TestCase):
 
 
 class InterruptionTest(unittest.TestCase):
+    def setUp(self):
+        quiet = patch.object(gate_run.os, "write")
+        quiet.start()
+        self.addCleanup(quiet.stop)
+
     def test_a_signal_during_a_held_step_is_raised_after_it_and_only_once(self):
-        interruptions = Interruptions()
+        interruptions = gate_run.Interruptions()
         finished = []
 
-        with self.assertRaises(Interrupted), patch("gate_run.os.write"):
+        with self.assertRaises(gate_run.Interrupted), interruptions.interruptible():
             with interruptions.held_off():
                 interruptions.handle(signal.SIGINT, None)
                 finished.append("apply")
-        with patch("gate_run.os.write"):
-            interruptions.handle(signal.SIGTERM, None)
-            with interruptions.held_off():
-                finished.append("rollback")
+        interruptions.handle(signal.SIGTERM, None)
+        with interruptions.held_off():
+            finished.append("rollback")
+        with interruptions.interruptible():
+            finished.append("after")
 
-        self.assertEqual(["apply", "rollback"], finished)
+        self.assertEqual(["apply", "rollback", "after"], finished)
         self.assertEqual("SIGINT", interruptions.received)
 
-    def test_the_first_signal_passes_an_exception_handler(self):
-        interruptions = Interruptions()
+    def test_a_signal_outside_interruptible_work_stops_the_next_of_it(self):
+        interruptions = gate_run.Interruptions()
+        interruptions.handle(signal.SIGALRM, None)
 
-        with self.assertRaises(Interrupted):
+        with self.assertRaises(gate_run.Interrupted), interruptions.interruptible():
+            self.fail("The work must not start")
+
+    def test_the_first_signal_passes_an_exception_handler(self):
+        interruptions = gate_run.Interruptions()
+
+        with self.assertRaises(gate_run.Interrupted), interruptions.interruptible():
             try:
                 interruptions.handle(signal.SIGALRM, None)
             except Exception:
                 self.fail("An interruption must not be caught as an exception")
+
+
+class CommandTest(unittest.TestCase):
+    def test_refuses_an_engine_source_with_a_user_or_password_without_repeating_it(self):
+        for source in (
+            "https://user:EXAMPLE-SECRET@host.example/engine.git",
+            "https://EXAMPLE-SECRET@host.example/engine.git",
+            "EXAMPLE-SECRET@host.example:engine.git",
+        ):
+            with self.subTest(source=source.replace("EXAMPLE-SECRET", "...")):
+                with self.assertRaises(Refused) as refused:
+                    gate.main(["run", "post", "--engine-source", source])
+                self.assertNotIn("EXAMPLE-SECRET", str(refused.exception))
+
+    def test_refuses_a_wait_below_one_tick(self):
+        for count in ("0", "-5"):
+            with self.subTest(count=count), self.assertRaises(SystemExit), patch("sys.stderr"):
+                gate.arguments(["run", "post", "--wait-ticks", count])
+        self.assertEqual(1, gate.arguments(["run", "post", "--wait-ticks", "1"]).wait_ticks)
+
+    def test_one_lock_whatever_the_temporary_directory_is(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(gate, "LOCK", Path(folder) / "lock"), gate.machine_lock():
+                with patch.dict("os.environ", {"TMPDIR": folder}), self.assertRaises(Refused):
+                    with gate.machine_lock():
+                        self.fail("A second command must not get the lock")
+        self.assertEqual(Path("/tmp"), gate.LOCK.parent)
 
 
 class CaseTest(unittest.TestCase):
@@ -144,6 +631,7 @@ class CaseTest(unittest.TestCase):
                 require_margin(case.world(), case.box)
                 self.assertTrue(all(design.is_file() for design in case.designs))
                 self.assertTrue(case.cameras and case.wait_ticks > 0)
+        self.assertEqual(LEAK, CASES["bank-leak"].expect)
 
     def test_a_case_can_start_from_a_stored_snapshot(self):
         with tempfile.TemporaryDirectory() as folder:
