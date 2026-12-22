@@ -362,18 +362,59 @@ final class StructureLineTest {
   }
 
   @Test
-  void allowsNoClimbAtAMaxGradeOfZeroOrLess() {
+  void takesAMaxGradeOfZeroAsALevelLine() {
     var climbing = List.of(at(0, 70, 0), at(30, 71, 0));
     var level = List.of(at(0, 70, 0), at(30, 70, 0));
+    var none = new Rational(0, 1);
 
-    for (Rational limit : List.of(new Rational(0, 1), new Rational(-1, 6))) {
-      assertDoesNotThrow(() -> read(Map.of("path", level, "max_grade", limit)));
+    assertDoesNotThrow(() -> read(Map.of("path", level, "max_grade", none)));
+    assertStop(
+        refused(Map.of("path", climbing, "max_grade", none)),
+        "The path of arch climbs 1 in 30 from station 0, steeper than the limit, which allows no"
+            + " climb.",
+        box(0, 70, 0, 30, 71, 0),
+        Optional.of(subject("path", 1)));
+  }
+
+  @Test
+  void refusesAMaxGradeBelowZeroEvenForALevelLine() {
+    var level = List.of(at(0, 70, 0), at(30, 70, 0));
+
+    assertStop(
+        refused(Map.of("path", level, "max_grade", new Rational(-1, 6))),
+        "The max_grade of arch is below 0. Write 0 for a line that stays level, or a grade such as"
+            + " 1/6.",
+        SITE,
+        Optional.of(subject("max_grade")));
+  }
+
+  @Test
+  void refusesAStretchWrittenBesideAPathOfItsOwn() {
+    var path = List.of(at(0, 70, 0), at(30, 70, 0));
+
+    for (String member : List.of("from", "to")) {
       assertStop(
-          refused(Map.of("path", climbing, "max_grade", limit)),
-          "The path of arch climbs 1 in 30 from station 0, steeper than the limit, which allows no"
-              + " climb.",
-          box(0, 70, 0, 30, 71, 0),
-          Optional.of(subject("path", 1)));
+          refused(Map.of("path", path, member, 4L)),
+          "The element arch has "
+              + member
+              + " beside path. A structure on its own path covers all of it, so leave "
+              + member
+              + " out.",
+          SITE,
+          Optional.of(subject(member)));
+    }
+  }
+
+  @Test
+  void refusesARadiusWrittenBesideCarries() {
+    // An empty list is written too.
+    for (List<Long> radius : List.of(List.of(4L), List.<Long>of())) {
+      assertStop(
+          refusedCarried(Map.of("radius", radius)),
+          "The element arch has radius beside carries. A carried line has the radii of its host, so"
+              + " leave radius out.",
+          SITE,
+          Optional.of(subject("radius")));
     }
   }
 

@@ -93,8 +93,11 @@ record StructureLine(
           .at(subject(structure, PATH));
     }
 
+    requireMembersOfItsLine(problem, own);
+    Rational limit = maxGrade(problem);
+
     Stretch stretch = own ? own(problem) : carried(problem);
-    requireGrades(structure, own, stretch);
+    requireGrades(structure, own, stretch, limit);
 
     LaidLine laid = stretch.laid();
     return new StructureLine(
@@ -105,6 +108,57 @@ record StructureLine(
         stretch.first(),
         stretch.last(),
         subject(structure, own ? PATH : CARRIES));
+  }
+
+  /// Refuses a member that has no meaning for the way the line is given, so that nothing written is
+  /// dropped without a word.
+  private static void requireMembersOfItsLine(Problem problem, boolean own) {
+    if (own) {
+      String cause = "A structure on its own path covers all of it";
+      requireAbsent(problem, FROM, "path", cause);
+      requireAbsent(problem, TO, "path", cause);
+    } else {
+      requireAbsent(problem, RADIUS, "carries", "A carried line has the radii of its host");
+    }
+  }
+
+  private static void requireAbsent(Problem problem, Name member, String beside, String cause) {
+    Element structure = problem.element();
+    if (structure.has(member)) {
+      throw new Refusal(
+              "The element "
+                  + structure.name().text()
+                  + " has "
+                  + member.text()
+                  + " beside "
+                  + beside
+                  + ". "
+                  + cause
+                  + ", so leave "
+                  + member.text()
+                  + " out.",
+              problem.bounds())
+          .at(subject(structure, member));
+    }
+  }
+
+  /// The steepest a run may be. A grade has no direction, so it is never below 0.
+  private static Rational maxGrade(Problem problem) {
+    Element structure = problem.element();
+    if (!structure.has(MAX_GRADE)) {
+      return DEFAULT_MAX_GRADE;
+    }
+
+    Rational limit = structure.number(MAX_GRADE);
+    if (limit.numerator() < 0) {
+      throw new Refusal(
+              "The max_grade of "
+                  + structure.name().text()
+                  + " is below 0. Write 0 for a line that stays level, or a grade such as 1/6.",
+              problem.bounds())
+          .at(subject(structure, MAX_GRADE));
+    }
+    return limit;
   }
 
   private static Stretch own(Problem problem) {
@@ -368,8 +422,8 @@ record StructureLine(
   }
 
   /// Refuses a run steeper than `max_grade` that has two neighboring stations in the stretch.
-  private static void requireGrades(Element structure, boolean own, Stretch stretch) {
-    Rational limit = structure.has(MAX_GRADE) ? structure.number(MAX_GRADE) : DEFAULT_MAX_GRADE;
+  private static void requireGrades(
+      Element structure, boolean own, Stretch stretch, Rational limit) {
     LaidLine laid = stretch.laid();
     for (LaidLine.Run run : laid.runs()) {
       int enters = Math.max(run.start(), stretch.first());
