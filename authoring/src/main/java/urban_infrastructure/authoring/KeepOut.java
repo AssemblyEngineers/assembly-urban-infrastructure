@@ -1,32 +1,45 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.StructureMembers;
 
 /// The boxes a structure may not touch: the ones its `keep` member gives and the ones the site
 /// protects.
 ///
+/// A solver asks it about the cells the structure would set or clear:
+///
+/// ```java
+/// Optional<Refusal> met = KeepOut.read(problem).met(cells);
+/// if (met.isPresent()) {
+///   return met.get().stopped();
+/// }
+/// ```
+///
 /// @param structure the name of the structure
 /// @param keep the boxes of `keep`, in written order
 /// @param protections the boxes the site protects
-record KeepOut(Name structure, List<Box> keep, List<Box> protections) {
-  private static final Name KEEP = new Name("keep");
-  private static final Name BOX = new Name("box");
+public record KeepOut(Name structure, List<Box> keep, List<Box> protections) {
+  private static final Name KEEP = StructureMembers.KEEP.name();
+  private static final Name BOX = StructureMembers.BOX.name();
 
-  KeepOut {
+  public KeepOut {
     keep = List.copyOf(keep);
     protections = List.copyOf(protections);
   }
 
-  /// Reads the boxes of the solve's target and of its site.
-  static KeepOut read(Problem problem) {
+  /// Reads the boxes of the solve's target and of its site. The solve is stale once the site's
+  /// protections change.
+  public static KeepOut read(Problem problem) {
     Element structure = problem.element();
     var keep = new ArrayList<Box>();
     if (structure.has(KEEP)) {
@@ -38,14 +51,24 @@ record KeepOut(Name structure, List<Box> keep, List<Box> protections) {
   }
 
   /// The stop for cells that meet a box the structure may not touch. It is for the first such box:
-  /// those of `keep` come first, in written order, and then those the site protects.
+  /// those of `keep` come first, in written order, and then those the site protects. So ask about
+  /// all the cells at once: asked one by one, the first cell would decide the box.
   ///
-  /// @param cells the cells the structure would use
+  /// @param cells the cells the structure would use, in any order
   /// @return the stop, or empty when the cells meet no box
+  public Optional<Refusal> met(Collection<Position> cells) {
+    return first(box -> cells.stream().anyMatch(at -> HostLine.contains(box, at)));
+  }
+
+  /// As [#met(Collection)], for cells that fill a box.
   Optional<Refusal> met(Box cells) {
+    return first(box -> meets(box, cells));
+  }
+
+  private Optional<Refusal> first(Predicate<Box> touched) {
     for (int entry = 0; entry < keep.size(); entry++) {
       Box box = keep.get(entry);
-      if (meets(box, cells)) {
+      if (touched.test(box)) {
         String reason =
             "The structure "
                 + structure.text()
@@ -59,7 +82,7 @@ record KeepOut(Name structure, List<Box> keep, List<Box> protections) {
     }
 
     for (Box box : protections) {
-      if (meets(box, cells)) {
+      if (touched.test(box)) {
         String reason =
             "The site protects the box "
                 + described(box)

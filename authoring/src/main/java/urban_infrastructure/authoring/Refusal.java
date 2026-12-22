@@ -10,7 +10,18 @@ import org.assemblyengine.extension.api.space.Box;
 /// Why a structure cannot be solved, with the blocks concerned and, where one is at fault, the
 /// member to change. A solver catches it and returns [#stopped()] in place of a solution. It has
 /// the shape of Earthworks' `Refusal`, which the published 0.1.0 does not have.
-final class Refusal extends RuntimeException {
+///
+/// A solver of another component gets one from [StructureLine] or [KeepOut], and returns it:
+///
+/// ```java
+/// try {
+///   StructureLine line = StructureLine.read(problem);
+///   ...
+/// } catch (Refusal refused) {
+///   return refused.stopped();
+/// }
+/// ```
+public final class Refusal extends RuntimeException {
   private static final long serialVersionUID = 1L;
 
   private final transient Box box;
@@ -36,7 +47,7 @@ final class Refusal extends RuntimeException {
 
   /// The outcome of a solve that ends on this refusal: its reason, with one stop at its box and at
   /// the member it names, if any.
-  Stopped stopped() {
+  public Stopped stopped() {
     var stop = new Stop(getMessage(), box, Optional.ofNullable(subject));
     return new Stopped(getMessage(), List.of(stop));
   }
