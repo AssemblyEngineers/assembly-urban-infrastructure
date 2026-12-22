@@ -38,6 +38,16 @@ record Design(Name road, List<Position> corners, List<Long> radii, long width) {
     if (corners.size() < 2) {
       throw new Refusal("A road's line needs at least two corners.", bounds, line());
     }
+    if (corners.size() > Profile.MAX_CORNERS) {
+      throw new Refusal(
+          "The road's line has "
+              + corners.size()
+              + " corners. A road takes at most "
+              + Profile.MAX_CORNERS
+              + ".",
+          bounds,
+          line());
+    }
 
     for (int i = 0; i < corners.size(); i++) {
       Position corner = corners.get(i);

@@ -8,6 +8,7 @@ import earthworks.authoring.Formation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
+import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Name;
@@ -208,11 +209,21 @@ final class RoadSolverTest {
     @Test
     void aLineLongerThanARoadTakes() {
       var line = new ArrayList<Position>();
-      for (int i = 0; i <= 1100; i++) {
-        line.add(corner(i % 2 == 0 ? 0 : 60, DECK, 0));
+      for (int i = 0; i <= 660; i++) {
+        line.add(corner(i % 2 == 0 ? 0 : 100, DECK, 0));
       }
+      var site = new TestSite(line, 3).bounds(corner(-8, 0, -8), corner(127, 127, 63));
 
-      assertStop(new TestSite(line, 3), "66000 blocks long", "line", -1);
+      assertStop(site, "66000 blocks long", "line", -1);
+    }
+
+    @Test
+    void asManyCornersAsARoadTakesAndOneMore() {
+      var most = new TestSite(straight(1024), 3).bounds(corner(-8, 0, -8), corner(1100, 127, 8));
+      var more = new TestSite(straight(1025), 3).bounds(corner(-8, 0, -8), corner(1100, 127, 8));
+
+      assertEquals(3 * 1024, most.rows().size());
+      assertStop(more, "1025 corners. A road takes at most 1024", "line", -1);
     }
 
     @Test
@@ -244,6 +255,14 @@ final class RoadSolverTest {
     }
 
     @Test
+    void aFoldTooDeepThatOnlyWalkingFinds() {
+      var site =
+          new TestSite(List.of(corner(2, DECK, 3), corner(0, DECK, 0), corner(1, DECK, 2)), 3);
+
+      assertStop(site, "cannot be laid: the line folds back on itself too far", "line", -1);
+    }
+
+    @Test
     void aRadiusTooLargeForTheLegsBesideItsCorner() {
       var site = new TestSite(bend(), 3).radius(40L);
 
@@ -253,7 +272,7 @@ final class RoadSolverTest {
     @Test
     void aDeckTooWideForTheTurnsOfTheLine() {
       var site =
-          new TestSite(List.of(corner(9, DECK, 9), corner(8, DECK, 9), corner(11, DECK, 10)), 3);
+          new TestSite(List.of(corner(0, DECK, 0), corner(20, DECK, 0), corner(20, DECK, 2)), 9);
 
       assertStop(site, "A deck this wide cannot be laid", "width", -1);
     }
@@ -263,7 +282,42 @@ final class RoadSolverTest {
       var site =
           new TestSite(List.of(corner(9, DECK, 9), corner(7, DECK, 11), corner(7, DECK, 8)), 3);
 
-      assertStop(site, "misses one of its corners", "line", -1);
+      assertStop(site, "folds back on itself at corner 2", "line", 1);
+    }
+
+    @Test
+    void aNextLegThatTakesTheCornersCellOutOfTheWalk() {
+      var site =
+          new TestSite(List.of(corner(0, DECK, 0), corner(0, DECK, 4), corner(1, DECK, 2)), 3);
+
+      assertStop(site, "folds back on itself at corner 2", "line", 1);
+    }
+
+    @Test
+    void aFoldBeforeACornerTheWalkStillPasses() {
+      var site =
+          new TestSite(
+                  List.of(
+                      corner(4, DECK, 5),
+                      corner(1, DECK, 1),
+                      corner(2, DECK, 2),
+                      corner(2, DECK, 3),
+                      corner(1, DECK, 0)),
+                  3)
+              .radius(0L, 2L, 0L);
+
+      assertStop(site, "folds back on itself at corner 2", "line", 1);
+    }
+
+    @Test
+    void cornersWhoseStationsGoBackwards() {
+      var site =
+          new TestSite(
+              List.of(
+                  corner(0, DECK, 5), corner(1, DECK, 0), corner(1, DECK, 1), corner(0, DECK, 0)),
+              3);
+
+      assertStop(site, "folds back on itself at corner 3", "line", 2);
     }
 
     @Test
@@ -272,6 +326,62 @@ final class RoadSolverTest {
 
       assertStop(site, "The deck leaves the site at 0, -9", "width", -1);
       assertEquals(new Box(new Position(0, 0, -9), new Position(0, 127, -9)), site.stop().box());
+    }
+  }
+
+  /// Lines that pass through a column twice, at one height, before they climb.
+  @Nested
+  class Loops {
+    @Test
+    void theClimbAfterACrossedCornerStartsAtTheSecondPass() {
+      var site =
+          new TestSite(
+                  List.of(
+                      corner(6, DECK, 2),
+                      corner(6, DECK, 10),
+                      corner(2, DECK, 10),
+                      corner(2, DECK, 6),
+                      corner(6, DECK, 6),
+                      corner(31, DECK + 1, 6)),
+                  3)
+              .radius(1L, 1L, 1L, 0L);
+
+      List<Formation.Row> climb =
+          site.rows().stream().filter(row -> row.x() >= 8 && row.z() >= 5 && row.z() <= 7).toList();
+
+      // The pinned ground is one below the deck, which steps up 13 cells past x = 6.
+      assertEquals(3 * 24, climb.size());
+      for (Formation.Row row : climb) {
+        assertEquals(row.x() < 19 ? DECK - 1 : DECK, row.topY(), row.toString());
+      }
+    }
+
+    @Test
+    void aLongClimbStartsWhereTheLineCrossesItself() {
+      var site =
+          new TestSite(
+                  List.of(
+                      corner(0, DECK, 30),
+                      corner(40, DECK, 30),
+                      corner(40, DECK, 50),
+                      corner(25, DECK, 50),
+                      corner(25, DECK, 30),
+                      corner(25, DECK + 6, -40)),
+                  3)
+              .radius(5L, 5L, 5L, 0L)
+              .bounds(corner(-8, 0, -48), corner(63, 127, 63));
+
+      List<Formation.Row> climb =
+          site.rows().stream().filter(row -> row.x() == 25 && row.z() < 30).toList();
+
+      // The ground carries the deck up to 2 blocks above where it started, the 29th cell north
+      // of the crossing. The third block starts at the 30th.
+      assertEquals(29, climb.size());
+      for (Formation.Row row : climb) {
+        int cell = 30 - row.z();
+        long height = DECK + (cell >= 6 ? 1 : 0) + (cell >= 18 ? 1 : 0);
+        assertEquals(height - 1, row.topY(), row.toString());
+      }
     }
   }
 
@@ -342,6 +452,11 @@ final class RoadSolverTest {
 
       assertStop(site, "no captured ground at 0, 0", "line", -1);
     }
+  }
+
+  /// A straight line along x with a corner in every cell.
+  private static List<Position> straight(int corners) {
+    return IntStream.range(0, corners).mapToObj(x -> corner(x, DECK, 0)).toList();
   }
 
   /// A level line with one sharp corner between its ends.

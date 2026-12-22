@@ -22,6 +22,11 @@ ROAD_EDITS = (
     ("radius = [4, 0, 0]", "radius = [4, 0]", "one radius for each corner between its ends: 3, not 2"),
     ("radius = [4, 0, 0]", "radius = [9, 0, 0]", "A radius is too large"),
     ("width = 3", "width = 4", "an odd number of at least 3, not 4"),
+    (
+        "[[3, -60, 13], [3, -60, 3], [8, -60, 3], [26, -57, 3], [30, -57, 3]]\n  radius = [4, 0, 0]",
+        "[[4, -60, 6], [7, -60, 3], [7, -60, 9], [5, -60, 6], [5, -60, 12]]\n  radius = [1, 1, 0]",
+        "folds back on itself at corner 4",
+    ),
 )
 
 

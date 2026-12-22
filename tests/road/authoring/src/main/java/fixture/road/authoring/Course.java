@@ -27,17 +27,15 @@ record Course(
 
   static Course lay(Design design, Box bounds) {
     Line line = line(design);
+    List<Path.Cell> walk = walk(design, line);
+    int[] cornerStations = Profile.cornerStations(design.corners(), design.radii(), walk);
+    int folded = Profile.folded(cornerStations);
+    if (folded >= 0) {
+      throw design.refuse(folded, "The line folds back on itself at corner " + (folded + 1) + ".");
+    }
+
     List<Position> columns = columns(design, line, bounds);
     checkCurves(design);
-
-    List<Path.Cell> walk = line.stations();
-    int[] cornerStations = Profile.cornerStations(design.corners(), design.radii(), walk);
-    if (cornerStations == null) {
-      throw new Refusal(
-          "The line folds back on itself and misses one of its corners.",
-          design.around(0, design.corners().size() - 1),
-          design.line());
-    }
     checkGrades(design, cornerStations);
 
     long[] heights = Profile.heights(design.corners(), cornerStations, walk.size());
@@ -65,6 +63,18 @@ record Course(
         throw new Refusal(reason, design.around(0, design.corners().size() - 1), design.line());
       }
       throw design.refuseRadius("A radius is too large for the legs beside its corner.");
+    }
+  }
+
+  /// The cells of the line. A fold too deep is only found on walking them, after the line is laid.
+  private static List<Path.Cell> walk(Design design, Line line) {
+    try {
+      return line.stations();
+    } catch (IllegalArgumentException unfit) {
+      throw new Refusal(
+          "The road's line cannot be laid: " + unfit.getMessage() + ".",
+          design.around(0, design.corners().size() - 1),
+          design.line());
     }
   }
 

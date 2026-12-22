@@ -127,10 +127,15 @@ heights as follows.
   each sharp corner and rounds the others.
 * A station is one cell of the finished line's walk, counted from 0 at the first corner, curves
   included.
-* The two ends and each corner where the line does not turn in an arc lie on stations. Between two
-  of them the height changes evenly from station to station, worked out in whole numbers and
-  rounded once to a whole block, with halves going up. A run on a slant has a station for each
-  step along x or z.
+* The two ends and each corner where the line does not turn in an arc lie on stations. A corner
+  between the ends has the last station of the line made of the corners up to it.
+* A line that folds back on itself is refused. It folds at a corner where the walk of that
+  shorter line is not the start of the whole line's walk, or where a station does not come after
+  the one before it. A walk undoes a step that goes straight back, so laying the next leg can
+  take cells out from before a corner.
+* Between two corners that lie on stations the height changes evenly from station to station,
+  worked out in whole numbers and rounded once to a whole block, with halves going up. A run on a
+  slant has a station for each step along x or z.
 * A corner that the line rounds has to have the same height as the corners on either side of it.
 
 A structure that crosses an element reads its roadway footprint, which comes from the same three
@@ -149,11 +154,12 @@ reader has to do that itself: its solver saves the digest that `digestOf` gives 
 its payload, and its lowerer compares the saved digest with `digestOf` and refuses with
 `stale_solution` when they differ.
 
-`HostLine` refuses a named element that has no `line`, fewer than two corners, no `radius`
-member, a number of radii other than one for each inner corner, no odd `width`, a line that
-cannot be laid or that misses a sharp corner, or a rounded corner that climbs. A reader that
-takes the host from the solve's `Problem` also refuses a corner outside the site and a width
-wider than the site. `HostLine` does not apply a host's own limits, such as a steepest grade.
+`HostLine` refuses a named element that has no `line`, fewer than two or more than 1,024
+corners, no `radius` member, a number of radii other than one for each inner corner, no odd
+`width`, a line that cannot be laid or that folds back on itself, or a rounded corner that
+climbs. A reader that takes the host from the solve's `Problem` also refuses a corner outside
+the site and a width wider than the site. `HostLine` does not apply a host's own limits, such as
+a steepest grade.
 
 ### The stand-in road
 
@@ -182,17 +188,19 @@ width, the lowerer refuses with `stale_solution`. `ae plan` then reports the roa
 solve, and the solve gives the reason. It uses that word because the Engine runs no solver while
 the lowerer refuses in other words. A deck that lowers but that the Engine finds fault with, such
 as one with cells outside the site or with blocks left floating, also stops the solve, with the
-Engine's finding instead of the road's reason.
+Engine's finding instead of the road's reason. A line that the lowerer can lay and the solver
+would refuse, such as a slant climb, plans against the old formation until the road is solved
+again by name.
 
 The road's solve stops, with the reason and the member at fault, when:
 
-* the line has fewer than two corners, a corner lies outside the site, or two corners in a row
-  share a column
+* the line has fewer than two or more than 1,024 corners, a corner lies outside the site, or two
+  corners in a row share a column
 * there is not one radius for each inner corner, or a radius is below 0 or above 33554432
 * the line is more than 65,536 blocks long, counted along x and z
 * the width is even, below 3, above 65 or wider than the site
-* the line or a deck of that width cannot be laid, the line misses one of its sharp corners, or
-  the deck leaves the site
+* the line or a deck of that width cannot be laid, the line folds back on itself, or the deck
+  leaves the site
 * a stretch both curves and climbs
 * a run is steeper than 1 in 6
 * a climbing run is on a slant instead of along x or z

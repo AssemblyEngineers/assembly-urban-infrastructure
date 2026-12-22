@@ -29,6 +29,10 @@ record HostLine(
   private static final Name RADIUS = new Name("radius");
   private static final Name WIDTH = new Name("width");
 
+  /// The most corners a host's line may have. Each one the line passes through costs a walk of the
+  /// line up to it.
+  private static final int MAX_CORNERS = 1024;
+
   HostLine {
     corners = List.copyOf(corners);
     stations = List.copyOf(stations);
@@ -67,16 +71,23 @@ record HostLine(
 
     Line line;
     List<Path.Cell> walk;
-    List<Path.BandCell> band;
     try {
       line = new Line(corners, radii);
       walk = line.stations();
-      band = line.cells(width);
     } catch (IllegalArgumentException unfit) {
-      throw refusal(host, "has a line that cannot be laid: " + unfit.getMessage());
+      throw unlayable(host, unfit);
     }
 
+    // The corners are checked first, since a line that folds back on itself says more than a deck
+    // that cannot be laid along it.
     List<Position> stations = stations(host, corners, radii, walk);
+
+    List<Path.BandCell> band;
+    try {
+      band = line.cells(width);
+    } catch (IllegalArgumentException unfit) {
+      throw unlayable(host, unfit);
+    }
     return new HostLine(corners, line, stations, roadway(band, stations));
   }
 
@@ -117,6 +128,9 @@ record HostLine(
 
     if (corners.size() < 2) {
       throw refusal(host, "has a line of fewer than two corners");
+    }
+    if (corners.size() > MAX_CORNERS) {
+      throw refusal(host, "has a line of " + corners.size() + " corners, more than " + MAX_CORNERS);
     }
     return corners;
   }
@@ -172,7 +186,10 @@ record HostLine(
         continue;
       }
 
-      int end = i == corners.size() - 1 ? walk.size() - 1 : station(host, walk, corner, start);
+      int end = i == corners.size() - 1 ? walk.size() - 1 : station(host, corners, radii, walk, i);
+      if (end <= start) {
+        throw folded(host, i);
+      }
       for (int station = start; station <= end; station++) {
         heights[station] = height(from.y(), corner.y(), station - start, end - start);
       }
@@ -205,15 +222,41 @@ record HostLine(
     }
   }
 
-  /// The first station at or after `start` in a corner's column.
-  private static int station(Element host, List<Path.Cell> walk, Position corner, int start) {
-    for (int station = start; station < walk.size(); station++) {
-      Position at = walk.get(station).at();
-      if (at.x() == corner.x() && at.z() == corner.z()) {
-        return station;
+  /// The station of a corner the line passes through: the last cell of the line made of the corners
+  /// up to it.
+  ///
+  /// That walk is not always the start of the whole line's. A walk undoes a step that goes straight
+  /// back, so where a line folds back on itself, laying the next leg takes cells out from before
+  /// the corner. Such a line is refused.
+  private static int station(
+      Element host, List<Position> corners, List<Long> radii, List<Path.Cell> walk, int corner) {
+    var rounded = new ArrayList<>(radii.subList(0, corner));
+    rounded.add(0L);
+
+    List<Path.Cell> prefix;
+    try {
+      prefix = new Line(corners.subList(0, corner + 1), rounded).stations();
+    } catch (IllegalArgumentException unfit) {
+      throw folded(host, corner);
+    }
+
+    if (prefix.size() > walk.size()) {
+      throw folded(host, corner);
+    }
+    for (int i = 0; i < prefix.size(); i++) {
+      if (!prefix.get(i).at().equals(walk.get(i).at())) {
+        throw folded(host, corner);
       }
     }
-    throw refusal(host, "has a line that misses its corner at " + corner.x() + ", " + corner.z());
+    return prefix.size() - 1;
+  }
+
+  private static Refusal folded(Element host, int corner) {
+    return refusal(host, "has a line that folds back on itself at corner " + (corner + 1));
+  }
+
+  private static Refusal unlayable(Element host, IllegalArgumentException unfit) {
+    return refusal(host, "has a line that cannot be laid: " + unfit.getMessage());
   }
 
   /// The height `step` stations into a run of `run` stations, rounded to a whole block with halves

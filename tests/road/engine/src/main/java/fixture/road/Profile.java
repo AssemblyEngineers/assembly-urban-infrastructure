@@ -20,6 +20,13 @@ public final class Profile {
   /// The longest line a road takes, in blocks along x and z added over its legs.
   public static final long MAX_LENGTH = 65_536;
 
+  /// The most corners a road takes. Each one the line passes through costs a walk of the line up to
+  /// it.
+  public static final long MAX_CORNERS = 1024;
+
+  /// What [#cornerStations] gives a corner at which the line folds back on itself.
+  public static final int FOLDED = -2;
+
   /// The largest radius a walked path takes.
   public static final long MAX_RADIUS = 33_554_432;
 
@@ -50,10 +57,10 @@ public final class Profile {
     return takesCorners(corners);
   }
 
-  /// Whether there are two corners or more, each within reach and in another column than the one
-  /// before, on a line that is not too long.
+  /// Whether there are two corners or more but not too many, each within reach and in another
+  /// column than the one before, on a line that is not too long.
   private static boolean takesCorners(List<Position> corners) {
-    if (corners.size() < 2) {
+    if (corners.size() < 2 || corners.size() > MAX_CORNERS) {
       return false;
     }
 
@@ -118,38 +125,72 @@ public final class Profile {
     return i > 0 && i < corners.size() - 1 && radii.get(i) > 0 && turn(corners, i) != 0;
   }
 
-  /// The station of each corner, -1 for a rounded one. Null when the walk misses a corner that the
-  /// line should pass through.
+  /// The station of each corner, -1 for a rounded one. A corner the line passes through is the end
+  /// of the line made of the corners up to it, so its station is the last of that prefix's walk.
+  ///
+  /// The prefix's walk is not always the start of the whole line's. A walk undoes a step that goes
+  /// straight back, so where a line folds back on itself, laying the next leg takes cells out from
+  /// before the corner. Such a corner, and one whose station is not beyond the one before it, is
+  /// [#FOLDED], and the corners after it are not looked at.
   public static int[] cornerStations(
       List<Position> corners, List<Long> radii, List<Path.Cell> walk) {
     var stations = new int[corners.size()];
-    stations[corners.size() - 1] = walk.size() - 1;
-
-    int from = 0;
-    for (int i = 1; i < corners.size() - 1; i++) {
+    int last = 0;
+    for (int i = 1; i < corners.size(); i++) {
       if (curves(corners, radii, i)) {
         stations[i] = -1;
         continue;
       }
 
-      from = stationOf(walk, corners.get(i), from);
-      if (from < 0) {
-        return null;
+      int station = i == corners.size() - 1 ? walk.size() - 1 : prefixEnd(corners, radii, walk, i);
+      if (station <= last) {
+        stations[i] = FOLDED;
+        return stations;
       }
-      stations[i] = from;
+      stations[i] = station;
+      last = station;
     }
     return stations;
   }
 
-  /// The first station at or after `from` in a corner's column, or -1.
-  private static int stationOf(List<Path.Cell> walk, Position corner, int from) {
-    for (int station = from; station < walk.size(); station++) {
-      Position at = walk.get(station).at();
-      if (at.x() == corner.x() && at.z() == corner.z()) {
-        return station;
+  /// The first corner that [#cornerStations] marked [#FOLDED], or -1.
+  public static int folded(int[] cornerStations) {
+    for (int i = 0; i < cornerStations.length; i++) {
+      if (cornerStations[i] == FOLDED) {
+        return i;
       }
     }
     return -1;
+  }
+
+  /// The last station of the walk of the line up to a corner, or [#FOLDED] when that walk is not
+  /// the start of the whole line's, cell for cell in plan.
+  private static int prefixEnd(
+      List<Position> corners, List<Long> radii, List<Path.Cell> walk, int corner) {
+    var plan = new ArrayList<Position>();
+    var rounded = new ArrayList<Long>();
+    for (int i = 0; i <= corner; i++) {
+      plan.add(new Position(corners.get(i).x(), walk.get(0).at().y(), corners.get(i).z()));
+      rounded.add(i == corner ? 0L : radii.get(i));
+    }
+
+    List<Path.Cell> prefix;
+    try {
+      prefix = new Path(plan, rounded, Path.Laying.WALKED).cells(0);
+    } catch (IllegalArgumentException unfit) {
+      return FOLDED;
+    }
+    if (prefix.size() > walk.size()) {
+      return FOLDED;
+    }
+    for (int i = 0; i < prefix.size(); i++) {
+      Position own = prefix.get(i).at();
+      Position whole = walk.get(i).at();
+      if (own.x() != whole.x() || own.z() != whole.z()) {
+        return FOLDED;
+      }
+    }
+    return prefix.size() - 1;
   }
 
   /// The height of every station. A rounded corner and its neighbors share one height, so the runs
