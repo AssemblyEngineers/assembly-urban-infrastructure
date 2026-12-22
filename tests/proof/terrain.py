@@ -526,13 +526,19 @@ def climb(land):
     land.ground(climb_surface)
 
 
-# A bridge on bents, already built, and empty ground beside it for its copy.
+# A bridge on bents, already built, and beside it uneven ground for a copy with another length and
+# another deck height. The ground is level where bents 12 apart stand on the copy's line.
 BUILT_DECK = 12
 BUILT_Z = 16
 BUILT_X = (4, 72)
 BUILT_BENTS = (14, 26, 38, 50, 62)
 BUILT_LEGS_Z = ((13, 14), (18, 19))
 COPY_Z = 44
+COPY_DECK = 9
+COPY_LINE = (4, 64)
+COPY_GROUND_Z = 32
+# The first x of each level stretch of the copy's ground, and its height.
+COPY_GROUND = ((-16, 8), (9, 5), (13, 2), (23, -2), (35, 1), (47, 4), (59, 8))
 
 
 def parapet(x):
@@ -560,8 +566,14 @@ def haunch(facing):
     )
 
 
+def built_surface(x, z):
+    if z < COPY_GROUND_Z:
+        return 0
+    return [height for first, height in COPY_GROUND if first <= x][-1]
+
+
 def built_bridge(land):
-    land.ground(lambda x, z: 0)
+    land.ground(built_surface)
 
     width = (BUILT_Z - 4, BUILT_Z + 4)
     land.fill(BUILT_X, (BUILT_DECK, BUILT_DECK), width, KERB)

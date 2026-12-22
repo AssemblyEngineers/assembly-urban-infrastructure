@@ -265,7 +265,7 @@ CASES = MappingProxyType({
                 (t.BUILT_X[0], 1 - SOIL_DEPTH, t.BUILT_Z - 4),
                 (t.BUILT_X[1], t.BUILT_DECK + 1, t.BUILT_Z + 4),
             ),
-            copy_line=line(t.BUILT_X, t.BUILT_DECK, t.COPY_Z),
+            copy_line=line(t.COPY_LINE, t.COPY_DECK, t.COPY_Z),
         ),
         case(
             "modded-block",

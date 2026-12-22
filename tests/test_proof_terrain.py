@@ -1094,13 +1094,31 @@ class GroundTest(TerrainTest):
         self.assertEqual(("low", "none", "true"), (first["east"], first["west"], first["up"]))
         self.assertEqual("stone_brick_wall", land.block(end, t.BUILT_DECK + 1, z))
 
-    def test_the_ground_beside_the_built_bridge_is_empty_for_its_copy(self):
+    def test_the_copy_differs_from_its_reference_in_length_deck_and_ground(self):
+        case = CASES["copy-style"]
+        (low_x, _, low_z), (high_x, high_y, high_z) = case.points["reference_box"]
+        (start, deck, z), (end, _, _) = case.points["copy_line"]
+        across = range(z - DECK_WIDTH // 2, z + DECK_WIDTH // 2 + 1)
         land = ground("built_bridge")
 
-        for x in range(80):
-            for z in range(t.COPY_Z - 4, t.COPY_Z + 5):
-                self.assertEqual(0, land.surface(x, z))
-                self.assertEqual({"air"}, {land.block(x, y, z) for y in range(1, 32)})
+        self.assertFalse(set(across) & set(range(low_z, high_z + 1)))
+        self.assertNotEqual(high_x - low_x, end - start)
+        # The reference box ends at the top of its parapet, one above its deck.
+        self.assertNotEqual(high_y - 1, deck)
+        heights = [land.surface(x, z) for x in range(start, end + 1)]
+        self.assertGreaterEqual(max(heights) - min(heights), 4)
+        self.assertEqual([deck - 1] * 2, [heights[0], heights[-1]])
+        self.assertLess(max(heights), deck)
+        for x, height in zip(range(start, end + 1), heights):
+            for column in across:
+                self.assertEqual(height, land.surface(x, column), (x, column))
+                above = {land.block(x, y, column) for y in range(height + 1, 32)}
+                self.assertEqual({"air"}, above, (x, column))
+        for first in bents(case.points["copy_line"]):
+            for side in legs(z):
+                with self.subTest(x=first, z=side):
+                    zs = range(side[0] - 1, side[-1] + 2)
+                    self.assertBears("built_bridge", range(first - 1, first + 3), zs)
 
     def test_the_kit_has_every_role_of_its_type_and_one_block_that_nothing_describes(self):
         case = CASES["modded-block"]
