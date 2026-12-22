@@ -3,6 +3,7 @@ dependencies {
     // Earthworks supplies its own classes at run time, so none of its dependencies come along.
     compileOnly(rootProject.earthworksAuthoringApi) { transitive = false }
     testImplementation rootProject.authoringApi, rootProject.extensionApi
+    testImplementation(rootProject.earthworksAuthoringApi) { transitive = false }
     testImplementation platform("org.junit:junit-bom:${rootProject.junitVersion}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
