@@ -4,7 +4,9 @@ The stub holds one small world that apply and rollback change, so a run that mix
 or skipped a step would see the wrong cells.
 """
 
+import contextlib
 from functools import lru_cache
+import io
 import json
 from pathlib import Path
 import signal
@@ -28,6 +30,9 @@ AT = (7, -60, 7)
 BESIDE = (8, -60, 7)
 FAR = (1, -60, 1)
 FLOWING = block_state("minecraft:water", level="1")
+LAVA = block_state("minecraft:lava", level="0")
+SLAB = block_state("minecraft:stone_slab", type="bottom", waterlogged="true")
+DRY = (2, -61, 2)
 
 
 @lru_cache(maxsize=None)
@@ -246,7 +251,7 @@ class RunTest(unittest.TestCase):
         self.assert_failed(result, "1 cells differ from the start")
 
     def test_water_the_plan_wrote_that_has_an_open_side_fails(self):
-        self.run_.cells = [written(state=SOURCE)]
+        self.run_.cells = [written(state=SLAB)]
 
         result = self.go()
 
@@ -275,6 +280,51 @@ class RunTest(unittest.TestCase):
     def test_a_case_cannot_allow_a_change_without_a_reason(self):
         with self.assertRaisesRegex(ValueError, "reason"):
             self.case(allowed_changes=((FAR, " "),))
+
+    def test_a_case_cannot_wait_too_short_a_time_to_see_lava_move(self):
+        with self.assertRaisesRegex(ValueError, "fewer than 60"):
+            self.case(wait_ticks=59)
+        self.case(wait_ticks=60)
+
+    def after_rollback(self, changes):
+        """Let the rollback leave these cells in the world, beside what it undoes."""
+        rollback = self.run_.rollback
+
+        def left_behind(receipt):
+            answer = rollback(receipt)
+            self.run_.physics.update(changes)
+            return answer
+
+        self.run_.rollback = left_behind
+
+    def kinds(self, result):
+        return {finding["kind"] for finding in result["findings"]}
+
+    def test_an_allowed_cell_that_holds_fluid_after_the_rollback_is_not_excused(self):
+        for state in (FLOWING, LAVA):
+            with self.subTest(state=state):
+                self.setUp()
+                self.after_rollback({FAR: state})
+
+                result = self.go(allowed_changes=((FAR, "it settles there"),))
+
+                self.assert_failed(result, "1 cells differ from the start")
+
+    def test_an_allowed_cell_that_held_water_before_is_not_excused(self):
+        self.run_.loaded = {FAR: SOURCE}
+        self.world = world_with(((FAR, json.dumps(SOURCE)),))
+        self.after_rollback({FAR: AIR})
+
+        result = self.go(allowed_changes=((FAR, "it settles there"),))
+
+        self.assert_failed(result, "1 cells differ from the start")
+
+    def test_an_allowed_cell_the_plan_writes_is_not_excused_after_the_rollback(self):
+        self.after_rollback({AT: STONE})
+
+        result = self.go(allowed_changes=((AT, "it settles there"),))
+
+        self.assert_failed(result, "1 cells differ from the start")
 
     def test_the_verdict_of_ae_check_counts(self):
         self.run_.answers["check"] = {"event": "finished", "verdict": "differs"}
@@ -377,6 +427,30 @@ class RunTest(unittest.TestCase):
                 self.run_.answers["rollback"] = answer
 
                 self.assert_failed(self.go(expect=LEAK), "the run had no refused rollback")
+
+    def test_a_leak_case_fails_when_ae_check_could_not_judge(self):
+        for answer in (
+            {"event": "finished", "verdict": "not_checked"},
+            {"event": "failed"},
+        ):
+            with self.subTest(answer=answer):
+                self.setUp()
+                self.leak()
+                self.run_.answers["check"] = answer
+
+                result = self.go(expect=LEAK)
+
+                self.assert_failed(result, "ae check answered")
+                self.assertIn("check_incomplete", self.kinds(result))
+
+    def test_a_leak_case_fails_when_dry_cells_it_did_not_plan_stay_changed(self):
+        self.leak()
+        self.after_rollback({DRY: AIR})
+
+        result = self.go(expect=LEAK)
+
+        self.assert_failed(result, "cells differ from the start")
+        self.assertIn("restore_unexplained", self.kinds(result))
 
     def test_a_leak_case_fails_when_an_error_comes_with_the_leak(self):
         self.leak()
@@ -609,11 +683,14 @@ class CommandTest(unittest.TestCase):
                     gate.main(["run", "post", "--engine-source", source])
                 self.assertNotIn("EXAMPLE-SECRET", str(refused.exception))
 
-    def test_refuses_a_wait_below_one_tick(self):
-        for count in ("0", "-5"):
-            with self.subTest(count=count), self.assertRaises(SystemExit), patch("sys.stderr"):
-                gate.arguments(["run", "post", "--wait-ticks", count])
-        self.assertEqual(1, gate.arguments(["run", "post", "--wait-ticks", "1"]).wait_ticks)
+    def test_refuses_a_wait_too_short_for_lava_to_move(self):
+        for count in ("-5", "1", "59"):
+            written = io.StringIO()
+            with self.subTest(count=count), self.assertRaises(SystemExit):
+                with contextlib.redirect_stderr(written):
+                    gate.arguments(["run", "post", "--wait-ticks", count])
+            self.assertIn("lava takes 30 ticks", written.getvalue())
+        self.assertEqual(60, gate.arguments(["run", "post", "--wait-ticks", "60"]).wait_ticks)
 
     def test_one_lock_whatever_the_temporary_directory_is(self):
         with tempfile.TemporaryDirectory() as folder:

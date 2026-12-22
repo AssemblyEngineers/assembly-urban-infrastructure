@@ -286,7 +286,9 @@ python3 -E -B tests/gate.py run post
 ticks run with no player online, so run it after changing the harness. Its rollback is refused
 because water then stands in the cell the plan cleared, which the rollback expects to hold air.
 It fails if either of those is missing, or if anything other than what follows from them goes
-wrong. The sandbox is removed afterwards either way.
+wrong. What follows is an `ae check` that answers `differs`, and cells left different after the
+rollback that the plan wrote or that hold or held water. The sandbox is removed afterwards either
+way.
 
 The first run clones the pinned Engine revision under `build/gate` and builds its sync mod there.
 The clone comes from the `assembly-engine` directory beside this repository's main checkout;
@@ -305,9 +307,10 @@ Each run goes through these steps:
 5. Apply, wait the case's time in game ticks and capture again.
 6. Roll back, let water settle, capture again and compare with the start.
 
-`--wait-ticks 12000` waits ten minutes of game time, and `--timeout` bounds the whole run in
-seconds. A run that fails, is interrupted or times out still attempts the rollback, writes its
-result and removes its containers, unless `--leave-up` asked for them to stay.
+`--wait-ticks 12000` waits ten minutes of game time. It must be at least 60, because lava takes 30
+ticks for a step. `--timeout` bounds the whole run in seconds. A run that fails, is interrupted or
+times out still attempts the rollback, writes its result and removes its containers, unless
+`--leave-up` asked for them to stay.
 
 ### What a gate owns
 
@@ -329,7 +332,8 @@ Captures are compared whole, not only inside the case's box. The result lists:
 
 - `water.planned`: the water and lava cells the plan wrote.
 - `water.unplanned`: the water and lava cells that changed without the plan.
-- `water.unmoved`: the water and lava the plan wrote that still has a side it should flow out of.
+- `water.unmoved`: the water in waterlogged blocks and water plants the plan wrote that still has a
+  side it should flow out of.
 - `other_changes`: every other block that changed without the plan.
 - `connection_updates`: blocks beside a planned cell that only changed how they connect, such as a
   fence, wall, pane or stair shape.
@@ -342,9 +346,14 @@ The game schedules no tick for a waterlogged block a plan writes, so it lets no 
 neighbor changes, and waiting longer does not help. The gate therefore judges `water.unmoved` from
 the capture: each side of the cell and the one below, against what lies there. Only the full faces
 of slabs and stairs hold water in. Every other waterlogged block counts as open on all sides, which
-fails some blocks that would in fact keep their water. A neighbor keeps the fluid out when it
-already holds the same fluid, can be waterlogged, or has a full face toward the cell in the
-registry.
+fails some blocks that would in fact keep their water. A neighbor keeps the water out when it
+already holds water, can be waterlogged, or has a full face toward the cell in the registry. Snow
+has no such face here, because water washes it away. A dry block that can be waterlogged and has no
+full face there still counts as open when two or more of its own four horizontal sides hold water,
+since the game can form a source in it.
+
+A water or lava block queues its own tick when it is placed, so it is not judged this way. An open
+side of one shows as unplanned fluid after the wait.
 
 `--leave-up` keeps the server running and applies the plan again after the rollback has been
 checked. The result's `walk` entry has the address and the camera spots. Join with a Minecraft
@@ -362,9 +371,11 @@ one.
 
 A case is a `Case` in [`tests/gate_cases.py`](tests/gate_cases.py): its design files, the capture
 the world starts from, the box the plan must stay inside, whether the plan may write water or lava,
-the wait in ticks and the camera spots. It can also name `allowed_changes`, the cells whose blocks
-may change without the plan, each with a reason, `writes_nothing`, the elements that are meant to
-hold no planned cell, and `expect=LEAK` for a control. `captured(path)` starts from a snapshot that
+the wait in ticks (60 or more) and the camera spots. It can also name `allowed_changes`, the cells
+whose blocks may change without the plan, each with a reason. After the rollback that covers only a
+cell the plan does not write and that holds and held no water or lava. A case can also name
+`writes_nothing`, the elements that are meant to hold no planned cell, and `expect=LEAK` for a
+control. `captured(path)` starts from a snapshot that
 `ae fetch snapshot` stored. The box must lie at least one chunk inside the capture. A new kind of
 element with a solver needs a line in `SOLVERS` in [`tests/gate_engine.py`](tests/gate_engine.py). The save writer places blocks and
 biomes of the overworld, and refuses a capture that holds a block entity. A capture holds no

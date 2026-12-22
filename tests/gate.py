@@ -11,7 +11,7 @@ from pathlib import Path
 import sys
 
 from fixture_runtime import PIN, RuntimeRefused, validate_runtime
-from gate_cases import CASES
+from gate_cases import CASES, MIN_WAIT_TICKS
 from gate_rules import PREFIX, Refused, require_no_credentials
 from gate_run import run_case
 from gate_sandbox import remove_owned
@@ -42,10 +42,12 @@ def pinned_runtime():
     return runtime
 
 
-def positive(text):
+def wait_ticks(text):
     number = int(text)
-    if number < 1:
-        raise argparse.ArgumentTypeError("must be at least 1")
+    if number < MIN_WAIT_TICKS:
+        raise argparse.ArgumentTypeError(
+            f"must be at least {MIN_WAIT_TICKS}, because lava takes 30 ticks for a step"
+        )
     return number
 
 
@@ -57,7 +59,7 @@ def arguments(argv):
     run.add_argument("case", choices=sorted(CASES))
     run.add_argument("--leave-up", action="store_true", help="keep the server up to walk it")
     run.add_argument(
-        "--wait-ticks", type=positive, help="game ticks to wait, instead of the case's"
+        "--wait-ticks", type=wait_ticks, help="game ticks to wait, instead of the case's"
     )
     run.add_argument(
         "--engine-source",

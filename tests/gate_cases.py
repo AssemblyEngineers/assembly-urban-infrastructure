@@ -13,6 +13,8 @@ DESIGNS = ROOT / "tests/gate-cases"
 # What a case expects of its run: to pass every check, or to leak and be refused its rollback.
 PASS = "pass"
 LEAK = "leak"
+# Lava takes 30 ticks for a step. A shorter wait could end before a leak of it shows.
+MIN_WAIT_TICKS = 60
 
 
 @dataclass(frozen=True)
@@ -61,6 +63,8 @@ class Case:
     def __post_init__(self):
         if self.expect not in (PASS, LEAK):
             raise ValueError(f"Case {self.name} expects {self.expect}, neither a pass nor a leak")
+        if self.wait_ticks < MIN_WAIT_TICKS:
+            raise ValueError(f"Case {self.name} waits fewer than {MIN_WAIT_TICKS} ticks")
         if not all(reason.strip() for _, reason in self.allowed_changes):
             raise ValueError(f"Case {self.name} allows a change without a reason")
 
