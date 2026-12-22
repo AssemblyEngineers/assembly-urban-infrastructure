@@ -292,6 +292,33 @@ final class HostLineTest {
         Map.of("line", straight(1025), "width", 1L), "has a line of 1025 corners, more than 1024");
   }
 
+  @Test
+  void refusesALineLongerThanASolvedFileHolds() {
+    var site = new Box(new Position(0, 0, 0), new Position(2_000_000, 127, 63));
+    // A line at the limit is laid far enough to find the corner that climbs.
+    var limit =
+        List.of(new Position(0, 70, 0), new Position(1_048_512, 70, 0), at(1_048_512, 71, 63));
+    var over = List.of(new Position(0, 70, 0), at(1_048_513, 70, 63));
+
+    var atLimit =
+        assertThrows(
+            HostLine.Refusal.class,
+            () -> read(Map.of("line", limit, "radius", List.of(4L), "width", 1L), site));
+    var refused =
+        assertThrows(HostLine.Refusal.class, () -> read(Map.of("line", over, "width", 1L), site));
+
+    assertEquals(
+        "The element road both curves and climbs at corner 2 of its line.", atLimit.getMessage());
+    assertEquals(
+        "The element road has a line 1048576 blocks long, measured along x and z, more than"
+            + " 1048575.",
+        refused.getMessage());
+  }
+
+  private static Position at(long x, long y, long z) {
+    return new Position(x, y, z);
+  }
+
   /// A straight line along x with a corner in every cell.
   private static List<Position> straight(int corners) {
     return IntStream.range(0, corners).mapToObj(x -> new Position(x, 70, 0)).toList();

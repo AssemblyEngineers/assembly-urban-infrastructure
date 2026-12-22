@@ -31,6 +31,11 @@ final class TestStructure {
 
   static Problem problem(
       Map<String, Object> structure, Map<String, Object> road, List<Box> protections) {
+    return problem(structure, road, protections, SITE);
+  }
+
+  static Problem problem(
+      Map<String, Object> structure, Map<String, Object> road, List<Box> protections, Box bounds) {
     Element target = element(ARCH, structure);
     Element host = element(ROAD, road);
     return (Problem)
@@ -40,7 +45,7 @@ final class TestStructure {
             (_, method, arguments) ->
                 switch (method.getName()) {
                   case "element" -> target;
-                  case "bounds" -> SITE;
+                  case "bounds" -> bounds;
                   case "protections" -> protections;
                   case "named" -> {
                     assertEquals(ROAD, arguments[0]);
