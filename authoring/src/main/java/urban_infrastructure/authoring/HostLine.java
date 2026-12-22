@@ -21,8 +21,9 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param corners the written corners, with their heights
 /// @param line the corners laid in plan
 /// @param stations one cell for each station, in station order, at its surface height
-/// @param roadway one cell for each column under the deck, at its surface height, in order of x and
-///   then z
+/// @param roadway one cell for each column under the deck, at the height of the station nearest to
+///   it, in order of x and then z. Where the line passes over itself a column still has one height,
+///   so this does not say where the other deck is
 record HostLine(
     List<Position> corners, Line line, List<Position> stations, List<Position> roadway) {
   private static final Name LINE = new Name("line");
@@ -86,7 +87,8 @@ record HostLine(
     try {
       band = line.cells(width);
     } catch (IllegalArgumentException unfit) {
-      throw unlayable(host, unfit);
+      throw refusal(
+          host, "has a deck " + width + " wide that its line cannot carry: " + unfit.getMessage());
     }
     return new HostLine(corners, line, stations, roadway(band, stations));
   }

@@ -132,7 +132,8 @@ heights as follows.
 * A line that folds back on itself is refused. It folds at a corner where the walk of that
   shorter line is not the start of the whole line's walk, or where a station does not come after
   the one before it. A walk undoes a step that goes straight back, so laying the next leg can
-  take cells out from before a corner.
+  take cells out from before a corner. Between two diagonal legs this refuses a sharp turn of 90
+  degrees to one side and takes the same turn to the other. A radius of 1 at the corner lays both.
 * Between two corners that lie on stations the height changes evenly from station to station,
   worked out in whole numbers and rounded once to a whole block, with halves going up. A run on a
   slant has a station for each step along x or z.
@@ -140,7 +141,8 @@ heights as follows.
 
 A structure that crosses an element reads its roadway footprint, which comes from the same three
 members. The footprint is the columns of `Line.cells(width)`, each with the height of the
-station nearest to it in plan, or of the earlier one when two are as near.
+station nearest to it in plan, or of the earlier one when two are as near. A column has one height
+even where the line passes over itself, so there the footprint does not say where the other deck is.
 
 ### Declaring the reads
 
@@ -156,8 +158,8 @@ its payload, and its lowerer compares the saved digest with `digestOf` and refus
 
 `HostLine` refuses a named element that has no `line`, fewer than two or more than 1,024
 corners, no `radius` member, a number of radii other than one for each inner corner, no odd
-`width`, a line that cannot be laid or that folds back on itself, or a rounded corner that
-climbs. A reader that takes the host from the solve's `Problem` also refuses a corner outside
+`width`, a line that cannot be laid or that folds back on itself, a width that cannot be laid
+around the line's turns, or a rounded corner that climbs. A reader that takes the host from the solve's `Problem` also refuses a corner outside
 the site and a width wider than the site. `HostLine` does not apply a host's own limits, such as
 a steepest grade.
 

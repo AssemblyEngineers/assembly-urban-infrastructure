@@ -27,6 +27,12 @@ ROAD_EDITS = (
         "[[4, -60, 6], [7, -60, 3], [7, -60, 9], [5, -60, 6], [5, -60, 12]]\n  radius = [1, 1, 0]",
         "folds back on itself at corner 4",
     ),
+    (
+        "[[3, -60, 13], [3, -60, 3], [8, -60, 3], [26, -57, 3], [30, -57, 3]]\n"
+        "  radius = [4, 0, 0]\n  width = 3",
+        "[[5, -60, 5], [25, -60, 5], [25, -60, 7]]\n  radius = [0]\n  width = 9",
+        "A deck this wide cannot be laid along the line.",
+    ),
 )
 
 

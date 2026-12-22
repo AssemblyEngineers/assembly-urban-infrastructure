@@ -188,6 +188,25 @@ final class HostLineTest {
   }
 
   @Test
+  void refusesALineThatEndsBeforeTheCornerItFoldedAt() {
+    // The last leg goes straight back, so the whole walk is shorter than the one up to corner 2.
+    var line = List.of(new Position(0, 64, 0), new Position(5, 64, 2), new Position(4, 64, 2));
+
+    assertRefused(
+        Map.of("line", line, "radius", List.of(0L), "width", 1L),
+        "folds back on itself at corner 2");
+  }
+
+  @Test
+  void refusesADeckTooWideForTheTurnsOfItsLine() {
+    var line = List.of(new Position(0, 64, 0), new Position(20, 64, 0), new Position(20, 64, 2));
+
+    assertRefused(
+        Map.of("line", line, "radius", List.of(0L), "width", 9L),
+        "has a deck 9 wide that its line cannot carry");
+  }
+
+  @Test
   void refusesALineWhoseStationsGoBackwards() {
     // Each prefix starts the whole walk, but corner 3 comes a station before corner 2.
     var line =
@@ -350,6 +369,25 @@ final class HostLineTest {
   }
 
   @Test
+  void givesAColumnTheLinePassesTwiceTheHeightOfTheFirstPass() {
+    // East at 64, round to the north and up, then south over the first leg at (10, 0).
+    var line =
+        List.of(
+            new Position(0, 64, 0),
+            new Position(20, 64, 0),
+            new Position(20, 64, 20),
+            new Position(10, 74, 20),
+            new Position(10, 74, -20));
+
+    List<Position> roadway =
+        read(Map.of("line", line, "radius", List.of(0L, 0L, 0L), "width", 3L)).roadway();
+
+    assertEquals(
+        List.of(new Position(10, 64, 0)),
+        roadway.stream().filter(cell -> cell.x() == 10 && cell.z() == 0).toList());
+  }
+
+  @Test
   void listsTheRoadwayInOrderOfXAndThenZ() {
     var line = List.of(new Position(0, 70, 0), new Position(2, 70, 0));
 
@@ -417,8 +455,56 @@ final class HostLineTest {
     assertEquals(5 * 127, read(Map.of("line", line, "width", 127L)).roadway().size());
   }
 
+  @Test
+  void takesCornersOnEachSideOfTheSiteAndNonePastIt() {
+    // No two of the site's faces lie at the same distance from the origin.
+    var site = new Box(new Position(-10, -20, -30), new Position(15, 25, 35));
+
+    for (Position inside :
+        List.of(
+            new Position(-10, 0, 0),
+            new Position(15, 0, 0),
+            new Position(0, -20, 0),
+            new Position(0, 25, 0),
+            new Position(0, 0, -30),
+            new Position(0, 0, 35))) {
+      var line = List.of(inside, new Position(5, inside.y(), 5));
+      assertEquals(
+          inside, read(Map.of("line", line, "width", 1L), site).stations().get(0), "" + inside);
+    }
+    for (Position outside :
+        List.of(
+            new Position(-11, 0, 0),
+            new Position(16, 0, 0),
+            new Position(0, -21, 0),
+            new Position(0, 26, 0),
+            new Position(0, 0, -31),
+            new Position(0, 0, 36))) {
+      var line = List.of(outside, new Position(5, outside.y(), 5));
+      var refused =
+          assertThrows(HostLine.Refusal.class, () -> read(Map.of("line", line, "width", 1L), site));
+      assertTrue(refused.getMessage().contains("corner 1 of its line"), refused.getMessage());
+    }
+  }
+
+  @Test
+  void takesADeckAsWideAsTheLongerSideOfTheSite() {
+    var along = List.of(new Position(0, 70, 0), new Position(4, 70, 0));
+    var wide = new Box(new Position(-50, 0, -5), new Position(50, 127, 5));
+    var deep = new Box(new Position(-5, 0, -50), new Position(5, 127, 50));
+
+    for (Box site : List.of(wide, deep)) {
+      assertEquals(5 * 101, read(Map.of("line", along, "width", 101L), site).roadway().size());
+      assertThrows(HostLine.Refusal.class, () -> read(Map.of("line", along, "width", 103L), site));
+    }
+  }
+
   private static HostLine read(Map<String, Object> members) {
-    return HostLine.read(problem(members), ROAD);
+    return read(members, SITE);
+  }
+
+  private static HostLine read(Map<String, Object> members, Box site) {
+    return HostLine.read(problem(members, site), ROAD);
   }
 
   private static void assertRefused(Map<String, Object> members, String reason) {
@@ -452,8 +538,12 @@ final class HostLineTest {
             });
   }
 
-  /// A problem over the site whose target names one element with these members.
   private static Problem problem(Map<String, Object> members) {
+    return problem(members, SITE);
+  }
+
+  /// A problem over the site whose target names one element with these members.
+  private static Problem problem(Map<String, Object> members, Box site) {
     Element road = element(members);
     return (Problem)
         Proxy.newProxyInstance(
@@ -461,7 +551,7 @@ final class HostLineTest {
             new Class<?>[] {Problem.class},
             (_, method, arguments) -> {
               if (method.getName().equals("bounds")) {
-                return SITE;
+                return site;
               }
               assertEquals("named", method.getName());
               assertEquals(ROAD, arguments[0]);
