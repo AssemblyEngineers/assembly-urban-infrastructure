@@ -168,9 +168,10 @@ its payload, and its lowerer compares the saved digest with `digestOf` and refus
 
 `HostLine` refuses a named element that has no `line`, fewer than two or more than 1,024
 corners, no `radius` member, a number of radii other than one for each inner corner, no odd
-`width`, a line that cannot be laid or that folds back on itself, a width that cannot be laid
-around the line's turns, or a rounded corner that climbs. A reader that takes the host from the
-solve's `Problem` also refuses a corner outside the site and a width wider than the site.
+`width`, a line longer than a [structure's may be](#a-structures-line-and-stretch), a line that
+cannot be laid or that folds back on itself, a width that cannot be laid around the line's turns, or
+a rounded corner that climbs. A reader that takes the host from the solve's `Problem` also refuses a
+corner outside the site and a width wider than the site.
 `HostLine` does not apply a host's own limits, such as a steepest grade. A structure that carries
 the host applies its own, as [below](#a-structures-line-and-stretch).
 
@@ -246,6 +247,8 @@ no design can use them.
 * A `path` has from 2 to 1,024 corners, all inside the site, and no two in a row in one column. Its
   stations and heights follow [the rules for a host](#members-of-a-host), and the structure covers
   all of them.
+* A line, the structure's own or its host's, is at most 1,048,575 blocks long, each leg measured
+  along x and along z, which is what a [solved file](docs/formats.md#limits) holds.
 * A carried line is the whole line of the host, however short the stretch. `from` is below `to`,
   both on the line. A reversed pair is refused and not swapped.
 * A line that both curves and climbs is refused. For a carried line that refuses the whole host,

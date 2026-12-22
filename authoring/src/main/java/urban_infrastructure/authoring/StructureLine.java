@@ -223,6 +223,20 @@ record StructureLine(
             .at(subject(structure, PATH, i));
       }
     }
+
+    long length = LaidLine.length(corners);
+    if (length > LaidLine.MAX_LENGTH) {
+      throw new Refusal(
+              "The path of "
+                  + name
+                  + " is "
+                  + length
+                  + " blocks long, measured along x and z, and a line has at most "
+                  + LaidLine.MAX_LENGTH
+                  + ".",
+              around(corners))
+          .at(subject(structure, PATH));
+    }
     return corners;
   }
 

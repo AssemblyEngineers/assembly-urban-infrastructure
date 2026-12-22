@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.Solved;
 
 /// Corners laid in plan, with a height for every station. A host's line and a structure's own line
 /// are both laid here, so the same corners give the same stations and heights either way.
@@ -25,11 +26,29 @@ record LaidLine(
   /// to it.
   static final int MAX_CORNERS = 1024;
 
+  /// The most blocks a line may run from corner to corner, counted as [#length] does. A solved file
+  /// holds no more.
+  static final int MAX_LENGTH = Solved.MAX_STATIONS - 1;
+
   LaidLine {
     corners = List.copyOf(corners);
     radii = List.copyOf(radii);
     stations = List.copyOf(stations);
     runs = List.copyOf(runs);
+  }
+
+  /// The blocks from corner to corner, each leg measured along x and along z, which is how a solved
+  /// file bounds a line. A walked line steps one face at a time, so it has about a station for
+  /// each. Counting needs no walk, so a line too long is refused before any of it is laid. The
+  /// corners have to be inside a site, so that no difference overflows.
+  static long length(List<Position> corners) {
+    long length = 0;
+    for (int i = 1; i < corners.size(); i++) {
+      Position from = corners.get(i - 1);
+      Position to = corners.get(i);
+      length += Math.abs(to.x() - from.x()) + Math.abs(to.z() - from.z());
+    }
+    return length;
   }
 
   /// The line between two neighboring corners that lie on stations. Its height changes evenly.

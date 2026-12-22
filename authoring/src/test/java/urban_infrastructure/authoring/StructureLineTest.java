@@ -125,6 +125,29 @@ final class StructureLineTest {
   }
 
   @Test
+  void laysAPathAsLongAsASolvedFileHoldsAndNoLonger() {
+    var wide = box(0, 0, 0, 2_000_000, 127, 63);
+    // Each leg counts along x and along z, so this slant is at the limit and not at half of it.
+    var limit = List.of(at(0, 70, 0), at(1_048_512, 70, 63));
+    var over = List.of(at(0, 70, 0), at(1_048_513, 70, 63));
+
+    StructureLine line =
+        StructureLine.read(TestStructure.problem(Map.of("path", limit), Map.of(), List.of(), wide));
+
+    assertEquals(1_048_576, line.stations().size());
+    assertStop(
+        assertThrows(
+            Refusal.class,
+            () ->
+                StructureLine.read(
+                    TestStructure.problem(Map.of("path", over), Map.of(), List.of(), wide))),
+        "The path of arch is 1048576 blocks long, measured along x and z, and a line has at most"
+            + " 1048575.",
+        box(0, 70, 0, 1_048_513, 70, 63),
+        Optional.of(subject("path")));
+  }
+
+  @Test
   void namesACornerOutsideTheSiteBeforeLayingAnything() {
     // Laid, this line would run for 30 million cells and fold back on itself.
     var path = List.of(at(0, 70, 0), at(30_000_000, 70, 0), at(0, 70, 0));

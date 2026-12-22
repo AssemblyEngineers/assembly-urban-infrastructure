@@ -80,6 +80,16 @@ record HostLine(LaidLine laid, List<Position> roadway) {
     List<Long> radii = radii(host, corners.size());
     long width = width(host);
 
+    long length = LaidLine.length(corners);
+    if (length > LaidLine.MAX_LENGTH) {
+      throw refusal(
+          host,
+          "has a line "
+              + length
+              + " blocks long, measured along x and z, more than "
+              + LaidLine.MAX_LENGTH);
+    }
+
     // The corners are checked first, since a line that folds back on itself says more than a deck
     // that cannot be laid along it.
     LaidLine laid = lay(host, corners, radii);
