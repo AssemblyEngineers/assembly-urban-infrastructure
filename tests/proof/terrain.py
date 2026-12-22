@@ -467,21 +467,28 @@ def sewers(land):
     land.ground(lambda x, z: 0)
 
 
-# Two lakes at different levels. A rim holds the upper one, and the ground from there to the lower
-# one lies under the upper level, so between them only the walls of a lock or a weir hold its water.
+# Two lakes at different levels, each held by a rim. The ground between the rims lies under the
+# lower lake's water, so a passage from the upper water to the lower one stands free of the ground
+# on both sides, and only the walls of a lock or a weir hold its water there.
 UPPER_LAKE = ((8, 43), (4, 43))
 LOWER_LAKE = ((52, 87), (4, 43))
 UPPER_LEVEL = 4
 LOWER_LEVEL = 0
 STEP_SHORE_Y = 6
 STEP_RIM = (44, 45)
-STEP_LOW_Y = 1
+STEP_LOW_Y = -4
+STEP_LOWER_RIM = (50, 51)
+STEP_LOWER_RIM_Y = 1
 LOCK_Z = 14
 WEIR_Z = 34
 
 
 def step_surface(x, _z):
-    return STEP_LOW_Y if STEP_RIM[1] < x < LOWER_LAKE[0][0] else STEP_SHORE_Y
+    if STEP_RIM[1] < x < STEP_LOWER_RIM[0]:
+        return STEP_LOW_Y
+    if STEP_LOWER_RIM[0] <= x <= STEP_LOWER_RIM[1]:
+        return STEP_LOWER_RIM_Y
+    return STEP_SHORE_Y
 
 
 def steps(land):
