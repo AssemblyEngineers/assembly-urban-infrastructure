@@ -1,8 +1,12 @@
 dependencies {
     compileOnly rootProject.authoringApi, rootProject.extensionApi
+    // The Engine loads this part with the engine part of the same jar in reach. The reader of a
+    // solved file is there, and so are the values it shares with the writer here.
+    compileOnly project(':engine')
     // Earthworks supplies its own classes at run time, so none of its dependencies come along.
     compileOnly(rootProject.earthworksAuthoringApi) { transitive = false }
     testImplementation rootProject.authoringApi, rootProject.extensionApi
+    testImplementation project(':engine')
     testImplementation(rootProject.earthworksAuthoringApi) { transitive = false }
     testImplementation platform("org.junit:junit-bom:${rootProject.junitVersion}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -16,6 +20,11 @@ tasks.test {
     // LibraryTest reads component.json from the root.
     workingDir rootProject.projectDir
     inputs.file(rootProject.file('component.json')).withPropertyName('descriptor')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // SolvedFormatTest reads the example files and the document that explains one of them.
+    inputs.dir(rootProject.file('tests/formats')).withPropertyName('formats')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.file('docs/formats.md')).withPropertyName('formatsDocument')
         .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty 'urban_infrastructure.authoringApi', rootProject.authoringApi.tokenize(':').last()
 }

@@ -8,7 +8,8 @@ and Studio each have an entry class that registers nothing, so a design cannot d
 structure yet.
 
 [Structure types](docs/types.md) is the contract for the elements that say how a bridge, a wall or a
-tunnel is made.
+tunnel is made. [Saved formats](docs/formats.md) is the contract for the file a solver saves its answer
+in.
 
 ## Build and check
 
