@@ -223,7 +223,7 @@ beside it. Without them some columns of the deck would get two blocks.
 | Task | What it does | Needs the runtime |
 | --- | --- | --- |
 | `validateRuntimePin` | Checks that the pin is well formed and that the build compiles against the Earthworks it names | No |
-| `fixtureTests` | Python tests for runtime validation, site publication and solve acceptance | No |
+| `fixtureTests` | Python tests for the runtime pin, site publication, solve acceptance and the gate harness | No |
 | `fixtureSite` | Installs the components into a site under `build/fixture` with `ae component add --file` | Yes |
 | `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, and checks that the loader refuses a forbidden class | Yes |
 
@@ -260,13 +260,93 @@ Earthworks comes from its published package at the pinned version. The only cred
 job's own token.
 
 CI opens no Studio window and connects to no Minecraft server. Finding the packaged module in a
-Studio host, taking screenshots and applying a plan in a live sandbox are run by hand.
+Studio host, taking screenshots and
+[applying a plan in a live sandbox](#live-gates) are run by hand.
+
+## Live gates
+
+A live gate applies a plan to a real server, compares the world cell for cell and rolls it back.
+Gates are run by hand. They are not part of `check` or `build`, and CI does not run them.
+
+A gate needs Docker on this machine, Git, the [pinned Engine runtime](#provision-the-engine-runtime)
+and an Engine repository that holds the pinned revision. Build the fixture site, then name a case.
+
+```sh
+./gradlew fixtureSite
+python3 -E -B tests/gate.py run post
+```
+
+| Case | What it does | Expected |
+| --- | --- | --- |
+| `post` | Applies the fixture component's two posts and rolls them back | Passes with an empty water diff |
+| `bank-leak` | Clears one cell of a bank that holds water | Fails: water runs out, and the Engine refuses the rollback |
+
+`bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
+ticks run with no player online, so run it after changing the harness. Its rollback is refused
+because water then stands in the cell the plan cleared, which the rollback expects to hold air.
+The sandbox is removed afterwards either way.
+
+The first run clones the pinned Engine revision under `build/gate` and builds its sync mod there.
+The clone comes from the `assembly-engine` directory beside this repository's main checkout;
+`--engine-source` names another path or a URL.
+
+Each run goes through these steps:
+
+1. Start a new server whose world is written from the case's capture, and check that the server
+   loaded exactly those cells.
+2. Turn off random ticks, mob griefing, weather, fire and spawning, and forceload the capture's
+   chunks. Fluid ticks stay on.
+3. Capture, plan, apply, wait the case's time in game ticks and capture again.
+4. Roll back, let water settle, capture again and compare with the start.
+
+`--wait-ticks 12000` waits ten minutes of game time, and `--timeout` bounds the whole run in
+seconds. A run that fails, is interrupted or times out still attempts the rollback, writes its
+result and removes its containers, unless `--leave-up` asked for them to stay.
+
+### What a gate owns
+
+The sandbox is the compose project `urban-infrastructure-gate`, with containers, a volume and a
+network whose names start the same way, published on 127.0.0.1 ports 25590 and 28790
+(`--game-port`, `--sync-port`). A run refuses to start when one of those names exists without the
+label `org.assemblyengine.urban-infrastructure-gate`, when a sandbox is still running or when a
+port is taken. Keys are made for each sandbox, kept in `build/gate/sandbox` in files only their
+owner can read, and removed with it.
+
+### Evidence and walking the result
+
+Each run writes `build/gate/runs/<time>-<case>-<id>/result.json` beside its captures, its site
+with the plan and receipts, and the server's log. No run replaces another's directory. `build` is
+not under version control, so copy what an issue links to before it is cleaned.
+
+The result lists the water and lava cells the plan wrote under `water.planned` and the cells that
+changed without the plan under `water.unplanned`. A case passes only when the second is empty.
+
+`--leave-up` keeps the server running and applies the plan again after the rollback has been
+checked. The result's `walk` entry has the address and the camera spots. Join with a Minecraft
+1.20.1 client, which starts as a spectator, and give yourself operator to use the `tp` commands:
+
+```sh
+docker exec urban-infrastructure-gate rcon-cli op <your name>
+python3 -E -B tests/gate.py down
+```
+
+`down` removes the sandbox.
+
+### Add a case
+
+A case is a `Case` in [`tests/gate_cases.py`](tests/gate_cases.py): its design files, the capture
+the world starts from, the box whose water is compared, whether that diff must be empty, the wait
+in ticks and the camera spots. `captured(path)` starts from a snapshot that `ae fetch snapshot`
+stored. The box must lie at least one chunk inside the capture. The save writer places blocks and
+biomes of the overworld, and refuses a capture that holds a block entity. A capture holds no
+pending fluid ticks, so water caught while it was flowing stays still until something beside it
+changes.
 
 ## Environment variables
 
 | Variable | Read by | Meaning |
 | --- | --- | --- |
-| `AE_RUNTIME` | `fixtureSite`, `planTest` | Absolute path of the Engine installation to use instead of the pinned `path`. It must be the pinned revision |
+| `AE_RUNTIME` | `fixtureSite`, `planTest`, the live gate | Absolute path of the Engine installation to use instead of the pinned `path`. It must be the pinned revision |
 | `AE_PLAN_MAX_HEAP` | The runtime's `ae plan`, in `planTest` | Java heap limit for planning, such as `4g`. The launcher uses `6g` when it is unset |
 | `AE_STUDIO_RUNTIMES` | The Studio installer, when provisioning | Directory to install runtimes in, as `-PengineRuntimes` gives it. When it is set, set `AE_RUNTIME` too |
 | `ORG_GRADLE_PROJECT_githubPackagesUsername` | Gradle | GitHub username for the package repositories, instead of the user property |
