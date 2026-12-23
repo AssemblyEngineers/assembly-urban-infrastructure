@@ -325,7 +325,7 @@ final class BraceLayout {
     int station = frame.first + point.station();
     return frame
         .columns
-        .placing(point.across(), station)
+        .placing(point.across(), List.of(station))
         .orElseThrow(() ->
             frame.stop(
                 "braces",

@@ -26,5 +26,8 @@ tasks.test {
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(rootProject.file('docs/formats.md')).withPropertyName('formatsDocument')
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // TypeLayoutTest lays out the built-in types.
+    inputs.file(rootProject.file('fixture/types.ae')).withPropertyName('builtInTypes')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty 'urban_infrastructure.authoringApi', rootProject.authoringApi.tokenize(':').last()
 }
