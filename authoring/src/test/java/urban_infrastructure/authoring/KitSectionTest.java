@@ -204,6 +204,51 @@ final class KitSectionTest {
     assertEquals(List.of("turned_south_0_1"), closing(layout, at -> at.z() > 5 && at.z() < 17));
   }
 
+  /// The legs of this line run 3 blocks apart, so the cells on one side of the structure's own leg
+  /// are nearer to the other.
+  @Test
+  void theCellsThatCloseATunnelAreTurnedByItsOwnStations() {
+    StructureLine hairpin =
+        TypeSite.line(
+            List.of(
+                START, new Position(20, 64, 0), new Position(20, 64, 3), new Position(0, 64, 3)),
+            List.of(0L, 0L, 0L, 0L));
+
+    TypeLayout layout =
+        lay(
+            stretch(hairpin, 0, 18),
+            StructureType.Kind.TUNNEL,
+            TUNNEL,
+            TypeDeck.none(),
+            drawn("turned"));
+
+    assertEquals(List.of("turned_east_0_1"), closing(layout, at -> at.x() > 3 && at.x() < 15));
+  }
+
+  /// Each record draws with its own rank, so that the earlier one has a block that both reach.
+  @Test
+  void twoRecordsThatDrawOneSectionKeepTheirOwnRanks() {
+    String twice =
+        GUIDED.replace("follows = a }", "follows = a }, { section = turned follows = a up = 2 }");
+
+    TypeLayout layout =
+        lay(
+            TypeSite.straight(24),
+            StructureType.Kind.BRIDGE,
+            twice,
+            TypeDeck.section(new Name("turned")),
+            TypeRequest.Choices.none());
+
+    assertEquals(
+        2,
+        LaidCells.sections(layout.line().sweep().keys(), 5).stream()
+            .filter(section -> section.up() > 0)
+            .filter(section -> section.part().content().block().toString().contains("turned"))
+            .map(section -> section.part().tag())
+            .distinct()
+            .count());
+  }
+
   /// East for 20 stations and then south for 20.
   private static StructureLine corner() {
     return TypeSite.line(
