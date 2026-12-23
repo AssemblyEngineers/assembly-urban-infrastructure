@@ -62,6 +62,17 @@ def engineTest = tasks.register('engineTest', Test) {
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(rootProject.file('tests/shipped_kits_registry.json'))
         .withPropertyName('shippedKitsRegistry').withPathSensitivity(PathSensitivity.RELATIVE)
+    // TypePicturesTest holds the committed pictures to what the types solve.
+    inputs.file(rootProject.file(
+        'studio/src/main/resources/urban_infrastructure/studio/type_pictures.txt'))
+        .withPropertyName('typePictures').withPathSensitivity(PathSensitivity.RELATIVE)
+}
+tasks.register('writeTypePictures', JavaExec) {
+    group = 'build'
+    description = 'Draws the picture of each built-in type from its solve.'
+    classpath = sourceSets.engineTest.runtimeClasspath
+    mainClass = 'urban_infrastructure.authoring.TypePictures'
+    workingDir rootProject.projectDir
 }
 tasks.named('compileEngineTestJava') { dependsOn rootProject.tasks.named('validateRuntimePin') }
 tasks.named('check') { dependsOn engineTest }

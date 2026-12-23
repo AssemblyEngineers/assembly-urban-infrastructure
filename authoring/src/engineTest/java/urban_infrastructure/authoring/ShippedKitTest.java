@@ -97,7 +97,7 @@ final class ShippedKitTest {
     SolvedWriter.write(1, SolvedExample.inputs(), null, layout.line(), layout.cells());
   }
 
-  private static Kit shipped(String name) {
+  static Kit shipped(String name) {
     Registry registry = registry();
     String file = "kits/" + name + ".aekit";
     try {
