@@ -155,6 +155,17 @@ final class WallAndTunnelRuleTest {
     assertEquals("FIXTURE test:lamp", cells.cell(8, 4, 0));
   }
 
+  @Test
+  void aBraceTakesACellBeforeALamp() {
+    TypeCells cells =
+        tunnel(
+            "lining = [ { part = one } ] lamp = lamp lamp_every = 8"
+                + " guides = [ { name = g across = 3 base = crown up = 1 part = g } ]"
+                + " braces = [ { brace = tie from = g to = g to_across = -6 every = 8 } ]");
+
+    assertEquals("0 one, 4 tie", cells.column(8, 0));
+  }
+
   private static TypeCells portals(String form) {
     return TypeCells.of(
         TUNNEL,

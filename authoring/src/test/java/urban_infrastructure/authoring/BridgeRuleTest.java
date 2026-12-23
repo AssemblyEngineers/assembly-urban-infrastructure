@@ -440,6 +440,46 @@ final class BridgeRuleTest {
   }
 
   @Test
+  void aCarriedStructureCountsItsPlacesFromItsOwnStartAndItsSlotsFromTheLines() {
+    TypeCells cells =
+        TypeCells.on(
+            TypeSite.stretch(30, 7, 23),
+            BRIDGE,
+            "abutment = abutment guides = [ { name = g across = 4 part = g },"
+                + " { name = h across = 4 up = 4 part = h } ]"
+                + " braces = [ { brace = post from = h to = g every = 8 } ]"
+                + " slots = [ { name = s follows = h up = 1 every = 5 } ]",
+            TypeDeck.carried(5, 1),
+            BED,
+            TypeRequest.Choices.none());
+
+    assertEquals("", cells.column(6, 4));
+    assertEquals("0 g, 4 h", cells.column(8, 4));
+    assertEquals("", cells.column(24, 4));
+    assertEquals(List.of(7L, 15L, 23L), cells.stations(30, 2, 4, "post"));
+    assertEquals(
+        List.of(10, 15, 20),
+        cells.layout.line().pointLists().getFirst().stream()
+            .map(SolvedSlotPoint::station)
+            .toList());
+  }
+
+  @Test
+  void theDeckOfAHostKeepsItsCells() {
+    TypeCells carried =
+        TypeCells.of(
+            BRIDGE,
+            "abutment = abutment guides = [ { name = g across = 0 base = soffit part = g"
+                + " deep = 2 } ]",
+            8,
+            TypeDeck.carried(5, 1),
+            BED,
+            TypeRequest.Choices.none());
+
+    assertEquals("-1 g", carried.column(4, 0));
+  }
+
+  @Test
   void eachCellTakesTheClassOfWhatItIs() {
     TypeCells cells =
         bridge(

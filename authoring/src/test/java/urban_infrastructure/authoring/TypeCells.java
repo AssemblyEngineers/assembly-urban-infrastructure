@@ -38,6 +38,17 @@ final class TypeCells {
       TypeDeck deck,
       Ground ground,
       TypeRequest.Choices choices) {
+    return on(TypeSite.straight(length), kind, members, deck, ground, choices);
+  }
+
+  /// A type laid along a line or a stretch of one.
+  static TypeCells on(
+      StructureLine line,
+      StructureType.Kind kind,
+      String members,
+      TypeDeck deck,
+      Ground ground,
+      TypeRequest.Choices choices) {
     String word =
         switch (kind) {
           case BRIDGE -> "bridge_type";
@@ -50,14 +61,8 @@ final class TypeCells {
         TypeLayout.lay(
             type,
             new TypeRequest(
-                TypeSite.straight(length),
-                TypeSite.engine(),
-                TypeSite.kit(),
-                ground,
-                TypeSite.ROLES,
-                deck,
-                choices));
-    return new TypeCells(LaidCells.of(layout.line().sweep(), length + 1), layout);
+                line, TypeSite.engine(), TypeSite.kit(), ground, TypeSite.ROLES, deck, choices));
+    return new TypeCells(LaidCells.of(layout.line().sweep(), line.stations().size()), layout);
   }
 
   /// Ground whose bearing and surface are given by column, where supports move by `move` and the

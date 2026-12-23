@@ -66,6 +66,19 @@ final class TypeSite {
         TestStructure.subject("path"));
   }
 
+  /// The part of a straight line from one station to another, as a carried structure takes it.
+  static StructureLine stretch(long length, int first, int last) {
+    StructureLine whole = straight(length);
+    return new StructureLine(
+        whole.corners(),
+        whole.radii(),
+        whole.line(),
+        whole.stations(),
+        first,
+        last,
+        TestStructure.subject("path"));
+  }
+
   /// A level line of a number of stations past its first, toward +x.
   static StructureLine straight(long length) {
     return line(List.of(new Position(0, 64, 0), new Position(length, 64, 0)), List.of(0L, 0L));
