@@ -301,7 +301,9 @@ final class BraceLayout {
     long toColumn = column(row, to.get());
     Point start = from.get();
     Point end = to.get();
-    if (sameColumn(block(fromColumn, start), block(toColumn, end))) {
+    if (from.get().across() != 0
+        && to.get().across() != 0
+        && sameColumn(block(fromColumn, start), block(toColumn, end))) {
       int move = 0;
       while (move < MOST_MOVED
           && (hosted(block(fromColumn, out(start, move)))
@@ -334,7 +336,8 @@ final class BraceLayout {
   /// line a block at a time until it does not, at most [#MOST_MOVED] blocks. An end at the center
   /// has no way out and stays. An end keeps the column it is placed from, so each move is one block
   /// across. The two ends of a line that stands in one column move together, so that a hanger stays
-  /// upright.
+  /// upright, unless one of them is at the center: then the other moves by itself and the line can
+  /// lean.
   private Point cleared(long column, Point point) {
     int move = 0;
     while (move < MOST_MOVED && hosted(block(column, out(point, move)))) {
