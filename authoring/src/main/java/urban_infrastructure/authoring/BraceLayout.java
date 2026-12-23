@@ -103,9 +103,6 @@ final class BraceLayout {
 
   private Brace.Parts parts(int row, TypeSpec.Bracing record) {
     Kit kit = frame.request.kit();
-    if (!kit.hasBrace(record.brace())) {
-      throw frame.lacks("brace", record.brace(), "braces", row, "brace");
-    }
     int rank = PartClasses.BRACE - row;
     return kit.brace(
         record.brace(),

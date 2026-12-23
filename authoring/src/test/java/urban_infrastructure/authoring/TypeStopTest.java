@@ -70,6 +70,12 @@ final class TypeStopTest {
         own.kind(), own.members(), own.deck(), TypeSite.kit(name), cause, own.subject());
   }
 
+  /// The same case with a kit that lacks one name.
+  private static Case lacking(String name, Case own) {
+    return new Case(
+        own.kind(), own.members(), own.deck(), TypeSite.kit(name), own.cause(), own.subject());
+  }
+
   private static Case wall(String members, String cause, StopSubject subject) {
     return new Case(
         StructureType.Kind.WALL,
@@ -350,19 +356,42 @@ final class TypeStopTest {
                 "x",
                 "guides = [{ name = a up = -4 part = rib }]"
                     + " braces = [{ brace = x from = a to = a every = 6 }]",
-                "record 1 of braces: the kit test has no brace x",
+                "record 1 of braces: the kit test (test:kits/test.aekit) has no brace x",
                 field("braces", 0, "brace")),
             lacking(
                 "rib",
                 "guides = [{ name = a up = -4 part = rib }]",
-                "record 1 of guides: the kit test has no role rib",
+                "record 1 of guides: the kit test (test:kits/test.aekit) has no role rib",
                 field("guides", 0, "part")),
             lacking(
                 "s",
                 "guides = [{ name = a up = -4 part = rib }]"
                     + " sections = [{ section = s follows = a }]",
-                "record 1 of sections: the kit test has no section s",
+                "record 1 of sections: the kit test (test:kits/test.aekit) has no section s",
                 field("sections", 0, "section")),
+            // No place is planned every 64 blocks, and the kit is asked for the names all the same.
+            lacking(
+                "pile",
+                "supports = [{ part = pile every = 64 }]",
+                "record 1 of supports: the kit test (test:kits/test.aekit) has no role pile",
+                field("supports", 0, "part")),
+            lacking(
+                "pad",
+                "supports = [{ part = pile every = 64 footing = pad }]",
+                "record 1 of supports: the kit test (test:kits/test.aekit) has no role pad",
+                field("supports", 0, "footing")),
+            lacking(
+                "head",
+                "supports = [{ part = pile every = 64 cap = head }]",
+                "record 1 of supports: the kit test (test:kits/test.aekit) has no role head",
+                field("supports", 0, "cap")),
+            // The wall is 4 high, so the course has no block of it.
+            lacking(
+                "band",
+                wall(
+                    "top_height = 4 courses = [{ part = band offset = 100 }]",
+                    "record 1 of courses: the kit test (test:kits/test.aekit) has no role band",
+                    field("courses", 0, "part"))),
             bridge(
                 "sections = [{ section = deck_1 follows = a }]",
                 "record 1 of sections: it follows a, which is not a guide",
@@ -412,6 +441,47 @@ final class TypeStopTest {
         OptionalLong.empty(),
         OptionalLong.empty(),
         Optional.of(new Name(section)));
+  }
+
+  /// The layers of a type are not built where a section of the kit draws the lining, so their roles
+  /// are not asked of the kit. A flush portal asks for none either.
+  @Test
+  void aDrawnLiningAsksTheKitForNoLayer() {
+    Case own =
+        unwidened(
+            LINED + "clear_width = 3 clear_height = 3 portal_form = flush", "", member("lining"));
+    Case without =
+        new Case(
+            own.kind(),
+            own.members(),
+            own.deck(),
+            TypeSite.kit("stone"),
+            own.cause(),
+            own.subject());
+
+    lay(without, TypeSite.straight(LENGTH), drawn("ring"));
+  }
+
+  @Test
+  void aStructureWithoutAKitPathIsToldByTheMemberThatNamesTheFile() {
+    var types = TypeText.read("bridge_type t { abutment = stone }");
+    var type = StructureType.read(TypeSite.problem(types), T, StructureType.Kind.BRIDGE);
+    var request =
+        new TypeRequest(
+            TypeSite.straight(LENGTH),
+            TypeSite.engine(),
+            TypeSite.kit("gone"),
+            Ground.level(40),
+            TypeSite.ROLES,
+            TypeDeck.section(new Name("gone")),
+            TypeRequest.Choices.none());
+
+    Refusal refusal = assertThrows(Refusal.class, () -> TypeLayout.lay(type, request));
+
+    assertEquals(
+        "The kit test (the file that kit of arch names) has no section gone, which the deck is"
+            + " drawn from.",
+        refusal.getMessage());
   }
 
   @Test
@@ -500,7 +570,8 @@ final class TypeStopTest {
             Ground.level(40),
             TypeSite.ROLES,
             stop.deck(),
-            choices));
+            choices,
+            Optional.of("test:kits/test.aekit")));
   }
 
   private static void assertStops(Case stop, StructureLine line, TypeRequest.Choices choices) {

@@ -57,6 +57,7 @@ public final class TypeLayout {
   ///   the other stops that `docs/types.md` lists
   public static TypeLayout lay(StructureType type, TypeRequest request) {
     var frame = new Frame(type.spec(), request);
+    KitNames.require(frame);
     return switch (type.kind()) {
       case BRIDGE -> bridge(frame);
       case WALL -> wall(frame);
