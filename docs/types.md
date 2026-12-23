@@ -56,9 +56,12 @@ A role is laid as the kit writes it.
 
 On a bend, a station's section is turned to the heading that the Engine gives the station, which
 counts a leg at 45 degrees as east or west. The Engine reads each cell of an arc by itself, so beside
-such a leg one cell can read north or south between two that read east. An arc turns one way, so a
-heading that one corner's arc leaves and takes again was never left, and the stations between take it
-too. The corner's arc is judged with the legs beside it, apart from the next corner. A structure that
+such a leg one cell can read north or south between two that read east. An arc turns one way, from
+the heading of the leg before it to that of the leg after it, and the stations along it never go back
+to a heading they have left or take one that is not on that way. Each arc is judged by itself, over
+the stations from the middle of the straight part of the leg before it to that of the leg after it,
+or as far as a sharp corner or an end of the line. The station in the middle between two arcs has
+the heading of its leg, also where the arcs leave hardly anything straight there. A structure that
 carries part of a line has the headings of the whole line.
 
 ## Where things are

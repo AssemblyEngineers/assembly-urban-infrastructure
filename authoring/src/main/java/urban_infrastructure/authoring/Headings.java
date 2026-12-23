@@ -1,7 +1,6 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
@@ -11,11 +10,17 @@ import org.assemblyengine.extension.api.space.Side;
 ///
 /// The Engine reads the heading of a cell of an arc off that cell alone and counts a leg at 45
 /// degrees as east or west, so beside such a leg one cell of an arc can read north or south between
-/// two that read east. An arc turns one way only, so a heading that one corner's arc leaves and
-/// takes again was never left, and the stations between take it too. A corner is judged over its
-/// arc and the legs beside it, as far as the middle of the straight part of each, so two corners
-/// that follow each other are judged apart.
+/// two that read east. An arc goes one way from the heading of the leg before it to that of the leg
+/// after it, so here its stations take no heading that is not on that way.
+///
+/// Each corner that turns in an arc has the stations from the middle of the straight part of the
+/// leg before it to the middle of that of the leg after it, or to where the line's run starts or
+/// ends. The station in the middle of a leg between two arcs has the leg's heading, so the two
+/// corners are judged apart, however short the straight part between them is.
 final class Headings {
+  /// The headings in the order that a turn to the right goes through them.
+  private static final List<Side> RIGHTWARD = List.of(Side.EAST, Side.SOUTH, Side.WEST, Side.NORTH);
+
   private Headings() {}
 
   /// A point of the line in plan.
@@ -29,25 +34,53 @@ final class Headings {
     var headings = new ArrayList<>(walk.stream().map(Path.Cell::facing).toList());
     int corner = 0;
     for (LaidLine.Run run : line.runs()) {
-      // A run ends at every corner that does not turn in an arc, so those inside it all do.
-      int from = run.start();
+      // A run ends at every corner that does not turn in an arc, so those inside it all do. The
+      // station where a run starts belongs to the leg before it.
+      int from = run.start() == 0 ? 0 : run.start() + 1;
       for (int i = corner + 1; i < run.corner(); i++) {
-        int start = station(walk, middle(line, i - 1), from);
-        from = station(walk, middle(line, i), start);
-        keep(headings.subList(start, from + 1));
+        int to = i + 1 < run.corner() ? station(walk, middle(line, i), from) : run.end();
+        turn(headings.subList(from, to + 1), way(line, i));
+        from = to;
       }
       corner = run.corner();
     }
     return headings;
   }
 
-  /// Gives each station between two of one heading that heading.
-  private static void keep(List<Side> headings) {
-    for (int i = 0; i < headings.size(); i++) {
-      int last = headings.lastIndexOf(headings.get(i));
-      Collections.fill(headings.subList(i, last + 1), headings.get(i));
-      i = last;
+  /// Turns the stations of one corner, the last of them on the leg after it. A station with a
+  /// heading that is not on the way takes that of the station after it.
+  private static void turn(List<Side> stations, List<Side> way) {
+    stations.set(stations.size() - 1, way.getLast());
+    for (int station = stations.size() - 2; station >= 0; station--) {
+      if (!way.contains(stations.get(station))) {
+        stations.set(station, stations.get(station + 1));
+      }
     }
+  }
+
+  /// The headings that the arc at a corner goes through, from that of the leg before it to that of
+  /// the leg after it.
+  private static List<Side> way(LaidLine line, int corner) {
+    List<Position> corners = line.corners();
+    Position before = corners.get(corner - 1);
+    Position at = corners.get(corner);
+    Position after = corners.get(corner + 1);
+    long cross =
+        (at.x() - before.x()) * (after.z() - at.z()) - (at.z() - before.z()) * (after.x() - at.x());
+    int step = cross > 0 ? 1 : RIGHTWARD.size() - 1;
+
+    var way = new ArrayList<>(List.of(heading(before, at)));
+    Side last = heading(at, after);
+    while (way.getLast() != last) {
+      way.add(RIGHTWARD.get((RIGHTWARD.indexOf(way.getLast()) + step) % RIGHTWARD.size()));
+    }
+    return way;
+  }
+
+  /// The heading that the Engine gives a leg, read off a line of that leg alone.
+  private static Side heading(Position from, Position to) {
+    var leg = new Path(List.of(from, to), List.of(0L, 0L), Path.Laying.WALKED);
+    return leg.cells(0).getFirst().facing();
   }
 
   /// The middle of the straight part of a leg, which starts at the corner of its index.
