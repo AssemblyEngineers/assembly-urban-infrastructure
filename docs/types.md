@@ -523,7 +523,9 @@ A wall with a column of its body, a return or a step of its batter included, und
 bears stops the solve and gives the station. One cell of the column's stretch with nothing under it
 is enough, as it leaves out a support. Where the ground's surface stands at or above the wall's top
 under the whole of a column's stretch there is no column there, and no coping either: coping is laid
-only on a column of the wall, or at most `coping_out` beside one.
+only on a column of the wall, or at most `coping_out` beside one. A wall that would set no block
+anywhere, because the ground stands at or above its top along the whole line, stops the solve. One
+with columns at some stations and none at others is built where it can be.
 
 `faces = back` gives the earthwork beside the wall a face to slope away from, along its back.
 `holds = water` makes the wall count as the bank of the water beside it. Its blocks have to seal,
@@ -685,6 +687,7 @@ the field and the value:
 * an offset at which the line cannot be laid past a bend, or at which it leaves the site. A
   structure needs up to two blocks of room to the edge of the site past its ends
 * nothing bearing under any column of an abutment, or under a column of a wall or a headwall
+* a wall that would set no block, the ground standing at or above its top along the whole line
 * a bend beside which the Engine would fill a block of a host's deck or of the clear space, between
   two columns of the structure. Give the bend a radius or the structure another width
 * a brace, a section, a part or a role that the kit lacks

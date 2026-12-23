@@ -129,6 +129,10 @@ public final class TypeLayout {
     new SectionLayout(frame, guides, (_, _, _) -> false).lay();
     var supports = new SupportLayout(frame, places, guides, top);
     supports.lay();
+    // Braces and slots are placed from built columns, so a wall without one has no block.
+    if (frame.columns.offsets().isEmpty()) {
+      throw frame.buried();
+    }
     return finish(frame, guides, supports.legs(), supports, null);
   }
 
