@@ -182,6 +182,7 @@ calls `TypeLayout.lay` with a `TypeRequest`:
 | `roles` | A `TypeRoles`: the caller's role for each class of part |
 | `deck` | A `TypeDeck`: a section of the kit, the deck of the carried element or none |
 | `choices` | What the structure says in place of its type |
+| `kitPath` | The kit's file as `library:path`, for the stops that name it: the kind's default when the structure leaves `kit` out, else empty |
 
 The result has the `SolvedLine` and the `cells` to save with `SolvedWriter`, the `forms` to lower
 them with `Problem.lower`, the walked surface of the structure's own deck for `requireDeckSteps` and
@@ -433,7 +434,7 @@ climb on slants.
 | --- | --- | --- |
 | `validateRuntimePin` | Checks that the pin is well formed and that the build compiles against the Earthworks it names | No |
 | `fixtureTests` | Python tests for the runtime pin, site publication, solve acceptance, the gate harness, the proof terrain and the shipped kits | No |
-| `:authoring:engineTest` | Lays types out over the lowering of the Engine runtime: closed linings, brace ends beside a carried deck, bends and the edge of the site | Yes |
+| `:authoring:engineTest` | Lays types out over the lowering of the Engine runtime: closed linings, brace ends beside a carried deck, bends, the edge of the site and every built-in type with each shipped kit | Yes |
 | `fixtureSite` | Installs the components into a site under `build/fixture` with `ae component add --file` | Yes |
 | `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, takes the test structures through their stale solves and stops, plans the shipped kits, and checks that the loader refuses a forbidden class | Yes |
 | `proofTest` | Plans an empty design over the [ground of each proof case](tests/proof/README.md), and over the real cuts that are there | Yes |
@@ -463,7 +464,8 @@ structures' cells, then moves the road's line, solves the road again, edits a ki
 name, edits a file that none names and installs a test component whose default kit differs in one
 cell. Each time it checks which elements need a solve. It also removes the default kit's library
 from `ae.lock`, stops the test structure's solver from edited designs and plans a climb on a slant,
-which puts two cells in some columns.
+which puts two cells in some columns. It takes a role that the type needs out of a kit, writes a
+block that the registry lacks into one, and gives a structure a wider `section`.
 
 `fixtureTests` holds both [shipped kits](#the-shipped-kits) to every name the built-in types use,
 reading the names from [the types](fixture/types.ae), and to rules about their shapes: which roles
