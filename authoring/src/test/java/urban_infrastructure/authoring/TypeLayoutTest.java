@@ -31,7 +31,7 @@ import urban_infrastructure.SolvedSlotPoint;
 final class TypeLayoutTest {
   private static final long FLOOR = 40;
 
-  private static Map<String, Element> builtIn() {
+  static Map<String, Element> builtIn() {
     try {
       return TypeText.read(Files.readString(Path.of("fixture/types.ae")));
     } catch (IOException unreadable) {
@@ -39,7 +39,7 @@ final class TypeLayoutTest {
     }
   }
 
-  private static StructureType.Kind kind(Element type) {
+  static StructureType.Kind kind(Element type) {
     try {
       type.has(new Name("max_span"));
       return StructureType.Kind.BRIDGE;
@@ -63,7 +63,7 @@ final class TypeLayoutTest {
 
   /// A wall needs a top above the ground it stands in, which on a level bed it has only as a height
   /// of its own.
-  private static TypeRequest.Choices choices(StructureType.Kind kind) {
+  static TypeRequest.Choices choices(StructureType.Kind kind) {
     return kind == StructureType.Kind.WALL
         ? new TypeRequest.Choices(
             OptionalLong.empty(),
@@ -96,7 +96,7 @@ final class TypeLayoutTest {
   }
 
   /// The length a type is tried at, within its `max_span`.
-  private static long length(String type) {
+  static long length(String type) {
     return switch (type) {
       case "std_beam" -> 14;
       case "covered_bridge" -> 28;
@@ -105,7 +105,7 @@ final class TypeLayoutTest {
   }
 
   /// A line of that length which turns once, to the right.
-  private static StructureLine curved(long length) {
+  static StructureLine curved(long length) {
     long leg = length * 5 / 8;
     long radius = Math.min(16, leg - 2);
     return TypeSite.line(
@@ -114,7 +114,7 @@ final class TypeLayoutTest {
   }
 
   /// Straight lines that do not run along an axis, about as long as the straight one.
-  private static List<StructureLine> slants(long length) {
+  static List<StructureLine> slants(long length) {
     var lines = new ArrayList<StructureLine>();
     for (long[] end : new long[][] {{3, 1}, {2, 2}, {-1, -3}}) {
       var to = new Position(end[0] * length / 4, 64, end[1] * length / 4);
