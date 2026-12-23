@@ -1,0 +1,54 @@
+# The built-in tunnel types, in the contract of docs/types.md. A site names one in `type`, and a
+# tunnel that names none is a std_bored.
+#
+# The std_ prefix is there because library elements share the site's names. To change a type, copy
+# it into a design file of the site, give it another name and edit the copy.
+#
+# Each is 7 blocks clear and as wide as what it carries. The roof is two layers, a rib stands every
+# 6 blocks, a lamp is set into the roof every 8 and at least 2 blocks of ground lie over the roof.
+#
+# The default. Cut through rock and lined, with the ground above left alone.
+tunnel_type std_bored {
+  method = bored
+  clear_height = 7
+  min_cover = 2
+  lining = [
+    { part = lining },
+    { part = lining where = roof },
+    { part = invert where = floor }
+  ]
+  rib = tunnel_rib
+  rib_every = 6
+  lamp = lamp_light
+  lamp_every = 8
+  portal = portal
+  guides = [
+    { name = wall side = both across = 1 up = 4 }
+  ]
+  slots = [
+    { name = wall follows = wall across = -1 }
+  ]
+}
+
+# Built in an open cut, with the ground put back over the box, for a shallow run under a street.
+tunnel_type std_covered {
+  method = covered
+  clear_height = 7
+  min_cover = 2
+  lining = [
+    { part = lining },
+    { part = lining where = roof },
+    { part = invert where = floor }
+  ]
+  rib = tunnel_rib
+  rib_every = 6
+  lamp = lamp_light
+  lamp_every = 8
+  portal = portal
+  guides = [
+    { name = wall side = both across = 1 up = 4 }
+  ]
+  slots = [
+    { name = wall follows = wall across = -1 }
+  ]
+}

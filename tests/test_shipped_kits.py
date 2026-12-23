@@ -63,9 +63,11 @@ PASSAGES = {
 
 def built_in_names():
     """The names the built-in types give to things in a kit, read from the types themselves."""
-    text = shipped_kits.uncommented((ROOT / "fixture/types.ae").read_text())
+    text = shipped_kits.uncommented(
+        "".join(file.read_text() for file in sorted((ROOT / "library").glob("*.ae")))
+    )
     types = re.findall(r"^\w+_type (std_\w+) \{$(.*?)^\}", text, re.M | re.S)
-    assert len(types) >= 13, [name for name, _ in types]
+    assert len(types) == 13, [name for name, _ in types]
 
     def named(fields):
         pattern = rf"\b(?:{'|'.join(fields)})\s*=\s*([a-z]\w*)"
