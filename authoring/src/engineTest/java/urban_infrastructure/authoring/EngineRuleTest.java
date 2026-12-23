@@ -186,4 +186,25 @@ final class EngineRuleTest {
     assertTrue(built.contains(at(3, 104, 2)), "the column at x 3");
     assertTrue(built.contains(at(4, 104, 2)), "the column at x 4");
   }
+
+  /// The two ways of saving single cells differ here. A brace passes through a block of a chord's
+  /// stretch that is given up, and the chord ranks above it. Only what that stretch held saves the
+  /// chord, since the pass over the whole lowering leaves every block of a brace alone.
+  @Test
+  void aChordKeepsABlockThatABracePassesThrough() {
+    TypeLayout layout =
+        EngineSite.lay(
+            EngineSite.builtIn("std_truss"),
+            BRIDGE,
+            EngineSite.straight(10, 0, 3),
+            TypeDeck.carried(3, 1),
+            Ground.level(70));
+    Position braced = at(8, 100, 5);
+
+    var swept = EngineSite.lowered(List.of(layout.line().sweep())).cells();
+    var all = EngineSite.lowered(layout.forms()).cells();
+
+    assertEquals("test:web", swept.get(braced).state().block());
+    assertEquals("test:chord", all.get(braced).state().block());
+  }
 }
