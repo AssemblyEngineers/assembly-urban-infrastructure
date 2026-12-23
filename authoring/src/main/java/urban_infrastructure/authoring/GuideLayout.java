@@ -86,10 +86,11 @@ final class GuideLayout {
     boolean curved = guide.upMiddle().isPresent() || guide.shareMiddle() != null;
     Ratio middle = null;
     if (curved) {
+      // Without up_middle it starts halfway between the ends, their shares included.
       Ratio written =
           guide.upMiddle().isPresent()
               ? Ratio.of(guide.upMiddle().getAsLong())
-              : Ratio.of(guide.up() + guide.upEnd(), 2);
+              : start.plus(end).times(Ratio.of(1, 2));
       Ratio share = guide.shareMiddle() == null ? Ratio.ZERO : guide.shareMiddle();
       middle = written.plus(share.times(shared));
     }

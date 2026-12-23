@@ -71,6 +71,19 @@ final class BridgeRuleTest {
   }
 
   @Test
+  void aShareMiddleAloneIsAddedToHalfwayBetweenTheEndsWithTheirShares() {
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = g across = 6 share = 1/2 share_end = 0 share_middle = 1/4"
+                + " part = g } ]",
+            16);
+
+    // The ends are at 8 and 0, so the middle is 4 more than 4.
+    assertEquals("7..8 g", cells.column(8, 6));
+    assertEquals("0 g", cells.column(16, 6));
+  }
+
+  @Test
   void aShareIsNotOfTheGuidesOwnStretch() {
     TypeCells cells =
         bridge(
