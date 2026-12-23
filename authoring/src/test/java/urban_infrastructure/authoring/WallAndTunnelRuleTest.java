@@ -106,7 +106,10 @@ final class WallAndTunnelRuleTest {
 
   @Test
   void theTopFollowsTheCrestTheLineOrAHeight() {
-    var crest = new TypeCells.Uneven((_, _) -> LINE - 10, LINE + 2, 0, false);
+    // The ground beside a wall 2 thick is higher than the ground it stands in.
+    var crest =
+        new TypeCells.Uneven(
+            (_, _) -> LINE - 10, (_, z) -> z == 1 || z == -2 ? LINE + 2 : LINE - 5, 0, false);
     // The highest ground is in the column behind a wall 2 thick.
     var behind =
         new TypeCells.Uneven(

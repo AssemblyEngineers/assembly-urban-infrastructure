@@ -43,7 +43,7 @@ final class WallRuleTest {
 
   @Test
   void whatAWallSaysAboutItsTopWinsOverItsType() {
-    Ground crest = crest((_, _) -> LINE + 2);
+    Ground crest = crest((_, z) -> z == 1 || z == -2 ? LINE + 2 : LINE - 5);
     var height = choices(Optional.empty(), OptionalLong.empty(), OptionalLong.of(6));
     var line = choices(Optional.of("line"), OptionalLong.empty(), OptionalLong.empty());
     var up = choices(Optional.empty(), OptionalLong.of(2), OptionalLong.empty());
@@ -147,7 +147,11 @@ final class WallRuleTest {
   @Test
   void aReturnClimbsWithTheTopOfTheStationsItStandsOn() {
     var falls =
-        new TypeCells.Uneven((_, _) -> LINE - 10, (x, _) -> x == 0 ? LINE + 2 : LINE, 0, true);
+        new TypeCells.Uneven(
+            (_, _) -> LINE - 10,
+            (x, z) -> z == 1 || z == -2 ? (x == 0 ? LINE + 2 : LINE) : LINE - 5,
+            0,
+            true);
 
     TypeCells cells = wall("returns = 3", falls);
 

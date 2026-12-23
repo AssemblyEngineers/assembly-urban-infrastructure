@@ -70,16 +70,26 @@ final class WallLayout {
     return highest - frame.base + choices.topUp().orElse(wall.topUp());
   }
 
-  /// The lowest block of a column: directly above its bearing, or empty when nothing bears.
+  /// The lowest block of a column: directly above the lowest bearing under its stretch, or empty
+  /// when a block of it has none.
   private OptionalLong bottom(long across, int station) {
     long lowest = Long.MAX_VALUE;
     for (Position at : frame.walk.stretch(across, station)) {
       OptionalLong found = frame.request.ground().bearing(at.x(), at.z());
-      if (found.isPresent()) {
-        lowest = Math.min(lowest, found.getAsLong() - frame.base + 1);
+      if (found.isEmpty()) {
+        return OptionalLong.empty();
       }
+      lowest = Math.min(lowest, found.getAsLong() - frame.base + 1);
     }
-    return lowest == Long.MAX_VALUE ? OptionalLong.empty() : OptionalLong.of(lowest);
+    return OptionalLong.of(lowest);
+  }
+
+  /// Whether the ground stands at or above the wall's top under every block of a column's stretch,
+  /// so that there is no wall there.
+  private boolean buried(long across, int station) {
+    Ground ground = frame.request.ground();
+    return frame.walk.stretch(across, station).stream()
+        .allMatch(at -> ground.surface(at.x(), at.z()) - frame.base >= top(station));
   }
 
   /// The highest block of the column `out` blocks past the top's edge on a side with a batter: the
@@ -102,7 +112,9 @@ final class WallLayout {
       if (bottom.isEmpty()) {
         // The face would have to stand here when the column inside it goes down as far.
         OptionalLong inside = bottom(edge + sign * out, station);
-        if (inside.isPresent() && inside.getAsLong() <= under(top, out + 1, batter)) {
+        if (inside.isPresent()
+            && inside.getAsLong() <= under(top, out + 1, batter)
+            && !buried(edge + sign * (out + 1), station)) {
           throw frame.ground("a column of the wall", station);
         }
         break;
@@ -140,6 +152,7 @@ final class WallLayout {
     long front = reach(station, top, 1, wall.batter());
     long back = reach(station, top, -1, wall.batterBack());
     var stands = new TreeSet<Long>();
+    boolean built = false;
     for (long across = frame.left - back; across <= frame.right + front; across++) {
       long high = top;
       if (across > frame.right) {
@@ -147,12 +160,15 @@ final class WallLayout {
       } else if (across < frame.left) {
         high = under(top, frame.left - across, wall.batterBack());
       }
-      if (column(across, station, high, parts) && high == top) {
-        stands.add(across);
+      if (column(across, station, high, parts)) {
+        built = true;
+        if (high == top) {
+          stands.add(across);
+        }
       }
     }
     coping(station, frame.left - wall.copingOut(), frame.right + wall.copingOut(), stands);
-    if (parts.footing() != null) {
+    if (built && parts.footing() != null) {
       for (long out = 1; out <= wall.footingOut(); out++) {
         base(frame.right + front + out, station, top, parts);
         base(frame.left - back - out, station, top, parts);
@@ -186,8 +202,11 @@ final class WallLayout {
   }
 
   /// One column of the body from a height down to its own bearing. It says whether there is one,
-  /// which there is not where the ground stands at or above that height.
+  /// which there is not where the ground stands at or above the wall's top.
   private boolean column(long across, int station, long high, Parts parts) {
+    if (buried(across, station)) {
+      return false;
+    }
     OptionalLong found = bottom(across, station);
     if (found.isEmpty()) {
       throw frame.ground("a column of the wall", station);

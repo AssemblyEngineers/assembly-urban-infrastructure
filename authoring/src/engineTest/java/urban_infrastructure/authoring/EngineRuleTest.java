@@ -163,4 +163,27 @@ final class EngineRuleTest {
         refused.getMessage().contains("where the line cannot be laid past a bend"),
         refused.getMessage());
   }
+
+  /// Behind this wall the stretch of station 6 is at x 3 and 4, z 2. Ground that stands above the
+  /// top at one of them leaves the column, and takes away that of station 5, which is at x 3 alone.
+  @Test
+  void aColumnStandsWhileOneBlockOfItsStretchIsUnderTheTop() {
+    Ground hill =
+        new TypeCells.Uneven((_, _) -> 90, (x, z) -> x == 3 && z == 2 ? 110 : 90, 0, false);
+
+    var built =
+        EngineSite.lowered(
+                EngineSite.lay(
+                        "wall_type t { part = one top_height = 4 }",
+                        StructureType.Kind.WALL,
+                        EngineSite.straight(16, 0, 16),
+                        TypeDeck.none(),
+                        hill)
+                    .forms())
+            .cells()
+            .keySet();
+
+    assertTrue(built.contains(at(3, 104, 2)), "the column at x 3");
+    assertTrue(built.contains(at(4, 104, 2)), "the column at x 4");
+  }
 }

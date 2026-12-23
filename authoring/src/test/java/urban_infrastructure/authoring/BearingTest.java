@@ -3,12 +3,15 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
+import static urban_infrastructure.authoring.StructureType.Kind.TUNNEL;
 import static urban_infrastructure.authoring.StructureType.Kind.WALL;
 import static urban_infrastructure.authoring.TypeCells.LINE;
 
+import java.util.List;
 import java.util.OptionalLong;
 import java.util.function.LongBinaryOperator;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
 /// What each part of a structure does where a column of ground bears nothing.
@@ -105,13 +108,60 @@ final class BearingTest {
         stop(() -> wall("batter = 1/4", front)));
   }
 
+  /// A hill as real ground is: rock 10 blocks under the line, and a surface of its own over it.
+  private static Ground hill(LongBinaryOperator surface) {
+    return new TypeCells.Uneven((_, _) -> LINE - 10, surface, 0, false);
+  }
+
   @Test
-  void thereIsNoWallAndNoCopingWhereTheGroundStandsAboveItsTop() {
-    Ground hill = holes((x, _) -> x == 8 ? LINE + 10 : LINE - 10);
+  void thereIsNoWallAndNoCopingWhereTheGroundStandsAtOrAboveItsTop() {
+    Ground hill =
+        hill((x, _) -> x == 8 ? LINE + 10 : x == 10 ? LINE + 4 : x == 12 ? LINE + 3 : LINE - 10);
 
     TypeCells cells = wall("coping = coping", hill);
 
     assertEquals("", cells.column(8, 0));
+    assertEquals("", cells.column(10, 0));
+    assertEquals("-9..4 stone, 5 coping", cells.column(12, 0));
     assertEquals("-9..4 stone, 5 coping", cells.column(7, 0));
+  }
+
+  private static TypeCells slanted(Ground ground) {
+    return TypeCells.on(
+        TypeSite.line(List.of(new Position(0, 64, 0), new Position(16, 64, 16)), List.of(0L, 0L)),
+        WALL,
+        "part = stone top_height = 4",
+        TypeDeck.none(),
+        ground,
+        TypeRequest.Choices.none());
+  }
+
+  /// On a slant a station's stretch on an offset can be two blocks. That of station 6 behind this
+  /// wall is at x 3 and 4, z 2, and the block at x 3 is also the whole stretch of station 5.
+  @Test
+  void aSlantedWallStopsOverOneBlockOfAStretchThatDoesNotBear() {
+    Ground holed = holes((x, z) -> x == 4 && z == 2 ? Long.MIN_VALUE : LINE - 10);
+
+    assertEquals(
+        "The ground bears nothing under a column of the wall at station 6.",
+        stop(() -> slanted(holed)));
+  }
+
+  private static TypeCells headwall(Ground ground) {
+    return TypeCells.of(
+        TUNNEL,
+        "clear_width = 3 clear_height = 3 portal_form = headwall lining = [ { part = stone } ]",
+        16,
+        TypeDeck.none(),
+        ground,
+        TypeRequest.Choices.none());
+  }
+
+  @Test
+  void aHeadwallOverNothingThatBearsStops() {
+    Ground holed = holes((x, z) -> x == 0 && z == 3 ? Long.MIN_VALUE : LINE - 10);
+
+    assertEquals(
+        "The ground bears nothing under the headwall at station 0.", stop(() -> headwall(holed)));
   }
 }
