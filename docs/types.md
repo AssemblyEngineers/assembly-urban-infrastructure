@@ -518,9 +518,10 @@ a whole block. The footing is the lowest `footing_deep` blocks of every column, 
 `footing_out` past the foot at the front and the back. A return is as thick as the wall.
 
 A wall with a column of its body, a return or a step of its batter included, under which nothing
-bears stops the solve and gives the station. Where the ground stands at or above the wall's top
-there is no wall, and no coping either: coping is laid only on a column of the wall, or at most
-`coping_out` beside one.
+bears stops the solve and gives the station. One cell of the column's stretch with nothing under it
+is enough, as it leaves out a support. Where the ground's surface stands at or above the wall's top
+under the whole of a column's stretch there is no column there, and no coping either: coping is laid
+only on a column of the wall, or at most `coping_out` beside one.
 
 `faces = back` gives the earthwork beside the wall a face to slope away from, along its back.
 `holds = water` makes the wall count as the bank of the water beside it. Its blocks have to seal,

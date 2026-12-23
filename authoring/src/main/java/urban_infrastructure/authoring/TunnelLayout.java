@@ -338,9 +338,10 @@ final class TunnelLayout {
       if (tunnel.portalForm() == TypeSpec.Portal.HEADWALL) {
         for (Position at : frame.walk.stretch(across, station)) {
           OptionalLong found = frame.request.ground().bearing(at.x(), at.z());
-          if (found.isPresent()) {
-            bottom = Math.min(bottom, found.getAsLong() - frame.base + 1);
+          if (found.isEmpty()) {
+            throw frame.ground("the headwall", station);
           }
+          bottom = Math.min(bottom, found.getAsLong() - frame.base + 1);
         }
       }
       for (long at = bottom; at <= top; at++) {

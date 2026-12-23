@@ -11,6 +11,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -59,12 +61,18 @@ final class TypeLayoutTest {
     };
   }
 
-  /// A level bed. A wall also needs ground that stands higher beside it, or its crest is at the bed
-  /// and there is no wall.
-  private static Ground ground(StructureType.Kind kind) {
+  /// A wall needs a top above the ground it stands in, which on a level bed it has only as a height
+  /// of its own.
+  private static TypeRequest.Choices choices(StructureType.Kind kind) {
     return kind == StructureType.Kind.WALL
-        ? new TypeCells.Uneven((_, _) -> FLOOR, TypeCells.LINE, 0, false)
-        : Ground.level(FLOOR);
+        ? new TypeRequest.Choices(
+            OptionalLong.empty(),
+            Optional.empty(),
+            OptionalLong.empty(),
+            OptionalLong.of(4),
+            OptionalLong.empty(),
+            Optional.empty())
+        : TypeRequest.Choices.none();
   }
 
   static TypeLayout lay(Map<String, Element> types, String name, StructureLine line) {
@@ -78,7 +86,13 @@ final class TypeLayoutTest {
     return TypeLayout.lay(
         type,
         new TypeRequest(
-            line, TypeSite.engine(), TypeSite.kit(), ground(kind), TypeSite.ROLES, deck));
+            line,
+            TypeSite.engine(),
+            TypeSite.kit(),
+            Ground.level(FLOOR),
+            TypeSite.ROLES,
+            deck,
+            choices(kind)));
   }
 
   /// The length a type is tried at, within its `max_span`.
