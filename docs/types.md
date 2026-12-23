@@ -42,7 +42,17 @@ Engine checks those when it reads the design: a name that nothing in the type de
 
 `part`, `brace`, `section`, `cap`, `footing` and the other fields marked "kit" below name things in
 the kit. Each structure picks its own kit, so the Engine cannot check them. The solver does, and a
-name the kit lacks stops the solve with the name, the type and the kit.
+name the kit lacks stops the solve with the name, the type, the kit and the kit's file. Every name
+is asked for before anything is laid, also one the line builds nothing of, such as the footing of a
+support that has no place on it. Nothing stands in for a missing name. The file of a default kit is
+written `library:path`. The Engine gives no component the path that a design wrote, so such a kit is
+told by the structure whose `kit` names it.
+
+The solver asks the Engine for a section at each station where it draws one. The blocks of a kit are
+written for a line running east, and they are turned to the way the line runs at that station. A
+cell painted with a brace takes the block for the slope of the line's leg. The grid is the same at
+every station, since a section's `bay` changes nothing that is built. A role is laid as the kit
+writes it.
 
 ## Where things are
 
