@@ -21,7 +21,8 @@ import org.assemblyengine.extension.api.read.Read;
 ///
 /// ```java
 /// List<MemberPresentation.Declaration> declarations =
-///     StructureMembers.declarations("my_component:kits/plain.aekit", "my_beam");
+///     StructureMembers.declarations(
+///         "urban_infrastructure:kits/plain_stone.aekit", StructureMembers.BRIDGE_TYPE);
 /// declarations.add(width());
 /// registry.elementKind(
 ///     new ElementKind(
@@ -91,6 +92,16 @@ public final class StructureMembers {
   /// The largest radius the Engine's walked path takes, 2 to the 25.
   public static final long MAX_RADIUS = 33_554_432;
 
+  /// The type of a bridge that names none, a viaduct that fits any length. The component's library
+  /// has it, as it has the two other defaults.
+  public static final String BRIDGE_TYPE = "std_piers";
+
+  /// The type of a wall that names none.
+  public static final String WALL_TYPE = "std_retaining";
+
+  /// The type of a tunnel that names none.
+  public static final String TUNNEL_TYPE = "std_bored";
+
   private StructureMembers() {}
 
   /// The declarations of every shared member that a design can write, with what an editor shows of
@@ -98,8 +109,8 @@ public final class StructureMembers {
   ///
   /// @param defaultKit the kit of a structure that names none, as a library's id, a colon and a
   ///   path, such as `urban_infrastructure:kits/plain_stone.aekit`
-  /// @param defaultType the name of the type of a structure that names none, such as `std_piers`.
-  ///   It is an element of the site or of a component's library
+  /// @param defaultType the name of the type of a structure that names none, such as
+  ///   [#BRIDGE_TYPE]. It is an element of the site or of a component's library
   /// @return the declarations, in a list the caller can add the kind's own to
   public static List<Declaration> declarations(String defaultKit, String defaultType) {
     var declarations = new ArrayList<Declaration>();
