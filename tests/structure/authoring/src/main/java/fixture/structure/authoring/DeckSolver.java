@@ -19,20 +19,26 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
-import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Box;
-import urban_infrastructure.SolvedLine;
 import urban_infrastructure.StructureMembers;
+import urban_infrastructure.authoring.Ground;
 import urban_infrastructure.authoring.KeepOut;
 import urban_infrastructure.authoring.Refusal;
 import urban_infrastructure.authoring.SolvedWriter;
 import urban_infrastructure.authoring.StructureLine;
+import urban_infrastructure.authoring.StructureType;
+import urban_infrastructure.authoring.TypeDeck;
+import urban_infrastructure.authoring.TypeLayout;
+import urban_infrastructure.authoring.TypeRequest;
+import urban_infrastructure.authoring.TypeRoles;
 
-/// Saves a flat deck of the kit's role `deck` along the structure's line, or stops with the reason.
-/// The deck of a structure on its own path is at the height of the line. That of a structure that
-/// carries another element lies directly under the host's line, whose cells are the host's.
+/// Lays the structure's type along its line, or stops with the reason. A structure on its own path
+/// draws its deck from the kit's section that `section` names, or `deck_` and its width. One that
+/// carries another element has that element's deck, as wide as the element. The ground is a level
+/// bed at the bottom of the site.
 final class DeckSolver implements Solver {
   private static final Name DECK = new Name("deck");
+  private static final Name HOST_WIDTH = new Name("width");
   private static final int REVISION = 1;
 
   /// The check for steps takes longer with the cube of the width, so the width is bounded.
@@ -55,12 +61,6 @@ final class DeckSolver implements Solver {
   private static Outcome solve(Problem problem) {
     Element structure = problem.element();
     String name = structure.name().text();
-    if (structure.has(StructureMembers.SECTION.name())) {
-      return stopped(
-          problem,
-          "The element " + name + " has a section, which is not read yet. Leave section out.",
-          StructureMembers.SECTION);
-    }
     long width = structure.integer(Engine.WIDTH.name());
     if (width < 1 || width > MAX_WIDTH || width % 2 == 0) {
       return stopped(
@@ -74,26 +74,36 @@ final class DeckSolver implements Solver {
     line.requireSteps(-half, half);
 
     Kit kit = structure.kitOrDefault(StructureMembers.KIT);
-    if (!kit.hasRole(DECK)) {
+    boolean carried = structure.has(StructureMembers.CARRIES.name());
+    if (!carried && !kit.hasRole(DECK)) {
       return stopped(
           problem,
           "The kit " + kit.name().text() + " has no role deck, which " + name + " is built of.",
           StructureMembers.KIT);
     }
 
-    long drop = structure.has(StructureMembers.CARRIES.name()) ? 1 : 0;
-    Part part = Part.of(Engine.DECK, "deck", kit.role(DECK));
-    SolvedLine deck = Courses.lay(line, half, drop, part);
+    StructureType type =
+        StructureType.read(
+            problem, structure.elementOrDefault(StructureMembers.TYPE), StructureType.Kind.BRIDGE);
+    var request =
+        new TypeRequest(
+            line,
+            problem::lower,
+            kit,
+            Ground.level(problem.bounds().min().y()),
+            new TypeRoles(Engine.BODY, Engine.DECK, Engine.EDGE, Engine.LAMP),
+            deck(problem, width, carried));
+    TypeLayout layout = TypeLayout.lay(type, request);
 
     // The Engine's own lowering gives the cells the plan will have, curves and climbs included.
-    var lowering = problem.lower(List.of(deck.sweep()));
+    var lowering = problem.lower(List.of(layout.line().sweep()));
     if (lowering instanceof LoweringRefused refused) {
       String causes = String.join(", ", refused.causes());
       return stopped(
           problem, "The deck of " + name + " cannot be planned: " + causes + ".", Engine.WIDTH);
     }
     var cells = ((Lowered) lowering).cells().keySet();
-    line.requireDeckSteps(cells);
+    line.requireDeckSteps(layout.deck().stream().filter(cells::contains).toList());
     Optional<Refusal> met = KeepOut.read(problem).met(cells);
     if (met.isPresent()) {
       return met.get().stopped();
@@ -104,11 +114,24 @@ final class DeckSolver implements Solver {
             REVISION,
             StructureMembers.inputs(Engine.KIND, structure),
             null,
-            deck,
+            layout.line(),
             new ArrayList<>());
     int stations = line.last() - line.first() + 1;
     return new Solution(
         StructureMembers.SOLVED.name(), file, stations + " stations of deck.", List.of());
+  }
+
+  private static TypeDeck deck(Problem problem, long width, boolean carried) {
+    Element structure = problem.element();
+    if (carried) {
+      Element host = problem.named(structure.element(StructureMembers.CARRIES.name()));
+      return TypeDeck.carried(host.integer(HOST_WIDTH), 1);
+    }
+    Name section =
+        structure.has(StructureMembers.SECTION.name())
+            ? structure.name(StructureMembers.SECTION.name())
+            : new Name("deck_" + width);
+    return TypeDeck.section(section);
   }
 
   private static Stopped stopped(Problem problem, String reason, Member member) {

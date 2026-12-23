@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
@@ -30,6 +31,24 @@ final class DeckLayout {
       case TypeDeck.Bare _ -> throw new IllegalArgumentException("a bridge has a deck");
     }
     return deck;
+  }
+
+  /// The blocks of a bridge's own deck as the structure's sweep lays them, joining cells and all.
+  static List<Position> cells(Frame frame) {
+    var cells = new LinkedHashSet<Position>();
+    for (long across : frame.columns.offsets()) {
+      for (int station = frame.first; station <= frame.last(); station++) {
+        for (Columns.Span span : frame.columns.at(across, station)) {
+          if (span.rank() != PartClasses.DECK) {
+            continue;
+          }
+          for (long height = span.bottom(); height <= span.top(); height++) {
+            cells.addAll(frame.blocks(across, station, height));
+          }
+        }
+      }
+    }
+    return List.copyOf(cells);
   }
 
   /// The lowest cell of the deck at a line station, joining cells aside.

@@ -29,7 +29,7 @@ test_structure span {
 # The type that `span` names. The other three leave `type` out and get the test component's.
 bridge_type local_beam {
   guides = [
-    { name = beam base = soffit up = -1 part = beam }
+    { name = beam wide = 3 base = soffit up = -1 part = beam }
   ]
   abutment = abutment
 }

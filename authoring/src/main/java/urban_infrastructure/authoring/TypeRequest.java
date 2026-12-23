@@ -1,10 +1,14 @@
 package urban_infrastructure.authoring;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.function.Function;
+import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
+import org.assemblyengine.extension.api.lowering.Form;
 
 /// What [TypeLayout] lays a type along. The type says what the structure is made like, and this
 /// says where it is, what it is drawn with and what is around it.
@@ -13,6 +17,7 @@ import org.assemblyengine.extension.api.kit.Kit;
 /// var request =
 ///     new TypeRequest(
 ///         StructureLine.read(problem),
+///         problem::lower,
 ///         structure.kitOrDefault(StructureMembers.KIT),
 ///         Ground.level(62),
 ///         roles,
@@ -20,16 +25,25 @@ import org.assemblyengine.extension.api.kit.Kit;
 /// ```
 ///
 /// @param line the line and the stretch of it that the structure covers
+/// @param lower the Engine's lowering, `problem::lower`, which the layout asks for the cell each
+///   station has on the lines beside this one
 /// @param kit the kit that has the type's roles, braces and sections
 /// @param ground the ground under and beside the structure
 /// @param roles the caller's role for each class of part
 /// @param deck the deck the structure builds or carries
 /// @param choices what the structure says for itself in place of its type
 public record TypeRequest(
-    StructureLine line, Kit kit, Ground ground, TypeRoles roles, TypeDeck deck, Choices choices) {
+    StructureLine line,
+    Function<List<Form>, Lowering> lower,
+    Kit kit,
+    Ground ground,
+    TypeRoles roles,
+    TypeDeck deck,
+    Choices choices) {
   /// Checks the parts.
   public TypeRequest {
     Objects.requireNonNull(line, "a layout needs a line");
+    Objects.requireNonNull(lower, "a layout needs the Engine's lowering");
     Objects.requireNonNull(kit, "a layout needs a kit");
     Objects.requireNonNull(ground, "a layout needs the ground");
     Objects.requireNonNull(roles, "a layout needs roles");
@@ -38,8 +52,14 @@ public record TypeRequest(
   }
 
   /// A request of a structure that leaves everything to its type.
-  public TypeRequest(StructureLine line, Kit kit, Ground ground, TypeRoles roles, TypeDeck deck) {
-    this(line, kit, ground, roles, deck, Choices.none());
+  public TypeRequest(
+      StructureLine line,
+      Function<List<Form>, Lowering> lower,
+      Kit kit,
+      Ground ground,
+      TypeRoles roles,
+      TypeDeck deck) {
+    this(line, lower, kit, ground, roles, deck, Choices.none());
   }
 
   /// What a structure can say for itself. Each value that is present wins over the type's.

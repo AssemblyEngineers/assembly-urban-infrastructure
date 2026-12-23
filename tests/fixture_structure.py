@@ -2,7 +2,10 @@
 stops their solve, all against the real runtime.
 
 Two have a path of their own and two carry the stand-in road. `arc` and `over` name no kit and get
-the one in the test component's library. `ramp` and `span` name `data/kits/brick.aekit`.
+the one in the test component's library. `ramp` and `span` name `data/kits/brick.aekit`. `span`
+names a type that the site declares and the other three get the one in the library. Both types are
+one beam, three wide, under the deck, and an abutment at each end down to the level bed that the
+test kind takes for the ground: the lowest block of the site.
 """
 
 import json
@@ -11,7 +14,7 @@ import zipfile
 
 from fixture_acceptance import accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
-from fixture_capture import planned_cells
+from fixture_capture import MIN_Y, planned_cells
 from fixture_publication import private_site
 from fixture_road import EAST_LEG
 
@@ -47,6 +50,15 @@ def block(name):
 
 OAK = block("oak_planks")
 BRICKS = block("bricks")
+# The beam and the abutment in each of the two kits.
+PLAIN = (block("smooth_stone"), block("gray_concrete"))
+BRICK = (block("gray_concrete"), block("smooth_stone"))
+
+ARC_COLUMNS = (
+    {(x, z) for x in range(2, 5) for z in range(23, 30)}
+    | {(x, z) for x in range(7, 11) for z in range(18, 21)}
+    | CURVE
+)
 
 
 def edit(file, old, new):
@@ -68,8 +80,8 @@ def assert_stale(ae, site, inputs, *names):
 
 
 def assert_plan(ae, site, inputs):
-    """Plan with no finding, and give the cells of the road and of each structure by column. These
-    structures climb only on straight runs, so a column has one cell."""
+    """Plan with no finding, and give the road's cells by column and each structure's blocks by
+    position."""
     event = run(ae, site, "plan", *inputs)[-1]
     assert event["event"] == "finished" and event["findings"] == [], event
     elements = {}
@@ -78,9 +90,12 @@ def assert_plan(ae, site, inputs):
         element = cell["owner"]["element"]
         if element == "post":
             continue
-        columns = elements.setdefault(element, {})
-        assert (x, z) not in columns, (element, (x, z))
-        columns[x, z] = (y, cell["to"])
+        cells = elements.setdefault(element, {})
+        if element == "road":
+            assert (x, z) not in cells, (x, z)
+            cells[x, z] = (y, cell["to"])
+        else:
+            cells[x, y, z] = cell["to"]
     return elements
 
 
@@ -112,30 +127,73 @@ def input_members(site, name):
     return members
 
 
-def check_arc(cells):
+def climbing(surface, depth):
+    """The positions `depth` blocks under a surface, which gives a height by column. A column that
+    is higher than its neighbor toward -x also reaches down to it, as every climb here runs toward
+    +x."""
+    return {
+        (x, height - depth, z)
+        for (x, z), top in surface.items()
+        for height in range(min(surface.get((x - 1, z), top), top), top + 1)
+    }
+
+
+def beamed(surface, ends, depth, kit):
+    """The beam of a type `depth` blocks under a surface, and the abutment in each column of `ends`
+    from the deck down to the bed. Where both would be, the beam is."""
+    beam, abutment = kit
+    cells = {
+        (x, height, z): abutment for (x, z) in ends for height in range(MIN_Y + 1, surface[x, z])
+    }
+    cells.update(dict.fromkeys(climbing(surface, depth), beam))
+    return cells
+
+
+def decked(surface, ends, depth, kit, deck):
+    """A structure with a deck of its own, one block thick at the surface."""
+    cells = beamed(surface, ends, depth, kit)
+    cells.update(dict.fromkeys(climbing(surface, 0), deck))
+    return cells
+
+
+def differences(found, expected):
+    return sorted((at, found.get(at), expected.get(at)) for at in found.keys() | expected.keys()
+                  if found.get(at) != expected.get(at))
+
+
+def check_arc(cells, depth=1):
     """Level at -60, three wide, rounded at the corner."""
-    columns = {(x, z) for x in range(2, 5) for z in range(23, 30)}
-    columns |= {(x, z) for x in range(7, 11) for z in range(18, 21)}
-    columns |= CURVE
-    expected = dict.fromkeys(columns, (-60, OAK))
-    assert cells == expected, sorted(set(cells.items()) ^ set(expected.items()))
+    ends = [(x, 29) for x in range(2, 5)] + [(10, z) for z in range(18, 21)]
+    expected = decked(dict.fromkeys(ARC_COLUMNS, -60), ends, depth, PLAIN, OAK)
+    assert cells == expected, differences(cells, expected)
 
 
-def check_ramp(cells, material):
+def check_ramp(cells, material, depth=1):
     """The road's climb, 24 cells to its south, stepping where the line does."""
-    expected = {(x, z): (EAST_LEG[x], material) for x in range(8, 31) for z in range(23, 26)}
-    assert cells == expected, sorted(set(cells.items()) ^ set(expected.items()))
+    surface = {(x, z): EAST_LEG[x] for x in range(8, 31) for z in range(23, 26)}
+    ends = [(x, z) for x in (8, 30) for z in range(23, 26)]
+    expected = decked(surface, ends, depth, BRICK, material)
+    assert cells == expected, differences(cells, expected)
 
 
-def check_under_road(cells, stretch, material):
-    """Every column of the road's deck has one cell directly under it: `span`'s on its stretch and
-    `over`'s everywhere else."""
-    road, over, span = cells["road"], cells["over"], cells["span"]
-    assert not over.keys() & span.keys() and over.keys() | span.keys() == road.keys()
-    assert span.keys() == stretch, sorted(span.keys() ^ stretch)
-    for columns, expected in ((over, OAK), (span, material)):
-        for column, cell in columns.items():
-            assert cell == (road[column][0] - 1, expected), (column, cell, road[column])
+def check_under_road(cells, stretch, over_depth=1, span_depth=1):
+    """`over` has a beam and abutments under the whole of the road and `span` under its stretch,
+    which takes the cells both set."""
+    surface = {column: height for column, (height, _) in cells["road"].items()}
+    # The road starts at z 13 and ends at x 30.
+    ends = [column for column in surface if column[1] == 13 or column[0] == 30]
+    over = beamed(surface, ends, over_depth, PLAIN)
+    first = min(x for x, _ in stretch)
+    last = max(x for x, _ in stretch)
+    span = beamed(
+        {column: surface[column] for column in stretch},
+        [column for column in stretch if column[0] in (first, last)],
+        span_depth,
+        BRICK,
+    )
+    over = {at: cell for at, cell in over.items() if at not in span}
+    assert cells["span"] == span, differences(cells["span"], span)
+    assert cells["over"] == over, differences(cells["over"], over)
 
 
 def stretch_columns(first_x, z):
@@ -156,7 +214,7 @@ def solve_the_site(ae, site, inputs):
     cells = assert_plan(ae, site, inputs)
     check_arc(cells["arc"])
     check_ramp(cells["ramp"], BRICKS)
-    check_under_road(cells, stretch_columns(11, 3), BRICKS)
+    check_under_road(cells, stretch_columns(11, 3))
     assert input_members(site, "arc") == ["type", "kit"]
     assert input_members(site, "over") == ["type", "carries", "kit"]
 
@@ -176,7 +234,7 @@ def follow_the_road(ae, site, inputs):
     assert_stale(ae, site, inputs, "over", "span")
     solve(ae, site, inputs, "over", "span")
     cells = assert_plan(ae, site, inputs)
-    check_under_road(cells, stretch_columns(12, 4), BRICKS)
+    check_under_road(cells, stretch_columns(12, 4))
 
 
 def follow_the_named_kit(ae, site, inputs):
@@ -198,8 +256,9 @@ def follow_the_named_kit(ae, site, inputs):
     assert_stale(ae, site, inputs, "ramp", "span")
     solve(ae, site, inputs, "ramp", "span")
     cells = assert_plan(ae, site, inputs)
-    check_ramp(cells["ramp"], block("stone_bricks"))
-    check_under_road(cells, stretch_columns(12, 4), block("stone_bricks"))
+    # The type edits before this one left these depths.
+    check_ramp(cells["ramp"], block("stone_bricks"), depth=3)
+    check_under_road(cells, stretch_columns(12, 4), over_depth=3, span_depth=2)
 
 
 def locked(site):
@@ -211,7 +270,7 @@ def follow_the_named_type(ae, site, inputs):
     edit(site / "structure.ae", "up = -1 part = beam", "up = -2 part = beam")
     assert_stale(ae, site, inputs, "span")
     solve(ae, site, inputs, "span")
-    assert_plan(ae, site, inputs)
+    check_under_road(assert_plan(ae, site, inputs), stretch_columns(12, 4), span_depth=2)
 
 
 def change_the_library(ae, site, entry_name, old, new):
@@ -238,7 +297,10 @@ def follow_the_default_type(ae, site, inputs):
     change_the_library(ae, site, DEFAULT_TYPE, b"up = -1 part = beam", b"up = -3 part = beam")
     assert_stale(ae, site, inputs, "arc", "ramp", "over")
     solve(ae, site, inputs, "arc", "ramp", "over")
-    assert_plan(ae, site, inputs)
+    cells = assert_plan(ae, site, inputs)
+    check_arc(cells["arc"], depth=3)
+    check_ramp(cells["ramp"], BRICKS, depth=3)
+    check_under_road(cells, stretch_columns(12, 4), over_depth=3, span_depth=2)
 
 
 def follow_the_default_kit(ae, site, inputs):
@@ -248,7 +310,7 @@ def follow_the_default_kit(ae, site, inputs):
 
     assert_stale(ae, site, inputs, "arc", "over")
     solve(ae, site, inputs, "arc", "over")
-    check_arc(assert_plan(ae, site, inputs)["arc"])
+    check_arc(assert_plan(ae, site, inputs)["arc"], depth=3)
 
 
 def miss_the_default_library(ae, site, inputs):
@@ -333,9 +395,9 @@ STOPS = (
     ),
     (
         "arc",
-        (ARC_PATH, ARC_PATH + "\n  section = curb"),
-        "The element arc has a section, which is not read yet. Leave section out.",
-        "section",
+        (ARC_PATH, ARC_PATH + "\n  section = roadway"),
+        "The kit plain has no section roadway, which the deck is drawn from.",
+        None,
     ),
     (
         "arc",
@@ -352,8 +414,8 @@ STOPS = (
     (
         "arc",
         (ARC_PATH, "path = [[0, -60, 29], [0, -60, 19], [10, -60, 19]]"),
-        "The deck of arc cannot be planned: outside_bounds.",
-        "width",
+        "The structure reaches 1 to the left of its line, which leaves the site.",
+        None,
     ),
     # A step that the line does not show, beside the sharp corner of two climbing slants.
     (
@@ -404,7 +466,8 @@ def declare_alone(site, structure):
 
 
 def plan_a_climb_on_a_slant(ae, site, inputs):
-    """A climb beside a slant can put a second cell in a column. That is no step, so it plans."""
+    """A climbing deck on a slant has its columns reach down where it steps, on every line beside
+    the path. That is no step, so it plans."""
     declare_alone(
         site, "test_structure skew {\n  path = [[8, -60, 20], [24, -57, 28]]\n  width = 3\n}\n"
     )
@@ -417,9 +480,16 @@ def plan_a_climb_on_a_slant(ae, site, inputs):
     columns = {}
     for cell in planned_cells(site / event["path"]):
         x, y, z = cell["at"]
-        columns.setdefault((x, z), []).append(y)
+        if cell["to"] == OAK:
+            columns.setdefault((x, z), []).append(y)
     deep = {column: sorted(heights) for column, heights in columns.items() if len(heights) > 1}
-    assert deep == {(15, 24): [-59, -58], (21, 26): [-58, -57], (21, 27): [-58, -57]}, deep
+    lower = {(11, 21), (11, 22)}
+    middle = {(16, 23), (17, 23), (15, 24), (16, 24), (15, 25), (16, 25)}
+    upper = {(21, 26), (21, 27)}
+    expected = dict.fromkeys(lower, [-60, -59])
+    expected.update(dict.fromkeys(middle, [-59, -58]))
+    expected.update(dict.fromkeys(upper, [-58, -57]))
+    assert deep == expected, deep
 
 
 def stop_for_a_protection(ae, site, inputs):

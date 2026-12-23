@@ -1,7 +1,7 @@
-# The type of a test structure that names none: a beam directly under the deck.
+# The type of a test structure that names none: a beam three wide, directly under the deck.
 bridge_type test_beam {
   guides = [
-    { name = beam base = soffit up = -1 part = beam }
+    { name = beam wide = 3 base = soffit up = -1 part = beam }
   ]
   abutment = abutment
 }

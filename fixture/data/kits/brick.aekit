@@ -3,6 +3,8 @@ kit brick {
   version = 1
   roles = {
     deck = "minecraft:bricks"
+    beam = "minecraft:gray_concrete"
+    abutment = "minecraft:smooth_stone"
   }
   legend = { d = deck }
 }
@@ -12,4 +14,34 @@ section curb {
   bay = 1
   at = [0, 0]
   rows = ["dd"]
+}
+
+section deck_1 {
+  bay = 1
+  at = [0, 0]
+  rows = ["d"]
+}
+
+section deck_3 {
+  bay = 1
+  at = [1, 0]
+  rows = ["ddd"]
+}
+
+section deck_5 {
+  bay = 1
+  at = [2, 0]
+  rows = ["ddddd"]
+}
+
+section deck_7 {
+  bay = 1
+  at = [3, 0]
+  rows = ["ddddddd"]
+}
+
+section deck_9 {
+  bay = 1
+  at = [4, 0]
+  rows = ["ddddddddd"]
 }
