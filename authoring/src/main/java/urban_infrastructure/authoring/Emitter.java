@@ -84,6 +84,12 @@ final class Emitter {
     return sections;
   }
 
+  /// The tag of a part in the key of an odd station. It is one character longer and sorts where the
+  /// tag did among the others, which are all of one length.
+  static String odd(String tag) {
+    return tag + "x";
+  }
+
   /// The sections as a station's key holds them.
   private static List<Section> told(List<Section> sections, int station) {
     if (station % 2 == 0) {
@@ -92,7 +98,7 @@ final class Emitter {
     return sections.stream()
         .map(section -> {
           Part part = section.part();
-          Part odd = Part.of(part.role(), part.tag() + "x", part.content());
+          Part odd = Part.of(part.role(), odd(part.tag()), part.content());
           return new Section(section.across(), section.up(), section.toUp(), odd, section.name());
         })
         .toList();

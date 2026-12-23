@@ -102,9 +102,9 @@ final class DeckSolver implements Solver {
       return stopped(
           problem, "The deck of " + name + " cannot be planned: " + causes + ".", Engine.WIDTH);
     }
-    var cells = ((Lowered) lowering).cells().keySet();
-    line.requireDeckSteps(layout.deck().stream().filter(cells::contains).toList());
-    Optional<Refusal> met = KeepOut.read(problem).met(cells);
+    var lowered = (Lowered) lowering;
+    line.requireDeckSteps(layout.deck(lowered));
+    Optional<Refusal> met = KeepOut.read(problem).met(lowered.cells().keySet());
     if (met.isPresent()) {
       return met.get().stopped();
     }

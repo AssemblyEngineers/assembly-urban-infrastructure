@@ -1,7 +1,11 @@
 package urban_infrastructure.authoring;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.IntToLongFunction;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedLine;
 
@@ -17,8 +21,7 @@ import urban_infrastructure.SolvedLine;
 ///   StructureType type = StructureType.read(problem, typeName, StructureType.Kind.BRIDGE);
 ///   TypeLayout layout = TypeLayout.lay(type, request);
 ///   if (problem.lower(List.of(layout.line().sweep())) instanceof Lowered lowered) {
-///     Set<Position> cells = lowered.cells().keySet();
-///     line.requireDeckSteps(layout.deck().stream().filter(cells::contains).toList());
+///     line.requireDeckSteps(layout.deck(lowered));
 ///     ...
 ///   }
 ///   ByteBuffer file = SolvedWriter.write(1, inputs, null, layout.line(), List.of());
@@ -28,12 +31,12 @@ import urban_infrastructure.SolvedLine;
 /// ```
 public final class TypeLayout {
   private final SolvedLine line;
-  private final List<Position> deck;
+  private final Set<String> deckTags;
   private final List<Position> clear;
 
-  private TypeLayout(SolvedLine line, List<Position> deck, List<Position> clear) {
+  private TypeLayout(SolvedLine line, Set<String> deckTags, List<Position> clear) {
     this.line = line;
-    this.deck = List.copyOf(deck);
+    this.deckTags = Set.copyOf(deckTags);
     this.clear = List.copyOf(clear);
   }
 
@@ -56,11 +59,20 @@ public final class TypeLayout {
     return line;
   }
 
-  /// The blocks of a bridge's own deck, which [StructureLine#requireDeckSteps] checks once they are
-  /// lowered. The other cells of the sweep, such as a parapet, would read as steps there. Empty for
-  /// a carried deck, a wall and a tunnel.
-  public List<Position> deck() {
-    return deck;
+  /// The cells of a bridge's own deck among those that the line's sweep lowers to, for
+  /// [StructureLine#requireDeckSteps]. The other cells of the sweep, such as a parapet, would read
+  /// as steps there. Empty for a carried deck, a wall and a tunnel.
+  ///
+  /// The Engine fills the holes beside a bend between sections side by side, so these are read from
+  /// its lowering.
+  ///
+  /// @param lowered what `Problem.lower` gives for the line's sweep
+  public List<Position> deck(Lowered lowered) {
+    return lowered.cells().entrySet().stream()
+        .filter(
+            cell -> cell.getValue().part().map(Part::tag).filter(deckTags::contains).isPresent())
+        .map(Map.Entry::getKey)
+        .toList();
   }
 
   /// The blocks of a tunnel's clear space, which the solver records as ground it removes. Empty for
@@ -100,7 +112,7 @@ public final class TypeLayout {
     TunnelLayout tunnel = TunnelLayout.of(frame);
     var guides =
         new GuideLayout(frame, tunnel::floor, tunnel::crown, tunnel::clear)
-            .lay(List.of(), java.util.Map.of());
+            .lay(List.of(), Map.of());
     tunnel.build();
     new SectionLayout(frame, guides, tunnel::clear).lay();
     return finish(frame, guides, List.of(), null, tunnel);
@@ -135,7 +147,8 @@ public final class TypeLayout {
     boolean own =
         frame.spec.kind() == StructureType.Kind.BRIDGE
             && frame.request.deck() instanceof TypeDeck.Own;
-    List<Position> deck = own ? DeckLayout.cells(frame) : List.of();
+    String tag = PartClasses.tag(PartClasses.DECK);
+    Set<String> deck = own ? Set.of(tag, Emitter.odd(tag)) : Set.of();
     return new TypeLayout(line, deck, clear);
   }
 
@@ -156,7 +169,7 @@ public final class TypeLayout {
 
   /// A brace comes before a lamp, and the Engine would not say so, since a lamp is of a class above
   /// the brace's.
-  private static void releaseLamps(Frame frame, java.util.Set<Position> braced) {
+  private static void releaseLamps(Frame frame, Set<Position> braced) {
     for (int station = frame.first; station <= frame.last(); station++) {
       int at = station;
       frame.columns.release(
