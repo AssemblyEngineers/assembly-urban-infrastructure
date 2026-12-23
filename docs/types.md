@@ -423,7 +423,12 @@ So a tower passes through its cable and a crossbeam ends at the rib without eith
 
 The deck of a host belongs to another element, and the Engine reports two elements that set one
 cell. So cells of a host's deck are left out of the structure, and a brace line that would take one
-stops the solve.
+stops the solve. The same holds for the clear space of a tunnel.
+
+The Engine lays a section over the whole of a station's stretch, so a stretch that reaches such a
+block is left out of the sweep and its other blocks are saved [one by one](formats.md#cells). Where
+two stretches left out reach one block, the higher rank in the list above has it, and between equal
+ranks the column nearer the center, the right one before the left.
 
 ## Wall types
 
@@ -581,7 +586,9 @@ block wider on each side when the layer has walls too. Its walls stand directly 
 are as high as it. So a layer's own corner belongs to its roof or its floor, and the example has two
 layers of roof as wide as each other. Between them the layers have to cover all four sides, since a
 lining has no gap to the ground outside. A tunnel that carries something keeps its host's deck and
-puts its floor under it.
+puts its floor under it. The floor's first layer also takes every other block of the deck's rows
+between the walls, so a deck narrower than the clear space, or a host line that climbs, leaves no
+gap.
 
 A tunnel whose `section` names a section of the kit draws its lining from that instead, and the
 type's `lining` is not used. The section's empty cells have to hold the clear width and height.
@@ -623,6 +630,8 @@ the field and the value:
 * a brace line with no built section at its station to be placed from, or one that would take a cell
   of a host's deck
 * a support longer than the structure
+* a bend beside which the Engine would fill a block of a host's deck or of the clear space, between
+  two columns of the structure. Give the bend a radius or the structure another width
 * a brace, a section, a part or a role that the kit lacks
 * more than 64 records in one member
 * a span over `max_span`

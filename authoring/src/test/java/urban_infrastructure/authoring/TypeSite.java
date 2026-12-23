@@ -2,11 +2,14 @@ package urban_infrastructure.authoring;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.function.Function;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.LoweredSlot;
 import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.authoring.api.Problem;
@@ -17,7 +20,9 @@ import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.kit.KitPainter;
 import org.assemblyengine.extension.api.lowering.Brace;
 import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Key;
 import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.lowering.Place;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
@@ -86,21 +91,69 @@ final class TypeSite {
 
   /// Gives each station of each offset line its cell, as the Engine does: the cell nearest the
   /// station, the first of the nearest, from the cell of the station before it to the last cell of
-  /// a corner at or before the station's own.
+  /// a corner at or before the station's own. For a sweep with a slot it gives the points at the
+  /// stations that have the section the slot follows, and for one without it gives the cells of the
+  /// sections over each station's stretch. It fills no hole and lays no brace.
   static Function<List<Form>, Lowering> engine() {
     return forms -> {
       var sweep = (Form.Sweep) forms.getFirst();
-      Section section = sweep.keys().getFirst().sections().getFirst();
       List<Position> corners =
           sweep.path().stream()
               .map(anchor ->
                   ((org.assemblyengine.extension.api.lowering.Anchor.At) anchor).position())
               .toList();
       List<LineCell> centre = cells(corners, sweep.radii(), 0);
-      List<LineCell> lane = cells(corners, sweep.radii(), section.across());
       var points = new ArrayList<SlotPoint>();
-      int here = 0;
+      var laid = new LinkedHashMap<Position, LoweredCell>();
+      var lanes = new TreeMap<Long, Lane>();
       for (int station = 0; station < centre.size(); station++) {
+        for (Section section : at(sweep, station)) {
+          Lane lane =
+              lanes.computeIfAbsent(
+                  section.across(), across -> Lane.of(corners, sweep.radii(), centre, across));
+          if (!sweep.slots().isEmpty()) {
+            points.add(
+                new SlotPoint(
+                    lane.cells().get(lane.at()[station]).cell().at(),
+                    centre.get(station).cell().facing()));
+            continue;
+          }
+          for (Position at : lane.stretch(station)) {
+            for (long up = section.up(); up <= section.toUp(); up++) {
+              laid.put(
+                  new Position(at.x(), at.y() + up, at.z()),
+                  new LoweredCell(
+                      new BlockState("test:laid", Map.of()), Optional.of(section.part())));
+            }
+          }
+        }
+      }
+      if (sweep.slots().isEmpty()) {
+        return new Lowered(laid, Map.of());
+      }
+      Name slot = sweep.slots().getFirst().name();
+      return new Lowered(Map.of(), Map.of(slot, new LoweredSlot(false, points)));
+    };
+  }
+
+  /// The sections of the last key at or before a station.
+  private static List<Section> at(Form.Sweep sweep, int station) {
+    List<Section> sections = List.of();
+    for (Key key : sweep.keys()) {
+      if (((Place.Station) key.at()).index() <= station) {
+        sections = key.sections();
+      }
+    }
+    return sections;
+  }
+
+  /// The line of one offset: its cells, and the index of each station's cell.
+  private record Lane(List<LineCell> cells, int[] at) {
+    static Lane of(List<Position> corners, List<Long> radii, List<LineCell> centre, long across) {
+      List<LineCell> lane = TypeSite.cells(corners, radii, across);
+      var at = new int[centre.size()];
+      int here = 0;
+      for (int station = 0; station < at.length; station++) {
         LineCell target = centre.get(station);
         for (int i = here + 1;
             station > 0 && i < lane.size() && lane.get(i).corner() <= target.corner();
@@ -109,11 +162,16 @@ final class TypeSite {
             here = i;
           }
         }
-        points.add(new SlotPoint(lane.get(here).cell().at(), target.cell().facing()));
+        at[station] = here;
       }
-      Name slot = sweep.slots().getFirst().name();
-      return new Lowered(Map.of(), Map.of(slot, new LoweredSlot(false, points)));
-    };
+      return new Lane(lane, at);
+    }
+
+    List<Position> stretch(int station) {
+      int from = at[station];
+      int to = station == at.length - 1 ? cells.size() : Math.max(from + 1, at[station + 1]);
+      return cells.subList(from, to).stream().map(cell -> cell.cell().at()).toList();
+    }
   }
 
   private static List<LineCell> cells(List<Position> corners, List<Long> radii, long across) {

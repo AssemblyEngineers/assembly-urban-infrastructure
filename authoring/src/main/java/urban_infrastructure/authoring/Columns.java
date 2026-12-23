@@ -74,7 +74,10 @@ final class Columns {
 
   /// Gives up every cell of a column whose height `taken` accepts, for cells that are not the
   /// structure's to set.
-  void release(long across, int station, IntPredicate taken) {
+  ///
+  /// @return the cells given up, each as a span of one block
+  List<Span> release(long across, int station, IntPredicate taken) {
+    var given = new ArrayList<Span>();
     List<Span> spans = new ArrayList<>(at(across, station));
     for (Span span : spans) {
       for (int height = span.bottom(); height <= span.top(); height++) {
@@ -83,9 +86,11 @@ final class Columns {
           ArrayList<Span> left = without(held, height, height);
           held.clear();
           held.addAll(left);
+          given.add(span.cut(height, height));
         }
       }
     }
+    return given;
   }
 
   List<Span> at(long across, int station) {
