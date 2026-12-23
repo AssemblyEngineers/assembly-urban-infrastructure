@@ -16,8 +16,11 @@ import urban_infrastructure.SolvedLine;
 /// try {
 ///   StructureType type = StructureType.read(problem, typeName, StructureType.Kind.BRIDGE);
 ///   TypeLayout layout = TypeLayout.lay(type, request);
-///   var lowering = problem.lower(List.of(layout.line().sweep()));
-///   ...
+///   if (problem.lower(List.of(layout.line().sweep())) instanceof Lowered lowered) {
+///     Set<Position> cells = lowered.cells().keySet();
+///     line.requireDeckSteps(layout.deck().stream().filter(cells::contains).toList());
+///     ...
+///   }
 ///   ByteBuffer file = SolvedWriter.write(1, inputs, null, layout.line(), List.of());
 /// } catch (Refusal refused) {
 ///   return refused.stopped();
@@ -25,10 +28,12 @@ import urban_infrastructure.SolvedLine;
 /// ```
 public final class TypeLayout {
   private final SolvedLine line;
+  private final List<Position> deck;
   private final List<Position> clear;
 
-  private TypeLayout(SolvedLine line, List<Position> clear) {
+  private TypeLayout(SolvedLine line, List<Position> deck, List<Position> clear) {
     this.line = line;
+    this.deck = List.copyOf(deck);
     this.clear = List.copyOf(clear);
   }
 
@@ -49,6 +54,13 @@ public final class TypeLayout {
   /// The line, with its one sweep, the points of its slots and what became of its supports.
   public SolvedLine line() {
     return line;
+  }
+
+  /// The blocks of a bridge's own deck, which [StructureLine#requireDeckSteps] checks once they are
+  /// lowered. The other cells of the sweep, such as a parapet, would read as steps there. Empty for
+  /// a carried deck, a wall and a tunnel.
+  public List<Position> deck() {
+    return deck;
   }
 
   /// The blocks of a tunnel's clear space, which the solver records as ground it removes. Empty for
@@ -120,7 +132,11 @@ public final class TypeLayout {
             slots.points(),
             braces.braces(),
             supports == null ? List.of() : supports.report());
-    return new TypeLayout(line, clear);
+    boolean own =
+        frame.spec.kind() == StructureType.Kind.BRIDGE
+            && frame.request.deck() instanceof TypeDeck.Own;
+    List<Position> deck = own ? DeckLayout.cells(frame) : List.of();
+    return new TypeLayout(line, deck, clear);
   }
 
   private static void release(Frame frame) {

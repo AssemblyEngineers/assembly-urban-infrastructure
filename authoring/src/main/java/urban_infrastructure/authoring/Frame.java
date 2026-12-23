@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Name;
@@ -49,7 +50,9 @@ final class Frame {
     this.base = line.corners().getFirst().y();
     List<Position> corners =
         line.corners().stream().map(at -> new Position(at.x(), base, at.z())).toList();
-    this.walk = new Walk(corners, line.radii());
+    var stone = new BlockState("minecraft:stone", Map.of());
+    var probe = Part.of(request.roles().body(), PartClasses.tag(PartClasses.DECK), stone);
+    this.walk = new Walk(corners, line.radii(), request.lower(), probe);
     this.first = line.first();
     this.length = line.last() - line.first();
     this.site = around(line.stations());
