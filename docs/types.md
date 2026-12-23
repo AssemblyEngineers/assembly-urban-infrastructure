@@ -12,8 +12,8 @@ This page is the contract. A solver reads a type through it, the
 [built-in types](#the-built-in-types) are written in it, and a type of your own goes through the
 same code as a built-in one.
 
-The three kinds are not declared yet. They need members for local names, which no published Engine
-has, so for now nothing reads a type.
+The Engine knows the three kinds, so a design can hold types and `ae plan` checks the names in them.
+No solver reads a type yet.
 
 ## Words
 

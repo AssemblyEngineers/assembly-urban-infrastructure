@@ -90,7 +90,7 @@ def install(runtime, target, component, earthworks, post, road):
         "roadfixture": road,
     }
     with staging_site(target) as site:
-        for name in ("site.ae", "settings.ae", "post.ae", "road.ae"):
+        for name in ("site.ae", "settings.ae", "types.ae", "post.ae", "road.ae"):
             shutil.copyfile(FIXTURE / name, site / name)
         add_components(runtime, site, jars.values())
         check_lock(site, jars)
@@ -196,6 +196,33 @@ def verify_solve_and_plan(runtime, target):
     print("solved and planned the fixture kinds")
 
 
+def verify_type_names(runtime, target):
+    """The Engine checks the names a type gives to its own records, and leaves those of the kit."""
+    ae = runtime / "ae"
+    edits = (
+        ("{ part = pier every = 8", "{ part = not_in_a_kit every = 8", []),
+        ("from = tower to = tower", "from = towr to = tower", [("AE2520", "undefined_name")]),
+        (
+            "{ name = crown side = right }",
+            "{ name = crown side = right }, { name = crown side = left }",
+            [("AE2520", "duplicate_name")] * 2,
+        ),
+    )
+    with private_site(target) as site:
+        for name in ("post.ae", "road.ae"):
+            (site / name).unlink()
+        types = site / "types.ae"
+        written = types.read_text()
+        inputs = selectors(site)
+        for old, new, wanted in edits:
+            assert old in written, old
+            types.write_text(written.replace(old, new, 1))
+            event = run(ae, site, "plan", *inputs, expect=1 if wanted else 0)[-1]
+            found = [(finding["code"], finding["cause"]) for finding in event["findings"]]
+            assert found == wanted, event
+    print("checked the names in the structure types")
+
+
 def verify_earthwork_follows_road(runtime, target):
     """An earthwork that lists the road in `fits` solves after it, in one `ae solve --stale`."""
     ae = runtime / "ae"
@@ -231,6 +258,7 @@ def verify_allow_list(runtime, component, earthworks, forbidden):
 def verify(runtime, target, component, earthworks, forbidden):
     validate_runtime(runtime)
     verify_solve_and_plan(runtime, target)
+    verify_type_names(runtime, target)
     verify_earthwork_follows_road(runtime, target)
     verify_allow_list(runtime, component, earthworks, forbidden)
 

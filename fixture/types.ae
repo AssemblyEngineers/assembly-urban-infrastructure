@@ -1,17 +1,28 @@
 # The built-in structure types and three that nobody planned for, in the contract of docs/types.md.
-
 # A viaduct over land, on a small pier every 8 blocks.
 bridge_type std_piers {
-  guides = [{ name = edge side = both }]
-  supports = [{ part = pier every = 8 footing = footing }]
-  slots = [{ name = parapet follows = edge up = 1 }]
+  guides = [
+    { name = edge side = both }
+  ]
+  supports = [
+    { part = pier every = 8 footing = footing }
+  ]
+  slots = [
+    { name = parapet follows = edge up = 1 }
+  ]
 }
 
 # Crosses other roads. Two legs stand at the edges of the deck under a crosshead.
 bridge_type std_bents {
-  guides = [{ name = edge side = both }]
-  supports = [{ part = leg every = 12 side = both cap = cap cap_deep = 2 footing = footing }]
-  slots = [{ name = parapet follows = edge up = 1 }]
+  guides = [
+    { name = edge side = both }
+  ]
+  supports = [
+    { part = leg every = 12 side = both cap = cap cap_deep = 2 footing = footing }
+  ]
+  slots = [
+    { name = parapet follows = edge up = 1 }
+  ]
 }
 
 # One short span on a single beam.
@@ -25,7 +36,9 @@ bridge_type std_beam {
     { part = bearing at = 0 to = beam footing = footing },
     { part = bearing at = 1 to = beam footing = footing }
   ]
-  slots = [{ name = parapet follows = edge up = 1 }]
+  slots = [
+    { name = parapet follows = edge up = 1 }
+  ]
 }
 
 # A long span. The deck passes through two ribs and hangs from them where they are above it.
@@ -46,7 +59,9 @@ bridge_type std_arch {
     { brace = post from = rib from_across = -1 to = edge where = below every = 6 },
     { brace = crossbeam from = under to = under to_side = opposite every = 6 }
   ]
-  slots = [{ name = parapet follows = rail up = 1 }]
+  slots = [
+    { name = parapet follows = rail up = 1 }
+  ]
 }
 
 # A long plain span between two trusses, with crossbeams under the deck.
@@ -66,7 +81,9 @@ bridge_type std_truss {
     { brace = web from = bottom to = top every = 6 step = -1/2 },
     { brace = crossbeam from = under to = under to_side = opposite every = 6 }
   ]
-  slots = [{ name = chord follows = top up = 1 }]
+  slots = [
+    { name = chord follows = top up = 1 }
+  ]
 }
 
 # The longest spans. The cables dip between two towers and run down to an anchorage at each bank.
@@ -86,26 +103,38 @@ bridge_type std_suspension {
     { part = anchorage at = 0 to = stay_start side = both across = 2 long = 4 footing = footing },
     { part = anchorage at = 1 to = stay_end side = both across = 2 long = 4 footing = footing }
   ]
-  braces = [{ brace = hanger from = cable to = edge every = 6 start = 1 }]
-  slots = [{ name = parapet follows = rail up = 1 }]
+  braces = [
+    { brace = hanger from = cable to = edge every = 6 start = 1 }
+  ]
+  slots = [
+    { name = parapet follows = rail up = 1 }
+  ]
 }
 
 # Holds up a steep cut or the edge of a terrace.
 wall_type std_retaining {
   part = wall
   batter = 1/8
-  courses = [{ part = plinth from = foot }]
+  courses = [
+    { part = plinth from = foot }
+  ]
   coping = coping
   footing = footing
   faces = back
-  guides = [{ name = crown side = right }]
-  slots = [{ name = coping follows = crown up = 2 }]
+  guides = [
+    { name = crown side = right }
+  ]
+  slots = [
+    { name = coping follows = crown up = 2 }
+  ]
 }
 
 # Closes the ground around the end of a passage.
 wall_type std_headwall {
   part = wall
-  courses = [{ part = band }]
+  courses = [
+    { part = band }
+  ]
   coping = coping
   footing = footing
   faces = back
@@ -122,8 +151,12 @@ wall_type std_quay {
   footing_deep = 2
   faces = back
   holds = water
-  guides = [{ name = crown side = right }]
-  slots = [{ name = mooring follows = crown across = -1 up = 2 }]
+  guides = [
+    { name = crown side = right }
+  ]
+  slots = [
+    { name = mooring follows = crown across = -1 up = 2 }
+  ]
 }
 
 # Holds water up across a valley. It widens on both sides toward its foot.
@@ -139,8 +172,12 @@ wall_type std_dam {
   footing_deep = 3
   returns = 0
   holds = water
-  guides = [{ name = crown side = right }]
-  slots = [{ name = coping follows = crown up = 2 }]
+  guides = [
+    { name = crown side = right }
+  ]
+  slots = [
+    { name = coping follows = crown up = 2 }
+  ]
 }
 
 # Stands free, with ground on neither side held.
@@ -162,8 +199,12 @@ tunnel_type std_bored {
   rib = tunnel_rib
   lamp = lamp_light
   portal = portal
-  guides = [{ name = wall side = both across = 1 up = 4 }]
-  slots = [{ name = wall follows = wall across = -1 }]
+  guides = [
+    { name = wall side = both across = 1 up = 4 }
+  ]
+  slots = [
+    { name = wall follows = wall across = -1 }
+  ]
 }
 
 # Built in an open cut, with the ground put back over the box.
@@ -177,8 +218,12 @@ tunnel_type std_covered {
   rib = tunnel_rib
   lamp = lamp_light
   portal = portal
-  guides = [{ name = wall side = both across = 1 up = 4 }]
-  slots = [{ name = wall follows = wall across = -1 }]
+  guides = [
+    { name = wall side = both across = 1 up = 4 }
+  ]
+  slots = [
+    { name = wall follows = wall across = -1 }
+  ]
 }
 
 # A bridge with walls and a pitched roof on rafters.
@@ -204,7 +249,9 @@ wall_type flying_buttress {
   part = wall
   top = line
   returns = 0
-  guides = [{ name = high side = right up = -2 }]
+  guides = [
+    { name = high side = right up = -2 }
+  ]
   supports = [
     { name = pier part = pier every = 8 side = right across = 7 rise = -8 footing = footing }
   ]
@@ -212,14 +259,18 @@ wall_type flying_buttress {
     { brace = web from = pier to = high },
     { brace = web from = pier to = high from_up = -1 to_up = -1 }
   ]
-  slots = [{ name = pinnacle follows = pier up = 1 }]
+  slots = [
+    { name = pinnacle follows = pier up = 1 }
+  ]
 }
 
 # A deck hung by stays that fan out from the top of a pair of towers in the middle.
 bridge_type cable_stayed_fan {
   max_span = 128
   abutment = anchorage
-  guides = [{ name = edge side = both across = 1 part = beam }]
+  guides = [
+    { name = edge side = both across = 1 part = beam }
+  ]
   supports = [
     { name = tower part = tower at = 1/2 side = both across = 2 rise = 6 share_rise = 1/5 long = 2 footing = footing }
   ]

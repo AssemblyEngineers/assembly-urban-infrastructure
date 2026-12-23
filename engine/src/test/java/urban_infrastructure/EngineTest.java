@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
@@ -46,6 +47,7 @@ final class EngineTest {
   }
 
   private static SettingsDeclaration registeredSettings() {
+    var kinds = new ArrayList<String>();
     var registered = new ArrayList<SettingsDeclaration>();
     var registry =
         (Registry)
@@ -53,14 +55,18 @@ final class EngineTest {
                 Registry.class.getClassLoader(),
                 new Class<?>[] {Registry.class},
                 (_, method, arguments) -> {
-                  assertEquals("settings", method.getName());
-                  registered.add((SettingsDeclaration) arguments[0]);
+                  switch (method.getName()) {
+                    case "settings" -> registered.add((SettingsDeclaration) arguments[0]);
+                    case "elementKind" -> kinds.add(((ElementKind) arguments[0]).name().text());
+                    default -> throw new AssertionError(method);
+                  }
                   return null;
                 });
 
     new Engine().register(registry);
 
     assertEquals(1, registered.size());
+    assertEquals(List.of("bridge_type", "wall_type", "tunnel_type"), kinds);
     return registered.getFirst();
   }
 }

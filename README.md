@@ -3,9 +3,9 @@
 Urban Infrastructure is an Assembly Engine extension for the things a city needs that aren't
 buildings, such as bridges, tunnels, retaining walls and sewers. It builds on
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks), which shapes the
-ground around them. What builds today registers no element kind, so a design cannot declare a
-structure yet. The Engine part declares the site settings, and the entry classes of the authoring
-worker and Studio register nothing.
+ground around them. A design can hold structure types today (`bridge_type`, `wall_type` and
+`tunnel_type`), but no structure that uses one yet. The Engine part declares the types and the site
+settings, and the entry classes of the authoring worker and Studio register nothing.
 
 A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
 blocks that stay clear over a road and over water across its full width. Nothing reads them yet, and
@@ -295,7 +295,7 @@ Where none does, the stop says so of the line.
 The loader holds every component to the extension API's bytecode allow-list as it is added, so
 a forbidden class in this component's Engine part fails `fixtureSite` with the Engine's finding.
 
-Urban Infrastructure has no element kind of its own yet, so the site also holds two fixture
+Urban Infrastructure has no kind that sets cells yet, so the site also holds two fixture
 components: a [small one](tests/post/) that requires it, and the
 [stand-in road](#the-stand-in-road). `planTest` solves a post and a road with `ae solve --stale`,
 accepts both results and plans them with no findings against a synthetic two-chunk world. It
@@ -304,6 +304,11 @@ by hand. Inside the square that holds the road's one curve, it checks the deck's
 rather than each cell. It then edits the post, solves it by name with `ae solve` and plans again.
 Last it edits the road into members no deck can be laid from, and checks that planning asks for a
 solve and that the solve gives the reason.
+
+The site also holds [one type of every form](fixture/types.ae) that the contract names, and planning
+reports nothing about them. In a copy, `planTest` misspells the name of a guide and gives one name to
+two guides, and expects the Engine's findings. A role that no kit has gets none, since only a
+structure's solver reads the kit.
 
 In another copy of the site it adds an earthwork that lists the road in `fits`, and checks that
 `ae solve --stale` solves the road first and then the earthwork. It does not accept or plan the
