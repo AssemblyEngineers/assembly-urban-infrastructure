@@ -284,6 +284,26 @@ final class BearingTest {
     assertEquals("-9 footing", cells.column(7, 1));
   }
 
+  /// The braces are not what is wrong with the wall that has them, so the stop does not name them.
+  @Test
+  void aWallBuriedAlongItsWholeLineStops() {
+    String buried =
+        "The wall would set no block: the ground stands at or above its top along the whole line."
+            + " Raise its top or move the line.";
+    Ground hill = hill((_, _) -> LINE + 4);
+    assertEquals(buried, stop(() -> wall("coping = coping footing = footing", hill)));
+    assertEquals(buried, stop(() -> wall("guides = [ { name = a up = 2 } ]", hill)));
+    assertEquals(
+        buried,
+        stop(() ->
+            wall(
+                "guides = [ { name = a }, { name = b side = right across = 2 } ]"
+                    + " braces = [ { brace = web from = a to = b every = 3 } ]",
+                hill)));
+    // One station of wall is enough.
+    assertEquals("", wall("", hill((x, _) -> x == 8 ? LINE - 10 : LINE + 4)).column(0, 0));
+  }
+
   private static TypeCells slanted(Ground ground) {
     return TypeCells.on(
         TypeSite.line(List.of(new Position(0, 64, 0), new Position(16, 64, 16)), List.of(0L, 0L)),

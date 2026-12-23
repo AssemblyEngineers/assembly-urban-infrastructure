@@ -131,6 +131,15 @@ final class Frame {
     return new Refusal(reason, new Box(at, at)).at(request.line().source());
   }
 
+  /// The stop for a wall that would set no block.
+  Refusal buried() {
+    Position at = request.line().stations().get(first);
+    var reason =
+        "The wall would set no block: the ground stands at or above its top along the whole line."
+            + " Raise its top or move the line.";
+    return new Refusal(reason, new Box(at, at)).at(request.line().source());
+  }
+
   /// The blocks that a section of an offset reaches at a height of a line station: one for each
   /// cell of its stretch.
   List<Position> blocks(long across, int station, long height) {
