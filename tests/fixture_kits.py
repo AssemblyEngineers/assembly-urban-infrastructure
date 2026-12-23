@@ -12,7 +12,7 @@ import zipfile
 
 from fixture_acceptance import accept_solution
 from fixture_ae import run, solve_stale
-from fixture_capture import MIN_Y, PLANE, planned_cells, save_capture, world
+from fixture_capture import GROUND_Y, MIN_Y, PLANE, RISE, planned_cells, save_capture, world
 from fixture_publication import private_site
 from fixture_runtime import validate_runtime
 import shipped_kits
@@ -142,6 +142,28 @@ bridge_type probe_deck {
 """
 
 
+def whole(string):
+    """A block string as the whole state planned for it, with the block's defaults filled in."""
+    block, properties = shipped_kits.block_of(string)
+    state = hand_built(block)
+    return {"block": block, "properties": state["properties"] | properties}
+
+
+def parapet(string, x):
+    """The parapet of the probe's deck at one x, joined along the deck and to the ground beside it,
+    which stands a block above the deck where the terrain rises."""
+    state = whole(string)
+    wall = state["block"].endswith("_wall")
+    sides = {"east": True, "west": x > 3}
+    sides["north"] = sides["south"] = RISE.get(x, GROUND_Y) >= -59
+    for side, joined in sides.items():
+        state["properties"][side] = ("low" if joined else "none") if wall else str(joined).lower()
+    if wall:
+        # A wall has a post where it ends.
+        state["properties"]["up"] = "true" if x == 3 else "false"
+    return state
+
+
 def plan_a_structure_of_each_kit(ae, site, inputs):
     """One test structure names the kits in turn. It is solved again for each and built of its
     deck section, on an abutment at each end."""
@@ -160,20 +182,22 @@ def plan_a_structure_of_each_kit(ae, site, inputs):
         accept_solution(site, results["probe"], "probe", "solved", "structure.ae")
 
         roles = shipped_kits.read(name).roles
-        blocks = {role: shipped_kits.block_of(string) for role, string in roles.items()}
         expected = {}
         for x in range(3, 29):
             for z in range(4, 13):
                 edge = z in (4, 12)
-                expected[x, -60, z] = blocks["curb" if edge else "deck"][0]
+                expected[x, -60, z] = whole(roles["curb" if edge else "deck"])
                 if edge:
-                    expected[x, -59, z] = blocks["parapet"][0]
+                    expected[x, -59, z] = parapet(roles["parapet"], x)
                 if x in (3, 28):
                     # Down to the bottom of the site, which the test kind takes for its bed.
-                    expected.update({(x, y, z): blocks["anchorage"][0] for y in range(-63, -60)})
+                    expected.update({(x, y, z): whole(roles["anchorage"]) for y in range(-63, -60)})
         cells = assert_plan(ae, site, inputs)
-        found = {at: cell["block"] for at, cell in cells.items()}
-        assert found == expected, (name, sorted(set(found.items()) ^ set(expected.items()))[:20])
+        assert cells == expected, (name, [
+            (at, cells.get(at), expected.get(at))
+            for at in sorted(cells.keys() | expected.keys())
+            if cells.get(at) != expected.get(at)
+        ][:8])
 
 
 def laid_cells(kit):
