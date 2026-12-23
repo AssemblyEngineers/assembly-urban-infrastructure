@@ -38,7 +38,7 @@ import org.assemblyengine.extension.api.read.Read;
 /// ```java
 /// ByteBuffer file = StructureMembers.solvedFile(structure);
 /// SolvedInputs inputs = StructureMembers.inputs(new Name("my_bridge"), structure);
-/// Solved solved = Solved.read(file, roles, inputs, null);
+/// Solved solved = Solved.read(file, List.of(deck, parapet), inputs, null);
 /// ```
 public final class StructureMembers {
   /// The corners of a line of the structure's own.

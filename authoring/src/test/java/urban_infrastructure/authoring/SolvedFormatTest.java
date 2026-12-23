@@ -25,6 +25,7 @@ import java.util.zip.CRC32;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Anchor;
 import org.assemblyengine.extension.api.lowering.Firmness;
 import org.assemblyengine.extension.api.lowering.Form;
@@ -310,6 +311,50 @@ final class SolvedFormatTest {
     assertEquals(cells.get(1).at(), solved.cells().get(1).at());
   }
 
+  // The roles a kind gives the reader
+
+  @Test
+  void takesTheRolesInAnyOrderAndPlacesEachByItsClass() throws LoweringRefusal {
+    var turned = new ArrayList<Role>(SolvedExample.ROLES);
+    Collections.reverse(turned);
+    ByteBuffer file = SolvedExample.write();
+
+    Solved solved = readWith(file, turned);
+
+    Solved inOrder = readWith(file, SolvedExample.ROLES);
+    assertEquals(inOrder.line().sweep(), solved.line().sweep());
+    assertEquals(
+        inOrder.cells().stream().map(SolvedCell::part).toList(),
+        solved.cells().stream().map(SolvedCell::part).toList());
+  }
+
+  @Test
+  void refusesTwoRolesOfOneClassAndNamesBoth() {
+    var roles = new ArrayList<Role>(SolvedExample.ROLES);
+    roles.add(SolvedExample.role("other", SpatialClass.SURFACE));
+
+    var mistake =
+        assertThrows(IllegalStateException.class, () -> readWith(SolvedExample.write(), roles));
+
+    assertEquals(
+        "two roles of one class: urban_infrastructure:surface and urban_infrastructure:other",
+        mistake.getMessage());
+  }
+
+  @Test
+  void refusesARoleOfAClassThatNoStructureHas() {
+    var roles = List.of(SolvedExample.role("air", SpatialClass.ENVELOPE));
+
+    var mistake =
+        assertThrows(IllegalStateException.class, () -> readWith(SolvedExample.write(), roles));
+
+    assertEquals("no structure has a role like urban_infrastructure:air", mistake.getMessage());
+  }
+
+  private static Solved readWith(ByteBuffer file, List<Role> roles) throws LoweringRefusal {
+    return Solved.read(file, roles, SolvedExample.inputs(), SolvedExample.formation());
+  }
+
   // Inputs that have changed since the solve
 
   @Test
@@ -587,8 +632,8 @@ final class SolvedFormatTest {
 
   @Test
   void refusesAPartOfAClassTheKindNeverUses() {
-    Role[] roles = SolvedExample.ROLES.clone();
-    roles[4] = null;
+    var roles = new ArrayList<Role>(SolvedExample.ROLES);
+    roles.remove(4);
 
     var refusal =
         assertThrows(
@@ -676,11 +721,15 @@ final class SolvedFormatTest {
   void refusesToWriteWhatTheLowererCouldNotLay() {
     var nothing = new SolvedCell(new Position(1, 2, 3), null, null);
     var far = new SolvedCell(new Position(33_554_433, 2, 3), null, SolvedExample.BEAM);
-    var firm = Part.earth(SolvedExample.ROLES[5], "a0", SolvedExample.STONE, Firmness.FIRM);
+    var firm = Part.earth(SolvedExample.ROLES.get(5), "a0", SolvedExample.STONE, Firmness.FIRM);
     var data =
         new Part(
-            SolvedExample.ROLES[0], "b0", SolvedExample.STONE, Optional.empty(), Optional.of("{}"));
-    Role otherBody = SolvedExample.role("other", SolvedExample.ROLES[0].spatialClass());
+            SolvedExample.ROLES.get(0),
+            "b0",
+            SolvedExample.STONE,
+            Optional.empty(),
+            Optional.of("{}"));
+    Role otherBody = SolvedExample.role("other", SolvedExample.ROLES.get(0).spatialClass());
 
     assertTrue(unwritable(null, List.of(nothing)).contains("neither expects"));
     assertTrue(unwritable(null, List.of(far)).contains("x of a cell"));
@@ -774,7 +823,8 @@ final class SolvedFormatTest {
   @Test
   void stopsBeforeAFileGrowsPastItsLimit() {
     var cells = new ArrayList<SolvedCell>();
-    var part = Part.of(SolvedExample.ROLES[0], "b0", new BlockState("minecraft:stone", Map.of()));
+    var part =
+        Part.of(SolvedExample.ROLES.get(0), "b0", new BlockState("minecraft:stone", Map.of()));
     for (int i = 0; i <= Solved.MAX_BYTES / 20; i++) {
       cells.add(new SolvedCell(new Position(i, 0, 0), null, part));
     }
@@ -930,7 +980,7 @@ final class SolvedFormatTest {
   private static ByteBuffer writeParts(int count) {
     var cells = new ArrayList<SolvedCell>();
     for (int i = 0; i < count; i++) {
-      var part = Part.of(SolvedExample.ROLES[0], "b" + i, SolvedExample.STONE);
+      var part = Part.of(SolvedExample.ROLES.get(0), "b" + i, SolvedExample.STONE);
       cells.add(new SolvedCell(new Position(i, 0, 0), null, part));
     }
     return SolvedWriter.write(1, SolvedExample.inputs(), null, null, cells);

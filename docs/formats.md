@@ -146,8 +146,10 @@ another. The intact ground names the digest of its solved file in its own format
 | 4 | fixture | Lamps and other parts at a slot |
 | 5 | earth, yielding | Ground that a moved structure gives back |
 
-The roles themselves are not in the file. The lowerer has one for each class. Tags order the parts of
-one class, as [structure types](types.md#what-reaches-the-lowerer) says.
+The roles themselves are not in the file. The lowerer gives the reader those its kind uses, at most
+one for each class, in any order, and each is taken for the class it was declared with. A file with a
+part of a class that has no role is refused. Tags order the parts of one class, as
+[structure types](types.md#what-reaches-the-lowerer) says.
 
 The blocks are in the file, so the lowerer reads no kit. It compares the digest of the kit's bytes,
 which are then known to be the ones the solver took the blocks from. A block that needs block entity
