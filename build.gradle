@@ -89,6 +89,7 @@ def enginePin = new groovy.json.JsonSlurper().parse(file('gradle/engine-runtime.
 def defaultRuntime = new File(System.getProperty('user.home'), enginePin.path)
 def runtime = file(providers.environmentVariable('AE_RUNTIME').filter { !it.isEmpty() }
     .getOrElse(defaultRuntime.path))
+ext.runtimeDirectory = runtime
 // -E keeps PYTHONOPTIMIZE, which removes assert statements, from switching the checks off.
 def python = ['python3', '-E', '-B']
 ext.extensionApi = 'org.assemblyengine:extension-api:0.5.24'

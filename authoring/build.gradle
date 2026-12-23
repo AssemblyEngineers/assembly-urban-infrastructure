@@ -1,4 +1,17 @@
+// Tests that lay a type out over the Engine's own lowering, which only the pinned runtime has.
+sourceSets { engineTest }
+configurations {
+    engineTestImplementation.extendsFrom testImplementation
+    engineTestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+
 dependencies {
+    engineTestImplementation sourceSets.main.output, sourceSets.test.output
+    // The APIs come from the repository, as for every other source set.
+    engineTestImplementation fileTree(new File(rootProject.runtimeDirectory, 'lib')) {
+        include '*.jar'
+        exclude 'extension-api.jar', 'authoring-api.jar', 'authoring.jar'
+    }
     compileOnly rootProject.authoringApi, rootProject.extensionApi
     // The Engine loads this part with the engine part of the same jar in reach. The reader of a
     // solved file is there, and so are the values it shares with the writer here.
@@ -31,3 +44,16 @@ tasks.test {
         .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty 'urban_infrastructure.authoringApi', rootProject.authoringApi.tokenize(':').last()
 }
+
+def engineTest = tasks.register('engineTest', Test) {
+    group = 'verification'
+    description = 'Lays types out over the lowering of the pinned Engine runtime.'
+    testClassesDirs = sourceSets.engineTest.output.classesDirs
+    classpath = sourceSets.engineTest.runtimeClasspath
+    useJUnitPlatform()
+    workingDir rootProject.projectDir
+    inputs.file(rootProject.file('fixture/types.ae')).withPropertyName('builtInTypes')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+tasks.named('compileEngineTestJava') { dependsOn rootProject.tasks.named('validateRuntimePin') }
+tasks.named('check') { dependsOn engineTest }

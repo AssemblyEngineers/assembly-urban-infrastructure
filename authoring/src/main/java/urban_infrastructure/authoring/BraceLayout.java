@@ -297,23 +297,24 @@ final class BraceLayout {
       return Optional.empty();
     }
 
+    long fromColumn = column(row, from.get());
+    long toColumn = column(row, to.get());
     Point start = from.get();
     Point end = to.get();
-    if (sameColumn(block(row, start), block(row, end))) {
+    if (sameColumn(block(fromColumn, start), block(toColumn, end))) {
       int move = 0;
       while (move < MOST_MOVED
-          && (hosted(block(row, out(start, move))) || hosted(block(row, out(end, move))))) {
+          && (hosted(block(fromColumn, out(start, move)))
+              || hosted(block(toColumn, out(end, move))))) {
         move++;
       }
       start = out(start, move);
       end = out(end, move);
     } else {
-      start = cleared(row, start);
-      end = cleared(row, end);
+      start = cleared(fromColumn, start);
+      end = cleared(toColumn, end);
     }
 
-    long fromColumn = column(row, start);
-    long toColumn = column(row, end);
     requireFree(row, fromColumn, start, toColumn, end);
     return Optional.of(
         new Line(
@@ -331,11 +332,12 @@ final class BraceLayout {
 
   /// An end that is a block of a host's deck, or stands over or under one, moves outward from the
   /// line a block at a time until it does not, at most [#MOST_MOVED] blocks. An end at the center
-  /// has no way out and stays. The two ends of a line that stands in one column move together, so
-  /// that a hanger stays upright.
-  private Point cleared(int row, Point point) {
+  /// has no way out and stays. An end keeps the column it is placed from, so each move is one block
+  /// across. The two ends of a line that stands in one column move together, so that a hanger stays
+  /// upright.
+  private Point cleared(long column, Point point) {
     int move = 0;
-    while (move < MOST_MOVED && hosted(block(row, out(point, move)))) {
+    while (move < MOST_MOVED && hosted(block(column, out(point, move)))) {
       move++;
     }
     return out(point, move);
@@ -353,10 +355,6 @@ final class BraceLayout {
 
   private static boolean sameColumn(Position one, Position other) {
     return one.x() == other.x() && one.z() == other.z();
-  }
-
-  private Position block(int row, Point point) {
-    return block(column(row, point), point);
   }
 
   private long top(long column, int k) {
