@@ -2,16 +2,17 @@
 
 Each kit is named in turn by a test structure, which builds its deck. No kind that exists yet builds
 the sections and parts, so `cells` elements lay their blocks out as they are drawn, and the plan has
-to work out how the walls and panes among them connect.
+to work out how the walls, panes and fences among them connect.
 """
 
 import json
 import shutil
+import struct
 import zipfile
 
 from fixture_acceptance import accept_solution
 from fixture_ae import run, solve_stale
-from fixture_capture import planned_cells, save_capture, world
+from fixture_capture import MIN_Y, PLANE, planned_cells, save_capture, world
 from fixture_publication import private_site
 from fixture_runtime import validate_runtime
 import shipped_kits
@@ -32,6 +33,16 @@ PARTS = {"lamp_single": (9, 1), "lamp_double": (9, 5), "bollard": (9, 9)}
 LENGTH = 3
 # The lowest cell of what is laid, on the dirt.
 FLOOR = -60
+# Where each lamp part stands among hand-built blocks, far enough apart that no two share one.
+AMONG = {"lamp_single": (4, 4), "lamp_double": (12, 12), "bollard": (20, 20)}
+# What a street is likely to have beside a lamp: a slab, a stair and a whole block.
+HAND_BUILT = tuple("minecraft:" + one for one in ("stone_brick_slab", "stone_brick_stairs", "stone_bricks"))
+# The bytes each constant of a class file takes after its tag, by tag. Text, tag 1, gives its own
+# length.
+CONSTANT_SIZES = {
+    3: 4, 4: 4, 5: 8, 6: 8, 7: 2, 8: 2, 9: 4, 10: 4, 11: 4, 12: 4, 15: 3, 16: 2, 17: 4, 18: 4,
+    19: 2, 20: 2,
+}
 
 
 def inputs_with_the_kit_blocks(site):
@@ -55,6 +66,51 @@ def assert_nothing_falls(pack):
         strings = shipped_kits.block_strings(shipped_kits.read(name))
         blocks = {shipped_kits.block_of(string)[0] for string in strings}
         assert not blocks & falling, (name, blocks & falling)
+
+
+def texts_of(data):
+    """The text constants of a class file."""
+    (count,) = struct.unpack_from(">H", data, 8)
+    texts, at, index = [], 10, 1
+    while index < count:
+        tag = data[at]
+        at += 1
+        if tag == 1:
+            (length,) = struct.unpack_from(">H", data, at)
+            texts.append(data[at + 2 : at + 2 + length].decode("utf-8", "replace"))
+            at += 2 + length
+        else:
+            at += CONSTANT_SIZES[tag]
+        # A long and a double take two places in the count.
+        index += 2 if tag in (5, 6) else 1
+    return texts
+
+
+def natural_blocks(site):
+    """The blocks Earthworks takes for ground, soil or what grows in it, read from the component
+    the site has installed.
+
+    `earthworks.Terrain` names them all by id, in its tables `NATURAL`, `VEGETATION` and
+    `PLANTED_TREE_BLOCKS`. `NATURAL` covers `Ground.ROCK` and `Ground.SOIL` of the authoring part.
+    ASS-163 is to export the tables, and this should then read the export.
+    """
+    fingerprint = json.loads((site / "ae.lock").read_text())["components"]["earthworks"]
+    jar = site / ".ae/components" / (fingerprint.removeprefix("sha256:") + ".jar")
+    with zipfile.ZipFile(jar) as earthworks:
+        texts = texts_of(earthworks.read("earthworks/Terrain.class"))
+    blocks = {text for text in texts if text.startswith("minecraft:")}
+    assert {"minecraft:stone", "minecraft:andesite", "minecraft:dirt"} <= blocks, sorted(blocks)
+    return blocks
+
+
+def assert_nothing_natural(site):
+    """An earthwork takes a natural block for part of a hill and may cut it away, so no kit uses
+    one. Every block a part or a section places is a role of its kit."""
+    natural = natural_blocks(site)
+    for name in shipped_kits.NAMES:
+        strings = shipped_kits.block_strings(shipped_kits.read(name))
+        blocks = {shipped_kits.block_of(string)[0] for string in strings}
+        assert not blocks & natural, (name, blocks & natural)
 
 
 def assert_canonical(ae, site):
@@ -166,6 +222,75 @@ def plan_every_section_and_part(ae, site, inputs):
         assert_parapets_join(name, kit, cells)
 
 
+def with_hand_built(site, inputs, placed):
+    """The inputs with a capture in which the blocks of `placed` stand, owned by no element."""
+    directory = site / ".ae/snapshots"
+    snapshot = json.loads((directory / (inputs[3] + ".json")).read_bytes())
+    for chunk in snapshot["chunks"]:
+        runs = chunk["runs"]
+        blocks = [value for value, length in zip(runs[::2], runs[1::2]) for _ in range(length)]
+        palette = list(chunk["palette"])
+        for (x, y, z), content in placed.items():
+            if [x // 16, z // 16] == chunk["chunk"]:
+                if content not in palette:
+                    palette.append(content)
+                blocks[(y - MIN_Y) * PLANE + z % 16 * 16 + x % 16] = palette.index(content)
+
+        runs = []
+        for value in blocks:
+            if runs and runs[-2] == value:
+                runs[-1] += 1
+            else:
+                runs += [value, 1]
+        chunk |= {"palette": palette, "runs": runs}
+    return (*inputs[:3], save_capture(directory, snapshot))
+
+
+def hand_built(block):
+    return {"block": block, "properties": shipped_kits.registry()[block]["states"]["default"]}
+
+
+def beside(cells):
+    """The cells that touch a side of one of `cells`."""
+    sides = ((1, 0), (-1, 0), (0, 1), (0, -1))
+    return {(x + dx, y, z + dz) for x, y, z in cells for dx, dz in sides} - set(cells)
+
+
+def plan_lamps_among_hand_built_blocks(ae, site, inputs):
+    """A lamp or a bollard has to plan wherever a street puts it, beside blocks that nobody
+    designed and whose faces depend on their state."""
+    design = site / "laid.ae"
+    for name in shipped_kits.NAMES:
+        kit = shipped_kits.read(name)
+        laid = {}
+        for part, (x0, z0) in AMONG.items():
+            for (forward, up, right), role in kit.parts[part].items():
+                laid[x0 + forward, FLOOR + up, z0 + right] = role
+        design.write_text(
+            "\n".join(
+                cells_element(number, at, kit.roles[role])
+                for number, (at, role) in enumerate(sorted(laid.items()))
+            )
+        )
+
+        for block in HAND_BUILT:
+            placed = dict.fromkeys(beside(laid), hand_built(block))
+            cells = assert_plan(ae, site, with_hand_built(site, inputs, placed))
+            assert cells.keys() == laid.keys(), (name, block, sorted(cells.keys() ^ laid.keys()))
+
+
+def refuse_a_wall_beside_a_slab_or_stair(ae, site, inputs):
+    """What the lamp posts are spared and the walls of a parapet are not, as the comment of the
+    kit that has walls says."""
+    at = (4, FLOOR, 4)
+    (site / "laid.ae").write_text(cells_element(0, at, "minecraft:stone_brick_wall"))
+    for block in HAND_BUILT[:2]:
+        placed = dict.fromkeys(beside([at]), hand_built(block))
+        event = run(ae, site, "plan", *with_hand_built(site, inputs, placed))[-1]
+        found = [(finding["code"], finding["cause"]) for finding in event["findings"]]
+        assert found == [("AE5270", "unsettled_neighbor")], (block, event)
+
+
 def verify_shipped_kits(runtime, target):
     assert_nothing_falls(validate_runtime(runtime))
     ae = runtime / "ae"
@@ -173,7 +298,10 @@ def verify_shipped_kits(runtime, target):
         for name in ("post.ae", "road.ae", "structure.ae"):
             (site / name).unlink()
         inputs = inputs_with_the_kit_blocks(site)
+        assert_nothing_natural(site)
         assert_canonical(ae, site)
         plan_a_structure_of_each_kit(ae, site, inputs)
         plan_every_section_and_part(ae, site, inputs)
+        plan_lamps_among_hand_built_blocks(ae, site, inputs)
+        refuse_a_wall_beside_a_slab_or_stair(ae, site, inputs)
     print("planned the shipped kits")
