@@ -213,26 +213,27 @@ final class SealingTest {
     lines.addAll(turns(4));
     lines.addAll(turns(8));
     assertTrue(lines.size() > 50, () -> lines.size() + " lines");
-    for (int i = 0; i < lines.size(); i++) {
-      StructureLine line = lines.get(i);
-      // The first line is the one that showed the pillar; the rest take the widths in turn.
-      long width = i == 0 ? 5 : 3 + 2 * (i % 4);
-      for (String layers : List.of(ONE_LAYER, TWO_LAYERS)) {
-        String type = layers.replace("clear_width = 5", "clear_width = " + width);
-        for (boolean carried : new boolean[] {false, true}) {
-          TypeDeck deck = carried ? TypeDeck.carried(width, 1) : TypeDeck.none();
-          Set<Position> host = carried ? EngineSite.hostDeck(line, width, 1) : Set.of();
-          TypeLayout layout = EngineSite.lay(type, TUNNEL, line, deck, HILL);
-          Supplier<String> told = () -> line.corners() + " width " + width + " " + deck;
-          assertEquals(
-              List.of(), wrong(line, layout, host, width).stream().limit(4).toList(), told);
-          assertTrue(
-              layout.cells().stream()
-                  .noneMatch(c -> host.contains(c.at()) || layout.clear().contains(c.at())),
-              told);
+    for (StructureLine line : lines) {
+      for (long width = 3; width <= 9; width += 2) {
+        for (String layers : List.of(ONE_LAYER, TWO_LAYERS)) {
+          String type = layers.replace("clear_width = 5", "clear_width = " + width);
+          assertFilled(line, type, width, TypeDeck.none());
+          assertFilled(line, type, width, TypeDeck.carried(width, 1));
         }
       }
     }
+  }
+
+  private static void assertFilled(StructureLine line, String type, long width, TypeDeck deck) {
+    Set<Position> host =
+        deck instanceof TypeDeck.Carried ? EngineSite.hostDeck(line, width, 1) : Set.of();
+    TypeLayout layout = EngineSite.lay(type, TUNNEL, line, deck, HILL);
+    Supplier<String> told = () -> line.corners() + " width " + width + " " + deck;
+    assertEquals(List.of(), wrong(line, layout, host, width).stream().limit(4).toList(), told);
+    assertTrue(
+        layout.cells().stream()
+            .noneMatch(c -> host.contains(c.at()) || layout.clear().contains(c.at())),
+        told);
   }
 
   /// On a slant the walk of an end is a staircase, which must not be taken for blocks to close.
