@@ -10,6 +10,7 @@ from fixture_acceptance import accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import AIR, planned_cells
 from fixture_kits import verify_shipped_kits
+from fixture_library import verify_library
 from fixture_publication import private_site, staging_site
 from fixture_road import check_deck, check_formation
 from fixture_runtime import ROOT, RuntimeRefused, sha, validate_runtime
@@ -175,12 +176,12 @@ def verify_type_names(runtime, target):
     """The Engine checks the names a type gives to its own records, and leaves those of the kit."""
     ae = runtime / "ae"
     edits = (
-        ("{ part = pier every = 8", "{ part = not_in_a_kit every = 8", []),
-        ("follows = crown", "follows = crwn", [("AE2520", "undefined_name")]),
+        ("{ part = pier at = 0", "{ part = not_in_a_kit at = 0", []),
+        ("follows = pier", "follows = peir", [("AE2520", "undefined_name")]),
         ("from = tower to = tower", "from = towr to = tower", [("AE2520", "undefined_name")]),
         (
-            "{ name = crown side = right }",
-            "{ name = crown side = right }, { name = crown side = left }",
+            "{ name = high side = right up = -2 }",
+            "{ name = high side = right up = -2 }, { name = high side = left }",
             [("AE2520", "duplicate_name")] * 2,
         ),
     )
@@ -239,6 +240,7 @@ def verify(runtime, target, component, earthworks, forbidden):
     verify_earthwork_follows_road(runtime, target)
     verify_structures(runtime, target)
     verify_shipped_kits(runtime, target)
+    verify_library(runtime, target, component, earthworks)
     verify_allow_list(runtime, component, earthworks, forbidden)
 
 

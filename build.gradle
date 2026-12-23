@@ -149,7 +149,7 @@ def componentContents = engine.copySpec {
     from rootProject.file('component.json')
     from(studioJar) { into 'META-INF/assembly' }
     from(authoringJar) { into 'META-INF/assembly' }
-    // The library a site gets with the component, which holds the shipped kits.
+    // The library a site gets with the component, which holds the built-in types and the kits.
     from(rootProject.file('library')) { into 'META-INF/assembly/library' }
 }
 def urbanInfrastructureJar = engine.tasks.register('urbanInfrastructureJar', Jar) {

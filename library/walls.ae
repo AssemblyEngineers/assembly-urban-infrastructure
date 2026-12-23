@@ -1,0 +1,83 @@
+# The built-in wall types, in the contract of docs/types.md. A site names one in `type`, and a wall
+# that names none is a std_retaining.
+#
+# The std_ prefix is there because library elements share the site's names. To change a type, copy
+# it into a design file of the site, give it another name and edit the copy.
+#
+# The default. Holds up a steep cut or the edge of a terrace.
+wall_type std_retaining {
+  part = wall
+  batter = 1/8
+  courses = [
+    { part = plinth from = foot }
+  ]
+  coping = coping
+  footing = footing
+  faces = back
+  guides = [
+    { name = crown side = right }
+  ]
+  slots = [
+    { name = coping follows = crown up = 2 }
+  ]
+}
+
+# Closes the ground around the end of a passage, such as a culvert or a tunnel.
+wall_type std_headwall {
+  part = wall
+  courses = [
+    { part = band }
+  ]
+  coping = coping
+  footing = footing
+  faces = back
+  top_up = 1
+}
+
+# Edges water, with ground behind it. Its top is a place to moor a boat.
+wall_type std_quay {
+  part = wall
+  thick = 3
+  coping = coping
+  coping_out = 1
+  footing = footing
+  footing_deep = 2
+  faces = back
+  holds = water
+  guides = [
+    { name = crown side = right }
+  ]
+  slots = [
+    { name = mooring follows = crown across = -1 up = 2 }
+  ]
+}
+
+# Holds water up across a valley. It widens on both sides toward its foot.
+wall_type std_dam {
+  part = wall
+  thick = 4
+  batter = 1/2
+  batter_back = 1/8
+  top = line
+  coping = coping
+  footing = footing
+  footing_out = 2
+  footing_deep = 3
+  returns = 0
+  holds = water
+  guides = [
+    { name = crown side = right }
+  ]
+  slots = [
+    { name = coping follows = crown up = 2 }
+  ]
+}
+
+# Stands free, with ground on neither side held, such as beside a road or around a yard.
+wall_type std_barrier {
+  part = wall
+  thick = 1
+  top_up = 3
+  coping = coping
+  returns = 0
+}

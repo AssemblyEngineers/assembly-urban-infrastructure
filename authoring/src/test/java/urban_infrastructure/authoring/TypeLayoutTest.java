@@ -4,10 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -27,16 +24,14 @@ import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedSlotPoint;
 
-/// Lays types out whole, with the built-in types of `fixture/types.ae` and a type of each rule.
+/// Lays types out whole, with the built-in types of the library, the three of `fixture/types.ae`
+/// and a type of each rule.
 final class TypeLayoutTest {
   private static final long FLOOR = 40;
 
+  /// The built-in types and the three of the fixture, by name.
   static Map<String, Element> builtIn() {
-    try {
-      return TypeText.read(Files.readString(Path.of("fixture/types.ae")));
-    } catch (IOException unreadable) {
-      throw new AssertionError(unreadable);
-    }
+    return TypeText.read(TypeSources.all());
   }
 
   static StructureType.Kind kind(Element type) {

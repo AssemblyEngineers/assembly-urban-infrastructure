@@ -1,7 +1,8 @@
 """What makes each proof terrain fit its cases, read back from the snapshot the Engine loads.
 
-Where a case depends on where a structure type puts things, the type is read from
-`fixture/types.ae` and its places are worked out as `docs/types.md` gives them.
+Where a case depends on where a structure type puts things, the type is read from the library's
+design files or from `fixture/types.ae`, and its places are worked out as `docs/types.md` gives
+them.
 """
 
 from fractions import Fraction
@@ -19,7 +20,14 @@ from proof import terrain as t
 from proof.catalog import CASES
 
 PROOF = Path(__file__).resolve().parent / "proof"
-TYPES = (PROOF.parents[1] / "fixture/types.ae").read_text(encoding="utf-8")
+# The built-in types, from the library, and the types that only the fixture has.
+TYPES = "".join(
+    file.read_text(encoding="utf-8")
+    for file in (
+        *sorted((PROOF.parents[1] / "library").glob("*.ae")),
+        PROOF.parents[1] / "fixture/types.ae",
+    )
+)
 NATURAL = frozenset({"bedrock", "stone", "dirt", "grass_block", "gravel"})
 # The deck the bents and piers below are tried with.
 DECK_WIDTH = 9
@@ -123,7 +131,7 @@ def points(value):
 
 
 def structure_type(name):
-    """The text of one type of `fixture/types.ae`."""
+    """The text of one type."""
     return re.search(rf"^\w+_type {name} \{{\n(.*?)^\}}", TYPES, re.MULTILINE | re.DOTALL)[1]
 
 

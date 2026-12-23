@@ -2,9 +2,6 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -60,19 +57,15 @@ final class EngineSite {
         List.of(at(0, 100, 0), at(leg, 100, 0), at(leg, 100, turn * leg)), List.of(0L, radius, 0L));
   }
 
-  /// The source of one built-in type.
+  /// The source of one built-in type, or of one of the fixture's.
   static String builtIn(String name) {
-    try {
-      var found =
-          Pattern.compile("(?ms)^(bridge|wall|tunnel)_type " + name + " .*?^}")
-              .matcher(Files.readString(Path.of("fixture/types.ae")));
-      if (!found.find()) {
-        throw new AssertionError("no built-in type " + name);
-      }
-      return found.group();
-    } catch (IOException unreadable) {
-      throw new AssertionError(unreadable);
+    var found =
+        Pattern.compile("(?ms)^(bridge|wall|tunnel)_type " + name + " .*?^}")
+            .matcher(TypeSources.all());
+    if (!found.find()) {
+      throw new AssertionError("no built-in type " + name);
     }
+    return found.group();
   }
 
   static TypeLayout lay(

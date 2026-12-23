@@ -1,0 +1,123 @@
+# The built-in bridge types, in the contract of docs/types.md. A site names one in `type`, and a
+# bridge that names none is a std_piers.
+#
+# The std_ prefix is there because library elements share the site's names. To change a type, copy
+# it into a design file of the site, give it another name and edit the copy.
+#
+# Nothing says what family a type is. One that has only repeated supports is a viaduct, as std_piers
+# is. One that has only supports at fixed places is a single span, as std_arch is.
+#
+# The default. A viaduct over land, on a small pier every 8 blocks, so it fits any length.
+bridge_type std_piers {
+  guides = [
+    { name = edge side = both }
+  ]
+  supports = [
+    { part = pier every = 8 footing = footing }
+  ]
+  slots = [
+    { name = parapet follows = edge up = 1 }
+  ]
+}
+
+# A viaduct that crosses other roads. Two legs stand at the edges of the deck under a crosshead.
+bridge_type std_bents {
+  guides = [
+    { name = edge side = both }
+  ]
+  supports = [
+    { part = leg every = 12 side = both cap = cap cap_deep = 2 footing = footing }
+  ]
+  slots = [
+    { name = parapet follows = edge up = 1 }
+  ]
+}
+
+# One short span on a single beam, for a stream or a narrow cut.
+bridge_type std_beam {
+  max_span = 16
+  guides = [
+    { name = edge side = both },
+    { name = beam base = soffit up = -1 wide = 2 deep = 2 part = beam }
+  ]
+  supports = [
+    { part = bearing at = 0 to = beam footing = footing },
+    { part = bearing at = 1 to = beam footing = footing }
+  ]
+  slots = [
+    { name = parapet follows = edge up = 1 }
+  ]
+}
+
+# A long single span over a valley or a river. The deck passes through two ribs and hangs from them
+# where they are above it.
+bridge_type std_arch {
+  max_span = 160
+  guides = [
+    { name = rib side = both across = 2 up = -9 up_middle = 3 share_middle = 1/8 wide = 2 deep = 4 part = rib },
+    { name = edge side = both across = 1 },
+    { name = under side = both across = 1 base = soffit up = -1 },
+    { name = rail side = both }
+  ]
+  supports = [
+    { part = springing at = 0 to = rib side = both across = 2 long = 3 footing = footing },
+    { part = springing at = 1 to = rib side = both across = 2 long = 3 footing = footing }
+  ]
+  braces = [
+    { brace = hanger from = rib from_across = -1 to = edge where = above every = 6 },
+    { brace = post from = rib from_across = -1 to = edge where = below every = 6 },
+    { brace = crossbeam from = under to = under to_side = opposite every = 6 }
+  ]
+  slots = [
+    { name = parapet follows = rail up = 1 }
+  ]
+}
+
+# A long plain span between two trusses, with crossbeams under the deck, for a railway or a heavy
+# road over water.
+bridge_type std_truss {
+  max_span = 96
+  guides = [
+    { name = bottom side = both across = 1 part = chord },
+    { name = top side = both across = 1 up = 7 part = chord },
+    { name = under side = both across = 1 base = soffit up = -1 }
+  ]
+  supports = [
+    { part = bearing at = 0 to = bottom side = both across = 1 footing = footing },
+    { part = bearing at = 1 to = bottom side = both across = 1 footing = footing }
+  ]
+  braces = [
+    { brace = web from = bottom to = top every = 6 step = 1/2 },
+    { brace = web from = bottom to = top every = 6 step = -1/2 },
+    { brace = crossbeam from = under to = under to_side = opposite every = 6 }
+  ]
+  slots = [
+    { name = chord follows = top up = 1 }
+  ]
+}
+
+# The longest spans, over wide water. The cables dip between two towers and run down to an anchorage
+# at each bank.
+bridge_type std_suspension {
+  max_span = 256
+  abutment = anchorage
+  guides = [
+    { name = cable side = both across = 1 from = 1/4 to = 3/4 up = 3 share = 1/8 up_middle = 3 part = cable },
+    { name = stay_start side = both across = 1 to = 1/4 up_end = 3 share_end = 1/8 part = cable },
+    { name = stay_end side = both across = 1 from = 3/4 up = 3 share = 1/8 up_end = 0 share_end = 0 part = cable },
+    { name = edge side = both across = 1 },
+    { name = rail side = both }
+  ]
+  supports = [
+    { part = tower at = 1/4 to = cable side = both across = 2 rise = 3 long = 3 footing = footing },
+    { part = tower at = 3/4 to = cable side = both across = 2 rise = 3 long = 3 footing = footing },
+    { part = anchorage at = 0 to = stay_start side = both across = 2 long = 4 footing = footing },
+    { part = anchorage at = 1 to = stay_end side = both across = 2 long = 4 footing = footing }
+  ]
+  braces = [
+    { brace = hanger from = cable to = edge every = 6 start = 1 }
+  ]
+  slots = [
+    { name = parapet follows = rail up = 1 }
+  ]
+}

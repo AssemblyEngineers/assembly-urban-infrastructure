@@ -36,9 +36,12 @@ final class ComponentJarTest {
                 "META-INF/MANIFEST.MF",
                 AUTHORING,
                 STUDIO,
+                LIBRARY + "bridges.ae",
                 LIBRARY + "data/kits/modern_concrete.aekit",
                 LIBRARY + "data/kits/plain_stone.aekit",
-                LIBRARY + "library.json")
+                LIBRARY + "library.json",
+                LIBRARY + "tunnels.ae",
+                LIBRARY + "walls.ae")
             .stream()
             .sorted()
             .toList(),
