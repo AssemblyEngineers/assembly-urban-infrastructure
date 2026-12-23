@@ -130,27 +130,50 @@ def assert_plan(ae, site, inputs):
     return {tuple(cell["at"]): cell["to"] for cell in planned_cells(plan)}
 
 
+# A type with nothing but the deck and the abutments under its ends. It gives `abutment`, since the
+# kits define the roles of the built-in types and no role of that name.
+PROBE_TYPE = """
+bridge_type probe_deck {
+  guides = [
+    { name = edge side = both }
+  ]
+  abutment = anchorage
+}
+"""
+
+
 def plan_a_structure_of_each_kit(ae, site, inputs):
     """One test structure names the kits in turn. It is solved again for each and built of its
-    deck."""
+    deck section, on an abutment at each end."""
     design = site / "structure.ae"
     for name in shipped_kits.NAMES:
         design.write_text(
             "test_structure probe {\n"
+            "  type = probe_deck\n"
             "  path = [[3, -60, 8], [28, -60, 8]]\n"
             "  width = 9\n"
             f'  kit = "urban_infrastructure:kits/{name}.aekit"\n'
-            "}\n"
+            "}\n" + PROBE_TYPE
         )
         results = solve_stale(ae, site, inputs)
         assert list(results) == ["probe"], results
         accept_solution(site, results["probe"], "probe", "solved", "structure.ae")
 
-        block, properties = shipped_kits.block_of(shipped_kits.read(name).roles["deck"])
-        deck = {"block": block, "properties": properties}
-        expected = {(x, -60, z): deck for x in range(3, 29) for z in range(4, 13)}
+        roles = shipped_kits.read(name).roles
+        blocks = {role: shipped_kits.block_of(string) for role, string in roles.items()}
+        expected = {}
+        for x in range(3, 29):
+            for z in range(4, 13):
+                edge = z in (4, 12)
+                expected[x, -60, z] = blocks["curb" if edge else "deck"][0]
+                if edge:
+                    expected[x, -59, z] = blocks["parapet"][0]
+                if x in (3, 28):
+                    # Down to the bottom of the site, which the test kind takes for its bed.
+                    expected.update({(x, y, z): blocks["anchorage"][0] for y in range(-63, -60)})
         cells = assert_plan(ae, site, inputs)
-        assert cells == expected, (name, sorted(set(cells) ^ set(expected)))
+        found = {at: cell["block"] for at, cell in cells.items()}
+        assert found == expected, (name, sorted(set(found.items()) ^ set(expected.items()))[:20])
 
 
 def laid_cells(kit):
