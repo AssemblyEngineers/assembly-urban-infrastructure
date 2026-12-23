@@ -61,6 +61,19 @@ final class TypeKindsTest {
     assertSharedRecords(kind);
   }
 
+  @Test
+  void tunnelHelpNeverSpeaksOfTheSupportsATunnelCannotHave() {
+    for (Declaration declaration : TypeKinds.tunnel().presentation().members()) {
+      assertNoSupport(declaration);
+      declaration.fields().forEach(TypeKindsTest::assertNoSupport);
+    }
+  }
+
+  private static void assertNoSupport(Declaration declaration) {
+    String help = declaration.facts().description().orElseThrow();
+    assertFalse(help.contains("support"), help);
+  }
+
   private static void assertKind(ElementKind kind, String name, List<Row> rows) {
     assertEquals(new Name(name), kind.name());
     assertTrue(kind.dataOnly());
@@ -130,16 +143,13 @@ final class TypeKindsTest {
       Matcher range = RANGE.matcher(type);
       // Where the table's range ends at another field, that field's own limit is the most.
       long maximum = 4096;
-      if (range.find()) {
-        if (range.group(2) != null) {
-          maximum = Long.parseLong(range.group(2));
-        }
-        assertEquals(
-            Optional.of(scalar(Long.parseLong(range.group(1)), integer)), facts.minimum(), at);
-        assertEquals(Optional.of(scalar(maximum, integer)), facts.maximum(), at);
-      } else {
-        assertEquals("step", member.name().text(), at);
+      assertTrue(range.find(), at);
+      if (range.group(2) != null) {
+        maximum = Long.parseLong(range.group(2));
       }
+      assertEquals(
+          Optional.of(scalar(Long.parseLong(range.group(1)), integer)), facts.minimum(), at);
+      assertEquals(Optional.of(scalar(maximum, integer)), facts.maximum(), at);
     } else if (type.startsWith("Records")) {
       assertEquals(Member.Type.RECORDS, member.type(), at);
     } else if (type.endsWith(", kit")) {

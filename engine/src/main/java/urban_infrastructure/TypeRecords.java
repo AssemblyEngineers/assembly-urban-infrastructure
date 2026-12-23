@@ -27,6 +27,13 @@ final class TypeRecords {
   private static final String BLOCKS = "blocks";
   private static final String STATIONS = "stations";
   private static final String OF_THE_LENGTH = "of the length";
+
+  /// What braces and slots of a bridge or a wall can follow.
+  static final String GUIDE_OR_SUPPORT = "guide or support";
+
+  /// What they can follow in a tunnel, which has no supports.
+  static final String GUIDE = "guide";
+
   private static final Rational NONE = new Rational(0, 1);
   private static final long MAX_ACROSS = 64;
   private static final long MAX_UP = 384;
@@ -53,13 +60,28 @@ final class TypeRecords {
             0,
             64));
     List<Declaration> fields =
-        joined(List.of(supportPlaces(), supportShape(), cap, supportFooting()));
+        joined(
+            List.of(
+                supportPlaces(),
+                supportShape(
+                    "The guide it holds up. Left out, it holds up the structure.",
+                    "How far its top is above what it holds. 0 ends directly under it."),
+                cap,
+                supportFooting()));
     return supports("What holds the bridge up.", group, fields);
   }
 
   /// The supports of a wall, which are buttresses and piers beside it.
   static Declaration wallSupports(Name group) {
-    List<Declaration> fields = joined(List.of(supportPlaces(), supportShape(), supportFooting()));
+    List<Declaration> fields =
+        joined(
+            List.of(
+                supportPlaces(),
+                supportShape(
+                    "The guide it holds up. Left out, its top is counted from the wall's.",
+                    "How far its top is above the wall's, 0 being level with it. With to, 0 ends"
+                        + " directly under the guide."),
+                supportFooting()));
     return supports("Buttresses and piers beside the wall.", group, fields);
   }
 
@@ -137,20 +159,24 @@ final class TypeRecords {
   }
 
   /// Straight members between two guides or supports.
-  static Declaration braces(Name group) {
-    List<Declaration> fields = joined(List.of(braceEnds(), bracePlaces()));
+  ///
+  /// @param ends what a brace can run between in this kind, [#GUIDE_OR_SUPPORT] or [#GUIDE]
+  static Declaration braces(Name group, String ends) {
+    List<Declaration> fields = joined(List.of(braceEnds(ends), bracePlaces(ends)));
     return records(
         "braces",
         "Brace",
-        facts("Braces", "Straight members from one guide or support to another.").group(group),
+        facts("Braces", "Straight members from one " + ends + " to another.").group(group),
         fields);
   }
 
   /// Rows of places that other elements bind to.
-  static Declaration slots(Name group) {
+  ///
+  /// @param line what a slot can run along in this kind, [#GUIDE_OR_SUPPORT] or [#GUIDE]
+  static Declaration slots(Name group, String line) {
     var fields = new ArrayList<Declaration>();
     fields.add(required(definesSlot("name", facts("Name", "What a fixture calls the slot."))));
-    fields.add(follows("The guide or support it runs along."));
+    fields.add(follows("The " + line + " it runs along."));
     fields.add(across("across", "Across", "Moves it across, outward for a guide on a side."));
     fields.add(up("up", "Up", "Moves it up. 1 is on top of the guide."));
     fields.add(
@@ -219,7 +245,10 @@ final class TypeRecords {
   }
 
   /// How thick a support is, where across the line it stands and how high it reaches.
-  private static List<Declaration> supportShape() {
+  ///
+  /// @param to the help of `to`, which says what the support holds without it
+  /// @param rise the help of `rise`, which counts from another place on a wall than on a bridge
+  private static List<Declaration> supportShape(String to, String rise) {
     var fields = new ArrayList<Declaration>();
     fields.add(
         integer(
@@ -235,11 +264,8 @@ final class TypeRecords {
             33));
     fields.add(side("Which side it stands on.", "Two legs, one on each side."));
     fields.add(across("across", "Across", "Where it stands across the line."));
-    fields.add(
-        refersToGuide(
-            "to", facts("Up to", "The guide it holds up. Left out, it holds up the structure.")));
-    fields.add(
-        up("rise", "Rise", "How far its top is above what it holds. 0 ends directly under it."));
+    fields.add(refersToGuide("to", facts("Up to", to)));
+    fields.add(up("rise", "Rise", rise));
     fields.add(
         share("share_rise", "Rise share", "Adds this share of the structure's length to rise."));
     return fields;
@@ -276,7 +302,7 @@ final class TypeRecords {
     var fields = new ArrayList<Declaration>();
     fields.add(
         required(
-            definesGuide("name", facts("Name", "What supports, sections, braces and slots use."))));
+            definesGuide("name", facts("Name", "What the other records of the type call it."))));
     fields.add(side("Which side it runs on.", "Two guides, one on each side."));
     fields.add(across("across", "Across", "Where it runs across the line."));
     fields.add(base);
@@ -353,13 +379,12 @@ final class TypeRecords {
     return fields;
   }
 
-  private static List<Declaration> braceEnds() {
+  private static List<Declaration> braceEnds(String ends) {
     var fields = new ArrayList<Declaration>();
     fields.add(
         required(kitBrace("brace", facts("Brace", "The brace of the kit that gives its blocks."))));
-    fields.add(
-        required(refersToGuide("from", facts("From", "The guide or support it starts at."))));
-    fields.add(required(refersToGuide("to", facts("To", "The guide or support it ends at."))));
+    fields.add(required(refersToGuide("from", facts("From", "The " + ends + " it starts at."))));
+    fields.add(required(refersToGuide("to", facts("To", "The " + ends + " it ends at."))));
     fields.add(across("from_across", "Start across", "Moves its start across, outward on a side."));
     fields.add(across("to_across", "End across", "Moves its end across, outward on a side."));
     fields.add(up("from_up", "Start up", "Moves its start up."));
@@ -376,13 +401,16 @@ final class TypeRecords {
     return fields;
   }
 
-  private static List<Declaration> bracePlaces() {
+  private static List<Declaration> bracePlaces(String ends) {
+    String once =
+        ends.equals(GUIDE)
+            ? "Give every or at, not both."
+            : "Give every or at, or neither for one laid once from a support.";
     var fields = new ArrayList<Declaration>();
     fields.add(
         integer(
             "every",
-            facts("Every", "Repeats it at this spacing. Give every or at, not both.")
-                .unit(STATIONS),
+            facts("Every", "Repeats it at this spacing. " + once).unit(STATIONS),
             1,
             MAX_SPACING));
     fields.add(
@@ -411,8 +439,7 @@ final class TypeRecords {
     fields.add(
         number(
             "at",
-            facts("At", "Lays it once, at this fraction. Give every or at, not both.")
-                .unit(OF_THE_LENGTH),
+            facts("At", "Lays it once, at this fraction. " + once).unit(OF_THE_LENGTH),
             0,
             1));
     fields.add(
