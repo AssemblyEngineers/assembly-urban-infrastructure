@@ -54,6 +54,10 @@ def engineTest = tasks.register('engineTest', Test) {
     workingDir rootProject.projectDir
     inputs.file(rootProject.file('fixture/types.ae')).withPropertyName('builtInTypes')
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(rootProject.file('library/data/kits')).withPropertyName('shippedKits')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.file('tests/shipped_kits_registry.json'))
+        .withPropertyName('shippedKitsRegistry').withPathSensitivity(PathSensitivity.RELATIVE)
 }
 tasks.named('compileEngineTestJava') { dependsOn rootProject.tasks.named('validateRuntimePin') }
 tasks.named('check') { dependsOn engineTest }
