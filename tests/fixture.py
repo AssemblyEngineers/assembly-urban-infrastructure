@@ -3,15 +3,16 @@
 import json
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 import tempfile
 
 from fixture_acceptance import accept_solution, solved_payload
-from fixture_capture import AIR, planned_cells, world
+from fixture_ae import run, selectors, solve_stale
+from fixture_capture import AIR, planned_cells
 from fixture_publication import private_site, staging_site
 from fixture_road import check_deck, check_formation
 from fixture_runtime import ROOT, RuntimeRefused, sha, validate_runtime
+from fixture_structure import verify_structures
 
 FIXTURE = ROOT / "fixture"
 STONE = {"block": "minecraft:stone", "properties": {}}
@@ -36,29 +37,6 @@ ROAD_EDITS = (
 )
 
 
-def run(ae, site, *args, expect=0):
-    result = subprocess.run(
-        [str(ae), "--json", *args],
-        cwd=site,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
-    # A launcher that never starts also exits 1, and says why on stderr alone.
-    if result.returncode != expect or not result.stdout.strip():
-        raise AssertionError(
-            f"{args}: wanted {expect} and events, got {result.returncode}\n"
-            f"{result.stdout}\n{result.stderr}"
-        )
-    return [json.loads(line) for line in result.stdout.splitlines()]
-
-
-def selectors(site):
-    registry, snapshot = world(site)
-    return ("--registry", registry, "--snapshot", snapshot)
-
-
 def add_components(runtime, site, jars, expect=0):
     files = [argument for jar in jars for argument in ("--file", str(jar))]
     return run(runtime / "ae", site, "component", "add", *files, expect=expect)
@@ -76,7 +54,7 @@ def check_lock(site, jars):
             raise ValueError(f"The installed {name} component differs from the requested jar")
 
 
-def install(runtime, target, component, earthworks, post, road):
+def install(runtime, target, component, earthworks, post, road, structure):
     """Publish the fixture site once the real loader has accepted every component.
 
     The loader holds each component to the bytecode allow-list as it adds it, so a forbidden class
@@ -88,10 +66,12 @@ def install(runtime, target, component, earthworks, post, road):
         "urban_infrastructure": component,
         "postfixture": post,
         "roadfixture": road,
+        "structurefixture": structure,
     }
     with staging_site(target) as site:
-        for name in ("site.ae", "settings.ae", "types.ae", "post.ae", "road.ae"):
+        for name in ("site.ae", "settings.ae", "types.ae", "post.ae", "road.ae", "structure.ae"):
             shutil.copyfile(FIXTURE / name, site / name)
+        shutil.copytree(FIXTURE / "data", site / "data")
         add_components(runtime, site, jars.values())
         check_lock(site, jars)
         selectors(site)
@@ -140,14 +120,6 @@ def assert_plan(ae, site, inputs, height):
     return check_deck(deck)
 
 
-def solve_stale(ae, site, inputs):
-    """Solve every pending element, and give each result by element name in the order they ran."""
-    events = run(ae, site, "solve", "--stale", *inputs)
-    assert events[-1]["event"] == "finished", events[-1]
-    names = [event["element"] for event in events if event["event"] == "job"]
-    return dict(zip(names, events[-1]["review"], strict=True))
-
-
 def assert_bad_road_waits_for_solve(ae, site, inputs):
     """A road with an accepted formation, edited into members no deck can be laid from, asks to be
     solved again, and the solve says why."""
@@ -165,13 +137,15 @@ def assert_bad_road_waits_for_solve(ae, site, inputs):
 
 
 def verify_solve_and_plan(runtime, target):
-    """The fixture kinds are pending, solved by the real workers, accepted and planned.
+    """The post and the road are pending, solved by the real workers, accepted and planned.
 
     The first round solves every stale element at once. The second edits the design and names the
-    one element, so both forms of `ae solve` run against the published site.
+    one element, so both forms of `ae solve` run against the published site. The test structures
+    have a check of their own and are left out here.
     """
     ae = runtime / "ae"
     with private_site(target) as site:
+        (site / "structure.ae").unlink()
         inputs = selectors(site)
         assert_waits_for_solve(ae, site, inputs, {"post": "absent", "road": "absent"})
         results = solve_stale(ae, site, inputs)
@@ -210,7 +184,7 @@ def verify_type_names(runtime, target):
         ),
     )
     with private_site(target) as site:
-        for name in ("post.ae", "road.ae"):
+        for name in ("post.ae", "road.ae", "structure.ae"):
             (site / name).unlink()
         types = site / "types.ae"
         written = types.read_text()
@@ -229,6 +203,7 @@ def verify_earthwork_follows_road(runtime, target):
     ae = runtime / "ae"
     with private_site(target) as site:
         (site / "post.ae").unlink()
+        (site / "structure.ae").unlink()
         shutil.copyfile(FIXTURE / "grade.ae", site / "grade.ae")
         results = solve_stale(ae, site, selectors(site))
         assert list(results) == ["road", "grade"], list(results)
@@ -261,6 +236,7 @@ def verify(runtime, target, component, earthworks, forbidden):
     verify_solve_and_plan(runtime, target)
     verify_type_names(runtime, target)
     verify_earthwork_follows_road(runtime, target)
+    verify_structures(runtime, target)
     verify_allow_list(runtime, component, earthworks, forbidden)
 
 

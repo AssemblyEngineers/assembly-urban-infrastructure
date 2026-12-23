@@ -1,0 +1,26 @@
+dependencies {
+    compileOnly rootProject.extensionApi
+    compileOnly project(':engine')
+}
+
+// Nothing here ships, so no jar of this project goes beside the component in build/libs.
+tasks.withType(Jar).configureEach {
+    destinationDirectory = layout.buildDirectory.dir('libs')
+}
+
+// The test structure: the kind that takes the shared members through solve and plan. Its library
+// holds the kit of a structure that names none.
+def authoringJar = project(':structureAuthoring').tasks.named('jar', Jar).flatMap { it.archiveFile }
+tasks.register('structureJar', Jar) {
+    archiveFileName = 'structurefixture.jar'
+    destinationDirectory = rootProject.layout.buildDirectory.dir('fixture-components')
+    from rootProject.file('tests/structure/component.json')
+    from sourceSets.main.output
+    from(authoringJar) {
+        into 'META-INF/assembly'
+        rename { 'authoring.jar' }
+    }
+    from(rootProject.file('tests/structure/library')) {
+        into 'META-INF/assembly/library'
+    }
+}

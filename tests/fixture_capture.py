@@ -1,4 +1,4 @@
-"""Create the synthetic two-chunk world the fixture plans against, and read what a plan changes."""
+"""Create the synthetic four-chunk world the fixture plans against, and read what a plan changes."""
 
 import json
 
@@ -8,6 +8,7 @@ MIN_Y = -64
 HEIGHT = 384
 PLANE = 16 * 16
 CHUNKS_X = 2
+CHUNKS_Z = 2
 GROUND_Y = -61
 SOIL_DEPTH = 3
 AIR = {"block": "minecraft:air", "properties": {}}
@@ -71,6 +72,9 @@ def world(site):
         "minecraft:stone": family(True),
         "minecraft:gray_concrete": family(True),
         "minecraft:smooth_stone": family(True),
+        "minecraft:bricks": family(True),
+        "minecraft:oak_planks": family(True),
+        "minecraft:stone_bricks": family(True),
     }
     registry = {"game": "1.20.1", "mods": {"minecraft": "1.20.1"}, "blocks": families}
 
@@ -83,9 +87,10 @@ def world(site):
         "tick": 800,
         "min_y": MIN_Y,
         "height": HEIGHT,
-        "box": {"cx": 0, "cz": 0, "count_x": CHUNKS_X, "count_z": 1},
+        "box": {"cx": 0, "cz": 0, "count_x": CHUNKS_X, "count_z": CHUNKS_Z},
         "chunks": [
-            {"chunk": [x, 0], "status": "ok", "palette": palette, "runs": chunk_runs(x)}
+            {"chunk": [x, z], "status": "ok", "palette": palette, "runs": chunk_runs(x)}
+            for z in range(CHUNKS_Z)
             for x in range(CHUNKS_X)
         ],
     }

@@ -1,0 +1,8 @@
+{
+  "id": "structurefixture",
+  "api": "0.5.24",
+  "entry": "fixture.structure.Engine",
+  "exports": [],
+  "requires": ["urban_infrastructure"],
+  "authoring": {"api": "0.2.4", "entry": "fixture.structure.authoring.Structures", "exports": []}
+}

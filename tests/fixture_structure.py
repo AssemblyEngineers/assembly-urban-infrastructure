@@ -1,0 +1,379 @@
+"""What the test structures in fixture/structure.ae plan, when they have to be solved again and what
+stops their solve, all against the real runtime.
+
+Two have a path of their own and two carry the stand-in road. `arc` and `over` name no kit and get
+the one in the test component's library. `ramp` and `span` name `data/kits/brick.aekit`.
+"""
+
+import json
+import shutil
+import zipfile
+
+from fixture_acceptance import accept_solution, solved_payload
+from fixture_ae import run, selectors, solve_stale
+from fixture_capture import planned_cells
+from fixture_publication import private_site
+from fixture_road import EAST_LEG
+
+COMPONENT = "structurefixture"
+STRUCTURES = ("arc", "ramp", "over", "span")
+# The design file and the solved member of each element of the site.
+ELEMENTS = {
+    "post": ("post.ae", "column"),
+    "road": ("road.ae", "formation"),
+    **{name: ("structure.ae", "solved") for name in STRUCTURES},
+}
+DEFAULT_KIT = "META-INF/assembly/library/data/kits/plain.aekit"
+
+ROAD_LINE = "[[3, -60, 13], [3, -60, 3], [8, -60, 3], [26, -57, 3], [30, -57, 3]]"
+MOVED_ROAD_LINE = "[[3, -60, 13], [3, -60, 4], [8, -60, 4], [26, -57, 4], [30, -57, 4]]"
+ARC_PATH = "path = [[3, -60, 29], [3, -60, 19], [10, -60, 19]]"
+RAMP_PATH = "path = [[8, -60, 24], [26, -57, 24], [30, -57, 24]]"
+# The arc's legs end 4 cells from its corner, and between them its columns lie in this square.
+CURVE = [(x, z) for x in range(2, 7) for z in range(18, 23)]
+
+
+def block(name):
+    return {"block": "minecraft:" + name, "properties": {}}
+
+
+OAK = block("oak_planks")
+BRICKS = block("bricks")
+
+
+def edit(file, old, new):
+    text = file.read_text()
+    assert old in text, (file.name, old)
+    file.write_text(text.replace(old, new))
+
+
+def assert_waits(ae, site, inputs, expected):
+    """Planning refuses for exactly these elements, each with its code and cause."""
+    event = run(ae, site, "plan", *inputs, expect=1)[-1]
+    assert event["event"] == "refused", event
+    found = {finding["name"]: (finding["code"], finding["cause"]) for finding in event["findings"]}
+    assert found == expected and len(event["findings"]) == len(expected), event["findings"]
+
+
+def assert_stale(ae, site, inputs, *names):
+    assert_waits(ae, site, inputs, {name: ("AE3005", "stale") for name in names})
+
+
+def assert_plan(ae, site, inputs):
+    """Plan with no finding, and give the cells of the road and of each structure by column. Their
+    decks are one block thick, so a column has one cell."""
+    event = run(ae, site, "plan", *inputs)[-1]
+    assert event["event"] == "finished" and event["findings"] == [], event
+    elements = {}
+    for cell in planned_cells(site / event["path"]):
+        x, y, z = cell["at"]
+        element = cell["owner"]["element"]
+        if element == "post":
+            continue
+        columns = elements.setdefault(element, {})
+        assert (x, z) not in columns, (element, (x, z))
+        columns[x, z] = (y, cell["to"])
+    return elements
+
+
+def solve(ae, site, inputs, *names):
+    """Solve whatever is stale, which has to be exactly these, and accept each result."""
+    results = solve_stale(ae, site, inputs)
+    assert sorted(results) == sorted(names), results
+    for name, result in results.items():
+        design, member = ELEMENTS[name]
+        accept_solution(site, result, name, member, design)
+    return list(results)
+
+
+def input_members(site, name):
+    """The members that the header of an AEUI file lists as inputs, as `docs/formats.md` lays it
+    out."""
+    data = solved_payload(site, name, "solved")
+    assert data[:5] == b"AEUI\1", data[:5]
+    # The solver revision, then the kind and the structure's own digest.
+    at = 9
+    at += 1 + data[at] + 32
+    count = int.from_bytes(data[at : at + 4], "big")
+    at += 4
+    members = []
+    for _ in range(count):
+        length = data[at]
+        members.append(data[at + 1 : at + 1 + length].decode())
+        at += 1 + length + 4 + 32
+    return members
+
+
+def check_arc(cells):
+    """Level at -60, three wide, rounded at the corner."""
+    straight = {(x, z): (-60, OAK) for x in range(2, 5) for z in range(23, 30)}
+    straight.update({(x, z): (-60, OAK) for x in range(7, 11) for z in range(18, 21)})
+    assert {column: cell for column, cell in cells.items() if column not in CURVE} == straight
+    assert all(cells[column] == (-60, OAK) for column in cells if column in CURVE), cells
+    assert (4, 20) in cells and (2, 18) not in cells, sorted(cells)
+
+
+def check_ramp(cells, material):
+    """The road's climb, 24 cells to its south, stepping where the line does."""
+    expected = {(x, z): (EAST_LEG[x], material) for x in range(8, 31) for z in range(23, 26)}
+    assert cells == expected, sorted(set(cells.items()) ^ set(expected.items()))
+
+
+def check_under_road(cells, stretch, material):
+    """Every column of the road's deck has one cell directly under it: `span`'s on its stretch and
+    `over`'s everywhere else."""
+    road, over, span = cells["road"], cells["over"], cells["span"]
+    assert not over.keys() & span.keys() and over.keys() | span.keys() == road.keys()
+    assert span.keys() == stretch, sorted(span.keys() ^ stretch)
+    for columns, expected in ((over, OAK), (span, material)):
+        for column, cell in columns.items():
+            assert cell == (road[column][0] - 1, expected), (column, cell, road[column])
+
+
+def stretch_columns(first_x, z):
+    """The columns under stations 18 to 30 of the road, on its straight eastern leg."""
+    return {(x, z + across) for x in range(first_x, first_x + 13) for across in (-1, 0, 1)}
+
+
+def solve_the_site(ae, site, inputs):
+    """Nothing is solved at first. One `ae solve --stale` solves the road before what carries it."""
+    absent = ("AE3005", "absent")
+    dependency = ("AE3003", "dependency")
+    waiting = {name: absent for name in ("post", "road", "arc", "ramp")}
+    assert_waits(ae, site, inputs, {**waiting, "over": dependency, "span": dependency})
+
+    order = solve(ae, site, inputs, *ELEMENTS)
+    assert order.index("road") < min(order.index("over"), order.index("span")), order
+
+    cells = assert_plan(ae, site, inputs)
+    check_arc(cells["arc"])
+    check_ramp(cells["ramp"], BRICKS)
+    check_under_road(cells, stretch_columns(11, 3), BRICKS)
+    assert input_members(site, "arc") == ["kit"]
+    assert input_members(site, "over") == ["carries", "kit"]
+
+
+def follow_the_road(ae, site, inputs):
+    """Moving the road's line makes what carries it stale and nothing else, and a solve follows."""
+    edit(site / "road.ae", ROAD_LINE, MOVED_ROAD_LINE)
+    assert_stale(ae, site, inputs, "over", "span")
+    solve(ae, site, inputs, "over", "span")
+    cells = assert_plan(ae, site, inputs)
+    check_under_road(cells, stretch_columns(12, 4), BRICKS)
+
+
+def follow_the_named_kit(ae, site, inputs):
+    """A cell of a kit makes stale what uses that kit. A file nobody names makes nothing stale."""
+    kit = site / "data/kits/brick.aekit"
+    spare = site / "data/kits/spare.aekit"
+    shutil.copyfile(kit, spare)
+    for change in (("kit brick", "kit spare"), ('["dd"]', '["d."]')):
+        edit(spare, *change)
+        assert_plan(ae, site, inputs)
+        solve(ae, site, inputs)
+
+    edit(kit, '["dd"]', '["d."]')
+    assert_stale(ae, site, inputs, "ramp", "span")
+    solve(ae, site, inputs, "ramp", "span")
+    assert_plan(ae, site, inputs)
+
+    edit(kit, "minecraft:bricks", "minecraft:stone_bricks")
+    assert_stale(ae, site, inputs, "ramp", "span")
+    solve(ae, site, inputs, "ramp", "span")
+    cells = assert_plan(ae, site, inputs)
+    check_ramp(cells["ramp"], block("stone_bricks"))
+    check_under_road(cells, stretch_columns(12, 4), block("stone_bricks"))
+
+
+def locked(site):
+    return json.loads((site / "ae.lock").read_text())
+
+
+def follow_the_default_kit(ae, site, inputs):
+    """A build of the test component whose library differs in one cell of the default kit makes
+    stale what names no kit. A locked library cannot be edited in place, so the component is added
+    again, as a new version would be."""
+    lock = locked(site)
+    installed = lock["components"].pop(COMPONENT).removeprefix("sha256:")
+    del lock["libraries"][COMPONENT]
+    changed = site.parent / "changed.jar"
+    with zipfile.ZipFile(site / ".ae/components" / (installed + ".jar")) as jar:
+        with zipfile.ZipFile(changed, "w") as copy:
+            for entry in jar.infolist():
+                data = jar.read(entry)
+                if entry.filename == DEFAULT_KIT:
+                    assert b'["dd"]' in data, data
+                    data = data.replace(b'["dd"]', b'["d."]')
+                copy.writestr(entry, data)
+    (site / "ae.lock").write_text(json.dumps(lock))
+    run(ae, site, "component", "add", "--file", str(changed))
+
+    assert_stale(ae, site, inputs, "arc", "over")
+    solve(ae, site, inputs, "arc", "over")
+    check_arc(assert_plan(ae, site, inputs)["arc"])
+
+
+def miss_the_default_kit(ae, site, inputs):
+    """A default kit the site does not have is the Engine's AE2344, at the name of each element that
+    relies on it."""
+    original = (site / "ae.lock").read_text()
+    lock = locked(site)
+    del lock["libraries"][COMPONENT]
+    (site / "ae.lock").write_text(json.dumps(lock))
+
+    event = run(ae, site, "plan", *inputs, expect=1)[-1]
+    assert event["event"] == "refused", event
+    declared = (site / "structure.ae").read_text().splitlines()
+    found = [
+        (finding["code"], finding["cause"], finding["name"], declared[finding["line"] - 1])
+        for finding in event["findings"]
+    ]
+    missing = ("AE2344", "unlocked_library", "structurefixture:kits/plain.aekit")
+    assert found == [(*missing, "test_structure arc {"), (*missing, "test_structure over {")], found
+    (site / "ae.lock").write_text(original)
+
+
+def keep(box):
+    return f"  keep = [{{ box = {{ min = {box} max = {box} }} }}]\n"
+
+
+# Each stop: the element to solve, an edit of structure.ae, the reason and the member at fault.
+STOPS = (
+    (
+        "arc",
+        (ARC_PATH, ""),
+        "The element arc has no line. Give it a path, or name in carries the element it follows.",
+        "path",
+    ),
+    (
+        "arc",
+        (ARC_PATH, ARC_PATH + "\n  carries = road"),
+        "The element arc has both a path and carries. Keep the path for a line of its own, or"
+        " carries to follow another element.",
+        "carries",
+    ),
+    (
+        "span",
+        ("from = 18\n  to = 30", "from = 30\n  to = 18"),
+        "The from of span, 30, is past its to, 18. Write from = 18 and to = 30.",
+        "from",
+    ),
+    (
+        "arc",
+        (ARC_PATH + "\n", ARC_PATH + "\n" + keep("[3, -60, 25]")),
+        "The structure arc would touch keep box 1, from [3, -60, 25] to [3, -60, 25].",
+        "keep",
+    ),
+    (
+        "ramp",
+        (RAMP_PATH, "path = [[8, -60, 24], [20, -57, 24], [30, -57, 24]]"),
+        "The path of ramp climbs 1 in 4 from station 0, steeper than the limit of 1 in 6.",
+        "path",
+    ),
+    (
+        "ramp",
+        (RAMP_PATH, "path = [[8, -60, 24], [10, -56, 24]]\n  max_grade = 2"),
+        "The deck of ramp steps 2 blocks at station 0, to the column beside it at station 1. Climb"
+        " over a longer run, turn less sharply or narrow the deck.",
+        "path",
+    ),
+    (
+        "ramp",
+        (
+            RAMP_PATH + '\n  width = 3\n  kit = "kits/brick.aekit"',
+            RAMP_PATH + '\n  width = 3\n  kit = "kits/bare.aekit"',
+        ),
+        "The kit bare has no role deck, which ramp is built of.",
+        "kit",
+    ),
+    (
+        "arc",
+        (ARC_PATH, ARC_PATH + "\n  section = curb"),
+        "The element arc has a section, which is not read yet. Leave section out.",
+        "section",
+    ),
+    (
+        "arc",
+        (ARC_PATH + "\n  radius = [4]\n  width = 3", ARC_PATH + "\n  radius = [4]\n  width = 4"),
+        "The width of arc is 4. Use an odd width from 1 to 9.",
+        "width",
+    ),
+    (
+        "arc",
+        (ARC_PATH + "\n  radius = [4]\n  width = 3", ARC_PATH + "\n  radius = [4]\n  width = 11"),
+        "The width of arc is 11. Use an odd width from 1 to 9.",
+        "width",
+    ),
+    (
+        "arc",
+        (ARC_PATH, "path = [[0, -60, 29], [0, -60, 19], [10, -60, 19]]"),
+        "The deck of arc cannot be planned: outside_bounds.",
+        "width",
+    ),
+)
+
+
+def solve_and_stop(ae, site, inputs, name, reason, member):
+    """Solving one structure stops with the reason, located at the member at fault."""
+    one = (name, "--component", COMPONENT, "--solver", "deck")
+    result = run(ae, site, "solve", *one, *inputs, expect=1)[-1]["result"]
+    assert result["outcome"] == "stopped", result
+    assert result["report"]["summary"] == reason, result["report"]
+    (stop,) = result["report"]["stops"]
+    subject = stop.get("subject")
+    found = None if subject is None else (subject["element"], subject["member"])
+    assert found == (None if member is None else (name, member)), stop
+
+
+def stop_each_design(ae, site, inputs):
+    """Planning asks for a solve of an edited structure, and the solve says what is wrong."""
+    design = site / "structure.ae"
+    accepted = design.read_text()
+    (site / "data/kits/bare.aekit").write_text(
+        'kit bare {\n  version = 1\n  roles = { rail = "minecraft:bricks" }\n  legend = {}\n}\n'
+    )
+    for name, change, reason, member in STOPS:
+        edit(design, *change)
+        assert_stale(ae, site, inputs, name)
+        solve_and_stop(ae, site, inputs, name, reason, member)
+        design.write_text(accepted)
+
+
+def stop_for_a_protection(ae, site, inputs):
+    """A protected box stops the solve of the structure that would touch it. The other elements are
+    taken out, since the Engine refuses a solve by name while another element waits for one."""
+    for name in ("post.ae", "road.ae"):
+        (site / name).unlink()
+    design = site / "structure.ae"
+    declared = design.read_text()
+    ramp = declared[declared.index("test_structure ramp") : declared.index("test_structure over")]
+    design.write_text(ramp)
+    (site / "protection.ae").write_text(
+        "protection yard {\n  box = { min = [20, -58, 24] max = [20, -58, 24] }\n}\n"
+    )
+
+    assert_waits(ae, site, inputs, {"ramp": ("AE3005", "absent")})
+    solve_and_stop(
+        ae,
+        site,
+        inputs,
+        "ramp",
+        "The site protects the box from [20, -58, 24] to [20, -58, 24], which the structure ramp"
+        " would touch.",
+        None,
+    )
+
+
+def verify_structures(runtime, target):
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        inputs = selectors(site)
+        solve_the_site(ae, site, inputs)
+        follow_the_road(ae, site, inputs)
+        follow_the_named_kit(ae, site, inputs)
+        follow_the_default_kit(ae, site, inputs)
+        miss_the_default_kit(ae, site, inputs)
+        stop_each_design(ae, site, inputs)
+    with private_site(target) as site:
+        stop_for_a_protection(ae, site, selectors(site))
+    print("solved, planned and stopped the test structures")

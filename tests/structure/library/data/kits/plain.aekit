@@ -1,0 +1,15 @@
+# The kit of a test structure that names none.
+kit plain {
+  version = 1
+  roles = {
+    deck = "minecraft:oak_planks"
+  }
+  legend = { d = deck }
+}
+
+# Nothing is built from it. The tests change one of its cells.
+section curb {
+  bay = 1
+  at = [0, 0]
+  rows = ["dd"]
+}

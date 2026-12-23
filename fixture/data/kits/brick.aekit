@@ -1,0 +1,15 @@
+# The kit that some structures of the fixture site name.
+kit brick {
+  version = 1
+  roles = {
+    deck = "minecraft:bricks"
+  }
+  legend = { d = deck }
+}
+
+# Nothing is built from it. The tests change one of its cells.
+section curb {
+  bay = 1
+  at = [0, 0]
+  rows = ["dd"]
+}
