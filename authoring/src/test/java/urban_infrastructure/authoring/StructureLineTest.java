@@ -672,6 +672,49 @@ final class StructureLineTest {
   }
 
   @Test
+  void takesLaidColumnsWhoseHighestCellsAreAtMostOneBlockApart() {
+    StructureLine line = read(Map.of("path", List.of(at(0, 70, 0), at(10, 70, 0))));
+
+    // The second column has a second cell two below its neighbor, and two of them only meet at a
+    // corner.
+    var deck = List.of(at(0, 70, 0), at(1, 71, 0), at(1, 69, 0), at(2, 70, 0), at(3, 72, 1));
+
+    assertDoesNotThrow(() -> line.requireDeckSteps(deck));
+  }
+
+  @Test
+  void refusesAStepBetweenTheHighestLaidCellsAtTheEarliestStation() {
+    StructureLine line = read(Map.of("path", List.of(at(0, 70, 0), at(10, 70, 0))));
+    var deck =
+        List.of(
+            at(7, 70, 0),
+            at(7, 72, 1),
+            at(4, 72, 0),
+            at(4, 71, 0),
+            at(4, 70, 1),
+            at(5, 71, 0),
+            at(5, 71, 1));
+
+    assertStop(
+        assertThrows(Refusal.class, () -> line.requireDeckSteps(deck)),
+        "The deck of arch steps 2 blocks at station 4, from [4, 72, 0] to [4, 70, 1] beside it."
+            + " Climb over a longer run, turn less sharply or narrow the deck.",
+        box(4, 70, 0, 4, 72, 1),
+        Optional.of(subject("path")));
+  }
+
+  @Test
+  void namesCarriesForAStepInTheCellsOfACarriedDeck() {
+    StructureLine line = carried(Map.of("max_grade", new Rational(1, 2)));
+
+    Refusal refused =
+        assertThrows(
+            Refusal.class, () -> line.requireDeckSteps(List.of(at(3, 69, 0), at(4, 71, 0))));
+
+    assertEquals(Optional.of(subject("carries")), refused.stopped().stops().getFirst().subject());
+  }
+
+  @Test
   void takesColumnsThatOnlyMeetAtACornerAsApart() {
     // Each station of this slant is 1 block up, so two columns meeting at a corner differ by 2.
     var path = List.of(at(0, 64, 0), at(6, 76, 6));

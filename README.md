@@ -122,7 +122,16 @@ The [test structure](#the-test-structure) uses all of them.
 | Package | What to call |
 | --- | --- |
 | `urban_infrastructure` | `StructureMembers` for the members, their reads and the solved file's inputs, and `Solved` for what the solver saved |
-| `urban_infrastructure.authoring` | `StructureLine`, `KeepOut` and `SolvedWriter`. Their stops are `Refusal`, whose `stopped()` the solver returns |
+| `urban_infrastructure.authoring` | `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below |
+
+`StructureLine.read`, `requireSteps` and `requireDeckSteps` throw a `Refusal`, and `KeepOut.met`
+gives one. The solver returns its `stopped()`. `SolvedWriter.write` throws `SolvedWriter.TooLarge`
+or `SolvedWriter.Unlayable` instead, which are not `Refusal`s, so the solver catches both and returns
+a `Stopped` of its own with their message.
+
+`requireSteps` looks at the line before anything is laid. It cannot see what the Engine does with a
+sweep beside a slant or a sharp corner, so a solver also calls `requireDeckSteps` on the cells that
+`Problem.lower` gives for its deck.
 
 A structure carries or crosses an element of another component, such as a road, which is its
 host. No kind of structure exists yet. What reads a host is `HostLine` in
@@ -266,8 +275,10 @@ members are still to come, and only the [test structure](#the-test-structure) ha
 * A run lies between two neighboring corners that lie on stations, and its grade is its rise or fall
   over its number of stations. A run steeper than `max_grade`, with two neighboring stations in the
   stretch, stops the solve. The grades are compared exactly.
-* A deck may not step two blocks or more between two columns that share a side. The kind of the
-  structure gives the deck's width, as offsets across the line, so it asks for this check.
+* A deck may not step two blocks or more between two columns that share a side. It is checked twice,
+  along the line and then in the cells the Engine gives the deck.
+* The first check is made before anything is laid. The kind of the structure gives the deck's
+  width, as offsets across the line, so it asks for this check.
   * A column has the height of the nearest station in plan, the earlier one when two are as near,
     among the stations of the stretch and a margin on either side. The margin is as long as the
     deck is wide, or as long as the larger offset where that is more. The column counts when its
@@ -283,6 +294,10 @@ members are still to come, and only the [test structure](#the-test-structure) ha
   * A line that runs straight along x or z, no steeper than 1 in 1, has no step at any width.
     Slants and sharp corners can. A deck that passes over or directly beside itself two or more
     blocks higher or lower is refused when both passes are in the stretch.
+* The second check takes the highest cell of each column. Beside a slant or a sharp corner the
+  Engine can give a column the height of another station than the nearest one, so this can stop a
+  deck that the first check passed. The stop names the two cells and the station nearest the
+  first.
 * A structure may not touch a box of its `keep` or one that the site protects. The stop is for the
   first it meets, those of `keep` first in written order. Each kind asks this of its own cells.
 
@@ -307,7 +322,9 @@ ranges, and these.
 it carries and of the kit's bytes, the default kit's included. The lowerer refuses with
 `missing_solution` when nothing is saved and with `stale_solution` when one of the three has
 changed, and `ae plan` then reports the structure as needing a solve. So an edit to the host's line
-reaches the structures that carry it, and an edit to a kit reaches the structures built of it. A
+reaches the structures that carry it, and an edit to a kit reaches the structures built of it. The
+digest of the carried element covers its data files, so solving the host again, which replaces what
+its solver saved, such as a road's formation, also makes the structures that carry it stale. A
 solver that reads the site's protections is also stale once they change.
 
 A default kit comes from the library of a component, which `ae component add` locks in `ae.lock`
@@ -324,9 +341,10 @@ with the component id `structurefixture` and one kind, `test_structure`. It is i
 offline fixture site and is never published. It has the members above and `width`, an odd number
 from 1 to 9. Its component carries a library whose `kits/plain.aekit` is the default of `kit`.
 
-Its solver, `deck`, saves a flat deck of the kit's role `deck`, one block thick, over the stretch.
-It checks the deck for steps, and checks the cells that the Engine would give it against `keep` and
-the protections. On a path of its own the deck is at the height of the line. A carried deck lies one
+Its solver, `deck`, saves a flat deck of the kit's role `deck` over the stretch, each of its
+sections one block high. A climb can still put a second cell in a column beside a slant or a corner.
+The solver checks the deck for steps along the line and again in the cells that the Engine would give
+it, which it also checks against `keep` and the protections. On a path of its own the deck is at the height of the line. A carried deck lies one
 block below the host's stations, directly under the host's deck, whose cells are the host's. The
 solver also stops on a written `section`, which nothing reads yet, on an even width or one outside
 1 to 9, on a kit with no role `deck` and on a deck the Engine cannot plan, such as one that leaves
@@ -371,10 +389,11 @@ kit has gets none, since only a structure's solver reads the kit.
 
 In a copy of its own, one `ae solve --stale` solves the post, the road and the test structures,
 the road before the two that carry it, and the plan has no findings. `planTest` checks the
-structures' cells, then moves the road's line, edits a kit that two of them name, edits a file that
-none names and installs a test component whose default kit differs in one cell. Each time it checks
-which elements need a solve. It also removes the default kit's library from `ae.lock`, and stops the
-test structure's solver from edited designs.
+structures' cells, then moves the road's line, solves the road again, edits a kit that two of them
+name, edits a file that none names and installs a test component whose default kit differs in one
+cell. Each time it checks which elements need a solve. It also removes the default kit's library
+from `ae.lock`, stops the test structure's solver from edited designs and plans a climb on a slant,
+which puts two cells in some columns.
 
 In another copy of the site it adds an earthwork that lists the road in `fits`, and checks that
 `ae solve --stale` solves the road first and then the earthwork. It does not accept or plan the

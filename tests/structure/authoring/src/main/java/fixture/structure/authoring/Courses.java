@@ -15,14 +15,16 @@ import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedLine;
 import urban_infrastructure.authoring.StructureLine;
 
-/// Turns a line into the sweep of a deck one block thick.
+/// Turns a line into the sweep of a flat deck.
 final class Courses {
   private Courses() {}
 
-  /// The deck over the stretch of a line. A walked path lies at one height, so the sweep climbs by
-  /// a key at each station where the line's height changes. The section names alternate from one
-  /// key to the next, so the deck steps at a key. Sections of one name would be moved between the
-  /// keys and joined, which gives a column two cells.
+  /// The deck over the stretch of a line, each of its sections one block high. A walked path lies
+  /// at one height, so the sweep climbs by a key at each station where the line's height changes.
+  /// The section names alternate from one key to the next, so the deck steps at a key. Sections of
+  /// one name would be moved between the keys and joined, which gives columns a second cell along a
+  /// straight climb. Beside a slant or a corner a climb can still put two cells in a column, since
+  /// the Engine lays each offset at the height of the station it is walking.
   ///
   /// @param half how many columns the deck has on each side of the line
   /// @param drop how many blocks the deck lies below the line
