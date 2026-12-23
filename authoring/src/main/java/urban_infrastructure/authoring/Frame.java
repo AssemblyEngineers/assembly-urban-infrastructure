@@ -167,13 +167,22 @@ final class Frame {
     return part(PartClasses.Kind.STRUCTURE, rank, role(role, member, row, field));
   }
 
+  void requireBrace(Name brace, String member, int row, String field) {
+    if (!request.kit().hasBrace(brace)) {
+      throw lacks("brace", brace, member, row, field);
+    }
+  }
+
+  void requireSection(Name section, String member, int row, String field) {
+    if (!request.kit().hasSection(section)) {
+      throw lacks("section", section, member, row, field);
+    }
+  }
+
   /// A section of the kit as runs of cells by offset and height from its `at` cell, each with the
   /// parts of its paints at a rank.
   List<Section> drawn(Name section, int rank, String member, int row, String field) {
     Kit kit = request.kit();
-    if (!kit.hasSection(section)) {
-      throw lacks("section", section, member, row, field);
-    }
     KitPainter painter =
         (_, state) -> java.util.Optional.of(part(PartClasses.Kind.STRUCTURE, rank, state));
     try {
@@ -188,11 +197,15 @@ final class Frame {
   }
 
   Refusal lacks(String what, Name name, String member, int row, String field) {
-    return stop(
-        member,
-        row,
-        field,
-        "the kit " + request.kit().name().text() + " has no " + what + " " + name.text());
+    return stop(member, row, field, "the " + kit() + " has no " + what + " " + name.text());
+  }
+
+  /// The kit as a stop names it: its own name and its file. The Engine gives no component the path
+  /// that a design wrote, so a kit without one is told by the member that names its file.
+  String kit() {
+    String element = request.line().source().element().text();
+    String file = request.kitPath().orElseGet(() -> "the file that kit of " + element + " names");
+    return "kit " + request.kit().name().text() + " (" + file + ")";
   }
 
   /// A stop at a member of the type, or at a field of one of its records when `row` is not below 0.

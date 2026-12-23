@@ -74,7 +74,7 @@ final class DeckLayout {
 
   private List<Section> drawn(TypeDeck.Own own) {
     var kit = frame.request.kit();
-    String lack = "The kit " + kit.name().text() + " has no section " + own.section().text();
+    String lack = "The " + frame.kit() + " has no section " + own.section().text();
     if (!kit.hasSection(own.section())) {
       throw new Refusal(lack + ", which the deck is drawn from.", site());
     }

@@ -21,7 +21,9 @@ import org.assemblyengine.extension.api.lowering.Form;
 ///         structure.kitOrDefault(StructureMembers.KIT),
 ///         Ground.level(62),
 ///         roles,
-///         TypeDeck.section(new Name("roadway")));
+///         TypeDeck.section(new Name("roadway")),
+///         TypeRequest.Choices.none(),
+///         Optional.of("urban_infrastructure:kits/plain_stone.aekit"));
 /// ```
 ///
 /// @param line the line and the stretch of it that the structure covers
@@ -32,6 +34,10 @@ import org.assemblyengine.extension.api.lowering.Form;
 /// @param roles the caller's role for each class of part
 /// @param deck the deck the structure builds or carries
 /// @param choices what the structure says for itself in place of its type
+/// @param kitPath the kit's file as a design writes it, `library:path` for a library's, for the
+///   stops that name it. A solver knows the path of its kind's default kit and passes it when the
+///   structure leaves `kit` out. The Engine gives no component the path a design wrote, so it is
+///   empty then
 public record TypeRequest(
     StructureLine line,
     Function<List<Form>, Lowering> lower,
@@ -39,7 +45,8 @@ public record TypeRequest(
     Ground ground,
     TypeRoles roles,
     TypeDeck deck,
-    Choices choices) {
+    Choices choices,
+    Optional<String> kitPath) {
   /// Checks the parts.
   public TypeRequest {
     Objects.requireNonNull(line, "a layout needs a line");
@@ -49,6 +56,19 @@ public record TypeRequest(
     Objects.requireNonNull(roles, "a layout needs roles");
     Objects.requireNonNull(deck, "a layout needs a deck, which may be none");
     Objects.requireNonNull(choices, "a layout needs the structure's choices, which may be none");
+    Objects.requireNonNull(kitPath, "a layout needs the kit's path, which may be empty");
+  }
+
+  /// A request whose kit a stop names by the member that names its file.
+  public TypeRequest(
+      StructureLine line,
+      Function<List<Form>, Lowering> lower,
+      Kit kit,
+      Ground ground,
+      TypeRoles roles,
+      TypeDeck deck,
+      Choices choices) {
+    this(line, lower, kit, ground, roles, deck, choices, Optional.empty());
   }
 
   /// A request of a structure that leaves everything to its type.
