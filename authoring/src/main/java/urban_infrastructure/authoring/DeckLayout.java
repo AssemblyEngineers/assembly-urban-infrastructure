@@ -2,12 +2,14 @@ package urban_infrastructure.authoring;
 
 import java.util.List;
 import java.util.Map;
+import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.StructureMembers;
 
 /// A bridge's deck: its own, drawn from a section of the kit, or its host's, which it reads.
 final class DeckLayout {
@@ -79,13 +81,25 @@ final class DeckLayout {
     }
   }
 
+  /// The deck's section at a station. A block of it that cannot be turned stops there, at the kit
+  /// that has the block.
   private List<Section> drawn(TypeDeck.Own own, int station) {
     try {
       return frame.built(own.section(), station, PartClasses.DECK);
     } catch (LoweringRefusal refused) {
+      Position at = frame.request.line().stations().get(station);
+      var subject =
+          new StopSubject(frame.request.line().source().element(), StructureMembers.KIT.name());
       throw new Refusal(
-          "The section " + own.section().text() + " cannot be drawn: " + refused.getMessage() + ".",
-          site());
+              "The section "
+                  + own.section().text()
+                  + " of the "
+                  + frame.kit()
+                  + " cannot be drawn: "
+                  + refused.getMessage()
+                  + ".",
+              new org.assemblyengine.extension.api.space.Box(at, at))
+          .at(subject);
     }
   }
 

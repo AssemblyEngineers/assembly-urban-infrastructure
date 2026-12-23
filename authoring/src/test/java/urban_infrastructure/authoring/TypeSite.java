@@ -22,12 +22,14 @@ import org.assemblyengine.extension.api.kit.KitPainter;
 import org.assemblyengine.extension.api.lowering.Brace;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Key;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Place;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.extension.api.space.Side;
 import org.assemblyengine.extension.api.space.lines.CurvedLine;
 import org.assemblyengine.extension.api.space.lines.LineCell;
 
@@ -203,9 +205,11 @@ final class TypeSite {
                   case "role" -> block((Name) arguments[0]);
                   case "brace" -> parts((Name) arguments[0], (KitPainter) arguments[1]);
                   case "section" ->
-                      ((Name) arguments[0]).text().equals("turned")
-                          ? turned(arguments)
-                          : section((Name) arguments[0], (KitPainter) arguments[4]);
+                      switch (((Name) arguments[0]).text()) {
+                        case "turned" -> turned(arguments);
+                        case "stuck" -> stuck(arguments);
+                        default -> section((Name) arguments[0], (KitPainter) arguments[4]);
+                      };
                   default -> throw new AssertionError(method.getName());
                 });
   }
@@ -226,8 +230,23 @@ final class TypeSite {
   /// One block on the `at` cell, named for the heading, rise and run it was asked for with.
   private static List<Section> turned(Object[] arguments) {
     var heading = arguments[1].toString().toLowerCase(Locale.ROOT);
-    var block = new Name("turned_" + heading + "_" + arguments[2] + "_" + arguments[3]);
+    long rise = (Long) arguments[2];
+    var climb = rise < 0 ? "down" + -rise : "" + rise;
+    var block = new Name("turned_" + heading + "_" + climb + "_" + arguments[3]);
     Part part = ((KitPainter) arguments[4]).paint((Name) arguments[0], block(block)).orElseThrow();
+    return List.of(cell(0, 0, 0, part));
+  }
+
+  /// One block on the `at` cell, which cannot be turned from east.
+  private static List<Section> stuck(Object[] arguments) throws LoweringRefusal {
+    if (arguments[1] != Side.EAST) {
+      var side = arguments[1].toString().toLowerCase(Locale.ROOT);
+      throw new LoweringRefusal("cannot turn to " + side + " the block test:rail");
+    }
+    Part part =
+        ((KitPainter) arguments[4])
+            .paint((Name) arguments[0], block(new Name("rail")))
+            .orElseThrow();
     return List.of(cell(0, 0, 0, part));
   }
 

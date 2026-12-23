@@ -708,6 +708,10 @@ the field and the value:
 * a bend beside which the Engine would fill a block of a host's deck or of the clear space, between
   two columns of the structure. Give the bend a radius or the structure another width
 * a brace, a section, a part or a role that the kit lacks
+* a section of the kit with a block that the Engine cannot turn to the way the line runs where it is
+  drawn. A kit is written for a line that heads east, so this stops where the line heads another
+  way. A cell painted with a brace is turned the way its leg climbs, so it can also stop on a leg
+  that falls to the east
 * more than 64 records in one member
 * a span over `max_span`
 
