@@ -73,11 +73,23 @@ final class DeckSolver implements Solver {
     line.requireSteps(-half, half);
 
     Kit kit = structure.kitOrDefault(StructureMembers.KIT);
+    // A stop can name the file of a default kit only: the Engine does not give the path a design
+    // wrote.
+    Optional<String> kitPath =
+        structure.has(StructureMembers.KIT.name())
+            ? Optional.empty()
+            : Optional.of(Engine.DEFAULT_KIT);
     boolean carried = structure.has(StructureMembers.CARRIES.name());
     if (!carried && !kit.hasRole(DECK)) {
       return stopped(
           problem,
-          "The kit " + kit.name().text() + " has no role deck, which " + name + " is built of.",
+          "The kit "
+              + kit.name().text()
+              + " ("
+              + kitPath.orElse("the file that kit of " + name + " names")
+              + ") has no role deck, which "
+              + name
+              + " is built of.",
           StructureMembers.KIT);
     }
 
@@ -91,7 +103,9 @@ final class DeckSolver implements Solver {
             kit,
             Ground.level(problem.bounds().min().y()),
             new TypeRoles(Engine.BODY, Engine.DECK, Engine.EDGE, Engine.LAMP),
-            deck(problem, width, carried));
+            deck(problem, width, carried),
+            TypeRequest.Choices.none(),
+            kitPath);
     TypeLayout layout = TypeLayout.lay(type, request);
 
     // The Engine's own lowering gives the cells the plan will have, curves and climbs included.
