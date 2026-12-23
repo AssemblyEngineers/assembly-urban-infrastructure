@@ -220,9 +220,13 @@ final class TypeSite {
 
   /// A deck section `deck_<width>`, one row of blocks centered on the `at` cell. `full_<width>`
   /// adds a parapet on each edge and a girder under the middle. `hand` has a block on the `at` cell
-  /// and two on one another to its right, and `ring` goes round a bore 3 wide and 3 high.
+  /// and two on one another to its right, `ring` goes round a bore 3 wide and 3 high and `far` is a
+  /// block 5000 above the `at` cell.
   private static List<Section> section(Name name, KitPainter painter) {
     var block = painter.paint(name, block(name)).orElseThrow();
+    if (name.text().equals("far")) {
+      return List.of(cell(0, 5000, 5000, block));
+    }
     if (name.text().equals("hand")) {
       return List.of(cell(0, 0, 0, block), cell(1, 0, 1, block));
     }

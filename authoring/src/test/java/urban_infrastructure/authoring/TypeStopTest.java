@@ -3,8 +3,10 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -14,6 +16,8 @@ import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -251,6 +255,50 @@ final class TypeStopTest {
         .map(Arguments::of);
   }
 
+  private static Case unwidened(String members, String cause, StopSubject subject) {
+    Case own = tunnel(members, cause, subject);
+    return new Case(own.kind(), own.members(), TypeDeck.none(), own.kit(), cause, own.subject());
+  }
+
+  /// What a tunnel finds wrong once it is laid.
+  static Stream<Arguments> tunnelsLaid() {
+    return Stream.of(
+            unwidened(
+                LINED,
+                "a tunnel with a path of its own needs clear_width, or a section that says its"
+                    + " width",
+                member("clear_width")),
+            tunnel(
+                LINED + "rib = r rib_long = 30 rib_every = 40",
+                "a rib is longer than the tunnel, 30 stations",
+                member("rib_long")))
+        .map(Arguments::of);
+  }
+
+  /// What a bridge finds wrong once it is laid.
+  static Stream<Arguments> bridgesLaid() {
+    return Stream.of(
+            bridge(
+                "guides = [{ name = a up = -4 part = rib }]"
+                    + " sections = [{ section = deck_1 follows = a long = 30 every = 40 }]",
+                "record 1 of sections: long is 30, more than the structure is long",
+                field("sections", 0, "long")),
+            bridge(
+                "guides = [{ name = a up = -4 part = rib }, { name = b up = 4 part = rib }]"
+                    + " sections = [{ section = far follows = a }]",
+                "the structure reaches more than 4096 blocks from its line",
+                member("guides")),
+            // The column the slot is placed from climbs and the guide it follows does not.
+            bridge(
+                "guides = [{ name = a side = right part = rib },"
+                    + " { name = b side = right across = 3 up_end = 8 part = rib }]"
+                    + " slots = [{ name = s follows = a across = 3 }]",
+                "record 1 of slots: its places are not at one distance from the cells they can be"
+                    + " placed from, which one slot cannot say",
+                field("slots", 0, "follows")))
+        .map(Arguments::of);
+  }
+
   static Stream<Arguments> counts() {
     String guides =
         IntStream.range(0, 65)
@@ -319,8 +367,87 @@ final class TypeStopTest {
   }
 
   @ParameterizedTest
-  @MethodSource({"values", "braces", "wallsAndTunnels", "counts", "layouts"})
+  @MethodSource({
+    "values",
+    "braces",
+    "wallsAndTunnels",
+    "counts",
+    "layouts",
+    "tunnelsLaid",
+    "bridgesLaid"
+  })
   void stopsWithTheTypeRecordFieldAndValue(Case stop) {
+    assertStops(stop, TypeSite.straight(LENGTH), TypeRequest.Choices.none());
+  }
+
+  /// A share of a long structure's length can put a guide further than a solved file can say.
+  @Test
+  void aGuideTooFarFromTheHeightOfItsLineStops() {
+    assertStops(
+        bridge(
+            "guides = [{ name = a share = 4 share_end = 4 }]",
+            "record 1 of guides: it reaches 4800 blocks from the height of the line",
+            field("guides", 0, "up")),
+        TypeSite.straight(1200),
+        TypeRequest.Choices.none());
+  }
+
+  @Test
+  void aSectionThatReachesIntoTheClearSpaceStops() {
+    var drawn =
+        new TypeRequest.Choices(
+            OptionalLong.empty(),
+            Optional.empty(),
+            OptionalLong.empty(),
+            OptionalLong.empty(),
+            OptionalLong.empty(),
+            Optional.of(new Name("ring")));
+
+    assertStops(
+        tunnel(
+            LINED,
+            "section ring of the kit does not leave the clear space empty",
+            member("lining")),
+        TypeSite.straight(LENGTH),
+        drawn);
+  }
+
+  /// A line cannot be laid farther inside a corner than its legs are long.
+  @Test
+  void aStructureThatCannotBeLaidPastABendStops() {
+    StructureLine bend =
+        TypeSite.line(
+            List.of(new Position(0, 64, 0), new Position(20, 64, 0), new Position(20, 64, 20)),
+            List.of(0L, 2L, 0L));
+    Case stop = bridge("guides = [{ name = a side = right across = 30 part = rib }]", "", null);
+
+    Refusal refusal =
+        assertThrows(Refusal.class, () -> lay(stop, bend, TypeRequest.Choices.none()));
+
+    assertEquals(
+        "The structure reaches 32 to the right of its line, where the line cannot be laid past a"
+            + " bend. Give the bend another radius or the structure another width.",
+        refusal.getMessage());
+  }
+
+  @Test
+  void aSpanOfTheStructuresOwnBelowOneIsAFaultOfTheCaller() {
+    IllegalArgumentException fault =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                new TypeRequest.Choices(
+                    OptionalLong.of(0),
+                    Optional.empty(),
+                    OptionalLong.empty(),
+                    OptionalLong.empty(),
+                    OptionalLong.empty(),
+                    Optional.empty()));
+
+    assertEquals("span is 0, and it has to be at least 1", fault.getMessage());
+  }
+
+  private static TypeLayout lay(Case stop, StructureLine line, TypeRequest.Choices choices) {
     String kind =
         switch (stop.kind()) {
           case BRIDGE -> "bridge_type";
@@ -329,21 +456,21 @@ final class TypeStopTest {
         };
     Map<String, Element> types = TypeText.read(kind + " t { " + stop.members() + " }");
 
-    Refusal refusal =
-        assertThrows(
-            Refusal.class,
-            () -> {
-              StructureType type = StructureType.read(TypeSite.problem(types), T, stop.kind());
-              TypeLayout.lay(
-                  type,
-                  new TypeRequest(
-                      TypeSite.straight(LENGTH),
-                      TypeSite.engine(),
-                      stop.kit(),
-                      Ground.level(40),
-                      TypeSite.ROLES,
-                      stop.deck()));
-            });
+    StructureType type = StructureType.read(TypeSite.problem(types), T, stop.kind());
+    return TypeLayout.lay(
+        type,
+        new TypeRequest(
+            line,
+            TypeSite.engine(),
+            stop.kit(),
+            Ground.level(40),
+            TypeSite.ROLES,
+            stop.deck(),
+            choices));
+  }
+
+  private static void assertStops(Case stop, StructureLine line, TypeRequest.Choices choices) {
+    Refusal refusal = assertThrows(Refusal.class, () -> lay(stop, line, choices));
 
     Stopped stopped = refusal.stopped();
     String reason = "The type t cannot be laid out: " + stop.cause() + ".";
