@@ -5,6 +5,9 @@ kit plain {
     deck = "minecraft:oak_planks"
     beam = "minecraft:smooth_stone"
     abutment = "minecraft:gray_concrete"
+    rib = "minecraft:stone_bricks"
+    rail = "minecraft:bricks"
+    pier = "minecraft:stone"
   }
   legend = { d = deck }
 }
@@ -14,6 +17,20 @@ section curb {
   bay = 1
   at = [0, 0]
   rows = ["dd"]
+}
+
+brace post {
+  flat = "minecraft:dirt"
+  gentle = "minecraft:dirt"
+  diagonal = "minecraft:dirt"
+  steep = "minecraft:dirt"
+}
+
+brace spandrel {
+  flat = "minecraft:bricks"
+  gentle = "minecraft:bricks"
+  diagonal = "minecraft:bricks"
+  steep = "minecraft:bricks"
 }
 
 section deck_1 {
