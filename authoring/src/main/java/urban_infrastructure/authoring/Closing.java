@@ -92,7 +92,9 @@ final class Closing {
         }
       }
     }
-    open.forEach((at, side) -> add(at, tunnel.closing(side)));
+    Map<Position, Integer> stations =
+        HostLine.firstStations(frame.request.line().stations(), frame.first, frame.last());
+    open.forEach((at, side) -> add(at, tunnel.closing(side, HostLine.nearest(at, stations))));
   }
 
   private void add(Position at, Part part) {

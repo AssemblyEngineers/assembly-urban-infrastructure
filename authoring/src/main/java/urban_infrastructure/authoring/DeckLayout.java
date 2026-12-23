@@ -8,7 +8,6 @@ import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
-import org.assemblyengine.extension.api.space.Side;
 
 /// A bridge's deck: its own, drawn from a section of the kit, or its host's, which it reads.
 final class DeckLayout {
@@ -38,13 +37,21 @@ final class DeckLayout {
   }
 
   private void own(TypeDeck.Own own) {
-    List<Section> drawn = drawn(own);
+    if (!frame.request.kit().hasSection(own.section())) {
+      throw new Refusal(
+          "The "
+              + frame.kit()
+              + " has no section "
+              + own.section().text()
+              + ", which the deck is drawn from.",
+          site());
+    }
     var shape = new Shape();
-    for (Section section : drawn) {
-      frame.left = Math.min(frame.left, section.across());
-      frame.right = Math.max(frame.right, section.across());
-      drop = Math.min(drop, section.up());
-      for (int s = frame.first; s <= frame.last(); s++) {
+    for (int s = frame.first; s <= frame.last(); s++) {
+      for (Section section : drawn(own, s)) {
+        frame.left = Math.min(frame.left, section.across());
+        frame.right = Math.max(frame.right, section.across());
+        drop = Math.min(drop, section.up());
         add(shape, section, s);
       }
     }
@@ -72,21 +79,9 @@ final class DeckLayout {
     }
   }
 
-  private List<Section> drawn(TypeDeck.Own own) {
-    var kit = frame.request.kit();
-    String lack = "The " + frame.kit() + " has no section " + own.section().text();
-    if (!kit.hasSection(own.section())) {
-      throw new Refusal(lack + ", which the deck is drawn from.", site());
-    }
+  private List<Section> drawn(TypeDeck.Own own, int station) {
     try {
-      return kit.section(
-          own.section(),
-          Side.EAST,
-          0,
-          1,
-          (_, state) ->
-              java.util.Optional.of(
-                  frame.part(PartClasses.Kind.STRUCTURE, PartClasses.DECK, state)));
+      return frame.built(own.section(), station, PartClasses.DECK);
     } catch (LoweringRefusal refused) {
       throw new Refusal(
           "The section " + own.section().text() + " cannot be drawn: " + refused.getMessage() + ".",

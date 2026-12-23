@@ -214,15 +214,16 @@ final class TunnelLayout {
   }
 
   /// The part of a single lining cell on a side: that of the innermost layer there, or of the
-  /// nearest cell there of the section that draws the lining.
-  Part closing(TypeSpec.Sides side) {
+  /// nearest cell there of the section that draws the lining, as it is built at the station the
+  /// cell is nearest.
+  Part closing(TypeSpec.Sides side, int station) {
     var section = frame.request.choices().lining();
     if (section.isEmpty()) {
       int i = innermost(side);
       return frame.structural(
           tunnel.lining().get(i).part(), PartClasses.LINING - i, "lining", i, "part");
     }
-    List<Section> grid = frame.drawn(section.get(), PartClasses.LINING, "lining", -1, "lining");
+    List<Section> grid = lining(section.get(), station);
     return grid.stream()
         .filter(cell -> on(side, cell))
         .min(
@@ -270,7 +271,7 @@ final class TunnelLayout {
   /// Draws the lining from a section of the kit, whose `at` cell is on the line.
   private Around section(org.assemblyengine.extension.api.Name name) {
     int rank = PartClasses.LINING;
-    List<Section> grid = frame.drawn(name, rank, "lining", -1, "lining");
+    List<Section> grid = lining(name, frame.first);
     long left = frame.left;
     long right = frame.right;
     long bottom = 1;
@@ -293,11 +294,18 @@ final class TunnelLayout {
             "lining",
             "section " + name.text() + " of the kit does not leave the clear space empty");
       }
-      for (int station = frame.first; station <= frame.last(); station++) {
+    }
+    // The cells stand where the first station has them, and their blocks turn with the line.
+    for (int station = frame.first; station <= frame.last(); station++) {
+      for (Section cell : lining(name, station)) {
         column(station, cell.across(), cell.up(), cell.toUp(), cell.part(), rank);
       }
     }
     return new Around(left, right, bottom, top);
+  }
+
+  private List<Section> lining(org.assemblyengine.extension.api.Name name, int station) {
+    return frame.drawn(name, station, PartClasses.LINING, "lining", -1, "lining");
   }
 
   /// Stops a drawn lining that has, in a row of the clear height, a block on each side with less
