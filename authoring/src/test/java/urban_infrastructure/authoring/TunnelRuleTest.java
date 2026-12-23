@@ -22,6 +22,17 @@ final class TunnelRuleTest {
   }
 
   @Test
+  void theFloorTakesTheDeeperRowsOfTheDeckBesideANarrowDeck() {
+    TypeCells cells =
+        tunnel(
+            "portal_form = flush clear_width = 9 lining = [ { part = one } ]",
+            TypeDeck.carried(5, 2),
+            BED);
+
+    assertEquals("-2..0 one", cells.column(8, 4).replace(", 4 one", ""));
+  }
+
+  @Test
   void anEvenClearWidthReachesOneBlockFartherRight() {
     TypeCells cells = tunnel("clear_width = 4 lining = [ { part = one } ]");
 
