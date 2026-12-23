@@ -4,8 +4,8 @@ Urban Infrastructure is an Assembly Engine extension for the things a city needs
 buildings, such as bridges, tunnels, retaining walls and sewers. It builds on
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks), which shapes the
 ground around them. A design can hold structure types today (`bridge_type`, `wall_type` and
-`tunnel_type`), but no published kind of structure uses one yet. The Engine part declares the types
-and the site settings and holds [the members every kind of structure shares](#the-members-of-a-structure),
+`tunnel_type`), and [the library](#the-library) has 13 of them, but no published kind of structure
+uses one yet. The Engine part declares the types and the site settings and holds [the members every kind of structure shares](#the-members-of-a-structure),
 and the authoring part [lays a type out](#laying-out-a-structure-type) for such a kind. The entry
 classes of the authoring worker and Studio register nothing.
 
@@ -17,10 +17,57 @@ the range of 1 to 64 they declare is shown by editors but not enforced by the En
 tunnel is made. [Saved formats](docs/formats.md) is the contract for the file a solver saves its answer
 in.
 
+## The library
+
+The component's jar carries a library with the 13 [built-in types](docs/types.md#the-built-in-types)
+and [two kits](#the-shipped-kits). `ae component add` installs it with the component and locks it in
+`ae.lock` under `urban_infrastructure`. With `"urban_infrastructure"` in `uses`, a design can name a
+type, such as `type = std_bents`.
+
+A structure that names no type has the default of its kind.
+
+| Kind of structure | Default type |
+| --- | --- |
+| Bridge | `std_piers`, which can be built at any length. A line too short for a pier gets the abutments alone |
+| Wall | `std_retaining` |
+| Tunnel | `std_bored` |
+
+The bridge, wall and tunnel kinds don't exist yet. Each will declare its default on its `type`
+member, so the solver [finds it without the site naming it](docs/types.md#the-structure-and-its-type).
+
+The elements of a library share one set of names with the site's own, which is why the types begin
+with `std_`. A site element with the name of one of them is `AE2005` `duplicate_name`, reported at
+both, and the site has to rename its own.
+
+### Copy a type
+
+A locked library is not edited. To change a type, copy its element into a design file of the site,
+give the copy another name and change that. A copy is an ordinary element, and a solver treats it as
+it treats a type written from scratch. The structures that name the copy are solved from it, and
+those that name the original stay current. From the site directory, with `DIGEST` set to what
+follows `sha256:` in the `libraries` entry of `ae.lock`, the types are in these files.
+
+```sh
+ls ".ae/libraries/$DIGEST"/*.ae
+```
+
+### Versions
+
+The library has the component's version. It is inside the jar, so a release of the component is a
+release of its library. `component.json` states no version of its own: the distribution index lists
+each version with the digest of its jar, and `ae.lock` records that digest under `components` and
+the digest of the library's files under `libraries`.
+
+A run never changes a locked library. To take another version, remove the component's entry from
+both `components` and `libraries` in `ae.lock` and add the component again.
+
+A release that changes a built-in type makes the saved solution of each structure that uses the type
+stale, and the structure has to be solved again. The release notes name every type that the release
+changes.
+
 ## The shipped kits
 
-The component carries a library with two kits. They are the looks for the structures to come and the
-reference for writing your own.
+The two kits are the looks for the structures to come and the reference for writing your own.
 
 | Kit | What a site writes | Blocks |
 | --- | --- | --- |
@@ -37,9 +84,8 @@ Both define the same names, so a design goes from one to the other by changing `
 No kind of structure exists yet, so only the tests build from these kits, and no kind has one as its
 default.
 
-`ae component add` locks the library in `ae.lock` under `urban_infrastructure`, and a locked library
-is not edited. To change a kit, copy it into the site and name the copy. From the site directory,
-with `DIGEST` set to what follows `sha256:` in the `libraries` entry of `ae.lock`:
+To change a kit, copy it into the site and name the copy, with `DIGEST` as
+[above](#copy-a-type).
 
 ```sh
 mkdir -p data/kits
@@ -397,8 +443,8 @@ element that leaves `kit` out. Its cause is `unlocked_library` when `ae.lock` lo
 that id, `missing` when the library has no such file and `unreadable_kit` when the kit has findings
 of its own. The remedy is a component whose library has the kit, or `kit` written on the element.
 A default `type` that no locked library has is `AE2344` too, with the cause `unknown_element`.
-`urban_infrastructure` carries [two kits](#the-shipped-kits), and no kind names one as its default
-yet. It carries no type of its own yet.
+`StructureMembers` names the [default type](#the-library) of each kind of structure, and no kind
+names one of the [shipped kits](#the-shipped-kits) as its default yet.
 
 ### The test structure
 
@@ -434,9 +480,9 @@ climb on slants.
 | --- | --- | --- |
 | `validateRuntimePin` | Checks that the pin is well formed and that the build compiles against the Earthworks it names | No |
 | `fixtureTests` | Python tests for the runtime pin, site publication, solve acceptance, the gate harness, the proof terrain and the shipped kits | No |
-| `:authoring:engineTest` | Lays types out over the lowering of the Engine runtime: closed linings, brace ends beside a carried deck, bends, the edge of the site and every built-in type with each shipped kit | Yes |
+| `:authoring:engineTest` | Lays types out over the lowering of the Engine runtime: closed linings, brace ends beside a carried deck, bends, the edge of the site and every built-in type with each shipped kit, and checks that [the pictures of the types](#the-pictures-of-the-types) are current | Yes |
 | `fixtureSite` | Installs the components into a site under `build/fixture` with `ae component add --file` | Yes |
-| `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, takes the test structures through their stale solves and stops, plans the shipped kits, and checks that the loader refuses a forbidden class | Yes |
+| `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, takes the test structures through their stale solves and stops, plans the shipped kits, checks the library's types in new sites and as copies, and checks that the loader refuses a forbidden class | Yes |
 | `proofTest` | Plans an empty design over the [ground of each proof case](tests/proof/README.md), and over the real cuts that are there | Yes |
 
 The loader holds every component to the extension API's bytecode allow-list as it is added, so
@@ -453,8 +499,8 @@ rather than each cell. It then edits the post, solves it by name with `ae solve`
 Last it edits the road into members no deck can be laid from, and checks that planning asks for a
 solve and that the solve gives the reason.
 
-The site also holds [one type of every form](fixture/types.ae) that the contract names, and planning
-reports nothing about them. In a copy, `planTest` misspells the name of a guide and that of a
+The site also has the library's types and [three more](fixture/types.ae), which together use every
+form that the contract names, and planning reports nothing about them. In a copy, `planTest` misspells the name of a guide and that of a
 support, and gives one name to two guides. It expects the Engine's findings for each. A role that no
 kit has gets none, since only a structure's solver reads the kit.
 
@@ -468,7 +514,7 @@ which puts two cells in some columns. It takes a role that the type needs out of
 block that the registry lacks into one, and gives a structure a wider `section`.
 
 `fixtureTests` holds both [shipped kits](#the-shipped-kits) to every name the built-in types use,
-reading the names from [the types](fixture/types.ae), and to rules about their shapes: which roles
+reading the names from [the built-in types](library/), and to rules about their shapes: which roles
 are whole blocks, which way the parts of a brace point, and where each section leaves its clear space
 and its line. `planTest` checks that no kit uses a block that Earthworks takes for ground, reading
 its tables from the installed component, and that `ae fmt` leaves each kit as it is. It plans a test
@@ -479,6 +525,13 @@ plans add the 1.20.1 entries in
 [`tests/shipped_kits_registry.json`](tests/shipped_kits_registry.json). A block added to a kit needs
 its entry there.
 
+`planTest` also adds the component to a site with no design of its own. The locked library has the
+bytes of [`library/`](library/), planning it reports nothing, `ae fmt` leaves its files as they are,
+and an element of the site with the name of a type is `AE2005`. A new bridge that names `std_bents`
+solves. A copy of `std_arch` gives the cells of the original, and changing the copy's rise leaves
+the structures that use `std_arch` current. `ae check` verifies only the receipt of an apply, so
+planning is what checks the library.
+
 In another copy of the site it adds an earthwork that lists the road in `fits`, and checks that
 `ae solve --stale` solves the road first and then the earthwork. It does not accept or plan the
 earthwork. It also installs a second build of the fixture component that reads a clock, and
@@ -487,6 +540,24 @@ apply to a live world.
 
 `build/fixture` is replaced only after a whole installation succeeds. Copy it before editing
 it, since the next build overwrites it.
+
+## The pictures of the types
+
+[`type_pictures.txt`](studio/src/main/resources/urban_infrastructure/studio/type_pictures.txt) holds
+a picture of each built-in type for Studio's picker, as the strokes of a
+`Contributions.Picture`. Each is drawn from the cells that the type's solve gives with the plain stone
+kit along a straight line over level ground. The ground, the water, the passage through `std_headwall`
+and the ground over the two tunnels are drawn around them and come from no solve. The Studio module
+does not load the pictures yet.
+
+After a change to a built-in type, the plain stone kit or the layout, write them again and look at
+them.
+
+```sh
+./gradlew writeTypePictures
+```
+
+The task needs the [pinned Engine runtime](#provision-the-engine-runtime).
 
 ## What CI runs
 
