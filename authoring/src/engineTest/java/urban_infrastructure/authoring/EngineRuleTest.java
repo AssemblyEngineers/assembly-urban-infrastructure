@@ -1,0 +1,142 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static urban_infrastructure.authoring.EngineSite.at;
+import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
+import static urban_infrastructure.authoring.StructureType.Kind.TUNNEL;
+
+import java.util.List;
+import java.util.Random;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+
+/// Rules of a layout that only the Engine's own lowering can show.
+final class EngineRuleTest {
+  private static final Ground BED = Ground.level(60);
+
+  private static void requireDeck(StructureLine line, String section) {
+    TypeLayout layout =
+        EngineSite.lay(
+            EngineSite.builtIn("std_piers"),
+            BRIDGE,
+            line,
+            TypeDeck.section(new Name(section)),
+            BED);
+    line.requireDeckSteps(layout.deck(EngineSite.lowered(layout.forms())));
+  }
+
+  /// A parapet stands a block above the walked surface, which is what has to be climbed.
+  @Test
+  void aClimbingDeckWithParapetsIsNotTakenForASteppedOne() {
+    var random = new Random(3);
+    int laid = 0;
+    for (int i = 0; i < 400; i++) {
+      long dx = random.nextInt(81) - 40L;
+      long dz = i % 3 == 0 ? 0 : random.nextInt(81) - 40L;
+      long run = Math.max(Math.abs(dx), Math.abs(dz));
+      if (run < 12) {
+        continue;
+      }
+      long rise = 1 + random.nextInt((int) (run / 6));
+      long width = 5 + 2L * random.nextInt(3);
+      StructureLine line = EngineSite.straight(dx, rise, dz);
+      try {
+        line.requireSteps(-width / 2, width / 2);
+      } catch (Refusal tooSteep) {
+        continue;
+      }
+      assertDoesNotThrow(() -> requireDeck(line, "full_" + width), () -> line.corners() + "");
+      laid++;
+    }
+    assertTrue(laid > 200, "laid " + laid);
+  }
+
+  @Test
+  void aDeckThatReallyStepsTwoBlocksIsRefused() {
+    StructureLine steep = EngineSite.straight(14, 30, 0);
+
+    Refusal refused = assertThrows(Refusal.class, () -> requireDeck(steep, "full_5"));
+    assertTrue(refused.getMessage().contains("steps 2 blocks"), refused.getMessage());
+  }
+
+  private static Refusal stop(String type, StructureLine line, TypeDeck deck) {
+    return assertThrows(
+        Refusal.class, () -> EngineSite.lay(EngineSite.builtIn(type), BRIDGE, line, deck, BED));
+  }
+
+  @Test
+  void aBendBesideWhichTheEngineFillsAHostsBlockStopsWithTheBlockAndTheBend() {
+    StructureLine line =
+        EngineSite.part(
+            List.of(at(11, 100, -14), at(11, 99, -42), at(-31, 105, 0), at(-1, 108, -1)),
+            List.of(0L, 0L, 0L, 0L),
+            98,
+            112);
+
+    Refusal refused = stop("std_piers", line, TypeDeck.carried(7, 2));
+
+    assertTrue(
+        refused.getMessage().matches("The Engine fills the block at .* beside the bend at .*"),
+        refused.getMessage());
+  }
+
+  @Test
+  void aHostsDeckThatCannotBeLaidPastABendStopsAsTheStructureWould() {
+    StructureLine line =
+        EngineSite.part(
+            List.of(at(0, 100, -5), at(5, 99, -12), at(-35, 96, 28), at(-81, 89, 28)),
+            List.of(0L, 0L, 0L, 0L),
+            45,
+            114);
+
+    Refusal refused = stop("std_piers", line, TypeDeck.carried(9, 2));
+
+    assertTrue(
+        refused.getMessage().contains("where the line cannot be laid past a bend"),
+        refused.getMessage());
+  }
+
+  /// The host starts 4 blocks from the edge of the site, where the structure's offsets would leave
+  /// it, and turns away before the structure starts.
+  @Test
+  void aHostsLineMayRunNearTheEdgeOfTheSiteOutsideTheStructure() {
+    long edge = EngineSite.BOX.min().z() + 4;
+    List<Position> corners = List.of(at(0, 100, edge), at(60, 100, edge), at(60, 100, edge + 90));
+    StructureLine line = EngineSite.part(corners, List.of(0L, 0L, 0L), 90, 140);
+    String type =
+        "bridge_type t { abutment = abutment"
+            + " guides = [{ name = edge side = both across = 5 part = beam }] }";
+
+    TypeLayout layout = EngineSite.lay(type, BRIDGE, line, TypeDeck.carried(5, 1), BED);
+
+    assertTrue(!EngineSite.lowered(layout.forms()).cells().isEmpty());
+  }
+
+  @Test
+  void aTunnelsDeckThatCannotBeLaidPastABendStopsTheSameWay() {
+    StructureLine line =
+        EngineSite.part(
+            List.of(at(0, 100, -5), at(5, 99, -12), at(-35, 96, 28), at(-81, 89, 28)),
+            List.of(0L, 0L, 0L, 0L),
+            45,
+            114);
+
+    Refusal refused =
+        assertThrows(
+            Refusal.class,
+            () ->
+                EngineSite.lay(
+                    EngineSite.builtIn("std_bored"),
+                    TUNNEL,
+                    line,
+                    TypeDeck.carried(9, 2),
+                    Ground.level(200)));
+
+    assertTrue(
+        refused.getMessage().contains("where the line cannot be laid past a bend"),
+        refused.getMessage());
+  }
+}

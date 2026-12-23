@@ -218,9 +218,9 @@ final class TypeSite {
     return new Brace.Parts(painter.paint(brace, block(brace)).orElseThrow());
   }
 
-  /// A deck section `deck_<width>`, one row of blocks centered on the `at` cell. `hand` has a block
-  /// on the `at` cell and two on one another to its right, and `ring` goes round a bore 3 wide and
-  /// 3 high.
+  /// A deck section `deck_<width>`, one row of blocks centered on the `at` cell. `full_<width>`
+  /// adds a parapet on each edge and a girder under the middle. `hand` has a block on the `at` cell
+  /// and two on one another to its right, and `ring` goes round a bore 3 wide and 3 high.
   private static List<Section> section(Name name, KitPainter painter) {
     var block = painter.paint(name, block(name)).orElseThrow();
     if (name.text().equals("hand")) {
@@ -239,6 +239,22 @@ final class TypeSite {
     for (long across = -(width / 2); across <= width / 2; across++) {
       var part = painter.paint(new Name("deck"), block(new Name("deck"))).orElseThrow();
       cells.add(new Section(across, 0, 0, part, Optional.empty()));
+      if (name.text().startsWith("full_") && Math.abs(across) == width / 2) {
+        cells.add(
+            cell(
+                across,
+                1,
+                1,
+                painter.paint(new Name("rail"), block(new Name("rail"))).orElseThrow()));
+      }
+      if (name.text().startsWith("full_") && Math.abs(across) <= 1) {
+        cells.add(
+            cell(
+                across,
+                -1,
+                -1,
+                painter.paint(new Name("beam"), block(new Name("beam"))).orElseThrow()));
+      }
     }
     return cells;
   }
