@@ -584,7 +584,7 @@ and floor of two, with a rib every 6 blocks and a lamp set into the roof every 8
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `method` | `bored`, `covered`, `either` | `bored` | How it is built. `either` bores where there is cover enough and uses the covered method elsewhere |
-| `clear_width` | Integer, 1 to 65 | The width of what it carries | The width that stays clear. A tunnel with a path of its own needs it here or in its `section` |
+| `clear_width` | Integer, 1 to 65 | The width of what it carries | The width that stays clear. A tunnel with a path of its own needs it here or in its `section`. A tunnel that carries something cannot be narrower than its deck on either side of the line |
 | `clear_height` | Integer, 2 to 64 | 7 | The height that stays clear, across the whole width |
 | `min_cover` | Integer, 2 to 384 | 2 | The least ground over the roof |
 | `lining` | Records, at least one | Required | The layers around the clear space, from the inside out |
@@ -617,7 +617,8 @@ layers of roof as wide as each other. Between them the layers have to cover all 
 lining has no gap to the ground outside. A tunnel that carries something keeps its host's deck and
 puts its floor under it. The floor's first layer also takes every other block of the deck's rows
 between the walls, so a deck narrower than the clear space, or a host line that climbs, leaves no
-gap.
+gap. A deck wider than the clear space on either side stops the solve, since a tunnel has to hold
+what runs through it.
 
 The Engine lays each offset along its own line, so a sharp bend can leave a block beside the clear
 space that no layer reaches. Last of all, every block that shares a face with the clear space and is
@@ -630,7 +631,8 @@ further from that end along X or Z than the clear width and one block, and the s
 further that way. A block whose every face on the clear space is a mouth's is left open.
 
 A tunnel whose `section` names a section of the kit draws its lining from that instead, and the
-type's `lining` is not used. The section's empty cells have to hold the clear width and height.
+type's `lining` is not used. The section's empty cells have to hold the clear width and height,
+and so the deck of anything the tunnel carries.
 
 Ribs and lamps are spaced [evenly](#spacing) from one portal to the other. A rib never takes clear
 space. Where a rib and a lamp meet, the lamp stays.
@@ -670,6 +672,8 @@ the field and the value:
   of a host's deck
 * a support longer than the structure, or a drawn section or a rib longer than it
 * a tunnel with a path of its own and no `clear_width` nor a `section` that says its width
+* a tunnel that carries something, with a `clear_width` or a kit section whose inside leaves part of
+  the deck out on either side
 * a kit section for a tunnel's lining that does not leave the clear space empty, or lining layers
   that do not cover all four sides
 * a slot whose places are not at one distance from the cells they can be placed from, which the

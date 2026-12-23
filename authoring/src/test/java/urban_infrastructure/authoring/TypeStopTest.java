@@ -269,6 +269,17 @@ final class TypeStopTest {
                     + " width",
                 member("clear_width")),
             tunnel(
+                LINED + "clear_width = 3",
+                "clear_width is 3, narrower than the 5 of the deck it carries. Widen it, or leave"
+                    + " clear_width out so that it takes the deck's width",
+                member("clear_width")),
+            // An even width reaches one block less far to the left, where the deck sticks out.
+            tunnel(
+                LINED + "clear_width = 4",
+                "clear_width is 4, narrower than the 5 of the deck it carries. Widen it, or leave"
+                    + " clear_width out so that it takes the deck's width",
+                member("clear_width")),
+            tunnel(
                 LINED + "rib = r rib_long = 30 rib_every = 40",
                 "a rib is longer than the tunnel, 30 stations",
                 member("rib_long")))
@@ -392,24 +403,46 @@ final class TypeStopTest {
         TypeRequest.Choices.none());
   }
 
+  private static TypeRequest.Choices drawn(String section) {
+    return new TypeRequest.Choices(
+        OptionalLong.empty(),
+        Optional.empty(),
+        OptionalLong.empty(),
+        OptionalLong.empty(),
+        OptionalLong.empty(),
+        Optional.of(new Name(section)));
+  }
+
   @Test
   void aSectionThatReachesIntoTheClearSpaceStops() {
-    var drawn =
-        new TypeRequest.Choices(
-            OptionalLong.empty(),
-            Optional.empty(),
-            OptionalLong.empty(),
-            OptionalLong.empty(),
-            OptionalLong.empty(),
-            Optional.of(new Name("ring")));
+    assertStops(
+        unwidened(
+            LINED + "clear_width = 5",
+            "section ring of the kit does not leave the clear space empty",
+            member("lining")),
+        TypeSite.straight(LENGTH),
+        drawn("ring"));
+  }
+
+  @Test
+  void aSectionNarrowerInsideThanTheCarriedDeckStops() {
+    String wider = " of the deck it carries. Widen it";
 
     assertStops(
         tunnel(
             LINED,
-            "section ring of the kit does not leave the clear space empty",
+            "section ring of the kit is 3 wide inside, narrower than the 5" + wider,
             member("lining")),
         TypeSite.straight(LENGTH),
-        drawn);
+        drawn("ring"));
+    // As wide as the deck, but one block to the left of it.
+    assertStops(
+        tunnel(
+            LINED,
+            "section lopsided of the kit is 4 wide inside, narrower than the 5" + wider,
+            member("lining")),
+        TypeSite.straight(LENGTH),
+        drawn("lopsided"));
   }
 
   /// A line cannot be laid farther inside a corner than its legs are long.
