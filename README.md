@@ -346,19 +346,21 @@ ranges, and these.
 
 | Member | Type | Meaning |
 | --- | --- | --- |
+| `type` | Element | The [structure type](docs/types.md) the structure is made like. Left out, it is the default that the kind names |
 | `kit` | Data file | The kit the structure is built of, such as `"kits/brick.aekit"`. Left out, it is the default that the kind names |
 | `section` | Name | A section of the kit, for the kinds that read one |
 | `solved` | Data file | What the structure's solver saved. The solver writes it |
 
 `ae solve --stale` solves the element named in `carries` before the structure. A
-[solved file](docs/formats.md) records the digest of the structure's own members, of the element
-it carries and of the kit's bytes, the default kit's included. The lowerer refuses with
-`missing_solution` when nothing is saved and with `stale_solution` when one of the three has
-changed, and `ae plan` then reports the structure as needing a solve. So an edit to the host's line
-reaches the structures that carry it, and an edit to a kit reaches the structures built of it. The
-digest of the carried element covers its data files, so solving the host again, which replaces what
-its solver saved, such as a road's formation, also makes the structures that carry it stale. A
-solver that reads the site's protections is also stale once they change.
+[solved file](docs/formats.md) records the digest of the structure's own members, of its type, of
+the element it carries and of the kit's bytes, the default type's and the default kit's included.
+The lowerer refuses with `missing_solution` when nothing is saved and with `stale_solution` when
+one of these has changed, and `ae plan` then reports the structure as needing a solve. So an edit
+to a type reaches the structures that use it, an edit to the host's line reaches the structures
+that carry it, and an edit to a kit reaches the structures built of it. The digest of the carried
+element covers its data files, so solving the host again, which replaces what its solver saved,
+such as a road's formation, also makes the structures that carry it stale. A solver that reads the
+site's protections is also stale once they change.
 
 A default kit comes from the library of a component, which `ae component add` locks in `ae.lock`
 along with it. When the default cannot be used, `ae plan` reports `AE2344` at the name of each
@@ -373,7 +375,8 @@ yet.
 No kind of structure exists yet, so the tests use their own, [`tests/structure`](tests/structure/),
 with the component id `structurefixture` and one kind, `test_structure`. It is installed only in the
 offline fixture site and is never published. It has the members above and `width`, an odd number
-from 1 to 9. Its component carries a library whose `kits/plain.aekit` is the default of `kit`.
+from 1 to 9. Its component carries a library whose `kits/plain.aekit` is the default of `kit` and
+whose `test_beam` is the default of `type`.
 
 Its solver, `deck`, saves a flat deck of the kit's role `deck` over the stretch, each of its
 sections one block high. A climb can still put a second cell in a column beside a slant or a corner.

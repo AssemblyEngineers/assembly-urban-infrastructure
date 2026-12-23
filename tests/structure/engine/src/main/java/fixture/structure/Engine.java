@@ -38,11 +38,14 @@ public final class Engine implements Component {
 
   private static final String DEFAULT_KIT = "structurefixture:kits/plain.aekit";
 
+  /// A type in the test component's library, so a design needs none of its own.
+  private static final String DEFAULT_TYPE = "test_beam";
+
   @Override
   public void register(Registry registry) {
     registry.role(new RoleDeclaration(new Name("deck"), SpatialClass.SURFACE, Scope.UNSCOPED));
 
-    List<Declaration> declarations = StructureMembers.declarations(DEFAULT_KIT);
+    List<Declaration> declarations = StructureMembers.declarations(DEFAULT_KIT, DEFAULT_TYPE);
     declarations.add(
         WIDTH.withPresentation(
             MemberPresentation.builder()
@@ -57,7 +60,7 @@ public final class Engine implements Component {
             KIND,
             StructureMembers.members(declarations),
             List.of(),
-            List.of(StructureMembers.CARRIED),
+            List.of(StructureMembers.CARRIED, StructureMembers.TYPED),
             new Deck());
     registry.elementKind(
         kind.withPresentation(new MemberPresentation.Kind(declarations, List.of())));
