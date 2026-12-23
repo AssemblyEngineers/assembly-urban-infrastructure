@@ -4,6 +4,7 @@ import re
 import unittest
 
 from fixture_runtime import ROOT
+from proof import terrain
 import shipped_kits
 
 # The fields of a type that name something in the kit, as `docs/types.md` marks them.
@@ -26,6 +27,37 @@ STEPS = {
     "west": (-1, 0, 0),
     "south": (0, 0, 1),
     "north": (0, 0, -1),
+}
+
+# The roles that neither bear nor hold back water or earth, so they need not be whole blocks. Any
+# other role, a new one included, has to be.
+LOOSE_ROLES = {"curb", "parapet", "cable", "lamp_post", "lamp_head"}
+
+FACES = {"up", "down", "north", "south", "west", "east"}
+
+# Roles whose cells meet in a structure and have to be told apart.
+TOLD_APART = (
+    ("deck", "beam"),
+    ("lining", "invert"),
+    ("tunnel_rib", "lining"),
+    ("tunnel_rib", "portal"),
+    *(
+        (role, "footing")
+        for role in (
+            "pier", "leg", "tower", "bearing", "springing", "anchorage", "wall", "plinth"
+        )
+    ),
+)
+
+# The clear space of each section that is a passage: its width, and its lowest and highest rows over
+# the path. A bore is as wide as the widest deck and a culvert as the channel of its proof case.
+# Both have their floor on the line, and a conduit has its lowest clear cell on it.
+WIDEST_DECK = 9
+CHANNEL_WIDTH = terrain.CHANNEL[1] - terrain.CHANNEL[0] + 1
+PASSAGES = {
+    "bore": (WIDEST_DECK, 1, terrain.BORE_CLEAR),
+    "culvert": (CHANNEL_WIDTH, 1, 3),
+    "conduit": (terrain.CONDUIT_SIZE, 0, terrain.CONDUIT_SIZE - 1),
 }
 
 
@@ -97,33 +129,107 @@ class ShippedKitsTest(unittest.TestCase):
         for name, kit in self.kits.items():
             grids = dict(kit.parts)
             for section, drawn in kit.sections.items():
-                grids[section] = {(0, up, across): role for (across, up), role in drawn.cells.items()}
+                grids[section] = {
+                    (0, up, across): role for (across, up), role in drawn.cells.items()
+                }
             for grid, cells in grids.items():
                 with self.subTest(kit=name, grid=grid):
                     self.assertEqual([], support_faults(cells, kit, registry))
 
-    def test_a_deck_section_is_as_wide_as_its_name_with_parapets_at_its_edges(self):
+    def test_a_deck_section_has_curbs_and_parapets_at_its_edges_and_is_as_wide_as_its_name(self):
         for name, kit in self.kits.items():
             for width in (5, 7, 9):
                 with self.subTest(kit=name, width=width):
                     half = width // 2
-                    cells = kit.sections[f"deck_{width}"].cells
-                    surface = {across for across, up in cells if up == 0}
-                    above = {across: role for (across, up), role in cells.items() if up == 1}
-                    self.assertEqual(set(range(-half, half + 1)), surface)
-                    self.assertEqual({-half: "parapet", half: "parapet"}, above)
-                    self.assertEqual(width + 2, len(cells))
+                    surface = {(across, 0): "deck" for across in range(1 - half, half)}
+                    edges = {
+                        (across, up): role
+                        for across in (-half, half)
+                        for up, role in ((0, "curb"), (1, "parapet"))
+                    }
+                    self.assertEqual(surface | edges, kit.sections[f"deck_{width}"].cells)
 
-    def test_the_bore_section_leaves_nine_by_seven_clear_over_its_floor(self):
-        clear = {(across, up) for across in range(-4, 5) for up in range(1, 8)}
-        around = {(across, up) for across in (-5, 5) for up in range(1, 8)}
-        around |= {(across, up) for across in range(-5, 6) for up in (0, 8)}
+    def test_a_passage_leaves_its_clear_space_over_the_line_and_closes_it_on_every_side(self):
+        for name, kit in self.kits.items():
+            for section, (width, low, high) in PASSAGES.items():
+                with self.subTest(kit=name, section=section):
+                    half = width // 2
+                    across, up = range(-half, half + 1), range(low, high + 1)
+                    clear = {(a, u) for a in across for u in up}
+                    around = {(a, u) for a in (-half - 1, half + 1) for u in up}
+                    wider = range(-half - 1, half + 2)
+                    around |= {(a, u) for a in wider for u in (low - 1, high + 1)}
+                    cells = kit.sections[section].cells.keys()
+                    self.assertEqual(set(), clear & cells, "a cell in the clear space")
+                    self.assertEqual(set(), around - cells, "a gap around the clear space")
+
+    def test_the_line_of_a_wall_face_is_the_front_of_its_top_under_the_coping(self):
         for name, kit in self.kits.items():
             with self.subTest(kit=name):
-                cells = kit.sections["bore"].cells.keys()
-                self.assertEqual(set(), clear & cells)
-                self.assertEqual(set(), around - cells)
+                cells = kit.sections["wall_face"].cells
+                body = {at for at, role in cells.items() if role not in ("coping", "footing")}
+                self.assertEqual(0, max(up for _, up in body), "the line is at the top")
+                self.assertEqual(0, max(across for across, _ in body), "the line is at the front")
+                self.assertIn((-1, 0), body, "the thickness goes to the left")
+                self.assertEqual("coping", cells.get((0, 1)))
+                foot = min(up for _, up in cells)
+                footing = {across for (across, up), role in cells.items() if up == foot}
+                self.assertEqual({"footing"}, {cells[across, foot] for across in footing})
+                self.assertGreater(max(footing), 0, "the footing reaches past the front")
+                self.assertLess(min(footing), min(across for across, _ in body))
 
+    def test_what_bears_or_holds_back_water_or_earth_is_a_whole_block(self):
+        registry = shipped_kits.registry()
+        for name, kit in self.kits.items():
+            for role in kit.roles.keys() - LOOSE_ROLES:
+                with self.subTest(kit=name, role=role):
+                    block, state = shipped_kits.state_of(kit.roles[role], registry)
+                    full = any(
+                        set(rule["faces"]) == FACES and rule["when"].items() <= state.items()
+                        for rule in registry[block]["traits"].get("sturdy", [])
+                    )
+                    self.assertTrue(full, f"{kit.roles[role]} leaves part of its cell open")
+
+    def test_the_parts_of_a_brace_point_the_way_its_line_runs(self):
+        """A brace is written for a path that runs east, which the Engine turns: a stair climbs
+        that way, a standing member is upright and a level one of a hanger lies along the path. A
+        level line of another brace can run across the path, so it takes no block that lies."""
+        registry = shipped_kits.registry()
+        for name, kit in self.kits.items():
+            for brace, bands in kit.braces.items():
+                for band, string in bands.items():
+                    with self.subTest(kit=name, brace=brace, band=band):
+                        block, state = shipped_kits.state_of(string, registry)
+                        if block.endswith("_stairs"):
+                            self.assertEqual(("east", "bottom"), (state["facing"], state["half"]))
+                        level = band in ("flat", "gentle")
+                        if level and brace == "hanger":
+                            self.assertIn(state.get("axis"), (None, "x"))
+                        elif level or band == "steep":
+                            self.assertIn(state.get("axis"), (None, "y"))
+
+    def test_a_lamp_has_its_head_over_its_post_or_one_to_each_side_of_the_road(self):
+        for name, kit in self.kits.items():
+            heads = {
+                part: sorted(
+                    (forward, right)
+                    for (forward, _, right), role in cells.items()
+                    if role == "lamp_head"
+                )
+                for part, cells in kit.parts.items()
+            }
+            with self.subTest(kit=name):
+                self.assertEqual([(0, 0)], heads["lamp_single"])
+                (_, left), (_, right) = heads["lamp_double"]
+                self.assertEqual([(0, left), (0, right)], heads["lamp_double"])
+                self.assertLess(left, 0)
+                self.assertEqual(-left, right)
+
+    def test_roles_whose_cells_meet_are_different_blocks(self):
+        for name, kit in self.kits.items():
+            for one, other in TOLD_APART:
+                with self.subTest(kit=name, roles=(one, other)):
+                    self.assertNotEqual(kit.roles[one], kit.roles[other])
 
 if __name__ == "__main__":
     unittest.main()
