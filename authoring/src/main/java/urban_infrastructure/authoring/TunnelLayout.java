@@ -42,10 +42,7 @@ final class TunnelLayout {
     }
     if (width.isEmpty()) {
       throw frame.stop(
-          "clear_width",
-          -1,
-          "clear_width",
-          "a tunnel with a path of its own needs clear_width, or a section that says its width");
+          "clear_width", -1, "clear_width", "a tunnel with a path of its own needs clear_width");
     }
     frame.left = -((width.getAsLong() - 1) / 2);
     frame.right = width.getAsLong() / 2;

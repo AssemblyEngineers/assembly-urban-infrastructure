@@ -264,9 +264,10 @@ final class TypeStopTest {
   static Stream<Arguments> tunnelsLaid() {
     return Stream.of(
             unwidened(
-                LINED,
-                "a tunnel with a path of its own needs clear_width, or a section that says its"
-                    + " width",
+                LINED, "a tunnel with a path of its own needs clear_width", member("clear_width")),
+            unwidened(
+                LINED + "section = ring",
+                "a tunnel with a path of its own needs clear_width",
                 member("clear_width")),
             tunnel(
                 LINED + "clear_width = 3",

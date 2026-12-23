@@ -586,7 +586,7 @@ and floor of two, with a rib every 6 blocks and a lamp set into the roof every 8
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `method` | `bored`, `covered`, `either` | `bored` | How it is built. `either` bores where there is cover enough and uses the covered method elsewhere |
-| `clear_width` | Integer, 1 to 65 | The width of what it carries | The width that stays clear. A tunnel with a path of its own needs it here or in its `section`. A tunnel that carries something cannot be narrower than its deck on either side of the line |
+| `clear_width` | Integer, 1 to 65 | The width of what it carries | The width that stays clear. A tunnel with a path of its own needs it, also when a `section` draws its lining. A tunnel that carries something cannot be narrower than its deck on either side of the line |
 | `clear_height` | Integer, 2 to 64 | 7 | The height that stays clear, across the whole width |
 | `min_cover` | Integer, 2 to 384 | 2 | The least ground over the roof |
 | `lining` | Records, at least one | Required | The layers around the clear space, from the inside out |
@@ -673,7 +673,7 @@ the field and the value:
 * a brace line with no built section at its station to be placed from, or one that would take a cell
   of a host's deck
 * a support longer than the structure, or a drawn section or a rib longer than it
-* a tunnel with a path of its own and no `clear_width` nor a `section` that says its width
+* a tunnel with a path of its own and no `clear_width`
 * a tunnel that carries something, with a `clear_width` or a kit section whose inside leaves part of
   the deck out on either side
 * a kit section for a tunnel's lining that does not leave the clear space empty, or lining layers
