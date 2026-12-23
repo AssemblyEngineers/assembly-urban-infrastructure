@@ -147,7 +147,7 @@ final class Columns {
             .min(nearest);
     return inside.or(() ->
         built.stream()
-            .filter(offset -> across > 0 ? offset > across : offset < across)
+            .filter(offset -> across == 0 || (across > 0 ? offset > across : offset < across))
             .min(nearest));
   }
 
