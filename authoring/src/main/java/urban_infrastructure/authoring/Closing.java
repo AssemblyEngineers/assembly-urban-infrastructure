@@ -1,0 +1,211 @@
+package urban_infrastructure.authoring;
+
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SolvedCell;
+
+/// The last passes of a layout beside a host's deck or a clear space, over what the Engine's own
+/// lowering gives: the holes it fills beside bends must not reach into what is not the structure's,
+/// the filled blocks that giving up a stretch took away are saved one by one, and so is every block
+/// that would leave a tunnel's clear space open to the ground.
+///
+/// Braces are never lowered here. Their blocks are known from their lines, and the Engine takes a
+/// time that grows with the square of their number.
+final class Closing {
+  private static final Comparator<Position> ORDER =
+      Comparator.comparingLong(Position::x)
+          .thenComparingLong(Position::z)
+          .thenComparingLong(Position::y);
+
+  private final Frame frame;
+
+  /// The blocks of the braces.
+  private final Set<Position> braced;
+
+  /// The single cells so far.
+  private final List<SolvedCell> cells;
+
+  /// Every block that the structure sets, as far as it is known.
+  private final Set<Position> built = new HashSet<>();
+
+  /// One end of a structure: the line's cell there and the level way out of it.
+  private record End(Position at, long dx, long dz) {}
+
+  Closing(Frame frame, Set<Position> braced, List<SolvedCell> cells) {
+    this.frame = frame;
+    this.braced = braced;
+    this.cells = cells;
+  }
+
+  /// Stops on a filled block that is not the structure's, then adds the cells that the Engine no
+  /// longer fills.
+  ///
+  /// @param sweep the sweep of the layout
+  /// @param whole the sweep of the columns as they were before anything was given up, or null when
+  ///   nothing was
+  void fills(Form.Sweep sweep, Form.Sweep whole) {
+    Map<Position, LoweredCell> after = lower(sweep);
+    after.keySet().stream()
+        .filter(frame.reserved::contains)
+        .min(ORDER)
+        .ifPresent(at -> {
+          throw filled(at);
+        });
+    built.addAll(after.keySet());
+    built.addAll(braced);
+    cells.forEach(cell -> built.add(cell.at()));
+    if (whole == null) {
+      return;
+    }
+    // Every block that a stretch given up held is saved by now, so what is left is what only the
+    // Engine's filling gave.
+    lower(whole).entrySet().stream()
+        .filter(cell -> !built.contains(cell.getKey()) && !frame.reserved.contains(cell.getKey()))
+        .sorted(Map.Entry.comparingByKey(ORDER))
+        .forEach(cell -> add(cell.getKey(), cell.getValue().part().orElseThrow()));
+  }
+
+  /// Sets a lining cell in every block that shares a face with the clear space, apart from the two
+  /// mouths, and that nothing of the tunnel or of the host has. It goes after [#fills].
+  void clearSpace(List<Position> clear, TunnelLayout tunnel) {
+    List<End> ends = List.of(end(frame.first, -1), end(frame.last(), 1));
+    var open = new LinkedHashMap<Position, TypeSpec.Sides>();
+    for (Position block : clear) {
+      for (Position next : beside(block)) {
+        if (!frame.reserved.contains(next)
+            && !built.contains(next)
+            && !inMouth(ends, block, next)) {
+          open.merge(next, side(block, next), Closing::foremost);
+        }
+      }
+    }
+    open.forEach((at, side) -> add(at, tunnel.closing(side)));
+  }
+
+  private void add(Position at, Part part) {
+    cells.add(new SolvedCell(at, null, part));
+    built.add(at);
+  }
+
+  private Map<Position, LoweredCell> lower(Form.Sweep sweep) {
+    var bare =
+        new Form.Sweep(
+            sweep.path(),
+            sweep.radii(),
+            sweep.laying(),
+            sweep.profile(),
+            List.of(),
+            sweep.keys(),
+            List.of());
+    return frame.request.lower().apply(List.of(bare)) instanceof Lowered lowered
+        ? lowered.cells()
+        : Map.of();
+  }
+
+  private Refusal filled(Position at) {
+    List<Position> corners = frame.request.line().corners();
+    Position bend =
+        corners.subList(1, corners.size() - 1).stream()
+            .min(Comparator.comparingLong(c -> Math.abs(c.x() - at.x()) + Math.abs(c.z() - at.z())))
+            .orElse(corners.getFirst());
+    String reason =
+        "The Engine fills the block at "
+            + at.x()
+            + ", "
+            + at.y()
+            + ", "
+            + at.z()
+            + " beside the bend at X "
+            + bend.x()
+            + ", Z "
+            + bend.z()
+            + ", which is the deck of the host or the clear space. Give the bend a radius or the"
+            + " structure another width.";
+    return new Refusal(reason, new Box(at, at)).at(frame.request.line().source());
+  }
+
+  /// The end at a station. The way out of it is along the leg of the line that it is on, `sign`
+  /// being 1 at the far end and -1 at the near one.
+  private End end(int station, int sign) {
+    Position at = frame.request.line().stations().get(station);
+    List<Position> corners = frame.request.line().corners();
+    int nearest = 0;
+    double least = Double.MAX_VALUE;
+    for (int i = 0; i + 1 < corners.size(); i++) {
+      double away = away(at, corners.get(i), corners.get(i + 1));
+      if (away < least) {
+        nearest = i;
+        least = away;
+      }
+    }
+    Position from = corners.get(nearest);
+    Position to = corners.get(nearest + 1);
+    return new End(at, sign * (to.x() - from.x()), sign * (to.z() - from.z()));
+  }
+
+  /// The square of the level distance from a block to a leg.
+  private static double away(Position at, Position from, Position to) {
+    double dx = to.x() - from.x();
+    double dz = to.z() - from.z();
+    double length = dx * dx + dz * dz;
+    double along =
+        length == 0
+            ? 0
+            : Math.clamp(((at.x() - from.x()) * dx + (at.z() - from.z()) * dz) / length, 0, 1);
+    double x = from.x() + along * dx - at.x();
+    double z = from.z() + along * dz - at.z();
+    return x * x + z * z;
+  }
+
+  /// Whether the step from a clear block to one beside it goes out of a mouth: it leads away along
+  /// the line, to a block that is past an end of the structure and near it.
+  private boolean inMouth(List<End> ends, Position clear, Position next) {
+    long reach = frame.right - frame.left + 2;
+    return ends.stream()
+        .anyMatch(end -> {
+          long x = next.x() - end.at().x();
+          long z = next.z() - end.at().z();
+          return Math.max(Math.abs(x), Math.abs(z)) <= reach
+              && x * end.dx() + z * end.dz() > 0
+              && (next.x() - clear.x()) * end.dx() + (next.z() - clear.z()) * end.dz() > 0;
+        });
+  }
+
+  private static List<Position> beside(Position at) {
+    return List.of(
+        new Position(at.x(), at.y() - 1, at.z()),
+        new Position(at.x(), at.y() + 1, at.z()),
+        new Position(at.x() - 1, at.y(), at.z()),
+        new Position(at.x() + 1, at.y(), at.z()),
+        new Position(at.x(), at.y(), at.z() - 1),
+        new Position(at.x(), at.y(), at.z() + 1));
+  }
+
+  /// Which side of the clear space a block is on, seen from one clear block beside it.
+  private static TypeSpec.Sides side(Position clear, Position next) {
+    if (next.y() == clear.y()) {
+      return TypeSpec.Sides.WALLS;
+    }
+    return next.y() < clear.y() ? TypeSpec.Sides.FLOOR : TypeSpec.Sides.ROOF;
+  }
+
+  /// A block under some clear block is floor, else one over a clear block is roof, else wall.
+  private static TypeSpec.Sides foremost(TypeSpec.Sides one, TypeSpec.Sides other) {
+    for (TypeSpec.Sides side : List.of(TypeSpec.Sides.FLOOR, TypeSpec.Sides.ROOF)) {
+      if (one == side || other == side) {
+        return side;
+      }
+    }
+    return TypeSpec.Sides.WALLS;
+  }
+}

@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Key;
@@ -114,6 +115,151 @@ final class SealingTest {
         List.of(EngineSite.straight(40, 0, 0), EngineSite.straight(40, 3, 13))) {
       TypeLayout layout = EngineSite.lay(wide, TUNNEL, line, TypeDeck.carried(5, 1), HILL);
       assertClosed(line, layout, EngineSite.hostDeck(line, 5, 1));
+    }
+  }
+
+  /// Level turns of 30 to 150 degrees, to both sides, from a leg along an axis and from one on a
+  /// slant, with a radius or without.
+  private static List<StructureLine> turns(long radius) {
+    var lines = new ArrayList<StructureLine>();
+    for (long[] first : new long[][] {{36, 0}, {33, 14}}) {
+      double heading = StrictMath.atan2(first[1], first[0]);
+      for (int turn = -150; turn <= 150; turn += 30) {
+        if (turn != 0) {
+          double out = heading + StrictMath.toRadians(turn);
+          var last =
+              at(
+                  first[0] + StrictMath.round(36 * StrictMath.cos(out)),
+                  100,
+                  first[1] + StrictMath.round(36 * StrictMath.sin(out)));
+          try {
+            lines.add(
+                EngineSite.line(
+                    List.of(at(0, 100, 0), at(first[0], 100, first[1]), last),
+                    List.of(0L, radius, 0L)));
+          } catch (LaidLine.Unlayable folded) {
+            // A turn that the radius cannot make is no line to try.
+          }
+        }
+      }
+    }
+    return lines;
+  }
+
+  /// The blocks left open beside the clear space, a mouth being what `docs/types.md` says: past an
+  /// end along the line, within the clear width and one block of it, and a step further that way.
+  private static List<Position> open(
+      StructureLine line, TypeLayout layout, Set<Position> host, long width) {
+    Set<Position> built = EngineSite.lowered(layout.forms()).cells().keySet();
+    var clear = new HashSet<>(layout.clear());
+    List<Position> corners = line.corners();
+    var ends =
+        List.of(
+            End.of(line.stations().getFirst(), corners.get(1), corners.getFirst()),
+            End.of(line.stations().getLast(), corners.get(corners.size() - 2), corners.getLast()));
+    var open = new ArrayList<Position>();
+    for (Position block : clear) {
+      for (Position next : EngineSite.beside(block)) {
+        boolean closed = built.contains(next) || clear.contains(next) || host.contains(next);
+        if (!closed && ends.stream().noneMatch(end -> past(end, block, next, width))) {
+          open.add(next);
+        }
+      }
+    }
+    return open;
+  }
+
+  /// Whether a step goes out of the mouth at an end.
+  private static boolean past(End end, Position block, Position next, long width) {
+    long x = next.x() - end.station().x();
+    long z = next.z() - end.station().z();
+    return Math.max(Math.abs(x), Math.abs(z)) <= width + 1
+        && x * end.dx() + z * end.dz() > 0
+        && (next.x() - block.x()) * end.dx() + (next.z() - block.z()) * end.dz() > 0;
+  }
+
+  /// An end station and the way out of the line there, along its end leg.
+  private record End(Position station, long dx, long dz) {
+    static End of(Position station, Position inner, Position corner) {
+      return new End(station, corner.x() - inner.x(), corner.z() - inner.z());
+    }
+  }
+
+  /// A sharp bend leaves blocks beside the clear space that no offset of the lining reaches.
+  @Test
+  void aSharpBendLeavesNoPillarOfGroundBesideTheClearSpace() {
+    var lines = new ArrayList<StructureLine>();
+    lines.add(
+        EngineSite.line(
+            List.of(at(0, 100, 0), at(40, 100, 40), at(68, 100, 12)), List.of(0L, 0L, 0L)));
+    lines.addAll(turns(0));
+    lines.addAll(turns(4));
+    lines.addAll(turns(8));
+    assertTrue(lines.size() > 50, () -> lines.size() + " lines");
+    for (int i = 0; i < lines.size(); i++) {
+      StructureLine line = lines.get(i);
+      // The first line is the one that showed the pillar; the rest take the widths in turn.
+      long width = i == 0 ? 5 : 3 + 2 * (i % 4);
+      for (String layers : List.of(ONE_LAYER, TWO_LAYERS)) {
+        String type = layers.replace("clear_width = 5", "clear_width = " + width);
+        for (boolean carried : new boolean[] {false, true}) {
+          TypeDeck deck = carried ? TypeDeck.carried(width, 1) : TypeDeck.none();
+          Set<Position> host = carried ? EngineSite.hostDeck(line, width, 1) : Set.of();
+          TypeLayout layout = EngineSite.lay(type, TUNNEL, line, deck, HILL);
+          Supplier<String> told = () -> line.corners() + " width " + width + " " + deck;
+          assertEquals(List.of(), open(line, layout, host, width).stream().limit(4).toList(), told);
+          assertTrue(
+              layout.cells().stream()
+                  .noneMatch(c -> host.contains(c.at()) || layout.clear().contains(c.at())),
+              told);
+        }
+      }
+    }
+  }
+
+  /// The Engine fills a block beside a bend only while the stretches of both its offsets are in the
+  /// sweep. One that goes with a stretch given up for the host's deck is saved by itself.
+  @Test
+  void aBlockOnlyTheFillGaveStaysWhenAStretchBesideItIsGivenUp() {
+    var deck = TypeDeck.carried(3, 2);
+    String outer =
+        "tunnel_type x_two { clear_height = 4 portal_form = flush lining = [{ part = one },"
+            + " { part = two where = roof }, { part = two where = floor },"
+            + " { part = two where = walls }] }";
+    assertHas(
+        outer,
+        TUNNEL,
+        EngineSite.part(
+            List.of(at(18, 100, -10), at(2, 100, -26), at(26, 100, 22)),
+            List.of(0L, 0L, 0L),
+            16,
+            61),
+        deck,
+        at(12, 99, -12),
+        at(13, 99, -11));
+    assertHas(
+        EngineSite.builtIn("std_arch").replaceAll("max_span = \\d+", "max_span = 4096"),
+        BRIDGE,
+        EngineSite.line(
+            List.of(
+                at(18, 100, -17),
+                at(29, 99, -6),
+                at(55, 95, -32),
+                at(72, 94, -32),
+                at(113, 90, -73)),
+            List.of(0L, 0L, 0L, 0L, 0L)),
+        deck,
+        at(29, 98, -10),
+        at(29, 99, -10));
+  }
+
+  private static void assertHas(
+      String type, StructureType.Kind kind, StructureLine line, TypeDeck deck, Position... blocks) {
+    Ground ground = kind == TUNNEL ? HILL : Ground.level(70);
+    var built =
+        EngineSite.lowered(EngineSite.lay(type, kind, line, deck, ground).forms()).cells().keySet();
+    for (Position block : blocks) {
+      assertTrue(built.contains(block), () -> block + " beside " + line.corners());
     }
   }
 
