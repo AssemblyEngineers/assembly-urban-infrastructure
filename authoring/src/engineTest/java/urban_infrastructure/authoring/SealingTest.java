@@ -21,6 +21,7 @@ import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import urban_infrastructure.SolvedCell;
 
 /// What keeps a tunnel closed and an edge beam whole where lanes share blocks, over the Engine's
 /// lowering of all of a layout's forms together.
@@ -146,9 +147,10 @@ final class SealingTest {
     return lines;
   }
 
-  /// The blocks left open beside the clear space, a mouth being what `docs/types.md` says: past an
-  /// end along the line, within the clear width and one block of it, and a step further that way.
-  private static List<Position> open(
+  /// The blocks left open beside the clear space, and the single cells that stand right in front of
+  /// a mouth. A step out of a mouth is what `docs/types.md` says: past an end along the line,
+  /// within the clear width and one block of it, and further that way.
+  private static List<Position> wrong(
       StructureLine line, TypeLayout layout, Set<Position> host, long width) {
     Set<Position> built = EngineSite.lowered(layout.forms()).cells().keySet();
     var clear = new HashSet<>(layout.clear());
@@ -157,16 +159,31 @@ final class SealingTest {
         List.of(
             End.of(line.stations().getFirst(), corners.get(1), corners.getFirst()),
             End.of(line.stations().getLast(), corners.get(corners.size() - 2), corners.getLast()));
-    var open = new ArrayList<Position>();
+    var wrong = new ArrayList<Position>();
     for (Position block : clear) {
       for (Position next : EngineSite.beside(block)) {
         boolean closed = built.contains(next) || clear.contains(next) || host.contains(next);
         if (!closed && ends.stream().noneMatch(end -> past(end, block, next, width))) {
-          open.add(next);
+          wrong.add(next);
         }
       }
     }
-    return open;
+    layout.cells().stream()
+        .map(SolvedCell::at)
+        .filter(at -> ends.stream().anyMatch(end -> inFront(end, at, width)))
+        .forEach(wrong::add);
+    return wrong;
+  }
+
+  /// Whether a block is a block or more past an end along its leg and no further to the side than
+  /// the clear space reaches.
+  private static boolean inFront(End end, Position at, long width) {
+    long x = at.x() - end.station().x();
+    long z = at.z() - end.station().z();
+    double leg = StrictMath.sqrt((double) end.dx() * end.dx() + (double) end.dz() * end.dz());
+    return Math.max(Math.abs(x), Math.abs(z)) <= width + 1
+        && x * end.dx() + z * end.dz() >= leg
+        && Math.abs(x * end.dz() - z * end.dx()) <= (width - 1) / 2 * leg;
   }
 
   /// Whether a step goes out of the mouth at an end.
@@ -207,7 +224,8 @@ final class SealingTest {
           Set<Position> host = carried ? EngineSite.hostDeck(line, width, 1) : Set.of();
           TypeLayout layout = EngineSite.lay(type, TUNNEL, line, deck, HILL);
           Supplier<String> told = () -> line.corners() + " width " + width + " " + deck;
-          assertEquals(List.of(), open(line, layout, host, width).stream().limit(4).toList(), told);
+          assertEquals(
+              List.of(), wrong(line, layout, host, width).stream().limit(4).toList(), told);
           assertTrue(
               layout.cells().stream()
                   .noneMatch(c -> host.contains(c.at()) || layout.clear().contains(c.at())),
@@ -215,6 +233,45 @@ final class SealingTest {
         }
       }
     }
+  }
+
+  /// On a slant the walk of an end is a staircase, which must not be taken for blocks to close.
+  @Test
+  void theMouthsOfAWideTunnelStayOpenOnShortSlants() {
+    String type = ONE_LAYER.replace("clear_width = 5", "clear_width = 7");
+    for (int degrees = 0; degrees < 360; degrees += 10) {
+      double heading = StrictMath.toRadians(degrees);
+      StructureLine line =
+          EngineSite.straight(
+              StrictMath.round(6 * StrictMath.cos(heading)),
+              0,
+              StrictMath.round(6 * StrictMath.sin(heading)));
+      TypeLayout layout = EngineSite.lay(type, TUNNEL, line, TypeDeck.none(), HILL);
+      assertEquals(
+          List.of(),
+          wrong(line, layout, Set.of(), 7).stream().limit(4).toList(),
+          () -> line.corners().toString());
+    }
+  }
+
+  /// A single lining cell takes the innermost layer on its side, here the wall beside the pillar.
+  @Test
+  void aBlockClosedBesideTheClearSpaceTakesTheInnermostLayer() {
+    TypeLayout layout =
+        EngineSite.lay(
+            TWO_LAYERS,
+            TUNNEL,
+            EngineSite.line(
+                List.of(at(0, 100, 0), at(40, 100, 40), at(68, 100, 12)), List.of(0L, 0L, 0L)),
+            TypeDeck.none(),
+            HILL);
+
+    var pillar =
+        layout.cells().stream()
+            .filter(cell -> cell.at().equals(at(40, 102, 36)))
+            .map(cell -> cell.part().content().block())
+            .toList();
+    assertEquals(List.of("test:one"), pillar);
   }
 
   /// The Engine fills a block beside a bend only while the stretches of both its offsets are in the

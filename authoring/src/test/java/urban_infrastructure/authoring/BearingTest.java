@@ -16,9 +16,9 @@ import org.junit.jupiter.api.Test;
 
 /// What each part of a structure does where a column of ground bears nothing.
 final class BearingTest {
-  /// Ground 10 blocks under the line, except for the columns where `height` gives the line's own
-  /// lowest value, which bear nothing.
-  private record Holed(LongBinaryOperator height) implements Ground {
+  /// Ground whose bearing is at `height`, but for the columns where that is the lowest long, which
+  /// bear nothing. Its surface is at `top`.
+  private record Holed(LongBinaryOperator height, LongBinaryOperator top) implements Ground {
     @Override
     public OptionalLong bearing(long x, long z) {
       long found = height.applyAsLong(x, z);
@@ -27,7 +27,7 @@ final class BearingTest {
 
     @Override
     public long surface(long x, long z) {
-      return LINE - 10;
+      return top.applyAsLong(x, z);
     }
 
     @Override
@@ -47,7 +47,7 @@ final class BearingTest {
   }
 
   private static Ground holes(LongBinaryOperator height) {
-    return new Holed(height);
+    return new Holed(height, (_, _) -> LINE - 10);
   }
 
   private static Ground hole(long station) {
@@ -122,8 +122,8 @@ final class BearingTest {
     assertEquals("no_bearing", left(pier(footed, holeAt(8, 2))));
   }
 
-  /// On a slant a stretch can be two blocks. That of station 16 one offset to the left of this line
-  /// is at x 8 and 9, z 7, and the block at x 8 is also the whole stretch of station 15.
+  /// On a slant a stretch can be two blocks. This pier stands on stations 15 and 16, and the
+  /// stretch of station 15 on its outer column is at x 8 and 9, z 6.
   @Test
   void aSupportOverOneBlockOfAStretchThatDoesNotBearIsLeftOut() {
     TypeCells cells =
@@ -134,10 +134,53 @@ final class BearingTest {
             "abutment = abutment"
                 + " supports = [ { part = pier at = 1/2 side = left across = 1 } ]",
             TypeDeck.section(new Name("deck_5")),
-            holeAt(9, 7),
+            holeAt(9, 6),
             TypeRequest.Choices.none());
 
     assertEquals("no_bearing", left(cells));
+  }
+
+  /// Ground with a hole at one station that moves every support 3 stations on and asks for
+  /// abutments 3 stations long.
+  private static Ground moving(long station) {
+    Ground holed = hole(station);
+    return new Ground() {
+      @Override
+      public OptionalLong bearing(long x, long z) {
+        return holed.bearing(x, z);
+      }
+
+      @Override
+      public long surface(long x, long z) {
+        return holed.surface(x, z);
+      }
+
+      @Override
+      public Stand stand(SupportPlace place) {
+        return Stand.moved(3, "moved");
+      }
+
+      @Override
+      public int abutment(boolean atStart) {
+        return 3;
+      }
+
+      @Override
+      public boolean fallsAway(long x, long z, long top) {
+        return false;
+      }
+    };
+  }
+
+  @Test
+  void aSupportIsTriedWhereTheGroundMovesIt() {
+    assertEquals("moved", left(pier("", moving(8))));
+    assertEquals("no_bearing", left(pier("", moving(11))));
+  }
+
+  @Test
+  void anAbutmentStandsWhileOneColumnOfItBears() {
+    assertEquals("0 deck", bridge(moving(2)).column(2, 0));
   }
 
   @Test
@@ -198,6 +241,25 @@ final class BearingTest {
 
     assertEquals("-9..4 stone, 5 coping", cells.column(8, 0));
     assertEquals("-9..2 stone", cells.column(8, 1));
+  }
+
+  @Test
+  void aBatteredFaceThatStopsInAHillOverNothingThatBearsDoesNotStop() {
+    Ground holed =
+        new Holed(
+            (_, z) -> z == 1 ? Long.MIN_VALUE : LINE - 10,
+            (_, z) -> z == 1 ? LINE + 10 : LINE - 10);
+
+    assertEquals("-9..4 stone", wall("batter = 1/4", holed).column(8, 0));
+  }
+
+  @Test
+  void aWallThatIsNotThereHasNoFootingBesideIt() {
+    TypeCells cells = wall("footing = footing", hill((x, _) -> x == 8 ? LINE + 10 : LINE - 10));
+
+    assertEquals("", cells.column(8, 1));
+    assertEquals("", cells.column(8, -3));
+    assertEquals("-9 footing", cells.column(7, 1));
   }
 
   private static TypeCells slanted(Ground ground) {
