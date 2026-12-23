@@ -127,7 +127,12 @@ final class SealingTest {
     }
     String type = ONE_LAYER.replace("clear_width = 5", "clear_width = 7");
     var keys = List.of(new Key(new Place.Station(0), across));
-    for (StructureLine line : lines()) {
+    var tried = new ArrayList<>(lines());
+    // A turn back on itself, beside which the Engine fills blocks between offsets.
+    tried.add(
+        EngineSite.line(
+            List.of(at(0, 100, 0), at(30, 100, 0), at(10, 100, 25)), List.of(0L, 0L, 0L)));
+    for (StructureLine line : tried) {
       if (line.corners().stream().anyMatch(corner -> corner.y() != 100)) {
         continue;
       }

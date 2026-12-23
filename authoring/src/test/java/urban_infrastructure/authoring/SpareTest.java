@@ -102,4 +102,19 @@ final class SpareTest {
 
     assertTrue(spare.cells(Set.of()).stream().noneMatch(cell -> cell.at().equals(shared.block())));
   }
+
+  @Test
+  void aBraceTakesABlockFromALowerRankAndNotFromAHigherOne() {
+    Frame frame = frame();
+    Shared shared = shared(frame);
+
+    var lower = new Spare(frame);
+    lower.add(shared.far(), shared.farAt(), span(LOW, PartClasses.BRACE - 1));
+    var higher = new Spare(frame);
+    higher.add(shared.far(), shared.farAt(), span(HIGH, PartClasses.BRACE + 1));
+
+    Set<Position> braced = Set.of(shared.block());
+    assertTrue(lower.cells(braced).stream().noneMatch(cell -> cell.at().equals(shared.block())));
+    assertTrue(higher.cells(braced).stream().anyMatch(cell -> cell.at().equals(shared.block())));
+  }
 }
