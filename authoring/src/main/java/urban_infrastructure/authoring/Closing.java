@@ -53,7 +53,9 @@ final class Closing {
   /// @param sweep the sweep of the layout
   /// @param whole the sweep of the columns as they were before anything was given up, or null when
   ///   nothing was
-  void fills(Form.Sweep sweep, Form.Sweep whole) {
+  /// @return false when the Engine does not lower the sweep. The plan is then refused for the same
+  ///   reason, and nothing can be told about what is left open.
+  boolean fills(Form.Sweep sweep, Form.Sweep whole) {
     Map<Position, LoweredCell> after = lower(sweep);
     after.keySet().stream()
         .filter(frame.reserved::contains)
@@ -65,7 +67,7 @@ final class Closing {
     built.addAll(braced);
     cells.forEach(cell -> built.add(cell.at()));
     if (whole == null) {
-      return;
+      return !after.isEmpty();
     }
     // Every block that a stretch given up held is saved by now, so what is left is what only the
     // Engine's filling gave.
@@ -73,6 +75,7 @@ final class Closing {
         .filter(cell -> !built.contains(cell.getKey()) && !frame.reserved.contains(cell.getKey()))
         .sorted(Map.Entry.comparingByKey(ORDER))
         .forEach(cell -> add(cell.getKey(), cell.getValue().part().orElseThrow()));
+    return !after.isEmpty();
   }
 
   /// Sets a lining cell in every block that shares a face with the clear space, apart from the two
