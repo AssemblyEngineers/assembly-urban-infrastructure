@@ -58,7 +58,7 @@ public final class SolvedWriter {
   private final Map<Name, Integer> names = new LinkedHashMap<>();
   private final Map<BlockState, Integer> palette = new LinkedHashMap<>();
   private final Map<Part, Integer> parts = new LinkedHashMap<>();
-  private final Role[] roles = new Role[Solved.CLASSES];
+  private final Map<Integer, Role> roles = new LinkedHashMap<>();
   private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
   private final DataOutputStream data = new DataOutputStream(buffer);
 
@@ -149,7 +149,7 @@ public final class SolvedWriter {
     if (size > Solved.MAX_BYTES) throw TooLarge.solution(size + " bytes", Solved.MAX_BYTES);
     ByteBuffer file = ByteBuffer.wrap(writer.buffer.toByteArray()).asReadOnlyBuffer();
     try {
-      Solved.read(file, writer.roles, inputs, formation);
+      Solved.read(file, List.copyOf(writer.roles.values()), inputs, formation);
     } catch (LoweringRefusal refusal) {
       throw new IllegalArgumentException(refusal.getMessage(), refusal);
     }
@@ -290,8 +290,8 @@ public final class SolvedWriter {
   private void add(Part part) {
     require(part.payload().isEmpty(), "a part has no block entity data");
     int code = code(part);
-    require(roles[code] == null || roles[code].equals(part.role()), "a class has one role");
-    roles[code] = part.role();
+    Role held = roles.putIfAbsent(code, part.role());
+    require(held == null || held.equals(part.role()), "a class has one role");
     add(parts, part);
   }
 

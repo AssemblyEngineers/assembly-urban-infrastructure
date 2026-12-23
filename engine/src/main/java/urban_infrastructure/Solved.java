@@ -62,9 +62,8 @@ public final class Solved {
   /// The most properties of a block state.
   public static final int MAX_PROPERTIES = 64;
 
-  /// The number of spatial classes a part can have. Their codes are the places in the array of
-  /// roles that [#read] takes: body, surface, edge, overlay, fixture and earth that yields.
-  public static final int CLASSES = 6;
+  /// The number of spatial classes a part can have, as `docs/formats.md` numbers them.
+  private static final int CLASSES = 6;
 
   private static final int NONE = Table.NONE;
   private static final int INPUT_BYTES = 38;
@@ -82,7 +81,7 @@ public final class Solved {
   private static final int CELL_BYTES = 20;
 
   private final Wire wire;
-  private final Role[] roles;
+  private final Role[] roles = new Role[CLASSES];
   private final Table<Name> names;
   private final Table<BlockState> palette;
   private final Table<Part> parts;
@@ -96,9 +95,8 @@ public final class Solved {
   private int last;
   private boolean[] built;
 
-  private Solved(Wire wire, Role[] roles) {
+  private Solved(Wire wire) {
     this.wire = wire;
-    this.roles = roles;
     names = new Table<Name>(wire, "name");
     palette = new Table<BlockState>(wire, "block state");
     parts = new Table<Part>(wire, "part");
@@ -107,18 +105,21 @@ public final class Solved {
   /// Reads a solved file, once its inputs are known to be those of today.
   ///
   /// @param bytes the file, as the Engine gives it
-  /// @param roles the role of each spatial class, at the places [#CLASSES] lists, null for a class
-  ///   the kind never uses
+  /// @param roles the roles the kind uses, in any order and at most one for each spatial class:
+  ///   body, surface, edge, overlay, fixture or earth
   /// @param inputs what the structure is made from now
   /// @param formation the structure's formation file, or null when it has none
   /// @return the solution
   /// @throws LoweringRefusal with the reason `stale_solution` when the inputs or the formation are
   ///   not those of the solve or the bytes are not those of a file of this version, and with a
   ///   sentence when such a file breaks the format
+  /// @throws IllegalStateException when two roles have one spatial class, or one has a class that
+  ///   no part of a structure has, which is a mistake in the component
   public static Solved read(
-      ByteBuffer bytes, Role[] roles, SolvedInputs inputs, ByteBuffer formation)
+      ByteBuffer bytes, List<Role> roles, SolvedInputs inputs, ByteBuffer formation)
       throws LoweringRefusal {
-    var solved = new Solved(new Wire(bytes, MAX_BYTES), roles);
+    var solved = new Solved(new Wire(bytes, MAX_BYTES));
+    solved.place(roles);
     solved.readHeader(inputs, formation);
     solved.readTables();
     if (solved.wire.choice("line flag", 1) == 1) solved.line = solved.readLine();
@@ -143,6 +144,31 @@ public final class Solved {
   /// @return the cells set or cleared one by one, in order of x, then z, then y, each once
   public List<SolvedCell> cells() {
     return cells;
+  }
+
+  // The roles
+
+  /// Puts each role at the number of its class.
+  private void place(List<Role> given) {
+    for (Role role : given) {
+      int code = code(role);
+      if (roles[code] != null) {
+        throw new IllegalStateException(
+            "two roles of one class: " + roles[code].name().text() + " and " + role.name().text());
+      }
+      roles[code] = role;
+    }
+  }
+
+  private static int code(Role role) {
+    SpatialClass spatialClass = role.spatialClass();
+    if (spatialClass == SpatialClass.BODY) return 0;
+    if (spatialClass == SpatialClass.SURFACE) return 1;
+    if (spatialClass == SpatialClass.EDGE) return 2;
+    if (spatialClass == SpatialClass.OVERLAY) return 3;
+    if (spatialClass == SpatialClass.FIXTURE) return 4;
+    if (spatialClass == SpatialClass.EARTH) return 5;
+    throw new IllegalStateException("no structure has a role like " + role.name().text());
   }
 
   // The header

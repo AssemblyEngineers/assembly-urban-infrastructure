@@ -19,11 +19,12 @@ import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.StructureMembers;
 
 /// Registers the test structure: the members every kind of structure shares and a width, with a
-/// flat deck one block thick along the line. It exists so that the offline tests can take the
-/// shared members through solve and plan, and it is never published.
+/// flat deck along the line. It exists so that the offline tests can take the shared members
+/// through solve and plan, and it is never published.
 public final class Engine implements Component {
   /// The kind's name, which its solved files carry.
   public static final Name KIND = new Name("test_structure");
@@ -36,9 +37,6 @@ public final class Engine implements Component {
       new Role(new RoleName("structurefixture:deck"), SpatialClass.SURFACE, Scope.UNSCOPED);
 
   private static final String DEFAULT_KIT = "structurefixture:kits/plain.aekit";
-
-  /// The place of the surface class in the roles that `Solved.read` takes.
-  private static final int SURFACE = 1;
 
   @Override
   public void register(Registry registry) {
@@ -70,9 +68,8 @@ public final class Engine implements Component {
     @Override
     public List<Form> lower(Element structure) throws LoweringRefusal {
       ByteBuffer file = StructureMembers.solvedFile(structure);
-      var roles = new Role[Solved.CLASSES];
-      roles[SURFACE] = DECK;
-      Solved solved = Solved.read(file, roles, StructureMembers.inputs(KIND, structure), null);
+      SolvedInputs inputs = StructureMembers.inputs(KIND, structure);
+      Solved solved = Solved.read(file, List.of(DECK), inputs, null);
       return List.of(solved.line().sweep());
     }
   }

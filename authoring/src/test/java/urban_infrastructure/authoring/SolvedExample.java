@@ -36,26 +36,27 @@ import urban_infrastructure.SolvedSupport;
 final class SolvedExample {
   static final int REVISION = 3;
 
-  static final Role[] ROLES = {
-    role("body", SpatialClass.BODY),
-    role("surface", SpatialClass.SURFACE),
-    role("edge", SpatialClass.EDGE),
-    role("overlay", SpatialClass.OVERLAY),
-    role("fixture", SpatialClass.FIXTURE),
-    role("ground", SpatialClass.EARTH)
-  };
+  /// One role of each class, in the order the format numbers the classes.
+  static final List<Role> ROLES =
+      List.of(
+          role("body", SpatialClass.BODY),
+          role("surface", SpatialClass.SURFACE),
+          role("edge", SpatialClass.EDGE),
+          role("overlay", SpatialClass.OVERLAY),
+          role("fixture", SpatialClass.FIXTURE),
+          role("ground", SpatialClass.EARTH));
 
   static final BlockState STONE = state("minecraft:stone");
   static final BlockState BRICKS = state("minecraft:stone_bricks");
   static final BlockState STAIRS =
       new BlockState("minecraft:stone_brick_stairs", Map.of("half", "top", "facing", "north"));
 
-  static final Part BEAM = Part.of(ROLES[0], "b0", BRICKS);
-  static final Part DECK = Part.of(ROLES[1], "a1", STONE);
-  static final Part RAIL = Part.of(ROLES[2], "c0", STAIRS);
-  static final Part STRIPE = Part.of(ROLES[3], "d0", state("minecraft:white_carpet"));
-  static final Part LAMP = Part.of(ROLES[4], "e0", state("minecraft:lantern"));
-  static final Part GROUND = Part.earth(ROLES[5], "a0", STONE, Firmness.YIELDING);
+  static final Part BEAM = Part.of(ROLES.get(0), "b0", BRICKS);
+  static final Part DECK = Part.of(ROLES.get(1), "a1", STONE);
+  static final Part RAIL = Part.of(ROLES.get(2), "c0", STAIRS);
+  static final Part STRIPE = Part.of(ROLES.get(3), "d0", state("minecraft:white_carpet"));
+  static final Part LAMP = Part.of(ROLES.get(4), "e0", state("minecraft:lantern"));
+  static final Part GROUND = Part.earth(ROLES.get(5), "a0", STONE, Firmness.YIELDING);
 
   private static final Name CHORD = new Name("chord");
   static final Name RAILING = new Name("railing");
