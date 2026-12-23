@@ -4,17 +4,12 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.stream.Collectors;
 
 /// The design text of the types the tests lay out, read from the files that ship and the fixture.
 final class TypeSources {
-  /// The library's design files, which hold the built-in types.
-  static final List<Path> LIBRARY =
-      List.of(
-          Path.of("library/bridges.ae"),
-          Path.of("library/walls.ae"),
-          Path.of("library/tunnels.ae"));
+  /// The library, whose design files hold the built-in types.
+  private static final Path LIBRARY = Path.of("library");
 
   /// The three types that nobody planned for, which only the fixture site has.
   private static final Path FIXTURE = Path.of("fixture/types.ae");
@@ -23,7 +18,15 @@ final class TypeSources {
 
   /// The built-in types.
   static String library() {
-    return LIBRARY.stream().map(TypeSources::read).collect(Collectors.joining("\n"));
+    try (var files = Files.list(LIBRARY)) {
+      return files
+          .filter(file -> file.toString().endsWith(".ae"))
+          .sorted()
+          .map(TypeSources::read)
+          .collect(Collectors.joining("\n"));
+    } catch (IOException unreadable) {
+      throw new UncheckedIOException(unreadable);
+    }
   }
 
   /// The built-in types and those of the fixture.
