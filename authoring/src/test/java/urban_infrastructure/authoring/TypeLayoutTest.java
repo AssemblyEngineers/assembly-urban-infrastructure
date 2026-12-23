@@ -55,6 +55,14 @@ final class TypeLayoutTest {
     };
   }
 
+  /// A level bed. A wall also needs ground that stands higher beside it, or its crest is at the bed
+  /// and there is no wall.
+  private static Ground ground(StructureType.Kind kind) {
+    return kind == StructureType.Kind.WALL
+        ? new TypeCells.Uneven((_, _) -> FLOOR, TypeCells.LINE, 0, false)
+        : Ground.level(FLOOR);
+  }
+
   static TypeLayout lay(Map<String, Element> types, String name, StructureLine line) {
     Element element = types.get(name);
     StructureType.Kind kind = kind(element);
@@ -62,12 +70,7 @@ final class TypeLayoutTest {
     return TypeLayout.lay(
         type,
         new TypeRequest(
-            line,
-            TypeSite.engine(),
-            TypeSite.kit(),
-            Ground.level(FLOOR),
-            TypeSite.ROLES,
-            deck(kind)));
+            line, TypeSite.engine(), TypeSite.kit(), ground(kind), TypeSite.ROLES, deck(kind)));
   }
 
   /// The length a type is tried at, within its `max_span`.

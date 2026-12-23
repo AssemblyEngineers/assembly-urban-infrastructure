@@ -215,6 +215,13 @@ nothing: what it would hold up rests on the ground there.
 
 A cap runs across the whole deck, under the soffit. A support with `to` or a rise takes no cap.
 
+A support with any block under a leg or its footing where nothing bears is left out whole: legs, cap
+and footings. The review says `no_bearing` for each leg. It holds nothing, so neither `max_span` nor
+`over = span` counts it.
+
+A bridge's abutment stands on whatever bears under its columns. When nothing bears under any of
+them, the solve stops and gives the station.
+
 A support's `at` or `every` is where the type wants it. The solver moves it when it would stand in a
 roadway, on soil or in a box that has to be kept, by no more than `within`, `least` and `max_span`
 allow, and the review says which moved and why. A bridge's own `span` replaces `every`. A support
@@ -502,6 +509,11 @@ top, the front stands `d` times `batter` blocks further out than it does at the 
 a whole block. The footing is the lowest `footing_deep` blocks of every column, and of the columns
 `footing_out` past the foot at the front and the back. A return is as thick as the wall.
 
+A wall with a column of its body, a return or a step of its batter included, under which nothing
+bears stops the solve and gives the station. Where the ground stands at or above the wall's top
+there is no wall, and no coping either: coping is laid only on a column of the wall, or at most
+`coping_out` beside one.
+
 `faces = back` gives the earthwork beside the wall a face to slope away from, along its back.
 `holds = water` makes the wall count as the bank of the water beside it. Its blocks have to seal,
 its ends have to tie into a bank or another such wall, and the check compares every water cell
@@ -636,6 +648,7 @@ the field and the value:
 * a brace line with no built section at its station to be placed from, or one that would take a cell
   of a host's deck
 * a support longer than the structure
+* nothing bearing under any column of an abutment, or under a column of a wall
 * a bend beside which the Engine would fill a block of a host's deck or of the clear space, between
   two columns of the structure. Give the bend a radius or the structure another width
 * a brace, a section, a part or a role that the kit lacks

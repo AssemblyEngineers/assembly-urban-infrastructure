@@ -143,15 +143,11 @@ final class SupportLayout {
     long from = Math.max(0, place.from() - out);
     long to = Math.min(frame.length, place.to() + out);
 
+    // SupportPlaces left out any support with a block under it that does not bear.
     long highest = Long.MIN_VALUE;
     for (long across = columns.getFirst() - out; across <= columns.getLast() + out; across++) {
       for (long k = from; k <= to; k++) {
-        long[] found = bearing(across, frame.first + (int) k);
-        if (found.length == 0) {
-          skip(place, sign, "no_bearing");
-          return;
-        }
-        highest = Math.max(highest, found[1]);
+        highest = Math.max(highest, bearing(across, frame.first + (int) k)[1]);
       }
     }
     // A leg whose top is not above its bearing sets nothing.

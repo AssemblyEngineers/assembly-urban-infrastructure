@@ -43,14 +43,20 @@ final class AbutmentLayout {
     }
     int thick = Math.min(asked, frame.length + 1);
     int from = start ? 0 : frame.length + 1 - thick;
+    boolean bears = false;
     for (int k = from; k < from + thick; k++) {
-      column(frame.first + k, part);
+      bears |= column(frame.first + k, part);
+    }
+    if (!bears) {
+      throw frame.ground("the abutment", frame.first + from);
     }
     return new long[] {from, from + thick - 1};
   }
 
-  private void column(int station, Part part) {
+  /// Builds the columns of one station and says whether any of them finds bearing.
+  private boolean column(int station, Part part) {
     long top = soffit.applyAsLong(station) - 1;
+    boolean bears = false;
     for (long across = frame.left; across <= frame.right; across++) {
       long bottom = Long.MIN_VALUE;
       for (Position at : frame.walk.stretch(across, station)) {
@@ -60,6 +66,7 @@ final class AbutmentLayout {
           bottom = bottom == Long.MIN_VALUE ? height : Math.min(bottom, height);
         }
       }
+      bears |= bottom != Long.MIN_VALUE;
       if (bottom != Long.MIN_VALUE && bottom <= top) {
         frame.columns.claim(
             across,
@@ -71,6 +78,7 @@ final class AbutmentLayout {
             null);
       }
     }
+    return bears;
   }
 
   private void requireSpans(List<long[]> held) {
