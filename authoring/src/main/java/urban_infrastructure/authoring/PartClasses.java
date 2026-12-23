@@ -1,0 +1,53 @@
+package urban_infrastructure.authoring;
+
+import org.assemblyengine.extension.api.Role;
+
+/// The one table of which class each thing a type builds takes, and of the order in which a cell
+/// that two of them reach goes to one.
+///
+/// The order is that of "Which cell wins" in `docs/types.md`. A greater rank wins. The rank is also
+/// the tag of the part, since the Engine gives a cell that two parts of one class reach to the
+/// later tag. The Engine looks at the class first, so a layout settles the cells of one station and
+/// column itself.
+final class PartClasses {
+  static final int DECK = 900;
+  static final int WALL = 900;
+  static final int GUIDE = 800;
+  static final int SECTION = 700;
+  static final int SUPPORT = 600;
+  static final int ABUTMENT = 500;
+  static final int BRACE = 400;
+  static final int LAMP = 300;
+  static final int RIB = 290;
+  static final int LINING = 280;
+  static final int PORTAL = 200;
+
+  private PartClasses() {}
+
+  /// What the cells of a thing are, for the class of their parts.
+  enum Kind {
+    /// The surface block of a bridge's own deck.
+    DECK_SURFACE,
+    /// What a deck's section draws above its surface.
+    DECK_EDGE,
+    /// Everything that carries or encloses: the deck below its surface, guides, kit sections,
+    /// supports, abutments, braces, walls with their courses, coping and footing, linings, ribs and
+    /// portals.
+    STRUCTURE,
+    /// A light set in a roof.
+    LAMP
+  }
+
+  static Role role(TypeRoles roles, Kind kind) {
+    return switch (kind) {
+      case DECK_SURFACE -> roles.surface();
+      case DECK_EDGE -> roles.edge();
+      case STRUCTURE -> roles.body();
+      case LAMP -> roles.fixture();
+    };
+  }
+
+  static String tag(int rank) {
+    return "t" + rank;
+  }
+}

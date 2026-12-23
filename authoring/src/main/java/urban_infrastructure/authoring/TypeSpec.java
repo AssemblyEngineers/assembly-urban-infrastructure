@@ -1,0 +1,221 @@
+package urban_infrastructure.authoring;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
+import org.assemblyengine.extension.api.Name;
+
+/// A type as it was read and checked, with every default filled in.
+///
+/// @param name the type element's name
+/// @param maxSpan the longest span a bridge type allows
+/// @param abutment the role of a bridge's abutments, the first support's when none is written
+/// @param wall what only a wall type says, or null
+/// @param tunnel what only a tunnel type says, or null
+record TypeSpec(
+    Name name,
+    StructureType.Kind kind,
+    List<Support> supports,
+    List<Guide> guides,
+    List<Drawn> sections,
+    List<Bracing> braces,
+    List<Row> slots,
+    OptionalLong maxSpan,
+    Optional<Name> abutment,
+    Wall wall,
+    Tunnel tunnel) {
+  TypeSpec {
+    supports = List.copyOf(supports);
+    guides = List.copyOf(guides);
+    sections = List.copyOf(sections);
+    braces = List.copyOf(braces);
+    slots = List.copyOf(slots);
+  }
+
+  /// Which side a guide or a support is on. The order is that of the `side` words.
+  enum Aside {
+    CENTER,
+    LEFT,
+    RIGHT,
+    BOTH
+  }
+
+  /// A record of `supports`.
+  ///
+  /// @param every the spacing of repeated supports, 0 for one written with `at`
+  /// @param at the place of a single support, or null
+  /// @param hasRise whether `rise` or `share_rise` is not 0
+  record Support(
+      Optional<Name> name,
+      Name part,
+      long every,
+      Ratio at,
+      long least,
+      long within,
+      long thick,
+      long wide,
+      Aside side,
+      long across,
+      Optional<Name> to,
+      long rise,
+      Ratio shareRise,
+      boolean hasRise,
+      Optional<Name> cap,
+      long capDeep,
+      long capOut,
+      Optional<Name> footing,
+      long footingOut,
+      long footingDeep) {}
+
+  /// What a guide's heights count from: the first word of its kind's `base`, or the second, which
+  /// is `soffit`, `foot` or `crown`.
+  enum Base {
+    FIRST,
+    SECOND
+  }
+
+  /// A record of `guides`.
+  ///
+  /// @param upMiddle the written height in the middle, or empty
+  /// @param shareMiddle the written share of the middle, or null
+  record Guide(
+      Name name,
+      Aside side,
+      long across,
+      Base base,
+      boolean overSpan,
+      Ratio from,
+      Ratio to,
+      long up,
+      OptionalLong upMiddle,
+      long upEnd,
+      Ratio share,
+      Ratio shareMiddle,
+      Ratio shareEnd,
+      Optional<Name> part,
+      long wide,
+      long deep) {}
+
+  /// A record of `sections`.
+  ///
+  /// @param every the spacing, 0 for every station
+  record Drawn(Name section, Name follows, long across, long up, long every, long thick) {}
+
+  /// When a brace is laid, by the heights of its ends.
+  enum Where {
+    ANY,
+    ABOVE,
+    BELOW
+  }
+
+  /// A record of `braces`.
+  ///
+  /// @param every the spacing, 0 when it has none
+  /// @param at the place of a single brace, or null
+  record Bracing(
+      Name brace,
+      Name from,
+      Name to,
+      long fromAcross,
+      long toAcross,
+      long fromUp,
+      long toUp,
+      boolean opposite,
+      long every,
+      boolean fixed,
+      long start,
+      Ratio step,
+      Ratio at,
+      Ratio reach,
+      Where where) {}
+
+  /// A record of `slots`.
+  record Row(Name name, Name follows, long across, long up, long every) {}
+
+  /// What only a wall type says.
+  record Wall(
+      Name part,
+      long thick,
+      Ratio batter,
+      Ratio batterBack,
+      List<Course> courses,
+      Optional<Name> coping,
+      long copingOut,
+      Optional<Name> footing,
+      long footingOut,
+      long footingDeep,
+      long returns,
+      boolean topLine,
+      long topUp,
+      OptionalLong topHeight,
+      boolean facesBack,
+      boolean holdsWater) {
+    Wall {
+      courses = List.copyOf(courses);
+    }
+  }
+
+  /// A record of `courses`.
+  ///
+  /// @param every the spacing of the bands, 0 for one band
+  record Course(Name part, long deep, boolean fromFoot, long offset, long every) {}
+
+  /// Which sides of the clear space a layer of lining covers.
+  enum Sides {
+    ALL,
+    ROOF,
+    WALLS,
+    FLOOR
+  }
+
+  /// A record of `lining`.
+  record Layer(Name part, Sides where) {}
+
+  /// The shape of a portal.
+  enum Portal {
+    HEADWALL,
+    COLLAR,
+    FLUSH
+  }
+
+  /// What only a tunnel type says.
+  record Tunnel(
+      String method,
+      OptionalLong clearWidth,
+      long clearHeight,
+      long minCover,
+      List<Layer> lining,
+      Optional<Name> rib,
+      long ribEvery,
+      long ribLong,
+      Optional<Name> lamp,
+      long lampEvery,
+      Optional<Name> portal,
+      Portal portalForm,
+      long portalUp,
+      long portalOut) {
+    Tunnel {
+      lining = List.copyOf(lining);
+    }
+  }
+
+  /// The support that a name belongs to, or empty.
+  Optional<Support> support(Name wanted) {
+    return supports.stream()
+        .filter(support -> support.name().filter(wanted::equals).isPresent())
+        .findFirst();
+  }
+
+  /// The guide of a name, or empty.
+  Optional<Guide> guide(Name wanted) {
+    return guides.stream().filter(guide -> guide.name().equals(wanted)).findFirst();
+  }
+
+  /// The side of the guide or support of a name.
+  Aside sideOf(Name wanted) {
+    return guide(wanted)
+        .map(Guide::side)
+        .or(() -> support(wanted).map(Support::side))
+        .orElseThrow(() -> new IllegalStateException("no guide or support " + wanted.text()));
+  }
+}

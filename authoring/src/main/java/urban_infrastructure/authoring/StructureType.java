@@ -1,0 +1,73 @@
+package urban_infrastructure.authoring;
+
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.extension.api.Name;
+
+/// A `bridge_type`, `wall_type` or `tunnel_type` element, read and checked as `docs/types.md` in
+/// the repository says. [TypeLayout] lays it out.
+///
+/// A solver reads the type its structure names, or the default:
+///
+/// ```java
+/// Name name = problem.element().elementOrDefault(StructureMembers.TYPE);
+/// StructureType type = StructureType.read(problem, name, StructureType.Kind.BRIDGE);
+/// ```
+public final class StructureType {
+  /// The three kinds of type.
+  public enum Kind {
+    BRIDGE,
+    WALL,
+    TUNNEL
+  }
+
+  private final TypeSpec spec;
+
+  private StructureType(TypeSpec spec) {
+    this.spec = spec;
+  }
+
+  /// Reads the type of a name.
+  ///
+  /// @param problem the solve
+  /// @param name the type element's name
+  /// @param kind the kind that the caller's structure takes
+  /// @throws Refusal when the element is not a type of that kind, or a value or a name in it is one
+  ///   the contract does not allow
+  public static StructureType read(Problem problem, Name name, Kind kind) {
+    return new StructureType(TypeReader.read(problem, name, kind));
+  }
+
+  /// The type element's name.
+  public Name name() {
+    return spec.name();
+  }
+
+  /// The kind it was read as.
+  public Kind kind() {
+    return spec.kind();
+  }
+
+  /// For a wall type: whether the wall holds ground at its back, `faces = back`.
+  public boolean facesBack() {
+    return spec.wall() != null && spec.wall().facesBack();
+  }
+
+  /// For a wall type: whether the wall holds water, `holds = water`.
+  public boolean holdsWater() {
+    return spec.wall() != null && spec.wall().holdsWater();
+  }
+
+  /// For a tunnel type: `bored`, `covered` or `either`.
+  public String method() {
+    return spec.tunnel() == null ? "" : spec.tunnel().method();
+  }
+
+  /// For a tunnel type: the least ground over the roof, 0 for another kind.
+  public long minCover() {
+    return spec.tunnel() == null ? 0 : spec.tunnel().minCover();
+  }
+
+  TypeSpec spec() {
+    return spec;
+  }
+}

@@ -1,0 +1,154 @@
+package urban_infrastructure.authoring;
+
+import java.util.List;
+import java.util.function.IntToLongFunction;
+import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SolvedLine;
+
+/// A structure type laid along a line: the forms that stand for it, and the clear space of a
+/// tunnel.
+///
+/// This is the one implementation of `docs/types.md`, for bridges, walls and tunnels alike. A
+/// solver reads the type, lays it out, checks the cells and saves the line; the lowerer of the same
+/// component gives the forms with `StructureForms`.
+///
+/// ```java
+/// try {
+///   StructureType type = StructureType.read(problem, typeName, StructureType.Kind.BRIDGE);
+///   TypeLayout layout = TypeLayout.lay(type, request);
+///   var lowering = problem.lower(List.of(layout.line().sweep()));
+///   ...
+///   ByteBuffer file = SolvedWriter.write(1, inputs, null, layout.line(), List.of());
+/// } catch (Refusal refused) {
+///   return refused.stopped();
+/// }
+/// ```
+public final class TypeLayout {
+  private final SolvedLine line;
+  private final List<Position> clear;
+
+  private TypeLayout(SolvedLine line, List<Position> clear) {
+    this.line = line;
+    this.clear = List.copyOf(clear);
+  }
+
+  /// Lays a type along the line of a request.
+  ///
+  /// @throws Refusal when the type cannot be built there as it is written: a name that the kit
+  ///   lacks, a span longer than `max_span`, a support longer than the structure, a brace with
+  ///   nothing to be placed from, and the other stops that `docs/types.md` lists
+  public static TypeLayout lay(StructureType type, TypeRequest request) {
+    var frame = new Frame(type.spec(), request);
+    return switch (type.kind()) {
+      case BRIDGE -> bridge(frame);
+      case WALL -> wall(frame);
+      case TUNNEL -> tunnel(frame);
+    };
+  }
+
+  /// The line, with its one sweep, the points of its slots and what became of its supports.
+  public SolvedLine line() {
+    return line;
+  }
+
+  /// The blocks of a tunnel's clear space, which the solver records as ground it removes. Empty for
+  /// a bridge and a wall.
+  public List<Position> clear() {
+    return clear;
+  }
+
+  private static TypeLayout bridge(Frame frame) {
+    DeckLayout deck = DeckLayout.of(frame);
+    SupportPlaces places = SupportPlaces.of(frame);
+    var guides =
+        new GuideLayout(frame, frame::line, deck::soffit, (_, _, _) -> false)
+            .lay(places.spans(), places.moved());
+    new SectionLayout(frame, guides, (_, _, _) -> false).lay();
+    var supports = new SupportLayout(frame, places, guides, deck::soffit);
+    supports.lay();
+    new AbutmentLayout(frame, deck::soffit).lay(places.all());
+    return finish(frame, guides, supports.legs(), supports, null);
+  }
+
+  private static TypeLayout wall(Frame frame) {
+    WallLayout wall = WallLayout.of(frame);
+    SupportPlaces places = SupportPlaces.of(frame);
+    IntToLongFunction top = wall::top;
+    var guides =
+        new GuideLayout(frame, top, wall::foot, (_, _, _) -> false)
+            .lay(places.spans(), places.moved());
+    wall.build();
+    new SectionLayout(frame, guides, (_, _, _) -> false).lay();
+    var supports = new SupportLayout(frame, places, guides, top);
+    supports.lay();
+    return finish(frame, guides, supports.legs(), supports, null);
+  }
+
+  private static TypeLayout tunnel(Frame frame) {
+    TunnelLayout tunnel = TunnelLayout.of(frame);
+    var guides =
+        new GuideLayout(frame, tunnel::floor, tunnel::crown, tunnel::clear)
+            .lay(List.of(), java.util.Map.of());
+    tunnel.build();
+    new SectionLayout(frame, guides, tunnel::clear).lay();
+    return finish(frame, guides, List.of(), null, tunnel);
+  }
+
+  /// What follows once everything built from stations is in place: the cells of others are given
+  /// up, then the braces and slots are placed from what is left.
+  private static TypeLayout finish(
+      Frame frame,
+      List<GuideRun> guides,
+      List<Leg> legs,
+      SupportLayout supports,
+      TunnelLayout tunnel) {
+    List<Position> clear = tunnel == null ? List.of() : tunnel.space();
+    frame.reserved.addAll(clear);
+    release(frame);
+
+    var braces = new BraceLayout(frame, guides, legs);
+    braces.lay();
+    if (tunnel != null) {
+      releaseLamps(frame, braces.cells());
+    }
+    var slots = new SlotLayout(frame, guides, legs);
+    slots.lay();
+    SolvedLine line =
+        Emitter.emit(
+            frame,
+            slots.slots(),
+            slots.points(),
+            braces.braces(),
+            supports == null ? List.of() : supports.report());
+    return new TypeLayout(line, clear);
+  }
+
+  private static void release(Frame frame) {
+    if (frame.reserved.isEmpty()) {
+      return;
+    }
+    for (long across : frame.columns.offsets()) {
+      for (int station = frame.first; station <= frame.last(); station++) {
+        int at = station;
+        frame.columns.release(
+            across,
+            station,
+            height -> frame.blocks(across, at, height).stream().anyMatch(frame.reserved::contains));
+      }
+    }
+  }
+
+  /// A brace comes before a lamp, and the Engine would not say so, since a lamp is of a class above
+  /// the brace's.
+  private static void releaseLamps(Frame frame, java.util.Set<Position> braced) {
+    for (int station = frame.first; station <= frame.last(); station++) {
+      int at = station;
+      frame.columns.release(
+          0,
+          station,
+          height ->
+              frame.columns.rank(0, at, height) == PartClasses.LAMP
+                  && frame.blocks(0, at, height).stream().anyMatch(braced::contains));
+    }
+  }
+}
