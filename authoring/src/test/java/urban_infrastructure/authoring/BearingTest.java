@@ -254,6 +254,28 @@ final class BearingTest {
   }
 
   @Test
+  void aBatteredFaceThatNeedNotStandOverAHoleDoesNotStop() {
+    // Rock stands higher than the face's first step would reach, so the face ends there.
+    Ground holed =
+        new Holed(
+            (_, z) -> z == 1 ? Long.MIN_VALUE : LINE + 2, (_, z) -> z == 1 ? LINE + 10 : LINE + 3);
+    Ground bank = new Holed((_, z) -> z == 1 ? Long.MIN_VALUE : LINE + 2, (_, _) -> LINE + 3);
+
+    assertEquals("3..4 stone", wall("batter = 1/4", holed).column(8, 0));
+    assertEquals("3..4 stone", wall("batter = 1/4", bank).column(8, 0));
+  }
+
+  @Test
+  void aStepOfABatterInFrontOfABuriedWallHasNoCoping() {
+    Ground bank = hill((_, z) -> z < 1 ? LINE + 10 : LINE - 10);
+
+    TypeCells cells = wall("coping = coping coping_out = 1 batter = 1/4", bank);
+
+    assertEquals("", cells.column(8, 0));
+    assertEquals("-9..0 stone", cells.column(8, 1));
+  }
+
+  @Test
   void aWallThatIsNotThereHasNoFootingBesideIt() {
     TypeCells cells = wall("footing = footing", hill((x, _) -> x == 8 ? LINE + 10 : LINE - 10));
 
