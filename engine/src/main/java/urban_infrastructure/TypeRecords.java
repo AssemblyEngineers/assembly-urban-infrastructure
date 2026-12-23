@@ -1,0 +1,475 @@
+package urban_infrastructure;
+
+import static urban_infrastructure.TypeMember.choice;
+import static urban_infrastructure.TypeMember.definesGuide;
+import static urban_infrastructure.TypeMember.definesSlot;
+import static urban_infrastructure.TypeMember.facts;
+import static urban_infrastructure.TypeMember.integer;
+import static urban_infrastructure.TypeMember.joined;
+import static urban_infrastructure.TypeMember.kitBrace;
+import static urban_infrastructure.TypeMember.kitSection;
+import static urban_infrastructure.TypeMember.number;
+import static urban_infrastructure.TypeMember.records;
+import static urban_infrastructure.TypeMember.refersToGuide;
+import static urban_infrastructure.TypeMember.required;
+import static urban_infrastructure.TypeMember.role;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.extension.api.MemberPresentation.Declaration;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
+
+/// The records that bridge, wall and tunnel types share: supports, guides, sections, braces and
+/// slots. `docs/types.md` in the repository gives the meaning of each field.
+final class TypeRecords {
+  private static final String BLOCKS = "blocks";
+  private static final String STATIONS = "stations";
+  private static final String OF_THE_LENGTH = "of the length";
+  private static final Rational NONE = new Rational(0, 1);
+  private static final long MAX_ACROSS = 64;
+  private static final long MAX_UP = 384;
+  private static final long MAX_SPACING = 4096;
+
+  private TypeRecords() {}
+
+  /// The supports of a bridge, which can carry a cap under its deck.
+  static Declaration bridgeSupports(Name group) {
+    var cap = new ArrayList<Declaration>();
+    cap.add(role("cap", facts("Cap", "The role of a beam across the top. Left out, no cap.")));
+    cap.add(
+        integer(
+            "cap_deep",
+            facts("Cap depth", "How deep the cap is.").unit(BLOCKS).defaultValue(1),
+            1,
+            64));
+    cap.add(
+        integer(
+            "cap_out",
+            facts("Cap overhang", "How far the cap reaches past the deck on each side.")
+                .unit(BLOCKS)
+                .defaultValue(0),
+            0,
+            64));
+    List<Declaration> fields =
+        joined(List.of(supportPlaces(), supportShape(), cap, supportFooting()));
+    return supports("What holds the bridge up.", group, fields);
+  }
+
+  /// The supports of a wall, which are buttresses and piers beside it.
+  static Declaration wallSupports(Name group) {
+    List<Declaration> fields = joined(List.of(supportPlaces(), supportShape(), supportFooting()));
+    return supports("Buttresses and piers beside the wall.", group, fields);
+  }
+
+  /// The guides of a bridge, which can repeat in each span.
+  static Declaration bridgeGuides(Name group) {
+    Declaration over =
+        choice(
+            "over",
+            facts("Runs over", "Whether it runs once, or once in each span.")
+                .choice("structure", "Structure", "Once along the whole structure.")
+                .choice(
+                    "span",
+                    "Each span",
+                    "Once in each span. The type then has exactly one support with every.")
+                .defaultValue("structure"),
+            "structure",
+            "span");
+    MemberPresentation.Builder base =
+        base()
+            .choice("deck", "Deck", "The surface block of the deck.")
+            .choice("soffit", "Soffit", "The lowest cell of the deck. -1 is directly under it.")
+            .defaultValue("deck");
+    return guides(choice("base", base, "deck", "soffit"), List.of(over), group);
+  }
+
+  /// The guides of a wall.
+  static Declaration wallGuides(Name group) {
+    MemberPresentation.Builder base =
+        base()
+            .choice("top", "Top", "The highest block of the wall, not counting its coping.")
+            .choice(
+                "foot", "Foot", "The lowest block of the wall's front, not counting its footing.")
+            .defaultValue("top");
+    return guides(choice("base", base, "top", "foot"), List.of(), group);
+  }
+
+  /// The guides of a tunnel.
+  static Declaration tunnelGuides(Name group) {
+    MemberPresentation.Builder base =
+        base()
+            .choice("floor", "Floor", "The lowest clear cell.")
+            .choice("crown", "Crown", "The highest clear cell.")
+            .defaultValue("floor");
+    return guides(choice("base", base, "floor", "crown"), List.of(), group);
+  }
+
+  /// Kit sections drawn along guides.
+  static Declaration sections(Name group) {
+    var fields = new ArrayList<Declaration>();
+    fields.add(
+        required(kitSection("section", facts("Section", "The section of the kit to draw."))));
+    fields.add(follows("The guide that the section's at cell lies on."));
+    fields.add(across("across", "Across", "Moves it across, outward for a guide on a side."));
+    fields.add(up("up", "Up", "Moves it up."));
+    fields.add(
+        integer(
+            "every",
+            facts("Every", "Draws it only at this spacing. Left out, it is drawn at every station.")
+                .unit(STATIONS),
+            1,
+            MAX_SPACING));
+    fields.add(
+        integer(
+            "long",
+            facts("Length", "How many stations each one covers when it has every.")
+                .unit(STATIONS)
+                .defaultValue(1),
+            1,
+            64));
+    return records(
+        "sections",
+        "Section",
+        facts("Sections", "Kit sections drawn along guides.").group(group),
+        fields);
+  }
+
+  /// Straight members between two guides or supports.
+  static Declaration braces(Name group) {
+    List<Declaration> fields = joined(List.of(braceEnds(), bracePlaces()));
+    return records(
+        "braces",
+        "Brace",
+        facts("Braces", "Straight members from one guide or support to another.").group(group),
+        fields);
+  }
+
+  /// Rows of places that other elements bind to.
+  static Declaration slots(Name group) {
+    var fields = new ArrayList<Declaration>();
+    fields.add(required(definesSlot("name", facts("Name", "What a fixture calls the slot."))));
+    fields.add(follows("The guide or support it runs along."));
+    fields.add(across("across", "Across", "Moves it across, outward for a guide on a side."));
+    fields.add(up("up", "Up", "Moves it up. 1 is on top of the guide."));
+    fields.add(
+        integer(
+            "every",
+            facts("Every", "The spacing of its places, counted from the start of the line.")
+                .unit(STATIONS)
+                .defaultValue(1),
+            1,
+            MAX_SPACING));
+    return records(
+        "slots",
+        "Slot",
+        facts("Slots", "Rows of places where other elements can stand.").group(group),
+        fields);
+  }
+
+  private static Declaration supports(String description, Name group, List<Declaration> fields) {
+    return records("supports", "Support", facts("Supports", description).group(group), fields);
+  }
+
+  /// What a support is called and built of, and where along the line it stands.
+  private static List<Declaration> supportPlaces() {
+    var fields = new ArrayList<Declaration>();
+    fields.add(definesGuide("name", facts("Name", "A name for braces and slots to use.")));
+    fields.add(required(role("part", facts("Part", "The role the column is built of."))));
+    fields.add(
+        integer(
+            "every",
+            facts(
+                    "Every",
+                    "Repeats it at about this many stations, from middle to middle. Give every or"
+                        + " at, not both.")
+                .unit(STATIONS),
+            1,
+            MAX_SPACING));
+    fields.add(
+        number(
+            "at",
+            facts(
+                    "At",
+                    "Stands it once, at this fraction of the structure. Give every or at, not"
+                        + " both.")
+                .unit(OF_THE_LENGTH),
+            0,
+            1));
+    fields.add(
+        integer(
+            "least",
+            facts(
+                    "Closest spacing",
+                    "The closest two repeated supports may come, at most every. Left out, it is"
+                        + " half of every, rounded up.")
+                .unit(STATIONS),
+            1,
+            MAX_SPACING));
+    fields.add(
+        integer(
+            "within",
+            facts("May move", "How far a support with at may move either way to find ground.")
+                .unit(STATIONS)
+                .defaultValue(4),
+            0,
+            MAX_SPACING));
+    return fields;
+  }
+
+  /// How thick a support is, where across the line it stands and how high it reaches.
+  private static List<Declaration> supportShape() {
+    var fields = new ArrayList<Declaration>();
+    fields.add(
+        integer(
+            "long",
+            facts("Length", "How thick it is along the line.").unit(STATIONS).defaultValue(2),
+            1,
+            64));
+    fields.add(
+        integer(
+            "wide",
+            facts("Width", "How thick it is across the line.").unit(BLOCKS).defaultValue(2),
+            1,
+            33));
+    fields.add(side("Which side it stands on.", "Two legs, one on each side."));
+    fields.add(across("across", "Across", "Where it stands across the line."));
+    fields.add(
+        refersToGuide(
+            "to", facts("Up to", "The guide it holds up. Left out, it holds up the structure.")));
+    fields.add(
+        up("rise", "Rise", "How far its top is above what it holds. 0 ends directly under it."));
+    fields.add(
+        share("share_rise", "Rise share", "Adds this share of the structure's length to rise."));
+    return fields;
+  }
+
+  private static List<Declaration> supportFooting() {
+    var fields = new ArrayList<Declaration>();
+    fields.add(
+        role(
+            "footing",
+            facts("Footing", "The role of a wider base under each column. Left out, no footing.")));
+    fields.add(
+        integer(
+            "footing_out",
+            facts("Footing overhang", "How far the footing reaches past the column all round.")
+                .unit(BLOCKS)
+                .defaultValue(1),
+            1,
+            16));
+    fields.add(
+        integer(
+            "footing_deep",
+            facts("Footing depth", "How deep the footing is.").unit(BLOCKS).defaultValue(1),
+            1,
+            64));
+    return fields;
+  }
+
+  /// The guides of a kind.
+  ///
+  /// @param base what heights count from, which each kind has its own words for
+  /// @param over the fields that come after it in this kind alone
+  private static Declaration guides(Declaration base, List<Declaration> over, Name group) {
+    var fields = new ArrayList<Declaration>();
+    fields.add(
+        required(
+            definesGuide("name", facts("Name", "What supports, sections, braces and slots use."))));
+    fields.add(side("Which side it runs on.", "Two guides, one on each side."));
+    fields.add(across("across", "Across", "Where it runs across the line."));
+    fields.add(base);
+    for (Declaration field : over) {
+      fields.add(field);
+    }
+    fields.add(
+        number(
+            "from",
+            facts("From", "The fraction where it starts, below to.")
+                .unit(OF_THE_LENGTH)
+                .defaultValue(NONE),
+            0,
+            1));
+    fields.add(
+        number(
+            "to",
+            facts("To", "The fraction where it ends.")
+                .unit(OF_THE_LENGTH)
+                .defaultValue(new Rational(1, 1)),
+            0,
+            1));
+    for (Declaration height : guideHeights()) {
+      fields.add(height);
+    }
+    fields.add(
+        role("part", facts("Part", "The role it is built of. Left out, it is only a line.")));
+    fields.add(
+        integer("wide", facts("Width", "How wide it is.").unit(BLOCKS).defaultValue(1), 1, 33));
+    fields.add(
+        integer(
+            "deep",
+            facts("Depth", "How deep it is, down from its height.").unit(BLOCKS).defaultValue(1),
+            1,
+            64));
+    return records(
+        "guides",
+        "Guide",
+        facts("Guides", "Named lines along the structure, built or only for others to use.")
+            .group(group),
+        fields);
+  }
+
+  private static List<Declaration> guideHeights() {
+    var fields = new ArrayList<Declaration>();
+    fields.add(up("up", "Height at the start", "Its height where it starts."));
+    fields.add(
+        integer(
+            "up_middle",
+            facts(
+                    "Height in the middle",
+                    "Makes it a parabola through its ends and this height. Left out, with no"
+                        + " middle share, it is straight.")
+                .unit(BLOCKS),
+            -MAX_UP,
+            MAX_UP));
+    fields.add(
+        integer(
+            "up_end",
+            facts("Height at the end", "Its height where it ends. Left out, it is up.")
+                .unit(BLOCKS),
+            -MAX_UP,
+            MAX_UP));
+    fields.add(share("share", "Start share", "Adds this share of the length to up."));
+    fields.add(
+        share("share_middle", "Middle share", "Adds this share of the length to up_middle."));
+    fields.add(
+        number(
+            "share_end",
+            facts("End share", "Adds this share of the length to up_end. Left out, it is share.")
+                .unit(OF_THE_LENGTH),
+            -4,
+            4));
+    return fields;
+  }
+
+  private static List<Declaration> braceEnds() {
+    var fields = new ArrayList<Declaration>();
+    fields.add(
+        required(kitBrace("brace", facts("Brace", "The brace of the kit that gives its blocks."))));
+    fields.add(
+        required(refersToGuide("from", facts("From", "The guide or support it starts at."))));
+    fields.add(required(refersToGuide("to", facts("To", "The guide or support it ends at."))));
+    fields.add(across("from_across", "Start across", "Moves its start across, outward on a side."));
+    fields.add(across("to_across", "End across", "Moves its end across, outward on a side."));
+    fields.add(up("from_up", "Start up", "Moves its start up."));
+    fields.add(up("to_up", "End up", "Moves its end up."));
+    fields.add(
+        choice(
+            "to_side",
+            facts("Ends on", "Which side it ends on.")
+                .choice("same", "Same side", "The side it starts on.")
+                .choice("opposite", "Opposite side", "Laid once, from the left to the right.")
+                .defaultValue("same"),
+            "same",
+            "opposite"));
+    return fields;
+  }
+
+  private static List<Declaration> bracePlaces() {
+    var fields = new ArrayList<Declaration>();
+    fields.add(
+        integer(
+            "every",
+            facts("Every", "Repeats it at this spacing. Give every or at, not both.")
+                .unit(STATIONS),
+            1,
+            MAX_SPACING));
+    fields.add(
+        choice(
+            "spacing",
+            facts("Spacing", "How every is laid out.")
+                .choice("even", "Even", "A whole number of equal bays, the same from either end.")
+                .choice("fixed", "Fixed", "Exactly every, counted from the start.")
+                .defaultValue("even"),
+            "even",
+            "fixed"));
+    fields.add(
+        integer(
+            "start",
+            facts("Leave out", "How many places to leave out, counted from the ends.")
+                .defaultValue(0),
+            0,
+            MAX_SPACING));
+    fields.add(
+        number(
+            "step",
+            facts("Step", "How many places along it ends. It can be a fraction.")
+                .defaultValue(NONE),
+            -64,
+            64));
+    fields.add(
+        number(
+            "at",
+            facts("At", "Lays it once, at this fraction. Give every or at, not both.")
+                .unit(OF_THE_LENGTH),
+            0,
+            1));
+    fields.add(
+        number(
+            "reach",
+            facts("Reach", "How much of the length along it ends, back when below 0.")
+                .unit(OF_THE_LENGTH)
+                .defaultValue(NONE),
+            -1,
+            1));
+    fields.add(
+        choice(
+            "where",
+            facts("Where", "Lays it only where its start is higher or lower than its end.")
+                .choice("any", "Anywhere", "Wherever both ends are.")
+                .choice("above", "Start above end", "Only where it starts higher than it ends.")
+                .choice("below", "Start below end", "Only where it starts lower than it ends.")
+                .defaultValue("any"),
+            "any",
+            "above",
+            "below"));
+    return fields;
+  }
+
+  private static MemberPresentation.Builder base() {
+    return facts("Heights from", "What its heights count from.");
+  }
+
+  private static Declaration follows(String description) {
+    return required(refersToGuide("follows", facts("Follows", description)));
+  }
+
+  private static Declaration side(String description, String both) {
+    return choice(
+        "side",
+        facts("Side", description)
+            .choice("center", "Center", "Counted from the line, to the right.")
+            .choice("left", "Left", "Counted outward from the left edge.")
+            .choice("right", "Right", "Counted outward from the right edge.")
+            .choice("both", "Both sides", both)
+            .defaultValue("center"),
+        "center",
+        "left",
+        "right",
+        "both");
+  }
+
+  private static Declaration across(String name, String label, String description) {
+    return integer(
+        name, facts(label, description).unit(BLOCKS).defaultValue(0), -MAX_ACROSS, MAX_ACROSS);
+  }
+
+  private static Declaration up(String name, String label, String description) {
+    return integer(name, facts(label, description).unit(BLOCKS).defaultValue(0), -MAX_UP, MAX_UP);
+  }
+
+  private static Declaration share(String name, String label, String description) {
+    return number(name, facts(label, description).unit(OF_THE_LENGTH).defaultValue(NONE), -4, 4);
+  }
+}

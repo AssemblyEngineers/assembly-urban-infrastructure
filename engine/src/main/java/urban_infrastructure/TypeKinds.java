@@ -1,0 +1,454 @@
+package urban_infrastructure;
+
+import static urban_infrastructure.TypeMember.choice;
+import static urban_infrastructure.TypeMember.facts;
+import static urban_infrastructure.TypeMember.integer;
+import static urban_infrastructure.TypeMember.joined;
+import static urban_infrastructure.TypeMember.number;
+import static urban_infrastructure.TypeMember.records;
+import static urban_infrastructure.TypeMember.required;
+import static urban_infrastructure.TypeMember.role;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.assemblyengine.extension.api.ElementKind;
+import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.extension.api.MemberPresentation.Declaration;
+import org.assemblyengine.extension.api.MemberPresentation.Group;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
+
+/// The three kinds of structure type, `bridge_type`, `wall_type` and `tunnel_type`, as
+/// `docs/types.md` in the repository gives them.
+///
+/// They are data-only. A type sets no cells, and the solver of a structure reads it. The Engine
+/// checks only the names a type gives and uses inside itself. Every other rule of the contract, the
+/// ranges included, is the solver's to check.
+final class TypeKinds {
+  private static final String BLOCKS = "blocks";
+  private static final String STATIONS = "stations";
+  private static final String BATTER = "out per block down";
+  private static final Rational UPRIGHT = new Rational(0, 1);
+
+  private static final Name SHAPE = new Name("shape");
+  private static final Name ENDS = new Name("ends");
+  private static final Name BODY = new Name("body");
+  private static final Name TOP = new Name("top");
+  private static final Name FOOT = new Name("foot");
+  private static final Name GROUND = new Name("ground");
+  private static final Name BORE = new Name("bore");
+  private static final Name LINING = new Name("lining");
+  private static final Name PORTALS = new Name("portals");
+
+  private TypeKinds() {}
+
+  static ElementKind bridge() {
+    return kind(
+        "bridge_type",
+        List.of(
+            TypeRecords.bridgeSupports(SHAPE),
+            TypeRecords.bridgeGuides(SHAPE),
+            TypeRecords.sections(SHAPE),
+            TypeRecords.braces(SHAPE),
+            TypeRecords.slots(SHAPE),
+            integer(
+                "max_span",
+                facts(
+                        "Longest span",
+                        "The most stations between two neighboring supports. Left out, there is no"
+                            + " limit.")
+                    .unit(STATIONS)
+                    .group(SHAPE),
+                1,
+                4096),
+            role(
+                "abutment",
+                facts(
+                        "Abutment",
+                        "The role of the wall under each end of the deck. Left out, it is the part"
+                            + " of the first support.")
+                    .group(ENDS))),
+        List.of(new Group(SHAPE, "Shape"), new Group(ENDS, "Ends")));
+  }
+
+  static ElementKind wall() {
+    List<Declaration> declarations =
+        joined(
+            List.of(
+                wallBody(),
+                wallFoot(),
+                wallTop(),
+                wallGround(),
+                List.of(
+                    TypeRecords.wallSupports(SHAPE),
+                    TypeRecords.wallGuides(SHAPE),
+                    TypeRecords.sections(SHAPE),
+                    TypeRecords.braces(SHAPE),
+                    TypeRecords.slots(SHAPE))));
+    return kind(
+        "wall_type",
+        declarations,
+        List.of(
+            new Group(BODY, "Body"),
+            new Group(FOOT, "Footing and ends"),
+            new Group(TOP, "Top"),
+            new Group(GROUND, "Ground and water"),
+            new Group(SHAPE, "Added shape")));
+  }
+
+  static ElementKind tunnel() {
+    List<Declaration> declarations =
+        joined(
+            List.of(
+                tunnelBore(),
+                tunnelLining(),
+                tunnelPortals(),
+                List.of(
+                    TypeRecords.tunnelGuides(SHAPE),
+                    TypeRecords.sections(SHAPE),
+                    TypeRecords.braces(SHAPE),
+                    TypeRecords.slots(SHAPE))));
+    return kind(
+        "tunnel_type",
+        declarations,
+        List.of(
+            new Group(BORE, "Bore"),
+            new Group(LINING, "Lining, ribs and lamps"),
+            new Group(PORTALS, "Portals"),
+            new Group(SHAPE, "Added shape")));
+  }
+
+  private static ElementKind kind(String name, List<Declaration> declarations, List<Group> groups) {
+    return ElementKind.dataOnly(new Name(name), TypeMember.members(declarations))
+        .withPresentation(new MemberPresentation.Kind(declarations, groups));
+  }
+
+  private static List<Declaration> wallBody() {
+    var declarations = new ArrayList<Declaration>();
+    declarations.add(
+        required(
+            role(
+                "part",
+                facts("Part", "The role of the wall where nothing else says otherwise.")
+                    .group(BODY))));
+    declarations.add(
+        integer(
+            "thick",
+            facts("Thickness", "How thick the top is.").unit(BLOCKS).defaultValue(2).group(BODY),
+            1,
+            33));
+    declarations.add(
+        batter("batter", "Front batter", "How far the front steps out for each block down."));
+    declarations.add(
+        batter("batter_back", "Back batter", "How far the back steps out for each block down."));
+    declarations.add(
+        records(
+            "courses",
+            "Course",
+            facts("Courses", "Bands of another role.").group(BODY),
+            courses()));
+    declarations.add(
+        role(
+            "coping",
+            facts("Coping", "The role of a course on top of the wall. Left out, no coping.")
+                .group(BODY)));
+    declarations.add(
+        integer(
+            "coping_out",
+            facts("Coping overhang", "How far the coping reaches past the front and the back.")
+                .unit(BLOCKS)
+                .defaultValue(0)
+                .group(BODY),
+            0,
+            8));
+    return declarations;
+  }
+
+  private static List<Declaration> wallFoot() {
+    var declarations = new ArrayList<Declaration>();
+    declarations.add(
+        role(
+            "footing",
+            facts("Footing", "The role of a wider base under the wall. Left out, no footing.")
+                .group(FOOT)));
+    declarations.add(
+        integer(
+            "footing_out",
+            facts("Footing overhang", "How far the footing reaches past the front and the back.")
+                .unit(BLOCKS)
+                .defaultValue(1)
+                .group(FOOT),
+            1,
+            16));
+    declarations.add(
+        integer(
+            "footing_deep",
+            facts("Footing depth", "How deep the footing is.")
+                .unit(BLOCKS)
+                .defaultValue(1)
+                .group(FOOT),
+            1,
+            64));
+    declarations.add(
+        integer(
+            "returns",
+            facts(
+                    "Returns",
+                    "How far the wall turns back at an end where the ground behind falls away. 0 is"
+                        + " never.")
+                .unit(BLOCKS)
+                .defaultValue(3)
+                .group(FOOT),
+            0,
+            64));
+    return declarations;
+  }
+
+  private static List<Declaration> wallTop() {
+    var declarations = new ArrayList<Declaration>();
+    declarations.add(
+        choice(
+            "top",
+            facts("Top follows", "What the height of the top follows.")
+                .choice("crest", "Ground", "The highest natural ground beside the wall.")
+                .choice("line", "Line", "The height of the wall's line.")
+                .defaultValue("crest")
+                .group(TOP),
+            "crest",
+            "line"));
+    declarations.add(
+        integer(
+            "top_up",
+            facts("Above the ground", "How far the top is above the ground beside it.")
+                .unit(BLOCKS)
+                .defaultValue(0)
+                .appliesWhen(new Name("top"), "crest")
+                .group(TOP),
+            0,
+            384));
+    declarations.add(
+        integer(
+            "top_height",
+            facts("Height above the line", "Sets the top from the line and wins over the others.")
+                .unit(BLOCKS)
+                .group(TOP),
+            1,
+            384));
+    return declarations;
+  }
+
+  private static List<Declaration> wallGround() {
+    var declarations = new ArrayList<Declaration>();
+    declarations.add(
+        choice(
+            "faces",
+            facts("Holds ground", "Whether the wall holds ground.")
+                .choice("none", "No", "It stands free.")
+                .choice("back", "At its back", "The earthwork beside it slopes away from its back.")
+                .defaultValue("none")
+                .group(GROUND),
+            "none",
+            "back"));
+    declarations.add(
+        choice(
+            "holds",
+            facts("Holds water", "Whether the wall holds water.")
+                .choice("nothing", "No", "Water beside it is not checked.")
+                .choice("water", "Yes", "It counts as the bank of the water beside it.")
+                .defaultValue("nothing")
+                .group(GROUND),
+            "nothing",
+            "water"));
+    return declarations;
+  }
+
+  private static List<Declaration> courses() {
+    return List.of(
+        required(role("part", facts("Part", "The role the band is built of."))),
+        integer(
+            "deep", facts("Depth", "How many courses it is.").unit(BLOCKS).defaultValue(1), 1, 64),
+        choice(
+            "from",
+            facts("Counted from", "Which end of the wall it is counted from.")
+                .choice("top", "Top", "Down from the top.")
+                .choice("foot", "Foot", "Up from the foot.")
+                .defaultValue("top"),
+            "top",
+            "foot"),
+        integer(
+            "offset",
+            facts("Offset", "How many courses to leave before it.").unit(BLOCKS).defaultValue(0),
+            0,
+            384),
+        integer(
+            "every",
+            facts(
+                    "Every",
+                    "Repeats it, this many courses from one start to the next, more than deep. Left"
+                        + " out, it is laid once.")
+                .unit(BLOCKS),
+            1,
+            384));
+  }
+
+  private static List<Declaration> tunnelBore() {
+    var declarations = new ArrayList<Declaration>();
+    declarations.add(
+        choice(
+            "method",
+            facts("Method", "How the tunnel is built.")
+                .choice("bored", "Bored", "Through the ground, which stays above it.")
+                .choice("covered", "Covered", "In an open cut that is filled again.")
+                .choice("either", "Either", "Bored where there is cover enough, else covered.")
+                .defaultValue("bored")
+                .group(BORE),
+            "bored",
+            "covered",
+            "either"));
+    declarations.add(
+        integer(
+            "clear_width",
+            facts(
+                    "Clear width",
+                    "The width that stays clear. Left out, it is the width of what the tunnel"
+                        + " carries.")
+                .unit(BLOCKS)
+                .group(BORE),
+            1,
+            65));
+    declarations.add(
+        integer(
+            "clear_height",
+            facts("Clear height", "The height that stays clear, across the whole width.")
+                .unit(BLOCKS)
+                .defaultValue(7)
+                .group(BORE),
+            2,
+            64));
+    declarations.add(
+        integer(
+            "min_cover",
+            facts("Least cover", "The least ground over the roof.")
+                .unit(BLOCKS)
+                .defaultValue(2)
+                .group(BORE),
+            2,
+            384));
+    return declarations;
+  }
+
+  private static List<Declaration> tunnelLining() {
+    var declarations = new ArrayList<Declaration>();
+    declarations.add(
+        required(
+            records(
+                "lining",
+                "Layer",
+                facts("Lining", "The layers around the clear space, from the inside out.")
+                    .group(LINING),
+                layers())));
+    declarations.add(
+        role(
+            "rib",
+            facts("Ribs", "The role of a ring in place of the first layer. Left out, no ribs.")
+                .group(LINING)));
+    declarations.add(
+        integer(
+            "rib_every",
+            facts("Rib spacing", "The spacing of the ribs.")
+                .unit(STATIONS)
+                .defaultValue(6)
+                .group(LINING),
+            2,
+            4096));
+    declarations.add(
+        integer(
+            "rib_long",
+            facts("Rib length", "How many stations a rib covers, less than its spacing.")
+                .unit(STATIONS)
+                .defaultValue(1)
+                .group(LINING),
+            1,
+            64));
+    declarations.add(
+        role(
+            "lamp",
+            facts("Lamps", "The role of a light set in the roof. Left out, no lamps.")
+                .group(LINING)));
+    declarations.add(
+        integer(
+            "lamp_every",
+            facts("Lamp spacing", "The spacing of the lamps.")
+                .unit(STATIONS)
+                .defaultValue(8)
+                .group(LINING),
+            1,
+            4096));
+    return declarations;
+  }
+
+  private static List<Declaration> layers() {
+    return List.of(
+        required(role("part", facts("Part", "The role the layer is built of."))),
+        choice(
+            "where",
+            facts("Covers", "Which sides of the clear space it covers.")
+                .choice("all", "All round", "The roof, the walls and the floor.")
+                .choice("roof", "Roof", "The roof only.")
+                .choice("walls", "Walls", "Both walls only.")
+                .choice("floor", "Floor", "The floor only.")
+                .defaultValue("all"),
+            "all",
+            "roof",
+            "walls",
+            "floor"));
+  }
+
+  private static List<Declaration> tunnelPortals() {
+    var declarations = new ArrayList<Declaration>();
+    declarations.add(
+        role(
+            "portal",
+            facts(
+                    "Portal",
+                    "The role each portal is built of. Left out, it is the part of the first lining"
+                        + " layer.")
+                .group(PORTALS)));
+    declarations.add(
+        choice(
+            "portal_form",
+            facts("Portal form", "The shape of a portal.")
+                .choice("headwall", "Headwall", "A wall across the mouth.")
+                .choice("collar", "Collar", "A ring around the mouth, one block longer.")
+                .choice("flush", "Flush", "The lining ends at the ground.")
+                .defaultValue("headwall")
+                .group(PORTALS),
+            "headwall",
+            "collar",
+            "flush"));
+    declarations.add(
+        integer(
+            "portal_up",
+            facts("Portal height", "How far a headwall or a collar stands above the roof.")
+                .unit(BLOCKS)
+                .defaultValue(2)
+                .group(PORTALS),
+            0,
+            64));
+    declarations.add(
+        integer(
+            "portal_out",
+            facts("Portal width", "How far it reaches past the lining on each side.")
+                .unit(BLOCKS)
+                .defaultValue(3)
+                .group(PORTALS),
+            0,
+            64));
+    return declarations;
+  }
+
+  private static Declaration batter(String name, String label, String description) {
+    return number(
+        name, facts(label, description).unit(BATTER).defaultValue(UPRIGHT).group(BODY), 0, 1);
+  }
+}
