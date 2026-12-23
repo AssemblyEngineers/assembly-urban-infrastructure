@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
 import static urban_infrastructure.authoring.TypeCells.BED;
 import static urban_infrastructure.authoring.TypeCells.LINE;
@@ -561,5 +562,92 @@ final class BridgeRuleTest {
     assertEquals("SURFACE test:deck", cells.cell(4, 0, 0));
     assertEquals("BODY test:h", cells.cell(4, -1, 0));
     assertEquals("BODY test:g", cells.cell(4, 1, 0));
+  }
+
+  @Test
+  void aCapReachesPastTheDeckByItsOwnNumberOfBlocksOnBothSides() {
+    TypeCells cells =
+        bridge(
+            "supports = [ { part = pier every = 8 long = 1 across = 1 side = both cap = cap"
+                + " cap_out = 2 } ]",
+            16);
+
+    assertEquals(List.of(8L), cells.stations(16, -1, 4, "cap"));
+    assertEquals(List.of(8L), cells.stations(16, -1, -4, "cap"));
+    assertEquals("", cells.column(8, 5));
+    assertEquals("", cells.column(8, -5));
+  }
+
+  @Test
+  void aDrawnSectionCoversItsOwnNumberOfStations() {
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = g across = 5 } ]"
+                + " sections = [ { section = deck_1 follows = g every = 8 long = 2 } ]",
+            16);
+
+    assertEquals(List.of(0L, 1L, 15L, 16L), cells.stations(16, 0, 5, "deck"));
+  }
+
+  /// A level bed where each abutment is three stations long and supports move by some stations.
+  private static Ground long3(int move) {
+    var bed = new TypeCells.Uneven((_, _) -> LINE - 10, LINE, move, false);
+    return new Ground() {
+      @Override
+      public OptionalLong bearing(long x, long z) {
+        return bed.bearing(x, z);
+      }
+
+      @Override
+      public long surface(long x, long z) {
+        return bed.surface(x, z);
+      }
+
+      @Override
+      public Stand stand(SupportPlace place) {
+        return bed.stand(place);
+      }
+
+      @Override
+      public int abutment(boolean atStart) {
+        return 3;
+      }
+
+      @Override
+      public boolean fallsAway(long x, long z, long top) {
+        return false;
+      }
+    };
+  }
+
+  @Test
+  void anAbutmentIsAsLongAsTheGroundAsks() {
+    TypeCells cells = bridge("", 16, long3(0));
+
+    assertEquals(List.of(0L, 1L, 2L, 14L, 15L, 16L), cells.stations(16, -5, 0, "abutment"));
+  }
+
+  @Test
+  void aFootingReachesPastItsLegByItsOwnNumberOfBlocks() {
+    TypeCells cells =
+        bridge(
+            "supports = [ { part = pier at = 1/2 long = 1 footing = footing footing_out = 2 } ]",
+            16);
+
+    assertEquals(List.of(6L, 7L, 8L, 9L, 10L), cells.stations(16, -9, 0, "footing"));
+    assertEquals(List.of(6L, 7L, 8L, 9L, 10L), cells.stations(16, -9, 3, "footing"));
+    assertEquals("", cells.column(8, 4));
+  }
+
+  @Test
+  void aSupportMovedFartherThanItsWithinIsAFaultOfTheGround() {
+    var moves = new TypeCells.Uneven((_, _) -> LINE - 10, LINE, 3, false);
+
+    IllegalArgumentException fault =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> bridge("supports = [ { part = pier at = 1/2 within = 1 } ]", 16, moves));
+
+    assertEquals("the ground moved a support 3 stations, more than its within", fault.getMessage());
   }
 }
