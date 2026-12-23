@@ -1,4 +1,5 @@
 # The built-in structure types and three that nobody planned for, in the contract of docs/types.md.
+#
 # A viaduct over land, on a small pier every 8 blocks.
 bridge_type std_piers {
   guides = [

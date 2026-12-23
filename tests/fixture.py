@@ -201,6 +201,7 @@ def verify_type_names(runtime, target):
     ae = runtime / "ae"
     edits = (
         ("{ part = pier every = 8", "{ part = not_in_a_kit every = 8", []),
+        ("follows = crown", "follows = crwn", [("AE2520", "undefined_name")]),
         ("from = tower to = tower", "from = towr to = tower", [("AE2520", "undefined_name")]),
         (
             "{ name = crown side = right }",

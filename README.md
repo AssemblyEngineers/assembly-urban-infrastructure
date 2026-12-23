@@ -306,9 +306,9 @@ Last it edits the road into members no deck can be laid from, and checks that pl
 solve and that the solve gives the reason.
 
 The site also holds [one type of every form](fixture/types.ae) that the contract names, and planning
-reports nothing about them. In a copy, `planTest` misspells the name of a guide and gives one name to
-two guides, and expects the Engine's findings. A role that no kit has gets none, since only a
-structure's solver reads the kit.
+reports nothing about them. In a copy, `planTest` misspells the name of a guide and that of a
+support, and gives one name to two guides. It expects the Engine's findings for each. A role that no
+kit has gets none, since only a structure's solver reads the kit.
 
 In another copy of the site it adds an earthwork that lists the road in `fits`, and checks that
 `ae solve --stale` solves the road first and then the earthwork. It does not accept or plan the

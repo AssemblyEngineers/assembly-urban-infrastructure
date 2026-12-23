@@ -22,8 +22,8 @@ import org.assemblyengine.extension.api.Rational;
 /// `docs/types.md` in the repository gives them.
 ///
 /// They are data-only. A type sets no cells, and the solver of a structure reads it. The Engine
-/// checks only the names a type gives and uses inside itself. Every other rule of the contract, the
-/// ranges included, is the solver's to check.
+/// checks what these declarations say of names, words, types and what is required. The ranges are
+/// only advice to editors, so they and every rule between members are the solver's to check.
 final class TypeKinds {
   private static final String BLOCKS = "blocks";
   private static final String STATIONS = "stations";
@@ -49,8 +49,8 @@ final class TypeKinds {
             TypeRecords.bridgeSupports(SHAPE),
             TypeRecords.bridgeGuides(SHAPE),
             TypeRecords.sections(SHAPE),
-            TypeRecords.braces(SHAPE),
-            TypeRecords.slots(SHAPE),
+            TypeRecords.braces(SHAPE, TypeRecords.GUIDE_OR_SUPPORT),
+            TypeRecords.slots(SHAPE, TypeRecords.GUIDE_OR_SUPPORT),
             integer(
                 "max_span",
                 facts(
@@ -83,8 +83,8 @@ final class TypeKinds {
                     TypeRecords.wallSupports(SHAPE),
                     TypeRecords.wallGuides(SHAPE),
                     TypeRecords.sections(SHAPE),
-                    TypeRecords.braces(SHAPE),
-                    TypeRecords.slots(SHAPE))));
+                    TypeRecords.braces(SHAPE, TypeRecords.GUIDE_OR_SUPPORT),
+                    TypeRecords.slots(SHAPE, TypeRecords.GUIDE_OR_SUPPORT))));
     return kind(
         "wall_type",
         declarations,
@@ -106,8 +106,8 @@ final class TypeKinds {
                 List.of(
                     TypeRecords.tunnelGuides(SHAPE),
                     TypeRecords.sections(SHAPE),
-                    TypeRecords.braces(SHAPE),
-                    TypeRecords.slots(SHAPE))));
+                    TypeRecords.braces(SHAPE, TypeRecords.GUIDE),
+                    TypeRecords.slots(SHAPE, TypeRecords.GUIDE))));
     return kind(
         "tunnel_type",
         declarations,
