@@ -650,4 +650,24 @@ final class BridgeRuleTest {
 
     assertEquals("the ground moved a support 3 stations, more than its within", fault.getMessage());
   }
+
+  @Test
+  void anUprightLineMovesOffAHostsDeckWholeAndAsFarAsTwoBlocks() {
+    TypeCells cells =
+        TypeCells.of(
+            BRIDGE,
+            "abutment = abutment"
+                + " guides = [ { name = top across = 1 up = 6 part = g },"
+                + " { name = low across = 1 } ]"
+                + " braces = [ { brace = tie from = top to = low every = 8 } ]",
+            16,
+            TypeDeck.carried(5, 1),
+            TypeCells.BED,
+            TypeRequest.Choices.none());
+
+    // Offsets 1 and 2 are the deck's, so both ends stand 2 blocks farther out.
+    assertEquals("0..6 tie", cells.column(8, 3));
+    assertEquals("6 g", cells.column(8, 1));
+    assertEquals("", cells.column(8, 2));
+  }
 }
