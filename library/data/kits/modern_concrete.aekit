@@ -1,8 +1,8 @@
 # Modern concrete: the look of a bridge, wall or tunnel cast in place. Light gray and white concrete
-# are the structure, gray concrete the footings and bands, smooth stone slabs the edge of the deck,
-# with glass panes for parapets, chains for hangers, iron for cables and sea lanterns for lamps.
-# Concrete has no stairs, slabs or walls in 1.20.1, so sloped parts take a near match in color:
-# smooth quartz for white concrete and andesite for light gray. Lamp posts are andesite walls.
+# are the structure, gray concrete the footings and bands, smooth stone the edge of the deck, the
+# plinth and the portals, with glass panes for parapets, chains for hangers, iron for cables and lamp
+# posts and sea lanterns for lamps. Concrete has no stairs or slabs in 1.20.1, so sloped parts take a
+# near match in color: smooth quartz for white concrete and andesite for light gray.
 # Copy this file into a site and change it to make a look of your own.
 kit modern_concrete {
   version = 1
@@ -28,22 +28,22 @@ kit modern_concrete {
     # Walls.
     wall = "minecraft:light_gray_concrete"
     band = "minecraft:gray_concrete"
-    plinth = "minecraft:gray_concrete"
+    plinth = "minecraft:smooth_stone"
     coping = "minecraft:white_concrete"
     # Tunnels. Their lamp is flush in the roof, so it is a whole block.
     lining = "minecraft:light_gray_concrete"
     invert = "minecraft:gray_concrete"
     tunnel_rib = "minecraft:white_concrete"
     lamp_light = "minecraft:sea_lantern"
-    portal = "minecraft:white_concrete"
+    portal = "minecraft:smooth_stone"
     # Street lamps and bollards.
-    lamp_post = "minecraft:andesite_wall"
+    lamp_post = "minecraft:iron_bars"
     lamp_head = "minecraft:sea_lantern"
   }
   legend = { d = deck c = curb p = parapet w = wall b = band k = coping n = plinth f = footing l = lining i = invert }
 }
 
-# Hangs the deck of std_arch and std_suspension from a rib or a cable.
+# Hangs the deck of std_arch and std_suspension. A level one lies along the path, however it runs.
 brace hanger {
   flat = "minecraft:chain[axis=x]"
   gentle = "minecraft:chain[axis=x]"
