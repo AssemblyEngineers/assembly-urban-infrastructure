@@ -180,8 +180,7 @@ public final class TypeLayout {
     var cells = new ArrayList<>(spare.cells(braces.cells()));
     if (!frame.reserved.isEmpty()) {
       var closing = new Closing(frame, braces.cells(), cells);
-      closing.fills(line.sweep(), spare.isEmpty() ? null : whole);
-      if (tunnel != null) {
+      if (closing.fills(line.sweep(), spare.isEmpty() ? null : whole) && tunnel != null) {
         closing.clearSpace(clear, tunnel);
       }
     }
