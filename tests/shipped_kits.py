@@ -88,6 +88,13 @@ def read(name):
     )
 
 
+def state_of(string, registry):
+    """A block's id and the whole state it is placed in: the registry's default and what the string
+    names."""
+    block, properties = block_of(string)
+    return block, registry[block]["states"]["default"] | properties
+
+
 def block_strings(kit):
     """Every block string of a kit."""
     return [*kit.roles.values(), *(one for brace in kit.braces.values() for one in brace.values())]
