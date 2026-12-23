@@ -183,10 +183,12 @@ calls `TypeLayout.lay` with a `TypeRequest`:
 | `deck` | A `TypeDeck`: a section of the kit, the deck of the carried element or none |
 | `choices` | What the structure says in place of its type |
 
-The result has the `SolvedLine` to save with `SolvedWriter`, the cells of the structure's own deck
-for `requireDeckSteps` and the clear space of a tunnel. A type that cannot be built along the line
-throws a `Refusal` that names the type and the record. The lowerer then returns
-`StructureForms.lower`, which reads the saved file and gives one walked sweep.
+The result has the `SolvedLine` and the `cells` to save with `SolvedWriter`, the `forms` to lower
+them with `Problem.lower`, the walked surface of the structure's own deck for `requireDeckSteps` and
+the clear space of a tunnel. A type that cannot be built along the line throws a `Refusal` that
+names the type and the record. The lowerer then returns `StructureForms.lower`, which reads the saved
+file and gives one walked sweep, and cells set one by one where the sweep had to give up part of a
+stretch.
 
 The classes that the layout gives its parts are these. A deck is `surface` at the line's height,
 `edge` above it and `body` below it. A lamp is `fixture`. Everything else is `body`. Nothing is
@@ -431,6 +433,7 @@ climb on slants.
 | --- | --- | --- |
 | `validateRuntimePin` | Checks that the pin is well formed and that the build compiles against the Earthworks it names | No |
 | `fixtureTests` | Python tests for the runtime pin, site publication, solve acceptance, the gate harness, the proof terrain and the shipped kits | No |
+| `:authoring:engineTest` | Lays types out over the lowering of the Engine runtime: closed linings, brace ends beside a carried deck, bends and the edge of the site | Yes |
 | `fixtureSite` | Installs the components into a site under `build/fixture` with `ae component add --file` | Yes |
 | `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, takes the test structures through their stale solves and stops, plans the shipped kits, and checks that the loader refuses a forbidden class | Yes |
 | `proofTest` | Plans an empty design over the [ground of each proof case](tests/proof/README.md), and over the real cuts that are there | Yes |
@@ -622,7 +625,7 @@ changes.
 
 | Variable | Read by | Meaning |
 | --- | --- | --- |
-| `AE_RUNTIME` | `fixtureSite`, `planTest`, `proofTest`, the live gate | Absolute path of the Engine installation to use instead of the pinned `path`. It must be the pinned revision |
+| `AE_RUNTIME` | `engineTest`, `fixtureSite`, `planTest`, `proofTest`, the live gate | Absolute path of the Engine installation to use instead of the pinned `path`. It must be the pinned revision |
 | `AE_PLAN_MAX_HEAP` | The runtime's `ae plan`, in `planTest`, `proofTest` and the live gate | Java heap limit for planning, such as `4g`. When it is unset the launcher uses `6g`, and `proofTest` and the live gate pass `2g` |
 | `AE_REAL_TERRAIN_CACHE` | `proofTest` | Folder of the [real cuts](tests/proof/README.md#real-cuts), as `-PrealTerrainCache` gives it |
 | `AE_REAL_TERRAIN` | `proofTest` | `absent` skips the real cuts, as `-PrealTerrain=absent` does |

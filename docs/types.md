@@ -13,7 +13,8 @@ This page is the contract. A solver reads a type through it, the
 same code as a built-in one.
 
 The Engine knows the three kinds, so a design can hold types and `ae plan` checks the names in them.
-No solver reads a type yet.
+The authoring part [reads a type and lays it out](../README.md#laying-out-a-structure-type), but no
+published kind of structure uses one yet.
 
 ## Words
 
@@ -261,6 +262,8 @@ cable is, or only be a line for other records to use.
 Height along a guide:
 
 * With neither `up_middle` nor `share_middle` it is a straight line from one end to the other.
+* With `share_middle` and no `up_middle`, the middle starts halfway between the two ends, their
+  shares included, and `share_middle` is added to that.
 * With either, it is the parabola through its two ends and its middle. For heights `a`, `m` and `b`
   at the start, middle and end, the height a fraction `t` of the way along is
   `a + (4m - 3a - b)t + 2(a + b - 2m)t²`. `t` is 0 at the station where the guide's stretch begins
@@ -647,7 +650,17 @@ the field and the value:
 * two sections or slots with one name, once `_left` and `_right` are added
 * a brace line with no built section at its station to be placed from, or one that would take a cell
   of a host's deck
-* a support longer than the structure
+* a support longer than the structure, or a drawn section or a rib longer than it
+* a tunnel with a path of its own and no `clear_width` nor a `section` that says its width
+* a kit section for a tunnel's lining that does not leave the clear space empty, or lining layers
+  that do not cover all four sides
+* a slot whose places are not at one distance from the cells they can be placed from, which the
+  Engine's one slot cannot say. This happens when the slot stands `across` or `up` from a guide, or
+  follows one that is not built, and the column it has to be placed from does not run level with
+  that guide. Give the guide a `part` and write the slot without `across`, so that it stands on the
+  guide's own cells, or move it to a column that runs level with the guide
+* a guide or a part further than 4096 blocks from its line
+* an offset at which the line cannot be laid past a bend, or at which it leaves the site
 * nothing bearing under any column of an abutment, or under a column of a wall
 * a bend beside which the Engine would fill a block of a host's deck or of the clear space, between
   two columns of the structure. Give the bend a radius or the structure another width
