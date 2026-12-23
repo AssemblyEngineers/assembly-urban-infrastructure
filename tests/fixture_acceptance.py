@@ -76,11 +76,12 @@ def store_moves(site, stage, solved, store, element):
     return moves
 
 
-def accept_solution(site, result, element, member):
+def accept_solution(site, result, element, member, design=None):
     """Move the solver's staged files to the element's solved member and its solver's store.
 
     A solve offers its solved file and, from a solver that keeps a store, that store's files too.
-    Every offer is checked before any file is moved.
+    Every offer is checked before any file is moved. `design` is the file that declares the element,
+    when it is not named after it.
     """
     site = site.resolve(strict=True)
     require(result["outcome"] == "done" and result["refused"] is None, "Expected a completed solve")
@@ -88,7 +89,7 @@ def accept_solution(site, result, element, member):
     solved, *stores = result["edit"]["documentChanges"]
     require(solved["kind"] == "solvedFile" and solved["version"] is None, "Expected a closed file")
 
-    design = offer_path(solved["designUri"], site / (element + ".ae"))
+    design = offer_path(solved["designUri"], site / (design or element + ".ae"))
     require(digest(design.read_bytes()) == solved["designFingerprint"], "The design changed")
     stage = site / ".ae/jobs" / result["job"]
     payload = staged_payload(solved, stage / "solution", solved["solutionFingerprint"])

@@ -11,3 +11,8 @@ project(':postAuthoring').projectDir = file('tests/post/authoring')
 include 'roadEngine', 'roadAuthoring'
 project(':roadEngine').projectDir = file('tests/road/engine')
 project(':roadAuthoring').projectDir = file('tests/road/authoring')
+
+// And a test kind of structure, which declares the members every kind of structure shares.
+include 'structureEngine', 'structureAuthoring'
+project(':structureEngine').projectDir = file('tests/structure/engine')
+project(':structureAuthoring').projectDir = file('tests/structure/authoring')

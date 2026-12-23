@@ -134,7 +134,7 @@ class RuntimeValidationTest(unittest.TestCase):
         self.write_record(revision="0" * 40)
         jar = self.runtime / "unused.jar"
         with self.assertRaises(runtime.RuntimeRefused):
-            fixture.install(self.runtime, self.runtime / "site", jar, jar, jar, jar)
+            fixture.install(self.runtime, self.runtime / "site", jar, jar, jar, jar, jar)
         self.assertFalse((self.runtime / "site").exists())
 
 

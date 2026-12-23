@@ -1,6 +1,6 @@
 site urban_infrastructure_fixture {
   language = 1
-  uses = ["earthworks", "urban_infrastructure", "postfixture", "roadfixture"]
+  uses = ["earthworks", "urban_infrastructure", "postfixture", "roadfixture", "structurefixture"]
   dimension = "minecraft:overworld"
-  bounds = { min = [0, -64, 0] max = [31, 8, 15] }
+  bounds = { min = [0, -64, 0] max = [31, 8, 31] }
 }
