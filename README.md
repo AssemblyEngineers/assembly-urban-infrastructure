@@ -4,9 +4,10 @@ Urban Infrastructure is an Assembly Engine extension for the things a city needs
 buildings, such as bridges, tunnels, retaining walls and sewers. It builds on
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks), which shapes the
 ground around them. A design can hold structure types today (`bridge_type`, `wall_type` and
-`tunnel_type`), but no structure that uses one yet. The Engine part declares the types and the site
-settings and holds [the members every kind of structure shares](#the-members-of-a-structure). The
-entry classes of the authoring worker and Studio register nothing.
+`tunnel_type`), but no published kind of structure uses one yet. The Engine part declares the types
+and the site settings and holds [the members every kind of structure shares](#the-members-of-a-structure),
+and the authoring part [lays a type out](#laying-out-a-structure-type) for such a kind. The entry
+classes of the authoring worker and Studio register nothing.
 
 A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
 blocks that stay clear over a road and over water across its full width. Nothing reads them yet, and
@@ -154,8 +155,8 @@ The [test structure](#the-test-structure) uses all of them.
 
 | Package | What to call |
 | --- | --- |
-| `urban_infrastructure` | `StructureMembers` for the members, their reads and the solved file's inputs, and `Solved` for what the solver saved |
-| `urban_infrastructure.authoring` | `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below |
+| `urban_infrastructure` | `StructureMembers` for the members, their reads and the solved file's inputs, `Solved` for what the solver saved and `StructureForms` for the forms of a type's layout |
+| `urban_infrastructure.authoring` | `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, and `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type) |
 
 `StructureLine.read`, `requireSteps` and `requireDeckSteps` throw a `Refusal`, and `KeepOut.met`
 gives one. The solver returns its `stopped()`. `SolvedWriter.write` throws `SolvedWriter.TooLarge`
@@ -165,6 +166,31 @@ a `Stopped` of its own with their message.
 `requireSteps` looks at the line before anything is laid. It cannot see what the Engine does with a
 sweep beside a slant or a sharp corner, so a solver also calls `requireDeckSteps` on the cells that
 `Problem.lower` gives for its deck.
+
+### Laying out a structure type
+
+`TypeLayout` is the one reading of [the contract for structure types](docs/types.md), for bridges,
+walls and tunnels alike. A solver reads the type its structure names with `StructureType.read`, then
+calls `TypeLayout.lay` with a `TypeRequest`:
+
+| Part of the request | What the solver gives |
+| --- | --- |
+| `line` | The `StructureLine` of the structure |
+| `lower` | `problem::lower`. The Engine does not give a component the corners of an offset line, so the layout asks it where each station's cell is |
+| `kit` | The kit with the type's roles, braces and sections |
+| `ground` | A `Ground`: bearing, surface, what becomes of a support and how long an abutment is. `Ground.level` is a level bed |
+| `roles` | A `TypeRoles`: the caller's role for each class of part |
+| `deck` | A `TypeDeck`: a section of the kit, the deck of the carried element or none |
+| `choices` | What the structure says in place of its type |
+
+The result has the `SolvedLine` to save with `SolvedWriter`, the cells of the structure's own deck
+for `requireDeckSteps` and the clear space of a tunnel. A type that cannot be built along the line
+throws a `Refusal` that names the type and the record. The lowerer then returns
+`StructureForms.lower`, which reads the saved file and gives one walked sweep.
+
+The classes that the layout gives its parts are these. A deck is `surface` at the line's height,
+`edge` above it and `body` below it. A lamp is `fixture`. Everything else is `body`. Nothing is
+`overlay` or `earth`.
 
 A structure carries or crosses an element of another component, such as a road, which is its
 host. No kind of structure exists yet. What reads a host is `HostLine` in
@@ -367,8 +393,9 @@ along with it. When the default cannot be used, `ae plan` reports `AE2344` at th
 element that leaves `kit` out. Its cause is `unlocked_library` when `ae.lock` locks no library of
 that id, `missing` when the library has no such file and `unreadable_kit` when the kit has findings
 of its own. The remedy is a component whose library has the kit, or `kit` written on the element.
+A default `type` that no locked library has is `AE2344` too, with the cause `unknown_element`.
 `urban_infrastructure` carries [two kits](#the-shipped-kits), and no kind names one as its default
-yet.
+yet. It carries no type of its own yet.
 
 ### The test structure
 
@@ -378,20 +405,23 @@ offline fixture site and is never published. It has the members above and `width
 from 1 to 9. Its component carries a library whose `kits/plain.aekit` is the default of `kit` and
 whose `test_beam` is the default of `type`.
 
-Its solver, `deck`, saves a flat deck of the kit's role `deck` over the stretch, each of its
-sections one block high. A climb can still put a second cell in a column beside a slant or a corner.
-The solver checks the deck for steps along the line and again in the cells that the Engine would give
-it, which it also checks against `keep` and the protections. On a path of its own the deck is at the height of the line. A carried deck lies one
-block below the host's stations, directly under the host's deck, whose cells are the host's. The
-solver also stops on a written `section`, which nothing reads yet, on an even width or one outside
-1 to 9, on a kit with no role `deck` and on a deck the Engine cannot plan, such as one that leaves
-the site.
+Its solver, `deck`, lays the structure's `bridge_type` with the library, on a level bed at the
+bottom of the site. On a path of its own the deck is drawn from the kit's section that `section`
+names, or `deck_` and the width, with its surface at the height of the line. A carried structure has
+the host's deck and draws none. The solver checks the line for steps before it lays anything, then
+the deck's cells as the Engine gives them, and all the cells against `keep` and the protections. It
+also stops on an even width or one outside 1 to 9, on a kit with no role `deck` for a deck of its
+own and on a structure the Engine cannot plan.
 
 [`fixture/structure.ae`](fixture/structure.ae) declares four of them. `arc` turns a rounded corner
 on its own path and `ramp` climbs on one. `over` carries the whole stand-in road and `span` a
 stretch of it, and the two overlap. Both are in one design file, so the later one takes the cells
 they share without a finding. `arc` and `over` leave `kit` out, and the other two name
-`data/kits/brick.aekit`.
+`data/kits/brick.aekit`. `span` names a type that the file declares and the others leave `type` out.
+
+`planTest` also lowers the Engine's own `arch` fixture, written as a `bridge_type`, and compares it
+cell by cell, and a type with three guides, braces and two slots on a straight line, a curve and a
+climb on slants.
 
 ## Offline checks
 

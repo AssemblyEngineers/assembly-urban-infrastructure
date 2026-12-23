@@ -11,6 +11,7 @@ test kind takes for the ground: the lowest block of the site.
 import json
 import shutil
 import zipfile
+from pathlib import Path
 
 from fixture_acceptance import accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
@@ -513,6 +514,166 @@ def stop_for_a_protection(ae, site, inputs):
     )
 
 
+# The Engine's `arch` type as a bridge type. `level` is not built: it gives the braces and the slot
+# a place at the height of the deck.
+ARCH_DESIGN = """
+test_structure span_of_arch {
+  type = arch
+  path = [[8, -40, 4], [24, -40, 4]]
+  width = 1
+}
+
+bridge_type arch {
+  abutment = abutment
+  guides = [
+    { name = level },
+    { name = rib up = -9 up_middle = -2 part = rib }
+  ]
+  braces = [ { brace = spandrel from = rib to = level every = 3 spacing = fixed } ]
+  slots = [ { name = parapet follows = level across = 1 up = 1 every = 8 } ]
+}
+"""
+# Three guides, braces and two slots.
+BUSY_TYPE = """
+bridge_type busy {
+  guides = [
+    { name = rail side = both up = 3 part = rail },
+    { name = rib side = both across = 1 base = soffit up = -5 up_middle = -2 part = rib },
+    { name = beam base = soffit up = -1 wide = 3 part = beam }
+  ]
+  supports = [ { part = pier at = 1/2 long = 3 footing = pier } ]
+  braces = [ { brace = post from = rib to = rail every = 4 } ]
+  slots = [
+    { name = top follows = rail up = 1 every = 4 },
+    { name = under follows = beam every = 4 }
+  ]
+}
+"""
+# A level straight line, a level curve and a line on slants that climbs around a sharp corner.
+BUSY_LINES = {
+    "straight": "path = [[6, -40, 8], [24, -40, 8]]",
+    "curved": "path = [[6, -40, 8], [20, -40, 8], [20, -40, 24]]\n  radius = [6]",
+    "climbing": "path = [[5, -49, 24], [6, -50, 8], [22, -52, 13]]",
+}
+
+
+def plan_alone(ae, site, design, name):
+    """Solve and plan a site that holds one structure, and give its blocks by position."""
+    declare_alone(site, design)
+    inputs = selectors(site)
+    results = solve_stale(ae, site, inputs)
+    assert list(results) == [name], results
+    accept_solution(site, results[name], name, "solved", "structure.ae")
+    return assert_plan(ae, site, inputs)[name]
+
+
+def arch_cells():
+    """The fixture's cells where the site has the arch, by position."""
+    blocks = {"deck": OAK, "rib": block("stone_bricks"), "spandrel_steep": BRICKS}
+    cells = {}
+    for line in (Path(__file__).parent / "structure/arch_cells.txt").read_text().splitlines():
+        if line.startswith("set "):
+            _, x, y, z, part, *_ = line.split()
+            cells[int(x) + 8, int(y) - 60, int(z) + 4] = blocks[part]
+    return cells
+
+
+def check_arch(ae, site):
+    """The Engine's `arch` as a bridge type lowers to the fixture's cells, but for what the contract
+    does on purpose. Any other difference fails."""
+    cells = plan_alone(ae, site, ARCH_DESIGN, "span_of_arch")
+    expected = arch_cells()
+    rib, spandrel = block("stone_bricks"), BRICKS
+
+    def at(x, height):
+        """A cell at a station of the arch, which starts at x 8 with its deck at -40."""
+        return (x + 8, height - 60, 4)
+
+    # The fixture gives the rib's height at too few stations and so slopes the level run at its
+    # crown, where the contract keeps it level: stations 8 to 10.
+    crown = {
+        at(8, 17): (None, rib),
+        at(9, 17): (None, spandrel),
+        at(10, 18): (rib, None),
+    }
+    # A brace wins over the rib and the deck in the fixture. The contract ranks a guide and a deck
+    # above a brace. These are the twelve such cells.
+    braced = {
+        at(x, height): (held, spandrel)
+        for x, height, held in (
+            (0, 11, rib),
+            (0, 20, OAK),
+            (3, 15, rib),
+            (3, 20, OAK),
+            (6, 18, rib),
+            (6, 20, OAK),
+            (9, 18, rib),
+            (9, 20, OAK),
+            (12, 16, rib),
+            (12, 20, OAK),
+            (15, 13, rib),
+            (15, 20, OAK),
+        )
+    }
+    # The fixture's arch stands on nothing. A bridge without supports ends on an abutment, from
+    # under its deck to the bed, but for the cell the rib has at the start. It wins over a brace.
+    abutment = block("gray_concrete")
+    ends = {
+        at(x, height)
+        for x in (0, 16)
+        for height in range(MIN_Y + 1 + 60, 20)
+        if cells.get(at(x, height)) != rib
+    }
+    abutments = {position: (abutment, expected.get(position)) for position in ends}
+    listed = {**crown, **braced, **abutments}
+    found = {
+        position: (cells.get(position), expected.get(position))
+        for position in cells.keys() | expected.keys()
+        if cells.get(position) != expected.get(position)
+    }
+    assert found == listed, differences(found, listed)
+
+
+def parts_of(cells):
+    """The cells of each face-connected part of a set of positions."""
+    left = set(cells)
+    parts = 0
+    while left:
+        parts += 1
+        reached = [left.pop()]
+        while reached:
+            x, y, z = reached.pop()
+            for near in (
+                (x + 1, y, z), (x - 1, y, z), (x, y + 1, z),
+                (x, y - 1, z), (x, y, z + 1), (x, y, z - 1),
+            ):
+                if near in left:
+                    left.remove(near)
+                    reached.append(near)
+    return parts
+
+
+def check_busy(ae, target):
+    """A type with three guides, braces and two slots lowers on a straight line, a curve and a
+    climb on slants. A guide has no break, and on the straight line the structure is mirrored."""
+    blocks = {name: block(name) for name in ("bricks", "stone_bricks", "smooth_stone", "dirt")}
+    for name, line in BUSY_LINES.items():
+        with private_site(target) as site:
+            design = f"test_structure {name} {{\n  type = busy\n  {line}\n  width = 5\n}}\n"
+            cells = plan_alone(ae, site, design + BUSY_TYPE, name)
+        for kind, cell in blocks.items():
+            assert cell in cells.values(), (name, kind)
+        # The rail on each side of the deck. Nothing else is of its block.
+        rails = [position for position, cell in cells.items() if cell == blocks["bricks"]]
+        assert parts_of(rails) == 2, (name, parts_of(rails))
+        if name == "straight":
+            # A brace's line is left out: the Engine takes the block toward +x where it passes
+            # halfway between two.
+            kept = {at: cell for at, cell in cells.items() if cell != blocks["dirt"]}
+            turned = {(30 - x, y, z): cell for (x, y, z), cell in kept.items()}
+            assert kept == turned, differences(kept, turned)
+
+
 def verify_structures(runtime, target):
     ae = runtime / "ae"
     with private_site(target) as site:
@@ -529,4 +690,7 @@ def verify_structures(runtime, target):
         stop_for_a_protection(ae, site, selectors(site))
     with private_site(target) as site:
         plan_a_climb_on_a_slant(ae, site, selectors(site))
+    with private_site(target) as site:
+        check_arch(ae, site)
+    check_busy(ae, target)
     print("solved, planned and stopped the test structures")
