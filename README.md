@@ -23,8 +23,8 @@ reference for writing your own.
 
 | Kit | What a site writes | Blocks |
 | --- | --- | --- |
-| Plain stone | `"urban_infrastructure:kits/plain_stone.aekit"` | Stone bricks, andesite, stone and cobblestone, with dark oak and spruce timber |
-| Modern concrete | `"urban_infrastructure:kits/modern_concrete.aekit"` | Light gray, white and gray concrete, with smooth stone, glass panes and near matches where concrete has no stairs, slabs or walls |
+| Plain stone | `"urban_infrastructure:kits/plain_stone.aekit"` | Stone bricks, polished andesite, smooth stone and cobblestone, with dark oak and spruce timber |
+| Modern concrete | `"urban_infrastructure:kits/modern_concrete.aekit"` | Light gray, white and gray concrete, with smooth stone, glass panes and near matches where concrete has no stairs or slabs |
 
 Both define the same names, so a design goes from one to the other by changing `kit` alone:
 
@@ -45,7 +45,8 @@ mkdir -p data/kits
 cp ".ae/libraries/$DIGEST/data/kits/plain_stone.aekit" data/kits/my_stone.aekit
 ```
 
-Then write `kit = "kits/my_stone.aekit"` on the structure.
+Change the name after `kit` in the copy too, such as `kit my_stone {`, since the messages of a
+stopped solve use it. Then write `kit = "kits/my_stone.aekit"` on the structure.
 
 ## Build and check
 
@@ -429,10 +430,14 @@ from `ae.lock`, stops the test structure's solver from edited designs and plans 
 which puts two cells in some columns.
 
 `fixtureTests` holds both [shipped kits](#the-shipped-kits) to every name the built-in types use,
-reading the names from [the types](fixture/types.ae). `planTest` checks that `ae fmt` leaves each kit
-as it is, plans a test structure that names each in turn, and lays every section and part out as
-`cells` elements, so that the plan works out how their walls and panes connect. The fixture world's
-registry lists few blocks, so these plans add the 1.20.1 entries in
+reading the names from [the types](fixture/types.ae), and to rules about their shapes: which roles
+are whole blocks, which way the parts of a brace point, and where each section leaves its clear space
+and its line. `planTest` checks that no kit uses a block that Earthworks takes for ground, reading
+its tables from the installed component, and that `ae fmt` leaves each kit as it is. It plans a test
+structure that names each in turn, lays every section and part out as `cells` elements, so that the
+plan works out how their walls, panes and fences connect, and plans the lamps and bollards among
+slabs, stairs and whole blocks built by hand. The fixture world's registry lists few blocks, so these
+plans add the 1.20.1 entries in
 [`tests/shipped_kits_registry.json`](tests/shipped_kits_registry.json). A block added to a kit needs
 its entry there.
 
