@@ -16,6 +16,37 @@ the range of 1 to 64 they declare is shown by editors but not enforced by the En
 tunnel is made. [Saved formats](docs/formats.md) is the contract for the file a solver saves its answer
 in.
 
+## The shipped kits
+
+The component carries a library with two kits. They are the looks for the structures to come and the
+reference for writing your own.
+
+| Kit | What a site writes | Blocks |
+| --- | --- | --- |
+| Plain stone | `"urban_infrastructure:kits/plain_stone.aekit"` | Stone bricks, andesite, stone and cobblestone, with dark oak and spruce timber |
+| Modern concrete | `"urban_infrastructure:kits/modern_concrete.aekit"` | Light gray, white and gray concrete, with smooth stone, glass panes and near matches where concrete has no stairs, slabs or walls |
+
+Both define the same names, so a design goes from one to the other by changing `kit` alone:
+
+* the roles and braces that the [built-in types](docs/types.md#the-built-in-types) use, and the
+  roles `deck`, `curb`, `parapet`, `gate`, `lamp_post` and `lamp_head`
+* the sections `deck_5`, `deck_7`, `deck_9`, `wall_face`, `bore`, `culvert` and `conduit`
+* the parts `lamp_single`, `lamp_double` and `bollard`
+
+No kind of structure exists yet, so only the tests build from these kits, and no kind has one as its
+default.
+
+`ae component add` locks the library in `ae.lock` under `urban_infrastructure`, and a locked library
+is not edited. To change a kit, copy it into the site and name the copy. From the site directory,
+with `DIGEST` set to what follows `sha256:` in the `libraries` entry of `ae.lock`:
+
+```sh
+mkdir -p data/kits
+cp ".ae/libraries/$DIGEST/data/kits/plain_stone.aekit" data/kits/my_stone.aekit
+```
+
+Then write `kit = "kits/my_stone.aekit"` on the structure.
+
 ## Build and check
 
 Start with Git, a Java 25 JDK and Python 3.10 or newer as `python3`. The build uses the Gradle
@@ -55,8 +86,9 @@ The three production projects keep their source and tests in `src/main/java` and
 
 The host supplies the APIs, and Earthworks supplies its own classes.
 `build/libs/urban_infrastructure.jar` contains the engine classes,
-[`component.json`](component.json), and the nested `META-INF/assembly/authoring.jar` and
-`META-INF/assembly/studio.jar`. Entries are stored uncompressed with fixed timestamps, so two
+[`component.json`](component.json), the nested `META-INF/assembly/authoring.jar` and
+`META-INF/assembly/studio.jar`, and the [library](library/) under `META-INF/assembly/library/`.
+Entries are stored uncompressed with fixed timestamps, so two
 builds of one revision give the same bytes.
 
 The tests hold `component.json` to the pinned API levels and the entry classes, check the
@@ -332,7 +364,8 @@ along with it. When the default cannot be used, `ae plan` reports `AE2344` at th
 element that leaves `kit` out. Its cause is `unlocked_library` when `ae.lock` locks no library of
 that id, `missing` when the library has no such file and `unreadable_kit` when the kit has findings
 of its own. The remedy is a component whose library has the kit, or `kit` written on the element.
-`urban_infrastructure` carries no kit of its own yet.
+`urban_infrastructure` carries [two kits](#the-shipped-kits), and no kind names one as its default
+yet.
 
 ### The test structure
 
@@ -363,9 +396,9 @@ they share without a finding. `arc` and `over` leave `kit` out, and the other tw
 | Task | What it does | Needs the runtime |
 | --- | --- | --- |
 | `validateRuntimePin` | Checks that the pin is well formed and that the build compiles against the Earthworks it names | No |
-| `fixtureTests` | Python tests for the runtime pin, site publication, solve acceptance, the gate harness and the proof terrain | No |
+| `fixtureTests` | Python tests for the runtime pin, site publication, solve acceptance, the gate harness, the proof terrain and the shipped kits | No |
 | `fixtureSite` | Installs the components into a site under `build/fixture` with `ae component add --file` | Yes |
-| `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, takes the test structures through their stale solves and stops, and checks that the loader refuses a forbidden class | Yes |
+| `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, takes the test structures through their stale solves and stops, plans the shipped kits, and checks that the loader refuses a forbidden class | Yes |
 | `proofTest` | Plans an empty design over the [ground of each proof case](tests/proof/README.md), and over the real cuts that are there | Yes |
 
 The loader holds every component to the extension API's bytecode allow-list as it is added, so
@@ -394,6 +427,14 @@ name, edits a file that none names and installs a test component whose default k
 cell. Each time it checks which elements need a solve. It also removes the default kit's library
 from `ae.lock`, stops the test structure's solver from edited designs and plans a climb on a slant,
 which puts two cells in some columns.
+
+`fixtureTests` holds both [shipped kits](#the-shipped-kits) to every name the built-in types use,
+reading the names from [the types](fixture/types.ae). `planTest` checks that `ae fmt` leaves each kit
+as it is, plans a test structure that names each in turn, and lays every section and part out as
+`cells` elements, so that the plan works out how their walls and panes connect. The fixture world's
+registry lists few blocks, so these plans add the 1.20.1 entries in
+[`tests/shipped_kits_registry.json`](tests/shipped_kits_registry.json). A block added to a kit needs
+its entry there.
 
 In another copy of the site it adds an earthwork that lists the road in `fits`, and checks that
 `ae solve --stale` solves the road first and then the earthwork. It does not accept or plan the
