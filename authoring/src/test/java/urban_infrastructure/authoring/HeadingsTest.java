@@ -78,6 +78,31 @@ final class HeadingsTest {
         List.of("EAST 0", "SOUTH 39"), runs(corners(0, 0, 30, 0, 60, 30, 60, 90), 0, 2, 90, 0));
   }
 
+  /// The walk steps away from the middle of the second leg of this line before it comes to it.
+  @Test
+  void aLineThatStepsBesideTheMiddleOfALegIsReadAtTheNearestStation() {
+    assertEquals(
+        List.of("WEST 0", "SOUTH 8", "EAST 11", "NORTH 25", "EAST 46"),
+        runs(corners(0, 0, -7, 3, -3, 5, 4, 8, 11, -7, 16, -10), 0, 1, 76, 3, 19, 0));
+  }
+
+  /// The line comes back past the middle of a leg after a sharp corner, where the arcs stop.
+  @Test
+  void theMiddleOfALegIsNotLookedForBeyondWhereTheArcsStop() {
+    assertEquals(
+        List.of("WEST 0", "NORTH 3", "WEST 30", "SOUTH 32", "WEST 37"),
+        runs(
+            corners(0, 0, -2, -2, 1, -6, 9, -15, 9, -16, 8, -17, 10, -14, 8, -14),
+            0,
+            1,
+            26,
+            1,
+            1,
+            0,
+            0,
+            0));
+  }
+
   /// The middle of the fourth leg of this line is on the first one.
   @Test
   void aLineThatCrossesItselfIsReadAtTheLaterPass() {

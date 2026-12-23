@@ -38,7 +38,7 @@ final class Headings {
       // station where a run starts belongs to the leg before it.
       int from = run.start() == 0 ? 0 : run.start() + 1;
       for (int i = corner + 1; i < run.corner(); i++) {
-        int to = i + 1 < run.corner() ? station(walk, middle(line, i), from) : run.end();
+        int to = i + 1 < run.corner() ? station(walk, middle(line, i), from, run.end()) : run.end();
         turn(headings.subList(from, to + 1), way(line, i));
         from = to;
       }
@@ -114,17 +114,18 @@ final class Headings {
     return line.radii().get(corner) * Math.abs(ax * bz - az * bx) / (lengths + ax * bx + az * bz);
   }
 
-  /// The station nearest to a point where the line first comes to it at or after a station, so that
+  /// The station nearest to a point where the line first comes to it between two stations, so that
   /// a line that crosses itself is read at the right pass.
-  private static int station(List<Path.Cell> walk, Point point, int from) {
-    int last = walk.size() - 1;
+  private static int station(List<Path.Cell> walk, Point point, int from, int to) {
     int station = from;
-    while (station < last && squared(walk.get(station), point) > 1) {
+    while (station < to && squared(walk.get(station), point) > 1) {
       station++;
     }
-    while (station < last
-        && squared(walk.get(station + 1), point) <= squared(walk.get(station), point)) {
-      station++;
+    // A line that turns beside the point can step away from it and then come nearer.
+    for (int next = station + 1; next <= to && squared(walk.get(next), point) <= 4; next++) {
+      if (squared(walk.get(next), point) <= squared(walk.get(station), point)) {
+        station = next;
+      }
     }
     return station;
   }
