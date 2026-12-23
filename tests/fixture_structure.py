@@ -24,6 +24,7 @@ ELEMENTS = {
     **{name: ("structure.ae", "solved") for name in STRUCTURES},
 }
 DEFAULT_KIT = "META-INF/assembly/library/data/kits/plain.aekit"
+DEFAULT_TYPE = "META-INF/assembly/library/types.ae"
 
 ROAD_LINE = "[[3, -60, 13], [3, -60, 3], [8, -60, 3], [26, -57, 3], [30, -57, 3]]"
 MOVED_ROAD_LINE = "[[3, -60, 13], [3, -60, 4], [8, -60, 4], [26, -57, 4], [30, -57, 4]]"
@@ -156,8 +157,8 @@ def solve_the_site(ae, site, inputs):
     check_arc(cells["arc"])
     check_ramp(cells["ramp"], BRICKS)
     check_under_road(cells, stretch_columns(11, 3), BRICKS)
-    assert input_members(site, "arc") == ["kit"]
-    assert input_members(site, "over") == ["carries", "kit"]
+    assert input_members(site, "arc") == ["type", "kit"]
+    assert input_members(site, "over") == ["type", "carries", "kit"]
 
 
 def follow_the_road(ae, site, inputs):
@@ -205,10 +206,17 @@ def locked(site):
     return json.loads((site / "ae.lock").read_text())
 
 
-def follow_the_default_kit(ae, site, inputs):
-    """A build of the test component whose library differs in one cell of the default kit makes
-    stale what names no kit. A locked library cannot be edited in place, so the component is added
-    again, as a new version would be."""
+def follow_the_named_type(ae, site, inputs):
+    """An edit of a type that the site declares makes stale what names it and nothing else."""
+    edit(site / "structure.ae", "up = -1 part = beam", "up = -2 part = beam")
+    assert_stale(ae, site, inputs, "span")
+    solve(ae, site, inputs, "span")
+    assert_plan(ae, site, inputs)
+
+
+def change_the_library(ae, site, entry_name, old, new):
+    """Add a build of the test component whose library differs in one place. A locked library
+    cannot be edited in place, so the component is added again, as a new version would be."""
     lock = locked(site)
     installed = lock["components"].pop(COMPONENT).removeprefix("sha256:")
     del lock["libraries"][COMPONENT]
@@ -217,21 +225,35 @@ def follow_the_default_kit(ae, site, inputs):
         with zipfile.ZipFile(changed, "w") as copy:
             for entry in jar.infolist():
                 data = jar.read(entry)
-                if entry.filename == DEFAULT_KIT:
-                    assert b'["dd"]' in data, data
-                    data = data.replace(b'["dd"]', b'["d."]')
+                if entry.filename == entry_name:
+                    assert old in data, data
+                    data = data.replace(old, new)
                 copy.writestr(entry, data)
     (site / "ae.lock").write_text(json.dumps(lock))
     run(ae, site, "component", "add", "--file", str(changed))
+
+
+def follow_the_default_type(ae, site, inputs):
+    """An edit of the default type makes stale what names no type."""
+    change_the_library(ae, site, DEFAULT_TYPE, b"up = -1 part = beam", b"up = -3 part = beam")
+    assert_stale(ae, site, inputs, "arc", "ramp", "over")
+    solve(ae, site, inputs, "arc", "ramp", "over")
+    assert_plan(ae, site, inputs)
+
+
+def follow_the_default_kit(ae, site, inputs):
+    """A build of the test component whose library differs in one cell of the default kit makes
+    stale what names no kit."""
+    change_the_library(ae, site, DEFAULT_KIT, b'["dd"]', b'["d."]')
 
     assert_stale(ae, site, inputs, "arc", "over")
     solve(ae, site, inputs, "arc", "over")
     check_arc(assert_plan(ae, site, inputs)["arc"])
 
 
-def miss_the_default_kit(ae, site, inputs):
-    """A default kit the site does not have is the Engine's AE2344, at the name of each element that
-    relies on it."""
+def miss_the_default_library(ae, site, inputs):
+    """A default type or kit that the site does not have is the Engine's AE2344, at the name of
+    each element that relies on it."""
     original = (site / "ae.lock").read_text()
     lock = locked(site)
     del lock["libraries"][COMPONENT]
@@ -244,8 +266,15 @@ def miss_the_default_kit(ae, site, inputs):
         (finding["code"], finding["cause"], finding["name"], declared[finding["line"] - 1])
         for finding in event["findings"]
     ]
-    missing = ("AE2344", "unlocked_library", "structurefixture:kits/plain.aekit")
-    assert found == [(*missing, "test_structure arc {"), (*missing, "test_structure over {")], found
+    no_type = ("AE2344", "unknown_element", "test_beam")
+    no_kit = ("AE2344", "unlocked_library", "structurefixture:kits/plain.aekit")
+    assert found == [
+        (*no_type, "test_structure arc {"),
+        (*no_kit, "test_structure arc {"),
+        (*no_type, "test_structure ramp {"),
+        (*no_type, "test_structure over {"),
+        (*no_kit, "test_structure over {"),
+    ], found
     (site / "ae.lock").write_text(original)
 
 
@@ -420,9 +449,11 @@ def verify_structures(runtime, target):
         inputs = selectors(site)
         solve_the_site(ae, site, inputs)
         follow_the_road(ae, site, inputs)
+        follow_the_named_type(ae, site, inputs)
+        follow_the_default_type(ae, site, inputs)
         follow_the_named_kit(ae, site, inputs)
         follow_the_default_kit(ae, site, inputs)
-        miss_the_default_kit(ae, site, inputs)
+        miss_the_default_library(ae, site, inputs)
         stop_each_design(ae, site, inputs)
     with private_site(target) as site:
         stop_for_a_protection(ae, site, selectors(site))

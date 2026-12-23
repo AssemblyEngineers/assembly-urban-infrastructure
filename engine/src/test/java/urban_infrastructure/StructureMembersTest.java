@@ -21,11 +21,12 @@ import org.junit.jupiter.api.Test;
 
 final class StructureMembersTest {
   private static final String KIT = "urban_infrastructure:kits/plain_stone.aekit";
+  private static final String TYPE = "std_piers";
   private static final Name KIND = new Name("test_structure");
 
   @Test
   void declaresTheMembersOfAStructureAsOptionalAndTheSolvedFileLast() {
-    List<Member> members = StructureMembers.members(StructureMembers.declarations(KIT));
+    List<Member> members = StructureMembers.members(StructureMembers.declarations(KIT, TYPE));
 
     assertEquals(
         List.of(
@@ -36,6 +37,7 @@ final class StructureMembersTest {
             "to",
             "max_grade",
             "keep",
+            "type",
             "kit",
             "section",
             "solved"),
@@ -52,20 +54,22 @@ final class StructureMembersTest {
             Member.Type.INTEGER,
             Member.Type.NUMBER,
             Member.Type.RECORDS,
+            Member.Type.ELEMENT,
             Member.Type.DATA_FILE,
             Member.Type.NAME,
             Member.Type.DATA_FILE),
         members.stream().map(Member::type).toList());
-    assertEquals(Member.DataFileKind.KIT, members.get(7).dataFileKind());
-    assertEquals(Member.DataFileKind.SOLVED, members.get(9).dataFileKind());
-    assertEquals(Member.LocalNames.Use.OPEN, members.get(8).names().orElseThrow().use());
+    assertEquals(Member.DataFileKind.KIT, members.get(8).dataFileKind());
+    assertEquals(Member.DataFileKind.SOLVED, members.get(10).dataFileKind());
+    assertEquals(Member.LocalNames.Use.OPEN, members.get(9).names().orElseThrow().use());
     assertEquals(List.of(new Member(new Name("box"), Member.Type.BOX)), members.get(6).fields());
     assertEquals(new Read.OfDigest(new Name("carries")), StructureMembers.CARRIED);
+    assertEquals(new Read.OfDigest(new Name("type")), StructureMembers.TYPED);
   }
 
   @Test
   void showsALabelAndHelpForEveryMemberADesignCanWrite() {
-    for (Declaration declaration : StructureMembers.declarations(KIT)) {
+    for (Declaration declaration : StructureMembers.declarations(KIT, TYPE)) {
       MemberPresentation facts = declaration.facts();
       String name = declaration.member().name().text();
 
@@ -75,7 +79,7 @@ final class StructureMembersTest {
   }
 
   @Test
-  void showsTheUnitsAndRangesAndTheDefaultsOfTheGradeAndTheKit() {
+  void showsTheUnitsAndRangesAndTheDefaultsOfTheGradeTheTypeAndTheKit() {
     assertEquals(
         List.of("blocks", "0", "33554432"),
         List.of(unit("radius"), bound("radius", true), bound("radius", false)));
@@ -93,27 +97,33 @@ final class StructureMembersTest {
         facts("max_grade").minimum());
     assertEquals(
         Optional.of(new MemberPresentation.DataFileValue(KIT)), facts("kit").defaultValue());
+    assertEquals(
+        Optional.of(new MemberPresentation.ElementValue(new Name("std_piers"))),
+        facts("type").defaultValue());
   }
 
   @Test
-  void solvesFromItsOwnMembersTheCarriedElementAndTheKit() {
+  void solvesFromItsOwnMembersTheTypeTheCarriedElementAndTheKit() {
     SolvedInputs inputs = StructureMembers.inputs(KIND, structure(true));
 
     assertEquals(KIND, inputs.kind());
     assertEquals(digest(1), inputs.own());
-    assertEquals(2, inputs.size());
-    assertEquals(new Name("carries"), inputs.member(0));
-    assertEquals(digest(2), inputs.digest(0));
-    assertEquals(new Name("kit"), inputs.member(1));
-    assertEquals(digest(3), inputs.digest(1));
+    assertEquals(3, inputs.size());
+    assertEquals(new Name("type"), inputs.member(0));
+    assertEquals(digest(4), inputs.digest(0));
+    assertEquals(new Name("carries"), inputs.member(1));
+    assertEquals(digest(2), inputs.digest(1));
+    assertEquals(new Name("kit"), inputs.member(2));
+    assertEquals(digest(3), inputs.digest(2));
   }
 
   @Test
   void asksForNoCarriedDigestOfAStructureOnAPathOfItsOwn() {
     SolvedInputs inputs = StructureMembers.inputs(KIND, structure(false));
 
-    assertEquals(1, inputs.size());
-    assertEquals(new Name("kit"), inputs.member(0));
+    assertEquals(2, inputs.size());
+    assertEquals(new Name("type"), inputs.member(0));
+    assertEquals(new Name("kit"), inputs.member(1));
   }
 
   @Test
@@ -130,11 +140,11 @@ final class StructureMembersTest {
         Proxy.newProxyInstance(
             Element.class.getClassLoader(),
             new Class<?>[] {Element.class},
-            (_, method, _) ->
+            (_, method, arguments) ->
                 switch (method.getName()) {
                   case "has" -> carries;
                   case "digest" -> digest(1);
-                  case "digestOf" -> digest(2);
+                  case "digestOf" -> digest(((Name) arguments[0]).text().equals("type") ? 4 : 2);
                   case "dataFileDigest" -> digest(3);
                   case "dataFile" -> throw new IllegalStateException("nothing is solved");
                   default -> throw new AssertionError(method.getName());
@@ -147,7 +157,7 @@ final class StructureMembersTest {
 
   private static MemberPresentation facts(String member) {
     var found = new ArrayList<MemberPresentation>();
-    for (Declaration declaration : StructureMembers.declarations(KIT)) {
+    for (Declaration declaration : StructureMembers.declarations(KIT, TYPE)) {
       if (declaration.member().name().text().equals(member)) {
         found.add(declaration.facts());
       }

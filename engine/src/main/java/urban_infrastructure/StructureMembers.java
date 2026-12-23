@@ -21,14 +21,14 @@ import org.assemblyengine.extension.api.read.Read;
 ///
 /// ```java
 /// List<MemberPresentation.Declaration> declarations =
-///     StructureMembers.declarations("my_component:kits/plain.aekit");
+///     StructureMembers.declarations("my_component:kits/plain.aekit", "my_beam");
 /// declarations.add(width());
 /// registry.elementKind(
 ///     new ElementKind(
 ///             new Name("my_bridge"),
 ///             StructureMembers.members(declarations),
 ///             List.of(),
-///             List.of(StructureMembers.CARRIED),
+///             List.of(StructureMembers.CARRIED, StructureMembers.TYPED),
 ///             new MyLowerer())
 ///         .withPresentation(new MemberPresentation.Kind(declarations, List.of())));
 /// ```
@@ -73,12 +73,20 @@ public final class StructureMembers {
   public static final Member SECTION =
       Member.optional(Member.openName(new Name("section"), new Name("section")));
 
+  /// The structure's type, a `bridge_type`, `wall_type` or `tunnel_type` element. Name it with
+  /// [Element#elementOrDefault], since the design can leave it out.
+  public static final Member TYPE = Member.optional(new Name("type"), Member.Type.ELEMENT);
+
   /// The file the solver saves its answer in. A design cannot write it.
   public static final Member SOLVED = Member.solvedDataFile(new Name("solved"));
 
   /// The read of the carried element, which every kind declares. It has the host solved first and
   /// lets [#inputs] take the host's digest.
   public static final Read CARRIED = new Read.OfDigest(CARRIES.name());
+
+  /// The read of the structure's type, which every kind declares. It lets [#inputs] take the type's
+  /// digest, so that editing a type makes the structures that use it stale.
+  public static final Read TYPED = new Read.OfDigest(TYPE.name());
 
   /// The largest radius the Engine's walked path takes, 2 to the 25.
   public static final long MAX_RADIUS = 33_554_432;
@@ -90,12 +98,14 @@ public final class StructureMembers {
   ///
   /// @param defaultKit the kit of a structure that names none, as a library's id, a colon and a
   ///   path, such as `urban_infrastructure:kits/plain_stone.aekit`
+  /// @param defaultType the name of the type of a structure that names none, such as `std_piers`.
+  ///   It is an element of the site or of a component's library
   /// @return the declarations, in a list the caller can add the kind's own to
-  public static List<Declaration> declarations(String defaultKit) {
+  public static List<Declaration> declarations(String defaultKit, String defaultType) {
     var declarations = new ArrayList<Declaration>();
     addLine(declarations);
     addLimits(declarations);
-    addLook(declarations, defaultKit);
+    addLook(declarations, defaultKit, defaultType);
     return declarations;
   }
 
@@ -124,14 +134,16 @@ public final class StructureMembers {
     }
   }
 
-  /// What a structure is solved from: its own members, the element it carries and the bytes of its
-  /// kit, the default one included. A kind that names more adds it to what this gives. The solver
-  /// and the lowerer both call this, so they cannot disagree about which inputs count.
+  /// What a structure is solved from: its own members, its type, the element it carries and the
+  /// bytes of its kit, the default type and kit included. A kind that names more adds it to what
+  /// this gives. The solver and the lowerer both call this, so they cannot disagree about which
+  /// inputs count.
   ///
   /// @param kind the name of the structure's kind
-  /// @param structure an element of a kind declared with these members and [#CARRIED]
+  /// @param structure an element of a kind declared with these members, [#CARRIED] and [#TYPED]
   public static SolvedInputs inputs(Name kind, Element structure) {
     var inputs = new SolvedInputs(kind, structure.digest());
+    inputs.with(TYPE.name(), structure.digestOf(TYPE.name()));
     if (structure.has(CARRIES.name())) {
       inputs.with(CARRIES.name(), structure.digestOf(CARRIES.name()));
     }
@@ -196,7 +208,13 @@ public final class StructureMembers {
   }
 
   /// The members that say what the structure looks like.
-  private static void addLook(List<Declaration> declarations, String defaultKit) {
+  private static void addLook(
+      List<Declaration> declarations, String defaultKit, String defaultType) {
+    declarations.add(
+        TYPE.withPresentation(
+            facts("Type", "The structure type that says what the structure is made like.")
+                .defaultElement(new Name(defaultType))
+                .build()));
     declarations.add(
         KIT.withPresentation(
             facts("Kit", "The kit that gives the structure its blocks.")
