@@ -71,6 +71,16 @@ final class BridgeRuleTest {
   }
 
   @Test
+  void aShareIsNotOfTheGuidesOwnStretch() {
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = g across = 6 from = 1/4 to = 3/4 share_middle = 1/8 part = g } ]",
+            16);
+
+    assertEquals("2 g", cells.column(8, 6));
+  }
+
+  @Test
   void aGuideOverEachSpanTakesItsShareFromTheSpan() {
     TypeCells cells =
         bridge(
@@ -139,6 +149,20 @@ final class BridgeRuleTest {
   }
 
   @Test
+  void theSoffitIsTheLowestCellOfADeckMoreThanOneBlockThick() {
+    TypeCells cells =
+        TypeCells.of(
+            BRIDGE,
+            "abutment = abutment guides = [ { name = g across = 6 base = soffit up = -1 part = g } ]",
+            8,
+            TypeDeck.carried(5, 2),
+            BED,
+            TypeRequest.Choices.none());
+
+    assertEquals("-2 g", cells.column(4, 6));
+  }
+
+  @Test
   void aSectionIsMirroredOnTheLeftAndDrawnAtASpacing() {
     TypeCells cells =
         bridge(
@@ -178,6 +202,11 @@ final class BridgeRuleTest {
             "guides = [ { name = g across = 6 up = -3 part = g } ]"
                 + " supports = [ { part = pier at = 1/2 long = 1 wide = 1 to = g across = 6 } ]",
             16);
+    TypeCells unbuilt =
+        bridge(
+            "guides = [ { name = g across = 6 up = -3 } ]"
+                + " supports = [ { part = pier at = 1/2 long = 1 wide = 1 to = g across = 6 } ]",
+            16);
     TypeCells above =
         bridge(
             "guides = [ { name = g across = 6 up = 5 part = g } ]"
@@ -191,6 +220,8 @@ final class BridgeRuleTest {
             16);
 
     assertEquals("-9..-4 pier, -3 g", under.column(8, 6));
+    // Under a guide that is not built the pier's own top shows.
+    assertEquals("-9..-4 pier", unbuilt.column(8, 6));
     assertEquals("-9..4 pier, 5 g, 6..7 pier", above.column(8, 6));
     assertEquals("-9..5 pier", risen.column(8, 4));
   }
@@ -290,19 +321,25 @@ final class BridgeRuleTest {
   }
 
   @Test
-  void aSupportComesBeforeAnAbutmentAndAnAbutmentBeforeABrace() {
+  void aSectionKeepsACellBeforeASupport() {
     TypeCells cells =
         bridge(
-            "guides = [ { name = a across = -2 up = -5 part = a },"
-                + " { name = b across = 2 up = -5 part = b } ]"
-                + " supports = [ { part = pier at = 0 long = 1 wide = 1 } ]"
-                + " braces = [ { brace = tie from = a to = b every = 4 } ]",
+            "guides = [ { name = g across = 4 up = -5 } ]"
+                + " sections = [ { section = deck_1 follows = g } ]"
+                + " supports = [ { part = pier at = 1/2 long = 1 wide = 1 across = 4 rise = -1 } ]",
             16);
 
-    assertEquals("-9..-6 abutment, -5 a, -4..-1 abutment, 0 deck", cells.column(0, -2));
+    assertEquals("-9..-6 pier, -5 deck, -4..-1 pier", cells.column(8, 4));
+  }
+
+  /// Which of a brace and a column wins is for the Engine to say, by their tags, and the plan tests
+  /// hold it to that.
+  @Test
+  void aSupportComesBeforeAnAbutment() {
+    TypeCells cells = bridge("supports = [ { part = pier at = 0 long = 1 wide = 1 } ]", 16);
+
     assertEquals("-9..-1 pier, 0 deck", cells.column(0, 0));
-    assertEquals("-5 tie, 0 deck", cells.column(4, 0));
-    assertEquals("-9..-6 abutment, -5 a, -4..-1 abutment, 0 deck", cells.column(16, -2));
+    assertEquals("-9..-1 abutment, 0 deck", cells.column(0, 1));
   }
 
   // Braces, between two built guides 4 apart at offset 6
@@ -324,6 +361,13 @@ final class BridgeRuleTest {
     assertEquals(
         List.of(5L, 10L, 15L),
         posts("from = high to = low every = 5 spacing = fixed start = 1", 2));
+  }
+
+  @Test
+  void theNumberOfBaysIsRoundedWithHalvesGoingDown() {
+    String brace = "braces = [ { brace = post from = high to = low every = 8 } ]";
+
+    assertEquals(List.of(0L, 12L), bridge(POSTS + " " + brace, 12).stations(12, 2, 6, "post"));
   }
 
   @Test
@@ -477,6 +521,20 @@ final class BridgeRuleTest {
             TypeRequest.Choices.none());
 
     assertEquals("-1 g", carried.column(4, 0));
+  }
+
+  @Test
+  void aSlotOfAGuideThatIsNotBuiltIsMovedUpFromTheCellItIsPlacedFrom() {
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = low across = 6 part = low }, { name = g across = 6 up = 4 } ]"
+                + " sections = [ { section = deck_1 follows = g } ]"
+                + " slots = [ { name = s follows = g up = 2 } ]",
+            8);
+
+    var points = cells.layout.line().pointLists().getFirst();
+    assertEquals(9, points.size());
+    assertEquals(LINE + 6, points.getFirst().at().y());
   }
 
   @Test

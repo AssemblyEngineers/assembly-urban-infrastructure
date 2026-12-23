@@ -67,7 +67,13 @@ final class TypeCells {
 
   /// Ground whose bearing and surface are given by column, where supports move by `move` and the
   /// ground behind a wall's ends falls away or not.
-  record Uneven(LongBinaryOperator bed, long top, int move, boolean falls) implements Ground {
+  record Uneven(LongBinaryOperator bed, LongBinaryOperator crest, int move, boolean falls)
+      implements Ground {
+    /// Ground whose surface is at one height everywhere.
+    Uneven(LongBinaryOperator bed, long top, int move, boolean falls) {
+      this(bed, (_, _) -> top, move, falls);
+    }
+
     @Override
     public OptionalLong bearing(long x, long z) {
       return OptionalLong.of(bed.applyAsLong(x, z));
@@ -75,7 +81,7 @@ final class TypeCells {
 
     @Override
     public long surface(long x, long z) {
-      return top;
+      return crest.applyAsLong(x, z);
     }
 
     @Override

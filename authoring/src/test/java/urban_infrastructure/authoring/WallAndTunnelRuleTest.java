@@ -47,6 +47,16 @@ final class WallAndTunnelRuleTest {
   }
 
   @Test
+  void aBatterIsRoundedDownToAWholeBlock() {
+    TypeCells cells = wall("batter = 2/5");
+
+    // Two blocks in five: one block out from 3 blocks down, two from 5 and three from 8.
+    assertEquals("-9..1 stone", cells.column(8, 1));
+    assertEquals("-9..-1 stone", cells.column(8, 2));
+    assertEquals("-9..-4 stone", cells.column(8, 3));
+  }
+
+  @Test
   void coursesAreCountedFromTheTopOrTheFootAndTheLaterWins() {
     TypeCells cells =
         wall(
@@ -97,8 +107,13 @@ final class WallAndTunnelRuleTest {
   @Test
   void theTopFollowsTheCrestTheLineOrAHeight() {
     var crest = new TypeCells.Uneven((_, _) -> LINE - 10, LINE + 2, 0, false);
+    // The highest ground is in the column behind a wall 2 thick.
+    var behind =
+        new TypeCells.Uneven(
+            (_, _) -> LINE - 10, (_, z) -> z == -2 ? LINE + 3 : LINE + 1, 0, false);
 
     assertEquals("-9..3 stone", wall("top_up = 1", crest).column(8, 0));
+    assertEquals("-9..3 stone", wall("", behind).column(8, 0));
     assertEquals("-9..0 stone", wall("top = line", crest).column(8, 0));
     assertEquals("-9..4 stone", wall("top = line top_height = 4", crest).column(8, 0));
   }
