@@ -54,6 +54,26 @@ final class BraceEndTest {
     return lines;
   }
 
+  /// Straight lines that climb 1 block in `grade`, some along an axis and most on a slant.
+  private static List<StructureLine> climbs(int grade) {
+    var lines = new ArrayList<StructureLine>();
+    int[][] directions = {
+      {1, 0}, {0, -1}, {1, 1}, {-1, 1}, {2, 1}, {1, 2}, {-2, 1}, {2, -1}, {-1, -2}, {3, 1}, {-3, 1},
+      {5, 3}, {-3, -5}
+    };
+    for (int[] direction : directions) {
+      int longer = Math.max(Math.abs(direction[0]), Math.abs(direction[1]));
+      for (int length : new int[] {30, 41, 60, 85}) {
+        lines.add(
+            EngineSite.straight(
+                Math.round((double) length * direction[0] / longer),
+                length / grade,
+                Math.round((double) length * direction[1] / longer)));
+      }
+    }
+    return lines;
+  }
+
   private static List<StructureLine> bends() {
     var lines = new ArrayList<StructureLine>();
     for (long radius : new long[] {20, 40, 60, 90}) {
@@ -234,5 +254,30 @@ final class BraceEndTest {
       stopped.add(count);
     }
     assertEquals(List.of(54, 8), stopped);
+  }
+
+  /// Not met: the level crossbeam of the arch and of the truss runs from under one side to under
+  /// the other, and where the host climbs across it, on a slant, it meets the lower side's deck. So
+  /// the two tests above say nothing about a climbing host. This holds the number of the 52 lines
+  /// that still lay out at 1 in 24, 1 in 12 and 1 in 8.
+  @Test
+  void theArchAndTheTrussStopOnManyClimbingHosts() {
+    for (String name : List.of("std_arch", "std_truss")) {
+      var laid = new ArrayList<Integer>();
+      for (int grade : new int[] {24, 12, 8}) {
+        int count = 0;
+        for (StructureLine line : climbs(grade)) {
+          Tried tried = tried(name, line);
+          if (tried.stop().isEmpty()) {
+            count++;
+          } else {
+            String why = tried.stop().get();
+            assertTrue(why.contains("which is the deck of the host"), why);
+          }
+        }
+        laid.add(count);
+      }
+      assertEquals(List.of(35, 29, 13), laid, name);
+    }
   }
 }
