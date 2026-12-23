@@ -1,7 +1,9 @@
 # Plain stone: the look of a bridge, wall or tunnel built by a mason. Stone bricks are the main
-# masonry, andesite and stone the structure, cobblestone the footings and rough work, spruce and
-# dark oak the timber, with chains for hangers, iron for cables and lanterns for lamps. Copy this
-# file into a site and change it to make a look of your own.
+# masonry, polished andesite and smooth stone the structure, cobblestone the footings and rough work,
+# spruce and dark oak the timber, with chains for hangers, iron for cables and lanterns for lamps.
+# Plain stone and andesite are left out, since Earthworks takes them for ground. A wall next to a
+# slab or stair built by hand stops the plan, which can happen beside a parapet or a steep post.
+# Copy this file into a site and change it to make a look of your own.
 kit plain_stone {
   version = 1
   roles = {
@@ -16,32 +18,32 @@ kit plain_stone {
     leg = "minecraft:stone_bricks"
     cap = "minecraft:polished_andesite"
     beam = "minecraft:polished_andesite"
-    bearing = "minecraft:andesite"
+    bearing = "minecraft:stone_bricks"
     springing = "minecraft:stone_bricks"
-    rib = "minecraft:stone"
+    rib = "minecraft:smooth_stone"
     chord = "minecraft:dark_oak_planks"
     tower = "minecraft:stone_bricks"
-    anchorage = "minecraft:andesite"
+    anchorage = "minecraft:polished_andesite"
     cable = "minecraft:iron_bars"
     # Walls.
     wall = "minecraft:stone_bricks"
     band = "minecraft:polished_andesite"
-    plinth = "minecraft:andesite"
+    plinth = "minecraft:smooth_stone"
     coping = "minecraft:smooth_stone"
     # Tunnels. Their lamp is flush in the roof, so it is a whole block.
     lining = "minecraft:stone_bricks"
     invert = "minecraft:cobblestone"
     tunnel_rib = "minecraft:polished_andesite"
     lamp_light = "minecraft:glowstone"
-    portal = "minecraft:polished_andesite"
+    portal = "minecraft:smooth_stone"
     # Street lamps and bollards.
-    lamp_post = "minecraft:stone_brick_wall"
+    lamp_post = "minecraft:dark_oak_fence"
     lamp_head = "minecraft:lantern"
   }
   legend = { d = deck c = curb p = parapet w = wall b = band k = coping n = plinth f = footing l = lining i = invert }
 }
 
-# Hangs the deck of std_arch and std_suspension from a rib or a cable.
+# Hangs the deck of std_arch and std_suspension. A level one lies along the path, however it runs.
 brace hanger {
   flat = "minecraft:chain[axis=x]"
   gentle = "minecraft:chain[axis=x]"
@@ -67,7 +69,7 @@ brace crossbeam {
 
 # Joins the two chords of std_truss with spruce timber.
 brace web {
-  flat = "minecraft:stripped_spruce_log[axis=x]"
+  flat = "minecraft:spruce_planks"
   gentle = "minecraft:spruce_slab"
   diagonal = "minecraft:spruce_stairs[facing=east]"
   steep = "minecraft:stripped_spruce_log"
