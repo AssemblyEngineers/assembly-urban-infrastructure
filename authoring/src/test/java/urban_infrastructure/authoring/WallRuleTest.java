@@ -65,7 +65,10 @@ final class WallRuleTest {
             OptionalLong.of(3),
             Optional.empty());
 
-    assertEquals("-9..4 stone", wall("top_height = 4", falls, returns).column(0, -4));
+    TypeCells cells = wall("top_height = 4 returns = 6", falls, returns);
+
+    assertEquals("-9..4 stone", cells.column(0, -4));
+    assertEquals("", cells.column(0, -5));
   }
 
   @Test
