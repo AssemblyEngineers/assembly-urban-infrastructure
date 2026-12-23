@@ -171,11 +171,7 @@ final class TunnelLayout {
     if (deep == 0) {
       return;
     }
-    int i = 0;
-    while (tunnel.lining().get(i).where() != TypeSpec.Sides.ALL
-        && tunnel.lining().get(i).where() != TypeSpec.Sides.FLOOR) {
-      i++;
-    }
+    int i = innermost(TypeSpec.Sides.FLOOR);
     int rank = PartClasses.LINING - i;
     Part part = frame.structural(tunnel.lining().get(i).part(), rank, "lining", i, "part");
     Around box = inner();
@@ -191,6 +187,52 @@ final class TunnelLayout {
         column(station, across, bottom, 0, part, rank);
       }
     }
+  }
+
+  /// The place in the lining of the innermost layer that covers a side.
+  private int innermost(TypeSpec.Sides side) {
+    int i = 0;
+    while (tunnel.lining().get(i).where() != TypeSpec.Sides.ALL
+        && tunnel.lining().get(i).where() != side) {
+      i++;
+    }
+    return i;
+  }
+
+  /// The part of a single lining cell on a side: that of the innermost layer there, or of the
+  /// nearest cell there of the section that draws the lining.
+  Part closing(TypeSpec.Sides side) {
+    var section = frame.request.choices().lining();
+    if (section.isEmpty()) {
+      int i = innermost(side);
+      return frame.structural(
+          tunnel.lining().get(i).part(), PartClasses.LINING - i, "lining", i, "part");
+    }
+    List<Section> grid = frame.drawn(section.get(), PartClasses.LINING, "lining", -1, "lining");
+    return grid.stream()
+        .filter(cell -> on(side, cell))
+        .min(
+            Comparator.comparingLong((Section cell) -> away(side, cell))
+                .thenComparingLong(cell -> Math.abs(cell.across())))
+        .orElse(grid.getFirst())
+        .part();
+  }
+
+  /// Whether a cell of a drawn lining is on a side of the clear space.
+  private boolean on(TypeSpec.Sides side, Section cell) {
+    return switch (side) {
+      case FLOOR -> cell.toUp() < 1;
+      case ROOF -> cell.up() > height;
+      case WALLS, ALL -> cell.across() < frame.left || cell.across() > frame.right;
+    };
+  }
+
+  private long away(TypeSpec.Sides side, Section cell) {
+    return switch (side) {
+      case FLOOR -> 1 - cell.toUp();
+      case ROOF -> cell.up() - height;
+      case WALLS, ALL -> Math.max(frame.left - cell.across(), cell.across() - frame.right);
+    };
   }
 
   private void row(int station, long from, long to, long at, Part part, int rank) {

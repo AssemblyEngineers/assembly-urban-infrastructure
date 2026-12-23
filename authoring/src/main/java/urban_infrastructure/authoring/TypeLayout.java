@@ -1,6 +1,6 @@
 package urban_infrastructure.authoring;
 
-import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -9,7 +9,6 @@ import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Part;
-import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedLine;
@@ -153,6 +152,9 @@ public final class TypeLayout {
       TunnelLayout tunnel) {
     List<Position> clear = tunnel == null ? List.of() : tunnel.space();
     frame.reserved.addAll(clear);
+    // What the columns lower to before anything is given up, which only a bend can make less of.
+    Form.Sweep whole =
+        frame.reserved.isEmpty() ? null : Emitter.sweep(frame, frame.columns, List.of(), List.of());
     var spare = new Spare(frame);
     release(frame, spare);
 
@@ -175,50 +177,15 @@ public final class TypeLayout {
             && frame.request.deck() instanceof TypeDeck.Own;
     String tag = PartClasses.tag(PartClasses.DECK);
     Set<String> deck = own ? Set.of(tag, Emitter.odd(tag)) : Set.of();
-    var layout = new TypeLayout(line, spare.cells(braces.cells()), deck, clear);
-    requireNoFill(frame, layout);
-    return layout;
-  }
-
-  /// The Engine fills the holes beside a bend between sections side by side, which can reach into
-  /// what is not the structure's. Only its own lowering shows that.
-  private static void requireNoFill(Frame frame, TypeLayout layout) {
-    if (frame.reserved.isEmpty()
-        || !(frame.request.lower().apply(layout.forms()) instanceof Lowered lowered)) {
-      return;
+    var cells = new ArrayList<>(spare.cells(braces.cells()));
+    if (!frame.reserved.isEmpty()) {
+      var closing = new Closing(frame, braces.cells(), cells);
+      closing.fills(line.sweep(), spare.isEmpty() ? null : whole);
+      if (tunnel != null) {
+        closing.clearSpace(clear, tunnel);
+      }
     }
-    Comparator<Position> order =
-        Comparator.comparingLong(Position::x)
-            .thenComparingLong(Position::z)
-            .thenComparingLong(Position::y);
-    lowered.cells().keySet().stream()
-        .filter(frame.reserved::contains)
-        .min(order)
-        .ifPresent(at -> {
-          throw filled(frame, at);
-        });
-  }
-
-  private static Refusal filled(Frame frame, Position at) {
-    List<Position> corners = frame.request.line().corners();
-    Position bend =
-        corners.subList(1, corners.size() - 1).stream()
-            .min(Comparator.comparingLong(c -> Math.abs(c.x() - at.x()) + Math.abs(c.z() - at.z())))
-            .orElse(corners.getFirst());
-    String reason =
-        "The Engine fills the block at "
-            + at.x()
-            + ", "
-            + at.y()
-            + ", "
-            + at.z()
-            + " beside the bend at X "
-            + bend.x()
-            + ", Z "
-            + bend.z()
-            + ", which is the deck of the host or the clear space. Give the bend a radius or the"
-            + " structure another width.";
-    return new Refusal(reason, new Box(at, at)).at(frame.request.line().source());
+    return new TypeLayout(line, cells, deck, clear);
   }
 
   private static void release(Frame frame, Spare spare) {

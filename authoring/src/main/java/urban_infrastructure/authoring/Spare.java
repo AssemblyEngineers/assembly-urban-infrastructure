@@ -45,6 +45,11 @@ final class Spare {
     return near != 0 ? near < 0 : one.across() > other.across();
   }
 
+  /// Whether nothing was given up.
+  boolean isEmpty() {
+    return held.isEmpty();
+  }
+
   /// The cells to save: each block that is the structure's to set, that no stretch of the sweep
   /// takes and that no brace of a higher rank does.
   ///

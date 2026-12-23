@@ -446,6 +446,11 @@ block is left out of the sweep and its other blocks are saved [one by one](forma
 two stretches left out reach one block, the higher rank in the list above has it, and between equal
 ranks the column nearer the center, the right one before the left.
 
+Beside a bend the Engine also fills the holes between the sections of two neighboring offsets. A
+stretch that is left out takes such a block with it when it was one of the two, so a block that only
+this filling gave, and that is gone, is saved as a single cell too, with the part it had. Host's
+deck and clear space stay out.
+
 ## Wall types
 
 ```text
@@ -610,6 +615,15 @@ lining has no gap to the ground outside. A tunnel that carries something keeps i
 puts its floor under it. The floor's first layer also takes every other block of the deck's rows
 between the walls, so a deck narrower than the clear space, or a host line that climbs, leaves no
 gap.
+
+The Engine lays each offset along its own line, so a sharp bend can leave a block beside the clear
+space that no layer reaches. Last of all, every block that shares a face with the clear space and is
+neither clear space, host's deck nor anything the structure builds is saved as a
+[single cell](formats.md#cells) of the lining. It is part of the floor where it lies under a clear
+block, else of the roof where it lies over one, else of a wall, and takes the innermost layer that
+covers that side, or the cell of the kit's section nearest that side. The two mouths stay open: no
+cell is saved that is past an end along the line, no further from it along X or Z than the clear
+width and one block, and reached from the clear space by a step that leads further that way.
 
 A tunnel whose `section` names a section of the kit draws its lining from that instead, and the
 type's `lining` is not used. The section's empty cells have to hold the clear width and height.
