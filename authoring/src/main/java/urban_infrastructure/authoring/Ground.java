@@ -10,7 +10,8 @@ import org.assemblyengine.extension.api.space.Position;
 ///
 /// ```java
 /// Ground bed = Ground.level(62);
-/// TypeLayout.lay(type, new TypeRequest(line, kit, bed, roles, TypeDeck.section(deck)));
+/// var request =
+///     new TypeRequest(line, problem::lower, kit, bed, roles, TypeDeck.section(deck));
 /// ```
 public interface Ground {
   /// The height of the highest block that bears in a column, empty when nothing in the column
