@@ -211,7 +211,8 @@ final class TypeSite {
   }
 
   private static BlockState block(Name name) {
-    return new BlockState("test:" + name.text(), Map.of());
+    Map<String, String> properties = name.text().equals("sill") ? Map.of("half", "top") : Map.of();
+    return new BlockState("test:" + name.text(), properties);
   }
 
   private static Brace.Parts parts(Name brace, KitPainter painter) {
