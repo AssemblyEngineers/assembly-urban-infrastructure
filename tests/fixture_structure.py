@@ -391,13 +391,15 @@ STOPS = (
             RAMP_PATH + '\n  width = 3\n  kit = "kits/brick.aekit"',
             RAMP_PATH + '\n  width = 3\n  kit = "kits/bare.aekit"',
         ),
-        "The kit bare has no role deck, which ramp is built of.",
+        "The kit bare (the file that kit of ramp names) has no role deck, which ramp is built"
+        " of.",
         "kit",
     ),
     (
         "arc",
         (ARC_PATH, ARC_PATH + "\n  section = roadway"),
-        "The kit plain has no section roadway, which the deck is drawn from.",
+        "The kit plain (structurefixture:kits/plain.aekit) has no section roadway, which the deck"
+        " is drawn from.",
         None,
     ),
     (
@@ -464,6 +466,95 @@ def declare_alone(site, structure):
     for name in ("post.ae", "road.ae"):
         (site / name).unlink()
     (site / "structure.ae").write_text(structure)
+
+
+ARC_ALONE = "test_structure arc {\n  " + ARC_PATH + "\n  radius = [4]\n  width = 3\n}\n"
+RAMP_ALONE = (
+    "test_structure ramp {\n  "
+    + RAMP_PATH
+    + '\n  width = 3\n  kit = "kits/brick.aekit"\n}\n'
+)
+
+
+def stop_without_the_beam(ae, site, inputs, name, kit):
+    """The solve stops at the record of the type that asks for the beam."""
+    one = (name, "--component", COMPONENT, "--solver", "deck")
+    result = run(ae, site, "solve", *one, *inputs, expect=1)[-1]["result"]
+    assert result["outcome"] == "stopped", result
+    assert result["report"]["summary"] == (
+        "The type test_beam cannot be laid out: record 1 of guides: the kit "
+        + kit
+        + " has no role beam."
+    ), result["report"]
+    (stop,) = result["report"]["stops"]
+    subject = stop["subject"]
+    assert (subject["element"], subject["member"]) == ("test_beam", "guides"), stop
+
+
+def lose_a_role_of_the_named_kit(ae, site):
+    """Taking a role that the type needs out of a kit stops the next solve."""
+    declare_alone(site, RAMP_ALONE)
+    inputs = selectors(site)
+    solve(ae, site, inputs, "ramp")
+
+    edit(site / "data/kits/brick.aekit", '    beam = "minecraft:gray_concrete"\n', "")
+
+    assert_stale(ae, site, inputs, "ramp")
+    stop_without_the_beam(
+        ae, site, inputs, "ramp", "brick (the file that kit of ramp names)"
+    )
+
+
+def lose_a_role_of_the_default_kit(ae, site):
+    """The stop names the path of a default kit."""
+    declare_alone(site, ARC_ALONE)
+    inputs = selectors(site)
+    solve(ae, site, inputs, "arc")
+
+    change_the_library(ae, site, DEFAULT_KIT, b'    beam = "minecraft:smooth_stone"\n', b"")
+
+    assert_stale(ae, site, inputs, "arc")
+    stop_without_the_beam(ae, site, inputs, "arc", "plain (structurefixture:kits/plain.aekit)")
+
+
+def refuse_a_block_the_registry_lacks(ae, site):
+    """The Engine refuses a kit with such a block before the solver starts, and names the block, so
+    the solved file stays as it was."""
+    declare_alone(site, RAMP_ALONE)
+    inputs = selectors(site)
+    solve(ae, site, inputs, "ramp")
+    kit = site / "data/kits/brick.aekit"
+    accepted = kit.read_text()
+    solved = solved_payload(site, "ramp", "solved")
+
+    for written, block_named in (
+        ("minecraft:no_such_block", "minecraft:no_such_block"),
+        ("minecraft:oak_slab[type=middle]", "minecraft:oak_slab"),
+    ):
+        edit(kit, "minecraft:bricks", written)
+        one = ("ramp", "--component", COMPONENT, "--solver", "deck")
+        event = run(ae, site, "solve", *one, *inputs, expect=1)[-1]
+        assert event["event"] == "refused", event
+        # The finding at the block, and the one at the member that names the kit's file.
+        block_finding, kit_finding = event["findings"]
+        assert (block_finding["code"], kit_finding["code"]) == ("AE2601", "AE2340"), event
+        assert block_named in block_finding["message"], event
+        assert kit_finding["name"] == "kits/brick.aekit", event
+        assert solved_payload(site, "ramp", "solved") == solved
+        kit.write_text(accepted)
+
+
+def draw_another_section(ae, site):
+    """A structure with `section` takes that section of the kit for its deck, here a wider one."""
+    declare_alone(site, ARC_ALONE.replace("width = 3\n", "width = 3\n  section = deck_5\n"))
+    inputs = selectors(site)
+    solve(ae, site, inputs, "arc")
+
+    cells = assert_plan(ae, site, inputs)["arc"]
+
+    # The deck at a station of the straight first leg.
+    across = sorted(x for (x, _, z), cell in cells.items() if z == 26 and cell == OAK)
+    assert across == [1, 2, 3, 4, 5], across
 
 
 def plan_a_climb_on_a_slant(ae, site, inputs):
@@ -690,7 +781,14 @@ def verify_structures(runtime, target):
         stop_for_a_protection(ae, site, selectors(site))
     with private_site(target) as site:
         plan_a_climb_on_a_slant(ae, site, selectors(site))
-    with private_site(target) as site:
-        check_arch(ae, site)
+    for check in (
+        lose_a_role_of_the_named_kit,
+        lose_a_role_of_the_default_kit,
+        refuse_a_block_the_registry_lacks,
+        draw_another_section,
+        check_arch,
+    ):
+        with private_site(target) as site:
+            check(ae, site)
     check_busy(ae, target)
     print("solved, planned and stopped the test structures")

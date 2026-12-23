@@ -45,7 +45,7 @@ public final class Engine implements Component {
   /// What a solved file of this kind places its parts in.
   private static final List<Role> ROLES = List.of(BODY, DECK, EDGE, LAMP);
 
-  private static final String DEFAULT_KIT = "structurefixture:kits/plain.aekit";
+  public static final String DEFAULT_KIT = "structurefixture:kits/plain.aekit";
 
   /// A type in the test component's library, so a design needs none of its own.
   private static final String DEFAULT_TYPE = "test_beam";
