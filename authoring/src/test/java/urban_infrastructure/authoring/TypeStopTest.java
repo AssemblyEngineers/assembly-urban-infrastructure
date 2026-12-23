@@ -1,0 +1,355 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import org.assemblyengine.authoring.api.Stop;
+import org.assemblyengine.authoring.api.StopSubject;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.kit.Kit;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+/// Each stop of a type: what `docs/types.md` lists under "The structure and its type" and the
+/// others that the library makes. The reason names the type, and the record, field and value where
+/// there is one.
+final class TypeStopTest {
+  private static final long LENGTH = 24;
+
+  private static final Name T = new Name("t");
+
+  /// A stop: the type's members, the kind it is read as, the deck and the kit it is laid with, the
+  /// reason after "cannot be laid out: " and the member at fault.
+  private record Case(
+      StructureType.Kind kind,
+      String members,
+      TypeDeck deck,
+      Kit kit,
+      String cause,
+      Optional<StopSubject> subject) {}
+
+  private static StopSubject member(String member) {
+    return new StopSubject(T, new Name(member));
+  }
+
+  private static StopSubject field(String member, int row, String field) {
+    return new StopSubject(T, new Name(member), row, new Name(field));
+  }
+
+  private static Case bridge(String members, String cause, StopSubject subject) {
+    return new Case(
+        StructureType.Kind.BRIDGE,
+        "abutment = stone " + members,
+        TypeDeck.section(new Name("deck_5")),
+        TypeSite.kit(),
+        cause,
+        Optional.ofNullable(subject));
+  }
+
+  private static Case carried(String members, String cause, StopSubject subject) {
+    Case own = bridge(members, cause, subject);
+    return new Case(
+        own.kind(), own.members(), TypeDeck.carried(5, 1), own.kit(), cause, own.subject());
+  }
+
+  private static Case lacking(String name, String members, String cause, StopSubject subject) {
+    Case own = bridge(members, cause, subject);
+    return new Case(
+        own.kind(), own.members(), own.deck(), TypeSite.kit(name), cause, own.subject());
+  }
+
+  private static Case wall(String members, String cause, StopSubject subject) {
+    return new Case(
+        StructureType.Kind.WALL,
+        "part = stone " + members,
+        TypeDeck.none(),
+        TypeSite.kit(),
+        cause,
+        Optional.ofNullable(subject));
+  }
+
+  private static Case tunnel(String members, String cause, StopSubject subject) {
+    return new Case(
+        StructureType.Kind.TUNNEL,
+        members,
+        TypeDeck.carried(5, 1),
+        TypeSite.kit(),
+        cause,
+        Optional.ofNullable(subject));
+  }
+
+  private static final String LINED = "lining = [{ part = stone }] ";
+
+  /// Ranges, fields that exclude each other or belong together, and names.
+  static Stream<Arguments> values() {
+    return Stream.of(
+            bridge(
+                "guides = [{ name = a up = 400 }]",
+                "record 1 of guides: up is 400, outside -384 to 384",
+                field("guides", 0, "up")),
+            bridge(
+                "guides = [{ name = a share = 5 }]",
+                "record 1 of guides: share is 5/1, outside -4 to 4",
+                field("guides", 0, "share")),
+            bridge("max_span = 0", "max_span is 0, outside 1 to 4096", member("max_span")),
+            bridge(
+                "supports = [{ part = p every = 6 at = 1/2 }]",
+                "record 1 of supports: a support has exactly one of every and at",
+                field("supports", 0, "at")),
+            bridge(
+                "supports = [{ part = p }]",
+                "record 1 of supports: a support has exactly one of every and at",
+                field("supports", 0, "at")),
+            bridge(
+                "supports = [{ part = p at = 0 least = 2 }]",
+                "record 1 of supports: least is written, which belongs only with every",
+                field("supports", 0, "least")),
+            bridge(
+                "supports = [{ part = p every = 6 within = 2 }]",
+                "record 1 of supports: within is written, which belongs only with at",
+                field("supports", 0, "within")),
+            bridge(
+                "supports = [{ part = p every = 6 cap_deep = 2 }]",
+                "record 1 of supports: cap_deep is written, which belongs only with cap",
+                field("supports", 0, "cap_deep")),
+            bridge(
+                "supports = [{ part = p every = 6 cap = c rise = 2 }]",
+                "record 1 of supports: cap is written, which belongs only with a support with"
+                    + " neither to nor a rise",
+                field("supports", 0, "cap")),
+            bridge(
+                "supports = [{ part = p every = 6 footing_out = 2 }]",
+                "record 1 of supports: footing_out is written, which belongs only with footing",
+                field("supports", 0, "footing_out")),
+            bridge(
+                "sections = [{ section = s follows = a long = 2 }]",
+                "record 1 of sections: long is written, which belongs only with every",
+                field("sections", 0, "long")))
+        .map(Arguments::of);
+  }
+
+  /// Braces, and what two records may not say together.
+  static Stream<Arguments> braces() {
+    return Stream.of(
+            bridge(
+                "braces = [{ brace = b from = a to = a every = 4 at = 1/2 }]",
+                "record 1 of braces: a brace has at most one of every and at",
+                field("braces", 0, "at")),
+            bridge(
+                "braces = [{ brace = b from = a to = a spacing = fixed at = 1/2 }]",
+                "record 1 of braces: spacing is written, which belongs only with every",
+                field("braces", 0, "spacing")),
+            bridge(
+                "braces = [{ brace = b from = a to = a every = 4 reach = 1/8 }]",
+                "record 1 of braces: reach is written, which belongs only with at, or a support at"
+                    + " one end without every",
+                field("braces", 0, "reach")),
+            bridge(
+                "guides = [{ name = a from = 1/2 to = 1/2 }]",
+                "record 1 of guides: from has to be less than to",
+                field("guides", 0, "to")),
+            bridge(
+                "guides = [{ name = a from = 2/5 to = 41/100 }]",
+                "record 1 of guides: it starts at station 10 and ends at station 10 of the structure",
+                field("guides", 0, "to")),
+            bridge(
+                "guides = [{ name = a over = span }]",
+                "record 1 of guides: over = span needs exactly one support that has every, not 0",
+                field("guides", 0, "over")),
+            bridge(
+                "guides = [{ name = a over = span }]"
+                    + " supports = [{ part = p every = 6 }, { part = p every = 8 }]",
+                "record 1 of guides: over = span needs exactly one support that has every, not 2",
+                field("guides", 0, "over")),
+            bridge(
+                "guides = [{ name = a }, { name = b }] braces = [{ brace = x from = a to = b }]",
+                "record 1 of braces: it has no every or at, and no support at either end",
+                field("braces", 0, "every")),
+            bridge(
+                "guides = [{ name = a side = both }, { name = a_left }]",
+                "record 2 of guides: two have the name a_left once _left and _right are added",
+                field("guides", 1, "name")),
+            bridge(
+                "guides = [{ name = a }] supports = [{ name = a part = p every = 6 }]",
+                "record 1 of supports: two have the name a once _left and _right are added",
+                field("supports", 0, "name")),
+            bridge(
+                "guides = [{ name = a }]"
+                    + " slots = [{ name = s follows = a }, { name = s follows = a }]",
+                "record 2 of slots: two have the name s once _left and _right are added",
+                field("slots", 1, "name")),
+            bridge(
+                "supports = [{ name = s part = p every = 6 side = both }]"
+                    + " braces = [{ brace = x from = s to = s }]",
+                "record 1 of braces: a brace whose ends are one support has to_side = opposite",
+                field("braces", 0, "to_side")),
+            bridge(
+                "supports = [{ name = s part = p every = 6 side = both }]"
+                    + " braces = [{ brace = x from = s to = s to_side = opposite every = 2 }]",
+                "record 1 of braces: a brace whose ends are one support has no every, at or reach",
+                field("braces", 0, "to")),
+            bridge(
+                "supports = [{ name = s part = p every = 6 }, { name = u part = p at = 1 }]"
+                    + " braces = [{ brace = x from = s to = u }]",
+                "record 1 of braces: a brace between two supports has an at or an every",
+                field("braces", 0, "every")),
+            bridge(
+                "guides = [{ name = a }, { name = b side = both }]"
+                    + " braces = [{ brace = x from = a to = b to_side = opposite every = 4 }]",
+                "record 1 of braces: to_side = opposite needs side = both at both ends",
+                field("braces", 0, "to_side")))
+        .map(Arguments::of);
+  }
+
+  static Stream<Arguments> wallsAndTunnels() {
+    return Stream.of(
+            wall(
+                "coping_out = 1",
+                "coping_out is written, which belongs only with coping",
+                member("coping_out")),
+            wall(
+                "footing_deep = 2",
+                "footing_deep is written, which belongs only with footing",
+                member("footing_deep")),
+            wall(
+                "top = line top_up = 1",
+                "top_up is written, which belongs only with top = crest",
+                member("top_up")),
+            wall("thick = 34", "thick is 34, outside 1 to 33", member("thick")),
+            wall(
+                "courses = [{ part = band deep = 3 every = 3 }]",
+                "record 1 of courses: every is 3, which is not more than deep, 3",
+                field("courses", 0, "every")),
+            tunnel(
+                "lining = []",
+                "lining has no record, and a tunnel needs one at least",
+                member("lining")),
+            tunnel(
+                LINED + "rib_every = 4",
+                "rib_every is written, which belongs only with rib",
+                member("rib_every")),
+            tunnel(
+                LINED + "rib = r rib_long = 6",
+                "rib_long is 6, which is not less than rib_every, 6",
+                member("rib_long")),
+            tunnel(
+                LINED + "lamp_every = 4",
+                "lamp_every is written, which belongs only with lamp",
+                member("lamp_every")),
+            tunnel(
+                LINED + "portal_form = flush portal_up = 1",
+                "portal_up is written, which belongs only with a headwall or a collar",
+                member("portal_up")))
+        .map(Arguments::of);
+  }
+
+  static Stream<Arguments> counts() {
+    String guides =
+        IntStream.range(0, 65)
+            .mapToObj(i -> "{ name = g" + i + " }")
+            .collect(Collectors.joining(", "));
+    return Stream.of(
+            bridge(
+                "guides = [" + guides + "]",
+                "guides has 65 records, more than 64",
+                member("guides")))
+        .map(Arguments::of);
+  }
+
+  /// What is found only once the type is laid along a line.
+  static Stream<Arguments> layouts() {
+    return Stream.of(
+            bridge(
+                "supports = [{ part = p at = 1/2 long = 64 }]",
+                "record 1 of supports: long is 64, more than the 25 stations of the structure",
+                field("supports", 0, "long")),
+            bridge(
+                "max_span = 8 supports = [{ part = p at = 0 }, { part = p at = 1 }]",
+                "the span from station 2 to station 22 is 21 stations, more than max_span, 8",
+                member("max_span")),
+            carried(
+                "guides = [{ name = a up = -5 }, { name = b up = -3 }]"
+                    + " braces = [{ brace = x from = a to = b every = 6 }]",
+                "record 1 of braces: a line has no built section at station 6 to be placed from",
+                field("braces", 0, "from")),
+            carried(
+                "guides = [{ name = a up = -4 part = rib }, { name = b up = 4 part = rib }]"
+                    + " braces = [{ brace = x from = a to = b every = 6 }]",
+                "record 1 of braces: a line would take the block at 0, 64, 0, which is the deck of"
+                    + " the host or the clear space",
+                field("braces", 0, "from")),
+            lacking(
+                "x",
+                "guides = [{ name = a up = -4 part = rib }]"
+                    + " braces = [{ brace = x from = a to = a every = 6 }]",
+                "record 1 of braces: the kit test has no brace x",
+                field("braces", 0, "brace")),
+            lacking(
+                "rib",
+                "guides = [{ name = a up = -4 part = rib }]",
+                "record 1 of guides: the kit test has no role rib",
+                field("guides", 0, "part")),
+            lacking(
+                "s",
+                "guides = [{ name = a up = -4 part = rib }]"
+                    + " sections = [{ section = s follows = a }]",
+                "record 1 of sections: the kit test has no section s",
+                field("sections", 0, "section")),
+            bridge(
+                "sections = [{ section = deck_1 follows = a }]",
+                "record 1 of sections: it follows a, which is not a guide",
+                field("sections", 0, "follows")),
+            tunnel(
+                "lining = [{ part = stone where = roof }]",
+                "the layers together do not cover all four sides",
+                member("lining")),
+            tunnel(
+                LINED + "guides = [{ name = a part = rib up = 2 }]",
+                "record 1 of guides: it would take a cell of the clear space at station 0",
+                field("guides", 0, "part")))
+        .map(Arguments::of);
+  }
+
+  @ParameterizedTest
+  @MethodSource({"values", "braces", "wallsAndTunnels", "counts", "layouts"})
+  void stopsWithTheTypeRecordFieldAndValue(Case stop) {
+    String kind =
+        switch (stop.kind()) {
+          case BRIDGE -> "bridge_type";
+          case WALL -> "wall_type";
+          case TUNNEL -> "tunnel_type";
+        };
+    Map<String, Element> types = TypeText.read(kind + " t { " + stop.members() + " }");
+
+    Refusal refusal =
+        assertThrows(
+            Refusal.class,
+            () -> {
+              StructureType type = StructureType.read(TypeSite.problem(types), T, stop.kind());
+              TypeLayout.lay(
+                  type,
+                  new TypeRequest(
+                      TypeSite.straight(LENGTH),
+                      TypeSite.engine(),
+                      stop.kit(),
+                      Ground.level(40),
+                      TypeSite.ROLES,
+                      stop.deck()));
+            });
+
+    Stopped stopped = refusal.stopped();
+    String reason = "The type t cannot be laid out: " + stop.cause() + ".";
+    assertEquals(reason, stopped.summary());
+    assertEquals(1, stopped.stops().size());
+    Stop at = stopped.stops().getFirst();
+    assertEquals(stop.subject(), at.subject());
+  }
+}
