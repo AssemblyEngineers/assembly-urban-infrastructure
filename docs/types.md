@@ -677,8 +677,9 @@ the field and the value:
   that guide. Give the guide a `part` and write the slot without `across`, so that it stands on the
   guide's own cells, or move it to a column that runs level with the guide
 * a guide or a part further than 4096 blocks from its line
-* an offset at which the line cannot be laid past a bend, or at which it leaves the site
-* nothing bearing under any column of an abutment, or under a column of a wall
+* an offset at which the line cannot be laid past a bend, or at which it leaves the site. A
+  structure needs up to two blocks of room to the edge of the site past its ends
+* nothing bearing under any column of an abutment, or under a column of a wall or a headwall
 * a bend beside which the Engine would fill a block of a host's deck or of the clear space, between
   two columns of the structure. Give the bend a radius or the structure another width
 * a brace, a section, a part or a role that the kit lacks
