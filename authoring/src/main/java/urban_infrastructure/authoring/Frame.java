@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,10 @@ final class Frame {
   /// The blocks that are not the structure's to set: a host's deck and a tunnel's clear space.
   final Set<Position> reserved = new HashSet<>();
 
+  /// The height of the host's deck in each column of blocks it stands in, by the column at height
+  /// 0.
+  final Map<Position, Long> hostColumns = new HashMap<>();
+
   private final Box site;
 
   Frame(TypeSpec spec, TypeRequest request) {
@@ -52,9 +57,9 @@ final class Frame {
         line.corners().stream().map(at -> new Position(at.x(), base, at.z())).toList();
     var stone = new BlockState("minecraft:stone", Map.of());
     var probe = Part.of(request.roles().body(), PartClasses.tag(PartClasses.DECK), stone);
-    this.walk = new Walk(corners, line.radii(), request.lower(), probe);
     this.first = line.first();
     this.length = line.last() - line.first();
+    this.walk = new Walk(corners, line.radii(), request.lower(), probe, first, line.last());
     this.site = around(line.stations());
   }
 
@@ -117,6 +122,13 @@ final class Frame {
       return name.text();
     }
     return name.text() + (sign < 0 ? "_left" : "_right");
+  }
+
+  /// A stop for ground that bears nothing where the structure has to stand on it.
+  Refusal ground(String what, int station) {
+    Position at = request.line().stations().get(station);
+    var reason = "The ground bears nothing under " + what + " at station " + station + ".";
+    return new Refusal(reason, new Box(at, at)).at(request.line().source());
   }
 
   /// The blocks that a section of an offset reaches at a height of a line station: one for each

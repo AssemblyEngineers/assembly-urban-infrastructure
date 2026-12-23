@@ -23,15 +23,16 @@ import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 
 /// The cells that the Engine gives each station of a walked sweep on the line of each offset, so
-/// that a layout can say which blocks a section, a brace or a slot reaches.
+/// that a layout can say which blocks a section, a brace or a slot reaches. Only the structure's
+/// own stations are asked for, so that the rest of a host's line may run near the site's edge.
 ///
 /// Which cell of an offset line a station has depends on the corner each cell is of, which the
 /// Engine does not give a component. It does give the points of a slot, one for each station at the
 /// station's own cell. So each offset is asked for once, by lowering a sweep of one section with a
-/// slot at every station that follows it. A station's stretch is the cells of the offset line from
-/// its own cell up to the one before the next station's, its own alone when the next station has
-/// the same cell, and to the end of the line for the last station. Every cell is at the height of
-/// the path.
+/// slot at every station that follows it, from the structure's first station to the one after its
+/// last. A station's stretch is the cells of the offset line from its own cell up to the one before
+/// the next station's, its own alone when the next station has the same cell, and to the end of the
+/// line for the last station. Every cell is at the height of the path.
 final class Walk {
   private static final Name PROBE = new Name("probe");
 
@@ -39,6 +40,11 @@ final class Walk {
   private final Function<List<Form>, Lowering> lower;
   private final Part part;
   private final List<Path.Cell> centre;
+
+  /// The structure's first station and the last one asked for, one past its own.
+  private final int first;
+
+  private final int end;
   private final Map<Long, Lane> lanes = new TreeMap<>();
 
   /// The line of one offset: its cells, and the index of each station's cell.
@@ -48,11 +54,21 @@ final class Walk {
   /// @param radii the radius at each corner
   /// @param lower the Engine's lowering, which places the cells of the stations
   /// @param part a part the lowering accepts, for the sweeps that ask it
-  Walk(List<Position> corners, List<Long> radii, Function<List<Form>, Lowering> lower, Part part) {
+  /// @param first the structure's first station
+  /// @param last the structure's last station
+  Walk(
+      List<Position> corners,
+      List<Long> radii,
+      Function<List<Form>, Lowering> lower,
+      Part part,
+      int first,
+      int last) {
     this.path = new Path(corners, radii, Path.Laying.WALKED);
     this.lower = lower;
     this.part = part;
     this.centre = path.cells(0);
+    this.first = first;
+    this.end = Math.min(last + 1, centre.size() - 1);
   }
 
   /// The number of stations of the line.
@@ -65,10 +81,15 @@ final class Walk {
     return centre.get(station);
   }
 
-  /// A station's cell on the line of an offset.
+  /// A station's cell on the line of an offset. The station is one of the structure's.
   Position cell(long across, int station) {
     Lane lane = lane(across);
     return lane.cells().get(lane.at()[station]).at();
+  }
+
+  /// Whether the line can be laid past its bends at an offset.
+  boolean fitsAt(long across) {
+    return path.fitsAt(across);
   }
 
   /// The cells of a station's stretch on the line of an offset.
@@ -109,21 +130,15 @@ final class Walk {
   }
 
   private Lane read(long across) {
-    String side = Math.abs(across) + (across < 0 ? " to the left" : " to the right");
     if (!path.fitsAt(across)) {
-      throw new Refusal(
-          "The structure reaches "
-              + side
-              + " of its line, where the line cannot be laid past a bend. Give the bend another"
-              + " radius or the structure another width.",
-          around(path.corners()));
+      throw unlayable(across, path.corners());
     }
     List<Path.Cell> cells = across == 0 ? centre : path.cells(across);
-    List<SlotPoint> points = probe(across, side);
+    List<SlotPoint> points = probe(across);
     var at = new int[centre.size()];
-    int here = 0;
-    for (int station = 0; station < at.length; station++) {
-      Position point = points.get(station).at();
+    int here = entry(cells, points.getFirst().at());
+    for (int station = first; station <= end; station++) {
+      Position point = points.get(station - first).at();
       while (!cells.get(here).at().equals(point)) {
         here++;
       }
@@ -132,30 +147,59 @@ final class Walk {
     return new Lane(cells, at);
   }
 
-  /// The cell of every station on the line of an offset, as the Engine gives them.
-  private List<SlotPoint> probe(long across, String side) {
+  /// The index of the first station's cell. A line that crosses itself passes a block twice, and
+  /// the pass nearest the station's share of the line is taken.
+  private int entry(List<Path.Cell> cells, Position point) {
+    long expected = (long) first * cells.size() / centre.size();
+    int found = -1;
+    for (int i = 0; i < cells.size(); i++) {
+      boolean nearer = found < 0 || Math.abs(i - expected) < Math.abs(found - expected);
+      if (nearer && cells.get(i).at().equals(point)) {
+        found = i;
+      }
+    }
+    return found;
+  }
+
+  /// The cell of each station asked for on the line of an offset, as the Engine gives them.
+  private List<SlotPoint> probe(long across) {
     var section = new Section(across, 0, 0, part, Optional.of(PROBE));
-    var key = new Key(new Place.Station(0), List.of(section));
+    var keys = new ArrayList<Key>();
+    if (first > 0) {
+      keys.add(new Key(new Place.Station(0), List.of()));
+    }
+    keys.add(new Key(new Place.Station(first), List.of(section)));
+    if (end < centre.size() - 1) {
+      keys.add(new Key(new Place.Station(end + 1), List.of()));
+    }
     var slot = new Slot(PROBE, 0, 0, 1, Optional.of(PROBE));
     var anchors = path.corners().stream().<Anchor>map(Anchor.At::new).toList();
     var sweep =
         new Form.Sweep(
-            anchors,
-            path.radii(),
-            Path.Laying.WALKED,
-            List.of(),
-            List.of(slot),
-            List.of(key),
-            List.of());
+            anchors, path.radii(), Path.Laying.WALKED, List.of(), List.of(slot), keys, List.of());
     if (lower.apply(List.of(sweep)) instanceof Lowered lowered) {
       LoweredSlot found = lowered.slots().get(PROBE);
-      if (found != null && !found.outside() && found.points().size() == centre.size()) {
+      if (found != null && !found.outside() && found.points().size() == end - first + 1) {
         return found.points();
       }
     }
     throw new Refusal(
-        "The structure reaches " + side + " of its line, which leaves the site.",
+        "The structure reaches " + side(across) + " of its line, which leaves the site.",
         around(path.corners()));
+  }
+
+  /// The stop for an offset at which the Engine cannot lay the line past one of its bends.
+  static Refusal unlayable(long across, List<Position> corners) {
+    return new Refusal(
+        "The structure reaches "
+            + side(across)
+            + " of its line, where the line cannot be laid past a bend. Give the bend another"
+            + " radius or the structure another width.",
+        around(corners));
+  }
+
+  private static String side(long across) {
+    return Math.abs(across) + (across < 0 ? " to the left" : " to the right");
   }
 
   private static Box around(List<Position> at) {

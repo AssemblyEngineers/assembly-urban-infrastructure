@@ -1,12 +1,16 @@
 package urban_infrastructure;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.Position;
 
 /// The forms of a structure that a type was laid out for, as its solver saved them. The lowerer of
 /// each kind of structure returns them, and decides nothing.
@@ -21,7 +25,7 @@ import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 public final class StructureForms {
   private StructureForms() {}
 
-  /// Reads the structure's solved file and gives its sweep.
+  /// Reads the structure's solved file and gives its forms.
   ///
   /// @param kind the name of the structure's kind
   /// @param structure an element of a kind declared with [StructureMembers]
@@ -32,6 +36,38 @@ public final class StructureForms {
       throws LoweringRefusal {
     ByteBuffer file = StructureMembers.solvedFile(structure);
     Solved solved = Solved.read(file, roles, StructureMembers.inputs(kind, structure), null);
-    return List.of(solved.line().sweep());
+    return forms(solved.line().sweep(), solved.cells());
+  }
+
+  /// The forms of a sweep and of the cells set one by one beside it. A cell without a part, which
+  /// removes ground, has no form here.
+  ///
+  /// @param sweep the structure's one walked sweep
+  /// @param cells the solved file's cells, each block once
+  public static List<Form> forms(Form.Sweep sweep, List<SolvedCell> cells) {
+    var parts = new ArrayList<SolvedCell>();
+    for (SolvedCell cell : cells) {
+      if (cell.part() != null) {
+        parts.add(cell);
+      }
+    }
+    var forms = new ArrayList<Form>();
+    forms.add(sweep);
+    if (parts.size() > 0) {
+      forms.add(cells(parts));
+    }
+    return forms;
+  }
+
+  /// One form for all the cells. The entries are handed over in an array since that is the factory
+  /// of a map that a lowerer is allowed, and the form sorts them.
+  @SuppressWarnings({"unchecked", "rawtypes"})
+  private static Form cells(ArrayList<SolvedCell> cells) {
+    Map.Entry<Position, Part>[] entries = new Map.Entry[cells.size()];
+    for (int i = 0; i < entries.length; i++) {
+      SolvedCell cell = cells.get(i);
+      entries[i] = Map.entry(cell.at(), cell.part());
+    }
+    return new Form.Cells(Map.ofEntries(entries));
   }
 }

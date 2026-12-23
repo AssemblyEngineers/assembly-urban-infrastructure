@@ -1,10 +1,13 @@
 package urban_infrastructure.authoring;
 
-import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalLong;
+import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Section;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
 /// A tunnel's clear space, its lining, ribs, lamps and portals. A clear space sits on the line: its
@@ -64,17 +67,30 @@ final class TunnelLayout {
         && at <= crown(station);
   }
 
-  /// The blocks of the clear space, which nothing of the tunnel takes.
+  /// The blocks of the clear space, which nothing of the tunnel takes. They are read from the
+  /// Engine's lowering, which also fills the holes beside a bend between offsets side by side.
   List<Position> space() {
-    var space = new ArrayList<Position>();
+    var space = new Columns();
+    var stone = new BlockState("minecraft:stone", Map.of());
+    Part part = Part.of(frame.request.roles().body(), PartClasses.tag(PartClasses.LINING), stone);
     for (int station = frame.first; station <= frame.last(); station++) {
       for (long across = frame.left; across <= frame.right; across++) {
-        for (long at = floor(station); at <= crown(station); at++) {
-          space.addAll(frame.blocks(across, station, at));
-        }
+        int bottom = Math.toIntExact(floor(station));
+        int top = Math.toIntExact(crown(station));
+        space.claim(across, station, bottom, top, part, PartClasses.LINING, null);
       }
     }
-    return space;
+    var sweep = Emitter.sweep(frame, space, List.of(), List.of());
+    if (frame.request.lower().apply(List.of(sweep)) instanceof Lowered lowered) {
+      return lowered.cells().keySet().stream()
+          .sorted(
+              Comparator.comparingLong(Position::y)
+                  .thenComparingLong(Position::z)
+                  .thenComparingLong(Position::x))
+          .toList();
+    }
+    throw frame.stop(
+        "clear_height", -1, "clear_height", "the clear space reaches outside the site");
   }
 
   /// The box that the clear space and a carried deck make, which the first layer goes round.
@@ -144,7 +160,37 @@ final class TunnelLayout {
     if (!(roof && walls && floor)) {
       throw frame.stop("lining", -1, "lining", "the layers together do not cover all four sides");
     }
+    underfill();
     return box;
+  }
+
+  /// Gives the first layer of the floor the rows of the host's deck and whatever lies between them
+  /// and the clear space. The host's own blocks are given up later, and what is left is what lies
+  /// beside a deck narrower than the clear space, or under the floor where the host's line climbs.
+  private void underfill() {
+    if (deep == 0) {
+      return;
+    }
+    int i = 0;
+    while (tunnel.lining().get(i).where() != TypeSpec.Sides.ALL
+        && tunnel.lining().get(i).where() != TypeSpec.Sides.FLOOR) {
+      i++;
+    }
+    int rank = PartClasses.LINING - i;
+    Part part = frame.structural(tunnel.lining().get(i).part(), rank, "lining", i, "part");
+    Around box = inner();
+    for (int station = frame.first; station <= frame.last(); station++) {
+      for (long across = box.left(); across <= box.right(); across++) {
+        long bottom = 1 - deep;
+        for (Position at : frame.walk.stretch(across, station)) {
+          Long surface = frame.hostColumns.get(new Position(at.x(), 0, at.z()));
+          if (surface != null) {
+            bottom = Math.min(bottom, surface + 1 - frame.line(station));
+          }
+        }
+        column(station, across, bottom, 0, part, rank);
+      }
+    }
   }
 
   private void row(int station, long from, long to, long at, Part part, int rank) {

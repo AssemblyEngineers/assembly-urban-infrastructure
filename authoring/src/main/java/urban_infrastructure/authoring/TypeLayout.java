@@ -1,16 +1,23 @@
 package urban_infrastructure.authoring;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntToLongFunction;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedLine;
+import urban_infrastructure.StructureForms;
 
 /// A structure type laid along a line: the forms that stand for it, and the clear space of a
-/// tunnel.
+/// tunnel. The forms are one walked sweep and, where the sweep had to give up part of a stretch,
+/// cells set one by one.
 ///
 /// This is the one implementation of `docs/types.md`, for bridges, walls and tunnels alike. A
 /// solver reads the type, lays it out, checks the cells and saves the line; the lowerer of the same
@@ -20,22 +27,25 @@ import urban_infrastructure.SolvedLine;
 /// try {
 ///   StructureType type = StructureType.read(problem, typeName, StructureType.Kind.BRIDGE);
 ///   TypeLayout layout = TypeLayout.lay(type, request);
-///   if (problem.lower(List.of(layout.line().sweep())) instanceof Lowered lowered) {
+///   if (problem.lower(layout.forms()) instanceof Lowered lowered) {
 ///     line.requireDeckSteps(layout.deck(lowered));
 ///     ...
 ///   }
-///   ByteBuffer file = SolvedWriter.write(1, inputs, null, layout.line(), List.of());
+///   ByteBuffer file = SolvedWriter.write(1, inputs, null, layout.line(), layout.cells());
 /// } catch (Refusal refused) {
 ///   return refused.stopped();
 /// }
 /// ```
 public final class TypeLayout {
   private final SolvedLine line;
+  private final List<SolvedCell> cells;
   private final Set<String> deckTags;
   private final List<Position> clear;
 
-  private TypeLayout(SolvedLine line, Set<String> deckTags, List<Position> clear) {
+  private TypeLayout(
+      SolvedLine line, List<SolvedCell> cells, Set<String> deckTags, List<Position> clear) {
     this.line = line;
+    this.cells = List.copyOf(cells);
     this.deckTags = Set.copyOf(deckTags);
     this.clear = List.copyOf(clear);
   }
@@ -44,7 +54,8 @@ public final class TypeLayout {
   ///
   /// @throws Refusal when the type cannot be built there as it is written: a name that the kit
   ///   lacks, a span longer than `max_span`, a support longer than the structure, a brace with
-  ///   nothing to be placed from, and the other stops that `docs/types.md` lists
+  ///   nothing to be placed from, ground that bears nothing where the structure has to stand, and
+  ///   the other stops that `docs/types.md` lists
   public static TypeLayout lay(StructureType type, TypeRequest request) {
     var frame = new Frame(type.spec(), request);
     return switch (type.kind()) {
@@ -59,20 +70,34 @@ public final class TypeLayout {
     return line;
   }
 
-  /// The cells of a bridge's own deck among those that the line's sweep lowers to, for
-  /// [StructureLine#requireDeckSteps]. The other cells of the sweep, such as a parapet, would read
-  /// as steps there. Empty for a carried deck, a wall and a tunnel.
+  /// The cells to save beside the line, with `SolvedWriter.write`.
+  public List<SolvedCell> cells() {
+    return cells;
+  }
+
+  /// What the lowerer gives for the line and the cells, as `StructureForms` does.
+  public List<Form> forms() {
+    return StructureForms.forms(line.sweep(), cells);
+  }
+
+  /// The walked surface of a bridge's own deck among the cells that [#forms] lower to, for
+  /// [StructureLine#requireDeckSteps]. What the deck's section draws above or below its surface is
+  /// left out, as is everything else, since a parapet would read as a step there. Empty for a
+  /// carried deck, a wall and a tunnel.
   ///
   /// The Engine fills the holes beside a bend between sections side by side, so these are read from
   /// its lowering.
   ///
-  /// @param lowered what `Problem.lower` gives for the line's sweep
+  /// @param lowered what `Problem.lower` gives for [#forms]
   public List<Position> deck(Lowered lowered) {
     return lowered.cells().entrySet().stream()
-        .filter(
-            cell -> cell.getValue().part().map(Part::tag).filter(deckTags::contains).isPresent())
+        .filter(cell -> cell.getValue().part().filter(this::surface).isPresent())
         .map(Map.Entry::getKey)
         .toList();
+  }
+
+  private boolean surface(Part part) {
+    return part.role().spatialClass() == SpatialClass.SURFACE && deckTags.contains(part.tag());
   }
 
   /// The blocks of a tunnel's clear space, which the solver records as ground it removes. Empty for
@@ -128,12 +153,13 @@ public final class TypeLayout {
       TunnelLayout tunnel) {
     List<Position> clear = tunnel == null ? List.of() : tunnel.space();
     frame.reserved.addAll(clear);
-    release(frame);
+    var spare = new Spare(frame);
+    release(frame, spare);
 
     var braces = new BraceLayout(frame, guides, legs);
     braces.lay();
     if (tunnel != null) {
-      releaseLamps(frame, braces.cells());
+      releaseLamps(frame, braces.cells(), spare);
     }
     var slots = new SlotLayout(frame, guides, legs);
     slots.lay();
@@ -149,35 +175,83 @@ public final class TypeLayout {
             && frame.request.deck() instanceof TypeDeck.Own;
     String tag = PartClasses.tag(PartClasses.DECK);
     Set<String> deck = own ? Set.of(tag, Emitter.odd(tag)) : Set.of();
-    return new TypeLayout(line, deck, clear);
+    var layout = new TypeLayout(line, spare.cells(braces.cells()), deck, clear);
+    requireNoFill(frame, layout);
+    return layout;
   }
 
-  private static void release(Frame frame) {
+  /// The Engine fills the holes beside a bend between sections side by side, which can reach into
+  /// what is not the structure's. Only its own lowering shows that.
+  private static void requireNoFill(Frame frame, TypeLayout layout) {
+    if (frame.reserved.isEmpty()
+        || !(frame.request.lower().apply(layout.forms()) instanceof Lowered lowered)) {
+      return;
+    }
+    Comparator<Position> order =
+        Comparator.comparingLong(Position::x)
+            .thenComparingLong(Position::z)
+            .thenComparingLong(Position::y);
+    lowered.cells().keySet().stream()
+        .filter(frame.reserved::contains)
+        .min(order)
+        .ifPresent(at -> {
+          throw filled(frame, at);
+        });
+  }
+
+  private static Refusal filled(Frame frame, Position at) {
+    List<Position> corners = frame.request.line().corners();
+    Position bend =
+        corners.subList(1, corners.size() - 1).stream()
+            .min(Comparator.comparingLong(c -> Math.abs(c.x() - at.x()) + Math.abs(c.z() - at.z())))
+            .orElse(corners.getFirst());
+    String reason =
+        "The Engine fills the block at "
+            + at.x()
+            + ", "
+            + at.y()
+            + ", "
+            + at.z()
+            + " beside the bend at X "
+            + bend.x()
+            + ", Z "
+            + bend.z()
+            + ", which is the deck of the host or the clear space. Give the bend a radius or the"
+            + " structure another width.";
+    return new Refusal(reason, new Box(at, at)).at(frame.request.line().source());
+  }
+
+  private static void release(Frame frame, Spare spare) {
     if (frame.reserved.isEmpty()) {
       return;
     }
     for (long across : frame.columns.offsets()) {
       for (int station = frame.first; station <= frame.last(); station++) {
         int at = station;
-        frame.columns.release(
-            across,
-            station,
-            height -> frame.blocks(across, at, height).stream().anyMatch(frame.reserved::contains));
+        List<Columns.Span> given =
+            frame.columns.release(
+                across,
+                station,
+                height ->
+                    frame.blocks(across, at, height).stream().anyMatch(frame.reserved::contains));
+        spare.add(across, station, given);
       }
     }
   }
 
   /// A brace comes before a lamp, and the Engine would not say so, since a lamp is of a class above
   /// the brace's.
-  private static void releaseLamps(Frame frame, Set<Position> braced) {
+  private static void releaseLamps(Frame frame, Set<Position> braced, Spare spare) {
     for (int station = frame.first; station <= frame.last(); station++) {
       int at = station;
-      frame.columns.release(
-          0,
-          station,
-          height ->
-              frame.columns.rank(0, at, height) == PartClasses.LAMP
-                  && frame.blocks(0, at, height).stream().anyMatch(braced::contains));
+      List<Columns.Span> given =
+          frame.columns.release(
+              0,
+              station,
+              height ->
+                  frame.columns.rank(0, at, height) == PartClasses.LAMP
+                      && frame.blocks(0, at, height).stream().anyMatch(braced::contains));
+      spare.add(0, station, given);
     }
   }
 }

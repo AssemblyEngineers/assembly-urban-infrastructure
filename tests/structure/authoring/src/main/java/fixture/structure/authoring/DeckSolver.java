@@ -2,7 +2,6 @@ package fixture.structure.authoring;
 
 import fixture.structure.Engine;
 import java.nio.ByteBuffer;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.authoring.api.Job;
@@ -96,7 +95,7 @@ final class DeckSolver implements Solver {
     TypeLayout layout = TypeLayout.lay(type, request);
 
     // The Engine's own lowering gives the cells the plan will have, curves and climbs included.
-    var lowering = problem.lower(List.of(layout.line().sweep()));
+    var lowering = problem.lower(layout.forms());
     if (lowering instanceof LoweringRefused refused) {
       String causes = String.join(", ", refused.causes());
       return stopped(
@@ -115,7 +114,7 @@ final class DeckSolver implements Solver {
             StructureMembers.inputs(Engine.KIND, structure),
             null,
             layout.line(),
-            new ArrayList<>());
+            layout.cells());
     int stations = line.last() - line.first() + 1;
     return new Solution(
         StructureMembers.SOLVED.name(), file, stations + " stations of deck.", List.of());

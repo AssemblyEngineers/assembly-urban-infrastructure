@@ -77,6 +77,16 @@ public record TypeRequest(
       OptionalLong topHeight,
       OptionalLong returns,
       Optional<Name> lining) {
+    /// Checks the values.
+    ///
+    /// @throws IllegalArgumentException when `span` is below 1, which is a fault of the caller
+    public Choices {
+      if (span.isPresent() && span.getAsLong() < 1) {
+        throw new IllegalArgumentException(
+            "span is " + span.getAsLong() + ", and it has to be at least 1");
+      }
+    }
+
     /// Nothing of the structure's own.
     public static Choices none() {
       return new Choices(

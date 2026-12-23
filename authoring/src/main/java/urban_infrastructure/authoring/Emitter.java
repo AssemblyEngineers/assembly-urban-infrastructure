@@ -31,11 +31,18 @@ final class Emitter {
       List<List<SolvedSlotPoint>> points,
       List<Brace> braces,
       List<SolvedSupport> supports) {
+    Form.Sweep sweep = sweep(frame, frame.columns, slots, braces);
+    return new SolvedLine(
+        frame.walk.stations(), frame.first, frame.last(), sweep, points, supports);
+  }
+
+  /// The walked sweep that gives the cells of some columns, over the structure's stations.
+  static Form.Sweep sweep(Frame frame, Columns columns, List<Slot> slots, List<Brace> braces) {
     int stations = frame.walk.stations();
     var sections = new ArrayList<List<Section>>(stations);
     for (int station = 0; station < stations; station++) {
       boolean inside = station >= frame.first && station <= frame.last();
-      sections.add(inside ? checked(frame, frame.columns.sections(station)) : List.of());
+      sections.add(inside ? checked(frame, columns.sections(station)) : List.of());
     }
 
     var keyed = new boolean[stations];
@@ -62,9 +69,7 @@ final class Emitter {
     for (Position corner : line.corners()) {
       path.add(new Anchor.At(new Position(corner.x(), frame.base, corner.z())));
     }
-    var sweep =
-        new Form.Sweep(path, line.radii(), Path.Laying.WALKED, List.of(), slots, keys, braces);
-    return new SolvedLine(stations, frame.first, frame.last(), sweep, points, supports);
+    return new Form.Sweep(path, line.radii(), Path.Laying.WALKED, List.of(), slots, keys, braces);
   }
 
   private static List<Section> checked(Frame frame, List<Section> sections) {

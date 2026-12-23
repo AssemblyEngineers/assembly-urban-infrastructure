@@ -1,0 +1,80 @@
+package urban_infrastructure.authoring;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SolvedCell;
+
+/// The cells of the stretches that a layout had to give up. The Engine lays a section over its
+/// whole stretch, so one whose stretch reaches a block that is not the structure's to set is left
+/// out of the sweep, and the other blocks of the stretch are saved one by one.
+final class Spare {
+  /// A block that a stretch given up would have set.
+  private record Held(int rank, long across, Part part) {}
+
+  private final Frame frame;
+  private final Map<Position, Held> held = new LinkedHashMap<>();
+
+  Spare(Frame frame) {
+    this.frame = frame;
+  }
+
+  /// Keeps the blocks of what a station's column of an offset gave up. Where two reach one block
+  /// the higher rank has it, then the offset nearer the line, the right one before the left.
+  void add(long across, int station, List<Columns.Span> given) {
+    for (Columns.Span span : given) {
+      for (int height = span.bottom(); height <= span.top(); height++) {
+        var mine = new Held(span.rank(), across, span.part());
+        for (Position at : frame.blocks(across, station, height)) {
+          held.merge(at, mine, (old, now) -> wins(now, old) ? now : old);
+        }
+      }
+    }
+  }
+
+  private static boolean wins(Held one, Held other) {
+    if (one.rank() != other.rank()) {
+      return one.rank() > other.rank();
+    }
+    long near = Math.abs(one.across()) - Math.abs(other.across());
+    return near != 0 ? near < 0 : one.across() > other.across();
+  }
+
+  /// The cells to save: each block that is the structure's to set, that no stretch of the sweep
+  /// takes and that no brace of a higher rank does.
+  ///
+  /// @param braced the blocks of the braces
+  List<SolvedCell> cells(Set<Position> braced) {
+    if (held.isEmpty()) {
+      return List.of();
+    }
+    Set<Position> swept = swept();
+    var cells = new ArrayList<SolvedCell>();
+    held.forEach((at, mine) -> {
+      boolean under = mine.rank() < PartClasses.BRACE && braced.contains(at);
+      if (!under && !swept.contains(at) && !frame.reserved.contains(at)) {
+        cells.add(new SolvedCell(at, null, mine.part()));
+      }
+    });
+    return cells;
+  }
+
+  private Set<Position> swept() {
+    var swept = new HashSet<Position>();
+    for (long across : frame.columns.offsets()) {
+      for (int station = frame.first; station <= frame.last(); station++) {
+        for (Columns.Span span : frame.columns.at(across, station)) {
+          for (int height = span.bottom(); height <= span.top(); height++) {
+            swept.addAll(frame.blocks(across, station, height));
+          }
+        }
+      }
+    }
+    return swept;
+  }
+}

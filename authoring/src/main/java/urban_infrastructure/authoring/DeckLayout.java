@@ -112,13 +112,23 @@ final class DeckLayout {
     StructureLine line = frame.request.line();
     List<Position> stations = line.stations();
     Map<Position, Integer> firstStations = HostLine.firstStations(stations, 0, stations.size() - 1);
-    for (Path.BandCell cell : line.line().cells(carried.width())) {
+    for (Path.BandCell cell : band(frame, line, carried.width())) {
       Position at = cell.at();
       int nearest = HostLine.nearest(at, firstStations);
       long surface = stations.get(nearest).y();
+      frame.hostColumns.merge(new Position(at.x(), 0, at.z()), surface - frame.base, Math::min);
       for (long deep = 0; deep < carried.deep(); deep++) {
         frame.reserved.add(new Position(at.x(), surface - deep, at.z()));
       }
+    }
+  }
+
+  private static List<Path.BandCell> band(Frame frame, StructureLine line, long width) {
+    try {
+      return line.line().cells(width);
+    } catch (IllegalArgumentException unfit) {
+      long half = width / 2;
+      throw Walk.unlayable(frame.walk.fitsAt(-half) ? half : -half, line.corners());
     }
   }
 }
