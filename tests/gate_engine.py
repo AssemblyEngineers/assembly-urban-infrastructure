@@ -81,6 +81,12 @@ def declared_elements(site):
     return found
 
 
+def library_elements(site):
+    """The names the locked libraries declare. A plan lists them, and no case asked for them."""
+    libraries = sorted((site / ".ae/libraries").glob("*"))
+    return {name for library in libraries for _, name in declared_elements(library)}
+
+
 def prepare_site(
     directory,
     designs,
@@ -207,7 +213,7 @@ class Session:
             if path.is_file()
         }
         declared = {name for _, name in declared_elements(self.site)}
-        elements = sorted(declared | set(manifest["elements"]))
+        elements = sorted(declared | set(manifest["elements"]) - library_elements(self.site))
         return Plan(event["plan_id"], planned_cells(directory), files, elements)
 
     def solve(self, inputs):

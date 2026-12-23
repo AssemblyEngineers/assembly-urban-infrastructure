@@ -115,6 +115,15 @@ class PlanTest(unittest.TestCase):
         accept.assert_called_once_with({"named": True})
         self.assertEqual(["grade", "other"], plan.elements)
 
+    def test_leaves_the_elements_of_a_locked_library_out_of_the_plan(self):
+        library = self.site / ".ae/libraries/0a1b"
+        library.mkdir(parents=True)
+        (library / "types.ae").write_text("post_type other {\n  height = 2\n}\n")
+
+        plan, _ = self.plan()
+
+        self.assertEqual(["grade"], plan.elements)
+
     def test_leaves_an_element_that_has_a_solution(self):
         (self.site / "data/solved").mkdir(parents=True)
         (self.site / "data/solved/grade.solved").write_bytes(b"solved")
