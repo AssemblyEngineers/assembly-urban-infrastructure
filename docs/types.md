@@ -351,8 +351,10 @@ laid from both.
 Beside the deck of a host, an end whose block is in a column of blocks that the deck stands in,
 whether at the deck's height or over or under it, moves outward from the line a block at a time
 until it is clear, at most two blocks. An end at the center stays. When both ends of a line are in
-one column, they move together by the same amount, so a hanger stays upright. A line that still
-takes a block of the host's deck after that stops the solve.
+one column, they move together by the same amount, so a hanger stays upright. The rule for the
+center comes first: when one of them is at the center it stays, and the other moves only until it
+is clear by itself, so such a post can lean. A line that still takes a block of the host's deck
+after that stops the solve.
 
 A line is left out when a guide it needs does not run where it ends, or when `where` rules it out.
 `above` is where the point on `from` is higher than the point on `to`, and `below` where it is

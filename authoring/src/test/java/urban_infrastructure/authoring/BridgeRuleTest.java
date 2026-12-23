@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.SolvedSlotPoint;
 
@@ -669,5 +670,25 @@ final class BridgeRuleTest {
     assertEquals("0..6 tie", cells.column(8, 3));
     assertEquals("6 g", cells.column(8, 1));
     assertEquals("", cells.column(8, 2));
+  }
+
+  @Test
+  void aPostWithAnEndAtTheCenterLeansFromIt() {
+    // On a diagonal the two offsets share blocks, so a post between them stands upright.
+    TypeCells cells =
+        TypeCells.on(
+            TypeSite.line(List.of(new Position(0, 64, 0), new Position(8, 64, 8)), List.of(0L, 0L)),
+            BRIDGE,
+            "abutment = abutment"
+                + " guides = [ { name = mid side = center base = top up = 4 part = g },"
+                + " { name = off side = right across = 1 base = soffit up = -3 part = g } ]"
+                + " braces = [ { brace = post from = mid to = off every = 1 } ]",
+            TypeDeck.carried(1, 1),
+            TypeCells.BED,
+            TypeRequest.Choices.none());
+
+    // The lower end stands one block farther out, clear of the deck, and the upper end stays.
+    assertEquals("-3..-2 post", cells.column(1, 2));
+    assertEquals("-3 g, -1..2 post", cells.column(1, 1));
   }
 }
