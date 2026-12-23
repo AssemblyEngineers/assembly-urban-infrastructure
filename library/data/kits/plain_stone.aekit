@@ -3,6 +3,8 @@
 # spruce and dark oak the timber, with chains for hangers, iron for cables and lanterns for lamps.
 # Plain stone and andesite are left out, since Earthworks takes them for ground. A wall next to a
 # slab or stair built by hand stops the plan, which can happen beside a parapet or a steep post.
+# So does a lamp post or a bollard on the parapet, since the Engine cannot yet tell the shape of the
+# wall below it.
 # Copy this file into a site and change it to make a look of your own.
 kit plain_stone {
   version = 1
