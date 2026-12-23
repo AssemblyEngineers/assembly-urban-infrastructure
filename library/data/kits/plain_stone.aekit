@@ -1,0 +1,195 @@
+# Plain stone: the look of a bridge, wall or tunnel built by a mason. Stone bricks are the main
+# masonry, andesite and stone the structure, cobblestone the footings and rough work, spruce and
+# dark oak the timber, with chains for hangers, iron for cables and lanterns for lamps. Copy this
+# file into a site and change it to make a look of your own.
+kit plain_stone {
+  version = 1
+  roles = {
+    # The deck of a bridge, its curb and parapet, and the gate that holds back water.
+    deck = "minecraft:stone_bricks"
+    curb = "minecraft:polished_andesite_slab[type=top]"
+    parapet = "minecraft:stone_brick_wall"
+    gate = "minecraft:dark_oak_planks"
+    # What holds a bridge up, and its shape.
+    pier = "minecraft:stone_bricks"
+    footing = "minecraft:cobblestone"
+    leg = "minecraft:stone_bricks"
+    cap = "minecraft:polished_andesite"
+    beam = "minecraft:polished_andesite"
+    bearing = "minecraft:andesite"
+    springing = "minecraft:stone_bricks"
+    rib = "minecraft:stone"
+    chord = "minecraft:dark_oak_planks"
+    tower = "minecraft:stone_bricks"
+    anchorage = "minecraft:andesite"
+    cable = "minecraft:iron_bars"
+    # Walls.
+    wall = "minecraft:stone_bricks"
+    band = "minecraft:polished_andesite"
+    plinth = "minecraft:andesite"
+    coping = "minecraft:smooth_stone"
+    # Tunnels. Their lamp is flush in the roof, so it is a whole block.
+    lining = "minecraft:stone_bricks"
+    invert = "minecraft:cobblestone"
+    tunnel_rib = "minecraft:polished_andesite"
+    lamp_light = "minecraft:glowstone"
+    portal = "minecraft:polished_andesite"
+    # Street lamps and bollards.
+    lamp_post = "minecraft:stone_brick_wall"
+    lamp_head = "minecraft:lantern"
+  }
+  legend = { d = deck c = curb p = parapet w = wall b = band k = coping n = plinth f = footing l = lining i = invert }
+}
+
+# Hangs the deck of std_arch and std_suspension from a rib or a cable.
+brace hanger {
+  flat = "minecraft:chain[axis=x]"
+  gentle = "minecraft:chain[axis=x]"
+  diagonal = "minecraft:chain[axis=y]"
+  steep = "minecraft:chain[axis=y]"
+}
+
+# Carries the deck of std_arch on its ribs where they are below it.
+brace post {
+  flat = "minecraft:stone_bricks"
+  gentle = "minecraft:stone_brick_slab"
+  diagonal = "minecraft:stone_brick_stairs[facing=east]"
+  steep = "minecraft:stone_brick_wall"
+}
+
+# Runs under the deck of std_arch and std_truss from one side to the other.
+brace crossbeam {
+  flat = "minecraft:polished_andesite"
+  gentle = "minecraft:polished_andesite_slab"
+  diagonal = "minecraft:polished_andesite_stairs[facing=east]"
+  steep = "minecraft:polished_andesite"
+}
+
+# Joins the two chords of std_truss with spruce timber.
+brace web {
+  flat = "minecraft:stripped_spruce_log[axis=x]"
+  gentle = "minecraft:spruce_slab"
+  diagonal = "minecraft:spruce_stairs[facing=east]"
+  steep = "minecraft:stripped_spruce_log"
+}
+
+# The deck of a bridge 5 wide, with its curbs and parapets.
+section deck_5 {
+  bay = 1
+  at = [2, 1]
+  rows = [
+    "p...p",
+    "cdddc"
+  ]
+}
+
+# The deck of a bridge 7 wide, with its curbs and parapets.
+section deck_7 {
+  bay = 1
+  at = [3, 1]
+  rows = [
+    "p.....p",
+    "cdddddc"
+  ]
+}
+
+# The deck of a bridge 9 wide, with its curbs and parapets.
+section deck_9 {
+  bay = 1
+  at = [4, 1]
+  rows = [
+    "p.......p",
+    "cdddddddc"
+  ]
+}
+
+# A wall 2 thick with its front on the right, from its coping down to its footing.
+section wall_face {
+  bay = 1
+  at = [2, 1]
+  rows = [
+    ".kk.",
+    ".ww.",
+    ".bb.",
+    ".ww.",
+    ".ww.",
+    ".nn.",
+    "ffff"
+  ]
+}
+
+# A tunnel 9 wide and 7 clear, its floor on the line.
+section bore {
+  bay = 1
+  at = [5, 9]
+  rows = [
+    "lllllllllll",
+    "lllllllllll",
+    "l.........l",
+    "l.........l",
+    "l.........l",
+    "l.........l",
+    "l.........l",
+    "l.........l",
+    "l.........l",
+    "lllllllllll",
+    "iiiiiiiiiii"
+  ]
+}
+
+# The barrel that takes a channel 3 wide under a road, its floor on the line.
+section culvert {
+  bay = 1
+  at = [2, 4]
+  rows = [
+    "wwwww",
+    "w...w",
+    "w...w",
+    "w...w",
+    "iiiii"
+  ]
+}
+
+# A buried passage 3 wide and 3 high, its lowest clear cell on the line.
+section conduit {
+  bay = 1
+  at = [2, 3]
+  rows = [
+    "lllll",
+    "l...l",
+    "l...l",
+    "l...l",
+    "iiiii"
+  ]
+}
+
+# A street lamp with one head, for the outer edge of a road.
+part lamp_single {
+  cells = [
+    { at = [0, 0, 0] role = lamp_post },
+    { at = [0, 1, 0] role = lamp_post },
+    { at = [0, 2, 0] role = lamp_post },
+    { at = [0, 3, 0] role = lamp_head }
+  ]
+}
+
+# A street lamp with a head to each side, for the median of a road.
+part lamp_double {
+  cells = [
+    { at = [0, 0, 0] role = lamp_post },
+    { at = [0, 1, 0] role = lamp_post },
+    { at = [0, 2, 0] role = lamp_post },
+    { at = [0, 3, -1] role = lamp_post },
+    { at = [0, 3, 0] role = lamp_post },
+    { at = [0, 3, 1] role = lamp_post },
+    { at = [0, 4, -1] role = lamp_head },
+    { at = [0, 4, 1] role = lamp_head }
+  ]
+}
+
+# A short post that keeps vehicles off a footway.
+part bollard {
+  cells = [
+    { at = [0, 0, 0] role = lamp_post }
+  ]
+}

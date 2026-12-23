@@ -22,16 +22,26 @@ final class ComponentJarTest {
   private static final Path JAR = Path.of(System.getProperty("urban_infrastructure.jar"));
   private static final String AUTHORING = "META-INF/assembly/authoring.jar";
   private static final String STUDIO = "META-INF/assembly/studio.jar";
+  private static final String LIBRARY = "META-INF/assembly/library/";
 
   @Test
-  void holdsOnlyTheEngineClassesTheDescriptorAndTheTwoParts() throws IOException {
+  void holdsOnlyTheEngineClassesTheDescriptorTheTwoPartsAndTheLibrary() throws IOException {
     Map<String, Entry> entries = entries(Files.readAllBytes(JAR));
 
     Set<String> topLevel =
         entries.keySet().stream().map(name -> name.split("/", 2)[0]).collect(Collectors.toSet());
     assertEquals(Set.of("META-INF", "component.json", "urban_infrastructure"), topLevel);
     assertEquals(
-        List.of("META-INF/MANIFEST.MF", AUTHORING, STUDIO).stream().sorted().toList(),
+        List.of(
+                "META-INF/MANIFEST.MF",
+                AUTHORING,
+                STUDIO,
+                LIBRARY + "data/kits/modern_concrete.aekit",
+                LIBRARY + "data/kits/plain_stone.aekit",
+                LIBRARY + "library.json")
+            .stream()
+            .sorted()
+            .toList(),
         files(entries, "META-INF/"));
     for (String name : files(entries, "urban_infrastructure/")) {
       assertTrue(name.matches("urban_infrastructure/[^/]+\\.class"), name);

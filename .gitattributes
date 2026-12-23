@@ -1,2 +1,4 @@
 # Component archives include their descriptors verbatim.
 component.json text eol=lf
+# The library ships byte for byte, and a solved file records the digest of a kit.
+library/** text eol=lf
