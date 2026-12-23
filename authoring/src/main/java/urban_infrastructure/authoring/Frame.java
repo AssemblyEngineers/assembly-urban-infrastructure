@@ -48,11 +48,12 @@ final class Frame {
 
   private final Box site;
 
-  /// The sections of the kit as built so far, and the runs of a line that climbs, once one is
-  /// asked.
+  /// The sections of the kit as built so far, and the line's runs and the headings of its stations,
+  /// once a section asks for them.
   private final Map<Built, List<Section>> sections = new HashMap<>();
 
-  private List<LaidLine.Run> runs;
+  private LaidLine laid;
+  private List<Side> headings;
 
   private record Slope(long rise, long run) {}
 
@@ -165,15 +166,28 @@ final class Frame {
     if (line.corners().stream().allMatch(corner -> corner.y() == base)) {
       return new Slope(0, 1);
     }
-    if (runs == null) {
-      runs = LaidLine.of(line.corners(), line.radii()).runs();
-    }
+    List<LaidLine.Run> runs = laid().runs();
     int i = 0;
     while (runs.get(i).end() < station) {
       i++;
     }
     LaidLine.Run run = runs.get(i);
     return new Slope(line(run.end()) - line(run.start()), run.end() - run.start());
+  }
+
+  private LaidLine laid() {
+    if (laid == null) {
+      laid = LaidLine.of(request.line().corners(), request.line().radii());
+    }
+    return laid;
+  }
+
+  /// The way a section of the kit is turned at a station.
+  private Side heading(int station) {
+    if (headings == null) {
+      headings = Headings.of(laid(), walk.centre());
+    }
+    return headings.get(station);
   }
 
   // What the kit has
@@ -212,7 +226,7 @@ final class Frame {
   /// to the way the line runs there, and a cell painted with a brace takes the block for the slope
   /// of the line's leg.
   List<Section> built(Name section, int station, int rank) throws LoweringRefusal {
-    Side heading = walk.station(station).facing();
+    Side heading = heading(station);
     Slope slope = slope(station);
     var wanted = new Built(section, rank, heading, slope);
     List<Section> built = sections.get(wanted);

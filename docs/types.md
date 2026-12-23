@@ -50,9 +50,16 @@ told by the structure whose `kit` names it.
 
 The solver asks the Engine for a section at each station where it draws one. The blocks of a kit are
 written for a line running east, and they are turned to the way the line runs at that station. A
-cell painted with a brace takes the block for the slope of the line's leg. The grid is the same at
-every station, since a section's `bay` changes nothing that is built. A role is laid as the kit
-writes it.
+cell painted with a brace takes the block for the slope of the line's leg, turned the way the leg
+climbs. The grid is the same at every station, since a section's `bay` changes nothing that is built.
+A role is laid as the kit writes it.
+
+On a bend, a station's section is turned to the heading that the Engine gives the station, which
+counts a leg at 45 degrees as east or west. The Engine reads each cell of an arc by itself, so beside
+such a leg one cell can read north or south between two that read east. An arc turns one way, so a
+heading that one corner's arc leaves and takes again was never left, and the stations between take it
+too. The corner's arc is judged with the legs beside it, apart from the next corner. A structure that
+carries part of a line has the headings of the whole line.
 
 ## Where things are
 

@@ -71,6 +71,11 @@ final class Walk {
     this.end = Math.min(last + 1, centre.size() - 1);
   }
 
+  /// The cell of each station of the line, and the way the Engine says it faces.
+  List<Path.Cell> centre() {
+    return centre;
+  }
+
   /// The number of stations of the line.
   int stations() {
     return centre.size();

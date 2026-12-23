@@ -139,7 +139,7 @@ record LaidLine(
   }
 
   /// Whether the line turns in an arc at an inner corner.
-  private static boolean curves(List<Position> corners, List<Long> radii, int i) {
+  static boolean curves(List<Position> corners, List<Long> radii, int i) {
     Position before = corners.get(i - 1);
     Position at = corners.get(i);
     Position after = corners.get(i + 1);
