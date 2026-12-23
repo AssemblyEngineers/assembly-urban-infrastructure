@@ -62,6 +62,7 @@ def read_section(body, legend):
 
 def read_part(body):
     cells = re.findall(r"at = \[(-?\d+), (-?\d+), (-?\d+)\] role = (\w+)", body)
+    assert len(cells) == body.count("role ="), "a cell is not written as `at`, then `role`"
     return {(int(forward), int(up), int(right)): role for forward, up, right, role in cells}
 
 
@@ -73,7 +74,7 @@ def read(name):
 
     (kit,) = entries["kit"].values()
     roles = re.search(r"roles = \{(.*?)\}", kit, re.S).group(1)
-    legend = dict(re.findall(r"(\w+) = (\w+)", re.search(r"legend = \{(.*?)\}", kit).group(1)))
+    legend = dict(re.findall(r"(\w+) = (\w+)", re.search(r"legend = \{(.*?)\}", kit, re.S).group(1)))
     return Kit(
         roles=dict(re.findall(r'(\w+) = "([^"]+)"', roles)),
         braces={
