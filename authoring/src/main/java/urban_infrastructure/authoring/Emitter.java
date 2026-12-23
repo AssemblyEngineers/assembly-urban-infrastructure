@@ -38,6 +38,11 @@ final class Emitter {
 
   /// The walked sweep that gives the cells of some columns, over the structure's stations.
   static Form.Sweep sweep(Frame frame, Columns columns, List<Slot> slots, List<Brace> braces) {
+    // Nothing may have asked for the line of an offset yet, and asking is what stops the solve when
+    // the Engine could not lay it.
+    for (long across : columns.offsets()) {
+      frame.walk.cell(across, frame.first);
+    }
     int stations = frame.walk.stations();
     var sections = new ArrayList<List<Section>>(stations);
     for (int station = 0; station < stations; station++) {

@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.EngineSite.at;
@@ -10,6 +11,7 @@ import static urban_infrastructure.authoring.StructureType.Kind.TUNNEL;
 import java.util.List;
 import java.util.Random;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
@@ -113,6 +115,28 @@ final class EngineRuleTest {
     TypeLayout layout = EngineSite.lay(type, BRIDGE, line, TypeDeck.carried(5, 1), BED);
 
     assertTrue(!EngineSite.lowered(layout.forms()).cells().isEmpty());
+  }
+
+  /// Nothing but the sweep reaches a guide far from a deck of the bridge's own.
+  @Test
+  void anOffsetThatLeavesTheSiteStopsWithTheSideItIsOn() {
+    StructureLine line = EngineSite.straight(40, 0, 0);
+    Ground ground = Ground.level(60);
+    var near = new Box(new Position(-8, 0, -8), new Position(48, 255, 8));
+    String type =
+        "bridge_type t { abutment = abutment"
+            + " guides = [{ name = a side = right across = 12 part = beam }] }";
+
+    Refusal refused =
+        assertThrows(
+            Refusal.class,
+            () ->
+                EngineSite.lay(
+                    near, type, BRIDGE, line, TypeDeck.section(new Name("deck_5")), ground));
+
+    assertEquals(
+        "The structure reaches 14 to the right of its line, which leaves the site.",
+        refused.getMessage());
   }
 
   @Test

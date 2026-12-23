@@ -77,6 +77,17 @@ final class EngineSite {
 
   static TypeLayout lay(
       String source, StructureType.Kind kind, StructureLine line, TypeDeck deck, Ground ground) {
+    return lay(BOX, source, kind, line, deck, ground);
+  }
+
+  /// Lays a type on a site of the given bounds.
+  static TypeLayout lay(
+      Box site,
+      String source,
+      StructureType.Kind kind,
+      StructureLine line,
+      TypeDeck deck,
+      Ground ground) {
     var types = TypeText.read(source);
     var name = new Name(types.keySet().iterator().next());
     var type = StructureType.read(TypeSite.problem(types), name, kind);
@@ -84,7 +95,7 @@ final class EngineSite {
         type,
         new TypeRequest(
             line,
-            forms -> EngineLowering.lower(BOX, forms),
+            forms -> EngineLowering.lower(site, forms),
             TypeSite.kit(),
             ground,
             TypeSite.ROLES,
