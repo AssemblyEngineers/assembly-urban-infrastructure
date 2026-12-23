@@ -1,0 +1,454 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
+import static urban_infrastructure.authoring.TypeCells.BED;
+import static urban_infrastructure.authoring.TypeCells.LINE;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
+import org.assemblyengine.extension.api.Name;
+import org.junit.jupiter.api.Test;
+import urban_infrastructure.SolvedSlotPoint;
+
+/// The cells that each rule of a bridge type in `docs/types.md` gives, on a deck 5 wide whose
+/// offsets run from -2 to 2 with its surface at height 0.
+final class BridgeRuleTest {
+  private static TypeCells bridge(String members, long length) {
+    return TypeCells.of(BRIDGE, "abutment = abutment " + members, length);
+  }
+
+  private static TypeCells bridge(String members, long length, Ground ground) {
+    return TypeCells.of(
+        BRIDGE,
+        "abutment = abutment " + members,
+        length,
+        TypeDeck.section(new Name("deck_5")),
+        ground,
+        TypeRequest.Choices.none());
+  }
+
+  // Guides
+
+  @Test
+  void aGuideRunsStraightAndItsHigherColumnFillsAClimb() {
+    TypeCells cells = bridge("guides = [ { name = g across = 6 up = 2 up_end = 6 part = g } ]", 16);
+
+    // 2 + 4k/16 with halves going up: 2.5 at station 2 is 3, and 3.5 at station 6 is 4.
+    assertEquals("2 g", cells.column(1, 6));
+    assertEquals("2..3 g", cells.column(2, 6));
+    assertEquals("3 g", cells.column(5, 6));
+    assertEquals("3..4 g", cells.column(6, 6));
+    assertEquals("6 g", cells.column(16, 6));
+  }
+
+  @Test
+  void aMiddleHeightMakesAParabola() {
+    TypeCells cells = bridge("guides = [ { name = g across = 6 up_middle = 8 part = g } ]", 16);
+
+    // 32t - 32t^2: 3.5 at station 2, 6 at station 4 and 8 at the middle.
+    assertEquals("0 g", cells.column(0, 6));
+    assertEquals("2..4 g", cells.column(2, 6));
+    assertEquals("5..6 g", cells.column(4, 6));
+    assertEquals("8 g", cells.column(8, 6));
+    assertEquals("5..6 g", cells.column(12, 6));
+    assertEquals("0 g", cells.column(16, 6));
+  }
+
+  @Test
+  void aShareIsOfTheLengthOfTheStructure() {
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = g across = 6 up = 1 share_middle = 1/8 part = g },"
+                + " { name = h across = 8 up = 1 share_end = 1/4 part = h } ]",
+            16);
+
+    assertEquals("1 g", cells.column(0, 6));
+    assertEquals("3 g", cells.column(8, 6));
+    assertEquals("1 g", cells.column(16, 6));
+    assertEquals("5 h", cells.column(16, 8));
+  }
+
+  @Test
+  void aGuideOverEachSpanTakesItsShareFromTheSpan() {
+    TypeCells cells =
+        bridge(
+            "supports = [ { part = pier every = 8 long = 1 } ]"
+                + " guides = [ { name = g across = 6 share_middle = 1/2 over = span part = g } ]",
+            16);
+
+    // The spans are stations 0 to 7 and 9 to 16. Each rises half of 7 in its middle.
+    assertEquals("0 g", cells.column(0, 6));
+    assertEquals("3 g", cells.column(3, 6));
+    assertEquals("0 g", cells.column(7, 6));
+    assertEquals("", cells.column(8, 6));
+    assertEquals("0 g", cells.column(9, 6));
+  }
+
+  @Test
+  void aStretchEndsOnStationsTowardTheMiddle() {
+    TypeCells quarters =
+        bridge("guides = [ { name = g across = 6 from = 1/4 to = 3/4 part = g } ]", 16);
+    TypeCells halves =
+        bridge(
+            "guides = [ { name = g across = 6 to = 1/2 part = g },"
+                + " { name = h across = 6 from = 1/2 up = 2 part = h } ]",
+            15);
+
+    assertEquals(List.of(4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L), quarters.stations(16, 0, 6, "g"));
+    assertEquals(List.of(0L, 1L, 2L, 3L, 4L, 5L, 6L, 7L), halves.stations(15, 0, 6, "g"));
+    assertEquals(List.of(8L, 9L, 10L, 11L, 12L, 13L, 14L, 15L), halves.stations(15, 2, 6, "h"));
+  }
+
+  @Test
+  void aWideGuideRunsInwardOnASideAndItsOddColumnIsRightAtTheCenter() {
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = g side = both across = 1 up = 5 wide = 2 deep = 3 part = g },"
+                + " { name = h across = 8 up = 2 wide = 4 part = h } ]",
+            8);
+
+    for (long across : new long[] {-3, -2, 2, 3}) {
+      assertEquals("3..5 g", cells.column(4, across).split(", ")[offsetRuns(across)]);
+    }
+    assertEquals("", cells.column(4, -4));
+    assertEquals("", cells.column(4, 4));
+    assertEquals("", cells.column(4, 6));
+    for (long across = 7; across <= 10; across++) {
+      assertEquals("2 h", cells.column(4, across));
+    }
+    assertEquals("", cells.column(4, 11));
+  }
+
+  /// Which run of a column is above the deck: the second over the deck's own offsets.
+  private static int offsetRuns(long across) {
+    return Math.abs(across) <= 2 ? 1 : 0;
+  }
+
+  @Test
+  void heightsCountFromTheSurfaceOrTheSoffit() {
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = g across = 6 up = -3 part = g },"
+                + " { name = h across = 0 base = soffit up = -1 part = h } ]",
+            8);
+
+    assertEquals("-3 g", cells.column(4, 6));
+    assertEquals("-1 h, 0 deck", cells.column(4, 0));
+  }
+
+  @Test
+  void aSectionIsMirroredOnTheLeftAndDrawnAtASpacing() {
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = g side = both across = 3 up = 2 } ]"
+                + " sections = [ { section = hand follows = g up = 1 every = 8 } ]",
+            16);
+
+    assertEquals("3 hand", cells.column(8, 5));
+    assertEquals("3..4 hand", cells.column(8, 6));
+    assertEquals("3 hand", cells.column(8, -5));
+    assertEquals("3..4 hand", cells.column(8, -6));
+    assertEquals(List.of(0L, 8L, 16L), cells.stations(16, 3, 5, "hand"));
+  }
+
+  // Supports and abutments
+
+  @Test
+  void aSupportEndsUnderTheDeckOrItsCapAndGoesDownToBearing() {
+    TypeCells plain = bridge("supports = [ { part = pier at = 1/2 long = 1 wide = 1 } ]", 16);
+    TypeCells capped =
+        bridge(
+            "supports = [ { part = pier at = 1/2 long = 1 wide = 1 cap = cap cap_deep = 2 } ]", 16);
+
+    assertEquals("-9..-1 pier, 0 deck", plain.column(8, 0));
+    assertEquals("0 deck", plain.column(8, 1));
+    assertEquals("-9..-3 pier, -2..-1 cap, 0 deck", capped.column(8, 0));
+    assertEquals("-2..-1 cap, 0 deck", capped.column(8, -2));
+    assertEquals("-9..-1 abutment, 0 deck", plain.column(0, -2));
+    assertEquals("-9..-1 abutment, 0 deck", plain.column(16, 2));
+    assertEquals("0 deck", plain.column(1, 2));
+  }
+
+  @Test
+  void aSupportWithAGuideOrARiseEndsWhereTheyPutIt() {
+    TypeCells under =
+        bridge(
+            "guides = [ { name = g across = 6 up = -3 part = g } ]"
+                + " supports = [ { part = pier at = 1/2 long = 1 wide = 1 to = g across = 6 } ]",
+            16);
+    TypeCells above =
+        bridge(
+            "guides = [ { name = g across = 6 up = 5 part = g } ]"
+                + " supports = [ { part = pier at = 1/2 long = 1 wide = 1 to = g across = 6"
+                + " rise = 2 } ]",
+            16);
+    TypeCells risen =
+        bridge(
+            "supports = [ { part = pier at = 1/2 long = 1 wide = 1 across = 4 rise = 1"
+                + " share_rise = 1/4 } ]",
+            16);
+
+    assertEquals("-9..-4 pier, -3 g", under.column(8, 6));
+    assertEquals("-9..4 pier, 5 g, 6..7 pier", above.column(8, 6));
+    assertEquals("-9..5 pier", risen.column(8, 4));
+  }
+
+  @Test
+  void aFootingIsLevelOverTheHighestBearingAndFillsDownToTheRest() {
+    var ground =
+        new TypeCells.Uneven((x, _) -> x == 7 ? LINE - 12 : LINE - 10, LINE - 10, 0, false);
+    String support =
+        "supports = [ { part = pier at = 1/2 long = 1 wide = 1 footing = footing"
+            + " footing_deep = 2 } ]";
+    TypeCells cells = bridge(support, 16, ground);
+    TypeCells end = bridge(support.replace("at = 1/2", "at = 0"), 16);
+
+    assertEquals("-11..-8 footing, 0 deck", cells.column(7, 0));
+    assertEquals("-9..-8 footing, -7..-1 pier, 0 deck", cells.column(8, 0));
+    assertEquals("-9..-8 footing, 0 deck", cells.column(9, 1));
+    assertEquals("0 deck", cells.column(10, 0));
+    // Cut off at the end of the structure, which the abutment's other columns show.
+    assertEquals("-9..-8 footing, -7..-1 pier, 0 deck", end.column(0, 0));
+    assertEquals("-9..-8 footing, 0 deck", end.column(1, 0));
+  }
+
+  @Test
+  void aLegWhoseTopIsNotAboveItsBearingSetsNothing() {
+    var high = new TypeCells.Uneven((_, _) -> LINE - 1, LINE - 1, 0, false);
+
+    TypeCells cells = bridge("supports = [ { part = pier at = 1/2 long = 1 } ]", 16, high);
+
+    assertEquals("0 deck", cells.column(8, 0));
+    assertEquals("on_ground", cells.layout.line().supports().getFirst().reason());
+  }
+
+  @Test
+  void theStructuresOwnSpanReplacesTheSpacingOfItsSupports() {
+    String supports = "supports = [ { part = pier every = 8 long = 1 wide = 1 } ]";
+    TypeCells own =
+        TypeCells.of(
+            BRIDGE,
+            "abutment = abutment " + supports,
+            16,
+            TypeDeck.section(new Name("deck_5")),
+            BED,
+            new TypeRequest.Choices(
+                OptionalLong.of(4),
+                Optional.empty(),
+                OptionalLong.empty(),
+                OptionalLong.empty(),
+                OptionalLong.empty(),
+                Optional.empty()));
+
+    assertEquals(List.of(8L), bridge(supports, 16).stations(16, -5, 0, "pier"));
+    assertEquals(List.of(4L, 8L, 12L), own.stations(16, -5, 0, "pier"));
+  }
+
+  @Test
+  void aSupportThatIsMovedTakesTheEndsOfBuiltGuidesAtItsPlace() {
+    var ground = new TypeCells.Uneven((_, _) -> LINE - 10, LINE - 10, 2, false);
+
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = g across = 6 up = 3 to = 1/2 part = g },"
+                + " { name = h across = 8 up = 3 to = 1/2 } ]"
+                + " supports = [ { part = pier at = 1/2 long = 1 wide = 1 to = g across = 6 } ]"
+                + " slots = [ { name = s follows = h } ]"
+                + " sections = [ { section = deck_1 follows = h } ]",
+            16,
+            ground);
+
+    assertEquals("-9..2 pier, 3 g", cells.column(10, 6));
+    assertEquals("", cells.column(11, 6));
+    // The guide that is not built stays as long as it was.
+    assertEquals(List.of(0L, 1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L), cells.stations(16, 3, 8, "deck"));
+  }
+
+  // Which cell wins
+
+  @Test
+  void theFirstInTheOrderOfTheContractKeepsACell() {
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = first across = 6 up = 3 part = first },"
+                + " { name = second across = 6 up = 3 part = second },"
+                + " { name = over across = 0 part = over },"
+                + " { name = low across = 4 up = -5 part = low } ]"
+                + " sections = [ { section = deck_1 follows = first },"
+                + " { section = hand follows = low } ]"
+                + " supports = [ { part = pier at = 0 long = 1 wide = 1 across = 4 } ]",
+            8);
+
+    assertEquals("3 first", cells.column(4, 6));
+    assertEquals("0 deck", cells.column(4, 0));
+    // The guide passes through the column, and the section gives up the guide's cell.
+    assertEquals("-9..-6 pier, -5 low, -4..-1 pier", cells.column(0, 4));
+    assertEquals("-5 low", cells.column(4, 4));
+    assertEquals("-5..-4 hand", cells.column(4, 5));
+  }
+
+  @Test
+  void aSupportComesBeforeAnAbutmentAndAnAbutmentBeforeABrace() {
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = a across = -2 up = -5 part = a },"
+                + " { name = b across = 2 up = -5 part = b } ]"
+                + " supports = [ { part = pier at = 0 long = 1 wide = 1 } ]"
+                + " braces = [ { brace = tie from = a to = b every = 4 } ]",
+            16);
+
+    assertEquals("-9..-6 abutment, -5 a, -4..-1 abutment, 0 deck", cells.column(0, -2));
+    assertEquals("-9..-1 pier, 0 deck", cells.column(0, 0));
+    assertEquals("-5 tie, 0 deck", cells.column(4, 0));
+    assertEquals("-9..-6 abutment, -5 a, -4..-1 abutment, 0 deck", cells.column(16, -2));
+  }
+
+  // Braces, between two built guides 4 apart at offset 6
+
+  private static final String POSTS =
+      "guides = [ { name = low across = 6 part = low }, { name = high across = 6 up = 4 part = high } ]";
+
+  private static List<Long> posts(String brace, long height) {
+    return bridge(POSTS + " braces = [ { brace = post " + brace + " } ]", 16)
+        .stations(16, height, 6, "post");
+  }
+
+  @Test
+  void repeatedBracesStandEvenlyOrAtAFixedSpacing() {
+    assertEquals(List.of(0L, 5L, 11L, 16L), posts("from = high to = low every = 5", 2));
+    assertEquals(
+        List.of(0L, 5L, 10L, 15L), posts("from = high to = low every = 5 spacing = fixed", 2));
+    assertEquals(List.of(4L, 8L, 12L), posts("from = high to = low every = 4 start = 1", 2));
+    assertEquals(
+        List.of(5L, 10L, 15L),
+        posts("from = high to = low every = 5 spacing = fixed start = 1", 2));
+  }
+
+  @Test
+  void aStepEndsABraceThatManyPlacesAlong() {
+    // From a top at 0, 4, 8 and 12 to a foot one place on, so half way it is half way down.
+    assertEquals(List.of(2L, 6L, 10L, 14L), posts("from = high to = low every = 4 step = 1", 2));
+    assertEquals(List.of(1L, 5L, 9L, 13L), posts("from = high to = low every = 4 step = 1/2", 2));
+  }
+
+  @Test
+  void aBraceAtOnePlaceEndsAsFarAsItReachesWithHalvesTowardZero() {
+    assertEquals(List.of(10L), posts("from = high to = low at = 1/2 reach = 1/4", 2));
+    assertEquals(List.of(6L), posts("from = high to = low at = 1/2 reach = -1/4", 2));
+    assertEquals(List.of(8L), posts("from = high to = low at = 1/2 reach = 1/32", 2));
+    assertEquals(List.of(8L), posts("from = high to = low at = 1/2 reach = -1/32", 2));
+  }
+
+  @Test
+  void whereLaysABraceOnlyAboveOrBelow() {
+    String guides =
+        "guides = [ { name = low across = 6 part = low },"
+            + " { name = high across = 6 up = 4 up_end = -4 part = high } ]";
+    String brace = " braces = [ { brace = post from = high to = low every = 2 where = ";
+    TypeCells above = bridge(guides + brace + "above } ]", 16);
+    TypeCells below = bridge(guides + brace + "below } ]", 16);
+
+    assertEquals(List.of(0L, 2L, 4L), above.stations(16, 1, 6, "post"));
+    assertEquals(List.of(), above.stations(16, -1, 6, "post"));
+    assertEquals(List.of(), below.stations(16, 1, 6, "post"));
+    assertEquals(List.of(12L, 14L, 16L), below.stations(16, -1, 6, "post"));
+  }
+
+  @Test
+  void theEndsOfABraceAreMovedAcrossAndUp() {
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = g side = both across = 2 up = 3 part = g } ]"
+                + " braces = [ { brace = post from = g to = g from_up = 4 at = 1/2 },"
+                + " { brace = arm from = g to = g to_across = 2 at = 1/4 } ]",
+            16);
+
+    // Mirrored: outward is away from the deck on both sides.
+    for (long side : new long[] {-1, 1}) {
+      assertEquals("3 g, 4..7 post", cells.column(8, 4 * side));
+      assertEquals("3 g", cells.column(4, 4 * side));
+      assertEquals("3 arm", cells.column(4, 5 * side));
+      assertEquals("3 arm", cells.column(4, 6 * side));
+    }
+  }
+
+  @Test
+  void aBraceToTheOtherSideCrossesOnce() {
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = g side = both across = 1 base = soffit up = -1 part = g } ]"
+                + " braces = [ { brace = tie from = g to = g to_side = opposite every = 4 } ]",
+            16);
+
+    // The abutments at the two ends keep their cells.
+    assertEquals(List.of(4L, 8L, 12L), cells.stations(16, -1, 0, "tie"));
+    assertEquals("-1 tie, 0 deck", cells.column(8, -2));
+    assertEquals(1, cells.layout.line().sweep().braces().size());
+  }
+
+  @Test
+  void aBraceBetweenTheLegsOfASupportIsLaidAtEachOfItsStations() {
+    TypeCells cells =
+        bridge(
+            "supports = [ { name = leg part = pier at = 1/2 long = 3 wide = 1 side = both"
+                + " across = 2 } ]"
+                + " braces = [ { brace = tie from = leg to = leg to_side = opposite } ]",
+            16);
+
+    assertEquals(List.of(7L, 8L, 9L), cells.stations(16, -1, 0, "tie"));
+    assertEquals("-9..-1 pier", cells.column(8, 4));
+  }
+
+  @Test
+  void aBraceFromASupportReachesFromItsOutermostStationThatWay() {
+    String type =
+        "guides = [ { name = g across = 6 part = g } ]"
+            + " supports = [ { name = mast part = pier at = 1/2 long = 3 wide = 1 across = 6"
+            + " rise = 4 } ]"
+            + " braces = [ { brace = stay from = mast to = g reach = ";
+    TypeCells forward = bridge(type + "1/4 } ]", 16);
+    TypeCells back = bridge(type + "-1/4 } ]", 16);
+
+    // The mast covers stations 7 to 9 up to 4. Each stay goes 4 stations from its near end and
+    // down 4.
+    assertEquals(List.of(11L), forward.stations(16, 2, 6, "stay"));
+    assertEquals(List.of(5L), back.stations(16, 2, 6, "stay"));
+  }
+
+  // Slots
+
+  @Test
+  void slotsCountFromTheStartOfTheLineAndASideBothHasTwo() {
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = g side = both part = g up = 1 } ]"
+                + " slots = [ { name = s follows = g up = 2 every = 5 } ]",
+            16);
+
+    var line = cells.layout.line();
+    assertEquals(
+        List.of("s_left", "s_right"),
+        line.sweep().slots().stream().map(slot -> slot.name().text()).toList());
+    assertEquals(
+        List.of(0, 5, 10, 15),
+        line.pointLists().getFirst().stream().map(SolvedSlotPoint::station).toList());
+    assertEquals(LINE + 3, line.pointLists().getFirst().getFirst().at().y());
+    assertEquals(-2, line.pointLists().getFirst().getFirst().at().z());
+    assertEquals(2, line.pointLists().getLast().getFirst().at().z());
+  }
+
+  @Test
+  void eachCellTakesTheClassOfWhatItIs() {
+    TypeCells cells =
+        bridge(
+            "guides = [ { name = g across = 0 up = 1 part = g },"
+                + " { name = h across = 0 base = soffit up = -1 part = h } ]",
+            8);
+
+    assertEquals("SURFACE test:deck", cells.cell(4, 0, 0));
+    assertEquals("BODY test:h", cells.cell(4, -1, 0));
+    assertEquals("BODY test:g", cells.cell(4, 1, 0));
+  }
+}

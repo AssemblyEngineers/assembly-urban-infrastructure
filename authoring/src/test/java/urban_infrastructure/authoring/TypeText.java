@@ -132,7 +132,7 @@ final class TypeText {
             Element.class.getClassLoader(),
             new Class<?>[] {Element.class},
             (_, method, arguments) -> {
-              if (method.getName().equals("name")) {
+              if (method.getName().equals("name") && arguments == null) {
                 return new Name(name);
               }
               String member = ((Name) arguments[0]).text();

@@ -17,6 +17,7 @@ import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.kit.KitPainter;
 import org.assemblyengine.extension.api.lowering.Brace;
 import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
@@ -134,6 +135,10 @@ final class TypeSite {
                 });
   }
 
+  private static Section cell(long across, long up, long toUp, Part part) {
+    return new Section(across, up, toUp, part, Optional.empty());
+  }
+
   private static BlockState block(Name name) {
     return new BlockState("test:" + name.text(), Map.of());
   }
@@ -142,8 +147,22 @@ final class TypeSite {
     return new Brace.Parts(painter.paint(brace, block(brace)).orElseThrow());
   }
 
-  /// A deck section `deck_<width>`, one row of blocks centered on the `at` cell.
+  /// A deck section `deck_<width>`, one row of blocks centered on the `at` cell. `hand` has a block
+  /// on the `at` cell and two on one another to its right, and `ring` goes round a bore 3 wide and
+  /// 3 high.
   private static List<Section> section(Name name, KitPainter painter) {
+    var block = painter.paint(name, block(name)).orElseThrow();
+    if (name.text().equals("hand")) {
+      return List.of(cell(0, 0, 0, block), cell(1, 0, 1, block));
+    }
+    if (name.text().equals("ring")) {
+      var ring = new ArrayList<Section>(List.of(cell(-2, 1, 3, block), cell(2, 1, 3, block)));
+      for (long across = -2; across <= 2; across++) {
+        ring.add(cell(across, 0, 0, block));
+        ring.add(cell(across, 4, 4, block));
+      }
+      return ring;
+    }
     int width = Integer.parseInt(name.text().substring(name.text().lastIndexOf('_') + 1));
     var cells = new ArrayList<Section>();
     for (long across = -(width / 2); across <= width / 2; across++) {
