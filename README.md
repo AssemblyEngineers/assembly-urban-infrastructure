@@ -5,7 +5,8 @@ buildings, such as bridges, tunnels, retaining walls and sewers. It builds on
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks), which shapes the
 ground around them. A design can hold structure types today (`bridge_type`, `wall_type` and
 `tunnel_type`), but no structure that uses one yet. The Engine part declares the types and the site
-settings, and the entry classes of the authoring worker and Studio register nothing.
+settings and holds [the members every kind of structure shares](#the-members-of-a-structure). The
+entry classes of the authoring worker and Studio register nothing.
 
 A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
 blocks that stay clear over a road and over water across its full width. Nothing reads them yet, and
@@ -115,8 +116,17 @@ every listed jar's hash, the launcher's hash, the executables and the physics pa
 
 ## API for other extensions
 
+A component that declares a kind of structure requires `urban_infrastructure` and calls these.
+The [test structure](#the-test-structure) uses all of them.
+
+| Package | What to call |
+| --- | --- |
+| `urban_infrastructure` | `StructureMembers` for the members, their reads and the solved file's inputs, and `Solved` for what the solver saved |
+| `urban_infrastructure.authoring` | `StructureLine`, `KeepOut` and `SolvedWriter`. Their stops are `Refusal`, whose `stopped()` the solver returns |
+
 A structure carries or crosses an element of another component, such as a road, which is its
-host. No structure exists yet. What exists is `HostLine` in `urban_infrastructure.authoring`,
+host. No kind of structure exists yet. What reads a host is `HostLine` in
+`urban_infrastructure.authoring`,
 which reads a host's line for the structures to come, its radii, stations and deck footprint
 included. It lays the line with the same code that lays [a structure's own](#a-structures-line-and-stretch).
 It is package-private, so other components cannot call it. A host has to keep its members as
@@ -229,8 +239,8 @@ beside it. Without them some columns of the deck would get two blocks.
 
 A structure follows a line of its own or the line of the element it carries, and covers a stretch
 of it from a first to a last station. `StructureLine` and `KeepOut` in
-`urban_infrastructure.authoring` apply these rules. No element kind declares the members yet, so
-no design can use them.
+`urban_infrastructure.authoring` apply these rules. The kinds of structure that will take these
+members are still to come, and only the [test structure](#the-test-structure) has them today.
 
 | Member | Type | Meaning |
 | --- | --- | --- |
@@ -280,6 +290,54 @@ Each stop gives its reason, a box and, where one is at fault, the member and its
 deck that cannot be laid is traced to one corner, or two neighboring ones, that fail by themselves.
 Where none does, the stop says so of the line.
 
+## The members of a structure
+
+Every kind of structure declares the same members, from `StructureMembers` in the Engine part:
+those of [its line and stretch](#a-structures-line-and-stretch), with their labels, help, units and
+ranges, and these.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `kit` | Data file | The kit the structure is built of, such as `"kits/brick.aekit"`. Left out, it is the default that the kind names |
+| `section` | Name | A section of the kit, for the kinds that read one |
+| `solved` | Data file | What the structure's solver saved. The solver writes it |
+
+`ae solve --stale` solves the element named in `carries` before the structure. A
+[solved file](docs/formats.md) records the digest of the structure's own members, of the element
+it carries and of the kit's bytes, the default kit's included. The lowerer refuses with
+`missing_solution` when nothing is saved and with `stale_solution` when one of the three has
+changed, and `ae plan` then reports the structure as needing a solve. So an edit to the host's line
+reaches the structures that carry it, and an edit to a kit reaches the structures built of it. A
+solver that reads the site's protections is also stale once they change.
+
+A default kit comes from the library of a component, which `ae component add` locks in `ae.lock`
+along with it. When the default cannot be used, `ae plan` reports `AE2344` at the name of each
+element that leaves `kit` out. Its cause is `unlocked_library` when `ae.lock` locks no library of
+that id, `missing` when the library has no such file and `unreadable_kit` when the kit has findings
+of its own. The remedy is a component whose library has the kit, or `kit` written on the element.
+`urban_infrastructure` carries no kit of its own yet.
+
+### The test structure
+
+No kind of structure exists yet, so the tests use their own, [`tests/structure`](tests/structure/),
+with the component id `structurefixture` and one kind, `test_structure`. It is installed only in the
+offline fixture site and is never published. It has the members above and `width`, an odd number
+from 1 to 9. Its component carries a library whose `kits/plain.aekit` is the default of `kit`.
+
+Its solver, `deck`, saves a flat deck of the kit's role `deck`, one block thick, over the stretch.
+It checks the deck for steps, and checks the cells that the Engine would give it against `keep` and
+the protections. On a path of its own the deck is at the height of the line. A carried deck lies one
+block below the host's stations, directly under the host's deck, whose cells are the host's. The
+solver also stops on a written `section`, which nothing reads yet, on an even width or one outside
+1 to 9, on a kit with no role `deck` and on a deck the Engine cannot plan, such as one that leaves
+the site.
+
+[`fixture/structure.ae`](fixture/structure.ae) declares four of them. `arc` turns a rounded corner
+on its own path and `ramp` climbs on one. `over` carries the whole stand-in road and `span` a
+stretch of it, and the two overlap. Both are in one design file, so the later one takes the cells
+they share without a finding. `arc` and `over` leave `kit` out, and the other two name
+`data/kits/brick.aekit`.
+
 ## Offline checks
 
 `check` runs these without a Minecraft server.
@@ -289,16 +347,17 @@ Where none does, the stop says so of the line.
 | `validateRuntimePin` | Checks that the pin is well formed and that the build compiles against the Earthworks it names | No |
 | `fixtureTests` | Python tests for the runtime pin, site publication, solve acceptance, the gate harness and the proof terrain | No |
 | `fixtureSite` | Installs the components into a site under `build/fixture` with `ae component add --file` | Yes |
-| `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, and checks that the loader refuses a forbidden class | Yes |
+| `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, takes the test structures through their stale solves and stops, and checks that the loader refuses a forbidden class | Yes |
 | `proofTest` | Plans an empty design over the [ground of each proof case](tests/proof/README.md), and over the real cuts that are there | Yes |
 
 The loader holds every component to the extension API's bytecode allow-list as it is added, so
 a forbidden class in this component's Engine part fails `fixtureSite` with the Engine's finding.
 
-Urban Infrastructure has no kind that sets cells yet, so the site also holds two fixture
-components: a [small one](tests/post/) that requires it, and the
-[stand-in road](#the-stand-in-road). `planTest` solves a post and a road with `ae solve --stale`,
-accepts both results and plans them with no findings against a synthetic two-chunk world. It
+Urban Infrastructure has no kind that sets cells yet, so the site also holds three fixture
+components: a [small one](tests/post/) that requires it, the
+[stand-in road](#the-stand-in-road) and the [test structure](#the-test-structure). `planTest` solves
+a post and a road with `ae solve --stale`, accepts both results and plans them with no findings
+against a synthetic four-chunk world. It
 compares the post's saved bytes and cells and the road's formation and deck with values written
 by hand. Inside the square that holds the road's one curve, it checks the deck's height and shape
 rather than each cell. It then edits the post, solves it by name with `ae solve` and plans again.
@@ -309,6 +368,13 @@ The site also holds [one type of every form](fixture/types.ae) that the contract
 reports nothing about them. In a copy, `planTest` misspells the name of a guide and that of a
 support, and gives one name to two guides. It expects the Engine's findings for each. A role that no
 kit has gets none, since only a structure's solver reads the kit.
+
+In a copy of its own, one `ae solve --stale` solves the post, the road and the test structures,
+the road before the two that carry it, and the plan has no findings. `planTest` checks the
+structures' cells, then moves the road's line, edits a kit that two of them name, edits a file that
+none names and installs a test component whose default kit differs in one cell. Each time it checks
+which elements need a solve. It also removes the default kit's library from `ae.lock`, and stops the
+test structure's solver from edited designs.
 
 In another copy of the site it adds an earthwork that lists the road in `fits`, and checks that
 `ae solve --stale` solves the road first and then the earthwork. It does not accept or plan the
