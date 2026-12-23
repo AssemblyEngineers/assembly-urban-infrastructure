@@ -45,7 +45,10 @@ final class DeckSolver implements Solver {
     } catch (Refusal refused) {
       return refused.stopped();
     } catch (SolvedWriter.TooLarge | SolvedWriter.Unlayable unwritable) {
-      return stopped(problem, unwritable.getMessage(), StructureMembers.PATH);
+      // Neither is a Refusal. The stop is at the member that gives the line.
+      boolean carries = problem.element().has(StructureMembers.CARRIES.name());
+      Member line = carries ? StructureMembers.CARRIES : StructureMembers.PATH;
+      return stopped(problem, unwritable.getMessage(), line);
     }
   }
 
@@ -89,7 +92,9 @@ final class DeckSolver implements Solver {
       return stopped(
           problem, "The deck of " + name + " cannot be planned: " + causes + ".", Engine.WIDTH);
     }
-    Optional<Refusal> met = KeepOut.read(problem).met(((Lowered) lowering).cells().keySet());
+    var cells = ((Lowered) lowering).cells().keySet();
+    line.requireDeckSteps(cells);
+    Optional<Refusal> met = KeepOut.read(problem).met(cells);
     if (met.isPresent()) {
       return met.get().stopped();
     }

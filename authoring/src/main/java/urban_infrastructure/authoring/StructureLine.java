@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.Line;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -27,13 +28,17 @@ import urban_infrastructure.StructureMembers;
 /// Every station here counts from the start of the line, as in a saved solution.
 ///
 /// A solver of a structure reads it, checks its deck and lays its cells along [#stations], from
-/// [#first] to [#last]:
+/// [#first] to [#last]. The deck is checked twice, along the line before anything is laid and then
+/// in the cells the Engine gives it:
 ///
 /// ```java
 /// try {
 ///   StructureLine line = StructureLine.read(problem);
 ///   line.requireSteps(-1, 1);
 ///   ...
+///   if (problem.lower(forms) instanceof Lowered lowered) {
+///     line.requireDeckSteps(lowered.cells().keySet());
+///   }
 /// } catch (Refusal refused) {
 ///   return refused.stopped();
 /// }
@@ -641,6 +646,11 @@ public record StructureLine(
   /// cube of the width, as the columns grow with it and the search for each one's station with its
   /// square, so a kind has to bound its width.
   ///
+  /// This looks at the line before anything is laid, so it stops early. It cannot see what the
+  /// Engine does with a sweep: beside a slant or a sharp corner a column can take its height from
+  /// another station than the nearest one. So a solver also calls [#requireDeckSteps] on the cells
+  /// it has lowered.
+  ///
   /// @param left the lowest offset across the line, negative to its left
   /// @param right the highest offset
   /// @throws Refusal for the step at the earliest station, or when the band cannot be laid
@@ -663,6 +673,69 @@ public record StructureLine(
         }
       }
     }
+  }
+
+  /// Refuses a step of two blocks or more between the highest cells of two columns that share a
+  /// side, in the cells the Engine gives a deck. [#requireSteps] works from the line, and this sees
+  /// what was laid.
+  ///
+  /// The cells are those that `Problem.lower` gives for the deck's own forms. Leave out what stands
+  /// on the deck or beside it, such as a parapet, which would read as a step.
+  ///
+  /// The stop is for the column whose station is earliest. A column's station is the one of the
+  /// stretch nearest to it in plan.
+  ///
+  /// @param deck the cells of the deck, in any order
+  /// @throws Refusal for the step
+  public void requireDeckSteps(Collection<Position> deck) {
+    var tops = new HashMap<Position, Long>();
+    for (Position at : deck) {
+      tops.merge(new Position(at.x(), 0, at.z()), at.y(), Math::max);
+    }
+
+    Map<Position, Integer> passed = HostLine.firstStations(stations, first, last);
+    Optional<Position> earliest =
+        tops.keySet().stream()
+            .filter(column -> stepBeside(column, tops).isPresent())
+            .min(
+                Comparator.<Position>comparingInt(column -> HostLine.nearest(column, passed))
+                    .thenComparingLong(Position::x)
+                    .thenComparingLong(Position::z));
+    if (earliest.isEmpty()) {
+      return;
+    }
+
+    Position column = earliest.get();
+    Position beside = stepBeside(column, tops).orElseThrow();
+    Position here = new Position(column.x(), tops.get(column), column.z());
+    Position there = new Position(beside.x(), tops.get(beside), beside.z());
+    throw new Refusal(
+            "The deck of "
+                + source.element().text()
+                + " steps "
+                + Math.abs(there.y() - here.y())
+                + " blocks at station "
+                + HostLine.nearest(column, passed)
+                + ", from "
+                + described(here)
+                + " to "
+                + described(there)
+                + " beside it. Climb over a longer run, turn less sharply or narrow the deck.",
+            around(List.of(here, there)))
+        .at(source);
+  }
+
+  /// The first column beside one whose highest cell is two blocks or more above or below its own.
+  private static Optional<Position> stepBeside(Position column, Map<Position, Long> tops) {
+    long top = tops.get(column);
+    return SIDES.stream()
+        .map(side -> new Position(column.x() + side.x(), 0, column.z() + side.z()))
+        .filter(beside -> tops.containsKey(beside) && Math.abs(tops.get(beside) - top) >= 2)
+        .findFirst();
+  }
+
+  private static String described(Position at) {
+    return "[" + at.x() + ", " + at.y() + ", " + at.z() + "]";
   }
 
   /// The station of each column of the band that counts toward the stretch, by the column at y 0.

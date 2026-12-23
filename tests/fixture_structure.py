@@ -29,8 +29,15 @@ ROAD_LINE = "[[3, -60, 13], [3, -60, 3], [8, -60, 3], [26, -57, 3], [30, -57, 3]
 MOVED_ROAD_LINE = "[[3, -60, 13], [3, -60, 4], [8, -60, 4], [26, -57, 4], [30, -57, 4]]"
 ARC_PATH = "path = [[3, -60, 29], [3, -60, 19], [10, -60, 19]]"
 RAMP_PATH = "path = [[8, -60, 24], [26, -57, 24], [30, -57, 24]]"
-# The arc's legs end 4 cells from its corner, and between them its columns lie in this square.
-CURVE = [(x, z) for x in range(2, 7) for z in range(18, 23)]
+# The columns of the arc between its legs, which end 4 cells from its corner: the rounding of
+# radius 4, three wide.
+CURVE = {
+    (2, 21), (2, 22),
+    (3, 19), (3, 20), (3, 21), (3, 22),
+    (4, 19), (4, 20), (4, 21), (4, 22),
+    (5, 18), (5, 19), (5, 20), (5, 21),
+    (6, 18), (6, 19), (6, 20),
+}
 
 
 def block(name):
@@ -60,8 +67,8 @@ def assert_stale(ae, site, inputs, *names):
 
 
 def assert_plan(ae, site, inputs):
-    """Plan with no finding, and give the cells of the road and of each structure by column. Their
-    decks are one block thick, so a column has one cell."""
+    """Plan with no finding, and give the cells of the road and of each structure by column. These
+    structures climb only on straight runs, so a column has one cell."""
     event = run(ae, site, "plan", *inputs)[-1]
     assert event["event"] == "finished" and event["findings"] == [], event
     elements = {}
@@ -106,11 +113,11 @@ def input_members(site, name):
 
 def check_arc(cells):
     """Level at -60, three wide, rounded at the corner."""
-    straight = {(x, z): (-60, OAK) for x in range(2, 5) for z in range(23, 30)}
-    straight.update({(x, z): (-60, OAK) for x in range(7, 11) for z in range(18, 21)})
-    assert {column: cell for column, cell in cells.items() if column not in CURVE} == straight
-    assert all(cells[column] == (-60, OAK) for column in cells if column in CURVE), cells
-    assert (4, 20) in cells and (2, 18) not in cells, sorted(cells)
+    columns = {(x, z) for x in range(2, 5) for z in range(23, 30)}
+    columns |= {(x, z) for x in range(7, 11) for z in range(18, 21)}
+    columns |= CURVE
+    expected = dict.fromkeys(columns, (-60, OAK))
+    assert cells == expected, sorted(set(cells.items()) ^ set(expected.items()))
 
 
 def check_ramp(cells, material):
@@ -154,8 +161,17 @@ def solve_the_site(ae, site, inputs):
 
 
 def follow_the_road(ae, site, inputs):
-    """Moving the road's line makes what carries it stale and nothing else, and a solve follows."""
+    """Moving the road's line makes what carries it stale and nothing else, and a solve follows.
+    Solving the road again replaces its formation, which makes them stale once more."""
     edit(site / "road.ae", ROAD_LINE, MOVED_ROAD_LINE)
+    assert_stale(ae, site, inputs, "over", "span")
+    solve(ae, site, inputs, "over", "span")
+    assert_plan(ae, site, inputs)
+
+    # The road's lowerer does not see that its formation is old, so it is solved by name.
+    by_name = ("road", "--component", "roadfixture", "--solver", "formation")
+    result = run(ae, site, "solve", *by_name, *inputs)[-1]["result"]
+    accept_solution(site, result, "road", "formation")
     assert_stale(ae, site, inputs, "over", "span")
     solve(ae, site, inputs, "over", "span")
     cells = assert_plan(ae, site, inputs)
@@ -310,6 +326,17 @@ STOPS = (
         "The deck of arc cannot be planned: outside_bounds.",
         "width",
     ),
+    # A step that the line does not show, beside the sharp corner of two climbing slants.
+    (
+        "arc",
+        (
+            ARC_PATH + "\n  radius = [4]\n  width = 3",
+            "path = [[5, -50, 9], [6, -51, 20], [12, -52, 17]]\n  width = 9",
+        ),
+        "The deck of arc steps 2 blocks at station 7, from [9, -50, 13] to [10, -52, 13] beside"
+        " it. Climb over a longer run, turn less sharply or narrow the deck.",
+        "path",
+    ),
 )
 
 
@@ -339,15 +366,38 @@ def stop_each_design(ae, site, inputs):
         design.write_text(accepted)
 
 
-def stop_for_a_protection(ae, site, inputs):
-    """A protected box stops the solve of the structure that would touch it. The other elements are
-    taken out, since the Engine refuses a solve by name while another element waits for one."""
+def declare_alone(site, structure):
+    """Leave one structure as the whole site, since the Engine refuses a solve by name while another
+    element waits for one."""
     for name in ("post.ae", "road.ae"):
         (site / name).unlink()
-    design = site / "structure.ae"
-    declared = design.read_text()
+    (site / "structure.ae").write_text(structure)
+
+
+def plan_a_climb_on_a_slant(ae, site, inputs):
+    """A climb beside a slant can put a second cell in a column. That is no step, so it plans."""
+    declare_alone(
+        site, "test_structure skew {\n  path = [[8, -60, 20], [24, -57, 28]]\n  width = 3\n}\n"
+    )
+    results = solve_stale(ae, site, inputs)
+    assert list(results) == ["skew"], results
+    accept_solution(site, results["skew"], "skew", "solved", "structure.ae")
+
+    event = run(ae, site, "plan", *inputs)[-1]
+    assert event["event"] == "finished" and event["findings"] == [], event
+    columns = {}
+    for cell in planned_cells(site / event["path"]):
+        x, y, z = cell["at"]
+        columns.setdefault((x, z), []).append(y)
+    deep = {column: sorted(heights) for column, heights in columns.items() if len(heights) > 1}
+    assert deep == {(15, 24): [-59, -58], (21, 26): [-58, -57], (21, 27): [-58, -57]}, deep
+
+
+def stop_for_a_protection(ae, site, inputs):
+    """A protected box stops the solve of the structure that would touch it."""
+    declared = (site / "structure.ae").read_text()
     ramp = declared[declared.index("test_structure ramp") : declared.index("test_structure over")]
-    design.write_text(ramp)
+    declare_alone(site, ramp)
     (site / "protection.ae").write_text(
         "protection yard {\n  box = { min = [20, -58, 24] max = [20, -58, 24] }\n}\n"
     )
@@ -376,4 +426,6 @@ def verify_structures(runtime, target):
         stop_each_design(ae, site, inputs)
     with private_site(target) as site:
         stop_for_a_protection(ae, site, selectors(site))
+    with private_site(target) as site:
+        plan_a_climb_on_a_slant(ae, site, selectors(site))
     print("solved, planned and stopped the test structures")
