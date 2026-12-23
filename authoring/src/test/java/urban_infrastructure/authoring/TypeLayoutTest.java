@@ -8,10 +8,13 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Form;
@@ -19,6 +22,7 @@ import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedSlotPoint;
 
 /// Lays types out whole, with the built-in types of `fixture/types.ae` and a type of each rule.
@@ -64,13 +68,17 @@ final class TypeLayoutTest {
   }
 
   static TypeLayout lay(Map<String, Element> types, String name, StructureLine line) {
-    Element element = types.get(name);
-    StructureType.Kind kind = kind(element);
+    return lay(types, name, line, deck(kind(types.get(name))));
+  }
+
+  private static TypeLayout lay(
+      Map<String, Element> types, String name, StructureLine line, TypeDeck deck) {
+    StructureType.Kind kind = kind(types.get(name));
     StructureType type = StructureType.read(TypeSite.problem(types), new Name(name), kind);
     return TypeLayout.lay(
         type,
         new TypeRequest(
-            line, TypeSite.engine(), TypeSite.kit(), ground(kind), TypeSite.ROLES, deck(kind)));
+            line, TypeSite.engine(), TypeSite.kit(), ground(kind), TypeSite.ROLES, deck));
   }
 
   /// The length a type is tried at, within its `max_span`.
@@ -91,9 +99,19 @@ final class TypeLayoutTest {
         List.of(0L, radius, 0L));
   }
 
+  /// Straight lines that do not run along an axis, about as long as the straight one.
+  private static List<StructureLine> slants(long length) {
+    var lines = new ArrayList<StructureLine>();
+    for (long[] end : new long[][] {{3, 1}, {2, 2}, {-1, -3}}) {
+      var to = new Position(end[0] * length / 4, 64, end[1] * length / 4);
+      lines.add(TypeSite.line(List.of(new Position(0, 64, 0), to), List.of(0L, 0L)));
+    }
+    return lines;
+  }
+
   private static void assertSaved(TypeLayout layout) {
     var inputs = SolvedExample.inputs();
-    ByteBuffer file = SolvedWriter.write(1, inputs, null, layout.line(), List.of());
+    ByteBuffer file = SolvedWriter.write(1, inputs, null, layout.line(), layout.cells());
     List<org.assemblyengine.extension.api.Role> roles =
         List.of(
             SolvedExample.ROLES.get(0),
@@ -103,9 +121,39 @@ final class TypeLayoutTest {
     try {
       Solved solved = Solved.read(file, roles, inputs, null);
       assertEquals(layout.line().sweep(), solved.line().sweep());
+      assertEquals(told(layout.cells()), told(solved.cells()));
     } catch (LoweringRefusal refused) {
       throw new AssertionError(refused);
     }
+  }
+
+  /// The decks a type of a kind is tried with: a bridge's own and a carried one, a tunnel's carried
+  /// one, and none for a wall.
+  private static List<TypeDeck> decks(StructureType.Kind kind) {
+    return switch (kind) {
+      case BRIDGE -> List.of(deck(kind), TypeDeck.carried(5, 1));
+      case TUNNEL, WALL -> List.of(deck(kind));
+    };
+  }
+
+  private static void assertLaysOut(
+      Map<String, Element> types, String name, StructureLine line, TypeDeck deck) {
+    String told = name + " " + line.corners() + " " + deck;
+    TypeLayout layout;
+    try {
+      layout = lay(types, name, line, deck);
+    } catch (Refusal refused) {
+      throw new AssertionError(told + ": " + refused.stopped().summary(), refused);
+    }
+    assertFalse(
+        layout.line().sweep().keys().stream().allMatch(key -> key.sections().isEmpty()), told);
+    assertSaved(layout);
+  }
+
+  private static Set<String> told(List<SolvedCell> cells) {
+    return cells.stream()
+        .map(cell -> cell.at() + " " + cell.expected() + " " + cell.part())
+        .collect(Collectors.toSet());
   }
 
   @Test
@@ -114,16 +162,18 @@ final class TypeLayoutTest {
     assertEquals(16, types.size());
 
     for (String name : types.keySet()) {
-      for (StructureLine line : List.of(TypeSite.straight(length(name)), curved(length(name)))) {
-        TypeLayout layout;
-        try {
-          layout = lay(types, name, line);
-        } catch (Refusal refused) {
-          throw new AssertionError(name + ": " + refused.stopped().summary(), refused);
+      var lines = new ArrayList<>(slants(length(name)));
+      lines.add(TypeSite.straight(length(name)));
+      lines.add(curved(length(name)));
+      for (StructureLine line : lines) {
+        for (TypeDeck deck : decks(kind(types.get(name)))) {
+          // Beside a carried deck the fan has no column to place a hanger from on some lines
+          // off the axes, which the tests over the Engine's own lowering hold.
+          boolean straight = line.corners().getLast().z() == 0;
+          if (straight || !(name.equals("cable_stayed_fan") && deck instanceof TypeDeck.Carried)) {
+            assertLaysOut(types, name, line, deck);
+          }
         }
-        assertFalse(
-            layout.line().sweep().keys().stream().allMatch(key -> key.sections().isEmpty()), name);
-        assertSaved(layout);
       }
     }
   }
