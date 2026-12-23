@@ -15,7 +15,8 @@ import org.assemblyengine.extension.api.space.Position;
 /// ```
 public interface Ground {
   /// The height of the highest block that bears in a column, empty when nothing in the column
-  /// bears. A support with a column over such a place is left out.
+  /// bears. A support with a column over such a place is left out, and an abutment with no other
+  /// place and a wall with a column over one stop the solve.
   OptionalLong bearing(long x, long z);
 
   /// The height of the highest natural ground in a column, which a wall's crest follows.

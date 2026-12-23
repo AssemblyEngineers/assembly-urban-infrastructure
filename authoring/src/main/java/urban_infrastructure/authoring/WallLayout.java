@@ -1,6 +1,8 @@
 package urban_infrastructure.authoring;
 
+import java.util.NavigableSet;
 import java.util.OptionalLong;
+import java.util.TreeSet;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -97,7 +99,15 @@ final class WallLayout {
     long out = 0;
     while (out < urban_infrastructure.Solved.MAX_OFFSET) {
       OptionalLong bottom = bottom(edge + sign * (out + 1), station);
-      if (bottom.isEmpty() || under(top, out + 1, batter) < bottom.getAsLong()) {
+      if (bottom.isEmpty()) {
+        // The face would have to stand here when the column inside it goes down as far.
+        OptionalLong inside = bottom(edge + sign * out, station);
+        if (inside.isPresent() && inside.getAsLong() <= under(top, out + 1, batter)) {
+          throw frame.ground("a column of the wall", station);
+        }
+        break;
+      }
+      if (under(top, out + 1, batter) < bottom.getAsLong()) {
         break;
       }
       out++;
@@ -129,6 +139,7 @@ final class WallLayout {
     long top = top(station);
     long front = reach(station, top, 1, wall.batter());
     long back = reach(station, top, -1, wall.batterBack());
+    var stands = new TreeSet<Long>();
     for (long across = frame.left - back; across <= frame.right + front; across++) {
       long high = top;
       if (across > frame.right) {
@@ -136,9 +147,11 @@ final class WallLayout {
       } else if (across < frame.left) {
         high = under(top, frame.left - across, wall.batterBack());
       }
-      column(across, station, high, parts);
+      if (column(across, station, high, parts) && high == top) {
+        stands.add(across);
+      }
     }
-    coping(station, frame.left - wall.copingOut(), frame.right + wall.copingOut());
+    coping(station, frame.left - wall.copingOut(), frame.right + wall.copingOut(), stands);
     if (parts.footing() != null) {
       for (long out = 1; out <= wall.footingOut(); out++) {
         base(frame.right + front + out, station, top, parts);
@@ -147,14 +160,19 @@ final class WallLayout {
     }
   }
 
-  private void coping(int station, long from, long to) {
+  /// Lays the coping of the offsets from one to another that are on a column that reaches the top,
+  /// or at most `coping_out` beside one.
+  private void coping(int station, long from, long to, NavigableSet<Long> stands) {
     if (wall.coping().isEmpty()) {
       return;
     }
     Part part = frame.structural(wall.coping().get(), PartClasses.WALL, "coping", -1, "coping");
     int above = Math.toIntExact(top(station) + 1);
     for (long across = from; across <= to; across++) {
-      frame.columns.claim(across, station, above, above, part, PartClasses.WALL, null);
+      Long near = stands.ceiling(across - wall.copingOut());
+      if (near != null && near <= across + wall.copingOut()) {
+        frame.columns.claim(across, station, above, above, part, PartClasses.WALL, null);
+      }
     }
   }
 
@@ -167,13 +185,15 @@ final class WallLayout {
     }
   }
 
-  /// One column of the body from a height down to its own bearing.
-  private void column(long across, int station, long high, Parts parts) {
+  /// One column of the body from a height down to its own bearing. It says whether there is one,
+  /// which there is not where the ground stands at or above that height.
+  private boolean column(long across, int station, long high, Parts parts) {
     OptionalLong found = bottom(across, station);
     if (found.isEmpty()) {
-      return;
+      throw frame.ground("a column of the wall", station);
     }
     long bottom = found.getAsLong();
+    boolean stands = bottom <= high;
     if (parts.footing() != null) {
       claim(
           across,
@@ -196,6 +216,7 @@ final class WallLayout {
     if (run != null) {
       claim(across, station, from, high, run);
     }
+    return stands;
   }
 
   /// The part of the body at a height: that of the last course whose band holds it.
@@ -242,10 +263,13 @@ final class WallLayout {
     int thick = (int) Math.min(wall.thick(), frame.length + 1);
     int from = start ? frame.first : frame.last() + 1 - thick;
     for (int station = from; station < from + thick; station++) {
+      var stands = new TreeSet<Long>();
       for (long across = frame.left - reach; across < frame.left; across++) {
-        column(across, station, top(station), parts);
+        if (column(across, station, top(station), parts)) {
+          stands.add(across);
+        }
       }
-      coping(station, frame.left - reach, frame.left - 1);
+      coping(station, frame.left - reach, frame.left - 1, stands);
     }
   }
 }

@@ -120,10 +120,38 @@ final class SupportPlaces {
     }
 
     int settled = Math.max(0, Math.min(from + stand.move(), frame.length + 1 - thick));
+    if (!bears(support, settled)) {
+      placed.add(new Placement(row, planned, settled, thick, "no_bearing", true));
+      return;
+    }
     placed.add(new Placement(row, planned, settled, thick, stand.reason(), false));
     if (support.at() != null && support.to().isPresent() && settled != from) {
       moved.put(support.at(), settled - from);
     }
+  }
+
+  /// Whether every block under the legs of a support at a place, their footings included, finds
+  /// bearing. A support with one that does not is left out whole and holds nothing.
+  private boolean bears(TypeSpec.Support support, int from) {
+    long out = support.footing().isPresent() ? support.footingOut() : 0;
+    long start = Math.max(0, from - out);
+    long end = Math.min(frame.length, from + support.thick() - 1 + out);
+    for (int sign : Frame.signs(support.side())) {
+      List<Long> columns = frame.across(sign, support.across(), support.wide());
+      for (long across = columns.getFirst() - out; across <= columns.getLast() + out; across++) {
+        for (long k = start; k <= end; k++) {
+          if (!bears(frame.walk.stretch(across, frame.first + (int) k))) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  private boolean bears(List<Position> blocks) {
+    Ground ground = frame.request.ground();
+    return blocks.stream().allMatch(at -> ground.bearing(at.x(), at.z()).isPresent());
   }
 
   /// The middle station of a thing: of two, the one nearer the middle of the structure, else the
