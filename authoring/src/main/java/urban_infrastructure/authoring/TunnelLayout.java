@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,8 @@ final class TunnelLayout {
     this.deep = deep;
   }
 
-  /// Sets the outermost columns of the structure to those of the clear space.
+  /// Sets the outermost columns of the structure to those of the clear space, which holds the whole
+  /// of a carried deck.
   static TunnelLayout of(Frame frame) {
     TypeSpec.Tunnel tunnel = frame.spec.tunnel();
     long deep = 0;
@@ -47,7 +49,25 @@ final class TunnelLayout {
     }
     frame.left = -((width.getAsLong() - 1) / 2);
     frame.right = width.getAsLong() / 2;
+    if (frame.request.deck() instanceof TypeDeck.Carried carried
+        && narrower(frame.left, frame.right, carried.width())) {
+      throw frame.stop(
+          "clear_width",
+          -1,
+          "clear_width",
+          "clear_width is "
+              + width.getAsLong()
+              + ", narrower than the "
+              + carried.width()
+              + " of the deck it carries. Widen it, or leave clear_width out so that it takes the"
+              + " deck's width");
+    }
     return new TunnelLayout(frame, tunnel.clearHeight(), deep);
+  }
+
+  /// Whether a deck of an odd width, centered on the line, sticks out of a space on either side.
+  private static boolean narrower(long left, long right, long deck) {
+    return left > -(deck / 2) || right < deck / 2;
   }
 
   long floor(int station) {
@@ -93,13 +113,10 @@ final class TunnelLayout {
         "clear_height", -1, "clear_height", "the clear space reaches outside the site");
   }
 
-  /// The box that the clear space and a carried deck make, which the first layer goes round.
+  /// The box that the clear space and the rows of a carried deck make, which the first layer goes
+  /// round.
   private Around inner() {
-    if (frame.request.deck() instanceof TypeDeck.Carried carried) {
-      long half = carried.width() / 2;
-      return new Around(Math.min(frame.left, -half), Math.max(frame.right, half), 1 - deep, height);
-    }
-    return new Around(frame.left, frame.right, 1, height);
+    return new Around(frame.left, frame.right, 1 - deep, height);
   }
 
   void build() {
@@ -272,6 +289,7 @@ final class TunnelLayout {
               && cell.toUp() >= 1
               && cell.up() <= height;
       if (inside) {
+        requireHolds(name, grid);
         throw frame.stop(
             "lining",
             -1,
@@ -283,6 +301,46 @@ final class TunnelLayout {
       }
     }
     return new Around(left, right, bottom, top);
+  }
+
+  /// Stops a drawn lining that has, in a row of the clear height, a block on each side with less
+  /// between the two than the deck it carries. A row with a block at the middle is a roof or a
+  /// floor and says no width.
+  private void requireHolds(org.assemblyengine.extension.api.Name name, List<Section> grid) {
+    if (!(frame.request.deck() instanceof TypeDeck.Carried carried)) {
+      return;
+    }
+    long inside = Long.MAX_VALUE;
+    for (long at = 1; at <= height; at++) {
+      long row = at;
+      long[] blocks =
+          grid.stream()
+              .filter(cell -> cell.up() <= row && cell.toUp() >= row)
+              .mapToLong(Section::across)
+              .toArray();
+      var left = Arrays.stream(blocks).filter(across -> across < 0).max();
+      var right = Arrays.stream(blocks).filter(across -> across > 0).min();
+      if (Arrays.stream(blocks).noneMatch(across -> across == 0)
+          && left.isPresent()
+          && right.isPresent()
+          && narrower(left.getAsLong() + 1, right.getAsLong() - 1, carried.width())) {
+        inside = Math.min(inside, right.getAsLong() - left.getAsLong() - 1);
+      }
+    }
+    if (inside == Long.MAX_VALUE) {
+      return;
+    }
+    throw frame.stop(
+        "lining",
+        -1,
+        "lining",
+        "section "
+            + name.text()
+            + " of the kit is "
+            + inside
+            + " wide inside, narrower than the "
+            + carried.width()
+            + " of the deck it carries. Widen it");
   }
 
   /// A ring in the place of the first layer at each rib.

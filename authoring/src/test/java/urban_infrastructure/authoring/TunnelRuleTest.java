@@ -56,18 +56,6 @@ final class TunnelRuleTest {
   }
 
   @Test
-  void theLiningGoesRoundACarriedDeckWiderThanTheClearSpace() {
-    TypeCells cells =
-        tunnel(
-            "clear_width = 3 portal_form = flush lining = [ { part = one } ]",
-            TypeDeck.carried(7, 1),
-            BED);
-
-    assertEquals("4 one", cells.column(8, 2).replace("-1 one, ", ""));
-    assertEquals("-1..4 one", cells.column(8, 4));
-  }
-
-  @Test
   void aTunnelsOwnClearWidthWinsOverItsHosts() {
     TypeCells cells =
         tunnel(
