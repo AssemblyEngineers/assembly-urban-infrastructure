@@ -1,0 +1,102 @@
+package urban_infrastructure.authoring;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.OptionalLong;
+import java.util.function.IntToLongFunction;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.Position;
+
+/// The wall under each end of a bridge's deck, and the check of the spans between what holds the
+/// deck up.
+final class AbutmentLayout {
+  private final Frame frame;
+  private final IntToLongFunction soffit;
+
+  AbutmentLayout(Frame frame, IntToLongFunction soffit) {
+    this.frame = frame;
+    this.soffit = soffit;
+  }
+
+  /// Builds both abutments and refuses a span that is longer than the type allows.
+  void lay(List<Placement> supports) {
+    Part part =
+        frame.structural(
+            frame.spec.abutment().orElseThrow(), PartClasses.ABUTMENT, "abutment", -1, "abutment");
+    var held = new ArrayList<long[]>();
+    held.add(build(true, part));
+    held.add(build(false, part));
+    for (Placement support : supports) {
+      if (!support.leftOut()) {
+        held.add(new long[] {support.from(), support.to()});
+      }
+    }
+    requireSpans(held);
+  }
+
+  /// The structure stations of one abutment.
+  private long[] build(boolean start, Part part) {
+    int asked = frame.request.ground().abutment(start);
+    if (asked < 1) {
+      throw new IllegalArgumentException("an abutment is at least 1 station long, not " + asked);
+    }
+    int thick = Math.min(asked, frame.length + 1);
+    int from = start ? 0 : frame.length + 1 - thick;
+    for (int k = from; k < from + thick; k++) {
+      column(frame.first + k, part);
+    }
+    return new long[] {from, from + thick - 1};
+  }
+
+  private void column(int station, Part part) {
+    long top = soffit.applyAsLong(station) - 1;
+    for (long across = frame.left; across <= frame.right; across++) {
+      long bottom = Long.MIN_VALUE;
+      for (Position at : frame.walk.stretch(across, station)) {
+        OptionalLong found = frame.request.ground().bearing(at.x(), at.z());
+        if (found.isPresent()) {
+          long height = found.getAsLong() - frame.base + 1;
+          bottom = bottom == Long.MIN_VALUE ? height : Math.min(bottom, height);
+        }
+      }
+      if (bottom != Long.MIN_VALUE && bottom <= top) {
+        frame.columns.claim(
+            across,
+            station,
+            Math.toIntExact(bottom),
+            Math.toIntExact(top),
+            part,
+            PartClasses.ABUTMENT,
+            null);
+      }
+    }
+  }
+
+  private void requireSpans(List<long[]> held) {
+    if (frame.spec.maxSpan().isEmpty()) {
+      return;
+    }
+    long most = frame.spec.maxSpan().getAsLong();
+    held.sort(Comparator.comparingLong(stations -> stations[0]));
+    long end = held.getFirst()[1];
+    for (long[] next : held) {
+      long span = next[0] - end - 1;
+      if (span > most) {
+        throw frame.stop(
+            "max_span",
+            -1,
+            "max_span",
+            "the span from station "
+                + (frame.first + end + 1)
+                + " to station "
+                + (frame.first + next[0] - 1)
+                + " is "
+                + span
+                + " stations, more than max_span, "
+                + most);
+      }
+      end = Math.max(end, next[1]);
+    }
+  }
+}

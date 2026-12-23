@@ -1,0 +1,66 @@
+package urban_infrastructure.authoring;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Where things stand along a stretch of stations, as the "Places along the line" and "Spacing" of
+/// `docs/types.md` give it. Stations here count from 0 at the start of the stretch.
+final class Places {
+  private Places() {}
+
+  /// The first station of a thing `long` stations thick whose middle is nearest a place. A thing as
+  /// near on both sides goes toward the middle of the stretch, and at the middle it takes the
+  /// earlier stations. What would reach past an end is moved in.
+  ///
+  /// @param place the place, in stations from the start of the stretch
+  /// @param length the number of the stretch's last station
+  /// @param thick how many stations the thing covers, at most `length + 1`
+  static long block(Ratio place, long length, long thick) {
+    Ratio half = Ratio.of(thick - 1, 2);
+    Ratio start = place.minus(half);
+    Ratio middle = Ratio.of(length, 2).minus(half);
+    long first = start.halfToward(middle, false);
+    return Math.max(0, Math.min(first, length + 1 - thick));
+  }
+
+  /// The station of one end of a stretch that lies at a fraction: the nearest, a half toward the
+  /// middle, and at the middle itself the upper one for a start and the lower one for an end.
+  static long end(Ratio fraction, long length, boolean start) {
+    Ratio place = fraction.times(length);
+    long station = place.halfToward(Ratio.of(length, 2), start);
+    return Math.max(0, Math.min(station, length));
+  }
+
+  /// The number of bays that even spacing divides a stretch into.
+  ///
+  /// @param length the number of the stretch's last station
+  /// @param every the spacing asked for
+  /// @param thick how many stations a thing at a place covers
+  static long bays(long length, long every, long thick) {
+    Ratio asked = Ratio.of(length, every);
+    long bays = Math.max(1, asked.halfDown());
+    boolean fitsTheMiddle = (length % 2 == 0) == (thick % 2 == 1);
+    if (bays % 2 != 0 || fitsTheMiddle) {
+      return bays;
+    }
+
+    // The odd number on either side that is nearer to L / every, the lower one when both are.
+    Ratio below = asked.minus(Ratio.of(bays - 1));
+    Ratio above = Ratio.of(bays + 1).minus(asked);
+    return abs(above).compareTo(abs(below)) < 0 ? bays + 1 : bays - 1;
+  }
+
+  private static Ratio abs(Ratio value) {
+    return value.compareTo(Ratio.ZERO) < 0 ? Ratio.ZERO.minus(value) : value;
+  }
+
+  /// The first station of each thing of an even row over a stretch, in order.
+  static List<Long> even(long length, long every, long thick) {
+    long bays = bays(length, every, thick);
+    var places = new ArrayList<Long>();
+    for (long k = 0; k <= bays; k++) {
+      places.add(block(Ratio.of(length).times(k).over(bays), length, thick));
+    }
+    return places;
+  }
+}

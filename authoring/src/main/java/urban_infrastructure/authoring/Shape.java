@@ -1,0 +1,113 @@
+package urban_infrastructure.authoring;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
+import org.assemblyengine.extension.api.lowering.Part;
+
+/// One thing a type draws, such as a column of a guide or of a kit section, as runs of cells for
+/// each station. Heights count from the height of the sweep's path.
+final class Shape {
+  /// A run of cells from a bottom to a top, both included.
+  record Run(int bottom, int top, Part part) {}
+
+  private final NavigableMap<Long, NavigableMap<Integer, List<Run>>> columns = new TreeMap<>();
+
+  void add(long across, int station, long bottom, long top, Part part) {
+    if (bottom > top) {
+      return;
+    }
+    columns
+        .computeIfAbsent(across, _ -> new TreeMap<>())
+        .computeIfAbsent(station, _ -> new ArrayList<>())
+        .add(new Run(Math.toIntExact(bottom), Math.toIntExact(top), part));
+  }
+
+  /// Gives every cell to the columns, at a rank.
+  ///
+  /// @param name the name of the column at `named`, or null
+  void claim(Columns into, int rank, String name, long named) {
+    columns.forEach((across, stations) -> {
+      String column = across == named ? name : null;
+      stations.forEach((station, runs) ->
+          runs.forEach(run ->
+              into.claim(across, station, run.bottom(), run.top(), run.part(), rank, column)));
+    });
+  }
+
+  /// Adds the cells that join a climb. Where a column changes height from one station to the next,
+  /// the higher of the two also fills down to the lowest cell of the other, in the part of its
+  /// lowest block and only where it has no cell. Each unbroken run is joined by itself.
+  void join() {
+    columns.forEach((across, stations) -> joinColumn(stations));
+  }
+
+  private static void joinColumn(NavigableMap<Integer, List<Run>> stations) {
+    var fills = new ArrayList<Map.Entry<Integer, Run>>();
+    for (Map.Entry<Integer, List<Run>> entry : stations.entrySet()) {
+      List<Run> next = stations.get(entry.getKey() + 1);
+      if (next == null) {
+        continue;
+      }
+      List<Run> here = unbroken(entry.getValue());
+      List<Run> there = unbroken(next);
+      for (int i = 0; i < Math.min(here.size(), there.size()); i++) {
+        Run a = here.get(i);
+        Run b = there.get(i);
+        boolean first = a.top() != b.top() ? a.top() > b.top() : a.bottom() > b.bottom();
+        Run higher = first ? a : b;
+        int lowest = Math.min(a.bottom(), b.bottom());
+        if (lowest < higher.bottom()) {
+          int station = first ? entry.getKey() : entry.getKey() + 1;
+          fills.add(Map.entry(station, new Run(lowest, higher.bottom() - 1, higher.part())));
+        }
+      }
+    }
+    // Only into cells the column leaves empty, which every run already there has a say in.
+    for (Map.Entry<Integer, Run> fill : fills) {
+      List<Run> runs = stations.get(fill.getKey());
+      for (Run empty : empty(fill.getValue(), runs)) {
+        runs.add(empty);
+      }
+    }
+  }
+
+  /// The runs that touch, each as one with the part of its lowest block, from the lowest up.
+  private static List<Run> unbroken(List<Run> runs) {
+    var sorted = new ArrayList<>(runs);
+    sorted.sort(Comparator.comparingInt(Run::bottom));
+    var joined = new ArrayList<Run>();
+    for (Run run : sorted) {
+      Run last = joined.isEmpty() ? null : joined.getLast();
+      if (last != null && run.bottom() <= last.top() + 1) {
+        joined.set(
+            joined.size() - 1,
+            new Run(last.bottom(), Math.max(last.top(), run.top()), last.part()));
+      } else {
+        joined.add(run);
+      }
+    }
+    return joined;
+  }
+
+  private static List<Run> empty(Run fill, List<Run> taken) {
+    var left = new ArrayList<Run>();
+    int from = fill.bottom();
+    for (Run run : unbroken(taken)) {
+      if (run.top() < from || run.bottom() > fill.top()) {
+        continue;
+      }
+      if (run.bottom() > from) {
+        left.add(new Run(from, run.bottom() - 1, fill.part()));
+      }
+      from = Math.max(from, run.top() + 1);
+    }
+    if (from <= fill.top()) {
+      left.add(new Run(from, fill.top(), fill.part()));
+    }
+    return left;
+  }
+}
