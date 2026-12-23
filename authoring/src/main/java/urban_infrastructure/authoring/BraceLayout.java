@@ -28,6 +28,9 @@ final class BraceLayout {
   private final Set<Position> cells = new LinkedHashSet<>();
   private int names;
 
+  /// How far an end is moved off a host's deck.
+  private static final int MOST_MOVED = 2;
+
   /// One end of a line: its structure station, its offset and its height.
   private record Point(int station, long across, long height) {}
 
@@ -294,19 +297,66 @@ final class BraceLayout {
       return Optional.empty();
     }
 
-    long fromColumn = column(row, from.get());
-    long toColumn = column(row, to.get());
-    requireFree(row, fromColumn, from.get(), toColumn, to.get());
+    Point start = from.get();
+    Point end = to.get();
+    if (sameColumn(block(row, start), block(row, end))) {
+      int move = 0;
+      while (move < MOST_MOVED
+          && (hosted(block(row, out(start, move))) || hosted(block(row, out(end, move))))) {
+        move++;
+      }
+      start = out(start, move);
+      end = out(end, move);
+    } else {
+      start = cleared(row, start);
+      end = cleared(row, end);
+    }
+
+    long fromColumn = column(row, start);
+    long toColumn = column(row, end);
+    requireFree(row, fromColumn, start, toColumn, end);
     return Optional.of(
         new Line(
             frame.first + fromStation,
             toStation - fromStation,
             fromColumn,
             toColumn,
-            from.get().across() - fromColumn,
-            from.get().height() - top(fromColumn, fromStation),
-            to.get().across() - toColumn,
-            to.get().height() - top(toColumn, toStation)));
+            start.across() - fromColumn,
+            start.height() - top(fromColumn, fromStation),
+            end.across() - toColumn,
+            end.height() - top(toColumn, toStation)));
+  }
+
+  // Ends beside a host's deck
+
+  /// An end that is a block of a host's deck, or stands over or under one, moves outward from the
+  /// line a block at a time until it does not, at most [#MOST_MOVED] blocks. An end at the center
+  /// has no way out and stays. The two ends of a line that stands in one column move together, so
+  /// that a hanger stays upright.
+  private Point cleared(int row, Point point) {
+    int move = 0;
+    while (move < MOST_MOVED && hosted(block(row, out(point, move)))) {
+      move++;
+    }
+    return out(point, move);
+  }
+
+  /// A point a number of blocks farther from the line.
+  private static Point out(Point point, int blocks) {
+    long across = point.across() + (long) Long.signum(point.across()) * blocks;
+    return new Point(point.station(), across, point.height());
+  }
+
+  private boolean hosted(Position at) {
+    return frame.hostColumns.containsKey(new Position(at.x(), 0, at.z()));
+  }
+
+  private static boolean sameColumn(Position one, Position other) {
+    return one.x() == other.x() && one.z() == other.z();
+  }
+
+  private Position block(int row, Point point) {
+    return block(column(row, point), point);
   }
 
   private long top(long column, int k) {

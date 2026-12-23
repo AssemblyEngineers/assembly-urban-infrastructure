@@ -124,9 +124,10 @@ final class Columns {
   }
 
   /// The built column that something at an offset is placed from: the one on the same line, else
-  /// the nearest inside it, else the nearest outside. At the center the nearest on the right comes
-  /// before one as near on the left. A column counts as built when it has a cell at every one of
-  /// the stations.
+  /// the nearest inside it, else the nearest outside. Inside is on the same side of the line or at
+  /// the center, and outside is farther from the line on that side, so a column is never taken from
+  /// across the line. At the center the nearest on the right comes before one as near on the left.
+  /// A column counts as built when it has a cell at every one of the stations.
   Optional<Long> placing(long across, List<Integer> stations) {
     List<Long> built =
         columns.keySet().stream()
@@ -141,9 +142,13 @@ final class Columns {
     }
     Optional<Long> inside =
         built.stream()
-            .filter(offset -> across > 0 ? offset < across : offset > across)
+            .filter(offset ->
+                across > 0 ? offset >= 0 && offset < across : offset <= 0 && offset > across)
             .min(nearest);
-    return inside.or(() -> built.stream().min(nearest));
+    return inside.or(() ->
+        built.stream()
+            .filter(offset -> across > 0 ? offset > across : offset < across)
+            .min(nearest));
   }
 
   /// Adds a named copy of some cells of a built column, from `bottom` to `top`, which the column

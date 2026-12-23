@@ -338,6 +338,12 @@ A brace between two guides that both have `side = both` is laid on each side. Wi
 `side = both`. A brace with one end on such a guide and the other on a guide with another `side` is
 laid from both.
 
+Beside the deck of a host, an end whose block is in a column of blocks that the deck stands in,
+whether at the deck's height or over or under it, moves outward from the line a block at a time
+until it is clear, at most two blocks. An end at the center stays. When both ends of a line are in
+one column, they move together by the same amount, so a hanger stays upright. A line that still
+takes a block of the host's deck after that stops the solve.
+
 A line is left out when a guide it needs does not run where it ends, or when `where` rules it out.
 `above` is where the point on `from` is higher than the point on `to`, and `below` where it is
 lower. Where they are level, only `any` lays it. `where` looks at the points after they are moved by
@@ -652,7 +658,7 @@ reads.
 | --- | --- |
 | The structure | One `Form.Sweep` along its line, walked, with keys. For a structure that carries another element that is the whole line of its host, with a key without sections before the structure and one after it, and stations count from its start |
 | A guide that is built | One `Section` for each of its columns in each key, from its height down to `deep`. The column at `across` has the guide's name, with `_left` or `_right` added for `side = both`. A key stands at both stations beside every change of height, and where the guide starts and stops |
-| A guide that is not built | Nothing. What uses it is placed from the built column on the same line when there is one, else from the nearest one inside that, else from the nearest outside. At `center` the nearest on the right comes before one as near on the left. The cell this gives is the guide's place there. An end of a brace or a slot that is moved across is placed in the same way. The solver names the columns it places things from |
+| A guide that is not built | Nothing. What uses it is placed from the built column on the same line when there is one, else from the nearest one inside that, else from the nearest outside. Inside and outside are both on the same side of the line, and the center counts as inside of either side, so nothing is placed from a column across the line. At `center` the nearest on the right comes before one as near on the left. The cell this gives is the guide's place there. An end of a brace or a slot that is moved across is placed in the same way. The solver names the columns it places things from |
 | A support | Sections with the heights of its columns, in keys at the first station it covers and the one after its last. Its cap is a section of the same keys. Its footing has keys of its own, `footing_out` stations wider each way |
 | A kit section | A `Section` for each run of one role in each of its columns, at the stations it is drawn at |
 | A brace | One `Brace` for each run of lines whose stations are evenly spaced and whose ends are the same distance from the sections they are placed from, with the four parts of the kit's brace entry. `step` and `start` are in stations there |
