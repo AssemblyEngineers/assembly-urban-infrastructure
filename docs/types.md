@@ -680,6 +680,13 @@ solver finds where a portal stands, so a type cannot say.
 A structure without a `type` uses `std_piers` for a bridge, `std_retaining` for a wall and
 `std_bored` for a tunnel.
 
+A solver does not pick the default. Each kind of structure declares it on its `type` member, with
+`StructureMembers.declarations` and one of `BRIDGE_TYPE`, `WALL_TYPE` and `TUNNEL_TYPE`, and the
+solver reads the element that `elementOrDefault(StructureMembers.TYPE)` names. The Engine looks for
+it among the elements of the site and of the libraries that `ae.lock` locks, so a site that never
+names a type still has one. A default that no locked library has is `AE2344` with the cause
+`unknown_element`.
+
 The solver checks what the Engine cannot. Each of these stops the solve with the type, the record,
 the field and the value:
 
@@ -759,8 +766,9 @@ changes it in a step between two that do not. Two things follow:
 ## The built-in types
 
 Every built-in type is written in this contract, with nothing added. They are in
-[`fixture/types.ae`](../fixture/types.ae) until the library that ships them exists. Copy one, rename
-it and change it.
+[`library/bridges.ae`](../library/bridges.ae), [`library/walls.ae`](../library/walls.ae) and
+[`library/tunnels.ae`](../library/tunnels.ae), which make up [the library](../README.md#the-library)
+together with the kits. [Copy one](../README.md#copy-a-type), rename it and change it.
 
 | Bridge | Wall | Tunnel |
 | --- | --- | --- |
@@ -771,8 +779,13 @@ it and change it.
 | `std_truss` | `std_barrier` | |
 | `std_suspension` | | |
 
-The names begin with `std_` because the elements of a library share the names of the site that adds
-it.
+No member says which family a type belongs to. `std_arch` is a single span because its supports are
+fixed at the ends, and `std_piers` is a viaduct because its supports repeat. `std_bored` and
+`std_covered` differ only in `method`, which only a tunnel's solver reads, so along one line they
+set the same cells.
+
+The names begin with `std_` because the elements of a library share one set of names with the site
+that adds it. A site element with one of these names is `AE2005` `duplicate_name` at both.
 
 Together they use these names, which a kit for them has to define:
 
@@ -781,5 +794,6 @@ Together they use these names, which a kit for them has to define:
 | Roles | `pier`, `footing`, `leg`, `cap`, `beam`, `bearing`, `springing`, `rib`, `chord`, `tower`, `anchorage`, `cable`, `wall`, `band`, `plinth`, `coping`, `lining`, `invert`, `tunnel_rib`, `lamp_light`, `portal` |
 | Braces | `hanger`, `post`, `crossbeam`, `web` |
 
-The same file holds three structures that nobody planned for, as examples of writing your own: a
-covered bridge with rafters, a wall with flying buttresses and a cable-stayed fan.
+[`fixture/types.ae`](../fixture/types.ae) holds three types that nobody planned for, as examples of
+writing your own: a covered bridge with rafters, a wall with flying buttresses and a cable-stayed
+fan. They are not part of the library.
