@@ -48,6 +48,16 @@ final class Frame {
 
   private final Box site;
 
+  /// The sections of the kit as built so far, and the runs of a line that climbs, once one is
+  /// asked.
+  private final Map<Built, List<Section>> sections = new HashMap<>();
+
+  private List<LaidLine.Run> runs;
+
+  private record Slope(long rise, long run) {}
+
+  private record Built(Name section, int rank, Side heading, Slope slope) {}
+
   Frame(TypeSpec spec, TypeRequest request) {
     this.spec = spec;
     this.request = request;
@@ -148,6 +158,24 @@ final class Frame {
         .toList();
   }
 
+  /// The rise and run of the leg of the line that a station is on. A corner's station is on the leg
+  /// that ends there, as the Engine counts it.
+  private Slope slope(int station) {
+    StructureLine line = request.line();
+    if (line.corners().stream().allMatch(corner -> corner.y() == base)) {
+      return new Slope(0, 1);
+    }
+    if (runs == null) {
+      runs = LaidLine.of(line.corners(), line.radii()).runs();
+    }
+    int i = 0;
+    while (runs.get(i).end() < station) {
+      i++;
+    }
+    LaidLine.Run run = runs.get(i);
+    return new Slope(line(run.end()) - line(run.start()), run.end() - run.start());
+  }
+
   // What the kit has
 
   BlockState role(Name role, String member, int row, String field) {
@@ -179,14 +207,29 @@ final class Frame {
     }
   }
 
-  /// A section of the kit as runs of cells by offset and height from its `at` cell, each with the
-  /// parts of its paints at a rank.
-  List<Section> drawn(Name section, int rank, String member, int row, String field) {
-    Kit kit = request.kit();
-    KitPainter painter =
-        (_, state) -> java.util.Optional.of(part(PartClasses.Kind.STRUCTURE, rank, state));
+  /// A section of the kit as the Engine builds it at a station, as runs of cells by offset and
+  /// height from its `at` cell, each with the parts of its paints at a rank. Its blocks are turned
+  /// to the way the line runs there, and a cell painted with a brace takes the block for the slope
+  /// of the line's leg.
+  List<Section> built(Name section, int station, int rank) throws LoweringRefusal {
+    Side heading = walk.station(station).facing();
+    Slope slope = slope(station);
+    var wanted = new Built(section, rank, heading, slope);
+    List<Section> built = sections.get(wanted);
+    if (built == null) {
+      KitPainter painter =
+          (_, state) -> java.util.Optional.of(part(PartClasses.Kind.STRUCTURE, rank, state));
+      built = request.kit().section(section, heading, slope.rise(), slope.run(), painter);
+      sections.put(wanted, built);
+    }
+    return built;
+  }
+
+  /// [#built] for a section that a member of the type draws, which stops the solve when a block of
+  /// it cannot be turned.
+  List<Section> drawn(Name section, int station, int rank, String member, int row, String field) {
     try {
-      return kit.section(section, Side.EAST, 0, 1, painter);
+      return built(section, station, rank);
     } catch (LoweringRefusal refused) {
       throw stop(
           member,

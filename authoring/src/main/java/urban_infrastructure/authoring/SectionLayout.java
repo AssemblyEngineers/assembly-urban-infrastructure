@@ -34,7 +34,6 @@ final class SectionLayout {
                     "follows",
                     "it follows " + record.follows().text() + ", which is not a guide"));
     int rank = PartClasses.SECTION - row;
-    List<Section> grid = frame.drawn(record.section(), rank, "sections", row, "section");
     boolean[] drawn = drawn(record);
 
     for (int sign : Frame.signs(guide.side())) {
@@ -49,6 +48,7 @@ final class SectionLayout {
         for (int s = run.from(); s <= run.to(); s++) {
           if (drawn[s - frame.first]) {
             long height = run.height(s) + record.up();
+            List<Section> grid = frame.drawn(record.section(), s, rank, "sections", row, "section");
             add(shape, grid, at, mirror, s, height, row);
           }
         }

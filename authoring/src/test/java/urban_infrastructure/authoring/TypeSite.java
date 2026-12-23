@@ -4,6 +4,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -201,7 +202,10 @@ final class TypeSite {
                       !left.contains(((Name) arguments[0]).text());
                   case "role" -> block((Name) arguments[0]);
                   case "brace" -> parts((Name) arguments[0], (KitPainter) arguments[1]);
-                  case "section" -> section((Name) arguments[0], (KitPainter) arguments[4]);
+                  case "section" ->
+                      ((Name) arguments[0]).text().equals("turned")
+                          ? turned(arguments)
+                          : section((Name) arguments[0], (KitPainter) arguments[4]);
                   default -> throw new AssertionError(method.getName());
                 });
   }
@@ -217,6 +221,14 @@ final class TypeSite {
 
   private static Brace.Parts parts(Name brace, KitPainter painter) {
     return new Brace.Parts(painter.paint(brace, block(brace)).orElseThrow());
+  }
+
+  /// One block on the `at` cell, named for the heading, rise and run it was asked for with.
+  private static List<Section> turned(Object[] arguments) {
+    var heading = arguments[1].toString().toLowerCase(Locale.ROOT);
+    var block = new Name("turned_" + heading + "_" + arguments[2] + "_" + arguments[3]);
+    Part part = ((KitPainter) arguments[4]).paint((Name) arguments[0], block(block)).orElseThrow();
+    return List.of(cell(0, 0, 0, part));
   }
 
   /// A deck section `deck_<width>`, one row of blocks centered on the `at` cell. `full_<width>`
