@@ -120,13 +120,16 @@ final class Columns {
 
   /// The built column that something at an offset is placed from: the one on the same line, else
   /// the nearest inside it, else the nearest outside. At the center the nearest on the right comes
-  /// before one as near on the left.
-  Optional<Long> placing(long across, int station) {
-    if (!at(across, station).isEmpty()) {
+  /// before one as near on the left. A column counts as built when it has a cell at every one of
+  /// the stations.
+  Optional<Long> placing(long across, List<Integer> stations) {
+    List<Long> built =
+        columns.keySet().stream()
+            .filter(offset -> stations.stream().allMatch(s -> !at(offset, s).isEmpty()))
+            .toList();
+    if (built.contains(across)) {
       return Optional.of(across);
     }
-    List<Long> built =
-        columns.keySet().stream().filter(offset -> !at(offset, station).isEmpty()).toList();
     Comparator<Long> nearest = Comparator.comparingLong(offset -> Math.abs(offset - across));
     if (across == 0) {
       return built.stream().min(nearest.thenComparing(Comparator.reverseOrder()));

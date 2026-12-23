@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -80,10 +81,7 @@ final class SlotLayout {
       }
     }
 
-    var placed = new ArrayList<Placed>();
-    for (Spot spot : spots) {
-      place(row, target, spot).ifPresent(placed::add);
-    }
+    List<Placed> placed = place(row, target, spots);
     if (placed.isEmpty()) {
       return;
     }
@@ -146,16 +144,58 @@ final class SlotLayout {
     return spots;
   }
 
-  private Optional<Placed> place(TypeSpec.Row row, long target, Spot spot) {
-    int station = spot.station();
-    Optional<Long> column = frame.columns.placing(target, station);
-    return column.map(from -> {
+  /// One Engine slot has one distance from the section it follows. So the column it is placed from
+  /// is one that is built at all its stations where there is one, and the cell of it that is named
+  /// is the same distance from the guide at each.
+  private List<Placed> place(TypeSpec.Row row, long target, List<Spot> spots) {
+    List<Integer> stations = spots.stream().map(Spot::station).toList();
+    Optional<Long> whole = frame.columns.placing(target, stations);
+    var columns = new ArrayList<Long>();
+    var placing = new ArrayList<Spot>();
+    for (Spot spot : spots) {
+      whole
+          .or(() -> frame.columns.placing(target, List.of(spot.station())))
+          .ifPresent(column -> {
+            columns.add(column);
+            placing.add(spot);
+          });
+    }
+    OptionalLong common = common(columns, placing);
+
+    var placed = new ArrayList<Placed>();
+    for (int i = 0; i < placing.size(); i++) {
+      Spot spot = placing.get(i);
+      long from = columns.get(i);
       long cell =
-          frame.columns.holds(from, station, spot.height())
-              ? spot.height()
-              : frame.columns.highest(from, station).orElseThrow().top();
-      return new Placed(station, from, cell, target - from, spot.height() + row.up() - cell);
-    });
+          common.isPresent()
+              ? spot.height() + common.getAsLong()
+              : frame.columns.highest(from, spot.station()).orElseThrow().top();
+      long up = spot.height() + row.up() - cell;
+      placed.add(new Placed(spot.station(), from, cell, target - from, up));
+    }
+    return placed;
+  }
+
+  /// The height from the guide that every station's column has a cell at, the nearest one first, or
+  /// empty when there is none.
+  private OptionalLong common(List<Long> columns, List<Spot> spots) {
+    if (spots.isEmpty()) {
+      return OptionalLong.empty();
+    }
+    Spot first = spots.getFirst();
+    return frame.columns.at(columns.getFirst(), first.station()).stream()
+        .flatMapToLong(span -> java.util.stream.LongStream.rangeClosed(span.bottom(), span.top()))
+        .map(height -> height - first.height())
+        .boxed()
+        .sorted(Comparator.<Long>comparingLong(Math::abs).thenComparing(Comparator.naturalOrder()))
+        .filter(from ->
+            java.util.stream.IntStream.range(0, spots.size())
+                .allMatch(i ->
+                    frame.columns.holds(
+                        columns.get(i), spots.get(i).station(), spots.get(i).height() + from)))
+        .map(OptionalLong::of)
+        .findFirst()
+        .orElse(OptionalLong.empty());
   }
 
   private void add(TypeSpec.Row row, String name, String follows, List<Placed> placed) {
