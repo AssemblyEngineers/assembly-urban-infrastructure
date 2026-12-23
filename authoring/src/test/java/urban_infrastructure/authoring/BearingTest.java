@@ -86,6 +86,60 @@ final class BearingTest {
     assertEquals("no_bearing", cells.layout.line().supports().getFirst().reason());
   }
 
+  private static String left(TypeCells cells) {
+    return cells.layout.line().supports().getFirst().reason();
+  }
+
+  private static Ground holeAt(long station, long across) {
+    return holes((x, z) -> x == station && z == across ? Long.MIN_VALUE : LINE - 10);
+  }
+
+  private static TypeCells pier(String members, Ground ground) {
+    return TypeCells.of(
+        BRIDGE,
+        "abutment = abutment supports = [ { part = pier at = 1/2 " + members + " } ]",
+        16,
+        TypeDeck.section(new Name("deck_5")),
+        ground,
+        TypeRequest.Choices.none());
+  }
+
+  @Test
+  void aSupportWithOneLegOverAHoleIsLeftOut() {
+    for (long across : new long[] {-3, 3}) {
+      TypeCells cells = pier("side = both across = 2", holeAt(8, across));
+
+      assertEquals("no_bearing", left(cells), "hole at " + across);
+      assertEquals("", cells.column(8, -across), "the other leg");
+    }
+  }
+
+  @Test
+  void aSupportWithOnlyItsFootingOverAHoleIsLeftOut() {
+    String footed = "footing = footing footing_out = 2";
+
+    assertEquals("no_bearing", left(pier(footed, holeAt(10, 0))));
+    assertEquals("no_bearing", left(pier(footed, holeAt(8, 2))));
+  }
+
+  /// On a slant a stretch can be two blocks. That of station 16 one offset to the left of this line
+  /// is at x 8 and 9, z 7, and the block at x 8 is also the whole stretch of station 15.
+  @Test
+  void aSupportOverOneBlockOfAStretchThatDoesNotBearIsLeftOut() {
+    TypeCells cells =
+        TypeCells.on(
+            TypeSite.line(
+                List.of(new Position(0, 64, 0), new Position(16, 64, 16)), List.of(0L, 0L)),
+            BRIDGE,
+            "abutment = abutment"
+                + " supports = [ { part = pier at = 1/2 side = left across = 1 } ]",
+            TypeDeck.section(new Name("deck_5")),
+            holeAt(9, 7),
+            TypeRequest.Choices.none());
+
+    assertEquals("no_bearing", left(cells));
+  }
+
   @Test
   void anAbutmentWithNoBearingStops() {
     assertEquals(
@@ -124,6 +178,26 @@ final class BearingTest {
     assertEquals("", cells.column(10, 0));
     assertEquals("-9..4 stone, 5 coping", cells.column(12, 0));
     assertEquals("-9..4 stone, 5 coping", cells.column(7, 0));
+  }
+
+  @Test
+  void aReturnHasNoCopingOverAColumnThatIsNotThere() {
+    Ground ground =
+        new TypeCells.Uneven(
+            (_, _) -> LINE - 10, (x, z) -> x == 0 && z == -4 ? LINE + 10 : LINE - 10, 0, true);
+
+    TypeCells cells = wall("coping = coping returns = 3", ground);
+
+    assertEquals("", cells.column(0, -4));
+    assertEquals("-9..4 stone, 5 coping", cells.column(0, -3));
+  }
+
+  @Test
+  void aBatteredFaceThatDoesNotReachTheTopHasNoCoping() {
+    TypeCells cells = wall("coping = coping batter = 1/2", hill((_, _) -> LINE - 10));
+
+    assertEquals("-9..4 stone, 5 coping", cells.column(8, 0));
+    assertEquals("-9..2 stone", cells.column(8, 1));
   }
 
   private static TypeCells slanted(Ground ground) {

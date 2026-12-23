@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
 import static urban_infrastructure.authoring.TypeCells.BED;
 import static urban_infrastructure.authoring.TypeCells.LINE;
@@ -690,5 +691,36 @@ final class BridgeRuleTest {
     // The lower end stands one block farther out, clear of the deck, and the upper end stays.
     assertEquals("-3..-2 post", cells.column(1, 2));
     assertEquals("-3 g, -1..2 post", cells.column(1, 1));
+  }
+
+  private static TypeCells tied(long width, String guides) {
+    return TypeCells.of(
+        BRIDGE,
+        "abutment = abutment guides = [ "
+            + guides
+            + " ] braces = [ { brace = tie from = top to = low every = 8 } ]",
+        16,
+        TypeDeck.carried(width, 1),
+        TypeCells.BED,
+        TypeRequest.Choices.none());
+  }
+
+  @Test
+  void aPostThatWouldHaveToMoveThreeBlocksStopsTheSolve() {
+    var refused =
+        assertThrows(
+            Refusal.class,
+            () -> tied(7, "{ name = top across = 1 up = 6 part = g }, { name = low across = 1 }"));
+
+    assertTrue(
+        refused.getMessage().contains("which is the deck of the host"), refused.getMessage());
+  }
+
+  @Test
+  void theSecondEndOfALineAlsoMovesOffTheDeck() {
+    TypeCells cells =
+        tied(5, "{ name = top across = 3 up = 6 part = g }, { name = low across = 2 }");
+
+    assertEquals("0..5 tie, 6 g", cells.column(8, 3));
   }
 }
