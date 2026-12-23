@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -100,6 +103,19 @@ final class StructureMembersTest {
     assertEquals(
         Optional.of(new MemberPresentation.ElementValue(new Name("std_piers"))),
         facts("type").defaultValue());
+  }
+
+  @Test
+  void namesForEachKindOfStructureATypeThatTheLibraryHas() throws IOException {
+    assertLibraryHas("bridges.ae", "bridge_type " + StructureMembers.BRIDGE_TYPE);
+    assertLibraryHas("walls.ae", "wall_type " + StructureMembers.WALL_TYPE);
+    assertLibraryHas("tunnels.ae", "tunnel_type " + StructureMembers.TUNNEL_TYPE);
+  }
+
+  private static void assertLibraryHas(String file, String heading) throws IOException {
+    String text = Files.readString(Path.of("library", file));
+
+    assertTrue(text.contains("\n" + heading + " {\n"), file + " has no " + heading);
   }
 
   @Test

@@ -10,10 +10,12 @@ tasks.jar { destinationDirectory = layout.buildDirectory.dir('libs') }
 
 tasks.test {
     useJUnitPlatform()
-    // The descriptor and component jar tests read component.json from the root, and the tests of the
-    // type kinds read their contract.
+    // The descriptor and component jar tests read component.json from the root, the tests of the
+    // type kinds read their contract and those of the structure members the library's types.
     workingDir rootProject.projectDir
     inputs.file(rootProject.file('docs/types.md')).withPropertyName('typeContract')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(rootProject.file('library')).withPropertyName('library')
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(rootProject.file('component.json')).withPropertyName('descriptor')
         .withPathSensitivity(PathSensitivity.RELATIVE)
