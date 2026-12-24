@@ -68,6 +68,9 @@ final class BridgeSite {
   /// The solved files that the bridge has, by member.
   final Map<String, ByteBuffer> files = new HashMap<>();
 
+  /// The blocks that the Engine says a removal of these cells would leave on nothing.
+  Function<List<Position>, List<Position>> stranded = _ -> List.of();
+
   /// The bridge's own store, by file name.
   final Map<String, ByteBuffer> stores = new HashMap<>();
 
@@ -221,7 +224,9 @@ final class BridgeSite {
                 };
               }
               case "bounds" -> bounds;
-              case "stranded" -> List.of();
+              case "stranded" ->
+                  stranded.apply(
+                      ((List<?>) arguments[0]).stream().map(Position.class::cast).toList());
               case "storeFile" ->
                   java.util.Optional.ofNullable(stores.get(((StoreName) arguments[0]).filename()))
                       .map(ByteBuffer::duplicate);
