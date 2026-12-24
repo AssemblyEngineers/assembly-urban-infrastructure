@@ -145,12 +145,22 @@ final class BlockDrawing {
       case SLAB -> slab(block);
       case STAIRS -> stairs(block);
       case CHAIN -> chain(block);
-      case LANTERN -> List.of(new Box(5, 0, 5, 11, 7, 11), new Box(6, 7, 6, 10, 9, 10));
+      case LANTERN -> lantern(block);
       case WALL, PANE, BARS, FENCE -> Connected.boxes(shape, new Sides(cells, cell, run));
     };
   }
 
+  private static List<Box> lantern(BlockState block) {
+    if ("true".equals(block.properties().get("hanging"))) {
+      throw new AssertionError("the pictures draw only a lantern that stands: " + block);
+    }
+    return List.of(new Box(5, 0, 5, 11, 7, 11), new Box(6, 7, 6, 10, 9, 10));
+  }
+
   private static List<Box> slab(BlockState block) {
+    if ("double".equals(block.properties().get("type"))) {
+      throw new AssertionError("the pictures draw only a single slab: " + block);
+    }
     int bottom = "top".equals(block.properties().get("type")) ? 8 : 0;
     return List.of(new Box(0, bottom, 0, 16, bottom + 8, 16));
   }
