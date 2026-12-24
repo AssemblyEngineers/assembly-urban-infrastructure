@@ -86,10 +86,10 @@ Both define the same names, so a design goes from one to the other by changing `
 The Engine holds a block only through its faces, and the blocks of a sloped line meet along edges
 and at corners. A brace record of a type closes them with `joint`, which names a brace of the kit
 for the blocks that go in between, as [joints](docs/types.md#joints) says. The webs of `std_truss`
-and the crossbeams of `std_truss` and `std_arch` do. A joined web has an upside-down stair under
-each step, and a joined crossbeam under a road on a slant is a staircase in plan. A kit of your own
-for these two types needs `web_joint` and `crossbeam_joint`. In a type of your own, leave `joint`
-out where no line of the record slopes or runs across the grid, as with an upright hanger.
+and the crossbeams of `std_truss` and `std_arch` do. A joined web has a block under each step, and a
+joined crossbeam under a road on a slant is a staircase in plan. A kit of your own for these two
+types needs `web_joint` and `crossbeam_joint`. In a type of your own, leave `joint` out where no
+line of the record slopes or runs across the grid, as with an upright hanger.
 
 No kind of structure exists yet, so only the tests build from these kits, and no kind has one as its
 default.
