@@ -258,4 +258,13 @@ class SupportSearchTest {
     }
     assertTrue(mirrored > 5_000, "only " + mirrored + " mirrored layouts");
   }
+
+  @Test
+  void endsTheGapBeforeASupportWhereTheEndAbutmentBegins() {
+    var inside = new SupportSearch.Slot(28, 1, 0, List.of(28));
+
+    var found = new SupportSearch(30, 5, 10, OptionalLong.of(20)).layout(List.of(List.of(inside)));
+
+    assertTrue(found.isPresent());
+  }
 }
