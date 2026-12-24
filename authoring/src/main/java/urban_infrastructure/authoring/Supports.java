@@ -78,12 +78,27 @@ import org.assemblyengine.extension.api.space.Position;
 /// | `no_bearing` | A column with nothing that bears under it |
 /// | `on_ground` | The ground takes every leg, and no cap rests on rock under the structure |
 /// | `loose_cap` | A part of the cap that nothing would hold |
-/// | `unnamed` | Something built that `crosses` does not name |
+/// | `unnamed` | A block that is neither known natural ground nor named in `crosses` |
 /// | `spacing` | Moved to keep `least` or to mirror the others, or no layout keeps `least` |
 /// | `max_span` | Moved so that no span is longer than `max_span`, or a span no layout closes |
 /// | `clearance` | The structure itself does not clear a road or water |
 /// | `long` | A support longer than the structure |
 /// | `uncaptured` | A cell that the snapshot does not hold |
+///
+/// Known natural ground is what [SupportWorld#natural] says, and for [SupportWorld#of] what
+/// Earthworks' tables hold and bedrock. They do not hold every block that a world generates: ice,
+/// snow blocks and terracotta are among those that count as `unnamed`. A site lists such a block in
+/// `extra_natural`, which also makes it bear.
+///
+/// ## Limits
+///
+/// Beside a sharp corner or a curve the Engine's sweep fills columns between two offsets that are
+/// in no station's stretch. The library does not read them, so a box, a road or a hole there goes
+/// unseen. The independent check stops a support that is built through one.
+///
+/// A support an even number of stations long that stands at the exact middle counts its earlier
+/// station as its middle, so it is one station nearer to the support before it than to the one
+/// after. Near `least`, a line and its reverse can then differ in whether there is a layout.
 public final class Supports {
   private Supports() {}
 
@@ -91,8 +106,8 @@ public final class Supports {
   /// nothing, so the same question gives the same answer.
   ///
   /// The structure itself comes first: it has to clear the roads and the water below it and take no
-  /// block of one that `crosses` names, and nothing built may be under it that `crosses` does not
-  /// name. Either refuses the question at once.
+  /// block of one that `crosses` names, and every block under it has to be known natural ground or
+  /// named in `crosses`. Either refuses the question at once.
   ///
   /// The wanted places of a row are those of `docs/types.md`: even spacing at `every`, or at `span`
   /// where the structure has one, without the two ends where the abutments stand, or the one place
@@ -105,9 +120,10 @@ public final class Supports {
   /// for another reason, the question is refused with that reason. The abutments are not judged
   /// here: `TypeLayout` stops where one has nothing to stand on.
   ///
-  /// Something built that `crosses` does not name, met only by where a support would stand, bars
-  /// that place as a fault does: the support moves for it with `unnamed` as its reason, it is never
-  /// left out for it, and the question is refused only where no place is free.
+  /// A block that is neither known natural ground nor named in `crosses`, met only by where a
+  /// support would stand, bars that place as a fault does: the support moves for it with `unnamed`
+  /// as its reason, it is never left out for it, and the question is refused only where no place is
+  /// free.
   ///
   /// With `in_water`, water bars no support. A cap that does not clear it is then a fault like any
   /// other: a support with no free place refuses the question with `over_water` and is not left
@@ -249,9 +265,10 @@ public final class Supports {
   ///
   /// @param name its element
   /// @param kind what it is
-  /// @param cells for a roadway, the blocks of its surface, at every height a column has one, as
-  ///   `HostLine` gives them; for water, its surface blocks; for anything built, its blocks. A
-  ///   built block in a column that has one of these is taken to be its own
+  /// @param cells for a roadway, the blocks of its surface. A column where the road passes over
+  ///   itself has a surface at each of its heights, and every one has to be given. For water, its
+  ///   surface blocks; for anything built, its blocks. A built block in a column that has one of
+  ///   these is taken to be its own
   public record Below(Name name, Kind kind, List<Position> cells) {
     /// Copies the cells.
     public Below {

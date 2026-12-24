@@ -253,7 +253,9 @@ in something built, when it finds nothing to stand on, or so that `least` and `m
 repeated one moves at most `every` less `least` stations, and one with `at` at most `within`. A
 repeated one is left out only when every station in that reach is barred by a roadway, a box, water
 it may not stand in or something built that `crosses` names, and then `max_span` decides whether the
-layout holds. Where a station is free of those and still has nothing to stand on, the solve stops.
+layout holds. Where a station is free of those and still fails, the solve stops: it has nothing to
+stand on, its cap does not clear water that the bridge may stand in, or a block in its place is
+neither natural ground nor named in `crosses`.
 
 When the solver moves a support that has `at` and `to` to find ground, every end of a built guide at
 the same fraction moves by as many stations, so a cable still peaks over its tower. A guide that is

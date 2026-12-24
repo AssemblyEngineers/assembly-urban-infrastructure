@@ -233,8 +233,8 @@ element of this component, so a road solver can ask it whether a stretch should 
 `Supports.ground` hands an answer to `TypeLayout`. The rules and an example are on the class.
 
 A support stands on rock with two more under it. `SupportWorld.bearingBlocks` says which blocks
-those are: the rock and ore that Earthworks knows. Soil does not bear, and neither does anything
-built. Earthworks takes a block that a site lists only in `extra_natural` as rock, so a site that
+those are: the rock and ore that Earthworks knows, and bedrock. Soil does not bear, and neither
+does anything built. Earthworks takes a block that a site lists only in `extra_natural` as rock, so a site that
 lists a paving block there makes its paving bear. A solver gives the same method to the
 [check](#check), with `SupportWorld.naturalBlocks`, so that the two agree.
 

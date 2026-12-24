@@ -240,6 +240,10 @@ record HostLine(LaidLine laid, List<Position> roadway) {
   /// The cells of the runs that pass over or under one another: each column in the bands of two
   /// runs that are not neighbors, at the height of each. Two neighbors share a corner, where their
   /// square ends give a column heights that no deck has.
+  ///
+  /// The square ends of two runs that are not neighbors also meet where a line bends sharply twice
+  /// within its width. A column there counts as passed twice, so a block can be given where the
+  /// deck has none.
   static List<Position> crossings(LaidLine laid, long width) {
     List<Position> stations = laid.stations();
     Set<Position> band = columns(laid.line(), width);
