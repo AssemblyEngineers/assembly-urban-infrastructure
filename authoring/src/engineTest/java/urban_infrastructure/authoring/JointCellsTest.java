@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.EngineSite.at;
 import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
@@ -14,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.engine.plan.lower.EngineLowering;
 import org.assemblyengine.extension.api.Name;
@@ -188,6 +190,154 @@ final class JointCellsTest {
         assertTrue(tag.compareTo(highest) > 0, name + " " + tag + " " + highest);
       }
     }
+  }
+
+  /// The block that the plan has at a place.
+  private static String inPlan(TypeLayout layout, Position at) {
+    var cell = EngineSite.lowered(layout.forms()).cells().get(at);
+    return cell.part().orElseThrow().content().block();
+  }
+
+  /// The blocks of the cells that the file saves at a place.
+  private static List<String> inFile(TypeLayout layout, Position at) {
+    return layout.cells().stream()
+        .filter(cell -> cell.at().equals(at))
+        .map(cell -> cell.part().content().block())
+        .toList();
+  }
+
+  /// Two webs from a chord to one as far above it as a bay is long, which run opposite ways.
+  private static String crossed(int bay) {
+    return """
+    bridge_type crossed {
+      abutment = abutment
+      guides = [
+        { name = middle },
+        { name = bottom side = both across = 1 part = chord },
+        { name = top side = both across = 1 up = %1$d part = chord }
+      ]
+      braces = [
+        { brace = web joint = first from = bottom to = top every = %1$d step = 1 },
+        { brace = web joint = second from = bottom to = top every = %1$d step = -1 }
+      ]
+    }
+    """
+        .formatted(bay);
+  }
+
+  private static TypeLayout lay(String type, StructureLine line, TypeDeck deck) {
+    return EngineSite.lay(type, BRIDGE, line, deck, Ground.level(70));
+  }
+
+  /// Both webs lay a joint in the block over the chord at X 2, and neither has a block of its line
+  /// there.
+  @Test
+  void whereJointsOfTwoRecordsMeetTheOneWrittenFirstHasTheBlock() {
+    TypeLayout layout =
+        lay(crossed(4), EngineSite.straight(8, 0, 0), TypeDeck.section(new Name("deck_5")));
+    Position crossing = at(2, 101, 3);
+    var shared =
+        layout.braceLines().stream()
+            .filter(line -> line.jointBlocks().contains(crossing))
+            .map(BraceLine::row)
+            .collect(Collectors.toSet());
+
+    assertEquals(Set.of(0, 1), shared);
+    assertEquals("test:first", inPlan(layout, crossing));
+  }
+
+  /// A type with air 5 wide and 5 high, `up` over a guide, which clears what it reaches of the
+  /// lines.
+  private static String withARoom(String type, String guide, int up) {
+    String room =
+        type.replace(
+            "guides = [",
+            "sections = [{ section = room follows = %s up = %d }]\n  guides = ["
+                .formatted(guide, up));
+    assertNotEquals(type, room);
+    return room;
+  }
+
+  /// The truss with a room along its middle, `up` over the road.
+  private static String trussWithARoom(int up) {
+    String truss = BraceEndTest.type("std_truss");
+    return withARoom(
+        truss.replace("guides = [", "guides = [\n    { name = middle },"), "middle", up);
+  }
+
+  private static boolean air(Part part) {
+    return part.content().block().equals("minecraft:air");
+  }
+
+  /// A joint does not give way to air, of the sweep or of a cell that is saved. Where air is saved
+  /// the joint takes its place, so the file does not have both.
+  @Test
+  void aJointStandsWhereThereWouldBeAir() {
+    String type = trussWithARoom(1);
+    var all = lines();
+    all.add(EngineSite.straight(30, 2, 15));
+    for (StructureLine line : all) {
+      TypeLayout layout = lay(type, line, TypeDeck.carried(5, 1));
+      Map<Position, LoweredCell> cells = EngineSite.lowered(layout.forms()).cells();
+      Set<Position> host = EngineSite.hostDeck(line, 5, 1);
+      var lined = new HashSet<Position>();
+      layout.braceLines().forEach(brace -> lined.addAll(brace.blocks()));
+      var cleared = new HashSet<Position>();
+      layout.cells().stream()
+          .filter(cell -> air(cell.part()))
+          .forEach(cell -> cleared.add(cell.at()));
+
+      for (BraceLine brace : layout.braceLines()) {
+        for (Position joint : brace.jointBlocks()) {
+          if (!host.contains(joint) && !lined.contains(joint)) {
+            Supplier<String> told = () -> line.corners() + " at " + joint;
+            assertFalse(cleared.contains(joint), told);
+            assertTrue(cells.containsKey(joint), told);
+            assertFalse(air(cells.get(joint).part().orElseThrow()), told);
+          }
+        }
+      }
+    }
+  }
+
+  /// A cell of air is saved at a block where a web that the sweep lays has a joint. The joint is
+  /// the sweep's, so the file has nothing there.
+  @Test
+  void theJointOfASweptWebStandsWhereAirWouldBeSaved() {
+    TypeLayout layout =
+        lay(trussWithARoom(1), EngineSite.straight(30, 2, 15), TypeDeck.carried(5, 1));
+    Position joint = at(21, 102, 13);
+
+    assertEquals("test:web_joint", inPlan(layout, joint));
+    assertEquals(List.of(), inFile(layout, joint));
+  }
+
+  /// A crossbeam that passes through the deck is saved, and so is a cell of air at a block where it
+  /// has a joint.
+  @Test
+  void theJointOfASavedLineStandsInASavedBlockOfAir() {
+    TypeLayout layout =
+        lay(trussWithARoom(-4), EngineSite.straight(30, 1, 18), TypeDeck.carried(5, 1));
+    Position joint = at(16, 100, 7);
+
+    assertEquals("test:crossbeam_joint", inPlan(layout, joint));
+    assertEquals(List.of("test:crossbeam_joint"), inFile(layout, joint));
+  }
+
+  /// A section comes before a line, so where one web has a block and the other a joint, the air
+  /// that is saved there stays.
+  @Test
+  void airStaysSavedAtABlockThatOneLineHasAndAnotherHasAJointIn() {
+    TypeLayout layout =
+        lay(
+            withARoom(crossed(3), "bottom", -1),
+            EngineSite.straight(30, 1, -15),
+            TypeDeck.carried(5, 3));
+    Position shared = at(13, 101, -9);
+
+    assertTrue(layout.braceLines().stream().anyMatch(line -> line.blocks().contains(shared)));
+    assertTrue(layout.braceLines().stream().anyMatch(line -> line.jointBlocks().contains(shared)));
+    assertEquals(List.of("minecraft:air"), inFile(layout, shared));
   }
 
   /// A saved line is lowered on a path with a section at the station of each end, beside the joint

@@ -75,7 +75,7 @@ final class Closing {
         });
     unlined.addAll(after.keySet());
     after.forEach((at, cell) -> {
-      if (cell.part().filter(part -> !AIR.contains(part.content().block())).isPresent()) {
+      if (cell.part().filter(part -> !air(part)).isPresent()) {
         swept.add(at);
       }
     });
@@ -91,6 +91,11 @@ final class Closing {
         .sorted(Map.Entry.comparingByKey(ORDER))
         .forEach(cell -> add(cell.getKey(), cell.getValue().part().orElseThrow()));
     return !after.isEmpty();
+  }
+
+  /// Whether a part clears its block. A joint does not give way to such a part.
+  static boolean air(Part part) {
+    return AIR.contains(part.content().block());
   }
 
   /// Sets a lining cell in every block that shares a face with the clear space, apart from the two
