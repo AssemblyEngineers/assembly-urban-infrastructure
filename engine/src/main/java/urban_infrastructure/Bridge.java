@@ -2,9 +2,8 @@ package urban_infrastructure;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.TreeMap;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
@@ -220,7 +219,7 @@ public final class Bridge {
 
     @Override
     public Report contribute(Element structure, Facet planned, Facet replaced) {
-      Map<String, Report> report = new LinkedHashMap<String, Report>();
+      TreeMap<String, Report> report = new TreeMap<String, Report>();
       try {
         supports(solved(structure).line().supports(), report);
       } catch (LoweringRefusal unsolved) {
@@ -233,7 +232,7 @@ public final class Bridge {
 
     /// Counts each support once, though one with a leg on each side is saved leg by leg: it is left
     /// out when every leg is, and moved when a leg that stands was moved.
-    private static void supports(List<SolvedSupport> legs, Map<String, Report> report) {
+    private static void supports(List<SolvedSupport> legs, TreeMap<String, Report> report) {
       long[] counts = new long[3];
       int i = 0;
       while (i < legs.size()) {
