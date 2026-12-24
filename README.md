@@ -711,9 +711,9 @@ under the deck that it does not name stops the solve.
 
 The `formation` asks for ground only where the bridge meets it. At each end it holds every column of
 the deck at the block directly under it, and keeps the deck and 8 blocks above it clear. Under each
-support it holds the columns of the legs and footings at the highest rock or soil there, but for
-columns under a carried deck. It asks for nothing under a span. An earthwork that lists the bridge
-in `fits` is solved after it.
+support it holds the columns of the legs and footings at the highest rock or soil there, under a
+carried deck too, but for the columns that the carried element holds in its own formation. It asks
+for nothing under a span. An earthwork that lists the bridge in `fits` is solved after it.
 
 The lowerer lays out nothing. It reads the two saved files and refuses with `missing_solution` or
 `stale_solution`. `ae plan` reports for each bridge the supports placed, moved and left out, and the
