@@ -5,7 +5,9 @@ import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 
 /// The world a structure is built into, as the snapshot holds it, and what the caller knows of its
-/// blocks. The two tables are Earthworks' and are not published yet, so the caller gives them.
+/// blocks. The caller gives the two tables. A solver that gives `SupportWorld.naturalBlocks` and
+/// `SupportWorld.bearingBlocks`, which are Earthworks' tables with bedrock added, agrees with
+/// `Supports`.
 ///
 /// The check reads each block with `blockState`, so a saved solution is stale once one of them
 /// changes. Every cell that is set or cleared is read, so building the structure makes its own

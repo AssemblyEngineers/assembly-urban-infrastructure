@@ -99,6 +99,19 @@ import org.assemblyengine.extension.api.space.Position;
 /// A support an even number of stations long that stands at the exact middle counts its earlier
 /// station as its middle, so it is one station nearer to the support before it than to the one
 /// after. Near `least`, a line and its reverse can then differ in whether there is a layout.
+///
+/// Three rows that repeat and have to be searched together are slow on a long structure. These
+/// times, on a straight line over flat rock, give the order of size. `least` is half of `every`,
+/// and a quarter of it in the fifth line:
+///
+/// | Stations | The three rows | Answer | Time |
+/// | --- | --- | --- | --- |
+/// | 2,000 | Alike, `every` 40 or less | Refused, a stretch out of reach | under 1 s, 8 s for a stretch of 201 |
+/// | 1,000 | Alike, `every` 200 | Refused, a stretch out of reach | 7 s |
+/// | 2,000 | `every` about 40, `long` 1 to 3 | Refused, a stretch out of reach | 6 s |
+/// | 1,000 | `every` about 200, `long` 1 to 3 | Refused, a stretch out of reach | over 75 s |
+/// | 1,000 | `every` about 40, `long` 1 to 3 | Refused, no one stretch at fault | 12 s |
+/// | 1,000 | Alike, `every` 200 | Placed | 31 s |
 public final class Supports {
   private Supports() {}
 
@@ -157,11 +170,12 @@ public final class Supports {
   /// supports takes `O(s * w^2)` steps, up to `log w` times over. Only where the layouts of the
   /// rows searched apart break `max_span` are all rows searched together. For `n` supports of which
   /// `r` rows repeat, that takes `O(n * w^2 * (least + 1)^(r - 1))` steps, also up to `log w` times
-  /// over. Rows with one support add nothing where any two of them could change places. Where rows
-  /// reach the same stations and their places differ so that they cannot, which takes rows of
-  /// different thickness or width beside something that bars them, the steps can double with each
-  /// such row. A refusal for `max_span` where no one stretch is at fault searches again for the
-  /// smallest span that has a layout, up to `log` of the length times.
+  /// over. Where a support is longer than its row's `least`, that is multiplied by up to the
+  /// support's `long`. Rows with one support add nothing where any two of them could change places.
+  /// Where rows reach the same stations and their places differ so that they cannot, which takes
+  /// rows of different thickness or width beside something that bars them, the steps can double
+  /// with each such row. A refusal for `max_span` where no one stretch is at fault searches again
+  /// for the smallest span that has a layout, up to `log` of the length times.
   ///
   /// @throws Refusal when the walked line cannot give a column of a support, as `TypeLayout` throws
   public static Answer place(Question question) {
