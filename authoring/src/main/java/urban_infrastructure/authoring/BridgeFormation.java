@@ -82,7 +82,6 @@ final class BridgeFormation {
   private static void footings(BridgeDesign design, Lowered lowered, Map<Position, Held> rows) {
     Set<Position> hosted = hosted(design);
     StructureLine line = design.line();
-    Map<Position, Long> under = design.asked().lowest();
     Map<Position, Integer> stations =
         HostLine.firstStations(line.stations(), line.first(), line.last());
     for (Map.Entry<Position, LoweredCell> cell : lowered.cells().entrySet()) {
@@ -92,10 +91,9 @@ final class BridgeFormation {
       if (!support || rows.containsKey(column) || hosted.contains(column)) {
         continue;
       }
-      // A footing reaches past the deck's columns, where the search starts at the height of the
-      // deck at the station nearest to the column.
-      Long deck = under.get(column);
-      long from = deck != null ? deck : design.asked().soffit(HostLine.nearest(column, stations));
+      // The search starts at the deck's height at the station nearest to the column, which a column
+      // beside the deck has too. A guide can hang lower in a column than where it is then built.
+      long from = design.asked().soffit(HostLine.nearest(column, stations));
       ground(design, column, from).ifPresent(height -> rows.put(column, new Held(height, 0)));
     }
   }
