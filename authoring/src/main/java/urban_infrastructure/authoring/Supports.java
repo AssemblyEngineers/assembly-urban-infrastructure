@@ -407,9 +407,14 @@ public final class Supports {
   ///
   /// @param row its row in the question
   /// @param wanted the station its middle is wanted at
-  /// @param station the station its middle is at, `wanted` when it is left out
+  /// @param station the station its middle is at, `wanted` when it is left out. A support an even
+  ///   number of stations long has two middle stations, and this is the one nearer the middle of
+  ///   the structure, the earlier where both are as near. `TypeLayout` takes the same one, and the
+  ///   row's tops are asked for there
   /// @param move how many stations its first station is from the wanted one, toward the end of the
-  ///   line when above 0
+  ///   line when above 0. It is how far the support moved, which `station` less `wanted` is not:
+  ///   the two differ by 1 where a support an even number long moves past the middle. To name both
+  ///   places of a move, give `wanted` and `wanted` plus `move`
   /// @param footings for each leg of its row, the height of its lowest level block, which is
   ///   directly above the highest bearing under it, or empty for a leg that the ground takes. None
   ///   for a support that is left out
