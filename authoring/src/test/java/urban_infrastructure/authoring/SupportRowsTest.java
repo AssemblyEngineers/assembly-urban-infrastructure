@@ -131,7 +131,7 @@ final class SupportRowsTest {
       Map<String, Element> types, String name, long length, TypeDeck deck) {
     TypeRequest request = request(length, deck, Ground.level(FLOOR));
     StructureType type = type(types, name);
-    List<Supports.Row> rows = SupportRows.of(type, request);
+    List<Supports.Row> rows = SupportRows.of(type, request).rows();
     TypeLayout layout = TypeLayout.lay(type, request);
 
     assertEquals(
@@ -147,8 +147,8 @@ final class SupportRowsTest {
       assertRows(types, "std_piers", 64, deck);
     }
     List<Supports.Row> rows =
-        SupportRows.of(
-            type(types, "std_piers"), request(64, DECKS.getFirst(), Ground.level(FLOOR)));
+        SupportRows.of(type(types, "std_piers"), request(64, DECKS.getFirst(), Ground.level(FLOOR)))
+            .rows();
     assertEquals(new Supports.Every(8, 4), rows.getFirst().spacing());
     assertEquals(1, rows.size());
   }
@@ -161,6 +161,7 @@ final class SupportRowsTest {
     }
     Supports.Row bent =
         SupportRows.of(type(types, "std_bents"), request(64, DECKS.getFirst(), Ground.level(FLOOR)))
+            .rows()
             .getFirst();
     assertEquals(new Supports.Every(12, 6), bent.spacing());
     assertEquals(2, bent.legs().size());
@@ -174,7 +175,8 @@ final class SupportRowsTest {
       assertRows(types, "std_beam", 14, deck);
     }
     List<Supports.Row> rows =
-        SupportRows.of(type(types, "std_beam"), request(14, DECKS.getFirst(), Ground.level(FLOOR)));
+        SupportRows.of(type(types, "std_beam"), request(14, DECKS.getFirst(), Ground.level(FLOOR)))
+            .rows();
     assertEquals(new Supports.At(new Rational(0, 1), 4), rows.get(0).spacing());
     assertEquals(new Supports.At(new Rational(1, 1), 4), rows.get(1).spacing());
     // The line is at 64: the deck, then the beam 2 deep, then the bearing's highest block.
@@ -214,7 +216,7 @@ final class SupportRowsTest {
         };
     TypeRequest request = request(20, DECKS.getFirst(), inward);
     StructureType type = type(types, "leaning");
-    List<Supports.Row> rows = SupportRows.of(type, request);
+    List<Supports.Row> rows = SupportRows.of(type, request).rows();
 
     TypeLayout layout = TypeLayout.lay(type, request);
 

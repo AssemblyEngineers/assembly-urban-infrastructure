@@ -1,0 +1,265 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+import urban_infrastructure.Bridge;
+import urban_infrastructure.Solved;
+import urban_infrastructure.StructureForms;
+
+final class BridgeSolverTest {
+  private static Solved read(BridgeSite site, Solution solution) {
+    try {
+      return Solved.read(
+          solution.data(), Bridge.ROLES, Bridge.inputs(site.problem().element()), null);
+    } catch (org.assemblyengine.extension.api.lowering.LoweringRefusal refused) {
+      throw new AssertionError(refused);
+    }
+  }
+
+  @Test
+  void solvesAPathOverAValleyWithEachOfTheThreeTypes() {
+    for (var sized : List.of("std_piers 40", "std_bents 40", "std_beam 14")) {
+      String type = sized.split(" ")[0];
+      long length = Long.parseLong(sized.split(" ")[1]);
+      BridgeSite site = BridgeSite.straight(type, length).valley(length);
+
+      Solution solution = site.solved();
+
+      assertTrue(solution.summary().contains(" span"), solution.summary());
+      assertTrue(solution.summary().contains("supports_reach_bearing"), solution.summary());
+      assertEquals(length, read(site, solution).line().last(), type);
+      assertEquals(solution.data(), site.solved().data(), type);
+    }
+  }
+
+  @Test
+  void stopsALineTooShortForOneSpan() {
+    Stopped stopped = BridgeSite.straight("std_piers", 1).stopped();
+
+    assertEquals(
+        "The bridge arch is 2 stations long, too short for one span: it needs an abutment at each"
+            + " end and at least one station between them.",
+        stopped.summary());
+    assertEquals("path", stopped.stops().getFirst().subject().orElseThrow().member().text());
+  }
+
+  @Test
+  void stopsWhereNothingBears() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    // Soil bears nothing, and it goes down past the bottom of the site.
+    site.rock = "minecraft:dirt";
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(
+        stopped.summary().contains("no rock bears the bridge above the bottom of the site"),
+        stopped.summary());
+  }
+
+  @Test
+  void stopsABeamLongerThanItsMaxSpan() {
+    Stopped stopped = BridgeSite.straight("std_beam", 40).valley(40).stopped();
+
+    assertTrue(
+        stopped.summary().contains("within max_span, 16, of the type std_beam"), stopped.summary());
+    assertEquals("max_span", stopped.stops().getFirst().subject().orElseThrow().member().text());
+  }
+
+  @Test
+  void stopsAClearHeightOfTheSiteThatIsOutOfRange() {
+    for (String setting : List.of("clear_over_road", "clear_over_water")) {
+      for (long blocks : new long[] {0, 65}) {
+        BridgeSite site = BridgeSite.straight("std_piers", 40);
+        site.settings.put(setting, blocks);
+
+        assertEquals(
+            "The setting "
+                + setting
+                + " is "
+                + blocks
+                + ". Set it from 1 to 64 in settings urban_infrastructure.",
+            site.stopped().summary());
+      }
+    }
+  }
+
+  @Test
+  void stopsATypeItDoesNotBuildAndNamesTheThree() {
+    Stopped stopped = BridgeSite.straight("std_arch", 40).stopped();
+
+    assertEquals(
+        "The type std_arch of arch is not one a bridge is built from yet. Use std_piers, std_bents"
+            + " or std_beam.",
+        stopped.summary());
+    assertEquals("type", stopped.stops().getFirst().subject().orElseThrow().member().text());
+  }
+
+  @Test
+  void stopsAWidthItCannotDraw() {
+    for (long width : new long[] {0, 4, 35}) {
+      BridgeSite site = BridgeSite.straight("std_piers", 40);
+      site.bridge.put("width", width);
+
+      assertEquals(
+          "The width of arch is " + width + ". Write an odd width from 1 to 33.",
+          site.stopped().summary());
+    }
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.bridge.remove("width");
+    assertTrue(site.stopped().summary().contains("has no width"), site.stopped().summary());
+  }
+
+  private static String layout(Solution solution) {
+    return solution.summary().split(" Checked: ")[0];
+  }
+
+  @Test
+  void aChangedSpanGivesAnotherLayoutAndTheSummarySaysWhatMoved() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    Solution even = site.solved();
+    site.bridge.put("span", 13L);
+    Solution spaced = site.solved();
+    site.protections.add(new Box(new Position(13, 50, -3), new Position(13, 55, 3)));
+    Solution moved = site.solved();
+
+    assertTrue(!even.data().equals(spaced.data()));
+    assertEquals("5 spans, the longest 7 stations.", layout(even));
+    assertEquals("3 spans, the longest 12 stations.", layout(spaced));
+    assertEquals(
+        "3 spans, the longest 14 stations. The support wanted at station 14 stands at station 15:"
+            + " a box the site protects is in the way.",
+        layout(moved));
+  }
+
+  @Test
+  void standsAPierInARiverWithSeagrassOnlyWhenItMayStandInWater() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (_, _) -> 40;
+    for (long x = 3; x <= 37; x++) {
+      for (long z = -4; z <= 4; z++) {
+        site.blocks.put(new Position(x, 41, z), "minecraft:seagrass");
+        site.blocks.put(new Position(x, 42, z), "minecraft:water");
+      }
+    }
+    Solution dry = site.solved();
+    site.bridge.put("in_water", 1);
+    Solution wet = site.solved();
+
+    String wetPier = " is left out: a support would stand in water, and in_water is not yes.";
+    assertEquals(
+        "1 span of 39 stations."
+            + List.of(9, 17, 23, 31).stream()
+                .map(station -> " The support wanted at station " + station + wetPier)
+                .collect(java.util.stream.Collectors.joining()),
+        layout(dry));
+    assertEquals("5 spans, the longest 7 stations.", layout(wet));
+  }
+
+  @Test
+  void stopsBeforeItTakesPartOfATree() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    // Under the deck along the whole line.
+    for (long x = 0; x <= 40; x++) {
+      site.blocks.put(new Position(x, 62, 0), "minecraft:oak_leaves");
+    }
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(stopped.summary().contains("part of a tree"), stopped.summary());
+  }
+
+  /// A road 5 wide at height 50 across the bridge at x = 20, built in the world.
+  private static BridgeSite overARoad() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.road.put("line", List.of(new Position(20, 50, -30), new Position(20, 50, 30)));
+    site.road.put("width", 5L);
+    for (long x = 18; x <= 22; x++) {
+      for (long z = -30; z <= 30; z++) {
+        site.blocks.put(new Position(x, 50, z), "minecraft:gray_concrete");
+      }
+    }
+    return site;
+  }
+
+  @Test
+  void stopsOverSomethingBuiltThatCrossesDoesNotName() {
+    Stopped stopped = overARoad().stopped();
+
+    assertTrue(stopped.summary().contains("crosses does not name"), stopped.summary());
+    assertEquals("crosses", stopped.stops().getFirst().subject().orElseThrow().member().text());
+  }
+
+  @Test
+  void keepsItsSupportsOffARoadThatCrossesNames() {
+    BridgeSite site = overARoad();
+    site.bridge.put("crosses", List.of("road"));
+    site.bridge.put("span", 13L);
+    site.bridge.put("width", 3L);
+
+    assertEquals("3 spans, the longest 12 stations.", layout(site.solved()));
+  }
+
+  @Test
+  void carriesARoadWithoutSettingACellOfItsDeck() {
+    BridgeSite site = BridgeSite.straight("std_bents", 40).valley(40);
+    site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
+    site.road.put("width", 5L);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+
+    Solved solved = read(site, site.solved());
+    var lowered =
+        (Lowered) BridgeSite.lower(StructureForms.forms(solved.line().sweep(), solved.cells()));
+
+    assertTrue(lowered.cells().size() > 100);
+    assertEquals(
+        List.of(),
+        lowered.cells().keySet().stream()
+            .filter(at -> at.y() == 64 && Math.abs(at.z()) <= 2 && at.x() >= 0 && at.x() <= 40)
+            .toList());
+  }
+
+  @Test
+  void stopsAWidthOrASectionBesideCarries() {
+    for (String member : List.of("width", "section")) {
+      BridgeSite site = BridgeSite.straight("std_piers", 40);
+      site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
+      site.road.put("width", 5L);
+      site.bridge.remove("path");
+      site.bridge.remove("width");
+      site.bridge.put("carries", "road");
+      site.bridge.put(member, member.equals("width") ? 5L : "deck_5");
+
+      assertEquals(
+          "The bridge arch has "
+              + member
+              + " beside carries. It has the deck of what it carries, so leave "
+              + member
+              + " out.",
+          site.stopped().summary());
+    }
+  }
+
+  @Test
+  void stopsACarriedDeckWiderThanABridgeTakes() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
+    site.road.put("width", 35L);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+
+    assertEquals(
+        "The deck of road is 35 blocks wide, and a bridge carries at most 33.",
+        site.stopped().summary());
+  }
+}

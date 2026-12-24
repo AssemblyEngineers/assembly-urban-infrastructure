@@ -2,18 +2,22 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.IntToLongFunction;
 import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.space.Position;
 
-/// The rows that a bridge type's `supports` ask [Supports] for, one for each record in the type's
-/// order, with every leg and cap where [TypeLayout] lays it.
+/// What [Supports] is asked for a bridge type: one row for each record of its `supports`, in the
+/// type's order, with every leg and cap where [TypeLayout] lays it, and the lowest block over each
+/// column under the deck.
 ///
 /// ```java
-/// List<Supports.Row> rows = SupportRows.of(type, request);
+/// SupportRows asked = SupportRows.of(type, request);
+/// List<Supports.Row> rows = asked.rows();
 /// ```
 ///
 /// The request gives the line, the kit and the deck that the bridge builds or carries. Its ground
@@ -22,19 +26,72 @@ final class SupportRows {
   private final Frame frame;
   private final DeckLayout deck;
   private final GuideLayout guides;
+  private final long carriedDeep;
 
   private SupportRows(Frame frame) {
     this.frame = frame;
     this.deck = DeckLayout.of(frame);
     this.guides = new GuideLayout(frame, frame::line, deck::soffit, (_, _, _) -> false);
+    this.carriedDeep = frame.request.deck() instanceof TypeDeck.Carried(_, long deep) ? deep : 0;
   }
 
-  /// The rows of a type.
+  /// Lays the deck of a request, which the rows are measured from.
   ///
   /// @throws Refusal when the deck cannot be drawn, as `TypeLayout` throws it
-  static List<Supports.Row> of(StructureType type, TypeRequest request) {
-    var rows = new SupportRows(new Frame(type.spec(), request));
-    return type.spec().supports().stream().map(rows::row).toList();
+  static SupportRows of(StructureType type, TypeRequest request) {
+    return new SupportRows(new Frame(type.spec(), request));
+  }
+
+  List<Supports.Row> rows() {
+    return frame.spec.supports().stream().map(this::row).toList();
+  }
+
+  /// The offset of the leftmost column of the deck, 0 or below.
+  long left() {
+    return frame.left;
+  }
+
+  /// The offset of the rightmost column of the deck, 0 or above.
+  long right() {
+    return frame.right;
+  }
+
+  /// The world height of the lowest block of the deck, of the guides that are built and of a
+  /// carried deck in each column, by the column at height 0. Supports, caps and abutments are not
+  /// counted.
+  Map<Position, Long> lowest() {
+    var lowest = new HashMap<Position, Long>();
+    for (int station = frame.first; station <= frame.last(); station++) {
+      for (long across = frame.left; across <= frame.right; across++) {
+        hangs(lowest, across, station, deck.soffit(station));
+      }
+    }
+    for (int i = 0; i < frame.spec.guides().size(); i++) {
+      TypeSpec.Guide guide = frame.spec.guides().get(i);
+      if (guide.part().isPresent()) {
+        for (GuideRun run : guides.runs(i, Map.of())) {
+          hanging(lowest, run, guide);
+        }
+      }
+    }
+    // A host's deck can be wider than the columns that the walk of its stations gives on a bend.
+    frame.hostColumns.forEach((column, surface) ->
+        lowest.merge(column, frame.world(surface) - carriedDeep + 1, Math::min));
+    return lowest;
+  }
+
+  private void hanging(Map<Position, Long> lowest, GuideRun run, TypeSpec.Guide guide) {
+    for (long across : frame.across(run.sign(), guide.across(), guide.wide())) {
+      for (int station = run.from(); station <= run.to(); station++) {
+        hangs(lowest, across, station, run.height(station) - guide.deep() + 1);
+      }
+    }
+  }
+
+  private void hangs(Map<Position, Long> lowest, long across, int station, long height) {
+    for (Position at : frame.walk.stretch(across, station)) {
+      lowest.merge(new Position(at.x(), 0, at.z()), frame.world(height), Math::min);
+    }
   }
 
   private Supports.Row row(TypeSpec.Support support) {
