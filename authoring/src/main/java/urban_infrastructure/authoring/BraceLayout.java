@@ -115,9 +115,11 @@ final class BraceLayout {
     settle();
   }
 
-  /// Says which blocks the lines take, and saves those of the lines that the sweep does not lay.
+  /// Says which blocks the lines take, none of a host's deck among them, and saves those of the
+  /// lines that the sweep does not lay.
   private void settle() {
     Map<Position, BraceLine> holders = holders(lines);
+    holders.keySet().removeIf(frame.hostDeck::contains);
     cells.addAll(holders.keySet());
 
     Map<Position, Part> parts =
@@ -363,7 +365,7 @@ final class BraceLayout {
 
     BraceLine.End first = end(fromColumn, start);
     BraceLine.End second = end(toColumn, end);
-    requireFree(row, first.at(), second.at());
+    boolean cut = cut(row, first.at(), second.at());
     var offsets =
         new Offsets(
             toStation - fromStation,
@@ -371,8 +373,8 @@ final class BraceLayout {
             start.height() - top(fromColumn.across(), fromStation),
             end.across() - toColumn.across(),
             end.height() - top(toColumn.across(), toStation));
-    boolean unbuilt = !fromColumn.built() || !toColumn.built();
-    return Optional.of(new Line(new BraceLine(row, parts, first, second, unbuilt), offsets));
+    boolean saved = cut || !fromColumn.built() || !toColumn.built();
+    return Optional.of(new Line(new BraceLine(row, parts, first, second, saved), offsets));
   }
 
   private BraceLine.End end(Column column, Point point) {
@@ -443,10 +445,17 @@ final class BraceLayout {
                 "a line has no built section at station " + station + " to be placed from"));
   }
 
-  /// Refuses a line that would take a block of a host's deck or of the clear space.
-  private void requireFree(int row, Position from, Position to) {
+  /// Whether a host's deck takes a part of a line. It can when the blocks of both ends are clear of
+  /// the deck's columns, as the deck of a bridge's own does: the line stays where it is without
+  /// those blocks. Refuses any other line that would take a block of the deck, and every line that
+  /// would take one of the clear space.
+  private boolean cut(int row, Position from, Position to) {
+    boolean clear = !hosted(from) && !hosted(to);
+    boolean cut = false;
     for (Position at : segment(from, to)) {
-      if (frame.reserved.contains(at)) {
+      if (clear && frame.hostDeck.contains(at)) {
+        cut = true;
+      } else if (frame.reserved.contains(at)) {
         throw frame.stop(
             "braces",
             row,
@@ -460,6 +469,7 @@ final class BraceLayout {
                 + ", which is the deck of the host or the clear space");
       }
     }
+    return cut;
   }
 
   private Position block(long column, Point point) {

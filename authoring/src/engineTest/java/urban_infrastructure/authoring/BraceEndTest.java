@@ -132,9 +132,9 @@ final class BraceEndTest {
 
   /// What became of a type on a line: why it stopped, or the ends of its braces that share a face
   /// with nothing.
-  private record Tried(Optional<String> stop, List<Position> loose, Set<Position> host) {}
+  record Tried(Optional<String> stop, List<Position> loose, Set<Position> host) {}
 
-  private static Tried tried(String name, StructureLine line) {
+  static Tried tried(String name, StructureLine line) {
     return triedSource(type(name), line);
   }
 
@@ -149,38 +149,39 @@ final class BraceEndTest {
     return new Tried(Optional.empty(), loose(layout, host), host);
   }
 
-  /// The blocks of the two ends of every line of a brace.
-  private static List<Position[]> ends(Form.Sweep sweep, Brace brace) {
-    var from =
-        new Slot(
-            new Name("from_end"),
-            brace.from().across(),
-            brace.from().up(),
-            1,
-            Optional.of(brace.from().section()));
-    var to =
-        new Slot(
-            new Name("to_end"),
-            brace.to().across(),
-            brace.to().up(),
-            1,
-            Optional.of(brace.to().section()));
+  /// The blocks of the two ends of every line that the braces of a sweep lay, read through slots,
+  /// all in one lowering.
+  private static List<Position[]> ends(Form.Sweep sweep) {
+    var probes = new ArrayList<Slot>();
+    for (Brace brace : sweep.braces()) {
+      for (Brace.End end : List.of(brace.from(), brace.to())) {
+        probes.add(
+            new Slot(
+                new Name("end_" + probes.size()),
+                end.across(),
+                end.up(),
+                1,
+                Optional.of(end.section())));
+      }
+    }
     var probe =
         new Form.Sweep(
             sweep.path(),
             sweep.radii(),
             sweep.laying(),
             sweep.profile(),
-            List.of(from, to),
+            probes,
             sweep.keys(),
             List.of());
     var slots = EngineSite.lowered(List.of(probe)).slots();
-    var starts = slots.get(from.name()).points();
-    var finishes = slots.get(to.name()).points();
-    assertEquals(starts.size(), finishes.size());
-    var ends = new ArrayList<Position[]>(starts.size());
-    for (int i = 0; i < starts.size(); i++) {
-      ends.add(new Position[] {starts.get(i).at(), finishes.get(i).at()});
+    var ends = new ArrayList<Position[]>();
+    for (int brace = 0; brace < probes.size(); brace += 2) {
+      var starts = slots.get(probes.get(brace).name()).points();
+      var finishes = slots.get(probes.get(brace + 1).name()).points();
+      assertEquals(starts.size(), finishes.size());
+      for (int i = 0; i < starts.size(); i++) {
+        ends.add(new Position[] {starts.get(i).at(), finishes.get(i).at()});
+      }
     }
     return ends;
   }
@@ -223,10 +224,8 @@ final class BraceEndTest {
       }
     }
     Form.Sweep sweep = layout.line().sweep();
-    for (Brace brace : sweep.braces()) {
-      for (Position[] laid : ends(sweep, brace)) {
-        assertTrue(ends.contains(List.of(laid)), () -> "a line of the sweep is not listed");
-      }
+    for (Position[] laid : ends(sweep)) {
+      assertTrue(ends.contains(List.of(laid)), () -> "a line of the sweep is not listed");
     }
   }
 
@@ -321,28 +320,15 @@ final class BraceEndTest {
                 && Math.abs(block.z() - end.z()) == 1);
   }
 
-  /// Not met: the level crossbeam of the arch and of the truss runs from under one side to under
-  /// the other, and where the host climbs across it, on a slant, it meets the lower side's deck. So
-  /// the two tests above say nothing about a climbing host. This holds the number of the 52 lines
-  /// that still lay out at 1 in 24, 1 in 12 and 1 in 8.
   @Test
-  void theArchAndTheTrussStopOnManyClimbingHosts() {
+  void theArchAndTheTrussLayOutOnClimbingHosts() {
     for (String name : List.of("std_arch", "std_truss")) {
-      var laid = new ArrayList<Integer>();
-      for (int grade : new int[] {24, 12, 8}) {
-        int count = 0;
+      for (int grade : new int[] {24, 12, 8, 6}) {
         for (StructureLine line : climbs(grade)) {
           Tried tried = tried(name, line);
-          if (tried.stop().isEmpty()) {
-            count++;
-          } else {
-            String why = tried.stop().get();
-            assertTrue(why.contains("which is the deck of the host"), why);
-          }
+          assertEquals(Optional.empty(), tried.stop(), () -> name + " " + line.corners());
         }
-        laid.add(count);
       }
-      assertEquals(List.of(35, 29, 13), laid, name);
     }
   }
 }
