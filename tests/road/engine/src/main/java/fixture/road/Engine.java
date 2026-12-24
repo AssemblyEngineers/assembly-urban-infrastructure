@@ -63,6 +63,12 @@ public final class Engine implements Component {
             new Deck()));
   }
 
+  /// The sweep that lays the deck of a road whose members the solver has checked, without the
+  /// solved files that the lowerer asks for.
+  public static Form deck(Element road) throws LoweringRefusal {
+    return Deck.sweep(road);
+  }
+
   private static Role role(String name, SpatialClass spatial) {
     return new Role(new RoleName("roadfixture:" + name), spatial, Scope.UNSCOPED);
   }
@@ -78,7 +84,16 @@ public final class Engine implements Component {
     @Override
     public List<Form> lower(Element road) throws LoweringRefusal {
       List<Form> spans = requireSolved(road);
+      var forms = new ArrayList<Form>();
+      forms.add(sweep(road));
+      for (Form span : spans) {
+        forms.add(span);
+      }
+      return forms;
+    }
 
+    /// The deck's sweep from the members alone, which the solver lays too.
+    private static Form sweep(Element road) throws LoweringRefusal {
       List<Position> corners = road.positions(LINE);
       boolean written = road.has(RADIUS);
       List<Long> inner = written ? road.integers(RADIUS) : List.<Long>of();
@@ -102,20 +117,14 @@ public final class Engine implements Component {
       for (Position corner : plan) {
         anchors.add(new Anchor.At(corner));
       }
-      var forms = new ArrayList<Form>();
-      forms.add(
-          new Form.Sweep(
-              anchors,
-              radii,
-              Path.Laying.WALKED,
-              List.of(),
-              List.of(),
-              keys(heights, base, deck),
-              List.of()));
-      for (Form span : spans) {
-        forms.add(span);
-      }
-      return forms;
+      return new Form.Sweep(
+          anchors,
+          radii,
+          Path.Laying.WALKED,
+          List.of(),
+          List.of(),
+          keys(heights, base, deck),
+          List.of());
     }
 
     /// The deck's section, once the kit has one that the road can be built of. A road whose kit has

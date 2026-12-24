@@ -1,14 +1,16 @@
 """What `ae solve --stale` solves, and in what order, for the stand-in road, a test structure that
-carries it and an earthwork that lists the structure in `fits`, all against the real runtime. The
-README's "How staleness flows" states what this checks.
+carries it and an earthwork that lists the structure in `fits`, all against the real runtime, and
+for the road and a bridge that carries it once they are built. The README's "How staleness flows"
+states what this checks.
 
 The road draws its deck from `data/kits/road.aekit`, and the structure is built of
 `data/kits/brick.aekit`. The order of a run is read from its `job` events.
 """
 
+import fixture_bridge
 from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
-from fixture_capture import planned_cells
+from fixture_capture import AIR, planned_cells
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES, formation_rows
@@ -158,7 +160,8 @@ def follow_the_road(ae, site, inputs):
 
 def follow_the_site(ae, site, inputs):
     """The Engine records the settings and the bounds of the site in every solved file, and the
-    protections in those of the solvers that read them, which the road's does not."""
+    protections in those of the solvers that read them. The road's reads them for the record of the
+    ground under its deck."""
     edit(site / "settings.ae", "clear_over_road = 4", "clear_over_road = 5")
     settle(ae, site, inputs, ALL)
     edit(site / "site.ae", "max = [31, 8, 31]", "max = [31, 8, 30]")
@@ -173,7 +176,7 @@ def follow_the_site(ae, site, inputs):
     assert solve_stale(ae, site, inputs) == {}
 
     (site / "far.ae").write_text(PROTECTION)
-    settle(ae, site, inputs, ["span", "grade"])
+    settle(ae, site, inputs, ALL)
 
 
 def refused(ae, site, inputs):
@@ -223,6 +226,62 @@ def follow_a_build(ae, site, inputs):
     settle(ae, site, inputs, ALL)
 
 
+def follow_a_built_bridge(ae, site):
+    """A road on a bridge, and an earthwork that fits both, can be solved again once they are built
+    with no rollback: the bridge and the road each claim the cells they filled. A bridge that
+    then ends a station later gives back the ground of its old abutment."""
+    height = fixture_bridge.DECK
+    road = fixture_bridge.ROAD.replace(", 16]", ", 26]")
+    members = ("carries = road", "type = std_bents", "from = 4", "to = 24")
+    areas = ", ".join(
+        f"{{ box = {{ min = [{west}, -64, 22] max = [{east}, 8, 30] }} }}"
+        for west, east in ((0, 9), (21, 31))
+    )
+    fixture_bridge.prepare(site, fixture_bridge.bridge("arch", members))
+    (site / "road.ae").write_text(road)
+    (site / "grade.ae").write_text(
+        f"earthwork grade {{\n  areas = [{areas}]\n  cut_slope = 1\n  fill_slope = 1\n"
+        "  replant = none\n  fits = [arch, road]\n}\n"
+    )
+    inputs = fixture_bridge.selectors(site)
+    designs = {
+        "road": ("road.ae", ROAD_FILES),
+        "arch": ("bridge.ae", fixture_bridge.BRIDGE_FILES),
+        "grade": ("grade.ae", "solved"),
+    }
+
+    def settle_all(inputs):
+        results = solve_stale(ae, site, inputs)
+        assert list(results) == ["road", "arch", "grade"], list(results)
+        for name, result in results.items():
+            assert result["outcome"] == "done", (name, result)
+            design, files = designs[name]
+            accept_solution(site, result, name, files, design)
+        event = run(ae, site, "plan", *inputs)[-1]
+        # The ground fits both, so the earthwork has nothing to change, and a road that is built
+        # has nothing to write.
+        found = {one["code"] for one in event["findings"]}
+        assert event["event"] == "finished" and found <= {"AE5007"}, event
+        return planned_cells(site / event["path"])
+
+    cells = settle_all(inputs)
+    assert {"road", "arch"} <= {(cell["owner"] or {}).get("element") for cell in cells}
+    placed = {tuple(cell["at"]): cell.get("to", AIR) for cell in cells}
+    built = with_hand_built(site, inputs, placed)
+
+    edit(site / "bridge.ae", "to = 24", "to = 25")
+    again = settle_all(built)
+    # Station 24 is at x 26, where the old abutment stood in the terrace.
+    given_back = [
+        cell
+        for cell in again
+        if cell["at"][0] == 26
+        and cell["at"][1] < height - 1
+        and cell["to"]["block"] in ("minecraft:dirt", "minecraft:stone")
+    ]
+    assert given_back, sorted(tuple(cell["at"]) for cell in again)[:8]
+
+
 def refuse_a_cycle(ae, site, inputs):
     """A structure that names an earthwork that fits it has no order with it. The run stops before
     any job, the stale road's too, names both, and leaves the solved files as they are."""
@@ -258,4 +317,7 @@ def verify_staleness(runtime, target):
         follow_the_road(ae, site, inputs)
         follow_the_site(ae, site, inputs)
         refuse_a_cycle(ae, site, inputs)
+
+    with private_site(target) as site:
+        follow_a_built_bridge(ae, site)
     print("solved a road, a structure and an earthwork in order")

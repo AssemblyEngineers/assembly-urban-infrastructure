@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.authoring.api.Job;
+import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -24,6 +25,7 @@ import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Setting;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.kit.KitPainter;
 import org.assemblyengine.extension.api.lowering.Form;
@@ -110,6 +112,22 @@ final class TestSite {
                   case "element" -> element();
                   case "bounds" -> bounds;
                   case "world" -> world();
+                  // The history of the deck's ground: nothing is saved, and the kit is not laid.
+                  case "lower" -> new Lowered(Map.of(), Map.of());
+                  case "storeFile" -> Optional.empty();
+                  case "protections" -> List.of();
+                  case "stranded" -> List.of();
+                  // No block is added to the natural ones.
+                  case "setting" ->
+                      proxy(
+                          Setting.class,
+                          (asked, _) ->
+                              switch (asked) {
+                                case "has" -> false;
+                                case "count" -> 0;
+                                default -> throw new UnsupportedOperationException(asked);
+                              });
+                  case "defaultBlockState" -> throw new UnsupportedOperationException(method);
                   default -> throw new UnsupportedOperationException(method);
                 });
     Job job = proxy(Job.class, (method, _) -> method.equals("cancelled") ? false : null);
@@ -196,6 +214,9 @@ final class TestSite {
     return proxy(
         SnapshotWorld.class,
         (method, arguments) -> {
+          if (method.equals("hasBlockEntity")) {
+            return false;
+          }
           if (!method.equals("blockState")) {
             throw new UnsupportedOperationException(method);
           }

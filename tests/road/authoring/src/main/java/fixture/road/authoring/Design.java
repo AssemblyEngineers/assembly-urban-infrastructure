@@ -129,6 +129,10 @@ record Design(Name road, List<Position> corners, List<Long> radii, long width) {
     }
   }
 
+  int cornerCount() {
+    return corners.size();
+  }
+
   /// The box around the corners from one index to another.
   Box around(int from, int to) {
     Position first = corners.get(from);
