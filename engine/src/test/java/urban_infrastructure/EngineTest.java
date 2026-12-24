@@ -58,6 +58,7 @@ final class EngineTest {
                   switch (method.getName()) {
                     case "settings" -> registered.add((SettingsDeclaration) arguments[0]);
                     case "elementKind" -> kinds.add(((ElementKind) arguments[0]).name().text());
+                    case "role", "report" -> {}
                     default -> throw new AssertionError(method);
                   }
                   return null;
@@ -66,7 +67,7 @@ final class EngineTest {
     new Engine().register(registry);
 
     assertEquals(1, registered.size());
-    assertEquals(List.of("bridge_type", "wall_type", "tunnel_type"), kinds);
+    assertEquals(List.of("bridge_type", "wall_type", "tunnel_type", "bridge"), kinds);
     return registered.getFirst();
   }
 }
