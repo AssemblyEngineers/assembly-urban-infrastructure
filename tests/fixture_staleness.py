@@ -24,6 +24,10 @@ ELEMENTS = {
 # The order in which the three have to be solved. It is neither that of their names nor that of
 # their files, so a run that kept either would not pass.
 ALL = ["road", "span", "grade"]
+# The component and the solver that answer for an element solved by name.
+SOLVERS = {"road": ("roadfixture", "formation"), "span": ("structurefixture", "deck")}
+# A protection far from everything.
+PROTECTION = "protection far {\n  box = { min = [28, -64, 28] max = [31, -60, 30] }\n}\n"
 # The structure and its type are in files of their own, so that each can be edited alone.
 SPAN = """test_structure span {
   type = local_beam
@@ -113,6 +117,27 @@ def follow_the_earthwork(ae, site, inputs):
     settle(ae, site, inputs, ["grade"])
 
 
+def solve_by_name(ae, site, inputs, name):
+    """Solve one element by name and accept its answer."""
+    component, solver = SOLVERS[name]
+    by_name = (name, "--component", component, "--solver", solver)
+    result = run(ae, site, "solve", *by_name, *inputs)[-1]["result"]
+    design, members = ELEMENTS[name]
+    accept_solution(site, result, name, members, design)
+
+
+def follow_a_road_solved_alone(ae, site, inputs):
+    """The structure notices by itself that the road changed: with the road solved and accepted
+    by name, the plan still asks for the structure."""
+    edit(site / "road.ae", ROAD_LINE, MOVED_ROAD_LINE)
+    solve_by_name(ae, site, inputs, "road")
+    stale = refused(ae, site, inputs)
+    assert stale == [("AE3003", "grade"), ("AE3005", "span")], stale
+    settle(ae, site, inputs, ["span", "grade"])
+    edit(site / "road.ae", MOVED_ROAD_LINE, ROAD_LINE)
+    settle(ae, site, inputs, ALL)
+
+
 def follow_the_road(ae, site, inputs):
     """An edit of the road, of its own kit or of a kit that it shares with the structure solves all
     three again."""
@@ -123,15 +148,31 @@ def follow_the_road(ae, site, inputs):
     settle(ae, site, inputs, ALL)
 
     edit(site / "road.ae", '"kits/road.aekit"', '"kits/brick.aekit"')
-    settle(ae, site, inputs, ALL)
+    cells = settle(ae, site, inputs, ALL)
+    deck = {cell["to"]["block"] for cell in cells if cell["owner"]["element"] == "road"}
+    assert deck == {"minecraft:bricks"}, deck
     edit(site / "data/kits/brick.aekit", '["d."]', '["dd"]')
     settle(ae, site, inputs, ALL)
 
 
-def follow_the_settings(ae, site, inputs):
-    """The Engine records the settings of the site in every solved file."""
+def follow_the_site(ae, site, inputs):
+    """The Engine records the settings and the bounds of the site in every solved file, and the
+    protections in those of the solvers that read them, which the road's does not."""
     edit(site / "settings.ae", "clear_over_road = 4", "clear_over_road = 5")
     settle(ae, site, inputs, ALL)
+    edit(site / "site.ae", "max = [31, 8, 31]", "max = [31, 8, 30]")
+    settle(ae, site, inputs, ALL)
+
+    # Earthworks 0.1.0 keeps the height of the site with its saved ground, so a change of it stops
+    # the earthwork. Putting it back leaves nothing to solve.
+    edit(site / "site.ae", "max = [31, 8, 30]", "max = [31, 9, 30]")
+    stopped = run(ae, site, "solve", "--stale", *inputs, expect=1)[-1]["result"]
+    assert "height interval changed" in stopped["report"]["summary"], stopped["report"]
+    edit(site / "site.ae", "max = [31, 9, 30]", "max = [31, 8, 30]")
+    assert solve_stale(ae, site, inputs) == {}
+
+    (site / "far.ae").write_text(PROTECTION)
+    settle(ae, site, inputs, ["span", "grade"])
 
 
 def refused(ae, site, inputs):
@@ -146,8 +187,8 @@ def follow_a_build(ae, site, inputs):
     """Building what was planned makes the road and the earthwork stale, since their solvers read
     cells that are now different. The road and the structure can be solved again over what stands.
     The earthwork cannot, since Earthworks 0.1.0 surveys no built block that it did not write, so
-    `ae solve --stale` stops there and proposes nothing. With the plan rolled back it solves all
-    three."""
+    `ae solve --stale` stops there and proposes nothing. A rollback makes the answers from before
+    the build current again. Once others were accepted over the built site, all three solve."""
     cells = settle(ae, site, inputs, ALL)
     placed = {tuple(cell["at"]): cell["to"] for cell in cells}
     built = with_hand_built(site, inputs, placed)
@@ -158,6 +199,9 @@ def follow_a_build(ae, site, inputs):
         ("AE3005", "grade"),
         ("AE3005", "road"),
     ], stale
+    # Rolled back at once, the saved files are current again.
+    assert solve_stale(ae, site, inputs) == {}
+    plan(ae, site, inputs)
 
     events = run(ae, site, "solve", "--stale", *built, expect=1)
     order = [event["element"] for event in events if event["event"] == "job"]
@@ -167,18 +211,12 @@ def follow_a_build(ae, site, inputs):
     reason = "The survey found a built or unknown block in Area 1"
     assert stopped["report"]["summary"].startswith(reason), stopped["report"]
 
-    for name, component, solver in (
-        ("road", "roadfixture", "formation"),
-        ("span", "structurefixture", "deck"),
-    ):
-        by_name = (name, "--component", component, "--solver", solver)
-        result = run(ae, site, "solve", *by_name, *built)[-1]["result"]
-        design, members = ELEMENTS[name]
-        accept_solution(site, result, name, members, design)
+    for name in ("road", "span"):
+        solve_by_name(ae, site, built, name)
     stale = refused(ae, site, built)
     assert stale == [("AE3005", "grade")], stale
 
-    # The capture of the site before the build is what a rollback gives back.
+    # What was accepted over the built site does not fit what a rollback gives back.
     settle(ae, site, inputs, ALL)
 
 
@@ -213,7 +251,8 @@ def verify_staleness(runtime, target):
         check_formation(site)
         follow_the_structure(ae, site, inputs)
         follow_the_earthwork(ae, site, inputs)
+        follow_a_road_solved_alone(ae, site, inputs)
         follow_the_road(ae, site, inputs)
-        follow_the_settings(ae, site, inputs)
+        follow_the_site(ae, site, inputs)
         refuse_a_cycle(ae, site, inputs)
     print("solved a road, a structure and an earthwork in order")

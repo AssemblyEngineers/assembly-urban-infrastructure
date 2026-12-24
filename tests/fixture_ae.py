@@ -34,4 +34,6 @@ def solve_stale(ae, site, inputs):
     events = run(ae, site, "solve", "--stale", *inputs)
     assert events[-1]["event"] == "finished", events[-1]
     names = [event["element"] for event in events if event["event"] == "job"]
+    # The dict below would hide an element that was solved twice.
+    assert len(set(names)) == len(names), names
     return dict(zip(names, events[-1]["review"], strict=True))
