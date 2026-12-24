@@ -174,20 +174,116 @@ final class BridgeRecordTest {
     assertTrue(site.solve() instanceof Solution);
   }
 
-  @Test
-  void leavesAPlantInACarriedDeckToTheElementThatLaysIt() {
+  private static BridgeSite carrying() {
     BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
     site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
     site.road.put("width", 5L);
     site.bridge.remove("path");
     site.bridge.remove("width");
     site.bridge.put("carries", "road");
-    var plant = new Position(20, 64, 0);
-    site.blocks.put(plant, "minecraft:moss_carpet");
+    return site;
+  }
+
+  @Test
+  void leavesTheCarriedDeckAndTheRoomOverItToTheElementThatLaysIt() {
+    BridgeSite site = carrying();
+    var over = new Position(20, 65, 0);
+    site.blocks.put(over, "minecraft:moss_carpet");
+    // Trunks from the valley's floor up through the carried deck, which the supports fell.
+    for (long x = 8; x <= 32; x += 2) {
+      for (long y = 41; y <= 64; y++) {
+        site.blocks.put(new Position(x, y, 0), "minecraft:oak_log");
+      }
+    }
 
     Solved solved = site.accept(site.solved());
 
-    assertTrue(expecting(solved).stream().noneMatch(cell -> cell.at().equals(plant)));
+    assertTrue(expecting(solved).stream().anyMatch(cell -> cell.at().y() < 60), "nothing felled");
+    assertEquals(
+        List.of(),
+        expecting(solved).stream().map(SolvedCell::at).filter(at -> at.y() >= 64).toList());
+  }
+
+  @Test
+  void clearsThePlantsThatARemovalLeavesOnNothing() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    // A plant in the room over the deck, and one out of it that stands on the first.
+    var low = new Position(12, 72, 0);
+    var high = new Position(12, 90, 0);
+    site.blocks.put(low, "minecraft:moss_carpet");
+    site.blocks.put(high, "minecraft:moss_carpet");
+    site.stranded = gone -> gone.contains(low) && !gone.contains(high) ? List.of(high) : List.of();
+
+    Solved solved = site.accept(site.solved());
+
+    assertEquals(
+        Set.of(low, high),
+        expecting(solved).stream().map(SolvedCell::at).collect(Collectors.toSet()));
+  }
+
+  @Test
+  void stopsWhereARemovalWouldLeaveABlockOnNothing() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    var low = new Position(12, 72, 0);
+    var sign = new Position(12, 90, 0);
+    site.blocks.put(low, "minecraft:moss_carpet");
+    site.blocks.put(sign, "minecraft:oak_sign");
+    site.stranded = gone -> gone.contains(low) ? List.of(sign) : List.of();
+
+    Stopped stopped = site.stopped();
+
+    assertEquals(
+        "The bridge arch cannot clear its trees: the minecraft:oak_sign at [12, 90, 0] would be left"
+            + " on nothing.",
+        stopped.summary());
+  }
+
+  @Test
+  void leavesOutALeafWhoseTreeAMoveFells() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    // A tree beside the deck whose leaves reach into its edge.
+    for (long y = 41; y <= 64; y++) {
+      site.blocks.put(new Position(12, y, 5), "minecraft:oak_log");
+    }
+    for (long z = 1; z <= 4; z++) {
+      site.blocks.put(new Position(12, 64, z), "minecraft:oak_leaves");
+    }
+    built(site);
+    var covered = new Position(12, 64, 1);
+    assertTrue(site.changes().containsKey(covered), "the deck takes the leaf's cell");
+
+    // The bridge moves onto the trunk, which takes away what held the leaf.
+    site.bridge.put("path", List.of(new Position(0, 64, 6), new Position(40, 64, 6)));
+    site.build(site.accept(site.solved()));
+
+    assertEquals("minecraft:air", site.block(12, 64, 1));
+  }
+
+  @Test
+  void fellsATreeThatReachesPastTheBoxItDeclares() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    for (long y = 41; y <= 90; y++) {
+      site.blocks.put(new Position(12, y, 0), "minecraft:oak_log");
+    }
+    assertTrue(site.design().declared().max().y() < 90);
+
+    Solved solved = site.accept(site.solved());
+
+    assertTrue(expecting(solved).stream().anyMatch(cell -> cell.at().y() == 90));
+  }
+
+  @Test
+  void stopsWhereFellingATreeWouldTakeALogFromAKeepBox() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    for (long y = 41; y <= 90; y++) {
+      site.blocks.put(new Position(12, y, 0), "minecraft:oak_log");
+    }
+    var kept = new Position(12, 90, 0);
+    site.bridge.put("keep", List.of(new Box(kept, kept)));
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(stopped.summary().contains("cells_allowed"), stopped.summary());
   }
 
   @Test
