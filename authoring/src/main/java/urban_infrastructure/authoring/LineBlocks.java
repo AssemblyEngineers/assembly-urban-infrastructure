@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.Lowering;
+import org.assemblyengine.authoring.api.LoweringRefused;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Anchor;
 import org.assemblyengine.extension.api.lowering.Brace;
@@ -34,6 +36,11 @@ final class LineBlocks {
   /// The tag of the sections that the ends are placed from, which every part of a line outranks.
   private static final String ANCHOR = "a";
 
+  /// The Engine's cause for forms that reach outside the site, and what a stop says for it.
+  private static final String OUTSIDE = "outside_bounds";
+
+  private static final String OUTSIDE_SAID = "a line reaches outside the site";
+
   private final Frame frame;
 
   private LineBlocks(Frame frame) {
@@ -44,7 +51,7 @@ final class LineBlocks {
   /// it would between two braces in the order of the list: by the tag of the part, then to the
   /// later.
   ///
-  /// @throws Refusal when a line leaves the site
+  /// @throws Refusal when the Engine does not lower a line, as one that leaves the site
   static Map<Position, Part> lower(Frame frame, List<BraceLine> lines) {
     return new LineBlocks(frame).blocks(lines);
   }
@@ -56,24 +63,44 @@ final class LineBlocks {
     }
 
     List<Form> sweeps = lines.stream().<Form>map(this::sweep).toList();
-    if (frame.request.lower().apply(sweeps) instanceof Lowered lowered) {
-      // Everything a sweep sets but its two anchors is its line.
-      lowered
-          .cells()
-          .forEach((at, cell) ->
-              cell.part()
-                  .filter(part -> !part.tag().equals(ANCHOR))
-                  .ifPresent(part -> blocks.put(at, part)));
+    Lowering lowering = frame.request.lower().apply(sweeps);
+    if (lowering instanceof LoweringRefused refused) {
+      throw stop(lines, refused);
     }
+
+    // Everything a sweep sets but its two anchors is its line.
+    ((Lowered) lowering)
+        .cells()
+        .forEach((at, cell) ->
+            cell.part()
+                .filter(part -> !part.tag().equals(ANCHOR))
+                .ifPresent(part -> blocks.put(at, part)));
     requireAll(lines, blocks);
     return blocks;
   }
 
-  /// A line that leaves the site gets no block from the lowering, and nothing may drop it silently.
+  /// The stop for lines that the Engine refuses to lower. It does not say which line it refuses, so
+  /// each is lowered again by itself, and the stop is at the record of the first that is refused.
+  private Refusal stop(List<BraceLine> lines, LoweringRefused together) {
+    for (BraceLine line : lines) {
+      if (frame.request.lower().apply(List.of(sweep(line))) instanceof LoweringRefused alone) {
+        return frame.stop("braces", line.row(), "from", cause(alone));
+      }
+    }
+    return frame.stop("braces", -1, "from", cause(together));
+  }
+
+  private static String cause(LoweringRefused refused) {
+    return refused.causes().equals(List.of(OUTSIDE))
+        ? OUTSIDE_SAID
+        : "a line cannot be planned: " + String.join(", ", refused.causes());
+  }
+
+  /// No end of a line may be left out of what was lowered, and nothing may drop it silently.
   private void requireAll(List<BraceLine> lines, Map<Position, Part> blocks) {
     for (BraceLine line : lines) {
       if (!blocks.containsKey(line.from().at()) || !blocks.containsKey(line.to().at())) {
-        throw frame.stop("braces", line.row(), "from", "a line reaches outside the site");
+        throw frame.stop("braces", line.row(), "from", OUTSIDE_SAID);
       }
     }
   }
