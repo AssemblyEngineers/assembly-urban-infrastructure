@@ -30,6 +30,17 @@ final class CheckCells {
   /// more character.
   private static final Pattern TAG = Pattern.compile("t(\\d{1,9})(c?)x?");
 
+  /// The vanilla blocks that grow on the ground, which Earthworks takes for natural beside the
+  /// ground itself.
+  private static final Pattern PLANT =
+      Pattern.compile(
+          "minecraft:(.*(_leaves|_log|_sapling|_tulip|_mushroom)|allium|azalea|azure_bluet|bamboo"
+              + "|big_dripleaf(_stem)?|blue_orchid|cactus|cave_vines(_plant)?|cornflower|dandelion"
+              + "|dead_bush|fern|flowering_azalea|glow_lichen|grass|hanging_roots|large_fern|lilac"
+              + "|lily_of_the_valley|lily_pad|moss_carpet|oxeye_daisy|peony|pink_petals"
+              + "|pitcher_plant|poppy|rose_bush|short_grass|small_dripleaf|snow|spore_blossom"
+              + "|sugar_cane|sunflower|sweet_berry_bush|tall_grass|torchflower)");
+
   private static final Set<String> AIR =
       Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air");
 
@@ -114,16 +125,21 @@ final class CheckCells {
     return rank == ABUTMENT;
   }
 
-  /// The cells of the walked surface of the structure's own deck, and the blocks of the one it
-  /// carries.
+  /// The cells of the walked surface of the structure's own deck, and the blocks of the carried one
+  /// along its stretch.
   List<Position> deck() {
-    var deck = new ArrayList<>(request.carried());
-    set.forEach((at, cell) -> {
-      if (cell.part().orElseThrow().role().spatialClass() == SpatialClass.SURFACE) {
-        deck.add(at);
-      }
-    });
+    var deck = new ArrayList<>(request.carriedStretch());
+    set.keySet().stream().filter(this::walked).forEach(deck::add);
     return deck;
+  }
+
+  /// Whether a cell is one of a deck, the structure's own or the carried one.
+  boolean ofADeck(Position at) {
+    return request.carried().contains(at) || set.containsKey(at) && walked(at);
+  }
+
+  private boolean walked(Position at) {
+    return set.get(at).part().orElseThrow().role().spatialClass() == SpatialClass.SURFACE;
   }
 
   /// The block the snapshot holds, empty where it holds none.
@@ -142,6 +158,10 @@ final class CheckCells {
     } catch (IllegalStateException uncaptured) {
       return Optional.empty();
     }
+  }
+
+  static boolean plant(BlockState state) {
+    return PLANT.matcher(state.block()).matches();
   }
 
   static boolean air(BlockState state) {

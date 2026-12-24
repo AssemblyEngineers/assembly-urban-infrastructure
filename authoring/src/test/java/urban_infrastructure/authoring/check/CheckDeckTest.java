@@ -80,7 +80,34 @@ final class CheckDeckTest {
                 List.of(),
                 Set.of(),
                 Set.of(),
+                Set.of(),
                 Set.of()));
+  }
+
+  @Test
+  void theDeckOfTheStretchIsPartOfTheWholeCarriedDeck() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new CheckRequest(
+                CheckKind.BRIDGE,
+                new KeepOut(HandBuilt.ARCH, List.of(), List.of()),
+                java.util.Map.of(),
+                Set.of(),
+                box(0, 0, 0, 0, 0, 0),
+                new CheckWorld(HandBuilt.bridge().snapshot(), _ -> false, _ -> false, -64),
+                List.of(),
+                List.of(),
+                Set.of(at(0, 0, 0)),
+                Set.of(at(0, 0, 0)),
+                Set.of(at(0, 0, 1)),
+                Set.of()));
+  }
+
+  @Test
+  void theDeckBeyondTheStretchIsNotJudged() {
+    // Two blocks over the deck, in a column that the structure's own deck covers.
+    assertSound(HandBuilt.bridge().carriesBeyond(3, 12, 1));
   }
 
   @Test
@@ -115,6 +142,13 @@ final class CheckDeckTest {
         at(4, 10, 1),
         at(3, 10, 2),
         at(3, 12, 1));
+  }
+
+  @Test
+  void aHoleOfOneColumnBesideTheLineIsAHole() {
+    HandBuilt bridge = HandBuilt.bridge().set(0, 10, -2, 10, 10, -1, DECK);
+
+    assertOnly(bridge.without(3, 10, -1).check(), DECK_ROW, at(3, 10, -1));
   }
 
   @Test

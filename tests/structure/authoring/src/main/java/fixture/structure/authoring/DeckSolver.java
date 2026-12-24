@@ -212,9 +212,12 @@ final class DeckSolver implements Solver {
       Problem problem, KeepOut keepOut, Lowered lowered, TypeLayout layout, StructureLine line) {
     Element structure = problem.element();
     Set<Position> carried = Set.of();
+    Set<Position> stretch = Set.of();
     if (structure.has(StructureMembers.CARRIES.name())) {
       Element host = problem.named(structure.element(StructureMembers.CARRIES.name()));
-      carried = hostDeck(line, host.integer(HOST_WIDTH));
+      long width = host.integer(HOST_WIDTH);
+      carried = hostDeck(line, width, 0, line.stations().size() - 1);
+      stretch = hostDeck(line, width, line.first(), line.last());
     }
     var stations = Set.copyOf(line.stations().subList(line.first(), line.last() + 1));
     var removed = new HashSet<Position>();
@@ -236,6 +239,7 @@ final class DeckSolver implements Solver {
         List.of(),
         stations,
         carried,
+        stretch,
         built(problem.world(), lowered));
   }
 
@@ -265,10 +269,10 @@ final class DeckSolver implements Solver {
     }
   }
 
-  /// The blocks of the host's deck along the structure's stretch: each column of the host's band
-  /// whose nearest station in plan, the earlier one when two are as near, is one of the stretch's,
-  /// at the height of that station. The stand-in road never passes over itself.
-  private static Set<Position> hostDeck(StructureLine line, long width) {
+  /// The blocks of the host's deck along some of its stations: each column of the host's band whose
+  /// nearest station in plan, the earlier one when two are as near, is one of them, at the height
+  /// of that station. The stand-in road never passes over itself.
+  private static Set<Position> hostDeck(StructureLine line, long width, int first, int last) {
     var corners = new ArrayList<Position>();
     for (Position corner : line.corners()) {
       corners.add(new Position(corner.x(), 0, corner.z()));
@@ -284,7 +288,7 @@ final class DeckSolver implements Solver {
           nearest = i;
         }
       }
-      if (nearest >= line.first() && nearest <= line.last()) {
+      if (nearest >= first && nearest <= last) {
         deck.add(new Position(column.x(), line.stations().get(nearest).y(), column.z()));
       }
     }
