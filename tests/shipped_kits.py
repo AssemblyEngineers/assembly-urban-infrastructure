@@ -39,6 +39,12 @@ def uncommented(text):
     return re.sub(r"#.*", "", text)
 
 
+def built_in_types():
+    """The name and the text of each type the library ships."""
+    text = "".join(file.read_text() for file in sorted((ROOT / "library").glob("*.ae")))
+    return re.findall(r"^\w+_type (\w+) \{$(.*?)^\}", uncommented(text), re.M | re.S)
+
+
 def block_of(string):
     """A block string as the block's id and the properties it names."""
     block, _, properties = string.partition("[")
