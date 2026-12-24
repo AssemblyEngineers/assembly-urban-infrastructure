@@ -31,6 +31,11 @@ ELEMENTS = {
 }
 DEFAULT_KIT = "META-INF/assembly/library/data/kits/plain.aekit"
 DEFAULT_TYPE = "META-INF/assembly/library/types.ae"
+# How the review of a solved structure ends: the rows of the check that ran.
+CHECKED = (
+    " Checked: supports_reach_bearing, nothing_floats, deck_is_continuous, clearance_below,"
+    " cells_allowed, inside_declared_box, removals_allowed, water_unchanged."
+)
 
 ROAD_LINE = "[[3, -60, 13], [3, -60, 3], [8, -60, 3], [26, -57, 3], [30, -57, 3]]"
 MOVED_ROAD_LINE = "[[3, -60, 13], [3, -60, 4], [8, -60, 4], [26, -57, 4], [30, -57, 4]]"
@@ -108,6 +113,8 @@ def solve(ae, site, inputs, *names):
     assert sorted(results) == sorted(names), results
     for name, result in results.items():
         design, member = ELEMENTS[name]
+        if name in STRUCTURES:
+            assert result["report"]["summary"].endswith(CHECKED), result["report"]
         accept_solution(site, result, name, member, design)
     return list(results)
 
