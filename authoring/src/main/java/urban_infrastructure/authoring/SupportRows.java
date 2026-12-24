@@ -93,8 +93,8 @@ final class SupportRows {
 
   /// The world height of the lowest block of the deck, of the guides that are built and of a
   /// carried deck in each column, by the column at height 0, the cells that join a climb among
-  /// them. Supports, caps and abutments are not counted. Of a carried deck, only the columns of the
-  /// structure's stretch are here: those that it claims.
+  /// them. Supports, caps and abutments are not counted. Of a carried deck, only the columns that
+  /// the structure claims are here, and those of the stations where its abutments stand.
   Map<Position, Long> lowest() {
     if (lowest == null) {
       lowest = Collections.unmodifiableMap(hanging());
@@ -113,6 +113,13 @@ final class SupportRows {
     } else {
       for (Position at : carried(width)) {
         lowest.put(new Position(at.x(), 0, at.z()), at.y() - deep + 1);
+      }
+      // On a bend an abutment stands in columns that are nearest to a station past the stretch, and
+      // it needs their ground.
+      for (int station : new int[] {frame.first, frame.last()}) {
+        for (long across = frame.left; across <= frame.right; across++) {
+          hangs(lowest, across, station, deck.soffit(station));
+        }
       }
     }
     for (long across : frame.columns.offsets()) {
