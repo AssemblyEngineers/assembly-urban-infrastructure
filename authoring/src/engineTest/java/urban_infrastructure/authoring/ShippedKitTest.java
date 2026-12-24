@@ -98,16 +98,20 @@ final class ShippedKitTest {
   }
 
   static Kit shipped(String name) {
-    Registry registry = registry();
+    return new KitView(read(name), registry(), _ -> {});
+  }
+
+  /// A shipped kit as the Engine's reader gives it, with its grids and the bay of each section.
+  static org.assemblyengine.engine.kit.Kit read(String name) {
     String file = "kits/" + name + ".aekit";
     try {
       var read =
           KitReader.read(
               "urban_infrastructure:" + file,
               Files.readAllBytes(Path.of("library/data", file)),
-              registry);
+              registry());
       if (read instanceof Outcome.Done<org.assemblyengine.engine.kit.Kit> done) {
-        return new KitView(done.value(), registry, _ -> {});
+        return done.value();
       }
       throw new AssertionError(read.toString());
     } catch (IOException unreadable) {

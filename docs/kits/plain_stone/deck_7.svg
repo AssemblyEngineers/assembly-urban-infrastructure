@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="244" height="84" viewBox="0 0 244 84">
+<title>plain_stone deck_7</title>
+<g stroke-width="1" stroke-linejoin="round">
+<polygon fill="#93a096" stroke="#58605a" points="2,66 34,66 34,50 2,50"/>
+<polygon fill="#aab4ad" stroke="#666c67" points="2,50 34,50 50,34 18,34"/>
+<polygon fill="#6e7870" stroke="#424843" points="34,66 50,50 50,34 34,50"/>
+<polygon fill="#7d7d7d" stroke="#4b4b4b" points="34,82 66,82 66,50 34,50"/>
+<polygon fill="#999999" stroke="#5b5b5b" points="34,50 66,50 82,34 50,34"/>
+<polygon fill="#5d5d5d" stroke="#373737" points="66,82 82,66 82,34 66,50"/>
+<polygon fill="#7d7d7d" stroke="#4b4b4b" points="66,82 98,82 98,50 66,50"/>
+<polygon fill="#999999" stroke="#5b5b5b" points="66,50 98,50 114,34 82,34"/>
+<polygon fill="#5d5d5d" stroke="#373737" points="98,82 114,66 114,34 98,50"/>
+<polygon fill="#7d7d7d" stroke="#4b4b4b" points="98,82 130,82 130,50 98,50"/>
+<polygon fill="#999999" stroke="#5b5b5b" points="98,50 130,50 146,34 114,34"/>
+<polygon fill="#5d5d5d" stroke="#373737" points="130,82 146,66 146,34 130,50"/>
+<polygon fill="#7d7d7d" stroke="#4b4b4b" points="130,82 162,82 162,50 130,50"/>
+<polygon fill="#999999" stroke="#5b5b5b" points="130,50 162,50 178,34 146,34"/>
+<polygon fill="#5d5d5d" stroke="#373737" points="162,82 178,66 178,34 162,50"/>
+<polygon fill="#7d7d7d" stroke="#4b4b4b" points="162,82 194,82 194,50 162,50"/>
+<polygon fill="#999999" stroke="#5b5b5b" points="162,50 194,50 210,34 178,34"/>
+<polygon fill="#5d5d5d" stroke="#373737" points="194,82 210,66 210,34 194,50"/>
+<polygon fill="#93a096" stroke="#58605a" points="194,66 226,66 226,50 194,50"/>
+<polygon fill="#aab4ad" stroke="#666c67" points="194,50 226,50 242,34 210,34"/>
+<polygon fill="#6e7870" stroke="#424843" points="226,66 242,50 242,34 226,50"/>
+<polygon fill="#7d7d7d" stroke="#4b4b4b" points="12,50 24,50 24,22 12,22"/>
+<polygon fill="#999999" stroke="#5b5b5b" points="12,22 24,22 40,6 28,6"/>
+<polygon fill="#5d5d5d" stroke="#373737" points="24,50 40,34 40,6 24,22"/>
+<polygon fill="#7d7d7d" stroke="#4b4b4b" points="204,50 216,50 216,22 204,22"/>
+<polygon fill="#999999" stroke="#5b5b5b" points="204,22 216,22 232,6 220,6"/>
+<polygon fill="#5d5d5d" stroke="#373737" points="216,50 232,34 232,6 216,22"/>
+</g>
+</svg>

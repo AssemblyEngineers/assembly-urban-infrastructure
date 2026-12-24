@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="52" height="148" viewBox="0 0 52 148">
+<title>plain_stone part_lamp_single</title>
+<g stroke-width="1" stroke-linejoin="round">
+<polygon fill="#4a3018" stroke="#2c1c0e" points="20,140 28,140 28,108 20,108"/>
+<polygon fill="#715d4a" stroke="#43372c" points="20,108 28,108 32,104 24,104"/>
+<polygon fill="#372412" stroke="#21150a" points="28,140 32,136 32,104 28,108"/>
+<polygon fill="#4a3018" stroke="#2c1c0e" points="20,108 28,108 28,76 20,76"/>
+<polygon fill="#715d4a" stroke="#43372c" points="20,76 28,76 32,72 24,72"/>
+<polygon fill="#372412" stroke="#21150a" points="28,108 32,104 32,72 28,76"/>
+<polygon fill="#4a3018" stroke="#2c1c0e" points="20,76 28,76 28,44 20,44"/>
+<polygon fill="#715d4a" stroke="#43372c" points="20,44 28,44 32,40 24,40"/>
+<polygon fill="#372412" stroke="#21150a" points="28,76 32,72 32,40 28,44"/>
+<polygon fill="#f08a24" stroke="#905215" points="17,45 29,45 29,31 17,31"/>
+<polygon fill="#f3a354" stroke="#916132" points="17,31 29,31 35,25 23,25"/>
+<polygon fill="#b4671b" stroke="#6c3d10" points="29,45 35,39 35,25 29,31"/>
+<polygon fill="#f08a24" stroke="#905215" points="20,30 28,30 28,26 20,26"/>
+<polygon fill="#f3a354" stroke="#916132" points="20,26 28,26 32,22 24,22"/>
+<polygon fill="#b4671b" stroke="#6c3d10" points="28,30 32,26 32,22 28,26"/>
+</g>
+</svg>

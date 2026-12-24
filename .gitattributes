@@ -2,3 +2,6 @@
 component.json text eol=lf
 # The library ships byte for byte, and a solved file records the digest of a kit.
 library/** text eol=lf
+# The pictures of the kits are compared byte for byte with what the kits draw.
+docs/kits.md text eol=lf
+docs/kits/** text eol=lf

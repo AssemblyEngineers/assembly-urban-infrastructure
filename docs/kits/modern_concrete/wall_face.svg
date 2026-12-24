@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="148" height="244" viewBox="0 0 148 244">
+<title>modern_concrete wall_face</title>
+<g stroke-width="1" stroke-linejoin="round">
+<polygon fill="#4b5054" stroke="#2d3032" points="2,242 34,242 34,210 2,210"/>
+<polygon fill="#727679" stroke="#444648" points="2,210 34,210 50,194 18,194"/>
+<polygon fill="#383c3f" stroke="#212425" points="34,242 50,226 50,194 34,210"/>
+<polygon fill="#4b5054" stroke="#2d3032" points="34,242 66,242 66,210 34,210"/>
+<polygon fill="#727679" stroke="#444648" points="34,210 66,210 82,194 50,194"/>
+<polygon fill="#383c3f" stroke="#212425" points="66,242 82,226 82,194 66,210"/>
+<polygon fill="#4b5054" stroke="#2d3032" points="66,242 98,242 98,210 66,210"/>
+<polygon fill="#727679" stroke="#444648" points="66,210 98,210 114,194 82,194"/>
+<polygon fill="#383c3f" stroke="#212425" points="98,242 114,226 114,194 98,210"/>
+<polygon fill="#4b5054" stroke="#2d3032" points="98,242 130,242 130,210 98,210"/>
+<polygon fill="#727679" stroke="#444648" points="98,210 130,210 146,194 114,194"/>
+<polygon fill="#383c3f" stroke="#212425" points="130,242 146,226 146,194 130,210"/>
+<polygon fill="#bdbdbd" stroke="#717171" points="34,210 66,210 66,178 34,178"/>
+<polygon fill="#cbcbcb" stroke="#797979" points="34,178 66,178 82,162 50,162"/>
+<polygon fill="#8d8d8d" stroke="#545454" points="66,210 82,194 82,162 66,178"/>
+<polygon fill="#bdbdbd" stroke="#717171" points="66,210 98,210 98,178 66,178"/>
+<polygon fill="#cbcbcb" stroke="#797979" points="66,178 98,178 114,162 82,162"/>
+<polygon fill="#8d8d8d" stroke="#545454" points="98,210 114,194 114,162 98,178"/>
+<polygon fill="#96978f" stroke="#5a5a55" points="34,178 66,178 66,146 34,146"/>
+<polygon fill="#adada7" stroke="#676764" points="34,146 66,146 82,130 50,130"/>
+<polygon fill="#70716b" stroke="#434340" points="66,178 82,162 82,130 66,146"/>
+<polygon fill="#96978f" stroke="#5a5a55" points="66,178 98,178 98,146 66,146"/>
+<polygon fill="#adada7" stroke="#676764" points="66,146 98,146 114,130 82,130"/>
+<polygon fill="#70716b" stroke="#434340" points="98,178 114,162 114,130 98,146"/>
+<polygon fill="#96978f" stroke="#5a5a55" points="34,146 66,146 66,114 34,114"/>
+<polygon fill="#adada7" stroke="#676764" points="34,114 66,114 82,98 50,98"/>
+<polygon fill="#70716b" stroke="#434340" points="66,146 82,130 82,98 66,114"/>
+<polygon fill="#96978f" stroke="#5a5a55" points="66,146 98,146 98,114 66,114"/>
+<polygon fill="#adada7" stroke="#676764" points="66,114 98,114 114,98 82,98"/>
+<polygon fill="#70716b" stroke="#434340" points="98,146 114,130 114,98 98,114"/>
+<polygon fill="#4b5054" stroke="#2d3032" points="34,114 66,114 66,82 34,82"/>
+<polygon fill="#727679" stroke="#444648" points="34,82 66,82 82,66 50,66"/>
+<polygon fill="#383c3f" stroke="#212425" points="66,114 82,98 82,66 66,82"/>
+<polygon fill="#4b5054" stroke="#2d3032" points="66,114 98,114 98,82 66,82"/>
+<polygon fill="#727679" stroke="#444648" points="66,82 98,82 114,66 82,66"/>
+<polygon fill="#383c3f" stroke="#212425" points="98,114 114,98 114,66 98,82"/>
+<polygon fill="#96978f" stroke="#5a5a55" points="34,82 66,82 66,50 34,50"/>
+<polygon fill="#adada7" stroke="#676764" points="34,50 66,50 82,34 50,34"/>
+<polygon fill="#70716b" stroke="#434340" points="66,82 82,66 82,34 66,50"/>
+<polygon fill="#96978f" stroke="#5a5a55" points="66,82 98,82 98,50 66,50"/>
+<polygon fill="#adada7" stroke="#676764" points="66,50 98,50 114,34 82,34"/>
+<polygon fill="#70716b" stroke="#434340" points="98,82 114,66 114,34 98,50"/>
+<polygon fill="#e4e7e8" stroke="#888a8b" points="34,50 66,50 66,18 34,18"/>
+<polygon fill="#e9eced" stroke="#8b8d8e" points="34,18 66,18 82,2 50,2"/>
+<polygon fill="#abadae" stroke="#666768" points="66,50 82,34 82,2 66,18"/>
+<polygon fill="#e4e7e8" stroke="#888a8b" points="66,50 98,50 98,18 66,18"/>
+<polygon fill="#e9eced" stroke="#8b8d8e" points="66,18 98,18 114,2 82,2"/>
+<polygon fill="#abadae" stroke="#666768" points="98,50 114,34 114,2 98,18"/>
+</g>
+</svg>
