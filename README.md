@@ -114,7 +114,7 @@ Start with Git, a Java 25 JDK and Python 3.10 or newer as `python3`. The build u
 | --- | --- |
 | Assembly Engine | `extension-api:0.5.25`, `authoring-api:0.2.6` |
 | Assembly Studio | `studio-api:1.8.0`, `studio-testkit:1.8.0` (tests only) |
-| Earthworks | `earthworks-authoring:0.1.0`, `earthworks:0.1.0` (the component jar, for the offline site) |
+| Earthworks | `earthworks-authoring:0.1.1`, `earthworks:0.1.1` (the component jar, for the offline site) |
 
 The Earthworks version is written once, in
 [`gradle/engine-runtime.json`](gradle/engine-runtime.json).
@@ -171,7 +171,7 @@ against the result.
 
 [`gradle/engine-runtime.json`](gradle/engine-runtime.json) pins the Engine revision, the Studio
 revision whose installer builds it, the digest of the vanilla physics pack, the Earthworks
-version and the runtime's `path` below your home directory. Earthworks 0.1.0 pins an earlier
+version and the runtime's `path` below your home directory. Earthworks 0.1.1 pins an earlier
 Engine revision, so a runtime provisioned for it is not enough here.
 
 To provision it, run the following from the root of this repository. The Studio installer
@@ -674,7 +674,7 @@ structure are solved again after it.
 | The type | `type` | `Read.OfDigest` | The structure and the earthworks that fit it |
 | The bytes of the structure's kit | `kit` | none | The structure and the earthworks that fit it |
 | The site's settings | | none | Every element |
-| The site's bounds | | none | Every element. After a change of height the earthwork stops, since Earthworks 0.1.0 keeps the old one with its saved ground |
+| The site's bounds | | none | Every element. After a change of height the earthwork stops, since Earthworks 0.1.1 keeps the old one with its saved ground |
 | The site's protections | | none | Each element whose solver reads them: here the structure and the earthwork, not the road |
 
 A declared read orders the solves and lets the solver take a digest. The kit needs none, since the
@@ -704,7 +704,7 @@ the next `ae solve --stale` runs it again.
 
 In the test site, building the plan makes all three stale, the structure too, since the check of its
 finished cells reads the blocks where they go. The road and the structure can be solved again over what stands. The earthwork
-cannot: Earthworks 0.1.0 surveys no built block that it did not write itself, and blocks of the road
+cannot: Earthworks 0.1.1 surveys no built block that it did not write itself, and blocks of the road
 are in its areas. `ae solve --stale` stops there, saying that the survey found a built or unknown
 block, and proposes nothing. The road and the structure can still be solved and accepted by name,
 as in `ae solve road --component roadfixture --solver formation`, but `ae plan` stays refused while
