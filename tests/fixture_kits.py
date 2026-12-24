@@ -55,15 +55,11 @@ SHORT_LINES = {
 }
 LONGEST = 41
 # A solve that is planned as well. Its line is slanted, and some of its parapet walls have iron bars
-# or chains over them.
+# over them.
 PLANNED_CASE = "std_suspension_slanted_plain_stone"
 # The types with sloped lines. Every one of their solves is planned, since the Engine counts a sloped
 # line as floating unless the joints of its braces close it. The last two are types of the fixture.
 JOINED = ("std_truss", "covered_bridge", "cable_stayed_fan")
-# The solves of the fan whose chains stand on the parapet wall of `plain_stone`. The post of a wall
-# goes by what stands on it, and a block pack cannot say yet that a chain raises it only when the
-# chain stands upright, so the Engine cannot predict it. These go once the pinned Engine can tell.
-CHAIN_ON_PARAPET = ("cable_stayed_fan_slanted_plain_stone", "cable_stayed_fan_curved_plain_stone")
 # A road on a slant, level, and the types whose structures carry it in turn.
 SLANTED_ROAD = (
     "test_road slanted_road {\n  line = [[3, -40, 8], [28, -40, 23]]\n  width = 5\n"
@@ -166,15 +162,6 @@ def assert_plan(ae, site, inputs):
     plan = site / event["path"]
     assert json.loads((plan / "manifest.json").read_bytes())["blocking"] is False
     return {tuple(cell["at"]): cell["to"] for cell in planned_cells(plan)}
-
-
-def assert_wall_post_unknown(ae, site, inputs, element):
-    """Plan with one finding and no other: the post of a wall that `element` sets cannot be
-    predicted."""
-    event = run(ae, site, "plan", *inputs)[-1]
-    assert event["event"] == "finished", event
-    found = [(one["code"], one["cause"], one["name"]) for one in event["findings"]]
-    assert found == [("AE5270", "unknown_shape", element)], (element, event)
 
 
 # A type with nothing but the deck and the abutments under its ends. It gives `abutment`, since the
@@ -502,9 +489,8 @@ def carrying_cases():
 
 def solve_every_bridge_type_with_each_kit(ae, site, inputs):
     """The test structure reads bridge types alone. `ShippedKitTest` lays the wall and tunnel types
-    out with each kit, and `type_goldens` plans them. `PLANNED_CASE` and every solve of a `JOINED` type
-    are planned here, each by itself, and have to plan with no finding, but for those of
-    `CHAIN_ON_PARAPET`, which have to give theirs."""
+    out with each kit, and `type_goldens` plans them. `PLANNED_CASE` and every solve of a `JOINED`
+    type are planned here, each by itself, and have to plan with no finding."""
     cases = bridge_cases()
     (site / "bridge_cases.ae").write_text("".join(cases.values()))
     results = solve_stale(ae, site, inputs)
@@ -514,7 +500,6 @@ def solve_every_bridge_type_with_each_kit(ae, site, inputs):
 
     planned = [name for name in cases if name.startswith(JOINED) or name == PLANNED_CASE]
     assert len(planned) == 19, planned
-    assert set(CHAIN_ON_PARAPET) <= set(planned), planned
     for name in planned:
         accept_solution(site, results[name], name, STRUCTURE_FILES, "bridge_cases.ae")
     # A solved file of an element that the site does not declare stops a plan, so each is put back
@@ -526,12 +511,9 @@ def solve_every_bridge_type_with_each_kit(ae, site, inputs):
         (site / "bridge_cases.ae").write_text(cases[name])
         for path in solved_files(site, name):
             path.write_bytes(held[path])
-        if name in CHAIN_ON_PARAPET:
-            assert_wall_post_unknown(ae, site, inputs, name)
-        else:
-            cells = assert_plan(ae, site, inputs)
-            if name == PLANNED_CASE:
-                solve_over_the_built_structure(ae, site, inputs, cells)
+        cells = assert_plan(ae, site, inputs)
+        if name == PLANNED_CASE:
+            solve_over_the_built_structure(ae, site, inputs, cells)
         for path in solved_files(site, name):
             path.unlink()
 
