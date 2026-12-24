@@ -279,6 +279,49 @@ class SupportsTest {
   }
 
   @Test
+  void refusesALakeThatTheCapsAreTooLowOverWithInWater() {
+    // The deck clears the lake by exactly 6 blocks, the caps by 4.
+    var ground = SupportTerrain.flat(54).fill(20, 100, 55, 57, -8, 8, "water");
+    var ask = SupportAsk.straight(120, ground).bents();
+    ask.inWater = true;
+
+    var refused = (Supports.Answer.Refused) ask.answer();
+
+    // Each bent over the lake is refused, not left out.
+    assertEquals(
+        List.of("over_water"),
+        refused.rejections().stream().map(Supports.Rejection::reason).distinct().toList());
+    assertEquals(6, refused.rejections().size());
+  }
+
+  @Test
+  void namesTheWaterThatACapIsTooLowOverWithInWater() {
+    var ask = SupportAsk.straight(120, SupportTerrain.flat(54)).bents();
+    ask.inWater = true;
+    ask.below.add(
+        new Supports.Below(
+            new Name("canal"), Supports.Below.Kind.WATER, surface(20, 100, 57, -8, 8)));
+
+    var refused = (Supports.Answer.Refused) ask.answer();
+
+    Supports.Rejection rejection = refused.rejections().getFirst();
+    assertEquals("over_water", rejection.reason());
+    assertEquals(Optional.of(new Name("canal")), rejection.crossed());
+  }
+
+  @Test
+  void leavesOutASupportThatIsKeptOutWhereItsCapWouldAlsoBeTooLow() {
+    var ground = SupportTerrain.flat(54).fill(20, 40, 55, 57, -8, 8, "water");
+    var ask = SupportAsk.straight(60, ground).bents().keep(15, 45);
+    ask.inWater = true;
+
+    var placed = ask.placed();
+
+    assertEquals("keep", place(placed, 25).reason());
+    assertTrue(place(placed, 25).leftOut());
+  }
+
+  @Test
   void refusesAStructureThatDoesNotClearTheWater() {
     var ground = SupportTerrain.flat(54).fill(22, 27, 55, 58, -8, 8, "water");
     var ask = SupportAsk.straight(60, ground).bents();

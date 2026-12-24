@@ -20,12 +20,15 @@ import org.assemblyengine.extension.api.space.Position;
 ///
 /// Stations here count from the start of the structure.
 final class SupportJudge {
-  /// The reasons that a repeated support can be left out for, the one to report first.
+  /// The reasons that a repeated support can be left out for, the one to report first. Water over
+  /// which a cap is too low is one of them only without `in_water`: with it the water bars nothing,
+  /// and the cap is at fault.
   private static final List<String> BARS =
       List.of("keep", "protected", "over_road", "built", "in_water", "over_water");
 
   /// The reasons that refuse a question where no place is free, the one to report first.
-  private static final List<String> FAULTS = List.of("no_bearing", "loose_cap", "on_ground");
+  private static final List<String> FAULTS =
+      List.of("no_bearing", "over_water", "loose_cap", "on_ground");
 
   /// What a place comes to.
   sealed interface Verdict {}
@@ -165,9 +168,8 @@ final class SupportJudge {
 
     boolean waterBars = cap || !question.inWater();
     long waterFrom = cap ? bottom - question.clearOverWater() : bottom;
-    String water = cap ? "over_water" : "in_water";
     if (waterBars && within(read.water(), waterFrom, top)) {
-      trial.bar(water, Optional.empty());
+      water(trial, cap, Optional.empty());
     }
 
     List<Named> there = named.getOrDefault(column(block), List.of());
@@ -183,7 +185,7 @@ final class SupportJudge {
         }
         case WATER -> {
           if (waterBars && height >= waterFrom && height <= top) {
-            trial.bar(water, name);
+            water(trial, cap, name);
           }
         }
         case BUILT -> {
@@ -206,6 +208,15 @@ final class SupportJudge {
     read.trees().stream()
         .filter(y -> y >= bottom && y <= top)
         .forEach(y -> trial.trees.add(new Position(block.x(), y, block.z())));
+  }
+
+  /// Water in the way of a leg, or too close under a cap.
+  private void water(Trial trial, boolean cap, Optional<Name> name) {
+    if (cap && question.inWater()) {
+      trial.fault("over_water", name);
+    } else {
+      trial.bar(cap ? "over_water" : "in_water", name);
+    }
   }
 
   /// The box around some cells.
@@ -334,6 +345,7 @@ final class SupportJudge {
     private String bar;
     private Optional<Name> crossed = Optional.empty();
     private String fault;
+    private Optional<Name> faulted = Optional.empty();
 
     Trial(Supports.Row row, int from) {
       this.row = row;
@@ -379,8 +391,13 @@ final class SupportJudge {
     }
 
     void fault(String reason) {
+      fault(reason, Optional.empty());
+    }
+
+    void fault(String reason, Optional<Name> name) {
       if (fault == null || FAULTS.indexOf(reason) < FAULTS.indexOf(fault)) {
         fault = reason;
+        faulted = name;
       }
     }
 
@@ -393,7 +410,7 @@ final class SupportJudge {
         return new Barred(bar, crossed, true, box());
       }
       if (fault != null) {
-        return new Barred(fault, Optional.empty(), false, box());
+        return new Barred(fault, faulted, false, box());
       }
       return new Standing(footings, bearings, List.copyOf(trees), box());
     }
