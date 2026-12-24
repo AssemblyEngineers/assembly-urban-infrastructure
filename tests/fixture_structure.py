@@ -13,7 +13,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
-from fixture_acceptance import accept_solution, solved_payload
+from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import MIN_Y, planned_cells, save_capture
 from fixture_kits import inputs_with_the_kit_blocks, with_hand_built
@@ -22,8 +22,6 @@ from fixture_road import EAST_LEG, ROAD_FILES
 
 COMPONENT = "structurefixture"
 STRUCTURES = ("arc", "ramp", "over", "span")
-# The structure's solved members, in the order a solve offers them.
-STRUCTURE_FILES = ("solved", "formation")
 # The design file and the solved members of each element of the site.
 ELEMENTS = {
     "post": ("post.ae", "column"),
@@ -480,6 +478,7 @@ test_road road {
   line = [[4, -60, 10], [25, -60, 4], [21, -60, 28]]
   radius = [6]
   width = 5
+  kit = "kits/road.aekit"
 }
 """
 BENT_STRETCH = """
@@ -506,8 +505,8 @@ def carry_a_stretch_of_a_bent_road(ae, site):
     assert list(results) == ["road", "one"], results
     assert results["one"]["report"]["summary"].endswith(CHECKED), results["one"]["report"]
     assert len(offered(site)) == 2, offered(site)
-    accept_solution(site, results["road"], "road", "formation", "road.ae")
-    accept_solution(site, results["one"], "one", "solved", "structure.ae")
+    accept_solution(site, results["road"], "road", ROAD_FILES, "road.ae")
+    accept_solution(site, results["one"], "one", STRUCTURE_FILES, "structure.ae")
 
     event = run(ae, site, "plan", *inputs)[-1]
     assert event["event"] == "finished" and event["findings"] == [], event

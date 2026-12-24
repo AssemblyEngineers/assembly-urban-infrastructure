@@ -12,12 +12,11 @@ import shutil
 import struct
 import zipfile
 
-from fixture_acceptance import accept_solution
+from fixture_acceptance import STRUCTURE_FILES, accept_solution
 from fixture_ae import run, solve_stale
 from fixture_capture import GROUND_Y, MIN_Y, PLANE, RISE, planned_cells, save_capture, world
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
-from fixture_structure import STRUCTURE_FILES
 from fixture_runtime import ROOT, validate_runtime
 import shipped_kits
 

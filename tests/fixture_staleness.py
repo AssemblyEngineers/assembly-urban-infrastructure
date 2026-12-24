@@ -6,14 +6,14 @@ The road draws its deck from `data/kits/road.aekit`, and the structure is built 
 `data/kits/brick.aekit`. The order of a run is read from its `job` events.
 """
 
-from fixture_acceptance import accept_solution, solved_payload
+from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import planned_cells
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES, formation_rows
 from fixture_runtime import ROOT
-from fixture_structure import MOVED_ROAD_LINE, ROAD_LINE, STRUCTURE_FILES, edit
+from fixture_structure import MOVED_ROAD_LINE, ROAD_LINE, edit
 
 # The design file and the solved members of each element of the site.
 ELEMENTS = {
@@ -184,8 +184,9 @@ def refused(ae, site, inputs):
 
 
 def follow_a_build(ae, site, inputs):
-    """Building what was planned makes the road and the earthwork stale, since their solvers read
-    cells that are now different. The road and the structure can be solved again over what stands.
+    """Building what was planned makes all three stale, since the solvers of the road and the
+    earthwork and the structure's check read cells that are now different. The road and the
+    structure can be solved again over what stands.
     The earthwork cannot, since Earthworks 0.1.0 surveys no built block that it did not write, so
     `ae solve --stale` stops there and proposes nothing. A rollback makes the answers from before
     the build current again. Once others were accepted over the built site, all three solve."""
@@ -198,6 +199,7 @@ def follow_a_build(ae, site, inputs):
         ("AE3003", "span"),
         ("AE3005", "grade"),
         ("AE3005", "road"),
+        ("AE3005", "span"),
     ], stale
     # Rolled back at once, the saved files are current again.
     assert solve_stale(ae, site, inputs) == {}

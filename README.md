@@ -626,8 +626,8 @@ nothing while nothing else changes. Building is another matter. The Engine holds
 the cells its solver read, so a solver that read cells the applied plan then changed is stale, and
 the next `ae solve --stale` runs it again.
 
-In the test site, building the plan makes the road and the earthwork stale, and the structure waits
-for the road. The road and the structure can be solved again over what stands. The earthwork
+In the test site, building the plan makes all three stale, the structure too, since the check of its
+finished cells reads the blocks where they go. The road and the structure can be solved again over what stands. The earthwork
 cannot: Earthworks 0.1.0 surveys no built block that it did not write itself, and blocks of the road
 are in its areas. `ae solve --stale` stops there, saying that the survey found a built or unknown
 block, and proposes nothing. The road and the structure can still be solved and accepted by name,

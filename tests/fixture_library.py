@@ -9,13 +9,12 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from fixture_acceptance import accept_solution
+from fixture_acceptance import STRUCTURE_FILES, accept_solution
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import planned_cells
 from fixture_kits import inputs_with_the_kit_blocks
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
-from fixture_structure import STRUCTURE_FILES
 from fixture_runtime import ROOT, validate_runtime
 import shipped_kits
 
