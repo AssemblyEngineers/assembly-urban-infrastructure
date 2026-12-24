@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.extension.api.Element;
@@ -16,6 +17,8 @@ import org.assemblyengine.extension.api.ReportDeclaration;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.read.Facet;
 import org.assemblyengine.extension.api.report.Report;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Engine;
@@ -46,16 +49,28 @@ final class BridgeEngineTest {
         .orElseThrow();
   }
 
-  private static Facet nothing() {
+  /// What a plan replaces: a block at each cell it is given, in a row along x.
+  private static Facet replaced(String... blocks) {
     return (Facet)
         Proxy.newProxyInstance(
-            Facet.class.getClassLoader(), new Class<?>[] {Facet.class}, (_, _, _) -> true);
+            Facet.class.getClassLoader(),
+            new Class<?>[] {Facet.class},
+            (_, method, arguments) ->
+                switch (method.getName()) {
+                  case "isEmpty" -> blocks.length == 0;
+                  case "bounds" ->
+                      new Box(new Position(0, 0, 0), new Position(blocks.length, 0, 0));
+                  case "sets" -> ((Position) arguments[0]).x() < blocks.length;
+                  case "content" ->
+                      new BlockState(blocks[(int) ((Position) arguments[0]).x()], Map.of());
+                  default -> throw new AssertionError(method.getName());
+                });
   }
 
-  private static String counts(Element bridge) {
+  private static String counts(Element bridge, Facet taken) {
     var report =
         (Report.Obj)
-            registered(ReportDeclaration.class).contributor().contribute(bridge, nothing());
+            registered(ReportDeclaration.class).contributor().contribute(bridge, taken, taken);
     return report.members().entrySet().stream()
         .map(member -> member.getKey() + " " + ((Report.Int) member.getValue()).integer())
         .collect(Collectors.joining(", "));
@@ -84,14 +99,16 @@ final class BridgeEngineTest {
 
     assertEquals(
         "blocks_removed 0, supports_moved 0, supports_placed 0, supports_skipped 4",
-        counts(river.problem().element()));
+        counts(river.problem().element(), replaced()));
 
     BridgeSite bents = BridgeSite.straight("std_bents", 40).valley(40);
     save(bents, bents.solved());
 
     assertEquals(
-        "blocks_removed 0, supports_moved 0, supports_placed 2, supports_skipped 0",
-        counts(bents.problem().element()));
+        "blocks_removed 2, supports_moved 0, supports_placed 2, supports_skipped 0",
+        counts(
+            bents.problem().element(),
+            replaced("minecraft:stone", "minecraft:air", "minecraft:water")));
   }
 
   @Test
