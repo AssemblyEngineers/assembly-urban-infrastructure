@@ -95,6 +95,12 @@ class SupportGroundTest {
             .map(SolvedSupport::outcome)
             .toList());
     assertEquals(8, supports.size());
+    assertEquals(
+        List.of("keep", "keep"),
+        supports.stream()
+            .filter(support -> support.planned() == 25)
+            .map(SolvedSupport::reason)
+            .toList());
   }
 
   private static SnapshotWorld snapshot(Predicate<Position> captured) {

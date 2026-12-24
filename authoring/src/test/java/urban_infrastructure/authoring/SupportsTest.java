@@ -119,6 +119,41 @@ class SupportsTest {
         List.of(OptionalLong.of(49), OptionalLong.of(49)), placed.places().getFirst().footings());
   }
 
+  @Test
+  void bearsOnNoRockThatTheSiteBuilt() {
+    var ground = SupportTerrain.flat(54);
+    ground.own.addAll(surface(0, 60, 51, -8, 8));
+
+    var placed = SupportAsk.straight(60, ground).bents().placed();
+
+    assertEquals(
+        List.of(OptionalLong.of(51), OptionalLong.of(51)), placed.places().getFirst().footings());
+  }
+
+  @Test
+  void keepsACapOutOfTheClearHeightOverARoad() {
+    // The cap's lowest block is at 62, so it clears a road at 57 by 4 blocks and one at 58 by 3.
+    var clear = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();
+    clear.road(surface(22, 27, 57, 0, 0));
+    assertEquals(0, place(clear.placed(), 25).move());
+
+    var low = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();
+    low.road(surface(22, 27, 58, 0, 0));
+    assertEquals("over_road", place(low.placed(), 25).reason());
+  }
+
+  @Test
+  void endsNoFootingAtTheSurfaceOfARoad() {
+    // A footing's highest block is at 52. At 20 one of them would end in the road at that height.
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();
+    ask.road(surface(22, 27, 52, -8, 8));
+
+    Supports.Place moved = place(ask.placed(), 25);
+
+    assertEquals("over_road", moved.reason());
+    assertEquals(20, moved.station());
+  }
+
   /// A river across the line: water from 51 to 54 over a bed of gravel at 50.
   private static SupportTerrain river(long from, long to) {
     return SupportTerrain.flat(54)
@@ -414,6 +449,48 @@ class SupportsTest {
   }
 
   @Test
+  void refusesAPierWithNoCapThatTheGroundTakes() {
+    var ground = SupportTerrain.flat(54).fill(18, 31, 52, 63, -8, 8, "stone");
+    var ask = SupportAsk.straight(60, ground);
+    ask.rows.add(ask.pier(new Supports.Every(12, 6)));
+
+    assertEquals("on_ground", ask.refused().reason());
+  }
+
+  @Test
+  void holdsAPieceOfCapByALegOrByTheDeck() {
+    // Legs beside the deck, and a ridge on each side that cuts the cap into three pieces: two on
+    // a leg each, and the one between them under the deck.
+    var ground =
+        SupportTerrain.flat(54)
+            .fill(0, 60, 52, 63, -3, -3, "stone")
+            .fill(0, 60, 52, 63, 3, 3, "stone");
+    var ask = SupportAsk.straight(60, ground);
+    ask.rows.add(
+        new Supports.Row(
+            List.of(new Supports.Across(-5, -4), new Supports.Across(4, 5)),
+            0,
+            0,
+            2,
+            new Supports.Every(12, 6),
+            _ -> 61,
+            Optional.of(new Supports.Cap(new Supports.Across(-5, 5), 2, _ -> 63))));
+
+    var placed = ask.placed();
+
+    assertEquals(List.of(13, 25, 35, 47), stations(placed));
+    assertTrue(placed.places().stream().allMatch(support -> support.move() == 0));
+  }
+
+  @Test
+  void reachesNoFartherThanEveryLessLeast() {
+    // The nearest places clear of the box are 7 from where the support at 25 is wanted.
+    var placed = SupportAsk.straight(60, SupportTerrain.flat(54)).bents().keep(19, 31).placed();
+
+    assertTrue(place(placed, 25).leftOut());
+  }
+
+  @Test
   void refusesSomethingBuiltThatCrossesDoesNotName() {
     var ground = SupportTerrain.flat(54).fill(30, 30, 55, 56, 0, 0, "bricks");
 
@@ -434,6 +511,34 @@ class SupportsTest {
     assertEquals("unnamed", rejection.reason());
     assertEquals(new Box(new Position(24, 52, -3), new Position(24, 52, -3)), rejection.box());
     assertEquals(24, rejection.station());
+  }
+
+  @Test
+  void movesOffSomethingThatCrossesNamesAndIsNotBuiltYet() {
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();
+    ask.below.add(
+        new Supports.Below(
+            new Name("sewer"), Supports.Below.Kind.BUILT, surface(23, 26, 53, -8, 8)));
+
+    Supports.Place moved = place(ask.placed(), 25);
+
+    assertEquals("built", moved.reason());
+    assertEquals(Optional.of(new Name("sewer")), moved.crossed());
+  }
+
+  @Test
+  void takesAllThatIsBuiltInTheColumnsOfANamedThingForIt() {
+    // Only the roof is named, far above the supports, over walls that reach down to the rock.
+    var ground = SupportTerrain.flat(54).fill(23, 26, 52, 56, -8, 8, "bricks");
+    var ask = SupportAsk.straight(60, ground).bents();
+    ask.below.add(
+        new Supports.Below(
+            new Name("shed"), Supports.Below.Kind.BUILT, surface(23, 26, 80, -8, 8)));
+
+    Supports.Place moved = place(ask.placed(), 25);
+
+    assertEquals("built", moved.reason());
+    assertEquals(Optional.of(new Name("shed")), moved.crossed());
   }
 
   @Test
@@ -503,7 +608,9 @@ class SupportsTest {
 
   @Test
   void refusesTwoSupportsWantedAtOneMiddle() {
-    var ask = SupportAsk.straight(4, SupportTerrain.flat(54));
+    // Every 1, so two supports 2 long are wanted with the same middle station. The box leaves only
+    // one of them a place, and an answer for both would be two answers for one station.
+    var ask = SupportAsk.straight(4, SupportTerrain.flat(54)).keep(4, 4);
     ask.rows.add(ask.bent(5, new Supports.Every(1, 1)));
 
     assertEquals("spacing", ask.refused().reason());
