@@ -94,7 +94,7 @@ final class SupportPlaces {
 
   private void place(int row, TypeSpec.Support support, int from) {
     int thick = (int) support.thick();
-    int planned = middle(from, thick);
+    int planned = Places.middle(from, thick, frame.length);
     Position at = frame.walk.station(frame.first + planned).at();
     var middle = new Position(at.x(), frame.world(frame.line(frame.first + planned)), at.z());
     Ground.Stand stand =
@@ -154,19 +154,7 @@ final class SupportPlaces {
     return blocks.stream().allMatch(at -> ground.bearing(at.x(), at.z()).isPresent());
   }
 
-  /// The middle station of a thing: of two, the one nearer the middle of the structure, else the
-  /// earlier.
-  private int middle(int from, int thick) {
-    int low = from + (thick - 1) / 2;
-    if (thick % 2 == 1) {
-      return low;
-    }
-    return Math.abs(2 * (low + 1) - frame.length) < Math.abs(2 * low - frame.length)
-        ? low + 1
-        : low;
-  }
-
   int middleOf(Placement place) {
-    return frame.first + middle(place.from(), place.thick());
+    return frame.first + Places.middle(place.from(), place.thick(), frame.length);
   }
 }

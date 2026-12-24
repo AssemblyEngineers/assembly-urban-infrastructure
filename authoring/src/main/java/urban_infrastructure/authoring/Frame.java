@@ -67,13 +67,9 @@ final class Frame {
     this.request = request;
     StructureLine line = request.line();
     this.base = line.corners().getFirst().y();
-    List<Position> corners =
-        line.corners().stream().map(at -> new Position(at.x(), base, at.z())).toList();
-    var stone = new BlockState("minecraft:stone", Map.of());
-    var probe = Part.of(request.roles().body(), PartClasses.tag(PartClasses.DECK), stone);
     this.first = line.first();
     this.length = line.last() - line.first();
-    this.walk = new Walk(corners, line.radii(), request.lower(), probe, first, line.last());
+    this.walk = Walk.of(line, request.lower(), request.roles());
     this.site = around(line.stations());
   }
 

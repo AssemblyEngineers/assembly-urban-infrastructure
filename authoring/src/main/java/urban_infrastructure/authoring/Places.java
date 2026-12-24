@@ -23,6 +23,20 @@ final class Places {
     return Math.max(0, Math.min(first, length + 1 - thick));
   }
 
+  /// The middle station of a thing: of two, the one nearer the middle of the stretch, else the
+  /// earlier.
+  ///
+  /// @param from its first station
+  /// @param thick how many stations it covers
+  /// @param length the number of the stretch's last station
+  static int middle(int from, int thick, int length) {
+    int low = from + (thick - 1) / 2;
+    if (thick % 2 == 1) {
+      return low;
+    }
+    return Math.abs(2 * (low + 1) - length) < Math.abs(2 * low - length) ? low + 1 : low;
+  }
+
   /// The station of one end of a stretch that lies at a fraction: the nearest, a half toward the
   /// middle, and at the middle itself the upper one for a start and the lower one for an end.
   static long end(Ratio fraction, long length, boolean start) {
