@@ -184,6 +184,38 @@ final class SupportRowsTest {
   }
 
   @Test
+  void theRowsOfACapThatReachesPastTheDeckHoldWhatTheLayoutLays() {
+    Map<String, Element> types =
+        TypeText.read(
+            """
+            bridge_type wide_cap {
+              guides = [{ name = edge side = both }]
+              supports = [
+                { part = leg every = 12 side = both cap = cap cap_deep = 2 cap_out = 2 }
+              ]
+            }
+            """);
+    for (TypeDeck deck : DECKS) {
+      assertRows(types, "wide_cap", 64, deck);
+    }
+  }
+
+  @Test
+  void theLowestBlockOfAColumnCountsTheGuidesThatAreBuilt() {
+    Map<String, Element> types = TypeText.read(TypeSources.library());
+    Map<Position, Long> lowest =
+        SupportRows.of(type(types, "std_beam"), request(14, DECKS.getFirst(), Ground.level(FLOOR)))
+            .lowest();
+
+    // The deck is at 64, and the beam 2 wide and 2 deep hangs under its middle.
+    assertEquals(
+        List.of(64L, 64L, 62L, 62L, 64L),
+        IntStream.rangeClosed(-2, 2)
+            .mapToObj(z -> lowest.get(new Position(7, 0, z)))
+            .toList());
+  }
+
+  @Test
   void aLegOnAGuideIsAskedAtTheHeightTheGuideHasOnceItHasMovedWithTheLeg() {
     Map<String, Element> types = TypeText.read(LEANING);
     Ground level = Ground.level(FLOOR);
