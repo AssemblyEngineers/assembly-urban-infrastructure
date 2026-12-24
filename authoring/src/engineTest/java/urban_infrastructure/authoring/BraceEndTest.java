@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.EngineSite.at;
 import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
@@ -21,9 +22,8 @@ import org.junit.jupiter.api.Test;
 import urban_infrastructure.SolvedCell;
 
 /// Where the braces of the built-in bridges end beside a carried deck, over the Engine's lowering.
-/// Each type should lay out on straight slants and on bends, with both ends of every line sharing a
-/// face with a block of the structure or of the host's deck. The arch does not everywhere, and its
-/// test says where.
+/// Each type should lay out on straight slants, on bends and on climbing hosts, with both ends of
+/// every line sharing a face with a block of the structure or of the host's deck.
 final class BraceEndTest {
   private static final List<String> TYPES =
       List.of(
@@ -187,8 +187,10 @@ final class BraceEndTest {
   }
 
   /// The ends of lines, saved ones too, that share a face with no block of the host's deck and none
-  /// of the structure outside their own line. It also holds the layout to what it says its lines
-  /// are: every block of each is set or is the host's, and every line of the sweep is one of them.
+  /// that something other than their own line sets. A chord that a line runs through on its way to
+  /// its end holds it. It also holds the layout to what it says its lines and joins are: every
+  /// block of each line is set or is the host's, every line of the sweep is one of them, and each
+  /// join shares a face with a line's end and with the deck or another part.
   private static List<Position> loose(TypeLayout layout, Set<Position> host) {
     var loose = new ArrayList<Position>();
     List<BraceLine> lines = layout.braceLines();
@@ -197,6 +199,7 @@ final class BraceEndTest {
     }
     Set<Position> all = EngineSite.lowered(layout.forms()).cells().keySet();
     requireTruthful(layout, lines, all, host);
+    requireJoined(layout, lines, all, host);
     Set<Position> others = unlined(layout, lines);
     for (BraceLine line : lines) {
       var own = new HashSet<>(line.blocks());
@@ -204,8 +207,10 @@ final class BraceEndTest {
         boolean held =
             others.contains(end)
                 || EngineSite.beside(end).stream()
-                    .anyMatch(
-                        next -> host.contains(next) || (all.contains(next) && !own.contains(next)));
+                    .anyMatch(next ->
+                        host.contains(next)
+                            || others.contains(next)
+                            || (all.contains(next) && !own.contains(next)));
         if (!held) {
           loose.add(end);
         }
@@ -229,8 +234,42 @@ final class BraceEndTest {
     }
   }
 
-  /// The blocks that something other than a line sets.
-  private static Set<Position> unlined(TypeLayout layout, List<BraceLine> lines) {
+  /// A joining block is one that neither the sweep nor a line nor another saved cell has, outside
+  /// the host's deck. It shares a face with the end of a line, and with the host's deck or with a
+  /// part of the structure other than that line.
+  private static void requireJoined(
+      TypeLayout layout, List<BraceLine> lines, Set<Position> all, Set<Position> host) {
+    if (layout.joins().isEmpty()) {
+      return;
+    }
+    Set<Position> swept = bare(layout);
+    for (SolvedCell join : layout.joins()) {
+      assertEquals(
+          1,
+          layout.cells().stream().filter(cell -> cell.at().equals(join.at())).count(),
+          () -> "two cells at " + join.at());
+      assertFalse(swept.contains(join.at()), () -> "a join in the sweep at " + join.at());
+      assertFalse(
+          lines.stream().anyMatch(line -> line.blocks().contains(join.at())),
+          () -> "a join on a line at " + join.at());
+      Set<Position> next = new HashSet<>(EngineSite.beside(join.at()));
+      assertFalse(host.contains(join.at()), () -> "a join in the deck at " + join.at());
+      assertTrue(
+          lines.stream()
+              .anyMatch(line -> {
+                var own = new HashSet<>(line.blocks());
+                boolean atEnd = next.contains(line.from().at()) || next.contains(line.to().at());
+                return atEnd
+                    && next.stream()
+                        .anyMatch(
+                            at -> host.contains(at) || (all.contains(at) && !own.contains(at)));
+              }),
+          () -> "a join that joins nothing at " + join.at());
+    }
+  }
+
+  /// The blocks of the sweep without its braces.
+  private static Set<Position> bare(TypeLayout layout) {
     Form.Sweep sweep = layout.line().sweep();
     var bare =
         new Form.Sweep(
@@ -241,7 +280,12 @@ final class BraceEndTest {
             sweep.slots(),
             sweep.keys(),
             List.of());
-    var others = new HashSet<>(EngineSite.lowered(List.of(bare)).cells().keySet());
+    return EngineSite.lowered(List.of(bare)).cells().keySet();
+  }
+
+  /// The blocks that something other than a line sets.
+  private static Set<Position> unlined(TypeLayout layout, List<BraceLine> lines) {
+    var others = new HashSet<>(bare(layout));
     Set<Position> lined =
         lines.stream().flatMap(line -> line.blocks().stream()).collect(Collectors.toSet());
     layout.cells().stream()
@@ -249,11 +293,6 @@ final class BraceEndTest {
         .filter(at -> !lined.contains(at))
         .forEach(others::add);
     return others;
-  }
-
-  /// Every type but the arch, whose gap on slants its own test holds.
-  private static List<String> allButTheArch() {
-    return TYPES.stream().filter(name -> !name.equals("std_arch")).toList();
   }
 
   @Test
@@ -269,8 +308,8 @@ final class BraceEndTest {
   }
 
   @Test
-  void everyBridgeButTheArchLaysOutOnSlantsWithBothEndsOfEveryBraceHeld() {
-    for (String name : allButTheArch()) {
+  void everyBridgeLaysOutOnSlantsWithBothEndsOfEveryBraceHeld() {
+    for (String name : TYPES) {
       for (StructureLine line : slants()) {
         Tried tried = tried(name, line);
         Supplier<String> told = () -> name + " " + line.corners();
@@ -294,39 +333,15 @@ final class BraceEndTest {
     }
   }
 
-  /// Not met everywhere. Where the host's deck is cut off at the start of a slant, the top of the
-  /// arch's first post can stand outside the deck's columns and still touch the deck along an edge
-  /// only. It is not in a column of the deck, so it does not move. This holds the number of lines,
-  /// so that whatever changes it is noticed.
   @Test
-  void theArchLaysOutOnSlantsAndItsFirstPostsTouchTheDeckAlongAnEdge() {
-    int held = 0;
-    for (StructureLine line : slants()) {
-      Tried tried = tried("std_arch", line);
-      assertEquals(Optional.empty(), tried.stop(), () -> line.corners().toString());
-      for (Position end : tried.loose()) {
-        assertTrue(touchesAlongAnEdge(end, tried.host()), () -> line.corners() + " " + end);
-      }
-      held += tried.loose().isEmpty() ? 1 : 0;
-    }
-    assertEquals(116, held);
-  }
-
-  private static boolean touchesAlongAnEdge(Position end, Set<Position> host) {
-    return host.stream()
-        .anyMatch(block ->
-            block.y() == end.y()
-                && Math.abs(block.x() - end.x()) == 1
-                && Math.abs(block.z() - end.z()) == 1);
-  }
-
-  @Test
-  void theArchAndTheTrussLayOutOnClimbingHosts() {
-    for (String name : List.of("std_arch", "std_truss")) {
+  void everyBridgeLaysOutOnClimbingHostsWithBothEndsOfEveryBraceHeld() {
+    for (String name : TYPES) {
       for (int grade : new int[] {24, 12, 8, 6}) {
         for (StructureLine line : climbs(grade)) {
           Tried tried = tried(name, line);
-          assertEquals(Optional.empty(), tried.stop(), () -> name + " " + line.corners());
+          Supplier<String> told = () -> name + " " + line.corners();
+          assertEquals(Optional.empty(), tried.stop(), told);
+          assertEquals(List.of(), tried.loose(), told);
         }
       }
     }

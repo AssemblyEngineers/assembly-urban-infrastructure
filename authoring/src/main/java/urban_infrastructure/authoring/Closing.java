@@ -35,8 +35,8 @@ final class Closing {
   /// The single cells so far.
   private final List<SolvedCell> cells;
 
-  /// Every block that the structure sets, as far as it is known.
-  private final Set<Position> built = new HashSet<>();
+  /// Every block that the structure sets by something other than a brace, as far as it is known.
+  private final Set<Position> unlined = new HashSet<>();
 
   /// One end of a structure: the line's cell there and the level way out of it.
   private record End(Position at, long dx, long dz) {}
@@ -63,16 +63,15 @@ final class Closing {
         .ifPresent(at -> {
           throw filled(at);
         });
-    built.addAll(after.keySet());
-    built.addAll(braced);
-    cells.forEach(cell -> built.add(cell.at()));
+    unlined.addAll(after.keySet());
+    cells.forEach(cell -> unlined.add(cell.at()));
     if (whole == null) {
       return !after.isEmpty();
     }
     // Every block that a stretch given up held is saved by now, so what is left is what only the
     // Engine's filling gave.
     lower(whole).entrySet().stream()
-        .filter(cell -> !built.contains(cell.getKey()) && !frame.reserved.contains(cell.getKey()))
+        .filter(cell -> !built(cell.getKey()) && !frame.reserved.contains(cell.getKey()))
         .sorted(Map.Entry.comparingByKey(ORDER))
         .forEach(cell -> add(cell.getKey(), cell.getValue().part().orElseThrow()));
     return !after.isEmpty();
@@ -81,13 +80,11 @@ final class Closing {
   /// Sets a lining cell in every block that shares a face with the clear space, apart from the two
   /// mouths, and that nothing of the tunnel or of the host has. It goes after [#fills].
   void clearSpace(List<Position> clear, TunnelLayout tunnel) {
-    List<End> ends = List.of(end(frame.first, -1), end(frame.last(), 1));
+    List<End> ends = ends();
     var open = new LinkedHashMap<Position, TypeSpec.Sides>();
     for (Position block : clear) {
       for (Position next : beside(block)) {
-        if (!frame.reserved.contains(next)
-            && !built.contains(next)
-            && !inMouth(ends, block, next)) {
+        if (!frame.reserved.contains(next) && !built(next) && !inMouth(ends, block, next)) {
           open.merge(next, side(block, next), Closing::foremost);
         }
       }
@@ -97,9 +94,38 @@ final class Closing {
     open.forEach((at, side) -> add(at, tunnel.closing(side, HostLine.nearest(at, stations))));
   }
 
+  /// Whether something other than a brace sets a block. It goes after [#fills].
+  boolean unlined(Position at) {
+    return unlined.contains(at);
+  }
+
+  /// Whether nothing sets a block and it may be set: it is not of a host's deck, of the clear space
+  /// or of a mouth that leads out of it. It goes after [#fills] and [#clearSpace].
+  ///
+  /// @param clear the blocks of the clear space
+  boolean free(Position at, Set<Position> clear) {
+    return !built(at) && !frame.reserved.contains(at) && !inOpening(at, clear);
+  }
+
+  private boolean inOpening(Position at, Set<Position> clear) {
+    if (clear.isEmpty()) {
+      return false;
+    }
+    List<End> ends = ends();
+    return beside(at).stream().anyMatch(block -> clear.contains(block) && inMouth(ends, block, at));
+  }
+
+  private boolean built(Position at) {
+    return unlined.contains(at) || braced.contains(at);
+  }
+
   private void add(Position at, Part part) {
     cells.add(new SolvedCell(at, null, part));
-    built.add(at);
+    unlined.add(at);
+  }
+
+  private List<End> ends() {
+    return List.of(end(frame.first, -1), end(frame.last(), 1));
   }
 
   private Map<Position, LoweredCell> lower(Form.Sweep sweep) {
@@ -186,7 +212,8 @@ final class Closing {
         });
   }
 
-  private static List<Position> beside(Position at) {
+  /// The six blocks that share a face with one.
+  static List<Position> beside(Position at) {
     return List.of(
         new Position(at.x(), at.y() - 1, at.z()),
         new Position(at.x(), at.y() + 1, at.z()),

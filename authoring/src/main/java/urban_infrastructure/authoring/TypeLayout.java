@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntToLongFunction;
+import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Form;
@@ -13,6 +14,7 @@ import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedLine;
+import urban_infrastructure.SolvedSlotPoint;
 import urban_infrastructure.StructureForms;
 
 /// A structure type laid along a line: the forms that stand for it, and the clear space of a
@@ -43,19 +45,22 @@ public final class TypeLayout {
   private final List<Position> clear;
   private final List<BraceLine> braceLines;
   private final List<SolvedCell> lineCells;
+  private final List<SolvedCell> joins;
 
   private TypeLayout(
       SolvedLine line,
       List<SolvedCell> cells,
       Set<String> deckTags,
       List<Position> clear,
-      BraceLayout braces) {
+      BraceLayout braces,
+      List<SolvedCell> joins) {
     this.line = line;
     this.cells = List.copyOf(cells);
     this.deckTags = Set.copyOf(deckTags);
     this.clear = List.copyOf(clear);
     this.braceLines = List.copyOf(braces.lines());
     this.lineCells = List.copyOf(braces.saved());
+    this.joins = List.copyOf(joins);
   }
 
   /// Lays a type along the line of a request.
@@ -97,6 +102,11 @@ public final class TypeLayout {
   /// The cells among [#cells] that are blocks of lines the sweep does not lay.
   List<SolvedCell> lineCells() {
     return lineCells;
+  }
+
+  /// The cells among [#cells] that join loose ends of lines.
+  List<SolvedCell> joins() {
+    return joins;
   }
 
   /// The walked surface of a bridge's own deck among the cells that [#forms] lower to, for
@@ -202,14 +212,36 @@ public final class TypeLayout {
     String tag = PartClasses.tag(PartClasses.DECK);
     Set<String> deck = own ? Set.of(tag, Emitter.odd(tag)) : Set.of();
     var cells = new ArrayList<>(spare.cells(braces.cells()));
+    List<SolvedCell> joins = List.of();
     if (!frame.reserved.isEmpty()) {
       var closing = new Closing(frame, braces.cells(), cells);
-      if (closing.fills(line.sweep(), spare.isEmpty() ? null : whole) && tunnel != null) {
-        closing.clearSpace(clear, tunnel);
+      if (closing.fills(line.sweep(), spare.isEmpty() ? null : whole)) {
+        if (tunnel != null) {
+          closing.clearSpace(clear, tunnel);
+        }
+        joins = joins(frame, braces.lines(), closing, clear, slots);
+        cells.addAll(joins);
       }
     }
     addLineCells(cells, braces.saved());
-    return new TypeLayout(line, cells, deck, clear, braces);
+    return new TypeLayout(line, cells, deck, clear, braces, joins);
+  }
+
+  /// The blocks that join loose ends beside a host's deck. A place of a slot is where something
+  /// else stands, so no join takes one.
+  private static List<SolvedCell> joins(
+      Frame frame, List<BraceLine> lines, Closing closing, List<Position> clear, SlotLayout slots) {
+    if (frame.hostDeck.isEmpty()) {
+      return List.of();
+    }
+    Set<Position> space = Set.copyOf(clear);
+    Set<Position> places =
+        slots.points().stream()
+            .flatMap(List::stream)
+            .map(SolvedSlotPoint::at)
+            .collect(Collectors.toSet());
+    return LineJoins.of(
+        frame, lines, at -> !places.contains(at) && closing.free(at, space), closing::unlined);
   }
 
   /// Adds the blocks of the saved lines. A block given up by a stretch of a higher rank than a

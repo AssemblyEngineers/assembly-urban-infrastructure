@@ -19,6 +19,7 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.kit.KitPainter;
+import org.assemblyengine.extension.api.lowering.Anchor;
 import org.assemblyengine.extension.api.lowering.Brace;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Key;
@@ -92,19 +93,47 @@ final class TypeSite {
     return line(List.of(new Position(0, 64, 0), new Position(length, 64, 0)), List.of(0L, 0L));
   }
 
+  private static Lowering lines(List<Form> forms) {
+    var laid = new LinkedHashMap<Position, LoweredCell>();
+    for (Form form : forms) {
+      var sweep = (Form.Sweep) form;
+      Position start = ((Anchor.At) sweep.path().getFirst()).position();
+      Position end = ((Anchor.At) sweep.path().getLast()).position();
+      long dx = Long.signum(end.x() - start.x());
+      long dz = Long.signum(end.z() - start.z());
+      for (Brace brace : sweep.braces()) {
+        long along = brace.start() + brace.step();
+        long across = brace.to().across();
+        var from =
+            new Position(start.x() + dx * brace.start(), start.y(), start.z() + dz * brace.start());
+        var to =
+            new Position(
+                start.x() + dx * along - dz * across,
+                start.y() + brace.to().up(),
+                start.z() + dz * along + dx * across);
+        var cell =
+            new LoweredCell(
+                new BlockState("test:laid", Map.of()), Optional.of(brace.parts().flat()));
+        BraceLayout.segment(from, to).forEach(at -> laid.put(at, cell));
+      }
+    }
+    return new Lowered(laid, Map.of());
+  }
+
   /// Gives each station of each offset line its cell, as the Engine does: the cell nearest the
   /// station, the first of the nearest, from the cell of the station before it to the last cell of
   /// a corner at or before the station's own. For a sweep with a slot it gives the points at the
   /// stations that have the section the slot follows, and for one without it gives the cells of the
-  /// sections over each station's stretch. It fills no hole and lays no brace.
+  /// sections over each station's stretch. It fills no hole. It lays braces only for sweeps of one
+  /// leg each, as the solver lowers lines that it saves block by block.
   static Function<List<Form>, Lowering> engine() {
     return forms -> {
       var sweep = (Form.Sweep) forms.getFirst();
+      if (!sweep.braces().isEmpty()) {
+        return lines(forms);
+      }
       List<Position> corners =
-          sweep.path().stream()
-              .map(anchor ->
-                  ((org.assemblyengine.extension.api.lowering.Anchor.At) anchor).position())
-              .toList();
+          sweep.path().stream().map(anchor -> ((Anchor.At) anchor).position()).toList();
       List<LineCell> centre = cells(corners, sweep.radii(), 0);
       var points = new ArrayList<SlotPoint>();
       var laid = new LinkedHashMap<Position, LoweredCell>();
