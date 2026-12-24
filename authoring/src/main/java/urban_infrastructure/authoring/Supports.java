@@ -70,7 +70,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// | Word | Meaning |
 /// | --- | --- |
 /// | `over_road` | A roadway or the clear height over it |
-/// | `over_water` | A cap that does not clear water |
+/// | `over_water` | A cap that does not clear water. With `in_water` it leaves no support out |
 /// | `in_water` | A leg or footing in water, and the bridge does not set `in_water` |
 /// | `keep` | A `keep` box |
 /// | `protected` | A box the site protects |
@@ -104,6 +104,10 @@ public final class Supports {
   /// support with `at` is never left out. Where a place in reach is free of all of these and fails
   /// for another reason, the question is refused with that reason. The abutments are not judged
   /// here: `TypeLayout` stops where one has nothing to stand on.
+  ///
+  /// With `in_water`, water bars no support. A cap that does not clear it is then a fault like any
+  /// other: a support with no free place refuses the question with `over_water` and is not left
+  /// out.
   ///
   /// The supports that are left stand in the layout that keeps `least` within each row and
   /// `max_span` over all of them with the abutments, has the smallest total move, then the smallest
