@@ -53,6 +53,13 @@ SHORT_LINES = {
     "curved": ("[[10, -40, 10], [19, -40, 10], [19, -40, 19]]", "[6]"),
 }
 LONGEST = 41
+# The one solve that is planned as well. Its line is slanted, and some of its parapet walls have
+# iron bars or chains over them.
+PLANNED_CASE = "std_suspension_slanted_plain_stone"
+# A straight parapet, long enough for every part to stand on it apart from the others.
+PARAPET_RUN = tuple((x, FLOOR, 8) for x in range(4, 29))
+# Where each part stands along the run.
+ON_PARAPET = {"lamp_single": 8, "lamp_double": 16, "bollard": 24}
 # The bytes each constant of a class file takes after its tag, by tag. Text, tag 1, gives its own
 # length.
 CONSTANT_SIZES = {
@@ -342,16 +349,65 @@ def plan_lamps_among_hand_built_blocks(ae, site, inputs):
             assert cells.keys() == laid.keys(), (name, block, sorted(cells.keys() ^ laid.keys()))
 
 
-def refuse_a_wall_beside_a_slab_or_stair(ae, site, inputs):
-    """What the lamp posts are spared and the walls of a parapet are not, as the comment of the
-    kit that has walls says."""
+def plan_parts_on_a_parapet(ae, site, inputs):
+    """The lamps and bollards stand on a parapet, as the comment of the kit that has walls says.
+    The run is straight, so a wall under a part has a post only because the part raises it."""
+    design = site / "laid.ae"
+    for name in shipped_kits.NAMES:
+        kit = shipped_kits.read(name)
+        laid = dict.fromkeys(PARAPET_RUN, "parapet")
+        for part, x in ON_PARAPET.items():
+            for (forward, up, right), role in kit.parts[part].items():
+                laid[x + forward, FLOOR + 1 + up, 8 + right] = role
+        design.write_text(
+            "\n".join(
+                cells_element(number, at, kit.roles[role])
+                for number, (at, role) in enumerate(sorted(laid.items()))
+            )
+        )
+
+        cells = assert_plan(ae, site, inputs)
+        assert cells.keys() == laid.keys(), (name, sorted(cells.keys() ^ laid.keys()))
+        if kit.roles["parapet"].endswith("_wall"):
+            posts = {x: cells[x, FLOOR, 8]["properties"]["up"] for x in ON_PARAPET.values()}
+            assert posts == dict.fromkeys(ON_PARAPET.values(), "true"), (name, posts)
+
+
+def plan_a_wall_beside_a_slab_or_stair(ae, site, inputs):
+    """A slab or a stair built by hand can stand beside a wall, as the comment of the kit that has
+    walls says."""
     at = (4, FLOOR, 4)
     (site / "laid.ae").write_text(cells_element(0, at, "minecraft:stone_brick_wall"))
     for block in HAND_BUILT[:2]:
         placed = dict.fromkeys(beside([at]), hand_built(block))
+        cells = assert_plan(ae, site, with_hand_built(site, inputs, placed))
+        assert cells.keys() == {at}, (block, sorted(cells))
+
+
+def refuse_what_a_wall_cannot_stand_by(ae, site, inputs):
+    """What still stops a wall, as the comment of the kit that has walls says: a block set on it
+    whose shape no pack gives, and a stair beside it whose shape the plan would change."""
+    run_of_wall = {(x, FLOOR, 8): "minecraft:stone_brick_wall" for x in range(4, 13)}
+    held_corner = hand_built(HAND_BUILT[1])
+    held_corner["properties"] = held_corner["properties"] | {"shape": "inner_left"}
+    # The stair this one stands behind turns it into a corner.
+    turning = {(8, FLOOR, 6): HAND_BUILT[1] + "[facing=west]"}
+    cases = (
+        ("unknown_shape", {(8, FLOOR + 1, 8): "minecraft:chain[axis=y]"}, {}),
+        ("unknown_shape", {(8, FLOOR + 1, 8): "minecraft:lantern"}, {}),
+        ("unsettled_neighbor", {}, {(8, FLOOR, 7): held_corner}),
+        ("unsettled_neighbor", turning, {(8, FLOOR, 7): hand_built(HAND_BUILT[1])}),
+    )
+    for cause, added, placed in cases:
+        (site / "laid.ae").write_text(
+            "\n".join(
+                cells_element(number, at, block)
+                for number, (at, block) in enumerate(sorted((run_of_wall | added).items()))
+            )
+        )
         event = run(ae, site, "plan", *with_hand_built(site, inputs, placed))[-1]
         found = [(finding["code"], finding["cause"]) for finding in event["findings"]]
-        assert found == [("AE5270", "unsettled_neighbor")], (block, event)
+        assert found == [("AE5270", cause)], (added, placed, event)
 
 
 def bridge_cases():
@@ -382,13 +438,18 @@ def bridge_cases():
 
 def solve_every_bridge_type_with_each_kit(ae, site, inputs):
     """The test kind reads bridge types alone, so no solver takes a wall or a tunnel type yet.
-    `ShippedKitTest` lays those out with each kit. The solves are not planned here."""
+    `ShippedKitTest` lays those out with each kit. Only `PLANNED_CASE` is planned here, and it has
+    to plan with no finding."""
     cases = bridge_cases()
     (site / "bridge_cases.ae").write_text("".join(cases.values()))
     results = solve_stale(ae, site, inputs)
     assert sorted(results) == sorted(cases), sorted(results)
     for name, result in results.items():
         assert result["outcome"] == "done" and result["refused"] is None, (name, result)
+
+    accept_solution(site, results[PLANNED_CASE], PLANNED_CASE, "solved", "bridge_cases.ae")
+    (site / "bridge_cases.ae").write_text(cases[PLANNED_CASE])
+    assert_plan(ae, site, inputs)
 
 
 def verify_shipped_kits(runtime, target):
@@ -403,7 +464,9 @@ def verify_shipped_kits(runtime, target):
         plan_a_structure_of_each_kit(ae, site, inputs)
         plan_every_section_and_part(ae, site, inputs)
         plan_lamps_among_hand_built_blocks(ae, site, inputs)
-        refuse_a_wall_beside_a_slab_or_stair(ae, site, inputs)
+        plan_parts_on_a_parapet(ae, site, inputs)
+        plan_a_wall_beside_a_slab_or_stair(ae, site, inputs)
+        refuse_what_a_wall_cannot_stand_by(ae, site, inputs)
     with private_site(target) as site:
         for name in ("post.ae", "road.ae", "structure.ae", "types.ae"):
             (site / name).unlink()

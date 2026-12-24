@@ -7,7 +7,7 @@ from typing import Callable
 
 from fixture_capture import GROUND_Y, SOIL_DEPTH
 from fixture_runtime import ROOT
-from gate_capture import DIRT, SOURCE, STONE, flat_capture
+from gate_capture import DIRT, SOURCE, STONE, block_state, flat_capture
 
 DESIGNS = ROOT / "tests/gate-cases"
 # What a case expects of its run: to pass every check, or to leak and be refused its rollback.
@@ -99,6 +99,37 @@ def rock_world():
     return flat_capture(-1, -1, 3, 3, (rock,))
 
 
+def capped_world():
+    """Flat ground with blocks that no element sets, which the post of a wall beside or under them
+    is read from: a bottom slab, a stone block, two stairs that form a corner and a fence."""
+
+    def stair(facing, shape):
+        return block_state(
+            "minecraft:oak_stairs", facing=facing, half="bottom", shape=shape, waterlogged="false"
+        )
+
+    def one(x, y, z, content):
+        return (((x, y, z), (x, y, z)), content)
+
+    slab = block_state("minecraft:stone_slab", type="bottom", waterlogged="false")
+    fence = block_state(
+        "minecraft:oak_fence",
+        north="false",
+        south="false",
+        east="false",
+        west="false",
+        waterlogged="false",
+    )
+    fills = (
+        one(7, -60, 14, slab),
+        one(10, -60, 14, STONE),
+        one(12, -60, 14, stair("north", "inner_left")),
+        one(12, -60, 15, stair("west", "straight")),
+        one(2, -59, 14, fence),
+    )
+    return flat_capture(-1, -1, 3, 3, fills)
+
+
 POST = Case(
     name="post",
     designs=(ROOT / "fixture/site.ae", ROOT / "fixture/post.ae"),
@@ -134,4 +165,17 @@ BANK_LEAK = Case(
     expect=LEAK,
 )
 
-CASES = {case.name: case for case in (POST, PAD_POST, BANK_LEAK)}
+# Fences, panes and iron bars set on cobblestone walls, over ends, corners, straight runs and
+# crossings, so the game has to agree with the post the plan gives each wall under them. Some walls
+# also stand beside or below blocks that only the world holds.
+CAPPED_WALLS = Case(
+    name="capped-walls",
+    designs=(ROOT / "fixture/site.ae", DESIGNS / "capped-walls/walls.ae"),
+    world=capped_world,
+    box=((0, -64, 0), (15, 8, 15)),
+    water_diff_must_be_empty=True,
+    wait_ticks=200,
+    cameras=(Camera("the walls", (8, -56, -3), 0.0, 30.0),),
+)
+
+CASES = {case.name: case for case in (POST, PAD_POST, BANK_LEAK, CAPPED_WALLS)}

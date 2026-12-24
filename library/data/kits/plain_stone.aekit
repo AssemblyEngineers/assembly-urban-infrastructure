@@ -1,10 +1,10 @@
 # Plain stone: the look of a bridge, wall or tunnel built by a mason. Stone bricks are the main
 # masonry, polished andesite and smooth stone the structure, cobblestone the footings and rough work,
 # spruce and dark oak the timber, with chains for hangers, iron for cables and lanterns for lamps.
-# Plain stone and andesite are left out, since Earthworks takes them for ground. A wall next to a
-# slab or stair built by hand stops the plan, which can happen beside a parapet or a steep post.
-# So does a lamp post or a bollard on the parapet, since the Engine cannot yet tell the shape of the
-# wall below it.
+# Plain stone and andesite are left out, since Earthworks takes them for ground. The lamp posts and
+# bollards can stand on the parapet, and slabs and stairs built by hand can stand beside a wall. A
+# plan stops if it would turn such a stair, or if the stair is held as a corner that its neighbors
+# do not make. It also stops at a chain, a lantern or a fence gate set on a straight wall.
 # Copy this file into a site and change it to make a look of your own.
 kit plain_stone {
   version = 1
