@@ -363,8 +363,8 @@ final class BraceLayout {
       end = cleared(toColumn.across(), end);
     }
 
-    BraceLine.End first = end(fromColumn, start);
-    BraceLine.End second = end(toColumn, end);
+    BraceLine.End first = end(fromColumn, from.get(), start);
+    BraceLine.End second = end(toColumn, to.get(), end);
     boolean cut = cut(row, first.at(), second.at());
     var offsets =
         new Offsets(
@@ -377,9 +377,14 @@ final class BraceLayout {
     return Optional.of(new Line(new BraceLine(row, parts, first, second, saved), offsets));
   }
 
-  private BraceLine.End end(Column column, Point point) {
+  /// One end of a line, at `laid`, which is `point` unless it was moved off a host's deck.
+  private BraceLine.End end(Column column, Point point, Point laid) {
     return new BraceLine.End(
-        block(column.across(), point), frame.first + point.station(), column.across());
+        block(column.across(), laid),
+        frame.first + laid.station(),
+        column.across(),
+        laid.across(),
+        laid.across() != point.across());
   }
 
   // Ends beside a host's deck

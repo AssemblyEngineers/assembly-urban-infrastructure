@@ -18,8 +18,11 @@ final class BraceLineTest {
 
   /// An upright or a level line of a record, from one block to another.
   private static BraceLine line(int row, Position from, Position to) {
-    return new BraceLine(
-        row, PARTS, new BraceLine.End(from, 0, 0), new BraceLine.End(to, 0, 0), false);
+    return new BraceLine(row, PARTS, end(from), end(to), false);
+  }
+
+  private static BraceLine.End end(Position at) {
+    return new BraceLine.End(at, 0, 0, 0, false);
   }
 
   private static Position at(long x, long y) {

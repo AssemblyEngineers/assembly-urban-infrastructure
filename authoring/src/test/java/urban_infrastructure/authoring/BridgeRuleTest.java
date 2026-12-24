@@ -671,6 +671,40 @@ final class BridgeRuleTest {
     assertEquals("0..6 tie", cells.column(8, 3));
     assertEquals("6 g", cells.column(8, 1));
     assertEquals("", cells.column(8, 2));
+    // The deck holds the lower end. The upper one was moved off its guide, and one block joins it.
+    assertEquals(
+        List.of("8 70 2 test:tie"),
+        cells.layout.joins().stream()
+            .filter(join -> join.at().x() == 8)
+            .map(join ->
+                join.at().x()
+                    + " "
+                    + join.at().y()
+                    + " "
+                    + join.at().z()
+                    + " "
+                    + join.part().content().block())
+            .toList());
+  }
+
+  /// A place of a slot is where something else stands, a lamp for one. Here it is the only block
+  /// that would join the upper end to its guide.
+  @Test
+  void noJoinTakesAPlaceOfASlot() {
+    TypeCells cells =
+        TypeCells.of(
+            BRIDGE,
+            "abutment = abutment"
+                + " guides = [ { name = top across = 1 up = 6 part = g },"
+                + " { name = low across = 1 } ]"
+                + " braces = [ { brace = tie from = top to = low every = 8 } ]"
+                + " slots = [ { name = s follows = top across = 1 } ]",
+            16,
+            TypeDeck.carried(5, 1),
+            TypeCells.BED,
+            TypeRequest.Choices.none());
+
+    assertEquals(List.of(), cells.layout.joins());
   }
 
   @Test

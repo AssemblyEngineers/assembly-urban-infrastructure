@@ -389,6 +389,31 @@ where it would have stood had the deck taken nothing, the blocks are turned the 
 another part reaches one of them the same [part has it](#which-cell-wins). Only that line is saved.
 An end at a guide that builds nothing there to begin with still stops the solve.
 
+Beside the deck of a host an end can also be left holding on to nothing, where it reaches the deck
+along an edge only or where moving it off the deck took it away from what it was placed on. An end
+is held when its block is set by a part that is no brace line, such as a chord, or when it shares a
+face with the deck, with such a part's block or with a block of another line off its own. A chord
+that a line runs through on its way to its end holds it. A loose end, one that nothing holds, gets
+one joining block, which has the part that its line has at that end, turned the same way. It is one
+of the six blocks that share a face with the end, that nothing sets and that is not of the deck, of
+a tunnel's clear space or its mouths, or a place of a slot. Of those that share a face with the deck
+too, the first in this order is taken:
+
+1. toward the line
+2. toward the middle of the structure
+3. away from the middle
+4. away from the line
+5. below
+6. above
+
+The order is in terms of the line at the end's station, so it is the same whichever way the
+structure runs. An end on the line has nothing toward it or away from it, and takes the two along
+the line first, then the one on the right, then the one on the left. At the middle station itself,
+the way the station faces counts as toward the middle. An end that was moved off the deck and has no
+such block takes, in the same order, the first that shares a face with another part of the
+structure. An end with no block to take stays as it is. Where two ends ask for one block, it has the
+part that [two lines](#which-cell-wins) meeting there would give it.
+
 A line is left out when a guide it needs does not run where it ends, or when `where` rules it out.
 `above` is where the point on `from` is higher than the point on `to`, and `below` where it is
 lower. Where they are level, only `any` lays it. `where` looks at the points after they are moved by

@@ -17,7 +17,9 @@ record BraceLine(int row, Brace.Parts parts, End from, End to, boolean saved) {
   /// @param at its block
   /// @param station its line station
   /// @param column the offset of the column it is placed from
-  record End(Position at, int station, long column) {}
+  /// @param across how far it is to the right of the line, negative to the left
+  /// @param moved whether it was moved off a host's deck
+  record End(Position at, int station, long column, long across, boolean moved) {}
 
   /// The blocks of the line, from one end to the other.
   List<Position> blocks() {
