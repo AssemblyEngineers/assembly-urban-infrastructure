@@ -19,10 +19,9 @@ final class SupportColumns {
   /// One column from a height down.
   ///
   /// @param bearing the height of the highest block that bears, empty when nothing does
-  /// @param water the heights above the bearing that hold water
-  /// @param built the heights above the bearing that hold something built that the site did not
-  ///   build
-  /// @param trees the heights above the bearing that hold a part of a tree
+  /// @param water the heights that were read that hold water
+  /// @param built the heights that were read that hold something built that the site did not build
+  /// @param trees the heights that were read that hold a part of a tree
   record Column(OptionalLong bearing, List<Long> water, List<Long> built, List<Long> trees) {}
 
   /// A cell that the world does not hold.
@@ -43,8 +42,10 @@ final class SupportColumns {
 
   private final SupportWorld world;
 
-  /// What was read, by the column's x and z with the height it was read from as y.
-  private final Map<Position, Column> read = new HashMap<>();
+  /// A column as it was asked for.
+  private record Read(long x, long z, long from, long down) {}
+
+  private final Map<Read, Column> read = new HashMap<>();
 
   SupportColumns(SupportWorld world) {
     this.world = world;
@@ -54,22 +55,37 @@ final class SupportColumns {
   ///
   /// @throws Uncaptured when a cell on the way was not captured
   Column below(long x, long z, long from) {
-    return read.computeIfAbsent(new Position(x, from, z), this::read);
+    return below(x, z, from, from);
   }
 
-  private Column read(Position from) {
+  /// The column at x and z, from a height down to its bearing, and on to `down` where that lies
+  /// under it. A support that goes below a column's bearing replaces what is there.
+  ///
+  /// @throws Uncaptured when a cell on the way was not captured
+  Column below(long x, long z, long from, long down) {
+    return read.computeIfAbsent(new Read(x, z, from, down), this::read);
+  }
+
+  private Column read(Read from) {
     var water = new ArrayList<Long>();
     var built = new ArrayList<Long>();
     var trees = new ArrayList<Long>();
     int rock = 0;
-    for (long y = from.y(); y > from.y() - DEEPEST; y--) {
+    OptionalLong bearing = OptionalLong.empty();
+    for (long y = from.from(); y > from.from() - DEEPEST; y--) {
+      if (bearing.isPresent() && y < from.down()) {
+        break;
+      }
       var at = new Position(from.x(), y, from.z());
       BlockState state = world.block(at).orElseThrow(() -> new Uncaptured(at));
       boolean owned = world.owned(at);
 
       rock = !owned && world.bears(at) ? rock + 1 : 0;
-      if (rock == BEARING_DEEP) {
-        return new Column(OptionalLong.of(y + BEARING_DEEP - 1), water, built, trees);
+      if (rock == BEARING_DEEP && bearing.isEmpty()) {
+        bearing = OptionalLong.of(y + BEARING_DEEP - 1);
+        if (y < from.down()) {
+          break;
+        }
       }
 
       if (SupportBlocks.AIR.contains(state.block())) {
@@ -87,6 +103,6 @@ final class SupportColumns {
         trees.add(y);
       }
     }
-    return new Column(OptionalLong.empty(), water, built, trees);
+    return new Column(bearing, water, built, trees);
   }
 }

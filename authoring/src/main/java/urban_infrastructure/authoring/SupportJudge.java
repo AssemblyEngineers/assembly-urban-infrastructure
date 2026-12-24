@@ -163,7 +163,7 @@ final class SupportJudge {
   /// bridge sets `in_water`, and a cap has to clear it.
   private void claim(Trial trial, Position block, long bottom, long top, boolean cap) {
     trial.low = Math.min(trial.low, bottom);
-    SupportColumns.Column read = columns.below(block.x(), block.z(), trial.read);
+    SupportColumns.Column read = columns.below(block.x(), block.z(), trial.read, bottom);
     boxes(trial, block, bottom, top);
 
     boolean waterBars = cap || !question.inWater();
