@@ -36,6 +36,7 @@ import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SolvedSlotPoint;
 import urban_infrastructure.SolvedSupport;
+import urban_infrastructure.StructureMembers;
 
 /// Writes a structure's solved file, the AEUI format that `docs/formats.md` in the repository
 /// describes. [Solved] reads it.
@@ -121,6 +122,8 @@ public final class SolvedWriter {
 
   /// Encodes the solution of a structure that carries nothing.
   ///
+  /// @throws IllegalArgumentException when the inputs hold `carries`, since a file without boxes
+  ///   would leave the element uncarried, and for what the other method throws it for
   /// @see #write(int, SolvedInputs, ByteBuffer, SolvedLine, List, List)
   public static ByteBuffer write(
       int revision,
@@ -128,6 +131,13 @@ public final class SolvedWriter {
       ByteBuffer formation,
       SolvedLine line,
       List<SolvedCell> cells) {
+    for (int i = 0; i < inputs.size(); i++) {
+      if (inputs.member(i).equals(StructureMembers.CARRIES.name())) {
+        throw new IllegalArgumentException(
+            "The structure carries an element, so call write(revision, inputs, formation, line,"
+                + " cells, carried) with the boxes of TypeLayout.carried()");
+      }
+    }
     return write(revision, inputs, formation, line, cells, List.of());
   }
 
