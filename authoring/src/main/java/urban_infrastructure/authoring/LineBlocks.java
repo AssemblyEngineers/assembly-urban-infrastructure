@@ -1,0 +1,134 @@
+package urban_infrastructure.authoring;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.lowering.Anchor;
+import org.assemblyengine.extension.api.lowering.Brace;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Key;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.lowering.Place;
+import org.assemblyengine.extension.api.lowering.Section;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Path;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.extension.api.space.Side;
+
+/// The blocks of lines that the structure's sweep does not lay, as the Engine's lowering gives
+/// them.
+///
+/// The Engine lays a brace from its two ends and, for the turning of a level or an upright one,
+/// from the way its first station faces. So each line is lowered on a short straight path of its
+/// own that faces that way, with its ends on two sections there. That takes a time that grows with
+/// the length of the lines. As braces of the structure's sweep they would take one that grows with
+/// the square of their number.
+final class LineBlocks {
+  private static final Name FROM = new Name("from");
+  private static final Name TO = new Name("to");
+
+  /// The tag of the sections that the ends are placed from, which every part of a line outranks.
+  private static final String ANCHOR = "a";
+
+  private final Frame frame;
+
+  private LineBlocks(Frame frame) {
+    this.frame = frame;
+  }
+
+  /// The part of each block of the lines. Where two lines reach one block, the Engine gives it as
+  /// it would between two braces in the order of the list: by the tag of the part, then to the
+  /// later.
+  ///
+  /// @throws Refusal when a line leaves the site
+  static Map<Position, Part> lower(Frame frame, List<BraceLine> lines) {
+    return new LineBlocks(frame).blocks(lines);
+  }
+
+  private Map<Position, Part> blocks(List<BraceLine> lines) {
+    var blocks = new LinkedHashMap<Position, Part>();
+    if (lines.isEmpty()) {
+      return blocks;
+    }
+
+    List<Form> sweeps = lines.stream().<Form>map(this::sweep).toList();
+    if (frame.request.lower().apply(sweeps) instanceof Lowered lowered) {
+      // Everything a sweep sets but its two anchors is its line.
+      lowered
+          .cells()
+          .forEach((at, cell) ->
+              cell.part()
+                  .filter(part -> !part.tag().equals(ANCHOR))
+                  .ifPresent(part -> blocks.put(at, part)));
+    }
+    requireAll(lines, blocks);
+    return blocks;
+  }
+
+  /// A line that leaves the site gets no block from the lowering, and nothing may drop it silently.
+  private void requireAll(List<BraceLine> lines, Map<Position, Part> blocks) {
+    for (BraceLine line : lines) {
+      if (!blocks.containsKey(line.from().at()) || !blocks.containsKey(line.to().at())) {
+        throw frame.stop("braces", line.row(), "from", "a line reaches outside the site");
+      }
+    }
+  }
+
+  /// The brace of one line on a path that runs the way its first station faces.
+  private Form.Sweep sweep(BraceLine line) {
+    Position from = line.from().at();
+    Position to = line.to().at();
+    Side facing = frame.walk.station(line.from().station()).facing();
+    Position ahead = Walk.step(facing);
+    Position right = new Position(-ahead.z(), 0, ahead.x());
+
+    long along = (to.x() - from.x()) * ahead.x() + (to.z() - from.z()) * ahead.z();
+    long across = (to.x() - from.x()) * right.x() + (to.z() - from.z()) * right.z();
+    long back = Math.min(0, along);
+    long length = Math.max(1, Math.abs(along));
+    var start = new Position(from.x() + back * ahead.x(), from.y(), from.z() + back * ahead.z());
+    var end =
+        new Position(start.x() + length * ahead.x(), from.y(), start.z() + length * ahead.z());
+    int first = Math.toIntExact(-back);
+    int second = Math.toIntExact(along - back);
+
+    var keys = new ArrayList<Key>();
+    for (int station = 0; station <= length; station++) {
+      var sections = new ArrayList<Section>();
+      if (station == first) {
+        sections.add(anchor(FROM));
+      }
+      if (station == second) {
+        sections.add(anchor(TO));
+      }
+      keys.add(new Key(new Place.Station(station), sections));
+    }
+    var brace =
+        new Brace(
+            new Brace.End(FROM),
+            new Brace.End(TO, across, to.y() - from.y()),
+            second - first,
+            length + 1,
+            first,
+            line.parts());
+
+    return new Form.Sweep(
+        List.of(new Anchor.At(start), new Anchor.At(end)),
+        List.of(0L, 0L),
+        Path.Laying.WALKED,
+        List.of(),
+        List.of(),
+        keys,
+        List.of(brace));
+  }
+
+  private Section anchor(Name name) {
+    var stone = new BlockState("minecraft:stone", Map.of());
+    Part part = Part.of(frame.request.roles().body(), ANCHOR, stone);
+    return new Section(0, 0, 0, part, Optional.of(name));
+  }
+}

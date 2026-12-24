@@ -127,9 +127,10 @@ final class DeckLayout {
       long surface = stations.get(nearest).y();
       frame.hostColumns.merge(new Position(at.x(), 0, at.z()), surface - frame.base, Math::min);
       for (long deep = 0; deep < carried.deep(); deep++) {
-        frame.reserved.add(new Position(at.x(), surface - deep, at.z()));
+        frame.hostDeck.add(new Position(at.x(), surface - deep, at.z()));
       }
     }
+    frame.reserved.addAll(frame.hostDeck);
   }
 
   private static List<Path.BandCell> band(Frame frame, StructureLine line, long width) {

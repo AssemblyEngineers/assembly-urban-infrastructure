@@ -42,6 +42,9 @@ final class Frame {
   /// The blocks that are not the structure's to set: a host's deck and a tunnel's clear space.
   final Set<Position> reserved = new HashSet<>();
 
+  /// The blocks of a host's deck, which are among [#reserved].
+  final Set<Position> hostDeck = new HashSet<>();
+
   /// The height of the host's deck in each column of blocks it stands in, by the column at height
   /// 0.
   final Map<Position, Long> hostColumns = new HashMap<>();

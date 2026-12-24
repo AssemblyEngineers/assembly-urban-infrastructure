@@ -376,6 +376,13 @@ center comes first: when one of them is at the center it stays, and the other mo
 is clear by itself, so such a post can lean. A line that still takes a block of the host's deck
 after that stops the solve.
 
+A line is placed from a built column. Where a host's deck took every column that one of its ends could
+be placed from, the Engine cannot lay the line as a brace, so the solver saves its blocks
+[one by one](formats.md#cells). They are the blocks of the brace it would have been: the end stands
+where it would have stood had the deck taken nothing, the blocks are turned the same way, and where
+another part reaches one of them the same [part has it](#which-cell-wins). Only that line is saved.
+An end at a guide that builds nothing there to begin with still stops the solve.
+
 A line is left out when a guide it needs does not run where it ends, or when `where` rules it out.
 `above` is where the point on `from` is higher than the point on `to`, and `below` where it is
 lower. Where they are level, only `any` lays it. `where` looks at the points after they are moved by
@@ -697,8 +704,8 @@ the field and the value:
 * `over = span` without exactly one support that has `every`
 * a brace with no `every` or `at` and no support at either end
 * two sections or slots with one name, once `_left` and `_right` are added
-* a brace line with no built section at its station to be placed from, or one that would take a cell
-  of a host's deck
+* a brace line with no built section at its station to be placed from, a host's deck having taken
+  none, or one that would take a cell of a host's deck
 * a support longer than the structure, or a drawn section or a rib longer than it
 * a tunnel with a path of its own and no `clear_width`
 * a tunnel that carries something, with a `clear_width` or a kit section whose inside leaves part of
@@ -744,7 +751,7 @@ reads.
 | A guide that is not built | Nothing. What uses it is placed from the built column on the same line when there is one, else from the nearest one inside that, else from the nearest outside. Inside and outside are both on the same side of the line, and the center counts as inside of either side, so nothing is placed from a column across the line. At `center` the nearest on the right comes before one as near on the left. The cell this gives is the guide's place there. An end of a brace or a slot that is moved across is placed in the same way. The solver names the columns it places things from |
 | A support | Sections with the heights of its columns, in keys at the first station it covers and the one after its last. Its cap is a section of the same keys. Its footing has keys of its own, `footing_out` stations wider each way |
 | A kit section | A `Section` for each run of one role in each of its columns, at the stations it is drawn at |
-| A brace | One `Brace` for each run of lines whose stations are evenly spaced and whose ends are the same distance from the sections they are placed from, with the four parts of the kit's brace entry. `step` and `start` are in stations there |
+| A brace | One `Brace` for each run of lines whose stations are evenly spaced and whose ends are the same distance from the sections they are placed from, with the four parts of the kit's brace entry. `step` and `start` are in stations there. A line whose column a host's deck took is no `Brace` but cells |
 | A slot | One `Slot`, or two for `side = both`, with `follows` the name of the section |
 | Courses, coping, abutments, lining, ribs, lamps and portals | Sections, as for a support |
 | The clear space of a tunnel | Removals of the natural blocks in it, which the solved file records as intact ground |

@@ -21,6 +21,7 @@ import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.extension.api.space.Side;
 
 /// The cells that the Engine gives each station of a walked sweep on the line of each offset, so
 /// that a layout can say which blocks a section, a brace or a slot reaches. Only the structure's
@@ -116,11 +117,17 @@ final class Walk {
   /// at the height of the path. The Engine places the end of a brace or a slot this way.
   Position beside(long lane, long across, int station) {
     Position cell = cell(lane, station);
-    return switch (station(station).facing()) {
-      case EAST -> new Position(cell.x(), cell.y(), cell.z() + across);
-      case SOUTH -> new Position(cell.x() - across, cell.y(), cell.z());
-      case WEST -> new Position(cell.x(), cell.y(), cell.z() - across);
-      case NORTH -> new Position(cell.x() + across, cell.y(), cell.z());
+    Position ahead = step(station(station).facing());
+    return new Position(cell.x() - across * ahead.z(), cell.y(), cell.z() + across * ahead.x());
+  }
+
+  /// One block the way a station faces. Its right is one block along `(-z, x)` of it.
+  static Position step(Side facing) {
+    return switch (facing) {
+      case EAST -> new Position(1, 0, 0);
+      case SOUTH -> new Position(0, 0, 1);
+      case WEST -> new Position(-1, 0, 0);
+      case NORTH -> new Position(0, 0, -1);
       case UP, DOWN -> throw new IllegalStateException("a line faces a level side");
     };
   }

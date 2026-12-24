@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,13 +41,21 @@ public final class TypeLayout {
   private final List<SolvedCell> cells;
   private final Set<String> deckTags;
   private final List<Position> clear;
+  private final List<BraceLine> braceLines;
+  private final List<SolvedCell> lineCells;
 
   private TypeLayout(
-      SolvedLine line, List<SolvedCell> cells, Set<String> deckTags, List<Position> clear) {
+      SolvedLine line,
+      List<SolvedCell> cells,
+      Set<String> deckTags,
+      List<Position> clear,
+      BraceLayout braces) {
     this.line = line;
     this.cells = List.copyOf(cells);
     this.deckTags = Set.copyOf(deckTags);
     this.clear = List.copyOf(clear);
+    this.braceLines = List.copyOf(braces.lines());
+    this.lineCells = List.copyOf(braces.saved());
   }
 
   /// Lays a type along the line of a request.
@@ -78,6 +87,16 @@ public final class TypeLayout {
   /// What the lowerer gives for the line and the cells, as `StructureForms` does.
   public List<Form> forms() {
     return StructureForms.forms(line.sweep(), cells);
+  }
+
+  /// The lines of the braces where they are laid, in the order the Engine gets them.
+  List<BraceLine> braceLines() {
+    return braceLines;
+  }
+
+  /// The cells among [#cells] that are blocks of lines the sweep does not lay.
+  List<SolvedCell> lineCells() {
+    return lineCells;
   }
 
   /// The walked surface of a bridge's own deck among the cells that [#forms] lower to, for
@@ -189,7 +208,16 @@ public final class TypeLayout {
         closing.clearSpace(clear, tunnel);
       }
     }
-    return new TypeLayout(line, cells, deck, clear);
+    addLineCells(cells, braces.saved());
+    return new TypeLayout(line, cells, deck, clear, braces);
+  }
+
+  /// Adds the blocks of the saved lines. A block given up by a stretch of a higher rank than a
+  /// brace is among the cells already, and keeps it.
+  private static void addLineCells(List<SolvedCell> cells, List<SolvedCell> saved) {
+    Set<Position> taken = new HashSet<>();
+    cells.forEach(cell -> taken.add(cell.at()));
+    saved.stream().filter(cell -> !taken.contains(cell.at())).forEach(cells::add);
   }
 
   private static void release(Frame frame, Spare spare) {
@@ -206,7 +234,21 @@ public final class TypeLayout {
                 height ->
                     frame.blocks(across, at, height).stream().anyMatch(frame.reserved::contains));
         spare.add(across, station, given);
+        yielded(frame, across, station, given);
       }
+    }
+  }
+
+  /// Tells the columns what a host's deck took, so that a brace can still be placed where it was.
+  private static void yielded(Frame frame, long across, int station, List<Columns.Span> given) {
+    boolean toDeck =
+        given.stream()
+            .anyMatch(cell ->
+                frame.blocks(across, station, cell.bottom()).stream()
+                    .anyMatch(frame.hostDeck::contains));
+    if (toDeck) {
+      int top = given.stream().mapToInt(Columns.Span::top).max().orElseThrow();
+      frame.columns.yielded(across, station, top);
     }
   }
 

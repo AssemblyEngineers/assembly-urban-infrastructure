@@ -11,17 +11,19 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Brace;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import urban_infrastructure.SolvedCell;
 
 /// Where the braces of the built-in bridges end beside a carried deck, over the Engine's lowering.
 /// Each type should lay out on straight slants and on bends, with both ends of every line sharing a
-/// face with a block of the structure or of the host's deck. The arch and the fan do not
-/// everywhere, and their tests say where.
+/// face with a block of the structure or of the host's deck. The arch does not everywhere, and its
+/// test says where.
 final class BraceEndTest {
   private static final List<String> TYPES =
       List.of(
@@ -33,6 +35,45 @@ final class BraceEndTest {
           "std_suspension",
           "covered_bridge",
           "cable_stayed_fan");
+
+  /// Types of a site's own built as the fan is, under names no rule could know: one tower pair on a
+  /// wider plan, and two pairs.
+  private static final List<String> OWN =
+      List.of(
+          """
+          bridge_type renamed {
+            max_span = 4096
+            abutment = anchorage
+            guides = [{ name = lip side = both across = 1 part = beam }]
+            supports = [
+              { name = mast part = tower at = 1/2 side = both across = 2 rise = 6 share_rise = 1/5 long = 2 footing = footing }
+            ]
+            braces = [
+              { brace = hanger from = mast from_across = -1 to = lip reach = 1/8 },
+              { brace = hanger from = mast from_across = -1 to = lip reach = -1/8 },
+              { brace = hanger from = mast from_across = -1 to = lip reach = 3/8 },
+              { brace = hanger from = mast from_across = -1 to = lip reach = -3/8 },
+              { brace = crossbeam from = mast to = mast to_side = opposite }
+            ]
+          }
+          """,
+          """
+          bridge_type two_towers {
+            max_span = 4096
+            abutment = anchorage
+            guides = [{ name = lip side = both across = 1 part = beam }]
+            supports = [
+              { name = mast part = tower at = 1/4 side = both across = 2 rise = 6 share_rise = 1/6 long = 2 footing = footing },
+              { name = other part = tower at = 3/4 side = both across = 2 rise = 6 share_rise = 1/6 long = 2 footing = footing }
+            ]
+            braces = [
+              { brace = hanger from = mast from_across = -1 to = lip reach = 1/8 },
+              { brace = hanger from = mast from_across = -1 to = lip reach = -1/8 },
+              { brace = hanger from = other from_across = -1 to = lip reach = 1/8 },
+              { brace = hanger from = other from_across = -1 to = lip reach = -1/8 }
+            ]
+          }
+          """);
 
   private static final int[][] DIRECTIONS = {
     {1, 0}, {0, 1}, {-1, 0}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}, {2, 1}, {1, 2}, {-2, 1},
@@ -94,9 +135,13 @@ final class BraceEndTest {
   private record Tried(Optional<String> stop, List<Position> loose, Set<Position> host) {}
 
   private static Tried tried(String name, StructureLine line) {
+    return triedSource(type(name), line);
+  }
+
+  private static Tried triedSource(String source, StructureLine line) {
     TypeLayout layout;
     try {
-      layout = EngineSite.lay(type(name), BRIDGE, line, TypeDeck.carried(5, 1), Ground.level(70));
+      layout = EngineSite.lay(source, BRIDGE, line, TypeDeck.carried(5, 1), Ground.level(70));
     } catch (Refusal refused) {
       return new Tried(Optional.of(refused.getMessage()), List.of(), Set.of());
     }
@@ -140,14 +185,55 @@ final class BraceEndTest {
     return ends;
   }
 
+  /// The ends of lines, saved ones too, that share a face with no block of the host's deck and none
+  /// of the structure outside their own line. It also holds the layout to what it says its lines
+  /// are: every block of each is set or is the host's, and every line of the sweep is one of them.
   private static List<Position> loose(TypeLayout layout, Set<Position> host) {
-    Form.Sweep sweep = layout.line().sweep();
     var loose = new ArrayList<Position>();
-    if (sweep.braces().isEmpty()) {
+    List<BraceLine> lines = layout.braceLines();
+    if (lines.isEmpty()) {
       return loose;
     }
-    var unbraced = new ArrayList<>(layout.forms().subList(1, layout.forms().size()));
-    unbraced.add(
+    Set<Position> all = EngineSite.lowered(layout.forms()).cells().keySet();
+    requireTruthful(layout, lines, all, host);
+    Set<Position> others = unlined(layout, lines);
+    for (BraceLine line : lines) {
+      var own = new HashSet<>(line.blocks());
+      for (Position end : List.of(line.from().at(), line.to().at())) {
+        boolean held =
+            others.contains(end)
+                || EngineSite.beside(end).stream()
+                    .anyMatch(
+                        next -> host.contains(next) || (all.contains(next) && !own.contains(next)));
+        if (!held) {
+          loose.add(end);
+        }
+      }
+    }
+    return loose;
+  }
+
+  private static void requireTruthful(
+      TypeLayout layout, List<BraceLine> lines, Set<Position> all, Set<Position> host) {
+    var ends = new HashSet<List<Position>>();
+    for (BraceLine line : lines) {
+      ends.add(List.of(line.from().at(), line.to().at()));
+      for (Position block : line.blocks()) {
+        assertTrue(all.contains(block) || host.contains(block), () -> "no block at " + block);
+      }
+    }
+    Form.Sweep sweep = layout.line().sweep();
+    for (Brace brace : sweep.braces()) {
+      for (Position[] laid : ends(sweep, brace)) {
+        assertTrue(ends.contains(List.of(laid)), () -> "a line of the sweep is not listed");
+      }
+    }
+  }
+
+  /// The blocks that something other than a line sets.
+  private static Set<Position> unlined(TypeLayout layout, List<BraceLine> lines) {
+    Form.Sweep sweep = layout.line().sweep();
+    var bare =
         new Form.Sweep(
             sweep.path(),
             sweep.radii(),
@@ -155,35 +241,25 @@ final class BraceEndTest {
             sweep.profile(),
             sweep.slots(),
             sweep.keys(),
-            List.of()));
-    Set<Position> others = EngineSite.lowered(unbraced).cells().keySet();
-    Set<Position> all = EngineSite.lowered(layout.forms()).cells().keySet();
-    for (Brace brace : sweep.braces()) {
-      for (Position[] ends : ends(sweep, brace)) {
-        var own = new HashSet<>(BraceLayout.segment(ends[0], ends[1]));
-        for (Position end : ends) {
-          boolean held =
-              others.contains(end)
-                  || EngineSite.beside(end).stream()
-                      .anyMatch(next ->
-                          host.contains(next) || (all.contains(next) && !own.contains(next)));
-          if (!held) {
-            loose.add(end);
-          }
-        }
-      }
-    }
-    return loose;
+            List.of());
+    var others = new HashSet<>(EngineSite.lowered(List.of(bare)).cells().keySet());
+    Set<Position> lined =
+        lines.stream().flatMap(line -> line.blocks().stream()).collect(Collectors.toSet());
+    layout.cells().stream()
+        .map(SolvedCell::at)
+        .filter(at -> !lined.contains(at))
+        .forEach(others::add);
+    return others;
   }
 
-  /// Every type but the fan, whose gap [#theFanHasNoColumnToPlaceAHangerFrom] holds.
-  private static List<String> allButTheFan() {
-    return TYPES.stream().filter(name -> !name.equals("cable_stayed_fan")).toList();
+  /// Every type but the arch, whose gap on slants its own test holds.
+  private static List<String> allButTheArch() {
+    return TYPES.stream().filter(name -> !name.equals("std_arch")).toList();
   }
 
   @Test
   void everyBridgeLaysOutOnBendsWithBothEndsOfEveryBraceHeld() {
-    for (String name : allButTheFan()) {
+    for (String name : TYPES) {
       for (StructureLine line : bends()) {
         Tried tried = tried(name, line);
         Supplier<String> told = () -> name + " " + line.corners();
@@ -195,13 +271,24 @@ final class BraceEndTest {
 
   @Test
   void everyBridgeButTheArchLaysOutOnSlantsWithBothEndsOfEveryBraceHeld() {
-    for (String name : allButTheFan()) {
-      if (name.equals("std_arch")) {
-        continue;
-      }
+    for (String name : allButTheArch()) {
       for (StructureLine line : slants()) {
         Tried tried = tried(name, line);
         Supplier<String> told = () -> name + " " + line.corners();
+        assertEquals(Optional.empty(), tried.stop(), told);
+        assertEquals(List.of(), tried.loose(), told);
+      }
+    }
+  }
+
+  @Test
+  void aSitesOwnTypesBuiltAsTheFanIsLayOutOnSlantsAndBendsWithBothEndsOfEveryBraceHeld() {
+    var lines = new ArrayList<>(slants());
+    lines.addAll(bends());
+    for (String source : OWN) {
+      for (StructureLine line : lines) {
+        Tried tried = triedSource(source, line);
+        Supplier<String> told = () -> source.lines().findFirst().orElseThrow() + line.corners();
         assertEquals(Optional.empty(), tried.stop(), told);
         assertEquals(List.of(), tried.loose(), told);
       }
@@ -232,28 +319,6 @@ final class BraceEndTest {
             block.y() == end.y()
                 && Math.abs(block.x() - end.x()) == 1
                 && Math.abs(block.z() - end.z()) == 1);
-  }
-
-  /// Not met: beside a carried deck an edge beam gives up whole stretches on slants and bends, so
-  /// that between its towers the fan has no column in the sweep to place a hanger from. This holds
-  /// the number of lines it stops on.
-  @Test
-  void theFanHasNoColumnToPlaceAHangerFrom() {
-    var stopped = new ArrayList<Integer>();
-    for (List<StructureLine> lines : List.of(slants(), bends())) {
-      int count = 0;
-      for (StructureLine line : lines) {
-        Tried tried = tried("cable_stayed_fan", line);
-        assertEquals(List.of(), tried.loose(), () -> line.corners().toString());
-        if (tried.stop().isPresent()) {
-          String why = tried.stop().get();
-          assertTrue(why.contains("a line has no built section at station"), why);
-          count++;
-        }
-      }
-      stopped.add(count);
-    }
-    assertEquals(List.of(54, 8), stopped);
   }
 
   /// Not met: the level crossbeam of the arch and of the truss runs from under one side to under
