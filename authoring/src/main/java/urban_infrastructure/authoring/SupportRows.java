@@ -12,8 +12,8 @@ import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Position;
 
 /// What [Supports] is asked for a bridge type: one row for each record of its `supports`, in the
-/// type's order, with every leg and cap where [TypeLayout] lays it, and the lowest and highest block
-/// in each column of the deck.
+/// type's order, with every leg and cap where [TypeLayout] lays it, and the lowest and highest
+/// block in each column of the deck.
 ///
 /// ```java
 /// SupportRows asked = SupportRows.of(type, request);
@@ -110,8 +110,8 @@ final class SupportRows {
         }
       }
     }
-    frame.hostColumns.forEach((column, surface) ->
-        highest.merge(column, frame.world(surface), Math::max));
+    frame.hostColumns.forEach(
+        (column, surface) -> highest.merge(column, frame.world(surface), Math::max));
     return highest;
   }
 
