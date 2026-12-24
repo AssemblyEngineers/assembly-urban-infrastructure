@@ -2,8 +2,9 @@ package fixture.road.authoring;
 
 import static fixture.road.authoring.TestSite.corner;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
@@ -472,7 +473,7 @@ final class RoadSolverTest {
       assertEquals(new Name("formation"), solution.member());
       SolvedMember solved = solution.others().getFirst();
       assertEquals(new Name("solved"), solved.member());
-      assertTrue(SolvedFrom.matches(solved.data(), site.element()));
+      assertNotNull(SolvedFrom.spans(solved.data(), site.element()));
     }
 
     @Test
@@ -484,9 +485,9 @@ final class RoadSolverTest {
         ByteBuffer changed = ByteBuffer.allocate(saved.remaining()).put(saved.duplicate()).flip();
         changed.put(at, (byte) (changed.get(at) + 1));
 
-        assertFalse(SolvedFrom.matches(changed, site.element()), "byte " + at);
+        assertNull(SolvedFrom.spans(changed, site.element()), "byte " + at);
       }
-      assertFalse(SolvedFrom.matches(saved.duplicate().limit(64), site.element()));
+      assertNull(SolvedFrom.spans(saved.duplicate().limit(64), site.element()));
     }
 
     @Test

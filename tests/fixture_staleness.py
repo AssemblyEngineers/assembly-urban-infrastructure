@@ -33,7 +33,7 @@ SPAN = """test_structure span {
   type = local_beam
   carries = road
   from = 18
-  to = 30
+  to = 34
   width = 3
   kit = "kits/brick.aekit"
 }
@@ -91,10 +91,11 @@ def saved(site, name):
 
 
 def check_formation(site):
-    """The structure's formation pins the block under the deck at its first and last station, which
-    are on the road's climb: stations 18 and 30, at x 11 and x 23."""
+    """The structure's formation pins the block under the deck at its first and last station,
+    stations 18 and 34, at x 11 on the road's climb and x 27 past the valley it carries the road
+    over."""
     rows = formation_rows(solved_payload(site, "span", "formation"))
-    assert rows == [(11, 3, -60, 0, 0), (23, 3, -58, 0, 0)], rows
+    assert rows == [(11, 3, -60, 0, 0), (27, 3, -58, 0, 0)], rows
 
 
 def follow_the_structure(ae, site, inputs):

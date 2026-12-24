@@ -6,7 +6,7 @@ import shutil
 import sys
 import tempfile
 
-from fixture_acceptance import accept_solution, solved_payload
+from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import AIR, planned_cells
 from fixture_kits import verify_shipped_kits
@@ -20,8 +20,18 @@ from type_goldens import verify_types
 
 FIXTURE = ROOT / "fixture"
 STONE = {"block": "minecraft:stone", "properties": {}}
-# The solved data file members of each element that the post and road check accepts.
-MEMBERS = {"post": "column", "road": ROAD_FILES}
+# The design file and the solved members of each element that the post and road check accepts.
+ELEMENTS = {
+    "post": ("post.ae", "column"),
+    "road": ("road.ae", ROAD_FILES),
+    "over": ("structure.ae", STRUCTURE_FILES),
+}
+# The structure that check keeps: nothing else is under the road where it crosses the valley.
+OVER = """test_structure over {
+  carries = road
+  width = 3
+}
+"""
 # Edits no deck can be laid from: what road.ae writes, what replaces it and the solve's reason.
 ROAD_EDITS = (
     ("radius = [4, 0, 0]", "radius = [4, 0]", "one radius for each corner between its ends: 3, not 2"),
@@ -98,8 +108,9 @@ def post_cells(height):
     ]
 
 
-def assert_waits_for_solve(ae, site, inputs, pending):
-    """Planning refuses until each pending element, by name, is solved for the given cause."""
+def assert_waits_for_solve(ae, site, inputs, pending, blocked=()):
+    """Planning refuses until each pending element, by name, is solved for the given cause. The
+    blocked ones wait for an element they name."""
     event = run(ae, site, "plan", *inputs, expect=1)[-1]
     assert event["event"] == "refused" and event["reason"] == "needs_solve", event
     found = {
@@ -107,7 +118,8 @@ def assert_waits_for_solve(ae, site, inputs, pending):
         for finding in event["findings"]
     }
     expected = {name: ("AE3005", cause, "pending") for name, cause in pending.items()}
-    assert found == expected and len(event["findings"]) == len(pending), event["findings"]
+    expected.update({name: ("AE3003", "dependency", "pending") for name in blocked})
+    assert found == expected and len(event["findings"]) == len(expected), event["findings"]
 
 
 def assert_plan(ae, site, inputs, height):
@@ -120,7 +132,7 @@ def assert_plan(ae, site, inputs, height):
 
     cells = planned_cells(plan)
     deck = [cell for cell in cells if cell["owner"]["element"] == "road"]
-    posts = [cell for cell in cells if cell["owner"]["element"] != "road"]
+    posts = [cell for cell in cells if cell["owner"]["element"] == "post"]
     assert posts == post_cells(height), posts
     return check_deck(deck)
 
@@ -134,7 +146,7 @@ def assert_bad_road_waits_for_solve(ae, site, inputs):
     for written, edit, reason in ROAD_EDITS:
         assert written in accepted, written
         design.write_text(accepted.replace(written, edit))
-        assert_waits_for_solve(ae, site, inputs, {"road": "stale"})
+        assert_waits_for_solve(ae, site, inputs, {"road": "stale"}, blocked=["over"])
         result = run(ae, site, "solve", *one, *inputs, expect=1)[-1]["result"]
         assert result["outcome"] == "stopped", result
         assert reason in result["report"]["summary"], result
@@ -142,21 +154,24 @@ def assert_bad_road_waits_for_solve(ae, site, inputs):
 
 
 def verify_solve_and_plan(runtime, target):
-    """The post and the road are pending, solved by the real workers, accepted and planned.
+    """The post, the road and the structure that carries the road are pending, solved by the real
+    workers, accepted and planned.
 
     The first round solves every stale element at once. The second edits the design and names the
     one element, so both forms of `ae solve` run against the published site. The test structures
-    have a check of their own and are left out here.
+    have a check of their own, and `over` alone stays here.
     """
     ae = runtime / "ae"
     with private_site(target) as site:
-        (site / "structure.ae").unlink()
+        (site / "structure.ae").write_text(OVER)
         inputs = selectors(site)
-        assert_waits_for_solve(ae, site, inputs, {"post": "absent", "road": "absent"})
+        absent = {"post": "absent", "road": "absent"}
+        assert_waits_for_solve(ae, site, inputs, absent, blocked=["over"])
         results = solve_stale(ae, site, inputs)
-        assert sorted(results) == ["post", "road"], results
+        assert sorted(results) == ["over", "post", "road"], results
         for name, result in results.items():
-            accept_solution(site, result, name, MEMBERS[name])
+            design, members = ELEMENTS[name]
+            accept_solution(site, result, name, members, design)
         assert solved_payload(site, "post", "column") == b"\x01\x02"
         deck = assert_plan(ae, site, inputs, height=2)
         check_formation(solved_payload(site, "road", "formation"), deck)
