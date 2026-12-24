@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
+import java.util.OptionalLong;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
@@ -39,5 +40,14 @@ class SupportLineTest {
     Supports.Place last = placed.places().getLast();
     assertEquals(41, last.wanted());
     assertEquals("in_water", last.reason());
+  }
+
+  @Test
+  void takesAStationsHighestBearingFromEveryBlockOfIt() {
+    var placed = bend("stone").placed();
+
+    // The block on the high rock is the last of the four.
+    assertEquals(
+        List.of(OptionalLong.of(51), OptionalLong.of(41)), placed.places().getLast().footings());
   }
 }

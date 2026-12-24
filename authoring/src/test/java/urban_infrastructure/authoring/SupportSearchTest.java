@@ -361,4 +361,25 @@ class SupportSearchTest {
 
     assertTrue(found.isPresent());
   }
+
+  @Test
+  void countsTheLastGapUpToTheEndAbutmentWhateverTheStartOneIs() {
+    var early = new SupportSearch.Slot(12, 1, 0, List.of(12), 0);
+
+    var found = new SupportSearch(30, 10, 1, OptionalLong.of(15)).layout(List.of(List.of(early)));
+
+    assertTrue(found.isEmpty());
+  }
+
+  @Test
+  void mirrorsNothingWhereTheAbutmentsDiffer() {
+    var middle = new SupportSearch.Slot(30, 1, 0, List.of(28, 32), 0);
+    var rows = List.of(List.of(middle), List.of(middle));
+
+    var alike = new SupportSearch(60, 3, 3, OptionalLong.empty()).layout(rows).orElseThrow();
+    var unlike = new SupportSearch(60, 1, 5, OptionalLong.empty()).layout(rows).orElseThrow();
+
+    assertEquals("[[28], [32]]", shown(alike));
+    assertEquals("[[28], [28]]", shown(unlike));
+  }
 }

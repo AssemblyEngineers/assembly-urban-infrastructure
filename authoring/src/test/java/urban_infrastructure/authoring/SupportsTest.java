@@ -559,9 +559,8 @@ class SupportsTest {
     assertTrue(place(placed, 25).leftOut());
   }
 
-  /// Flat ground under which nothing bears at x 11.
-  private static SupportWorld hollowAt11() {
-    SupportTerrain ground = SupportTerrain.flat(54);
+  /// Ground under which nothing bears from one x to another.
+  private static SupportWorld hollow(SupportTerrain ground, long from, long to) {
     return new SupportWorld() {
       @Override
       public Optional<BlockState> block(Position at) {
@@ -570,7 +569,7 @@ class SupportsTest {
 
       @Override
       public boolean bears(Position at) {
-        return at.x() != 11 && ground.bears(at);
+        return (at.x() < from || at.x() > to) && ground.bears(at);
       }
 
       @Override
@@ -587,13 +586,63 @@ class SupportsTest {
 
   @Test
   void leavesOutASupportThatIsKeptOutAlsoWhereNothingBears() {
-    var ask = SupportAsk.straight(60, hollowAt11()).keep(12, 13);
+    var ask = SupportAsk.straight(60, hollow(SupportTerrain.flat(54), 11, 11)).keep(12, 13);
     ask.rows.add(ask.pier(new Supports.Every(12, 11)));
 
     var placed = ask.placed();
 
     assertEquals("keep", place(placed, 13).reason());
     assertTrue(place(placed, 13).leftOut());
+  }
+
+  @Test
+  void standsASupportFlushWithTheEndOfTheStructure() {
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54));
+    ask.rows.add(ask.pier(at(1, 1)));
+
+    Supports.Place last = ask.placed().places().getFirst();
+
+    assertEquals(0, last.move());
+    assertEquals("", last.reason());
+  }
+
+  @Test
+  void refusesForTheFaultNearestToWhereTheSupportIsWanted() {
+    // Nothing bears at any place in reach.
+    var ask = SupportAsk.straight(60, hollow(SupportTerrain.flat(54), 20, 40));
+    ask.rows.add(ask.pier(at(1, 2)));
+
+    Supports.Rejection rejection = ask.refused();
+
+    assertEquals("no_bearing", rejection.reason());
+    assertEquals(28, rejection.box().min().x());
+    assertEquals(31, rejection.box().max().x());
+  }
+
+  @Test
+  void cutsAFootingAtTheTopOfItsLeg() {
+    // The footing is 5 deep and the leg ends 4 over its bearing, at 55. A box lies above that,
+    // beside the leg.
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54));
+    ask.keep.add(new Box(new Position(0, 56, -1), new Position(60, 56, -1)));
+    ask.rows.add(
+        new Supports.Row(
+            List.of(new Supports.Across(0, 1)), 1, 5, 2, at(1, 2), _ -> 55, Optional.empty()));
+    ask.lowest.replaceAll((_, _) -> 56L);
+    ask.highest.replaceAll((_, _) -> 56L);
+
+    assertEquals("", ask.placed().places().getFirst().reason());
+  }
+
+  @Test
+  void letsALegStandInNamedWaterWithInWater() {
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();
+    ask.inWater = true;
+    ask.below.add(
+        new Supports.Below(
+            new Name("canal"), Supports.Below.Kind.WATER, surface(22, 27, 54, -8, 8)));
+
+    assertEquals(List.of(13, 25, 35, 47), stations(ask.placed()));
   }
 
   @Test
