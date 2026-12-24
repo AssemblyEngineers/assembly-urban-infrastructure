@@ -51,6 +51,18 @@ STRAIGHT_ROAD = """test_road road {
 """
 STRAIGHT_VALLEY = {(x, -57, z) for x in range(24, 27) for z in range(15, 18)}
 STRAIGHT_UNCARRIED = ("AE4173", "road", "No element carries this span of road: stations 13 to 15")
+# The deck of the high road's last six stations, 27 to 32, on its slant.
+HIGH_END = {
+    (x, -55, z)
+    for z, xs in (
+        (15, (21,)),
+        (16, (20, 21, 22)),
+        (17, (19, 20, 21, 22, 23)),
+        (18, (20, 21, 22)),
+        (19, (20, 21)),
+    )
+    for x in xs
+}
 # Two types whose piers stand at different places along the road.
 TYPES = """bridge_type low {
   supports = [ { part = pier at = 1/4 footing = pier } ]
@@ -324,8 +336,8 @@ def carry_with_walls_and_tunnels(ae, site, kind, *members):
 def split_a_slant_and_a_curve(ae, site):
     """Two structures that divide a road between them carry all of it, and one of the two leaves
     the rest of the road."""
-    first = structure("first", "to = 12")
-    declare(site, bridge=first + structure("second", "from = 13"))
+    first = structure("first", "to = 26")
+    declare(site, bridge=first + structure("second", "from = 27"))
     (site / "road.ae").write_text(HIGH_ROAD)
     inputs = selectors(site)
     event, _ = settle(ae, site, inputs)
@@ -335,16 +347,12 @@ def split_a_slant_and_a_curve(ae, site):
     (site / "bridge.ae").write_text(first)
     for file in (site / "data/solved").glob("second.*"):
         file.unlink()
-    event, directory = plan(ae, site, inputs)
+    event, _ = plan(ae, site, inputs)
     ((code, name, message),) = findings(event)
-    assert (code, name) == ("AE4173", "road") and ": stations 0 to " in message, event
-    deck = {
-        tuple(cell["at"])
-        for cell in planned_cells(directory)
-        if cell["owner"]["element"] == "road"
-    }
-    left = cells_of(event)
-    assert left and left < deck, (len(left), len(deck))
+    assert (code, name) == ("AE4173", "road") and ": stations 0 to 32" in message, event
+    # A finding lists its lowest cells alone once it has more than 16.
+    assert "cells_omitted" not in event["findings"][0], event
+    assert cells_of(event) == HIGH_END, event
 
 
 def verify_carried(runtime, target):
