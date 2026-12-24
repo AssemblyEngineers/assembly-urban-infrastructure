@@ -23,6 +23,7 @@ import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolvedMember;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.authoring.api.StoreName;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Setting;
@@ -46,6 +47,12 @@ final class TestSite {
   private final Set<Position> built = new HashSet<>();
   private boolean captured = true;
 
+  /// The solved member of the last solve that was accepted, or null before any.
+  private ByteBuffer saved;
+
+  /// The store files of the last solve that was accepted.
+  private final Map<StoreName, ByteBuffer> stores = new HashMap<>();
+
   /// The rows of the deck's section at and above the surface, and the columns it is short of the
   /// road's width. A kit with no rows has no section.
   private int deckRows = 1;
@@ -57,6 +64,12 @@ final class TestSite {
     this.width = width;
     members.put("line", line);
     members.put("width", width);
+  }
+
+  /// Moves the road to another line.
+  TestSite line(List<Position> line) {
+    members.put("line", line);
+    return this;
   }
 
   static Position corner(long x, long y, long z) {
@@ -107,14 +120,16 @@ final class TestSite {
     Problem problem =
         proxy(
             Problem.class,
-            (method, _) ->
+            (method, arguments) ->
                 switch (method) {
                   case "element" -> element();
                   case "bounds" -> bounds;
                   case "world" -> world();
                   // The history of the deck's ground: nothing is saved, and the kit is not laid.
                   case "lower" -> new Lowered(Map.of(), Map.of());
-                  case "storeFile" -> Optional.empty();
+                  case "storeFile" ->
+                      Optional.ofNullable(stores.get((StoreName) arguments[0]))
+                          .map(ByteBuffer::asReadOnlyBuffer);
                   case "protections" -> List.of();
                   case "stranded" -> List.of();
                   // No block is added to the natural ones.
@@ -133,6 +148,14 @@ final class TestSite {
     Job job = proxy(Job.class, (method, _) -> method.equals("cancelled") ? false : null);
 
     return new RoadSolver().solve(problem, job);
+  }
+
+  /// Accepts the solve, so that the next one reads what it saved.
+  TestSite accept() {
+    Solution accepted = solution();
+    accepted.storeFiles().forEach(file -> stores.put(file.name(), file.data()));
+    saved = accepted.others().getFirst().data();
+    return this;
   }
 
   /// The one stop of a solve that was refused.
@@ -172,6 +195,12 @@ final class TestSite {
           }
           if (method.equals("kit")) {
             return kit();
+          }
+          if (method.equals("dataFile")) {
+            return saved.asReadOnlyBuffer();
+          }
+          if (method.equals("has") && ((Name) arguments[0]).text().equals("solved")) {
+            return saved != null;
           }
 
           Object value = members.get(((Name) arguments[0]).text());
