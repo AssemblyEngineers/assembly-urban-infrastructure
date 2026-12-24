@@ -198,6 +198,7 @@ final class BridgeRecordTest {
       for (long y = 41; y <= 64; y++) {
         site.blocks.put(new Position(x, y, 0), "minecraft:oak_log");
       }
+      site.blocks.put(new Position(x, 50, 1), "minecraft:oak_leaves");
     }
 
     Solved solved = site.accept(site.solved());
@@ -379,12 +380,78 @@ final class BridgeRecordTest {
         stopped.summary());
   }
 
+  /// A trunk of logs in one column, from `bottom` to `top`.
+  private static void trunk(BridgeSite site, long x, long z, long bottom, long top) {
+    for (long y = bottom; y <= top; y++) {
+      site.blocks.put(new Position(x, y, z), "minecraft:oak_log");
+    }
+  }
+
+  @Test
+  void stopsAtLogsThatNoGrownLeafTouches() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    // A hut's wall over the deck, with a leaf that somebody placed against it.
+    for (long x = 12; x <= 14; x++) {
+      trunk(site, x, 0, 65, 67);
+    }
+    site.plants.put(
+        new Position(12, 68, 0),
+        new BlockState("minecraft:oak_leaves", Map.of("persistent", "true")));
+
+    Stopped stopped = site.stopped();
+
+    assertEquals(
+        "The bridge arch would take the minecraft:oak_log at [12, 65, 0], which no grown leaf"
+            + " touches, so it counts as built. Take those logs away or move the line.",
+        stopped.summary());
+  }
+
+  @Test
+  void namesTheTreesThatItFells() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    for (long x = 12; x <= 28; x += 16) {
+      trunk(site, x, 0, 41, 66);
+      site.blocks.put(new Position(x, 67, 0), "minecraft:oak_leaves");
+    }
+
+    Solution solution = site.solved();
+
+    assertTrue(
+        solution.summary().contains(" Fells 2 trees, at [12, 41, 0], [28, 41, 0]."),
+        solution.summary());
+  }
+
+  @Test
+  void takesABranchThatStepsAsPartOfTheTree() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    // The leaves grew on the upper part, which meets the lower one by an edge only.
+    trunk(site, 12, 0, 41, 64);
+    trunk(site, 13, 0, 65, 66);
+    site.blocks.put(new Position(13, 67, 0), "minecraft:oak_leaves");
+
+    assertTrue(site.solved().summary().contains(" Fells 1 tree, at [12, 41, 0]."));
+  }
+
+  @Test
+  void fellsATreeWhoseEveryLeafItTakes() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    // Its only leaf reaches into the deck, so a cut would leave the trunk bare.
+    trunk(site, 12, 2, 41, 64);
+    site.blocks.put(new Position(12, 64, 1), "minecraft:oak_leaves");
+
+    Solved solved = site.accept(site.solved());
+
+    assertTrue(
+        expecting(solved).stream().anyMatch(cell -> cell.at().equals(new Position(12, 50, 2))));
+  }
+
   @Test
   void fellsATreeThatReachesPastTheBoxItDeclares() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
     for (long y = 41; y <= 90; y++) {
       site.blocks.put(new Position(12, y, 0), "minecraft:oak_log");
     }
+    site.blocks.put(new Position(13, 45, 0), "minecraft:oak_leaves");
     assertTrue(site.design().declared().max().y() < 90);
 
     Solved solved = site.accept(site.solved());
@@ -398,6 +465,7 @@ final class BridgeRecordTest {
     for (long y = 41; y <= 90; y++) {
       site.blocks.put(new Position(12, y, 0), "minecraft:oak_log");
     }
+    site.blocks.put(new Position(13, 45, 0), "minecraft:oak_leaves");
     var kept = new Position(12, 90, 0);
     site.bridge.put("keep", List.of(new Box(kept, kept)));
 
@@ -458,6 +526,7 @@ final class BridgeRecordTest {
     for (long y = 41; y <= 66; y++) {
       site.blocks.put(new Position(12, y, 0), "minecraft:oak_log");
     }
+    site.blocks.put(new Position(12, 67, 0), "minecraft:oak_leaves");
     built(site);
     var deck = new Position(12, 64, 0);
     assertTrue(site.changes().containsKey(deck), "the deck takes the trunk's cell");

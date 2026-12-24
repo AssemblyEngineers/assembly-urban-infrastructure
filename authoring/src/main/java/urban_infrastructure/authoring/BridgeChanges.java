@@ -9,12 +9,15 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.StopSubject;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.lowering.Firmness;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -22,6 +25,7 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedCell;
+import urban_infrastructure.StructureMembers;
 
 /// What a bridge changes beside setting its parts: the trees and plants it clears, and the ground
 /// it gives back where it stood before and no longer does. Each is a cell of the solved file that
@@ -29,7 +33,8 @@ import urban_infrastructure.SolvedCell;
 ///
 /// @param cells the cells to clear and to give back, ordered by x, then z, then y
 /// @param cleared the cells that held vegetation
-record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared) {
+/// @param trees the lowest log of each tree that is felled
+record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared, List<Position> trees) {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
           .thenComparingLong(Position::z)
@@ -52,6 +57,7 @@ record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared) {
     Set<Position> room = BridgeClearing.room(design, lowered);
     List<VegetationClearing.Clear> clears =
         BridgeClearing.clears(design, record, room, set.keySet());
+    List<Position> trees = BridgeClearing.felled(design, record, clears);
     // Nothing of a tree that the plan clears is what was there before the bridge.
     record.fell(
         clears.stream()
@@ -97,6 +103,7 @@ record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared) {
         cells.put(guard.cell(), new SolvedCell(guard.cell(), guard.predecessor(), null));
       }
     }
+    requireOwnBlocksOffTheCarriedDeck(design, changes.restorations());
     for (GroundHistory.Restoration back : changes.restorations()) {
       Part ground =
           air(back.original())
@@ -105,7 +112,36 @@ record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared) {
       cells.put(back.cell(), new SolvedCell(back.cell(), back.predecessor(), ground));
     }
     takeWhatIsLeftOnNothing(design, cells, set.keySet());
-    return new BridgeChanges(List.copyOf(cells.values()), cleared);
+    return new BridgeChanges(List.copyOf(cells.values()), cleared, trees);
+  }
+
+  /// Refuses a carried deck that lies on blocks of the bridge's own, as when a bridge on its own
+  /// path comes to carry a road on the same line. The cells of a carried deck are the host's, so
+  /// the bridge can neither give them back nor hand them over.
+  ///
+  /// @throws earthworks.authoring.Refusal at the first such cell that the record would give back
+  private static void requireOwnBlocksOffTheCarriedDeck(
+      BridgeDesign design, List<GroundHistory.Restoration> restorations) {
+    Optional<Position> own =
+        restorations.stream()
+            .filter(back -> !air(back.predecessor()) && design.carried().contains(back.cell()))
+            .map(GroundHistory.Restoration::cell)
+            .findFirst();
+    if (own.isEmpty()) {
+      return;
+    }
+    Element structure = design.problem().element();
+    Position at = own.get();
+    String reason =
+        "The bridge "
+            + structure.name().text()
+            + " cannot carry "
+            + structure.element(StructureMembers.CARRIES.name()).text()
+            + " over its own blocks at "
+            + BridgeCheck.told(at)
+            + ". Roll back or move the bridge first, then let it carry the road.";
+    throw new Refusal(reason, new Box(at, at))
+        .at(new StopSubject(structure.name(), StructureMembers.CARRIES.name()));
   }
 
   /// Adds what would be left on nothing by the cells that the plan empties, such as snow on a deck

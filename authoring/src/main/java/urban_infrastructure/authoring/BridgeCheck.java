@@ -1,7 +1,6 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
-import earthworks.authoring.VanillaTraits;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -15,7 +14,6 @@ import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StopSubject;
-import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Part;
@@ -24,7 +22,6 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedCell;
-import urban_infrastructure.StructureMembers;
 import urban_infrastructure.authoring.check.CheckClearance;
 import urban_infrastructure.authoring.check.CheckKind;
 import urban_infrastructure.authoring.check.CheckRequest;
@@ -205,45 +202,6 @@ final class BridgeCheck {
 
   private static boolean abutment(Part part) {
     return body(part, PartClasses.ABUTMENT);
-  }
-
-  /// Refuses a carried deck that lies on blocks of the bridge's own, as when a bridge on its own
-  /// path comes to carry a road on the same line. The cells of a carried deck are the host's, so
-  /// the bridge can neither give them back nor hand them over.
-  ///
-  /// @throws Refusal at the first such cell in order of x, then z, then y
-  static void requireOwnBlocksOffTheCarriedDeck(BridgeDesign design, BridgeRecord record) {
-    Optional<Position> own =
-        design.carried().stream()
-            .sorted(ORDER)
-            .filter(
-                at -> block(design.problem().world(), at).filter(BridgeCheck::built).isPresent())
-            .filter(record::owns)
-            .findFirst();
-    if (own.isEmpty()) {
-      return;
-    }
-    Element structure = design.problem().element();
-    Position at = own.get();
-    String reason =
-        "The bridge "
-            + structure.name().text()
-            + " cannot carry "
-            + structure.element(StructureMembers.CARRIES.name()).text()
-            + " over its own blocks at "
-            + told(at)
-            + ". Roll back or move the bridge first, then let it carry the road.";
-    throw new Refusal(reason, new Box(at, at))
-        .at(new StopSubject(structure.name(), StructureMembers.CARRIES.name()));
-  }
-
-  /// Whether a block is none that the world has by itself: not air or water, and no plant.
-  private static boolean built(BlockState state) {
-    String block = state.block();
-    return !SupportBlocks.AIR.contains(block)
-        && !SupportBlocks.WATER.contains(block)
-        && !VanillaTraits.foliage().contains(block)
-        && !block.equals("minecraft:vine");
   }
 
   /// Refuses a set cell that holds water that its part may not displace. The check refuses the

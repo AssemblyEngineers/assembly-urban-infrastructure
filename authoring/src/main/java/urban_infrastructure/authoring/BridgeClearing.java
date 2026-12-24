@@ -4,12 +4,15 @@ import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
 import earthworks.authoring.VegetationClearing;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.StructureMembers;
@@ -21,7 +24,17 @@ import urban_infrastructure.StructureMembers;
 /// The room is the bridge's own cells and, on its own path, its deck and [BridgeFormation#HEADROOM]
 /// blocks over it, outside the keep boxes and the protections. Over a carried deck the room is the
 /// host's.
+///
+/// Logs that touch, by a face, an edge or a corner, are one tree here, as a branch steps. A tree
+/// has a leaf that grew, one that is not persistent, against one of its logs. Logs without one are
+/// what somebody built, or a trunk left standing, and stop the solve. So the bridge never cuts the
+/// last such leaf from a trunk and leaves it: it fells that tree.
 final class BridgeClearing {
+  private static final Comparator<Position> ROOT_FIRST =
+      Comparator.comparingLong(Position::y)
+          .thenComparingLong(Position::x)
+          .thenComparingLong(Position::z);
+
   private BridgeClearing() {}
 
   /// The cells that have to be free of vegetation: those the bridge sets and the headroom over its
@@ -66,6 +79,7 @@ final class BridgeClearing {
     var cells = new HashSet<>(room);
     while (true) {
       List<VegetationClearing.Clear> clears = plan(design, record, cells);
+      List<Position> bare = bareTrunks(design, record, clears);
       List<Position> gone =
           clears.stream()
               .map(VegetationClearing.Clear::cell)
@@ -75,13 +89,138 @@ final class BridgeClearing {
           gone.isEmpty()
               ? List.of()
               : design.problem().stranded(gone).stream().filter(at -> !set.contains(at)).toList();
-      if (left.isEmpty()) {
+      if (left.isEmpty() && bare.isEmpty()) {
         return clears;
       }
+      cells.addAll(bare);
       for (Position at : left) {
         take(design, cells, at);
       }
     }
+  }
+
+  /// The trees that the clears fell, each by its lowest log.
+  ///
+  /// @throws Refusal at logs that no leaf has grown on
+  static List<Position> felled(
+      BridgeDesign design, BridgeRecord record, List<VegetationClearing.Clear> clears) {
+    var roots = new ArrayList<Position>();
+    var seen = new HashSet<Position>();
+    for (VegetationClearing.Clear clear : clears) {
+      if (!VanillaTraits.logs().contains(clear.predecessor().block())
+          || seen.contains(clear.cell())) {
+        continue;
+      }
+      Set<Position> tree = tree(design, record, clear.cell());
+      seen.addAll(tree);
+      if (!grown(design, tree, Set.of())) {
+        throw built(design, clear.cell(), clear.predecessor().block());
+      }
+      roots.add(tree.stream().min(ROOT_FIRST).orElseThrow());
+    }
+    return roots;
+  }
+
+  /// One log of each trunk that the clears would strip of every grown leaf and leave standing.
+  private static List<Position> bareTrunks(
+      BridgeDesign design, BridgeRecord record, List<VegetationClearing.Clear> clears) {
+    var cut = new HashSet<Position>();
+    var leaves = new ArrayList<Position>();
+    for (VegetationClearing.Clear clear : clears) {
+      cut.add(clear.cell());
+      if (grownLeaf(clear.predecessor())) {
+        leaves.add(clear.cell());
+      }
+    }
+
+    var bare = new ArrayList<Position>();
+    var seen = new HashSet<Position>();
+    for (Position leaf : leaves) {
+      for (Position log : beside(leaf)) {
+        if (cut.contains(log) || seen.contains(log) || !standsAsWood(design, record, log)) {
+          continue;
+        }
+        Set<Position> tree = tree(design, record, log);
+        seen.addAll(tree);
+        if (!grown(design, tree, cut)) {
+          bare.add(log);
+        }
+      }
+    }
+    return bare;
+  }
+
+  /// The logs of one kind that touch the log at a cell, that one included. The bridge's own are no
+  /// part of a tree.
+  private static Set<Position> tree(BridgeDesign design, BridgeRecord record, Position log) {
+    String kind = block(design, log);
+    var tree = new HashSet<Position>();
+    var frontier = new ArrayList<Position>(List.of(log));
+    tree.add(log);
+    while (!frontier.isEmpty()) {
+      Position from = frontier.removeLast();
+      for (long x = -1; x <= 1; x++) {
+        for (long y = -1; y <= 1; y++) {
+          for (long z = -1; z <= 1; z++) {
+            var next = new Position(from.x() + x, from.y() + y, from.z() + z);
+            if (!tree.contains(next)
+                && captured(design, next).filter(state -> state.block().equals(kind)).isPresent()
+                && !record.owns(next)) {
+              tree.add(next);
+              frontier.add(next);
+            }
+          }
+        }
+      }
+    }
+    return tree;
+  }
+
+  /// Whether a leaf that grew, and that is not among those gone, is against one of the logs.
+  private static boolean grown(BridgeDesign design, Set<Position> logs, Set<Position> gone) {
+    return logs.stream()
+        .flatMap(log -> beside(log).stream())
+        .filter(at -> !gone.contains(at))
+        .anyMatch(at -> captured(design, at).filter(BridgeClearing::grownLeaf).isPresent());
+  }
+
+  private static boolean grownLeaf(BlockState state) {
+    return VanillaTraits.leaves().contains(state.block())
+        && !state.property("persistent", "false").equals("true");
+  }
+
+  private static boolean standsAsWood(BridgeDesign design, BridgeRecord record, Position at) {
+    return captured(design, at)
+            .filter(state -> VanillaTraits.logs().contains(state.block()))
+            .isPresent()
+        && !record.owns(at);
+  }
+
+  private static List<Position> beside(Position at) {
+    return List.of(
+        new Position(at.x() - 1, at.y(), at.z()),
+        new Position(at.x() + 1, at.y(), at.z()),
+        new Position(at.x(), at.y() - 1, at.z()),
+        new Position(at.x(), at.y() + 1, at.z()),
+        new Position(at.x(), at.y(), at.z() - 1),
+        new Position(at.x(), at.y(), at.z() + 1));
+  }
+
+  private static Optional<BlockState> captured(BridgeDesign design, Position at) {
+    return BridgeCheck.block(design.problem().world(), at);
+  }
+
+  private static Refusal built(BridgeDesign design, Position at, String block) {
+    String reason =
+        "The bridge "
+            + design.problem().element().name().text()
+            + " would take the "
+            + block
+            + " at "
+            + BridgeCheck.told(at)
+            + ", which no grown leaf touches, so it counts as built. Take those logs away or move"
+            + " the line.";
+    return new Refusal(reason, new Box(at, at)).at(design.line().source());
   }
 
   private static List<VegetationClearing.Clear> plan(
