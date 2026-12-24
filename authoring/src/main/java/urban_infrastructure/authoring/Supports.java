@@ -1,0 +1,381 @@
+package urban_infrastructure.authoring;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.function.Function;
+import java.util.function.IntToLongFunction;
+import org.assemblyengine.authoring.api.Lowering;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+
+/// Where the supports of a bridge can stand. A solver asks with the line, one row for each support
+/// of its type and what is around them, and gets every support with its place, or why there is no
+/// layout. It never gets part of an answer. The library builds nothing: [#ground] hands the answer
+/// to [TypeLayout], which lays it.
+///
+/// Every station here counts from the start of the line, as in a saved solution, and every height
+/// is a world height.
+///
+/// A bent of two legs under a crosshead every 12 stations, over a road:
+///
+/// ```java
+/// var bent =
+///     new Supports.Row(
+///         List.of(new Supports.Across(-2, -1), new Supports.Across(1, 2)),
+///         1,
+///         1,
+///         2,
+///         new Supports.Every(12, 6),
+///         station -> soffit(station) - 3,
+///         Optional.of(
+///             new Supports.Cap(new Supports.Across(-2, 2), 2, station -> soffit(station) - 1)));
+/// var question =
+///     new Supports.Question(
+///         Supports.walked(line, problem::lower, roles),
+///         line.first(),
+///         line.last(),
+///         List.of(bent),
+///         OptionalLong.empty(),
+///         OptionalLong.empty(),
+///         1,
+///         1,
+///         lowest,
+///         4,
+///         6,
+///         false,
+///         List.of(new Supports.Below(new Name("road"), Supports.Below.Kind.ROADWAY, roadway)),
+///         KeepOut.read(problem),
+///         SupportWorld.of(problem.world(), NaturalGround.read(problem), own::contains, -64));
+///
+/// switch (Supports.place(question)) {
+///   case Supports.Answer.Placed placed -> {
+///     Ground ground = Supports.ground(question, placed);
+///     // Lay the type over this ground with a TypeRequest.
+///   }
+///   case Supports.Answer.Refused refused -> {
+///     // Word each of refused.rejections() and stop.
+///   }
+/// }
+/// ```
+///
+/// ## Reason words
+///
+/// | Word | Meaning |
+/// | --- | --- |
+/// | `over_road` | A roadway or the clear height over it |
+/// | `over_water` | A cap that does not clear water |
+/// | `in_water` | A leg or footing in water, and the bridge does not set `in_water` |
+/// | `keep` | A `keep` box |
+/// | `protected` | A box the site protects |
+/// | `built` | Something built that `crosses` names |
+/// | `no_bearing` | A column with nothing that bears under it |
+/// | `on_ground` | The ground takes every leg, and no cap rests on rock under the structure |
+/// | `loose_cap` | A part of the cap that nothing would hold |
+/// | `unnamed` | Something built that `crosses` does not name |
+/// | `spacing` | Moved to keep `least` or to mirror the others, or no layout keeps `least` |
+/// | `max_span` | Moved so that no span is longer than `max_span`, or a span no layout closes |
+/// | `clearance` | The structure itself does not clear a road or water |
+/// | `long` | A support longer than the structure |
+/// | `uncaptured` | A cell that the snapshot does not hold |
+public final class Supports {
+  private Supports() {}
+
+  /// Decides where every support can stand. It reads the world and the walked line and changes
+  /// nothing, so the same question gives the same answer.
+  ///
+  /// The structure itself comes first: it has to clear the roads and the water below it, and
+  /// nothing built may be under it that `crosses` does not name. Either refuses the question at
+  /// once.
+  ///
+  /// The wanted places of a row are those of `docs/types.md`: even spacing at `every`, or at `span`
+  /// where the structure has one, without the two ends where the abutments stand, or the one place
+  /// of `at`. A repeated support may stand up to `every - least` stations from its wanted place,
+  /// and one with `at` up to `within`.
+  ///
+  /// A repeated support is left out when every place in its reach is barred by a roadway, a `keep`
+  /// box, a protection, water that it may not stand in or something built that `crosses` names. A
+  /// support with `at` is never left out. Where a place in reach is free of all of these and fails
+  /// for another reason, the question is refused with that reason. The abutments are not judged
+  /// here: `TypeLayout` stops where one has nothing to stand on.
+  ///
+  /// The supports that are left stand in the layout that keeps `least` within each row and
+  /// `max_span` over all of them with the abutments, has the smallest total move, then the smallest
+  /// largest move, then moves toward the middle of the structure, then takes the earlier stations.
+  /// Two neighbors of a row never have to stand farther apart than their wanted places do. Rows do
+  /// not keep `least` from one another and may stand in each other, as `TypeLayout` lays them.
+  ///
+  /// A question that is the same seen from either end gets an answer that is too, whenever such a
+  /// layout exists, even where another would move less in all. Where there is none, such as a
+  /// support in the middle that has to leave it, the order above decides, so of two places as near
+  /// the one toward the start wins.
+  ///
+  /// Cost: each support is judged at up to `w = 2 * reach + 1` places. The search of a row of `s`
+  /// supports takes `O(s * w^2)` steps, up to `log w` times over. Only where the layouts of the
+  /// rows searched one by one break `max_span` are all rows searched together, in `O(n * w^(r +
+  /// 2))` steps for `n` supports of which `r` rows repeat. A refusal for `max_span` searches again
+  /// for the smallest span that has a layout, up to `log` of the length times.
+  ///
+  /// @throws Refusal when the walked line cannot give a column of a support, as `TypeLayout` throws
+  public static Answer place(Question question) {
+    Objects.requireNonNull(question, "a placement needs a question");
+    throw new UnsupportedOperationException("Supports.place is not implemented yet");
+  }
+
+  /// The ground that answers [TypeLayout] as an answer decided: each support stands, moves or is
+  /// left out as the answer says, and bearing is as the library read it, under the abutments too.
+  /// An abutment is as long as the question says. It answers for the question's own supports only,
+  /// and no wall turns back on it.
+  public static Ground ground(Question question, Answer.Placed answer) {
+    Objects.requireNonNull(question, "the ground needs the question");
+    Objects.requireNonNull(answer, "the ground needs the answer");
+    throw new UnsupportedOperationException("Supports.ground is not implemented yet");
+  }
+
+  /// The walked line of a structure, laid by the Engine as `TypeLayout` lays it.
+  ///
+  /// @param lower the Engine's lowering, `problem::lower`
+  /// @param roles the roles of the structure, of which only `body` is used
+  public static Walked walked(
+      StructureLine line, Function<List<Form>, Lowering> lower, TypeRoles roles) {
+    return Walk.of(line, lower, roles)::stretch;
+  }
+
+  /// The blocks that each station of a structure's line covers on the lines beside it.
+  @FunctionalInterface
+  public interface Walked {
+    /// The columns of one station's stretch on the line of an offset, negative to the left. Only
+    /// their x and z are read, and offset 0 gives the line itself.
+    List<Position> stretch(long across, int station);
+  }
+
+  /// A run of offsets across the line, negative to the left, both ends included.
+  public record Across(long from, long to) {
+    /// Checks the order.
+    public Across {
+      require(from <= to, "the offsets run from the left to the right");
+    }
+  }
+
+  /// A beam across the top of the legs.
+  ///
+  /// @param columns the offsets it covers
+  /// @param deep how many blocks deep it is
+  /// @param top the height of its highest block when the support's middle is at a station, directly
+  ///   under the soffit
+  public record Cap(Across columns, long deep, IntToLongFunction top) {
+    /// Checks the depth.
+    public Cap {
+      Objects.requireNonNull(columns, "a cap needs its columns");
+      require(deep >= 1, "a cap is at least 1 deep");
+      Objects.requireNonNull(top, "a cap needs its height");
+    }
+  }
+
+  /// Where a support of a row is wanted.
+  public sealed interface Spacing {}
+
+  /// Repeated at about `every` stations.
+  ///
+  /// @param least the closest two of them may come
+  public record Every(long every, long least) implements Spacing {
+    /// Checks the values.
+    public Every {
+      require(least >= 1 && least <= every, "least is from 1 to every");
+    }
+  }
+
+  /// Once, at a fraction of the structure.
+  ///
+  /// @param at the fraction, from 0 to 1
+  /// @param within how many stations it may move either way
+  public record At(Rational at, long within) implements Spacing {
+    /// Checks the values.
+    public At {
+      Objects.requireNonNull(at, "a fixed support needs its place");
+      require(within >= 0, "within is 0 or more");
+    }
+  }
+
+  /// One support of the type. Its place in the question's list is its row.
+  ///
+  /// @param legs the offsets of each leg, the left one first
+  /// @param footingOut how far a footing reaches past a leg all round, 0 with no footing
+  /// @param footingDeep how deep a footing is, 0 with no footing
+  /// @param thick how many stations it covers
+  /// @param spacing where it is wanted
+  /// @param top the height of the highest block of its legs when its middle is at a station
+  /// @param cap the beam on the legs
+  public record Row(
+      List<Across> legs,
+      long footingOut,
+      long footingDeep,
+      int thick,
+      Spacing spacing,
+      IntToLongFunction top,
+      Optional<Cap> cap) {
+    /// Checks the values and copies the legs.
+    public Row {
+      legs = List.copyOf(legs);
+      require(!legs.isEmpty(), "a support has a leg");
+      require(footingOut >= 0 && footingDeep >= 0, "a footing's sizes are 0 or more");
+      require(thick >= 1, "a support covers at least 1 station");
+      Objects.requireNonNull(spacing, "a support needs its wanted places");
+      Objects.requireNonNull(top, "a support needs the height of its legs");
+      Objects.requireNonNull(cap, "a support has a cap or none");
+    }
+  }
+
+  /// Something below the structure that `crosses` names.
+  ///
+  /// @param name its element
+  /// @param kind what it is
+  /// @param cells for a roadway, the blocks of its surface, at every height a column has one, as
+  ///   `HostLine` gives them; for water, its surface blocks; for anything built, its blocks. A
+  ///   built block in a column that has one of these is taken to be its own
+  public record Below(Name name, Kind kind, List<Position> cells) {
+    /// Copies the cells.
+    public Below {
+      Objects.requireNonNull(name, "a crossed thing needs its name");
+      Objects.requireNonNull(kind, "a crossed thing needs its kind");
+      cells = List.copyOf(cells);
+    }
+
+    /// What a crossed thing is.
+    public enum Kind {
+      ROADWAY,
+      WATER,
+      BUILT
+    }
+  }
+
+  /// What [#place] is asked.
+  ///
+  /// @param walk the walked line
+  /// @param first the structure's first station
+  /// @param last the structure's last station
+  /// @param rows one for each support of the type, in the type's order
+  /// @param maxSpan the type's `max_span`
+  /// @param span the structure's own `span`, which replaces the `every` of repeated supports
+  /// @param startAbutment how many stations long the abutment at the first station is
+  /// @param endAbutment how many stations long the one at the last station is
+  /// @param lowest the height of the lowest block of the deck, and of what hangs from it, or of the
+  ///   deck it carries, in each column under it, by the column at height 0. Supports, caps and
+  ///   abutments are not counted
+  /// @param clearOverRoad the blocks that stay clear over a road, `clear_over_road`
+  /// @param clearOverWater the blocks that stay clear over water, `clear_over_water`
+  /// @param inWater whether the bridge sets `in_water`
+  /// @param below the roadways, waters and built things that `crosses` names
+  /// @param keepOut the boxes the structure may not touch
+  /// @param world the blocks around it
+  public record Question(
+      Walked walk,
+      int first,
+      int last,
+      List<Row> rows,
+      OptionalLong maxSpan,
+      OptionalLong span,
+      int startAbutment,
+      int endAbutment,
+      Map<Position, Long> lowest,
+      long clearOverRoad,
+      long clearOverWater,
+      boolean inWater,
+      List<Below> below,
+      KeepOut keepOut,
+      SupportWorld world) {
+    /// Checks the values and copies the collections.
+    public Question {
+      Objects.requireNonNull(walk, "a question needs the walked line");
+      require(first >= 0 && first < last, "a structure has at least two stations");
+      rows = List.copyOf(rows);
+      Objects.requireNonNull(maxSpan, "a question has max_span or none");
+      require(span.isEmpty() || span.getAsLong() >= 1, "span is at least 1");
+      require(startAbutment >= 1 && endAbutment >= 1, "an abutment is at least 1 station long");
+      lowest = Map.copyOf(lowest);
+      require(!lowest.isEmpty(), "a structure has columns");
+      require(clearOverRoad >= 0 && clearOverWater >= 0, "a clear height is 0 or more");
+      below = List.copyOf(below);
+      Objects.requireNonNull(keepOut, "a question needs the boxes to keep off");
+      Objects.requireNonNull(world, "a question needs the world");
+    }
+  }
+
+  /// What [#place] answers.
+  public sealed interface Answer {
+    /// A layout.
+    ///
+    /// @param places every support of every row, by row and then along the line
+    /// @param longestSpan the most stations between two neighboring supports or abutments
+    /// @param bearings the height of the highest block that bears in each column under the
+    ///   structure, a support or a cap, by the column at height 0
+    record Placed(List<Place> places, long longestSpan, Map<Position, Long> bearings)
+        implements Answer {
+      /// Copies the collections.
+      public Placed {
+        places = List.copyOf(places);
+        bearings = Map.copyOf(bearings);
+      }
+    }
+
+    /// No layout.
+    ///
+    /// @param rejections why, one or more
+    record Refused(List<Rejection> rejections) implements Answer {
+      /// Copies the list.
+      public Refused {
+        rejections = List.copyOf(rejections);
+      }
+    }
+  }
+
+  /// One support of a layout.
+  ///
+  /// @param row its row in the question
+  /// @param wanted the station its middle is wanted at
+  /// @param station the station its middle is at, `wanted` when it is left out
+  /// @param move how many stations its first station is from the wanted one, toward the end of the
+  ///   line when above 0
+  /// @param footings for each leg of its row, the height of its lowest level block, which is
+  ///   directly above the highest bearing under it, or empty for a leg that the ground takes. None
+  ///   for a support that is left out
+  /// @param reason why it moved or was left out, one of the reason words, empty when neither
+  /// @param crossed the named thing behind the reason
+  /// @param leftOut whether it is left out
+  /// @param trees the logs, leaves and vines where it stands, which have to be cleared
+  public record Place(
+      int row,
+      int wanted,
+      int station,
+      int move,
+      List<OptionalLong> footings,
+      String reason,
+      Optional<Name> crossed,
+      boolean leftOut,
+      List<Position> trees) {
+    /// Copies the lists.
+    public Place {
+      footings = List.copyOf(footings);
+      trees = List.copyOf(trees);
+    }
+  }
+
+  /// One reason for no layout.
+  ///
+  /// @param reason one of the reason words
+  /// @param box the blocks concerned
+  /// @param station the station concerned
+  /// @param crossed the named thing behind the reason
+  public record Rejection(String reason, Box box, int station, Optional<Name> crossed) {}
+
+  private static void require(boolean holds, String rule) {
+    if (!holds) {
+      throw new IllegalArgumentException(rule);
+    }
+  }
+}
