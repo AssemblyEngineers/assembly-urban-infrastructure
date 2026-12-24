@@ -703,9 +703,9 @@ stands, and counts as placed. A bridge with no layout stops with the reason, a b
 where one is at fault, the member, and nothing is written.
 
 A bridge declares a box: the columns of its line or stretch, widened by how far its deck, supports
-and footings reach, from the bottom of the world to 8 blocks over its deck, within the site. The
-solver reads no block outside it, and the check refuses a cell outside it. Besides what the check
-holds it to, a bridge stops on:
+and footings reach, and inside a sharp bend as far as those lie from the stretch, from the bottom
+of the world to 8 blocks over its deck, within the site. The solver reads no block outside it, and
+the check refuses a cell outside it. Besides what the check holds it to, a bridge stops on:
 
 * a line of fewer than 3 stations
 * a stretch of a carried deck with natural ground directly under all of it, which leaves nothing

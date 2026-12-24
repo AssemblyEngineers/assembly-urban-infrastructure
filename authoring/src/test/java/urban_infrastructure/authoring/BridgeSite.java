@@ -70,6 +70,9 @@ final class BridgeSite {
   /// The block the ground is of.
   String rock = "minecraft:stone";
 
+  /// The site's bounds, which are also what the snapshot holds.
+  Box bounds = BOUNDS;
+
   /// A bridge 3 wide on a straight path at height 64 toward +x.
   static BridgeSite straight(String type, long length) {
     var site = new BridgeSite();
@@ -132,7 +135,7 @@ final class BridgeSite {
                   default -> types.get(wanted);
                 };
               }
-              case "bounds" -> BOUNDS;
+              case "bounds" -> bounds;
               case "protections" -> protections;
               case "setting" -> none;
               case "world" -> snapshot();
@@ -152,7 +155,7 @@ final class BridgeSite {
         (name, arguments) -> {
           var at =
               new Position((Integer) arguments[0], (Integer) arguments[1], (Integer) arguments[2]);
-          if (!HostLine.contains(BOUNDS, at)) {
+          if (!HostLine.contains(bounds, at)) {
             throw new IllegalStateException("not captured");
           }
           read.add(at);

@@ -86,6 +86,26 @@ final class SupportRows {
     return reach;
   }
 
+  /// The cells of the structure's stations on the outermost line of each side, as far out as
+  /// [#reach] that a line can be laid. On the inside of a bend sharper than a right angle they lie
+  /// well past the columns square to those stations.
+  List<Position> outermost() {
+    var cells = new ArrayList<Position>();
+    for (int sign : new int[] {-1, 1}) {
+      for (long across = reach(); across > 0; across--) {
+        try {
+          for (int station = frame.first; station <= frame.last(); station++) {
+            cells.addAll(frame.walk.stretch(sign * across, station));
+          }
+          break;
+        } catch (Refusal unlaid) {
+          // Nothing is built on a line that cannot be laid, so the next one in is the outermost.
+        }
+      }
+    }
+    return cells;
+  }
+
   /// The world height of the lowest block of the deck at a line station, joining cells aside.
   long soffit(int station) {
     return frame.world(deck.soffit(station));
