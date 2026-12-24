@@ -242,12 +242,14 @@ calls `TypeLayout.lay` with a `TypeRequest`:
 | `kitPath` | The kit's file as `library:path`, for the stops that name it: the kind's default when the structure leaves `kit` out, else empty |
 | `keepOut` | The boxes the structure may not touch, added with `keeping(KeepOut.read(problem))`, so that a block that [joins a loose end](docs/types.md#braces) takes none of theirs |
 
-The result has the `SolvedLine` and the `cells` to save with `SolvedWriter`, the `forms` to lower
-them with `Problem.lower`, the walked surface of the structure's own deck for `requireDeckSteps` and
-the clear space of a tunnel. A type that cannot be built along the line throws a `Refusal` that
-names the type and the record. The lowerer then returns `StructureForms.lower`, which reads the saved
-file and gives one walked sweep, and cells set one by one where the sweep had to give up part of a
-stretch.
+The result has the `SolvedLine`, the `cells` and the `carried` boxes to save with `SolvedWriter`,
+the `forms` to lower them with `Problem.lower`, the walked surface of the structure's own deck for
+`requireDeckSteps` and the clear space of a tunnel. A type that cannot be built along the line
+throws a `Refusal` that names the type and the record. The lowerer then returns
+`StructureForms.lower`, which reads the saved file and gives one walked sweep, cells set one by one
+where the sweep had to give up part of a stretch, and a `Form.Carrier` for each saved box. A kind
+that reads its saved file itself, as one with a formation does, returns
+`StructureForms.forms(structure, solved)`, which gives the same.
 
 The classes that the layout gives its parts are these. A deck is `surface` at the line's height,
 `edge` above it and `body` below it. A lamp is `fixture`. Everything else is `body`. Nothing is
@@ -399,6 +401,53 @@ corner outside the site and a width wider than the site.
 `HostLine` does not apply a host's own limits, such as a steepest grade. A structure that carries
 the host applies its own, as [below](#a-structures-line-and-stretch).
 
+### What a carried kind declares
+
+A host says where its deck stands on nothing, and a structure that carries it claims that stretch.
+Where no element claims a cell of it, `ae plan` reports `AE4173` at the host, with the cells and one
+finding for each stretch: `No element carries this span of road: stations 31 to 33`. The Engine
+still writes that plan, and marks it as blocking. The
+[stand-in road](#the-stand-in-road) does the following, and a road of another component has to do
+the same.
+
+* Each station of its line either stands on the ground, and then has rows in the host's formation,
+  or is part of a span. There is no third state.
+* A column of the deck belongs to the station of the whole line nearest to it in plan, the earlier
+  one when two are as near, and has that station's height. The columns are those of
+  `Line.cells(width)`. The formation, the spans and the claims of structures all use this rule, so
+  a structure from one station to another claims exactly the columns of a span over those stations.
+* The lowerer returns `Form.Span(box, label)` for boxes that hold exactly the columns of the
+  stations that do not stand, each at its height, and no column of a station that does. A box holds
+  the block at that height and none above or below it.
+* The label names one unbroken stretch by its first and last station, `stations 31 to 33` or
+  `station 5`, and every box of the stretch has it. The Engine prints it after its message and
+  makes one finding for each label.
+* The solver decides where the host stands and saves the stretches in its solved file. The lowerer
+  lays them and reads no block of the world. The solver takes natural blocks for ground and passes
+  over built ones, so that what holds the deck up is not taken for ground.
+* A span sets no block. The host sets its own deck, and a box without a cell of that deck is
+  `AE4174`.
+
+A structure built with the library declares nothing of its own. Its solver saves
+`TypeLayout.carried()`, the columns of its stretch at their heights and as deep as the deck it was
+given, and `StructureForms` returns a `Form.Carrier` for each box, with the element that `carries`
+names. A bridge, a wall and a tunnel claim alike.
+
+What the Engine and these rules do not cover:
+
+* Two structures can claim one stretch. Two identical ones in two files conflict in their blocks,
+  and in one file the later takes the cells. Two whose blocks miss each other plan with no finding.
+  A lowerer sees its own element alone, so only the Engine could report this.
+* The Engine judges no span of an element that a pending or failed element names. While a span is
+  uncarried that no such element names, `ae solve` refuses to solve anything, by name too. So write
+  a structure for every host that hangs before solving, and when moving a structure to another
+  host, declare in the same edit what carries the first.
+* A structure whose blocks replace the natural ground under a station that stands on it leaves that
+  station off the ground at the host's next solve. The station is within the structure's stretch,
+  so the structure claims it once it is solved again.
+* A column has one height even where the line passes over itself, so there neither a span nor a
+  claim names the other deck. The stand-in road refuses such a line.
+
 ### The stand-in road
 
 No road component exists yet, so the tests use their own, [`tests/road`](tests/road/), with the
@@ -408,7 +457,10 @@ fixture site and is never published.
 It keeps `line`, `radius`, `width`, `kit` and two solved members that one solve gives. The
 `formation` is in Earthworks' format, which an earthwork reads when it lists the road in `fits`.
 `solved` says what the two were solved from, since that format has room for neither: a version
-byte, 1, the digest of the road's own members and the digest of the kit's bytes.
+byte, 2, the digest of the road's own members and the digest of the kit's bytes. After them come the
+stretches that stand on nothing, with their boxes, as
+[`SolvedFrom`](tests/road/engine/src/main/java/fixture/road/SolvedFrom.java) lays them out. The
+lowerer returns a span for each box, as [above](#what-a-carried-kind-declares).
 
 It owns its deck, one walked sweep drawn from the kit's section `deck_` and the width, such as
 `deck_3`, so a structure that carries it builds only underneath. The paint `deck` is the surface
@@ -721,8 +773,8 @@ Urban Infrastructure has no kind that sets cells yet, so the site also holds fou
 components: a [small one](tests/post/) that requires it, the
 [stand-in road](#the-stand-in-road), the [test structure](#the-test-structure) and the
 [test wall and tunnel](#the-test-wall-and-tunnel). `planTest` solves
-a post and a road with `ae solve --stale`, accepts both results and plans them with no findings
-against a synthetic four-chunk world. It
+a post, a road and a structure that carries the road with `ae solve --stale`, accepts the results
+and plans them with no findings against a synthetic four-chunk world. It
 compares the post's saved bytes and cells and the road's formation and deck with values written
 by hand. Inside the square that holds the road's one curve, it checks the deck's height and shape
 rather than each cell. It then edits the post, solves it by name with `ae solve` and plans again.
@@ -770,6 +822,11 @@ and an element of the site with the name of a type is `AE2005`. A new bridge tha
 solves. A copy of `std_arch` gives the cells of the original, and changing the copy's rise leaves
 the structures that use `std_arch` current. `ae check` verifies only the receipt of an apply, so
 planning is what checks the library.
+
+In other copies, [`tests/fixture_carried.py`](tests/fixture_carried.py) holds the road and the
+structures to [what a carried kind declares](#what-a-carried-kind-declares). It deletes a bridge and
+restores it, shortens one, points one at another road, declares two on one road, carries the road
+with a wall and with a tunnel, and solves the road again over a standing bridge.
 
 Another copy holds the road, one structure that carries it and an earthwork that fits the
 structure. `planTest` takes them through [how staleness flows](#how-staleness-flows) and a design

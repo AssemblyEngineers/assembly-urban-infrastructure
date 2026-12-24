@@ -842,6 +842,7 @@ reads.
 | A slot | One `Slot`, or two for `side = both`, with `follows` the name of the section |
 | Courses, coping, abutments, lining, ribs, lamps and portals | Sections, as for a support |
 | The clear space of a tunnel | Removals of the natural blocks in it, which the solved file records as intact ground |
+| The deck of a carried element | A `Form.Carrier` for each box of its columns along the structure's stretch, which sets no block |
 
 The order in [which cell wins](#which-cell-wins) goes into the `tag` of each part. With equal tags
 the Engine lets a later section win and a brace win over any section, which is the other way round.

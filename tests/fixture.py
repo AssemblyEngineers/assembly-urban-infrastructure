@@ -9,6 +9,7 @@ import tempfile
 from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import AIR, planned_cells
+from fixture_carried import verify_carried
 from fixture_kits import verify_shipped_kits
 from fixture_library import verify_library
 from fixture_publication import private_site, staging_site
@@ -257,6 +258,7 @@ def verify(runtime, target, component, earthworks, forbidden):
     verify_type_names(runtime, target)
     verify_earthwork_follows_road(runtime, target)
     verify_structures(runtime, target)
+    verify_carried(runtime, target)
     verify_staleness(runtime, target)
     verify_shipped_kits(runtime, target)
     verify_types(runtime, target)
