@@ -63,7 +63,7 @@ final class BridgeSolverTest {
     Stopped stopped = site.stopped();
 
     assertTrue(
-        stopped.summary().contains("no rock bears the bridge above the bottom of the site"),
+        stopped.summary().contains("the site ends before any rock bears the bridge"),
         stopped.summary());
   }
 
@@ -196,7 +196,9 @@ final class BridgeSolverTest {
   void stopsOverSomethingBuiltThatCrossesDoesNotName() {
     Stopped stopped = overARoad().stopped();
 
-    assertTrue(stopped.summary().contains("crosses does not name"), stopped.summary());
+    assertTrue(
+        stopped.summary().contains("neither known natural ground nor named in crosses"),
+        stopped.summary());
     assertEquals("crosses", stopped.stops().getFirst().subject().orElseThrow().member().text());
   }
 
