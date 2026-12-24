@@ -294,7 +294,7 @@ The caller builds one `CheckRequest`:
 | `cells` | What `Problem.lower` gives, with the part of each cell |
 | `removed` | The cells of the solved file that have no part, which clear a block |
 | `declared` | The box the solver says it stays inside |
-| `world` | A `CheckWorld`: `problem.world()`, which blocks are natural and which bear, and the bottom of the world. A kind takes the two tables from Earthworks, which does not publish them yet. The API gives a solver no way to ask for the bottom, so the caller has to know its dimension: -64 in the overworld |
+| `world` | A `CheckWorld`: `problem.world()`, which blocks are natural and which bear, and the bottom of the world. `SupportWorld.naturalBlocks` and `SupportWorld.bearingBlocks` give the two tables from Earthworks' `NaturalGround`. The API gives a solver no way to ask for the bottom, so the caller has to know its dimension: -64 in the overworld |
 | `roads`, `water` | A `CheckClearance` for each roadway and water below: its blocks and the clear height over them, from the site's `clear_over_road` and `clear_over_water` |
 | `deckColumns` | The columns the deck has to cover: one for each station of the structure's stretch |
 | `carried` | The blocks of the whole deck of the element the structure carries, or none. The structure may take none of them, and its columns, its caps and the search for floating cells go through them |
