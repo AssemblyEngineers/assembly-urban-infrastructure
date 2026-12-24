@@ -9,12 +9,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Problem;
@@ -27,6 +29,7 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
 /// Checks a road and publishes the ground it needs as an Earthworks formation: a column under the
@@ -46,6 +49,8 @@ final class RoadSolver implements Solver {
 
   /// Clear cells above the pinned ground: the deck and the eight blocks above its surface.
   private static final int CLEAR_ABOVE = 9;
+
+  private static final BlockState AIR = new BlockState("minecraft:air", Map.of());
 
   @Override
   public Outcome solve(Problem problem, Job job) {
@@ -115,8 +120,9 @@ final class RoadSolver implements Solver {
       }
     }
 
-    ByteBuffer solved = solvedFrom(road, Spans.of(course, stands));
-    GroundHistory history = claim(problem, design, formation);
+    var cleared = new ArrayList<Position>();
+    GroundHistory history = claim(problem, design, formation, cleared);
+    ByteBuffer solved = solvedFrom(road, Spans.of(course, stands), cleared);
     String summary = count + " of " + stations.size() + " stations stand on the ground.";
     return new Solution(
         new Name("formation"),
@@ -129,27 +135,44 @@ final class RoadSolver implements Solver {
   }
 
   /// Claims the deck's cells in the formation. A road that is built keeps them as its own, and the
-  /// history says what each held before the road, which a claim has to name.
-  private static GroundHistory claim(Problem problem, Design design, Formation.Builder formation) {
+  /// history says what each held before the road, which a claim has to name. Where the deck covers
+  /// one half of a plant of two blocks, the other is claimed too and added to `cleared`, since a
+  /// history takes both halves or neither.
+  private static GroundHistory claim(
+      Problem problem, Design design, Formation.Builder formation, List<Position> cleared) {
     Element road = problem.element();
     var store = new StoreName(Optional.of(road.name()), "ground.aeground");
-    GroundHistory history = GroundHistory.open(problem, new Name("solved"), store, List.of());
+    GroundHistory history = GroundHistory.open(problem, new Name("solved"), store, SolvedFrom.TALL);
     Lowering deck;
     try {
       deck = problem.lower(List.of(Engine.deck(road)));
     } catch (LoweringRefusal impossible) {
       throw new IllegalStateException("The solver took a road that cannot be laid", impossible);
     }
-    ((Lowered) deck)
-        .cells().entrySet().stream()
-            .filter(cell -> cell.getValue().part().isPresent())
-            .sorted(Map.Entry.comparingByKey(ORDER))
-            .forEach(cell -> {
-              // What somebody built is left for the Engine's plan to refuse.
-              if (Ground.replaceable(history.originalBlock(cell.getKey()))) {
-                history.write(cell.getKey(), cell.getValue().state());
+    Map<Position, LoweredCell> cells = ((Lowered) deck).cells();
+    cells.entrySet().stream()
+        .filter(cell -> cell.getValue().part().isPresent())
+        .sorted(Map.Entry.comparingByKey(ORDER))
+        .forEach(cell -> {
+          Position at = cell.getKey();
+          String original = history.originalBlock(at);
+          // What somebody built is left for the Engine's plan to refuse.
+          if (!Ground.replaceable(original)) {
+            return;
+          }
+          history.write(at, cell.getValue().state());
+          // The history names a block without its properties, so the other half of a plant is the
+          // neighbor above or below of the same name.
+          if (SolvedFrom.TALL.contains(original)) {
+            for (long dy : new long[] {-1, 1}) {
+              var other = new Position(at.x(), at.y() + dy, at.z());
+              if (!cells.containsKey(other) && history.originalBlock(other).equals(original)) {
+                history.write(other, AIR);
+                cleared.add(other);
               }
-            });
+            }
+          }
+        });
     if (!history.finish().restorations().isEmpty()) {
       var reason = "The stand-in road cannot move once it is built.";
       throw new Refusal(reason, design.around(0, design.cornerCount() - 1), design.line());
@@ -159,16 +182,31 @@ final class RoadSolver implements Solver {
   }
 
   /// The `solved` member, as [SolvedFrom] reads it.
-  private static ByteBuffer solvedFrom(Element road, List<Spans.Stretch> stretches) {
+  private static ByteBuffer solvedFrom(
+      Element road, List<Spans.Stretch> stretches, List<Position> cleared) {
     ByteBuffer digest = road.digest();
     ByteBuffer kit = road.dataFileDigest(Engine.KIT);
     byte[] spans = Spans.bytes(stretches);
-    return ByteBuffer.allocate(1 + digest.remaining() + kit.remaining() + spans.length)
-        .put(SolvedFrom.VERSION)
-        .put(digest)
-        .put(kit)
-        .put(spans)
-        .flip();
+    ByteBuffer solved =
+        ByteBuffer.allocate(
+                1
+                    + digest.remaining()
+                    + kit.remaining()
+                    + spans.length
+                    + 4
+                    + cleared.size() * SolvedFrom.CELL_BYTES)
+            .put(SolvedFrom.VERSION)
+            .put(digest)
+            .put(kit)
+            .put(spans)
+            .putInt(cleared.size());
+    for (Position at : cleared) {
+      solved
+          .putInt(Math.toIntExact(at.x()))
+          .putInt(Math.toIntExact(at.y()))
+          .putInt(Math.toIntExact(at.z()));
+    }
+    return solved.flip();
   }
 
   private static ByteBuffer bytes(Formation.Builder formation) {

@@ -10,18 +10,24 @@ import org.assemblyengine.extension.api.space.Position;
 
 /// What the road's `solved` member holds: a version byte, the digest of the road's own members and
 /// the digest of its kit's bytes, which its formation was solved from, then the stretches that
-/// stand on nothing. The formation is in Earthworks' format, which has room for none of these, so
-/// the road keeps them beside it. The solver writes the file and the lowerer reads it.
+/// stand on nothing and the cells to clear. The formation is in Earthworks' format, which has room
+/// for none of these, so the road keeps them beside it. The solver writes the file and the lowerer
+/// reads it.
 ///
 /// After the digests comes the number of stretches, and for each its first and last station, the
 /// number of its boxes and, for each box, x, y and z of its lowest cell and then of its highest.
-/// Every number is a signed integer of four bytes, the highest byte first.
+/// Then comes the number of cells to clear and x, y and z of each: the other halves of plants that
+/// the deck covers one half of. Every number is a signed integer of four bytes, the highest byte
+/// first.
 public final class SolvedFrom {
   /// The version of the file. A file of another version is solved again.
-  public static final byte VERSION = 2;
+  public static final byte VERSION = 3;
 
   /// The version byte, two SHA-256 digests and the number of stretches.
   public static final int HEAD_BYTES = 69;
+
+  /// The three coordinates of a cell to clear.
+  public static final int CELL_BYTES = 12;
 
   /// The first and last station and the number of boxes of a stretch.
   public static final int STRETCH_BYTES = 12;
@@ -29,11 +35,23 @@ public final class SolvedFrom {
   /// The six coordinates of a box.
   public static final int BOX_BYTES = 24;
 
+  /// The plants of two blocks, one of which is cleared where the deck covers the other.
+  public static final List<String> TALL =
+      List.of(
+          "minecraft:tall_grass",
+          "minecraft:large_fern",
+          "minecraft:sunflower",
+          "minecraft:lilac",
+          "minecraft:rose_bush",
+          "minecraft:peony",
+          "minecraft:pitcher_plant",
+          "minecraft:small_dripleaf");
+
   private SolvedFrom() {}
 
-  /// The spans a saved file gives the road, one for each box, or null when the file is not one that
-  /// a solve of the road would write today.
-  public static List<Form> spans(ByteBuffer saved, Element road) {
+  /// The forms a saved file adds to the road's deck, a span for each box and a removal for each
+  /// cell to clear, or null when the file is not one that a solve of the road would write today.
+  public static List<Form> forms(ByteBuffer saved, Element road) {
     if (saved.remaining() < HEAD_BYTES || saved.get() != VERSION) {
       return null;
     }
@@ -48,7 +66,25 @@ public final class SolvedFrom {
         return null;
       }
     }
-    return stretches < 0 || saved.remaining() != 0 ? null : spans;
+    return stretches < 0 || !addRemovals(saved, spans) ? null : spans;
+  }
+
+  /// Reads the cells to clear, which end the file.
+  private static boolean addRemovals(ByteBuffer saved, List<Form> forms) {
+    if (saved.remaining() < 4) {
+      return false;
+    }
+    int cells = word(saved);
+    if (cells < 0
+        || saved.remaining() % CELL_BYTES != 0
+        || saved.remaining() / CELL_BYTES != cells) {
+      return false;
+    }
+    for (int i = 0; i < cells; i++) {
+      Position at = position(saved);
+      forms.add(new Form.Removal(new Box(at, at), TALL));
+    }
+    return true;
   }
 
   /// Which stretch it is, in the words of its span, which the Engine prints after its message.

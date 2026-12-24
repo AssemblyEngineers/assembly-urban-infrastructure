@@ -108,6 +108,8 @@ def selectors(site, standing=None):
     listed["blocks"] |= shipped_kits.registry()
     for name in ("water", "seagrass", "oak_log", "oak_leaves"):
         listed["blocks"].setdefault("minecraft:" + name, family(False))
+    halves = {"default": {"half": "lower"}, "properties": {"half": ["lower", "upper"]}}
+    listed["blocks"]["minecraft:tall_grass"] = family(False) | {"states": halves}
     captured = json.loads((site / ".ae/snapshots" / (snapshot + ".json")).read_bytes())
     captured["chunks"] = [
         chunk(x, z, standing or {}) for z in range(CHUNKS_Z) for x in range(CHUNKS_X)
@@ -224,18 +226,25 @@ def own_paths(runtime, target):
 
 def carrying_a_road(runtime, target):
     """A bridge that carries the stand-in road builds under it and no cell of its deck. It claims
-    the road's deck, so the span over the gorge blocks the plan only without the bridge."""
+    the road's deck, so the span over the gorge blocks the plan only without the bridge. A tall
+    grass that the deck covers one half of loses the other half too."""
     ae = runtime / "ae"
+    low, high = (2, DECK, 14), (2, DECK + 1, 14)
+    grass = {
+        at: {"block": "minecraft:tall_grass", "properties": {"half": half}}
+        for at, half in ((low, "lower"), (high, "upper"))
+    }
     with private_site(target) as site:
         prepare(site, bridge("arch", ("carries = road", "type = std_bents")))
         (site / "road.ae").write_text(ROAD)
-        inputs = selectors(site)
+        inputs = with_hand_built(site, selectors(site), grass)
         designs = {"road": ("road.ae", ROAD_FILES), "arch": ("bridge.ae", BRIDGE_FILES)}
         solve_and_accept(ae, site, inputs, designs)
 
         cells, reports = planned(ae, site, inputs)
         deck = {(x, z) for x in range(2, 30) for z in range(14, 19)}
         assert deck <= columns(cells["road"], DECK)
+        assert cells[None][high] == ("minecraft:tall_grass", "minecraft:air"), cells[None]
         assert all(y < DECK for _, y, _ in cells["arch"]), sorted(cells["arch"])[-8:]
         assert min(y for _, y, _ in cells["arch"]) == FOOTED
         assert_report(reports["arch"], cells["arch"], placed=1)

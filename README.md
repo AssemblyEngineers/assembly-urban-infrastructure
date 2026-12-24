@@ -495,7 +495,7 @@ fixture site and is never published.
 It keeps `line`, `radius`, `width`, `kit` and two solved members that one solve gives. The
 `formation` is in Earthworks' format, which an earthwork reads when it lists the road in `fits`.
 `solved` says what the two were solved from, since that format has room for neither: a version
-byte, 2, the digest of the road's own members and the digest of the kit's bytes. After them come the
+byte, 3, the digest of the road's own members and the digest of the kit's bytes. After them come the
 stretches that stand on nothing, with their boxes, as
 [`SolvedFrom`](tests/road/engine/src/main/java/fixture/road/SolvedFrom.java) lays them out. The
 lowerer returns a span for each box, as [above](#what-a-carried-kind-declares).

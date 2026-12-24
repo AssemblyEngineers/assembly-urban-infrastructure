@@ -79,15 +79,16 @@ public final class Engine implements Component {
 
   /// Lays the deck as one walked sweep along the line. A walked path lies at one height, so the
   /// sweep climbs by a key at each station where the road's height changes. Beside the sweep it
-  /// returns a span for each box of the deck that the solver found standing on nothing.
+  /// returns a span for each box of the deck that the solver found standing on nothing, and a
+  /// removal for each half of a plant that the deck leaves.
   private static final class Deck implements Lowerer {
     @Override
     public List<Form> lower(Element road) throws LoweringRefusal {
-      List<Form> spans = requireSolved(road);
+      List<Form> solved = requireSolved(road);
       var forms = new ArrayList<Form>();
       forms.add(sweep(road));
-      for (Form span : spans) {
-        forms.add(span);
+      for (Form form : solved) {
+        forms.add(form);
       }
       return forms;
     }
@@ -165,8 +166,9 @@ public final class Engine implements Component {
     }
 
     /// The solved files are what say the design passed the solver's checks, and `solved` says which
-    /// members and which kit they were checked for and what has to be carried. Gives the spans it
-    /// holds. The refusal words are the ones the Engine takes as a reason to run the solver.
+    /// members and which kit they were checked for, what has to be carried and what to clear. Gives
+    /// the forms it adds. The refusal words are the ones the Engine takes as a reason to run the
+    /// solver.
     private static List<Form> requireSolved(Element road) throws LoweringRefusal {
       ByteBuffer saved;
       try {
@@ -175,11 +177,11 @@ public final class Engine implements Component {
       } catch (IllegalStateException unsolved) {
         throw new LoweringRefusal("missing_solution");
       }
-      List<Form> spans = SolvedFrom.spans(saved, road);
-      if (spans == null) {
+      List<Form> forms = SolvedFrom.forms(saved, road);
+      if (forms == null) {
         throw new LoweringRefusal("stale_solution");
       }
-      return spans;
+      return forms;
     }
 
     /// One key for each station where the height changes. The section names alternate from one key

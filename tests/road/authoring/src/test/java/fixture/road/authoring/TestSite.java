@@ -172,7 +172,7 @@ final class TestSite {
   /// The spans of a solve that was not refused, as the road's lowerer reads them.
   List<Form.Span> spans() {
     SolvedMember solved = solution().others().getFirst();
-    List<Form> spans = SolvedFrom.spans(solved.data(), element());
+    List<Form> spans = SolvedFrom.forms(solved.data(), element());
     return spans.stream().map(Form.Span.class::cast).toList();
   }
 
