@@ -105,11 +105,14 @@ final class ShippedKitTest {
   static org.assemblyengine.engine.kit.Kit read(String name) {
     String file = "kits/" + name + ".aekit";
     try {
+      // With no families of a block pack the reader judges no side or shape. `planTest` does, as it
+      // solves with each kit on the pinned pack.
       var read =
           KitReader.read(
               "urban_infrastructure:" + file,
               Files.readAllBytes(Path.of("library/data", file)),
-              registry());
+              registry(),
+              null);
       if (read instanceof Outcome.Done<org.assemblyengine.engine.kit.Kit> done) {
         return done.value();
       }

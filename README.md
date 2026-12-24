@@ -104,7 +104,7 @@ Start with Git, a Java 25 JDK and Python 3.10 or newer as `python3`. The build u
 
 | Package repository | Modules |
 | --- | --- |
-| Assembly Engine | `extension-api:0.5.24`, `authoring-api:0.2.4` |
+| Assembly Engine | `extension-api:0.5.25`, `authoring-api:0.2.5` |
 | Assembly Studio | `studio-api:1.8.0`, `studio-testkit:1.8.0` (tests only) |
 | Earthworks | `earthworks-authoring:0.1.0`, `earthworks:0.1.0` (the component jar, for the offline site) |
 
@@ -513,7 +513,8 @@ name, edits a file that none names and installs a test component whose default k
 cell. Each time it checks which elements need a solve. It also removes the default kit's library
 from `ae.lock`, stops the test structure's solver from edited designs and plans a climb on a slant,
 which puts two cells in some columns. It takes a role that the type needs out of a kit, writes a
-block that the registry lacks into one, and gives a structure a wider `section`.
+block that the registry lacks into one, then one whose sides no block pack describes, and gives a
+structure a wider `section`.
 
 `fixtureTests` holds both [shipped kits](#the-shipped-kits) to every name the built-in types use,
 reading the names from [the built-in types](library/), and to rules about their shapes: which roles
@@ -522,15 +523,17 @@ and its line. `planTest` checks that no kit uses a block that Earthworks takes f
 its tables from the installed component, and that `ae fmt` leaves each kit as it is. It plans a test
 structure that names each in turn, lays every section and part out as `cells` elements, so that the
 plan works out how their walls, panes and fences connect, and plans the lamps and bollards among
-slabs, stairs and whole blocks built by hand. The fixture world's registry lists few blocks, so these
-plans add the 1.20.1 entries in
+slabs, stairs and whole blocks built by hand and on each parapet. It plans a stone wall beside a slab
+and a stair built by hand, and expects a finding for a chain or a lantern on a wall and for a stair
+beside one that the plan would turn or whose corner its neighbors do not make. The fixture world's
+registry lists few blocks, so these plans add the 1.20.1 entries in
 [`tests/shipped_kits_registry.json`](tests/shipped_kits_registry.json). A block added to a kit needs
 its entry there.
 
 Last, `planTest` solves each of the six built-in bridge types with each kit on a straight, a slanted
-and a curved line, through the test structure. It does not plan those solves. The test structure reads
-bridge types alone, so the wall and tunnel types are only laid out with the kits, by
-`:authoring:engineTest`.
+and a curved line, through the test structure. Of those solves it plans one, `std_suspension` with
+plain stone on the slanted line, and expects no finding. The test structure reads bridge types alone,
+so the wall and tunnel types are only laid out with the kits, by `:authoring:engineTest`.
 
 `planTest` also adds the component to a site with no design of its own. The locked library has the
 bytes of [`library/`](library/), planning it reports nothing, `ae fmt` leaves its files as they are,
@@ -612,6 +615,7 @@ python3 -E -B tests/gate.py run post
 | --- | --- | --- |
 | `post` | Applies the fixture component's two posts and rolls them back | Passes with an empty water diff |
 | `pad-post` | Applies an earthwork and the posts that stand in its fill, and rolls them back | Passes with an empty water diff |
+| `capped-walls` | Applies walls under fences, panes and iron bars, with some beside or below blocks that only the world holds, and rolls them back | Passes with an empty water diff |
 | `bank-leak` | Clears one cell of a bank that holds water | Passes when water runs out and the Engine refuses the rollback |
 
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
@@ -732,7 +736,7 @@ changes.
 
 Urban Infrastructure requires Earthworks, which requires the `vanilla_1_20_1` physics pack.
 The command below uses shell variables that the build does not read. Set `ENGINE` to an Engine
-installation that accepts extension API 0.5.24, `AE_VANILLA_PACK` to the pack's jar (the pinned
+installation that accepts extension API 0.5.25, `AE_VANILLA_PACK` to the pack's jar (the pinned
 runtime has it at `packs/vanilla-1.20.1/vanilla-1.20.1.jar`), and `EARTHWORKS_JAR` and
 `URBAN_INFRASTRUCTURE_JAR` to the absolute paths of the two component jars. Run this from the
 site directory.

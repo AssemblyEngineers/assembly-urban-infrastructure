@@ -15,7 +15,7 @@ from pathlib import Path
 
 from fixture_acceptance import accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
-from fixture_capture import MIN_Y, planned_cells
+from fixture_capture import MIN_Y, planned_cells, save_capture
 from fixture_publication import private_site
 from fixture_road import EAST_LEG
 
@@ -544,6 +544,50 @@ def refuse_a_block_the_registry_lacks(ae, site):
         kit.write_text(accepted)
 
 
+# A modded railing with sides that no block pack of the site describes.
+RAILING = "fixturemod:lattice_railing"
+SIDES = ("east", "north", "south", "west")
+
+
+def with_a_railing(site, inputs):
+    """The inputs with a registry that also lists the railing."""
+    directory = site / ".ae/registry"
+    listed = json.loads((directory / (inputs[1] + ".json")).read_bytes())
+    listed["mods"]["fixturemod"] = "1.0.0"
+    listed["blocks"][RAILING] = {
+        "mod": "fixturemod",
+        "states": {
+            "default": dict.fromkeys(SIDES, "false"),
+            "properties": {side: ["true", "false"] for side in SIDES},
+        },
+        "traits": {"block_entity": False},
+    }
+    return (inputs[0], save_capture(directory, listed), *inputs[2:])
+
+
+def refuse_a_block_whose_sides_no_pack_describes(ae, site):
+    """A kit that leaves such sides to the game is the Engine's AE2601 before the solver starts. A
+    kit that writes them out is taken at its word."""
+    declare_alone(site, RAMP_ALONE)
+    inputs = with_a_railing(site, selectors(site))
+    kit = site / "data/kits/brick.aekit"
+    edit(kit, "minecraft:bricks", RAILING)
+
+    one = ("ramp", "--component", COMPONENT, "--solver", "deck")
+    event = run(ae, site, "solve", *one, *inputs, expect=1)[-1]
+
+    assert event["event"] == "refused", event
+    block_finding, kit_finding = event["findings"]
+    assert (block_finding["code"], block_finding["cause"]) == ("AE2601", "undescribed_state"), event
+    assert RAILING in block_finding["message"], event
+    assert (kit_finding["code"], kit_finding["name"]) == ("AE2340", "kits/brick.aekit"), event
+    assert not (site / "data/solved/ramp.solved").exists()
+
+    written = ",".join(side + "=false" for side in SIDES)
+    edit(kit, RAILING, RAILING + "[" + written + "]")
+    solve(ae, site, inputs, "ramp")
+
+
 def draw_another_section(ae, site):
     """A structure with `section` takes that section of the kit for its deck, here a wider one."""
     declare_alone(site, ARC_ALONE.replace("width = 3\n", "width = 3\n  section = deck_5\n"))
@@ -785,6 +829,7 @@ def verify_structures(runtime, target):
         lose_a_role_of_the_named_kit,
         lose_a_role_of_the_default_kit,
         refuse_a_block_the_registry_lacks,
+        refuse_a_block_whose_sides_no_pack_describes,
         draw_another_section,
         check_arch,
     ):
