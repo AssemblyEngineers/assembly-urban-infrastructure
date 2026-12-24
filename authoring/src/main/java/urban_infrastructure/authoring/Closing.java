@@ -19,18 +19,24 @@ import urban_infrastructure.SolvedCell;
 /// the filled blocks that giving up a stretch took away are saved one by one, and so is every block
 /// that would leave a tunnel's clear space open to the ground.
 ///
-/// Braces are never lowered here. Their blocks are known from their lines, and the Engine takes a
-/// time that grows with the square of their number.
+/// Braces are never lowered here. Their blocks and their joints are known from their lines, and the
+/// Engine takes a time that grows with the square of their number.
 final class Closing {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
           .thenComparingLong(Position::z)
           .thenComparingLong(Position::y);
 
+  private static final Set<String> AIR =
+      Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air");
+
   private final Frame frame;
 
   /// The blocks of the braces.
   private final Set<Position> braced;
+
+  /// The blocks of the braces' joints, where nothing else is.
+  private final Set<Position> joints;
 
   /// The single cells so far.
   private final List<SolvedCell> cells;
@@ -38,12 +44,16 @@ final class Closing {
   /// Every block that the structure sets by something other than a brace, as far as it is known.
   private final Set<Position> unlined = new HashSet<>();
 
+  /// The blocks that the sweep sets to something other than air.
+  private final Set<Position> swept = new HashSet<>();
+
   /// One end of a structure: the line's cell there and the level way out of it.
   private record End(Position at, long dx, long dz) {}
 
-  Closing(Frame frame, Set<Position> braced, List<SolvedCell> cells) {
+  Closing(Frame frame, Set<Position> braced, Set<Position> joints, List<SolvedCell> cells) {
     this.frame = frame;
     this.braced = braced;
+    this.joints = joints;
     this.cells = cells;
   }
 
@@ -64,14 +74,20 @@ final class Closing {
           throw filled(at);
         });
     unlined.addAll(after.keySet());
+    after.forEach((at, cell) -> {
+      if (cell.part().filter(part -> !AIR.contains(part.content().block())).isPresent()) {
+        swept.add(at);
+      }
+    });
     cells.forEach(cell -> unlined.add(cell.at()));
     if (whole == null) {
       return !after.isEmpty();
     }
     // Every block that a stretch given up held is saved by now, so what is left is what only the
     // Engine's filling gave.
+    // A joint gives way to them, so it does not count as built here.
     lower(whole).entrySet().stream()
-        .filter(cell -> !built(cell.getKey()) && !frame.reserved.contains(cell.getKey()))
+        .filter(cell -> !lined(cell.getKey()) && !frame.reserved.contains(cell.getKey()))
         .sorted(Map.Entry.comparingByKey(ORDER))
         .forEach(cell -> add(cell.getKey(), cell.getValue().part().orElseThrow()));
     return !after.isEmpty();
@@ -99,6 +115,12 @@ final class Closing {
     return unlined.contains(at);
   }
 
+  /// Whether the sweep sets a block to something other than air. A joint gives way to such a block.
+  /// It goes after [#fills].
+  boolean swept(Position at) {
+    return swept.contains(at);
+  }
+
   /// Whether nothing sets a block and it may be set: it is not of a host's deck, of the clear space
   /// or of a mouth that leads out of it. It goes after [#fills] and [#clearSpace].
   ///
@@ -115,7 +137,12 @@ final class Closing {
     return beside(at).stream().anyMatch(block -> clear.contains(block) && inMouth(ends, block, at));
   }
 
+  /// Whether the structure has a block there, a joint of a line among them.
   private boolean built(Position at) {
+    return lined(at) || joints.contains(at);
+  }
+
+  private boolean lined(Position at) {
     return unlined.contains(at) || braced.contains(at);
   }
 

@@ -383,6 +383,13 @@ final class TypeRecords {
     var fields = new ArrayList<Declaration>();
     fields.add(
         required(kitBrace("brace", facts("Brace", "The brace of the kit that gives its blocks."))));
+    fields.add(
+        kitBrace(
+            "joint",
+            facts(
+                "Joint",
+                "The brace of the kit whose blocks close its lines where two meet at an edge or a"
+                    + " corner. Left out, the lines are laid as they are.")));
     fields.add(required(refersToGuide("from", facts("From", "The " + ends + " it starts at."))));
     fields.add(required(refersToGuide("to", facts("To", "The " + ends + " it ends at."))));
     fields.add(across("from_across", "Start across", "Moves its start across, outward on a side."));

@@ -231,6 +231,7 @@ final class TypeReader {
 
     return new TypeSpec.Bracing(
         fields.required("brace"),
+        fields.name("joint"),
         fields.required("from"),
         fields.required("to"),
         fields.integer("from_across", 0, -ACROSS, ACROSS),

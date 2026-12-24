@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
+import java.util.Optional;
 import org.assemblyengine.extension.api.lowering.Brace;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -18,7 +19,7 @@ final class BraceLineTest {
 
   /// An upright or a level line of a record, from one block to another.
   private static BraceLine line(int row, Position from, Position to) {
-    return new BraceLine(row, PARTS, end(from), end(to), false);
+    return new BraceLine(row, PARTS, Optional.empty(), end(from), end(to), false);
   }
 
   private static BraceLine.End end(Position at) {

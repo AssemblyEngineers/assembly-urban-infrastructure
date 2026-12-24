@@ -289,7 +289,16 @@ final class TypeStopTest {
             tunnel(
                 LINED + "rib = r rib_long = 30 rib_every = 40",
                 "a rib is longer than the tunnel, 30 stations",
-                member("rib_long")))
+                member("rib_long")),
+            // The line goes round the corner of the clear space, and its joint would not.
+            tunnel(
+                LINED
+                    + "clear_width = 7 guides = [{ name = a side = left across = 2 up = 5 part = rib },"
+                    + " { name = b side = left up = 7 part = rib }]"
+                    + " braces = [{ brace = x joint = y from = a to = b to_across = -1 every = 8 }]",
+                "record 1 of braces: a joint would take the block at 0, 71, -3, which is the clear"
+                    + " space",
+                field("braces", 0, "joint")))
         .map(Arguments::of);
   }
 

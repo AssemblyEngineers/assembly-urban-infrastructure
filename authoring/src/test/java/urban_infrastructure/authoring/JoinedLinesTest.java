@@ -6,6 +6,7 @@ import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.assemblyengine.extension.api.Name;
@@ -49,6 +50,7 @@ final class JoinedLinesTest {
     return new BraceLine(
         0,
         PARTS,
+        Optional.empty(),
         new BraceLine.End(at(x, from, z), 2, 3, z, false),
         new BraceLine.End(at(x, to, z), 2, 3, z, false),
         false);
@@ -84,6 +86,29 @@ final class JoinedLinesTest {
 
     assertEquals(List.of(at(6, 66, 3)), joins(frame(under, beside, ahead), line));
     assertEquals(List.of(at(5, 66, 2)), joins(frame(under, beside), line));
+  }
+
+  /// A level or climbing line of one block's step, right of the line at station 2.
+  private static BraceLine step(Optional<Brace.Parts> joints, Position from, Position to) {
+    return new BraceLine(
+        0,
+        PARTS,
+        joints,
+        new BraceLine.End(from, 2, 3, from.z(), false),
+        new BraceLine.End(to, 2, 3, to.z(), false),
+        false);
+  }
+
+  @Test
+  void aJointOfAnotherLineHoldsAnEnd() {
+    Frame frame = frame(at(5, 66, 1));
+    BraceLine first = upright(5, 3, 60, 66);
+    // Its joint is on top of the first line, and neither of its blocks shares a face with that end.
+    Position from = at(4, 67, 3);
+    Position to = at(5, 68, 3);
+
+    assertEquals(List.of(at(5, 66, 2)), joins(frame, first, step(Optional.empty(), from, to)));
+    assertEquals(List.of(), joins(frame, first, step(Optional.of(PARTS), from, to)));
   }
 
   @Test

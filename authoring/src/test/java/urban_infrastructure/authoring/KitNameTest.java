@@ -131,7 +131,15 @@ final class KitNameTest {
             "x",
             "braces",
             0,
-            "brace"));
+            "brace"),
+        asks(
+            kind,
+            guided + "braces = [{ brace = x joint = y from = a to = a every = 6 }]",
+            "brace",
+            "y",
+            "braces",
+            0,
+            "joint"));
   }
 
   private static Stream<Case> tunnels() {
@@ -175,7 +183,15 @@ final class KitNameTest {
             "x",
             "braces",
             0,
-            "brace"));
+            "brace"),
+        asks(
+            kind,
+            guided + "braces = [{ brace = x joint = y from = a to = a every = 6 }]",
+            "brace",
+            "y",
+            "braces",
+            0,
+            "joint"));
   }
 
   static Stream<Arguments> names() {

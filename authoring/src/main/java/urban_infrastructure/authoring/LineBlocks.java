@@ -43,8 +43,12 @@ final class LineBlocks {
 
   private final Frame frame;
 
-  private LineBlocks(Frame frame) {
+  /// Whether the Engine lays the joints of the lines with their blocks.
+  private final boolean closing;
+
+  private LineBlocks(Frame frame, boolean closing) {
     this.frame = frame;
+    this.closing = closing;
   }
 
   /// The part of each block of the lines. Where two lines reach one block, the Engine gives it as
@@ -53,7 +57,14 @@ final class LineBlocks {
   ///
   /// @throws Refusal when the Engine does not lower a line, as one that leaves the site
   static Map<Position, Part> lower(Frame frame, List<BraceLine> lines) {
-    return new LineBlocks(frame).blocks(lines);
+    return new LineBlocks(frame, false).blocks(lines);
+  }
+
+  /// The part of each joint of the lines, as [#lower] gives those of their blocks. The result has
+  /// blocks of the lines too, which the caller drops.
+  static Map<Position, Part> joints(Frame frame, List<BraceLine> lines) {
+    return new LineBlocks(frame, true)
+        .blocks(lines.stream().filter(line -> !line.jointBlocks().isEmpty()).toList());
   }
 
   private Map<Position, Part> blocks(List<BraceLine> lines) {
@@ -141,7 +152,8 @@ final class LineBlocks {
             second - first,
             length + 1,
             first,
-            line.parts());
+            line.parts(),
+            closing ? line.joints() : Optional.empty());
 
     return new Form.Sweep(
         List.of(new Anchor.At(start), new Anchor.At(end)),
@@ -154,8 +166,9 @@ final class LineBlocks {
   }
 
   private Section anchor(Name name) {
-    var stone = new BlockState("minecraft:stone", Map.of());
-    Part part = Part.of(frame.request.roles().body(), ANCHOR, stone);
+    // Air, so that a joint in the same block is still laid: a joint gives way to any other block.
+    var air = new BlockState("minecraft:air", Map.of());
+    Part part = Part.of(frame.request.roles().body(), ANCHOR, air);
     return new Section(0, 0, 0, part, Optional.of(name));
   }
 }

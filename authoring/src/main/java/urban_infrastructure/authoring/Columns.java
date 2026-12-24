@@ -29,7 +29,10 @@ final class Columns {
 
   private final NavigableMap<Long, NavigableMap<Integer, List<Span>>> columns = new TreeMap<>();
 
-  /// The named copies that braces and slots are placed from, by station.
+  /// The named copies that braces end on, by station.
+  private final NavigableMap<Integer, List<Section>> ends = new TreeMap<>();
+
+  /// The named copies that slots are placed from, by station.
   private final NavigableMap<Integer, List<Section>> anchors = new TreeMap<>();
 
   /// The highest cell that each column which gave cells to a host's deck had, by offset and
@@ -200,6 +203,19 @@ final class Columns {
                 Optional.of(new Name(name))));
   }
 
+  /// Adds a named copy of a run of cells, for a brace to end on. A copy can outlive the run.
+  void braceEnd(long across, int station, Span span, String name) {
+    ends.computeIfAbsent(station, _ -> new ArrayList<>())
+        .add(
+            new Section(
+                across, span.bottom(), span.top(), span.part(), Optional.of(new Name(name))));
+  }
+
+  /// Takes away what [#braceEnd] added.
+  void dropBraceEnds() {
+    ends.clear();
+  }
+
   /// Whether the highest cell that a column has under a name is at a height.
   boolean named(long across, int station, String name, long height) {
     return at(across, station).stream()
@@ -217,6 +233,7 @@ final class Columns {
       List<Span> spans = column.getValue().getOrDefault(station, List.of());
       addColumn(sections, column.getKey(), spans);
     }
+    sections.addAll(ends.getOrDefault(station, List.of()));
     sections.addAll(anchors.getOrDefault(station, List.of()));
     return sections;
   }

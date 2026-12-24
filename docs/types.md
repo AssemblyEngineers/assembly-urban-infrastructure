@@ -159,7 +159,7 @@ bridge_type through_arch {
   braces = [
     { brace = hanger from = rib from_across = -1 to = edge where = above every = 6 },
     { brace = post from = rib from_across = -1 to = edge where = below every = 6 },
-    { brace = crossbeam from = under to = under to_side = opposite every = 6 }
+    { brace = crossbeam joint = crossbeam_joint from = under to = under to_side = opposite every = 6 }
   ]
   slots = [{ name = parapet follows = rail up = 1 every = 1 }]
 }
@@ -333,6 +333,7 @@ diagonals, rafters, stays, crossbeams and the solid spandrel of a stone arch are
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `brace` | Brace, kit | Required | The kit entry that gives its blocks |
+| `joint` | Brace, kit | No joints | The kit entry whose blocks close its lines, see [joints](#joints) |
 | `from`, `to` | Name, refers to `guide` | Required | The guides or supports it joins |
 | `from_across`, `to_across` | Integer, -64 to 64 | 0 | Moves an end across, outward for a guide on a side |
 | `from_up`, `to_up` | Integer, -384 to 384 | 0 | Moves an end up |
@@ -392,9 +393,9 @@ An end at a guide that builds nothing there to begin with still stops the solve.
 Beside the deck of a host an end can also be left holding on to nothing, where it reaches the deck
 along an edge only or where moving it off the deck took it away from what it was placed on. An end
 is held when its block is set by a part that is no brace line, such as a chord, or when it shares a
-face with the deck, with such a part's block, with a block of another line off its own, or with a
-block of its own line that shares a face with the deck itself. A chord that a line runs through on
-its way to its end holds it. A loose end, one that nothing holds, gets
+face with the deck, with such a part's block, with a block or a [joint](#joints) of another line, or
+with a block or a joint of its own line that shares a face with the deck itself. A chord that a line
+runs through on its way to its end holds it. A loose end, one that nothing holds, gets
 one joining block, which has the part that its line has at that end, turned the same way. It is one
 of the six blocks that share a face with the end, that nothing sets and that is not of the deck, of
 a tunnel's clear space or its mouths, of a box that the structure [may not
@@ -425,6 +426,41 @@ A line is left out when a guide it needs does not run where it ends, or when `wh
 `above` is where the point on `from` is higher than the point on `to`, and `below` where it is
 lower. Where they are level, only `any` lays it. `where` looks at the points after they are moved by
 `from_up` and `to_up`.
+
+#### Joints
+
+The Engine holds a block only where it shares a face with a block that is held. The blocks of a
+sloped line meet along edges or at corners, so a truss web or a stay is reported as floating
+(`AE4090`). A record with `joint` closes those gaps.
+
+`joint` names a brace entry of the kit, whose four blocks are the joints of a flat, a gentle, a
+diagonal and a steep line. Where two blocks of a line in a row share no face, the Engine lays joints
+in the blocks between them. They lead from the lower of the two to the higher one block at a time:
+first along whichever of X and Z the whole line runs farther (X when both are equal), then along the
+other, then up. So a joint is never above the lower of the two blocks, and the line with its joints
+is connected face to face from end to end. A joint takes the part of its line's slope and is turned
+as the line is.
+
+A joined line is a block thicker where it steps. In the shipped kits, a sloped line of stairs has an
+upside-down stair under each step, which gives it a stepped underside, and a line of logs has a log
+there. A level line that runs across the grid, as a crossbeam does under a road on a slant, gets a
+block in the corner of each step.
+
+A joint gives way to every other block of the structure, except air. Beside the deck of a host no
+joint stands in a block of the deck. A line with a joint that would take such a block, or one that
+is saved [one by one](formats.md#cells), is saved block by block, joints and all. A joint that would
+take a block of a tunnel's clear space stops the solve.
+
+A joint stands where the Engine puts it, also when that is over the road. On a slanted road the webs
+of a truss and the hangers of a fan, joints included, can stand above the deck's outermost column,
+as low as one or two blocks over it, and a rail placed there conflicts (`AE3004`). A rail, or
+anything else that stands on the road, one column in from the edge does not meet them. Where the
+road needs that column, make the deck a column wider on each side and leave the rail where it was.
+A wider deck alone does not help, since the structure moves out with it.
+
+Leave `joint` out where no line of the record slopes or runs across the grid, as with a hanger or a
+post that stands upright: there is no gap to close. A crossbeam is level, but it runs across the
+grid wherever the road does, so the crossbeams of the shipped types name a joint.
 
 #### Spacing
 
@@ -501,6 +537,7 @@ Where two parts of one structure reach the same cell, the first of these that ha
 4. Caps, columns and footings, in the order the supports are written
 5. Abutments
 6. Braces, in the order they are written
+7. The [joints](#joints) of the braces, in the order they are written
 
 So a tower passes through its cable and a crossbeam ends at the rib without either being cut.
 
@@ -791,7 +828,7 @@ reads.
 | A guide that is not built | Nothing. What uses it is placed from the built column on the same line when there is one, else from the nearest one inside that, else from the nearest outside. Inside and outside are both on the same side of the line, and the center counts as inside of either side, so nothing is placed from a column across the line. At `center` the nearest on the right comes before one as near on the left. The cell this gives is the guide's place there. An end of a brace or a slot that is moved across is placed in the same way. The solver names the columns it places things from |
 | A support | Sections with the heights of its columns, in keys at the first station it covers and the one after its last. Its cap is a section of the same keys. Its footing has keys of its own, `footing_out` stations wider each way |
 | A kit section | A `Section` for each run of one role in each of its columns, at the stations it is drawn at |
-| A brace | One `Brace` for each run of lines whose stations are evenly spaced and whose ends are the same distance from the sections they are placed from, with the four parts of the kit's brace entry. `step` and `start` are in stations there. A line whose column a host's deck took, or that passes through the deck, is no `Brace` but cells |
+| A brace | One `Brace` for each run of lines whose stations are evenly spaced and whose ends are the same distance from the sections they are placed from, with the four parts of the kit's brace entry, and the four of its `joint` entry when it names one. `step` and `start` are in stations there. A line whose column a host's deck took, that passes through the deck, or one of whose joints would take a block of the deck or one that is saved one by one, is no `Brace` but cells |
 | A slot | One `Slot`, or two for `side = both`, with `follows` the name of the section |
 | Courses, coping, abutments, lining, ribs, lamps and portals | Sections, as for a support |
 | The clear space of a tunnel | Removals of the natural blocks in it, which the solved file records as intact ground |
