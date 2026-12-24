@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.Refusal;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;

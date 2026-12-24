@@ -215,11 +215,12 @@ The [test structure](#the-test-structure) uses all of them.
 | `urban_infrastructure.authoring` | `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type), and `Supports` for [where a support can stand](#where-a-support-can-stand) |
 | `urban_infrastructure.authoring.check` | `StructureCheck`, the [check](#check) of a solved structure's finished cells |
 
-`StructureLine.read`, `requireSteps` and `requireDeckSteps` throw a `Refusal`, and `KeepOut.met`
-gives one. The solver returns its `stopped()`. `SolvedWriter.write` throws `SolvedWriter.TooLarge`
-or `SolvedWriter.Unlayable` instead, which are not `Refusal`s, so the solver catches both and returns
-a `Stopped` of its own with their message. The `write` that takes no carried boxes throws an
-`IllegalArgumentException` when the inputs hold `carries`.
+`StructureLine.read`, `requireSteps` and `requireDeckSteps` throw Earthworks' `Refusal`,
+`earthworks.authoring.Refusal`, and `KeepOut.met` gives one. The solver returns its `stopped()`. A
+component that names the class requires `earthworks` too. `SolvedWriter.write` throws
+`SolvedWriter.TooLarge` or `SolvedWriter.Unlayable` instead, which are not `Refusal`s, so the solver
+catches both and returns a `Stopped` of its own with their message. The `write` that takes no carried
+boxes throws an `IllegalArgumentException` when the inputs hold `carries`.
 
 `requireSteps` looks at the line before anything is laid. It cannot see what the Engine does with a
 sweep beside a slant or a sharp corner, so a solver also calls `requireDeckSteps` on the cells that

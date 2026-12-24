@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.EngineSite.at;
 import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
 
+import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

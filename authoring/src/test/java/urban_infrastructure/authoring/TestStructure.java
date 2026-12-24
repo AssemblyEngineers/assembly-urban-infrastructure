@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import earthworks.authoring.Refusal;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;

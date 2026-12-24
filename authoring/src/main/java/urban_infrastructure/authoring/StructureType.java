@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.Refusal;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.Name;
 

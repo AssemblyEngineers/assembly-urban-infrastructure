@@ -1,10 +1,11 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.CornerRadii;
 import earthworks.authoring.Line;
+import earthworks.authoring.Refusal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -176,7 +177,7 @@ public record StructureLine(
   private static Stretch own(Problem problem) {
     Element structure = problem.element();
     List<Position> corners = corners(structure, problem.bounds());
-    List<Long> radii = radii(structure, corners);
+    List<Long> radii = CornerRadii.read(structure, corners.size(), "path points", around(corners));
     LaidLine laid = lay(structure, corners, radii);
     return new Stretch(laid, 0, laid.stations().size() - 1);
   }
@@ -250,52 +251,6 @@ public record StructureLine(
           .at(subject(structure, PATH));
     }
     return corners;
-  }
-
-  /// The radius at every corner, 0 at both ends. Every corner is sharp when `radius` is left out.
-  private static List<Long> radii(Element structure, List<Position> corners) {
-    if (!structure.has(RADIUS)) {
-      return Collections.nCopies(corners.size(), 0L);
-    }
-
-    String name = structure.name().text();
-    List<Long> inner = structure.integers(RADIUS);
-    if (inner.size() != corners.size() - 2) {
-      throw new Refusal(
-              "The path of "
-                  + name
-                  + " needs one radius for each inner corner: "
-                  + (corners.size() - 2)
-                  + ", not "
-                  + inner.size()
-                  + ".",
-              around(corners))
-          .at(subject(structure, RADIUS));
-    }
-
-    var radii = new ArrayList<Long>();
-    radii.add(0L);
-    for (int entry = 0; entry < inner.size(); entry++) {
-      long radius = inner.get(entry);
-      if (radius < 0 || radius > StructureMembers.MAX_RADIUS) {
-        Position corner = corners.get(entry + 1);
-        throw new Refusal(
-                "The radius at corner "
-                    + (entry + 2)
-                    + " of "
-                    + name
-                    + " is "
-                    + radius
-                    + ". A radius is from 0, for a sharp corner, to "
-                    + StructureMembers.MAX_RADIUS
-                    + ".",
-                new Box(corner, corner))
-            .at(subject(structure, RADIUS, entry));
-      }
-      radii.add(radius);
-    }
-    radii.add(0L);
-    return radii;
   }
 
   private static LaidLine lay(Element structure, List<Position> corners, List<Long> radii) {

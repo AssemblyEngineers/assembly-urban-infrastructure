@@ -1,6 +1,7 @@
 package fixture.structure.authoring;
 
 import earthworks.authoring.Formation;
+import earthworks.authoring.Refusal;
 import fixture.structure.Engine;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -35,7 +36,6 @@ import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.authoring.Ground;
 import urban_infrastructure.authoring.KeepOut;
-import urban_infrastructure.authoring.Refusal;
 import urban_infrastructure.authoring.SolvedWriter;
 import urban_infrastructure.authoring.StructureLine;
 import urban_infrastructure.authoring.StructureType;

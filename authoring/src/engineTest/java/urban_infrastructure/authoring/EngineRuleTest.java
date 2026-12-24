@@ -8,6 +8,7 @@ import static urban_infrastructure.authoring.EngineSite.at;
 import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
 import static urban_infrastructure.authoring.StructureType.Kind.TUNNEL;
 
+import earthworks.authoring.Refusal;
 import java.util.List;
 import java.util.Random;
 import org.assemblyengine.extension.api.Name;
