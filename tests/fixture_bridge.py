@@ -412,6 +412,8 @@ def a_moved_pier(runtime, target):
         cut = {at for at, (was, _) in first.items() if was.startswith("minecraft:oak_")}
         trunk = {at for at, block in felled.items() if block == "oak_log"}
         assert trunk <= cut, sorted(trunk - cut)
+        # A pier stands where the trunk did, far under the deck.
+        assert any(first[at][1] != "minecraft:air" for at in trunk if at[1] < DECK - 3), first
         kept = {at for at, block in beside.items() if block == "oak_log"}
         assert not kept & first.keys(), sorted(kept & first.keys())
         assert any(world.block(at) == "minecraft:oak_leaves" for at in beside)
