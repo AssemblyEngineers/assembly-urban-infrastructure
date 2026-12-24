@@ -281,7 +281,8 @@ The caller builds one `CheckRequest`:
 | `world` | A `CheckWorld`: `problem.world()`, which blocks are natural and which bear, and the bottom of the world. A kind takes the two tables from Earthworks, which does not publish them yet. The API gives a solver no way to ask for the bottom, so the caller has to know its dimension: -64 in the overworld |
 | `roads`, `water` | A `CheckClearance` for each roadway and water below: its blocks and the clear height over them, from the site's `clear_over_road` and `clear_over_water` |
 | `deckColumns` | The columns the deck has to cover: one for each station of the structure's stretch |
-| `carried` | The blocks of the carried element's deck along the structure's stretch, not along the whole of its line, or none |
+| `carried` | The blocks of the whole deck of the element the structure carries, or none. The structure may take none of them, and its columns, its caps and the search for floating cells go through them |
+| `carriedStretch` | Those of `carried` along the structure's stretch, or none, which are all of the carried deck that `deck_is_continuous` reads. A block here that is not in `carried` is a wrong request and throws |
 | `own` | The cells the structure has recorded as its own |
 
 The rows are in one table, in this order. A row has a name, which a report and a stop use, and the
@@ -290,7 +291,7 @@ kinds it applies to. A later kind adds its rows to the table, or its name to the
 | Row | What holds | Added by |
 | --- | --- | --- |
 | `supports_reach_bearing` | Every column of a support and every abutment reaches natural bearing with no gap under it, and every cap is held. [What holds a structure up](#what-holds-a-structure-up) says how | Bridge |
-| `nothing_floats` | Every cell shares a face with another on a path to a column of a support, an abutment or a cell that lies on natural bearing. The path may run through the carried deck, as the Engine counts it | Bridge |
+| `nothing_floats` | Every cell shares a face with another on a path to a column of a support or an abutment, or is in a piece that lies on natural bearing and holds a cell of a deck. The path may run through the carried deck, as the Engine counts it. A loose part that lies on the ground floats here, though the Engine would let it be | Bridge |
 | `deck_is_continuous` | The deck covers the column of every station, is one piece, and has no hole and no step of two blocks between columns that share a side. A hole is an area of at most 64 columns that the deck closes around. A structure with no deck fails, and so does one that sets no cell | Bridge |
 | `clearance_below` | Nothing of the structure stands in the clear height over a roadway or a water, but that the columns of supports and abutments may stand in water. Their caps may not | Bridge |
 | `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Bridge |
@@ -329,14 +330,20 @@ wins](docs/types.md#which-cell-wins).
   block of the world, which has to bear: a block that bears with two more under it, as [structure
   types](docs/types.md#words) say. No column of a support is let off.
 * A column of an abutment that does not reach rock is let off when the block directly under it is
-  neither air nor water, and it shares a side with a column of the same abutment that does.
+  natural ground and no plant, and it shares a side with a column of the same abutment that does.
 * Each connected stretch of a cap has to share a face with a column of its own support, or have the
-  deck or other cells of the structure above it, or lie on bearing rock. A support that has a cap
-  and no column is held only where the cap lies on rock.
+  deck or other cells of the structure above it, or lie on bearing rock.
+* Where a support has a cap and no column at all, a stretch of the cap that does not lie on rock is
+  held when the deck or the structure is above it and bearing rock stands close by: within one block
+  sideways of its cells, at the height of the block under its lowest cell or one below that. Over
+  water it is not held.
 
 Which columns a support ought to have cannot be read from its cells. A leg that is missing
 altogether beside one that stands is not seen, and neither is a whole place of a repeated support
 when its cap hangs from the deck.
+
+A patch of soil two or more blocks wide with no rock under it can stop the solve. An abutment column
+that ends over it is let off only beside one that reaches rock, and on a slant there may be none.
 
 ### Members of a host
 
@@ -548,7 +555,8 @@ default of `type`.
 Its solver, `deck`, lays the structure's `bridge_type` with the library, on a level bed at the
 bottom of the site, and runs the [check](#check) on what it lays, with tables of its own for the few
 blocks of the test worlds. It keeps no record of what it built, so it gives the check as its own the
-cells where the snapshot already shows the block it would set. On a path of its own the deck is
+cells where the snapshot already shows the block it would set. That is for the test structure alone:
+a real kind has to pass its own record. On a path of its own the deck is
 drawn from the kit's section that `section` names, or `deck_` and the width, with its surface at the
 height of the line. A carried structure has the host's deck and draws none. The solver checks the
 line for steps before it lays anything, then the deck's cells as the Engine gives them, and all the
