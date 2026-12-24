@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -556,6 +557,43 @@ class SupportsTest {
     var placed = SupportAsk.straight(60, SupportTerrain.flat(54)).bents().keep(20, 29).placed();
 
     assertTrue(place(placed, 25).leftOut());
+  }
+
+  /// Flat ground under which nothing bears at x 11.
+  private static SupportWorld hollowAt11() {
+    SupportTerrain ground = SupportTerrain.flat(54);
+    return new SupportWorld() {
+      @Override
+      public Optional<BlockState> block(Position at) {
+        return ground.block(at);
+      }
+
+      @Override
+      public boolean bears(Position at) {
+        return at.x() != 11 && ground.bears(at);
+      }
+
+      @Override
+      public boolean natural(Position at) {
+        return ground.natural(at);
+      }
+
+      @Override
+      public boolean owned(Position at) {
+        return false;
+      }
+    };
+  }
+
+  @Test
+  void leavesOutASupportThatIsKeptOutAlsoWhereNothingBears() {
+    var ask = SupportAsk.straight(60, hollowAt11()).keep(12, 13);
+    ask.rows.add(ask.pier(new Supports.Every(12, 11)));
+
+    var placed = ask.placed();
+
+    assertEquals("keep", place(placed, 13).reason());
+    assertTrue(place(placed, 13).leftOut());
   }
 
   @Test

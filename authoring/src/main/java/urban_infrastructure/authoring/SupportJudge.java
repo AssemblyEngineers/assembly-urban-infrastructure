@@ -105,14 +105,14 @@ final class SupportJudge {
         stretches.add(trial.stretch(across, k));
       }
     }
-    if (stretches.stream().anyMatch(stretch -> stretch.low().isEmpty())) {
-      return OptionalLong.empty();
-    }
+    boolean bears = stretches.stream().allMatch(stretch -> stretch.low().isPresent());
     long highest = stretches.stream().mapToLong(Stretch::high).max().orElseThrow();
     // A leg whose top is not above its bearing sets nothing.
-    if (trial.top <= highest) {
+    if (bears && trial.top <= highest) {
       return OptionalLong.empty();
     }
+    long footingTop =
+        highest == Long.MIN_VALUE ? trial.top : Math.min(highest + row.footingDeep(), trial.top);
 
     for (Stretch stretch : stretches) {
       boolean stem =
@@ -120,29 +120,36 @@ final class SupportJudge {
               && stretch.across() <= leg.to()
               && stretch.station() >= trial.from
               && stretch.station() <= trial.to();
-      long bottom = stretch.low().getAsLong() + 1;
-      long top = stem ? trial.top : Math.min(highest + row.footingDeep(), trial.top);
+      // With no bearing the leg has no end, so whatever is under its top is in its way.
+      long bottom = stretch.low().isPresent() ? stretch.low().getAsLong() + 1 : Long.MIN_VALUE;
+      long top = stem ? trial.top : footingTop;
       if (bottom > top) {
         continue;
       }
       for (Position block : stretch.blocks()) {
+        if (!bears) {
+          obstacles(trial, block, bottom, top, false);
+          continue;
+        }
         claim(trial, block, bottom, top, false);
         if (top == trial.top) {
           trial.heads.add(column(block));
         }
       }
     }
-    return OptionalLong.of(highest + 1);
+    return bears ? OptionalLong.of(highest + 1) : OptionalLong.empty();
   }
 
   private void cap(Trial trial, Supports.Across across) {
     for (long offset = across.from(); offset <= across.to(); offset++) {
       for (int k = trial.from; k <= trial.to(); k++) {
         Stretch stretch = trial.stretch(offset, k);
+        long deepest = trial.capTop - trial.capDeep + 1;
         if (stretch.low().isEmpty()) {
+          stretch.blocks().forEach(at -> obstacles(trial, at, deepest, trial.capTop, true));
           continue;
         }
-        long bottom = Math.max(trial.capTop - trial.capDeep + 1, stretch.low().getAsLong() + 1);
+        long bottom = Math.max(deepest, stretch.low().getAsLong() + 1);
         for (Position block : stretch.blocks()) {
           if (bottom <= trial.capTop) {
             claim(trial, block, bottom, trial.capTop, true);
@@ -164,16 +171,34 @@ final class SupportJudge {
   private void claim(Trial trial, Position block, long bottom, long top, boolean cap) {
     trial.low = Math.min(trial.low, bottom);
     SupportColumns.Column read = columns.below(block.x(), block.z(), trial.read, bottom);
-    boxes(trial, block, bottom, top);
+    obstacles(trial, block, bottom, top, cap);
 
-    boolean waterBars = cap || !question.inWater();
     long waterFrom = cap ? bottom - question.clearOverWater() : bottom;
-    if (waterBars && within(read.water(), waterFrom, top)) {
+    if ((cap || !question.inWater()) && within(read.water(), waterFrom, top)) {
       water(trial, cap, Optional.empty());
     }
 
     List<Named> there = named.getOrDefault(column(block), List.of());
-    for (Named one : there) {
+    for (long y : read.built()) {
+      if (y >= bottom && y <= top) {
+        if (there.isEmpty()) {
+          trial.unnamed.add(new Position(block.x(), y, block.z()));
+        } else {
+          trial.bar("built", Optional.of(there.getFirst().below().name()));
+        }
+      }
+    }
+    read.trees().stream()
+        .filter(y -> y >= bottom && y <= top)
+        .forEach(y -> trial.trees.add(new Position(block.x(), y, block.z())));
+  }
+
+  /// The boxes and the named things that bar the blocks of one column, which need no read of it.
+  private void obstacles(Trial trial, Position block, long bottom, long top, boolean cap) {
+    boxes(trial, block, bottom, top);
+    boolean waterBars = cap || !question.inWater();
+    long waterFrom = cap ? bottom - question.clearOverWater() : bottom;
+    for (Named one : named.getOrDefault(column(block), List.of())) {
       long height = one.height();
       Optional<Name> name = Optional.of(one.below().name());
       switch (one.below().kind()) {
@@ -195,19 +220,6 @@ final class SupportJudge {
         }
       }
     }
-
-    for (long y : read.built()) {
-      if (y >= bottom && y <= top) {
-        if (there.isEmpty()) {
-          trial.unnamed.add(new Position(block.x(), y, block.z()));
-        } else {
-          trial.bar("built", Optional.of(there.getFirst().below().name()));
-        }
-      }
-    }
-    read.trees().stream()
-        .filter(y -> y >= bottom && y <= top)
-        .forEach(y -> trial.trees.add(new Position(block.x(), y, block.z())));
   }
 
   /// Water in the way of a leg, or too close under a cap.
