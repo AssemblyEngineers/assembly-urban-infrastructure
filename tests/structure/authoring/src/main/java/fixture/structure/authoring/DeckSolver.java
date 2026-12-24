@@ -6,8 +6,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweringRefused;
@@ -24,7 +27,9 @@ import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.authoring.Ground;
 import urban_infrastructure.authoring.KeepOut;
@@ -36,6 +41,11 @@ import urban_infrastructure.authoring.TypeDeck;
 import urban_infrastructure.authoring.TypeLayout;
 import urban_infrastructure.authoring.TypeRequest;
 import urban_infrastructure.authoring.TypeRoles;
+import urban_infrastructure.authoring.check.CheckKind;
+import urban_infrastructure.authoring.check.CheckReport;
+import urban_infrastructure.authoring.check.CheckRequest;
+import urban_infrastructure.authoring.check.CheckWorld;
+import urban_infrastructure.authoring.check.StructureCheck;
 
 /// Lays the structure's type along its line, or stops with the reason. A structure on its own path
 /// draws its deck from the kit's section that `section` names, or `deck_` and its width. One that
@@ -49,6 +59,20 @@ final class DeckSolver implements Solver {
 
   /// The check for steps takes longer with the cube of the width, so the width is bounded.
   private static final long MAX_WIDTH = 9;
+
+  /// The rock and the other natural blocks of the test worlds, standing in for Earthworks' tables.
+  private static final Set<String> ROCK =
+      Set.of("minecraft:stone", "minecraft:andesite", "minecraft:deepslate");
+
+  private static final Set<String> NATURAL =
+      Set.of(
+          "minecraft:stone",
+          "minecraft:andesite",
+          "minecraft:deepslate",
+          "minecraft:dirt",
+          "minecraft:grass_block",
+          "minecraft:gravel",
+          "minecraft:sand");
 
   @Override
   public Outcome solve(Problem problem, Job job) {
@@ -130,6 +154,14 @@ final class DeckSolver implements Solver {
       return met.get().stopped();
     }
 
+    // The finished cells are checked without the layout's working, and only a structure that passes
+    // is written.
+    CheckReport report = StructureCheck.run(request(problem, keepOut, lowered, layout, line));
+    Optional<Stopped> failed = report.stopped();
+    if (failed.isPresent()) {
+      return failed.get();
+    }
+
     ByteBuffer formation = formation(line);
     ByteBuffer file =
         SolvedWriter.write(
@@ -139,10 +171,12 @@ final class DeckSolver implements Solver {
             layout.line(),
             layout.cells());
     int stations = line.last() - line.first() + 1;
+    String summary =
+        stations + " stations of deck. Checked: " + String.join(", ", report.ran()) + ".";
     return new Solution(
         StructureMembers.SOLVED.name(),
         file,
-        stations + " stations of deck.",
+        summary,
         List.of(),
         List.of(),
         List.of(),
@@ -166,6 +200,67 @@ final class DeckSolver implements Solver {
       throw new UncheckedIOException("Unable to encode the structure's formation", impossible);
     }
     return ByteBuffer.wrap(payload.toByteArray());
+  }
+
+  /// What the check reads. The site is the box the solver declares. This structure crosses nothing
+  /// and records no cells of its own.
+  private static CheckRequest request(
+      Problem problem, KeepOut keepOut, Lowered lowered, TypeLayout layout, StructureLine line) {
+    Element structure = problem.element();
+    Set<Position> carried = Set.of();
+    if (structure.has(StructureMembers.CARRIES.name())) {
+      Element host = problem.named(structure.element(StructureMembers.CARRIES.name()));
+      carried = hostDeck(line, host.integer(HOST_WIDTH));
+    }
+    var removed = new HashSet<Position>();
+    for (SolvedCell cell : layout.cells()) {
+      if (cell.part() == null) {
+        removed.add(cell.at());
+      }
+    }
+    // The sites of the tests reach down to the bottom of the world.
+    var world =
+        new CheckWorld(
+            problem.world(), NATURAL::contains, ROCK::contains, problem.bounds().min().y());
+    return new CheckRequest(
+        CheckKind.BRIDGE,
+        keepOut,
+        lowered.cells(),
+        removed,
+        problem.bounds(),
+        world,
+        List.of(),
+        List.of(),
+        carried,
+        Set.of());
+  }
+
+  /// The blocks of the host's deck, one in each column of its band at the height of the station
+  /// nearest to it in plan, the earlier one when two are as near.
+  private static Set<Position> hostDeck(StructureLine line, long width) {
+    var corners = new ArrayList<Position>();
+    for (Position corner : line.corners()) {
+      corners.add(new Position(corner.x(), 0, corner.z()));
+    }
+    var path = new Path(corners, line.radii(), Path.Laying.WALKED);
+    var deck = new HashSet<Position>();
+    for (Path.BandCell cell : path.band(-(width / 2), width / 2)) {
+      Position column = cell.at();
+      Position nearest = line.stations().getFirst();
+      for (Position station : line.stations()) {
+        if (squared(column, station) < squared(column, nearest)) {
+          nearest = station;
+        }
+      }
+      deck.add(new Position(column.x(), nearest.y(), column.z()));
+    }
+    return deck;
+  }
+
+  private static long squared(Position from, Position to) {
+    long x = from.x() - to.x();
+    long z = from.z() - to.z();
+    return x * x + z * z;
   }
 
   private static TypeDeck deck(Problem problem, long width, boolean carried) {
