@@ -11,8 +11,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedSlotPoint;
 
 /// The cells that each rule of a bridge type in `docs/types.md` gives, on a deck 5 wide whose
@@ -705,6 +707,39 @@ final class BridgeRuleTest {
             TypeRequest.Choices.none());
 
     assertEquals(List.of(), cells.layout.joins());
+  }
+
+  /// The top of this post meets the deck along an edge. The first block that would join it is in a
+  /// box the bridge may not touch, and the block above it reaches the deck too.
+  @Test
+  void aJoinTakesNoBlockOfABoxTheStructureMayNotTouch() {
+    var types =
+        TypeText.read(
+            "bridge_type t {\n abutment = abutment"
+                + " guides = [ { name = low across = 3 up = -6 part = g } ]"
+                + " braces = [ { brace = tie from = low from_up = 5 to = low every = 8 } ]\n}");
+    var type = StructureType.read(TypeSite.problem(types), new Name("t"), BRIDGE);
+    var request =
+        new TypeRequest(
+            TypeSite.straight(16),
+            TypeSite.engine(),
+            TypeSite.kit(),
+            TypeCells.BED,
+            TypeSite.ROLES,
+            TypeDeck.carried(5, 1),
+            TypeRequest.Choices.none());
+    var under = new Position(8, 63, 2);
+    var keep = new KeepOut(new Name("bridge"), List.of(new Box(under, under)), List.of());
+
+    assertEquals(under, joinAt(TypeLayout.lay(type, request), 8));
+    assertEquals(new Position(8, 64, 3), joinAt(TypeLayout.lay(type, request.keeping(keep)), 8));
+  }
+
+  /// The one joining block at a station of a line that runs along X.
+  private static Position joinAt(TypeLayout layout, long x) {
+    var joins = layout.joins().stream().map(SolvedCell::at).filter(at -> at.x() == x).toList();
+    assertEquals(1, joins.size(), joins::toString);
+    return joins.getFirst();
   }
 
   @Test

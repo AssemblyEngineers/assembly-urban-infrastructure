@@ -231,6 +231,7 @@ calls `TypeLayout.lay` with a `TypeRequest`:
 | `deck` | A `TypeDeck`: a section of the kit, the deck of the carried element or none |
 | `choices` | What the structure says in place of its type |
 | `kitPath` | The kit's file as `library:path`, for the stops that name it: the kind's default when the structure leaves `kit` out, else empty |
+| `keepOut` | The boxes the structure may not touch, added with `keeping(KeepOut.read(problem))`, so that a block that [joins a loose end](docs/types.md#braces) takes none of theirs |
 
 The result has the `SolvedLine` and the `cells` to save with `SolvedWriter`, the `forms` to lower
 them with `Problem.lower`, the walked surface of the structure's own deck for `requireDeckSteps` and

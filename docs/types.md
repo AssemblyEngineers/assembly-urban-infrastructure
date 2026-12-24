@@ -396,8 +396,12 @@ face with the deck, with such a part's block or with a block of another line off
 that a line runs through on its way to its end holds it. A loose end, one that nothing holds, gets
 one joining block, which has the part that its line has at that end, turned the same way. It is one
 of the six blocks that share a face with the end, that nothing sets and that is not of the deck, of
-a tunnel's clear space or its mouths, or a place of a slot. Of those that share a face with the deck
-too, the first in this order is taken:
+a tunnel's clear space or its mouths, of a box that the structure [may not
+touch](../README.md#a-structures-line-and-stretch), or a place of a slot.
+
+A block that stands over a block of the deck in its own column is where what runs on the deck goes,
+so it is the last resort. The blocks that do not stand over the deck are looked at first, and of
+those that share a face with the deck too, the first in this order is taken:
 
 1. toward the line
 2. toward the middle of the structure
@@ -409,10 +413,12 @@ too, the first in this order is taken:
 The order is in terms of the line at the end's station, so it is the same whichever way the
 structure runs. An end on the line has nothing toward it or away from it, and takes the two along
 the line first, then the one on the right, then the one on the left. At the middle station itself,
-the way the station faces counts as toward the middle. An end that was moved off the deck and has no
-such block takes, in the same order, the first that shares a face with another part of the
-structure. An end with no block to take stays as it is. Where two ends ask for one block, it has the
-part that [two lines](#which-cell-wins) meeting there would give it.
+the way the station faces counts as toward the middle. An end that was moved off the deck and finds
+none takes, in the same order, the first of them that shares a face with another part of the
+structure. Only when this gives no block are those over the deck taken, by the same two rules. An
+end with no block to take stays as it is, as some crossbeam ends of an arch or a truss bridge do on
+a climbing deck 3 or more blocks thick. Where two ends ask for one block, it has the part that
+[two lines](#which-cell-wins) meeting there would give it.
 
 A line is left out when a guide it needs does not run where it ends, or when `where` rules it out.
 `above` is where the point on `from` is higher than the point on `to`, and `below` where it is

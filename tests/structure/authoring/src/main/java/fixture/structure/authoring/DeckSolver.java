@@ -106,7 +106,8 @@ final class DeckSolver implements Solver {
             deck(problem, width, carried),
             TypeRequest.Choices.none(),
             kitPath);
-    TypeLayout layout = TypeLayout.lay(type, request);
+    KeepOut keepOut = KeepOut.read(problem);
+    TypeLayout layout = TypeLayout.lay(type, request.keeping(keepOut));
 
     // The Engine's own lowering gives the cells the plan will have, curves and climbs included.
     var lowering = problem.lower(layout.forms());
@@ -117,7 +118,7 @@ final class DeckSolver implements Solver {
     }
     var lowered = (Lowered) lowering;
     line.requireDeckSteps(layout.deck(lowered));
-    Optional<Refusal> met = KeepOut.read(problem).met(lowered.cells().keySet());
+    Optional<Refusal> met = keepOut.met(lowered.cells().keySet());
     if (met.isPresent()) {
       return met.get().stopped();
     }

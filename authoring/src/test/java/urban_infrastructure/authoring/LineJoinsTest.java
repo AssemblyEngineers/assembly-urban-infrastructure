@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -55,6 +56,16 @@ final class LineJoinsTest {
       Predicate<Seen> free,
       Predicate<Seen> deck,
       Predicate<Seen> part) {
+    return choose(across, moved, free, deck, part, _ -> false);
+  }
+
+  private static Optional<Seen> choose(
+      long across,
+      boolean moved,
+      Predicate<Seen> free,
+      Predicate<Seen> deck,
+      Predicate<Seen> part,
+      Predicate<Seen> over) {
     var answers = new ArrayList<Optional<Seen>>();
     for (Position ahead : FACINGS) {
       for (boolean onward : new boolean[] {true, false}) {
@@ -66,17 +77,18 @@ final class LineJoinsTest {
             }
           }
         }
+        Function<Predicate<Seen>, Predicate<Position>> turned =
+            rule ->
+                at ->
+                    seen.stream().anyMatch(s -> rule.test(s) && at.equals(world(s, ahead, onward)));
         var end = new LineJoins.Loose(END, ahead, across, onward, moved);
         Optional<Position> chosen =
             LineJoins.choose(
                 end,
-                at ->
-                    seen.stream().anyMatch(s -> free.test(s) && at.equals(world(s, ahead, onward))),
-                at ->
-                    seen.stream().anyMatch(s -> deck.test(s) && at.equals(world(s, ahead, onward))),
-                at ->
-                    seen.stream()
-                        .anyMatch(s -> part.test(s) && at.equals(world(s, ahead, onward))));
+                turned.apply(free),
+                turned.apply(deck),
+                turned.apply(part),
+                turned.apply(over));
         answers.add(
             chosen.map(at ->
                 seen.stream()
@@ -127,19 +139,17 @@ final class LineJoinsTest {
     var order = List.of(TO_MIDDLE, FROM_MIDDLE, new Seen(0, 1, 0), new Seen(0, -1, 0));
     for (int taken = 0; taken < order.size(); taken++) {
       List<Seen> gone = order.subList(0, taken);
-      var answers = new ArrayList<Optional<Position>>();
       // Right and left are told apart by the way the station faces, not by the way to the middle.
       for (Position ahead : FACINGS) {
         var end = new LineJoins.Loose(END, ahead, 0, true, false);
-        answers.add(
+        Optional<Position> chosen =
             LineJoins.choose(
-                    end,
-                    at -> gone.stream().noneMatch(s -> at.equals(world(s, ahead, true))),
-                    _ -> true,
-                    _ -> false)
-                .map(at -> at));
-        assertEquals(
-            Optional.of(world(order.get(taken), ahead, true)), answers.getLast(), ahead::toString);
+                end,
+                at -> gone.stream().noneMatch(s -> at.equals(world(s, ahead, true))),
+                _ -> true,
+                _ -> false,
+                _ -> false);
+        assertEquals(Optional.of(world(order.get(taken), ahead, true)), chosen, ahead::toString);
       }
     }
   }
@@ -161,5 +171,40 @@ final class LineJoinsTest {
         Optional.of(TO_MIDDLE), choose(-3, true, _ -> true, _ -> false, underTheSecond::equals));
     assertEquals(
         Optional.empty(), choose(-3, false, _ -> true, _ -> false, underTheSecond::equals));
+  }
+
+  @Test
+  void aBlockOverTheDeckIsPassedOverForALaterOneThatReachesTheDeck() {
+    assertEquals(
+        Optional.of(TO_MIDDLE),
+        choose(-3, false, _ -> true, LineJoinsTest::around, _ -> false, TO_LINE_LEFT::equals));
+  }
+
+  @Test
+  void aMovedEndReachesAPartBesideTheDeckBeforeItTakesABlockOverIt() {
+    // Only the first block reaches the deck, and it stands over it.
+    Seen besideTheFirst = new Seen(0, 2, 0);
+    Seen underTheSecond = new Seen(1, 0, -1);
+
+    assertEquals(
+        Optional.of(TO_MIDDLE),
+        choose(
+            -3,
+            true,
+            _ -> true,
+            besideTheFirst::equals,
+            underTheSecond::equals,
+            TO_LINE_LEFT::equals));
+  }
+
+  @Test
+  void theBlocksOverTheDeckAreTakenInTheSameOrderWhenNoOtherWillDo() {
+    assertEquals(
+        Optional.of(TO_LINE_LEFT),
+        choose(-3, false, _ -> true, LineJoinsTest::around, _ -> false, _ -> true));
+    assertEquals(
+        Optional.of(TO_MIDDLE),
+        choose(
+            -3, false, s -> !s.equals(TO_LINE_LEFT), LineJoinsTest::around, _ -> false, _ -> true));
   }
 }

@@ -38,6 +38,7 @@ import org.assemblyengine.extension.api.lowering.Form;
 ///   stops that name it. A solver knows the path of its kind's default kit and passes it when the
 ///   structure leaves `kit` out. The Engine gives no component the path a design wrote, so it is
 ///   empty then
+/// @param keepOut the boxes the structure may not touch, when the solver gives them with [#keeping]
 public record TypeRequest(
     StructureLine line,
     Function<List<Form>, Lowering> lower,
@@ -46,7 +47,8 @@ public record TypeRequest(
     TypeRoles roles,
     TypeDeck deck,
     Choices choices,
-    Optional<String> kitPath) {
+    Optional<String> kitPath,
+    Optional<KeepOut> keepOut) {
   /// Checks the parts.
   public TypeRequest {
     Objects.requireNonNull(line, "a layout needs a line");
@@ -57,6 +59,28 @@ public record TypeRequest(
     Objects.requireNonNull(deck, "a layout needs a deck, which may be none");
     Objects.requireNonNull(choices, "a layout needs the structure's choices, which may be none");
     Objects.requireNonNull(kitPath, "a layout needs the kit's path, which may be empty");
+    Objects.requireNonNull(keepOut, "a layout needs the boxes to keep off, which may be empty");
+  }
+
+  /// A request that gives no boxes to keep off.
+  public TypeRequest(
+      StructureLine line,
+      Function<List<Form>, Lowering> lower,
+      Kit kit,
+      Ground ground,
+      TypeRoles roles,
+      TypeDeck deck,
+      Choices choices,
+      Optional<String> kitPath) {
+    this(line, lower, kit, ground, roles, deck, choices, kitPath, Optional.empty());
+  }
+
+  /// This request for a structure that may not touch some boxes. Where the layout has a choice of
+  /// blocks, as for one that joins a loose end, it takes none of theirs. The solver still asks
+  /// [KeepOut#met] about everything the layout sets.
+  public TypeRequest keeping(KeepOut boxes) {
+    return new TypeRequest(
+        line, lower, kit, ground, roles, deck, choices, kitPath, Optional.of(boxes));
   }
 
   /// A request whose kit a stop names by the member that names its file.
