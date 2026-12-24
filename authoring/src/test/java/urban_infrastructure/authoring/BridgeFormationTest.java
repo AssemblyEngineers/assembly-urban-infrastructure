@@ -128,6 +128,21 @@ final class BridgeFormationTest {
   }
 
   @Test
+  void facesEveryColumnThatASlantedAbutmentTurnsTowardTheSpan() {
+    BridgeSite site = BridgeSite.straight("std_beam", 14);
+    site.ground = (x, z) -> x + z <= 0 || x + z >= 20 ? 70 : 40;
+    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(10, 64, 10)));
+
+    var faced =
+        Formation.decode(site.solved().others().getFirst().data()).rows().stream()
+            .filter(row -> row.faceMask() != 0)
+            .map(row -> row.x() + "," + row.z() + " " + row.faceMask())
+            .toList();
+
+    assertEquals(List.of("-1,1 2", "0,0 10", "1,-1 8", "9,10 5", "10,9 5"), faced);
+  }
+
+  @Test
   void claimsEveryCellThatItFills() {
     BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
     Solution solution = site.solved();

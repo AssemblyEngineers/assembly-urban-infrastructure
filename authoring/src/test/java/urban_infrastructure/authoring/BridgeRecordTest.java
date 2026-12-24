@@ -564,6 +564,96 @@ final class BridgeRecordTest {
   }
 
   @Test
+  void stopsAtASolvedFileThatTheStoreWasNotSavedWith() {
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40));
+    ByteBuffer first = site.files.get("solved");
+    site.bridge.put("path", List.of(new Position(0, 64, 2), new Position(40, 64, 2)));
+    site.build(site.accept(site.solved()));
+
+    site.files.put("solved", first);
+
+    site.stopped();
+  }
+
+  @Test
+  void solvesAgainOverASolvedFileThatIsCutShortOrEmpty() {
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40));
+    ByteBuffer whole = site.files.get("solved");
+
+    for (int length : new int[] {0, whole.remaining() - 1}) {
+      site.files.put("solved", whole.duplicate().limit(whole.position() + length).slice());
+      site.solved();
+    }
+  }
+
+  /// Two blocks of soil over rock, which a footing is dug through.
+  private static BridgeSite onSoil() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    for (long x = -4; x <= 44; x++) {
+      for (long z = -6; z <= 6; z++) {
+        site.blocks.put(new Position(x, 39, z), "minecraft:dirt");
+        site.blocks.put(new Position(x, 40, z), "minecraft:dirt");
+      }
+    }
+    return site;
+  }
+
+  @Test
+  void buildsInPlaceOfBedrock() {
+    BridgeSite bare = built(onSoil());
+    Position at =
+        bare.changes().keySet().stream()
+            .filter(cell -> cell.y() <= 40)
+            .min(java.util.Comparator.comparingLong(Position::x).thenComparingLong(Position::z))
+            .orElseThrow();
+    BridgeSite site = onSoil();
+    site.blocks.put(at, "minecraft:bedrock");
+
+    site.build(site.accept(site.solved()));
+
+    assertTrue(!site.block(at.x(), at.y(), at.z()).equals("minecraft:bedrock"));
+  }
+
+  @Test
+  void leavesAPlantThatIsKeptOrProtectedOverItsDeck() {
+    var kept = new Position(20, 65, 0);
+    var protect = new Position(24, 65, 0);
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.blocks.put(kept, "minecraft:short_grass");
+    site.blocks.put(protect, "minecraft:short_grass");
+    // One block over the room that the bridge clears.
+    var above = new Position(28, 73, 0);
+    site.blocks.put(above, "minecraft:short_grass");
+    site.bridge.put("keep", List.of(new Box(kept, kept)));
+    site.protections.add(new Box(protect, protect));
+
+    Solved solved = site.accept(site.solved());
+
+    assertTrue(
+        expecting(solved).stream()
+            .noneMatch(cell -> Set.of(kept, protect, above).contains(cell.at())));
+  }
+
+  @Test
+  void readsTheGroundBeforeItWithItsProperties() {
+    var placed = new Position(12, 30, 0);
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40));
+    site.plants.put(placed, new BlockState("minecraft:oak_leaves", Map.of("persistent", "true")));
+
+    var before = BridgeRecord.open(site.problem()).before();
+
+    assertEquals("true", before.blockState(12, 30, 0).property("persistent", "false"));
+    // Where the bridge built, what stood there is named without the bridge's own properties.
+    Position slab =
+        site.changes().keySet().stream()
+            .filter(at -> !site.block(at.x(), at.y(), at.z()).equals("minecraft:air"))
+            .findFirst()
+            .orElseThrow();
+    var was = before.blockState((int) slab.x(), (int) slab.y(), (int) slab.z());
+    assertEquals(Map.of(), was.properties());
+  }
+
+  @Test
   void leavesAirWhereAFelledLogWouldComeBackIntoTheHeadroom() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
     site.ground = (x, _) -> x <= 0 || x >= 40 ? 55 : 40;
