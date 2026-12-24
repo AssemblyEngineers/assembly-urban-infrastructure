@@ -14,6 +14,8 @@ from fixture_ae import run, selectors, solve_stale
 from fixture_capture import planned_cells
 from fixture_kits import inputs_with_the_kit_blocks
 from fixture_publication import private_site
+from fixture_road import ROAD_FILES
+from fixture_structure import STRUCTURE_FILES
 from fixture_runtime import ROOT, validate_runtime
 import shipped_kits
 
@@ -28,6 +30,7 @@ HIGH_ROAD = """test_road road {
   line = [[3, -52, 13], [28, -52, 13]]
   radius = []
   width = 5
+  kit = "kits/road.aekit"
 }
 """
 BENT_BRIDGE = f"""test_structure b {{
@@ -139,7 +142,7 @@ def check_a_new_bridge(runtime, target):
         (site / "bridge.ae").write_text(BENT_BRIDGE)
         inputs = inputs_with_the_kit_blocks(site)
         solve_and_accept(
-            ae, site, inputs, {"road": ("road.ae", "formation"), "b": ("bridge.ae", "solved")}
+            ae, site, inputs, {"road": ("road.ae", ROAD_FILES), "b": ("bridge.ae", STRUCTURE_FILES)}
         )
         cells = plan(ae, site, inputs)["b"]
 
@@ -184,7 +187,7 @@ def check_a_copied_type(runtime, target):
         structures = arch("near", "std_arch", 7) + arch("far", "std_arch", 23)
         design.write_text(structures)
         inputs = inputs_with_the_kit_blocks(site)
-        solved = {name: ("arches.ae", "solved") for name in ("near", "far")}
+        solved = {name: ("arches.ae", STRUCTURE_FILES) for name in ("near", "far")}
         solve_and_accept(ae, site, inputs, solved)
         original = plan(ae, site, inputs)
 
@@ -194,13 +197,13 @@ def check_a_copied_type(runtime, target):
         structures = arch("near", "std_arch", 7) + arch("far", "my_arch", 23)
         design.write_text(structures + copy)
         assert_stale(ae, site, inputs, "far")
-        solve_and_accept(ae, site, inputs, {"far": ("arches.ae", "solved")})
+        solve_and_accept(ae, site, inputs, {"far": ("arches.ae", STRUCTURE_FILES)})
         assert plan(ae, site, inputs) == original
 
         assert "share_middle = 1/8" in copy
         design.write_text(structures + copy.replace("share_middle = 1/8", "share_middle = 1/4"))
         assert_stale(ae, site, inputs, "far")
-        solve_and_accept(ae, site, inputs, {"far": ("arches.ae", "solved")})
+        solve_and_accept(ae, site, inputs, {"far": ("arches.ae", STRUCTURE_FILES)})
         changed = plan(ae, site, inputs)
         assert changed["near"] == original["near"]
         assert max(y for _, y, _ in changed["far"]) > max(y for _, y, _ in original["far"])

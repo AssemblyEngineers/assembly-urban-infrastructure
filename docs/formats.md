@@ -15,9 +15,16 @@ and refuses the file when they change. AEUI does not repeat any of that.
 
 ## AEUI
 
-A solve gives one solved member, so the solved file and the formation each have a solver. Both work
-out the whole answer and each gives its half, so they can run in either order. The structure is
-stale until both are accepted.
+One solve gives both files, the second through `Solution.others`, so they are always the halves of
+one answer, and an editor accepts or refuses them together. Two solvers cannot each give one of
+them, since a kind that two solvers list is `ambiguous_solver`. A component whose solver answers for
+both declares `authoring-api` 0.2.6 or later in its `component.json`, and an older Engine refuses it.
+The extension API level is not raised by this: the lowerer reads the formation as the bytes of a
+second solved member and gives them to `Solved.read`. The [test structure](../tests/structure) does
+both.
+
+The published Earthworks 0.1.0 reads AEFM versions 1 and 2, so a formation is written as one of
+those.
 
 One format serves every kind of structure: `bridge`, `tunnel`, `wall`, `culvert`, `conduit`, `lock`,
 `weir` and `fixtures`. What differs between them is which sections are empty. So there is one reader,

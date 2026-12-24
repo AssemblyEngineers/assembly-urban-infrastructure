@@ -18,6 +18,7 @@ record Design(Name road, List<Position> corners, List<Long> radii, long width) {
   private static final Name LINE = new Name("line");
   private static final Name RADIUS = new Name("radius");
   private static final Name WIDTH = new Name("width");
+  private static final Name KIT = new Name("kit");
 
   /// Reads the members, refusing what no line can be laid from.
   static Design read(Element road, Box bounds) {
@@ -164,6 +165,11 @@ record Design(Name road, List<Position> corners, List<Long> radii, long width) {
 
   Refusal refuseWidth(String reason, Box box) {
     return new Refusal(reason, box, new StopSubject(road, WIDTH));
+  }
+
+  /// A refusal of the kit that draws the deck.
+  Refusal refuseKit(String reason) {
+    return new Refusal(reason, around(0, corners.size() - 1), new StopSubject(road, KIT));
   }
 
   StopSubject line() {

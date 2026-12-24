@@ -1,6 +1,9 @@
 package fixture.road.authoring;
 
 import earthworks.authoring.Formation;
+import fixture.road.DeckSection;
+import fixture.road.Engine;
+import fixture.road.SolvedFrom;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -10,14 +13,19 @@ import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.SolvedMember;
 import org.assemblyengine.authoring.api.Solver;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.kit.Kit;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.Position;
 
 /// Checks a road and publishes the ground it needs as an Earthworks formation: a column under the
 /// whole width of the deck at each station that stands on the ground, and nothing elsewhere, since
-/// a structure carries the rest.
+/// a structure carries the rest. Beside the formation it saves what the two were solved from, in
+/// the road's `solved` member, so that one solve answers for both.
 final class RoadSolver implements Solver {
   /// Clear cells above the pinned ground: the deck and the eight blocks above its surface.
   private static final int CLEAR_ABOVE = 9;
@@ -27,13 +35,41 @@ final class RoadSolver implements Solver {
     try {
       Design design = Design.read(problem.element(), problem.bounds());
       Course course = Course.lay(design, problem.bounds());
-      return formation(course, new Ground(problem.world(), problem.bounds(), design.line()), job);
+      checkDeck(design, problem.element().kit(Engine.KIT));
+      var ground = new Ground(problem.world(), problem.bounds(), design.line());
+      return solution(course, ground, problem.element(), job);
     } catch (Refusal refused) {
       return new Stopped(refused.getMessage(), List.of(refused.stop()));
     }
   }
 
-  private static Solution formation(Course course, Ground ground, Job job) {
+  /// The kit has to draw a deck that the formation can lie directly under.
+  private static void checkDeck(Design design, Kit kit) {
+    Name section = DeckSection.name(design.width());
+    if (!kit.hasSection(section)) {
+      throw design.refuseKit(
+          "The kit "
+              + kit.name().text()
+              + " has no section "
+              + section.text()
+              + ", which the road's deck is drawn from.");
+    }
+
+    String drawn = "The section " + section.text() + " of the kit " + kit.name().text();
+    try {
+      if (DeckSection.cells(kit, design.width()).isEmpty()) {
+        throw design.refuseKit(
+            drawn
+                + " is not one block thick under the whole width of "
+                + design.width()
+                + ", which the road's deck has to be.");
+      }
+    } catch (LoweringRefusal refused) {
+      throw design.refuseKit(drawn + " cannot be drawn: " + refused.getMessage() + ".");
+    }
+  }
+
+  private static Solution solution(Course course, Ground ground, Element road, Job job) {
     List<Position> stations = course.stations();
     var carried = new boolean[stations.size()];
     int count = 0;
@@ -58,7 +94,23 @@ final class RoadSolver implements Solver {
     }
 
     String summary = count + " of " + stations.size() + " stations stand on the ground.";
-    return new Solution(new Name("formation"), bytes(formation), summary, List.of());
+    return new Solution(
+        new Name("formation"),
+        bytes(formation),
+        summary,
+        List.of(),
+        List.of(),
+        List.of(),
+        List.of(new SolvedMember(new Name("solved"), solvedFrom(road))));
+  }
+
+  /// The `solved` member, as [SolvedFrom] reads it.
+  private static ByteBuffer solvedFrom(Element road) {
+    return ByteBuffer.allocate(SolvedFrom.BYTES)
+        .put(SolvedFrom.VERSION)
+        .put(road.digest())
+        .put(road.dataFileDigest(Engine.KIT))
+        .flip();
   }
 
   private static ByteBuffer bytes(Formation.Builder formation) {

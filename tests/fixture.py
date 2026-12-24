@@ -12,14 +12,14 @@ from fixture_capture import AIR, planned_cells
 from fixture_kits import verify_shipped_kits
 from fixture_library import verify_library
 from fixture_publication import private_site, staging_site
-from fixture_road import check_deck, check_formation
+from fixture_road import ROAD_FILES, check_deck, check_formation
 from fixture_runtime import ROOT, RuntimeRefused, sha, validate_runtime
 from fixture_structure import verify_structures
 
 FIXTURE = ROOT / "fixture"
 STONE = {"block": "minecraft:stone", "properties": {}}
-# The solved data file member of each fixture element.
-MEMBERS = {"post": "column", "road": "formation", "grade": "solved"}
+# The solved data file members of each element that the post and road check accepts.
+MEMBERS = {"post": "column", "road": ROAD_FILES}
 # Edits no deck can be laid from: what road.ae writes, what replaces it and the solve's reason.
 ROAD_EDITS = (
     ("radius = [4, 0, 0]", "radius = [4, 0]", "one radius for each corner between its ends: 3, not 2"),

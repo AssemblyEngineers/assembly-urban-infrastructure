@@ -3,6 +3,7 @@ dependencies {
     // What a dependent reaches at run time: the engine and authoring parts of the component it
     // requires, and its own engine part.
     compileOnly project(':engine'), project(':authoring'), project(':structureEngine')
+    compileOnly(rootProject.earthworksAuthoringApi) { transitive = false }
 }
 
 tasks.withType(Jar).configureEach {

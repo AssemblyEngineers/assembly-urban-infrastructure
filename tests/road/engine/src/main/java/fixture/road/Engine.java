@@ -1,8 +1,8 @@
 package fixture.road;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Element;
@@ -12,17 +12,17 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleDeclaration;
+import org.assemblyengine.extension.api.RoleName;
 import org.assemblyengine.extension.api.Scope;
 import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.lowering.Anchor;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Key;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
-import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Place;
 import org.assemblyengine.extension.api.lowering.Section;
-import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -33,13 +33,21 @@ public final class Engine implements Component {
   private static final Name RADIUS = new Name("radius");
   private static final Name WIDTH = new Name("width");
   private static final Name FORMATION = new Name("formation");
+  private static final Name SOLVED = new Name("solved");
+
+  /// The kit whose section draws the deck.
+  public static final Name KIT = new Name("kit");
+
+  /// The role of the surface of the deck.
+  public static final Role SURFACE = role("deck", SpatialClass.SURFACE);
+
+  /// The role of the edges of the deck.
+  public static final Role EDGE = role("edge", SpatialClass.EDGE);
 
   @Override
   public void register(Registry registry) {
-    Role surface =
-        registry.role(new RoleDeclaration(new Name("deck"), SpatialClass.SURFACE, Scope.UNSCOPED));
-    Role edge =
-        registry.role(new RoleDeclaration(new Name("edge"), SpatialClass.EDGE, Scope.UNSCOPED));
+    declare(registry, "deck", SURFACE);
+    declare(registry, "edge", EDGE);
     registry.elementKind(
         new ElementKind(
             new Name("test_road"),
@@ -47,23 +55,25 @@ public final class Engine implements Component {
                 new Member(LINE, Member.Type.POSITIONS),
                 Member.optional(RADIUS, Member.Type.INTEGERS),
                 new Member(WIDTH, Member.Type.INTEGER),
-                Member.solvedDataFile(FORMATION)),
+                Member.kitFile(KIT),
+                Member.solvedDataFile(FORMATION),
+                Member.solvedDataFile(SOLVED)),
             List.of(),
             List.of(),
-            new Deck(surface, edge)));
+            new Deck()));
+  }
+
+  private static Role role(String name, SpatialClass spatial) {
+    return new Role(new RoleName("roadfixture:" + name), spatial, Scope.UNSCOPED);
+  }
+
+  private static void declare(Registry registry, String name, Role role) {
+    registry.role(new RoleDeclaration(new Name(name), role.spatialClass(), Scope.UNSCOPED));
   }
 
   /// Lays the deck as one walked sweep along the line. A walked path lies at one height, so the
   /// sweep climbs by a key at each station where the road's height changes.
   private static final class Deck implements Lowerer {
-    private final Part surface;
-    private final Part edge;
-
-    Deck(Role surface, Role edge) {
-      this.surface = Part.of(surface, "deck", new BlockState("minecraft:gray_concrete", Map.of()));
-      this.edge = Part.of(edge, "edge", new BlockState("minecraft:smooth_stone", Map.of()));
-    }
-
     @Override
     public List<Form> lower(Element road) throws LoweringRefusal {
       requireSolved(road);
@@ -85,6 +95,7 @@ public final class Engine implements Component {
         throw unlayable();
       }
       long[] heights = Profile.heights(corners, stations, walk.size());
+      List<Section> deck = section(road, width);
 
       var anchors = new ArrayList<Anchor>();
       for (Position corner : plan) {
@@ -97,8 +108,22 @@ public final class Engine implements Component {
               Path.Laying.WALKED,
               List.of(),
               List.of(),
-              keys(heights, base, width / 2),
+              keys(heights, base, deck),
               List.of()));
+    }
+
+    /// The deck's section, once the kit has one that the road can be built of. A road whose kit has
+    /// none asks to be solved, and the solve gives the reason.
+    private static List<Section> section(Element road, long width) throws LoweringRefusal {
+      Kit kit = road.kit(KIT);
+      if (!kit.hasSection(DeckSection.name(width))) {
+        throw unlayable();
+      }
+      List<Section> deck = DeckSection.cells(kit, width);
+      if (deck.size() == 0) {
+        throw unlayable();
+      }
+      return deck;
     }
 
     /// The cells of the line, once it can be laid at every offset the deck has.
@@ -124,20 +149,26 @@ public final class Engine implements Component {
       return new LoweringRefusal("stale_solution");
     }
 
-    /// The solved formation is what says the design passed the solver's checks. The refusal words
-    /// are the ones the Engine takes as a reason to run the solver.
+    /// The solved files are what say the design passed the solver's checks, and `solved` says which
+    /// members and which kit they were checked for. The refusal words are the ones the Engine takes
+    /// as a reason to run the solver.
     private static void requireSolved(Element road) throws LoweringRefusal {
+      ByteBuffer saved;
       try {
         road.dataFile(FORMATION);
+        saved = road.dataFile(SOLVED);
       } catch (IllegalStateException unsolved) {
         throw new LoweringRefusal("missing_solution");
+      }
+      if (!SolvedFrom.matches(saved, road)) {
+        throw new LoweringRefusal("stale_solution");
       }
     }
 
     /// One key for each station where the height changes. The section names alternate from one key
     /// to the next, so the profile steps at a key. Sections of one name would be moved between the
     /// keys and joined, which gives a column two cells.
-    private List<Key> keys(long[] heights, long base, long half) {
+    private static List<Key> keys(long[] heights, long base, List<Section> deck) {
       var keys = new ArrayList<Key>();
       for (int station = 0; station < heights.length; station++) {
         if (station > 0 && heights[station] == heights[station - 1]) {
@@ -146,10 +177,10 @@ public final class Engine implements Component {
 
         long up = heights[station] - base;
         var sections = new ArrayList<Section>();
-        for (long across = -half; across <= half; across++) {
-          Part part = across == -half || across == half ? edge : surface;
-          var name = new Name("s" + (across + half) + "_" + keys.size() % 2);
-          sections.add(new Section(across, up, up, part, Optional.of(name)));
+        for (int column = 0; column < deck.size(); column++) {
+          Section cell = deck.get(column);
+          var name = new Name("s" + column + "_" + keys.size() % 2);
+          sections.add(new Section(cell.across(), up, up, cell.part(), Optional.of(name)));
         }
         keys.add(new Key(new Place.Station(station), sections));
       }

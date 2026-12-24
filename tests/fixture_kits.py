@@ -16,6 +16,8 @@ from fixture_acceptance import accept_solution
 from fixture_ae import run, solve_stale
 from fixture_capture import GROUND_Y, MIN_Y, PLANE, RISE, planned_cells, save_capture, world
 from fixture_publication import private_site
+from fixture_road import ROAD_FILES
+from fixture_structure import STRUCTURE_FILES
 from fixture_runtime import ROOT, validate_runtime
 import shipped_kits
 
@@ -64,7 +66,10 @@ JOINED = ("std_truss", "covered_bridge", "cable_stayed_fan")
 # chain stands upright, so the Engine cannot predict it. These go once the pinned Engine can tell.
 CHAIN_ON_PARAPET = ("cable_stayed_fan_slanted_plain_stone", "cable_stayed_fan_curved_plain_stone")
 # A road on a slant, level, and the types whose structures carry it in turn.
-SLANTED_ROAD = "test_road slanted_road {\n  line = [[3, -40, 8], [28, -40, 23]]\n  width = 5\n}\n"
+SLANTED_ROAD = (
+    "test_road slanted_road {\n  line = [[3, -40, 8], [28, -40, 23]]\n  width = 5\n"
+    '  kit = "kits/road.aekit"\n}\n'
+)
 CARRYING = ("std_truss", "cable_stayed_fan")
 # A straight parapet, long enough for every part to stand on it apart from the others.
 PARAPET_RUN = tuple((x, FLOOR, 8) for x in range(4, 29))
@@ -222,7 +227,7 @@ def plan_a_structure_of_each_kit(ae, site, inputs):
         )
         results = solve_stale(ae, site, inputs)
         assert list(results) == ["probe"], results
-        accept_solution(site, results["probe"], "probe", "solved", "structure.ae")
+        accept_solution(site, results["probe"], "probe", STRUCTURE_FILES, "structure.ae")
 
         roles = shipped_kits.read(name).roles
         expected = {}
@@ -293,7 +298,8 @@ def assert_parapets_join(name, kit, cells):
 def plan_every_section_and_part(ae, site, inputs):
     """Lay each kit's sections and parts on the ground, one kit to a plan."""
     (site / "structure.ae").unlink()
-    (site / "data/solved/probe.solved").unlink()
+    for path in solved_files(site, "probe"):
+        path.unlink()
     design = site / "laid.ae"
     for name in shipped_kits.NAMES:
         kit = shipped_kits.read(name)
@@ -509,24 +515,26 @@ def solve_every_bridge_type_with_each_kit(ae, site, inputs):
     assert len(planned) == 19, planned
     assert set(CHAIN_ON_PARAPET) <= set(planned), planned
     for name in planned:
-        accept_solution(site, results[name], name, "solved", "bridge_cases.ae")
+        accept_solution(site, results[name], name, STRUCTURE_FILES, "bridge_cases.ae")
     # A solved file of an element that the site does not declare stops a plan, so each is put back
     # for its own plan alone.
-    held = {name: solved_file(site, name).read_bytes() for name in planned}
-    for name in planned:
-        solved_file(site, name).unlink()
+    held = {path: path.read_bytes() for name in planned for path in solved_files(site, name)}
+    for path in held:
+        path.unlink()
     for name in planned:
         (site / "bridge_cases.ae").write_text(cases[name])
-        solved_file(site, name).write_bytes(held[name])
+        for path in solved_files(site, name):
+            path.write_bytes(held[path])
         if name in CHAIN_ON_PARAPET:
             assert_wall_post_unknown(ae, site, inputs, name)
         else:
             assert_plan(ae, site, inputs)
-        solved_file(site, name).unlink()
+        for path in solved_files(site, name):
+            path.unlink()
 
 
-def solved_file(site, name):
-    return site / "data/solved" / f"{name}.solved"
+def solved_files(site, name):
+    return [site / "data/solved" / f"{name}.{member}" for member in STRUCTURE_FILES]
 
 
 def plan_what_carries_a_slanted_road(ae, site, inputs, name):
@@ -536,7 +544,7 @@ def plan_what_carries_a_slanted_road(ae, site, inputs, name):
     results = solve_stale(ae, site, inputs)
     assert name in results, sorted(results)
     for solved, result in results.items():
-        member = "formation" if solved == "slanted_road" else "solved"
+        member = ROAD_FILES if solved == "slanted_road" else STRUCTURE_FILES
         accept_solution(site, result, solved, member, "bridge_cases.ae")
     assert_plan(ae, site, inputs)
 
