@@ -239,9 +239,10 @@ final class DeckSolver implements Solver {
         built(problem.world(), lowered));
   }
 
-  /// The cells that already hold the block the structure would set there. The test structure keeps
-  /// no record of what it built, so it takes these for its own and can be solved over itself. A
-  /// real kind gives the cells of its record.
+  /// The cells that already hold the block the structure would set there, in whatever shape, since
+  /// a plan joins bars and walls to their neighbors. The test structure keeps no record of what it
+  /// built, so it takes these for its own and can be solved over itself. A real kind gives the
+  /// cells of its record.
   private static Set<Position> built(SnapshotWorld world, Lowered lowered) {
     var built = new HashSet<Position>();
     lowered
@@ -258,7 +259,7 @@ final class DeckSolver implements Solver {
     try {
       int x = Math.toIntExact(at.x());
       int y = Math.toIntExact(at.y());
-      return world.blockState(x, y, Math.toIntExact(at.z())).equals(state);
+      return world.blockState(x, y, Math.toIntExact(at.z())).block().equals(state.block());
     } catch (IllegalStateException uncaptured) {
       return false;
     }
