@@ -186,8 +186,8 @@ public final class Bridge {
     return roles;
   }
 
-  /// What the solver saved. [StructureForms#lower] reads a file with no formation, so this does not
-  /// use it.
+  /// What the solver saved. [StructureForms#lower] reads a file with no formation, so the lowerer
+  /// reads it here.
   private static Solved solved(Element structure) throws LoweringRefusal {
     ByteBuffer file = StructureMembers.solvedFile(structure);
     return Solved.read(file, ROLES, inputs(structure), formation(structure));
@@ -204,8 +204,7 @@ public final class Bridge {
   private static final class Lay implements Lowerer {
     @Override
     public List<Form> lower(Element structure) throws LoweringRefusal {
-      Solved solved = solved(structure);
-      return StructureForms.forms(solved.line().sweep(), solved.cells());
+      return StructureForms.forms(structure, solved(structure));
     }
   }
 
