@@ -9,6 +9,8 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -105,6 +107,11 @@ class SupportGroundTest {
 
   private static SnapshotWorld snapshot(Predicate<Position> captured) {
     SupportTerrain ground = SupportTerrain.flat(54);
+    return snapshot(captured, at -> ground.block(at).orElseThrow());
+  }
+
+  private static SnapshotWorld snapshot(
+      Predicate<Position> captured, Function<Position, BlockState> blocks) {
     return (SnapshotWorld)
         Proxy.newProxyInstance(
             SnapshotWorld.class.getClassLoader(),
@@ -117,7 +124,7 @@ class SupportGroundTest {
               if (!captured.test(at)) {
                 throw new IllegalStateException("not captured");
               }
-              return ground.block(at).orElseThrow();
+              return blocks.apply(at);
             });
   }
 
@@ -196,5 +203,38 @@ class SupportGroundTest {
     assertEquals(false, world.bears(new Position(100, 40, 0)));
     assertEquals(true, world.bears(new Position(100, -65, 0)));
     assertEquals(false, world.owned(new Position(2, 40, 0)));
+  }
+
+  /// A world of dirt on bedrock at its lowest height, with a shaft of air down to it at x 24 and
+  /// 25.
+  private static SupportWorld flatWorld() {
+    var blocks =
+        snapshot(
+            _ -> true,
+            at -> {
+              boolean shaft = at.x() >= 24 && at.x() <= 25;
+              String name = at.y() == -64 ? "bedrock" : at.y() <= 54 && !shaft ? "dirt" : "air";
+              return new BlockState("minecraft:" + name, Map.of());
+            });
+    return SupportWorld.of(blocks, earthworks(), _ -> false, -64);
+  }
+
+  @Test
+  void standsOnTheBedrockAtTheBottomOfTheWorld() {
+    var ask = SupportAsk.straight(60, flatWorld()).bents();
+
+    var placed = ask.placed();
+
+    assertEquals(List.of(13, 25, 35, 47), stations(placed));
+    assertEquals(
+        List.of(OptionalLong.of(-63), OptionalLong.of(-63)), placed.places().get(1).footings());
+  }
+
+  @Test
+  void callsBedrockNaturalRock() {
+    NaturalGround ground = earthworks();
+
+    assertEquals(true, SupportWorld.bearingBlocks(ground).test("minecraft:bedrock"));
+    assertEquals(true, SupportWorld.naturalBlocks(ground).test("minecraft:bedrock"));
   }
 }

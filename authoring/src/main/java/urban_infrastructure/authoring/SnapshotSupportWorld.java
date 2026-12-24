@@ -16,7 +16,7 @@ record SnapshotSupportWorld(
     long bottom)
     implements SupportWorld {
   /// What stands for the cells below the world.
-  private static final BlockState BELOW = new BlockState("minecraft:bedrock", Map.of());
+  private static final BlockState BELOW = new BlockState(SupportBlocks.BEDROCK, Map.of());
 
   @Override
   public Optional<BlockState> block(Position at) {

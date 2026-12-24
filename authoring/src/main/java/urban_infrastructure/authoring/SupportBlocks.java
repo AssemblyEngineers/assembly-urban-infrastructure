@@ -6,6 +6,9 @@ import org.assemblyengine.extension.api.space.BlockState;
 
 /// The blocks that the support rules tell apart by their ids.
 final class SupportBlocks {
+  /// Natural rock that Earthworks' tables do not list.
+  static final String BEDROCK = "minecraft:bedrock";
+
   static final Set<String> AIR =
       Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air");
 

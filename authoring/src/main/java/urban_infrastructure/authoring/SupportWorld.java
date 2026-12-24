@@ -55,24 +55,27 @@ public interface SupportWorld {
   }
 
   /// Which blocks bear, by their ids: the rock and ore that Earthworks knows, with what the site
-  /// lists in `extra_natural`. Soil does not bear, and neither does anything built. [#of] uses
-  /// this, and a solver gives it to the independent check, so the two cannot disagree.
+  /// lists in `extra_natural`, and bedrock, which Earthworks' tables leave out and which is what
+  /// lies under a world. Soil does not bear, and neither does anything built. [#of] uses this, and
+  /// a solver gives it to the independent check, so the two cannot disagree.
   ///
   /// Earthworks takes a block that only `extra_natural` lists as rock. A site that lists a paving
   /// block there therefore makes its paving bear.
   static Predicate<String> bearingBlocks(NaturalGround ground) {
     Objects.requireNonNull(ground, "bearing needs Earthworks' natural ground");
     return block ->
-        ground.kindOf(new BlockState(block, java.util.Map.of())) == NaturalGround.Kind.ROCK;
+        SupportBlocks.BEDROCK.equals(block)
+            || ground.kindOf(new BlockState(block, java.util.Map.of())) == NaturalGround.Kind.ROCK;
   }
 
-  /// Which blocks are natural, by their ids: Earthworks' rock, soil and vegetation, and the plants
-  /// and columns that are always water, which a pier in water has to replace. For the independent
-  /// check, as [#bearingBlocks] is.
+  /// Which blocks are natural, by their ids: Earthworks' rock, soil and vegetation, bedrock, and
+  /// the plants and columns that are always water, which a pier in water has to replace. For the
+  /// independent check, as [#bearingBlocks] is.
   static Predicate<String> naturalBlocks(NaturalGround ground) {
     Objects.requireNonNull(ground, "natural blocks need Earthworks' natural ground");
     return block ->
         SupportBlocks.WATER.contains(block)
+            || SupportBlocks.BEDROCK.equals(block)
             || ground.kindOf(new BlockState(block, java.util.Map.of())) != NaturalGround.Kind.NONE;
   }
 }
