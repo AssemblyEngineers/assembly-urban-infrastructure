@@ -1,0 +1,417 @@
+package urban_infrastructure.authoring;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+
+/// Judges one support of a row at one first station: what it would stand on, what it would stand in
+/// and whether its cap is held. It lays the legs, footings and cap as `TypeLayout` does.
+///
+/// Stations here count from the start of the structure.
+final class SupportJudge {
+  /// The reasons that a repeated support can be left out for, the one to report first.
+  private static final List<String> BARS =
+      List.of("keep", "protected", "over_road", "built", "in_water", "over_water");
+
+  /// The reasons that refuse a question where no place is free, the one to report first.
+  private static final List<String> FAULTS = List.of("no_bearing", "loose_cap", "on_ground");
+
+  /// What a place comes to.
+  sealed interface Verdict {}
+
+  /// The support can stand there.
+  ///
+  /// @param footings as in [Supports.Place]
+  /// @param bearings the bearing of every column it was judged on, by the column at height 0
+  /// @param trees the parts of trees among its blocks
+  /// @param box the box around its blocks
+  record Standing(
+      List<OptionalLong> footings, Map<Position, Long> bearings, List<Position> trees, Box box)
+      implements Verdict {}
+
+  /// The support cannot stand there.
+  ///
+  /// @param leaves whether a repeated support can be left out for it
+  record Barred(String reason, Optional<Name> crossed, boolean leaves, Box box)
+      implements Verdict {}
+
+  /// A cell of something `crosses` names.
+  private record Named(long height, Supports.Below below) {}
+
+  /// The blocks of one station's stretch on one offset.
+  ///
+  /// @param low the lowest bearing among them, empty when one has none
+  /// @param high the highest
+  private record Stretch(
+      long across, int station, List<Position> blocks, OptionalLong low, long high) {}
+
+  private final Supports.Question question;
+  private final SupportColumns columns;
+  private final int length;
+  private final Map<Position, List<Named>> named = new HashMap<>();
+
+  SupportJudge(Supports.Question question, SupportColumns columns) {
+    this.question = question;
+    this.columns = columns;
+    this.length = question.last() - question.first();
+    for (Supports.Below below : question.below()) {
+      for (Position at : below.cells()) {
+        named.computeIfAbsent(column(at), _ -> new ArrayList<>()).add(new Named(at.y(), below));
+      }
+    }
+  }
+
+  static Position column(Position at) {
+    return new Position(at.x(), 0, at.z());
+  }
+
+  /// Whether a support of a row can stand with its first station at `from`.
+  Verdict judge(Supports.Row row, int from) {
+    var trial = new Trial(row, from);
+    var footings = new ArrayList<OptionalLong>();
+    for (Supports.Across leg : row.legs()) {
+      footings.add(leg(trial, leg));
+    }
+    row.cap().ifPresent(cap -> cap(trial, cap.columns()));
+    boolean standing = footings.stream().anyMatch(OptionalLong::isPresent);
+    held(trial, standing);
+    return trial.verdict(footings);
+  }
+
+  /// One leg: the height of its lowest level block, or empty when the ground takes it or a column
+  /// has no bearing.
+  private OptionalLong leg(Trial trial, Supports.Across leg) {
+    Supports.Row row = trial.row;
+    long out = row.footingOut();
+    int first = (int) Math.max(0, trial.from - out);
+    int last = (int) Math.min(length, trial.to() + out);
+    var stretches = new ArrayList<Stretch>();
+    for (long across = leg.from() - out; across <= leg.to() + out; across++) {
+      for (int k = first; k <= last; k++) {
+        stretches.add(trial.stretch(across, k));
+      }
+    }
+    if (stretches.stream().anyMatch(stretch -> stretch.low().isEmpty())) {
+      return OptionalLong.empty();
+    }
+    long highest = stretches.stream().mapToLong(Stretch::high).max().orElseThrow();
+    // A leg whose top is not above its bearing sets nothing.
+    if (trial.top <= highest) {
+      return OptionalLong.empty();
+    }
+
+    for (Stretch stretch : stretches) {
+      boolean stem =
+          stretch.across() >= leg.from()
+              && stretch.across() <= leg.to()
+              && stretch.station() >= trial.from
+              && stretch.station() <= trial.to();
+      long bottom = stretch.low().getAsLong() + 1;
+      long top = stem ? trial.top : Math.min(highest + row.footingDeep(), trial.top);
+      if (bottom > top) {
+        continue;
+      }
+      for (Position block : stretch.blocks()) {
+        claim(trial, block, bottom, top, false);
+        if (top == trial.top) {
+          trial.heads.add(column(block));
+        }
+      }
+    }
+    return OptionalLong.of(highest + 1);
+  }
+
+  private void cap(Trial trial, Supports.Across across) {
+    for (long offset = across.from(); offset <= across.to(); offset++) {
+      for (int k = trial.from; k <= trial.to(); k++) {
+        Stretch stretch = trial.stretch(offset, k);
+        if (stretch.low().isEmpty()) {
+          continue;
+        }
+        long bottom = Math.max(trial.capTop - trial.capDeep + 1, stretch.low().getAsLong() + 1);
+        for (Position block : stretch.blocks()) {
+          if (bottom <= trial.capTop) {
+            claim(trial, block, bottom, trial.capTop, true);
+          }
+          Long deck = question.lowest().get(column(block));
+          for (long y = bottom; y <= trial.capTop; y++) {
+            // Where the deck reaches into the cap, its cells are the deck's.
+            if (deck == null || y < deck) {
+              trial.cap.add(new Position(block.x(), y, block.z()));
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /// What bars the blocks of one column from `bottom` to `top`. A leg may stand in water when the
+  /// bridge sets `in_water`, and a cap has to clear it.
+  private void claim(Trial trial, Position block, long bottom, long top, boolean cap) {
+    trial.low = Math.min(trial.low, bottom);
+    SupportColumns.Column read = columns.below(block.x(), block.z(), trial.read);
+    boxes(trial, block, bottom, top);
+
+    boolean waterBars = cap || !question.inWater();
+    long waterFrom = cap ? bottom - question.clearOverWater() : bottom;
+    String water = cap ? "over_water" : "in_water";
+    if (waterBars && within(read.water(), waterFrom, top)) {
+      trial.bar(water, Optional.empty());
+    }
+
+    List<Named> there = named.getOrDefault(column(block), List.of());
+    for (Named one : there) {
+      long height = one.height();
+      Optional<Name> name = Optional.of(one.below().name());
+      switch (one.below().kind()) {
+        case ROADWAY -> {
+          // What rests on the road stands in it, also where the clear height is 0.
+          if (bottom <= height + Math.max(question.clearOverRoad(), 1) && top >= height) {
+            trial.bar("over_road", name);
+          }
+        }
+        case WATER -> {
+          if (waterBars && height >= waterFrom && height <= top) {
+            trial.bar(water, name);
+          }
+        }
+        case BUILT -> {
+          if (height >= bottom && height <= top) {
+            trial.bar("built", name);
+          }
+        }
+      }
+    }
+
+    for (long y : read.built()) {
+      if (y >= bottom && y <= top) {
+        if (there.isEmpty()) {
+          trial.unnamed.add(new Position(block.x(), y, block.z()));
+        } else {
+          trial.bar("built", Optional.of(there.getFirst().below().name()));
+        }
+      }
+    }
+    read.trees().stream()
+        .filter(y -> y >= bottom && y <= top)
+        .forEach(y -> trial.trees.add(new Position(block.x(), y, block.z())));
+  }
+
+  /// The box around some cells.
+  static Box around(Collection<Position> cells) {
+    long minX = Long.MAX_VALUE;
+    long minY = Long.MAX_VALUE;
+    long minZ = Long.MAX_VALUE;
+    long maxX = Long.MIN_VALUE;
+    long maxY = Long.MIN_VALUE;
+    long maxZ = Long.MIN_VALUE;
+    for (Position at : cells) {
+      minX = Math.min(minX, at.x());
+      minY = Math.min(minY, at.y());
+      minZ = Math.min(minZ, at.z());
+      maxX = Math.max(maxX, at.x());
+      maxY = Math.max(maxY, at.y());
+      maxZ = Math.max(maxZ, at.z());
+    }
+    return new Box(new Position(minX, minY, minZ), new Position(maxX, maxY, maxZ));
+  }
+
+  private static boolean within(List<Long> heights, long bottom, long top) {
+    return heights.stream().anyMatch(y -> y >= bottom && y <= top);
+  }
+
+  private void boxes(Trial trial, Position block, long bottom, long top) {
+    KeepOut keepOut = question.keepOut();
+    if (keepOut.keep().stream().anyMatch(box -> meets(box, block, bottom, top))) {
+      trial.bar("keep", Optional.empty());
+    }
+    if (keepOut.protections().stream().anyMatch(box -> meets(box, block, bottom, top))) {
+      trial.bar("protected", Optional.empty());
+    }
+  }
+
+  private static boolean meets(Box box, Position block, long bottom, long top) {
+    return block.x() >= box.min().x()
+        && block.x() <= box.max().x()
+        && block.z() >= box.min().z()
+        && block.z() <= box.max().z()
+        && bottom <= box.max().y()
+        && top >= box.min().y();
+  }
+
+  /// Refuses a cap with a piece that nothing holds. A piece is held by a leg under it or by the
+  /// structure on it. Where the ground takes every leg, each piece has to lie on rock under the
+  /// structure, or the support is none.
+  private void held(Trial trial, boolean standing) {
+    if (!standing && trial.cap.isEmpty()) {
+      trial.fault("on_ground");
+      return;
+    }
+    var seen = new HashSet<Position>();
+    for (Position start : trial.cap) {
+      if (!seen.add(start)) {
+        continue;
+      }
+      List<Position> piece = piece(trial.cap, start, seen);
+      boolean carried = piece.stream().anyMatch(this::carried);
+      if (standing) {
+        boolean head =
+            piece.stream()
+                .anyMatch(at -> at.y() <= trial.top + 1 && trial.heads.contains(column(at)));
+        if (!head && !carried) {
+          trial.fault("loose_cap");
+        }
+      } else if (!carried || piece.stream().noneMatch(at -> rests(trial, at))) {
+        trial.fault("on_ground");
+      }
+    }
+  }
+
+  /// The cells of a cap that faces join to `start`.
+  private static List<Position> piece(Set<Position> cap, Position start, Set<Position> seen) {
+    var piece = new ArrayList<Position>(List.of(start));
+    for (int i = 0; i < piece.size(); i++) {
+      Position at = piece.get(i);
+      for (Position next :
+          List.of(
+              new Position(at.x() - 1, at.y(), at.z()),
+              new Position(at.x() + 1, at.y(), at.z()),
+              new Position(at.x(), at.y() - 1, at.z()),
+              new Position(at.x(), at.y() + 1, at.z()),
+              new Position(at.x(), at.y(), at.z() - 1),
+              new Position(at.x(), at.y(), at.z() + 1))) {
+        if (cap.contains(next) && seen.add(next)) {
+          piece.add(next);
+        }
+      }
+    }
+    return piece;
+  }
+
+  /// Whether the structure is directly on a cell of a cap.
+  private boolean carried(Position at) {
+    Long lowest = question.lowest().get(column(at));
+    return lowest != null && lowest == at.y() + 1;
+  }
+
+  private static boolean rests(Trial trial, Position at) {
+    Long bearing = trial.bearings.get(column(at));
+    return bearing != null && bearing == at.y() - 1;
+  }
+
+  /// One judgment as it is made.
+  private final class Trial {
+    final Supports.Row row;
+    final int from;
+    final long top;
+    final long capTop;
+    final long capDeep;
+
+    /// The height the columns are read from.
+    final long read;
+
+    final Map<Position, Long> bearings = new TreeMap<>();
+    final Set<Position> trees = new TreeSet<>();
+
+    /// What was built where the support would stand, that `crosses` does not name.
+    final Set<Position> unnamed = new TreeSet<>();
+
+    final Set<Position> heads = new HashSet<>();
+    final Set<Position> cap = new TreeSet<>();
+    private final Set<Position> footprint = new HashSet<>();
+    long low;
+    private String bar;
+    private Optional<Name> crossed = Optional.empty();
+    private String fault;
+
+    Trial(Supports.Row row, int from) {
+      this.row = row;
+      this.from = from;
+      int middle = question.first() + Places.middle(from, row.thick(), length);
+      this.top = row.top().applyAsLong(middle);
+      this.capTop = row.cap().map(cap -> cap.top().applyAsLong(middle)).orElse(top);
+      this.capDeep = row.cap().map(Supports.Cap::deep).orElse(0L);
+      this.read = Math.max(top, capTop);
+      this.low = read;
+    }
+
+    int to() {
+      return from + row.thick() - 1;
+    }
+
+    Stretch stretch(long across, int station) {
+      List<Position> blocks = question.walk().stretch(across, question.first() + station);
+      long lowest = Long.MAX_VALUE;
+      long highest = Long.MIN_VALUE;
+      boolean bears = true;
+      for (Position block : blocks) {
+        footprint.add(column(block));
+        OptionalLong found = columns.below(block.x(), block.z(), read).bearing();
+        if (found.isEmpty()) {
+          fault("no_bearing");
+          bears = false;
+          continue;
+        }
+        bearings.put(column(block), found.getAsLong());
+        lowest = Math.min(lowest, found.getAsLong());
+        highest = Math.max(highest, found.getAsLong());
+      }
+      return new Stretch(
+          across, station, blocks, bears ? OptionalLong.of(lowest) : OptionalLong.empty(), highest);
+    }
+
+    void bar(String reason, Optional<Name> name) {
+      if (bar == null || BARS.indexOf(reason) < BARS.indexOf(bar)) {
+        bar = reason;
+        crossed = name;
+      }
+    }
+
+    void fault(String reason) {
+      if (fault == null || FAULTS.indexOf(reason) < FAULTS.indexOf(fault)) {
+        fault = reason;
+      }
+    }
+
+    Verdict verdict(List<OptionalLong> footings) {
+      // Something that crosses does not name refuses the question, whatever else bars the place.
+      if (!unnamed.isEmpty()) {
+        return new Barred("unnamed", Optional.empty(), false, around(unnamed));
+      }
+      if (bar != null) {
+        return new Barred(bar, crossed, true, box());
+      }
+      if (fault != null) {
+        return new Barred(fault, Optional.empty(), false, box());
+      }
+      return new Standing(footings, bearings, List.copyOf(trees), box());
+    }
+
+    /// The box around the columns of the support, from the lowest block it would set to the
+    /// highest.
+    private Box box() {
+      long minX = Long.MAX_VALUE;
+      long minZ = Long.MAX_VALUE;
+      long maxX = Long.MIN_VALUE;
+      long maxZ = Long.MIN_VALUE;
+      for (Position at : footprint) {
+        minX = Math.min(minX, at.x());
+        minZ = Math.min(minZ, at.z());
+        maxX = Math.max(maxX, at.x());
+        maxZ = Math.max(maxZ, at.z());
+      }
+      return new Box(new Position(minX, Math.min(low, read), minZ), new Position(maxX, read, maxZ));
+    }
+  }
+}

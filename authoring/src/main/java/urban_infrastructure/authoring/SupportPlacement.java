@@ -1,0 +1,485 @@
+package urban_infrastructure.authoring;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.TreeMap;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+
+/// One answer to one question, as [Supports#place] gives it: the structure's own clearance, then
+/// the places each support can take, then the layout among them.
+///
+/// Stations here count from the start of the structure.
+final class SupportPlacement {
+  /// One wanted support.
+  ///
+  /// @param wanted its first station where the type wants it
+  /// @param at what becomes of it there
+  /// @param free the first stations it can stand at, with what it stands on there
+  private record Wanted(
+      int row, int wanted, SupportJudge.Verdict at, TreeMap<Integer, SupportJudge.Standing> free) {
+    boolean leftOut() {
+      return free.isEmpty();
+    }
+  }
+
+  /// A cell that fails a rule of the structure itself.
+  private record Fault(String reason, Optional<Name> crossed) {}
+
+  private final Supports.Question question;
+  private final int length;
+  private final SupportColumns columns;
+  private final SupportJudge judge;
+  private final List<Supports.Rejection> rejections = new ArrayList<>();
+  private final Map<Position, Long> bearings = new TreeMap<>();
+
+  SupportPlacement(Supports.Question question) {
+    this.question = question;
+    this.length = question.last() - question.first();
+    this.columns = new SupportColumns(question.world());
+    this.judge = new SupportJudge(question, columns);
+  }
+
+  Supports.Answer answer() {
+    try {
+      clearance();
+      if (!rejections.isEmpty()) {
+        return new Supports.Answer.Refused(rejections);
+      }
+      List<List<Wanted>> rows = rows();
+      if (!rejections.isEmpty()) {
+        return new Supports.Answer.Refused(rejections);
+      }
+      return layout(rows);
+    } catch (SupportColumns.Uncaptured uncaptured) {
+      Position at = uncaptured.at();
+      reject("uncaptured", new Box(at, at), station(at), Optional.empty());
+      return new Supports.Answer.Refused(rejections);
+    }
+  }
+
+  private void reject(String reason, Box box, int station, Optional<Name> crossed) {
+    var rejection = new Supports.Rejection(reason, box, question.first() + station, crossed);
+    if (!rejections.contains(rejection)) {
+      rejections.add(rejection);
+    }
+  }
+
+  /// The station of the line nearest to a column.
+  private int station(Position at) {
+    int nearest = 0;
+    long best = Long.MAX_VALUE;
+    for (int k = 0; k <= length; k++) {
+      for (Position cell : question.walk().stretch(0, question.first() + k)) {
+        long x = cell.x() - at.x();
+        long z = cell.z() - at.z();
+        long distance = x * x + z * z;
+        if (distance < best) {
+          best = distance;
+          nearest = k;
+        }
+      }
+    }
+    return nearest;
+  }
+
+  /// Looks under every column of the structure: it has to clear the water and the roads below, and
+  /// nothing built may be there that `crosses` does not name.
+  private void clearance() {
+    var named = new HashMap<Position, List<Supports.Below>>();
+    var heights = new HashMap<Position, List<Long>>();
+    for (Supports.Below below : question.below()) {
+      for (Position at : below.cells()) {
+        Position column = SupportJudge.column(at);
+        named.computeIfAbsent(column, _ -> new ArrayList<>()).add(below);
+        heights.computeIfAbsent(column, _ -> new ArrayList<>()).add(at.y());
+      }
+    }
+
+    var faults = new HashMap<Fault, List<Position>>();
+    var found = new ArrayList<Fault>();
+    var lowest = new TreeMap<>(question.lowest());
+    for (Map.Entry<Position, Long> entry : lowest.entrySet()) {
+      Position column = entry.getKey();
+      long low = entry.getValue();
+      SupportColumns.Column read = columns.below(column.x(), column.z(), low);
+      read.bearing().ifPresent(height -> bearings.put(column, height));
+
+      var here = new ArrayList<Map.Entry<Fault, Long>>();
+      List<Supports.Below> there = named.getOrDefault(column, List.of());
+      for (long y : read.water()) {
+        if (y >= low - question.clearOverWater() && y < low) {
+          here.add(Map.entry(new Fault("clearance", Optional.empty()), y));
+        }
+      }
+      for (int i = 0; i < there.size(); i++) {
+        clears(there.get(i), heights.get(column).get(i), low).ifPresent(here::add);
+      }
+      if (there.isEmpty()) {
+        read.built().stream()
+            .filter(y -> y < low)
+            .forEach(y -> here.add(Map.entry(new Fault("unnamed", Optional.empty()), y)));
+      }
+
+      for (Map.Entry<Fault, Long> fault : here) {
+        if (!faults.containsKey(fault.getKey())) {
+          found.add(fault.getKey());
+        }
+        faults
+            .computeIfAbsent(fault.getKey(), _ -> new ArrayList<>())
+            .add(new Position(column.x(), fault.getValue(), column.z()));
+      }
+    }
+
+    for (Fault fault : found) {
+      List<Position> cells = faults.get(fault);
+      reject(
+          fault.reason(), SupportJudge.around(cells), station(cells.getFirst()), fault.crossed());
+    }
+  }
+
+  /// Whether the structure comes within the clear height of a cell that `crosses` names.
+  private Optional<Map.Entry<Fault, Long>> clears(Supports.Below below, long height, long low) {
+    boolean meets =
+        switch (below.kind()) {
+          // The road's own block counts, and so does everything up to the clear height.
+          case ROADWAY -> height <= low && low <= height + question.clearOverRoad();
+          case WATER -> height < low && low <= height + question.clearOverWater();
+          case BUILT -> false;
+        };
+    return meets
+        ? Optional.of(Map.entry(new Fault("clearance", Optional.of(below.name())), height))
+        : Optional.empty();
+  }
+
+  /// Every wanted support with the places it can take.
+  private List<List<Wanted>> rows() {
+    var rows = new ArrayList<List<Wanted>>();
+    for (int i = 0; i < question.rows().size(); i++) {
+      Supports.Row row = question.rows().get(i);
+      var wanted = new ArrayList<Wanted>();
+      rows.add(wanted);
+      if (row.thick() > length + 1) {
+        reject("long", structure(0, length), 0, Optional.empty());
+        continue;
+      }
+      int previous = -1;
+      for (long place : wanted(row)) {
+        int from = (int) place;
+        if (from == previous) {
+          continue;
+        }
+        boolean together = previous >= 0 && middle(row, from) == middle(row, previous);
+        previous = from;
+        if (together) {
+          reject("spacing", structure(from, from), middle(row, from), Optional.empty());
+          continue;
+        }
+        wanted(i, row, from).ifPresent(wanted::add);
+      }
+    }
+    return rows;
+  }
+
+  private int middle(Supports.Row row, int from) {
+    return Places.middle(from, row.thick(), length);
+  }
+
+  /// The first station of each place the type wants a row's supports at.
+  private List<Long> wanted(Supports.Row row) {
+    return switch (row.spacing()) {
+      case Supports.At at ->
+          List.of(Places.block(Ratio.of(at.at()).times(length), length, row.thick()));
+      case Supports.Every every -> {
+        List<Long> places = Places.even(length, question.span().orElse(every.every()), row.thick());
+        // The abutments stand at the two ends.
+        yield places.subList(1, places.size() - 1);
+      }
+    };
+  }
+
+  /// How many stations a support of a row may stand from where it is wanted.
+  private long reach(Supports.Row row) {
+    return switch (row.spacing()) {
+      case Supports.At at -> at.within();
+      case Supports.Every every ->
+          Math.max(0, question.span().orElse(every.every()) - every.least());
+    };
+  }
+
+  /// One wanted support with the places it can take, or empty when the question is refused for it.
+  private Optional<Wanted> wanted(int row, Supports.Row support, int from) {
+    long reach = Math.min(reach(support), length);
+    int first = (int) Math.max(0, from - reach);
+    int last = (int) Math.min(length + 1L - support.thick(), from + reach);
+    var free = new TreeMap<Integer, SupportJudge.Standing>();
+    var faults = new TreeMap<Integer, SupportJudge.Barred>();
+    SupportJudge.Verdict here = null;
+    for (int place = first; place <= last; place++) {
+      SupportJudge.Verdict verdict = judge.judge(support, place);
+      if (place == from) {
+        here = verdict;
+      }
+      switch (verdict) {
+        case SupportJudge.Standing standing -> free.put(place, standing);
+        case SupportJudge.Barred barred -> {
+          if (!barred.leaves()) {
+            faults.put(place, barred);
+          }
+          if (barred.reason().equals("unnamed")) {
+            reject("unnamed", barred.box(), station(barred.box().min()), Optional.empty());
+            return Optional.empty();
+          }
+        }
+      }
+    }
+
+    var wanted = new Wanted(row, from, here, free);
+    boolean fixed = support.spacing() instanceof Supports.At;
+    if (free.isEmpty() && (fixed || !faults.isEmpty())) {
+      refuse(wanted, support, faults);
+      return Optional.empty();
+    }
+    return Optional.of(wanted);
+  }
+
+  /// Refuses a support that can stand nowhere and may not be left out, for the fault nearest to
+  /// where it is wanted, or else for what bars it there.
+  private void refuse(
+      Wanted wanted, Supports.Row support, TreeMap<Integer, SupportJudge.Barred> faults) {
+    int from = wanted.wanted();
+    SupportJudge.Barred barred =
+        faults.entrySet().stream()
+            .min(Comparator.comparingInt(entry -> Math.abs(entry.getKey() - from)))
+            .map(Map.Entry::getValue)
+            .orElseGet(() -> (SupportJudge.Barred) wanted.at());
+    reject(barred.reason(), barred.box(), middle(support, from), barred.crossed());
+  }
+
+  private Supports.Answer layout(List<List<Wanted>> rows) {
+    OptionalLong max = question.maxSpan();
+    Optional<List<List<Integer>>> found = search(rows, max);
+    if (found.isEmpty()) {
+      refuseLayout(rows);
+      return new Supports.Answer.Refused(rejections);
+    }
+
+    // Where the layout without max_span differs, max_span is what moved a support.
+    List<List<Integer>> loose =
+        max.isEmpty() ? found.get() : search(rows, OptionalLong.empty()).orElseThrow();
+    var places = new ArrayList<Supports.Place>();
+    var held = new ArrayList<int[]>();
+    var all = new TreeMap<>(bearings);
+    for (int i = 0; i < rows.size(); i++) {
+      Supports.Row support = question.rows().get(i);
+      int standing = 0;
+      for (Wanted wanted : rows.get(i)) {
+        if (wanted.leftOut()) {
+          places.add(leftOut(wanted, support));
+          continue;
+        }
+        int from = found.get().get(i).get(standing);
+        boolean spanned = loose.get(i).get(standing) == wanted.wanted();
+        standing++;
+        SupportJudge.Standing stands = wanted.free().get(from);
+        places.add(standing(wanted, support, from, spanned));
+        held.add(new int[] {from, from + support.thick() - 1});
+        all.putAll(stands.bearings());
+      }
+    }
+    return new Supports.Answer.Placed(places, longestSpan(held), all);
+  }
+
+  private Supports.Place leftOut(Wanted wanted, Supports.Row support) {
+    var barred = (SupportJudge.Barred) wanted.at();
+    int station = question.first() + middle(support, wanted.wanted());
+    return new Supports.Place(
+        wanted.row(),
+        station,
+        station,
+        0,
+        List.of(),
+        barred.reason(),
+        barred.crossed(),
+        true,
+        List.of());
+  }
+
+  private Supports.Place standing(Wanted wanted, Supports.Row support, int from, boolean spanned) {
+    SupportJudge.Standing stands = wanted.free().get(from);
+    String reason = "";
+    Optional<Name> crossed = Optional.empty();
+    if (from != wanted.wanted()) {
+      if (wanted.at() instanceof SupportJudge.Barred barred) {
+        reason = barred.reason();
+        crossed = barred.crossed();
+      } else {
+        reason = spanned ? "max_span" : "spacing";
+      }
+    }
+    return new Supports.Place(
+        wanted.row(),
+        question.first() + middle(support, wanted.wanted()),
+        question.first() + middle(support, from),
+        from - wanted.wanted(),
+        stands.footings(),
+        reason,
+        crossed,
+        false,
+        stands.trees());
+  }
+
+  /// The first stations of the standing supports of each row. Each row is searched by itself, and
+  /// all of them together only when that breaks the span.
+  private Optional<List<List<Integer>>> search(List<List<Wanted>> rows, OptionalLong span) {
+    SupportSearch search = search(span);
+    List<List<SupportSearch.Slot>> slots = slots(rows);
+    if (rows.size() == 1) {
+      return search.layout(slots).map(SupportPlacement::lists);
+    }
+
+    SupportSearch alone = search(OptionalLong.empty());
+    var each = new ArrayList<List<Integer>>();
+    var held = new ArrayList<int[]>();
+    for (int i = 0; i < slots.size(); i++) {
+      var one = alone.layout(List.of(slots.get(i)));
+      if (one.isEmpty()) {
+        return Optional.empty();
+      }
+      each.add(lists(one.get()).getFirst());
+      int thick = question.rows().get(i).thick();
+      each.getLast().forEach(from -> held.add(new int[] {from, from + thick - 1}));
+    }
+    if (span.isEmpty() || longestSpan(held) <= span.getAsLong()) {
+      return Optional.of(each);
+    }
+    return search.layout(slots).map(SupportPlacement::lists);
+  }
+
+  private SupportSearch search(OptionalLong span) {
+    return new SupportSearch(
+        length,
+        Math.min(question.startAbutment(), length + 1),
+        Math.min(question.endAbutment(), length + 1),
+        span);
+  }
+
+  private static List<List<Integer>> lists(List<int[]> rows) {
+    return rows.stream().map(row -> java.util.Arrays.stream(row).boxed().toList()).toList();
+  }
+
+  private List<List<SupportSearch.Slot>> slots(List<List<Wanted>> rows) {
+    var slots = new ArrayList<List<SupportSearch.Slot>>();
+    for (int i = 0; i < rows.size(); i++) {
+      Supports.Row support = question.rows().get(i);
+      long least = support.spacing() instanceof Supports.Every every ? every.least() : 0;
+      slots.add(
+          rows.get(i).stream()
+              .filter(wanted -> !wanted.leftOut())
+              .map(wanted ->
+                  new SupportSearch.Slot(
+                      wanted.wanted(), support.thick(), least, List.copyOf(wanted.free().keySet())))
+              .toList());
+    }
+    return slots;
+  }
+
+  /// The most stations between two neighbors among the abutments and the supports.
+  private long longestSpan(List<int[]> supports) {
+    long longest = 0;
+    for (long[] gap : gaps(supports)) {
+      longest = Math.max(longest, gap[1] - gap[0] + 1);
+    }
+    return longest;
+  }
+
+  /// The first and last station of each stretch that no abutment or support holds.
+  private List<long[]> gaps(List<int[]> supports) {
+    var held = new ArrayList<>(supports);
+    held.add(new int[] {0, Math.min(question.startAbutment(), length + 1) - 1});
+    held.add(new int[] {Math.max(0, length + 1 - question.endAbutment()), length});
+    held.sort(Comparator.comparingInt(stations -> stations[0]));
+    var gaps = new ArrayList<long[]>();
+    long end = held.getFirst()[1];
+    for (int[] next : held) {
+      if (next[0] - end - 1 > 0) {
+        gaps.add(new long[] {end + 1, next[0] - 1});
+      }
+      end = Math.max(end, next[1]);
+    }
+    return gaps;
+  }
+
+  /// Says why there is no layout: the span that no layout does better than, or `least`.
+  private void refuseLayout(List<List<Wanted>> rows) {
+    Optional<List<List<Integer>>> loose = search(rows, OptionalLong.empty());
+    if (loose.isEmpty()) {
+      Wanted first =
+          rows.stream()
+              .flatMap(List::stream)
+              .filter(wanted -> !wanted.leftOut())
+              .findFirst()
+              .orElseThrow();
+      int station = middle(question.rows().get(first.row()), first.wanted());
+      reject("spacing", structure(0, length), station, Optional.empty());
+      return;
+    }
+
+    // The smallest span with which there is a layout shows the gap that cannot be closed.
+    long low = question.maxSpan().orElseThrow() + 1;
+    long high = length + 1;
+    while (low < high) {
+      long middle = low + (high - low) / 2;
+      if (search(rows, OptionalLong.of(middle)).isPresent()) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
+    }
+    List<List<Integer>> best = search(rows, OptionalLong.of(high)).orElseThrow();
+    var held = new ArrayList<int[]>();
+    for (int i = 0; i < best.size(); i++) {
+      int thick = question.rows().get(i).thick();
+      best.get(i).forEach(from -> held.add(new int[] {from, from + thick - 1}));
+    }
+    long[] widest =
+        gaps(held).stream().max(Comparator.comparingLong(gap -> gap[1] - gap[0])).orElseThrow();
+    reject(
+        "max_span", structure((int) widest[0], (int) widest[1]), (int) widest[0], Optional.empty());
+  }
+
+  /// The box under the structure along some stations: across every leg, from the lowest bearing
+  /// there to the structure.
+  private Box structure(int from, int to) {
+    long left = 0;
+    long right = 0;
+    for (Supports.Row row : question.rows()) {
+      for (Supports.Across leg : row.legs()) {
+        left = Math.min(left, leg.from());
+        right = Math.max(right, leg.to());
+      }
+    }
+    var cells = new ArrayList<Position>();
+    long top = question.lowest().values().stream().mapToLong(Long::longValue).max().orElseThrow();
+    for (long across = left; across <= right; across++) {
+      for (int k = from; k <= to; k++) {
+        for (Position at : question.walk().stretch(across, question.first() + k)) {
+          Position column = SupportJudge.column(at);
+          long high = question.lowest().getOrDefault(column, top) - 1;
+          cells.add(new Position(at.x(), high, at.z()));
+          Long bearing = bearings.get(column);
+          if (bearing != null) {
+            cells.add(new Position(at.x(), Math.min(high, bearing + 1), at.z()));
+          }
+        }
+      }
+    }
+    return SupportJudge.around(cells);
+  }
+}

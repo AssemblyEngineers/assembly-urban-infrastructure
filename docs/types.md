@@ -238,15 +238,22 @@ A cap runs across the whole deck, under the soffit. A support with `to` or a ris
 
 A support with any block under a leg or its footing where nothing bears is left out whole: legs, cap
 and footings. The review says `no_bearing` for each leg. It holds nothing, so neither `max_span` nor
-`over = span` counts it.
+`over = span` counts it. A solver that asks `Supports` where its supports can stand never meets this,
+since every support of an answer has bearing under it.
 
 A bridge's abutment stands on whatever bears under its columns. When nothing bears under any of
 them, the solve stops and gives the station.
 
-A support's `at` or `every` is where the type wants it. The solver moves it when it would stand in a
-roadway, on soil or in a box that has to be kept, by no more than `within`, `least` and `max_span`
-allow, and the review says which moved and why. A bridge's own `span` replaces `every`. A support
-that would reach past either end of the structure is moved in until it does not.
+A support's `at` or `every` is where the type wants it. A bridge's own `span` replaces `every`. A
+support that would reach past either end of the structure is moved in until it does not.
+
+`Supports` in the authoring library decides where each one can stand, and the review says which moved
+and why. A support moves when it would stand in a roadway, in a box that has to be kept, in water or
+in something built, when it finds nothing to stand on, or so that `least` and `max_span` hold. A
+repeated one moves at most `every` less `least` stations, and one with `at` at most `within`. A
+repeated one is left out only when every station in that reach is barred by a roadway, a box, water
+it may not stand in or something built that `crosses` names, and then `max_span` decides whether the
+layout holds. Where a station is free of those and still has nothing to stand on, the solve stops.
 
 When the solver moves a support that has `at` and `to` to find ground, every end of a built guide at
 the same fraction moves by as many stations, so a cable still peaks over its tower. A guide that is

@@ -1,0 +1,467 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static urban_infrastructure.authoring.SupportAsk.at;
+import static urban_infrastructure.authoring.SupportAsk.stations;
+import static urban_infrastructure.authoring.SupportAsk.surface;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+
+/// Where the supports stand on made ground. The line is level at height 64 toward +x, the deck is 5
+/// wide, and flat ground has its grass at 54 and its bearing at 51.
+class SupportsTest {
+  private static Supports.Place place(Supports.Answer.Placed placed, int station) {
+    return placed.places().stream()
+        .filter(place -> place.wanted() == station)
+        .findFirst()
+        .orElseThrow();
+  }
+
+  @Test
+  void standsEvenlyOnFlatRock() {
+    var placed = SupportAsk.straight(60, SupportTerrain.flat(54)).bents().placed();
+
+    assertEquals(List.of(13, 25, 35, 47), stations(placed));
+    for (Supports.Place support : placed.places()) {
+      assertEquals(0, support.move());
+      assertEquals("", support.reason());
+      assertEquals(List.of(OptionalLong.of(52), OptionalLong.of(52)), support.footings());
+    }
+    assertEquals(11, placed.longestSpan());
+  }
+
+  @Test
+  void standsAtTheFractionOfAFixedSupport() {
+    var ask = SupportAsk.straight(40, SupportTerrain.flat(54));
+    ask.rows.add(ask.pier(at(1, 2)));
+
+    var placed = ask.placed();
+
+    assertEquals(List.of(20), stations(placed));
+    assertEquals(0, placed.places().getFirst().move());
+    assertEquals(19, placed.longestSpan());
+  }
+
+  @Test
+  void straddlesARoadThatRunsUnderTheBridge() {
+    var ground = SupportTerrain.flat(54).fill(0, 60, 54, 54, -1, 1, "gray_concrete");
+    var ask = SupportAsk.straight(60, ground);
+    ask.rows.add(ask.bent(9, new Supports.Every(12, 6)));
+    ask.road(surface(0, 60, 54, -1, 1));
+
+    var placed = ask.placed();
+
+    assertEquals(List.of(13, 25, 35, 47), stations(placed));
+    assertTrue(placed.places().stream().allMatch(support -> support.move() == 0));
+  }
+
+  @Test
+  void movesASupportOutOfARoadTowardTheMiddle() {
+    var ground = SupportTerrain.flat(54).fill(22, 27, 54, 54, -8, 8, "gray_concrete");
+    var ask = SupportAsk.straight(60, ground).bents().road(surface(22, 27, 54, -8, 8));
+
+    var placed = ask.placed();
+
+    // 20 and 28 are as near to the wanted 24, and 28 is nearer the middle.
+    Supports.Place moved = place(placed, 25);
+    assertEquals(29, moved.station());
+    assertEquals(4, moved.move());
+    assertEquals("over_road", moved.reason());
+    assertEquals(Optional.of(new Name("road")), moved.crossed());
+    assertEquals(List.of(13, 29, 35, 47), stations(placed));
+  }
+
+  @Test
+  void goesThroughTheSoilToTheRock() {
+    var ground = SupportTerrain.flat(54);
+    ground.soil = 6;
+
+    var placed = SupportAsk.straight(60, ground).bents().placed();
+
+    for (Supports.Place support : placed.places()) {
+      assertEquals(List.of(OptionalLong.of(49), OptionalLong.of(49)), support.footings());
+    }
+  }
+
+  @Test
+  void bearsOnNoRockThatIsOnlyTwoDeep() {
+    // A slab of stone two thick at 49 and 50, over dirt down to 44.
+    var ground =
+        SupportTerrain.flat(54)
+            .fill(0, 60, 45, 48, -8, 8, "dirt")
+            .fill(0, 60, 51, 51, -8, 8, "dirt");
+
+    var placed = SupportAsk.straight(60, ground).bents().placed();
+
+    assertEquals(
+        List.of(OptionalLong.of(45), OptionalLong.of(45)), placed.places().getFirst().footings());
+  }
+
+  @Test
+  void bearsOnNothingThatWasBuilt() {
+    // Stone brick paving from 49 up, named in crosses nowhere, but the site's own.
+    var ground = SupportTerrain.flat(54).fill(0, 60, 49, 54, -8, 8, "stone_bricks");
+    ground.own.addAll(surface(0, 60, 49, -8, 8));
+    for (long y = 50; y <= 54; y++) {
+      ground.own.addAll(surface(0, 60, y, -8, 8));
+    }
+
+    var placed = SupportAsk.straight(60, ground).bents().placed();
+
+    assertEquals(
+        List.of(OptionalLong.of(49), OptionalLong.of(49)), placed.places().getFirst().footings());
+  }
+
+  /// A river across the line: water from 51 to 54 over a bed of gravel at 50.
+  private static SupportTerrain river(long from, long to) {
+    return SupportTerrain.flat(54)
+        .fill(from, to, 51, 54, -8, 8, "water")
+        .fill(from, to, 50, 50, -8, 8, "gravel")
+        .fill(from, to, 45, 49, -8, 8, "stone");
+  }
+
+  @Test
+  void keepsOutOfWaterWithoutInWater() {
+    var placed = SupportAsk.straight(60, river(22, 27)).bents().placed();
+
+    // The footing of a support at 29 would be clear too, but it would come closer than least to
+    // the next one.
+    Supports.Place moved = place(placed, 25);
+    assertEquals("in_water", moved.reason());
+    assertEquals(20, moved.station());
+  }
+
+  @Test
+  void goesDownToTheBedWithInWater() {
+    var ask = SupportAsk.straight(60, river(22, 27)).bents();
+    ask.inWater = true;
+
+    var placed = ask.placed();
+
+    assertEquals(List.of(13, 25, 35, 47), stations(placed));
+    assertEquals(List.of(OptionalLong.of(50), OptionalLong.of(50)), place(placed, 25).footings());
+  }
+
+  @Test
+  void countsWaterPlantsAsWater() {
+    for (String plant : List.of("seagrass", "kelp", "bubble_column")) {
+      var ground = SupportTerrain.flat(54).fill(22, 27, 52, 52, -8, 8, plant);
+
+      var placed = SupportAsk.straight(60, ground).bents().placed();
+
+      assertEquals("in_water", place(placed, 25).reason(), plant);
+    }
+  }
+
+  @Test
+  void refusesACapThatDoesNotClearTheWater() {
+    var ground = SupportTerrain.flat(54).fill(22, 27, 55, 57, -8, 8, "water");
+    var ask = SupportAsk.straight(60, ground).bents();
+    ask.inWater = true;
+
+    var placed = ask.placed();
+
+    // The cap's lowest block is at 62, and 6 blocks under it have to be free of water.
+    Supports.Place moved = place(placed, 25);
+    assertEquals("over_water", moved.reason());
+  }
+
+  @Test
+  void refusesAStructureThatDoesNotClearTheWater() {
+    var ground = SupportTerrain.flat(54).fill(22, 27, 55, 58, -8, 8, "water");
+    var ask = SupportAsk.straight(60, ground).bents();
+    ask.inWater = true;
+
+    Supports.Rejection rejection = ask.refused();
+
+    assertEquals("clearance", rejection.reason());
+    assertEquals(new Box(new Position(22, 58, -2), new Position(27, 58, 2)), rejection.box());
+    assertEquals(22, rejection.station());
+  }
+
+  @Test
+  void clearsARoadByExactlyTheClearHeight() {
+    // Clear blocks 60 to 63 between the road and the deck.
+    var ground = SupportTerrain.flat(54).fill(22, 27, 59, 59, -2, 2, "gray_concrete");
+    var ask = SupportAsk.straight(60, ground).road(surface(22, 27, 59, -2, 2));
+
+    assertTrue(ask.answer() instanceof Supports.Answer.Placed);
+
+    var near = SupportTerrain.flat(54).fill(22, 27, 60, 60, -2, 2, "gray_concrete");
+    var low = SupportAsk.straight(60, near).road(surface(22, 27, 60, -2, 2));
+
+    Supports.Rejection rejection = low.refused();
+    assertEquals("clearance", rejection.reason());
+    assertEquals(Optional.of(new Name("road")), rejection.crossed());
+  }
+
+  @Test
+  void movesOffAKeepBox() {
+    var placed = SupportAsk.straight(60, SupportTerrain.flat(54)).bents().keep(23, 26).placed();
+
+    Supports.Place moved = place(placed, 25);
+    assertEquals("keep", moved.reason());
+    assertEquals(29, moved.station());
+  }
+
+  @Test
+  void movesOffAProtection() {
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();
+    ask.protections.add(new Box(new Position(23, 52, -8), new Position(26, 52, 8)));
+
+    assertEquals("protected", place(ask.placed(), 25).reason());
+  }
+
+  @Test
+  void leavesOutASupportWhoseWholeReachIsBarred() {
+    var placed = SupportAsk.straight(60, SupportTerrain.flat(54)).bents().keep(18, 31).placed();
+
+    Supports.Place out = place(placed, 25);
+    assertTrue(out.leftOut());
+    assertEquals("keep", out.reason());
+    assertEquals(25, out.station());
+    assertEquals(List.of(), out.footings());
+    assertEquals(List.of(13, 35, 47), stations(placed));
+    assertEquals(21, placed.longestSpan());
+  }
+
+  @Test
+  void refusesAGapWiderThanMaxSpan() {
+    // Neither of the two in the middle has a place, and the two left cannot close the gap.
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents().keep(18, 42);
+    ask.maxSpan = OptionalLong.of(16);
+
+    Supports.Rejection rejection = ask.refused();
+
+    assertEquals("max_span", rejection.reason());
+    assertEquals(17, rejection.station());
+    assertEquals(new Box(new Position(17, 52, -2), new Position(43, 63, 2)), rejection.box());
+  }
+
+  @Test
+  void movesSupportsSoThatNoSpanIsLongerThanMaxSpan() {
+    // The one at 25 has no place, so the two beside it close in on the gap.
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents().keep(18, 31);
+    ask.maxSpan = OptionalLong.of(16);
+
+    var placed = ask.placed();
+
+    assertEquals(List.of(16, 33, 47), stations(placed));
+    assertEquals("max_span", place(placed, 13).reason());
+    assertEquals("max_span", place(placed, 35).reason());
+    assertEquals(16, placed.longestSpan());
+  }
+
+  @Test
+  void neverLeavesOutAFixedSupport() {
+    var ask = SupportAsk.straight(40, SupportTerrain.flat(54)).keep(14, 26);
+    ask.rows.add(ask.pier(at(1, 2)));
+
+    Supports.Rejection rejection = ask.refused();
+
+    assertEquals("keep", rejection.reason());
+    assertEquals(20, rejection.station());
+  }
+
+  @Test
+  void takesTheEarlierOfTwoPlacesAsNearToTheMiddle() {
+    var ask = SupportAsk.straight(61, SupportTerrain.flat(54)).keep(30, 31);
+    ask.rows.add(ask.pier(at(1, 2)));
+
+    var placed = ask.placed();
+
+    assertEquals(-3, placed.places().getFirst().move());
+    assertEquals(28, placed.places().getFirst().station());
+  }
+
+  @Test
+  void refusesABentWhoseLegsTheGroundTakesAndWhoseCapHangs() {
+    // Rock as high as the cap beside a gully at z = 0.
+    var ground =
+        SupportTerrain.flat(54)
+            .fill(18, 31, 52, 63, -8, -1, "stone")
+            .fill(18, 31, 52, 63, 1, 8, "stone");
+
+    Supports.Rejection rejection = SupportAsk.straight(60, ground).bents().refused();
+
+    assertEquals("on_ground", rejection.reason());
+    assertEquals(25, rejection.station());
+  }
+
+  @Test
+  void movesABentWhoseLegsTheGroundTakes() {
+    var ground =
+        SupportTerrain.flat(54)
+            .fill(23, 26, 52, 63, -8, -1, "stone")
+            .fill(23, 26, 52, 63, 1, 8, "stone");
+
+    var placed = SupportAsk.straight(60, ground).bents().placed();
+
+    Supports.Place moved = place(placed, 25);
+    assertEquals("on_ground", moved.reason());
+    assertTrue(moved.footings().stream().allMatch(OptionalLong::isPresent));
+  }
+
+  @Test
+  void keepsABentWhoseCapRestsOnTheRockThatTakesItsLegs() {
+    var ground = SupportTerrain.flat(54).fill(23, 26, 52, 61, -8, 8, "stone");
+
+    var placed = SupportAsk.straight(60, ground).bents().placed();
+
+    Supports.Place rests = place(placed, 25);
+    assertEquals(0, rests.move());
+    assertEquals(List.of(OptionalLong.empty(), OptionalLong.empty()), rests.footings());
+  }
+
+  @Test
+  void movesABentWithAPieceOfCapThatNothingHolds() {
+    // A ridge of rock at offset 4 cuts off the last column of a cap that reaches to 5.
+    var ground = SupportTerrain.flat(54).fill(23, 26, 52, 63, 4, 4, "stone");
+    var ask = SupportAsk.straight(60, ground);
+    ask.rows.add(
+        new Supports.Row(
+            List.of(new Supports.Across(-2, -1), new Supports.Across(1, 2)),
+            1,
+            1,
+            2,
+            new Supports.Every(12, 6),
+            _ -> 61,
+            Optional.of(new Supports.Cap(new Supports.Across(-5, 5), 2, _ -> 63))));
+
+    var placed = ask.placed();
+
+    // At 27 the cap is one piece again, by its column past the end of the ridge.
+    Supports.Place moved = place(placed, 25);
+    assertEquals("loose_cap", moved.reason());
+    assertEquals(27, moved.station());
+  }
+
+  @Test
+  void refusesSomethingBuiltThatCrossesDoesNotName() {
+    var ground = SupportTerrain.flat(54).fill(30, 30, 55, 56, 0, 0, "bricks");
+
+    Supports.Rejection rejection = SupportAsk.straight(60, ground).bents().refused();
+
+    assertEquals("unnamed", rejection.reason());
+    assertEquals(new Box(new Position(30, 55, 0), new Position(30, 56, 0)), rejection.box());
+    assertEquals(30, rejection.station());
+  }
+
+  @Test
+  void refusesSomethingUnnamedWhereAFootingBesideTheDeckWouldGo() {
+    // Offset -3 is past the deck. The keep box bars the same place.
+    var ground = SupportTerrain.flat(54).fill(24, 24, 52, 52, -3, -3, "bricks");
+
+    Supports.Rejection rejection = SupportAsk.straight(60, ground).bents().keep(23, 26).refused();
+
+    assertEquals("unnamed", rejection.reason());
+    assertEquals(new Box(new Position(24, 52, -3), new Position(24, 52, -3)), rejection.box());
+    assertEquals(24, rejection.station());
+  }
+
+  @Test
+  void movesOffSomethingBuiltThatCrossesNames() {
+    var ground = SupportTerrain.flat(54).fill(23, 26, 52, 56, -8, 8, "bricks");
+    var ask = SupportAsk.straight(60, ground).bents();
+    var cells = surface(23, 26, 56, -8, 8);
+    ask.below.add(new Supports.Below(new Name("shed"), Supports.Below.Kind.BUILT, cells));
+
+    var placed = ask.placed();
+
+    Supports.Place moved = place(placed, 25);
+    assertEquals("built", moved.reason());
+    assertEquals(Optional.of(new Name("shed")), moved.crossed());
+  }
+
+  @Test
+  void namesTheTreesWhereASupportStands() {
+    var ground =
+        SupportTerrain.flat(54)
+            .fill(24, 24, 55, 57, -1, -1, "oak_log")
+            .fill(24, 24, 58, 58, -1, -1, "oak_leaves")
+            .fill(25, 25, 55, 55, 1, 1, "vine");
+
+    var placed = SupportAsk.straight(60, ground).bents().placed();
+
+    Supports.Place support = place(placed, 25);
+    assertEquals(0, support.move());
+    assertEquals(
+        List.of(
+            new Position(24, 55, -1),
+            new Position(25, 55, 1),
+            new Position(24, 56, -1),
+            new Position(24, 57, -1),
+            new Position(24, 58, -1)),
+        support.trees());
+  }
+
+  @Test
+  void refusesACellThatWasNotCaptured() {
+    var ground = SupportTerrain.flat(54);
+    ground.uncaptured = at -> at.x() == 40 && at.y() < 53;
+
+    Supports.Rejection rejection = SupportAsk.straight(60, ground).bents().refused();
+
+    assertEquals("uncaptured", rejection.reason());
+    assertEquals(40, rejection.station());
+  }
+
+  @Test
+  void refusesASupportLongerThanTheStructure() {
+    var ask = SupportAsk.straight(2, SupportTerrain.flat(54));
+    ask.rows.add(
+        new Supports.Row(
+            List.of(new Supports.Across(0, 1)), 0, 0, 4, at(1, 2), _ -> 63, Optional.empty()));
+
+    assertEquals("long", ask.refused().reason());
+  }
+
+  @Test
+  void refusesSupportsThatCannotKeepLeast() {
+    // Both fit only between the two boxes, where they would be closer than 6.
+    var ask = SupportAsk.straight(36, SupportTerrain.flat(54)).bents().keep(0, 14).keep(22, 36);
+
+    assertEquals("spacing", ask.refused().reason());
+  }
+
+  @Test
+  void refusesTwoSupportsWantedAtOneMiddle() {
+    var ask = SupportAsk.straight(4, SupportTerrain.flat(54));
+    ask.rows.add(ask.bent(5, new Supports.Every(1, 1)));
+
+    assertEquals("spacing", ask.refused().reason());
+  }
+
+  @Test
+  void letsTheRowsStandInEachOtherAndSpanTogether() {
+    var ask = SupportAsk.straight(40, SupportTerrain.flat(54));
+    ask.rows.add(ask.pier(at(1, 2)));
+    ask.rows.add(ask.pier(at(1, 2)));
+    ask.maxSpan = OptionalLong.of(18);
+
+    var placed = ask.placed();
+
+    assertEquals(List.of(20, 20), stations(placed));
+    assertEquals(18, placed.longestSpan());
+  }
+
+  @Test
+  void movesOneRowForTheSpanOfAll() {
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54));
+    ask.rows.add(ask.pier(at(1, 4)));
+    ask.rows.add(ask.pier(at(3, 4)));
+    ask.maxSpan = OptionalLong.of(26);
+
+    var placed = ask.placed();
+
+    assertEquals(26, placed.longestSpan());
+    assertTrue(placed.places().stream().anyMatch(support -> support.reason().equals("max_span")));
+  }
+}

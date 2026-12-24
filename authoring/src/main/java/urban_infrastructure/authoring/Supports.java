@@ -124,7 +124,7 @@ public final class Supports {
   /// @throws Refusal when the walked line cannot give a column of a support, as `TypeLayout` throws
   public static Answer place(Question question) {
     Objects.requireNonNull(question, "a placement needs a question");
-    throw new UnsupportedOperationException("Supports.place is not implemented yet");
+    return new SupportPlacement(question).answer();
   }
 
   /// The ground that answers [TypeLayout] as an answer decided: each support stands, moves or is
@@ -134,7 +134,7 @@ public final class Supports {
   public static Ground ground(Question question, Answer.Placed answer) {
     Objects.requireNonNull(question, "the ground needs the question");
     Objects.requireNonNull(answer, "the ground needs the answer");
-    throw new UnsupportedOperationException("Supports.ground is not implemented yet");
+    return AnsweredGround.of(question, answer);
   }
 
   /// The walked line of a structure, laid by the Engine as `TypeLayout` lays it.
