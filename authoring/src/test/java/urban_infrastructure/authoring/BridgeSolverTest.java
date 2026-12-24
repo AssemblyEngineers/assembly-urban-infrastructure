@@ -629,6 +629,7 @@ final class BridgeSolverTest {
   void saysThatAStretchOnTheGroundHasNothingToBridge() {
     BridgeSite site = carrying(List.of(new Position(0, 64, 0), new Position(40, 64, 0)), 5, 2, 9);
     site.ground = (_, _) -> 63;
+    site.rock = "minecraft:dirt";
 
     Stopped stopped = site.stopped();
 

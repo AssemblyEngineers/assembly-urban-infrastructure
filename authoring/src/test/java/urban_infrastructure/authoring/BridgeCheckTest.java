@@ -46,6 +46,31 @@ final class BridgeCheckTest {
   }
 
   @Test
+  void givesBothHeightsOfAColumnThatTheCarriedRoadPassesTwice() {
+    // A road that climbs on a loop and comes back over its own start, past the carried stations.
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.road.put(
+        "line",
+        List.of(
+            new Position(0, 64, 0),
+            new Position(40, 64, 0),
+            new Position(40, 71, 20),
+            new Position(20, 71, 20),
+            new Position(20, 71, -20)));
+    site.road.put("width", 3L);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+    site.bridge.put("from", 0L);
+    site.bridge.put("to", 30L);
+
+    CheckRequest request = asked(site);
+
+    assertTrue(request.carried().contains(new Position(20, 64, 0)));
+    assertTrue(request.carried().contains(new Position(20, 71, 0)));
+  }
+
+  @Test
   void givesEachRoadCrossedWithTheClearHeightOverRoads() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
     site.road.put("line", List.of(new Position(20, 50, -30), new Position(20, 50, 30)));
@@ -138,11 +163,15 @@ final class BridgeCheckTest {
     site.blocks.put(new Position(10, 60, 0), "minecraft:water");
     site.blocks.put(new Position(20, 50, 0), "minecraft:water");
     site.blocks.put(new Position(30, 61, 0), "minecraft:seagrass");
+    // The last block of the clear height, and the first below it.
+    site.blocks.put(new Position(35, 58, 0), "minecraft:water");
+    site.blocks.put(new Position(36, 57, 0), "minecraft:water");
 
     List<CheckClearance> water = asked(site).water();
 
     assertEquals(6, water.getFirst().clear());
     assertEquals(
-        Set.of(new Position(10, 60, 0), new Position(30, 61, 0)), water.getFirst().cells());
+        Set.of(new Position(10, 60, 0), new Position(30, 61, 0), new Position(35, 58, 0)),
+        water.getFirst().cells());
   }
 }
