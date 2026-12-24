@@ -4,10 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.ByteBuffer;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -282,6 +286,41 @@ final class BridgeRecordTest {
             .filter(change -> change.getKey().z() < 14)
             .filter(change -> !change.getValue().equals("minecraft:air"))
             .toList());
+  }
+
+  @Test
+  void clearsAPlantThatCameToStandOnItsDeck() {
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40));
+    var low = new Position(20, 65, 0);
+    var high = new Position(20, 66, 0);
+    site.plants.put(low, new BlockState("minecraft:tall_grass", Map.of("half", "lower")));
+    site.plants.put(high, new BlockState("minecraft:tall_grass", Map.of("half", "upper")));
+
+    Solved again = site.accept(site.solved());
+
+    assertEquals(
+        Set.of(low, high),
+        expecting(again).stream().map(SolvedCell::at).collect(Collectors.toSet()));
+  }
+
+  /// A kit every block of which is a log.
+  private static Lowering ofLogs(Lowering lowering) {
+    var lowered = (Lowered) lowering;
+    var cells = new LinkedHashMap<Position, LoweredCell>();
+    var log = new BlockState("minecraft:oak_log", Map.of());
+    lowered.cells().forEach((at, cell) -> cells.put(at, new LoweredCell(log, cell.part())));
+    return new Lowered(cells, lowered.slots());
+  }
+
+  @Test
+  void leavesTheLogsOfItsOwnKitStanding() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.relaid = BridgeRecordTest::ofLogs;
+    built(site);
+
+    Solved again = site.accept(site.solved());
+
+    assertEquals(List.of(), expecting(again));
   }
 
   @Test
