@@ -109,6 +109,24 @@ final class SpansTest {
     assertCoversExactly(new TestSite(line, 5).radius(0L, 8L), 6, 14);
   }
 
+  @Test
+  void coversExactlyTheColumnsOfAClimbAlongZ() {
+    var line = List.of(corner(0, DECK, 0), corner(0, DECK + 3, 18), corner(0, DECK + 3, 30));
+
+    assertCoversExactly(new TestSite(line, 5), 0, 30);
+  }
+
+  @Test
+  void coversNoColumnBetweenTheLegsOfAUTurn() {
+    var alongZ =
+        List.of(corner(0, DECK, 0), corner(0, DECK, 16), corner(10, DECK, 16), corner(10, DECK, 0));
+    var alongX =
+        List.of(corner(0, DECK, 0), corner(16, DECK, 0), corner(16, DECK, 10), corner(0, DECK, 10));
+
+    assertCoversExactly(new TestSite(alongZ, 5), 0, 42);
+    assertCoversExactly(new TestSite(alongX, 5), 0, 42);
+  }
+
   /// Takes the ground away under the stations from `first` to `last` alone, and checks that the
   /// span holds the columns whose nearest station is one of them, at its height, that the formation
   /// has the others and that no column is in both.

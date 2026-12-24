@@ -34,6 +34,32 @@ final class CarriedDeckTest {
               new Position(30, 64, 20)),
           List.of(0L, 0L, 8L, 0L));
 
+  /// A climb along z, then level.
+  private static final StructureLine CLIMB_ALONG_Z =
+      TypeSite.line(
+          List.of(new Position(0, 61, 0), new Position(0, 64, 18), new Position(0, 64, 30)),
+          List.of(0L, 0L, 0L));
+
+  /// There and back along z, with columns between the two legs that are under neither.
+  private static final StructureLine U_ALONG_Z =
+      TypeSite.line(
+          List.of(
+              new Position(0, 64, 0),
+              new Position(0, 64, 16),
+              new Position(10, 64, 16),
+              new Position(10, 64, 0)),
+          List.of(0L, 0L, 0L, 0L));
+
+  /// There and back along x, with the same gap.
+  private static final StructureLine U_ALONG_X =
+      TypeSite.line(
+          List.of(
+              new Position(0, 64, 0),
+              new Position(16, 64, 0),
+              new Position(16, 64, 10),
+              new Position(0, 64, 10)),
+          List.of(0L, 0L, 0L, 0L));
+
   private static StructureLine stretch(StructureLine line, int first, int last) {
     return new StructureLine(
         line.corners(), line.radii(), line.line(), line.stations(), first, last, line.source());
@@ -111,6 +137,17 @@ final class CarriedDeckTest {
   }
 
   @Test
+  void claimsExactlyTheColumnsOfItsStretchOnAClimbAlongZ() {
+    assertEveryStretchIsClaimedExactly(CLIMB_ALONG_Z, 5);
+  }
+
+  @Test
+  void claimsNoColumnBetweenTheLegsOfAUTurn() {
+    assertEveryStretchIsClaimedExactly(U_ALONG_Z, 5);
+    assertEveryStretchIsClaimedExactly(U_ALONG_X, 5);
+  }
+
+  @Test
   void neighboringStretchesShareNoColumnAndLeaveNoneOut() {
     int end = SLANT.stations().size() - 1;
 
@@ -160,6 +197,19 @@ final class CarriedDeckTest {
     assertEquals(box, TypeCells.of(BRIDGE, bridge, 16, deck, BED, none).layout.carried());
     assertEquals(box, TypeCells.of(TUNNEL, tunnel, 16, deck, BED, none).layout.carried());
     assertEquals(box, TypeCells.of(WALL, wall, 16, deck, BED, none).layout.carried());
+  }
+
+  @Test
+  void aLayoutClaimsADeckTwoBlocksThickTwoDeep() {
+    String tunnel = "clear_height = 3 portal_form = flush lining = [ { part = one } ]";
+
+    List<Box> claimed =
+        TypeCells.of(TUNNEL, tunnel, 16, TypeDeck.carried(5, 2), BED, TypeRequest.Choices.none())
+            .layout
+            .carried();
+
+    var box = new Box(new Position(0, TypeCells.LINE - 1, -2), new Position(16, TypeCells.LINE, 2));
+    assertEquals(List.of(box), claimed);
   }
 
   @Test
