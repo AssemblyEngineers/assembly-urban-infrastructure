@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -233,6 +234,37 @@ record HostLine(LaidLine laid, List<Position> roadway) {
       }
       from = run.corner();
     }
+    return List.copyOf(cells);
+  }
+
+  /// The cells of the runs that pass over or under one another: each column in the bands of two
+  /// runs that are not neighbors, at the height of each. Two neighbors share a corner, where their
+  /// square ends give a column heights that no deck has.
+  static List<Position> crossings(LaidLine laid, long width) {
+    List<Position> stations = laid.stations();
+    Set<Position> band = columns(laid.line(), width);
+    var passes = new LinkedHashMap<Position, List<int[]>>();
+    int from = 0;
+    int number = 0;
+    for (LaidLine.Run run : laid.runs()) {
+      var passed = firstStations(stations, run.start(), run.end());
+      for (Position column : columns(runLine(laid, from, run.corner()), width)) {
+        if (band.contains(column)) {
+          passes
+              .computeIfAbsent(column, _ -> new ArrayList<>())
+              .add(new int[] {number, nearest(column, passed)});
+        }
+      }
+      from = run.corner();
+      number++;
+    }
+
+    var cells = new TreeSet<Position>(ROADWAY_ORDER);
+    passes.forEach((column, over) -> {
+      if (over.getLast()[0] - over.getFirst()[0] > 1) {
+        over.forEach(pass -> cells.add(onSurface(column, stations.get(pass[1]))));
+      }
+    });
     return List.copyOf(cells);
   }
 
