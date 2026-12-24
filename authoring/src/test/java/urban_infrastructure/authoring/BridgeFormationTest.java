@@ -1,14 +1,17 @@
 package urban_infrastructure.authoring;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolvedMember;
+import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
 final class BridgeFormationTest {
@@ -48,26 +51,43 @@ final class BridgeFormationTest {
   }
 
   @Test
-  void leavesTheColumnsUnderACarriedDeckToItsElementAwayFromTheAbutments() {
+  void holdsTheGroundUnderACarriedDeckButInTheColumnsThatItsElementHolds() {
     BridgeSite site = BridgeSite.straight("std_bents", 40).valley(40);
-    site.road.put(
-        "line",
-        List.of(
-            new org.assemblyengine.extension.api.space.Position(0, 64, 0),
-            new org.assemblyengine.extension.api.space.Position(40, 64, 0)));
+    site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
     site.road.put("width", 7L);
     site.bridge.remove("path");
     site.bridge.remove("width");
     site.bridge.put("carries", "road");
 
-    var rows = rows(site.solved());
+    var alone = rows(site.solved());
+    var held = Formation.builder();
+    for (int z = -3; z <= 3; z++) {
+      held.column(13, z, 63, 9);
+    }
+    var file = new ByteArrayOutputStream();
+    assertDoesNotThrow(() -> held.writeTo(file));
+    site.roadFiles.put("formation", ByteBuffer.wrap(file.toByteArray()));
+    var beside = rows(site.solved());
 
-    assertEquals(7, rows.get(0).size());
-    assertTrue(
-        rows.entrySet().stream()
-            .filter(at -> at.getKey() > 0 && at.getKey() < 40)
-            .flatMap(at -> at.getValue().stream())
-            .allMatch(row -> Math.abs(row.z()) > 3),
-        rows.toString());
+    assertEquals("[-4, -3, -2, -1, 1, 2, 3, 4]", across(alone.get(13)).toString());
+    assertEquals("[-4, 4]", across(beside.get(13)).toString());
+    assertEquals(alone.get(14), beside.get(14));
+  }
+
+  @Test
+  void givesAClimbingPathTheSameRowsFromEitherEnd() {
+    BridgeSite up = BridgeSite.straight("std_bents", 60);
+    // A mound under the highest support, taller than the deck's lower end.
+    up.ground = (x, _) -> x <= 0 ? 63 : x >= 60 ? 73 : x >= 45 && x <= 52 ? 67 : 40;
+    up.bridge.put("path", List.of(new Position(0, 64, 0), new Position(60, 74, 0)));
+    var from = rows(up.solved());
+
+    up.bridge.put("path", List.of(new Position(60, 74, 0), new Position(0, 64, 0)));
+
+    assertEquals(from, rows(up.solved()));
+  }
+
+  private static List<Integer> across(List<Formation.Row> rows) {
+    return rows.stream().map(Formation.Row::z).toList();
   }
 }

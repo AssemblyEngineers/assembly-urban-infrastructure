@@ -14,8 +14,12 @@ import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.Bridge;
+import urban_infrastructure.StructureMembers;
 
 /// The ground a bridge asks of an earthwork that fits it: a row for each column where it meets the
 /// ground, and none under a span.
@@ -23,7 +27,8 @@ import org.assemblyengine.extension.api.space.Position;
 /// The columns of each abutment are held at the block under the deck's soffit, with the deck and
 /// [#HEADROOM] blocks over it clear, so that the ground beside an end comes up to the deck and no
 /// higher. The columns that a support stands in are held at the ground that is there, so that an
-/// earthwork neither cuts it from under a leg nor buries the leg.
+/// earthwork neither cuts it from under a leg nor buries the leg. That goes for the columns under a
+/// carried deck too, but for those that the carried element holds in its own formation.
 final class BridgeFormation {
   /// The blocks over a deck that an earthwork leaves open at each abutment.
   static final int HEADROOM = 8;
@@ -72,12 +77,14 @@ final class BridgeFormation {
     }
   }
 
-  /// The columns that legs and footings stand in, at their highest rock or soil. A column of a
-  /// carried deck is left to the element that the deck is of, which may hold it at its own height.
+  /// The columns that legs and footings stand in, at their highest rock or soil. A column that the
+  /// carried element holds is left to it, which holds it at its own height.
   private static void footings(BridgeDesign design, Lowered lowered, Map<Position, Held> rows) {
-    Set<Position> hosted = new HashSet<>();
-    design.carried().forEach(at -> hosted.add(new Position(at.x(), 0, at.z())));
+    Set<Position> hosted = hosted(design);
+    StructureLine line = design.line();
     Map<Position, Long> under = design.asked().lowest();
+    Map<Position, Integer> stations =
+        HostLine.firstStations(line.stations(), line.first(), line.last());
     for (Map.Entry<Position, LoweredCell> cell : lowered.cells().entrySet()) {
       Position at = cell.getKey();
       var column = new Position(at.x(), 0, at.z());
@@ -85,11 +92,33 @@ final class BridgeFormation {
       if (!support || rows.containsKey(column) || hosted.contains(column)) {
         continue;
       }
-      // A footing reaches past the deck's columns, where the deck gives no height to start from.
-      long from =
-          under.getOrDefault(column, design.line().stations().get(design.line().first()).y());
+      // A footing reaches past the deck's columns, where the search starts at the height of the
+      // deck at the station nearest to the column.
+      Long deck = under.get(column);
+      long from = deck != null ? deck : design.asked().soffit(HostLine.nearest(column, stations));
       ground(design, column, from).ifPresent(height -> rows.put(column, new Held(height, 0)));
     }
+  }
+
+  /// The columns that the carried element holds in its own formation, by the column at height 0.
+  /// Its stations stand on the ground there, and the others are spans. A bridge that carries
+  /// nothing, or an element that keeps no formation, holds none.
+  private static Set<Position> hosted(BridgeDesign design) {
+    var hosted = new HashSet<Position>();
+    Element structure = design.problem().element();
+    Name carries = StructureMembers.CARRIES.name();
+    if (!structure.has(carries)) {
+      return hosted;
+    }
+    Element host = design.problem().named(structure.element(carries));
+    try {
+      for (Formation.Row row : Formation.read(host.dataFile(Bridge.FORMATION.name()))) {
+        hosted.add(new Position(row.x(), 0, row.z()));
+      }
+    } catch (IllegalArgumentException | IllegalStateException none) {
+      // The element's kind declares no formation, or nothing is saved for it.
+    }
+    return hosted;
   }
 
   private static OptionalLong ground(BridgeDesign design, Position column, long from) {
