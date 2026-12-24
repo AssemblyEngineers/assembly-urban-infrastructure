@@ -1,0 +1,72 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+import urban_infrastructure.authoring.check.CheckClearance;
+import urban_infrastructure.authoring.check.CheckRequest;
+
+final class BridgeCheckTest {
+  /// What the solver asks the check about a site's bridge, over level ground.
+  private static CheckRequest asked(BridgeSite site) {
+    BridgeDesign design = BridgeDesign.read(site.problem());
+    TypeLayout layout = TypeLayout.lay(design.type(), design.over(Ground.level(40)));
+    var lowered = (Lowered) design.problem().lower(layout.forms());
+    return BridgeCheck.request(design, layout, lowered);
+  }
+
+  private static BridgeSite carrying(long from, long to) {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.road.put("line", List.of(new Position(0, 64, 0), new Position(80, 64, 0)));
+    site.road.put("width", 5L);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+    site.bridge.put("from", from);
+    site.bridge.put("to", to);
+    return site;
+  }
+
+  @Test
+  void givesTheWholeCarriedDeckAndThatOfTheStretchApart() {
+    CheckRequest request = asked(carrying(20, 60));
+
+    assertTrue(request.carried().contains(new Position(80, 64, 2)));
+    assertEquals(41 * 5, request.carriedStretch().size());
+    assertTrue(request.carriedStretch().stream().allMatch(at -> at.x() >= 20 && at.x() <= 60));
+  }
+
+  @Test
+  void givesEachRoadCrossedWithTheClearHeightOverRoads() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.road.put("line", List.of(new Position(20, 50, -30), new Position(20, 50, 30)));
+    site.road.put("width", 3L);
+    site.bridge.put("crosses", List.of("road"));
+    site.settings.put("clear_over_road", 9L);
+
+    List<CheckClearance> roads = asked(site).roads();
+
+    assertEquals(1, roads.size());
+    assertEquals(9, roads.getFirst().clear());
+    assertTrue(roads.getFirst().cells().contains(new Position(19, 50, 30)));
+  }
+
+  @Test
+  void givesTheWaterWithinTheClearHeightUnderTheDeck() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.blocks.put(new Position(10, 60, 0), "minecraft:water");
+    site.blocks.put(new Position(20, 50, 0), "minecraft:water");
+    site.blocks.put(new Position(30, 61, 0), "minecraft:seagrass");
+
+    List<CheckClearance> water = asked(site).water();
+
+    assertEquals(6, water.getFirst().clear());
+    assertEquals(
+        java.util.Set.of(new Position(10, 60, 0), new Position(30, 61, 0)),
+        water.getFirst().cells());
+  }
+}

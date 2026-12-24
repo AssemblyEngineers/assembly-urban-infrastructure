@@ -367,4 +367,23 @@ final class BridgeSolverTest {
     assertTrue(
         solved.cells().stream().allMatch(cell -> cell.at().x() >= -1 && cell.at().x() <= 41));
   }
+
+  @Test
+  void stopsInTheWordsOfTheCheckWhereItsDeckWouldTakeSomethingBuilt() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.blocks.put(new Position(20, 64, 0), "minecraft:oak_planks");
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(stopped.summary().contains("cells_allowed"), stopped.summary());
+  }
+
+  @Test
+  void countsNoSpanBetweenABeamsBearingsAndTheAbutments() {
+    BridgeSite site = BridgeSite.straight("std_beam", 14);
+
+    String summary = site.solved().summary();
+
+    assertTrue(summary.startsWith("1 span of "), summary);
+  }
 }
