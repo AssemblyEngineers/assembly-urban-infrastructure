@@ -76,30 +76,51 @@ def store_moves(site, stage, solved, store, element):
     return moves
 
 
-def accept_solution(site, result, element, member, design=None):
-    """Move the solver's staged files to the element's solved member and its solver's store.
+def solved_move(site, stage, change, design, target, staged):
+    """What one solved file offer writes, as `(payload, target)`."""
+    require(change["kind"] == "solvedFile" and change["version"] is None, "Expected a closed file")
 
-    A solve offers its solved file and, from a solver that keeps a store, that store's files too.
-    Every offer is checked before any file is moved. `design` is the file that declares the element,
-    when it is not named after it.
+    offer_path(change["designUri"], design)
+    require(digest(design.read_bytes()) == change["designFingerprint"], "The design changed")
+    payload = staged_payload(change, stage / staged, change["solutionFingerprint"])
+    offer_path(change["newUri"], target)
+    current = digest(target.read_bytes()) if target.exists() else None
+    require(current == change["previousFingerprint"], "The accepted solution changed")
+    return payload, target
+
+
+def accept_solution(site, result, element, member, design=None):
+    """Move the solver's staged files to the element's solved members and its solver's store.
+
+    A solve offers a solved file for each member it answers for and, from a solver that keeps a
+    store, that store's files too. Every offer is checked before any file is moved, so an element's
+    offer is taken whole or not at all. `member` is the member the offer holds, or all of them in
+    the Engine's order: the one the solution names first, then the others by name. `design` is the
+    file that declares the element, when it is not named after it.
     """
     site = site.resolve(strict=True)
     require(result["outcome"] == "done" and result["refused"] is None, "Expected a completed solve")
     require(re.fullmatch("[a-f0-9]{64}", result["job"]), "Invalid job id")
-    solved, *stores = result["edit"]["documentChanges"]
-    require(solved["kind"] == "solvedFile" and solved["version"] is None, "Expected a closed file")
+    members = (member,) if isinstance(member, str) else tuple(member)
+    changes = result["edit"]["documentChanges"]
+    files, stores = changes[: len(members)], changes[len(members) :]
+    require(len(files) == len(members), f"Expected a solved file for each of {members}")
 
-    design = offer_path(solved["designUri"], site / (design or element + ".ae"))
-    require(digest(design.read_bytes()) == solved["designFingerprint"], "The design changed")
+    design = site / (design or element + ".ae")
     stage = site / ".ae/jobs" / result["job"]
-    payload = staged_payload(solved, stage / "solution", solved["solutionFingerprint"])
-    target = offer_path(solved["newUri"], site / "data/solved" / (element + "." + member))
-    current = digest(target.read_bytes()) if target.exists() else None
-    require(current == solved["previousFingerprint"], "The accepted solution changed")
-
-    moves = [(payload, target)]
+    moves = [
+        solved_move(
+            site,
+            stage,
+            change,
+            design,
+            site / "data/solved" / (element + "." + name),
+            "solution" if at == 0 else "solution." + name,
+        )
+        for at, (change, name) in enumerate(zip(files, members))
+    ]
     for store in stores:
-        moves += store_moves(site, stage, solved, store, element)
+        moves += store_moves(site, stage, files[0], store, element)
     pending = site / ".ae/accept.pending"
     for payload, target in moves:
         target.parent.mkdir(parents=True, exist_ok=True)
