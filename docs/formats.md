@@ -31,15 +31,16 @@ One format serves every kind of structure: `bridge`, `tunnel`, `wall`, `culvert`
 one writer and one set of examples.
 
 `SolvedWriter` in the authoring part writes it and `Solved` in the engine part reads it.
-[`tests/formats/aeui-v2.hex`](../tests/formats/aeui-v2.hex) is an example of version 2, the one
+[`tests/formats/aeui-v3.hex`](../tests/formats/aeui-v3.hex) is an example of version 3, the one
 described here, and [the last section](#an-example-byte-by-byte) explains each of its bytes.
 
 | Version | What changed | Example |
 | --- | --- | --- |
 | 1 | The first one | [`aeui-v1.hex`](../tests/formats/aeui-v1.hex) |
 | 2 | Each [brace](#line) ends with a flag, and with the four parts of its joints when the flag is 1 | [`aeui-v2.hex`](../tests/formats/aeui-v2.hex) |
+| 3 | After the cells comes the list of [carried boxes](#carried-boxes) | [`aeui-v3.hex`](../tests/formats/aeui-v3.hex) |
 
-A reader reads version 2 alone. A file of version 1 is solved again.
+A reader reads version 3 alone. A file of version 1 or 2 is solved again.
 
 ### Encoding
 
@@ -81,7 +82,8 @@ One solution has one encoding:
 
 A solution over the limit of the file, of a table or of the line stops the solve with a message that
 says so and what to split. A section takes 20 bytes and a cell 20, so a file has room for about
-800,000 of them together. The reader refuses a larger file without reading it.
+800,000 of them together. A carried box takes 24, and the list has no limit but the file's. The
+reader refuses a larger file without reading it.
 
 The number of entries in a list is checked against the bytes that are left before any of them is
 read, so a damaged file cannot ask for more memory than its size accounts for.
@@ -91,7 +93,7 @@ read, so a damaged file cannot ask for more memory than its size accounts for.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | magic | 4 bytes | `AEUI` in ASCII |
-| version | byte | 2 |
+| version | byte | 3 |
 | solver revision | integer, from 1 | Raised when a solver gives another answer to the same question. Nothing is refused for it. It tells a person why two files differ |
 | kind | name | The kind of the structure, which its own digest does not cover |
 | own digest | digest | The structure's own members, from `Element.digest()` |
@@ -256,7 +258,7 @@ know as it is.
 
 ### Cells
 
-The last section is a list of the cells that the structure sets or clears one by one, apart from what
+After the line comes a list of the cells that the structure sets or clears one by one, apart from what
 lies along its line. Every structure has the list, with a line or without.
 
 | Field | Type | Meaning |
@@ -281,6 +283,31 @@ twice, so no cell can be both cleared and set.
 
 The file keeps the whole block state it expects. The Engine's guards compare the block's id only.
 
+### Carried boxes
+
+After the cells comes a list of the boxes in which the structure holds up the element it carries.
+The lowerer returns one `Form.Carrier` for each, with the name that the member `carries` gives. The
+list is empty for a structure on a path of its own, and a file with an entry and no input of the
+member `carries` breaks the format.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| lowest | 3 integers | x, z and y of the box's lowest cell |
+| highest | 3 integers | x, z and y of its highest cell, none of which is lower than in `lowest` |
+
+Both ends belong to the box. The boxes are sorted by `lowest`, as x, then z, then y, and then by
+`highest` in the same order, and no box comes twice. Each value has the range of its axis in the
+[limits](#limits). A reader does not ask that two boxes share no cell.
+
+A solver takes the boxes from the columns of the host's deck along the structure's stretch, so a
+structure claims the host's own cells whether or not it builds beside them. The columns are those
+under the deck of the host's whole line, the band that Earthworks' `Line.cells` gives for the host's
+`width`. Each belongs to the station nearest to it in plan, the earlier one when two are as near, and
+has that station's height. A box holds columns of the stretch at their heights and as deep as the
+deck, and no column of a station outside the stretch. The writer merges columns in a row along x,
+then rows of one extent beside each other along z. The reader takes any boxes that keep the rules
+above.
+
 ### Checksum
 
 The last four bytes are the CRC-32 of every byte before them, as `java.util.zip.CRC32` gives it.
@@ -303,15 +330,16 @@ name.
 
 ## An example, byte by byte
 
-[`tests/formats/aeui-v2.hex`](../tests/formats/aeui-v2.hex) is a bridge under the middle of a road
+[`tests/formats/aeui-v3.hex`](../tests/formats/aeui-v3.hex) is a bridge under the middle of a road
 that turns three times. It covers stations 4 to 34 of the road's 37, and has two supports in their
 place, one moved and one left out on both sides, a slot, two braces of which the second has joints, a
-formation and four cells. It uses each spatial class and each facing. Its digests are not real ones.
+formation, four cells and three carried boxes. It uses each spatial class and each facing. Its
+digests and its boxes are not real ones.
 The bytes are on the left, in order and complete.
 
 ```text
 41455549                                      magic, AEUI
-02                                            version: 2
+03                                            version: 3
 00000003                                      solver revision: 3
 06 627269646765                               kind: 6 characters, bridge
 1111111111111111111111111111111111111111111111111111111111111111  digest of the structure's own members
@@ -455,5 +483,9 @@ fffffffd 00000004 00000007                    step, every, start: -3, 4, 7
 00000067 ffffffec 00000042 00000005 ffffffff  cell 1, x, z, y, expected, part: 103, -20, 66, 5, -1
 00000067 ffffffed 0000003c 00000000 ffffffff  cell 2, x, z, y, expected, part: 103, -19, 60, 0, -1
 00000067 ffffffed 0000003d 00000000 00000005  cell 3, x, z, y, expected, part: 103, -19, 61, 0, 5
-bfcf236f                                      CRC-32 of everything above
+00000003                                      carried boxes: 3
+00000068 ffffffeb 00000046 00000070 ffffffed 00000046  box 0, lowest x, z, y, highest x, z, y: 104, -21, 70, 112, -19, 70
+00000068 fffffff5 00000046 00000068 fffffff7 00000046  box 1, lowest x, z, y, highest x, z, y: 104, -11, 70, 104, -9, 70
+0000006f ffffffee 00000046 00000071 fffffff4 00000046  box 2, lowest x, z, y, highest x, z, y: 111, -18, 70, 113, -12, 70
+01abc4b8                                      CRC-32 of everything above
 ```
