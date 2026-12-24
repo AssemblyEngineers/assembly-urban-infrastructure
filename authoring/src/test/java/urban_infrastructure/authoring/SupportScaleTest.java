@@ -30,10 +30,11 @@ class SupportScaleTest {
 
   @Test
   void refusesTwoRepeatedRowsOnTwoThousandStations() {
-    // Too few supports for max_span anywhere, so the shortest span has to be searched for.
+    // Too few supports for max_span anywhere, though they reach every station, so the shortest
+    // span has to be searched for.
     var ask = SupportAsk.straight(2000, SupportTerrain.flat(54));
-    ask.rows.add(ask.bent(5, new Supports.Every(40, 20)));
-    ask.rows.add(ask.bent(5, new Supports.Every(40, 20)));
+    ask.rows.add(ask.bent(5, new Supports.Every(40, 10)));
+    ask.rows.add(ask.bent(5, new Supports.Every(40, 10)));
     ask.maxSpan = OptionalLong.of(15);
 
     var refused = assertTimeoutPreemptively(Duration.ofSeconds(10), ask::refused);

@@ -24,10 +24,12 @@ import java.util.stream.IntStream;
 /// wherever the two could change places. Both lose no layout that another does not equal.
 ///
 /// Cost: with `w` places for each support, `r` rows that repeat and `n` supports, the search takes
-/// `O(n * w^2 * (least + 1)^(r - 1))` steps for rows that repeat alone. Rows that stand once add
-/// nothing where each can change places with its neighbors. Where their places differ so that they
-/// cannot, the ways can double with each row whose places overlap the others', and only the number
-/// of such rows at one spot bounds them.
+/// `O(n * w^2 * (least + 1)^(r - 1))` steps for rows that repeat alone. Where a support is longer
+/// than its row's `least`, ways with the same places also differ in how far they cover, which
+/// multiplies the steps by up to that length. Rows that stand once add nothing where each can
+/// change places with its neighbors. Where their places differ so that they cannot, the ways can
+/// double with each row whose places overlap the others', and only the number of such rows at one
+/// spot bounds them.
 ///
 /// Stations here count from the start of the structure.
 final class SupportSearch {
