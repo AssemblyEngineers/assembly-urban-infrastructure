@@ -4,14 +4,15 @@ Urban Infrastructure is an Assembly Engine extension for the things a city needs
 buildings, such as bridges, tunnels, retaining walls and sewers. It builds on
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks), which shapes the
 ground around them. A design can hold structure types today (`bridge_type`, `wall_type` and
-`tunnel_type`), and [the library](#the-library) has 13 of them, but no published kind of structure
-uses one yet. The Engine part declares the types and the site settings and holds [the members every kind of structure shares](#the-members-of-a-structure),
-and the authoring part [lays a type out](#laying-out-a-structure-type) for such a kind. The entry
-classes of the authoring worker and Studio register nothing.
+`tunnel_type`), and [the library](#the-library) has 13 of them. One kind of structure builds from
+them so far, the [`bridge`](#bridges), with piers, bents or a beam. The Engine part also holds
+[the members every kind of structure shares](#the-members-of-a-structure), and the authoring part
+[lays a type out](#laying-out-a-structure-type) for such a kind. The entry class of the authoring
+worker registers the bridge's solver and tool, and that of Studio registers nothing.
 
 A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
-blocks that stay clear over a road and over water across its full width. Nothing reads them yet, and
-the range of 1 to 64 they declare is shown by editors but not enforced by the Engine.
+blocks that stay clear over a road and over water across its full width. The Engine shows editors
+their range of 1 to 64 and does not enforce it, so a bridge's solver stops on a value outside it.
 
 [Structure types](docs/types.md) is the contract for the elements that say how a bridge, a wall or a
 tunnel is made. [Saved formats](docs/formats.md) is the contract for the file a solver saves its answer
@@ -32,8 +33,8 @@ A structure that names no type has the default of its kind.
 | Wall | `std_retaining` |
 | Tunnel | `std_bored`, which is as wide as what it carries. A tunnel with a path of its own needs a [copy](#copy-a-type) with a `clear_width` |
 
-The bridge, wall and tunnel kinds don't exist yet. Each will declare its default on its `type`
-member, so the solver [finds it without the site naming it](docs/types.md#the-structure-and-its-type).
+The wall and tunnel kinds don't exist yet. A kind declares its default on its `type` member, so the
+solver [finds it without the site naming it](docs/types.md#the-structure-and-its-type).
 
 The elements of a library share one set of names with the site's own, which is why the types begin
 with `std_`. A site element with the name of one of them is `AE2005` `duplicate_name`, reported at
@@ -67,7 +68,7 @@ changes.
 
 ## The shipped kits
 
-The two kits are the looks for the structures to come and the reference for writing your own.
+The two kits are the looks for structures and the reference for writing your own.
 
 | Kit | What a site writes | Blocks |
 | --- | --- | --- |
@@ -91,8 +92,7 @@ joined crossbeam under a road on a slant is a staircase in plan. A kit of your o
 types needs `web_joint` and `crossbeam_joint`. In a type of your own, leave `joint` out where no
 line of the record slopes or runs across the grid, as with an upright hanger.
 
-No kind of structure exists yet, so only the tests build from these kits, and no kind has one as its
-default.
+A [bridge](#bridges) that names no kit is built of plain stone.
 
 To change a kit, copy it into the site and name the copy, with `DIGEST` as
 [above](#copy-a-type).
@@ -263,7 +263,7 @@ the `forms` to lower them with `Problem.lower`, the walked surface of the struct
 throws a `Refusal` that names the type and the record. The lowerer then returns
 `StructureForms.lower`, which reads the saved file and gives one walked sweep, cells set one by one
 where the sweep had to give up part of a stretch, and a `Form.Carrier` for each saved box. A kind
-that reads its saved file itself, as one with a formation does, returns
+that reads its saved file itself, as one with a formation such as a bridge does, returns
 `StructureForms.forms(structure, solved)`, which gives the same.
 
 The classes that the layout gives its parts are these. A deck is `surface` at the line's height,
@@ -271,10 +271,9 @@ The classes that the layout gives its parts are these. A deck is `surface` at th
 `overlay` or `earth`.
 
 A structure carries or crosses an element of another component, such as a road, which is its
-host. No kind of structure exists yet. What reads a host is `HostLine` in
-`urban_infrastructure.authoring`,
-which reads a host's line for the structures to come, its radii, stations and deck footprint
-included. It lays the line with the same code that lays [a structure's own](#a-structures-line-and-stretch).
+host. What reads a host is `HostLine` in `urban_infrastructure.authoring`, which reads its line,
+radii, stations and deck footprint. It lays the line with the same code that lays
+[a structure's own](#a-structures-line-and-stretch).
 It is package-private, so other components cannot call it. A host has to keep its members as
 described here for it to be read.
 
@@ -536,8 +535,8 @@ beside it. Without them some columns of the deck would get two blocks.
 
 A structure follows a line of its own or the line of the element it carries, and covers a stretch
 of it from a first to a last station. `StructureLine` and `KeepOut` in
-`urban_infrastructure.authoring` apply these rules. The kinds of structure that will take these
-members are still to come, and only the [test structure](#the-test-structure) has them today.
+`urban_infrastructure.authoring` apply these rules. A [bridge](#bridges) and the
+[test structure](#the-test-structure) take these members.
 
 | Member | Type | Meaning |
 | --- | --- | --- |
@@ -620,11 +619,11 @@ of its own. The remedy is a component whose library has the kit, or `kit` writte
 A default `type` that no locked library has is `AE2344` too, with the cause `unknown_element`.
 `StructureMembers` names the [default type](#the-library) of each kind of structure, and no kind
 names one of the [shipped kits](#the-shipped-kits) as its default, apart from the
-[test wall and tunnel](#the-test-wall-and-tunnel).
+[bridge](#bridges) and the [test wall and tunnel](#the-test-wall-and-tunnel).
 
 ### The test structure
 
-No kind of structure exists yet, so the tests use their own, [`tests/structure`](tests/structure/),
+The tests of what every kind shares use a kind of their own, [`tests/structure`](tests/structure/),
 with the component id `structurefixture` and one kind, `test_structure`. It is installed only in the
 offline fixture site and is never published. It has the members above, `width`, an odd number
 from 1 to 9, and a second solved member, `formation`, in Earthworks' format. Its component
@@ -669,6 +668,60 @@ member `ground`, or at the bed without one, and the ground falls away behind bot
 has `top`, which replaces that of its type. The solver `tunnel` takes its clear width from the type
 or from what the structure carries. The built-in tunnel types give no `clear_width`, so with one of
 them it needs `carries`. Their solvers do not run the [check](#check).
+
+## Bridges
+
+A `bridge` is a deck on supports, along a path of its own or under the line of the element it
+carries. It takes [the members of a structure](#the-members-of-a-structure) and these.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `width` | Integer | For `path`: the width of the deck, an odd number from 1 to 33. It may be left out when `section` draws the deck |
+| `span` | Integer | The stations from one repeated support to the next, 1 or more, in place of the type's `every` |
+| `crosses` | Elements | Elements with the [members of a host](#members-of-a-host) that the bridge passes over |
+| `in_water` | Word | `no`, the default, or `yes`: whether legs, footings and abutments may stand in water |
+| `formation` | Data file | What the solver saved for earthworks, in Earthworks' format. The solver writes it |
+
+`type` is `std_piers`, the default, `std_bents` or `std_beam`. The other built-in types and every
+other name stop the solve. `kit` left out is the shipped plain stone.
+
+On its own path the bridge builds its deck from the kit's section that `section` names, or `deck_`
+and the width, so plain stone draws widths 5, 7 and 9. A section has to be as wide as `width` where
+both are given. A bridge that carries an element builds no deck and sets no cell of it, takes
+neither `width` nor `section`, and carries at most 33 blocks of width.
+
+The solver places the supports with [`Supports`](#where-a-support-can-stand), lays the type over the
+ground they found, and runs the [check](#check) on the cells the Engine gives. A support that
+cannot stand where the type wants it is moved or left out, and the review says which and why, after
+the number of spans and the longest one. A bridge with no layout stops with the reason, a box and,
+where one is at fault, the member, and nothing is written. Besides what the check holds it to, a
+bridge stops on:
+
+* a line of fewer than 3 stations
+* a `clear_over_road` or `clear_over_water` outside 1 to 64
+* a cell that holds part of a tree, since a bridge fells none yet
+* water in a cell of anything but a leg, a footing or an abutment, and in those too unless
+  `in_water = yes`
+
+Water needs no entry in `crosses`: the bridge finds it under the deck and holds
+`clear_over_water` above it. Roadways are read from the elements `crosses` names, and anything built
+under the deck that it does not name stops the solve.
+
+The `formation` asks for ground only where the bridge meets it. At each end it holds every column of
+the deck at the block directly under it, and keeps the deck and 8 blocks above it clear. Under each
+support it holds the columns of the legs and footings at the highest rock or soil there, but for
+columns under a carried deck. It asks for nothing under a span. An earthwork that lists the bridge
+in `fits` is solved after it.
+
+The lowerer lays out nothing. It reads the two saved files and refuses with `missing_solution` or
+`stale_solution`. `ae plan` reports for each bridge the supports placed, moved and left out, and the
+blocks other than air that it takes away, in `reports/urban_infrastructure.bridge.json`.
+
+One tool, `bridge`, draws the path of a bridge as points at the height of the deck, and gives a new
+bridge `width = 5`. There is no tool yet that picks an element to carry and its stations.
+
+The bridge keeps no record of what it built. After its plan is applied, a solve of the same bridge
+takes its own blocks for something built and stops, so roll the plan back first.
 
 ## How staleness flows
 
@@ -796,7 +849,7 @@ python3 -E -B tests/type_mutations.py
 The loader holds every component to the extension API's bytecode allow-list as it is added, so
 a forbidden class in this component's Engine part fails `fixtureSite` with the Engine's finding.
 
-Urban Infrastructure has no kind that sets cells yet, so the site also holds four fixture
+For what no published kind does, the site also holds four fixture
 components: a [small one](tests/post/) that requires it, the
 [stand-in road](#the-stand-in-road), the [test structure](#the-test-structure) and the
 [test wall and tunnel](#the-test-wall-and-tunnel). `planTest` solves
@@ -807,6 +860,12 @@ by hand. Inside the square that holds the road's one curve, it checks the deck's
 rather than each cell. It then edits the post, solves it by name with `ae solve` and plans again.
 Last it edits the road into members no deck can be laid from, and checks that planning asks for a
 solve and that the solve gives the reason.
+
+`planTest` also plans [bridges](#bridges) over a gorge of its own, in
+[`tests/fixture_bridge.py`](tests/fixture_bridge.py): one of each of the three types on its own path,
+one of them in a river with seagrass, one that carries the stand-in road and sets no cell of its
+deck, one with an earthwork at each end and an open span between them, and one whose changed `span`
+moves a pier off a kept box.
 
 The site also has the library's types and [three more](fixture/types.ae), which together use every
 form that the contract names, and planning reports nothing about them. In a copy, `planTest` misspells the name of a guide and that of a
