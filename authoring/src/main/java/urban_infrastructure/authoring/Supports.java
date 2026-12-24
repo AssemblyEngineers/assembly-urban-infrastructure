@@ -46,6 +46,7 @@ import org.assemblyengine.extension.api.space.Position;
 ///         1,
 ///         1,
 ///         lowest,
+///         highest,
 ///         4,
 ///         6,
 ///         false,
@@ -89,9 +90,9 @@ public final class Supports {
   /// Decides where every support can stand. It reads the world and the walked line and changes
   /// nothing, so the same question gives the same answer.
   ///
-  /// The structure itself comes first: it has to clear the roads and the water below it, and
-  /// nothing built may be under it that `crosses` does not name. Either refuses the question at
-  /// once.
+  /// The structure itself comes first: it has to clear the roads and the water below it and take no
+  /// block of one that `crosses` names, and nothing built may be under it that `crosses` does not
+  /// name. Either refuses the question at once.
   ///
   /// The wanted places of a row are those of `docs/types.md`: even spacing at `every`, or at `span`
   /// where the structure has one, without the two ends where the abutments stand, or the one place
@@ -267,6 +268,9 @@ public final class Supports {
   /// @param lowest the height of the lowest block of the deck, and of what hangs from it, or of the
   ///   deck it carries, in each column under it, by the column at height 0. Supports, caps and
   ///   abutments are not counted
+  /// @param highest the height of the highest block of the structure, or of the deck it carries, in
+  ///   each column of `lowest`. A road or named water from `lowest` to here is one that the
+  ///   structure takes, and one above passes over the bridge
   /// @param clearOverRoad the blocks that stay clear over a road, `clear_over_road`
   /// @param clearOverWater the blocks that stay clear over water, `clear_over_water`
   /// @param inWater whether the bridge sets `in_water`
@@ -283,6 +287,7 @@ public final class Supports {
       int startAbutment,
       int endAbutment,
       Map<Position, Long> lowest,
+      Map<Position, Long> highest,
       long clearOverRoad,
       long clearOverWater,
       boolean inWater,
@@ -299,6 +304,14 @@ public final class Supports {
       require(startAbutment >= 1 && endAbutment >= 1, "an abutment is at least 1 station long");
       lowest = Map.copyOf(lowest);
       require(!lowest.isEmpty(), "a structure has columns");
+      highest = Map.copyOf(highest);
+      require(
+          highest.keySet().equals(lowest.keySet()), "each column has a lowest and a highest block");
+      for (Map.Entry<Position, Long> column : lowest.entrySet()) {
+        require(
+            highest.get(column.getKey()) >= column.getValue(),
+            "the highest block of a column is not below its lowest");
+      }
       require(clearOverRoad >= 0 && clearOverWater >= 0, "a clear height is 0 or more");
       below = List.copyOf(below);
       Objects.requireNonNull(keepOut, "a question needs the boxes to keep off");

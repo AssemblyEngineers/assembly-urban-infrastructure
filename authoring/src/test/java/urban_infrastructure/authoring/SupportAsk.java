@@ -21,6 +21,7 @@ final class SupportAsk {
   final List<Box> keep = new ArrayList<>();
   final List<Box> protections = new ArrayList<>();
   final Map<Position, Long> lowest = new HashMap<>();
+  final Map<Position, Long> highest = new HashMap<>();
   SupportWorld world;
   OptionalLong maxSpan = OptionalLong.empty();
   OptionalLong span = OptionalLong.empty();
@@ -40,6 +41,7 @@ final class SupportAsk {
       for (int k = line.first(); k <= line.last(); k++) {
         for (Position at : walk.stretch(across, k)) {
           lowest.put(new Position(at.x(), 0, at.z()), deck);
+          highest.put(new Position(at.x(), 0, at.z()), deck);
         }
       }
     }
@@ -105,6 +107,7 @@ final class SupportAsk {
         startAbutment,
         endAbutment,
         lowest,
+        highest,
         4,
         6,
         inWater,

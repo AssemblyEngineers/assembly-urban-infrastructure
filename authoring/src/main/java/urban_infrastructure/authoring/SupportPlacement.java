@@ -118,8 +118,9 @@ final class SupportPlacement {
           here.add(Map.entry(new Fault("clearance", Optional.empty()), y));
         }
       }
+      long high = question.highest().get(column);
       for (int i = 0; i < there.size(); i++) {
-        clears(there.get(i), heights.get(column).get(i), low).ifPresent(here::add);
+        clears(there.get(i), heights.get(column).get(i), low, high).ifPresent(here::add);
       }
       if (there.isEmpty()) {
         read.built().stream()
@@ -144,16 +145,18 @@ final class SupportPlacement {
     }
   }
 
-  /// Whether the structure comes within the clear height of a cell that `crosses` names.
-  private Optional<Map.Entry<Fault, Long>> clears(Supports.Below below, long height, long low) {
-    boolean meets =
+  /// Whether the structure takes a cell of a road or water that `crosses` names, from its lowest
+  /// block in the column to its highest, or comes within the clear height over one. One above its
+  /// highest block passes over it.
+  private Optional<Map.Entry<Fault, Long>> clears(
+      Supports.Below below, long height, long low, long high) {
+    long clear =
         switch (below.kind()) {
-          // The road's own block counts, and so does everything up to the clear height.
-          case ROADWAY -> height <= low && low <= height + question.clearOverRoad();
-          case WATER -> height < low && low <= height + question.clearOverWater();
-          case BUILT -> false;
+          case ROADWAY -> question.clearOverRoad();
+          case WATER -> question.clearOverWater();
+          case BUILT -> -1;
         };
-    return meets
+    return clear >= 0 && height >= low - clear && height <= high
         ? Optional.of(Map.entry(new Fault("clearance", Optional.of(below.name())), height))
         : Optional.empty();
   }
