@@ -345,6 +345,9 @@ solve then gives the reason. A deck that lowers but that the Engine finds fault 
 with cells outside the site or with blocks left floating, also stops the solve, with the Engine's
 finding instead of the road's reason.
 
+The road does not tie its formation to its solved file as a structure does, so a formation put back
+from another solve goes unnoticed, and a real host has to tie the two.
+
 The road's solve stops, with the reason and the member at fault, when:
 
 * the line has fewer than two or more than 1,024 corners, a corner lies outside the site, or two
@@ -507,11 +510,13 @@ structure are solved again after it.
 | The type | `type` | `Read.OfDigest` | The structure and the earthworks that fit it |
 | The bytes of the structure's kit | `kit` | none | The structure and the earthworks that fit it |
 | The site's settings | | none | Every element |
+| The site's bounds | | none | Every element. After a change of height the earthwork stops, since Earthworks 0.1.0 keeps the old one with its saved ground |
+| The site's protections | | none | Each element whose solver reads them: here the structure and the earthwork, not the road |
 
 A declared read orders the solves and lets the solver take a digest. The kit needs none, since the
-file is the structure's own. The Engine records the settings in every solved file itself. A test
-in `tests/structure` fails when a kind of structure declares a read that this table does not list,
-or lacks one that it does.
+file is the structure's own. The Engine records the settings, the bounds and the protections that a
+solver read in its solved file itself. A test in `tests/structure` fails when a kind of structure
+declares a read that this table does not list, or lacks one that it does.
 
 ### What else solves again
 
@@ -540,8 +545,10 @@ are in its areas. `ae solve --stale` stops there, saying that the survey found a
 block, and proposes nothing. The road and the structure can still be solved and accepted by name,
 as in `ae solve road --component roadfixture --solver formation`, but `ae plan` stays refused while
 the earthwork is stale. So before changing a built site of this shape, roll back the applied plan.
-`ae solve --stale` then solves all three in order again. Earthworks 0.1.1 lets a structure's
-formation claim the cells it holds, which this repository does not use yet.
+The answers from before the build are then current again, and nothing solves until something
+changes. Where answers were accepted over the built site, all three solve again, in order.
+Earthworks 0.1.1 lets a structure's formation claim the cells it holds, which this repository does
+not use yet.
 
 `planTest` imitates the build by writing the planned cells into the capture, and the rollback by
 going back to the first capture.
@@ -552,14 +559,15 @@ A declared read, of a digest, a feature or the cells of another element, has tha
 and lowered first. Two elements that read each other have no order. So that the extension never
 makes such a pair:
 
-* A kind of structure declares no read through a member that can name an earthwork, or anything
-  else that reads the structure. An earthwork reads what it lists in `fits`.
+* A kind of structure declares its reads through `carries` and `type`, and adds none through any
+  other member that can name an earthwork, or anything else that reads the structure. An earthwork
+  reads what it lists in `fits`.
 * A host declares no read of a structure that carries it, or of an earthwork that fits it.
 * A structure type declares no read of the structures that use it.
 
-A design can still write a loop, such as `carries = grade` on a structure that `grade` fits. The
-run then stops before its first job, so it solves nothing else either, with `AE3003` `cycle` at
-each of the two and `AE8029` `cycle`, which names both.
+A design that puts an earthwork in one of those two is still a loop, such as `carries = grade` on
+a structure that `grade` fits. The run then stops before its first job, so it solves nothing else
+either, with `AE3003` `cycle` at each of the two and `AE8029` `cycle`, which names both.
 
 ## Offline checks
 
