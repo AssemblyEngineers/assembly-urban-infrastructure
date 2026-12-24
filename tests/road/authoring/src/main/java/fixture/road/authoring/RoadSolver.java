@@ -24,8 +24,9 @@ import org.assemblyengine.extension.api.space.Position;
 
 /// Checks a road and publishes the ground it needs as an Earthworks formation: a column under the
 /// whole width of the deck at each station that stands on the ground, and nothing elsewhere, since
-/// a structure carries the rest. Beside the formation it saves what the two were solved from, in
-/// the road's `solved` member, so that one solve answers for both.
+/// a structure carries the rest. Beside the formation it saves, in the road's `solved` member, what
+/// the two were solved from and the [Spans] that a structure has to carry, so that one solve
+/// answers for both.
 final class RoadSolver implements Solver {
   /// Clear cells above the pinned ground: the deck and the eight blocks above its surface.
   private static final int CLEAR_ABOVE = 9;
@@ -71,11 +72,11 @@ final class RoadSolver implements Solver {
 
   private static Solution solution(Course course, Ground ground, Element road, Job job) {
     List<Position> stations = course.stations();
-    var carried = new boolean[stations.size()];
+    var stands = new boolean[stations.size()];
     int count = 0;
     for (int station = 0; station < stations.size() && !job.cancelled(); station++) {
-      carried[station] = ground.carries(stations.get(station));
-      count += carried[station] ? 1 : 0;
+      stands[station] = ground.carries(stations.get(station));
+      count += stands[station] ? 1 : 0;
       job.progress(station + 1L, stations.size());
     }
 
@@ -83,7 +84,7 @@ final class RoadSolver implements Solver {
     var firstStations = course.firstStations();
     for (Position column : course.columns()) {
       int station = course.stationOf(column, firstStations);
-      if (carried[station]) {
+      if (stands[station]) {
         // The pinned cell is the ground directly under the deck.
         formation.column(
             Math.toIntExact(column.x()),
@@ -101,15 +102,19 @@ final class RoadSolver implements Solver {
         List.of(),
         List.of(),
         List.of(),
-        List.of(new SolvedMember(new Name("solved"), solvedFrom(road))));
+        List.of(new SolvedMember(new Name("solved"), solvedFrom(road, Spans.of(course, stands)))));
   }
 
   /// The `solved` member, as [SolvedFrom] reads it.
-  private static ByteBuffer solvedFrom(Element road) {
-    return ByteBuffer.allocate(SolvedFrom.BYTES)
+  private static ByteBuffer solvedFrom(Element road, List<Spans.Stretch> stretches) {
+    ByteBuffer digest = road.digest();
+    ByteBuffer kit = road.dataFileDigest(Engine.KIT);
+    byte[] spans = Spans.bytes(stretches);
+    return ByteBuffer.allocate(1 + digest.remaining() + kit.remaining() + spans.length)
         .put(SolvedFrom.VERSION)
-        .put(road.digest())
-        .put(road.dataFileDigest(Engine.KIT))
+        .put(digest)
+        .put(kit)
+        .put(spans)
         .flip();
   }
 

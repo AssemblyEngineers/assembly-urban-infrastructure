@@ -72,11 +72,12 @@ public final class Engine implements Component {
   }
 
   /// Lays the deck as one walked sweep along the line. A walked path lies at one height, so the
-  /// sweep climbs by a key at each station where the road's height changes.
+  /// sweep climbs by a key at each station where the road's height changes. Beside the sweep it
+  /// returns a span for each box of the deck that the solver found standing on nothing.
   private static final class Deck implements Lowerer {
     @Override
     public List<Form> lower(Element road) throws LoweringRefusal {
-      requireSolved(road);
+      List<Form> spans = requireSolved(road);
 
       List<Position> corners = road.positions(LINE);
       boolean written = road.has(RADIUS);
@@ -101,7 +102,8 @@ public final class Engine implements Component {
       for (Position corner : plan) {
         anchors.add(new Anchor.At(corner));
       }
-      return List.of(
+      var forms = new ArrayList<Form>();
+      forms.add(
           new Form.Sweep(
               anchors,
               radii,
@@ -110,6 +112,10 @@ public final class Engine implements Component {
               List.of(),
               keys(heights, base, deck),
               List.of()));
+      for (Form span : spans) {
+        forms.add(span);
+      }
+      return forms;
     }
 
     /// The deck's section, once the kit has one that the road can be built of. A road whose kit has
@@ -150,9 +156,9 @@ public final class Engine implements Component {
     }
 
     /// The solved files are what say the design passed the solver's checks, and `solved` says which
-    /// members and which kit they were checked for. The refusal words are the ones the Engine takes
-    /// as a reason to run the solver.
-    private static void requireSolved(Element road) throws LoweringRefusal {
+    /// members and which kit they were checked for and what has to be carried. Gives the spans it
+    /// holds. The refusal words are the ones the Engine takes as a reason to run the solver.
+    private static List<Form> requireSolved(Element road) throws LoweringRefusal {
       ByteBuffer saved;
       try {
         road.dataFile(FORMATION);
@@ -160,9 +166,11 @@ public final class Engine implements Component {
       } catch (IllegalStateException unsolved) {
         throw new LoweringRefusal("missing_solution");
       }
-      if (!SolvedFrom.matches(saved, road)) {
+      List<Form> spans = SolvedFrom.spans(saved, road);
+      if (spans == null) {
         throw new LoweringRefusal("stale_solution");
       }
+      return spans;
     }
 
     /// One key for each station where the height changes. The section names alternate from one key

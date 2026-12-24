@@ -3,25 +3,30 @@ package fixture.road.authoring;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import earthworks.authoring.Formation;
+import fixture.road.SolvedFrom;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.SolvedMember;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.kit.KitPainter;
+import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -36,6 +41,7 @@ final class TestSite {
   Box bounds = new Box(new Position(-8, 0, -8), new Position(63, 127, 63));
   private final Map<String, Object> members = new HashMap<>();
   private final Map<Position, Integer> tops = new HashMap<>();
+  private final Set<Position> built = new HashSet<>();
   private boolean captured = true;
 
   /// The rows of the deck's section at and above the surface, and the columns it is short of the
@@ -69,6 +75,12 @@ final class TestSite {
   /// Puts the top of one column's ground at another height.
   TestSite ground(int x, int z, int top) {
     tops.put(new Position(x, 0, z), top);
+    return this;
+  }
+
+  /// Sets a block that somebody built, which is no ground.
+  TestSite built(long x, long y, long z) {
+    built.add(new Position(x, y, z));
     return this;
   }
 
@@ -113,8 +125,18 @@ final class TestSite {
 
   /// The formation rows of a solve that was not refused.
   List<Formation.Row> rows() {
-    Solution solution = assertInstanceOf(Solution.class, solve(), () -> solve().toString());
-    return Formation.decode(solution.data()).rows();
+    return Formation.decode(solution().data()).rows();
+  }
+
+  /// The spans of a solve that was not refused, as the road's lowerer reads them.
+  List<Form.Span> spans() {
+    SolvedMember solved = solution().others().getFirst();
+    List<Form> spans = SolvedFrom.spans(solved.data(), element());
+    return spans.stream().map(Form.Span.class::cast).toList();
+  }
+
+  private Solution solution() {
+    return assertInstanceOf(Solution.class, solve(), () -> solve().toString());
   }
 
   Element element() {
@@ -182,8 +204,12 @@ final class TestSite {
           }
 
           var column = new Position((int) arguments[0], 0, (int) arguments[2]);
+          var at = new Position((int) arguments[0], (int) arguments[1], (int) arguments[2]);
           int top = tops.getOrDefault(column, GROUND);
           String block = (int) arguments[1] <= top ? "minecraft:dirt" : "minecraft:air";
+          if (built.contains(at)) {
+            block = "minecraft:stone_bricks";
+          }
           return new BlockState(block, Map.of());
         });
   }
