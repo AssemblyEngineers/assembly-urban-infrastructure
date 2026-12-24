@@ -5,7 +5,8 @@
 # it into a design file of the site, give it another name and edit the copy.
 #
 # Nothing says what family a type is. One that has only repeated supports is a viaduct, as std_piers
-# is. One that has only supports at fixed places is a single span, as std_arch is.
+# is. One that has only supports at fixed places has as many spans as those make: one in std_arch,
+# three in std_suspension.
 #
 # The default. A viaduct over land, on a small pier every 8 blocks, so it fits any length.
 bridge_type std_piers {

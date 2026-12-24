@@ -30,7 +30,7 @@ A structure that names no type has the default of its kind.
 | --- | --- |
 | Bridge | `std_piers`, which can be built at any length. A line too short for a pier gets the abutments alone |
 | Wall | `std_retaining` |
-| Tunnel | `std_bored` |
+| Tunnel | `std_bored`, which is as wide as what it carries. A tunnel with a path of its own needs a [copy](#copy-a-type) with a `clear_width` |
 
 The bridge, wall and tunnel kinds don't exist yet. Each will declare its default on its `type`
 member, so the solver [finds it without the site naming it](docs/types.md#the-structure-and-its-type).
