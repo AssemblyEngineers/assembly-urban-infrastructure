@@ -30,6 +30,7 @@ final class SupportTerrain implements SupportWorld {
 
   private final Map<Position, String> set = new HashMap<>();
   final Set<Position> own = new HashSet<>();
+  final Set<Position> waterlogged = new HashSet<>();
   Predicate<Position> uncaptured = _ -> false;
 
   /// The height of the grass in a column.
@@ -80,9 +81,13 @@ final class SupportTerrain implements SupportWorld {
 
   @Override
   public Optional<BlockState> block(Position at) {
-    return uncaptured.test(at)
-        ? Optional.empty()
-        : Optional.of(new BlockState("minecraft:" + name(at), Map.of()));
+    if (uncaptured.test(at)) {
+      return Optional.empty();
+    }
+    String name = name(at);
+    Map<String, String> properties =
+        waterlogged.contains(at) ? Map.of("waterlogged", "true") : Map.of();
+    return Optional.of(new BlockState("minecraft:" + name, properties));
   }
 
   @Override

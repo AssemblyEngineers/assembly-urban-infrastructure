@@ -161,6 +161,76 @@ class SupportsTest {
   }
 
   @Test
+  void countsAWaterloggedPlantAsWater() {
+    var ground = SupportTerrain.flat(54).fill(22, 27, 52, 52, -8, 8, "oak_leaves");
+    ground.waterlogged.addAll(surface(22, 27, 52, -8, 8));
+
+    var placed = SupportAsk.straight(60, ground).bents().placed();
+
+    assertEquals("in_water", place(placed, 25).reason());
+  }
+
+  @Test
+  void keepsOutOfWaterThatIsNamedAndNotThereYet() {
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();
+    ask.below.add(
+        new Supports.Below(
+            new Name("canal"), Supports.Below.Kind.WATER, surface(22, 27, 54, -8, 8)));
+
+    Supports.Place moved = place(ask.placed(), 25);
+
+    assertEquals("in_water", moved.reason());
+    assertEquals(Optional.of(new Name("canal")), moved.crossed());
+  }
+
+  @Test
+  void refusesAStructureThatDoesNotClearNamedWater() {
+    // Six blocks over the water have to be free: 58 to 63 under a deck at 64.
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();
+    ask.below.add(
+        new Supports.Below(
+            new Name("canal"), Supports.Below.Kind.WATER, surface(22, 27, 58, -2, 2)));
+
+    Supports.Rejection rejection = ask.refused();
+
+    assertEquals("clearance", rejection.reason());
+    assertEquals(Optional.of(new Name("canal")), rejection.crossed());
+  }
+
+  @Test
+  void spacesByTheStructuresOwnSpan() {
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();
+    ask.span = OptionalLong.of(20);
+
+    assertEquals(List.of(21, 39), stations(ask.placed()));
+  }
+
+  @Test
+  void reachesAsFarAsTheStructuresOwnSpanLessLeast() {
+    // With a span of 20 and a least of 6, a support may move 14 either way.
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents().keep(11, 30);
+    ask.span = OptionalLong.of(20);
+
+    Supports.Place moved = place(ask.placed(), 21);
+
+    assertEquals(12, moved.move());
+  }
+
+  @Test
+  void countsSpansFromTheEndsOfTheAbutments() {
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();
+    ask.startAbutment = 5;
+    ask.endAbutment = 3;
+    ask.maxSpan = OptionalLong.of(10);
+
+    var placed = ask.placed();
+
+    assertEquals(10, placed.longestSpan());
+    assertEquals(5, Supports.ground(ask.question(), placed).abutment(true));
+    assertEquals(3, Supports.ground(ask.question(), placed).abutment(false));
+  }
+
+  @Test
   void refusesACapThatDoesNotClearTheWater() {
     var ground = SupportTerrain.flat(54).fill(22, 27, 55, 57, -8, 8, "water");
     var ask = SupportAsk.straight(60, ground).bents();
