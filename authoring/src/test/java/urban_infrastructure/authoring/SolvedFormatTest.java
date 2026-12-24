@@ -36,6 +36,7 @@ import org.assemblyengine.extension.api.lowering.Place;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
 import org.junit.jupiter.api.Test;
@@ -218,6 +219,7 @@ final class SolvedFormatTest {
     assertNull(cells.get(1).part());
     assertEquals(SolvedExample.GROUND, cells.get(3).part());
     assertEquals(SolvedExample.BRICKS, cells.get(3).expected());
+    assertEquals(SolvedExample.carried(), solved.carried());
   }
 
   @Test
@@ -231,13 +233,14 @@ final class SolvedFormatTest {
             SolvedExample.inputs(),
             SolvedExample.formation(),
             solved.line(),
-            solved.cells());
+            solved.cells(),
+            solved.carried());
 
     assertArrayEquals(file, bytes(again));
   }
 
   @Test
-  void theOrderCellsAndSupportsWereFoundInLeavesNoTrace() {
+  void theOrderCellsSupportsAndBoxesWereFoundInLeavesNoTrace() {
     SolvedLine line = SolvedExample.line();
     var backwards =
         new SolvedLine(
@@ -249,7 +252,8 @@ final class SolvedFormatTest {
             SolvedExample.inputs(),
             SolvedExample.formation(),
             backwards,
-            SolvedExample.cells().reversed());
+            SolvedExample.cells().reversed(),
+            SolvedExample.carried().reversed());
 
     assertArrayEquals(bytes(SolvedExample.write()), bytes(file));
   }
@@ -303,12 +307,14 @@ final class SolvedFormatTest {
         List.of(
             new SolvedCell(new Position(-far, -2048, far), null, SolvedExample.BEAM),
             new SolvedCell(new Position(far, 2047, -far), null, SolvedExample.BEAM));
+    var whole = List.of(new Box(new Position(-far, -2048, -far), new Position(far, 2047, far)));
 
-    ByteBuffer file = SolvedWriter.write(1, SolvedExample.inputs(), null, line, cells);
+    ByteBuffer file = SolvedWriter.write(1, SolvedExample.inputs(), null, line, cells, whole);
 
     Solved solved = Solved.read(file, SolvedExample.ROLES, SolvedExample.inputs(), null);
     assertEquals(line.sweep(), solved.line().sweep());
     assertEquals(cells.get(1).at(), solved.cells().get(1).at());
+    assertEquals(whole, solved.carried());
   }
 
   // The roles a kind gives the reader
@@ -531,6 +537,17 @@ final class SolvedFormatTest {
           cell 0                         | 4 |        -1 | neither expects a block
           cell 2                         | 1 |       -21 | out of order or repeated
           cell 3                         | 2 |        60 | out of order or repeated
+          box 0                          | 0 | -33554433 | x of a carried box
+          box 0                          | 1 |  33554433 | z of a carried box
+          box 0                          | 2 |      2048 | y of a carried box
+          box 0                          | 3 |       103 | a carried box ends before it begins
+          box 0                          | 4 |       -22 | a carried box ends before it begins
+          box 0                          | 5 |        69 | a carried box ends before it begins
+          box 1                          | 0 |       103 | a carried box is out of order or repeated
+          box 2                          | 0 |       104 | a carried box is out of order or repeated
+          carried boxes                  | 0 |         4 | number of carried boxes is 4
+          carried boxes                  | 0 |        -1 | number of carried boxes is -1
+          carried boxes                  | 0 |         2 | more data than it says
           support 4                      | 1 |         3 | nothing uses the name 4
           slot 0                         | 0 |         3 | before anything uses 2
           """)
@@ -610,8 +627,8 @@ final class SolvedFormatTest {
     byte[] none = new byte[4];
     byte[] part = {0, 1, 'a', 0, 0, 0, 0};
     byte[] noLine = new byte[1];
-    byte[] state = cut("names", none, one, token("a"), none, none, noLine, none);
-    byte[] unusedPart = cut("names", none, one, token("a"), none, one, part, noLine, none);
+    byte[] state = cut("names", none, one, token("a"), none, none, noLine, none, none);
+    byte[] unusedPart = cut("names", none, one, token("a"), none, one, part, noLine, none, none);
 
     assertTrue(refusal(state).contains("nothing uses the block state 0"));
     assertTrue(refusal(unusedPart).contains("nothing uses the part 0"));
@@ -628,7 +645,8 @@ final class SolvedFormatTest {
 
     byte[] all = token("abcdefghijklmnopqrstuvwxyz0123456789_:./-");
     byte[] none = new byte[4];
-    byte[] file = cut("names", none, new byte[] {0, 0, 0, 1}, all, none, none, new byte[1], none);
+    byte[] file =
+        cut("names", none, new byte[] {0, 0, 0, 1}, all, none, none, new byte[1], none, none);
     assertTrue(refusal(file).contains("nothing uses the block state 0"));
   }
 
@@ -686,7 +704,7 @@ final class SolvedFormatTest {
     byte[] otherMagic = bytes(SolvedExample.write());
     otherMagic[3] = 'X';
     byte[] newer = bytes(SolvedExample.write());
-    newer[4] = 3;
+    newer[4] = 4;
     // Without a look at its size, this one would be refused for the data after its last cell.
     byte[] tooLarge = Arrays.copyOf(bytes(SolvedExample.write()), Solved.MAX_BYTES + 1);
 
@@ -703,10 +721,55 @@ final class SolvedFormatTest {
   }
 
   @Test
-  void refusesDataAfterTheLastCell() {
+  void refusesDataAfterTheLastCarriedBox() {
     byte[] file = bytes(SolvedExample.write());
 
     assertTrue(refusal(sealed(Arrays.copyOf(file, file.length + 1))).contains("more data"));
+  }
+
+  // Carried boxes
+
+  @Test
+  void boxesInOneColumnOfCellsAreOrderedByHeightAndThenByWhereTheyEnd() throws LoweringRefusal {
+    var low = new Box(new Position(1, 2, 3), new Position(1, 2, 3));
+    var tall = new Box(new Position(1, 2, 3), new Position(1, 4, 3));
+    var deep = new Box(new Position(1, 2, 3), new Position(1, 2, 4));
+    var wide = new Box(new Position(1, 2, 3), new Position(2, 2, 3));
+    var above = new Box(new Position(1, 3, 3), new Position(1, 3, 3));
+    var boxes = List.of(above, wide, deep, tall, low);
+
+    ByteBuffer file = SolvedWriter.write(1, SolvedExample.inputs(), null, null, List.of(), boxes);
+
+    Solved solved = Solved.read(file, SolvedExample.ROLES, SolvedExample.inputs(), null);
+    assertEquals(List.of(low, tall, deep, wide, above), solved.carried());
+  }
+
+  @Test
+  void refusesToWriteABoxTwice() {
+    var box = new Box(new Position(1, 2, 3), new Position(4, 2, 3));
+
+    String message = unwritableBoxes(SolvedExample.inputs(), List.of(box, box));
+
+    assertTrue(message.contains("a carried box is out of order or repeated"), message);
+  }
+
+  @Test
+  void onlyAStructureThatCarriesAnElementHasBoxes() {
+    var alone =
+        new SolvedInputs(new Name("bridge"), SolvedExample.digest(1))
+            .with(new Name("crosses"), SolvedExample.digest(2));
+    var box = new Box(new Position(1, 2, 3), new Position(4, 2, 3));
+
+    String message = unwritableBoxes(alone, List.of(box));
+
+    assertTrue(message.contains("carried boxes and no carried element"), message);
+  }
+
+  private static String unwritableBoxes(SolvedInputs inputs, List<Box> boxes) {
+    return assertThrows(
+            IllegalArgumentException.class,
+            () -> SolvedWriter.write(1, inputs, null, null, List.of(), boxes))
+        .getMessage();
   }
 
   // Solutions the format cannot hold

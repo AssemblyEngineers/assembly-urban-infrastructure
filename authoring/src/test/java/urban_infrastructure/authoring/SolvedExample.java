@@ -20,6 +20,7 @@ import org.assemblyengine.extension.api.lowering.Place;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
@@ -29,7 +30,7 @@ import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SolvedSlotPoint;
 import urban_infrastructure.SolvedSupport;
 
-/// The solution in `tests/formats/aeui-v2.hex`: a bridge on the middle of a road that turns three
+/// The solution in `tests/formats/aeui-v3.hex`: a bridge on the middle of a road that turns three
 /// times, with a pair of legs of which one was moved and one left out, a lamp slot, and a former
 /// pier's cells that are given back. It uses every section, every class and every facing of the
 /// format, and stands for no real design.
@@ -214,7 +215,15 @@ final class SolvedExample {
         new SolvedCell(new Position(101, 69, -23), null, LAMP));
   }
 
+  /// The boxes of the example, in the order the file has them. They stand for no real deck.
+  static List<Box> carried() {
+    return List.of(
+        new Box(new Position(104, 70, -21), new Position(112, 70, -19)),
+        new Box(new Position(104, 70, -11), new Position(104, 70, -9)),
+        new Box(new Position(111, 70, -18), new Position(113, 70, -12)));
+  }
+
   static ByteBuffer write() {
-    return SolvedWriter.write(REVISION, inputs(), formation(), line(), cells());
+    return SolvedWriter.write(REVISION, inputs(), formation(), line(), cells(), carried());
   }
 }

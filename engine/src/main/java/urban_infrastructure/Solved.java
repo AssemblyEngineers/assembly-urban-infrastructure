@@ -19,6 +19,7 @@ import org.assemblyengine.extension.api.lowering.Place;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
@@ -34,7 +35,7 @@ public final class Solved {
   public static final int MAGIC = 0x41455549;
 
   /// The version this reader and the writer share.
-  public static final int VERSION = 2;
+  public static final int VERSION = 3;
 
   /// The largest file, 16 MiB.
   public static final int MAX_BYTES = 16_777_216;
@@ -79,6 +80,7 @@ public final class Solved {
   private static final int BRACE_BYTES = 53;
   private static final int SUPPORT_BYTES = 16;
   private static final int CELL_BYTES = 20;
+  private static final int BOX_BYTES = 24;
 
   private final Wire wire;
   private final Role[] roles = new Role[CLASSES];
@@ -86,6 +88,7 @@ public final class Solved {
   private final Table<BlockState> palette;
   private final Table<Part> parts;
   private final List<SolvedCell> cells = new ArrayList<SolvedCell>();
+  private final List<Box> carried = new ArrayList<Box>();
   private int revision;
   private SolvedLine line;
 
@@ -124,6 +127,7 @@ public final class Solved {
     solved.readTables();
     if (solved.wire.choice("line flag", 1) == 1) solved.line = solved.readLine();
     solved.readCells();
+    solved.readCarried(inputs);
     solved.wire.finish();
     solved.names.finish();
     solved.palette.finish();
@@ -144,6 +148,12 @@ public final class Solved {
   /// @return the cells set or cleared one by one, in order of x, then z, then y, each once
   public List<SolvedCell> cells() {
     return cells;
+  }
+
+  /// @return the boxes in which the structure holds up the element it carries, sorted and each
+  ///   once, empty for a structure on a path of its own
+  public List<Box> carried() {
+    return carried;
   }
 
   // The roles
@@ -525,6 +535,45 @@ public final class Solved {
     if (left.x() != right.x()) return left.x() < right.x();
     if (left.z() != right.z()) return left.z() < right.z();
     return left.y() < right.y();
+  }
+
+  // The carried boxes
+
+  private void readCarried(SolvedInputs inputs) throws LoweringRefusal {
+    int count = wire.count("carried boxes", BOX_BYTES);
+    if (count > 0 && !carries(inputs)) {
+      throw wire.broken("it has carried boxes and no carried element");
+    }
+
+    Box previous = null;
+    for (int i = 0; i < count; i++) {
+      Position min = position("carried box");
+      Position max = position("carried box");
+      if (max.x() < min.x() || max.y() < min.y() || max.z() < min.z()) {
+        throw wire.broken("a carried box ends before it begins");
+      }
+      var box = new Box(min, max);
+      if (previous != null && !precedes(previous, box)) {
+        throw wire.broken("a carried box is out of order or repeated");
+      }
+      previous = box;
+      carried.add(box);
+    }
+  }
+
+  /// Whether an input is the element that the member `carries` names, which is the one a carried
+  /// box speaks of.
+  private static boolean carries(SolvedInputs inputs) {
+    for (int i = 0; i < inputs.size(); i++) {
+      if (inputs.member(i).text().equals(StructureMembers.CARRIES.name().text())) return true;
+    }
+    return false;
+  }
+
+  /// The order of the carried boxes: by their lowest cells, then by their highest.
+  private static boolean precedes(Box left, Box right) {
+    if (precedes(left.min(), right.min())) return true;
+    return !precedes(right.min(), left.min()) && precedes(left.max(), right.max());
   }
 
   // Single values

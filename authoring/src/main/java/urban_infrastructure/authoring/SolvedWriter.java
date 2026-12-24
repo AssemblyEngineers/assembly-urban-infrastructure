@@ -26,6 +26,7 @@ import org.assemblyengine.extension.api.lowering.Place;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
@@ -49,6 +50,14 @@ public final class SolvedWriter {
       Comparator.comparingLong((SolvedCell cell) -> cell.at().x())
           .thenComparingLong(cell -> cell.at().z())
           .thenComparingLong(cell -> cell.at().y());
+
+  private static final Comparator<Position> POSITION_ORDER =
+      Comparator.comparingLong(Position::x)
+          .thenComparingLong(Position::z)
+          .thenComparingLong(Position::y);
+
+  private static final Comparator<Box> BOX_ORDER =
+      Comparator.comparing(Box::min, POSITION_ORDER).thenComparing(Box::max, POSITION_ORDER);
 
   private static final Comparator<SolvedSupport> SUPPORT_ORDER =
       Comparator.comparingInt(SolvedSupport::entry)
@@ -110,6 +119,18 @@ public final class SolvedWriter {
     }
   }
 
+  /// Encodes the solution of a structure that carries nothing.
+  ///
+  /// @see #write(int, SolvedInputs, ByteBuffer, SolvedLine, List, List)
+  public static ByteBuffer write(
+      int revision,
+      SolvedInputs inputs,
+      ByteBuffer formation,
+      SolvedLine line,
+      List<SolvedCell> cells) {
+    return write(revision, inputs, formation, line, cells, List.of());
+  }
+
   /// Encodes a solution, and reads it back before returning it, so no solver can save a file that
   /// its lowerer would call damaged.
   ///
@@ -118,6 +139,9 @@ public final class SolvedWriter {
   /// @param formation the structure's formation file, or null when it has none
   /// @param line the line and what is laid along it, or null for a structure without one
   /// @param cells the cells set or cleared one by one, in any order, each at most once
+  /// @param carried the boxes in which the structure holds up the element it carries, in any order,
+  ///   each at most once, as `TypeLayout.carried` gives them. Empty for a structure that carries
+  ///   nothing
   /// @return the file
   /// @throws TooLarge when the file, one of its tables or the line would pass its limit
   /// @throws Unlayable when the Engine could not lay a section beside a bend of the line
@@ -127,7 +151,8 @@ public final class SolvedWriter {
       SolvedInputs inputs,
       ByteBuffer formation,
       SolvedLine line,
-      List<SolvedCell> cells) {
+      List<SolvedCell> cells,
+      List<Box> carried) {
     var writer = new SolvedWriter();
     List<SolvedCell> ordered = cells.stream().sorted(CELL_ORDER).toList();
     List<SolvedSupport> supports =
@@ -140,6 +165,7 @@ public final class SolvedWriter {
       writer.data.writeByte(line == null ? 0 : 1);
       if (line != null) writer.line(line, supports);
       writer.cells(ordered);
+      writer.carried(carried.stream().sorted(BOX_ORDER).toList());
       writer.checksum();
     } catch (IOException e) {
       throw new UncheckedIOException("writing to memory failed", e);
@@ -492,6 +518,14 @@ public final class SolvedWriter {
       position(cell.at());
       data.writeInt(cell.expected() == null ? NONE : palette.get(cell.expected()));
       data.writeInt(cell.part() == null ? NONE : parts.get(cell.part()));
+    }
+  }
+
+  private void carried(List<Box> boxes) throws IOException {
+    data.writeInt(boxes.size());
+    for (Box box : boxes) {
+      position(box.min());
+      position(box.max());
     }
   }
 
