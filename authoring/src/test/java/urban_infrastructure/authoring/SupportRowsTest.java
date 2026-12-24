@@ -141,6 +141,32 @@ final class SupportRowsTest {
   }
 
   @Test
+  void reachesAsFarAsTheFurthestOfTheDeckTheGuidesAndTheCaps() {
+    Map<String, Element> types =
+        TypeText.read(
+            """
+            bridge_type plain {
+              supports = [{ part = pier every = 8 }]
+            }
+
+            bridge_type railed {
+              guides = [{ name = rail side = both across = 3 part = parapet }]
+              supports = [{ part = pier every = 8 }]
+            }
+
+            bridge_type capped {
+              supports = [{ part = pier every = 8 cap = cap cap_out = 5 }]
+            }
+            """);
+    TypeRequest request = request(64, DECKS.getLast(), Ground.level(FLOOR));
+
+    // The carried deck is 7 wide.
+    assertEquals(3, SupportRows.of(type(types, "plain"), request).reach());
+    assertEquals(6, SupportRows.of(type(types, "railed"), request).reach());
+    assertEquals(8, SupportRows.of(type(types, "capped"), request).reach());
+  }
+
+  @Test
   void theRowsOfPiersHoldWhatTheLayoutLays() {
     Map<String, Element> types = TypeText.read(TypeSources.library());
     for (TypeDeck deck : DECKS) {
