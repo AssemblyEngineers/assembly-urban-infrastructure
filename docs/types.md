@@ -13,8 +13,8 @@ This page is the contract. A solver reads a type through it, the
 same code as a built-in one.
 
 The Engine knows the three kinds, so a design can hold types and `ae plan` checks the names in them.
-The authoring part [reads a type and lays it out](../README.md#laying-out-a-structure-type), but no
-published kind of structure uses one yet.
+The authoring part [reads a type and lays it out](../README.md#laying-out-a-structure-type), and the
+kind [`bridge`](../README.md#bridges) builds `std_piers`, `std_bents` and `std_beam`.
 
 ## Words
 
