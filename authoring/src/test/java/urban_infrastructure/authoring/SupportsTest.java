@@ -343,6 +343,19 @@ class SupportsTest {
   }
 
   @Test
+  void takesTheMiddleStationNearerTheMiddleOfAnEvenSupport() {
+    // Wanted at stations 28 and 29 of 61, the support moves 3 to stations 31 and 32.
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).keep(26, 30);
+    ask.rows.add(slim(ask, at(28, 60)));
+
+    Supports.Place place = ask.placed().places().getFirst();
+
+    assertEquals(29, place.wanted());
+    assertEquals(3, place.move());
+    assertEquals(31, place.station());
+  }
+
+  @Test
   void refusesAStructureThatDoesNotClearTheWater() {
     var ground = SupportTerrain.flat(54).fill(22, 27, 55, 58, -8, 8, "water");
     var ask = SupportAsk.straight(60, ground).bents();
