@@ -278,9 +278,10 @@ The caller builds one `CheckRequest`:
 | `cells` | What `Problem.lower` gives, with the part of each cell |
 | `removed` | The cells of the solved file that have no part, which clear a block |
 | `declared` | The box the solver says it stays inside |
-| `world` | A `CheckWorld`: `problem.world()`, which blocks are natural and which bear, and the bottom of the world. A kind takes the two tables from Earthworks, which does not publish them yet |
+| `world` | A `CheckWorld`: `problem.world()`, which blocks are natural and which bear, and the bottom of the world. A kind takes the two tables from Earthworks, which does not publish them yet. The API gives a solver no way to ask for the bottom, so the caller has to know its dimension: -64 in the overworld |
 | `roads`, `water` | A `CheckClearance` for each roadway and water below: its blocks and the clear height over them, from the site's `clear_over_road` and `clear_over_water` |
-| `carried` | The blocks of the carried element's deck, or none |
+| `deckColumns` | The columns the deck has to cover: one for each station of the structure's stretch |
+| `carried` | The blocks of the carried element's deck along the structure's stretch, not along the whole of its line, or none |
 | `own` | The cells the structure has recorded as its own |
 
 The rows are in one table, in this order. A row has a name, which a report and a stop use, and the
@@ -288,35 +289,54 @@ kinds it applies to. A later kind adds its rows to the table, or its name to the
 
 | Row | What holds | Added by |
 | --- | --- | --- |
-| `supports_reach_bearing` | Every support and abutment stands on natural bearing with no gap under it. Bearing is a block that bears with two more under it, as [structure types](docs/types.md#words) say | Bridge |
-| `nothing_floats` | Every cell shares a face with another on a path to a support or an abutment. The path may run through the carried deck, as the Engine counts it | Bridge |
-| `deck_is_continuous` | The deck is one piece, with no hole and no step of two blocks between columns that share a side. A hole is an area of at most 64 columns that the deck closes around. A structure with no deck at all fails | Bridge |
-| `clearance_below` | Nothing of the structure stands in the clear height over a roadway or a water. Supports and abutments may stand in water | Bridge |
-| `cells_allowed` | No cell is in a keep box, a protection or a roadway below. No cell that is set takes a block of the carried deck, or a block that is not air, water, natural or the structure's own | Bridge |
+| `supports_reach_bearing` | Every column of a support and every abutment reaches natural bearing with no gap under it, and every cap is held. [What holds a structure up](#what-holds-a-structure-up) says how | Bridge |
+| `nothing_floats` | Every cell shares a face with another on a path to a column of a support, an abutment or a cell that lies on natural bearing. The path may run through the carried deck, as the Engine counts it | Bridge |
+| `deck_is_continuous` | The deck covers the column of every station, is one piece, and has no hole and no step of two blocks between columns that share a side. A hole is an area of at most 64 columns that the deck closes around. A structure with no deck fails, and so does one that sets no cell | Bridge |
+| `clearance_below` | Nothing of the structure stands in the clear height over a roadway or a water, but that the columns of supports and abutments may stand in water. Their caps may not | Bridge |
+| `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Bridge |
 | `inside_declared_box` | Every cell that is set or cleared is inside the declared box | Bridge |
-| `removals_allowed` | Only natural blocks and the structure's own cells are cleared | Bridge |
-| `water_unchanged` | No water is cleared, and no cell puts water where there is none. A cell of the structure may take the place of water | Bridge |
+| `removals_allowed` | Only air, water, natural blocks and the structure's own cells are cleared | Bridge |
+| `water_unchanged` | No water is cleared but the structure's own, and no cell puts water where there is none. A cell of the structure may take the place of water | Bridge |
 
-The rows find a support, an abutment and the deck by the parts of the cells alone. The deck is the
-cells of the `surface` role and those of `carried`. A support, with its cap and footing, is a `body`
-part with a tag from `t501` to `t600`, and an abutment one with `t500`, each with an `x` after it at
-an odd station. The tags are those of [which cell wins](docs/types.md#which-cell-wins). A cap and a
-leg have the same tag, so the row about supports lets a stretch of lowest cells hang when another
-cell of the same support beside it goes on down. It therefore does not see one column of a wider leg
-that is short, only a whole leg. A type with more than 100 supports would run past these tags.
+A report sees only what these rows ask. The deck row does not see a notch in one side of a deck, or
+a lane that is missing beside the line. A stretch that passes over itself at another height fails it,
+since it reads the highest block of each column.
 
 A stop names the first failed row, its sentence and its 16 lowest cells by y, then z, then x, and
-how many more there are, and then every other failed row. All rows run. A block that the snapshot
-does not hold passes no row that asks about it, so a solve needs a snapshot of everything the
-structure touches and of two blocks under each support. The check reads each block with
-`blockState`, so a saved solution is stale once one of them changes.
+how many more there are, and then every other failed row. All rows run.
+
+The check reads each block with `blockState`, and it reads every cell the structure sets or clears.
+Building a structure therefore makes its solution stale, and it has to be solved again. A kind gives
+the cells it recorded as `own` for that solve, and the rows then let it stand on itself. A solve
+needs a snapshot of everything the structure touches and of the blocks under what holds it up.
 
 The check's time grows in proportion to the cells. Its budget is one second for a bridge of 1,200
-stations, the longest line that any test lays, and `CheckedLayoutTest` holds it to that. With piers
-such a bridge has about 46,000 cells and takes about 60 ms. The longest bridge of the test
-structure, 41 stations of `std_suspension` with about 4,700 cells, takes 20 ms on its first run and
-under 10 ms after that. These were timed over a snapshot held in memory, so they leave out what the
-Engine takes to record each block that is read.
+stations, which `CheckedLayoutTest` holds it to. With piers such a bridge has about 46,000 cells and takes
+about 60 ms, twice that on its first run. The longest bridge of the test structure, 41 stations of
+`std_suspension` with about 4,700 cells, takes 30 ms on its first run and about 10 ms after that.
+These were timed over a snapshot held in memory, so they leave out what the Engine takes to record
+each block that is read.
+
+#### What holds a structure up
+
+The rows find a support, an abutment and the deck by the parts of the cells alone. The deck is the
+cells of the `surface` role and those of `carried`. A column of a support is a `body` part with a
+tag from `t501` to `t600`, a cap the same tag followed by `c`, and an abutment one with `t500`. At an
+odd station each ends in one more `x`. The tags are those of [which cell
+wins](docs/types.md#which-cell-wins).
+
+* A column goes down through the other cells of the structure and the carried deck to the first
+  block of the world, which has to bear: a block that bears with two more under it, as [structure
+  types](docs/types.md#words) say. No column of a support is let off.
+* A column of an abutment that does not reach rock is let off when the block directly under it is
+  neither air nor water, and it shares a side with a column of the same abutment that does.
+* Each connected stretch of a cap has to share a face with a column of its own support, or have the
+  deck or other cells of the structure above it, or lie on bearing rock. A support that has a cap
+  and no column is held only where the cap lies on rock.
+
+Which columns a support ought to have cannot be read from its cells. A leg that is missing
+altogether beside one that stands is not seen, and neither is a whole place of a repeated support
+when its cap hangs from the deck.
 
 ### Members of a host
 
@@ -526,13 +546,14 @@ carries a library whose `kits/plain.aekit` is the default of `kit` and whose `te
 default of `type`.
 
 Its solver, `deck`, lays the structure's `bridge_type` with the library, on a level bed at the
-bottom of the site, and runs the [check](#check) on what it lays, with tables of its own for the
-few blocks of the test worlds. On a path of its own the deck is drawn from the kit's section that `section`
-names, or `deck_` and the width, with its surface at the height of the line. A carried structure has
-the host's deck and draws none. The solver checks the line for steps before it lays anything, then
-the deck's cells as the Engine gives them, and all the cells against `keep` and the protections. It
-also stops on an even width or one outside 1 to 9, on a kit with no role `deck` for a deck of its
-own and on a structure the Engine cannot plan.
+bottom of the site, and runs the [check](#check) on what it lays, with tables of its own for the few
+blocks of the test worlds. It keeps no record of what it built, so it gives the check as its own the
+cells where the snapshot already shows the block it would set. On a path of its own the deck is
+drawn from the kit's section that `section` names, or `deck_` and the width, with its surface at the
+height of the line. A carried structure has the host's deck and draws none. The solver checks the
+line for steps before it lays anything, then the deck's cells as the Engine gives them, and all the
+cells against `keep` and the protections. It also stops on an even width or one outside 1 to 9, on a
+kit with no role `deck` for a deck of its own and on a structure the Engine cannot plan.
 
 One solve gives the `solved` file and the `formation`, so the component declares authoring API
 0.2.6, and it requires `earthworks` for the format. The formation pins the block under the line at
