@@ -402,12 +402,12 @@ final class SupportJudge {
     }
 
     Verdict verdict(List<OptionalLong> footings) {
-      // Something that crosses does not name refuses the question, whatever else bars the place.
-      if (!unnamed.isEmpty()) {
-        return new Barred("unnamed", Optional.empty(), false, around(unnamed));
-      }
       if (bar != null) {
         return new Barred(bar, crossed, true, box());
+      }
+      // Something built that crosses does not name bars the place, and leaves no support out.
+      if (!unnamed.isEmpty()) {
+        return new Barred("unnamed", Optional.empty(), false, around(unnamed));
       }
       if (fault != null) {
         return new Barred(fault, faulted, false, box());

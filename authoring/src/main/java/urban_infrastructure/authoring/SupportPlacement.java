@@ -236,10 +236,6 @@ final class SupportPlacement {
           if (!barred.leaves()) {
             faults.put(place, barred);
           }
-          if (barred.reason().equals("unnamed")) {
-            reject("unnamed", barred.box(), station(barred.box().min()), Optional.empty());
-            return Optional.empty();
-          }
         }
       }
     }
@@ -263,7 +259,10 @@ final class SupportPlacement {
             .min(Comparator.comparingInt(entry -> Math.abs(entry.getKey() - from)))
             .map(Map.Entry::getValue)
             .orElseGet(() -> (SupportJudge.Barred) wanted.at());
-    reject(barred.reason(), barred.box(), middle(support, from), barred.crossed());
+    // Something unnamed is reported where it is, which may be beside the support's own station.
+    int station =
+        barred.reason().equals("unnamed") ? station(barred.box().min()) : middle(support, from);
+    reject(barred.reason(), barred.box(), station, barred.crossed());
   }
 
   private Supports.Answer layout(List<List<Wanted>> rows) {

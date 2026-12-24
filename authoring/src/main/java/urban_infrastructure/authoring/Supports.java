@@ -105,6 +105,10 @@ public final class Supports {
   /// for another reason, the question is refused with that reason. The abutments are not judged
   /// here: `TypeLayout` stops where one has nothing to stand on.
   ///
+  /// Something built that `crosses` does not name, met only by where a support would stand, bars
+  /// that place as a fault does: the support moves for it with `unnamed` as its reason, it is never
+  /// left out for it, and the question is refused only where no place is free.
+  ///
   /// With `in_water`, water bars no support. A cap that does not clear it is then a fault like any
   /// other: a support with no free place refuses the question with `over_water` and is not left
   /// out.
