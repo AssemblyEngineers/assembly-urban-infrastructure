@@ -58,6 +58,11 @@ final class SupportTerrain implements SupportWorld {
     return this;
   }
 
+  /// The height of the highest block of stone in a column of ground without soil.
+  long bearingAt(long x, long z) {
+    return surface.applyAsLong(x, z) - soil;
+  }
+
   private String name(Position at) {
     String placed = set.get(at);
     if (placed != null) {

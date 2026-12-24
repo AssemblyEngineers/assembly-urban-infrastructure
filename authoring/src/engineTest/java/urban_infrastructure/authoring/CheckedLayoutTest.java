@@ -17,8 +17,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.function.LongBinaryOperator;
 import java.util.regex.Pattern;
 import org.assemblyengine.authoring.api.Lowered;
@@ -77,16 +79,12 @@ final class CheckedLayoutTest {
 
     CheckRequest request(LongBinaryOperator top, Map<Position, LoweredCell> set) {
       SnapshotWorld rock =
-          (SnapshotWorld)
-              Proxy.newProxyInstance(
-                  SnapshotWorld.class.getClassLoader(),
-                  new Class<?>[] {SnapshotWorld.class},
-                  (_, _, arguments) -> {
-                    long surface = top.applyAsLong((int) arguments[0], (int) arguments[2]);
-                    boolean below = (int) arguments[1] <= surface;
-                    return new BlockState(below ? "minecraft:stone" : "minecraft:air", Map.of());
-                  });
+          snapshot(at -> at.y() <= top.applyAsLong(at.x(), at.z()) ? "stone" : "air");
       var world = new CheckWorld(rock, "minecraft:stone"::equals, "minecraft:stone"::equals, -64);
+      return request(world, set);
+    }
+
+    CheckRequest request(CheckWorld world, Map<Position, LoweredCell> set) {
       return new CheckRequest(
           CheckKind.BRIDGE,
           new KeepOut(TestStructure.ARCH, List.of(), List.of()),
@@ -105,6 +103,17 @@ final class CheckedLayoutTest {
     CheckReport check(LongBinaryOperator top) {
       return check(top, cells);
     }
+  }
+
+  private static SnapshotWorld snapshot(Function<Position, String> block) {
+    return (SnapshotWorld)
+        Proxy.newProxyInstance(
+            SnapshotWorld.class.getClassLoader(),
+            new Class<?>[] {SnapshotWorld.class},
+            (_, _, arguments) -> {
+              var at = new Position((int) arguments[0], (int) arguments[1], (int) arguments[2]);
+              return new BlockState("minecraft:" + block.apply(at), Map.of());
+            });
   }
 
   private static Laid lay(String type, StructureLine line, TypeDeck deck, Ground ground) {
@@ -167,6 +176,86 @@ final class CheckedLayoutTest {
 
   private static List<String> failed(CheckReport report) {
     return report.failures().stream().map(failure -> failure.row()).toList();
+  }
+
+  /// Rock in patches of 4 by 3 columns, most of it far below the deck and some up to it, with water
+  /// standing in some of the low ones.
+  private static SupportTerrain uneven(long seed) {
+    var random = new Random(seed);
+    var heights = new HashMap<Position, Long>();
+    var flooded = new HashSet<Position>();
+    for (long x = -2; x <= 17; x++) {
+      for (long z = -5; z <= 5; z++) {
+        var patch = new Position(x, 0, z);
+        boolean high = random.nextInt(2) == 0;
+        heights.put(patch, high ? 95L + random.nextInt(5) : BED + random.nextInt(12));
+        if (!high && random.nextInt(5) == 0) {
+          flooded.add(patch);
+        }
+      }
+    }
+    LongBinaryOperator top =
+        (x, z) ->
+            heights.getOrDefault(new Position(Math.floorDiv(x, 4), 0, Math.floorDiv(z, 3)), BED);
+    var ground = new SupportTerrain(top);
+    ground.soil = 0;
+    for (Position patch : flooded) {
+      ground.fill(
+          patch.x() * 4,
+          patch.x() * 4 + 3,
+          heights.get(patch) + 1,
+          80,
+          patch.z() * 3,
+          patch.z() * 3 + 2,
+          "water");
+    }
+    return ground;
+  }
+
+  /// Where the library gives a layout, the independent check finds nothing wrong with it. The same
+  /// bents laid where the type wants them fail the check over some of the same ground.
+  @Test
+  void whatTheSupportsLibraryAllowsPassesTheCheck() {
+    StructureLine line = EngineSite.straight(60, 0, 0);
+    TypeDeck deck = TypeDeck.section(new Name("deck_9"));
+    long soffit =
+        lay("std_bents", line, deck, Ground.level(BED)).cells().keySet().stream()
+            .filter(at -> at.x() == line.stations().get(30).x() && at.z() == 0)
+            .mapToLong(Position::y)
+            .min()
+            .orElseThrow();
+
+    int placed = 0;
+    int naive = 0;
+    for (long seed = 0; seed < 300; seed++) {
+      SupportTerrain ground = uneven(seed);
+      var rock =
+          new CheckWorld(
+              snapshot(at -> ground.block(at).orElseThrow().block().substring(10)),
+              block -> block.equals("minecraft:stone") || block.equals("minecraft:water"),
+              "minecraft:stone"::equals,
+              -64);
+      var ask = new SupportAsk(line, soffit, 9, ground);
+      ask.rows.add(ask.bent(9, new Supports.Every(12, 6)));
+      ask.inWater = true;
+      var question = ask.question();
+      if (!(Supports.place(question) instanceof Supports.Answer.Placed answer)) {
+        continue;
+      }
+      placed++;
+
+      Laid laid = lay("std_bents", line, deck, Supports.ground(question, answer));
+      assertEquals(
+          List.of(), failed(StructureCheck.run(laid.request(rock, laid.cells()))), "seed " + seed);
+
+      Laid wanted = lay("std_bents", line, deck, ground((x, z) -> ground.bearingAt(x, z)));
+      if (!failed(StructureCheck.run(wanted.request(rock, wanted.cells()))).isEmpty()) {
+        naive++;
+      }
+    }
+
+    assertTrue(placed >= 50, placed + " layouts");
+    assertTrue(naive > 0, "the ground never troubles a bent laid where it is wanted");
   }
 
   @Test
