@@ -4,9 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import earthworks.authoring.Formation;
 import java.lang.reflect.Proxy;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Problem;
@@ -16,6 +20,10 @@ import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.kit.Kit;
+import org.assemblyengine.extension.api.kit.KitPainter;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -30,7 +38,15 @@ final class TestSite {
   private final Map<Position, Integer> tops = new HashMap<>();
   private boolean captured = true;
 
+  /// The rows of the deck's section at and above the surface, and the columns it is short of the
+  /// road's width. A kit with no rows has no section.
+  private int deckRows = 1;
+
+  private int columnsShort;
+  private final long width;
+
   TestSite(List<Position> line, long width) {
+    this.width = width;
     members.put("line", line);
     members.put("width", width);
   }
@@ -53,6 +69,18 @@ final class TestSite {
   /// Puts the top of one column's ground at another height.
   TestSite ground(int x, int z, int top) {
     tops.put(new Position(x, 0, z), top);
+    return this;
+  }
+
+  /// Gives the kit a deck section of so many rows, or none with 0.
+  TestSite deckRows(int rows) {
+    deckRows = rows;
+    return this;
+  }
+
+  /// Makes the kit's deck section this many columns narrower than the road.
+  TestSite columnsShort(int columns) {
+    columnsShort = columns;
     return this;
   }
 
@@ -89,17 +117,57 @@ final class TestSite {
     return Formation.decode(solution.data()).rows();
   }
 
-  private Element element() {
+  Element element() {
     return proxy(
         Element.class,
         (method, arguments) -> {
           if (method.equals("name")) {
             return new Name("road");
           }
+          if (method.equals("digest")) {
+            return digest(1);
+          }
+          if (method.equals("dataFileDigest")) {
+            return digest(2);
+          }
+          if (method.equals("kit")) {
+            return kit();
+          }
 
           Object value = members.get(((Name) arguments[0]).text());
           return method.equals("has") ? value != null : value;
         });
+  }
+
+  /// A digest of 32 equal bytes, which stands for that of the members or of the kit.
+  private static ByteBuffer digest(int of) {
+    var bytes = new byte[32];
+    Arrays.fill(bytes, (byte) of);
+    return ByteBuffer.wrap(bytes);
+  }
+
+  /// A kit that has a deck section of the road's width, or of the shape a test asks for.
+  private Kit kit() {
+    return proxy(
+        Kit.class,
+        (method, arguments) ->
+            switch (method) {
+              case "name" -> new Name("plain");
+              case "hasSection" -> deckRows > 0;
+              case "section" -> section((KitPainter) arguments[4]);
+              default -> throw new UnsupportedOperationException(method);
+            });
+  }
+
+  private List<Section> section(KitPainter painter) {
+    var block = new BlockState("minecraft:stone", Map.of());
+    Part part = painter.paint(new Name("deck"), block).orElseThrow();
+    var cells = new ArrayList<Section>();
+    long half = width / 2;
+    for (long across = -half; across <= half - columnsShort; across++) {
+      cells.add(new Section(across, 0, deckRows - 1, part, Optional.empty()));
+    }
+    return cells;
   }
 
   private SnapshotWorld world() {

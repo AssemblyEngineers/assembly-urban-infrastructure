@@ -10,6 +10,9 @@ import struct
 
 from fixture_capture import AIR
 
+# The road's solved members, in the order a solve offers them.
+ROAD_FILES = ("formation", "solved")
+
 # The arc's legs end 4 cells from the corner, at z = 7 on the first leg and x = 7 on the second.
 # Between them the planned columns lie in this square, all at the curve's height.
 CURVE = [(x, z) for x in range(2, 7) for z in range(2, 7)]

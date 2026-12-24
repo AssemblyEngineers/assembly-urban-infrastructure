@@ -2,13 +2,19 @@ package fixture.road.authoring;
 
 import static fixture.road.authoring.TestSite.corner;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
+import fixture.road.SolvedFrom;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.stream.IntStream;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.SolvedMember;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Name;
@@ -451,6 +457,57 @@ final class RoadSolverTest {
       var site = new TestSite(bend(), 3).withoutCapture();
 
       assertStop(site, "no captured ground at 0, 0", "line", -1);
+    }
+  }
+
+  /// The deck's section, and what one solve answers for.
+  @Nested
+  class Decks {
+    @Test
+    void oneSolveGivesTheFormationAndWhatItWasSolvedFrom() {
+      var site = new TestSite(bend(), 3);
+
+      Solution solution = assertInstanceOf(Solution.class, site.solve());
+
+      assertEquals(new Name("formation"), solution.member());
+      SolvedMember solved = solution.others().getFirst();
+      assertEquals(new Name("solved"), solved.member());
+      assertTrue(SolvedFrom.matches(solved.data(), site.element()));
+    }
+
+    @Test
+    void theSavedFileNoLongerMatchesOnceAByteOfItDiffers() {
+      var site = new TestSite(bend(), 3);
+      ByteBuffer saved = assertInstanceOf(Solution.class, site.solve()).others().getFirst().data();
+
+      for (int at : new int[] {0, 1, 32, 33, 64}) {
+        ByteBuffer changed = ByteBuffer.allocate(saved.remaining()).put(saved.duplicate()).flip();
+        changed.put(at, (byte) (changed.get(at) + 1));
+
+        assertFalse(SolvedFrom.matches(changed, site.element()), "byte " + at);
+      }
+      assertFalse(SolvedFrom.matches(saved.duplicate().limit(64), site.element()));
+    }
+
+    @Test
+    void aKitWithoutTheSectionOfTheDecksWidth() {
+      var site = new TestSite(bend(), 3).deckRows(0);
+
+      assertStop(site, "The kit plain has no section deck_3", "kit", -1);
+    }
+
+    @Test
+    void aSectionMoreThanOneBlockThick() {
+      var site = new TestSite(bend(), 3).deckRows(2);
+
+      assertStop(site, "is not one block thick under the whole width of 3", "kit", -1);
+    }
+
+    @Test
+    void aSectionNarrowerThanTheDeck() {
+      var site = new TestSite(bend(), 3).columnsShort(1);
+
+      assertStop(site, "is not one block thick under the whole width of 3", "kit", -1);
     }
   }
 

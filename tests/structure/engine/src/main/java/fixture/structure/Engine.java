@@ -1,5 +1,6 @@
 package fixture.structure;
 
+import java.nio.ByteBuffer;
 import java.util.List;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Element;
@@ -17,6 +18,7 @@ import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import urban_infrastructure.Solved;
 import urban_infrastructure.StructureForms;
 import urban_infrastructure.StructureMembers;
 
@@ -29,6 +31,10 @@ public final class Engine implements Component {
 
   /// The deck width in blocks, odd.
   public static final Member WIDTH = new Member(new Name("width"), Member.Type.INTEGER);
+
+  /// The ground the structure asks of an earthwork that fits it, in Earthworks' format. The solve
+  /// that writes `solved` writes it too.
+  public static final Member FORMATION = Member.solvedDataFile(new Name("formation"));
 
   /// The role of the surface of the deck.
   public static final Role DECK = role("deck", SpatialClass.SURFACE);
@@ -67,10 +73,12 @@ public final class Engine implements Component {
                 .minimum(1)
                 .maximum(9)
                 .build()));
+    List<Member> members = StructureMembers.members(declarations);
+    members.add(FORMATION);
     var kind =
         new ElementKind(
             KIND,
-            StructureMembers.members(declarations),
+            members,
             List.of(),
             List.of(StructureMembers.CARRIED, StructureMembers.TYPED),
             new Deck());
@@ -86,11 +94,23 @@ public final class Engine implements Component {
     registry.role(new RoleDeclaration(new Name(name), role.spatialClass(), Scope.UNSCOPED));
   }
 
-  /// Lays what the solver saved.
+  /// Lays what the solver saved. A structure with a formation reads its solved file here, since
+  /// [StructureForms#lower] reads one without.
   private static final class Deck implements Lowerer {
     @Override
     public List<Form> lower(Element structure) throws LoweringRefusal {
-      return StructureForms.lower(KIND, structure, ROLES);
+      ByteBuffer file = StructureMembers.solvedFile(structure);
+      Solved solved =
+          Solved.read(file, ROLES, StructureMembers.inputs(KIND, structure), formation(structure));
+      return StructureForms.forms(solved.line().sweep(), solved.cells());
+    }
+
+    private static ByteBuffer formation(Element structure) throws LoweringRefusal {
+      try {
+        return structure.dataFile(FORMATION.name());
+      } catch (IllegalStateException unsolved) {
+        throw new LoweringRefusal("missing_solution");
+      }
     }
   }
 }

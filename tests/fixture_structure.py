@@ -17,15 +17,17 @@ from fixture_acceptance import accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import MIN_Y, planned_cells, save_capture
 from fixture_publication import private_site
-from fixture_road import EAST_LEG
+from fixture_road import EAST_LEG, ROAD_FILES
 
 COMPONENT = "structurefixture"
 STRUCTURES = ("arc", "ramp", "over", "span")
-# The design file and the solved member of each element of the site.
+# The structure's solved members, in the order a solve offers them.
+STRUCTURE_FILES = ("solved", "formation")
+# The design file and the solved members of each element of the site.
 ELEMENTS = {
     "post": ("post.ae", "column"),
-    "road": ("road.ae", "formation"),
-    **{name: ("structure.ae", "solved") for name in STRUCTURES},
+    "road": ("road.ae", ROAD_FILES),
+    **{name: ("structure.ae", STRUCTURE_FILES) for name in STRUCTURES},
 }
 DEFAULT_KIT = "META-INF/assembly/library/data/kits/plain.aekit"
 DEFAULT_TYPE = "META-INF/assembly/library/types.ae"
@@ -221,19 +223,13 @@ def solve_the_site(ae, site, inputs):
 
 
 def follow_the_road(ae, site, inputs):
-    """Moving the road's line makes what carries it stale and nothing else, and a solve follows.
-    Solving the road again replaces its formation, which makes them stale once more."""
+    """Moving the road's line makes the road stale, and with it what carries it, and one solve
+    answers for all three."""
     edit(site / "road.ae", ROAD_LINE, MOVED_ROAD_LINE)
-    assert_stale(ae, site, inputs, "over", "span")
-    solve(ae, site, inputs, "over", "span")
-    assert_plan(ae, site, inputs)
-
-    # The road's lowerer does not see that its formation is old, so it is solved by name.
-    by_name = ("road", "--component", "roadfixture", "--solver", "formation")
-    result = run(ae, site, "solve", *by_name, *inputs)[-1]["result"]
-    accept_solution(site, result, "road", "formation")
-    assert_stale(ae, site, inputs, "over", "span")
-    solve(ae, site, inputs, "over", "span")
+    stale, dependency = ("AE3005", "stale"), ("AE3003", "dependency")
+    assert_waits(ae, site, inputs, {"road": stale, "over": dependency, "span": dependency})
+    order = solve(ae, site, inputs, "road", "over", "span")
+    assert order[0] == "road", order
     cells = assert_plan(ae, site, inputs)
     check_under_road(cells, stretch_columns(12, 4))
 
@@ -609,7 +605,7 @@ def plan_a_climb_on_a_slant(ae, site, inputs):
     )
     results = solve_stale(ae, site, inputs)
     assert list(results) == ["skew"], results
-    accept_solution(site, results["skew"], "skew", "solved", "structure.ae")
+    accept_solution(site, results["skew"], "skew", STRUCTURE_FILES, "structure.ae")
 
     event = run(ae, site, "plan", *inputs)[-1]
     assert event["event"] == "finished" and event["findings"] == [], event
@@ -698,7 +694,7 @@ def plan_alone(ae, site, design, name):
     inputs = selectors(site)
     results = solve_stale(ae, site, inputs)
     assert list(results) == [name], results
-    accept_solution(site, results[name], name, "solved", "structure.ae")
+    accept_solution(site, results[name], name, STRUCTURE_FILES, "structure.ae")
     return assert_plan(ae, site, inputs)[name]
 
 

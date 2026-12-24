@@ -1,6 +1,10 @@
 package fixture.structure.authoring;
 
+import earthworks.authoring.Formation;
 import fixture.structure.Engine;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Optional;
@@ -10,6 +14,7 @@ import org.assemblyengine.authoring.api.LoweringRefused;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.SolvedMember;
 import org.assemblyengine.authoring.api.Solver;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -19,6 +24,7 @@ import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.authoring.Ground;
 import urban_infrastructure.authoring.KeepOut;
@@ -34,7 +40,8 @@ import urban_infrastructure.authoring.TypeRoles;
 /// Lays the structure's type along its line, or stops with the reason. A structure on its own path
 /// draws its deck from the kit's section that `section` names, or `deck_` and its width. One that
 /// carries another element has that element's deck, as wide as the element. The ground is a level
-/// bed at the bottom of the site.
+/// bed at the bottom of the site. One solve answers for both solved members: the structure's file
+/// and the formation that an earthwork which fits the structure meets.
 final class DeckSolver implements Solver {
   private static final Name DECK = new Name("deck");
   private static final Name HOST_WIDTH = new Name("width");
@@ -123,16 +130,42 @@ final class DeckSolver implements Solver {
       return met.get().stopped();
     }
 
+    ByteBuffer formation = formation(line);
     ByteBuffer file =
         SolvedWriter.write(
             REVISION,
             StructureMembers.inputs(Engine.KIND, structure),
-            null,
+            formation,
             layout.line(),
             layout.cells());
     int stations = line.last() - line.first() + 1;
     return new Solution(
-        StructureMembers.SOLVED.name(), file, stations + " stations of deck.", List.of());
+        StructureMembers.SOLVED.name(),
+        file,
+        stations + " stations of deck.",
+        List.of(),
+        List.of(),
+        List.of(),
+        List.of(new SolvedMember(Engine.FORMATION.name(), formation)));
+  }
+
+  /// The ground at the structure's two ends: the block under the line at its first and its last
+  /// station, for the ground there to reach up to.
+  private static ByteBuffer formation(StructureLine line) {
+    var formation = Formation.builder();
+    for (int station : new int[] {line.first(), line.last()}) {
+      Position at = line.stations().get(station);
+      formation.column(
+          Math.toIntExact(at.x()), Math.toIntExact(at.z()), Math.toIntExact(at.y() - 1), 0);
+    }
+
+    var payload = new ByteArrayOutputStream();
+    try {
+      formation.writeTo(payload);
+    } catch (IOException impossible) {
+      throw new UncheckedIOException("Unable to encode the structure's formation", impossible);
+    }
+    return ByteBuffer.wrap(payload.toByteArray());
   }
 
   private static TypeDeck deck(Problem problem, long width, boolean carried) {
