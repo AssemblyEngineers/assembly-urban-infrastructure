@@ -596,6 +596,52 @@ class SupportsTest {
   }
 
   @Test
+  void leavesOutASupportThatIsKeptOutOverACapColumnThatNothingBearsIn() {
+    // Only the cap of a bent 9 wide is at z 0, and nothing bears there.
+    SupportTerrain ground = SupportTerrain.flat(54);
+    var world =
+        new SupportWorld() {
+          @Override
+          public Optional<BlockState> block(Position at) {
+            return ground.block(at);
+          }
+
+          @Override
+          public boolean bears(Position at) {
+            return (at.z() != 0 || at.x() < 11 || at.x() > 14) && ground.bears(at);
+          }
+
+          @Override
+          public boolean natural(Position at) {
+            return ground.natural(at);
+          }
+
+          @Override
+          public boolean owned(Position at) {
+            return false;
+          }
+        };
+    var ask = SupportAsk.straight(60, world);
+    ask.keep.add(new Box(new Position(12, -64, 0), new Position(13, 100, 0)));
+    ask.rows.add(ask.bent(9, new Supports.Every(12, 11)));
+
+    var placed = ask.placed();
+
+    assertEquals("keep", place(placed, 13).reason());
+    assertTrue(place(placed, 13).leftOut());
+  }
+
+  @Test
+  void leavesOutASupportThatIsKeptOutWhereItAlsoMeetsSomethingUnnamed() {
+    var ground = SupportTerrain.flat(54).fill(24, 24, 52, 52, -3, -3, "bricks");
+
+    var placed = SupportAsk.straight(60, ground).bents().keep(20, 30).placed();
+
+    assertEquals("keep", place(placed, 25).reason());
+    assertTrue(place(placed, 25).leftOut());
+  }
+
+  @Test
   void standsASupportFlushWithTheEndOfTheStructure() {
     var ask = SupportAsk.straight(60, SupportTerrain.flat(54));
     ask.rows.add(ask.pier(at(1, 1)));

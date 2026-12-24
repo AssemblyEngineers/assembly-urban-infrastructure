@@ -382,4 +382,23 @@ class SupportSearchTest {
     assertEquals("[[28], [32]]", shown(alike));
     assertEquals("[[28], [28]]", shown(unlike));
   }
+
+  @Test
+  void holdsTheMirrorImagesOfTwoNeighborsApartToo() {
+    // The second support of the first row stands at 4, the exact middle for one 2 long, where it
+    // counts station 4 as its middle from either end. The two of the first row keep least, and
+    // their mirror images, which the second row would be, come a station closer than it.
+    var first =
+        List.of(
+            new SupportSearch.Slot(1, 2, 3, List.of(1), 0),
+            new SupportSearch.Slot(4, 2, 3, List.of(3), 0));
+    var second =
+        List.of(
+            new SupportSearch.Slot(4, 2, 3, List.of(5), 0),
+            new SupportSearch.Slot(7, 2, 3, List.of(7), 0));
+
+    var found = new SupportSearch(9, 1, 1, OptionalLong.empty()).layout(List.of(first, second));
+
+    assertTrue(found.isEmpty());
+  }
 }
