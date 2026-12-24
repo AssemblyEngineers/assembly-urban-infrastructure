@@ -580,6 +580,16 @@ final class BridgeSolverTest {
   }
 
   @Test
+  void standsAnAbutmentOnTheGroundOfColumnsNearestToAStationPastTheStretch() {
+    BridgeSite site = carrying(List.of(new Position(0, 63, 0), new Position(12, 63, -6)), 9, 4, 14);
+    site.bridge.put("type", "std_bents");
+    // Ground that steps down under the last column of the abutment on a slant.
+    site.ground = (x, _) -> x >= 12 ? 39 : 40;
+
+    site.solved();
+  }
+
+  @Test
   void takesADeckBesideASharpClimbingCornerFromTheNearestStation() {
     BridgeSite site =
         carrying(
