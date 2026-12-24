@@ -201,9 +201,10 @@ public final class SolvedWriter {
     for (Brace brace : sweep.braces()) {
       add(names, brace.from().section());
       add(names, brace.to().section());
-      for (Part part : slopes(brace)) {
+      for (Part part : slopes(brace.parts())) {
         add(part);
       }
+      brace.joints().ifPresent(joints -> slopes(joints).forEach(this::add));
     }
   }
 
@@ -299,8 +300,7 @@ public final class SolvedWriter {
     table.putIfAbsent(value, table.size());
   }
 
-  private static List<Part> slopes(Brace brace) {
-    Brace.Parts parts = brace.parts();
+  private static List<Part> slopes(Brace.Parts parts) {
     return List.of(parts.flat(), parts.gentle(), parts.diagonal(), parts.steep());
   }
 
@@ -454,9 +454,15 @@ public final class SolvedWriter {
       integer(brace.step());
       integer(brace.every());
       integer(brace.start());
-      for (Part part : slopes(brace)) {
-        data.writeInt(parts.get(part));
-      }
+      indices(brace.parts());
+      data.writeByte(brace.joints().isPresent() ? 1 : 0);
+      if (brace.joints().isPresent()) indices(brace.joints().get());
+    }
+  }
+
+  private void indices(Brace.Parts slopes) throws IOException {
+    for (Part part : slopes(slopes)) {
+      data.writeInt(parts.get(part));
     }
   }
 

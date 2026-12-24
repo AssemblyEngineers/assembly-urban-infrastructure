@@ -34,7 +34,7 @@ public final class Solved {
   public static final int MAGIC = 0x41455549;
 
   /// The version this reader and the writer share.
-  public static final int VERSION = 1;
+  public static final int VERSION = 2;
 
   /// The largest file, 16 MiB.
   public static final int MAX_BYTES = 16_777_216;
@@ -76,7 +76,7 @@ public final class Solved {
   private static final int SECTION_BYTES = 20;
   private static final int SLOT_BYTES = 24;
   private static final int POINT_BYTES = 17;
-  private static final int BRACE_BYTES = 52;
+  private static final int BRACE_BYTES = 53;
   private static final int SUPPORT_BYTES = 16;
   private static final int CELL_BYTES = 20;
 
@@ -420,14 +420,21 @@ public final class Solved {
       int step = wire.word("step of a brace", -MAX_STATIONS, MAX_STATIONS);
       int every = wire.word("spacing of a brace", 1, MAX_STATIONS);
       int start = wire.word("first station of a brace", first, last);
-      Part flat = part("flat part of a brace");
-      Part gentle = part("gentle part of a brace");
-      Part diagonal = part("diagonal part of a brace");
-      Part steep = part("steep part of a brace");
-      var slopes = new Brace.Parts(flat, gentle, diagonal, steep);
-      braces.add(new Brace(from, to, step, every, start, slopes));
+      var slopes = slopes("part of a brace");
+      var joints = Optional.<Brace.Parts>empty();
+      if (wire.choice("joint flag", 1) == 1) joints = Optional.of(slopes("joint of a brace"));
+      braces.add(new Brace(from, to, step, every, start, slopes, joints));
     }
     return braces;
+  }
+
+  /// Reads a part for each slope band of a brace.
+  private Brace.Parts slopes(String what) throws LoweringRefusal {
+    Part flat = part("flat " + what);
+    Part gentle = part("gentle " + what);
+    Part diagonal = part("diagonal " + what);
+    Part steep = part("steep " + what);
+    return new Brace.Parts(flat, gentle, diagonal, steep);
   }
 
   private Brace.End readEnd() throws LoweringRefusal {

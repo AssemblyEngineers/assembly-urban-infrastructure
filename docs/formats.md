@@ -24,8 +24,15 @@ One format serves every kind of structure: `bridge`, `tunnel`, `wall`, `culvert`
 one writer and one set of examples.
 
 `SolvedWriter` in the authoring part writes it and `Solved` in the engine part reads it.
-[`tests/formats/aeui-v1.hex`](../tests/formats/aeui-v1.hex) is an example of version 1, and
-[the last section](#an-example-byte-by-byte) explains each of its bytes.
+[`tests/formats/aeui-v2.hex`](../tests/formats/aeui-v2.hex) is an example of version 2, the one
+described here, and [the last section](#an-example-byte-by-byte) explains each of its bytes.
+
+| Version | What changed | Example |
+| --- | --- | --- |
+| 1 | The first one | [`aeui-v1.hex`](../tests/formats/aeui-v1.hex) |
+| 2 | Each [brace](#line) ends with a flag, and with the four parts of its joints when the flag is 1 | [`aeui-v2.hex`](../tests/formats/aeui-v2.hex) |
+
+A reader reads version 2 alone. A file of version 1 is solved again.
 
 ### Encoding
 
@@ -77,7 +84,7 @@ read, so a damaged file cannot ask for more memory than its size accounts for.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | magic | 4 bytes | `AEUI` in ASCII |
-| version | byte | 1 |
+| version | byte | 2 |
 | solver revision | integer, from 1 | Raised when a solver gives another answer to the same question. Nothing is refused for it. It tells a person why two files differ |
 | kind | name | The kind of the structure, which its own digest does not cover |
 | own digest | digest | The structure's own members, from `Element.digest()` |
@@ -203,9 +210,14 @@ works them out and saves them so that a `fixtures` element can use them without 
 again. The lowerer does not need them, and neither the writer nor the reader lays the line to check
 them.
 
-A brace is an end, another end, three integers for the step, the spacing and the first station, and
-the parts for a flat, a gentle, a diagonal and a steep line. An end is the name of a section that
-one of the keys has, and how far across and up from it, as integers.
+A brace is an end, another end, three integers for the step, the spacing and the first station,
+the parts for a flat, a gentle, a diagonal and a steep line, and a flag for its joints. With the
+flag come four more parts, which close a flat, a gentle, a diagonal and a steep line. An end is the
+name of a section that one of the keys has, and how far across and up from it, as integers.
+
+Joints are the Engine's. Where two blocks of a line in a row meet at an edge or a corner alone, it
+lays a joint in each block of a walk between them, and a joint gives way to every other block of the
+sweep. The reader hands the parts over and works out no block of them.
 
 The Engine lays every section's column along the whole line, whatever stretch its keys give it, and
 refuses the structure when one cannot be laid beside a bend. So a pier leg 7 to the right of a road
@@ -282,15 +294,15 @@ name.
 
 ## An example, byte by byte
 
-[`tests/formats/aeui-v1.hex`](../tests/formats/aeui-v1.hex) is a bridge under the middle of a road
+[`tests/formats/aeui-v2.hex`](../tests/formats/aeui-v2.hex) is a bridge under the middle of a road
 that turns three times. It covers stations 4 to 34 of the road's 37, and has two supports in their
-place, one moved and one left out on both sides, a slot, a brace, a formation and four cells. It uses
-each spatial class and each facing. Its digests are not real ones. The bytes are on the left, in
-order and complete.
+place, one moved and one left out on both sides, a slot, two braces of which the second has joints, a
+formation and four cells. It uses each spatial class and each facing. Its digests are not real ones.
+The bytes are on the left, in order and complete.
 
 ```text
 41455549                                      magic, AEUI
-01                                            version: 1
+02                                            version: 2
 00000003                                      solver revision: 3
 06 627269646765                               kind: 6 characters, bridge
 1111111111111111111111111111111111111111111111111111111111111111  digest of the structure's own members
@@ -395,11 +407,18 @@ fffffffe 00000001 00000001 00000003 00000001  across, up, to up, part, name: -2,
 03                                            facing: 3, west
 00000020 00000066 fffffff4 00000048           station, x, z, y: 32, 102, -12, 72
 00                                            facing: 0, north
-00000001                                      braces: 1
+00000002                                      braces: 2
 00000000 00000000 00000000                    from, name, across, up: 0, 0, 0
 00000001 00000000 ffffffff                    to, name, across, up: 1, 0, -1
 fffffffd 00000004 00000007                    step, every, start: -3, 4, 7
 00000000 00000003 00000001 00000000           parts flat, gentle, diagonal, steep: 0, 3, 1, 0
+00                                            joints, 1 for yes: 0
+00000001 fffffffe 00000000                    from, name, across, up: 1, -2, 0
+00000000 00000000 00000003                    to, name, across, up: 0, 0, 3
+00000000 00000008 00000006                    step, every, start: 0, 8, 6
+00000000 00000000 00000000 00000000           parts flat, gentle, diagonal, steep: 0, 0, 0, 0
+01                                            joints, 1 for yes: 1
+00000001 00000003 00000003 00000000           joints flat, gentle, diagonal, steep: 1, 3, 3, 0
 00000005                                      supports: 5
 00000000 00000003 0000000a                    support 0, entry, part, planned station: 0, 3, 10
 01                                            side: 1, left
@@ -427,5 +446,5 @@ fffffffd 00000004 00000007                    step, every, start: -3, 4, 7
 00000067 ffffffec 00000042 00000005 ffffffff  cell 1, x, z, y, expected, part: 103, -20, 66, 5, -1
 00000067 ffffffed 0000003c 00000000 ffffffff  cell 2, x, z, y, expected, part: 103, -19, 60, 0, -1
 00000067 ffffffed 0000003d 00000000 00000005  cell 3, x, z, y, expected, part: 103, -19, 61, 0, 5
-392c330d                                      CRC-32 of everything above
+bfcf236f                                      CRC-32 of everything above
 ```
