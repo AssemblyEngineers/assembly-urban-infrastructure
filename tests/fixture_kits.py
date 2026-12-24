@@ -58,6 +58,7 @@ LONGEST = 41
 PLANNED_CASE = "std_suspension_slanted_plain_stone"
 # A straight parapet, long enough for every part to stand on it apart from the others.
 PARAPET_RUN = tuple((x, FLOOR, 8) for x in range(4, 29))
+SIDES = ("east", "north", "south", "west")
 # Where each part stands along the run.
 ON_PARAPET = {"lamp_single": 8, "lamp_double": 16, "bollard": 24}
 # The bytes each constant of a class file takes after its tag, by tag. Text, tag 1, gives its own
@@ -375,13 +376,32 @@ def plan_parts_on_a_parapet(ae, site, inputs):
 
 def plan_a_wall_beside_a_slab_or_stair(ae, site, inputs):
     """A slab or a stair built by hand can stand beside a wall, as the comment of the kit that has
-    walls says."""
-    at = (4, FLOOR, 4)
+    walls says. The sides and the post are written out here, since a server keeps a wrong one: it
+    works out a side only when the block there changes."""
+    slab, stair, whole = map(hand_built, HAND_BUILT)
+    turned = {
+        shape: stair | {"properties": stair["properties"] | {"facing": facing, "shape": shape}}
+        for facing, shape in (("north", "inner_left"), ("west", "straight"))
+    }
+    x, y, z = at = (4, FLOOR, 4)
+    corner = {
+        (x - 1, y, z): whole,
+        (x + 1, y, z): turned["inner_left"],
+        (x + 1, y, z + 1): turned["straight"],
+    }
+    # A wall joins a stair at its full faces: the back, and the left as well in this corner.
+    cases = (
+        (dict.fromkeys(beside([at]), slab), (), "true"),
+        (dict.fromkeys(beside([at]), stair), ("south",), "true"),
+        (corner, ("east", "west"), "false"),
+    )
     (site / "laid.ae").write_text(cells_element(0, at, "minecraft:stone_brick_wall"))
-    for block in HAND_BUILT[:2]:
-        placed = dict.fromkeys(beside([at]), hand_built(block))
+    for placed, joined, post in cases:
         cells = assert_plan(ae, site, with_hand_built(site, inputs, placed))
-        assert cells.keys() == {at}, (block, sorted(cells))
+        assert cells.keys() == {at}, (placed, sorted(cells))
+        sides = {side: "low" if side in joined else "none" for side in SIDES}
+        found = cells[at]["properties"]
+        assert found == sides | {"up": post, "waterlogged": "false"}, (placed, found)
 
 
 def refuse_what_a_wall_cannot_stand_by(ae, site, inputs):
