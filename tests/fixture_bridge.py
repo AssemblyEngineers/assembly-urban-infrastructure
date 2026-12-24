@@ -231,6 +231,36 @@ def carrying_a_road(runtime, target):
         assert_report(reports["arch"], cells["arch"], placed=1)
 
 
+def crossing_a_road(runtime, target):
+    """A bridge keeps its supports off the roadway that `crosses` names, and an edit of that road
+    reaches the bridge."""
+    ae = runtime / "ae"
+    low = (
+        f"test_road road {{\n  line = [[15, {FLOOR + 1}, 12], [15, {FLOOR + 1}, 20]]\n"
+        '  radius = []\n  width = 3\n  kit = "kits/road.aekit"\n}\n'
+    )
+    members = ("type = std_bents", "crosses = [road]")
+    with private_site(target) as site:
+        prepare(site, own("arch", 16, *members))
+        (site / "road.ae").write_text(low)
+        inputs = selectors(site)
+        designs = {"road": ("road.ae", ROAD_FILES), "arch": ("bridge.ae", BRIDGE_FILES)}
+        summary = solve_and_accept(ae, site, inputs, designs)["arch"]
+        assert "road is in the way, with the clear height over it" in summary, summary
+
+        cells, _ = planned(ae, site, inputs)
+        roadway = {(x, z) for x in range(14, 17) for z in range(14, 19)}
+        # The roadway and the clear height over it. A footing may lie in the ground under them.
+        clear = range(FLOOR + 1, FLOOR + 6)
+        found = sorted(at for at in cells["arch"] if (at[0], at[2]) in roadway and at[1] in clear)
+        assert not found, found
+
+        (site / "road.ae").write_text(low.replace("width = 3", "width = 5"))
+        event = run(ae, site, "plan", *inputs, expect=1)[-1]
+        waiting = {one["name"] for one in event["findings"]}
+        assert waiting == {"road", "arch"}, event["findings"]
+
+
 def earthworks_at_the_abutments(runtime, target):
     """An earthwork at each end brings the ground up to a deck that stands above the terraces, and
     the span between them stays open."""
@@ -290,6 +320,7 @@ def a_changed_span(runtime, target):
 def verify_bridges(runtime, target):
     own_paths(runtime, target)
     carrying_a_road(runtime, target)
+    crossing_a_road(runtime, target)
     earthworks_at_the_abutments(runtime, target)
     a_changed_span(runtime, target)
     print("solved and planned bridges of the three types, over a road and between earthworks")

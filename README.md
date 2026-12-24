@@ -864,7 +864,7 @@ solve and that the solve gives the reason.
 `planTest` also plans [bridges](#bridges) over a gorge of its own, in
 [`tests/fixture_bridge.py`](tests/fixture_bridge.py): one of each of the three types on its own path,
 one of them in a river with seagrass, one that carries the stand-in road and sets no cell of its
-deck, one with an earthwork at each end and an open span between them, and one whose changed `span`
+deck, one that keeps its supports off a road it crosses, one with an earthwork at each end and an open span between them, and one whose changed `span`
 moves a pier off a kept box.
 
 The site also has the library's types and [three more](fixture/types.ae), which together use every
