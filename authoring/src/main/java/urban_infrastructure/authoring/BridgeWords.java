@@ -1,9 +1,9 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import java.util.TreeSet;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
@@ -92,7 +92,7 @@ final class BridgeWords {
   static String summary(
       BridgeDesign design, Supports.Answer.Placed placed, TypeLayout layout, CheckReport report) {
     var text = new StringBuilder();
-    int spans = spans(design, placed);
+    int spans = spans(design, layout);
     text.append(spans)
         .append(spans == 1 ? " span" : " spans, the longest")
         .append(spans == 1 ? " of " : " ")
@@ -111,26 +111,24 @@ final class BridgeWords {
   }
 
   /// The openings between what holds the deck: the two abutments and every support that stands.
-  private static int spans(BridgeDesign design, Supports.Answer.Placed placed) {
-    StructureLine line = design.line();
-    List<Supports.Row> rows = design.asked().rows();
-    var held = new TreeSet<Integer>();
-    held.add(line.first());
-    held.add(line.last());
-    int thickest = 1;
-    for (Supports.Place place : placed.places()) {
-      if (!place.leftOut()) {
-        held.add(place.station());
-        thickest = Math.max(thickest, rows.get(place.row()).thick());
+  private static int spans(BridgeDesign design, TypeLayout layout) {
+    int length = design.line().last() - design.line().first();
+    var held = new ArrayList<int[]>();
+    held.add(new int[] {0, 0});
+    held.add(new int[] {length, length});
+    for (Placement support : layout.placements()) {
+      if (!support.leftOut()) {
+        held.add(new int[] {support.from(), support.to()});
       }
     }
+    held.sort(Comparator.comparingInt(stations -> stations[0]));
     int spans = 0;
-    Integer before = null;
-    for (int station : held) {
-      if (before != null && station - before > thickest) {
+    int end = 0;
+    for (int[] next : held) {
+      if (next[0] - end > 1) {
         spans++;
       }
-      before = station;
+      end = Math.max(end, next[1]);
     }
     return spans;
   }

@@ -636,6 +636,17 @@ final class BridgeSolverTest {
   }
 
   @Test
+  void countsTheSpanOfOneStationBetweenTwoBearingsThatMovedTogether() {
+    // Banks up to station 1 and from station 9 of 10, so both bearings move toward each other.
+    BridgeSite site = BridgeSite.straight("std_beam", 10);
+    site.ground = (x, _) -> x <= 1 || x >= 9 ? 63 : 40;
+
+    String summary = site.solved().summary();
+
+    assertTrue(summary.startsWith("3 spans, the longest 2 stations."), summary);
+  }
+
+  @Test
   void takesADeckBesideASharpClimbingCornerFromTheNearestStation() {
     BridgeSite site =
         carrying(
@@ -725,8 +736,7 @@ final class BridgeSolverTest {
     assertTrue(
         pier.stopped().summary().endsWith("the ground takes every leg."), pier.stopped().summary());
 
-    assertEquals(
-        "0 spans, the longest 1 station.", layout(BridgeSite.straight("std_beam", 4).solved()));
+    assertEquals("1 span of 1 station.", layout(BridgeSite.straight("std_beam", 4).solved()));
   }
 
   @Test

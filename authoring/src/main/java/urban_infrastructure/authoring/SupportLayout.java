@@ -31,6 +31,11 @@ final class SupportLayout {
     return legs;
   }
 
+  /// Where each support was placed or left out, in the structure's stations.
+  List<Placement> placements() {
+    return places.all();
+  }
+
   /// What became of each support, for the solved file.
   List<SolvedSupport> report() {
     return report;
