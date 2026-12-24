@@ -87,7 +87,8 @@ final class ShippedKitTest {
                 TypeLayoutTest.choices(kind)));
 
     assertInstanceOf(Lowered.class, EngineLowering.lower(EngineSite.BOX, layout.forms()));
-    SolvedWriter.write(1, SolvedExample.inputs(), null, layout.line(), layout.cells());
+    SolvedWriter.write(
+        1, SolvedExample.inputs(), null, layout.line(), layout.cells(), layout.carried());
   }
 
   static Kit shipped(String name) {

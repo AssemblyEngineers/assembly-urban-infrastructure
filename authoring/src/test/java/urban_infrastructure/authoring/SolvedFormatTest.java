@@ -273,7 +273,8 @@ final class SolvedFormatTest {
   void aCurvedLineKeepsItsRadii() throws LoweringRefusal {
     SolvedLine line = SolvedExample.curvedLine();
 
-    ByteBuffer file = SolvedWriter.write(1, SolvedExample.inputs(), null, line, List.of());
+    ByteBuffer file =
+        SolvedWriter.write(1, SolvedExample.inputs(), null, line, List.of(), List.of());
 
     Solved solved = Solved.read(file, SolvedExample.ROLES, SolvedExample.inputs(), null);
     assertEquals(line.sweep(), solved.line().sweep());
@@ -437,7 +438,8 @@ final class SolvedFormatTest {
       assertEquals("stale_solution", refusal.getMessage());
     }
 
-    ByteBuffer without = SolvedWriter.write(1, SolvedExample.inputs(), null, null, List.of());
+    ByteBuffer without =
+        SolvedWriter.write(1, SolvedExample.inputs(), null, null, List.of(), List.of());
     assertEquals("stale_solution", refusal(bytes(without)));
   }
 
@@ -754,6 +756,17 @@ final class SolvedFormatTest {
   }
 
   @Test
+  void theMethodWithoutBoxesRefusesAStructureThatCarriesAnElement() {
+    String message =
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> SolvedWriter.write(1, SolvedExample.inputs(), null, null, List.of()))
+            .getMessage();
+
+    assertTrue(message.contains("cells, carried) with the boxes"), message);
+  }
+
+  @Test
   void onlyAStructureThatCarriesAnElementHasBoxes() {
     var alone =
         new SolvedInputs(new Name("bridge"), SolvedExample.digest(1))
@@ -777,7 +790,7 @@ final class SolvedFormatTest {
   private static String unwritable(SolvedLine line, List<SolvedCell> cells) {
     return assertThrows(
             IllegalArgumentException.class,
-            () -> SolvedWriter.write(1, SolvedExample.inputs(), null, line, cells))
+            () -> SolvedWriter.write(1, SolvedExample.inputs(), null, line, cells, List.of()))
         .getMessage();
   }
 
@@ -903,7 +916,7 @@ final class SolvedFormatTest {
     var stop =
         assertThrows(
             SolvedWriter.TooLarge.class,
-            () -> SolvedWriter.write(1, SolvedExample.inputs(), null, null, cells));
+            () -> SolvedWriter.write(1, SolvedExample.inputs(), null, null, cells, List.of()));
 
     assertTrue(stop.getMessage().contains("at most 16777216"), stop.getMessage());
   }
@@ -948,13 +961,19 @@ final class SolvedFormatTest {
             corner(300, -94),
             corner(200, -94));
 
-    SolvedWriter.write(1, SolvedExample.inputs(), null, beamed(corners, 0, 10, 50, 2), List.of());
+    SolvedWriter.write(
+        1, SolvedExample.inputs(), null, beamed(corners, 0, 10, 50, 2), List.of(), List.of());
     var stop =
         assertThrows(
             SolvedWriter.Unlayable.class,
             () ->
                 SolvedWriter.write(
-                    1, SolvedExample.inputs(), null, beamed(corners, 0, 10, 50, 7), List.of()));
+                    1,
+                    SolvedExample.inputs(),
+                    null,
+                    beamed(corners, 0, 10, 50, 7),
+                    List.of(),
+                    List.of()));
 
     assertEquals(corner(300, -100), stop.bend());
     assertEquals(
@@ -971,13 +990,18 @@ final class SolvedFormatTest {
 
     for (int across : new int[] {5, 7}) {
       SolvedLine line = beamed(hairpin, 6, 50, 100, across);
-      SolvedWriter.write(1, SolvedExample.inputs(), null, line, List.of());
+      SolvedWriter.write(1, SolvedExample.inputs(), null, line, List.of(), List.of());
     }
     assertThrows(
         SolvedWriter.Unlayable.class,
         () ->
             SolvedWriter.write(
-                1, SolvedExample.inputs(), null, beamed(hairpin, 6, 50, 100, 6), List.of()));
+                1,
+                SolvedExample.inputs(),
+                null,
+                beamed(hairpin, 6, 50, 100, 6),
+                List.of(),
+                List.of()));
   }
 
   @Test
@@ -1054,7 +1078,7 @@ final class SolvedFormatTest {
       var part = Part.of(SolvedExample.ROLES.get(0), "b" + i, SolvedExample.STONE);
       cells.add(new SolvedCell(new Position(i, 0, 0), null, part));
     }
-    return SolvedWriter.write(1, SolvedExample.inputs(), null, null, cells);
+    return SolvedWriter.write(1, SolvedExample.inputs(), null, null, cells, List.of());
   }
 
   @Test
@@ -1073,11 +1097,12 @@ final class SolvedFormatTest {
     SolvedLine longest = beamed(List.of(corner(0, 0), corner(1_048_575, 0)), 0, 1, 9, 0);
     SolvedLine longer = beamed(List.of(corner(0, 0), corner(1_048_576, 0)), 0, 1, 9, 0);
 
-    SolvedWriter.write(1, SolvedExample.inputs(), null, longest, List.of());
+    SolvedWriter.write(1, SolvedExample.inputs(), null, longest, List.of(), List.of());
     var stop =
         assertThrows(
             SolvedWriter.TooLarge.class,
-            () -> SolvedWriter.write(1, SolvedExample.inputs(), null, longer, List.of()));
+            () ->
+                SolvedWriter.write(1, SolvedExample.inputs(), null, longer, List.of(), List.of()));
 
     assertTrue(stop.getMessage().startsWith("The line is 1048576 blocks long"));
   }

@@ -59,8 +59,8 @@ public final class StructureForms {
   }
 
   /// The forms of a sweep and of the cells set one by one beside it. A cell without a part, which
-  /// removes ground, has no form here. A solver gives these to the Engine's lowering. A lowerer
-  /// returns [#forms(Element, Solved)], which adds what the structure carries.
+  /// removes ground, has no form here, and neither has what the structure carries. A solver gives
+  /// these to the Engine's lowering, and a lowerer returns [#forms(Element, Solved)].
   ///
   /// @param sweep the structure's one walked sweep
   /// @param cells the solved file's cells, each block once

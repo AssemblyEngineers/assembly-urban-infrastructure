@@ -120,7 +120,8 @@ final class TypeLayoutTest {
 
   private static void assertSaved(TypeLayout layout) {
     var inputs = SolvedExample.inputs();
-    ByteBuffer file = SolvedWriter.write(1, inputs, null, layout.line(), layout.cells());
+    ByteBuffer file =
+        SolvedWriter.write(1, inputs, null, layout.line(), layout.cells(), layout.carried());
     List<org.assemblyengine.extension.api.Role> roles =
         List.of(
             SolvedExample.ROLES.get(0),
