@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,9 @@ final class SupportRows {
   private final Frame frame;
   private final DeckLayout deck;
   private final GuideLayout guides;
+
+  /// The answer of [#lowest], which walks every station, once it is asked.
+  private Map<Position, Long> lowest;
 
   private SupportRows(Frame frame) {
     this.frame = frame;
@@ -92,6 +96,13 @@ final class SupportRows {
   /// them. Supports, caps and abutments are not counted. Of a carried deck, only the columns of the
   /// structure's stretch are here: those that it claims.
   Map<Position, Long> lowest() {
+    if (lowest == null) {
+      lowest = Collections.unmodifiableMap(hanging());
+    }
+    return lowest;
+  }
+
+  private Map<Position, Long> hanging() {
     var lowest = new HashMap<Position, Long>();
     if (!(frame.request.deck() instanceof TypeDeck.Carried(long width, long deep))) {
       for (int station = frame.first; station <= frame.last(); station++) {

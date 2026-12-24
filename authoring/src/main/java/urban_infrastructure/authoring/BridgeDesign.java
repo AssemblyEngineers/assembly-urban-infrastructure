@@ -36,6 +36,11 @@ import urban_infrastructure.StructureMembers;
 ///   each column at the height of its nearest station, and both where the line passes over itself
 /// @param stretch those of `carried` along the bridge's own stations
 /// @param ground which blocks are natural ground
+/// @param declared the box that the bridge declares: the columns of its stretch, widened by how far
+///   its deck, supports and footings reach, from the bottom of the world to the top of its deck
+///   with the headroom that its formation keeps clear, within the site. Every block that the solve
+///   reads and every cell that it sets is in it. It comes from the line and the type and not from
+///   the cells laid, so that the check can find a layout wrong
 record BridgeDesign(
     Problem problem,
     StructureLine line,
@@ -49,7 +54,8 @@ record BridgeDesign(
     List<Supports.Below> crossed,
     Set<Position> carried,
     Set<Position> stretch,
-    NaturalGround ground) {
+    NaturalGround ground,
+    Box declared) {
   /// The types this solver builds.
   private static final List<String> TYPES = List.of("std_piers", "std_bents", "std_beam");
 
@@ -110,15 +116,11 @@ record BridgeDesign(
         crossed(problem, line),
         carried,
         stretch,
-        NaturalGround.read(problem));
+        NaturalGround.read(problem),
+        declared(problem, line, asked));
   }
 
-  /// The box that the bridge declares: the columns of its stretch, widened by how far its deck,
-  /// supports and footings reach, from the bottom of the world to the top of its deck with the
-  /// headroom that its formation keeps clear, within the site. Every block that the solve reads and
-  /// every cell that it sets is in it. It comes from the line and the type and not from the cells
-  /// laid, so that the check can find a layout wrong.
-  Box declared() {
+  private static Box declared(Problem problem, StructureLine line, SupportRows asked) {
     // One more, since a column beside a line that runs on a slant is not square to a station.
     long reach = asked.reach() + 1;
     Box stretch = around(line.stations().subList(line.first(), line.last() + 1));
