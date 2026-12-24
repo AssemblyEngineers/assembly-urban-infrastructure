@@ -54,6 +54,96 @@ final class BridgeFormationTest {
         heights(rows.get(10)));
   }
 
+  /// A valley with the spur of a hill, which rises 1 in 2 toward the low z and stands `over` blocks
+  /// over the deck beside its left edge, from x 40 to 50.
+  private static BridgeSite besideASpur(long over) {
+    BridgeSite site = BridgeSite.straight("std_bents", 91);
+    site.bridge.put("width", 5L);
+    site.ground =
+        (x, z) -> {
+          long base = x <= 1 || x >= 90 ? 63 : Math.max(54, 63 - Math.min(x - 1, 90 - x));
+          long spur =
+              Math.round(64 + over + 0.5 * (-3 - z) - Math.max(0, Math.abs(x - 45) - 5) * 0.5);
+          return Math.min(90, Math.max(base, spur));
+        };
+    // Soil over rock.
+    for (long x = -3; x <= 94; x++) {
+      for (long z = -12; z <= 6; z++) {
+        for (long y = 50; y <= site.ground.applyAsLong(x, z); y++) {
+          site.blocks.put(new Position(x, y, z), "minecraft:dirt");
+        }
+      }
+    }
+    return site;
+  }
+
+  @Test
+  void holdsTheTopOfAHillThatStandsOverTheSoffitBesideTheDeck() {
+    var rows = rows(besideASpur(5).solved()).get(45);
+
+    // The column beside the deck, at z -3, is held where the hill stands. The deck's left edge at
+    // z -2 has the hill over its soffit too, and is asked nothing of.
+    assertEquals("-3 at 69 clear 0", heights(rows).getFirst());
+    assertEquals(List.of(), rows.stream().filter(row -> row.z() == -2).toList());
+  }
+
+  @Test
+  void asksNothingOfAColumnWhoseHillReachesTheTopOfTheDeclaredBox() {
+    var rows = rows(besideASpur(9).solved()).get(45);
+
+    assertEquals(List.of(), rows.stream().filter(row -> row.z() <= -2).toList());
+  }
+
+  @Test
+  void givesAnAbutmentsColumnTheHeightOfTheDeckThereOnAClimbOnASlant() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 72, 40)));
+    site.road.put("width", 5L);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+    site.bridge.put("from", 5L);
+    site.bridge.put("to", 28L);
+
+    var rows = rows(site.solved()).get(1);
+
+    // The deck of this column is at 64, at the station before the first of the stretch.
+    assertEquals(List.of("3 at 63 clear 9", "4 at 64 clear 9"), heights(rows));
+  }
+
+  @Test
+  void zzprobe() {
+    for (int over : new int[] {1, 3, 5, 9}) {
+      BridgeSite site = BridgeSite.straight("std_bents", 91);
+      site.bridge.put("width", 5L);
+      site.ground =
+          (x, z) -> {
+            long base = x <= 1 || x >= 90 ? 63 : Math.max(54, 63 - Math.min(x - 1, 90 - x));
+            long spur =
+                Math.round(64 + over + 0.5 * (-3 - z) - Math.max(0, Math.abs(x - 45) - 5) * 0.5);
+            return Math.min(90, Math.max(base, spur));
+          };
+      // Soil over rock.
+      for (long x = -3; x <= 94; x++) {
+        for (long z = -12; z <= 6; z++) {
+          for (long y = 50; y <= site.ground.applyAsLong(x, z); y++) {
+            site.blocks.put(new Position(x, y, z), "minecraft:dirt");
+          }
+        }
+      }
+      try {
+        var solution = site.solved();
+        System.out.println("PROBE " + over + " " + solution.summary());
+        rows(solution)
+            .forEach((x, r) -> {
+              if (x > 35 && x < 56) System.out.println("PROBE " + x + " " + heights(r));
+            });
+      } catch (AssertionError e) {
+        System.out.println("PROBE " + over + " " + e.getMessage());
+      }
+    }
+  }
+
   @Test
   void facesEachAbutmentTowardTheSpanAndNothingElse() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);

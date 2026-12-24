@@ -28,12 +28,18 @@ import urban_infrastructure.StructureMembers;
 ///
 /// The columns of each abutment are held at the block under the deck's soffit, with the deck and
 /// [#HEADROOM] blocks over it clear, so that the ground beside an end comes up to the deck and no
-/// higher. Such a column has a face toward each column of the deck beside it that is past the
-/// abutment, so that the fill behind an end need not slope down under the span. The columns that a
-/// support stands in are held at the ground that is there, and are kept clear up to the soffit, so
-/// that an earthwork neither cuts the ground from under a leg nor buries the leg. That goes for the
-/// columns under a carried deck too, but for those that the carried element holds in its own
-/// formation.
+/// higher. The soffit of a column is that of the station of the whole line nearest to it, which on
+/// a climb on a slant need not be the end. Such a column has a face toward each column of the deck
+/// beside it that is past the abutment, so that the fill behind an end need not slope down under
+/// the span. The columns that a support stands in are held at the ground that is there, and are
+/// kept clear up to the soffit, so that an earthwork neither cuts the ground from under a leg nor
+/// buries the leg. That goes for the columns under a carried deck too, but for those that the
+/// carried element holds in its own formation.
+///
+/// Where the ground beside the deck reaches the soffit's height, as on a hillside, the row holds
+/// the top of that ground, so that an earthwork leaves the hill as it is. Where that top lies above
+/// the box the bridge declares, the column has no row, and neither has a column under the deck
+/// whose ground stands over the soffit.
 final class BridgeFormation {
   /// The blocks over a deck that an earthwork leaves open at each abutment.
   static final int HEADROOM = 8;
@@ -88,11 +94,14 @@ final class BridgeFormation {
     StructureLine line = design.line();
     SupportRows asked = design.asked();
     var columns = new HashSet<Position>();
+    Map<Position, Integer> stations =
+        HostLine.firstStations(line.stations(), 0, line.stations().size() - 1);
     for (int station : new int[] {line.first(), line.last()}) {
-      long top = asked.soffit(station) - 1;
-      long clear = line.stations().get(station).y() - top + HEADROOM;
       for (Position column : columns(design, walk, station)) {
         columns.add(column);
+        int nearest = HostLine.nearest(column, stations);
+        long top = asked.soffit(nearest) - 1;
+        long clear = line.stations().get(nearest).y() - top + HEADROOM;
         rows.putIfAbsent(column, new Held(top, clear));
       }
     }
@@ -159,8 +168,21 @@ final class BridgeFormation {
       // The search starts at the deck's height at the station nearest to the column, which a column
       // beside the deck has too. A guide can hang lower in a column than where it is then built.
       long soffit = design.asked().soffit(HostLine.nearest(column, stations));
-      ground(design, column, soffit)
-          .ifPresent(top -> rows.put(column, new Held(top, Math.max(0, soffit - 1 - top))));
+      OptionalLong top;
+      if (design.asked().lowest().containsKey(column)) {
+        // A row under ground that stands over the soffit would have an earthwork cut the hill back
+        // from it, beside the deck too.
+        top =
+            ground(design, column.x(), soffit + 1, column.z())
+                ? OptionalLong.empty()
+                : below(design, column, soffit);
+      } else {
+        top =
+            ground(design, column.x(), soffit, column.z())
+                ? hillTop(design, column, soffit)
+                : below(design, column, soffit);
+      }
+      top.ifPresent(height -> rows.put(column, new Held(height, Math.max(0, soffit - 1 - height))));
     }
   }
 
@@ -186,18 +208,32 @@ final class BridgeFormation {
     return hosted;
   }
 
-  private static OptionalLong ground(BridgeDesign design, Position column, long from) {
-    long bottom = design.declared().min().y();
-    for (long y = from; y >= bottom; y--) {
-      var at = new Position(column.x(), y, column.z());
-      NaturalGround.Kind kind =
-          BridgeCheck.block(design, at)
-              .map((BlockState state) -> design.ground().kindOf(state))
-              .orElse(NaturalGround.Kind.NONE);
-      if (kind == NaturalGround.Kind.ROCK || kind == NaturalGround.Kind.SOIL) {
+  /// The highest rock or soil of a column at or under a height.
+  private static OptionalLong below(BridgeDesign design, Position column, long from) {
+    for (long y = from; y >= design.declared().min().y(); y--) {
+      if (ground(design, column.x(), y, column.z())) {
         return OptionalLong.of(y);
       }
     }
     return OptionalLong.empty();
+  }
+
+  /// The top of the ground that stands at a height, or nothing when it reaches the top of the
+  /// declared box, above which the solve reads nothing.
+  private static OptionalLong hillTop(BridgeDesign design, Position column, long from) {
+    for (long y = from + 1; y <= design.declared().max().y(); y++) {
+      if (!ground(design, column.x(), y, column.z())) {
+        return OptionalLong.of(y - 1);
+      }
+    }
+    return OptionalLong.empty();
+  }
+
+  private static boolean ground(BridgeDesign design, long x, long y, long z) {
+    NaturalGround.Kind kind =
+        BridgeCheck.block(design, new Position(x, y, z))
+            .map((BlockState state) -> design.ground().kindOf(state))
+            .orElse(NaturalGround.Kind.NONE);
+    return kind == NaturalGround.Kind.ROCK || kind == NaturalGround.Kind.SOIL;
   }
 }
