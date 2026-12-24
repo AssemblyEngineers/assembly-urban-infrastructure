@@ -214,7 +214,8 @@ def own_paths(runtime, target):
 
 
 def carrying_a_road(runtime, target):
-    """A bridge that carries the stand-in road builds under it and no cell of its deck."""
+    """A bridge that carries the stand-in road builds under it and no cell of its deck. It claims
+    the road's deck, so the span over the gorge blocks the plan only without the bridge."""
     ae = runtime / "ae"
     with private_site(target) as site:
         prepare(site, bridge("arch", ("carries = road", "type = std_bents")))
@@ -229,6 +230,20 @@ def carrying_a_road(runtime, target):
         assert all(y < DECK for _, y, _ in cells["arch"]), sorted(cells["arch"])[-8:]
         assert min(y for _, y, _ in cells["arch"]) == FOOTED
         assert_report(reports["arch"], cells["arch"], placed=1)
+
+        # The solved files leave with the design, since the Engine refuses those of no element.
+        for file in [site / "bridge.ae", *(site / "data/solved").glob("arch.*")]:
+            file.unlink()
+        event = run(ae, site, "plan", *inputs)[-1]
+        assert event["event"] == "finished", event
+        found = [(one["code"], one["name"], one["message"]) for one in event["findings"]]
+        span = "No element carries this span of road: stations 2 to 25"
+        assert found == [("AE4173", "road", span)], event["findings"]
+        # The event lists the first cells of a finding and counts the rest.
+        hanging = {(x, DECK, z) for x in range(4, 28) for z in range(14, 19)}
+        listed = {tuple(cell) for cell in event["findings"][0]["cells"]}
+        omitted = event["findings"][0]["cells_omitted"]
+        assert listed <= hanging and len(listed) + omitted == len(hanging), event
 
 
 def crossing_a_road(runtime, target):
