@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.GroundHistory;
 import earthworks.authoring.NaturalGround;
+import earthworks.authoring.VanillaTraits;
 import earthworks.authoring.VegetationClearing;
 import java.util.Comparator;
 import java.util.List;
@@ -47,6 +48,13 @@ record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared) {
     Set<Position> room = BridgeClearing.room(design, lowered);
     List<VegetationClearing.Clear> clears =
         BridgeClearing.clears(design, record, room, set.keySet());
+    // Nothing of a tree that the plan clears is what was there before the bridge.
+    record.fell(
+        clears.stream()
+            .filter(BridgeChanges::ofTree)
+            .map(VegetationClearing.Clear::cell)
+            .filter(at -> set.containsKey(at) && !record.owns(at))
+            .collect(Collectors.toSet()));
 
     set.forEach((at, state) -> {
       // What may not be replaced is left out, for the check to refuse in its own words.
@@ -101,6 +109,13 @@ record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared) {
         .filter(cell -> cell.part() == null)
         .map(SolvedCell::at)
         .collect(Collectors.toSet());
+  }
+
+  private static boolean ofTree(VegetationClearing.Clear clear) {
+    String block = clear.predecessor().block();
+    return VanillaTraits.logs().contains(block)
+        || VanillaTraits.leaves().contains(block)
+        || block.equals("minecraft:vine");
   }
 
   private static boolean air(BlockState state) {
