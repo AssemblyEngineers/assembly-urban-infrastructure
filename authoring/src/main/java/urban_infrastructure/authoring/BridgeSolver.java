@@ -127,7 +127,8 @@ final class BridgeSolver implements Solver {
             Bridge.inputs(design.problem().element()),
             formation,
             layout.line(),
-            layout.cells());
+            layout.cells(),
+            layout.carried());
     return new Solution(
         StructureMembers.SOLVED.name(),
         file,

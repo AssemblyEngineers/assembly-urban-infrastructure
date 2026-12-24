@@ -7,6 +7,7 @@ import java.util.List;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Bridge;
@@ -247,6 +248,8 @@ final class BridgeSolverTest {
         lowered.cells().keySet().stream()
             .filter(at -> at.y() == 64 && Math.abs(at.z()) <= 2 && at.x() >= 0 && at.x() <= 40)
             .toList());
+    assertEquals(
+        List.of(new Box(new Position(0, 64, -2), new Position(40, 64, 2))), solved.carried());
   }
 
   @Test
@@ -382,6 +385,8 @@ final class BridgeSolverTest {
     assertEquals(60, solved.line().last());
     assertTrue(
         solved.cells().stream().allMatch(cell -> cell.at().x() >= -1 && cell.at().x() <= 41));
+    assertEquals(
+        List.of(new Box(new Position(0, 64, -2), new Position(40, 64, 2))), solved.carried());
   }
 
   @Test
