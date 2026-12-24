@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.StructureType.Kind.TUNNEL;
 import static urban_infrastructure.authoring.TypeCells.BED;
 import static urban_infrastructure.authoring.TypeCells.LINE;
@@ -76,6 +77,24 @@ final class TunnelRuleTest {
             Ground.level(LINE + 2));
 
     assertEquals("0..6 portal", cells.column(0, 3));
+  }
+
+  /// Both ends of this brace are clear of any deck, as those of a line that a host's deck may cut
+  /// are. The clear space is not a deck, and nothing is left out of a line for it.
+  @Test
+  void aBraceThatWouldCrossTheClearSpaceStops() {
+    Refusal refused =
+        assertThrows(
+            Refusal.class,
+            () ->
+                tunnel(
+                    "clear_width = 3 lining = [ { part = one } ]"
+                        + " guides = [ { name = g across = 3 base = crown up = -2 part = g } ]"
+                        + " braces = [ { brace = tie from = g to = g to_across = -6 every = 8 } ]"));
+
+    assertTrue(
+        refused.getMessage().contains("which is the deck of the host or the clear space"),
+        refused.getMessage());
   }
 
   @Test
