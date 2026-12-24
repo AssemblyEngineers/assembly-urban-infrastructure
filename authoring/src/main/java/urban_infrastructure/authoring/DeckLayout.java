@@ -133,7 +133,7 @@ final class DeckLayout {
     frame.reserved.addAll(frame.hostDeck);
   }
 
-  private static List<Path.BandCell> band(Frame frame, StructureLine line, long width) {
+  static List<Path.BandCell> band(Frame frame, StructureLine line, long width) {
     try {
       return line.line().cells(width);
     } catch (IllegalArgumentException unfit) {

@@ -98,7 +98,8 @@ final class TypeSolver implements Solver {
             StructureMembers.inputs(name, structure),
             null,
             layout.line(),
-            layout.cells());
+            layout.cells(),
+            layout.carried());
     int stations = line.last() - line.first() + 1;
     return new Solution(
         StructureMembers.SOLVED.name(), file, stations + " stations, " + read(type), List.of());

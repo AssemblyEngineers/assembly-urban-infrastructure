@@ -102,7 +102,7 @@ public final class Engine implements Component {
       ByteBuffer file = StructureMembers.solvedFile(structure);
       Solved solved =
           Solved.read(file, ROLES, StructureMembers.inputs(KIND, structure), formation(structure));
-      return StructureForms.forms(solved.line().sweep(), solved.cells());
+      return StructureForms.forms(structure, solved);
     }
 
     private static ByteBuffer formation(Element structure) throws LoweringRefusal {

@@ -12,6 +12,7 @@ import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedLine;
@@ -34,7 +35,8 @@ import urban_infrastructure.StructureForms;
 ///     line.requireDeckSteps(layout.deck(lowered));
 ///     ...
 ///   }
-///   ByteBuffer file = SolvedWriter.write(1, inputs, null, layout.line(), layout.cells());
+///   ByteBuffer file =
+///       SolvedWriter.write(1, inputs, null, layout.line(), layout.cells(), layout.carried());
 /// } catch (Refusal refused) {
 ///   return refused.stopped();
 /// }
@@ -47,6 +49,7 @@ public final class TypeLayout {
   private final List<BraceLine> braceLines;
   private final List<SolvedCell> lineCells;
   private final List<SolvedCell> joins;
+  private final List<Box> carried;
 
   private TypeLayout(
       SolvedLine line,
@@ -54,7 +57,8 @@ public final class TypeLayout {
       Set<String> deckTags,
       List<Position> clear,
       BraceLayout braces,
-      List<SolvedCell> joins) {
+      List<SolvedCell> joins,
+      List<Box> carried) {
     this.line = line;
     this.cells = List.copyOf(cells);
     this.deckTags = Set.copyOf(deckTags);
@@ -62,6 +66,7 @@ public final class TypeLayout {
     this.braceLines = List.copyOf(braces.lines());
     this.lineCells = List.copyOf(braces.saved());
     this.joins = List.copyOf(joins);
+    this.carried = List.copyOf(carried);
   }
 
   /// Lays a type along the line of a request.
@@ -90,7 +95,15 @@ public final class TypeLayout {
     return cells;
   }
 
-  /// What the lowerer gives for the line and the cells, as `StructureForms` does.
+  /// The boxes in which the structure holds up the deck it carries, to save with
+  /// `SolvedWriter.write`: the columns of the host's deck along the structure's stretch, at their
+  /// heights. Empty unless the request's deck is [TypeDeck#carried].
+  public List<Box> carried() {
+    return carried;
+  }
+
+  /// The forms that set the line's and the cells' blocks, as `StructureForms` gives them. The
+  /// carriers of [#carried] set none, so they are not among them.
   public List<Form> forms() {
     return StructureForms.forms(line.sweep(), cells);
   }
@@ -226,7 +239,16 @@ public final class TypeLayout {
       cells.addAll(joins);
     }
     addLineCells(cells, braces.saved());
-    return new TypeLayout(line, cells, deck, clear, braces, joins);
+    return new TypeLayout(line, cells, deck, clear, braces, joins, carriedBoxes(frame));
+  }
+
+  /// The boxes of the host's deck along the stretch, none where no deck is carried.
+  private static List<Box> carriedBoxes(Frame frame) {
+    if (!(frame.request.deck() instanceof TypeDeck.Carried deck)) {
+      return List.of();
+    }
+    StructureLine line = frame.request.line();
+    return CarriedDeck.boxes(line, DeckLayout.band(frame, line, deck.width()), deck.deep());
   }
 
   private static SolvedLine emit(
