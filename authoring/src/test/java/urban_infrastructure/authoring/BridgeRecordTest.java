@@ -241,10 +241,11 @@ final class BridgeRecordTest {
   @Test
   void leavesOutALeafWhoseTreeAMoveFells() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
-    // A tree beside the deck whose leaves reach into its edge.
-    for (long y = 41; y <= 64; y++) {
+    // A tree beside the deck whose leaves reach into its edge, with a branch on the other side.
+    for (long y = 41; y <= 66; y++) {
       site.blocks.put(new Position(12, y, 5), "minecraft:oak_log");
     }
+    site.blocks.put(new Position(12, 66, 6), "minecraft:oak_log");
     for (long z = 1; z <= 4; z++) {
       site.blocks.put(new Position(12, 64, z), "minecraft:oak_leaves");
     }
@@ -252,8 +253,8 @@ final class BridgeRecordTest {
     var covered = new Position(12, 64, 1);
     assertTrue(site.changes().containsKey(covered), "the deck takes the leaf's cell");
 
-    // The bridge moves onto the trunk, which takes away what held the leaf.
-    site.bridge.put("path", List.of(new Position(0, 64, 6), new Position(40, 64, 6)));
+    // The bridge moves to the branch, which fells the tree but writes nothing in its trunk.
+    site.bridge.put("path", List.of(new Position(0, 64, 7), new Position(40, 64, 7)));
     site.build(site.accept(site.solved()));
 
     assertEquals("minecraft:air", site.block(12, 64, 1));
