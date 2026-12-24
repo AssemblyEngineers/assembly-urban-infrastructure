@@ -167,7 +167,8 @@ BANK_LEAK = Case(
 
 # Fences, panes and iron bars set on cobblestone walls, over ends, corners, straight runs and
 # crossings, so the game has to agree with the post the plan gives each wall under them. Some walls
-# also stand beside or below blocks that only the world holds.
+# also stand beside or below blocks that only the world holds. The game does not work out the sides
+# toward those again, so `planTest` holds the shape of a wall beside a slab or a stair.
 CAPPED_WALLS = Case(
     name="capped-walls",
     designs=(ROOT / "fixture/site.ae", DESIGNS / "capped-walls/walls.ae"),
