@@ -1,4 +1,4 @@
-"""Check the offline editor's guards on the one file an accepted solve replaces."""
+"""Check the offline editor's guards on the files an accepted solve replaces."""
 
 import json
 from pathlib import Path
@@ -148,6 +148,53 @@ class FixtureAcceptanceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "direct path"):
             self.accept()
         self.assertFalse((self.staged.parent / "solved").exists())
+
+    def offer_second(self):
+        """A second solved file of the same solve, as the Engine offers it after the first."""
+        staged = self.staged.with_name("solution.formation")
+        staged.write_bytes(b"formation")
+        target = self.target.with_name("post.formation")
+        second = dict(
+            self.solved,
+            oldUri=staged.as_uri(),
+            newUri=target.as_uri(),
+            solutionFingerprint=digest(b"formation"),
+        )
+        self.result["edit"]["documentChanges"].append(second)
+        return second, target
+
+    def accept_both(self):
+        accept_solution(self.site, self.result, "post", ("column", "formation"))
+
+    def test_accepts_every_solved_file_of_an_offer(self):
+        _, formation = self.offer_second()
+        self.accept_both()
+        self.assertEqual(b"solution", self.target.read_bytes())
+        self.assertEqual(b"formation", formation.read_bytes())
+
+    def test_moves_nothing_when_one_solved_file_of_an_offer_is_wrong(self):
+        second, formation = self.offer_second()
+        for field, value in (
+            ("designFingerprint", digest(b"older design")),
+            ("solutionFingerprint", digest(b"another solve")),
+            ("previousFingerprint", digest(b"a file that is not there")),
+            ("oldUri", self.staged.as_uri()),
+            ("newUri", self.target.as_uri()),
+            ("kind", "solverStore"),
+        ):
+            with self.subTest(field=field), patch.dict(second, {field: value}):
+                with self.assertRaises(ValueError):
+                    self.accept_both()
+                self.assertFalse((self.site / "data").exists())
+                self.assertFalse(formation.exists())
+
+    def test_refuses_an_offer_with_more_or_fewer_solved_files_than_named(self):
+        with self.assertRaisesRegex(ValueError, "solved file for each"):
+            self.accept_both()
+        self.offer_second()
+        with self.assertRaisesRegex(ValueError, "solver store"):
+            self.accept()
+        self.assertFalse((self.site / "data").exists())
 
     def test_reads_the_payload_after_the_job_data_header(self):
         self.target.parent.mkdir(parents=True)
