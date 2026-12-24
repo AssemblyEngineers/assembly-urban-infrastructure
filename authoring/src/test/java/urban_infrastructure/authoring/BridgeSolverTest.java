@@ -267,4 +267,104 @@ final class BridgeSolverTest {
         "The deck of road is 35 blocks wide, and a bridge carries at most 33.",
         site.stopped().summary());
   }
+
+  @Test
+  void stopsASectionThatDoesNotDrawTheWidthOrDrawsTooWideADeck() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.bridge.put("section", "deck_5");
+
+    assertEquals(
+        "The section deck_5 draws a deck 5 blocks wide, and the width of arch is 3.",
+        site.stopped().summary());
+
+    site.bridge.put("section", "deck_35");
+    site.bridge.remove("width");
+
+    assertEquals(
+        "The section deck_35 draws a deck 35 blocks wide, and a deck is at most 33.",
+        site.stopped().summary());
+  }
+
+  @Test
+  void stopsAWidthThatTheKitDrawsNoSectionFor() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.lacking = new String[] {"deck_3"};
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(stopped.summary().contains("has no section deck_3"), stopped.summary());
+    assertEquals("width", stopped.stops().getFirst().subject().orElseThrow().member().text());
+  }
+
+  @Test
+  void stopsASpanBelowOne() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.bridge.put("span", 0L);
+
+    assertEquals(
+        "The span of arch is 0. Write 1 or more, or leave it out.", site.stopped().summary());
+  }
+
+  @Test
+  void stopsAtTheEntryOfCrossesThatItCannotRead() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.road.put("line", List.of(new Position(20, 50, -30), new Position(20, 50, 30)));
+    site.road.put("width", 4L);
+    site.bridge.put("crosses", List.of("road"));
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(stopped.summary().contains("such as a road"), stopped.summary());
+    assertEquals("crosses", stopped.stops().getFirst().subject().orElseThrow().member().text());
+  }
+
+  @Test
+  void stopsADeckThatWouldDisplaceWaterThoughSupportsMayStandInIt() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.bridge.put("in_water", 1);
+    for (long x = 18; x <= 22; x++) {
+      site.blocks.put(new Position(x, 64, 0), "minecraft:water");
+    }
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(
+        stopped.summary().startsWith("The bridge arch would displace water at [18, 64, 0]."),
+        stopped.summary());
+  }
+
+  @Test
+  void stopsAnAbutmentInWaterUnlessSupportsMayStandThere() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (x, _) -> Math.max(40, 23 + x);
+    for (long z = -1; z <= 1; z++) {
+      site.blocks.put(new Position(0, 41, z), "minecraft:water");
+    }
+
+    Stopped stopped = site.stopped();
+    site.bridge.put("in_water", 1);
+
+    assertTrue(stopped.summary().contains("would displace water"), stopped.summary());
+    assertEquals("in_water", stopped.stops().getFirst().subject().orElseThrow().member().text());
+    site.solved();
+  }
+
+  @Test
+  void carriesAStretchOfARoad() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.road.put("line", List.of(new Position(-20, 64, 0), new Position(60, 64, 0)));
+    site.road.put("width", 5L);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+    site.bridge.put("from", 20L);
+    site.bridge.put("to", 60L);
+
+    Solved solved = read(site, site.solved());
+
+    assertEquals(20, solved.line().first());
+    assertEquals(60, solved.line().last());
+    assertTrue(
+        solved.cells().stream().allMatch(cell -> cell.at().x() >= -1 && cell.at().x() <= 41));
+  }
 }

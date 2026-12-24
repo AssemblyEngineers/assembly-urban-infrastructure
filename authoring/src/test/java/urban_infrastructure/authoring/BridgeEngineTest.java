@@ -1,0 +1,116 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.ElementKind;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Registry;
+import org.assemblyengine.extension.api.ReportDeclaration;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.read.Facet;
+import org.assemblyengine.extension.api.report.Report;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+import urban_infrastructure.Engine;
+
+/// What the Engine part does with what a bridge's solver saved.
+final class BridgeEngineTest {
+  /// What the component registers, whose name is the bridge's.
+  private static <T> T registered(Class<T> type) {
+    var found = new ArrayList<Object>();
+    new Engine()
+        .register(
+            (Registry)
+                Proxy.newProxyInstance(
+                    Registry.class.getClassLoader(),
+                    new Class<?>[] {Registry.class},
+                    (_, _, arguments) -> {
+                      found.addAll(List.of(arguments));
+                      return null;
+                    }));
+    return found.stream()
+        .filter(type::isInstance)
+        .map(type::cast)
+        .filter(one ->
+            one instanceof ReportDeclaration report
+                ? report.kind().text().equals("bridge")
+                : ((ElementKind) one).name().text().equals("bridge"))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  private static Facet nothing() {
+    return (Facet)
+        Proxy.newProxyInstance(
+            Facet.class.getClassLoader(), new Class<?>[] {Facet.class}, (_, _, _) -> true);
+  }
+
+  private static String counts(Element bridge) {
+    var report =
+        (Report.Obj)
+            registered(ReportDeclaration.class).contributor().contribute(bridge, nothing());
+    return report.members().entrySet().stream()
+        .map(member -> member.getKey() + " " + ((Report.Int) member.getValue()).integer())
+        .collect(Collectors.joining(", "));
+  }
+
+  /// A bridge 40 long over a river from end to end, with piers that may not stand in it.
+  private static BridgeSite overARiver() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    for (long x = 3; x <= 37; x++) {
+      for (long z = -4; z <= 4; z++) {
+        site.blocks.put(new Position(x, 41, z), "minecraft:water");
+      }
+    }
+    return site;
+  }
+
+  private static void save(BridgeSite site, Solution solution) {
+    site.files.put("solved", solution.data());
+    site.files.put("formation", solution.others().getFirst().data());
+  }
+
+  @Test
+  void countsEachSupportOnceWhetherItStandsMovedOrIsLeftOut() {
+    BridgeSite river = overARiver();
+    save(river, river.solved());
+
+    assertEquals(
+        "blocks_removed 0, supports_moved 0, supports_placed 0, supports_skipped 4",
+        counts(river.problem().element()));
+
+    BridgeSite bents = BridgeSite.straight("std_bents", 40).valley(40);
+    save(bents, bents.solved());
+
+    assertEquals(
+        "blocks_removed 0, supports_moved 0, supports_placed 2, supports_skipped 0",
+        counts(bents.problem().element()));
+  }
+
+  @Test
+  void refusesToLowerUntilBothSavedFilesAreThere() throws LoweringRefusal {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    Solution solution = site.solved();
+    var lowerer = registered(ElementKind.class).lowerer();
+
+    site.files.put("formation", solution.others().getFirst().data());
+    var unsolved =
+        assertThrows(LoweringRefusal.class, () -> lowerer.lower(site.problem().element()));
+    site.files.clear();
+    site.files.put("solved", solution.data());
+    var halved = assertThrows(LoweringRefusal.class, () -> lowerer.lower(site.problem().element()));
+    save(site, solution);
+
+    assertEquals("missing_solution", unsolved.getMessage());
+    assertEquals("missing_solution", halved.getMessage());
+    assertEquals(false, lowerer.lower(site.problem().element()).isEmpty());
+    assertEquals(new Name("arch"), site.problem().element().name());
+  }
+}
