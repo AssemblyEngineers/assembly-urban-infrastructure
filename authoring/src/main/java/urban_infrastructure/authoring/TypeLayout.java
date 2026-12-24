@@ -219,6 +219,8 @@ public final class TypeLayout {
       line = emit(frame, slots, braces, supports);
     }
     braces.save(closing::swept, cells);
+    // A joint stands where air was saved, so the file has the one there and not both.
+    cells.removeIf(cell -> Closing.air(cell.part()) && braces.jointAlone(cell.at()));
     if (lowered) {
       joins = joins(frame, braces.lines(), closing, clear, slots);
       cells.addAll(joins);

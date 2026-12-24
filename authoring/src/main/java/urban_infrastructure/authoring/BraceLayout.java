@@ -154,17 +154,17 @@ final class BraceLayout {
   }
 
   /// Saves block by block every line that has a joint where the sweep must lay none: in a block of
-  /// a host's deck, or in one that the file saves, which the Engine would give to the joint, since
-  /// it ranks above every saved part. A line saved so has blocks of its own that can do the same to
-  /// another, so this goes on until a pass changes nothing. A line is only ever added to the saved
-  /// ones, so it ends. The lines are looked at in their own order.
+  /// a host's deck, or in one that the file saves as something other than air, which the Engine
+  /// would give to the joint, since it ranks above every saved part. A line saved so has blocks of
+  /// its own that can do the same to another, so this goes on until a pass changes nothing. A line
+  /// is only ever added to the saved ones, so it ends. The lines are looked at in their own order.
   ///
   /// @param swept whether the sweep has a block there that a joint gives way to
   /// @param taken the cells that are saved apart from the lines
   /// @return whether any line was added, so that [#braces] has changed
   boolean yieldJoints(Predicate<Position> swept, Collection<SolvedCell> taken) {
     var forbidden = new HashSet<>(frame.hostDeck);
-    taken.forEach(cell -> forbidden.add(cell.at()));
+    forbidden.addAll(solid(taken));
     lines.stream().filter(BraceLine::saved).forEach(line -> forbid(forbidden, line));
 
     boolean yielded = false;
@@ -198,6 +198,17 @@ final class BraceLayout {
     return yielded;
   }
 
+  /// The places of the cells that a joint gives way to, which are all but those of air.
+  private static List<Position> solid(Collection<SolvedCell> cells) {
+    return cells.stream().filter(cell -> !Closing.air(cell.part())).map(SolvedCell::at).toList();
+  }
+
+  /// Whether a joint may stand at a place and no block of a line does, so that air which is saved
+  /// there gives way to the joint.
+  boolean jointAlone(Position at) {
+    return joints.contains(at) && !cells.contains(at);
+  }
+
   private static void forbid(Set<Position> forbidden, BraceLine line) {
     forbidden.addAll(line.blocks());
     forbidden.addAll(line.jointBlocks());
@@ -220,7 +231,7 @@ final class BraceLayout {
     });
 
     var others = lines.stream().flatMap(line -> line.blocks().stream()).collect(Collectors.toSet());
-    taken.forEach(cell -> others.add(cell.at()));
+    others.addAll(solid(taken));
     LineBlocks.joints(frame, kept)
         .forEach((at, part) -> {
           if (joints.contains(at) && !others.contains(at) && !swept.test(at)) {

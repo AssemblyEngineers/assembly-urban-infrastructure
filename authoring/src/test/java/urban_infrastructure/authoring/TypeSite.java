@@ -291,8 +291,17 @@ final class TypeSite {
   /// adds a parapet on each edge and a girder under the middle. `hand` has a block on the `at` cell
   /// and two on one another to its right, `ring` goes round a bore 3 wide and 3 high, `lopsided`
   /// has a wall 3 to the left and 2 to the right and `far` is a block 5000 above the `at` cell.
+  /// `room` is air 5 wide and 5 high, from the `at` cell up.
   private static List<Section> section(Name name, KitPainter painter) {
     var block = painter.paint(name, block(name)).orElseThrow();
+    if (name.text().equals("room")) {
+      var air = painter.paint(name, new BlockState("minecraft:air", Map.of())).orElseThrow();
+      var room = new ArrayList<Section>();
+      for (long across = -2; across <= 2; across++) {
+        room.add(cell(across, 0, 4, air));
+      }
+      return room;
+    }
     if (name.text().equals("far")) {
       return List.of(cell(0, 5000, 5000, block));
     }
