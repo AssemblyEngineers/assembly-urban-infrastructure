@@ -9,10 +9,13 @@ import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolvedMember;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import urban_infrastructure.Solved;
 
 final class BridgeFormationTest {
   /// The rows of a solution's formation, by x.
@@ -45,9 +48,42 @@ final class BridgeFormationTest {
     assertEquals(
         "[0, 7, 8, 9, 10, 15, 16, 17, 18, 22, 23, 24, 25, 30, 31, 32, 33, 40]",
         rows.keySet().toString());
+    // Over a footing the air is kept up to the soffit, which is at 64.
     assertEquals(
-        List.of("-1 at 40 clear 0", "0 at 40 clear 0", "1 at 40 clear 0", "2 at 40 clear 0"),
+        List.of("-1 at 40 clear 23", "0 at 40 clear 23", "1 at 40 clear 23", "2 at 40 clear 23"),
         heights(rows.get(10)));
+  }
+
+  @Test
+  void facesEachAbutmentTowardTheSpanAndNothingElse() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (x, _) -> x <= 0 || x >= 40 ? 70 : 40;
+
+    var faced =
+        Formation.decode(site.solved().others().getFirst().data()).rows().stream()
+            .filter(row -> row.faceMask() != 0)
+            .map(row -> row.x() + "," + row.z() + " " + row.faceMask())
+            .toList();
+
+    // East is 2 and west is 1.
+    assertEquals(List.of("0,-1 2", "0,0 2", "0,1 2", "40,-1 1", "40,0 1", "40,1 1"), faced);
+  }
+
+  @Test
+  void claimsEveryCellThatItFills() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    Solution solution = site.solved();
+    Solved solved = site.accept(solution);
+    site.build(solved);
+
+    var claimed =
+        Formation.decode(solution.others().getFirst().data()).claims().stream()
+            .flatMap(claim ->
+                IntStream.rangeClosed(claim.fromY(), claim.toY())
+                    .mapToObj(y -> new Position(claim.x(), y, claim.z())))
+            .collect(Collectors.toSet());
+
+    assertEquals(site.changes().keySet(), claimed);
   }
 
   @Test
@@ -100,10 +136,10 @@ final class BridgeFormationTest {
     var rows = rows(site.solved());
 
     assertEquals(
-        List.of("-1 at 63 clear 9", "0 at 63 clear 9", "1 at 63 clear 9", "2 at 41 clear 0"),
+        List.of("-1 at 63 clear 9", "0 at 63 clear 9", "1 at 63 clear 9", "2 at 41 clear 22"),
         heights(rows.get(0)));
     assertEquals(
-        List.of("-1 at 41 clear 0", "0 at 41 clear 0", "1 at 41 clear 0", "2 at 41 clear 0"),
+        List.of("-1 at 41 clear 22", "0 at 41 clear 22", "1 at 41 clear 22", "2 at 41 clear 22"),
         heights(rows.get(1)));
   }
 
