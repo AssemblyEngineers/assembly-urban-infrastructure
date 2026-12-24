@@ -57,9 +57,10 @@ final class BridgeWords {
               + design.type().spec().maxSpan().orElseThrow()
               + ", of the type "
               + design.type().name().text();
+      // What is crossed may be under the bridge or at the height of it.
       case "clearance" ->
-          "the bridge itself does not clear "
-              + crossed.map(Name::text).orElse("the road or water under it");
+          "the bridge itself does not keep clear of "
+              + crossed.map(Name::text).orElse("a road or water there");
       case "long" -> "a support is longer than the bridge";
       // A column is read downward, so this is mostly the bottom of the site.
       case "uncaptured" -> "the site ends before any rock bears the bridge";
