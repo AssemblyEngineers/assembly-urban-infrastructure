@@ -51,6 +51,7 @@ public final class TypeLayout {
   private final List<SolvedCell> lineCells;
   private final List<SolvedCell> joins;
   private final List<Box> carried;
+  private final List<Placement> supports;
 
   private TypeLayout(
       SolvedLine line,
@@ -59,7 +60,8 @@ public final class TypeLayout {
       List<Position> clear,
       BraceLayout braces,
       List<SolvedCell> joins,
-      List<Box> carried) {
+      List<Box> carried,
+      List<Placement> supports) {
     this.line = line;
     this.cells = List.copyOf(cells);
     this.deckTags = Set.copyOf(deckTags);
@@ -68,6 +70,7 @@ public final class TypeLayout {
     this.lineCells = List.copyOf(braces.saved());
     this.joins = List.copyOf(joins);
     this.carried = List.copyOf(carried);
+    this.supports = List.copyOf(supports);
   }
 
   /// Lays a type along the line of a request.
@@ -107,6 +110,11 @@ public final class TypeLayout {
   /// carriers of [#carried] set none, so they are not among them.
   public List<Form> forms() {
     return StructureForms.forms(line.sweep(), cells);
+  }
+
+  /// Where each support was placed or left out, in the structure's stations.
+  List<Placement> placements() {
+    return supports;
   }
 
   /// The lines of the braces where they are laid, in the order the Engine gets them.
@@ -240,7 +248,15 @@ public final class TypeLayout {
       cells.addAll(joins);
     }
     addLineCells(cells, braces.saved());
-    return new TypeLayout(line, cells, deck, clear, braces, joins, carriedBoxes(frame));
+    return new TypeLayout(
+        line,
+        cells,
+        deck,
+        clear,
+        braces,
+        joins,
+        carriedBoxes(frame),
+        supports == null ? List.of() : supports.placements());
   }
 
   /// The boxes of the host's deck along the stretch, none where no deck is carried.
