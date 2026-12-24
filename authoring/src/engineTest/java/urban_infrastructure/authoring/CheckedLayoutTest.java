@@ -16,13 +16,16 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.IntToLongFunction;
 import java.util.function.LongBinaryOperator;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -181,11 +184,16 @@ final class CheckedLayoutTest {
   /// Rock in patches of 4 by 3 columns, most of it far below the deck and some up to it, with water
   /// standing in some of the low ones.
   private static SupportTerrain uneven(long seed) {
+    return uneven(seed, -5, 5);
+  }
+
+  /// The same with patches as far to either side as a line that turns or slants goes.
+  private static SupportTerrain uneven(long seed, long fromPatch, long toPatch) {
     var random = new Random(seed);
     var heights = new HashMap<Position, Long>();
     var flooded = new HashSet<Position>();
     for (long x = -2; x <= 17; x++) {
-      for (long z = -5; z <= 5; z++) {
+      for (long z = fromPatch; z <= toPatch; z++) {
         var patch = new Position(x, 0, z);
         boolean high = random.nextInt(2) == 0;
         heights.put(patch, high ? 95L + random.nextInt(5) : BED + random.nextInt(12));
@@ -256,6 +264,90 @@ final class CheckedLayoutTest {
 
     assertTrue(placed >= 50, placed + " layouts");
     assertTrue(naive > 0, "the ground never troubles a bent laid where it is wanted");
+  }
+
+  /// A slanted, a curved and a climbing line, on each of which one station covers several blocks of
+  /// an offset.
+  @Test
+  void whatTheSupportsLibraryAllowsPassesTheCheckOffTheAxis() {
+    var lines =
+        List.of(
+            EngineSite.straight(52, 0, 21), EngineSite.turn(20, 1), EngineSite.straight(52, 6, 21));
+    TypeDeck deck = TypeDeck.section(new Name("deck_9"));
+    // The lowest block of this deck, over the surface of its station.
+    long under =
+        lay("std_bents", EngineSite.straight(60, 0, 0), deck, Ground.level(BED))
+                .cells()
+                .keySet()
+                .stream()
+                .filter(at -> at.x() == 30 && at.z() == 0)
+                .mapToLong(Position::y)
+                .min()
+                .orElseThrow()
+            - 100;
+
+    for (StructureLine line : lines) {
+      var walk = Supports.walked(line, TypeSite.engine(), TypeSite.ROLES);
+      assertTrue(
+          IntStream.rangeClosed(line.first(), line.last())
+              .anyMatch(k -> walk.stretch(3, k).size() > 1),
+          line.corners() + " has one block to a station");
+      int placed = 0;
+      for (long seed = 0; seed < 100; seed++) {
+        SupportTerrain ground = uneven(seed, -12, 14);
+        var ask = climbing(line, under, ground);
+        var question = ask.question();
+        if (!(Supports.place(question) instanceof Supports.Answer.Placed answer)) {
+          continue;
+        }
+        placed++;
+
+        Laid laid = lay("std_bents", line, deck, Supports.ground(question, answer));
+        var rock =
+            new CheckWorld(
+                snapshot(at -> ground.block(at).orElseThrow().block().substring(10)),
+                block -> block.equals("minecraft:stone") || block.equals("minecraft:water"),
+                "minecraft:stone"::equals,
+                -64);
+        assertEquals(
+            List.of(),
+            failed(StructureCheck.run(laid.request(rock, laid.cells()))),
+            line.corners() + " seed " + seed);
+      }
+      assertTrue(placed >= 10, line.corners() + " " + placed + " layouts");
+    }
+  }
+
+  /// Bents under a `deck_9` whose lowest block is `under` from the surface of each station, along a
+  /// line that may climb.
+  private static SupportAsk climbing(StructureLine line, long under, SupportTerrain ground) {
+    var ask = new SupportAsk(line, 100 + under, 9, ground);
+    ask.inWater = true;
+    IntToLongFunction soffit = station -> line.stations().get(station).y() + under;
+    var walk = Supports.walked(line, TypeSite.engine(), TypeSite.ROLES);
+    ask.lowest.clear();
+    ask.highest.clear();
+    for (long across = -4; across <= 4; across++) {
+      for (int k = line.first(); k <= line.last(); k++) {
+        for (Position at : walk.stretch(across, k)) {
+          var column = new Position(at.x(), 0, at.z());
+          ask.lowest.merge(column, soffit.applyAsLong(k), Math::min);
+          ask.highest.merge(column, soffit.applyAsLong(k), Math::max);
+        }
+      }
+    }
+    ask.rows.add(
+        new Supports.Row(
+            List.of(new Supports.Across(-4, -3), new Supports.Across(3, 4)),
+            1,
+            1,
+            2,
+            new Supports.Every(12, 6),
+            station -> soffit.applyAsLong(station) - 3,
+            Optional.of(
+                new Supports.Cap(
+                    new Supports.Across(-4, 4), 2, station -> soffit.applyAsLong(station) - 1))));
+    return ask;
   }
 
   @Test
