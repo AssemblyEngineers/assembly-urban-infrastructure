@@ -4,97 +4,144 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
-/// The search for a layout, against every layout there is, on questions drawn at random.
+/// The search for a layout, against every layout there is, on questions drawn at random. Rows stand
+/// once or repeat, are sometimes built alike or the same, and the abutments are often longer than a
+/// support may move.
 class SupportSearchTest {
   private record Question(
-      int length, int abutment, OptionalLong span, List<List<SupportSearch.Slot>> rows) {
+      int length,
+      int startAbutment,
+      int endAbutment,
+      OptionalLong span,
+      List<List<SupportSearch.Slot>> rows) {
     Question {
       rows = List.copyOf(rows);
     }
   }
 
+  private static int mirror(int length, SupportSearch.Slot slot, int place) {
+    return length + 1 - slot.thick() - place;
+  }
+
+  private static List<SupportSearch.Slot> mirrored(int length, List<SupportSearch.Slot> row) {
+    var slots = new ArrayList<SupportSearch.Slot>();
+    for (SupportSearch.Slot slot : row) {
+      slots.addFirst(
+          new SupportSearch.Slot(
+              mirror(length, slot, slot.wanted()),
+              slot.thick(),
+              slot.least(),
+              slot.places().stream().map(place -> mirror(length, slot, place)).sorted().toList(),
+              slot.kind()));
+    }
+    return slots;
+  }
+
+  /// A row of a number of supports, each with some of the places within a few of where it is
+  /// wanted.
+  private static List<SupportSearch.Slot> row(Random random, int length, int supports) {
+    int kind = random.nextInt(2);
+    int thick = 1 + kind;
+    int least = supports == 1 ? 0 : 1 + random.nextInt(6);
+    int reach = 1 + random.nextInt(3);
+    var slots = new ArrayList<SupportSearch.Slot>();
+    for (int i = 0; i < supports; i++) {
+      int wanted =
+          (int) Places.block(Ratio.of((long) length * (i + 1), supports + 1), length, thick);
+      var places = new ArrayList<Integer>();
+      for (int place = wanted - reach; place <= wanted + reach; place++) {
+        if (place >= 0 && place + thick <= length + 1 && random.nextInt(4) > 0) {
+          places.add(place);
+        }
+      }
+      if (places.isEmpty()) {
+        places.add(wanted);
+      }
+      slots.add(new SupportSearch.Slot(wanted, thick, least, places, kind));
+    }
+    return slots;
+  }
+
+  private static OptionalLong span(Random random) {
+    return random.nextInt(4) == 0 ? OptionalLong.empty() : OptionalLong.of(2 + random.nextInt(12));
+  }
+
+  /// Up to five supports in up to four rows, some of them the same as an earlier one.
   private static Question question(Random random) {
     int length = 8 + random.nextInt(20);
-    int thick = 1 + random.nextInt(2);
     var rows = new ArrayList<List<SupportSearch.Slot>>();
-    int count = 1 + random.nextInt(2);
-    for (int row = 0; row < count; row++) {
-      int supports = 1 + random.nextInt(count == 1 ? 3 : 2);
-      int least = 1 + random.nextInt(6);
-      var slots = new ArrayList<SupportSearch.Slot>();
-      for (int i = 0; i < supports; i++) {
-        int wanted =
-            (int) Places.block(Ratio.of((long) length * (i + 1), supports + 1), length, thick);
+    int left = 5;
+    while (left > 0 && (rows.isEmpty() || random.nextInt(3) > 0)) {
+      int supports = random.nextBoolean() ? 1 : 1 + random.nextInt(Math.min(3, left));
+      List<SupportSearch.Slot> made =
+          !rows.isEmpty() && random.nextInt(4) == 0 && rows.getLast().size() <= left
+              ? rows.getLast()
+              : row(random, length, supports);
+      rows.add(made);
+      left -= made.size();
+    }
+    return new Question(length, 1 + random.nextInt(7), 1 + random.nextInt(7), span(random), rows);
+  }
+
+  /// A question that is the same seen from either end: rows with their mirror images, and rows that
+  /// are their own.
+  private static Question symmetric(Random random) {
+    int length = 8 + random.nextInt(20);
+    var rows = new ArrayList<List<SupportSearch.Slot>>();
+    int left = 6;
+    while (left >= 2 && (rows.isEmpty() || random.nextInt(3) > 0)) {
+      List<SupportSearch.Slot> one = row(random, length, 1);
+      SupportSearch.Slot slot = one.getFirst();
+      if (random.nextInt(3) == 0) {
+        // A row that is its own mirror image, sometimes twice.
+        int middle = (length + 1 - slot.thick()) / 2;
         var places = new ArrayList<Integer>();
-        for (int place = wanted - 3; place <= wanted + 3; place++) {
-          if (place >= 0 && place + thick <= length + 1 && random.nextInt(3) > 0) {
-            places.add(place);
-          }
+        for (int place : slot.places()) {
+          int near = Math.min(middle, Math.max(0, place));
+          places.add(near);
+          places.add(mirror(length, slot, near));
         }
-        if (places.isEmpty()) {
-          places.add(wanted);
-        }
-        slots.add(new SupportSearch.Slot(wanted, thick, least, places));
-      }
-      rows.add(slots);
-    }
-    OptionalLong span =
-        random.nextBoolean() ? OptionalLong.empty() : OptionalLong.of(2 + random.nextInt(12));
-    return new Question(length, 1 + random.nextInt(2), span, rows);
-  }
-
-  /// The same question with every place seen from the other end.
-  private static Question mirrored(Question question) {
-    var rows = new ArrayList<List<SupportSearch.Slot>>();
-    for (List<SupportSearch.Slot> row : question.rows()) {
-      var slots = new ArrayList<SupportSearch.Slot>();
-      for (SupportSearch.Slot slot : row) {
-        int mirror = question.length() + 1 - slot.thick();
-        slots.addFirst(
+        var own =
             new SupportSearch.Slot(
-                mirror - slot.wanted(),
-                slot.thick(),
-                slot.least(),
-                slot.places().stream().map(place -> mirror - place).sorted().toList()));
+                middle, slot.thick(), 0, places.stream().distinct().sorted().toList(), slot.kind());
+        if (2 * middle != length + 1 - slot.thick()) {
+          continue;
+        }
+        rows.add(List.of(own));
+        left--;
+        if (random.nextBoolean() && left > 0) {
+          rows.add(List.of(own));
+          left--;
+        }
+      } else {
+        List<SupportSearch.Slot> made =
+            left >= 4 && random.nextBoolean() ? row(random, length, 2) : one;
+        rows.add(made);
+        rows.add(mirrored(length, made));
+        left -= 2 * made.size();
       }
-      rows.add(slots);
     }
-    return new Question(question.length(), question.abutment(), question.span(), rows);
-  }
-
-  /// The question and its mirror image in one, row by row.
-  private static Question symmetric(Question question) {
-    Question other = mirrored(question);
-    var rows = new ArrayList<List<SupportSearch.Slot>>();
-    for (int row = 0; row < question.rows().size(); row++) {
-      var half = question.rows().get(row).getFirst();
-      int mirror = question.length() + 1 - half.thick();
-      // One support on each side of the middle.
-      int wanted = Math.min(half.wanted(), Math.max(0, mirror / 2 - 2));
-      var places = half.places().stream().filter(place -> place <= mirror / 2 + 1).toList();
-      if (places.isEmpty()) {
-        places = List.of(wanted);
-      }
-      rows.add(
-          List.of(
-              new SupportSearch.Slot(wanted, half.thick(), half.least(), places),
-              new SupportSearch.Slot(
-                  mirror - wanted,
-                  half.thick(),
-                  half.least(),
-                  places.stream().map(place -> mirror - place).sorted().toList())));
+    if (rows.isEmpty()) {
+      List<SupportSearch.Slot> one = row(random, length, 1);
+      rows.add(one);
+      rows.add(mirrored(length, one));
     }
-    return new Question(other.length(), question.abutment(), question.span(), rows);
+    Collections.shuffle(rows, random);
+    int abutment = 1 + random.nextInt(7);
+    return new Question(length, abutment, abutment, span(random), rows);
   }
 
   private static SupportSearch search(Question question) {
     return new SupportSearch(
-        question.length(), question.abutment(), question.abutment(), question.span());
+        question.length(), question.startAbutment(), question.endAbutment(), question.span());
   }
 
   /// Every way to give each support one of its places.
@@ -106,7 +153,7 @@ class SupportSearchTest {
         var longer = new ArrayList<int[]>();
         for (int[] places : rows) {
           for (int place : slot.places()) {
-            int[] one = java.util.Arrays.copyOf(places, places.length + 1);
+            int[] one = Arrays.copyOf(places, places.length + 1);
             one[places.length] = place;
             longer.add(one);
           }
@@ -130,8 +177,8 @@ class SupportSearchTest {
   private static boolean valid(Question question, List<int[]> layout) {
     int length = question.length();
     var held = new ArrayList<int[]>();
-    held.add(new int[] {0, question.abutment() - 1});
-    held.add(new int[] {length + 1 - question.abutment(), length});
+    held.add(new int[] {0, question.startAbutment() - 1});
+    held.add(new int[] {length + 1 - question.endAbutment(), length});
     for (int row = 0; row < layout.size(); row++) {
       List<SupportSearch.Slot> slots = question.rows().get(row);
       for (int i = 0; i < slots.size(); i++) {
@@ -155,7 +202,7 @@ class SupportSearchTest {
     if (question.span().isEmpty()) {
       return true;
     }
-    held.sort(java.util.Comparator.comparingInt(stations -> stations[0]));
+    held.sort(Comparator.comparingInt(stations -> stations[0]));
     long end = held.getFirst()[1];
     for (int[] next : held) {
       if (next[0] - end - 1 > question.span().getAsLong()) {
@@ -188,80 +235,127 @@ class SupportSearchTest {
     return largest;
   }
 
-  private static boolean mirrorsItself(Question question, List<int[]> layout) {
-    for (int row = 0; row < layout.size(); row++) {
-      int[] places = layout.get(row);
-      for (int i = 0; i < places.length; i++) {
-        int mirror = question.length() + 1 - question.rows().get(row).get(i).thick();
-        if (places[i] + places[places.length - 1 - i] != mirror) {
+  /// What tells whether a layout of a question is the same seen from the other end.
+  private static final class Turned {
+    private final Question question;
+    private final int[] kind;
+    private final int[] other;
+
+    Turned(Question question) {
+      this.question = question;
+      var rows = question.rows();
+      kind = rows.stream().mapToInt(rows::indexOf).toArray();
+      other =
+          rows.stream().mapToInt(row -> rows.indexOf(mirrored(question.length(), row))).toArray();
+    }
+
+    /// Whether the rows with their places are the same rows with places seen from the other end.
+    boolean itself(List<int[]> layout) {
+      var here = new ArrayList<int[]>();
+      var there = new ArrayList<int[]>();
+      for (int row = 0; row < layout.size(); row++) {
+        int[] places = layout.get(row);
+        var same = new int[places.length + 1];
+        var turned = new int[places.length + 1];
+        same[0] = kind[row];
+        turned[0] = other[row];
+        for (int i = 0; i < places.length; i++) {
+          same[i + 1] = places[i];
+          turned[places.length - i] =
+              mirror(question.length(), question.rows().get(row).get(i), places[i]);
+        }
+        here.add(same);
+        there.add(turned);
+      }
+      here.sort(Arrays::compare);
+      there.sort(Arrays::compare);
+      for (int i = 0; i < here.size(); i++) {
+        if (!Arrays.equals(here.get(i), there.get(i))) {
           return false;
         }
       }
+      return true;
     }
-    return true;
   }
 
-  /// Checks the search's answer against the best of every layout there is.
-  private static void assertBest(Question question, List<List<int[]>> allowed) {
-    var found = search(question).layout(question.rows());
-    var valid = allowed.stream().filter(layout -> valid(question, layout)).toList();
+  private static String shown(List<int[]> layout) {
+    return layout.stream().map(Arrays::toString).toList().toString();
+  }
 
-    assertEquals(!valid.isEmpty(), found.isPresent(), question.toString());
-    if (found.isEmpty()) {
-      return;
-    }
-    assertTrue(valid(question, found.get()), question.toString());
-    long total = valid.stream().mapToLong(layout -> total(question, layout)).min().orElseThrow();
-    assertEquals(total, total(question, found.get()), question.toString());
+  /// Checks a layout against the best of those allowed.
+  private static void assertBest(Question question, List<int[]> found, List<List<int[]>> allowed) {
+    assertTrue(valid(question, found), question + " " + shown(found));
+    long total = allowed.stream().mapToLong(layout -> total(question, layout)).min().orElseThrow();
+    assertEquals(total, total(question, found), question + " " + shown(found));
     long largest =
-        valid.stream()
+        allowed.stream()
             .filter(layout -> total(question, layout) == total)
             .mapToLong(layout -> largest(question, layout))
             .min()
             .orElseThrow();
-    assertEquals(largest, largest(question, found.get()), question.toString());
+    assertEquals(largest, largest(question, found), question.toString());
+  }
+
+  /// Checks the search's answers against every layout there is, mirrored ones first where the
+  /// question is mirrored.
+  private static boolean assertAnswers(Question question) {
+    var valid = all(question).stream().filter(layout -> valid(question, layout)).toList();
+    var found = search(question).layout(question.rows());
+    var any = search(question).any(question.rows());
+
+    assertEquals(!valid.isEmpty(), found.isPresent(), question.toString());
+    assertEquals(!valid.isEmpty(), any.isPresent(), question.toString());
+    if (valid.isEmpty()) {
+      return false;
+    }
+    assertTrue(valid(question, any.get()), question.toString());
+    assertEquals(
+        valid.stream().mapToLong(layout -> total(question, layout)).min().orElseThrow(),
+        total(question, any.get()),
+        question.toString());
+
+    var turned = new Turned(question);
+    boolean alike =
+        question.startAbutment() == question.endAbutment() && turned.itself(wanted(question));
+    var symmetric = alike ? valid.stream().filter(turned::itself).toList() : valid;
+    if (alike && !symmetric.isEmpty()) {
+      assertTrue(turned.itself(found.get()), question.toString());
+      assertBest(question, found.get(), symmetric);
+      return true;
+    }
+    assertBest(question, found.get(), valid);
+    return false;
+  }
+
+  private static List<int[]> wanted(Question question) {
+    return question.rows().stream()
+        .map(row -> row.stream().mapToInt(SupportSearch.Slot::wanted).toArray())
+        .toList();
   }
 
   @Test
   void findsTheBestLayoutWhereThereIsOne() {
     var random = new Random(208);
     for (int i = 0; i < 20_000; i++) {
-      Question question = question(random);
-      // A question that mirrors itself is judged among its mirrored layouts first.
-      Question other = mirrored(question);
-      if (other.equals(question)) {
-        continue;
-      }
-      assertBest(question, all(question));
+      assertAnswers(question(random));
     }
   }
 
   @Test
-  void givesMirroredSupportsAMirroredLayoutWhereThereIsOne() {
+  void givesMirroredRowsAMirroredLayoutWhereThereIsOne() {
     var random = new Random(8);
     int mirrored = 0;
-    for (int i = 0; i < 20_000; i++) {
-      Question question = symmetric(question(random));
-      var symmetric =
-          all(question).stream()
-              .filter(layout -> mirrorsItself(question, layout))
-              .filter(layout -> valid(question, layout))
-              .toList();
-      if (symmetric.isEmpty()) {
-        assertBest(question, all(question));
-      } else {
+    for (int i = 0; i < 8_000; i++) {
+      if (assertAnswers(symmetric(random))) {
         mirrored++;
-        var found = search(question).layout(question.rows()).orElseThrow();
-        assertTrue(mirrorsItself(question, found), question.toString());
-        assertBest(question, symmetric);
       }
     }
-    assertTrue(mirrored > 5_000, "only " + mirrored + " mirrored layouts");
+    assertTrue(mirrored > 2_000, "only " + mirrored + " mirrored layouts");
   }
 
   @Test
   void endsTheGapBeforeASupportWhereTheEndAbutmentBegins() {
-    var inside = new SupportSearch.Slot(28, 1, 0, List.of(28));
+    var inside = new SupportSearch.Slot(28, 1, 0, List.of(28), 0);
 
     var found = new SupportSearch(30, 5, 10, OptionalLong.of(20)).layout(List.of(List.of(inside)));
 

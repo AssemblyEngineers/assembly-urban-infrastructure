@@ -12,6 +12,19 @@ import java.util.TreeMap;
 /// them in the order of the stations they end up at, and keeps, for each way the ones so far can
 /// end, the best way to get there.
 ///
+/// Two ways end alike when what comes after them cannot tell them apart, so a way keeps only that:
+/// for each row how many of its supports are placed, and the place of the last of them for as long
+/// as `least` can still reach it, then the latest place and the last station covered. A way is
+/// dropped as soon as some row has a support that can no longer be placed. Of rows that have the
+/// same supports, the earlier stays ahead, and of single supports the one wanted earlier goes first
+/// wherever the two could change places. Both lose no layout that another does not equal.
+///
+/// Cost: with `w` places for each support, `r` rows that repeat and `n` supports, the search takes
+/// `O(n * w^2 * (least + 1)^(r - 1))` steps for rows that repeat alone. Rows that stand once add
+/// nothing where each can change places with its neighbors. Where their places differ so that they
+/// cannot, the ways can double with each row whose places overlap the others', and only the number
+/// of such rows at one spot bounds them.
+///
 /// Stations here count from the start of the structure.
 final class SupportSearch {
   /// One support to place.
@@ -20,7 +33,9 @@ final class SupportSearch {
   /// @param least the closest it may come to the one before it in its row, 0 for a support that
   ///   does not repeat
   /// @param places the first stations it can stand at, in order
-  record Slot(int wanted, int thick, long least, List<Integer> places) {
+  /// @param kind the same for two rows that are built alike, so that one can stand for the other
+  ///   seen from the other end
+  record Slot(int wanted, int thick, long least, List<Integer> places, int kind) {
     Slot {
       places = List.copyOf(places);
     }
@@ -31,6 +46,26 @@ final class SupportSearch {
   /// @param total how far they have moved in all
   /// @param toward how much closer to the middle their moves have brought them
   private record Way(long total, long toward, Way before, int row, int place) {}
+
+  /// One run of the search.
+  ///
+  /// @param rows the supports it places
+  /// @param mate for each row, the row that mirrors it, when the two share the supports of one of
+  ///   them between their first halves, else -1
+  /// @param ahead for each row, an earlier row with the same supports, which stays ahead of it,
+  ///   else -1
+  /// @param whole the rows whose first halves `rows` holds, or null when `rows` is all of them
+  private record Pass(List<List<Slot>> rows, int[] mate, int[] ahead, List<List<Slot>> whole) {
+    int count() {
+      int count = 0;
+      for (int row = 0; row < rows.size(); row++) {
+        if (mate[row] < 0 || mate[row] > row) {
+          count += rows.get(row).size();
+        }
+      }
+      return count;
+    }
+  }
 
   private final int length;
   private final int startAbutment;
@@ -47,123 +82,196 @@ final class SupportSearch {
   }
 
   /// The first station of each support of the best layout, row by row, or empty when there is no
-  /// layout. Supports that mirror themselves get the best layout that mirrors itself, where there
-  /// is one. The best has the smallest total move, then the smallest largest move, then the moves
-  /// that lead toward the middle, then the earlier stations.
+  /// layout. Where the rows mirror themselves or one another, it is the best layout that mirrors
+  /// itself, if there is one. The best has the smallest total move, then the smallest largest move,
+  /// then the moves that lead toward the middle, then the earlier stations.
   ///
   /// @param rows the supports of each row, in the order of their wanted places
   Optional<List<int[]>> layout(List<List<Slot>> rows) {
-    if (mirrored(rows)) {
-      Optional<List<int[]>> both = best(halves(rows), rows);
-      if (both.isPresent()) {
-        return both;
-      }
-    }
-    return best(rows, null);
+    Optional<List<int[]>> mirrored = mirrored(rows);
+    return mirrored.isPresent() ? mirrored : plain(rows);
   }
 
-  /// The least largest move with which the total stays the smallest, and the layout with it.
-  ///
-  /// @param placed the supports the search places
-  /// @param mirrorOf the whole rows when `placed` is their first halves, else null
-  private Optional<List<int[]>> best(List<List<Slot>> placed, List<List<Slot>> mirrorOf) {
-    Optional<Way> widest = run(placed, mirrorOf, Integer.MAX_VALUE);
-    if (widest.isEmpty()) {
+  /// The best layout that mirrors itself, empty when the rows do not or there is none.
+  Optional<List<int[]>> mirrored(List<List<Slot>> rows) {
+    return partners(rows).flatMap(partner -> best(halves(rows, partner)));
+  }
+
+  /// The best layout, whether or not it mirrors itself.
+  Optional<List<int[]>> plain(List<List<Slot>> rows) {
+    return best(all(rows));
+  }
+
+  /// Some layout, the one with the smallest total move, or empty when there is none. It is found in
+  /// one run of the search.
+  Optional<List<int[]>> any(List<List<Slot>> rows) {
+    Pass pass = all(rows);
+    return run(pass, Integer.MAX_VALUE).map(way -> places(way, pass));
+  }
+
+  /// The row that mirrors each row, itself for one that mirrors itself alone, or empty when the
+  /// rows are not the same seen from either end. Rows with the same supports that mirror themselves
+  /// are taken two at a time, so that one can move one way and the other the other.
+  Optional<int[]> partners(List<List<Slot>> rows) {
+    if (startAbutment != endAbutment) {
       return Optional.empty();
     }
-    long total = widest.get().total();
-    int low = 0;
-    int high = largestMove(placed, places(widest.get(), placed));
-    while (low < high) {
-      int middle = low + (high - low) / 2;
-      Optional<Way> found = run(placed, mirrorOf, middle);
-      if (found.isPresent() && found.get().total() == total) {
-        high = middle;
+    var partner = new int[rows.size()];
+    Arrays.fill(partner, -1);
+    for (int row = 0; row < rows.size(); row++) {
+      if (partner[row] >= 0) {
+        continue;
+      }
+      int other = row + 1;
+      while (other < rows.size()
+          && !(partner[other] < 0 && mirrors(rows.get(row), rows.get(other)))) {
+        other++;
+      }
+      if (other < rows.size()) {
+        partner[row] = other;
+        partner[other] = row;
+      } else if (mirrors(rows.get(row), rows.get(row))) {
+        partner[row] = row;
       } else {
-        low = middle + 1;
+        return Optional.empty();
       }
     }
-    List<int[]> found = places(run(placed, mirrorOf, high).orElseThrow(), placed);
-    return Optional.of(mirrorOf == null ? found : whole(found, mirrorOf));
-  }
-
-  private static int largestMove(List<List<Slot>> rows, List<int[]> places) {
-    int most = 0;
-    for (int row = 0; row < rows.size(); row++) {
-      for (int i = 0; i < places.get(row).length; i++) {
-        most = Math.max(most, Math.abs(places.get(row)[i] - rows.get(row).get(i).wanted()));
-      }
-    }
-    return most;
-  }
-
-  private static List<int[]> places(Way way, List<List<Slot>> rows) {
-    var places = new ArrayList<int[]>();
-    var left = new int[rows.size()];
-    for (int row = 0; row < rows.size(); row++) {
-      left[row] = rows.get(row).size();
-      places.add(new int[left[row]]);
-    }
-    for (Way at = way; at.before() != null; at = at.before()) {
-      places.get(at.row())[--left[at.row()]] = at.place();
-    }
-    return places;
+    return Optional.of(partner);
   }
 
   private int mirror(Slot slot, int place) {
     return length + 1 - slot.thick() - place;
   }
 
-  /// Whether the supports and what they can take are the same seen from either end.
-  private boolean mirrored(List<List<Slot>> rows) {
-    if (startAbutment != endAbutment) {
+  /// Whether one row is the other seen from the other end.
+  private boolean mirrors(List<Slot> row, List<Slot> other) {
+    if (row.size() != other.size()) {
       return false;
     }
-    for (List<Slot> row : rows) {
-      for (int i = 0; i < row.size(); i++) {
-        Slot one = row.get(i);
-        Slot other = row.get(row.size() - 1 - i);
-        boolean alike =
-            one.thick() == other.thick()
-                && one.least() == other.least()
-                && mirror(one, one.wanted()) == other.wanted()
-                && one.places().size() == other.places().size()
-                && one.places().stream()
-                    .allMatch(place -> other.places().contains(mirror(one, place)));
-        if (!alike) {
-          return false;
-        }
+    for (int i = 0; i < row.size(); i++) {
+      Slot one = row.get(i);
+      Slot two = other.get(row.size() - 1 - i);
+      boolean alike =
+          one.kind() == two.kind()
+              && one.thick() == two.thick()
+              && one.least() == two.least()
+              && mirror(one, one.wanted()) == two.wanted()
+              && one.places().size() == two.places().size()
+              && one.places().stream().allMatch(place -> two.places().contains(mirror(one, place)));
+      if (!alike) {
+        return false;
       }
     }
     return true;
   }
 
-  /// The first half of each row. A support in the middle of an odd row can only take the place that
-  /// is its own mirror image.
-  private List<List<Slot>> halves(List<List<Slot>> rows) {
+  private Pass all(List<List<Slot>> rows) {
+    var mate = new int[rows.size()];
+    Arrays.fill(mate, -1);
+    var ahead = new int[rows.size()];
+    for (int row = 0; row < rows.size(); row++) {
+      ahead[row] = rows.subList(0, row).lastIndexOf(rows.get(row));
+    }
+    return new Pass(rows, mate, ahead, null);
+  }
+
+  /// What the search places for a layout that mirrors itself: of a row that mirrors itself alone,
+  /// its first half, and of two rows that mirror each other, as many supports of the two together
+  /// as one of them has. All of them stand before the middle or on it.
+  private Pass halves(List<List<Slot>> rows, int[] partner) {
     var halves = new ArrayList<List<Slot>>();
-    for (List<Slot> row : rows) {
-      var half = new ArrayList<Slot>(row.subList(0, row.size() / 2));
-      if (row.size() % 2 == 1) {
-        Slot middle = row.get(row.size() / 2);
+    var mate = new int[rows.size()];
+    var ahead = new int[rows.size()];
+    for (int row = 0; row < rows.size(); row++) {
+      List<Slot> whole = rows.get(row);
+      boolean alone = partner[row] == row;
+      mate[row] = alone ? -1 : partner[row];
+      // Two rows with the same supports can always be read as the one ahead and its mirror image.
+      boolean twins = !alone && partner[row] < row && whole.equals(rows.get(partner[row]));
+      ahead[row] = twins ? partner[row] : -1;
+
+      var half = new ArrayList<Slot>();
+      for (int i = 0; i < (alone ? whole.size() / 2 : whole.size()); i++) {
+        half.add(before(whole.get(i)));
+      }
+      if (alone && whole.size() % 2 == 1) {
+        Slot middle = whole.get(whole.size() / 2);
         List<Integer> own =
             middle.places().stream().filter(place -> mirror(middle, place) == place).toList();
-        half.add(new Slot(middle.wanted(), middle.thick(), middle.least(), own));
+        half.add(at(middle, own));
       }
       halves.add(half);
     }
-    return halves;
+    return new Pass(halves, mate, ahead, rows);
   }
 
-  /// Both halves of each row.
-  private List<int[]> whole(List<int[]> halves, List<List<Slot>> rows) {
+  /// A support held to the places before the middle or on it.
+  private Slot before(Slot slot) {
+    return at(slot, slot.places().stream().filter(place -> place <= mirror(slot, place)).toList());
+  }
+
+  private static Slot at(Slot slot, List<Integer> places) {
+    return new Slot(slot.wanted(), slot.thick(), slot.least(), places, slot.kind());
+  }
+
+  /// The least largest move with which the total stays the smallest, and the layout with it.
+  private Optional<List<int[]>> best(Pass pass) {
+    Optional<Way> widest = run(pass, Integer.MAX_VALUE);
+    if (widest.isEmpty()) {
+      return Optional.empty();
+    }
+    long total = widest.get().total();
+    int low = 0;
+    int high = largestMove(widest.get(), pass);
+    while (low < high) {
+      int middle = low + (high - low) / 2;
+      Optional<Way> found = run(pass, middle);
+      if (found.isPresent() && found.get().total() == total) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
+    }
+    return Optional.of(places(run(pass, high).orElseThrow(), pass));
+  }
+
+  private static int largestMove(Way way, Pass pass) {
+    var left = new int[pass.rows().size()];
+    for (Way at = way; at.before() != null; at = at.before()) {
+      left[at.row()]++;
+    }
+    int most = 0;
+    for (Way at = way; at.before() != null; at = at.before()) {
+      int wanted = pass.rows().get(at.row()).get(--left[at.row()]).wanted();
+      most = Math.max(most, Math.abs(at.place() - wanted));
+    }
+    return most;
+  }
+
+  /// The place of each support of each whole row.
+  private List<int[]> places(Way way, Pass pass) {
+    List<List<Slot>> rows = pass.rows();
+    var taken = new ArrayList<List<Integer>>();
+    rows.forEach(_ -> taken.add(new ArrayList<>()));
+    for (Way at = way; at.before() != null; at = at.before()) {
+      taken.get(at.row()).addFirst(at.place());
+    }
+    if (pass.whole() == null) {
+      return taken.stream().map(row -> row.stream().mapToInt(Integer::intValue).toArray()).toList();
+    }
+
     var whole = new ArrayList<int[]>();
     for (int row = 0; row < rows.size(); row++) {
-      var places = new int[rows.get(row).size()];
-      for (int i = 0; i < halves.get(row).length; i++) {
-        int place = halves.get(row)[i];
-        places[places.length - 1 - i] = mirror(rows.get(row).get(i), place);
-        places[i] = place;
+      List<Slot> slots = pass.whole().get(row);
+      var places = new int[slots.size()];
+      int mate = pass.mate()[row] < 0 ? row : pass.mate()[row];
+      for (int i = 0; i < taken.get(row).size(); i++) {
+        places[i] = taken.get(row).get(i);
+      }
+      // The rest are the mirror images of what the row's mate, or the row itself, has before.
+      for (int i = 0; i < taken.get(mate).size(); i++) {
+        int last = places.length - 1 - i;
+        places[last] = mirror(slots.get(last), taken.get(mate).get(i));
       }
       whole.add(places);
     }
@@ -171,25 +279,23 @@ final class SupportSearch {
   }
 
   /// The best way through the supports with no move larger than `bound`.
-  private Optional<Way> run(List<List<Slot>> rows, List<List<Slot>> mirrorOf, int bound) {
-    // For each way: the supports placed in each row and the place of the last of them, or -1, then
-    // the latest place and the last station covered.
+  private Optional<Way> run(Pass pass, int bound) {
+    int rows = pass.rows().size();
+    // For each way: the supports placed in each row and the place of the last of them, or -1 when
+    // nothing that follows depends on it, then the latest place and the last station covered.
     Map<int[], Way> ways = new TreeMap<>(Arrays::compare);
-    var start = new int[2 * rows.size() + 2];
-    Arrays.fill(start, -1);
-    for (int row = 0; row < rows.size(); row++) {
-      start[2 * row] = 0;
+    var start = new int[2 * rows + 2];
+    for (int row = 0; row < rows; row++) {
+      start[2 * row + 1] = -1;
     }
-    start[start.length - 2] = 0;
     start[start.length - 1] = startAbutment - 1;
     ways.put(start, new Way(0, 0, null, -1, -1));
 
-    int count = rows.stream().mapToInt(List::size).sum();
-    for (int step = 0; step < count; step++) {
+    for (int step = 0; step < pass.count(); step++) {
       Map<int[], Way> next = new TreeMap<>(Arrays::compare);
       for (Map.Entry<int[], Way> way : ways.entrySet()) {
-        for (int row = 0; row < rows.size(); row++) {
-          extend(next, way.getKey(), way.getValue(), rows.get(row), row, bound);
+        for (int row = 0; row < rows; row++) {
+          extend(next, way.getKey(), way.getValue(), pass, row, bound);
         }
       }
       ways = next;
@@ -198,31 +304,37 @@ final class SupportSearch {
     Way found = null;
     for (Map.Entry<int[], Way> way : ways.entrySet()) {
       int[] key = way.getKey();
-      if (mirrorOf == null ? reachesEnd(key) : joins(key, mirrorOf)) {
+      if (pass.whole() == null ? reachesEnd(key) : meets(key)) {
         found = found == null ? way.getValue() : better(found, way.getValue());
       }
     }
     return Optional.ofNullable(found);
   }
 
+  /// Whether a row of a way has all its supports, counting those of the row's mate.
+  private static boolean done(int[] key, Pass pass, int row) {
+    int mate = pass.mate()[row];
+    int placed = key[2 * row] + (mate < 0 ? 0 : key[2 * mate]);
+    return placed >= pass.rows().get(row).size();
+  }
+
   /// Adds the next support of a row to a way, at each place it can take.
-  private void extend(
-      Map<int[], Way> next, int[] key, Way way, List<Slot> slots, int row, int bound) {
+  private void extend(Map<int[], Way> next, int[] key, Way way, Pass pass, int row, int bound) {
     int placed = key[2 * row];
-    if (placed == slots.size()) {
+    int ahead = pass.ahead()[row];
+    if (done(key, pass, row) || ahead >= 0 && key[2 * ahead] <= placed) {
       return;
     }
+    List<Slot> slots = pass.rows().get(row);
     Slot slot = slots.get(placed);
     int latest = key[key.length - 2];
     int covered = key[key.length - 1];
     for (int place : slot.places()) {
       long move = Math.abs(place - slot.wanted());
       boolean early = place < latest;
-      // The gap before a support that stands in the end abutment ends where the abutment begins.
-      int ends = Math.min(place, length + 1 - endAbutment);
-      boolean apart = span.isPresent() && ends - covered - 1 > span.getAsLong();
-      boolean close = placed > 0 && close(slots.get(placed - 1), key[2 * row + 1], slot, place);
-      if (move > bound || early || apart || close) {
+      boolean apart = span.isPresent() && gap(covered, place) > span.getAsLong();
+      boolean close = key[2 * row + 1] >= 0 && close(pass, row, placed, key[2 * row + 1], place);
+      if (move > bound || early || apart || close || passes(key, pass, row, place)) {
         continue;
       }
       int[] reached = key.clone();
@@ -230,23 +342,176 @@ final class SupportSearch {
       reached[2 * row + 1] = place;
       reached[key.length - 2] = place;
       reached[key.length - 1] = Math.max(covered, place + slot.thick() - 1);
+      if (!joins(reached, pass, row) || !forget(reached, pass)) {
+        continue;
+      }
       var longer = new Way(way.total() + move, way.toward() + toward(slot, place), way, row, place);
       next.merge(reached, longer, SupportSearch::better);
     }
   }
 
+  /// The stations between what is covered and a support, or the end abutment where the support
+  /// stands in it.
+  private long gap(int covered, int place) {
+    return Math.min(place, length + 1 - endAbutment) - covered - 1L;
+  }
+
+  /// Whether a single support would be placed here although another support could take the place
+  /// and lose nothing. That is its mate, when the support is wanted past the middle and the two are
+  /// halves, or a support wanted before it that could take this place and leave this one any place
+  /// it may go to later. The layout with the two changed over covers the same stations and moves no
+  /// more, so it is the one to find.
+  private boolean passes(int[] key, Pass pass, int row, int place) {
+    if (!single(pass, row)) {
+      return false;
+    }
+    Slot slot = pass.rows().get(row).getFirst();
+    int mate = pass.mate()[row];
+    if (mate >= 0 && far(slot)) {
+      return pass.rows().get(mate).getFirst().places().contains(place);
+    }
+    for (int other = 0; other < pass.rows().size(); other++) {
+      if (other != row && yields(key, pass, row, other, place)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Whether a single support should leave a place to another row's, which is wanted before it.
+  private boolean yields(int[] key, Pass pass, int row, int other, int place) {
+    if (!single(pass, other) || done(key, pass, other) || key[2 * other] > 0) {
+      return false;
+    }
+    Slot slot = pass.rows().get(row).getFirst();
+    Slot first = pass.rows().get(other).getFirst();
+    int theirs = pass.mate()[other];
+    boolean before =
+        first.wanted() < slot.wanted() || first.wanted() == slot.wanted() && other < row;
+    return before
+        && !(theirs >= 0 && far(first))
+        && first.thick() == slot.thick()
+        && first.places().contains(place)
+        && covers(slot, first, place)
+        && (theirs < 0 || covers(slot, pass.rows().get(theirs).getFirst(), place));
+  }
+
+  /// Whether a support is wanted past the middle of the structure.
+  private boolean far(Slot slot) {
+    return mirror(slot, slot.wanted()) < slot.wanted();
+  }
+
+  /// Whether a support can take each place of another from `place` on.
+  private static boolean covers(Slot slot, Slot other, int place) {
+    return other.places().stream()
+        .allMatch(later -> later < place || slot.places().contains(later));
+  }
+
+  /// Whether a row has one support in all, so that nothing but the span ties it to another place.
+  private static boolean single(Pass pass, int row) {
+    return (pass.whole() == null ? pass.rows() : pass.whole()).get(row).size() == 1;
+  }
+
+  /// Whether two neighbors of a half, or their mirror images, come closer than `least`. The two
+  /// differ where an even support stands at the exact middle.
+  private boolean close(Pass pass, int row, int placed, int before, int place) {
+    List<Slot> slots = pass.rows().get(row);
+    Slot slot = slots.get(placed);
+    if (close(slots.get(placed - 1), before, slot, place)) {
+      return true;
+    }
+    if (pass.whole() == null) {
+      return false;
+    }
+    List<Slot> turned = pass.whole().get(mateOf(pass, row));
+    Slot first = turned.get(turned.size() - 1 - placed);
+    Slot second = turned.get(turned.size() - placed);
+    return close(first, mirror(first, place), second, mirror(second, before));
+  }
+
+  private static int mateOf(Pass pass, int row) {
+    return pass.mate()[row] < 0 ? row : pass.mate()[row];
+  }
+
+  /// Whether the support just placed, when it is the last of two halves, keeps `least` from the
+  /// mirror images that follow: in its own row and in its mate's.
+  private boolean joins(int[] key, Pass pass, int row) {
+    if (pass.whole() == null || !done(key, pass, row)) {
+      return true;
+    }
+    int mate = mateOf(pass, row);
+    return join(key, pass, row, mate) && join(key, pass, mate, row);
+  }
+
+  private boolean join(int[] key, Pass pass, int row, int mate) {
+    int mine = key[2 * row];
+    int theirs = key[2 * mate];
+    List<Slot> slots = pass.whole().get(row);
+    // With nothing to mirror, and at the middle support of an odd row, nothing is left to join.
+    boolean odd = mate == row && slots.size() % 2 == 1;
+    if (odd || mine == 0 || theirs == 0 || key[2 * row + 1] < 0 || key[2 * mate + 1] < 0) {
+      return true;
+    }
+    Slot after = slots.get(mine);
+    return !close(slots.get(mine - 1), key[2 * row + 1], after, mirror(after, key[2 * mate + 1]));
+  }
+
+  /// Drops from a way what nothing that follows depends on, and says whether every row can still be
+  /// filled.
+  private boolean forget(int[] key, Pass pass) {
+    int latest = key[key.length - 2];
+    for (int row = 0; row < pass.rows().size(); row++) {
+      if (done(key, pass, row)) {
+        key[2 * row + 1] = -1;
+      } else if (key[2 * row + 1] >= 0 && passed(key, pass, row, latest)) {
+        key[2 * row + 1] = -1;
+      }
+    }
+
+    for (int row = 0; row < pass.rows().size(); row++) {
+      int mate = pass.mate()[row];
+      if (!done(key, pass, row)
+          && !fits(key, pass, row, latest)
+          && (mate < 0 || !fits(key, pass, mate, latest))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Whether the last support of a row is so far behind that `least` no longer reaches it. `least`
+  /// is at least the gap that any two neighbors are held to.
+  private boolean passed(int[] key, Pass pass, int row, int latest) {
+    List<Slot> slots = pass.rows().get(row);
+    Slot slot = slots.get(Math.min(key[2 * row], slots.size() - 1));
+    return Places.middle(latest, slot.thick(), length)
+            - Places.middle(key[2 * row + 1], slot.thick(), length)
+        > Math.max(1, slot.least());
+  }
+
+  /// Whether the next support of a row has a place left.
+  private boolean fits(int[] key, Pass pass, int row, int latest) {
+    List<Slot> slots = pass.rows().get(row);
+    int placed = key[2 * row];
+    if (placed >= slots.size() || slots.get(placed).places().isEmpty()) {
+      return false;
+    }
+    Slot slot = slots.get(placed);
+    int farthest = slot.places().getLast();
+    int last = key[2 * row + 1];
+    return farthest >= latest && (last < 0 || !close(slots.get(placed - 1), last, slot, farthest));
+  }
+
   /// Whether two neighbors of a row come closer than `least`, middle to middle. They never have to
   /// stand farther apart than where they are wanted.
   private boolean close(Slot before, int beforePlace, Slot slot, int place) {
-    long floor = Math.max(1, Math.min(slot.least(), apart(before, before.wanted(), slot)));
+    long wanted =
+        Places.middle(slot.wanted(), slot.thick(), length)
+            - Places.middle(before.wanted(), before.thick(), length);
+    long floor = Math.max(1, Math.min(slot.least(), wanted));
     return Places.middle(place, slot.thick(), length)
             - Places.middle(beforePlace, before.thick(), length)
         < floor;
-  }
-
-  private long apart(Slot before, int beforePlace, Slot slot) {
-    return Places.middle(slot.wanted(), slot.thick(), length)
-        - Places.middle(beforePlace, before.thick(), length);
   }
 
   /// How much closer to the middle of the structure a place is than the wanted one, in half
@@ -264,28 +529,12 @@ final class SupportSearch {
   }
 
   private boolean reachesEnd(int[] key) {
-    long gap = length + 1L - endAbutment - key[key.length - 1] - 1;
-    return span.isEmpty() || gap <= span.getAsLong();
+    return span.isEmpty() || gap(key[key.length - 1], length + 1) <= span.getAsLong();
   }
 
-  /// Whether the first halves and their mirror images keep `least` and the span across the middle.
-  /// The support in the middle of an odd row was checked against the one before it already.
-  private boolean joins(int[] key, List<List<Slot>> rows) {
-    for (int row = 0; row < rows.size(); row++) {
-      int count = rows.get(row).size();
-      int half = count / 2;
-      if (count % 2 == 1 || count == 0) {
-        continue;
-      }
-      Slot last = rows.get(row).get(half - 1);
-      Slot first = rows.get(row).get(half);
-      int place = key[2 * row + 1];
-      if (close(last, place, first, mirror(last, place))) {
-        return false;
-      }
-    }
-    // The covered stations of the first halves end at `covered`, so those of their mirror images
-    // start at length - covered.
+  /// Whether the span holds across the middle. The covered stations of the first halves end at
+  /// `covered`, so those of their mirror images start at `length - covered`.
+  private boolean meets(int[] key) {
     long gap = length - 2L * key[key.length - 1] - 1;
     return span.isEmpty() || gap <= span.getAsLong();
   }
