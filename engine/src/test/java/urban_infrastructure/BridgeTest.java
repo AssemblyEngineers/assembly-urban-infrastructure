@@ -112,6 +112,16 @@ final class BridgeTest {
             SpatialClass.FIXTURE,
             SpatialClass.EARTH),
         roles.stream().map(RoleDeclaration::spatialClass).toList());
+    // The solved file names a role by its place in this list.
+    assertEquals(
+        List.of(
+            Bridge.BODY,
+            Bridge.SURFACE,
+            Bridge.EDGE,
+            Bridge.OVERLAY,
+            Bridge.FIXTURE,
+            Bridge.GROUND),
+        Bridge.ROLES);
   }
 
   @Test

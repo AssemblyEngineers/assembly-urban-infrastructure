@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
@@ -103,6 +104,25 @@ final class BridgeCheckTest {
               .collect(Collectors.toSet()),
           type);
     }
+  }
+
+  @Test
+  void handsTheCheckTheBoxesTheBearingBlocksAndEveryStation() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    var kept = new Box(new Position(5, 50, -5), new Position(6, 51, -4));
+    var held = new Box(new Position(9, 50, -5), new Position(9, 51, -4));
+    site.bridge.put("keep", List.of(kept));
+    site.protections.add(held);
+
+    CheckRequest request = asked(site);
+
+    assertEquals(List.of(kept), request.keepOut().keep());
+    assertEquals(List.of(held), request.keepOut().protections());
+    assertEquals(41, request.deckColumns().size());
+    assertTrue(request.deckColumns().contains(new Position(40, 64, 0)));
+    assertTrue(request.world().natural().test("minecraft:dirt"));
+    assertFalse(request.world().bears().test("minecraft:dirt"));
+    assertTrue(request.world().bears().test("minecraft:stone"));
   }
 
   @Test

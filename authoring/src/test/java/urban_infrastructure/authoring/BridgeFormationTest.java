@@ -87,6 +87,26 @@ final class BridgeFormationTest {
     assertEquals(from, rows(up.solved()));
   }
 
+  @Test
+  void holdsSoilAsGroundAndKeepsTheRowOfAnAbutmentThatAFootingReachesInto() {
+    // A beam rests on a bearing at each end, whose footing shares columns with the abutment.
+    BridgeSite site = BridgeSite.straight("std_beam", 14);
+    for (long z = -3; z <= 3; z++) {
+      for (long x = -3; x <= 17; x++) {
+        site.blocks.put(new Position(x, 41, z), "minecraft:dirt");
+      }
+    }
+
+    var rows = rows(site.solved());
+
+    assertEquals(
+        List.of("-1 at 63 clear 9", "0 at 63 clear 9", "1 at 63 clear 9", "2 at 41 clear 0"),
+        heights(rows.get(0)));
+    assertEquals(
+        List.of("-1 at 41 clear 0", "0 at 41 clear 0", "1 at 41 clear 0", "2 at 41 clear 0"),
+        heights(rows.get(1)));
+  }
+
   private static List<Integer> across(List<Formation.Row> rows) {
     return rows.stream().map(Formation.Row::z).toList();
   }

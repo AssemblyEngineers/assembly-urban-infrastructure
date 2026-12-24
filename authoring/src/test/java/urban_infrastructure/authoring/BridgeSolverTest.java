@@ -4,10 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Optional;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.Stop;
+import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -175,9 +182,18 @@ final class BridgeSolverTest {
       site.blocks.put(new Position(x, 62, 0), "minecraft:oak_leaves");
     }
 
+    for (Position at :
+        List.of(new Position(0, 61, 0), new Position(0, 62, 0), new Position(0, 62, -1))) {
+      site.blocks.put(at, "minecraft:oak_leaves");
+    }
+
     Stopped stopped = site.stopped();
 
-    assertTrue(stopped.summary().contains("part of a tree"), stopped.summary());
+    // The first cell by x, then z, then y.
+    assertEquals(
+        "The bridge arch would take part of a tree, minecraft:oak_leaves at [0, 62, -1]. A bridge"
+            + " fells no tree yet, so clear it or move the line.",
+        stopped.summary());
   }
 
   /// A road 5 wide at height 50 across the bridge at x = 20, built in the world.
@@ -335,7 +351,118 @@ final class BridgeSolverTest {
     Stopped stopped = site.stopped();
 
     assertTrue(stopped.summary().contains("such as a road"), stopped.summary());
-    assertEquals("crosses", stopped.stops().getFirst().subject().orElseThrow().member().text());
+    assertEquals("crosses", member(stopped));
+
+    site.road.put("width", 3L);
+    site.bridge.put("crosses", List.of("road", "lane"));
+
+    assertEquals(
+        Optional.of(new StopSubject(new Name("arch"), new Name("crosses"), 1)),
+        site.stopped().stops().getFirst().subject());
+  }
+
+  private static String member(Stopped stopped) {
+    return stopped.stops().getFirst().subject().orElseThrow().member().text();
+  }
+
+  @Test
+  void stopsADeckThroughAKeepBoxOrAProtectedOne() {
+    var box = new Box(new Position(20, 64, -1), new Position(20, 65, 1));
+    BridgeSite kept = BridgeSite.straight("std_piers", 40).valley(40);
+    kept.bridge.put("keep", List.of(box));
+    BridgeSite held = BridgeSite.straight("std_piers", 40).valley(40);
+    held.protections.add(box);
+
+    Stopped keep = kept.stopped();
+    Stopped protection = held.stopped();
+
+    assertEquals(
+        "The structure arch would touch keep box 1, from [20, 64, -1] to [20, 65, 1].",
+        keep.summary());
+    assertEquals("keep", member(keep));
+    assertEquals(
+        "The site protects the box from [20, 64, -1] to [20, 65, 1], which the structure arch would"
+            + " touch.",
+        protection.summary());
+    assertEquals(Optional.empty(), protection.stops().getFirst().subject());
+  }
+
+  @Test
+  void namesTheStationTheBoxAndTheMemberToChangeOfAReason() {
+    var box = new Box(new Position(7, 60, 0), new Position(7, 63, 0));
+    BridgeDesign design = BridgeDesign.read(BridgeSite.straight("std_beam", 14).problem());
+    var members = new ArrayList<String>();
+    for (String word :
+        List.of("in_water", "keep", "built", "unnamed", "max_span", "protected", "spacing")) {
+      Stopped stopped =
+          BridgeWords.refused(
+              design, List.of(new Supports.Rejection(word, box, 7, Optional.of(new Name("lane")))));
+      Stop stop = stopped.stops().getFirst();
+
+      assertTrue(stop.reason().startsWith("The bridge arch has no layout: at station 7, "), word);
+      assertEquals(box, stop.box(), word);
+      members.add(
+          stop.subject()
+              .map(subject -> subject.element().text() + "." + subject.member().text())
+              .orElse("none"));
+    }
+
+    assertEquals(
+        List.of(
+            "arch.in_water",
+            "arch.keep",
+            "arch.crosses",
+            "arch.crosses",
+            "std_beam.max_span",
+            "none",
+            "arch.path"),
+        members);
+  }
+
+  @Test
+  void namesTheRoadInTheWayOfEachSupportAndTellsLegsThatFaredAlikeOnce() {
+    BridgeSite site = BridgeSite.straight("std_bents", 40).valley(40);
+    site.road.put("line", List.of(new Position(13, 55, -30), new Position(13, 55, 30)));
+    site.road.put("width", 1L);
+    site.lane.put("line", List.of(new Position(27, 55, -30), new Position(27, 55, 30)));
+    site.lane.put("width", 1L);
+    for (long z = -30; z <= 30; z++) {
+      site.blocks.put(new Position(13, 55, z), "minecraft:gray_concrete");
+      site.blocks.put(new Position(27, 55, z), "minecraft:gray_concrete");
+    }
+    site.bridge.put("crosses", List.of("road", "lane"));
+
+    assertEquals(
+        "3 spans, the longest 13 stations. The support wanted at station 14 stands at station 15:"
+            + " road is in the way, with the clear height over it. The support wanted at station 26"
+            + " stands at station 25: lane is in the way, with the clear height over it.",
+        layout(site.solved()));
+  }
+
+  @Test
+  void stopsAStepInTheLineAndOneInTheCellsLaid() {
+    BridgeSite steep = BridgeSite.straight("std_piers", 6);
+    steep.bridge.put("path", List.of(new Position(0, 64, 0), new Position(6, 76, 0)));
+    steep.bridge.put("max_grade", new Rational(2, 1));
+    BridgeSite laid = BridgeSite.straight("std_piers", 40).valley(40);
+    laid.relaid =
+        lowered -> {
+          var cells = new LinkedHashMap<>(((Lowered) lowered).cells());
+          LoweredCell deck = cells.get(new Position(20, 64, 0));
+          if (deck != null) {
+            cells.put(new Position(20, 66, 0), deck);
+          }
+          return new Lowered(cells, ((Lowered) lowered).slots());
+        };
+
+    assertEquals(
+        "The deck of arch steps 2 blocks at station 0, to the column beside it at station 1. Climb"
+            + " over a longer run, turn less sharply or narrow the deck.",
+        steep.stopped().summary());
+    assertEquals(
+        "The deck of arch steps 2 blocks at station 19, from [19, 64, 0] to [20, 66, 0] beside it."
+            + " Climb over a longer run, turn less sharply or narrow the deck.",
+        laid.stopped().summary());
   }
 
   @Test
@@ -351,6 +478,7 @@ final class BridgeSolverTest {
     assertTrue(
         stopped.summary().startsWith("The bridge arch would displace water at [18, 64, 0]."),
         stopped.summary());
+    assertEquals("path", member(stopped));
   }
 
   @Test
