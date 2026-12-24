@@ -25,6 +25,7 @@ import urban_infrastructure.authoring.KeepOut;
 ///         water,
 ///         stations,
 ///         hostDeck,
+///         hostDeckOfTheStretch,
 ///         recorded);
 /// ```
 ///
@@ -40,10 +41,12 @@ import urban_infrastructure.authoring.KeepOut;
 /// @param deckColumns the columns the deck has to cover, one for each station of the structure's
 ///   stretch, which a bridge cannot leave empty. Only the x and z of each say which column it is.
 ///   The y is where a report puts a column without deck
-/// @param carried the blocks of the deck of the element the structure carries, along the
-///   structure's own stretch and not the whole of its line, or none. They stay that element's. A
-///   stretch that passes over itself at another height fails `deck_is_continuous`, which reads the
-///   highest block of a column
+/// @param carried the blocks of the whole deck of the element the structure carries, or none. They
+///   stay that element's, and a column, a cap and the floating search go through them as through
+///   the structure's own
+/// @param carriedStretch those of `carried` along the structure's own stretch, or none. Only
+///   `deck_is_continuous` reads them. A stretch that passes over itself at another height fails
+///   that row, which reads the highest block of a column
 /// @param own the cells the structure has recorded as its own, which it may replace and remove
 public record CheckRequest(
     CheckKind kind,
@@ -56,11 +59,12 @@ public record CheckRequest(
     List<CheckClearance> water,
     Set<Position> deckColumns,
     Set<Position> carried,
+    Set<Position> carriedStretch,
     Set<Position> own) {
   /// Copies the collections.
   ///
-  /// @throws IllegalArgumentException when a bridge gives no column for its deck, which is a fault
-  ///   of the caller
+  /// @throws IllegalArgumentException when a bridge gives no column for its deck, or a block of the
+  ///   stretch's deck is none of the whole deck, which are faults of the caller
   public CheckRequest {
     Objects.requireNonNull(kind, "a check needs the kind of structure");
     Objects.requireNonNull(keepOut, "a check needs the boxes to keep out of");
@@ -75,6 +79,11 @@ public record CheckRequest(
       throw new IllegalArgumentException("a check of a bridge needs the columns of its deck");
     }
     carried = Set.copyOf(carried);
+    carriedStretch = Set.copyOf(carriedStretch);
+    if (!carried.containsAll(carriedStretch)) {
+      throw new IllegalArgumentException(
+          "the deck of the stretch is not part of the whole carried deck");
+    }
     own = Set.copyOf(own);
   }
 }

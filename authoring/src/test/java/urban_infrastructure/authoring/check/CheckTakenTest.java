@@ -117,6 +117,13 @@ final class CheckTakenTest {
   }
 
   @Test
+  void aBlockOfTheCarriedDeckBeyondTheStretchMayNotBeTaken() {
+    HandBuilt bridge = HandBuilt.bridge().set(2, 11, 1, BEAM).carriesBeyond(2, 11, 1);
+
+    assertOnly(bridge.check(), ALLOWED, at(2, 11, 1));
+  }
+
+  @Test
   void everyRoadIsMeasuredAndASupportStandsInNone() {
     HandBuilt bridge = HandBuilt.bridge().road(surface(5, 0), 2);
 

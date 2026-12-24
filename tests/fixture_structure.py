@@ -16,7 +16,7 @@ from pathlib import Path
 from fixture_acceptance import accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import MIN_Y, planned_cells, save_capture
-from fixture_kits import with_hand_built
+from fixture_kits import inputs_with_the_kit_blocks, with_hand_built
 from fixture_publication import private_site
 from fixture_road import EAST_LEG, ROAD_FILES
 
@@ -118,6 +118,11 @@ def solve(ae, site, inputs, *names):
             assert result["report"]["summary"].endswith(CHECKED), result["report"]
         accept_solution(site, result, name, member, design)
     return list(results)
+
+
+def offered(site):
+    """The solutions that solves have staged for the editor to apply."""
+    return list(site.glob(".ae/jobs/*/solution"))
 
 
 def input_members(site, name):
@@ -465,7 +470,47 @@ def stop_for_what_the_check_finds(ae, site):
         " or is one the snapshot lacks. Cells [3, -60, 25].",
         None,
     )
-    assert not (site / "data/solved/arc.solved").exists()
+    assert not offered(site)
+
+
+# A road with one corner, and a suspension bridge on a stretch of it that starts and ends beside the
+# corner.
+BENT_ROAD = """
+test_road road {
+  line = [[4, -60, 10], [25, -60, 4], [21, -60, 28]]
+  radius = [6]
+  width = 5
+}
+"""
+BENT_STRETCH = """
+test_structure one {
+  type = std_suspension
+  carries = road
+  from = 25
+  to = 45
+  width = 5
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+"""
+
+
+def carry_a_stretch_of_a_bent_road(ae, site):
+    """A tower at the end of a stretch of a road passes blocks of the road's deck beyond the
+    stretch. The layout leaves them to the road, and the check lets the tower stand on through
+    them."""
+    (site / "post.ae").unlink()
+    (site / "road.ae").write_text(BENT_ROAD)
+    (site / "structure.ae").write_text(BENT_STRETCH)
+    inputs = inputs_with_the_kit_blocks(site)
+    results = solve_stale(ae, site, inputs)
+    assert list(results) == ["road", "one"], results
+    assert results["one"]["report"]["summary"].endswith(CHECKED), results["one"]["report"]
+    assert len(offered(site)) == 2, offered(site)
+    accept_solution(site, results["road"], "road", "formation", "road.ae")
+    accept_solution(site, results["one"], "one", "solved", "structure.ae")
+
+    event = run(ae, site, "plan", *inputs)[-1]
+    assert event["event"] == "finished" and event["findings"] == [], event
 
 
 def stop_each_design(ae, site, inputs):
@@ -855,6 +900,7 @@ def verify_structures(runtime, target):
         draw_another_section,
         check_arch,
         stop_for_what_the_check_finds,
+        carry_a_stretch_of_a_bent_road,
     ):
         with private_site(target) as site:
             check(ae, site)

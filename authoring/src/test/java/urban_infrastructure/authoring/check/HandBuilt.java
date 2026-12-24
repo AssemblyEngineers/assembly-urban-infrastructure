@@ -54,6 +54,7 @@ final class HandBuilt {
   private final Map<Position, BlockState> blocks = new HashMap<>();
   private final Set<Position> own = new HashSet<>();
   private final Set<Position> carried = new HashSet<>();
+  private final Set<Position> stretch = new HashSet<>();
   private final Set<Position> columns = new HashSet<>();
   private final Set<Position> uncaptured = new HashSet<>();
   private final Set<Position> cleared = new HashSet<>();
@@ -131,7 +132,14 @@ final class HandBuilt {
     return this;
   }
 
+  /// Carries a block of a deck along the structure's stretch.
   HandBuilt carries(long x, long y, long z) {
+    stretch.add(new Position(x, y, z));
+    return carriesBeyond(x, y, z);
+  }
+
+  /// Carries a block of the deck that lies beyond the structure's stretch.
+  HandBuilt carriesBeyond(long x, long y, long z) {
     carried.add(new Position(x, y, z));
     return this;
   }
@@ -213,12 +221,19 @@ final class HandBuilt {
             water,
             columns,
             carried,
+            stretch,
             own));
   }
 
   private static final Set<String> ROCK = Set.of("minecraft:stone");
   private static final Set<String> NATURAL =
-      Set.of("minecraft:stone", "minecraft:dirt", "minecraft:kelp");
+      Set.of(
+          "minecraft:stone",
+          "minecraft:dirt",
+          "minecraft:kelp",
+          "minecraft:short_grass",
+          "minecraft:oak_leaves",
+          "minecraft:snow");
 
   /// The bridge as a solver saves it and a lowerer reads it.
   private Solved solved() {

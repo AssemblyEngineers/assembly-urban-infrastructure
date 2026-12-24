@@ -50,11 +50,27 @@ final class CheckedLayoutTest {
 
   private static final LongBinaryOperator LEVEL = (x, z) -> BED;
 
+  /// Rock as far under the deck as the test site of the fixture has it.
+  private static final LongBinaryOperator NEAR = (x, z) -> 96;
+
   /// The tag of a column of a support.
   private static final Pattern COLUMN = Pattern.compile("t(5(0[1-9]|[1-9][0-9])|600)x?");
 
   /// A layout over rock up to the height that `top` gives each column, with what it lowers to.
   private record Laid(StructureLine line, Set<Position> carried, Map<Position, LoweredCell> cells) {
+    /// The blocks of the carried deck whose nearest station is one of the structure's.
+    private Set<Position> stretch() {
+      var first = HostLine.firstStations(line.stations(), 0, line.stations().size() - 1);
+      var blocks = new HashSet<Position>();
+      for (Position block : carried) {
+        int station = HostLine.nearest(new Position(block.x(), 0, block.z()), first);
+        if (station >= line.first() && station <= line.last()) {
+          blocks.add(block);
+        }
+      }
+      return blocks;
+    }
+
     CheckReport check(LongBinaryOperator top, Map<Position, LoweredCell> set) {
       return StructureCheck.run(request(top, set));
     }
@@ -80,8 +96,9 @@ final class CheckedLayoutTest {
           world,
           List.of(),
           List.of(),
-          Set.copyOf(line.stations()),
+          Set.copyOf(line.stations().subList(line.first(), line.last() + 1)),
           carried,
+          stretch(),
           Set.of());
     }
 
@@ -184,6 +201,48 @@ final class CheckedLayoutTest {
         assertEquals(List.of(), failed(laid.check(LEVEL)), line.corners() + " " + width);
       }
     }
+  }
+
+  /// A tower at the end of a stretch of a road passes blocks of the road's deck beyond the stretch.
+  /// The layout leaves them to the road, and the tower stands on through them.
+  @Test
+  void aBridgeOnAStretchOfARoadPassesBesideTheDeckBeyondIt() {
+    Laid laid =
+        suspended(
+            List.of(new Position(3, 100, 16), new Position(15, 100, 6), new Position(21, 100, 17)),
+            7,
+            7,
+            19);
+
+    assertEquals(List.of(), failed(laid.check(NEAR)));
+  }
+
+  /// A wrong solver: its tower takes a block of the road beyond the structure's stretch.
+  @Test
+  void aTowerThatTakesABlockOfTheRoadBeyondTheStretchIsCaught() {
+    Laid laid =
+        suspended(
+            List.of(new Position(0, 100, 0), new Position(26, 100, 0), new Position(65, 100, 12)),
+            13,
+            2,
+            36);
+    assertEquals(List.of(), failed(laid.check(NEAR)));
+    var road = new Position(34, 100, 5);
+    assertFalse(laid.cells().containsKey(road));
+    assertTrue(laid.carried().contains(road));
+
+    var wrong = new HashMap<>(laid.cells());
+    wrong.put(road, laid.cells().get(new Position(34, 99, 5)));
+    CheckReport report = laid.check(NEAR, wrong);
+
+    assertEquals(List.of("cells_allowed"), failed(report));
+    assertEquals(List.of(road), report.failures().getFirst().cells());
+  }
+
+  /// A `std_suspension` on a stretch of a road 5 wide with one corner, over rock close under it.
+  private static Laid suspended(List<Position> corners, long radius, int first, int last) {
+    StructureLine line = EngineSite.part(corners, List.of(0L, radius, 0L), first, last);
+    return lay("std_suspension", line, TypeDeck.carried(5, 1), ground(NEAR));
   }
 
   /// Rock rims at the deck or one below it stand right under the deck, so the abutments have no
