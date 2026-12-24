@@ -40,7 +40,8 @@ final class BridgeWords {
     String named = crossed.map(Name::text).orElse("a road");
     return switch (word) {
       case "over_road" -> named + " is in the way, with the clear height over it";
-      case "over_water" -> "a cap would not clear water";
+      // Said of a support that is left out, and of a bridge that may stand in water and is refused.
+      case "over_water" -> "a cap would be too low over water";
       case "in_water" -> "a support would stand in water, and in_water is not yes";
       case "keep" -> "a keep box is in the way";
       case "protected" -> "a box the site protects is in the way";
@@ -48,7 +49,8 @@ final class BridgeWords {
       case "no_bearing" -> "nothing under a support bears it";
       case "on_ground" -> "the ground takes every leg and no cap rests on rock";
       case "loose_cap" -> "part of a cap would be held by nothing";
-      case "unnamed" -> "something built stands under the bridge that crosses does not name";
+      // Also a natural block that the tables do not know, such as ice.
+      case "unnamed" -> "a block there is neither known natural ground nor named in crosses";
       case "spacing" -> "no layout keeps the least distance between supports";
       case "max_span" ->
           "no layout keeps every span within max_span, "
@@ -59,8 +61,8 @@ final class BridgeWords {
           "the bridge itself does not clear "
               + crossed.map(Name::text).orElse("the road or water under it");
       case "long" -> "a support is longer than the bridge";
-      // A column is read downward, so this is where the site ends before any rock does.
-      case "uncaptured" -> "no rock bears the bridge above the bottom of the site";
+      // A column is read downward, so this is mostly the bottom of the site.
+      case "uncaptured" -> "the site ends before any rock bears the bridge";
       default -> word;
     };
   }
