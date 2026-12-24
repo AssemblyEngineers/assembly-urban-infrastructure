@@ -302,7 +302,8 @@ A solver can read only the elements that its target names directly.
 The declaration does not make the reader's saved solution stale when the host changes. The
 reader has to do that itself: its solver saves the digest that `digestOf` gives for the host in
 its payload, and its lowerer compares the saved digest with `digestOf` and refuses with
-`stale_solution` when they differ.
+`stale_solution` when they differ. [How staleness flows](#how-staleness-flows) says which edits
+reach a reader, and which reads a kind [must not add](#reads-a-kind-must-not-add).
 
 `HostLine` refuses a named element that has no `line`, fewer than two or more than 1,024
 corners, no `radius` member, a number of radii other than one for each inner corner, no odd
@@ -319,10 +320,16 @@ No road component exists yet, so the tests use their own, [`tests/road`](tests/r
 component id `roadfixture` and one kind, `test_road`. It is installed only in the offline
 fixture site and is never published.
 
-It keeps `line`, `radius`, `width` and a solved `formation` in Earthworks' format, which an
-earthwork reads when it lists the road in `fits`. It owns its deck, one walked sweep with a gray
-concrete surface and a smooth stone edge on each side, so a structure that carries it builds only
-underneath.
+It keeps `line`, `radius`, `width`, `kit` and two solved members that one solve gives. The
+`formation` is in Earthworks' format, which an earthwork reads when it lists the road in `fits`.
+`solved` says what the two were solved from, since that format has room for neither: a version
+byte, 1, the digest of the road's own members and the digest of the kit's bytes.
+
+It owns its deck, one walked sweep drawn from the kit's section `deck_` and the width, such as
+`deck_3`, so a structure that carries it builds only underneath. The paint `deck` is the surface
+and every other paint an edge. The section has to be one block thick under the whole width, and
+its blocks are not turned with the line. The fixture site's [road kit](fixture/data/kits/road.aekit)
+draws gray concrete with a smooth stone edge on each side.
 
 A station stands on the ground when the highest rock or soil block under the center of the deck
 has at most 2 cells between it and the deck, and is at most 8 blocks above the deck's
@@ -330,19 +337,13 @@ surface. At those stations the formation pins the block directly under the deck 
 width, with 9 clear cells above it for the deck and 8 blocks over it. It asks for nothing
 elsewhere.
 
-The Engine does not compare a saved formation with its road's members. The road's lowerer does
-not either, because Earthworks' format has no room to record what a formation was solved from.
-After editing `line`, `radius` or `width`, solve the road again by name with
-`ae solve road --component roadfixture --solver formation`.
-
-When an edit leaves members that no deck can be laid from, such as a missing radius or an even
-width, the lowerer refuses with `stale_solution`. `ae plan` then reports the road as needing a
-solve, and the solve gives the reason. It uses that word because the Engine runs no solver while
-the lowerer refuses in other words. A deck that lowers but that the Engine finds fault with, such
-as one with cells outside the site or with blocks left floating, also stops the solve, with the
-Engine's finding instead of the road's reason. A line that the lowerer can lay and the solver
-would refuse, such as a slant climb, plans against the old formation until the road is solved
-again by name.
+The lowerer refuses with `stale_solution` once the road's own members or the bytes of its kit
+differ from those in `solved`, so `ae plan` reports the road as needing a solve and
+`ae solve --stale` gives one. It refuses with the same word for members or a kit that no deck can
+be laid from, since the Engine runs no solver while the lowerer refuses in other words, and the
+solve then gives the reason. A deck that lowers but that the Engine finds fault with, such as one
+with cells outside the site or with blocks left floating, also stops the solve, with the Engine's
+finding instead of the road's reason.
 
 The road's solve stops, with the reason and the member at fault, when:
 
@@ -358,6 +359,8 @@ The road's solve stops, with the reason and the member at fault, when:
 * a climbing run is on a slant instead of along x or z
 * a climb comes within half the deck width of a sharp turn
 * the road comes back within its width of itself at another height
+* the kit has no section `deck_` and the width, or that section is not one block thick under the
+  whole width
 * the ground under it was not captured
 
 The last three limits on climbs exist because one sweep gives each column the height of a station
@@ -437,16 +440,11 @@ ranges, and these.
 | `section` | Name | A section of the kit, for the kinds that read one |
 | `solved` | Data file | What the structure's solver saved. The solver writes it |
 
-`ae solve --stale` solves the element named in `carries` before the structure. A
-[solved file](docs/formats.md) records the digest of the structure's own members, of its type, of
-the element it carries and of the kit's bytes, the default type's and the default kit's included.
-The lowerer refuses with `missing_solution` when nothing is saved and with `stale_solution` when
-one of these has changed, and `ae plan` then reports the structure as needing a solve. So an edit
-to a type reaches the structures that use it, an edit to the host's line reaches the structures
-that carry it, and an edit to a kit reaches the structures built of it. The digest of the carried
-element covers its data files, so solving the host again, which replaces what its solver saved,
-such as a road's formation, also makes the structures that carry it stale. A solver that reads the
-site's protections is also stale once they change.
+A [solved file](docs/formats.md) records the digest of the structure's own members, of its type,
+of the element it carries and of the kit's bytes, the default type's and the default kit's
+included. The lowerer refuses with `missing_solution` when nothing is saved and with
+`stale_solution` when one of these has changed, and `ae plan` then reports the structure as needing
+a solve. [How staleness flows](#how-staleness-flows) says which edits do that.
 
 A default kit comes from the library of a component, which `ae component add` locks in `ae.lock`
 along with it. When the default cannot be used, `ae plan` reports `AE2344` at the name of each
@@ -461,9 +459,10 @@ names one of the [shipped kits](#the-shipped-kits) as its default yet.
 
 No kind of structure exists yet, so the tests use their own, [`tests/structure`](tests/structure/),
 with the component id `structurefixture` and one kind, `test_structure`. It is installed only in the
-offline fixture site and is never published. It has the members above and `width`, an odd number
-from 1 to 9. Its component carries a library whose `kits/plain.aekit` is the default of `kit` and
-whose `test_beam` is the default of `type`.
+offline fixture site and is never published. It has the members above, `width`, an odd number
+from 1 to 9, and a second solved member, `formation`, in Earthworks' format. Its component
+carries a library whose `kits/plain.aekit` is the default of `kit` and whose `test_beam` is the
+default of `type`.
 
 Its solver, `deck`, lays the structure's `bridge_type` with the library, on a level bed at the
 bottom of the site. On a path of its own the deck is drawn from the kit's section that `section`
@@ -472,6 +471,11 @@ the host's deck and draws none. The solver checks the line for steps before it l
 the deck's cells as the Engine gives them, and all the cells against `keep` and the protections. It
 also stops on an even width or one outside 1 to 9, on a kit with no role `deck` for a deck of its
 own and on a structure the Engine cannot plan.
+
+One solve gives the `solved` file and the `formation`, so the component declares authoring API
+0.2.6, and it requires `earthworks` for the format. The formation pins the block under the line at
+the structure's first and last station, which gives an earthwork that lists the structure in
+`fits` ground to meet.
 
 [`fixture/structure.ae`](fixture/structure.ae) declares four of them. `arc` turns a rounded corner
 on its own path and `ramp` climbs on one. `over` carries the whole stand-in road and `span` a
@@ -482,6 +486,80 @@ they share without a finding. `arc` and `over` leave `kit` out, and the other tw
 `planTest` also lowers the Engine's own `arch` fixture, written as a `bridge_type`, and compares it
 cell by cell, and a type with three guides, braces and two slots on a straight line, a curve and a
 climb on slants.
+
+## How staleness flows
+
+`ae solve --stale` solves each element that lacks a solved file or has a stale one, after the
+elements it reads, and proposes the answers as one review set. A road, a structure that carries it
+and an earthwork that lists the structure in `fits` are solved in that order. The files of one
+solve are accepted or refused together.
+
+`planTest` checks the two tables below with the [stand-in road](#the-stand-in-road), the
+[test structure](#the-test-structure) and an earthwork, in
+[`tests/fixture_staleness.py`](tests/fixture_staleness.py). In them, the earthworks that fit a
+structure are solved again after it.
+
+### What a structure reads
+
+| Input | Member | Declared read | What solves again |
+| --- | --- | --- | --- |
+| The carried element: its members and the bytes of its files, its kit and solved files included | `carries` | `Read.OfDigest` | The structure and the earthworks that fit it |
+| The type | `type` | `Read.OfDigest` | The structure and the earthworks that fit it |
+| The bytes of the structure's kit | `kit` | none | The structure and the earthworks that fit it |
+| The site's settings | | none | Every element |
+
+A declared read orders the solves and lets the solver take a digest. The kit needs none, since the
+file is the structure's own. The Engine records the settings in every solved file itself. A test
+in `tests/structure` fails when a kind of structure declares a read that this table does not list,
+or lacks one that it does.
+
+### What else solves again
+
+| Edit | What solves again |
+| --- | --- |
+| The structure's own members | The structure and the earthworks that fit it |
+| An earthwork's own members | That earthwork |
+| The road's members | The road, the structures that carry it and the earthworks that fit them |
+| The bytes of the road's kit | The same, though the structure has another kit |
+| The bytes of a kit that the road and the structure both name | The same |
+
+An edit of the road reaches a structure whose own kit and type did not change, since the digest of
+the carried element covers the road's files.
+
+### Accepting and building
+
+Accepting a review set makes its solved files current, so a second `ae solve --stale` solves
+nothing while nothing else changes. Building is another matter. The Engine holds a solved file to
+the cells its solver read, so a solver that read cells the applied plan then changed is stale, and
+the next `ae solve --stale` runs it again.
+
+In the test site, building the plan makes the road and the earthwork stale, and the structure waits
+for the road. The road and the structure can be solved again over what stands. The earthwork
+cannot: Earthworks 0.1.0 surveys no built block that it did not write itself, and blocks of the road
+are in its areas. `ae solve --stale` stops there, saying that the survey found a built or unknown
+block, and proposes nothing. The road and the structure can still be solved and accepted by name,
+as in `ae solve road --component roadfixture --solver formation`, but `ae plan` stays refused while
+the earthwork is stale. So before changing a built site of this shape, roll back the applied plan.
+`ae solve --stale` then solves all three in order again. Earthworks 0.1.1 lets a structure's
+formation claim the cells it holds, which this repository does not use yet.
+
+`planTest` imitates the build by writing the planned cells into the capture, and the rollback by
+going back to the first capture.
+
+### Reads a kind must not add
+
+A declared read, of a digest, a feature or the cells of another element, has that element solved
+and lowered first. Two elements that read each other have no order. So that the extension never
+makes such a pair:
+
+* A kind of structure declares no read through a member that can name an earthwork, or anything
+  else that reads the structure. An earthwork reads what it lists in `fits`.
+* A host declares no read of a structure that carries it, or of an earthwork that fits it.
+* A structure type declares no read of the structures that use it.
+
+A design can still write a loop, such as `carries = grade` on a structure that `grade` fits. The
+run then stops before its first job, so it solves nothing else either, with `AE3003` `cycle` at
+each of the two and `AE8029` `cycle`, which names both.
 
 ## Offline checks
 
@@ -517,9 +595,9 @@ kit has gets none, since only a structure's solver reads the kit.
 
 In a copy of its own, one `ae solve --stale` solves the post, the road and the test structures,
 the road before the two that carry it, and the plan has no findings. `planTest` checks the
-structures' cells, then moves the road's line, solves the road again, edits a kit that two of them
-name, edits a file that none names and installs a test component whose default kit differs in one
-cell. Each time it checks which elements need a solve. It also removes the default kit's library
+structures' cells, then moves the road's line and solves what that made stale, edits a kit that
+two of them name, edits a file that none names and installs a test component whose default kit
+differs in one cell. Each time it checks which elements need a solve. It also removes the default kit's library
 from `ae.lock`, stops the test structure's solver from edited designs and plans a climb on a slant,
 which puts two cells in some columns. It takes a role that the type needs out of a kit, writes a
 block that the registry lacks into one, then one whose sides no block pack describes, and gives a
@@ -550,6 +628,10 @@ and an element of the site with the name of a type is `AE2005`. A new bridge tha
 solves. A copy of `std_arch` gives the cells of the original, and changing the copy's rise leaves
 the structures that use `std_arch` current. `ae check` verifies only the receipt of an apply, so
 planning is what checks the library.
+
+Another copy holds the road, one structure that carries it and an earthwork that fits the
+structure. `planTest` takes them through [how staleness flows](#how-staleness-flows) and a design
+with a cycle.
 
 In another copy of the site it adds an earthwork that lists the road in `fits`, and checks that
 `ae solve --stale` solves the road first and then the earthwork. It does not accept or plan the
@@ -746,9 +828,9 @@ changes.
 Urban Infrastructure requires Earthworks, which requires the `vanilla_1_20_1` physics pack.
 The command below uses shell variables that the build does not read. Set `ENGINE` to an Engine
 installation that accepts extension API 0.5.25 and authoring API 0.2.6, `AE_VANILLA_PACK` to the
-pack's jar (the pinned runtime has it at `packs/vanilla-1.20.1/vanilla-1.20.1.jar`), and `EARTHWORKS_JAR` and
-`URBAN_INFRASTRUCTURE_JAR` to the absolute paths of the two component jars. Run this from the
-site directory.
+pack's jar (the pinned runtime has it at `packs/vanilla-1.20.1/vanilla-1.20.1.jar`), and
+`EARTHWORKS_JAR` and `URBAN_INFRASTRUCTURE_JAR` to the absolute paths of the two component jars.
+Run this from the site directory.
 
 ```sh
 "$ENGINE/ae" component add --file "$AE_VANILLA_PACK" --file "$EARTHWORKS_JAR" \

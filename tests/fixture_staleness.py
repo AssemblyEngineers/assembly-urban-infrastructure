@@ -1,0 +1,219 @@
+"""What `ae solve --stale` solves, and in what order, for the stand-in road, a test structure that
+carries it and an earthwork that lists the structure in `fits`, all against the real runtime. The
+README's "How staleness flows" states what this checks.
+
+The road draws its deck from `data/kits/road.aekit`, and the structure is built of
+`data/kits/brick.aekit`. The order of a run is read from its `job` events.
+"""
+
+from fixture_acceptance import accept_solution, solved_payload
+from fixture_ae import run, selectors, solve_stale
+from fixture_capture import planned_cells
+from fixture_kits import with_hand_built
+from fixture_publication import private_site
+from fixture_road import ROAD_FILES, formation_rows
+from fixture_runtime import ROOT
+from fixture_structure import MOVED_ROAD_LINE, ROAD_LINE, STRUCTURE_FILES, edit
+
+# The design file and the solved members of each element of the site.
+ELEMENTS = {
+    "road": ("road.ae", ROAD_FILES),
+    "span": ("span.ae", STRUCTURE_FILES),
+    "grade": ("grade.ae", "solved"),
+}
+# The order in which the three have to be solved. It is neither that of their names nor that of
+# their files, so a run that kept either would not pass.
+ALL = ["road", "span", "grade"]
+# The structure and its type are in files of their own, so that each can be edited alone.
+SPAN = """test_structure span {
+  type = local_beam
+  carries = road
+  from = 18
+  to = 30
+  width = 3
+  kit = "kits/brick.aekit"
+}
+"""
+BEAM = """bridge_type local_beam {
+  guides = [
+    { name = beam wide = 3 base = soffit up = -1 part = beam }
+  ]
+  abutment = abutment
+}
+"""
+
+
+def declare(site):
+    """Make the road, the structure that carries it and the earthwork that fits the structure the
+    whole design."""
+    for name in ("post.ae", "structure.ae", "types.ae"):
+        (site / name).unlink()
+    (site / "span.ae").write_text(SPAN)
+    (site / "beam.ae").write_text(BEAM)
+    grade = (ROOT / "fixture/grade.ae").read_text()
+    (site / "grade.ae").write_text(grade)
+    edit(site / "grade.ae", "fits = [road]", "fits = [span]")
+
+
+def solve(ae, site, inputs, expected):
+    """One run solves exactly these, in this order, and proposes them as one review set. Accept
+    the set, offer by offer. A second run then solves nothing."""
+    results = solve_stale(ae, site, inputs)
+    assert list(results) == expected, list(results)
+    for name, result in results.items():
+        design, members = ELEMENTS[name]
+        accept_solution(site, result, name, members, design)
+    again = solve_stale(ae, site, inputs)
+    assert again == {}, list(again)
+
+
+def plan(ae, site, inputs):
+    """Plan with no finding, and give the planned cells."""
+    event = run(ae, site, "plan", *inputs)[-1]
+    assert event["event"] == "finished" and event["findings"] == [], event
+    return planned_cells(site / event["path"])
+
+
+def settle(ae, site, inputs, expected):
+    solve(ae, site, inputs, expected)
+    return plan(ae, site, inputs)
+
+
+def saved(site, name):
+    """The bytes of each solved file of an element."""
+    members = ELEMENTS[name][1]
+    names = (members,) if isinstance(members, str) else members
+    return [(site / "data/solved" / f"{name}.{member}").read_bytes() for member in names]
+
+
+def check_formation(site):
+    """The structure's formation pins the block under the deck at its first and last station, which
+    are on the road's climb: stations 18 and 30, at x 11 and x 23."""
+    rows = formation_rows(solved_payload(site, "span", "formation"))
+    assert rows == [(11, 3, -60, 0, 0), (23, 3, -58, 0, 0)], rows
+
+
+def follow_the_structure(ae, site, inputs):
+    """An edit of what only the structure is made from solves it and the earthwork again, and
+    leaves the road alone."""
+    road = saved(site, "road")
+    changes = (
+        ("beam.ae", "wide = 3", "wide = 1"),
+        ("data/kits/brick.aekit", '["dd"]', '["d."]'),
+        ("span.ae", "from = 18", "from = 19"),
+    )
+    for file, old, new in changes:
+        edit(site / file, old, new)
+        settle(ae, site, inputs, ["span", "grade"])
+    assert saved(site, "road") == road
+
+
+def follow_the_earthwork(ae, site, inputs):
+    edit(site / "grade.ae", "cut_slope = 1", "cut_slope = 2")
+    settle(ae, site, inputs, ["grade"])
+
+
+def follow_the_road(ae, site, inputs):
+    """An edit of the road, of its own kit or of a kit that it shares with the structure solves all
+    three again."""
+    edit(site / "road.ae", ROAD_LINE, MOVED_ROAD_LINE)
+    settle(ae, site, inputs, ALL)
+
+    edit(site / "data/kits/road.aekit", '["cc"]', '["c."]')
+    settle(ae, site, inputs, ALL)
+
+    edit(site / "road.ae", '"kits/road.aekit"', '"kits/brick.aekit"')
+    settle(ae, site, inputs, ALL)
+    edit(site / "data/kits/brick.aekit", '["d."]', '["dd"]')
+    settle(ae, site, inputs, ALL)
+
+
+def follow_the_settings(ae, site, inputs):
+    """The Engine records the settings of the site in every solved file."""
+    edit(site / "settings.ae", "clear_over_road = 4", "clear_over_road = 5")
+    settle(ae, site, inputs, ALL)
+
+
+def refused(ae, site, inputs):
+    """The errors of a plan that the Engine refuses, as code and element."""
+    event = run(ae, site, "plan", *inputs, expect=1)[-1]
+    return sorted(
+        (one["code"], one["name"]) for one in event["findings"] if one["code"] != "AE5007"
+    )
+
+
+def follow_a_build(ae, site, inputs):
+    """Building what was planned makes the road and the earthwork stale, since their solvers read
+    cells that are now different. The road and the structure can be solved again over what stands.
+    The earthwork cannot, since Earthworks 0.1.0 surveys no built block that it did not write, so
+    `ae solve --stale` stops there and proposes nothing. With the plan rolled back it solves all
+    three."""
+    cells = settle(ae, site, inputs, ALL)
+    placed = {tuple(cell["at"]): cell["to"] for cell in cells}
+    built = with_hand_built(site, inputs, placed)
+    stale = refused(ae, site, built)
+    assert stale == [
+        ("AE3003", "grade"),
+        ("AE3003", "span"),
+        ("AE3005", "grade"),
+        ("AE3005", "road"),
+    ], stale
+
+    events = run(ae, site, "solve", "--stale", *built, expect=1)
+    order = [event["element"] for event in events if event["event"] == "job"]
+    assert order == ALL, order
+    stopped = events[-1]["result"]
+    assert events[-1]["event"] == "refused" and stopped["edit"] is None, events[-1]
+    reason = "The survey found a built or unknown block in Area 1"
+    assert stopped["report"]["summary"].startswith(reason), stopped["report"]
+
+    for name, component, solver in (
+        ("road", "roadfixture", "formation"),
+        ("span", "structurefixture", "deck"),
+    ):
+        by_name = (name, "--component", component, "--solver", solver)
+        result = run(ae, site, "solve", *by_name, *built)[-1]["result"]
+        design, members = ELEMENTS[name]
+        accept_solution(site, result, name, members, design)
+    stale = refused(ae, site, built)
+    assert stale == [("AE3005", "grade")], stale
+
+    # The capture of the site before the build is what a rollback gives back.
+    settle(ae, site, inputs, ALL)
+
+
+def refuse_a_cycle(ae, site, inputs):
+    """A structure that names an earthwork that fits it has no order with it. The run stops before
+    any job, the stale road's too, names both, and leaves the solved files as they are."""
+    before = [saved(site, name) for name in ALL]
+    edit(site / "road.ae", MOVED_ROAD_LINE, ROAD_LINE)
+    edit(site / "span.ae", "carries = road", "carries = grade")
+    events = run(ae, site, "solve", "--stale", *inputs, expect=1)
+    assert [event["event"] for event in events] == ["started", "refused"], events
+    found = [(one["code"], one["cause"], one["name"]) for one in events[-1]["findings"]]
+    assert found == [
+        ("AE3003", "cycle", "grade"),
+        ("AE3005", "stale", "road"),
+        ("AE3003", "cycle", "span"),
+        ("AE8029", "cycle", "grade, span"),
+    ], found
+    assert [saved(site, name) for name in ALL] == before
+
+
+def verify_staleness(runtime, target):
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        declare(site)
+        follow_a_build(ae, site, selectors(site))
+
+    with private_site(target) as site:
+        declare(site)
+        inputs = selectors(site)
+        settle(ae, site, inputs, ALL)
+        check_formation(site)
+        follow_the_structure(ae, site, inputs)
+        follow_the_earthwork(ae, site, inputs)
+        follow_the_road(ae, site, inputs)
+        follow_the_settings(ae, site, inputs)
+        refuse_a_cycle(ae, site, inputs)
+    print("solved a road, a structure and an earthwork in order")

@@ -1,6 +1,19 @@
 dependencies {
     compileOnly rootProject.extensionApi
     compileOnly project(':engine')
+    testImplementation rootProject.extensionApi
+    testImplementation project(':engine')
+    testImplementation platform("org.junit:junit-bom:${rootProject.junitVersion}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.test {
+    useJUnitPlatform()
+    // StructureReadsTest holds the README's table of reads to the kinds of structure.
+    workingDir rootProject.projectDir
+    inputs.file(rootProject.file('README.md')).withPropertyName('readme')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // Nothing here ships, so no jar of this project goes beside the component in build/libs.
