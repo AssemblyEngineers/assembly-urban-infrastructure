@@ -222,6 +222,16 @@ tasks.register('planTest', Exec) {
     } as CommandLineArgumentProvider)
 }
 
+tasks.register('writeTypeGoldens', Exec) {
+    group = 'build'
+    description = 'Writes the golden results of the built-in types and the gate case that places them.'
+    dependsOn 'fixtureSite'
+    commandLine python + ['tests/type_goldens.py', 'write', runtime]
+    argumentProviders.add({
+        [fixtureDirectory.get().asFile.absolutePath]
+    } as CommandLineArgumentProvider)
+}
+
 // The cuts of real worlds are kept outside the checkout. A property names another folder for them
 // or says that there are none, and otherwise the environment decides.
 tasks.register('proofTest', Exec) {

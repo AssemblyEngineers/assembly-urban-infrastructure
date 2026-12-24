@@ -1,0 +1,72 @@
+std_retaining_straight_modern_concrete
+solve: 18 stations, faces back: true, holds water: false.
+slot coping: across 0, up 2, every 1
+  7,-50,7 e  8,-50,7 e  9,-50,7 e  10,-50,7 e  11,-50,7 e  12,-50,7 e
+  13,-50,7 e  14,-50,7 e  15,-50,7 e  16,-50,7 e  17,-50,7 e  18,-50,7 e
+  19,-50,7 e  20,-50,7 e  21,-50,7 e  22,-50,7 e  23,-50,7 e  24,-50,7 e
+a = body minecraft:gray_concrete
+b = body minecraft:light_gray_concrete
+c = body minecraft:smooth_stone
+d = body minecraft:white_concrete
+layer y -60
+  3 .......aa..............aa
+  4 .......aa..............aa
+  5 .......aaaaaaaaaaaaaaaaaa
+  6 .......aaaaaaaaaaaaaaaaaa
+  7 .......aaaaaaaaaaaaaaaaaa
+  8 .......aaaaaaaaaaaaaaaaaa
+  9 .......aaaaaaaaaaaaaaaaaa
+layer y -59
+  3 .......cc..............cc
+  4 .......cc..............cc
+  5 .......cc..............cc
+  6 .......cccccccccccccccccc
+  7 .......cccccccccccccccccc
+layer y -58
+  3 .......bb..............bb
+  4 .......bb..............bb
+  5 .......bb..............bb
+  6 .......bbbbbbbbbbbbbbbbbb
+  7 .......bbbbbbbbbbbbbbbbbb
+layer y -57
+  3 .......bb..............bb
+  4 .......bb..............bb
+  5 .......bb..............bb
+  6 .......bbbbbbbbbbbbbbbbbb
+  7 .......bbbbbbbbbbbbbbbbbb
+layer y -56
+  3 .......bb..............bb
+  4 .......bb..............bb
+  5 .......bb..............bb
+  6 .......bbbbbbbbbbbbbbbbbb
+  7 .......bbbbbbbbbbbbbbbbbb
+layer y -55
+  3 .......bb..............bb
+  4 .......bb..............bb
+  5 .......bb..............bb
+  6 .......bbbbbbbbbbbbbbbbbb
+  7 .......bbbbbbbbbbbbbbbbbb
+layer y -54
+  3 .......bb..............bb
+  4 .......bb..............bb
+  5 .......bb..............bb
+  6 .......bbbbbbbbbbbbbbbbbb
+  7 .......bbbbbbbbbbbbbbbbbb
+layer y -53
+  3 .......bb..............bb
+  4 .......bb..............bb
+  5 .......bb..............bb
+  6 .......bbbbbbbbbbbbbbbbbb
+  7 .......bbbbbbbbbbbbbbbbbb
+layer y -52
+  3 .......bb..............bb
+  4 .......bb..............bb
+  5 .......bb..............bb
+  6 .......bbbbbbbbbbbbbbbbbb
+  7 .......bbbbbbbbbbbbbbbbbb
+layer y -51
+  3 .......dd..............dd
+  4 .......dd..............dd
+  5 .......dd..............dd
+  6 .......dddddddddddddddddd
+  7 .......dddddddddddddddddd

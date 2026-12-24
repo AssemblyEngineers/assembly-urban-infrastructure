@@ -16,6 +16,7 @@ from fixture_road import ROAD_FILES, check_deck, check_formation
 from fixture_runtime import ROOT, RuntimeRefused, sha, validate_runtime
 from fixture_staleness import verify_staleness
 from fixture_structure import verify_structures
+from type_goldens import verify_types
 
 FIXTURE = ROOT / "fixture"
 STONE = {"block": "minecraft:stone", "properties": {}}
@@ -243,6 +244,7 @@ def verify(runtime, target, component, earthworks, forbidden):
     verify_structures(runtime, target)
     verify_staleness(runtime, target)
     verify_shipped_kits(runtime, target)
+    verify_types(runtime, target)
     verify_library(runtime, target, component, earthworks)
     verify_allow_list(runtime, component, earthworks, forbidden)
 

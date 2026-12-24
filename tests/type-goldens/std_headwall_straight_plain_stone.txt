@@ -1,0 +1,55 @@
+std_headwall_straight_plain_stone
+solve: 13 stations, faces back: true, holds water: false.
+a = body minecraft:cobblestone
+b = body minecraft:polished_andesite
+c = body minecraft:smooth_stone
+d = body minecraft:stone_bricks
+layer y -60
+  2 ......aa.........aa
+  3 ......aa.........aa
+  4 ......aaaaaaaaaaaaa
+  5 ......aaaaaaaaaaaaa
+  6 ......aaaaaaaaaaaaa
+  7 ......aaaaaaaaaaaaa
+layer y -59
+  2 ......dd.........dd
+  3 ......dd.........dd
+  4 ......dd.........dd
+  5 ......ddddddddddddd
+  6 ......ddddddddddddd
+layer y -58
+  2 ......dd.........dd
+  3 ......dd.........dd
+  4 ......dd.........dd
+  5 ......ddddddddddddd
+  6 ......ddddddddddddd
+layer y -57
+  2 ......dd.........dd
+  3 ......dd.........dd
+  4 ......dd.........dd
+  5 ......ddddddddddddd
+  6 ......ddddddddddddd
+layer y -56
+  2 ......dd.........dd
+  3 ......dd.........dd
+  4 ......dd.........dd
+  5 ......ddddddddddddd
+  6 ......ddddddddddddd
+layer y -55
+  2 ......dd.........dd
+  3 ......dd.........dd
+  4 ......dd.........dd
+  5 ......ddddddddddddd
+  6 ......ddddddddddddd
+layer y -54
+  2 ......bb.........bb
+  3 ......bb.........bb
+  4 ......bb.........bb
+  5 ......bbbbbbbbbbbbb
+  6 ......bbbbbbbbbbbbb
+layer y -53
+  2 ......cc.........cc
+  3 ......cc.........cc
+  4 ......cc.........cc
+  5 ......ccccccccccccc
+  6 ......ccccccccccccc

@@ -1,0 +1,12 @@
+std_barrier_straight_modern_concrete
+solve: 13 stations, faces back: false, holds water: false.
+a = body minecraft:light_gray_concrete
+b = body minecraft:white_concrete
+layer y -60
+  6 ......aaaaaaaaaaaaa
+layer y -59
+  6 ......aaaaaaaaaaaaa
+layer y -58
+  6 ......aaaaaaaaaaaaa
+layer y -57
+  6 ......bbbbbbbbbbbbb

@@ -501,8 +501,8 @@ def carrying_cases():
 
 
 def solve_every_bridge_type_with_each_kit(ae, site, inputs):
-    """The test kind reads bridge types alone, so no solver takes a wall or a tunnel type yet.
-    `ShippedKitTest` lays those out with each kit. `PLANNED_CASE` and every solve of a `JOINED` type
+    """The test structure reads bridge types alone. `ShippedKitTest` lays the wall and tunnel types
+    out with each kit, and `type_goldens` plans them. `PLANNED_CASE` and every solve of a `JOINED` type
     are planned here, each by itself, and have to plan with no finding, but for those of
     `CHAIN_ON_PARAPET`, which have to give theirs."""
     cases = bridge_cases()

@@ -6,13 +6,13 @@ import subprocess
 from fixture_capture import world
 
 
-def run(ae, site, *args, expect=0):
+def run(ae, site, *args, expect=0, timeout=120):
     result = subprocess.run(
         [str(ae), "--json", *args],
         cwd=site,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=timeout,
         check=False,
     )
     # A launcher that never starts also exits 1, and says why on stderr alone.
@@ -29,9 +29,9 @@ def selectors(site):
     return ("--registry", registry, "--snapshot", snapshot)
 
 
-def solve_stale(ae, site, inputs):
+def solve_stale(ae, site, inputs, timeout=120):
     """Solve every pending element, and give each result by element name in the order they ran."""
-    events = run(ae, site, "solve", "--stale", *inputs)
+    events = run(ae, site, "solve", "--stale", *inputs, timeout=timeout)
     assert events[-1]["event"] == "finished", events[-1]
     names = [event["element"] for event in events if event["event"] == "job"]
     # The dict below would hide an element that was solved twice.

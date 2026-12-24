@@ -1,0 +1,120 @@
+std_piers_curved_modern_concrete
+solve: 31 stations of deck. Checked: supports_reach_bearing, nothing_floats, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+slot parapet_left: across 0, up 1, every 1
+  5,-53,3 e  6,-53,3 e  7,-53,3 e  8,-53,3 e  9,-53,3 e  10,-53,3 e
+  11,-53,3 e  12,-53,3 e  13,-53,3 e  14,-53,3 e  16,-53,4 e  16,-53,4 e
+  16,-53,4 e  18,-53,5 e  18,-53,5 e  19,-53,6 e  19,-53,6 s  20,-53,7 s
+  21,-53,9 s  21,-53,9 s  21,-53,9 s  22,-53,11 s  22,-53,12 s  22,-53,13 s
+  22,-53,14 s  22,-53,15 s  22,-53,16 s  22,-53,17 s  22,-53,18 s  22,-53,19 s
+  22,-53,20 s
+slot parapet_right: across 0, up 1, every 1
+  5,-53,7 e  6,-53,7 e  7,-53,7 e  8,-53,7 e  9,-53,7 e  10,-53,7 e
+  11,-53,7 e  12,-53,7 e  13,-53,7 e  14,-53,7 e  15,-53,7 e  15,-53,7 e
+  15,-53,7 e  17,-53,8 e  17,-53,8 e  17,-53,8 e  17,-53,8 s  17,-53,8 s
+  18,-53,10 s  18,-53,10 s  18,-53,10 s  18,-53,11 s  18,-53,12 s  18,-53,13 s
+  18,-53,14 s  18,-53,15 s  18,-53,16 s  18,-53,17 s  18,-53,18 s  18,-53,19 s
+  18,-53,20 s
+a = body minecraft:gray_concrete
+b = body minecraft:light_gray_concrete
+c = deck minecraft:light_gray_concrete
+d = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
+e = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=true,waterlogged=false,west=true]
+f = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=false,waterlogged=false,west=false]
+g = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=true,waterlogged=false,west=false]
+h = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=false]
+i = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
+j = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=false]
+layer y -60
+  3 .....b
+  4 .....b........aaa
+  5 .....b........aaa
+  6 .....b........aaa
+  7 .....b........aaa
+  8 ...............aa
+  9 ..................aaaa
+ 10 ..................aaaa
+ 11 ..................aaaa
+ 20 ..................bbbbb
+layer y -59
+  3 .....b
+  4 .....b
+  5 .....b.........bb
+  6 .....b.........b
+  7 .....b
+  9 ....................b
+ 10 ...................bb
+ 20 ..................bbbbb
+layer y -58
+  3 .....b
+  4 .....b
+  5 .....b.........bb
+  6 .....b.........b
+  7 .....b
+  9 ....................b
+ 10 ...................bb
+ 20 ..................bbbbb
+layer y -57
+  3 .....b
+  4 .....b
+  5 .....b.........bb
+  6 .....b.........b
+  7 .....b
+  9 ....................b
+ 10 ...................bb
+ 20 ..................bbbbb
+layer y -56
+  3 .....b
+  4 .....b
+  5 .....b.........bb
+  6 .....b.........b
+  7 .....b
+  9 ....................b
+ 10 ...................bb
+ 20 ..................bbbbb
+layer y -55
+  3 .....b
+  4 .....b
+  5 .....b.........bb
+  6 .....b.........b
+  7 .....b
+  9 ....................b
+ 10 ...................bb
+ 20 ..................bbbbb
+layer y -54
+  3 .....dddddddddddd
+  4 .....cccccccccccddd
+  5 .....cccccccccccccdd
+  6 .....ccccccccccccccdd
+  7 .....dddddddddddccccdd
+  8 ...............dddcccd
+  9 .................dcccdd
+ 10 .................ddcccd
+ 11 ..................dcccd
+ 12 ..................dcccd
+ 13 ..................dcccd
+ 14 ..................dcccd
+ 15 ..................dcccd
+ 16 ..................dcccd
+ 17 ..................dcccd
+ 18 ..................dcccd
+ 19 ..................dcccd
+ 20 ..................dcccd
+layer y -53
+  3 .....hiiiiiiiiiie
+  4 ................jie
+  5 ..................je
+  6 ...................je
+  7 .....hiiiiiiiiie....je
+  8 ...............jie...g
+  9 .................g...je
+ 10 .................je...g
+ 11 ..................g...g
+ 12 ..................g...g
+ 13 ..................g...g
+ 14 ..................g...g
+ 15 ..................g...g
+ 16 ..................g...g
+ 17 ..................g...g
+ 18 ..................g...g
+ 19 ..................g...g
+ 20 ..................f...f
