@@ -657,12 +657,69 @@ class SupportsTest {
   void movesOneRowForTheSpanOfAll() {
     var ask = SupportAsk.straight(60, SupportTerrain.flat(54));
     ask.rows.add(ask.pier(at(1, 4)));
-    ask.rows.add(ask.pier(at(3, 4)));
-    ask.maxSpan = OptionalLong.of(26);
+    ask.rows.add(ask.pier(at(2, 3)));
+    ask.maxSpan = OptionalLong.of(21);
 
     var placed = ask.placed();
 
-    assertEquals(26, placed.longestSpan());
-    assertTrue(placed.places().stream().anyMatch(support -> support.reason().equals("max_span")));
+    assertEquals(21, placed.longestSpan());
+    assertEquals(
+        1, placed.places().stream().filter(support -> support.reason().equals("max_span")).count());
+  }
+
+  @Test
+  void movesTwoRowsThatMirrorEachOtherAlike() {
+    var ask = SupportAsk.straight(523, SupportTerrain.flat(54));
+    ask.rows.add(ask.pier(at(1, 4)));
+    ask.rows.add(ask.pier(at(3, 4)));
+    ask.maxSpan = OptionalLong.of(259);
+
+    var placed = ask.placed();
+
+    assertEquals(List.of(1, -1), placed.places().stream().map(support -> support.move()).toList());
+  }
+
+  @Test
+  void sendsTwoEqualRowsOppositeWaysFromTheMiddle() {
+    var ask = SupportAsk.straight(61, SupportTerrain.flat(54)).keep(30, 31);
+    ask.rows.add(ask.pier(at(1, 2)));
+    ask.rows.add(ask.pier(at(1, 2)));
+
+    var placed = ask.placed();
+
+    assertEquals(List.of(28, 33), stations(placed).stream().sorted().toList());
+  }
+
+  @Test
+  void mirrorsNoRowOfAQuestionThatIsNotMirrored() {
+    // Each support has one place two stations inward and one three stations outward, and the two
+    // cannot both move inward. A mirrored layout moves both outward, one that is not moves one
+    // each way.
+    var mirrored = SupportAsk.straight(60, SupportTerrain.flat(54));
+    var lopsided = SupportAsk.straight(60, SupportTerrain.flat(54));
+    for (SupportAsk ask : List.of(mirrored, lopsided)) {
+      ask.keep(18, 21).keep(23, 23).keep(37, 37).keep(39, 42);
+      ask.rows.add(
+          new Supports.Row(
+              List.of(new Supports.Across(0, 1)),
+              0,
+              1,
+              1,
+              new Supports.Every(20, 17),
+              _ -> ask.deck - 1,
+              Optional.empty()));
+    }
+    lopsided.rows.add(lopsided.pier(at(1, 6)));
+
+    var alone = mirrored.placed().places();
+    var beside = lopsided.placed().places();
+
+    assertEquals(List.of(-3, 3), alone.stream().map(Supports.Place::move).toList());
+    assertEquals(
+        5,
+        beside.stream()
+            .filter(support -> support.row() == 0)
+            .mapToInt(support -> Math.abs(support.move()))
+            .sum());
   }
 }

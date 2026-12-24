@@ -1,0 +1,41 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static urban_infrastructure.authoring.SupportAsk.at;
+
+import java.time.Duration;
+import java.util.OptionalLong;
+import org.junit.jupiter.api.Test;
+
+/// Questions whose search of all rows together has to stay small.
+class SupportScaleTest {
+  @Test
+  void searchesSixtyFourFixedRowsTogether() {
+    // Two towers 257 apart, and 31 piers beside each of them, 4 stations from one another.
+    var ask = SupportAsk.straight(522, SupportTerrain.flat(54));
+    ask.rows.add(ask.pier(at(1, 4)));
+    ask.rows.add(ask.pier(at(3, 4)));
+    for (int i = 1; i <= 31; i++) {
+      ask.rows.add(ask.pier(at(i, 128)));
+      ask.rows.add(ask.pier(at(128 - i, 128)));
+    }
+    ask.maxSpan = OptionalLong.of(256);
+
+    var placed = assertTimeoutPreemptively(Duration.ofSeconds(30), ask::placed);
+
+    assertEquals(255, placed.longestSpan());
+  }
+
+  @Test
+  void refusesTwoRepeatedRowsOnTwoThousandStations() {
+    var ask = SupportAsk.straight(2000, SupportTerrain.flat(54)).keep(900, 1100);
+    ask.rows.add(ask.bent(5, new Supports.Every(40, 20)));
+    ask.rows.add(ask.bent(5, new Supports.Every(40, 20)));
+    ask.maxSpan = OptionalLong.of(60);
+
+    var refused = assertTimeoutPreemptively(Duration.ofSeconds(10), ask::refused);
+
+    assertEquals("max_span", refused.reason());
+  }
+}

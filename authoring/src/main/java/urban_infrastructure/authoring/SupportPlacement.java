@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -338,8 +339,8 @@ final class SupportPlacement {
         stands.trees());
   }
 
-  /// The first stations of the standing supports of each row. Each row is searched by itself, and
-  /// all of them together only when that breaks the span.
+  /// The first stations of the standing supports of each row. The rows are searched apart, and all
+  /// of them together only when that breaks the span.
   private Optional<List<List<Integer>>> search(List<List<Wanted>> rows, OptionalLong span) {
     SupportSearch search = search(span);
     List<List<SupportSearch.Slot>> slots = slots(rows);
@@ -347,22 +348,69 @@ final class SupportPlacement {
       return search.layout(slots).map(SupportPlacement::lists);
     }
 
-    SupportSearch alone = search(OptionalLong.empty());
-    var each = new ArrayList<List<Integer>>();
-    var held = new ArrayList<int[]>();
-    for (int i = 0; i < slots.size(); i++) {
-      var one = alone.layout(List.of(slots.get(i)));
-      if (one.isEmpty()) {
-        return Optional.empty();
-      }
-      each.add(lists(one.get()).getFirst());
-      int thick = question.rows().get(i).thick();
-      each.getLast().forEach(from -> held.add(new int[] {from, from + thick - 1}));
-    }
-    if (span.isEmpty() || longestSpan(held) <= span.getAsLong()) {
-      return Optional.of(each);
+    Optional<List<List<Integer>>> apart = apart(slots);
+    if (apart.isEmpty() || holds(apart.get(), span)) {
+      return apart;
     }
     return search.layout(slots).map(SupportPlacement::lists);
+  }
+
+  /// The best layout of the rows with no span. Where the whole question is mirrored and has a
+  /// mirrored layout, each row is searched with the one that mirrors it, and otherwise by itself.
+  private Optional<List<List<Integer>>> apart(List<List<SupportSearch.Slot>> slots) {
+    SupportSearch search = search(OptionalLong.empty());
+    Optional<int[]> partners = search.partners(slots);
+    if (partners.isPresent()) {
+      var each = new ArrayList<List<Integer>>(Collections.nCopies(slots.size(), List.of()));
+      boolean all = true;
+      for (int row = 0; row < slots.size() && all; row++) {
+        int other = partners.get()[row];
+        if (other >= row) {
+          var group = other == row ? List.of(row) : List.of(row, other);
+          var found = search.mirrored(group.stream().map(slots::get).toList());
+          all = found.isPresent();
+          for (int i = 0; all && i < group.size(); i++) {
+            each.set(group.get(i), lists(found.get()).get(i));
+          }
+        }
+      }
+      if (all) {
+        return Optional.of(each);
+      }
+    }
+
+    var each = new ArrayList<List<Integer>>();
+    for (List<SupportSearch.Slot> row : slots) {
+      var found = search.plain(List.of(row));
+      if (found.isEmpty()) {
+        return Optional.empty();
+      }
+      each.add(lists(found.get()).getFirst());
+    }
+    return Optional.of(each);
+  }
+
+  /// Whether no span of a layout is longer than the most there may be.
+  private boolean holds(List<List<Integer>> layout, OptionalLong span) {
+    return span.isEmpty() || longestSpan(held(layout)) <= span.getAsLong();
+  }
+
+  /// The first and last station of each support of a layout.
+  private List<int[]> held(List<List<Integer>> layout) {
+    var held = new ArrayList<int[]>();
+    for (int i = 0; i < layout.size(); i++) {
+      int thick = question.rows().get(i).thick();
+      layout.get(i).forEach(from -> held.add(new int[] {from, from + thick - 1}));
+    }
+    return held;
+  }
+
+  /// Some layout with no span longer than `span`, or empty when there is none. It is one run of the
+  /// search, for a refusal, which only has to know whether there is one.
+  private Optional<List<List<Integer>>> any(List<List<Wanted>> rows, long span) {
+    List<List<SupportSearch.Slot>> slots = slots(rows);
+    SupportSearch search = search(OptionalLong.of(span));
+    return search.any(slots).map(SupportPlacement::lists);
   }
 
   private SupportSearch search(OptionalLong span) {
@@ -382,15 +430,38 @@ final class SupportPlacement {
     for (int i = 0; i < rows.size(); i++) {
       Supports.Row support = question.rows().get(i);
       long least = support.spacing() instanceof Supports.Every every ? every.least() : 0;
+      int kind = kind(i);
       slots.add(
           rows.get(i).stream()
               .filter(wanted -> !wanted.leftOut())
               .map(wanted ->
                   new SupportSearch.Slot(
-                      wanted.wanted(), support.thick(), least, List.copyOf(wanted.free().keySet())))
+                      wanted.wanted(),
+                      support.thick(),
+                      least,
+                      List.copyOf(wanted.free().keySet()),
+                      kind))
               .toList());
     }
     return slots;
+  }
+
+  /// The first row that is built as a row is: the same legs, footings, thickness and cap.
+  private int kind(int row) {
+    int first = 0;
+    while (!alike(question.rows().get(first), question.rows().get(row))) {
+      first++;
+    }
+    return first;
+  }
+
+  private static boolean alike(Supports.Row one, Supports.Row other) {
+    return one.legs().equals(other.legs())
+        && one.footingOut() == other.footingOut()
+        && one.footingDeep() == other.footingDeep()
+        && one.thick() == other.thick()
+        && one.cap().map(Supports.Cap::columns).equals(other.cap().map(Supports.Cap::columns))
+        && one.cap().map(Supports.Cap::deep).equals(other.cap().map(Supports.Cap::deep));
   }
 
   /// The most stations between two neighbors among the abutments and the supports.
@@ -436,23 +507,22 @@ final class SupportPlacement {
 
     // The smallest span with which there is a layout shows the gap that cannot be closed.
     long low = question.maxSpan().orElseThrow() + 1;
-    long high = length + 1;
+    long high = longestSpan(held(loose.get()));
+    List<List<Integer>> best = loose.get();
     while (low < high) {
       long middle = low + (high - low) / 2;
-      if (search(rows, OptionalLong.of(middle)).isPresent()) {
-        high = middle;
+      Optional<List<List<Integer>>> found = any(rows, middle);
+      if (found.isPresent()) {
+        best = found.get();
+        high = longestSpan(held(best));
       } else {
         low = middle + 1;
       }
     }
-    List<List<Integer>> best = search(rows, OptionalLong.of(high)).orElseThrow();
-    var held = new ArrayList<int[]>();
-    for (int i = 0; i < best.size(); i++) {
-      int thick = question.rows().get(i).thick();
-      best.get(i).forEach(from -> held.add(new int[] {from, from + thick - 1}));
-    }
     long[] widest =
-        gaps(held).stream().max(Comparator.comparingLong(gap -> gap[1] - gap[0])).orElseThrow();
+        gaps(held(best)).stream()
+            .max(Comparator.comparingLong(gap -> gap[1] - gap[0]))
+            .orElseThrow();
     reject(
         "max_span", structure((int) widest[0], (int) widest[1]), (int) widest[0], Optional.empty());
   }

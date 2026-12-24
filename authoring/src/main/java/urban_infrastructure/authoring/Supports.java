@@ -112,15 +112,20 @@ public final class Supports {
   /// not keep `least` from one another and may stand in each other, as `TypeLayout` lays them.
   ///
   /// A question that is the same seen from either end gets an answer that is too, whenever such a
-  /// layout exists, even where another would move less in all. Where there is none, such as a
-  /// support in the middle that has to leave it, the order above decides, so of two places as near
-  /// the one toward the start wins.
+  /// layout exists, even where another would move less in all. It is the same when its abutments
+  /// are as long and each row is its own mirror image or has another row that is, in any order of
+  /// the rows. Where there is no such layout, or one row has no image, the order above decides
+  /// alone, so of two places as near the one toward the start wins.
   ///
-  /// Cost: each support is judged at up to `w = 2 * reach + 1` places. The search of a row of `s`
+  /// Cost: each support is judged at up to `w = 2 * reach + 1` places. The search of one row of `s`
   /// supports takes `O(s * w^2)` steps, up to `log w` times over. Only where the layouts of the
-  /// rows searched one by one break `max_span` are all rows searched together, in `O(n * w^(r +
-  /// 2))` steps for `n` supports of which `r` rows repeat. A refusal for `max_span` searches again
-  /// for the smallest span that has a layout, up to `log` of the length times.
+  /// rows searched apart break `max_span` are all rows searched together. For `n` supports of which
+  /// `r` rows repeat, that takes `O(n * w^2 * (least + 1)^(r - 1))` steps, also up to `log w` times
+  /// over. Rows with one support add nothing where any two of them could change places. Where rows
+  /// reach the same stations and their places differ so that they cannot, which takes rows of
+  /// different thickness or width beside something that bars them, the steps can double with each
+  /// such row. A refusal for `max_span` searches again for the smallest span that has a layout, up
+  /// to `log` of the length times.
   ///
   /// @throws Refusal when the walked line cannot give a column of a support, as `TypeLayout` throws
   public static Answer place(Question question) {

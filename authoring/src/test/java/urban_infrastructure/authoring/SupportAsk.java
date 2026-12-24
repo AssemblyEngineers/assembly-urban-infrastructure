@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -83,7 +84,9 @@ final class SupportAsk {
   }
 
   static Supports.At at(long numerator, long denominator) {
-    return new Supports.At(new Rational(numerator, denominator), 4);
+    long shared =
+        BigInteger.valueOf(numerator).gcd(BigInteger.valueOf(denominator)).longValueExact();
+    return new Supports.At(new Rational(numerator / shared, denominator / shared), 4);
   }
 
   SupportAsk road(List<Position> cells) {
