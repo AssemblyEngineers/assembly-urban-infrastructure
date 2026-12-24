@@ -1,6 +1,7 @@
 package fixture.road.authoring;
 
 import earthworks.authoring.Formation;
+import earthworks.authoring.GroundHistory;
 import fixture.road.DeckSection;
 import fixture.road.Engine;
 import fixture.road.SolvedFrom;
@@ -8,14 +9,20 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.assemblyengine.authoring.api.Job;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolvedMember;
 import org.assemblyengine.authoring.api.Solver;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.authoring.api.StoreName;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
@@ -24,10 +31,17 @@ import org.assemblyengine.extension.api.space.Position;
 
 /// Checks a road and publishes the ground it needs as an Earthworks formation: a column under the
 /// whole width of the deck at each station that stands on the ground, and nothing elsewhere, since
-/// a structure carries the rest. Beside the formation it saves, in the road's `solved` member, what
-/// the two were solved from and the [Spans] that a structure has to carry, so that one solve
-/// answers for both.
+/// a structure carries the rest, with a claim on every cell of the deck, so that an earthwork that
+/// fits the road can be solved again once it is built. The road keeps the ground its deck covers in
+/// its own store, and cannot move once built. Beside the formation it saves, in the road's `solved`
+/// member, what the two were solved from and the [Spans] that a structure has to carry, so that one
+/// solve answers for both.
 final class RoadSolver implements Solver {
+  private static final Comparator<Position> ORDER =
+      Comparator.comparingLong(Position::x)
+          .thenComparingLong(Position::z)
+          .thenComparingLong(Position::y);
+
   /// Clear cells above the pinned ground: the deck and the eight blocks above its surface.
   private static final int CLEAR_ABOVE = 9;
 
@@ -38,9 +52,11 @@ final class RoadSolver implements Solver {
       Course course = Course.lay(design, problem.bounds());
       checkDeck(design, problem.element().kit(Engine.KIT));
       var ground = new Ground(problem.world(), problem.bounds(), design.line());
-      return solution(course, ground, problem.element(), job);
+      return solution(course, ground, problem, design, job);
     } catch (Refusal refused) {
       return new Stopped(refused.getMessage(), List.of(refused.stop()));
+    } catch (earthworks.authoring.Refusal refused) {
+      return refused.stopped();
     }
   }
 
@@ -70,7 +86,9 @@ final class RoadSolver implements Solver {
     }
   }
 
-  private static Solution solution(Course course, Ground ground, Element road, Job job) {
+  private static Solution solution(
+      Course course, Ground ground, Problem problem, Design design, Job job) {
+    Element road = problem.element();
     List<Position> stations = course.stations();
     var stands = new boolean[stations.size()];
     int count = 0;
@@ -94,15 +112,47 @@ final class RoadSolver implements Solver {
       }
     }
 
+    ByteBuffer solved = solvedFrom(road, Spans.of(course, stands));
+    GroundHistory history = claim(problem, design, formation);
     String summary = count + " of " + stations.size() + " stations stand on the ground.";
     return new Solution(
         new Name("formation"),
         bytes(formation),
         summary,
         List.of(),
+        List.of(history.encode(solved)),
         List.of(),
-        List.of(),
-        List.of(new SolvedMember(new Name("solved"), solvedFrom(road, Spans.of(course, stands)))));
+        List.of(new SolvedMember(new Name("solved"), solved)));
+  }
+
+  /// Claims the deck's cells in the formation. A road that is built keeps them as its own, and the
+  /// history says what each held before the road, which a claim has to name.
+  private static GroundHistory claim(Problem problem, Design design, Formation.Builder formation) {
+    Element road = problem.element();
+    var store = new StoreName(Optional.of(road.name()), "ground.aeground");
+    GroundHistory history = GroundHistory.open(problem, new Name("solved"), store, List.of());
+    Lowering deck;
+    try {
+      deck = problem.lower(List.of(Engine.deck(road)));
+    } catch (LoweringRefusal impossible) {
+      throw new IllegalStateException("The solver took a road that cannot be laid", impossible);
+    }
+    ((Lowered) deck)
+        .cells().entrySet().stream()
+            .filter(cell -> cell.getValue().part().isPresent())
+            .sorted(Map.Entry.comparingByKey(ORDER))
+            .forEach(cell -> {
+              // What somebody built is left for the Engine's plan to refuse.
+              if (Ground.replaceable(history.originalBlock(cell.getKey()))) {
+                history.write(cell.getKey(), cell.getValue().state());
+              }
+            });
+    if (!history.finish().restorations().isEmpty()) {
+      var reason = "The stand-in road cannot move once it is built.";
+      throw new Refusal(reason, design.around(0, design.cornerCount() - 1), design.line());
+    }
+    history.addClaimsTo(formation);
+    return history;
   }
 
   /// The `solved` member, as [SolvedFrom] reads it.

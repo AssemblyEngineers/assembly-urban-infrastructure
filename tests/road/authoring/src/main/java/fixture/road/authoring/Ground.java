@@ -1,5 +1,6 @@
 package fixture.road.authoring;
 
+import earthworks.authoring.NaturalGround;
 import java.util.OptionalLong;
 import java.util.Set;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -43,6 +44,15 @@ record Ground(SnapshotWorld world, Box bounds, StopSubject subject) {
           "minecraft:red_sand",
           "minecraft:clay",
           "minecraft:mud");
+
+  /// Whether a block was there for the road to take: air, water, ground or a plant.
+  static boolean replaceable(String block) {
+    return NATURAL.contains(block)
+        || NaturalGround.vegetation().contains(block)
+        || block.equals("minecraft:air")
+        || block.equals("minecraft:cave_air")
+        || block.equals("minecraft:water");
+  }
 
   /// Whether a station stands on the ground: the top of the ground under the center of the deck is
   /// at most two cells below the deck and at most eight blocks above it.
