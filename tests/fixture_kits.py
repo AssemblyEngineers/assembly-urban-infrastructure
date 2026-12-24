@@ -2,10 +2,12 @@
 
 Each kit is named in turn by a test structure, which builds its deck. No kind that exists yet builds
 the sections and parts, so `cells` elements lay their blocks out as they are drawn, and the plan has
-to work out how the walls, panes and fences among them connect.
+to work out how the walls, panes and fences among them connect. Last, test structures solve every
+built-in bridge type with each kit.
 """
 
 import json
+import re
 import shutil
 import struct
 import zipfile
@@ -14,7 +16,7 @@ from fixture_acceptance import accept_solution
 from fixture_ae import run, solve_stale
 from fixture_capture import GROUND_Y, MIN_Y, PLANE, RISE, planned_cells, save_capture, world
 from fixture_publication import private_site
-from fixture_runtime import validate_runtime
+from fixture_runtime import ROOT, validate_runtime
 import shipped_kits
 
 # Where each section and part is laid: its first x and first z, over flat ground, a cell or more
@@ -37,6 +39,20 @@ FLOOR = -60
 AMONG = {"lamp_single": (4, 4), "lamp_double": (12, 12), "bollard": (20, 20)}
 # What a street is likely to have beside a lamp: a slab, a stair and a whole block.
 HAND_BUILT = tuple("minecraft:" + one for one in ("stone_brick_slab", "stone_brick_stairs", "stone_bricks"))
+# The lines the built-in bridge types are solved along, high enough over the bed for an arch below
+# the deck: a `path` and, for the curve, its `radius`. A type whose `max_span` is below the longest
+# of them, in stations, takes the short ones.
+LINES = {
+    "straight": ("[[3, -40, 16], [28, -40, 16]]", None),
+    "slanted": ("[[3, -40, 8], [28, -40, 23]]", None),
+    "curved": ("[[4, -40, 8], [20, -40, 8], [20, -40, 26]]", "[9]"),
+}
+SHORT_LINES = {
+    "straight": ("[[8, -40, 16], [22, -40, 16]]", None),
+    "slanted": ("[[8, -40, 12], [19, -40, 19]]", None),
+    "curved": ("[[10, -40, 10], [19, -40, 10], [19, -40, 19]]", "[6]"),
+}
+LONGEST = 41
 # The bytes each constant of a class file takes after its tag, by tag. Text, tag 1, gives its own
 # length.
 CONSTANT_SIZES = {
@@ -338,6 +354,43 @@ def refuse_a_wall_beside_a_slab_or_stair(ae, site, inputs):
         assert found == [("AE5270", "unsettled_neighbor")], (block, event)
 
 
+def bridge_cases():
+    """A test structure for each built-in bridge type, shipped kit and line, by name."""
+    types = re.findall(
+        r"^bridge_type (std_\w+) \{$(.*?)^\}", (ROOT / "library/bridges.ae").read_text(), re.M | re.S
+    )
+    assert len(types) == 6, [name for name, _ in types]
+
+    cases = {}
+    for type_name, body in types:
+        span = re.search(r"max_span = (\d+)", body)
+        lines = SHORT_LINES if span and int(span[1]) < LONGEST else LINES
+        for line, (path, radius) in lines.items():
+            for kit in shipped_kits.NAMES:
+                name = f"{type_name}_{line}_{kit}"
+                cases[name] = (
+                    f"test_structure {name} {{\n"
+                    f"  type = {type_name}\n"
+                    f"  path = {path}\n"
+                    + (f"  radius = {radius}\n" if radius else "")
+                    + "  width = 5\n"
+                    f'  kit = "urban_infrastructure:kits/{kit}.aekit"\n'
+                    "}\n"
+                )
+    return cases
+
+
+def solve_every_bridge_type_with_each_kit(ae, site, inputs):
+    """The test kind reads bridge types alone, so no solver takes a wall or a tunnel type yet.
+    `ShippedKitTest` lays those out with each kit. The solves are not planned here."""
+    cases = bridge_cases()
+    (site / "bridge_cases.ae").write_text("".join(cases.values()))
+    results = solve_stale(ae, site, inputs)
+    assert sorted(results) == sorted(cases), sorted(results)
+    for name, result in results.items():
+        assert result["outcome"] == "done" and result["refused"] is None, (name, result)
+
+
 def verify_shipped_kits(runtime, target):
     assert_nothing_falls(validate_runtime(runtime))
     ae = runtime / "ae"
@@ -351,4 +404,8 @@ def verify_shipped_kits(runtime, target):
         plan_every_section_and_part(ae, site, inputs)
         plan_lamps_among_hand_built_blocks(ae, site, inputs)
         refuse_a_wall_beside_a_slab_or_stair(ae, site, inputs)
-    print("planned the shipped kits")
+    with private_site(target) as site:
+        for name in ("post.ae", "road.ae", "structure.ae", "types.ae"):
+            (site / name).unlink()
+        solve_every_bridge_type_with_each_kit(ae, site, inputs_with_the_kit_blocks(site))
+    print("planned the shipped kits and solved every built-in bridge type with each")
