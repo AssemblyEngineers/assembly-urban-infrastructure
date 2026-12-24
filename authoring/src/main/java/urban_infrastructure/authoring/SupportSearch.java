@@ -218,7 +218,9 @@ final class SupportSearch {
     for (int place : slot.places()) {
       long move = Math.abs(place - slot.wanted());
       boolean early = place < latest;
-      boolean apart = span.isPresent() && place - covered - 1 > span.getAsLong();
+      // The gap before a support that stands in the end abutment ends where the abutment begins.
+      int ends = Math.min(place, length + 1 - endAbutment);
+      boolean apart = span.isPresent() && ends - covered - 1 > span.getAsLong();
       boolean close = placed > 0 && close(slots.get(placed - 1), key[2 * row + 1], slot, place);
       if (move > bound || early || apart || close) {
         continue;
