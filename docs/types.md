@@ -878,6 +878,10 @@ Every built-in type is written in this contract, with nothing added. They are in
 [`library/tunnels.ae`](../library/tunnels.ae), which make up [the library](../README.md#the-library)
 together with the kits. [Copy one](../README.md#copy-a-type), rename it and change it.
 
+The [`bridge`](../README.md#bridges) kind takes only the shipped `std_piers`, `std_bents` and
+`std_beam` for now, and there is no wall or tunnel kind yet. So no structure can name a copy today:
+the Engine loads and checks it, and nothing is solved from it.
+
 | Bridge | Wall | Tunnel |
 | --- | --- | --- |
 | `std_piers` | `std_retaining` | `std_bored` |
