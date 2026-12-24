@@ -322,6 +322,10 @@ With `every`, it is drawn at the places that [even spacing](#spacing) gives. A g
 Only the grid is mirrored, not the states of its blocks. A section whose blocks have a left and a
 right hand needs two guides, one on each side, and a kit section for each.
 
+A section of air clears the blocks of brace lines that it reaches, since it comes before them in
+[which cell wins](#which-cell-wins). It does not clear the [joints](#joints) of those lines, which
+give way to every block but air, so they stay in the cleared room.
+
 The section of a bridge's own deck is not here. The bridge picks it with its `section` member, and a
 bridge that carries something has none.
 
@@ -394,11 +398,13 @@ Beside the deck of a host an end can also be left holding on to nothing, where i
 along an edge only or where moving it off the deck took it away from what it was placed on. An end
 is held when its block is set by a part that is no brace line, such as a chord, or when it shares a
 face with the deck, with such a part's block, with a block or a [joint](#joints) of another line, or
-with a block or a joint of its own line that shares a face with the deck itself. A chord that a line
-runs through on its way to its end holds it. A loose end, one that nothing holds, gets
-one joining block, which has the part that its line has at that end, turned the same way. It is one
-of the six blocks that share a face with the end, that nothing sets and that is not of the deck, of
-a tunnel's clear space or its mouths, of a box that the structure [may not
+with a block or a joint of its own line that shares a face with the deck itself. A block that the
+end's own line takes too, as a block or as a joint, does not count as another line's, so two lines
+that share blocks can each get a joining block that nothing needs, also over the road. A chord that
+a line runs through on its way to its end holds it. A loose end, one that nothing holds, gets one
+joining block, which has the part that its line has at that end, turned the same way. It is one of
+the six blocks that share a face with the end, that nothing sets and that is not of the deck, of a
+tunnel's clear space or its mouths, of a box that the structure [may not
 touch](../README.md#a-structures-line-and-stretch), or a place of a slot.
 
 A block that stands over a block of the deck in its own column is where what runs on the deck goes,
@@ -448,17 +454,19 @@ can pass over a parapet of walls, and the Engine cannot tell what an upside-down
 does to its post. A level line that runs across the grid, as a crossbeam does under a road on a
 slant, gets a block in the corner of each step.
 
-A joint gives way to every other block of the structure, except air. Beside the deck of a host no
-joint stands in a block of the deck. A line with a joint that would take such a block, or one that
-is saved [one by one](formats.md#cells), is saved block by block, joints and all. A joint that would
-take a block of a tunnel's clear space stops the solve.
+A joint gives way to every other block of the structure, except air. So a [section](#sections) of
+air clears the blocks of a line but not its joints, which stay in the cleared room. Beside the deck
+of a host no joint stands in a block of the deck. A line with a joint that would take such a block,
+or one that is saved [one by one](formats.md#cells), is saved block by block, joints and all. A
+joint that would take a block of a tunnel's clear space stops the solve.
 
 A joint stands where the Engine puts it, also when that is over the road. On a slanted road the webs
 of a truss and the hangers of a fan, joints included, can stand above the deck's outermost column,
-as low as one or two blocks over it, and a rail placed there conflicts (`AE3004`). A rail, or
-anything else that stands on the road, one column in from the edge does not meet them. Where the
-road needs that column, make the deck a column wider on each side and leave the rail where it was.
-A wider deck alone does not help, since the structure moves out with it.
+as low as one or two blocks over it, and a rail placed there conflicts (`AE3004`). On a straight
+road a rail, or anything else that stands on the road, one column in from the edge does not meet
+them. On a bend it can, since a stay runs straight and cuts the inside of the bend. Where the road
+needs that column, make the deck a column wider on each side and leave the rail where it was. A
+wider deck alone does not help, since the structure moves out with it.
 
 Leave `joint` out where no line of the record slopes or runs across the grid, as with a hanger or a
 post that stands upright: there is no gap to close. A crossbeam is level, but it runs across the
