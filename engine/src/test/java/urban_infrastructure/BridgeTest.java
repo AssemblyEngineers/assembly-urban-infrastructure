@@ -13,6 +13,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.RoleDeclaration;
 import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.read.Read;
 import org.junit.jupiter.api.Test;
 
 final class BridgeTest {
@@ -111,6 +112,14 @@ final class BridgeTest {
             SpatialClass.FIXTURE,
             SpatialClass.EARTH),
         roles.stream().map(RoleDeclaration::spatialClass).toList());
+  }
+
+  @Test
+  void declaresTheReadOfEachElementItCrosses() {
+    assertEquals(
+        List.of(
+            StructureMembers.CARRIED, StructureMembers.TYPED, new Read.OfDigest(Bridge.CROSSES.name())),
+        bridge().reads());
   }
 
   @Test
