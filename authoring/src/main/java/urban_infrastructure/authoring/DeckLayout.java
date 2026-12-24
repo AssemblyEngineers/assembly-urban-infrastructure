@@ -130,6 +130,13 @@ final class DeckLayout {
         frame.hostDeck.add(new Position(at.x(), surface - deep, at.z()));
       }
     }
+    // A column that the line passes over twice keeps the deck at both heights.
+    var laid = LaidLine.of(line.corners(), line.radii());
+    for (Position at : HostLine.crossings(laid, carried.width())) {
+      for (long deep = 0; deep < carried.deep(); deep++) {
+        frame.hostDeck.add(new Position(at.x(), at.y() - deep, at.z()));
+      }
+    }
     frame.reserved.addAll(frame.hostDeck);
   }
 

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -404,6 +405,32 @@ final class HostLineTest {
     var stations = Map.of(new Position(3, 0, 3), 1, new Position(4, 0, 0), 5);
 
     assertEquals(5, HostLine.nearest(new Position(0, 0, 0), stations));
+  }
+
+  @Test
+  void reservesBothDecksOfAColumnThatACarriedLinePassesTwice() {
+    var types = TypeText.read("bridge_type t {\n abutment = abutment\n}");
+    var type = StructureType.read(TypeSite.problem(types), new Name("t"), BRIDGE);
+    var frame =
+        new Frame(
+            type.spec(),
+            new TypeRequest(
+                TypeSite.line(CROSSING, List.of(0L, 0L, 0L, 0L, 0L)),
+                TypeSite.engine(),
+                TypeSite.kit(),
+                TypeCells.BED,
+                TypeSite.ROLES,
+                TypeDeck.carried(3, 2),
+                TypeRequest.Choices.none()));
+
+    DeckLayout.reserveHost(frame, new TypeDeck.Carried(3, 2));
+
+    for (long z = -1; z <= 1; z++) {
+      for (long y : new long[] {63, 64, 73, 74}) {
+        assertTrue(frame.hostDeck.contains(new Position(10, y, z)), "y " + y + " z " + z);
+        assertTrue(frame.reserved.contains(new Position(10, y, z)), "y " + y + " z " + z);
+      }
+    }
   }
 
   /// East at 64, round to the north and up, then south over the first leg at (10, 0). The legs
