@@ -314,6 +314,14 @@ def earthworks_at_the_abutments(runtime, target):
             assert (end, height - 1, 26) in cells["arch"], sorted(cells["arch"])[:8]
         assert not any(10 <= x <= 20 for name in ("west", "east") for x, _, _ in cells[name])
         assert not any((12, height - 3, 26) in found for found in cells.values())
+        # Past each abutment the space under the deck stays as it was, terrace included.
+        under = sorted(
+            at
+            for name in ("west", "east")
+            for at in cells[name]
+            if 5 < at[0] < 26 and 24 <= at[2] <= 28
+        )
+        assert not under, under[:8]
 
 
 def a_changed_span(runtime, target):
