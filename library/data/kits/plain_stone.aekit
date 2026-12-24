@@ -1,6 +1,6 @@
 # Plain stone: the look of a bridge, wall or tunnel built by a mason. Stone bricks are the main
 # masonry, polished andesite and smooth stone the structure, cobblestone the footings and rough work,
-# spruce and dark oak the timber, with chains for hangers, iron for cables and lanterns for lamps.
+# spruce and dark oak the timber, with iron bars for hangers and cables and lanterns for lamps.
 # Plain stone and andesite are left out, since Earthworks takes them for ground. The lamp posts and
 # bollards can stand on the parapet, and slabs and stairs built by hand can stand beside a wall. A
 # plan stops if it would turn such a stair, or if the stair is held as a corner that its neighbors
@@ -45,20 +45,21 @@ kit plain_stone {
   legend = { d = deck c = curb p = parapet w = wall b = band k = coping n = plinth f = footing l = lining i = invert }
 }
 
-# Hangs the deck of std_arch and std_suspension. A level one lies along the path, however it runs.
+# Hangs the deck of std_arch and std_suspension. Iron bars and not chains: the post of a parapet wall
+# goes by what stands on it, and no block pack says which states of a chain raise it.
 brace hanger {
-  flat = "minecraft:chain[axis=x]"
-  gentle = "minecraft:chain[axis=x]"
-  diagonal = "minecraft:chain[axis=y]"
-  steep = "minecraft:chain[axis=y]"
+  flat = "minecraft:iron_bars"
+  gentle = "minecraft:iron_bars"
+  diagonal = "minecraft:iron_bars"
+  steep = "minecraft:iron_bars"
 }
 
 # Closes the sloped lines of a fan's hangers.
 brace hanger_joint {
-  flat = "minecraft:chain[axis=x]"
-  gentle = "minecraft:chain[axis=x]"
-  diagonal = "minecraft:chain[axis=y]"
-  steep = "minecraft:chain[axis=y]"
+  flat = "minecraft:iron_bars"
+  gentle = "minecraft:iron_bars"
+  diagonal = "minecraft:iron_bars"
+  steep = "minecraft:iron_bars"
 }
 
 # Carries the deck of std_arch on its ribs where they are below it.

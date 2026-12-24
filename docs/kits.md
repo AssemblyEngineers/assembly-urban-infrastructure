@@ -156,11 +156,10 @@ A site writes `"urban_infrastructure:kits/plain_stone.aekit"`.
 | ![cobblestone](kits/colors/cobblestone.svg) | `cobblestone` | `footing`, `invert` |
 | ![polished_andesite](kits/colors/polished_andesite.svg) | `polished_andesite` | `cap`, `beam`, `anchorage`, `band`, `tunnel_rib`, brace `crossbeam`, brace `crossbeam_joint` |
 | ![smooth_stone](kits/colors/smooth_stone.svg) | `smooth_stone` | `rib`, `plinth`, `coping`, `portal` |
-| ![iron_bars](kits/colors/iron_bars.svg) | `iron_bars` | `cable` |
+| ![iron_bars](kits/colors/iron_bars.svg) | `iron_bars` | `cable`, brace `hanger`, brace `hanger_joint` |
 | ![glowstone](kits/colors/glowstone.svg) | `glowstone` | `lamp_light` |
 | ![dark_oak_fence](kits/colors/dark_oak_fence.svg) | `dark_oak_fence` | `lamp_post` |
 | ![lantern](kits/colors/lantern.svg) | `lantern` | `lamp_head` |
-| ![chain](kits/colors/chain.svg) | `chain` | brace `hanger`, brace `hanger_joint` |
 | ![stone_brick_slab](kits/colors/stone_brick_slab.svg) | `stone_brick_slab` | brace `post` |
 | ![stone_brick_stairs](kits/colors/stone_brick_stairs.svg) | `stone_brick_stairs` | brace `post` |
 | ![polished_andesite_stairs](kits/colors/polished_andesite_stairs.svg) | `polished_andesite_stairs` | brace `crossbeam`, brace `crossbeam_joint` |
@@ -219,7 +218,7 @@ From left to right, the block for a line that is flat, gentle, diagonal and stee
 
 #### `hanger`
 
-Hangs the deck of std_arch and std_suspension. A level one lies along the path, however it runs.
+Hangs the deck of std_arch and std_suspension. Iron bars and not chains: the post of a parapet wall goes by what stands on it, and no block pack says which states of a chain raise it.
 
 ![hanger of plain_stone](kits/plain_stone/brace_hanger.svg)
 
