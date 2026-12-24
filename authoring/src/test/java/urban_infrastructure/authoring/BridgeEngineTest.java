@@ -112,6 +112,18 @@ final class BridgeEngineTest {
   }
 
   @Test
+  void countsASupportThatStandsElsewhereThanItsTypeWantsItAsMoved() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.bridge.put("span", 13L);
+    site.protections.add(new Box(new Position(13, 50, -3), new Position(13, 55, 3)));
+    save(site, site.solved());
+
+    assertEquals(
+        "blocks_removed 0, supports_moved 1, supports_placed 1, supports_skipped 0",
+        counts(site.problem().element(), replaced()));
+  }
+
+  @Test
   void refusesToLowerUntilBothSavedFilesAreThere() throws LoweringRefusal {
     BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
     Solution solution = site.solved();
