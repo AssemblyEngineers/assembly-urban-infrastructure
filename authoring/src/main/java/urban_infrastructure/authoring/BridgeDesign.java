@@ -1,0 +1,370 @@
+package urban_infrastructure.authoring;
+
+import earthworks.authoring.NaturalGround;
+import earthworks.authoring.Refusal;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.StopSubject;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.kit.Kit;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.Bridge;
+import urban_infrastructure.StructureMembers;
+
+/// What a bridge's design asks for, read and checked before anything is laid.
+///
+/// @param line the line and the stretch the bridge covers
+/// @param type its type, one of those the solver builds
+/// @param request the request for the type, over a ground that is not read. [#over] gives the one
+///   to lay
+/// @param asked what the supports are asked for
+/// @param keepOut the boxes the bridge may not touch
+/// @param inWater whether a support may stand in water
+/// @param clearOverRoad the blocks that stay clear over a road
+/// @param clearOverWater the blocks that stay clear over water
+/// @param crossed the roadways of what `crosses` names
+/// @param carried the surface blocks of the whole deck of the carried element, or none
+/// @param stretch those of `carried` along the bridge's own stations
+/// @param ground which blocks are natural ground
+record BridgeDesign(
+    Problem problem,
+    StructureLine line,
+    StructureType type,
+    TypeRequest request,
+    SupportRows asked,
+    KeepOut keepOut,
+    boolean inWater,
+    long clearOverRoad,
+    long clearOverWater,
+    List<Supports.Below> crossed,
+    Set<Position> carried,
+    Set<Position> stretch,
+    NaturalGround ground) {
+  /// The types this solver builds.
+  private static final List<String> TYPES = List.of("std_piers", "std_bents", "std_beam");
+
+  private static final Name HOST_WIDTH = new Name("width");
+
+  /// The least and the most that a clear height of the site may be.
+  private static final long LEAST_CLEAR = 1;
+
+  private static final long MOST_CLEAR = 64;
+
+  /// Reads the design of the solve's target.
+  ///
+  /// @throws Refusal when a member or a setting holds what a bridge cannot be built from
+  static BridgeDesign read(Problem problem) {
+    Element structure = problem.element();
+    StructureLine line = StructureLine.read(problem);
+    requireLength(structure, line);
+    Name typeName = typeName(structure, line);
+    Kit kit = structure.kitOrDefault(StructureMembers.KIT);
+    Optional<String> kitPath =
+        structure.has(StructureMembers.KIT.name())
+            ? Optional.empty()
+            : Optional.of(Bridge.DEFAULT_KIT);
+    Set<Position> carried = new HashSet<>();
+    Set<Position> stretch = new HashSet<>();
+    TypeDeck deck =
+        structure.has(StructureMembers.CARRIES.name())
+            ? hostDeck(problem, line, carried, stretch)
+            : ownDeck(structure, line, kit, kitPath);
+
+    StructureType type = StructureType.read(problem, typeName, StructureType.Kind.BRIDGE);
+    KeepOut keepOut = KeepOut.read(problem);
+    var request =
+        new TypeRequest(
+                line,
+                problem::lower,
+                kit,
+                Ground.level(problem.bounds().min().y()),
+                new TypeRoles(Bridge.BODY, Bridge.SURFACE, Bridge.EDGE, Bridge.FIXTURE),
+                deck,
+                choices(structure, line),
+                kitPath)
+            .keeping(keepOut);
+    SupportRows asked = SupportRows.of(type, request);
+    if (deck instanceof TypeDeck.Own own) {
+      requireWidth(structure, line, asked, own);
+    }
+    return new BridgeDesign(
+        problem,
+        line,
+        type,
+        request,
+        asked,
+        keepOut,
+        structure.has(Bridge.IN_WATER.name()) && structure.choice(Bridge.IN_WATER.name()) == 1,
+        clearance(problem, "clear_over_road"),
+        clearance(problem, "clear_over_water"),
+        crossed(problem, line),
+        carried,
+        stretch,
+        NaturalGround.read(problem));
+  }
+
+  /// The request to lay the type over the ground that the supports were placed on.
+  TypeRequest over(Ground placed) {
+    return new TypeRequest(
+            request.line(),
+            request.lower(),
+            request.kit(),
+            placed,
+            request.roles(),
+            request.deck(),
+            request.choices(),
+            request.kitPath())
+        .keeping(keepOut);
+  }
+
+  /// A stop at a member of the bridge, over the line.
+  Refusal refuse(Member member, String reason) {
+    return refuse(problem.element(), line, member, reason);
+  }
+
+  private static Refusal refuse(
+      Element structure, StructureLine line, Member member, String reason) {
+    var subject = new StopSubject(structure.name(), member.name());
+    return new Refusal(reason, around(line.stations())).at(subject);
+  }
+
+  /// The smallest box that holds some cells.
+  static Box around(List<Position> cells) {
+    Position min = cells.getFirst();
+    Position max = cells.getFirst();
+    for (Position at : cells) {
+      min =
+          new Position(
+              Math.min(min.x(), at.x()), Math.min(min.y(), at.y()), Math.min(min.z(), at.z()));
+      max =
+          new Position(
+              Math.max(max.x(), at.x()), Math.max(max.y(), at.y()), Math.max(max.z(), at.z()));
+    }
+    return new Box(min, max);
+  }
+
+  private static void requireLength(Element structure, StructureLine line) {
+    int stations = line.last() - line.first() + 1;
+    if (stations < 3) {
+      String reason =
+          "The bridge "
+              + structure.name().text()
+              + " is "
+              + stations
+              + " stations long, too short for one span: it needs an abutment at each end and at"
+              + " least one station between them.";
+      throw new Refusal(reason, around(line.stations())).at(line.source());
+    }
+  }
+
+  private static Name typeName(Element structure, StructureLine line) {
+    Name name = structure.elementOrDefault(StructureMembers.TYPE);
+    if (!TYPES.contains(name.text())) {
+      throw refuse(
+          structure,
+          line,
+          StructureMembers.TYPE,
+          "The type "
+              + name.text()
+              + " of "
+              + structure.name().text()
+              + " is not one a bridge is built from yet. Use std_piers, std_bents or std_beam.");
+    }
+    return name;
+  }
+
+  private static TypeDeck hostDeck(
+      Problem problem, StructureLine line, Set<Position> carried, Set<Position> stretch) {
+    Element structure = problem.element();
+    for (Member member : List.of(Bridge.WIDTH, StructureMembers.SECTION)) {
+      if (structure.has(member.name())) {
+        throw refuse(
+            structure,
+            line,
+            member,
+            "The bridge "
+                + structure.name().text()
+                + " has "
+                + member.name().text()
+                + " beside carries. It has the deck of what it carries, so leave "
+                + member.name().text()
+                + " out.");
+      }
+    }
+
+    Name hostName = structure.element(StructureMembers.CARRIES.name());
+    long width = problem.named(hostName).integer(HOST_WIDTH);
+    if (width > Bridge.WIDEST) {
+      throw refuse(
+          structure,
+          line,
+          StructureMembers.CARRIES,
+          "The deck of "
+              + hostName.text()
+              + " is "
+              + width
+              + " blocks wide, and a bridge carries at most "
+              + Bridge.WIDEST
+              + ".");
+    }
+
+    HostLine host = HostLine.read(problem, hostName);
+    var stations = HostLine.firstStations(line.stations(), 0, line.stations().size() - 1);
+    for (Position at : host.roadway()) {
+      carried.add(at);
+      int nearest = HostLine.nearest(at, stations);
+      if (nearest >= line.first() && nearest <= line.last()) {
+        stretch.add(at);
+      }
+    }
+    return TypeDeck.carried(width, 1);
+  }
+
+  /// A deck of its own is the section that `section` names, or `deck_` and the width.
+  private static TypeDeck ownDeck(
+      Element structure, StructureLine line, Kit kit, Optional<String> kitPath) {
+    String name = structure.name().text();
+    boolean sized = structure.has(Bridge.WIDTH.name());
+    boolean drawn = structure.has(StructureMembers.SECTION.name());
+    if (!sized && !drawn) {
+      throw refuse(
+          structure,
+          line,
+          Bridge.WIDTH,
+          "The bridge "
+              + name
+              + " is on its own path and has no width. Write width, the odd number of blocks across"
+              + " its deck, or section, a section of the kit that draws the deck.");
+    }
+    long width = sized ? structure.integer(Bridge.WIDTH.name()) : 1;
+    if (width < 1 || width > Bridge.WIDEST || width % 2 == 0) {
+      throw refuse(
+          structure,
+          line,
+          Bridge.WIDTH,
+          "The width of "
+              + name
+              + " is "
+              + width
+              + ". Write an odd width from 1 to "
+              + Bridge.WIDEST
+              + ".");
+    }
+
+    Name section =
+        drawn ? structure.name(StructureMembers.SECTION.name()) : new Name("deck_" + width);
+    if (!kit.hasSection(section)) {
+      throw refuse(
+          structure,
+          line,
+          drawn ? StructureMembers.SECTION : Bridge.WIDTH,
+          "The kit "
+              + kit.name().text()
+              + " ("
+              + kitPath.orElse("the file that kit of " + name + " names")
+              + ") has no section "
+              + section.text()
+              + ", which the deck of "
+              + name
+              + " is drawn from."
+              + (drawn ? "" : " Use a width that the kit draws, or name a section."));
+    }
+    return TypeDeck.section(section);
+  }
+
+  /// Holds the deck a section draws to the widest a bridge takes and to the width written.
+  private static void requireWidth(
+      Element structure, StructureLine line, SupportRows asked, TypeDeck.Own own) {
+    long drawn = asked.right() - asked.left() + 1;
+    boolean sized = structure.has(Bridge.WIDTH.name());
+    long width = sized ? structure.integer(Bridge.WIDTH.name()) : drawn;
+    if (drawn > Bridge.WIDEST || drawn != width) {
+      String reason =
+          "The section "
+              + own.section().text()
+              + " draws a deck "
+              + drawn
+              + " blocks wide"
+              + (drawn > Bridge.WIDEST
+                  ? ", and a deck is at most " + Bridge.WIDEST + "."
+                  : ", and the width of " + structure.name().text() + " is " + width + ".");
+      throw refuse(structure, line, StructureMembers.SECTION, reason);
+    }
+  }
+
+  private static TypeRequest.Choices choices(Element structure, StructureLine line) {
+    OptionalLong span = OptionalLong.empty();
+    if (structure.has(Bridge.SPAN.name())) {
+      long written = structure.integer(Bridge.SPAN.name());
+      if (written < 1) {
+        throw refuse(
+            structure,
+            line,
+            Bridge.SPAN,
+            "The span of "
+                + structure.name().text()
+                + " is "
+                + written
+                + ". Write 1 or more, or leave it out.");
+      }
+      span = OptionalLong.of(written);
+    }
+    return new TypeRequest.Choices(
+        span,
+        Optional.empty(),
+        OptionalLong.empty(),
+        OptionalLong.empty(),
+        OptionalLong.empty(),
+        Optional.empty());
+  }
+
+  /// A clear height of the site. The Engine takes the declared range as a hint only.
+  private static long clearance(Problem problem, String setting) {
+    long blocks = problem.element().setting(new Name(setting)).integerOrDefault();
+    if (blocks < LEAST_CLEAR || blocks > MOST_CLEAR) {
+      String reason =
+          "The setting "
+              + setting
+              + " is "
+              + blocks
+              + ". Set it from "
+              + LEAST_CLEAR
+              + " to "
+              + MOST_CLEAR
+              + " in settings urban_infrastructure.";
+      throw new Refusal(reason, problem.bounds());
+    }
+    return blocks;
+  }
+
+  /// The roadway of each element that `crosses` names.
+  private static List<Supports.Below> crossed(Problem problem, StructureLine line) {
+    Element structure = problem.element();
+    Name member = Bridge.CROSSES.name();
+    var below = new ArrayList<Supports.Below>();
+    int count = structure.has(member) ? structure.count(member) : 0;
+    for (int i = 0; i < count; i++) {
+      Name other = structure.element(member, i);
+      try {
+        HostLine road = HostLine.read(problem, other);
+        below.add(new Supports.Below(other, Supports.Below.Kind.ROADWAY, road.roadway()));
+      } catch (HostLine.Refusal unread) {
+        var subject = new StopSubject(structure.name(), member, i);
+        String reason =
+            unread.getMessage()
+                + " crosses takes an element with line, radius and width, such as a road. A bridge"
+                + " keeps clear of water without naming it.";
+        throw new Refusal(reason, around(line.stations())).at(subject);
+      }
+    }
+    return below;
+  }
+}

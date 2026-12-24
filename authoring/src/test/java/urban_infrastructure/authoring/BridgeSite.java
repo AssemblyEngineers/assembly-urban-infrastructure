@@ -1,0 +1,253 @@
+package urban_infrastructure.authoring;
+
+import java.lang.reflect.Proxy;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.authoring.api.Lowering;
+import org.assemblyengine.authoring.api.Outcome;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+
+/// A site with one bridge called `arch`, a road called `road` and the built-in types, for solving
+/// the bridge whole. The world is rock under a height that a test gives, and a block it names
+/// elsewhere. The deck of a line at height 64 is a row of blocks at that height.
+final class BridgeSite {
+  static final Box BOUNDS = new Box(new Position(-64, 0, -64), new Position(191, 127, 63));
+
+  /// The members the design writes. A list of positions, a number as a `Long`, a name as text.
+  final Map<String, Object> bridge = new HashMap<>();
+
+  final Map<String, Object> road = new HashMap<>();
+  final Map<String, Long> settings = new HashMap<>();
+  final Map<Position, String> blocks = new HashMap<>();
+  final List<Box> protections = new ArrayList<>();
+
+  /// The height of the highest ground in a column, by x and z.
+  java.util.function.LongBinaryOperator ground = (_, _) -> 40;
+
+  /// The block the ground is of.
+  String rock = "minecraft:stone";
+
+  /// A bridge 3 wide on a straight path at height 64 toward +x.
+  static BridgeSite straight(String type, long length) {
+    var site = new BridgeSite();
+    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(length, 64, 0)));
+    site.bridge.put("width", 3L);
+    site.bridge.put("type", type);
+    return site;
+  }
+
+  /// Rock that falls 1 for each block from both ends of a line, down to a floor at 40.
+  BridgeSite valley(long length) {
+    ground = (x, _) -> Math.max(40, Math.max(63 - x, 63 - (length - x)));
+    return this;
+  }
+
+  Outcome solve() {
+    return new BridgeSolver().solve(problem(), null);
+  }
+
+  Solution solved() {
+    Outcome outcome = solve();
+    if (outcome instanceof Stopped stopped) {
+      throw new AssertionError(stopped.summary());
+    }
+    return (Solution) outcome;
+  }
+
+  Stopped stopped() {
+    Outcome outcome = solve();
+    if (outcome instanceof Solution solution) {
+      throw new AssertionError("solved: " + solution.summary());
+    }
+    return (Stopped) outcome;
+  }
+
+  String block(long x, long y, long z) {
+    String named = blocks.get(new Position(x, y, z));
+    if (named != null) {
+      return named;
+    }
+    return y <= ground.applyAsLong(x, z) ? rock : "minecraft:air";
+  }
+
+  Problem problem() {
+    Map<String, Element> types = TypeText.read(TypeSources.library());
+    Element structure = element("arch", bridge);
+    Element host = element("road", road);
+    Setting none = setting(null);
+    return proxy(
+        Problem.class,
+        (name, arguments) ->
+            switch (name) {
+              case "element" -> structure;
+              case "named" -> {
+                String wanted = ((Name) arguments[0]).text();
+                yield wanted.equals("road") ? host : types.get(wanted);
+              }
+              case "bounds" -> BOUNDS;
+              case "protections" -> protections;
+              case "setting" -> none;
+              case "world" -> snapshot();
+              case "lower" -> lower(forms(arguments[0]));
+              default -> throw new AssertionError(name);
+            });
+  }
+
+  @SuppressWarnings("unchecked")
+  private static List<Form> forms(Object argument) {
+    return (List<Form>) argument;
+  }
+
+  private SnapshotWorld snapshot() {
+    return proxy(
+        SnapshotWorld.class,
+        (name, arguments) -> {
+          var at =
+              new Position((Integer) arguments[0], (Integer) arguments[1], (Integer) arguments[2]);
+          if (!HostLine.contains(BOUNDS, at)) {
+            throw new IllegalStateException("not captured");
+          }
+          return new BlockState(block(at.x(), at.y(), at.z()), Map.of());
+        });
+  }
+
+  /// The cells of the sweep's sections and of the cells beside it, and the points of its slots.
+  static Lowering lower(List<Form> forms) {
+    var sweep = (Form.Sweep) forms.getFirst();
+    Function<List<Form>, Lowering> engine = TypeSite.engine();
+    var bare =
+        new Form.Sweep(
+            sweep.path(),
+            sweep.radii(),
+            sweep.laying(),
+            sweep.profile(),
+            List.of(),
+            sweep.keys(),
+            sweep.braces());
+    var cells =
+        new LinkedHashMap<Position, LoweredCell>(((Lowered) engine.apply(List.of(bare))).cells());
+    for (Form form : forms.subList(1, forms.size())) {
+      ((Form.Cells) form)
+          .parts()
+          .forEach((at, part) ->
+              cells.put(at, new LoweredCell(part.content(), java.util.Optional.of(part))));
+    }
+    var slots =
+        sweep.slots().isEmpty()
+            ? Map.<Name, org.assemblyengine.authoring.api.LoweredSlot>of()
+            : ((Lowered) engine.apply(forms)).slots();
+    return new Lowered(cells, slots);
+  }
+
+  private Element element(String name, Map<String, Object> members) {
+    return proxy(
+        Element.class,
+        (asked, arguments) -> {
+          if (asked.equals("name") && arguments == null) {
+            return new Name(name);
+          }
+          if (asked.equals("digest")) {
+            return digest(members.toString());
+          }
+          if (asked.equals("kitOrDefault")) {
+            return TypeSite.kit();
+          }
+          if (asked.equals("setting")) {
+            String setting = ((Name) arguments[0]).text();
+            long fallback = setting.equals("clear_over_road") ? 4 : 6;
+            return setting(settings.getOrDefault(setting, fallback));
+          }
+          if (asked.equals("numberOrDefault")) {
+            return members.getOrDefault("max_grade", new Rational(1, 6));
+          }
+          String member =
+              arguments[0] instanceof Member declared
+                  ? declared.name().text()
+                  : ((Name) arguments[0]).text();
+          return answer(asked, members, member, arguments);
+        });
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Object answer(
+      String asked, Map<String, Object> members, String member, Object[] arguments) {
+    Object value = members.get(member);
+    return switch (asked) {
+      case "has" -> value != null;
+      case "elementOrDefault" -> new Name(value == null ? "std_piers" : (String) value);
+      case "dataFileDigest" -> digest("kit");
+      case "digestOf" -> digest(member + members.get(member) + arguments.length);
+      case "count" -> value == null ? 0 : ((List<?>) value).size();
+      default -> {
+        if (value == null) {
+          throw new IllegalStateException("the design left out " + member);
+        }
+        yield switch (asked) {
+          case "positions", "integers" -> value;
+          case "integer" -> value;
+          case "choice" -> (Integer) value;
+          case "name" -> new Name((String) value);
+          case "element" ->
+              new Name(
+                  arguments.length == 2
+                      ? ((List<String>) value).get((Integer) arguments[1])
+                      : (String) value);
+          default -> throw new AssertionError(asked);
+        };
+      }
+    };
+  }
+
+  private static Setting setting(Long blocks) {
+    return proxy(
+        Setting.class,
+        (name, _) ->
+            switch (name) {
+              case "has" -> false;
+              case "count" -> 0;
+              case "integerOrDefault" -> blocks;
+              default -> throw new AssertionError(name);
+            });
+  }
+
+  private static ByteBuffer digest(String of) {
+    try {
+      var sha = java.security.MessageDigest.getInstance("SHA-256");
+      return ByteBuffer.wrap(sha.digest(of.getBytes(StandardCharsets.UTF_8))).asReadOnlyBuffer();
+    } catch (java.security.NoSuchAlgorithmException missing) {
+      throw new AssertionError(missing);
+    }
+  }
+
+  private interface Answer {
+    Object to(String method, Object[] arguments);
+  }
+
+  private static <T> T proxy(Class<T> type, Answer answer) {
+    return type.cast(
+        Proxy.newProxyInstance(
+            type.getClassLoader(),
+            new Class<?>[] {type},
+            (_, method, arguments) -> answer.to(method.getName(), arguments)));
+  }
+}

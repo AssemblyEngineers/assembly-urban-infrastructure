@@ -1,0 +1,168 @@
+package urban_infrastructure.authoring;
+
+import earthworks.authoring.Refusal;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.authoring.api.StopSubject;
+import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.Bridge;
+import urban_infrastructure.SolvedCell;
+import urban_infrastructure.authoring.check.CheckClearance;
+import urban_infrastructure.authoring.check.CheckKind;
+import urban_infrastructure.authoring.check.CheckRequest;
+import urban_infrastructure.authoring.check.CheckWorld;
+
+/// What a bridge asks of the independent check, and what it holds its cells to beyond it: it takes
+/// no tree, and only its legs, footings and abutments displace water.
+final class BridgeCheck {
+  private static final Comparator<Position> ORDER =
+      Comparator.comparingLong(Position::x)
+          .thenComparingLong(Position::z)
+          .thenComparingLong(Position::y);
+
+  private BridgeCheck() {}
+
+  static CheckRequest request(BridgeDesign design, TypeLayout layout, Lowered lowered) {
+    StructureLine line = design.line();
+    var removed = new HashSet<Position>();
+    for (SolvedCell cell : layout.cells()) {
+      if (cell.part() == null) {
+        removed.add(cell.at());
+      }
+    }
+    var roads = new ArrayList<CheckClearance>();
+    for (Supports.Below road : design.crossed()) {
+      roads.add(new CheckClearance(Set.copyOf(road.cells()), design.clearOverRoad()));
+    }
+    var world =
+        new CheckWorld(
+            design.problem().world(),
+            SupportWorld.naturalBlocks(design.ground()),
+            SupportWorld.bearingBlocks(design.ground()),
+            BridgeSolver.WORLD_BOTTOM);
+    // The bridge keeps no record of what it built yet, so it takes no cell for its own.
+    return new CheckRequest(
+        CheckKind.BRIDGE,
+        design.keepOut(),
+        lowered.cells(),
+        removed,
+        design.problem().bounds(),
+        world,
+        roads,
+        List.of(new CheckClearance(water(design), design.clearOverWater())),
+        Set.copyOf(line.stations().subList(line.first(), line.last() + 1)),
+        design.carried(),
+        design.stretch(),
+        Set.of());
+  }
+
+  /// The surface of any water within the clear height under the deck.
+  private static Set<Position> water(BridgeDesign design) {
+    var surfaces = new HashSet<Position>();
+    Box site = design.problem().bounds();
+    design
+        .asked()
+        .lowest()
+        .forEach((column, lowest) -> {
+          long down = Math.max(site.min().y(), lowest - design.clearOverWater());
+          for (long y = lowest - 1; y >= down; y--) {
+            var at = new Position(column.x(), y, column.z());
+            Optional<BlockState> block = block(design, at);
+            if (block.isEmpty() || !SupportBlocks.AIR.contains(block.get().block())) {
+              if (block.filter(SupportBlocks::holdsWater).isPresent()) {
+                surfaces.add(at);
+              }
+              break;
+            }
+          }
+        });
+    return surfaces;
+  }
+
+  private static Optional<BlockState> block(BridgeDesign design, Position at) {
+    try {
+      return Optional.of(
+          design
+              .problem()
+              .world()
+              .blockState(
+                  Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z())));
+    } catch (IllegalStateException uncaptured) {
+      return Optional.empty();
+    }
+  }
+
+  /// Refuses a set cell that holds part of a tree, or water that its part may not displace. The
+  /// check refuses the other blocks that a bridge may not replace.
+  ///
+  /// @throws Refusal at the first such cell in order of x, then z, then y
+  static void requireReplaceable(BridgeDesign design, Lowered lowered) {
+    List<Position> set =
+        lowered.cells().entrySet().stream()
+            .filter(cell -> cell.getValue().part().isPresent())
+            .map(Map.Entry::getKey)
+            .sorted(ORDER)
+            .toList();
+    String name = design.problem().element().name().text();
+    for (Position at : set) {
+      Optional<BlockState> there = block(design, at);
+      if (there.isEmpty()) {
+        continue;
+      }
+      LoweredCell cell = lowered.cells().get(at);
+      if (SupportBlocks.tree(there.get())) {
+        String reason =
+            "The bridge "
+                + name
+                + " would take part of a tree, "
+                + there.get().block()
+                + " at "
+                + told(at)
+                + ". A bridge fells no tree yet, so clear it or move the line.";
+        throw new Refusal(reason, new Box(at, at));
+      }
+      if (SupportBlocks.holdsWater(there.get())
+          && !(design.inWater() && column(cell.part().orElseThrow()))) {
+        String reason =
+            "The bridge "
+                + name
+                + " would displace water at "
+                + told(at)
+                + ". Only its legs, footings and abutments may, with in_water = yes. Raise or move"
+                + " the line otherwise.";
+        var allow = new StopSubject(design.problem().element().name(), Bridge.IN_WATER.name());
+        throw new Refusal(reason, new Box(at, at))
+            .at(design.inWater() ? design.line().source() : allow);
+      }
+    }
+  }
+
+  private static String told(Position at) {
+    return "[" + at.x() + ", " + at.y() + ", " + at.z() + "]";
+  }
+
+  /// Whether a part is of the column or footing of a support, or of an abutment.
+  private static boolean column(Part part) {
+    String tag = part.tag().replaceAll("x$", "");
+    if (part.role().spatialClass() != SpatialClass.BODY || tag.endsWith("c")) {
+      return false;
+    }
+    for (int rank = PartClasses.ABUTMENT; rank <= PartClasses.SUPPORT; rank++) {
+      if (tag.equals(PartClasses.tag(rank))) {
+        return true;
+      }
+    }
+    return false;
+  }
+}

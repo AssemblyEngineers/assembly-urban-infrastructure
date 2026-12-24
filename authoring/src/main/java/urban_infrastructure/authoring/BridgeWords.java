@@ -1,0 +1,178 @@
+package urban_infrastructure.authoring;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.TreeSet;
+import org.assemblyengine.authoring.api.Stop;
+import org.assemblyengine.authoring.api.StopSubject;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Name;
+import urban_infrastructure.Bridge;
+import urban_infrastructure.SolvedSupport;
+import urban_infrastructure.StructureMembers;
+import urban_infrastructure.authoring.check.CheckReport;
+
+/// What a builder reads of a bridge's solve: why there is no layout, or the summary for review.
+final class BridgeWords {
+  private BridgeWords() {}
+
+  /// The stop for a bridge that has no layout, with each thing that stands in its way.
+  static Stopped refused(BridgeDesign design, List<Supports.Rejection> rejections) {
+    String name = design.problem().element().name().text();
+    var stops = new ArrayList<Stop>();
+    for (Supports.Rejection rejection : rejections) {
+      String reason =
+          "The bridge "
+              + name
+              + " has no layout: at station "
+              + rejection.station()
+              + ", "
+              + why(design, rejection.reason(), rejection.crossed())
+              + ".";
+      Optional<StopSubject> subject = subject(design, rejection.reason());
+      stops.add(new Stop(reason, rejection.box(), subject));
+    }
+    return new Stopped(stops.getFirst().reason(), stops);
+  }
+
+  private static String why(BridgeDesign design, String word, Optional<Name> crossed) {
+    String named = crossed.map(Name::text).orElse("a road");
+    return switch (word) {
+      case "over_road" -> named + " is in the way, with the clear height over it";
+      case "over_water" -> "a cap would not clear water";
+      case "in_water" -> "a support would stand in water, and in_water is not yes";
+      case "keep" -> "a keep box is in the way";
+      case "protected" -> "a box the site protects is in the way";
+      case "built" -> crossed.map(Name::text).orElse("something built") + " is in the way";
+      case "no_bearing" -> "nothing under a support bears it";
+      case "on_ground" -> "the ground takes every leg and no cap rests on rock";
+      case "loose_cap" -> "part of a cap would be held by nothing";
+      case "unnamed" -> "something built stands under the bridge that crosses does not name";
+      case "spacing" -> "no layout keeps the least distance between supports";
+      case "max_span" ->
+          "no layout keeps every span within max_span, "
+              + design.type().spec().maxSpan().orElseThrow()
+              + ", of the type "
+              + design.type().name().text();
+      case "clearance" ->
+          "the bridge itself does not clear "
+              + crossed.map(Name::text).orElse("the road or water under it");
+      case "long" -> "a support is longer than the bridge";
+      // A column is read downward, so this is where the site ends before any rock does.
+      case "uncaptured" -> "no rock bears the bridge above the bottom of the site";
+      default -> word;
+    };
+  }
+
+  /// The member to change for a reason, where one is.
+  private static Optional<StopSubject> subject(BridgeDesign design, String word) {
+    Name element = design.problem().element().name();
+    return switch (word) {
+      case "in_water" -> Optional.of(new StopSubject(element, Bridge.IN_WATER.name()));
+      case "keep" -> Optional.of(new StopSubject(element, StructureMembers.KEEP.name()));
+      case "built", "unnamed" -> Optional.of(new StopSubject(element, Bridge.CROSSES.name()));
+      case "max_span" ->
+          Optional.of(
+              design.request().choices().span().isPresent()
+                  ? new StopSubject(element, Bridge.SPAN.name())
+                  : new StopSubject(design.type().name(), new Name("max_span")));
+      case "protected" -> Optional.empty();
+      default -> Optional.of(design.line().source());
+    };
+  }
+
+  /// The spans, every support that is not where the type wants it and what was checked.
+  static String summary(
+      BridgeDesign design, Supports.Answer.Placed placed, TypeLayout layout, CheckReport report) {
+    var text = new StringBuilder();
+    int spans = spans(design, placed);
+    text.append(spans)
+        .append(spans == 1 ? " span" : " spans, the longest")
+        .append(spans == 1 ? " of " : " ")
+        .append(placed.longestSpan())
+        .append(" stations.");
+    List<SolvedSupport> legs = layout.line().supports();
+    int i = 0;
+    while (i < legs.size()) {
+      int from = i;
+      while (i < legs.size() && same(legs.get(from), legs.get(i))) {
+        i++;
+      }
+      tell(text, design, placed, legs.subList(from, i));
+    }
+    return text.append(" Checked: ").append(String.join(", ", report.ran())).append('.').toString();
+  }
+
+  /// The openings between what holds the deck: the two abutments and every support that stands.
+  private static int spans(BridgeDesign design, Supports.Answer.Placed placed) {
+    StructureLine line = design.line();
+    List<Supports.Row> rows = design.asked().rows();
+    var held = new TreeSet<Integer>();
+    held.add(line.first());
+    held.add(line.last());
+    int thickest = 1;
+    for (Supports.Place place : placed.places()) {
+      if (!place.leftOut()) {
+        held.add(place.station());
+        thickest = Math.max(thickest, rows.get(place.row()).thick());
+      }
+    }
+    int spans = 0;
+    Integer before = null;
+    for (int station : held) {
+      if (before != null && station - before > thickest) {
+        spans++;
+      }
+      before = station;
+    }
+    return spans;
+  }
+
+  private static boolean same(SolvedSupport first, SolvedSupport other) {
+    return first.entry() == other.entry() && first.planned() == other.planned();
+  }
+
+  /// One sentence for each leg of a support that moved or was left out, or one for them all where
+  /// they fared alike.
+  private static void tell(
+      StringBuilder text,
+      BridgeDesign design,
+      Supports.Answer.Placed placed,
+      List<SolvedSupport> legs) {
+    boolean alike =
+        legs.stream()
+                .map(leg -> leg.outcome() + " " + leg.reason() + " " + leg.firstStation())
+                .distinct()
+                .count()
+            == 1;
+    for (SolvedSupport leg : alike ? legs.subList(0, 1) : legs) {
+      if (leg.outcome() == SolvedSupport.PLACED) {
+        continue;
+      }
+      String subject =
+          alike
+              ? "The support"
+              : "The " + (leg.side() == SolvedSupport.LEFT ? "left" : "right") + " leg";
+      text.append(' ').append(subject).append(" wanted at station ").append(leg.planned());
+      if (leg.outcome() == SolvedSupport.MOVED) {
+        text.append(" stands at station ").append(stands(leg));
+      } else {
+        text.append(" is left out");
+      }
+      text.append(": ").append(why(design, leg.reason(), crossed(placed, leg))).append('.');
+    }
+  }
+
+  /// The middle station of a support that stands.
+  private static int stands(SolvedSupport leg) {
+    return (leg.firstStation() + leg.lastStation()) / 2;
+  }
+
+  private static Optional<Name> crossed(Supports.Answer.Placed placed, SolvedSupport leg) {
+    return placed.places().stream()
+        .filter(place -> place.row() == leg.entry() && place.wanted() == leg.planned())
+        .findFirst()
+        .flatMap(Supports.Place::crossed);
+  }
+}
