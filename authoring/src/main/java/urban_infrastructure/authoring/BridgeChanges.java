@@ -2,19 +2,23 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.GroundHistory;
 import earthworks.authoring.NaturalGround;
+import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
 import earthworks.authoring.VegetationClearing;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.lowering.Firmness;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedCell;
@@ -100,7 +104,51 @@ record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared) {
               : Part.earth(Bridge.GROUND, "ground", back.original(), Firmness.YIELDING);
       cells.put(back.cell(), new SolvedCell(back.cell(), back.predecessor(), ground));
     }
+    takeWhatIsLeftOnNothing(design, cells, set.keySet());
     return new BridgeChanges(List.copyOf(cells.values()), cleared);
+  }
+
+  /// Adds what would be left on nothing by the cells that the plan empties, such as snow on a deck
+  /// that moves away: a plant or a natural block goes with its support.
+  ///
+  /// @throws earthworks.authoring.Refusal at a block that somebody built, such as a torch
+  private static void takeWhatIsLeftOnNothing(
+      BridgeDesign design, Map<Position, SolvedCell> cells, Set<Position> set) {
+    var gone = new ArrayList<Position>();
+    cells.values().stream()
+        .filter(cell -> cell.part() == null)
+        .forEach(cell -> gone.add(cell.at()));
+    Predicate<String> natural = SupportWorld.naturalBlocks(design.ground());
+    while (!gone.isEmpty()) {
+      List<Position> left =
+          design.problem().stranded(gone).stream()
+              .filter(at -> !set.contains(at) && !cells.containsKey(at))
+              .sorted(ORDER)
+              .toList();
+      if (left.isEmpty()) {
+        return;
+      }
+      for (Position at : left) {
+        BlockState there = BridgeCheck.block(design.problem().world(), at).orElseThrow();
+        if (!natural.test(there.block())) {
+          throw onNothing(design, there.block(), at);
+        }
+        cells.put(at, new SolvedCell(at, there, null));
+        gone.add(at);
+      }
+    }
+  }
+
+  private static Refusal onNothing(BridgeDesign design, String block, Position at) {
+    String reason =
+        "The bridge "
+            + design.problem().element().name().text()
+            + " cannot give back its ground: the "
+            + block
+            + " at "
+            + BridgeCheck.told(at)
+            + " would be left on nothing.";
+    return new Refusal(reason, new Box(at, at)).at(design.line().source());
   }
 
   /// The cells that the plan empties.

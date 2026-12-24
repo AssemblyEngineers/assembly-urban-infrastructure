@@ -144,7 +144,8 @@ final class BridgeCheck {
     return block(design.world(), at);
   }
 
-  private static Optional<BlockState> block(SnapshotWorld world, Position at) {
+  /// The block at a cell of a world, empty when it does not hold the cell.
+  static Optional<BlockState> block(SnapshotWorld world, Position at) {
     try {
       return Optional.of(
           world.blockState(

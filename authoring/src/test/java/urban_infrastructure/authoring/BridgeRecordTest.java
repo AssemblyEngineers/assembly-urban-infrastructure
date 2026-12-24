@@ -345,6 +345,40 @@ final class BridgeRecordTest {
     assertEquals("carries", stopped.stops().getFirst().subject().orElseThrow().member().text());
   }
 
+  /// A bridge that is built, with a block on its deck, and then moved away. What the Engine says is
+  /// left on nothing is that block, once the cell under it is emptied.
+  private static BridgeSite movedFromUnder(String block, Position on) {
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40));
+    site.blocks.put(on, block);
+    var under = new Position(on.x(), on.y() - 1, on.z());
+    site.stranded = gone -> gone.contains(under) && !gone.contains(on) ? List.of(on) : List.of();
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+    return site;
+  }
+
+  @Test
+  void clearsTheSnowThatACellItGivesBackWouldLeaveOnNothing() {
+    var snow = new Position(20, 65, 0);
+    BridgeSite site = movedFromUnder("minecraft:snow", snow);
+
+    Solved moved = site.accept(site.solved());
+
+    assertTrue(
+        expecting(moved).stream().anyMatch(cell -> cell.at().equals(snow) && cell.part() == null));
+  }
+
+  @Test
+  void stopsWhereACellItGivesBackWouldLeaveABuiltBlockOnNothing() {
+    BridgeSite site = movedFromUnder("minecraft:torch", new Position(20, 65, 0));
+
+    Stopped stopped = site.stopped();
+
+    assertEquals(
+        "The bridge arch cannot give back its ground: the minecraft:torch at [20, 65, 0] would be"
+            + " left on nothing.",
+        stopped.summary());
+  }
+
   @Test
   void fellsATreeThatReachesPastTheBoxItDeclares() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
