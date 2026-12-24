@@ -243,6 +243,35 @@ final class SupportRowsTest {
     assertEquals(List.of(64L, 64L, 64L, 64L, 64L), acrossAtStation7(carried.highest()));
   }
 
+  @Test
+  void theColumnsOfACarriedDeckThatTheWalkMissesOnASharpBendAreCounted() {
+    // The line turns back past a right angle, where the band of the deck is wider than the walk.
+    StructureLine line =
+        TypeSite.line(
+            List.of(new Position(0, 64, 0), new Position(20, 64, 0), new Position(4, 64, 20)),
+            List.of(0L, 0L, 0L));
+    var request =
+        new TypeRequest(
+            line,
+            TypeSite.engine(),
+            TypeSite.kit(),
+            Ground.level(FLOOR),
+            TypeSite.ROLES,
+            TypeDeck.carried(7, 1));
+    SupportRows rows =
+        SupportRows.of(type(TypeText.read(TypeSources.library()), "std_piers"), request);
+
+    Map<Position, Long> lowest = rows.lowest();
+
+    assertEquals(
+        List.of(),
+        line.line().cells(7).stream()
+            .map(cell -> new Position(cell.at().x(), 0, cell.at().z()))
+            .filter(column -> !lowest.containsKey(column))
+            .toList());
+    assertEquals(lowest.keySet(), rows.highest().keySet());
+  }
+
   private static List<Long> acrossAtStation7(Map<Position, Long> columns) {
     return IntStream.rangeClosed(-2, 2).mapToObj(z -> columns.get(new Position(7, 0, z))).toList();
   }
