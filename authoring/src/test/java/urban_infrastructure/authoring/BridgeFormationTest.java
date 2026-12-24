@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolvedMember;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Solved;
@@ -190,6 +191,8 @@ final class BridgeFormationTest {
     for (int z = -3; z <= 3; z++) {
       held.column(13, z, 63, 9);
     }
+    // A road that claims cells of its own has a formation of the newest version.
+    held.hold(13, 0, 64, 64, new BlockState("minecraft:air", Map.of()));
     var file = new ByteArrayOutputStream();
     assertDoesNotThrow(() -> held.writeTo(file));
     site.roadFiles.put("formation", ByteBuffer.wrap(file.toByteArray()));
