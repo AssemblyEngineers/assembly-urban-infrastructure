@@ -69,25 +69,16 @@ final class BridgeCheck {
         design.keepOut(),
         lowered.cells(),
         removed,
-        // A tree is felled whole, so it can reach past what the bridge itself declares.
-        hull(design.declared(), changes.cleared()),
+        design.declared(),
         world,
         roads,
         List.of(new CheckClearance(water(design, lowered), design.clearOverWater())),
         Set.copyOf(line.stations().subList(line.first(), line.last() + 1)),
         design.carried(),
         design.stretch(),
-        own);
-  }
-
-  private static Box hull(Box box, Set<Position> cells) {
-    if (cells.isEmpty()) {
-      return box;
-    }
-    var all = new ArrayList<>(cells);
-    all.add(box.min());
-    all.add(box.max());
-    return BridgeDesign.around(all);
+        own,
+        changes.cleared(),
+        changes.flooded());
   }
 
   /// The surface of any water within the clear height under the deck and what hangs from it, as the

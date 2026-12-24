@@ -519,6 +519,50 @@ final class BridgeRecordTest {
         List.of(high), expecting(solved).stream().map(SolvedCell::at).collect(Collectors.toList()));
   }
 
+  /// A cell that a bridge over water sets at the bed, with open water over it.
+  private static Position footOverWater() {
+    BridgeSite bare = overWater("std_piers");
+    Set<Position> set = set(bare.accept(bare.solved()));
+    return set.stream()
+        .filter(at -> at.y() == 36 && !set.contains(new Position(at.x(), 37, at.z())))
+        .min(java.util.Comparator.comparingLong(Position::x).thenComparingLong(Position::z))
+        .orElseThrow();
+  }
+
+  @Test
+  void leavesWaterInTheHalfOfATallSeagrassThatItDoesNotCover() {
+    Position low = footOverWater();
+    var high = new Position(low.x(), low.y() + 1, low.z());
+    BridgeSite site = overWater("std_piers");
+    site.plants.put(low, new BlockState("minecraft:tall_seagrass", Map.of("half", "lower")));
+    site.plants.put(high, new BlockState("minecraft:tall_seagrass", Map.of("half", "upper")));
+
+    Solved solved = site.accept(site.solved());
+
+    assertEquals(
+        List.of("minecraft:water"),
+        solved.cells().stream()
+            .filter(cell -> cell.at().equals(high))
+            .map(cell -> cell.part().content().block())
+            .toList());
+
+    site.build(solved);
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+    site.build(site.accept(site.solved()));
+
+    assertEquals("minecraft:tall_seagrass", site.block(low.x(), low.y(), low.z()));
+    assertEquals("minecraft:tall_seagrass", site.block(high.x(), high.y(), high.z()));
+  }
+
+  @Test
+  void buildsOverAPlantThatStandsInWater() {
+    BridgeSite site = overWater("std_piers");
+    site.plants.put(
+        footOverWater(), new BlockState("minecraft:big_dripleaf", Map.of("waterlogged", "true")));
+
+    site.solved();
+  }
+
   @Test
   void leavesAirWhereAFelledLogWouldComeBackIntoTheHeadroom() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);

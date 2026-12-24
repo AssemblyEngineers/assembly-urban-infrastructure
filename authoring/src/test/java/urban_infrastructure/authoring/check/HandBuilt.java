@@ -222,7 +222,9 @@ final class HandBuilt {
             columns,
             carried,
             stretch,
-            own));
+            own,
+            Set.of(),
+            Set.of()));
   }
 
   private static final Set<String> ROCK = Set.of("minecraft:stone");

@@ -26,7 +26,9 @@ import urban_infrastructure.authoring.KeepOut;
 ///         stations,
 ///         hostDeck,
 ///         hostDeckOfTheStretch,
-///         recorded);
+///         recorded,
+///         cleared,
+///         flooded);
 /// ```
 ///
 /// @param kind the kind of structure, which picks the rows
@@ -49,6 +51,10 @@ import urban_infrastructure.authoring.KeepOut;
 ///   the ground under the rest of the carried deck is not read. A stretch that passes over itself
 ///   at another height fails `deck_is_continuous`, which reads the highest block of a column
 /// @param own the cells the structure has recorded as its own, which it may replace and remove
+/// @param cleared those of `removed` that the plan clears beside the structure: trees, plants and
+///   what would be left on nothing. Each may lie outside the declared box, since a tree is felled
+///   whole
+/// @param flooded those of `removed` that the plan leaves water in, in place of half a plant
 public record CheckRequest(
     CheckKind kind,
     KeepOut keepOut,
@@ -61,7 +67,9 @@ public record CheckRequest(
     Set<Position> deckColumns,
     Set<Position> carried,
     Set<Position> carriedStretch,
-    Set<Position> own) {
+    Set<Position> own,
+    Set<Position> cleared,
+    Set<Position> flooded) {
   /// Copies the collections.
   ///
   /// @throws IllegalArgumentException when a bridge gives no column for its deck, or a block of the
@@ -86,5 +94,7 @@ public record CheckRequest(
           "the deck of the stretch is not part of the whole carried deck");
     }
     own = Set.copyOf(own);
+    cleared = Set.copyOf(cleared);
+    flooded = Set.copyOf(flooded);
   }
 }

@@ -88,7 +88,7 @@ final class CheckBlocks {
   static List<Position> outsideBox(CheckCells cells) {
     Box declared = cells.request().declared();
     return cells.touched().stream()
-        .filter(at -> !contains(declared, at) && !cells.givesBack(at))
+        .filter(at -> !contains(declared, at) && !cells.givesBack(at) && !cells.clearsBeside(at))
         .toList();
   }
 
@@ -107,6 +107,7 @@ final class CheckBlocks {
     var changed = new ArrayList<Position>();
     for (Position at : cells.removed()) {
       if (!cells.request().own().contains(at)
+          && !cells.request().flooded().contains(at)
           && cells.block(at).filter(CheckCells::holdsWater).isPresent()) {
         changed.add(at);
       }

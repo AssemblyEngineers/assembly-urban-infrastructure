@@ -246,7 +246,9 @@ final class DeckSolver implements Solver {
         stations,
         carried,
         stretch,
-        built(problem.world(), lowered));
+        built(problem.world(), lowered),
+        Set.of(),
+        Set.of());
   }
 
   /// The cells that already hold the block the structure would set there, in whatever shape, since

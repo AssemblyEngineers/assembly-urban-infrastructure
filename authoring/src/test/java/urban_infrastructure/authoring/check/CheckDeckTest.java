@@ -81,6 +81,8 @@ final class CheckDeckTest {
                 Set.of(),
                 Set.of(),
                 Set.of(),
+                Set.of(),
+                Set.of(),
                 Set.of()));
   }
 
@@ -101,6 +103,8 @@ final class CheckDeckTest {
                 Set.of(at(0, 0, 0)),
                 Set.of(at(0, 0, 0)),
                 Set.of(at(0, 0, 1)),
+                Set.of(),
+                Set.of(),
                 Set.of()));
   }
 
