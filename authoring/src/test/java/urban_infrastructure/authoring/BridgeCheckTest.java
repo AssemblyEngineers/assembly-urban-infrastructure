@@ -158,6 +158,37 @@ final class BridgeCheckTest {
   }
 
   @Test
+  void cutsTheDeclaredBoxAtTheSiteAndAtTheBottomOfTheWorld() {
+    BridgeSite site = BridgeSite.straight("std_bents", 40);
+    site.bounds = new Box(new Position(-1, -100, -2), new Position(41, 68, 2));
+
+    assertEquals(
+        new Box(new Position(-1, -64, -2), new Position(41, 68, 2)),
+        BridgeDesign.read(site.problem()).declared());
+  }
+
+  @Test
+  void looksForWaterUnderACarriedDeckItself() {
+    BridgeSite site = carrying(20, 60);
+    site.blocks.put(new Position(30, 60, 0), "minecraft:water");
+
+    assertTrue(asked(site).water().getFirst().cells().contains(new Position(30, 60, 0)));
+  }
+
+  @Test
+  void measuresTheClearHeightOverWaterFromTheDeckAndNotFromACap() {
+    BridgeSite site = BridgeSite.straight("std_bents", 40);
+    site.bridge.put("width", 5L);
+    // The first block below the clear height under the deck, which is within it under a cap.
+    for (long x = 0; x <= 40; x++) {
+      site.blocks.put(new Position(x, 57, 0), "minecraft:water");
+    }
+
+    assertEquals(
+        List.of(), asked(site).water().stream().flatMap(water -> water.cells().stream()).toList());
+  }
+
+  @Test
   void givesTheWaterWithinTheClearHeightUnderTheDeck() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
     site.blocks.put(new Position(10, 60, 0), "minecraft:water");

@@ -552,6 +552,10 @@ final class BridgeSolverTest {
     site.solved();
 
     assertTrue(site.read.stream().allMatch(at -> at.x() >= -8 && at.x() <= 48), "reads");
+    assertTrue(
+        BridgeDesign.read(site.problem()).asked().lowest().keySet().stream()
+            .allMatch(at -> at.x() >= 0 && at.x() <= 40),
+        "lowest");
   }
 
   @Test
@@ -590,6 +594,14 @@ final class BridgeSolverTest {
     site.ground = (x, _) -> x >= 12 ? 39 : 40;
 
     site.solved();
+
+    // And under one column of the first abutment, nearest to the station before the stretch.
+    BridgeSite first =
+        carrying(List.of(new Position(0, 63, 0), new Position(12, 63, -6)), 9, 3, 14);
+    first.bridge.put("type", "std_bents");
+    first.ground = (x, z) -> x == 0 && z == -5 ? 39 : 40;
+
+    first.solved();
   }
 
   @Test
@@ -680,6 +692,13 @@ final class BridgeSolverTest {
     assertEquals(
         supports + " The left leg wanted at station 26 is left out: the ground takes it.",
         layout(overARidge(-9, -2).solved()));
+
+    BridgeSite kept = overARidge(-9, 9);
+    kept.bridge.put("keep", List.of(new Box(new Position(26, 0, -9), new Position(27, 63, 9))));
+    assertEquals(
+        "3 spans, the longest 14 stations. The support wanted at station 26 stands at station 24:"
+            + " a keep box is in the way. It rests on rock, which takes every leg.",
+        layout(kept.solved()));
   }
 
   @Test
@@ -707,7 +726,9 @@ final class BridgeSolverTest {
     site.ground = (x, _) -> x <= 1 ? 55 : Math.max(40, 63 - (40 - x));
     site.road.put("line", List.of(new Position(0, 58, -30), new Position(0, 58, 30)));
     site.road.put("width", 1L);
-    site.bridge.put("crosses", List.of("road"));
+    site.lane.put("line", List.of(new Position(0, 20, 40), new Position(40, 20, 40)));
+    site.lane.put("width", 1L);
+    site.bridge.put("crosses", List.of("lane", "road"));
 
     Stopped stopped = site.stopped();
 
@@ -717,6 +738,7 @@ final class BridgeSolverTest {
             + " off the road.",
         stopped.summary());
     assertEquals("crosses", stopped.stops().getFirst().subject().orElseThrow().member().text());
+    assertEquals(1, stopped.stops().getFirst().subject().orElseThrow().row().orElseThrow());
   }
 
   @Test
