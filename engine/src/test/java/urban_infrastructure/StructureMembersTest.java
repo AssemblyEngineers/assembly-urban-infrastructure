@@ -107,9 +107,14 @@ final class StructureMembersTest {
 
   @Test
   void namesForEachKindOfStructureATypeThatTheLibraryHas() throws IOException {
-    assertLibraryHas("bridges.ae", "bridge_type " + StructureMembers.BRIDGE_TYPE);
-    assertLibraryHas("walls.ae", "wall_type " + StructureMembers.WALL_TYPE);
-    assertLibraryHas("tunnels.ae", "tunnel_type " + StructureMembers.TUNNEL_TYPE);
+    // Another default changes every structure that names no type.
+    assertEquals("std_piers", StructureMembers.BRIDGE_TYPE.toString());
+    assertEquals("std_retaining", StructureMembers.WALL_TYPE.toString());
+    assertEquals("std_bored", StructureMembers.TUNNEL_TYPE.toString());
+
+    assertLibraryHas("bridges.ae", "bridge_type std_piers");
+    assertLibraryHas("walls.ae", "wall_type std_retaining");
+    assertLibraryHas("tunnels.ae", "tunnel_type std_bored");
   }
 
   private static void assertLibraryHas(String file, String heading) throws IOException {
