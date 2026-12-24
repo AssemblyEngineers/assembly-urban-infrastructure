@@ -1,0 +1,170 @@
+package urban_infrastructure.authoring.check;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+
+/// A request as the rows read it: which cells are set and which cleared, what the role and tag of a
+/// part say it is, and the blocks of the snapshot.
+final class CheckCells {
+  /// The ranks that a layout writes in the tag of a body part: an abutment's, and the highest and
+  /// lowest of a support's, its cap and footing included. An entry of the type's supports has a
+  /// rank one below the entry before it.
+  private static final int ABUTMENT = 500;
+
+  private static final int FIRST_SUPPORT = 600;
+
+  /// A rank as a tag writes it. The tag of an odd station ends in one more character.
+  private static final Pattern TAG = Pattern.compile("t(\\d{1,9})x?");
+
+  private static final Set<String> AIR =
+      Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air");
+
+  /// The blocks that are water or always hold it.
+  private static final Set<String> WATER =
+      Set.of(
+          "minecraft:water",
+          "minecraft:bubble_column",
+          "minecraft:kelp",
+          "minecraft:kelp_plant",
+          "minecraft:seagrass",
+          "minecraft:tall_seagrass");
+
+  private final CheckRequest request;
+  private final Map<Position, LoweredCell> set = new HashMap<>();
+  private final Set<Position> removed = new HashSet<>();
+  private final Map<Position, Optional<BlockState>> blocks = new HashMap<>();
+
+  CheckCells(CheckRequest request) {
+    this.request = request;
+    removed.addAll(request.removed());
+    request
+        .cells()
+        .forEach((at, cell) -> {
+          if (cell.part().isPresent()) {
+            set.put(at, cell);
+          } else {
+            removed.add(at);
+          }
+        });
+  }
+
+  CheckRequest request() {
+    return request;
+  }
+
+  /// The cells that a part is set in.
+  Map<Position, LoweredCell> set() {
+    return set;
+  }
+
+  /// The cells that are cleared.
+  Set<Position> removed() {
+    return removed;
+  }
+
+  /// The cells that are set or cleared.
+  Set<Position> touched() {
+    var touched = new HashSet<>(set.keySet());
+    touched.addAll(removed);
+    return touched;
+  }
+
+  /// Whether a cell is part of the whole that holds the structure up: one it sets, or a block of
+  /// the deck it carries, which the Engine counts with it.
+  boolean whole(Position at) {
+    return set.containsKey(at) || request.carried().contains(at);
+  }
+
+  /// The rank of a cell of a support or an abutment, empty for any other cell.
+  OptionalInt support(Position at) {
+    LoweredCell cell = set.get(at);
+    if (cell == null) {
+      return OptionalInt.empty();
+    }
+    Part part = cell.part().orElseThrow();
+    Matcher tag = TAG.matcher(part.tag());
+    if (part.role().spatialClass() != SpatialClass.BODY || !tag.matches()) {
+      return OptionalInt.empty();
+    }
+    int rank = Integer.parseInt(tag.group(1));
+    return rank >= ABUTMENT && rank <= FIRST_SUPPORT ? OptionalInt.of(rank) : OptionalInt.empty();
+  }
+
+  static boolean abutment(int rank) {
+    return rank == ABUTMENT;
+  }
+
+  /// The cells of the walked surface of the structure's own deck, and the blocks of the one it
+  /// carries.
+  List<Position> deck() {
+    var deck = new ArrayList<>(request.carried());
+    set.forEach((at, cell) -> {
+      if (cell.part().orElseThrow().role().spatialClass() == SpatialClass.SURFACE) {
+        deck.add(at);
+      }
+    });
+    return deck;
+  }
+
+  /// The block the snapshot holds, empty where it holds none.
+  Optional<BlockState> block(Position at) {
+    return blocks.computeIfAbsent(at, this::read);
+  }
+
+  private Optional<BlockState> read(Position at) {
+    try {
+      return Optional.of(
+          request
+              .world()
+              .snapshot()
+              .blockState(
+                  Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z())));
+    } catch (IllegalStateException uncaptured) {
+      return Optional.empty();
+    }
+  }
+
+  static boolean air(BlockState state) {
+    return AIR.contains(state.block());
+  }
+
+  static boolean holdsWater(BlockState state) {
+    return WATER.contains(state.block()) || state.property("waterlogged", "false").equals("true");
+  }
+
+  static boolean contains(Box box, Position at) {
+    return at.x() >= box.min().x()
+        && at.x() <= box.max().x()
+        && at.y() >= box.min().y()
+        && at.y() <= box.max().y()
+        && at.z() >= box.min().z()
+        && at.z() <= box.max().z();
+  }
+
+  static Position up(Position at, long blocks) {
+    return new Position(at.x(), at.y() + blocks, at.z());
+  }
+
+  /// The four cells that share a side with a cell at its height.
+  static List<Position> beside(Position at) {
+    return List.of(
+        new Position(at.x() - 1, at.y(), at.z()),
+        new Position(at.x() + 1, at.y(), at.z()),
+        new Position(at.x(), at.y(), at.z() - 1),
+        new Position(at.x(), at.y(), at.z() + 1));
+  }
+}
