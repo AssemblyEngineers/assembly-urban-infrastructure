@@ -16,3 +16,8 @@ project(':roadAuthoring').projectDir = file('tests/road/authoring')
 include 'structureEngine', 'structureAuthoring'
 project(':structureEngine').projectDir = file('tests/structure/engine')
 project(':structureAuthoring').projectDir = file('tests/structure/authoring')
+
+// Beside it, the test wall and the test tunnel, which take the other two kinds of type.
+include 'wallTunnelEngine', 'wallTunnelAuthoring'
+project(':wallTunnelEngine').projectDir = file('tests/wall_tunnel/engine')
+project(':wallTunnelAuthoring').projectDir = file('tests/wall_tunnel/authoring')

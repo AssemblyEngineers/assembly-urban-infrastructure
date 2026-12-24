@@ -1,0 +1,10 @@
+dependencies {
+    compileOnly rootProject.authoringApi, rootProject.extensionApi
+    // What a dependent reaches at run time: the engine and authoring parts of the component it
+    // requires, and its own engine part.
+    compileOnly project(':engine'), project(':authoring'), project(':wallTunnelEngine')
+}
+
+tasks.withType(Jar).configureEach {
+    destinationDirectory = layout.buildDirectory.dir('libs')
+}

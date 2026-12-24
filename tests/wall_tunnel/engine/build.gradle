@@ -1,0 +1,22 @@
+dependencies {
+    compileOnly rootProject.extensionApi
+    compileOnly project(':engine')
+}
+
+// Nothing here ships, so no jar of this project goes beside the component in build/libs.
+tasks.withType(Jar).configureEach {
+    destinationDirectory = layout.buildDirectory.dir('libs')
+}
+
+// The test wall and tunnel: the kinds that take the wall and tunnel types through solve and plan.
+def authoringJar = project(':wallTunnelAuthoring').tasks.named('jar', Jar).flatMap { it.archiveFile }
+tasks.register('wallTunnelJar', Jar) {
+    archiveFileName = 'walltunnelfixture.jar'
+    destinationDirectory = rootProject.layout.buildDirectory.dir('fixture-components')
+    from rootProject.file('tests/wall_tunnel/component.json')
+    from sourceSets.main.output
+    from(authoringJar) {
+        into 'META-INF/assembly'
+        rename { 'authoring.jar' }
+    }
+}

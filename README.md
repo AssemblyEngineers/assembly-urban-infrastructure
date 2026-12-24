@@ -541,7 +541,8 @@ that id, `missing` when the library has no such file and `unreadable_kit` when t
 of its own. The remedy is a component whose library has the kit, or `kit` written on the element.
 A default `type` that no locked library has is `AE2344` too, with the cause `unknown_element`.
 `StructureMembers` names the [default type](#the-library) of each kind of structure, and no kind
-names one of the [shipped kits](#the-shipped-kits) as its default yet.
+names one of the [shipped kits](#the-shipped-kits) as its default, apart from the
+[test wall and tunnel](#the-test-wall-and-tunnel).
 
 ### The test structure
 
@@ -577,6 +578,19 @@ they share without a finding. `arc` and `over` leave `kit` out, and the other tw
 `planTest` also lowers the Engine's own `arch` fixture, written as a `bridge_type`, and compares it
 cell by cell, and a type with three guides, braces and two slots on a straight line, a curve and a
 climb on slants.
+
+### The test wall and tunnel
+
+[`tests/wall_tunnel`](tests/wall_tunnel/) takes the other two kinds of type. Its component is
+`walltunnelfixture`, installed only in the fixture site, with the kinds `test_wall` and
+`test_tunnel`. Both have the members above, default to the plain stone kit and to the default type of
+their kind, and place nothing of their own choosing. They lay the type along the whole line.
+
+The solver `wall` stands the wall on a bed at the bottom of the site. Its surface is level at the
+member `ground`, or at the bed without one, and the ground falls away behind both ends. A wall also
+has `top`, which replaces that of its type. The solver `tunnel` takes its clear width from the type
+or from what the structure carries. The built-in tunnel types give no `clear_width`, so with one of
+them it needs `carries`. Their solvers do not run the [check](#check).
 
 ## How staleness flows
 
@@ -673,9 +687,10 @@ either, with `AE3003` `cycle` at each of the two and `AE8029` `cycle`, which nam
 The loader holds every component to the extension API's bytecode allow-list as it is added, so
 a forbidden class in this component's Engine part fails `fixtureSite` with the Engine's finding.
 
-Urban Infrastructure has no kind that sets cells yet, so the site also holds three fixture
+Urban Infrastructure has no kind that sets cells yet, so the site also holds four fixture
 components: a [small one](tests/post/) that requires it, the
-[stand-in road](#the-stand-in-road) and the [test structure](#the-test-structure). `planTest` solves
+[stand-in road](#the-stand-in-road), the [test structure](#the-test-structure) and the
+[test wall and tunnel](#the-test-wall-and-tunnel). `planTest` solves
 a post and a road with `ae solve --stale`, accepts both results and plans them with no findings
 against a synthetic four-chunk world. It
 compares the post's saved bytes and cells and the road's formation and deck with values written
