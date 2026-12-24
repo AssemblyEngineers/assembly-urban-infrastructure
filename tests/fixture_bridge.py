@@ -2,6 +2,7 @@
 
 The ground is two terraces with a gorge between them, 11 blocks down. The gorge is wide along the
 low z and narrow along the high z, and a river with seagrass in its bed runs along the lowest z.
+A case may stand trees, banks or blocks of its own in it.
 """
 
 import json
@@ -9,6 +10,7 @@ import json
 from fixture_acceptance import accept_solution
 from fixture_ae import run, solve_stale
 from fixture_capture import (
+    AIR,
     CHUNKS_X,
     CHUNKS_Z,
     HEIGHT,
@@ -16,9 +18,11 @@ from fixture_capture import (
     PLANE,
     SOIL_DEPTH,
     family,
+    planned_cells,
     save_capture,
     world,
 )
+from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
 import shipped_kits
@@ -72,13 +76,14 @@ def block_at(x, y, z):
     return "air"
 
 
-def chunk(chunk_x, chunk_z):
+def chunk(chunk_x, chunk_z, standing):
     """One chunk as the capture keeps it: its blocks in the order they first come, and their runs
     layer by layer from the lowest, each layer in z then x."""
     blocks, runs = [], []
     for y in range(MIN_Y, MIN_Y + HEIGHT):
         for index in range(PLANE):
-            block = block_at(chunk_x * 16 + index % 16, y, chunk_z * 16 + index // 16)
+            at = (chunk_x * 16 + index % 16, y, chunk_z * 16 + index // 16)
+            block = standing.get(at) or block_at(*at)
             if block not in blocks:
                 blocks.append(block)
             entry = blocks.index(block)
@@ -94,16 +99,19 @@ def chunk(chunk_x, chunk_z):
     }
 
 
-def selectors(site):
-    """Save the gorge in place of the flat ground, with a registry that lists the kits' blocks."""
+def selectors(site, standing=None):
+    """Save the gorge in place of the flat ground, with a registry that lists the kits' blocks.
+    `standing` gives the blocks of a case's own by position."""
     registry, snapshot = world(site)
     registries = site / ".ae/registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
     listed["blocks"] |= shipped_kits.registry()
-    for name in ("water", "seagrass"):
+    for name in ("water", "seagrass", "oak_log", "oak_leaves"):
         listed["blocks"].setdefault("minecraft:" + name, family(False))
     captured = json.loads((site / ".ae/snapshots" / (snapshot + ".json")).read_bytes())
-    captured["chunks"] = [chunk(x, z) for z in range(CHUNKS_Z) for x in range(CHUNKS_X)]
+    captured["chunks"] = [
+        chunk(x, z, standing or {}) for z in range(CHUNKS_Z) for x in range(CHUNKS_X)
+    ]
     return (
         "--registry",
         save_capture(registries, listed),
@@ -135,15 +143,16 @@ def solve_and_accept(ae, site, inputs, designs):
 
 def planned(ae, site, inputs):
     """Plan with no finding. Give each element's cells, the block a plan takes and the block it
-    writes by position, and each bridge's report."""
+    writes by position, and each bridge's report. A cell that a plan only clears has no owner, so
+    it is given under None."""
     event = run(ae, site, "plan", *inputs)[-1]
     assert event["event"] == "finished" and event["findings"] == [], event
     plan = site / event["path"]
     cells = {}
     for page in sorted((plan / "cells").glob("*.json")):
         for cell in json.loads(page.read_bytes()):
-            owner = cell["owner"]["element"]
-            change = (cell["from"]["block"], cell["to"]["block"])
+            owner = (cell["owner"] or {}).get("element")
+            change = (cell["from"]["block"], cell.get("to", AIR)["block"])
             cells.setdefault(owner, {})[tuple(cell["at"])] = change
     report = plan / "reports/urban_infrastructure.bridge.json"
     return cells, json.loads(report.read_bytes())
@@ -332,10 +341,185 @@ def a_changed_span(runtime, target):
         assert_report(reports["arch"], second["arch"], placed=0, moved=1)
 
 
+class Built:
+    """A site whose plans are built as they are accepted: each plan is written into the capture,
+    and `now` holds every cell that differs from the start, by position."""
+
+    def __init__(self, ae, site, standing):
+        self.ae, self.site, self.standing = ae, site, standing
+        self.inputs = selectors(site, standing)
+        self.now = {}
+
+    def start(self, at):
+        return "minecraft:" + (self.standing.get(at) or block_at(*at))
+
+    def block(self, at):
+        return self.now.get(at, self.start(at))
+
+    def build(self, design):
+        """Solve `design`, accept it, plan it and write the plan into the capture. Give the plan's
+        cells, the block each takes and the block it writes by position."""
+        (self.site / "bridge.ae").write_text(design)
+        designs = {"arch": ("bridge.ae", BRIDGE_FILES)}
+        solve_and_accept(self.ae, self.site, self.inputs, designs)
+        event = run(self.ae, self.site, "plan", *self.inputs)[-1]
+        assert event["event"] == "finished" and event["findings"] == [], event
+        placed, cells = {}, {}
+        for cell in planned_cells(self.site / event["path"]):
+            at, was = tuple(cell["at"]), cell["from"]["block"]
+            to = cell.get("to", AIR)["block"]
+            assert was == self.block(at), (at, was, self.block(at))
+            cells[at] = (was, to)
+            placed[at] = cell.get("to", AIR)
+            self.now[at] = to
+            if to == self.start(at):
+                del self.now[at]
+        self.inputs = with_hand_built(self.site, self.inputs, placed)
+        return cells
+
+
+def tree(x, z, base, height):
+    """A trunk on the ground at `base` with a layer of leaves around its top and one over it."""
+    top = base + height
+    reach = (-2, -1, 0, 1, 2)
+    leaves = {(x + dx, top, z + dz): "oak_leaves" for dx in reach for dz in reach}
+    leaves[x, top + 1, z] = "oak_leaves"
+    return leaves | {(x, base + up, z): "oak_log" for up in range(1, height + 1)}
+
+
+def a_moved_pier(runtime, target):
+    """A pier that stands elsewhere after a new solve gives back its ground in the same plan, and
+    a bridge that leaves a place altogether leaves it as it was, but for a tree that it felled.
+    The river's water comes back with the rest."""
+    ae = runtime / "ae"
+    # In the river a tree grows up through the deck at z 8, where a pier stands, and one beside the
+    # deck reaches over its edge.
+    felled = tree(11, 8, FLOOR, 16)
+    beside = tree(7, 13, FLOOR, 12)
+    with private_site(target) as site:
+        prepare(site, "")
+        world = Built(ae, site, felled | beside)
+        first = world.build(own("arch", 8, "in_water = yes"))
+        assert {"minecraft:water", "minecraft:seagrass"} <= {was for was, _ in first.values()}
+        cut = {at for at, (was, _) in first.items() if was.startswith("minecraft:oak_")}
+        trunk = {at for at, block in felled.items() if block == "oak_log"}
+        assert trunk <= cut, sorted(trunk - cut)
+        kept = {at for at, block in beside.items() if block == "oak_log"}
+        assert not kept & first.keys(), sorted(kept & first.keys())
+        assert any(world.block(at) == "minecraft:oak_leaves" for at in beside)
+
+        second = world.build(own("arch", 8, "in_water = yes", "span = 13"))
+        back = {at for at, (_, to) in second.items() if to == world.start(at)}
+        assert back, sorted(second)[:8]
+        # What the second bridge emptied and did not give back held part of a tree.
+        for at, block in world.now.items():
+            assert block != "minecraft:air" or at in cut, (at, world.start(at))
+
+        world.build(own("arch", 26, "type = std_bents", first=8, last=22))
+        left = {at: block for at, block in world.now.items() if at[2] < 18}
+        assert set(left) <= cut and set(left.values()) <= {"minecraft:air"}, left
+
+
+def a_built_block_in_the_way(runtime, target):
+    """A block that somebody built in a footing's cell stops the solve, which names the cell, and
+    one that changes a cell of a solved bridge stops the plan."""
+    ae = runtime / "ae"
+    design = own("arch", 16, "type = std_bents")
+    # The tree stands where the deck goes, so a plan clears it.
+    standing = tree(7, 16, TOP, 4)
+    planks = {"block": "minecraft:oak_planks", "properties": {}}
+    designs = {"arch": ("bridge.ae", BRIDGE_FILES)}
+    with private_site(target) as site:
+        prepare(site, design)
+        inputs = selectors(site, standing)
+        solve_and_accept(ae, site, inputs, designs)
+        cells, _ = planned(ae, site, inputs)
+        found = sorted((cells["arch"] | cells[None]).items())
+        footing = min(
+            (at for at, (_, to) in found if to == "minecraft:cobblestone" and 15 <= at[2] <= 17),
+            key=lambda at: (at[1], at),
+        )
+        written = next(at for at, (was, _) in found if was == "minecraft:air")
+        cleared = next(
+            at for at, change in found if change == ("minecraft:oak_log", "minecraft:air")
+        )
+
+        # Solved and not yet built: a change by hand in a cell that the plan writes or clears
+        # leaves nothing to apply.
+        for at in (written, cleared):
+            changed = with_hand_built(site, inputs, {at: planks})
+            event = run(ae, site, "plan", *changed, expect=1)[-1]
+            stale = [(one["code"], one["cause"], one["name"]) for one in event["findings"]]
+            assert ("AE3005", "stale", "arch") in stale, (at, event["findings"])
+
+        # Built, the bridge's own cell that somebody else filled stops the next solve.
+        event = run(ae, site, "plan", *inputs)[-1]
+        records = planned_cells(site / event["path"])
+        placed = {tuple(one["at"]): one.get("to", AIR) for one in records}
+        built = with_hand_built(site, inputs, placed | {footing: planks})
+        stopped = run(ae, site, "solve", "--stale", *built, expect=1)[-1]["result"]
+        summary = stopped["report"]["summary"]
+        assert "changed since" in summary or "cannot replace" in summary, summary
+
+    # Never built, the block in the footing's cell is one that nobody named.
+    with private_site(target) as site:
+        prepare(site, design)
+        built = with_hand_built(site, selectors(site, standing), {footing: planks})
+        stopped = run(ae, site, "solve", "--stale", *built, expect=1)[-1]["result"]
+        summary = stopped["report"]["summary"]
+        cell = "[{}, {}, {}]".format(*footing)
+        named = f"the minecraft:oak_planks at {cell} is neither known natural ground"
+        assert named in summary, summary
+
+
+def beside_a_hill(x, z):
+    """The top of a valley 8 blocks deep with the spur of a hill, which stands 3 blocks over a deck
+    beside its edge at z 14, rises 1 in 2 toward the low z and falls under the deck."""
+    base = TOP - max(0, min(x - 3, 28 - x, 8))
+    spur = DECK + 3 + (13 - z) // 2 if z <= 13 else DECK + 16 - z
+    return max(base, spur - max(0, abs(x - 15) - 4) // 2)
+
+
+def earthworks_beside_a_hill(runtime, target):
+    """A bridge built into a hillside: the earthwork that fits it digs nothing of the hill beside
+    the deck."""
+    ae = runtime / "ae"
+    hill = {
+        (x, y, z): "dirt"
+        for x in range(32)
+        for z in range(32)
+        for y in range(FLOOR + 1, beside_a_hill(x, z) + 1)
+    }
+    with private_site(target) as site:
+        prepare(site, own("arch", 16, "type = std_bents"))
+        (site / "land.ae").write_text(
+            EARTHWORK.format(name="land", west=0, east=31).replace(
+                "22] max = [31, 8, 30]", "4] max = [31, 8, 15]"
+            )
+        )
+        inputs = selectors(site, hill)
+        results = solve_stale(ae, site, inputs)
+        assert list(results) == ["arch", "land"], results
+        assert all(result["outcome"] == "done" for result in results.values()), results
+        accept_solution(site, results["arch"], "arch", BRIDGE_FILES, "bridge.ae")
+        accept_solution(site, results["land"], "land", "solved", "land.ae")
+        event = run(ae, site, "plan", *inputs)[-1]
+        assert event["event"] == "finished", event
+        dug = sorted(
+            tuple(cell["at"])
+            for cell in planned_cells(site / event["path"])
+            if cell["kind"] == "clear" and not 14 <= cell["at"][2] <= 18
+        )
+        assert not dug, (len(dug), dug[:8])
+
+
 def verify_bridges(runtime, target):
     own_paths(runtime, target)
     carrying_a_road(runtime, target)
     crossing_a_road(runtime, target)
     earthworks_at_the_abutments(runtime, target)
     a_changed_span(runtime, target)
+    a_moved_pier(runtime, target)
+    a_built_block_in_the_way(runtime, target)
+    earthworks_beside_a_hill(runtime, target)
     print("solved and planned bridges of the three types, over a road and between earthworks")
