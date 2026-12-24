@@ -118,7 +118,9 @@ final class BridgeTest {
   void declaresTheReadOfEachElementItCrosses() {
     assertEquals(
         List.of(
-            StructureMembers.CARRIED, StructureMembers.TYPED, new Read.OfDigest(Bridge.CROSSES.name())),
+            StructureMembers.CARRIED,
+            StructureMembers.TYPED,
+            new Read.OfDigest(Bridge.CROSSES.name())),
         bridge().reads());
   }
 

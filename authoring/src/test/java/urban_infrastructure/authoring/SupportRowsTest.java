@@ -210,9 +210,7 @@ final class SupportRowsTest {
     // The deck is at 64, and the beam 2 wide and 2 deep hangs under its middle.
     assertEquals(
         List.of(64L, 64L, 62L, 62L, 64L),
-        IntStream.rangeClosed(-2, 2)
-            .mapToObj(z -> lowest.get(new Position(7, 0, z)))
-            .toList());
+        IntStream.rangeClosed(-2, 2).mapToObj(z -> lowest.get(new Position(7, 0, z))).toList());
   }
 
   @Test
