@@ -1,10 +1,18 @@
 package urban_infrastructure.authoring;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import org.assemblyengine.authoring.api.AuthoringRegistry;
+import org.assemblyengine.authoring.api.SolverDeclaration;
+import org.assemblyengine.authoring.api.ToolDeclaration;
+import org.assemblyengine.extension.api.Name;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.authoring.check.StructureCheck;
 
@@ -27,5 +35,27 @@ final class LibraryTest {
                 Library.class.getPackageName(),
                 StructureCheck.class.getPackageName());
     assertTrue(descriptor.contains(expected), descriptor);
+  }
+
+  @Test
+  void offersTheSolverAndTheToolOfABridge() {
+    var offered = new ArrayList<Object>();
+    new Library()
+        .register(
+            (AuthoringRegistry)
+                Proxy.newProxyInstance(
+                    AuthoringRegistry.class.getClassLoader(),
+                    new Class<?>[] {AuthoringRegistry.class},
+                    (_, _, arguments) -> {
+                      offered.add(arguments[0]);
+                      return null;
+                    }));
+
+    var solver = (SolverDeclaration) offered.getFirst();
+    var tool = (ToolDeclaration) offered.getLast();
+
+    assertEquals(2, offered.size());
+    assertEquals(List.of(new Name("bridge")), solver.kinds());
+    assertEquals(List.of(new Name("bridge")), tool.kinds());
   }
 }
