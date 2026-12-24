@@ -530,9 +530,26 @@ def solve_every_bridge_type_with_each_kit(ae, site, inputs):
         if name in CHAIN_ON_PARAPET:
             assert_wall_post_unknown(ae, site, inputs, name)
         else:
-            assert_plan(ae, site, inputs)
+            cells = assert_plan(ae, site, inputs)
+            if name == PLANNED_CASE:
+                solve_over_the_built_structure(ae, site, inputs, cells)
         for path in solved_files(site, name):
             path.unlink()
+
+
+def solve_over_the_built_structure(ae, site, inputs, cells):
+    """Building the structure makes its solution stale, since the solve read the cells it sets. It
+    solves again over itself, and then there is nothing to write."""
+    built = with_hand_built(site, inputs, cells)
+    (finding,) = run(ae, site, "plan", *built, expect=1)[-1]["findings"]
+    assert (finding["code"], finding["cause"]) == ("AE3005", "stale"), finding
+
+    results = solve_stale(ae, site, built)
+    accept_solution(site, results[PLANNED_CASE], PLANNED_CASE, STRUCTURE_FILES, "bridge_cases.ae")
+    event = run(ae, site, "plan", *built)[-1]
+    (finding,) = event["findings"]
+    assert (finding["code"], finding["cause"]) == ("AE5007", "nothing_written"), finding
+    assert planned_cells(site / event["path"]) == []
 
 
 def solved_files(site, name):

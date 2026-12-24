@@ -16,6 +16,7 @@ from pathlib import Path
 from fixture_acceptance import accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import MIN_Y, planned_cells, save_capture
+from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_road import EAST_LEG, ROAD_FILES
 
@@ -449,6 +450,24 @@ def solve_and_stop(ae, site, inputs, name, reason, member):
     assert found == (None if member is None else (name, member)), stop
 
 
+def stop_for_what_the_check_finds(ae, site):
+    """A built block where the deck goes is none the structure may take, so the check refuses what
+    the solver laid and no solved file is written."""
+    declare_alone(site, ARC_ALONE)
+    inputs = with_hand_built(site, selectors(site), {(3, -60, 25): block("bricks")})
+    solve_and_stop(
+        ae,
+        site,
+        inputs,
+        "arc",
+        "The finished cells of arc fail the check cells_allowed. No cell is in a keep box, a"
+        " protection, a roadway or the carried deck, takes a block the structure may not replace"
+        " or is one the snapshot lacks. Cells [3, -60, 25].",
+        None,
+    )
+    assert not (site / "data/solved/arc.solved").exists()
+
+
 def stop_each_design(ae, site, inputs):
     """Planning asks for a solve of an edited structure, and the solve says what is wrong."""
     design = site / "structure.ae"
@@ -835,6 +854,7 @@ def verify_structures(runtime, target):
         refuse_a_block_whose_sides_no_pack_describes,
         draw_another_section,
         check_arch,
+        stop_for_what_the_check_finds,
     ):
         with private_site(target) as site:
             check(ae, site)
