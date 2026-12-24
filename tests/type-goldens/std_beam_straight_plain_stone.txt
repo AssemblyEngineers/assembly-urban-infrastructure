@@ -1,0 +1,53 @@
+std_beam_straight_plain_stone
+solve: 20 stations of deck. Checked: supports_reach_bearing, nothing_floats, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+slot parapet_left: across 0, up 1, every 1
+  5,-55,3 e  6,-55,3 e  7,-55,3 e  8,-55,3 e  9,-55,3 e  10,-55,3 e
+  11,-55,3 e  12,-55,3 e  13,-55,3 e  14,-55,3 e  15,-55,3 e  16,-55,3 e
+  17,-55,3 e  18,-55,3 e  19,-55,3 e  20,-55,3 e  21,-55,3 e  22,-55,3 e
+  23,-55,3 e  24,-55,3 e
+slot parapet_right: across 0, up 1, every 1
+  5,-55,7 e  6,-55,7 e  7,-55,7 e  8,-55,7 e  9,-55,7 e  10,-55,7 e
+  11,-55,7 e  12,-55,7 e  13,-55,7 e  14,-55,7 e  15,-55,7 e  16,-55,7 e
+  17,-55,7 e  18,-55,7 e  19,-55,7 e  20,-55,7 e  21,-55,7 e  22,-55,7 e
+  23,-55,7 e  24,-55,7 e
+a = body minecraft:cobblestone
+b = body minecraft:polished_andesite
+c = body minecraft:stone_bricks
+d = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
+e = deck minecraft:stone_bricks
+f = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+g = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
+h = edge minecraft:stone_brick_wall[east=none,north=none,south=none,up=true,waterlogged=false,west=low]
+layer y -60
+  3 .....c..................c
+  4 .....aaa..............aaa
+  5 .....aaa..............aaa
+  6 .....aaa..............aaa
+  7 .....aaa..............aaa
+layer y -59
+  3 .....c..................c
+  4 .....c..................c
+  5 .....cc................cc
+  6 .....cc................cc
+  7 .....c..................c
+layer y -58
+  3 .....c..................c
+  4 .....c..................c
+  5 .....bbbbbbbbbbbbbbbbbbbb
+  6 .....bbbbbbbbbbbbbbbbbbbb
+  7 .....c..................c
+layer y -57
+  3 .....c..................c
+  4 .....c..................c
+  5 .....bbbbbbbbbbbbbbbbbbbb
+  6 .....bbbbbbbbbbbbbbbbbbbb
+  7 .....c..................c
+layer y -56
+  3 .....dddddddddddddddddddd
+  4 .....eeeeeeeeeeeeeeeeeeee
+  5 .....eeeeeeeeeeeeeeeeeeee
+  6 .....eeeeeeeeeeeeeeeeeeee
+  7 .....dddddddddddddddddddd
+layer y -55
+  3 .....gffffffffffffffffffh
+  7 .....gffffffffffffffffffh

@@ -1,0 +1,75 @@
+std_quay_straight_plain_stone
+solve: 17 stations, faces back: true, holds water: true.
+slot mooring: across 0, up 2, every 1
+  8,-51,7 e  9,-51,7 e  10,-51,7 e  11,-51,7 e  12,-51,7 e  13,-51,7 e
+  14,-51,7 e  15,-51,7 e  16,-51,7 e  17,-51,7 e  18,-51,7 e  19,-51,7 e
+  20,-51,7 e  21,-51,7 e  22,-51,7 e  23,-51,7 e  24,-51,7 e
+a = body minecraft:cobblestone
+b = body minecraft:smooth_stone
+c = body minecraft:stone_bricks
+layer y -60
+  3 ........aaa...........aaa
+  4 ........aaa...........aaa
+  5 ........aaaaaaaaaaaaaaaaa
+  6 ........aaaaaaaaaaaaaaaaa
+  7 ........aaaaaaaaaaaaaaaaa
+  8 ........aaaaaaaaaaaaaaaaa
+  9 ........aaaaaaaaaaaaaaaaa
+layer y -59
+  3 ........aaa...........aaa
+  4 ........aaa...........aaa
+  5 ........aaaaaaaaaaaaaaaaa
+  6 ........aaaaaaaaaaaaaaaaa
+  7 ........aaaaaaaaaaaaaaaaa
+  8 ........aaaaaaaaaaaaaaaaa
+  9 ........aaaaaaaaaaaaaaaaa
+layer y -58
+  3 ........ccc...........ccc
+  4 ........ccc...........ccc
+  5 ........ccc...........ccc
+  6 ........ccccccccccccccccc
+  7 ........ccccccccccccccccc
+  8 ........ccccccccccccccccc
+layer y -57
+  3 ........ccc...........ccc
+  4 ........ccc...........ccc
+  5 ........ccc...........ccc
+  6 ........ccccccccccccccccc
+  7 ........ccccccccccccccccc
+  8 ........ccccccccccccccccc
+layer y -56
+  3 ........ccc...........ccc
+  4 ........ccc...........ccc
+  5 ........ccc...........ccc
+  6 ........ccccccccccccccccc
+  7 ........ccccccccccccccccc
+  8 ........ccccccccccccccccc
+layer y -55
+  3 ........ccc...........ccc
+  4 ........ccc...........ccc
+  5 ........ccc...........ccc
+  6 ........ccccccccccccccccc
+  7 ........ccccccccccccccccc
+  8 ........ccccccccccccccccc
+layer y -54
+  3 ........ccc...........ccc
+  4 ........ccc...........ccc
+  5 ........ccc...........ccc
+  6 ........ccccccccccccccccc
+  7 ........ccccccccccccccccc
+  8 ........ccccccccccccccccc
+layer y -53
+  3 ........ccc...........ccc
+  4 ........ccc...........ccc
+  5 ........ccc...........ccc
+  6 ........ccccccccccccccccc
+  7 ........ccccccccccccccccc
+  8 ........ccccccccccccccccc
+layer y -52
+  3 ........bbb...........bbb
+  4 ........bbb...........bbb
+  5 ........bbbbbbbbbbbbbbbbb
+  6 ........bbbbbbbbbbbbbbbbb
+  7 ........bbbbbbbbbbbbbbbbb
+  8 ........bbbbbbbbbbbbbbbbb
+  9 ........bbbbbbbbbbbbbbbbb

@@ -1,0 +1,12 @@
+std_barrier_straight_plain_stone
+solve: 13 stations, faces back: false, holds water: false.
+a = body minecraft:smooth_stone
+b = body minecraft:stone_bricks
+layer y -60
+  6 ......bbbbbbbbbbbbb
+layer y -59
+  6 ......bbbbbbbbbbbbb
+layer y -58
+  6 ......bbbbbbbbbbbbb
+layer y -57
+  6 ......aaaaaaaaaaaaa

@@ -1,0 +1,92 @@
+std_beam_curved_plain_stone
+solve: 19 stations of deck. Checked: supports_reach_bearing, nothing_floats, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+slot parapet_left: across 0, up 1, every 1
+  5,-55,3 e  6,-55,3 e  7,-55,3 e  8,-55,3 e  9,-55,3 e  10,-55,3 e
+  12,-55,4 e  12,-55,4 e  13,-55,5 e  13,-55,5 e  14,-55,6 s  14,-55,6 s
+  15,-55,7 s  16,-55,9 s  16,-55,10 s  16,-55,11 s  16,-55,12 s  16,-55,13 s
+  16,-55,14 s
+slot parapet_right: across 0, up 1, every 1
+  5,-55,7 e  6,-55,7 e  7,-55,7 e  8,-55,7 e  9,-55,7 e  10,-55,7 e
+  11,-55,7 e  11,-55,7 e  11,-55,7 e  11,-55,7 e  12,-55,8 s  12,-55,8 s
+  12,-55,8 s  12,-55,9 s  12,-55,10 s  12,-55,11 s  12,-55,12 s  12,-55,13 s
+  12,-55,14 s
+a = body minecraft:cobblestone
+b = body minecraft:polished_andesite
+c = body minecraft:stone_bricks
+d = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
+e = deck minecraft:stone_bricks
+f = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
+g = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+h = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
+i = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=false,waterlogged=false,west=none]
+j = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=none]
+k = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
+layer y -60
+  3 .....c
+  4 .....aaa
+  5 .....aaa
+  6 .....aaa
+  7 .....aaa
+ 12 ............aaaa
+ 13 ............aaaa
+ 14 ............aaaac
+layer y -59
+  3 .....c
+  4 .....c
+  5 .....cc
+  6 .....cc
+  7 .....c
+ 13 .............cc
+ 14 ............ccccc
+layer y -58
+  3 .....c
+  4 .....c
+  5 .....bbbbbbb
+  6 .....bbbbbbbbb
+  7 .....c.....bbb
+  8 ............bbb
+  9 .............bb
+ 10 .............bb
+ 11 .............bb
+ 12 .............bb
+ 13 .............bb
+ 14 ............cbbcc
+layer y -57
+  3 .....c
+  4 .....c
+  5 .....bbbbbbb
+  6 .....bbbbbbbbb
+  7 .....c.....bbb
+  8 ............bbb
+  9 .............bb
+ 10 .............bb
+ 11 .............bb
+ 12 .............bb
+ 13 .............bb
+ 14 ............cbbcc
+layer y -56
+  3 .....dddddddd
+  4 .....eeeeeeedd
+  5 .....eeeeeeeedd
+  6 .....eeeeeeeeedd
+  7 .....dddddddeeedd
+  8 ...........ddeeed
+  9 ............deeed
+ 10 ............deeed
+ 11 ............deeed
+ 12 ............deeed
+ 13 ............deeed
+ 14 ............deeed
+layer y -55
+  3 .....hggggggk
+  4 ............fk
+  5 .............fk
+  6 ..............fk
+  7 .....hgggggk...fk
+  8 ...........fk...i
+  9 ............i...i
+ 10 ............i...i
+ 11 ............i...i
+ 12 ............i...i
+ 13 ............i...i
+ 14 ............j...j

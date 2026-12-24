@@ -671,6 +671,26 @@ A design that puts an earthwork in one of those two is still a loop, such as `ca
 a structure that `grade` fits. The run then stops before its first job, so it solves nothing else
 either, with `AE3003` `cycle` at each of the two and `AE8029` `cycle`, which names both.
 
+## The golden results of the built-in types
+
+[`tests/type-goldens`](tests/type-goldens/) holds one text file for each built-in type, on a
+straight and on a curved line, with each shipped kit. A file gives what the solve said, the places
+of the parts in slots, and every planned cell with its palette, drawn layer by layer from the bottom.
+It holds no digest and no identity of the Engine, so it changes only with what is built.
+[`tests/type_cases.py`](tests/type_cases.py) gives each type its line and its members, and the same
+structures are the [gate case `types`](tests/gate-cases/types/), whose `walk.txt` says where each
+one stands.
+
+`planTest` checks that the case's design and the files are current, and that every plan has no
+finding. It plans one case twice, in two new sites, and compares the whole plans byte for byte. It
+then edits one member of a bridge, a wall and a tunnel type and one cell of a kit, and checks that
+exactly the structures that read what was edited need a new solve. After a change that is meant to
+show, write the files again and read the differences.
+
+```sh
+./gradlew writeTypeGoldens
+```
+
 ## Offline checks
 
 `check` runs these without a Minecraft server.
@@ -681,7 +701,7 @@ either, with `AE3003` `cycle` at each of the two and `AE8029` `cycle`, which nam
 | `fixtureTests` | Python tests for the runtime pin, site publication, solve acceptance, the gate harness, the proof terrain and the shipped kits | No |
 | `:authoring:engineTest` | Lays types out over the lowering of the Engine runtime: closed linings, brace ends beside a carried deck, bends, the edge of the site and every built-in type with each shipped kit, and checks that the pictures of [the types](#the-pictures-of-the-types) and [the kits](#the-pictures-of-the-kits) are current | Yes |
 | `fixtureSite` | Installs the components into a site under `build/fixture` with `ae component add --file` | Yes |
-| `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, takes the test structures through their stale solves and stops, plans the shipped kits and solves every built-in bridge type with each, checks the library's types in new sites and as copies, and checks that the loader refuses a forbidden class | Yes |
+| `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, takes the test structures through their stale solves and stops, plans the shipped kits and solves every built-in bridge type with each, checks the library's types in new sites and as copies, holds [the golden results](#the-golden-results-of-the-built-in-types), and checks that the loader refuses a forbidden class | Yes |
 | `proofTest` | Plans an empty design over the [ground of each proof case](tests/proof/README.md), and over the real cuts that are there | Yes |
 
 The loader holds every component to the extension API's bytecode allow-list as it is added, so
@@ -730,8 +750,9 @@ its entry there.
 
 Last, `planTest` solves each of the six built-in bridge types with each kit on a straight, a slanted
 and a curved line, through the test structure. Of those solves it plans one, `std_suspension` with
-plain stone on the slanted line, and expects no finding. The test structure reads bridge types alone,
-so the wall and tunnel types are only laid out with the kits, by `:authoring:engineTest`.
+plain stone on the slanted line, and expects no finding. The wall and tunnel types are laid out with
+the kits by `:authoring:engineTest`, and planned for
+[the golden results](#the-golden-results-of-the-built-in-types).
 
 `planTest` also adds the component to a site with no design of its own. The locked library has the
 bytes of [`library/`](library/), planning it reports nothing, `ae fmt` leaves its files as they are,

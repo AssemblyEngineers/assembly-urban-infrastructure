@@ -1,0 +1,53 @@
+std_beam_straight_modern_concrete
+solve: 20 stations of deck. Checked: supports_reach_bearing, nothing_floats, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+slot parapet_left: across 0, up 1, every 1
+  5,-55,3 e  6,-55,3 e  7,-55,3 e  8,-55,3 e  9,-55,3 e  10,-55,3 e
+  11,-55,3 e  12,-55,3 e  13,-55,3 e  14,-55,3 e  15,-55,3 e  16,-55,3 e
+  17,-55,3 e  18,-55,3 e  19,-55,3 e  20,-55,3 e  21,-55,3 e  22,-55,3 e
+  23,-55,3 e  24,-55,3 e
+slot parapet_right: across 0, up 1, every 1
+  5,-55,7 e  6,-55,7 e  7,-55,7 e  8,-55,7 e  9,-55,7 e  10,-55,7 e
+  11,-55,7 e  12,-55,7 e  13,-55,7 e  14,-55,7 e  15,-55,7 e  16,-55,7 e
+  17,-55,7 e  18,-55,7 e  19,-55,7 e  20,-55,7 e  21,-55,7 e  22,-55,7 e
+  23,-55,7 e  24,-55,7 e
+a = body minecraft:gray_concrete
+b = body minecraft:light_gray_concrete
+c = body minecraft:white_concrete
+d = deck minecraft:light_gray_concrete
+e = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
+f = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=false,waterlogged=false,west=true]
+g = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=false]
+h = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
+layer y -60
+  3 .....b..................b
+  4 .....aaa..............aaa
+  5 .....aaa..............aaa
+  6 .....aaa..............aaa
+  7 .....aaa..............aaa
+layer y -59
+  3 .....b..................b
+  4 .....b..................b
+  5 .....bb................bb
+  6 .....bb................bb
+  7 .....b..................b
+layer y -58
+  3 .....b..................b
+  4 .....b..................b
+  5 .....cccccccccccccccccccc
+  6 .....cccccccccccccccccccc
+  7 .....b..................b
+layer y -57
+  3 .....b..................b
+  4 .....b..................b
+  5 .....cccccccccccccccccccc
+  6 .....cccccccccccccccccccc
+  7 .....b..................b
+layer y -56
+  3 .....eeeeeeeeeeeeeeeeeeee
+  4 .....dddddddddddddddddddd
+  5 .....dddddddddddddddddddd
+  6 .....dddddddddddddddddddd
+  7 .....eeeeeeeeeeeeeeeeeeee
+layer y -55
+  3 .....ghhhhhhhhhhhhhhhhhhf
+  7 .....ghhhhhhhhhhhhhhhhhhf

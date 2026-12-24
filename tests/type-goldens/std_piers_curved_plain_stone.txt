@@ -1,0 +1,120 @@
+std_piers_curved_plain_stone
+solve: 31 stations of deck. Checked: supports_reach_bearing, nothing_floats, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+slot parapet_left: across 0, up 1, every 1
+  5,-53,3 e  6,-53,3 e  7,-53,3 e  8,-53,3 e  9,-53,3 e  10,-53,3 e
+  11,-53,3 e  12,-53,3 e  13,-53,3 e  14,-53,3 e  16,-53,4 e  16,-53,4 e
+  16,-53,4 e  18,-53,5 e  18,-53,5 e  19,-53,6 e  19,-53,6 s  20,-53,7 s
+  21,-53,9 s  21,-53,9 s  21,-53,9 s  22,-53,11 s  22,-53,12 s  22,-53,13 s
+  22,-53,14 s  22,-53,15 s  22,-53,16 s  22,-53,17 s  22,-53,18 s  22,-53,19 s
+  22,-53,20 s
+slot parapet_right: across 0, up 1, every 1
+  5,-53,7 e  6,-53,7 e  7,-53,7 e  8,-53,7 e  9,-53,7 e  10,-53,7 e
+  11,-53,7 e  12,-53,7 e  13,-53,7 e  14,-53,7 e  15,-53,7 e  15,-53,7 e
+  15,-53,7 e  17,-53,8 e  17,-53,8 e  17,-53,8 e  17,-53,8 s  17,-53,8 s
+  18,-53,10 s  18,-53,10 s  18,-53,10 s  18,-53,11 s  18,-53,12 s  18,-53,13 s
+  18,-53,14 s  18,-53,15 s  18,-53,16 s  18,-53,17 s  18,-53,18 s  18,-53,19 s
+  18,-53,20 s
+a = body minecraft:cobblestone
+b = body minecraft:stone_bricks
+c = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
+d = deck minecraft:stone_bricks
+e = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
+f = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+g = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
+h = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=false,waterlogged=false,west=none]
+i = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=none]
+j = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
+layer y -60
+  3 .....b
+  4 .....b........aaa
+  5 .....b........aaa
+  6 .....b........aaa
+  7 .....b........aaa
+  8 ...............aa
+  9 ..................aaaa
+ 10 ..................aaaa
+ 11 ..................aaaa
+ 20 ..................bbbbb
+layer y -59
+  3 .....b
+  4 .....b
+  5 .....b.........bb
+  6 .....b.........b
+  7 .....b
+  9 ....................b
+ 10 ...................bb
+ 20 ..................bbbbb
+layer y -58
+  3 .....b
+  4 .....b
+  5 .....b.........bb
+  6 .....b.........b
+  7 .....b
+  9 ....................b
+ 10 ...................bb
+ 20 ..................bbbbb
+layer y -57
+  3 .....b
+  4 .....b
+  5 .....b.........bb
+  6 .....b.........b
+  7 .....b
+  9 ....................b
+ 10 ...................bb
+ 20 ..................bbbbb
+layer y -56
+  3 .....b
+  4 .....b
+  5 .....b.........bb
+  6 .....b.........b
+  7 .....b
+  9 ....................b
+ 10 ...................bb
+ 20 ..................bbbbb
+layer y -55
+  3 .....b
+  4 .....b
+  5 .....b.........bb
+  6 .....b.........b
+  7 .....b
+  9 ....................b
+ 10 ...................bb
+ 20 ..................bbbbb
+layer y -54
+  3 .....cccccccccccc
+  4 .....dddddddddddccc
+  5 .....dddddddddddddcc
+  6 .....ddddddddddddddcc
+  7 .....cccccccccccddddcc
+  8 ...............cccdddc
+  9 .................cdddcc
+ 10 .................ccdddc
+ 11 ..................cdddc
+ 12 ..................cdddc
+ 13 ..................cdddc
+ 14 ..................cdddc
+ 15 ..................cdddc
+ 16 ..................cdddc
+ 17 ..................cdddc
+ 18 ..................cdddc
+ 19 ..................cdddc
+ 20 ..................cdddc
+layer y -53
+  3 .....gffffffffffj
+  4 ................efj
+  5 ..................ej
+  6 ...................ej
+  7 .....gfffffffffj....ej
+  8 ...............efj...h
+  9 .................h...ej
+ 10 .................ej...h
+ 11 ..................h...h
+ 12 ..................h...h
+ 13 ..................h...h
+ 14 ..................h...h
+ 15 ..................h...h
+ 16 ..................h...h
+ 17 ..................h...h
+ 18 ..................h...h
+ 19 ..................h...h
+ 20 ..................i...i

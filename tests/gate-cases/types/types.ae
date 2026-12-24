@@ -1,0 +1,418 @@
+# Written by `./gradlew writeTypeGoldens` from tests/type_cases.py.
+test_structure std_piers_straight_modern_concrete {
+  type = std_piers
+  path = [[5, -54, 5], [26, -54, 5]]
+  width = 5
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_structure std_piers_straight_plain_stone {
+  type = std_piers
+  path = [[5, -54, 17], [26, -54, 17]]
+  width = 5
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_structure std_piers_curved_modern_concrete {
+  type = std_piers
+  path = [[38, -54, 5], [53, -54, 5], [53, -54, 20]]
+  radius = [7]
+  width = 5
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_structure std_piers_curved_plain_stone {
+  type = std_piers
+  path = [[65, -54, 5], [80, -54, 5], [80, -54, 20]]
+  radius = [7]
+  width = 5
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_structure std_bents_straight_modern_concrete {
+  type = std_bents
+  path = [[93, -53, 6], [124, -53, 6]]
+  width = 5
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_structure std_bents_straight_plain_stone {
+  type = std_bents
+  path = [[93, -53, 20], [124, -53, 20]]
+  width = 5
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_structure std_bents_curved_modern_concrete {
+  type = std_bents
+  path = [[138, -53, 6], [158, -53, 6], [158, -53, 26]]
+  radius = [8]
+  width = 5
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_structure std_bents_curved_plain_stone {
+  type = std_bents
+  path = [[172, -53, 6], [192, -53, 6], [192, -53, 26]]
+  radius = [8]
+  width = 5
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_structure std_beam_straight_modern_concrete {
+  type = std_beam
+  path = [[205, -56, 5], [224, -56, 5]]
+  width = 5
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_structure std_beam_straight_plain_stone {
+  type = std_beam
+  path = [[205, -56, 17], [224, -56, 17]]
+  width = 5
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_structure std_beam_curved_modern_concrete {
+  type = std_beam
+  path = [[236, -56, 5], [245, -56, 5], [245, -56, 14]]
+  radius = [5]
+  width = 5
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_structure std_beam_curved_plain_stone {
+  type = std_beam
+  path = [[257, -56, 5], [266, -56, 5], [266, -56, 14]]
+  radius = [5]
+  width = 5
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_structure std_arch_straight_modern_concrete {
+  type = std_arch
+  path = [[8, -45, 42], [56, -45, 42]]
+  width = 5
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_structure std_arch_straight_plain_stone {
+  type = std_arch
+  path = [[8, -45, 60], [56, -45, 60]]
+  width = 5
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_structure std_arch_curved_modern_concrete {
+  type = std_arch
+  path = [[74, -45, 42], [102, -45, 42], [102, -45, 70]]
+  radius = [12]
+  width = 5
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_structure std_arch_curved_plain_stone {
+  type = std_arch
+  path = [[120, -45, 42], [148, -45, 42], [148, -45, 70]]
+  radius = [12]
+  width = 5
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_structure std_truss_straight_modern_concrete {
+  type = std_truss
+  path = [[164, -57, 40], [188, -57, 40]]
+  width = 5
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_structure std_truss_straight_plain_stone {
+  type = std_truss
+  path = [[164, -57, 54], [188, -57, 54]]
+  width = 5
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_structure std_truss_curved_modern_concrete {
+  type = std_truss
+  path = [[202, -57, 40], [217, -57, 40], [217, -57, 55]]
+  radius = [7]
+  width = 5
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_structure std_truss_curved_plain_stone {
+  type = std_truss
+  path = [[231, -57, 40], [246, -57, 40], [246, -57, 55]]
+  radius = [7]
+  width = 5
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_structure std_suspension_straight_modern_concrete {
+  type = std_suspension
+  path = [[8, -55, 88], [56, -55, 88]]
+  width = 5
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_structure std_suspension_straight_plain_stone {
+  type = std_suspension
+  path = [[8, -55, 106], [56, -55, 106]]
+  width = 5
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_structure std_suspension_curved_modern_concrete {
+  type = std_suspension
+  path = [[74, -55, 88], [102, -55, 88], [102, -55, 116]]
+  radius = [12]
+  width = 5
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_structure std_suspension_curved_plain_stone {
+  type = std_suspension
+  path = [[120, -55, 88], [148, -55, 88], [148, -55, 116]]
+  radius = [12]
+  width = 5
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_wall std_retaining_straight_modern_concrete {
+  type = std_retaining
+  path = [[165, -52, 87], [182, -52, 87]]
+  top = line
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_wall std_retaining_straight_plain_stone {
+  type = std_retaining
+  path = [[165, -52, 103], [182, -52, 103]]
+  top = line
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_wall std_retaining_curved_modern_concrete {
+  type = std_retaining
+  path = [[198, -52, 87], [212, -52, 87], [212, -52, 101]]
+  radius = [9]
+  top = line
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_wall std_retaining_curved_plain_stone {
+  type = std_retaining
+  path = [[228, -52, 87], [242, -52, 87], [242, -52, 101]]
+  radius = [9]
+  top = line
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_wall std_headwall_straight_modern_concrete {
+  type = std_headwall
+  path = [[6, -55, 132], [18, -55, 132]]
+  ground = -55
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_wall std_headwall_straight_plain_stone {
+  type = std_headwall
+  path = [[6, -55, 146], [18, -55, 146]]
+  ground = -55
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_wall std_headwall_curved_modern_concrete {
+  type = std_headwall
+  path = [[32, -55, 132], [42, -55, 132], [42, -55, 142]]
+  radius = [6]
+  ground = -55
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_wall std_headwall_curved_plain_stone {
+  type = std_headwall
+  path = [[56, -55, 132], [66, -55, 132], [66, -55, 142]]
+  radius = [6]
+  ground = -55
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_wall std_quay_straight_modern_concrete {
+  type = std_quay
+  path = [[82, -53, 134], [98, -53, 134]]
+  top = line
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_wall std_quay_straight_plain_stone {
+  type = std_quay
+  path = [[82, -53, 152], [98, -53, 152]]
+  top = line
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_wall std_quay_curved_modern_concrete {
+  type = std_quay
+  path = [[116, -53, 134], [129, -53, 134], [129, -53, 147]]
+  radius = [8]
+  top = line
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_wall std_quay_curved_plain_stone {
+  type = std_quay
+  path = [[147, -53, 134], [160, -53, 134], [160, -53, 147]]
+  radius = [8]
+  top = line
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_wall std_dam_straight_modern_concrete {
+  type = std_dam
+  path = [[180, -52, 136], [196, -52, 136]]
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_wall std_dam_straight_plain_stone {
+  type = std_dam
+  path = [[180, -52, 158], [196, -52, 158]]
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_wall std_dam_curved_modern_concrete {
+  type = std_dam
+  path = [[218, -52, 136], [235, -52, 136], [235, -52, 153]]
+  radius = [11]
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_wall std_dam_curved_plain_stone {
+  type = std_dam
+  path = [[257, -52, 136], [274, -52, 136], [274, -52, 153]]
+  radius = [11]
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_wall std_barrier_straight_modern_concrete {
+  type = std_barrier
+  path = [[6, -61, 176], [18, -61, 176]]
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_wall std_barrier_straight_plain_stone {
+  type = std_barrier
+  path = [[6, -61, 190], [18, -61, 190]]
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_wall std_barrier_curved_modern_concrete {
+  type = std_barrier
+  path = [[32, -61, 176], [42, -61, 176], [42, -61, 186]]
+  radius = [6]
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_wall std_barrier_curved_plain_stone {
+  type = std_barrier
+  path = [[56, -61, 176], [66, -61, 176], [66, -61, 186]]
+  radius = [6]
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_road std_bored_straight_modern_concrete_road {
+  line = [[82, -58, 178], [112, -58, 178]]
+  radius = []
+  width = 5
+  kit = "kits/road.aekit"
+}
+test_tunnel std_bored_straight_modern_concrete {
+  type = std_bored
+  carries = std_bored_straight_modern_concrete_road
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_road std_bored_straight_plain_stone_road {
+  line = [[82, -58, 196], [112, -58, 196]]
+  radius = []
+  width = 5
+  kit = "kits/road.aekit"
+}
+test_tunnel std_bored_straight_plain_stone {
+  type = std_bored
+  carries = std_bored_straight_plain_stone_road
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_road std_bored_curved_modern_concrete_road {
+  line = [[130, -58, 178], [147, -58, 178], [147, -58, 195]]
+  radius = [8]
+  width = 5
+  kit = "kits/road.aekit"
+}
+test_tunnel std_bored_curved_modern_concrete {
+  type = std_bored
+  carries = std_bored_curved_modern_concrete_road
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_road std_bored_curved_plain_stone_road {
+  line = [[165, -58, 178], [182, -58, 178], [182, -58, 195]]
+  radius = [8]
+  width = 5
+  kit = "kits/road.aekit"
+}
+test_tunnel std_bored_curved_plain_stone {
+  type = std_bored
+  carries = std_bored_curved_plain_stone_road
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_road std_covered_straight_modern_concrete_road {
+  line = [[8, -58, 214], [38, -58, 214]]
+  radius = []
+  width = 5
+  kit = "kits/road.aekit"
+}
+test_tunnel std_covered_straight_modern_concrete {
+  type = std_covered
+  carries = std_covered_straight_modern_concrete_road
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_road std_covered_straight_plain_stone_road {
+  line = [[8, -58, 232], [38, -58, 232]]
+  radius = []
+  width = 5
+  kit = "kits/road.aekit"
+}
+test_tunnel std_covered_straight_plain_stone {
+  type = std_covered
+  carries = std_covered_straight_plain_stone_road
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+test_road std_covered_curved_modern_concrete_road {
+  line = [[56, -58, 214], [73, -58, 214], [73, -58, 231]]
+  radius = [8]
+  width = 5
+  kit = "kits/road.aekit"
+}
+test_tunnel std_covered_curved_modern_concrete {
+  type = std_covered
+  carries = std_covered_curved_modern_concrete_road
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+test_road std_covered_curved_plain_stone_road {
+  line = [[91, -58, 214], [108, -58, 214], [108, -58, 231]]
+  radius = [8]
+  width = 5
+  kit = "kits/road.aekit"
+}
+test_tunnel std_covered_curved_plain_stone {
+  type = std_covered
+  carries = std_covered_curved_plain_stone_road
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
