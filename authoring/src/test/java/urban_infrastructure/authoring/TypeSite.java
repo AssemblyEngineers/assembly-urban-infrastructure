@@ -115,6 +115,14 @@ final class TypeSite {
             new LoweredCell(
                 new BlockState("test:laid", Map.of()), Optional.of(brace.parts().flat()));
         BraceLayout.segment(from, to).forEach(at -> laid.put(at, cell));
+        brace
+            .joints()
+            .ifPresent(joints -> {
+              var joint =
+                  new LoweredCell(
+                      new BlockState("test:laid", Map.of()), Optional.of(joints.flat()));
+              BraceLayout.joints(from, to).forEach(at -> laid.putIfAbsent(at, joint));
+            });
       }
     }
     return new Lowered(laid, Map.of());

@@ -267,7 +267,8 @@ twice, so no cell can be both cleared and set.
 | Air given back where a pier stood | The pier's block | -1 |
 | A part at a slot, or the shaft of a conduit | The block, or -1 | The part |
 | A part of a structure that no section lays: beside a block it gave up, such as a lining or an edge beam along a host's deck, or closing a tunnel's clear space | -1 | The part |
-| A block of a brace line that no `Brace` lays, since a host's deck took what one of its ends is placed from or takes some of the line's blocks | -1 | The part |
+| A block of a brace line that no `Brace` lays, since a host's deck took what one of its ends is placed from or takes some of the line's blocks, or since a joint of the line would take a block that the file saves or a block of the host's deck | -1 | The part |
+| A joint of such a line | -1 | The part of the joint |
 | A block that joins a loose end of a brace line beside a host's deck | -1 | The part that the line has at that end |
 
 The file keeps the whole block state it expects. The Engine's guards compare the block's id only.

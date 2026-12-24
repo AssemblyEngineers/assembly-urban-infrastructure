@@ -200,13 +200,7 @@ public final class TypeLayout {
     }
     var slots = new SlotLayout(frame, guides, legs);
     slots.lay();
-    SolvedLine line =
-        Emitter.emit(
-            frame,
-            slots.slots(),
-            slots.points(),
-            braces.braces(),
-            supports == null ? List.of() : supports.report());
+    SolvedLine line = emit(frame, slots, braces, supports);
     boolean own =
         frame.spec.kind() == StructureType.Kind.BRIDGE
             && frame.request.deck() instanceof TypeDeck.Own;
@@ -214,18 +208,33 @@ public final class TypeLayout {
     Set<String> deck = own ? Set.of(tag, Emitter.odd(tag)) : Set.of();
     var cells = new ArrayList<>(spare.cells(braces.cells()));
     List<SolvedCell> joins = List.of();
-    if (!frame.reserved.isEmpty()) {
-      var closing = new Closing(frame, braces.cells(), cells);
-      if (closing.fills(line.sweep(), spare.isEmpty() ? null : whole)) {
-        if (tunnel != null) {
-          closing.clearSpace(clear, tunnel);
-        }
-        joins = joins(frame, braces.lines(), closing, clear, slots);
-        cells.addAll(joins);
-      }
+    var closing = new Closing(frame, braces.cells(), braces.joints(), cells);
+    boolean lowered =
+        !frame.reserved.isEmpty() && closing.fills(line.sweep(), spare.isEmpty() ? null : whole);
+    if (lowered && tunnel != null) {
+      closing.clearSpace(clear, tunnel);
+    }
+    // Only beside a host's deck or a clear space is anything saved that a joint could take.
+    if (braces.yieldJoints(closing::swept, cells)) {
+      line = emit(frame, slots, braces, supports);
+    }
+    braces.save(closing::swept, cells);
+    if (lowered) {
+      joins = joins(frame, braces.lines(), closing, clear, slots);
+      cells.addAll(joins);
     }
     addLineCells(cells, braces.saved());
     return new TypeLayout(line, cells, deck, clear, braces, joins);
+  }
+
+  private static SolvedLine emit(
+      Frame frame, SlotLayout slots, BraceLayout braces, SupportLayout supports) {
+    return Emitter.emit(
+        frame,
+        slots.slots(),
+        slots.points(),
+        braces.braces(),
+        supports == null ? List.of() : supports.report());
   }
 
   /// The blocks that join loose ends beside a host's deck. A place of a slot is where something

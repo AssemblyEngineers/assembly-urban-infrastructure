@@ -7,6 +7,7 @@ import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
@@ -31,6 +32,7 @@ final class LineBlocksTest {
     return new BraceLine(
         row,
         parts,
+        Optional.empty(),
         new BraceLine.End(new Position(x, 66, 3), 2, 3, 3, false),
         new BraceLine.End(new Position(x, 68, 3), 2, 3, 3, false),
         true);

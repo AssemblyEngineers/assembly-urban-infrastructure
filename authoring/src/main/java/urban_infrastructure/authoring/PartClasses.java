@@ -22,6 +22,11 @@ final class PartClasses {
   static final int LINING = 280;
   static final int PORTAL = 200;
 
+  /// The joints of the braces. The Engine gives a joint way to every other block of its sweep,
+  /// whatever their ranks, and ranks it against air alone, so it is above any part that a section
+  /// of the kit could clear space with.
+  static final int JOINT = 999;
+
   private PartClasses() {}
 
   /// What the cells of a thing are, for the class of their parts.

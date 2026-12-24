@@ -97,7 +97,12 @@ final class KitNames {
 
   private void braces() {
     for (int i = 0; i < spec.braces().size(); i++) {
+      int row = i;
       frame.requireBrace(spec.braces().get(i).brace(), "braces", i, "brace");
+      spec.braces()
+          .get(i)
+          .joint()
+          .ifPresent(joint -> frame.requireBrace(joint, "braces", row, "joint"));
     }
   }
 

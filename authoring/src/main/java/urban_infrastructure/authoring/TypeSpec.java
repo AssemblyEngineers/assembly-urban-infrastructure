@@ -111,9 +111,12 @@ record TypeSpec(
   /// A record of `braces`.
   ///
   /// @param every the spacing, 0 when it has none
+  /// @param joint the kit's brace entry whose blocks close its lines, or empty to leave them as
+  ///   they are
   /// @param at the place of a single brace, or null
   record Bracing(
       Name brace,
+      Optional<Name> joint,
       Name from,
       Name to,
       long fromAcross,

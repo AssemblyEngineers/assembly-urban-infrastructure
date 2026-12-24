@@ -13,10 +13,10 @@ import urban_infrastructure.SolvedCell;
 
 /// The blocks that join loose ends of brace lines beside a host's deck. An end is loose when it
 /// shares no face with the deck, with a part of the structure other than its own line, or with a
-/// block of its own line that itself shares a face with the deck. That happens where it reaches the
-/// deck along an edge only, or where moving it off the deck took it away from what it was placed
-/// on. Such an end gets one block that shares a face with it, and one that stands over no block of
-/// the deck where that will do.
+/// block or a joint of its own line that itself shares a face with the deck. That happens where it
+/// reaches the deck along an edge only, or where moving it off the deck took it away from what it
+/// was placed on. Such an end gets one block that shares a face with it, and one that stands over
+/// no block of the deck where that will do.
 ///
 /// Which block is taken is said in terms of the line, not of the compass, so that a structure
 /// turned around gets the same blocks turned around. See `docs/types.md`.
@@ -44,7 +44,7 @@ final class LineJoins {
   /// Whether something other than a line sets a block.
   private final Predicate<Position> unlined;
 
-  /// The lines that reach each block of a line.
+  /// The lines that reach each block of a line or of its joints.
   private final Map<Position, List<BraceLine>> on = new HashMap<>();
 
   /// The lowest block of the host's deck in each of its columns, by the column's X and Z.
@@ -72,7 +72,7 @@ final class LineJoins {
       deck.merge(column(at), at.y(), Math::min);
     }
     for (BraceLine line : lines) {
-      for (Position at : line.blocks()) {
+      for (Position at : taken(line)) {
         on.computeIfAbsent(at, _ -> new ArrayList<>()).add(line);
       }
     }
@@ -108,8 +108,15 @@ final class LineJoins {
     return lowest != null && at.y() > lowest;
   }
 
+  /// The blocks of a line and of its joints.
+  private static List<Position> taken(BraceLine line) {
+    var taken = new ArrayList<>(line.blocks());
+    taken.addAll(line.jointBlocks());
+    return taken;
+  }
+
   private boolean loose(BraceLine line, Position end) {
-    Set<Position> own = Set.copyOf(line.blocks());
+    Set<Position> own = Set.copyOf(taken(line));
     return !unlined.test(end)
         && Closing.beside(end).stream()
             .noneMatch(next ->
@@ -122,7 +129,7 @@ final class LineJoins {
     return Closing.beside(at).stream().anyMatch(frame.hostDeck::contains);
   }
 
-  /// Whether the structure sets a block by something other than one line.
+  /// Whether the structure sets a block by something other than one line and its joints.
   private boolean part(Position at, BraceLine line) {
     if (unlined.test(at)) {
       return true;
