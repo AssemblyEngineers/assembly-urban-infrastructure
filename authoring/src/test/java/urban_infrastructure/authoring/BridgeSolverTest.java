@@ -18,7 +18,10 @@ final class BridgeSolverTest {
   private static Solved read(BridgeSite site, Solution solution) {
     try {
       return Solved.read(
-          solution.data(), Bridge.ROLES, Bridge.inputs(site.problem().element()), null);
+          solution.data(),
+          Bridge.ROLES,
+          Bridge.inputs(site.problem().element()),
+          solution.others().getFirst().data());
     } catch (org.assemblyengine.extension.api.lowering.LoweringRefusal refused) {
       throw new AssertionError(refused);
     }

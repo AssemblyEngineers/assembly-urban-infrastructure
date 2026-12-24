@@ -90,7 +90,8 @@ final class BridgeCheck {
     return surfaces;
   }
 
-  private static Optional<BlockState> block(BridgeDesign design, Position at) {
+  /// The block at a cell, empty when the snapshot does not hold it.
+  static Optional<BlockState> block(BridgeDesign design, Position at) {
     try {
       return Optional.of(
           design
@@ -154,15 +155,22 @@ final class BridgeCheck {
 
   /// Whether a part is of the column or footing of a support, or of an abutment.
   private static boolean column(Part part) {
-    String tag = part.tag().replaceAll("x$", "");
-    if (part.role().spatialClass() != SpatialClass.BODY || tag.endsWith("c")) {
-      return false;
-    }
-    for (int rank = PartClasses.ABUTMENT; rank <= PartClasses.SUPPORT; rank++) {
-      if (tag.equals(PartClasses.tag(rank))) {
+    return supportColumn(part) || body(part, PartClasses.ABUTMENT);
+  }
+
+  /// Whether a part is of the column or footing of a support.
+  static boolean supportColumn(Part part) {
+    for (int rank = PartClasses.ABUTMENT + 1; rank <= PartClasses.SUPPORT; rank++) {
+      if (body(part, rank)) {
         return true;
       }
     }
     return false;
+  }
+
+  private static boolean body(Part part, int rank) {
+    // A key of an odd station has tags one letter longer.
+    return part.role().spatialClass() == SpatialClass.BODY
+        && part.tag().replaceAll("x$", "").equals(PartClasses.tag(rank));
   }
 }
