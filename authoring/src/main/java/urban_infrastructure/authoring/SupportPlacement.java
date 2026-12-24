@@ -511,10 +511,28 @@ final class SupportPlacement {
       return;
     }
 
-    // The smallest span with which there is a layout shows the gap that cannot be closed.
+    // A stretch that no support can reach is in every layout. Where no one stretch is at fault, and
+    // the supports only cannot close them all at once, the widest gap of the layout with the
+    // shortest longest span stands for them.
+    long[] gap = outOfReach(rows).orElseGet(() -> widestOfShortest(rows, loose.get()));
+    reject("max_span", structure((int) gap[0], (int) gap[1]), (int) gap[0], Optional.empty());
+  }
+
+  /// The first stretch longer than max_span that no support can stand or reach into, from any of
+  /// its places.
+  private Optional<long[]> outOfReach(List<List<Wanted>> rows) {
+    var reached = new ArrayList<List<Integer>>();
+    for (List<Wanted> row : rows) {
+      reached.add(row.stream().flatMap(wanted -> wanted.free().keySet().stream()).toList());
+    }
+    long max = question.maxSpan().orElseThrow();
+    return gaps(held(reached)).stream().filter(gap -> gap[1] - gap[0] + 1 > max).findFirst();
+  }
+
+  private long[] widestOfShortest(List<List<Wanted>> rows, List<List<Integer>> loose) {
     long low = question.maxSpan().orElseThrow() + 1;
-    long high = longestSpan(held(loose.get()));
-    List<List<Integer>> best = loose.get();
+    long high = longestSpan(held(loose));
+    List<List<Integer>> best = loose;
     while (low < high) {
       long middle = low + (high - low) / 2;
       Optional<List<List<Integer>>> found = any(rows, middle);
@@ -525,12 +543,9 @@ final class SupportPlacement {
         low = middle + 1;
       }
     }
-    long[] widest =
-        gaps(held(best)).stream()
-            .max(Comparator.comparingLong(gap -> gap[1] - gap[0]))
-            .orElseThrow();
-    reject(
-        "max_span", structure((int) widest[0], (int) widest[1]), (int) widest[0], Optional.empty());
+    return gaps(held(best)).stream()
+        .max(Comparator.comparingLong(gap -> gap[1] - gap[0]))
+        .orElseThrow();
   }
 
   /// The box under the structure along some stations: across every leg, from the lowest bearing
