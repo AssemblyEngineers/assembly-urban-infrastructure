@@ -474,6 +474,18 @@ What the Engine and these rules do not cover:
 * A column has one height even where the line passes over itself, so neither a span nor a claim
   could name the other deck there. That is why a host refuses such a line.
 
+An earthwork that fits a host has to read past the host's built deck, so the host claims its deck
+cells in its formation, as Earthworks'
+[claims](https://github.com/AssemblyEngineers/assembly-earthworks#claim-the-cells-a-structure-holds)
+describe. A road component does three things:
+
+* It keeps the block that each cell of its deck held before it, with Earthworks' `GroundHistory`,
+  in its own store, and adds the claims to its formation with `addClaimsTo`.
+* It gives back the ground of the cells it no longer covers, which its lowerer writes over the
+  block that stands there and no other.
+* It writes each cell of its deck over no block but the one its solve saw there, where it keeps
+  such a record of it.
+
 ### The stand-in road
 
 No road component exists yet, so the tests use their own, [`tests/road`](tests/road/), with the
@@ -510,6 +522,11 @@ finding instead of the road's reason.
 
 The road does not tie its formation to its solved file as a structure does, so a formation put back
 from another solve goes unnoticed, and a real host has to tie the two.
+
+The road claims every cell of its deck in its formation. It keeps what those cells held in
+`data/stores/roadfixture/<name>/ground.aeground`, which is bound to `solved`, so it reads the
+site's protections, and a change of the site's height stops it. It gives no ground back, so it
+stops a solve that would have to.
 
 The road's solve stops, with the reason and the member at fault, when:
 
@@ -712,7 +729,8 @@ the check refuses a cell outside it. Besides what the check holds it to, a bridg
   to bridge
 * an abutment in a roadway that `crosses` names, or in the clear height over it
 * a `clear_over_road` or `clear_over_water` outside 1 to 64
-* a cell that holds part of a tree, since a bridge fells none yet
+* leaves or vines in its way whose trunk the snapshot does not hold, and a tree that cannot be
+  felled without leaving a block on nothing
 * water in a cell of anything but a leg, a footing or an abutment, and in those too unless
   `in_water = yes`
 
@@ -721,10 +739,18 @@ Water needs no entry in `crosses`: the bridge finds it under the deck and holds
 under the deck that it does not name stops the solve.
 
 The `formation` asks for ground only where the bridge meets it. At each end it holds every column of
-the deck at the block directly under it, and keeps the deck and 8 blocks above it clear. Under each
-support it holds the columns of the legs and footings at the highest rock or soil there, under a
-carried deck too, but for the columns that the carried element holds in its own formation. It asks
-for nothing under a span. An earthwork that lists the bridge in `fits` is solved after it.
+the deck at the block directly under it, keeps the deck and 8 blocks above it clear, and has a face
+toward the deck past the end, so that the ground behind an abutment need not slope down under the
+span. Under each support it holds the columns of the legs and footings at the highest rock or soil
+there and keeps the room above them clear up to the soffit, under a carried deck too, but for the
+columns that the carried element holds in its own formation. It asks for nothing under a span, so an
+earthwork whose own grade lies over the ground there still fills it. Where the ground beside the
+deck reaches the soffit's height, as on a hillside, a support's column there is held at the top of
+that ground, so that the earthwork leaves the hill as it is, and has no row where the top lies above
+the box the bridge declares. A column under the deck whose ground stands over the soffit has no row
+either, since an earthwork would cut the hill back from it. It claims every cell that the
+bridge fills, with the block that was there before, so that an earthwork that lists the bridge in
+`fits` can be solved again once the bridge is built. Such an earthwork is solved after it.
 
 The lowerer lays out nothing. It reads the two saved files and refuses with `missing_solution` or
 `stale_solution`. `ae plan` reports for each bridge the supports placed, moved and left out, and the
@@ -733,8 +759,28 @@ blocks other than air that it takes away, in `reports/urban_infrastructure.bridg
 One tool, `bridge`, draws the path of a bridge as points at the height of the deck, and gives a new
 bridge `width = 5`. There is no tool yet that picks an element to carry and its stations.
 
-The bridge keeps no record of what it built. After its plan is applied, a solve of the same bridge
-takes its own blocks for something built and stops, so roll the plan back first.
+### Trees, plants and the ground under a bridge
+
+A bridge clears the trees and plants in the cells it sets, and in the room up to 8 blocks over a
+deck it builds, by Earthworks' rules. A log there fells its whole tree. The leaves of a tree that
+stays, where they reach into the way, are cut with those that would then decay. The room over a
+carried deck is the carried element's. A felled tree and a cut leaf do not come back when the bridge
+later moves. A felled tree can reach past the box the bridge declares, which then takes it in.
+
+The solver keeps the ground that the bridge covers in
+`data/stores/urban_infrastructure/<name>/ground.aeground`, in Earthworks' format, bound to the
+solved file. It reads the ground as it was before the bridge, so a built bridge is solved again over
+itself, and a support may stand where an old one stood. A cell that a new solve no longer uses gets
+its block back in the same plan that builds the new ones.
+
+Every cell that the plan clears or gives back names the block that the solve saw there, so a plan
+takes nothing else. A block that somebody changed in a cell of the bridge stops the next solve,
+which names the block and the cell. Keep the store with the solved file: a solve that finds only one
+of the two stops. So does a solve after a change of the site's height.
+
+A plan is only made of the elements in the design, so deleting a built bridge leaves its blocks. To
+take one away, roll back the plans that built it, or move it elsewhere first, which gives back the
+ground where it stood.
 
 ## How staleness flows
 
@@ -757,8 +803,8 @@ structure are solved again after it.
 | Each element a bridge crosses: its members and the bytes of its files | `crosses` | `Read.OfDigest` | The bridge and the earthworks that fit it |
 | The bytes of the structure's kit | `kit` | none | The structure and the earthworks that fit it |
 | The site's settings | | none | Every element |
-| The site's bounds | | none | Every element. After a change of height the earthwork stops, since Earthworks 0.1.1 keeps the old one with its saved ground |
-| The site's protections | | none | Each element whose solver reads them: here the structure and the earthwork, not the road |
+| The site's bounds | | none | Every element. After a change of height the earthwork, the road and a bridge stop, since each keeps the old one with its saved ground |
+| The site's protections | | none | Each element whose solver reads them: here the road, the structure and the earthwork |
 
 A declared read orders the solves and lets the solver take a digest. The kit needs none, since the
 file is the structure's own. The Engine records the settings, the bounds and the protections that a
@@ -786,16 +832,19 @@ the cells its solver read, so a solver that read cells the applied plan then cha
 the next `ae solve --stale` runs it again.
 
 In the test site, building the plan makes all three stale, the structure too, since the check of its
-finished cells reads the blocks where they go. The road and the structure can be solved again over what stands. The earthwork
-cannot: Earthworks 0.1.1 surveys no built block that it did not write itself, and blocks of the road
-are in its areas. `ae solve --stale` stops there, saying that the survey found a built or unknown
-block, and proposes nothing. The road and the structure can still be solved and accepted by name,
-as in `ae solve road --component roadfixture --solver formation`, but `ae plan` stays refused while
-the earthwork is stale. So before changing a built site of this shape, roll back the applied plan.
-The answers from before the build are then current again, and nothing solves until something
-changes. Where answers were accepted over the built site, all three solve again, in order.
-Earthworks 0.1.1 lets a structure's formation claim the cells it holds, which this repository does
-not use yet.
+finished cells reads the blocks where they go. The road and the structure can be solved again over
+what stands. The earthwork cannot: it surveys no built block that it did not write itself and that
+nothing in its `fits` claims, and blocks of the road, which it does not fit, are in its areas.
+`ae solve --stale` stops there, saying that the survey found a built or unknown block, and proposes
+nothing. The road and the structure can still be solved and accepted by name, as in
+`ae solve road --component roadfixture --solver formation`, but `ae plan` stays refused while the
+earthwork is stale. So before changing a built site of this shape, roll back the applied plan. The
+answers from before the build are then current again, and nothing solves until something changes.
+Where answers were accepted over the built site, all three solve again, in order.
+
+A road and a bridge claim the cells they fill, so an earthwork that lists both in `fits` is solved
+again over them as built, and nothing needs rolling back. A change of the bridge then gives back the
+ground it leaves in the same plan. The test structure claims no cell.
 
 `planTest` imitates the build by writing the planned cells into the capture, and the rollback by
 going back to the first capture.
