@@ -51,7 +51,28 @@ final class GuideLayout {
     return runs;
   }
 
-  private GuideRun whole(TypeSpec.Guide guide, int row, int sign, Map<Ratio, Integer> moved) {
+  /// The runs of one guide that goes along the whole structure, not drawn, or none where the moves
+  /// leave it no stretch. A guide over the spans has none here, since the spans are not known until
+  /// every support stands.
+  ///
+  /// @param row its place among the guides of the type
+  /// @param moved as for [#lay]
+  List<GuideRun> runs(int row, Map<Ratio, Integer> moved) {
+    TypeSpec.Guide guide = frame.spec.guides().get(row);
+    if (guide.overSpan()) {
+      return List.of();
+    }
+    long[] ends = ends(guide, moved);
+    if (ends[0] >= ends[1]) {
+      return List.of();
+    }
+    return Frame.signs(guide.side()).stream()
+        .map(sign -> run(guide, row, sign, (int) ends[0], (int) ends[1], frame.length))
+        .toList();
+  }
+
+  /// The first and last structure station of a guide along the whole structure.
+  private long[] ends(TypeSpec.Guide guide, Map<Ratio, Integer> moved) {
     long from = Places.end(guide.from(), frame.length, true);
     long to = Places.end(guide.to(), frame.length, false);
     // A built guide follows a support that was moved to find ground.
@@ -59,6 +80,13 @@ final class GuideLayout {
       from = Math.max(0, Math.min(from + moved.getOrDefault(guide.from(), 0), frame.length));
       to = Math.max(0, Math.min(to + moved.getOrDefault(guide.to(), 0), frame.length));
     }
+    return new long[] {from, to};
+  }
+
+  private GuideRun whole(TypeSpec.Guide guide, int row, int sign, Map<Ratio, Integer> moved) {
+    long[] ends = ends(guide, moved);
+    long from = ends[0];
+    long to = ends[1];
     if (from >= to) {
       throw frame.stop(
           "guides",
