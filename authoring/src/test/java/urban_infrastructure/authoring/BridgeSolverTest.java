@@ -601,7 +601,7 @@ final class BridgeSolverTest {
 
     assertTrue(site.read.stream().allMatch(at -> at.x() >= -8 && at.x() <= 48), "reads");
     assertTrue(
-        BridgeDesign.read(site.problem()).asked().lowest().keySet().stream()
+        site.design().asked().lowest().keySet().stream()
             .allMatch(at -> at.x() >= 0 && at.x() <= 40),
         "lowest");
   }
@@ -623,22 +623,28 @@ final class BridgeSolverTest {
     sites.add(bent);
 
     for (BridgeSite site : sites) {
-      Box declared = site.design().declared();
-      // The record of the ground reads each column that it holds from the bottom to the top.
-      Set<Position> held =
-          Formation.decode(site.solved().others().getFirst().data()).claims().stream()
-              .map(claim -> new Position(claim.x(), 0, claim.z()))
-              .collect(Collectors.toSet());
-
-      assertEquals(
-          List.of(),
-          site.read.stream()
-              .filter(at -> !HostLine.contains(declared, at))
-              .filter(at -> !held.contains(new Position(at.x(), 0, at.z())))
-              .toList(),
-          declared.toString());
+      Box declared = assertReadsOnlyInItsBox(site);
       assertTrue(declared.max().x() - declared.min().x() < 60, declared.toString());
     }
+  }
+
+  /// Solves the bridge and gives the box it declared.
+  private static Box assertReadsOnlyInItsBox(BridgeSite site) {
+    Box declared = site.design().declared();
+    // The record of the ground reads each column that it holds from the bottom to the top.
+    Set<Position> held =
+        Formation.decode(site.solved().others().getFirst().data()).claims().stream()
+            .map(claim -> new Position(claim.x(), 0, claim.z()))
+            .collect(Collectors.toSet());
+
+    assertEquals(
+        List.of(),
+        site.read.stream()
+            .filter(at -> !HostLine.contains(declared, at))
+            .filter(at -> !held.contains(new Position(at.x(), 0, at.z())))
+            .toList(),
+        declared.toString());
+    return declared;
   }
 
   @Test
@@ -671,11 +677,7 @@ final class BridgeSolverTest {
             46);
     site.road.put("radius", List.of(0L));
 
-    site.solved();
-
-    Box declared = BridgeDesign.read(site.problem()).declared();
-    assertEquals(
-        List.of(), site.read.stream().filter(at -> !HostLine.contains(declared, at)).toList());
+    assertReadsOnlyInItsBox(site);
   }
 
   @Test

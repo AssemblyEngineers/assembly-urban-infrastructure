@@ -169,8 +169,7 @@ final class BridgeCheckTest {
     site.bounds = new Box(new Position(-1, -100, -2), new Position(41, 68, 2));
 
     assertEquals(
-        new Box(new Position(-1, -64, -2), new Position(41, 68, 2)),
-        BridgeDesign.read(site.problem()).declared());
+        new Box(new Position(-1, -64, -2), new Position(41, 68, 2)), site.design().declared());
   }
 
   @Test
