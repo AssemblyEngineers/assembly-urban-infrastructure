@@ -137,6 +137,11 @@ public final class Supports {
   /// to stand farther apart than their wanted places do. Rows do not keep `least` from one another
   /// and may stand in each other, as `TypeLayout` lays them.
   ///
+  /// The box of a `max_span` refusal is the first stretch longer than `max_span` that no support
+  /// can stand or reach into, which no layout closes. Where no one stretch is like that, and the
+  /// supports cannot close them all at once, it is the widest gap of the layout whose longest span
+  /// is shortest, and another gap may be just as much at fault.
+  ///
   /// Rows bind one another through `max_span` and as mirrored pairs, and in no other way. Rows that
   /// do not bind each other are placed apart, each with its own largest move and its own moves
   /// toward the middle. So where the layouts of the rows by themselves keep `max_span`, those are
@@ -155,8 +160,8 @@ public final class Supports {
   /// over. Rows with one support add nothing where any two of them could change places. Where rows
   /// reach the same stations and their places differ so that they cannot, which takes rows of
   /// different thickness or width beside something that bars them, the steps can double with each
-  /// such row. A refusal for `max_span` searches again for the smallest span that has a layout, up
-  /// to `log` of the length times.
+  /// such row. A refusal for `max_span` where no one stretch is at fault searches again for the
+  /// smallest span that has a layout, up to `log` of the length times.
   ///
   /// @throws Refusal when the walked line cannot give a column of a support, as `TypeLayout` throws
   public static Answer place(Question question) {

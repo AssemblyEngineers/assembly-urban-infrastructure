@@ -410,6 +410,34 @@ class SupportsTest {
   }
 
   @Test
+  void namesAWidestGapWhereNoOneStretchIsAtFault() {
+    // Sixteen supports 24 apart are too few to hold 18, though they reach every station.
+    var ask = SupportAsk.straight(400, SupportTerrain.flat(54));
+    ask.rows.add(slim(ask, new Supports.Every(24, 12)));
+    ask.maxSpan = OptionalLong.of(18);
+
+    Supports.Rejection rejection = ask.refused();
+
+    assertEquals("max_span", rejection.reason());
+    long gap = rejection.box().max().x() - rejection.box().min().x() + 1;
+    assertTrue(gap > 18 && gap <= 23, rejection.box().toString());
+  }
+
+  @Test
+  void namesTheGapThatNoLayoutCloses() {
+    // Supports 24 apart can be moved to hold 18 everywhere but over the box.
+    var ask = SupportAsk.straight(400, SupportTerrain.flat(54)).keep(190, 209);
+    ask.rows.add(slim(ask, new Supports.Every(24, 12)));
+    ask.maxSpan = OptionalLong.of(18);
+
+    Supports.Rejection rejection = ask.refused();
+
+    assertEquals("max_span", rejection.reason());
+    assertEquals(190, rejection.box().min().x());
+    assertEquals(209, rejection.box().max().x());
+  }
+
+  @Test
   void refusesAGapWiderThanMaxSpan() {
     // Neither of the two in the middle has a place, and the two left cannot close the gap.
     var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents().keep(18, 42);
