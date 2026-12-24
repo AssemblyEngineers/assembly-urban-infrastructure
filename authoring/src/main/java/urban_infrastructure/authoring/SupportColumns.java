@@ -88,21 +88,26 @@ final class SupportColumns {
         }
       }
 
-      if (SupportBlocks.AIR.contains(state.block())) {
-        continue;
-      }
-      boolean natural = world.natural(at);
-      // A waterlogged block that somebody built is something built, not water.
-      if (SupportBlocks.WATER.contains(state.block())
-          || natural && SupportBlocks.holdsWater(state)) {
-        water.add(y);
-      } else if (!natural && !owned) {
-        built.add(y);
-      }
-      if (natural && SupportBlocks.tree(state)) {
-        trees.add(y);
-      }
+      note(at, state, water, built, trees);
     }
     return new Column(bearing, water, built, trees);
+  }
+
+  /// Adds what one cell holds to the list it belongs in.
+  private void note(
+      Position at, BlockState state, List<Long> water, List<Long> built, List<Long> trees) {
+    if (SupportBlocks.AIR.contains(state.block())) {
+      return;
+    }
+    boolean natural = world.natural(at);
+    // A waterlogged block that somebody built is something built, not water.
+    if (SupportBlocks.WATER.contains(state.block()) || natural && SupportBlocks.holdsWater(state)) {
+      water.add(at.y());
+    } else if (!natural && !world.owned(at)) {
+      built.add(at.y());
+    }
+    if (natural && SupportBlocks.tree(state)) {
+      trees.add(at.y());
+    }
   }
 }

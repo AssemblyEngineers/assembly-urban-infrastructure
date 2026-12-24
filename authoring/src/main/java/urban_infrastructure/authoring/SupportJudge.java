@@ -120,24 +120,29 @@ final class SupportJudge {
               && stretch.across() <= leg.to()
               && stretch.station() >= trial.from
               && stretch.station() <= trial.to();
-      // With no bearing the leg has no end, so whatever is under its top is in its way.
-      long bottom = stretch.low().isPresent() ? stretch.low().getAsLong() + 1 : Long.MIN_VALUE;
-      long top = stem ? trial.top : footingTop;
-      if (bottom > top) {
-        continue;
-      }
-      for (Position block : stretch.blocks()) {
-        if (!bears) {
-          obstacles(trial, block, bottom, top, false);
-          continue;
-        }
-        claim(trial, block, bottom, top, false);
-        if (top == trial.top) {
-          trial.heads.add(column(block));
-        }
-      }
+      fill(trial, stretch, stem ? trial.top : footingTop, bears);
     }
     return bears ? OptionalLong.of(highest + 1) : OptionalLong.empty();
+  }
+
+  /// What one stretch of a leg sets, from the bearing of its station to `top`, and what bars it. A
+  /// leg with a column that nothing bears in stands nowhere, so only what is in its way is left.
+  private void fill(Trial trial, Stretch stretch, long top, boolean bears) {
+    // With no bearing the leg has no end, so whatever is under its top is in its way.
+    long bottom = stretch.low().isPresent() ? stretch.low().getAsLong() + 1 : Long.MIN_VALUE;
+    if (bottom > top) {
+      return;
+    }
+    for (Position block : stretch.blocks()) {
+      if (!bears) {
+        obstacles(trial, block, bottom, top, false);
+        continue;
+      }
+      claim(trial, block, bottom, top, false);
+      if (top == trial.top) {
+        trial.heads.add(column(block));
+      }
+    }
   }
 
   private void cap(Trial trial, Supports.Across across) {
