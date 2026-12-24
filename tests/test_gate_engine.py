@@ -133,13 +133,23 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(["solve --stale", "plan"], self.commands)
 
     def test_accepts_what_a_finished_solve_offers(self):
-        uri = (self.site / "data/solved/grade.solved").as_uri()
-        result = {"outcome": "done", "edit": {"documentChanges": [{"newUri": uri}]}}
+        changes = [
+            {
+                "kind": "solvedFile",
+                "newUri": (self.site / "data/solved" / name).as_uri(),
+                "designUri": (self.site / "shared.ae").as_uri(),
+            }
+            for name in ("grade.solved", "grade.formation")
+        ]
+        changes.append({"kind": "solverStore"})
+        result = {"outcome": "done", "edit": {"documentChanges": changes}}
 
         with patch.object(gate_engine, "accept_solution") as accept:
             self.session.accept(result)
 
-        accept.assert_called_once_with(self.site, result, "grade", "solved")
+        accept.assert_called_once_with(
+            self.site, result, "grade", ("solved", "formation"), "shared.ae"
+        )
 
     def test_checks_a_receipt_against_the_snapshot_of_that_name(self):
         def fetched(*_arguments):

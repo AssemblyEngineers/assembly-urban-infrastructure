@@ -840,6 +840,7 @@ python3 -E -B tests/gate.py run post
 | `pad-post` | Applies an earthwork and the posts that stand in its fill, and rolls them back | Passes with an empty water diff |
 | `capped-walls` | Applies walls under fences, panes and iron bars, with some beside or below blocks that only the world holds, and rolls them back | Passes with an empty water diff |
 | `bank-leak` | Clears one cell of a bank that holds water | Passes when water runs out and the Engine refuses the rollback |
+| `types` | Applies the 52 structures of [the golden results](#the-golden-results-of-the-built-in-types), side by side on flat ground, and rolls them back | Passes with an empty water diff |
 
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
 ticks run with no player online, so run it after changing the harness. Its rollback is refused

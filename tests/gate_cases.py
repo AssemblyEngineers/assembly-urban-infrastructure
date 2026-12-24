@@ -8,6 +8,7 @@ from typing import Callable
 from fixture_capture import GROUND_Y, SOIL_DEPTH
 from fixture_runtime import ROOT
 from gate_capture import DIRT, SOURCE, STONE, block_state, flat_capture
+import type_cases
 
 DESIGNS = ROOT / "tests/gate-cases"
 # What a case expects of its run: to pass every check, or to leak and be refused its rollback.
@@ -36,8 +37,7 @@ class Case:
 
     `world` gives the capture the sandbox starts from. `box` is the inclusive box of cells the plan
     must stay inside, and must lie at least one chunk inside the capture, so that no planned cell
-    borders terrain the server generated. An element that needs a solve must be in a design file of
-    its own name.
+    borders terrain the server generated.
 
     A water or lava cell that changed without the plan always fails a case, and so does any other
     block that changed without it, anywhere in the capture. `allowed_changes` lists as
@@ -179,4 +179,20 @@ CAPPED_WALLS = Case(
     cameras=(Camera("the walls", (8, -56, -3), 0.0, 30.0),),
 )
 
-CASES = {case.name: case for case in (POST, PAD_POST, BANK_LEAK, CAPPED_WALLS)}
+# Every built-in type on a straight and a curved line with each shipped kit, side by side, to walk.
+# The design and its golden results are those of `type_cases`, and `walk.txt` beside the design says
+# where each structure stands. Each camera is named for its structure.
+TYPES = Case(
+    name="types",
+    designs=tuple(type_cases.DESIGNS / name for name in ("site.ae", "types.ae")),
+    world=type_cases.world,
+    box=type_cases.box(),
+    water_diff_must_be_empty=True,
+    wait_ticks=200,
+    cameras=tuple(
+        Camera(case.name, type_cases.camera_position(case), 180.0, 30.0)
+        for case in type_cases.cases()
+    ),
+)
+
+CASES = {case.name: case for case in (POST, PAD_POST, BANK_LEAK, CAPPED_WALLS, TYPES)}

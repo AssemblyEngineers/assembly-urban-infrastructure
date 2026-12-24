@@ -113,6 +113,11 @@ def prepare_site(
     return components
 
 
+def file_name(uri):
+    """The name of the file a URI of an offer gives."""
+    return Path(unquote(urlsplit(uri).path)).name
+
+
 class Session:
     """One run's site, against the one server its `servers.json` names."""
 
@@ -221,8 +226,7 @@ class Session:
 
         `ae solve --stale` offers a solution that has gone stale, but not the first one of an
         element whose lowering does not ask for it, such as an earthwork: `ae plan` accepts that
-        element and it writes nothing. Those are solved by name. An element's design must be
-        `<element>.ae`.
+        element and it writes nothing. Those are solved by name.
         """
         for result in self.finished("solve", "--stale", *inputs)["review"]:
             self.accept(result)
@@ -238,9 +242,16 @@ class Session:
         """Accept what one solve offers: its solved file, and the store files beside it."""
         if result["outcome"] != "done":
             raise GateFailure(f"A solve did not finish: {json.dumps(result['report'])}")
-        change = result["edit"]["documentChanges"][0]
-        element, member = Path(unquote(urlsplit(change["newUri"]).path)).name.split(".")
-        accept_solution(self.site, result, element, member)
+        offered = [
+            change
+            for change in result["edit"]["documentChanges"]
+            if change["kind"] == "solvedFile"
+        ]
+        names = [file_name(change["newUri"]).split(".") for change in offered]
+        members = tuple(member for _, member in names)
+        # Several elements can share a design file, and the offer says which declares this one.
+        design = file_name(offered[0]["designUri"])
+        accept_solution(self.site, result, names[0][0], members, design)
 
     def apply(self, plan_id):
         return self.run("apply", plan_id, *self.target)
