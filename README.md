@@ -139,7 +139,7 @@ The three production projects keep their source and tests in `src/main/java` and
 | Project | Responsibility | Compile-time APIs |
 | --- | --- | --- |
 | `engine/` | The entry the Engine loads | Extension |
-| `authoring/` | The entry the authoring worker loads, and the exported `urban_infrastructure.authoring` package | Authoring, Extension and Earthworks authoring |
+| `authoring/` | The entry the authoring worker loads, and the exported `urban_infrastructure.authoring` and `urban_infrastructure.authoring.check` packages | Authoring, Extension and Earthworks authoring |
 | `studio/` | The entry Studio loads | Studio |
 
 The host supplies the APIs, and Earthworks supplies its own classes.
@@ -213,6 +213,7 @@ The [test structure](#the-test-structure) uses all of them.
 | --- | --- |
 | `urban_infrastructure` | `StructureMembers` for the members, their reads and the solved file's inputs, `Solved` for what the solver saved and `StructureForms` for the forms of a type's layout |
 | `urban_infrastructure.authoring` | `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, and `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type) |
+| `urban_infrastructure.authoring.check` | `StructureCheck`, the [check](#check) of a solved structure's finished cells |
 
 `StructureLine.read`, `requireSteps` and `requireDeckSteps` throw a `Refusal`, and `KeepOut.met`
 gives one. The solver returns its `stopped()`. `SolvedWriter.write` throws `SolvedWriter.TooLarge`
@@ -259,6 +260,63 @@ which reads a host's line for the structures to come, its radii, stations and de
 included. It lays the line with the same code that lays [a structure's own](#a-structures-line-and-stretch).
 It is package-private, so other components cannot call it. A host has to keep its members as
 described here for it to be read.
+
+### Check
+
+A solver has its answer checked before it saves it. `StructureCheck.run` takes the cells that
+`Problem.lower` gives for the solved file's forms and the snapshot, and knows nothing about how the
+solver reached them. It shares no layout code with a solver, which a test holds it to. A solver calls
+it on every solve, returns `stopped()` of the report when a row fails and writes no file then. Its
+summary lists `ran()`, the rows that ran.
+
+The caller builds one `CheckRequest`:
+
+| Part of the request | What the solver gives |
+| --- | --- |
+| `kind` | The kind of structure, which picks the rows |
+| `keepOut` | `KeepOut.read(problem)` |
+| `cells` | What `Problem.lower` gives, with the part of each cell |
+| `removed` | The cells of the solved file that have no part, which clear a block |
+| `declared` | The box the solver says it stays inside |
+| `world` | A `CheckWorld`: `problem.world()`, which blocks are natural and which bear, and the bottom of the world. A kind takes the two tables from Earthworks, which does not publish them yet |
+| `roads`, `water` | A `CheckClearance` for each roadway and water below: its blocks and the clear height over them, from the site's `clear_over_road` and `clear_over_water` |
+| `carried` | The blocks of the carried element's deck, or none |
+| `own` | The cells the structure has recorded as its own |
+
+The rows are in one table, in this order. A row has a name, which a report and a stop use, and the
+kinds it applies to. A later kind adds its rows to the table, or its name to the kinds of a row.
+
+| Row | What holds | Added by |
+| --- | --- | --- |
+| `supports_reach_bearing` | Every support and abutment stands on natural bearing with no gap under it. Bearing is a block that bears with two more under it, as [structure types](docs/types.md#words) say | Bridge |
+| `nothing_floats` | Every cell shares a face with another on a path to a support or an abutment. The path may run through the carried deck, as the Engine counts it | Bridge |
+| `deck_is_continuous` | The deck is one piece, with no hole and no step of two blocks between columns that share a side. A hole is an area of at most 64 columns that the deck closes around. A structure with no deck at all fails | Bridge |
+| `clearance_below` | Nothing of the structure stands in the clear height over a roadway or a water. Supports and abutments may stand in water | Bridge |
+| `cells_allowed` | No cell is in a keep box, a protection or a roadway below. No cell that is set takes a block of the carried deck, or a block that is not air, water, natural or the structure's own | Bridge |
+| `inside_declared_box` | Every cell that is set or cleared is inside the declared box | Bridge |
+| `removals_allowed` | Only natural blocks and the structure's own cells are cleared | Bridge |
+| `water_unchanged` | No water is cleared, and no cell puts water where there is none. A cell of the structure may take the place of water | Bridge |
+
+The rows find a support, an abutment and the deck by the parts of the cells alone. The deck is the
+cells of the `surface` role and those of `carried`. A support, with its cap and footing, is a `body`
+part with a tag from `t501` to `t600`, and an abutment one with `t500`, each with an `x` after it at
+an odd station. The tags are those of [which cell wins](docs/types.md#which-cell-wins). A cap and a
+leg have the same tag, so the row about supports lets a stretch of lowest cells hang when another
+cell of the same support beside it goes on down. It therefore does not see one column of a wider leg
+that is short, only a whole leg. A type with more than 100 supports would run past these tags.
+
+A stop names the first failed row, its sentence and its 16 lowest cells by y, then z, then x, and
+how many more there are, and then every other failed row. All rows run. A block that the snapshot
+does not hold passes no row that asks about it, so a solve needs a snapshot of everything the
+structure touches and of two blocks under each support. The check reads each block with
+`blockState`, so a saved solution is stale once one of them changes.
+
+The check's time grows in proportion to the cells. Its budget is one second for a bridge of 1,200
+stations, the longest line that any test lays, and `CheckedLayoutTest` holds it to that. With piers
+such a bridge has about 46,000 cells and takes about 60 ms. The longest bridge of the test
+structure, 41 stations of `std_suspension` with about 4,700 cells, takes 20 ms on its first run and
+under 10 ms after that. These were timed over a snapshot held in memory, so they leave out what the
+Engine takes to record each block that is read.
 
 ### Members of a host
 
@@ -468,7 +526,8 @@ carries a library whose `kits/plain.aekit` is the default of `kit` and whose `te
 default of `type`.
 
 Its solver, `deck`, lays the structure's `bridge_type` with the library, on a level bed at the
-bottom of the site. On a path of its own the deck is drawn from the kit's section that `section`
+bottom of the site, and runs the [check](#check) on what it lays, with tables of its own for the
+few blocks of the test worlds. On a path of its own the deck is drawn from the kit's section that `section`
 names, or `deck_` and the width, with its surface at the height of the line. A carried structure has
 the host's deck and draws none. The solver checks the line for steps before it lays anything, then
 the deck's cells as the Engine gives them, and all the cells against `keep` and the protections. It
