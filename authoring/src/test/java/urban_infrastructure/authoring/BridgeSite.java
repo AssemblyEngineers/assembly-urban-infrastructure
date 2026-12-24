@@ -39,6 +39,13 @@ final class BridgeSite {
   final Map<String, Object> road = new HashMap<>();
   final Map<String, Long> settings = new HashMap<>();
   final Map<Position, String> blocks = new HashMap<>();
+
+  /// The sections and roles that the kit is without.
+  String[] lacking = {};
+
+  /// The solved files that the bridge has, by member.
+  final Map<String, ByteBuffer> files = new HashMap<>();
+
   final List<Box> protections = new ArrayList<>();
 
   /// The height of the highest ground in a column, by x and z.
@@ -170,7 +177,14 @@ final class BridgeSite {
             return digest(members.toString());
           }
           if (asked.equals("kitOrDefault")) {
-            return TypeSite.kit();
+            return TypeSite.kit(lacking);
+          }
+          if (asked.equals("dataFile")) {
+            ByteBuffer file = files.get(((Name) arguments[0]).text());
+            if (file == null) {
+              throw new IllegalStateException("nothing is saved");
+            }
+            return file.duplicate();
           }
           if (asked.equals("setting")) {
             String setting = ((Name) arguments[0]).text();
