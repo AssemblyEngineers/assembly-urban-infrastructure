@@ -4,6 +4,6 @@
   "entry": "urban_infrastructure.Engine",
   "exports": ["urban_infrastructure"],
   "requires": ["earthworks"],
-  "authoring": {"api": "0.2.6", "entry": "urban_infrastructure.authoring.Library", "exports": ["urban_infrastructure.authoring"]},
+  "authoring": {"api": "0.2.6", "entry": "urban_infrastructure.authoring.Library", "exports": ["urban_infrastructure.authoring", "urban_infrastructure.authoring.check"]},
   "studio": {"api": "1.8.0", "entry": "urban_infrastructure.studio.UrbanInfrastructureStudio"}
 }
