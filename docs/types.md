@@ -443,8 +443,10 @@ as the line is.
 
 A joined line is a block thicker where it steps. In the shipped kits, a sloped line of stairs has an
 upside-down stair under each step, which gives it a stepped underside, and a line of logs has a log
-there. A level line that runs across the grid, as a crossbeam does under a road on a slant, gets a
-block in the corner of each step.
+there. Where the web of `plain_stone` is of stairs, it has a plank under each step instead: a web
+can pass over a parapet of walls, and the Engine cannot tell what an upside-down stair over a wall
+does to its post. A level line that runs across the grid, as a crossbeam does under a road on a
+slant, gets a block in the corner of each step.
 
 A joint gives way to every other block of the structure, except air. Beside the deck of a host no
 joint stands in a block of the deck. A line with a joint that would take such a block, or one that

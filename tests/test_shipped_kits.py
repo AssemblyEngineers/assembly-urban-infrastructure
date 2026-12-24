@@ -207,7 +207,8 @@ class ShippedKitsTest(unittest.TestCase):
         level line of another brace can run across the path, so it takes no block that lies.
 
         A joint is turned as its line is, and stands under the upper of two blocks and east of the
-        lower one. So a stair there is upside down, with its whole side to the west."""
+        lower one. It need not be a stair, but a stair there is upside down, with its whole side to
+        the west."""
         registry = shipped_kits.registry()
         joints = joint_entries()
         self.assertEqual({"crossbeam_joint", "hanger_joint", "web_joint"}, set(joints))

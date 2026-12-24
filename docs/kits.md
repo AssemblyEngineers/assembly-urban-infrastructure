@@ -166,7 +166,7 @@ A site writes `"urban_infrastructure:kits/plain_stone.aekit"`.
 | ![polished_andesite_stairs](kits/colors/polished_andesite_stairs.svg) | `polished_andesite_stairs` | brace `crossbeam`, brace `crossbeam_joint` |
 | ![spruce_planks](kits/colors/spruce_planks.svg) | `spruce_planks` | brace `web`, brace `web_joint` |
 | ![spruce_slab](kits/colors/spruce_slab.svg) | `spruce_slab` | brace `web` |
-| ![spruce_stairs](kits/colors/spruce_stairs.svg) | `spruce_stairs` | brace `web`, brace `web_joint` |
+| ![spruce_stairs](kits/colors/spruce_stairs.svg) | `spruce_stairs` | brace `web` |
 | ![stripped_spruce_log](kits/colors/stripped_spruce_log.svg) | `stripped_spruce_log` | brace `web`, brace `web_joint` |
 
 ### Sections
@@ -255,7 +255,7 @@ Joins the two chords of std_truss with spruce timber.
 
 #### `web_joint`
 
-Closes the sloped lines of the web, under each step.
+Closes the sloped lines of the web, under each step. No stair: a web can pass over a parapet of walls on a curve, and the Engine cannot tell what an upside-down stair over a wall does to its post.
 
 ![web_joint of plain_stone](kits/plain_stone/brace_web_joint.svg)
 
