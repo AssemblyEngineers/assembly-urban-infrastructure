@@ -1,0 +1,376 @@
+"""The stand-in road where it hangs over nothing and the structures that carry it, all against the
+real runtime. The README's "What a carried kind declares" states the rule these cases hold the road
+and the structures to.
+
+The road of `fixture/road.ae` crosses the valley at x 24 to 26, which are its stations 31 to 33. A
+plan with a span that nothing carries is written and blocks.
+"""
+
+import json
+
+from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
+from fixture_ae import run, selectors, solve_stale
+from fixture_capture import planned_cells
+from fixture_kits import inputs_with_the_kit_blocks, with_hand_built
+from fixture_publication import private_site
+from fixture_road import ROAD_FILES, formation_rows
+from fixture_structure import edit
+
+# The deck over the floor of the valley, three wide.
+VALLEY = {(x, -57, z) for x in range(24, 27) for z in range(2, 5)}
+UNCARRIED = ("AE4173", "road", "No element carries this span of road: stations 31 to 33")
+
+BRIDGE = """test_structure viaduct {
+  carries = road
+  width = 3
+}
+"""
+# A second road, over the same floor of the valley.
+SPUR = """test_road spur {
+  line = [[23, -57, 9], [29, -57, 9]]
+  width = 3
+  kit = "kits/road.aekit"
+}
+"""
+SPUR_UNCARRIED = ("AE4173", "spur", "No element carries this span of spur: stations 1 to 3")
+# A road on a slant and a curve, too high over all of its ground to stand on any.
+HIGH_ROAD = """test_road road {
+  line = [[3, -55, 29], [9, -55, 29], [22, -55, 16]]
+  radius = [5]
+  width = 3
+  kit = "kits/road.aekit"
+}
+"""
+# A straight road with the valley in its middle, far enough from the edges of the site for a wall
+# and a tunnel beside its deck.
+STRAIGHT_ROAD = """test_road road {
+  line = [[11, -57, 16], [29, -57, 16]]
+  width = 3
+  kit = "kits/road.aekit"
+}
+"""
+STRAIGHT_VALLEY = {(x, -57, z) for x in range(24, 27) for z in range(15, 18)}
+STRAIGHT_UNCARRIED = ("AE4173", "road", "No element carries this span of road: stations 13 to 15")
+# Two types whose piers stand at different places along the road.
+TYPES = """bridge_type low {
+  supports = [ { part = pier at = 1/4 footing = pier } ]
+  abutment = abutment
+}
+bridge_type high {
+  supports = [ { part = pier at = 3/4 footing = pier } ]
+  abutment = abutment
+}
+"""
+
+
+def structure(name, *members, kind="test_structure", carries="road"):
+    lines = [f"{kind} {name} {{", f"  carries = {carries}", *(f"  {one}" for one in members)]
+    if kind == "test_structure":
+        lines.append("  width = 3")
+    return "\n".join([*lines, "}"]) + "\n"
+
+
+def declare(site, **designs):
+    """Leave the road as the only fixture element and add a design file for each name."""
+    for name in ("post.ae", "structure.ae", "types.ae"):
+        (site / name).unlink()
+    for name, text in designs.items():
+        (site / f"{name}.ae").write_text(text)
+
+
+def design_of(site, element):
+    """The one design file that declares an element."""
+    found = [
+        file.name
+        for file in site.glob("*.ae")
+        if file.is_file() and f" {element} {{" in file.read_text()
+    ]
+    assert len(found) == 1, (element, found)
+    return found[0]
+
+
+def solve(ae, site, inputs):
+    """Solve whatever is stale and accept each result."""
+    for name, result in solve_stale(ae, site, inputs).items():
+        assert result["outcome"] == "done", (name, result)
+        design = design_of(site, name)
+        text = (site / design).read_text()
+        if f"test_road {name} {{" in text:
+            members = ROAD_FILES
+        elif f"test_structure {name} {{" in text:
+            members = STRUCTURE_FILES
+        else:
+            members = "solved"
+        accept_solution(site, result, name, members, design)
+
+
+def plan(ae, site, inputs):
+    """Plan, and give the event and the plan's directory. The plan blocks exactly when it has a
+    finding."""
+    event = run(ae, site, "plan", *inputs)[-1]
+    assert event["event"] == "finished", event
+    directory = site / event["path"]
+    manifest = json.loads((directory / "manifest.json").read_bytes())
+    assert manifest["blocking"] is bool(event["findings"]), (manifest, event)
+    return event, directory
+
+
+def settle(ae, site, inputs):
+    solve(ae, site, inputs)
+    return plan(ae, site, inputs)
+
+
+def findings(event):
+    return [(one["code"], one["name"], one["message"]) for one in event["findings"]]
+
+
+def cells_of(event):
+    """The cells that the one finding of a plan lists."""
+    (finding,) = event["findings"]
+    return {tuple(cell) for cell in finding["cells"]}
+
+
+def files_of(directory):
+    return {
+        file.relative_to(directory).as_posix(): file.read_bytes()
+        for file in directory.rglob("*")
+        if file.is_file()
+    }
+
+
+def assert_no_third_state(site, directory, spans):
+    """Every column of the road's deck either has a row in its formation or is part of a span."""
+    deck = {
+        (cell["at"][0], cell["at"][2])
+        for cell in planned_cells(directory)
+        if cell["owner"]["element"] == "road"
+    }
+    pinned = {(row[0], row[1]) for row in formation_rows(solved_payload(site, "road", "formation"))}
+    hanging = {(x, z) for x, _, z in spans}
+    assert not pinned & hanging, sorted(pinned & hanging)
+    assert pinned | hanging == deck, sorted((pinned | hanging) ^ deck)
+
+
+def delete_the_bridge(ae, site):
+    """With the bridge deleted the plan blocks, and with it restored the plan is what it was."""
+    declare(site, bridge=BRIDGE)
+    inputs = selectors(site)
+    event, directory = settle(ae, site, inputs)
+    assert event["findings"] == [], event
+    whole = event["plan_id"], files_of(directory)
+
+    # The Engine refuses a solved file of an element that no design declares, so the bridge's
+    # solved files leave with it.
+    bridge = [site / "bridge.ae", *sorted((site / "data/solved").glob("viaduct.*"))]
+    aside = site.parent / "aside"
+    aside.mkdir()
+    for file in bridge:
+        file.rename(aside / file.name)
+    event, directory = plan(ae, site, inputs)
+    assert findings(event) == [UNCARRIED], event
+    assert event["findings"][0]["path"] == "road.ae", event
+    assert cells_of(event) == VALLEY, event
+    assert_no_third_state(site, directory, VALLEY)
+
+    for file in bridge:
+        (aside / file.name).rename(file)
+    event, directory = plan(ae, site, inputs)
+    assert event["findings"] == [], event
+    assert (event["plan_id"], files_of(directory)) == whole
+
+
+def shorten_the_bridge(ae, site):
+    """A bridge that ends short of a span leaves the columns of the stations it lost."""
+    declare(site, bridge=structure("viaduct", "to = 32"))
+    inputs = selectors(site)
+    event, _ = settle(ae, site, inputs)
+    assert findings(event) == [UNCARRIED], event
+    assert cells_of(event) == {cell for cell in VALLEY if cell[0] == 26}, event
+
+    (site / "bridge.ae").write_text(structure("viaduct", "from = 32"))
+    event, _ = settle(ae, site, inputs)
+    assert findings(event) == [UNCARRIED], event
+    assert cells_of(event) == {cell for cell in VALLEY if cell[0] == 24}, event
+
+    (site / "bridge.ae").write_text(structure("viaduct", "from = 31", "to = 33"))
+    event, _ = settle(ae, site, inputs)
+    assert event["findings"] == [], event
+
+
+def repoint_the_bridge(ae, site):
+    """A bridge claims the deck of the element it names and of no other."""
+    declare(site, spur=SPUR, bridge=BRIDGE)
+    inputs = selectors(site)
+    event, _ = settle(ae, site, inputs)
+    assert findings(event) == [SPUR_UNCARRIED], event
+
+    # The stale bridge names the spur now, and the Engine judges no span of an element that a
+    # pending one names. Nothing names the road, so its span is found, and while it is the Engine
+    # refuses to solve anything, the bridge included.
+    (site / "bridge.ae").write_text(structure("viaduct", carries="spur"))
+    stale = ("AE3005", "viaduct", "The solved data for viaduct is stale.")
+    assert findings(run(ae, site, "plan", *inputs, expect=1)[-1]) == [stale, UNCARRIED]
+    assert findings(run(ae, site, "solve", "--stale", *inputs, expect=1)[-1]) == [stale, UNCARRIED]
+
+    # A structure for the road, declared beside the edit, names it and lets both be solved.
+    (site / "causeway.ae").write_text(structure("causeway"))
+    event, _ = settle(ae, site, inputs)
+    assert event["findings"] == [], event
+
+
+def point_the_bridge_at_the_spur(ae, site):
+    """The same design solved from the start."""
+    declare(site, spur=SPUR, bridge=structure("viaduct", carries="spur"))
+    event, _ = settle(ae, site, selectors(site))
+    assert findings(event) == [UNCARRIED], event
+
+
+def assert_conflict(event, *names):
+    """Each of these is in a conflict with another element."""
+    found = {(code, name) for code, name, _ in findings(event) if code == "AE3004"}
+    assert found == {("AE3004", name) for name in names}, event
+
+
+def double_the_bridge(ae, site):
+    """Two identical bridges in two files conflict in every cell, so neither sets a block that
+    counts and the span is uncarried too."""
+    declare(site, a=structure("a"), b=structure("b"))
+    event, _ = settle(ae, site, selectors(site))
+    assert_conflict(event, "a", "b")
+    assert UNCARRIED in findings(event), event
+    assert len(event["findings"]) == 3, event
+
+
+def double_the_bridge_in_one_file(ae, site):
+    """In one file the later element takes the cells both set, so the second bridge carries the
+    road and the plan has nothing to report."""
+    declare(site, bridge=structure("a") + structure("b"))
+    event, directory = settle(ae, site, selectors(site))
+    assert event["findings"] == [], event
+    owners = {cell["owner"]["element"] for cell in planned_cells(directory)}
+    assert owners == {"road", "b"}, owners
+
+
+def interleave_two_bridges(ae, site):
+    """Two bridges on one stretch whose blocks miss each other plan with no finding. The Engine
+    lets two elements carry one cell, and a lowerer sees its own element alone, so nothing here
+    can report it."""
+    declare(
+        site,
+        a=structure("a", "type = low"),
+        b=structure("b", "type = high", "from = 2", "to = 34"),
+        kinds=TYPES,
+    )
+    event, directory = settle(ae, site, selectors(site))
+    assert event["findings"] == [], event
+    owners = {cell["owner"]["element"] for cell in planned_cells(directory)}
+    assert owners == {"road", "a", "b"}, owners
+
+
+def build_and_solve_the_road(ae, site, inputs, directory):
+    """Stand the planned blocks in the world and solve the road again over them. Gives the inputs
+    of the built world."""
+    placed = {tuple(cell["at"]): cell["to"] for cell in planned_cells(directory)}
+    built = with_hand_built(site, inputs, placed)
+    by_name = ("road", "--component", "roadfixture", "--solver", "formation")
+    result = run(ae, site, "solve", *by_name, *built)[-1]["result"]
+    accept_solution(site, result, "road", ROAD_FILES, "road.ae")
+    return built
+
+
+def solve_the_road_over_the_standing_bridge(ae, site):
+    """A bridge's blocks are no natural ground, so a road solved again over one that stands only
+    over its span has the same spans."""
+    declare(site, bridge=structure("viaduct", "from = 31", "to = 33"))
+    inputs = selectors(site)
+    _, directory = settle(ae, site, inputs)
+    before = solved_payload(site, "road", "solved")
+    build_and_solve_the_road(ae, site, inputs, directory)
+    assert solved_payload(site, "road", "solved") == before
+
+
+def solve_the_road_over_abutments_in_its_ground(ae, site):
+    """An abutment that replaces the ground under a station leaves that station off the ground.
+    The structure claims it already, so nothing is uncarried. The test structure's abutments go down
+    to the floor of the site, so the road gains a span at each end."""
+    declare(site, bridge=BRIDGE)
+    inputs = selectors(site)
+    _, directory = settle(ae, site, inputs)
+    before = solved_payload(site, "road", "solved")
+    built = build_and_solve_the_road(ae, site, inputs, directory)
+    assert solved_payload(site, "road", "solved") != before
+    solve(ae, site, built)
+    event = run(ae, site, "plan", *built)[-1]
+    assert event["event"] == "finished", event
+    assert {one["code"] for one in event["findings"]} == {"AE5007"}, event
+
+
+def carry_with_walls_and_tunnels(ae, site, kind, *members):
+    """A wall or a tunnel claims the deck as a bridge does."""
+    declare(site, carrier=structure("viaduct", *members, kind=kind))
+    (site / "road.ae").write_text(STRAIGHT_ROAD)
+    # The fixture site names no component with a wall or a tunnel.
+    edit(site / "site.ae", '"structurefixture"]', '"structurefixture", "walltunnelfixture"]')
+    inputs = inputs_with_the_kit_blocks(site)
+    event, _ = settle(ae, site, inputs)
+    assert event["findings"] == [], event
+
+    (site / "carrier.ae").write_text(structure("viaduct", *members, "to = 14", kind=kind))
+    event, _ = settle(ae, site, inputs)
+    assert findings(event) == [STRAIGHT_UNCARRIED], event
+    assert cells_of(event) == {cell for cell in STRAIGHT_VALLEY if cell[0] == 26}, event
+
+
+def split_a_slant_and_a_curve(ae, site):
+    """Two structures that divide a road between them carry all of it, and one of the two leaves
+    the rest of the road."""
+    first = structure("first", "to = 12")
+    declare(site, bridge=first + structure("second", "from = 13"))
+    (site / "road.ae").write_text(HIGH_ROAD)
+    inputs = selectors(site)
+    event, _ = settle(ae, site, inputs)
+    assert event["findings"] == [], event
+    assert formation_rows(solved_payload(site, "road", "formation")) == []
+
+    (site / "bridge.ae").write_text(first)
+    for file in (site / "data/solved").glob("second.*"):
+        file.unlink()
+    event, directory = plan(ae, site, inputs)
+    ((code, name, message),) = findings(event)
+    assert (code, name) == ("AE4173", "road") and ": stations 0 to " in message, event
+    deck = {
+        tuple(cell["at"])
+        for cell in planned_cells(directory)
+        if cell["owner"]["element"] == "road"
+    }
+    left = cells_of(event)
+    assert left and left < deck, (len(left), len(deck))
+
+
+def verify_carried(runtime, target):
+    ae = runtime / "ae"
+    cases = (
+        delete_the_bridge,
+        shorten_the_bridge,
+        repoint_the_bridge,
+        point_the_bridge_at_the_spur,
+        double_the_bridge,
+        double_the_bridge_in_one_file,
+        interleave_two_bridges,
+        solve_the_road_over_the_standing_bridge,
+        solve_the_road_over_abutments_in_its_ground,
+        split_a_slant_and_a_curve,
+    )
+    for case in cases:
+        with private_site(target) as site:
+            case(ae, site)
+    carriers = (
+        # The crest follows the ground beside the wall, which is kept well under the deck here, so
+        # that the two set no cell twice.
+        ("test_wall", "type = std_headwall", "ground = -60"),
+        ("test_tunnel", "type = std_bored"),
+    )
+    for kind, *members in carriers:
+        with private_site(target) as site:
+            carry_with_walls_and_tunnels(ae, site, kind, *members)
+    print("carried a road, and found the stretches that nothing carries")
