@@ -19,7 +19,8 @@ import org.assemblyengine.authoring.api.SnapshotWorld;
 /// @param bottom the lowest height of the world. The API gives a solver no way to ask for it:
 ///   `problem.bounds()` is the site's box, which can end above it. The caller has to know which
 ///   dimension it builds in, -64 in the overworld of 1.20 and 0 in the nether and the end. What
-///   lies below it is taken to bear
+///   lies below it is taken to bear. `minecraft:bedrock` in the world is judged by the two tables
+///   like any block: Earthworks' do not list it, `SupportWorld`'s add it
 public record CheckWorld(
     SnapshotWorld snapshot, Predicate<String> natural, Predicate<String> bears, long bottom) {
   /// Checks the parts.
