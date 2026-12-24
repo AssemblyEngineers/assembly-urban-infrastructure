@@ -3,7 +3,6 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
-import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
@@ -26,10 +25,11 @@ class SupportLineTest {
 
   @Test
   void findsWhatALegWouldReplaceUnderHigherRock() {
-    Supports.Rejection rejection = bend("bricks").refused();
+    var placed = bend("bricks").placed();
 
-    assertEquals("unnamed", rejection.reason());
-    assertEquals(new Box(new Position(30, 44, -6), new Position(30, 45, -6)), rejection.box());
+    Supports.Place last = placed.places().getLast();
+    assertEquals(41, last.wanted());
+    assertEquals("unnamed", last.reason());
   }
 
   @Test

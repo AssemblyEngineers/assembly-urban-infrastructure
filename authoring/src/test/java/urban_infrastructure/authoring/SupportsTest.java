@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.SupportAsk.at;
 import static urban_infrastructure.authoring.SupportAsk.stations;
@@ -569,11 +570,34 @@ class SupportsTest {
   }
 
   @Test
-  void refusesSomethingUnnamedWhereAFootingBesideTheDeckWouldGo() {
-    // Offset -3 is past the deck. The keep box bars the same place.
+  void takesNoNoticeOfSomethingUnnamedThatOnlyAPlaceNoSupportNeedsMeets() {
+    // A post beside the deck, where the footing of a bent at 18 would be.
+    var ground = SupportTerrain.flat(54).fill(18, 18, 52, 60, 3, 3, "bricks");
+
+    var placed = SupportAsk.straight(60, ground).bents().placed();
+
+    assertEquals(List.of(13, 25, 35, 47), stations(placed));
+    assertEquals(0, place(placed, 13).move());
+  }
+
+  @Test
+  void movesASupportOffSomethingUnnamedBesideTheDeck() {
+    // Offset -3 is past the deck, under a footing and nothing else.
     var ground = SupportTerrain.flat(54).fill(24, 24, 52, 52, -3, -3, "bricks");
 
-    Supports.Rejection rejection = SupportAsk.straight(60, ground).bents().keep(23, 26).refused();
+    Supports.Place moved = place(SupportAsk.straight(60, ground).bents().placed(), 25);
+
+    assertEquals("unnamed", moved.reason());
+    assertFalse(moved.leftOut());
+  }
+
+  @Test
+  void refusesRatherThanLeavingOutASupportThatSomethingUnnamedBars() {
+    // Every place in reach of the bent at 25 meets a keep box, or else only the bricks.
+    var ground = SupportTerrain.flat(54).fill(24, 24, 52, 52, -3, -3, "bricks");
+
+    Supports.Rejection rejection =
+        SupportAsk.straight(60, ground).bents().keep(20, 20).keep(28, 28).keep(32, 32).refused();
 
     assertEquals("unnamed", rejection.reason());
     assertEquals(new Box(new Position(24, 52, -3), new Position(24, 52, -3)), rejection.box());
