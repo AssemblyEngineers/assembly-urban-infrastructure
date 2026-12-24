@@ -308,6 +308,30 @@ class SupportsTest {
   }
 
   @Test
+  void refusesARoadOrNamedWaterAboveTheLowestBlockThatTheStructureTakes() {
+    // The structure takes 64 and 65 in each of its columns.
+    for (var kind : List.of(Supports.Below.Kind.ROADWAY, Supports.Below.Kind.WATER)) {
+      var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();
+      ask.highest.replaceAll((_, _) -> 65L);
+      ask.below.add(new Supports.Below(new Name("way"), kind, surface(22, 27, 65, -2, 2)));
+
+      Supports.Rejection rejection = ask.refused();
+
+      assertEquals("clearance", rejection.reason(), kind.name());
+      assertEquals(Optional.of(new Name("way")), rejection.crossed(), kind.name());
+    }
+  }
+
+  @Test
+  void letsARoadPassOverTheStructure() {
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).bents();
+    ask.highest.replaceAll((_, _) -> 65L);
+    ask.road(surface(30, 31, 66, -2, 2));
+
+    assertEquals(List.of(13, 25, 35, 47), stations(ask.placed()));
+  }
+
+  @Test
   void movesOffAKeepBox() {
     var placed = SupportAsk.straight(60, SupportTerrain.flat(54)).bents().keep(23, 26).placed();
 
