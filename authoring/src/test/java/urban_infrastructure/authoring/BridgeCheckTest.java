@@ -3,7 +3,10 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -55,6 +58,52 @@ final class BridgeCheckTest {
     assertTrue(roads.getFirst().cells().contains(new Position(19, 50, 30)));
   }
 
+  /// The lowest cell of the deck and of what hangs from it in each column, at its own height.
+  private static Set<Position> bottoms(Lowered lowered) {
+    var bottoms = new HashMap<Position, Long>();
+    lowered
+        .cells()
+        .forEach((at, cell) -> {
+          if (cell.part().filter(part -> part.tag().compareTo("t7") >= 0).isPresent()) {
+            bottoms.merge(new Position(at.x(), 0, at.z()), at.y(), Math::min);
+          }
+        });
+    return bottoms.entrySet().stream()
+        .map(column -> new Position(column.getKey().x(), column.getValue(), column.getKey().z()))
+        .collect(Collectors.toSet());
+  }
+
+  @Test
+  void countsTheCellsThatJoinAClimbInTheClearHeight() {
+    for (String type : List.of("std_piers", "std_beam")) {
+      BridgeSite site = BridgeSite.straight(type, 14);
+      site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(14, 66, 0)));
+      BridgeDesign design = BridgeDesign.read(site.problem());
+      TypeLayout layout = TypeLayout.lay(design.type(), design.over(Ground.level(40)));
+      var lowered = (Lowered) design.problem().lower(layout.forms());
+      Set<Position> bottoms = bottoms(lowered);
+      // Water as far under each column as still is too near it.
+      for (Position at : bottoms) {
+        site.blocks.put(new Position(at.x(), at.y() - 6, at.z()), "minecraft:water");
+      }
+
+      CheckRequest request = BridgeCheck.request(design, layout, lowered);
+
+      assertEquals(
+          bottoms.stream()
+              .map(at -> new Position(at.x(), at.y() - 6, at.z()))
+              .collect(Collectors.toSet()),
+          request.water().getFirst().cells(),
+          type);
+      assertEquals(
+          bottoms,
+          design.asked().lowest().entrySet().stream()
+              .map(at -> new Position(at.getKey().x(), at.getValue(), at.getKey().z()))
+              .collect(Collectors.toSet()),
+          type);
+    }
+  }
+
   @Test
   void givesTheWaterWithinTheClearHeightUnderTheDeck() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
@@ -66,7 +115,6 @@ final class BridgeCheckTest {
 
     assertEquals(6, water.getFirst().clear());
     assertEquals(
-        java.util.Set.of(new Position(10, 60, 0), new Position(30, 61, 0)),
-        water.getFirst().cells());
+        Set.of(new Position(10, 60, 0), new Position(30, 61, 0)), water.getFirst().cells());
   }
 }

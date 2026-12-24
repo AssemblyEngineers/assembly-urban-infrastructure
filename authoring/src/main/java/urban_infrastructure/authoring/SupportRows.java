@@ -26,13 +26,14 @@ final class SupportRows {
   private final Frame frame;
   private final DeckLayout deck;
   private final GuideLayout guides;
-  private final long carriedDeep;
 
   private SupportRows(Frame frame) {
     this.frame = frame;
     this.deck = DeckLayout.of(frame);
     this.guides = new GuideLayout(frame, frame::line, deck::soffit, (_, _, _) -> false);
-    this.carriedDeep = frame.request.deck() instanceof TypeDeck.Carried(_, long deep) ? deep : 0;
+    // The built guides join the deck in the frame's columns, with the cells that join a climb. A
+    // guide over the spans is not known before the supports are.
+    guides.claimBuilt();
   }
 
   /// Lays the deck of a request, which the rows are measured from.
@@ -62,26 +63,30 @@ final class SupportRows {
   }
 
   /// The world height of the lowest block of the deck, of the guides that are built and of a
-  /// carried deck in each column, by the column at height 0. Supports, caps and abutments are not
-  /// counted.
+  /// carried deck in each column, by the column at height 0, the cells that join a climb among
+  /// them. Supports, caps and abutments are not counted. Of a carried deck, only the columns of the
+  /// structure's stretch are here: those that it claims.
   Map<Position, Long> lowest() {
     var lowest = new HashMap<Position, Long>();
-    for (int station = frame.first; station <= frame.last(); station++) {
-      for (long across = frame.left; across <= frame.right; across++) {
-        hangs(lowest, across, station, deck.soffit(station));
+    if (!(frame.request.deck() instanceof TypeDeck.Carried(long width, long deep))) {
+      for (int station = frame.first; station <= frame.last(); station++) {
+        for (long across = frame.left; across <= frame.right; across++) {
+          hangs(lowest, across, station, deck.soffit(station));
+        }
+      }
+    } else {
+      for (Position at : carried(width)) {
+        lowest.put(new Position(at.x(), 0, at.z()), at.y() - deep + 1);
       }
     }
-    for (int i = 0; i < frame.spec.guides().size(); i++) {
-      TypeSpec.Guide guide = frame.spec.guides().get(i);
-      if (guide.part().isPresent()) {
-        for (GuideRun run : guides.runs(i, Map.of())) {
-          hanging(lowest, run, guide);
+    for (long across : frame.columns.offsets()) {
+      for (int station = frame.first; station <= frame.last(); station++) {
+        List<Columns.Span> spans = frame.columns.at(across, station);
+        if (!spans.isEmpty()) {
+          hangs(lowest, across, station, spans.getFirst().bottom());
         }
       }
     }
-    // A host's deck can be wider than the columns that the walk of its stations gives on a bend.
-    frame.hostColumns.forEach((column, surface) ->
-        lowest.merge(column, frame.world(surface) - carriedDeep + 1, Math::min));
     return lowest;
   }
 
@@ -89,7 +94,6 @@ final class SupportRows {
   /// deck with its parapets, the guides that are built and a carried deck.
   Map<Position, Long> highest() {
     Map<Position, Long> highest = new HashMap<>(lowest());
-    // Laying the deck claimed its cells, and nothing else is claimed here.
     for (long across : frame.columns.offsets()) {
       for (int station = frame.first; station <= frame.last(); station++) {
         Optional<Columns.Span> top = frame.columns.highest(across, station);
@@ -98,29 +102,19 @@ final class SupportRows {
         }
       }
     }
-    for (int i = 0; i < frame.spec.guides().size(); i++) {
-      TypeSpec.Guide guide = frame.spec.guides().get(i);
-      if (guide.part().isPresent()) {
-        for (GuideRun run : guides.runs(i, Map.of())) {
-          for (long across : frame.across(run.sign(), guide.across(), guide.wide())) {
-            for (int station = run.from(); station <= run.to(); station++) {
-              rises(highest, across, station, run.height(station));
-            }
-          }
-        }
+    if (frame.request.deck() instanceof TypeDeck.Carried(long width, _)) {
+      for (Position at : carried(width)) {
+        highest.merge(new Position(at.x(), 0, at.z()), at.y(), Math::max);
       }
     }
-    frame.hostColumns.forEach(
-        (column, surface) -> highest.merge(column, frame.world(surface), Math::max));
     return highest;
   }
 
-  private void hanging(Map<Position, Long> lowest, GuideRun run, TypeSpec.Guide guide) {
-    for (long across : frame.across(run.sign(), guide.across(), guide.wide())) {
-      for (int station = run.from(); station <= run.to(); station++) {
-        hangs(lowest, across, station, run.height(station) - guide.deep() + 1);
-      }
-    }
+  /// The surface of the carried deck along the structure's stretch.
+  private List<Position> carried(long width) {
+    StructureLine line = frame.request.line();
+    return CarriedDeck.surface(
+        line.stations(), DeckLayout.band(frame, line, width), line.first(), line.last());
   }
 
   private void hangs(Map<Position, Long> lowest, long across, int station, long height) {

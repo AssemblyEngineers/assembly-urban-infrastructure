@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -60,34 +61,57 @@ final class BridgeCheck {
         design.problem().bounds(),
         world,
         roads,
-        List.of(new CheckClearance(water(design), design.clearOverWater())),
+        List.of(new CheckClearance(water(design, lowered), design.clearOverWater())),
         Set.copyOf(line.stations().subList(line.first(), line.last() + 1)),
         design.carried(),
         design.stretch(),
         Set.of());
   }
 
-  /// The surface of any water within the clear height under the deck.
-  private static Set<Position> water(BridgeDesign design) {
-    var surfaces = new HashSet<Position>();
-    Box site = design.problem().bounds();
-    design
-        .asked()
-        .lowest()
-        .forEach((column, lowest) -> {
-          long down = Math.max(site.min().y(), lowest - design.clearOverWater());
-          for (long y = lowest - 1; y >= down; y--) {
-            var at = new Position(column.x(), y, column.z());
-            Optional<BlockState> block = block(design, at);
-            if (block.isEmpty() || !SupportBlocks.AIR.contains(block.get().block())) {
-              if (block.filter(SupportBlocks::holdsWater).isPresent()) {
-                surfaces.add(at);
-              }
-              break;
-            }
+  /// The surface of any water within the clear height under the deck and what hangs from it, as the
+  /// cells of the plan and the carried deck have them. What the solver asked of [Supports] is not
+  /// read here, so that this can find it wrong.
+  private static Set<Position> water(BridgeDesign design, Lowered lowered) {
+    var bottoms = new HashMap<Position, Long>();
+    lowered
+        .cells()
+        .forEach((at, cell) -> {
+          if (cell.part().filter(part -> !holding(part)).isPresent()) {
+            bottoms.merge(new Position(at.x(), 0, at.z()), at.y(), Math::min);
           }
         });
+    design
+        .stretch()
+        .forEach(at -> bottoms.merge(new Position(at.x(), 0, at.z()), at.y(), Math::min));
+    var surfaces = new HashSet<Position>();
+    Box site = design.problem().bounds();
+    bottoms.forEach((column, lowest) -> {
+      long down = Math.max(site.min().y(), lowest - design.clearOverWater());
+      for (long y = lowest - 1; y >= down; y--) {
+        var at = new Position(column.x(), y, column.z());
+        Optional<BlockState> block = block(design, at);
+        if (block.isEmpty() || !SupportBlocks.AIR.contains(block.get().block())) {
+          if (block.filter(SupportBlocks::holdsWater).isPresent()) {
+            surfaces.add(at);
+          }
+          break;
+        }
+      }
+    });
     return surfaces;
+  }
+
+  /// Whether a part holds the deck up rather than hanging from it: a support, its cap or an
+  /// abutment.
+  private static boolean holding(Part part) {
+    for (int rank = PartClasses.ABUTMENT; rank <= PartClasses.SUPPORT; rank++) {
+      // A cap's tag ends in `c`, and a key of an odd station has tags one letter longer.
+      if (part.role().spatialClass() == SpatialClass.BODY
+          && part.tag().replaceAll("c?x?$", "").equals(PartClasses.tag(rank))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// The block at a cell, empty when the snapshot does not hold it.

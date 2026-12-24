@@ -389,6 +389,51 @@ final class BridgeSolverTest {
         List.of(new Box(new Position(0, 64, -2), new Position(40, 64, 2))), solved.carried());
   }
 
+  private static BridgeSite carrying(List<Position> line, long width, long from, long to) {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.road.put("line", line);
+    site.road.put("width", width);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+    site.bridge.put("from", from);
+    site.bridge.put("to", to);
+    return site;
+  }
+
+  @Test
+  void readsAndCountsOnlyTheStretchOfTheDeckThatItCarries() {
+    // The first 40 stations of a road carry a bridge that is built. Far past the second one, at
+    // stations 60 to 100, the road has water and planks under it.
+    var line = List.of(new Position(-60, 64, 0), new Position(180, 64, 0));
+    BridgeSite site = carrying(line, 5, 60, 100);
+    for (long z = -2; z <= 2; z++) {
+      for (long x = -60; x <= -20; x++) {
+        site.blocks.put(new Position(x, 63, z), "minecraft:stone_bricks");
+      }
+      for (long x = 140; x <= 150; x++) {
+        site.blocks.put(new Position(x, 62, z), "minecraft:water");
+        site.blocks.put(new Position(x, 63, z), "minecraft:oak_planks");
+      }
+    }
+
+    site.solved();
+
+    assertTrue(site.read.stream().allMatch(at -> at.x() >= -8 && at.x() <= 48), "reads");
+  }
+
+  @Test
+  void takesADeckBesideASharpClimbingCornerFromTheNearestStation() {
+    BridgeSite site =
+        carrying(
+            List.of(new Position(0, 67, 0), new Position(24, 67, 0), new Position(24, 61, 41)),
+            9,
+            6,
+            21);
+
+    site.solved();
+  }
+
   @Test
   void stopsInTheWordsOfTheCheckWhereItsDeckWouldTakeSomethingBuilt() {
     BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);

@@ -36,18 +36,27 @@ final class CarriedDeck {
   /// @param band the columns under the deck of the whole line
   /// @param deep how many blocks thick the deck is
   static List<Box> boxes(StructureLine line, List<Path.BandCell> band, long deep) {
-    List<Position> stations = line.stations();
+    List<Position> columns = surface(line.stations(), band, line.first(), line.last());
+    return joinedAlongZ(runsAlongX(columns)).stream().map(box -> deepened(box, deep)).toList();
+  }
+
+  /// The surface block of each column whose station is from `first` to `last`: the deck that the
+  /// host has there, which a structure over those stations claims.
+  ///
+  /// @param stations the stations of the host's whole line
+  /// @param band the columns under the deck of the whole line
+  static List<Position> surface(
+      List<Position> stations, List<Path.BandCell> band, int first, int last) {
     Map<Position, Integer> firstStations = HostLine.firstStations(stations, 0, stations.size() - 1);
     var columns = new ArrayList<Position>();
     for (Path.BandCell cell : band) {
       Position at = cell.at();
       int nearest = HostLine.nearest(at, firstStations);
-      if (nearest >= line.first() && nearest <= line.last()) {
+      if (nearest >= first && nearest <= last) {
         columns.add(new Position(at.x(), stations.get(nearest).y(), at.z()));
       }
     }
-
-    return joinedAlongZ(runsAlongX(columns)).stream().map(box -> deepened(box, deep)).toList();
+    return columns;
   }
 
   /// The cells that follow each other toward +x, as one box each.
