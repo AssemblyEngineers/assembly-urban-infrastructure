@@ -23,6 +23,7 @@ from fixture_capture import planned_cells, save_capture
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
 from fixture_runtime import ROOT, validate_runtime
+import shipped_kits
 import type_cases
 
 GOLDENS = ROOT / "tests/type-goldens"
@@ -224,7 +225,7 @@ def first_difference(before, after):
 
 
 def assert_goldens(produced):
-    stored = {path.name: path.read_text() for path in GOLDENS.glob("*")}
+    stored = {path.name: path.read_text() for path in GOLDENS.glob("[!.]*")}
     wanted = {name + ".txt": text for name, text in produced.items()}
     assert stored.keys() == wanted.keys(), (
         f"Golden files missing {sorted(wanted.keys() - stored)} or left over"
@@ -240,9 +241,25 @@ def assert_goldens(produced):
     )
 
 
+def assert_every_type(found):
+    """A type of the library without its cases would leave the gate, and nothing else would say so."""
+    built_in = {name for name, _ in shipped_kits.built_in_types()}
+    wanted = {
+        (name, line, kit)
+        for name in built_in
+        for line in type_cases.LINES
+        for kit in shipped_kits.NAMES
+    }
+    cases = {(case.type, case.line, case.kit) for case in found}
+    assert cases == wanted, (
+        f"Cases missing {sorted(wanted - cases)} or left over {sorted(cases - wanted)}."
+        " See TYPES in tests/type_cases.py."
+    )
+
+
 def assert_designs():
     written = {**type_cases.files(), "walk.txt": type_cases.walk()}
-    stored = {path.name: path.read_text() for path in type_cases.DESIGNS.glob("*")}
+    stored = {path.name: path.read_text() for path in type_cases.DESIGNS.glob("[!.]*")}
     assert stored == written, (
         "tests/gate-cases/types is not what tests/type_cases.py writes."
         " Run ./gradlew writeTypeGoldens."
@@ -325,6 +342,7 @@ def verify_types(runtime, target):
     ae = runtime / "ae"
     assert_designs()
     found = type_cases.cases()
+    assert_every_type(found)
     with private_site(target) as site:
         inputs = prepare(site, found)
         assert_goldens(results(ae, site, found, inputs))

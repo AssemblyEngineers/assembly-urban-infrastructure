@@ -676,7 +676,8 @@ either, with `AE3003` `cycle` at each of the two and `AE8029` `cycle`, which nam
 [`tests/type-goldens`](tests/type-goldens/) holds one text file for each built-in type, on a
 straight and on a curved line, with each shipped kit. A file gives what the solve said, the places
 of the parts in slots, and every planned cell with its palette, drawn layer by layer from the bottom.
-It holds no digest and no identity of the Engine, so it changes only with what is built.
+It holds no digest and no identity of the Engine, so it changes with what is built, with what
+the solve says and with the rows of the independent check, which a bridge's file lists.
 [`tests/type_cases.py`](tests/type_cases.py) gives each type its line and its members, and the same
 structures are the [gate case `types`](tests/gate-cases/types/), whose `walk.txt` says where each
 one stands.
