@@ -4,11 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.authoring.api.LoweredSlot;
+import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -587,6 +590,49 @@ final class BridgeSolverTest {
     site.ground = (x, _) -> x >= 12 ? 39 : 40;
 
     site.solved();
+  }
+
+  @Test
+  void solvesAShortStretchAroundABendSharperThanARightAngle() {
+    // Both ends of the stretch are near the corner, so the inner side of the deck lies well past
+    // the columns square to its stations.
+    BridgeSite site =
+        carrying(
+            List.of(new Position(0, 64, 0), new Position(0, 64, 40), new Position(32, 64, 8)),
+            7,
+            38,
+            46);
+    site.road.put("radius", List.of(0L));
+
+    site.solved();
+
+    Box declared = BridgeDesign.read(site.problem()).declared();
+    assertEquals(
+        List.of(), site.read.stream().filter(at -> !HostLine.contains(declared, at)).toList());
+  }
+
+  @Test
+  void solvesABridgeAtTheSitesEdgeWhoseSupportsWouldReachPastIt() {
+    // The deck's right edge is the site's edge. It is too short for a bent, whose footings would
+    // stand a block outside.
+    BridgeSite site = BridgeSite.straight("std_bents", 6);
+    site.bridge.put("path", List.of(new Position(0, 64, 62), new Position(6, 64, 62)));
+    // As the Engine does, say of a slot with a point outside the site that it is outside.
+    site.relaid = lowering -> outsidePast(lowering, site.bounds.max().z());
+
+    site.solved();
+  }
+
+  private static Lowering outsidePast(Lowering lowering, long edge) {
+    var lowered = (Lowered) lowering;
+    var slots = new HashMap<Name, LoweredSlot>();
+    lowered
+        .slots()
+        .forEach((name, slot) -> {
+          boolean outside = slot.points().stream().anyMatch(point -> point.at().z() > edge);
+          slots.put(name, outside ? new LoweredSlot(true, List.of()) : slot);
+        });
+    return new Lowered(lowered.cells(), slots);
   }
 
   @Test

@@ -37,10 +37,11 @@ import urban_infrastructure.StructureMembers;
 /// @param stretch those of `carried` along the bridge's own stations
 /// @param ground which blocks are natural ground
 /// @param declared the box that the bridge declares: the columns of its stretch, widened by how far
-///   its deck, supports and footings reach, from the bottom of the world to the top of its deck
-///   with the headroom that its formation keeps clear, within the site. Every block that the solve
-///   reads and every cell that it sets is in it. It comes from the line and the type and not from
-///   the cells laid, so that the check can find a layout wrong
+///   its deck, supports and footings reach, and inside a sharp bend as far as those lie from the
+///   stretch, from the bottom of the world to the top of its deck with the headroom that its
+///   formation keeps clear, within the site. Every block that the solve reads and every cell that
+///   it sets is in it. It comes from the line and the type and not from the cells laid, so that the
+///   check can find a layout wrong
 record BridgeDesign(
     Problem problem,
     StructureLine line,
@@ -123,21 +124,32 @@ record BridgeDesign(
   private static Box declared(Problem problem, StructureLine line, SupportRows asked) {
     // One more, since a column beside a line that runs on a slant is not square to a station.
     long reach = asked.reach() + 1;
-    Box stretch = around(line.stations().subList(line.first(), line.last() + 1));
+    List<Position> stations = line.stations().subList(line.first(), line.last() + 1);
+    var columns = new ArrayList<Position>();
+    for (Position at : stations) {
+      columns.add(new Position(at.x() - reach, at.y(), at.z() - reach));
+      columns.add(new Position(at.x() + reach, at.y(), at.z() + reach));
+    }
+    // Inside a sharp bend the columns beside a stretch lie further than that from its stations.
+    for (Position at : asked.outermost()) {
+      columns.add(new Position(at.x() - 1, stations.getFirst().y(), at.z() - 1));
+      columns.add(new Position(at.x() + 1, stations.getFirst().y(), at.z() + 1));
+    }
+    Box stretch = around(columns);
     Box site = problem.bounds();
     long top =
         asked.highest().values().stream().mapToLong(Long::longValue).max().orElse(stretch.max().y())
             + BridgeFormation.HEADROOM;
     var min =
         new Position(
-            Math.max(site.min().x(), stretch.min().x() - reach),
+            Math.max(site.min().x(), stretch.min().x()),
             Math.max(site.min().y(), BridgeSolver.WORLD_BOTTOM),
-            Math.max(site.min().z(), stretch.min().z() - reach));
+            Math.max(site.min().z(), stretch.min().z()));
     var max =
         new Position(
-            Math.min(site.max().x(), stretch.max().x() + reach),
+            Math.min(site.max().x(), stretch.max().x()),
             Math.min(site.max().y(), top),
-            Math.min(site.max().z(), stretch.max().z() + reach));
+            Math.min(site.max().z(), stretch.max().z()));
     return new Box(min, max);
   }
 
