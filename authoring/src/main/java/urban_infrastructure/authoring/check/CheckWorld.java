@@ -8,14 +8,18 @@ import org.assemblyengine.authoring.api.SnapshotWorld;
 /// blocks. The two tables are Earthworks' and are not published yet, so the caller gives them.
 ///
 /// The check reads each block with `blockState`, so a saved solution is stale once one of them
-/// changes. A block that the snapshot does not hold passes no row that asks about it.
+/// changes. Every cell that is set or cleared is read, so building the structure makes its own
+/// solution stale: it has to be solved again, with the cells the structure recorded given as its
+/// own. A cell that the snapshot does not hold passes nothing.
 ///
 /// @param snapshot the solve's view of the world, `problem.world()`
 /// @param natural whether a block, by its id, is natural ground or what grows on it, which a
 ///   structure may replace and remove
 /// @param bears whether a block, by its id, is rock that bears a structure
-/// @param bottom the lowest height of the world, which is -64 in an overworld. A site's bounds can
-///   end above it. What lies below it is taken to bear
+/// @param bottom the lowest height of the world. The API gives a solver no way to ask for it:
+///   `problem.bounds()` is the site's box, which can end above it. The caller has to know which
+///   dimension it builds in, -64 in the overworld of 1.20 and 0 in the nether and the end. What
+///   lies below it is taken to bear
 public record CheckWorld(
     SnapshotWorld snapshot, Predicate<String> natural, Predicate<String> bears, long bottom) {
   /// Checks the parts.

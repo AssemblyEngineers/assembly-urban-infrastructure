@@ -12,18 +12,19 @@ final class CheckRows {
       List.of(
           new CheckRow(
               "supports_reach_bearing",
-              "Every support and abutment stands on natural bearing with no gap under it.",
+              "Every column of a support and every abutment reaches natural bearing with no gap under"
+                  + " it, and every cap is held.",
               BRIDGES,
               CheckSupports::unsupported),
           new CheckRow(
               "nothing_floats",
-              "Every cell connects to a support or an abutment through the structure and the deck"
-                  + " it carries.",
+              "Every cell connects to a support, an abutment or natural bearing through the"
+                  + " structure and the deck it carries.",
               BRIDGES,
               CheckSupports::floating),
           new CheckRow(
               "deck_is_continuous",
-              "The deck is one piece, with no hole and no step of two blocks.",
+              "The deck covers every station in one piece, with no hole and no step of two blocks.",
               BRIDGES,
               CheckDeck::broken),
           new CheckRow(
@@ -33,8 +34,8 @@ final class CheckRows {
               CheckBlocks::inClearance),
           new CheckRow(
               "cells_allowed",
-              "No cell is in a keep box, a protection or a roadway, or takes a block the structure"
-                  + " may not replace.",
+              "No cell is in a keep box, a protection, a roadway or the carried deck, takes a block"
+                  + " the structure may not replace or is one the snapshot lacks.",
               BRIDGES,
               CheckBlocks::forbidden),
           new CheckRow(

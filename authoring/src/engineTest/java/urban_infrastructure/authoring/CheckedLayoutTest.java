@@ -1,18 +1,28 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
 
 import java.lang.reflect.Proxy;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.LongBinaryOperator;
+import java.util.regex.Pattern;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.engine.plan.lower.EngineLowering;
 import org.assemblyengine.extension.api.Name;
@@ -28,7 +38,7 @@ import urban_infrastructure.authoring.check.CheckWorld;
 import urban_infrastructure.authoring.check.StructureCheck;
 
 /// The independent check on what the layout and the Engine's lowering give for built-in bridges, on
-/// rock up to y 40.
+/// rock of several shapes. The deck of each line here is at height 100.
 final class CheckedLayoutTest {
   private static final long BED = 40;
 
@@ -38,113 +48,87 @@ final class CheckedLayoutTest {
 
   private static final Kit KIT = ShippedKitTest.shipped("plain_stone");
 
-  private static TypeLayout lay(String type, StructureLine line, Ground ground) {
+  private static final LongBinaryOperator LEVEL = (x, z) -> BED;
+
+  /// The tag of a column of a support.
+  private static final Pattern COLUMN = Pattern.compile("t(5(0[1-9]|[1-9][0-9])|600)x?");
+
+  /// A layout over rock up to the height that `top` gives each column, with what it lowers to.
+  private record Laid(StructureLine line, Set<Position> carried, Map<Position, LoweredCell> cells) {
+    CheckReport check(LongBinaryOperator top, Map<Position, LoweredCell> set) {
+      return StructureCheck.run(request(top, set));
+    }
+
+    CheckRequest request(LongBinaryOperator top, Map<Position, LoweredCell> set) {
+      SnapshotWorld rock =
+          (SnapshotWorld)
+              Proxy.newProxyInstance(
+                  SnapshotWorld.class.getClassLoader(),
+                  new Class<?>[] {SnapshotWorld.class},
+                  (_, _, arguments) -> {
+                    long surface = top.applyAsLong((int) arguments[0], (int) arguments[2]);
+                    boolean below = (int) arguments[1] <= surface;
+                    return new BlockState(below ? "minecraft:stone" : "minecraft:air", Map.of());
+                  });
+      var world = new CheckWorld(rock, "minecraft:stone"::equals, "minecraft:stone"::equals, -64);
+      return new CheckRequest(
+          CheckKind.BRIDGE,
+          new KeepOut(TestStructure.ARCH, List.of(), List.of()),
+          set,
+          Set.of(),
+          SITE,
+          world,
+          List.of(),
+          List.of(),
+          Set.copyOf(line.stations()),
+          carried,
+          Set.of());
+    }
+
+    CheckReport check(LongBinaryOperator top) {
+      return check(top, cells);
+    }
+  }
+
+  private static Laid lay(String type, StructureLine line, TypeDeck deck, Ground ground) {
     var types = TypeLayoutTest.builtIn();
     StructureType read = StructureType.read(TypeSite.problem(types), new Name(type), BRIDGE);
-    return TypeLayout.lay(
-        read,
-        new TypeRequest(
-            line,
-            forms -> EngineLowering.lower(SITE, forms),
-            KIT,
-            ground,
-            TypeSite.ROLES,
-            TypeDeck.section(new Name("deck_5"))));
+    TypeLayout layout =
+        TypeLayout.lay(
+            read,
+            new TypeRequest(
+                line,
+                forms -> EngineLowering.lower(SITE, forms),
+                KIT,
+                ground,
+                TypeSite.ROLES,
+                deck));
+    var lowered = assertInstanceOf(Lowered.class, EngineLowering.lower(SITE, layout.forms()));
+    Set<Position> carried =
+        deck instanceof TypeDeck.Carried host
+            ? EngineSite.hostDeck(line, host.width(), host.deep())
+            : Set.of();
+    return new Laid(line, carried, lowered.cells());
   }
 
-  private static CheckReport check(TypeLayout layout) {
-    return StructureCheck.run(request(layout));
+  private static Laid lay(String type, StructureLine line, long width, LongBinaryOperator top) {
+    TypeDeck deck =
+        width > 9 ? TypeDeck.carried(width, 1) : TypeDeck.section(new Name("deck_" + width));
+    return lay(type, line, deck, ground(top));
   }
 
-  private static Lowered lowered(TypeLayout layout) {
-    return assertInstanceOf(Lowered.class, EngineLowering.lower(SITE, layout.forms()));
-  }
-
-  private static CheckRequest request(TypeLayout layout) {
-    Lowered lowered = lowered(layout);
-    SnapshotWorld rock =
-        (SnapshotWorld)
-            Proxy.newProxyInstance(
-                SnapshotWorld.class.getClassLoader(),
-                new Class<?>[] {SnapshotWorld.class},
-                (_, _, arguments) ->
-                    new BlockState(
-                        (int) arguments[1] <= BED ? "minecraft:stone" : "minecraft:air", Map.of()));
-    var world =
-        new CheckWorld(rock, "minecraft:stone"::equals, "minecraft:stone"::equals, SITE.min().y());
-    return new CheckRequest(
-        CheckKind.BRIDGE,
-        new KeepOut(TestStructure.ARCH, List.of(), List.of()),
-        lowered.cells(),
-        Set.of(),
-        SITE,
-        world,
-        List.of(),
-        List.of(),
-        Set.of(),
-        Set.of());
-  }
-
-  private static List<String> failed(CheckReport report) {
-    return report.failures().stream().map(failure -> failure.row()).toList();
-  }
-
-  @Test
-  void theBridgesOnPiersAndTheBeamPassOnAStraightLine() {
-    Map<String, Long> lengths = Map.of("std_piers", 60L, "std_bents", 60L, "std_beam", 16L);
-
-    lengths.forEach((type, length) -> {
-      CheckReport report = check(lay(type, EngineSite.straight(length, 0, 0), Ground.level(BED)));
-
-      assertEquals(List.of(), failed(report), type);
-    });
-  }
-
-  /// The check runs on every solve, so it has a budget, held here on as long a line as any test
-  /// lays.
-  @Test
-  void aBridgeOfTwelveHundredStationsIsCheckedWithinASecond() {
-    StructureLine line = EngineSite.straight(1199, 0, 0);
-    CheckRequest request = request(lay("std_piers", line, Ground.level(BED)));
-
-    CheckReport report = assertTimeout(Duration.ofSeconds(1), () -> StructureCheck.run(request));
-
-    assertEquals(List.of(), failed(report));
-  }
-
-  /// A wrong solver: it takes the rock under one pier for a block higher than it is, so that pier
-  /// stands a block short.
-  @Test
-  void aSupportShortenedByABlockIsCaught() {
-    StructureLine line = EngineSite.straight(60, 0, 0);
-    var pier = new ArrayList<Position>();
+  /// Ground that bears at the height `top` gives each column.
+  private static Ground ground(LongBinaryOperator top) {
     Ground level = Ground.level(BED);
-    for (var cell : lowered(lay("std_piers", line, level)).cells().keySet()) {
-      if (cell.y() == BED + 1 && cell.x() > 5 && cell.x() < 30) {
-        pier.add(cell);
-      }
-    }
-    Ground wrong = shortUnder(level, pier);
-
-    CheckReport report = check(lay("std_piers", line, wrong));
-
-    assertEquals(List.of("supports_reach_bearing"), failed(report));
-    assertEquals(
-        pier.stream().map(at -> new Position(at.x(), at.y() + 1, at.z())).sorted().toList(),
-        report.failures().getFirst().cells());
-  }
-
-  private static Ground shortUnder(Ground level, List<Position> columns) {
     return new Ground() {
       @Override
       public OptionalLong bearing(long x, long z) {
-        boolean wrong = columns.stream().anyMatch(at -> at.x() == x && at.z() == z);
-        return OptionalLong.of(wrong ? BED + 1 : BED);
+        return OptionalLong.of(top.applyAsLong(x, z));
       }
 
       @Override
       public long surface(long x, long z) {
-        return BED;
+        return top.applyAsLong(x, z);
       }
 
       @Override
@@ -158,9 +142,177 @@ final class CheckedLayoutTest {
       }
 
       @Override
-      public boolean fallsAway(long x, long z, long top) {
+      public boolean fallsAway(long x, long z, long height) {
         return false;
       }
     };
+  }
+
+  private static List<String> failed(CheckReport report) {
+    return report.failures().stream().map(failure -> failure.row()).toList();
+  }
+
+  @Test
+  void theBridgesOnPiersAndTheBeamPassOnAStraightLine() {
+    Map<String, Long> lengths = Map.of("std_piers", 60L, "std_bents", 60L, "std_beam", 16L);
+
+    lengths.forEach((type, length) -> {
+      Laid laid = lay(type, EngineSite.straight(length, 0, 0), 5, LEVEL);
+
+      assertEquals(List.of(), failed(laid.check(LEVEL)), type);
+    });
+  }
+
+  /// On a curve and on a slant the two stations of a bent's cap fall into pieces that touch no leg
+  /// at the cap's height. The deck's beam above holds them.
+  @Test
+  void bentsOnCurvesAndSlantsPassAtEveryWidth() {
+    var lines =
+        List.of(
+            EngineSite.line(
+                List.of(
+                    new Position(6, 100, 12), new Position(16, 100, 24), new Position(23, 100, 11)),
+                List.of(0L, 7L, 0L)),
+            EngineSite.turn(12, 1),
+            EngineSite.straight(48, 0, 13),
+            EngineSite.straight(40, 0, 40),
+            EngineSite.straight(9, 0, 44));
+    for (StructureLine line : lines) {
+      for (long width = 5; width <= 15; width += 2) {
+        Laid laid = lay("std_bents", line, width, LEVEL);
+
+        assertEquals(List.of(), failed(laid.check(LEVEL)), line.corners() + " " + width);
+      }
+    }
+  }
+
+  /// Rock rims at the deck or one below it stand right under the deck, so the abutments have no
+  /// cell to lay.
+  @Test
+  void bridgesBetweenRockRimsPass() {
+    var lengths = Map.of("std_beam", 14L, "std_arch", 48L, "std_piers", 23L);
+    lengths.forEach((type, length) -> {
+      for (long rim : new long[] {100, 99}) {
+        LongBinaryOperator gorge = (x, z) -> x <= 2 || x >= length - 2 ? rim : BED;
+        Laid laid = lay(type, EngineSite.straight(length, 0, 0), 5, gorge);
+
+        assertEquals(List.of(), failed(laid.check(gorge)), type + " " + rim);
+      }
+    });
+  }
+
+  /// A wrong solver: it does not fill a foot down to the lower columns under it, on rock that falls
+  /// across the line.
+  @Test
+  void aFootThatIsNotFilledToItsLowerColumnsIsCaught() {
+    for (String type : List.of("std_piers", "std_bents", "std_suspension", "std_arch")) {
+      for (long fall = 1; fall <= 3; fall++) {
+        long steep = fall;
+        LongBinaryOperator slope = (x, z) -> 70 + Math.floorDiv(-steep * z, 4);
+        Laid laid = lay(type, EngineSite.straight(64, 0, 0), 9, slope);
+        assertEquals(List.of(), failed(laid.check(slope)), type + " " + fall);
+
+        var wrong = new HashMap<>(laid.cells());
+        var hanging = new TreeSet<Position>();
+        cutFeet(wrong, slope, hanging);
+        CheckReport report = laid.check(slope, wrong);
+
+        assertFalse(hanging.isEmpty(), type + " " + fall);
+        assertEquals(List.of("supports_reach_bearing"), failed(report), type + " " + fall);
+        // Every column that hangs is named, and no other. Where a cable crosses a tower, the
+        // column above it is named too.
+        List<Position> named = report.failures().getFirst().cells();
+        assertTrue(named.containsAll(hanging), type + " " + fall);
+        assertEquals(columnsOf(hanging), columnsOf(named), type + " " + fall);
+      }
+    }
+  }
+
+  private static Set<Position> columnsOf(Collection<Position> cells) {
+    var columns = new HashSet<Position>();
+    cells.forEach(at -> columns.add(new Position(at.x(), 0, at.z())));
+    return columns;
+  }
+
+  /// Takes out of each foot the cells that are not above the highest rock under it, and gives the
+  /// lowest cell that is left of each column that then stands on nothing.
+  private static void cutFeet(
+      Map<Position, LoweredCell> cells, LongBinaryOperator top, Set<Position> hanging) {
+    var columns = new HashSet<Position>();
+    cells.forEach((at, cell) -> {
+      if (COLUMN.matcher(cell.part().orElseThrow().tag()).matches()) {
+        columns.add(at);
+      }
+    });
+    var seen = new HashSet<Position>();
+    for (Position start : columns) {
+      Position first = new Position(start.x(), 0, start.z());
+      if (seen.contains(first)) {
+        continue;
+      }
+      var foot = foot(first, columns);
+      seen.addAll(foot);
+      long highest =
+          foot.stream().mapToLong(at -> top.applyAsLong(at.x(), at.z())).max().orElseThrow();
+      columns.stream()
+          .filter(at -> foot.contains(new Position(at.x(), 0, at.z())))
+          .forEach(at -> {
+            if (at.y() <= highest) {
+              cells.remove(at);
+            } else if (at.y() == highest + 1 && top.applyAsLong(at.x(), at.z()) < highest) {
+              hanging.add(at);
+            }
+          });
+    }
+  }
+
+  /// The columns of the plan that touch a side of one another, from one of them.
+  private static Set<Position> foot(Position first, Set<Position> columns) {
+    var plan = new HashSet<Position>();
+    columns.forEach(at -> plan.add(new Position(at.x(), 0, at.z())));
+    var foot = new HashSet<Position>(List.of(first));
+    var next = new ArrayDeque<>(List.of(first));
+    while (!next.isEmpty()) {
+      for (Position side : EngineSite.beside(next.remove())) {
+        if (plan.contains(side) && foot.add(side)) {
+          next.add(side);
+        }
+      }
+    }
+    return foot;
+  }
+
+  /// The check runs on every solve, so it has a budget, held here on as long a line as any test
+  /// lays.
+  @Test
+  void aBridgeOfTwelveHundredStationsIsCheckedWithinASecond() {
+    Laid laid = lay("std_piers", EngineSite.straight(1199, 0, 0), 5, LEVEL);
+    CheckRequest request = laid.request(LEVEL, laid.cells());
+
+    CheckReport report = assertTimeout(Duration.ofSeconds(1), () -> StructureCheck.run(request));
+
+    assertEquals(List.of(), failed(report));
+  }
+
+  /// A wrong solver: it takes the rock under one pier for a block higher than it is, so that pier
+  /// stands a block short.
+  @Test
+  void aSupportShortenedByABlockIsCaught() {
+    StructureLine line = EngineSite.straight(60, 0, 0);
+    var pier = new ArrayList<Position>();
+    for (Position cell : lay("std_piers", line, 5, LEVEL).cells().keySet()) {
+      if (cell.y() == BED + 1 && cell.x() > 5 && cell.x() < 30) {
+        pier.add(cell);
+      }
+    }
+    LongBinaryOperator wrong =
+        (x, z) -> pier.stream().anyMatch(at -> at.x() == x && at.z() == z) ? BED + 1 : BED;
+
+    CheckReport report = lay("std_piers", line, 5, wrong).check(LEVEL);
+
+    assertEquals(List.of("supports_reach_bearing"), failed(report));
+    assertEquals(
+        pier.stream().map(at -> new Position(at.x(), at.y() + 1, at.z())).sorted().toList(),
+        report.failures().getFirst().cells());
   }
 }

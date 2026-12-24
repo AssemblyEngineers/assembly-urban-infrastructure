@@ -6,7 +6,6 @@ import static urban_infrastructure.authoring.check.CheckCells.holdsWater;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -18,14 +17,16 @@ final class CheckBlocks {
 
   /// The set cells in the clear height over a roadway or a water. The columns of supports and
   /// abutments stand in water, which a structure that may not have them there has to see to when it
-  /// places them.
+  /// places them. Their caps do not.
   static List<Position> inClearance(CheckCells cells) {
     var inside = new ArrayList<Position>();
     for (CheckClearance road : cells.request().roads()) {
       inside.addAll(above(cells, road));
     }
     for (CheckClearance water : cells.request().water()) {
-      above(cells, water).stream().filter(at -> cells.support(at).isEmpty()).forEach(inside::add);
+      above(cells, water).stream()
+          .filter(at -> cells.support(at).filter(of -> !of.cap()).isEmpty())
+          .forEach(inside::add);
     }
     return inside;
   }
@@ -43,8 +44,9 @@ final class CheckBlocks {
     return above;
   }
 
-  /// The cells, set or cleared, in a keep box, a protection or a roadway, and the set cells that
-  /// are a block of the carried deck or whose block the structure may not replace.
+  /// The cells, set or cleared, in a keep box, a protection or a roadway, those that are a block of
+  /// the carried deck or one the snapshot lacks, and the set cells whose block the structure may
+  /// not replace.
   static List<Position> forbidden(CheckCells cells) {
     KeepOut keepOut = cells.request().keepOut();
     var boxes = new ArrayList<Box>(keepOut.keep());
@@ -55,7 +57,10 @@ final class CheckBlocks {
       boolean kept =
           boxes.stream().anyMatch(box -> contains(box, at))
               || cells.request().roads().stream().anyMatch(road -> road.cells().contains(at));
-      boolean taken = cells.set().containsKey(at) && !replaceable(cells, at);
+      boolean taken =
+          cells.request().carried().contains(at)
+              || cells.block(at).isEmpty()
+              || cells.set().containsKey(at) && !replaceable(cells, at);
       if (kept || taken) {
         forbidden.add(at);
       }
@@ -64,19 +69,16 @@ final class CheckBlocks {
   }
 
   private static boolean replaceable(CheckCells cells, Position at) {
-    if (cells.request().carried().contains(at)) {
-      return false;
-    }
-    if (cells.request().own().contains(at)) {
-      return true;
-    }
-    Optional<BlockState> there = cells.block(at);
-    return there
-        .filter(state ->
-            air(state)
-                || holdsWater(state)
-                || cells.request().world().natural().test(state.block()))
-        .isPresent();
+    return cells.request().own().contains(at)
+        || cells.block(at).filter(state -> anybodys(cells, state)).isPresent();
+  }
+
+  /// Whether a block is one that any structure may take: air, water or natural. A waterlogged block
+  /// that somebody built is none of these.
+  private static boolean anybodys(CheckCells cells, BlockState state) {
+    return air(state)
+        || state.block().equals("minecraft:water")
+        || cells.request().world().natural().test(state.block());
   }
 
   static List<Position> outsideBox(CheckCells cells) {
@@ -84,27 +86,22 @@ final class CheckBlocks {
     return cells.touched().stream().filter(at -> !contains(declared, at)).toList();
   }
 
-  /// The cleared cells that hold a block that is neither natural nor the structure's own. Water is
-  /// the water row's.
+  /// The cleared cells that hold a block that is neither one anybody may take nor the structure's
+  /// own, and those the snapshot lacks.
   static List<Position> removedOthers(CheckCells cells) {
     return cells.removed().stream()
         .filter(at -> !cells.request().own().contains(at))
-        .filter(at ->
-            cells
-                .block(at)
-                .filter(state ->
-                    air(state)
-                        || holdsWater(state)
-                        || cells.request().world().natural().test(state.block()))
-                .isEmpty())
+        .filter(at -> cells.block(at).filter(state -> anybodys(cells, state)).isEmpty())
         .toList();
   }
 
-  /// The cleared cells that hold water, and the set cells that put water where there is none.
+  /// The cleared cells that hold water which is not the structure's own, and the set cells that put
+  /// water where there is none.
   static List<Position> changedWater(CheckCells cells) {
     var changed = new ArrayList<Position>();
     for (Position at : cells.removed()) {
-      if (cells.block(at).filter(CheckCells::holdsWater).isPresent()) {
+      if (!cells.request().own().contains(at)
+          && cells.block(at).filter(CheckCells::holdsWater).isPresent()) {
         changed.add(at);
       }
     }

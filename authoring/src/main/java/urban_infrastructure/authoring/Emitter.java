@@ -94,8 +94,8 @@ final class Emitter {
     return sections;
   }
 
-  /// The tag of a part in the key of an odd station. It is one character longer and sorts where the
-  /// tag did among the others, which are all of one length.
+  /// The tag of a part in the key of an odd station. It is one character longer. Tags of two ranks
+  /// differ before either of them ends, so it keeps the place of its rank among the others.
   static String odd(String tag) {
     return tag + "x";
   }

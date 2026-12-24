@@ -20,9 +20,10 @@ import urban_infrastructure.authoring.KeepOut;
 ///         lowered.cells(),
 ///         removed,
 ///         box,
-///         new CheckWorld(problem.world(), natural, bears, problem.bounds().min().y()),
+///         new CheckWorld(problem.world(), natural, bears, -64),
 ///         roads,
 ///         water,
+///         stations,
 ///         hostDeck,
 ///         recorded);
 /// ```
@@ -36,8 +37,13 @@ import urban_infrastructure.authoring.KeepOut;
 /// @param world the snapshot and what its blocks are
 /// @param roads each roadway under the structure
 /// @param water each water under the structure
-/// @param carried the blocks of the deck of the element the structure carries, which stay that
-///   element's, or none
+/// @param deckColumns the columns the deck has to cover, one for each station of the structure's
+///   stretch, which a bridge cannot leave empty. Only the x and z of each say which column it is.
+///   The y is where a report puts a column without deck
+/// @param carried the blocks of the deck of the element the structure carries, along the
+///   structure's own stretch and not the whole of its line, or none. They stay that element's. A
+///   stretch that passes over itself at another height fails `deck_is_continuous`, which reads the
+///   highest block of a column
 /// @param own the cells the structure has recorded as its own, which it may replace and remove
 public record CheckRequest(
     CheckKind kind,
@@ -48,9 +54,13 @@ public record CheckRequest(
     CheckWorld world,
     List<CheckClearance> roads,
     List<CheckClearance> water,
+    Set<Position> deckColumns,
     Set<Position> carried,
     Set<Position> own) {
   /// Copies the collections.
+  ///
+  /// @throws IllegalArgumentException when a bridge gives no column for its deck, which is a fault
+  ///   of the caller
   public CheckRequest {
     Objects.requireNonNull(kind, "a check needs the kind of structure");
     Objects.requireNonNull(keepOut, "a check needs the boxes to keep out of");
@@ -60,6 +70,10 @@ public record CheckRequest(
     removed = Set.copyOf(removed);
     roads = List.copyOf(roads);
     water = List.copyOf(water);
+    deckColumns = Set.copyOf(deckColumns);
+    if (kind == CheckKind.BRIDGE && deckColumns.isEmpty()) {
+      throw new IllegalArgumentException("a check of a bridge needs the columns of its deck");
+    }
     carried = Set.copyOf(carried);
     own = Set.copyOf(own);
   }
