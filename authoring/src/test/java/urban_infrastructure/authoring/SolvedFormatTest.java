@@ -525,6 +525,7 @@ final class SolvedFormatTest {
           stations from, to              | 3 |      4097 | right side of a support
           stations from, to              | 4 |     -2049 | base of a support
           stations from, to              | 5 |        59 | top of a support
+          joints flat, gentle, diagonal  | 0 |        99 | flat joint of a brace
           cell 0                         | 0 | -33554433 | x of a cell
           cell 0                         | 2 |     -2049 | y of a cell
           cell 0                         | 4 |        -1 | neither expects a block
@@ -550,7 +551,8 @@ final class SolvedFormatTest {
             "line, 1 for yes", 2,
             "facing: 1", 4,
             "side: 1", 3,
-            "outcome", 3);
+            "outcome", 3,
+            "joints, 1 for yes", 2);
     cases.forEach((row, value) ->
         assertTrue(refusal(withBytes(row, 0, value.byteValue())).contains("which is not from")));
 
@@ -683,14 +685,20 @@ final class SolvedFormatTest {
     merged[60] ^= 1;
     byte[] otherMagic = bytes(SolvedExample.write());
     otherMagic[3] = 'X';
-    byte[] otherVersion = bytes(SolvedExample.write());
-    otherVersion[4] = 2;
+    byte[] newer = bytes(SolvedExample.write());
+    newer[4] = 3;
     // Without a look at its size, this one would be refused for the data after its last cell.
     byte[] tooLarge = Arrays.copyOf(bytes(SolvedExample.write()), Solved.MAX_BYTES + 1);
 
-    for (byte[] file :
-        List.of(merged, sealed(otherMagic), sealed(otherVersion), sealed(tooLarge))) {
+    for (byte[] file : List.of(merged, sealed(otherMagic), sealed(newer), sealed(tooLarge))) {
       assertEquals("stale_solution", refusal(file));
+    }
+  }
+
+  @Test
+  void aFileOfAnEarlierVersionIsSolvedAgain() throws IOException {
+    for (int version = 1; version < Solved.VERSION; version++) {
+      assertEquals("stale_solution", refusal(hex(Files.readString(example(version)))));
     }
   }
 

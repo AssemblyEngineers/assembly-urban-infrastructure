@@ -29,7 +29,7 @@ import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SolvedSlotPoint;
 import urban_infrastructure.SolvedSupport;
 
-/// The solution in `tests/formats/aeui-v1.hex`: a bridge on the middle of a road that turns three
+/// The solution in `tests/formats/aeui-v2.hex`: a bridge on the middle of a road that turns three
 /// times, with a pair of legs of which one was moved and one left out, a lamp slot, and a former
 /// pier's cells that are given back. It uses every section, every class and every facing of the
 /// format, and stands for no real design.
@@ -108,7 +108,15 @@ final class SolvedExample {
                     -3,
                     4,
                     7,
-                    new Brace.Parts(BEAM, RAIL, DECK, BEAM))));
+                    new Brace.Parts(BEAM, RAIL, DECK, BEAM)),
+                new Brace(
+                    new Brace.End(RAILING, -2, 0),
+                    new Brace.End(CHORD, 0, 3),
+                    0,
+                    8,
+                    6,
+                    new Brace.Parts(BEAM, BEAM, BEAM, BEAM),
+                    Optional.of(new Brace.Parts(DECK, RAIL, RAIL, BEAM)))));
     var points =
         List.of(
             new SolvedSlotPoint(8, new Position(108, 72, -22), Side.EAST),
