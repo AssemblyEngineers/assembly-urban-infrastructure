@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
@@ -42,6 +43,7 @@ import urban_infrastructure.StructureMembers;
 ///   formation keeps clear, within the site. Every block that the solve reads and every cell that
 ///   it sets is in it. It comes from the line and the type and not from the cells laid, so that the
 ///   check can find a layout wrong
+/// @param world the world as it was before the bridge, which every read of the ground goes to
 record BridgeDesign(
     Problem problem,
     StructureLine line,
@@ -56,7 +58,8 @@ record BridgeDesign(
     Set<Position> carried,
     Set<Position> stretch,
     NaturalGround ground,
-    Box declared) {
+    Box declared,
+    SnapshotWorld world) {
   /// The types this solver builds.
   private static final List<String> TYPES = List.of("std_piers", "std_bents", "std_beam");
 
@@ -70,7 +73,7 @@ record BridgeDesign(
   /// Reads the design of the solve's target.
   ///
   /// @throws Refusal when a member or a setting holds what a bridge cannot be built from
-  static BridgeDesign read(Problem problem) {
+  static BridgeDesign read(Problem problem, SnapshotWorld world) {
     Element structure = problem.element();
     StructureLine line = StructureLine.read(problem);
     requireLength(structure, line);
@@ -118,7 +121,8 @@ record BridgeDesign(
         carried,
         stretch,
         NaturalGround.read(problem),
-        declared(problem, line, asked));
+        declared(problem, line, asked),
+        world);
   }
 
   private static Box declared(Problem problem, StructureLine line, SupportRows asked) {

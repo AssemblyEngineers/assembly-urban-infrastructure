@@ -46,7 +46,8 @@ final class CheckBlocks {
 
   /// The cells, set or cleared, in a keep box, a protection or a roadway, those that are a block of
   /// the carried deck or one the snapshot lacks, and the set cells whose block the structure may
-  /// not replace.
+  /// not replace. A cell that only gives back the structure's own block may be in a box or a
+  /// roadway, since a structure is moved out of one so.
   static List<Position> forbidden(CheckCells cells) {
     KeepOut keepOut = cells.request().keepOut();
     var boxes = new ArrayList<Box>(keepOut.keep());
@@ -55,8 +56,9 @@ final class CheckBlocks {
     var forbidden = new ArrayList<Position>();
     for (Position at : cells.touched()) {
       boolean kept =
-          boxes.stream().anyMatch(box -> contains(box, at))
-              || cells.request().roads().stream().anyMatch(road -> road.cells().contains(at));
+          !cells.givesBack(at)
+              && (boxes.stream().anyMatch(box -> contains(box, at))
+                  || cells.request().roads().stream().anyMatch(road -> road.cells().contains(at)));
       boolean taken =
           cells.request().carried().contains(at)
               || cells.block(at).isEmpty()
@@ -81,9 +83,13 @@ final class CheckBlocks {
         || cells.request().world().natural().test(state.block());
   }
 
+  /// The cells set or cleared outside the declared box, but for those that only give back the
+  /// structure's own blocks, which can lie wherever it stood before.
   static List<Position> outsideBox(CheckCells cells) {
     Box declared = cells.request().declared();
-    return cells.touched().stream().filter(at -> !contains(declared, at)).toList();
+    return cells.touched().stream()
+        .filter(at -> !contains(declared, at) && !cells.givesBack(at))
+        .toList();
   }
 
   /// The cleared cells that hold a block that is neither one anybody may take nor the structure's

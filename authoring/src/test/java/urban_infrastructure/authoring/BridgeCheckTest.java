@@ -16,12 +16,18 @@ import urban_infrastructure.authoring.check.CheckClearance;
 import urban_infrastructure.authoring.check.CheckRequest;
 
 final class BridgeCheckTest {
+  private static CheckRequest request(BridgeDesign design, TypeLayout layout, Lowered lowered) {
+    BridgeRecord record = BridgeRecord.open(design.problem());
+    BridgeChanges changes = BridgeChanges.of(design, record, lowered);
+    return BridgeCheck.request(design, record, layout, lowered, changes);
+  }
+
   /// What the solver asks the check about a site's bridge, over level ground.
   private static CheckRequest asked(BridgeSite site) {
-    BridgeDesign design = BridgeDesign.read(site.problem());
+    BridgeDesign design = site.design();
     TypeLayout layout = TypeLayout.lay(design.type(), design.over(Ground.level(40)));
     var lowered = (Lowered) design.problem().lower(layout.forms());
-    return BridgeCheck.request(design, layout, lowered);
+    return request(design, layout, lowered);
   }
 
   private static BridgeSite carrying(long from, long to) {
@@ -105,7 +111,7 @@ final class BridgeCheckTest {
     for (String type : List.of("std_piers", "std_beam")) {
       BridgeSite site = BridgeSite.straight(type, 14);
       site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(14, 66, 0)));
-      BridgeDesign design = BridgeDesign.read(site.problem());
+      BridgeDesign design = site.design();
       TypeLayout layout = TypeLayout.lay(design.type(), design.over(Ground.level(40)));
       var lowered = (Lowered) design.problem().lower(layout.forms());
       Set<Position> bottoms = bottoms(lowered);
@@ -114,7 +120,7 @@ final class BridgeCheckTest {
         site.blocks.put(new Position(at.x(), at.y() - 6, at.z()), "minecraft:water");
       }
 
-      CheckRequest request = BridgeCheck.request(design, layout, lowered);
+      CheckRequest request = request(design, layout, lowered);
 
       assertEquals(
           bottoms.stream()

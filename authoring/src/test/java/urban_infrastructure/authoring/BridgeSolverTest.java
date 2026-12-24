@@ -3,11 +3,15 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import earthworks.authoring.Formation;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.LoweredSlot;
@@ -23,6 +27,7 @@ import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureForms;
 
 final class BridgeSolverTest {
@@ -178,25 +183,68 @@ final class BridgeSolverTest {
   }
 
   @Test
-  void stopsBeforeItTakesPartOfATree() {
+  void fellsATreeWithATrunkInItsWayAndOnlyCutsTheLeavesOfOneThatReachesIn() {
     BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
-    // Under the deck along the whole line.
-    for (long x = 0; x <= 40; x++) {
-      site.blocks.put(new Position(x, 62, 0), "minecraft:oak_leaves");
+    // One tree grows up through the deck, with leaves over it and to one side of it.
+    var felled = new ArrayList<Position>();
+    for (long y = 52; y <= 66; y++) {
+      felled.add(new Position(12, y, 0));
+      site.blocks.put(new Position(12, y, 0), "minecraft:oak_log");
     }
-
     for (Position at :
-        List.of(new Position(0, 61, 0), new Position(0, 62, 0), new Position(0, 62, -1))) {
+        List.of(
+            new Position(12, 67, 0),
+            new Position(12, 66, 1),
+            new Position(12, 66, 2),
+            new Position(12, 66, 3))) {
+      felled.add(at);
       site.blocks.put(at, "minecraft:oak_leaves");
     }
+    // Another stands beside the deck and reaches over its edge.
+    for (long y = 54; y <= 66; y++) {
+      site.blocks.put(new Position(30, y, 5), "minecraft:oak_log");
+    }
+    for (long z = 1; z <= 4; z++) {
+      site.blocks.put(new Position(30, 66, z), "minecraft:oak_leaves");
+    }
+
+    Solved solved = read(site, site.solved());
+
+    var cleared = new HashSet<Position>();
+    var set = new HashSet<Position>();
+    for (SolvedCell cell : solved.cells()) {
+      if (cell.expected() == null) {
+        set.add(cell.at());
+      } else if (cell.part() == null) {
+        assertEquals(
+            site.block(cell.at().x(), cell.at().y(), cell.at().z()), cell.expected().block());
+        cleared.add(cell.at());
+      }
+    }
+    var lowered =
+        (Lowered)
+            BridgeSite.lower(
+                StructureForms.forms(
+                    solved.line().sweep(),
+                    solved.cells().stream().filter(cell -> cell.expected() == null).toList()));
+    set.addAll(lowered.cells().keySet());
+    assertEquals(
+        List.of(),
+        felled.stream().filter(at -> !cleared.contains(at) && !set.contains(at)).toList());
+    assertEquals(
+        Set.of(new Position(30, 66, 1)),
+        cleared.stream().filter(at -> at.x() == 30).collect(Collectors.toSet()));
+  }
+
+  @Test
+  void stopsOverLeavesInItsWayThatNoTrunkHolds() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.blocks.put(new Position(12, 66, 0), "minecraft:oak_leaves");
 
     Stopped stopped = site.stopped();
 
-    // The first cell by x, then z, then y.
-    assertEquals(
-        "The bridge arch would take part of a tree, minecraft:oak_leaves at [0, 62, -1]. A bridge"
-            + " fells no tree yet, so clear it or move the line.",
-        stopped.summary());
+    assertTrue(stopped.summary().contains("no trunk of theirs was found"), stopped.summary());
+    assertEquals("path", member(stopped));
   }
 
   /// A road 5 wide at height 50 across the bridge at x = 20, built in the world.
@@ -393,7 +441,7 @@ final class BridgeSolverTest {
   @Test
   void namesTheStationTheBoxAndTheMemberToChangeOfAReason() {
     var box = new Box(new Position(7, 60, 0), new Position(7, 63, 0));
-    BridgeDesign design = BridgeDesign.read(BridgeSite.straight("std_beam", 14).problem());
+    BridgeDesign design = BridgeSite.straight("std_beam", 14).design();
     var members = new ArrayList<String>();
     for (String word :
         List.of("in_water", "keep", "built", "unnamed", "max_span", "protected", "spacing")) {
@@ -575,12 +623,19 @@ final class BridgeSolverTest {
     sites.add(bent);
 
     for (BridgeSite site : sites) {
-      Box declared = BridgeDesign.read(site.problem()).declared();
-      site.solved();
+      Box declared = site.design().declared();
+      // The record of the ground reads each column that it holds from the bottom to the top.
+      Set<Position> held =
+          Formation.decode(site.solved().others().getFirst().data()).claims().stream()
+              .map(claim -> new Position(claim.x(), 0, claim.z()))
+              .collect(Collectors.toSet());
 
       assertEquals(
           List.of(),
-          site.read.stream().filter(at -> !HostLine.contains(declared, at)).toList(),
+          site.read.stream()
+              .filter(at -> !HostLine.contains(declared, at))
+              .filter(at -> !held.contains(new Position(at.x(), 0, at.z())))
+              .toList(),
           declared.toString());
       assertTrue(declared.max().x() - declared.min().x() < 60, declared.toString());
     }

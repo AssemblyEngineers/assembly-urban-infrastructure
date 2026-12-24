@@ -4,10 +4,14 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedSupport;
 import urban_infrastructure.StructureMembers;
@@ -28,12 +32,43 @@ final class BridgeWords {
               + " has no layout: at station "
               + rejection.station()
               + ", "
-              + why(design, rejection.reason(), rejection.crossed())
+              + built(design, rejection)
+                  .orElseGet(() -> why(design, rejection.reason(), rejection.crossed()))
               + ".";
       Optional<StopSubject> subject = subject(design, rejection.reason());
       stops.add(new Stop(reason, rejection.box(), subject));
     }
     return new Stopped(stops.getFirst().reason(), stops);
+  }
+
+  /// The words for something built that `crosses` does not name, with the first such block and its
+  /// cell.
+  private static Optional<String> built(BridgeDesign design, Supports.Rejection rejection) {
+    if (!rejection.reason().equals("unnamed")) {
+      return Optional.empty();
+    }
+    Box box = rejection.box();
+    Predicate<String> natural = SupportWorld.naturalBlocks(design.ground());
+    for (long x = box.min().x(); x <= box.max().x(); x++) {
+      for (long z = box.min().z(); z <= box.max().z(); z++) {
+        for (long y = box.min().y(); y <= box.max().y(); y++) {
+          var at = new Position(x, y, z);
+          Optional<String> block =
+              BridgeCheck.block(design, at)
+                  .map(BlockState::block)
+                  .filter(id -> !SupportBlocks.AIR.contains(id) && !natural.test(id));
+          if (block.isPresent()) {
+            return Optional.of(
+                "the "
+                    + block.get()
+                    + " at "
+                    + BridgeCheck.told(at)
+                    + " is neither known natural ground nor named in crosses");
+          }
+        }
+      }
+    }
+    return Optional.empty();
   }
 
   private static String why(BridgeDesign design, String word, Optional<Name> crossed) {
