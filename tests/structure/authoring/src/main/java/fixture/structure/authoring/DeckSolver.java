@@ -166,7 +166,12 @@ final class DeckSolver implements Solver {
     if (failed.isPresent()) {
       return failed.get();
     }
+    return solution(structure, line, layout, report);
+  }
 
+  /// The two solved files of a structure that passed the check, as one answer.
+  private static Solution solution(
+      Element structure, StructureLine line, TypeLayout layout, CheckReport report) {
     ByteBuffer formation = formation(line);
     ByteBuffer file =
         SolvedWriter.write(

@@ -13,6 +13,9 @@ from urllib.parse import unquote, urlsplit
 
 from fixture_runtime import sha
 
+# The solved members of the test structure, in the order a solve offers them.
+STRUCTURE_FILES = ("solved", "formation")
+
 
 def digest(data):
     return "sha256:" + sha(data)
