@@ -8,6 +8,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -32,9 +33,21 @@ final class StructureReadsTest {
     List<ElementKind> structures = structureKinds(new urban_infrastructure.Engine(), new Engine());
 
     assertFalse(structures.isEmpty(), "no kind of structure was registered");
+    var declared = new HashSet<String>();
     for (ElementKind kind : structures) {
-      assertEquals(listed, declaredReads(kind), kind.name().text());
+      // A row is for the kinds that have its member. Not every kind crosses something.
+      Set<String> members =
+          kind.members().stream()
+              .map(member -> "`" + member.name().text() + "`")
+              .collect(Collectors.toSet());
+      Set<String> expected =
+          listed.stream()
+              .filter(row -> members.contains(row.substring(0, row.indexOf(' '))))
+              .collect(Collectors.toSet());
+      assertEquals(expected, declaredReads(kind), kind.name().text());
+      declared.addAll(expected);
     }
+    assertEquals(listed, declared, "a row is for no kind");
   }
 
   /// Each read as the member it goes through and the class of the read, such as "`carries`

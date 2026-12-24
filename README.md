@@ -687,6 +687,7 @@ structure are solved again after it.
 | --- | --- | --- | --- |
 | The carried element: its members and the bytes of its files, its kit and solved files included | `carries` | `Read.OfDigest` | The structure and the earthworks that fit it |
 | The type | `type` | `Read.OfDigest` | The structure and the earthworks that fit it |
+| Each element a bridge crosses: its members and the bytes of its files | `crosses` | `Read.OfDigest` | The bridge and the earthworks that fit it |
 | The bytes of the structure's kit | `kit` | none | The structure and the earthworks that fit it |
 | The site's settings | | none | Every element |
 | The site's bounds | | none | Every element. After a change of height the earthwork stops, since Earthworks 0.1.1 keeps the old one with its saved ground |

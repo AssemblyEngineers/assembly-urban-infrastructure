@@ -11,8 +11,8 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 
-/// The entry the Engine loads for Urban Infrastructure. It registers the site settings and the
-/// kinds of structure type, and no kind that builds anything yet.
+/// The entry the Engine loads for Urban Infrastructure. It registers the site settings, the kinds
+/// of structure type and the kind `bridge`.
 public final class Engine implements Component {
   private static final Name CLEARANCES = new Name("clearances");
 
@@ -22,6 +22,7 @@ public final class Engine implements Component {
     registry.elementKind(TypeKinds.bridge());
     registry.elementKind(TypeKinds.wall());
     registry.elementKind(TypeKinds.tunnel());
+    Bridge.register(registry);
   }
 
   /// Declares the room a structure leaves over what it crosses, the same for every structure of a
