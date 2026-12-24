@@ -18,8 +18,8 @@ final class CheckRows {
               CheckSupports::unsupported),
           new CheckRow(
               "nothing_floats",
-              "Every cell connects to a support, an abutment or natural bearing through the"
-                  + " structure and the deck it carries.",
+              "Through the structure and the deck it carries, every cell connects to a support, an"
+                  + " abutment, or a piece of a deck that lies on natural bearing.",
               BRIDGES,
               CheckSupports::floating),
           new CheckRow(

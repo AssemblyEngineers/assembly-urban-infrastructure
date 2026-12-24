@@ -36,6 +36,23 @@ final class CheckHoldTest {
   }
 
   @Test
+  void theLowestLayerOfTheWorldHasToBearItself() {
+    HandBuilt bridge = HandBuilt.bridge().world(5, 0, 0, "minecraft:dirt").bottomAt(0);
+
+    assertOnly(bridge.check(), SUPPORTS, at(5, 1, 0));
+  }
+
+  @Test
+  void aColumnGoesThroughTheDeckThatIsCarriedBeyondTheStretch() {
+    assertSound(HandBuilt.bridge().without(5, 3, 0).carriesBeyond(5, 3, 0));
+  }
+
+  @Test
+  void anAbutmentStandsInTheClearHeightOverWater() {
+    assertSound(HandBuilt.bridge().water(HandBuilt.surface(0, 0), 4));
+  }
+
+  @Test
   void aFootingIsAColumnAndAColumnBesideItHoldsNoneUp() {
     // The footing stands on rock and the leg beside it does not.
     HandBuilt bridge = HandBuilt.bridge().set(4, 1, 0, PIER).world(5, 0, 0, "minecraft:dirt");
@@ -101,15 +118,77 @@ final class CheckHoldTest {
   }
 
   @Test
-  void aSupportThatIsOnlyACapIsNotHeldByTheDeck() {
+  void aSupportThatIsOnlyACapIsNotHeldByTheDeckOverADeepGap() {
     HandBuilt bridge = HandBuilt.bridge().set(7, 9, 0, HandBuilt.part("t598c"));
 
     assertOnly(bridge.check(), SUPPORTS, at(7, 9, 0));
   }
 
   @Test
+  void aSupportThatIsOnlyACapHangsFromTheDeckWhereRockIsCloseBy() {
+    // The cap is at y 9. Rock beside it or under it counts at y 8 and y 7.
+    assertSound(legless(8, -1, 8));
+    assertSound(legless(8, -1, 7));
+    assertSound(legless(6, 1, 8));
+    assertSound(legless(7, 0, 7));
+    assertOnly(legless(8, -1, 6).check(), SUPPORTS, at(7, 9, 0));
+    assertOnly(legless(9, 0, 8).check(), SUPPORTS, at(7, 9, 0));
+    assertOnly(legless(7, 2, 8).check(), SUPPORTS, at(7, 9, 0));
+  }
+
+  @Test
+  void rockThatTheRoadsDeckTakesHoldsNoCapWithoutColumns() {
+    HandBuilt bridge = legless(8, -1, 8).carriesBeyond(8, 8, -1);
+
+    assertOnly(bridge.check(), SUPPORTS, at(7, 9, 0));
+  }
+
+  @Test
+  void aSupportThatIsOnlyACapIsNotHeldOverWater() {
+    HandBuilt bridge = legless(8, -1, 8).world(7, 1, 0, "minecraft:water");
+
+    assertOnly(bridge.check(), SUPPORTS, at(7, 9, 0));
+  }
+
+  @Test
+  void rockBesideACapWithoutColumnsHoldsItOnlyWhereItHangs() {
+    // It shares a side with a beam that stands on the deck, and nothing is above it.
+    HandBuilt bridge = HandBuilt.bridge().set(2, 11, 1, BEAM);
+    bridge.set(2, 11, 2, HandBuilt.part("t598c"));
+    for (long y = 8; y <= 10; y++) {
+      bridge.world(3, y, 3, "minecraft:stone");
+    }
+
+    assertOnly(bridge.check(), SUPPORTS, at(2, 11, 2));
+  }
+
+  /// A support that is only a cap under the deck, with a needle of rock that ends at the given
+  /// block.
+  private static HandBuilt legless(long x, long z, long top) {
+    HandBuilt bridge = HandBuilt.bridge().set(7, 9, 0, HandBuilt.part("t598c"));
+    for (long y = top - 2; y <= top; y++) {
+      bridge.world(x, y, z, "minecraft:stone");
+    }
+    return bridge;
+  }
+
+  @Test
   void aCapThatLiesOnRockNeedsNoColumn() {
-    assertSound(HandBuilt.bridge().set(2, 1, 1, HandBuilt.part("t598c")));
+    // It lies on a needle of rock and shares a side with a beam that hangs from the deck.
+    HandBuilt bridge = HandBuilt.bridge().set(2, 9, 2, BEAM);
+    bridge.set(2, 9, 3, HandBuilt.part("t598c"));
+    for (long y = 6; y <= 8; y++) {
+      bridge.world(2, y, 3, "minecraft:stone");
+    }
+
+    assertSound(bridge);
+  }
+
+  @Test
+  void aCapThatLiesOnRockAndJoinsNothingFloats() {
+    HandBuilt bridge = HandBuilt.bridge().set(2, 1, 1, HandBuilt.part("t598c"));
+
+    assertOnly(bridge.check(), "nothing_floats", at(2, 1, 1));
   }
 
   @Test
@@ -131,6 +210,25 @@ final class CheckHoldTest {
   @Test
   void aColumnOfAnAbutmentThatLeansOnGroundBesideOneOnRockIsLetOff() {
     assertSound(HandBuilt.bridge().world(0, 0, 1, "minecraft:dirt"));
+  }
+
+  @Test
+  void aColumnOfAnAbutmentLeansOnNothingButNaturalGround() {
+    // The first three are in the table of natural blocks and grow or lie on the ground.
+    for (String block :
+        List.of(
+            "minecraft:short_grass",
+            "minecraft:oak_leaves",
+            "minecraft:snow",
+            "minecraft:torch",
+            "minecraft:cobweb",
+            "minecraft:chest",
+            "minecraft:oak_fence",
+            "minecraft:lava")) {
+      HandBuilt bridge = HandBuilt.bridge().world(0, 0, 1, block);
+
+      assertOnly(bridge.check(), SUPPORTS, at(0, 1, 1));
+    }
   }
 
   @Test
@@ -191,6 +289,33 @@ final class CheckHoldTest {
     }
 
     assertSound(bridge);
+  }
+
+  @Test
+  void aBeamThatOnlyLiesOnTheBedFloats() {
+    HandBuilt bridge = HandBuilt.bridge().set(0, 1, 4, 10, 1, 4, BEAM);
+
+    CheckReport report = bridge.check();
+
+    assertEquals(List.of("nothing_floats"), List.copyOf(failed(report).keySet()));
+    assertEquals(11, failed(report).get("nothing_floats").size());
+  }
+
+  @Test
+  void aBlockByItselfOnTheBedFloats() {
+    HandBuilt bridge = HandBuilt.bridge().declares(HandBuilt.box(-1, -5, -2, 11, 20, 30));
+
+    assertOnly(bridge.set(5, 1, 30, BEAM).check(), "nothing_floats", at(5, 1, 30));
+  }
+
+  @Test
+  void aBeamThatBalancesOnANeedleOfRockFloats() {
+    HandBuilt bridge = HandBuilt.bridge().set(3, 5, 4, 5, 5, 4, BEAM);
+    for (long y = 2; y <= 4; y++) {
+      bridge.world(4, y, 4, "minecraft:stone");
+    }
+
+    assertOnly(bridge.check(), "nothing_floats", at(3, 5, 4), at(4, 5, 4), at(5, 5, 4));
   }
 
   @Test
