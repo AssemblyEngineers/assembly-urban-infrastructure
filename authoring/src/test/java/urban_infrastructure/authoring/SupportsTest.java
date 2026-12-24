@@ -327,6 +327,22 @@ class SupportsTest {
   }
 
   @Test
+  void saysUnnamedWhereAPlaceAlsoHasAFault() {
+    // The water is too close under every cap, and a brick stands where the footing would.
+    var ground =
+        SupportTerrain.flat(54)
+            .fill(0, 60, 55, 57, -8, 8, "water")
+            .fill(29, 30, 52, 52, -3, -3, "bricks");
+    var ask = SupportAsk.straight(60, ground);
+    ask.inWater = true;
+    ask.rows.add(ask.bent(5, at(1, 2)));
+
+    var refused = (Supports.Answer.Refused) ask.answer();
+
+    assertEquals("unnamed", refused.rejections().getFirst().reason());
+  }
+
+  @Test
   void refusesAStructureThatDoesNotClearTheWater() {
     var ground = SupportTerrain.flat(54).fill(22, 27, 55, 58, -8, 8, "water");
     var ask = SupportAsk.straight(60, ground).bents();
@@ -956,6 +972,68 @@ class SupportsTest {
     var placed = ask.placed();
 
     assertEquals(List.of(28, 33), stations(placed).stream().sorted().toList());
+  }
+
+  @Test
+  void searchesEachRowAloneWhereMirroredRowsHaveNoMirroredLayout() {
+    // The middle support of the row every 30 cannot stay where it mirrors itself, over a road.
+    var ask = SupportAsk.straight(60, SupportTerrain.flat(54)).road(surface(28, 32, 54, -8, 8));
+    for (Supports.Spacing spacing :
+        List.of(new Supports.Every(30, 15), new Supports.Every(20, 10))) {
+      ask.rows.add(
+          new Supports.Row(
+              List.of(new Supports.Across(0, 0)),
+              1,
+              1,
+              1,
+              spacing,
+              _ -> ask.deck - 1,
+              Optional.empty()));
+    }
+
+    var moves = ask.placed().places().stream().map(Supports.Place::move).toList();
+
+    assertEquals(List.of(-3, 0, 0), moves);
+  }
+
+  @Test
+  void mirrorsNoTwoRowsThatAreBuiltUnlike() {
+    // Two rows with a support at the middle that has to leave it. Built alike, they go one each
+    // way. Built unlike, each goes toward the start.
+    var like = new Built(new Supports.Across(0, 1), 1, 2, Optional.empty());
+    var cap = new Supports.Across(0, 1);
+    var others =
+        List.of(
+            new Built(new Supports.Across(-1, 0), 1, 2, Optional.empty()),
+            new Built(new Supports.Across(0, 1), 2, 2, Optional.empty()),
+            new Built(new Supports.Across(0, 1), 1, 2, Optional.of(new Deep(cap, 1))));
+
+    assertEquals(List.of(28, 33), twoAtTheMiddle(like, like));
+    for (Built other : others) {
+      assertEquals(List.of(28, 28), twoAtTheMiddle(like, other), other.toString());
+    }
+    var capped = new Built(new Supports.Across(0, 1), 1, 2, Optional.of(new Deep(cap, 2)));
+    assertEquals(List.of(28, 28), twoAtTheMiddle(others.getLast(), capped), "deeper cap");
+  }
+
+  private record Deep(Supports.Across columns, long deep) {}
+
+  private record Built(Supports.Across leg, long footingDeep, int thick, Optional<Deep> cap) {}
+
+  private static List<Integer> twoAtTheMiddle(Built one, Built other) {
+    var ask = SupportAsk.straight(61, SupportTerrain.flat(54)).keep(30, 31);
+    for (Built built : List.of(one, other)) {
+      ask.rows.add(
+          new Supports.Row(
+              List.of(built.leg()),
+              1,
+              built.footingDeep(),
+              built.thick(),
+              at(1, 2),
+              _ -> ask.deck - 3,
+              built.cap().map(c -> new Supports.Cap(c.columns(), c.deep(), _ -> ask.deck - 1))));
+    }
+    return stations(ask.placed()).stream().sorted().toList();
   }
 
   @Test
