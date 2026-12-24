@@ -261,6 +261,30 @@ final class BridgeRecordTest {
   }
 
   @Test
+  void givesBackNothingOfATreeThatItFelledWhereItBuilt() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    // Two trunks that go up through the deck, so a pier stands where one of them did at most.
+    for (long x = 12; x <= 16; x += 4) {
+      for (long y = 41; y <= 66; y++) {
+        site.blocks.put(new Position(x, y, 0), "minecraft:oak_log");
+      }
+      site.blocks.put(new Position(x, 67, 0), "minecraft:oak_leaves");
+    }
+    built(site);
+    assertTrue(site.changes().containsKey(new Position(12, 64, 0)), "the deck takes a log's cell");
+
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+    site.build(site.accept(site.solved()));
+
+    assertEquals(
+        List.of(),
+        site.changes().entrySet().stream()
+            .filter(change -> change.getKey().z() < 14)
+            .filter(change -> !change.getValue().equals("minecraft:air"))
+            .toList());
+  }
+
+  @Test
   void fellsATreeThatReachesPastTheBoxItDeclares() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
     for (long y = 41; y <= 90; y++) {

@@ -400,20 +400,30 @@ def a_moved_pier(runtime, target):
     a bridge that leaves a place altogether leaves it as it was, but for a tree that it felled.
     The river's water comes back with the rest."""
     ae = runtime / "ae"
-    # In the river a tree grows up through the deck at z 8, where a pier stands, and one beside the
-    # deck reaches over its edge.
+    # In the river two trees grow up through the deck at z 8, one where a pier stands and one
+    # between two piers, and a third beside the deck reaches over its edge.
     felled = tree(11, 8, FLOOR, 16)
+    between = tree(17, 8, FLOOR, 16)
     beside = tree(7, 13, FLOOR, 12)
+
+    def standing(cells):
+        return sorted(at for at in cells if world.block(at).startswith("minecraft:oak_"))
+
     with private_site(target) as site:
         prepare(site, "")
-        world = Built(ae, site, felled | beside)
+        world = Built(ae, site, felled | between | beside)
         first = world.build(own("arch", 8, "in_water = yes"))
         assert {"minecraft:water", "minecraft:seagrass"} <= {was for was, _ in first.values()}
         cut = {at for at, (was, _) in first.items() if was.startswith("minecraft:oak_")}
         trunk = {at for at, block in felled.items() if block == "oak_log"}
-        assert trunk <= cut, sorted(trunk - cut)
-        # A pier stands where the trunk did, far under the deck.
+        passing = {at for at, block in between.items() if block == "oak_log"}
+        assert trunk | passing <= cut, sorted((trunk | passing) - cut)
+        # A pier stands where the first trunk did, far under the deck, and none at the second,
+        # which the deck takes a block of.
         assert any(first[at][1] != "minecraft:air" for at in trunk if at[1] < DECK - 3), first
+        below = {at: first[at][1] for at in passing if at[1] < DECK - 3}
+        assert set(below.values()) == {"minecraft:air"}, below
+        assert any(first[at][1] != "minecraft:air" for at in passing if at[1] >= DECK - 1), first
         kept = {at for at, block in beside.items() if block == "oak_log"}
         assert not kept & first.keys(), sorted(kept & first.keys())
         assert any(world.block(at) == "minecraft:oak_leaves" for at in beside)
@@ -421,11 +431,13 @@ def a_moved_pier(runtime, target):
         second = world.build(own("arch", 8, "in_water = yes", "span = 13"))
         back = {at for at, (_, to) in second.items() if to == world.start(at)}
         assert back, sorted(second)[:8]
+        assert not standing(felled | between), standing(felled | between)
         # What the second bridge emptied and did not give back held part of a tree.
         for at, block in world.now.items():
             assert block != "minecraft:air" or at in cut, (at, world.start(at))
 
         world.build(own("arch", 26, "type = std_bents", first=8, last=22))
+        assert not standing(felled | between), standing(felled | between)
         left = {at: block for at, block in world.now.items() if at[2] < 18}
         assert set(left) <= cut and set(left.values()) <= {"minecraft:air"}, left
 
