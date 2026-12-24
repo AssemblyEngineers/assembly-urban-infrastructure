@@ -377,8 +377,10 @@ heights as follows.
 
 A structure that crosses an element reads its roadway footprint, which comes from the same three
 members. The footprint is the columns of `Line.cells(width)`, each with the height of the
-station nearest to it in plan, or of the earlier one when two are as near. A column has one height
-even where the line passes over itself, so there the footprint does not say where the other deck is.
+station nearest to it in plan, or of the earlier one when two are as near. Where the line passes over
+itself, a column under both decks has both heights. For that, the band of each run between two
+corners that lie on stations is also laid by itself, so beside a sharp corner a column can have the
+heights of both legs.
 
 ### Declaring the reads
 
