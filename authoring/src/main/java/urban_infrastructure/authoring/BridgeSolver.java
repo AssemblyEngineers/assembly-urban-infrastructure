@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.nio.ByteBuffer;
 import java.util.List;
@@ -15,7 +16,10 @@ import org.assemblyengine.authoring.api.Solver;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.authoring.check.CheckReport;
@@ -54,6 +58,10 @@ final class BridgeSolver implements Solver {
     StructureLine line = design.line();
     line.requireSteps(design.asked().left(), design.asked().right());
 
+    Optional<Stopped> grounded = onGround(design);
+    if (grounded.isPresent()) {
+      return grounded.get();
+    }
     Supports.Question question = question(design);
     Supports.Answer answer = Supports.place(question);
     if (answer instanceof Supports.Answer.Refused refused) {
@@ -82,6 +90,7 @@ final class BridgeSolver implements Solver {
       return met.get().stopped();
     }
 
+    BridgeCheck.requireAbutmentsOffRoads(design, lowered);
     CheckReport report = StructureCheck.run(BridgeCheck.request(design, layout, lowered));
     Optional<Stopped> failed = report.stopped();
     if (failed.isPresent()) {
@@ -90,6 +99,43 @@ final class BridgeSolver implements Solver {
     BridgeCheck.requireReplaceable(design, lowered);
     ByteBuffer formation = BridgeFormation.of(design, lowered);
     return solution(design, placed, layout, report, formation);
+  }
+
+  /// The stop for a stretch of a carried deck with natural ground directly under all of it, at
+  /// which a bridge would set nothing.
+  private static Optional<Stopped> onGround(BridgeDesign design) {
+    boolean over =
+        design.stretch().isEmpty()
+            || !design.stretch().stream()
+                .allMatch(at -> grounded(design, new Position(at.x(), at.y() - 1, at.z())));
+    if (over) {
+      return Optional.empty();
+    }
+    Element structure = design.problem().element();
+    StructureLine line = design.line();
+    String reason =
+        "The bridge "
+            + structure.name().text()
+            + " has nothing to bridge: the ground reaches the deck of "
+            + structure.element(StructureMembers.CARRIES.name()).text()
+            + " everywhere from station "
+            + line.first()
+            + " to station "
+            + line.last()
+            + ". Set from and to around a span of it.";
+    Box box = BridgeDesign.around(line.stations().subList(line.first(), line.last() + 1));
+    List<Stop> stops =
+        List.of(StructureMembers.FROM, StructureMembers.TO).stream()
+            .map(member -> new StopSubject(structure.name(), member.name()))
+            .map(subject -> new Stop(reason, box, Optional.of(subject)))
+            .toList();
+    return Optional.of(new Stopped(reason, stops));
+  }
+
+  private static boolean grounded(BridgeDesign design, Position at) {
+    NaturalGround.Kind kind =
+        BridgeCheck.block(design, at).map(design.ground()::kindOf).orElse(NaturalGround.Kind.NONE);
+    return kind == NaturalGround.Kind.ROCK || kind == NaturalGround.Kind.SOIL;
   }
 
   private static Supports.Question question(BridgeDesign design) {

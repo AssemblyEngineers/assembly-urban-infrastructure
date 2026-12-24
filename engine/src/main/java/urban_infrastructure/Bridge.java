@@ -230,7 +230,8 @@ public final class Bridge {
     }
 
     /// Counts each support once, though one with a leg on each side is saved leg by leg: it is left
-    /// out when every leg is, and moved when a leg that stands was moved.
+    /// out when every leg is, and moved when a leg that stands was moved. A support that rests on
+    /// rock, which takes every leg, stands, and is saved without saying whether it moved.
     private static void supports(List<SolvedSupport> legs, TreeMap<String, Report> report) {
       long[] counts = new long[3];
       int i = 0;
@@ -239,7 +240,10 @@ public final class Bridge {
         boolean stands = false;
         boolean moved = false;
         while (i < legs.size() && same(first, legs.get(i))) {
-          stands = stands || legs.get(i).outcome() != SolvedSupport.SKIPPED;
+          stands =
+              stands
+                  || legs.get(i).outcome() != SolvedSupport.SKIPPED
+                  || legs.get(i).reason().equals("on_ground");
           moved = moved || legs.get(i).outcome() == SolvedSupport.MOVED;
           i++;
         }

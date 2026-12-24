@@ -47,7 +47,10 @@ final class BridgeWords {
       case "protected" -> "a box the site protects is in the way";
       case "built" -> crossed.map(Name::text).orElse("something built") + " is in the way";
       case "no_bearing" -> "nothing under a support bears it";
-      case "on_ground" -> "the ground takes every leg and no cap rests on rock";
+      case "on_ground" ->
+          design.type().spec().supports().stream().anyMatch(support -> support.cap().isPresent())
+              ? "the ground takes every leg and no cap rests on rock"
+              : "the ground takes every leg";
       case "loose_cap" -> "part of a cap would be held by nothing";
       // Also a natural block that the tables do not know, such as ice.
       case "unnamed" -> "a block there is neither known natural ground nor named in crosses";
@@ -94,7 +97,7 @@ final class BridgeWords {
         .append(spans == 1 ? " span" : " spans, the longest")
         .append(spans == 1 ? " of " : " ")
         .append(placed.longestSpan())
-        .append(" stations.");
+        .append(placed.longestSpan() == 1 ? " station." : " stations.");
     List<SolvedSupport> legs = layout.line().supports();
     int i = 0;
     while (i < legs.size()) {
@@ -143,6 +146,11 @@ final class BridgeWords {
       BridgeDesign design,
       Supports.Answer.Placed placed,
       List<SolvedSupport> legs) {
+    Supports.Place place = place(placed, legs.getFirst());
+    if (legs.stream().allMatch(BridgeWords::taken)) {
+      rests(text, design, place);
+      return;
+    }
     boolean alike =
         legs.stream()
                 .map(leg -> leg.outcome() + " " + leg.reason() + " " + leg.firstStation())
@@ -159,23 +167,43 @@ final class BridgeWords {
               : "The " + (leg.side() == SolvedSupport.LEFT ? "left" : "right") + " leg";
       text.append(' ').append(subject).append(" wanted at station ").append(leg.planned());
       if (leg.outcome() == SolvedSupport.MOVED) {
-        text.append(" stands at station ").append(stands(leg));
+        text.append(" stands at station ").append(station(place));
       } else {
         text.append(" is left out");
       }
-      text.append(": ").append(why(design, leg.reason(), crossed(placed, leg))).append('.');
+      text.append(": ")
+          .append(taken(leg) ? "the ground takes it" : why(design, leg.reason(), place.crossed()))
+          .append('.');
     }
   }
 
-  /// The middle station of a support that stands.
-  private static int stands(SolvedSupport leg) {
-    return (leg.firstStation() + leg.lastStation()) / 2;
+  /// A support none of whose legs has a block to set, as its cap lies on rock. It stands.
+  private static void rests(StringBuilder text, BridgeDesign design, Supports.Place place) {
+    text.append(" The support wanted at station ").append(place.wanted());
+    if (place.move() != 0) {
+      text.append(" stands at station ")
+          .append(station(place))
+          .append(": ")
+          .append(why(design, place.reason(), place.crossed()))
+          .append(". It");
+    }
+    text.append(" rests on rock, which takes every leg.");
   }
 
-  private static Optional<Name> crossed(Supports.Answer.Placed placed, SolvedSupport leg) {
+  /// Whether the ground takes all of a leg, so that it sets no block.
+  private static boolean taken(SolvedSupport leg) {
+    return leg.outcome() == SolvedSupport.SKIPPED && leg.reason().equals("on_ground");
+  }
+
+  /// The station that a support stands at.
+  private static int station(Supports.Place place) {
+    return place.wanted() + place.move();
+  }
+
+  private static Supports.Place place(Supports.Answer.Placed placed, SolvedSupport leg) {
     return placed.places().stream()
         .filter(place -> place.row() == leg.entry() && place.wanted() == leg.planned())
         .findFirst()
-        .flatMap(Supports.Place::crossed);
+        .orElseThrow();
   }
 }

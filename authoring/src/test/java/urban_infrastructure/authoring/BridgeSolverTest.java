@@ -137,7 +137,7 @@ final class BridgeSolverTest {
     assertEquals("5 spans, the longest 7 stations.", layout(even));
     assertEquals("3 spans, the longest 12 stations.", layout(spaced));
     assertEquals(
-        "3 spans, the longest 14 stations. The support wanted at station 14 stands at station 15:"
+        "3 spans, the longest 14 stations. The support wanted at station 14 stands at station 16:"
             + " a box the site protects is in the way.",
         layout(moved));
   }
@@ -432,6 +432,87 @@ final class BridgeSolverTest {
             21);
 
     site.solved();
+  }
+
+  /// A bent bridge over a valley with a ridge of rock across it under the second support, up to the
+  /// underside of the cap, from `left` to `right` of the line.
+  static BridgeSite overARidge(long left, long right) {
+    BridgeSite site = BridgeSite.straight("std_bents", 40);
+    site.ground =
+        (x, z) ->
+            x >= 22 && x <= 31 && z >= left && z <= right
+                ? 61
+                : Math.max(40, Math.max(63 - x, 63 - (40 - x)));
+    return site;
+  }
+
+  @Test
+  void saysThatASupportRestsOnRockOrThatTheGroundTakesOneOfItsLegs() {
+    String supports = "3 spans, the longest 12 stations.";
+
+    assertEquals(
+        supports + " The support wanted at station 26 rests on rock, which takes every leg.",
+        layout(overARidge(-9, 9).solved()));
+    assertEquals(
+        supports + " The left leg wanted at station 26 is left out: the ground takes it.",
+        layout(overARidge(-9, -2).solved()));
+  }
+
+  @Test
+  void saysThatAStretchOnTheGroundHasNothingToBridge() {
+    BridgeSite site = carrying(List.of(new Position(0, 64, 0), new Position(40, 64, 0)), 5, 2, 9);
+    site.ground = (_, _) -> 63;
+
+    Stopped stopped = site.stopped();
+
+    assertEquals(
+        "The bridge arch has nothing to bridge: the ground reaches the deck of road everywhere from"
+            + " station 2 to station 9. Set from and to around a span of it.",
+        stopped.summary());
+    assertEquals(
+        List.of("from", "to"),
+        stopped.stops().stream()
+            .map(stop -> stop.subject().orElseThrow().member().text())
+            .toList());
+  }
+
+  @Test
+  void saysThatAnAbutmentStandsOnARoadThatCrossesNames() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.ground = (x, _) -> x <= 1 ? 55 : Math.max(40, 63 - (40 - x));
+    site.road.put("line", List.of(new Position(0, 58, -30), new Position(0, 58, 30)));
+    site.road.put("width", 1L);
+    site.bridge.put("crosses", List.of("road"));
+
+    Stopped stopped = site.stopped();
+
+    assertEquals(
+        "The bridge arch has its abutment at station 0 in the way of road, which crosses names: it"
+            + " stands in the roadway or in the clear height over it. Move that end of the bridge"
+            + " off the road.",
+        stopped.summary());
+    assertEquals("crosses", stopped.stops().getFirst().subject().orElseThrow().member().text());
+  }
+
+  @Test
+  void saysWhatIsWrongInTheWordsOfTheTypeItHas() {
+    BridgeSite beam = BridgeSite.straight("std_beam", 14);
+    beam.bridge.put("span", 5L);
+    Stopped spanned = beam.stopped();
+
+    assertEquals(
+        "The bridge arch writes span, but its type std_beam has no support that repeats, so span"
+            + " changes nothing. Leave span out.",
+        spanned.summary());
+    assertEquals("span", spanned.stops().getFirst().subject().orElseThrow().member().text());
+
+    BridgeSite pier = BridgeSite.straight("std_piers", 40);
+    pier.ground = (_, _) -> 63;
+    assertTrue(
+        pier.stopped().summary().endsWith("the ground takes every leg."), pier.stopped().summary());
+
+    assertEquals(
+        "0 spans, the longest 1 station.", layout(BridgeSite.straight("std_beam", 4).solved()));
   }
 
   @Test

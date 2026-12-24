@@ -677,7 +677,7 @@ carries. It takes [the members of a structure](#the-members-of-a-structure) and 
 | Member | Type | Meaning |
 | --- | --- | --- |
 | `width` | Integer | For `path`: the width of the deck, an odd number from 1 to 33. It may be left out when `section` draws the deck |
-| `span` | Integer | The stations from one repeated support to the next, 1 or more, in place of the type's `every` |
+| `span` | Integer | The stations from one repeated support to the next, 1 or more, in place of the type's `every`. Only a type with a repeated support takes it, so `std_beam` does not |
 | `crosses` | Elements | Elements with the [members of a host](#members-of-a-host) that the bridge passes over |
 | `in_water` | Word | `no`, the default, or `yes`: whether legs, footings and abutments may stand in water |
 | `formation` | Data file | What the solver saved for earthworks, in Earthworks' format. The solver writes it |
@@ -695,11 +695,15 @@ are carried.
 The solver places the supports with [`Supports`](#where-a-support-can-stand), lays the type over the
 ground they found, and runs the [check](#check) on the cells the Engine gives. A support that
 cannot stand where the type wants it is moved or left out, and the review says which and why, after
-the number of spans and the longest one. A bridge with no layout stops with the reason, a box and,
+the number of spans and the longest one. A support whose cap rests on rock that takes every leg
+stands, and counts as placed. A bridge with no layout stops with the reason, a box and,
 where one is at fault, the member, and nothing is written. Besides what the check holds it to, a
 bridge stops on:
 
 * a line of fewer than 3 stations
+* a stretch of a carried deck with natural ground directly under all of it, which leaves nothing
+  to bridge
+* an abutment in a roadway that `crosses` names, or in the clear height over it
 * a `clear_over_road` or `clear_over_water` outside 1 to 64
 * a cell that holds part of a tree, since a bridge fells none yet
 * water in a cell of anything but a leg, a footing or an abutment, and in those too unless
