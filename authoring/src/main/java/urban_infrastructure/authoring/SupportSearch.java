@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -55,7 +56,13 @@ final class SupportSearch {
   /// @param ahead for each row, an earlier row with the same supports, which stays ahead of it,
   ///   else -1
   /// @param whole the rows whose first halves `rows` holds, or null when `rows` is all of them
-  private record Pass(List<List<Slot>> rows, int[] mate, int[] ahead, List<List<Slot>> whole) {
+  /// @param lacking for two single rows, what [#lacking] found, plus 2, or 0 before it was asked
+  private record Pass(
+      List<List<Slot>> rows, int[] mate, int[] ahead, List<List<Slot>> whole, int[][] lacking) {
+    Pass(List<List<Slot>> rows, int[] mate, int[] ahead, List<List<Slot>> whole) {
+      this(rows, mate, ahead, whole, new int[rows.size()][rows.size()]);
+    }
+
     int count() {
       int count = 0;
       for (int row = 0; row < rows.size(); row++) {
@@ -157,7 +164,7 @@ final class SupportSearch {
               && one.least() == two.least()
               && mirror(one, one.wanted()) == two.wanted()
               && one.places().size() == two.places().size()
-              && one.places().stream().allMatch(place -> two.places().contains(mirror(one, place)));
+              && one.places().stream().allMatch(place -> has(two, mirror(one, place)));
       if (!alike) {
         return false;
       }
@@ -368,7 +375,7 @@ final class SupportSearch {
     Slot slot = pass.rows().get(row).getFirst();
     int mate = pass.mate()[row];
     if (mate >= 0 && far(slot)) {
-      return pass.rows().get(mate).getFirst().places().contains(place);
+      return has(pass.rows().get(mate).getFirst(), place);
     }
     for (int other = 0; other < pass.rows().size(); other++) {
       if (other != row && yields(key, pass, row, other, place)) {
@@ -391,9 +398,9 @@ final class SupportSearch {
     return before
         && !(theirs >= 0 && far(first))
         && first.thick() == slot.thick()
-        && first.places().contains(place)
-        && covers(slot, first, place)
-        && (theirs < 0 || covers(slot, pass.rows().get(theirs).getFirst(), place));
+        && has(first, place)
+        && place > lacking(pass, row, other)
+        && (theirs < 0 || place > lacking(pass, row, theirs));
   }
 
   /// Whether a support is wanted past the middle of the structure.
@@ -401,10 +408,24 @@ final class SupportSearch {
     return mirror(slot, slot.wanted()) < slot.wanted();
   }
 
-  /// Whether a support can take each place of another from `place` on.
-  private static boolean covers(Slot slot, Slot other, int place) {
-    return other.places().stream()
-        .allMatch(later -> later < place || slot.places().contains(later));
+  /// The last place of one single row that another does not have, or -1 when it has them all. A row
+  /// can take each place of the other past it.
+  private static int lacking(Pass pass, int row, int other) {
+    int[] found = pass.lacking()[row];
+    if (found[other] == 0) {
+      Slot slot = pass.rows().get(row).getFirst();
+      List<Integer> places = pass.rows().get(other).getFirst().places();
+      int last = places.size() - 1;
+      while (last >= 0 && has(slot, places.get(last))) {
+        last--;
+      }
+      found[other] = (last < 0 ? -1 : places.get(last)) + 2;
+    }
+    return found[other] - 2;
+  }
+
+  private static boolean has(Slot slot, int place) {
+    return Collections.binarySearch(slot.places(), place) >= 0;
   }
 
   /// Whether a row has one support in all, so that nothing but the span ties it to another place.
