@@ -294,6 +294,58 @@ class SupportSearchTest {
             .min()
             .orElseThrow();
     assertEquals(largest, largest(question, found), question.toString());
+
+    var equal =
+        allowed.stream()
+            .filter(layout -> total(question, layout) == total)
+            .filter(layout -> largest(question, layout) == largest)
+            .toList();
+    long toward = equal.stream().mapToLong(layout -> toward(question, layout)).max().orElseThrow();
+    assertEquals(toward, toward(question, found), question + " " + shown(found));
+    int[] earliest =
+        equal.stream()
+            .filter(layout -> toward(question, layout) == toward)
+            .map(SupportSearchTest::stations)
+            .min(Arrays::compare)
+            .orElseThrow();
+    assertEquals(
+        Arrays.toString(earliest), Arrays.toString(stations(found)), question + " " + shown(found));
+  }
+
+  private static long toward(Question question, List<int[]> layout) {
+    long toward = 0;
+    for (int row = 0; row < layout.size(); row++) {
+      for (int i = 0; i < layout.get(row).length; i++) {
+        SupportSearch.Slot slot = question.rows().get(row).get(i);
+        long middle = question.length() + 1 - slot.thick();
+        toward +=
+            Math.abs(2L * slot.wanted() - middle) - Math.abs(2L * layout.get(row)[i] - middle);
+      }
+    }
+    return toward;
+  }
+
+  /// The places of all rows together, in order.
+  private static int[] stations(List<int[]> layout) {
+    return layout.stream().flatMapToInt(Arrays::stream).sorted().toArray();
+  }
+
+  /// Each row with its places, in no order of the rows.
+  private static List<String> byRow(List<List<SupportSearch.Slot>> rows, List<int[]> layout) {
+    var found = new ArrayList<String>();
+    for (int row = 0; row < rows.size(); row++) {
+      found.add(rows.get(row) + " " + Arrays.toString(layout.get(row)));
+    }
+    Collections.sort(found);
+    return found;
+  }
+
+  /// Checks that the rows in another order get the same places.
+  private static void assertSameInAnotherOrder(Question question, List<int[]> found) {
+    var rows = new ArrayList<>(question.rows());
+    Collections.shuffle(rows, new Random(question.toString().hashCode()));
+    var again = search(question).layout(rows).orElseThrow();
+    assertEquals(byRow(question.rows(), found), byRow(rows, again), question.toString());
   }
 
   /// Checks the search's answers against every layout there is, mirrored ones first where the
@@ -313,6 +365,8 @@ class SupportSearchTest {
         valid.stream().mapToLong(layout -> total(question, layout)).min().orElseThrow(),
         total(question, any.get()),
         question.toString());
+
+    assertSameInAnotherOrder(question, found.get());
 
     var turned = new Turned(question);
     boolean alike =

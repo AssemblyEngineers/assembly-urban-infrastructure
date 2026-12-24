@@ -7,9 +7,12 @@ import static urban_infrastructure.authoring.SupportAsk.at;
 import static urban_infrastructure.authoring.SupportAsk.stations;
 import static urban_infrastructure.authoring.SupportAsk.surface;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.TreeMap;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
@@ -877,6 +880,43 @@ class SupportsTest {
     var placed = ask.placed();
 
     assertEquals(List.of(1, -1), placed.places().stream().map(support -> support.move()).toList());
+  }
+
+  @Test
+  void givesTheSameAnswerInEveryOrderOfTheRows() {
+    // Row b has two layouts that move as little and lead as much toward the middle, and takes the
+    // earlier stations.
+    var ask = SupportAsk.straight(19, SupportTerrain.flat(54)).keep(10, 10);
+    ask.startAbutment = 4;
+    ask.endAbutment = 4;
+    ask.maxSpan = OptionalLong.of(3);
+    Supports.Row a = slim(ask, new Supports.Every(6, 6));
+    Supports.Row b = slim(ask, new Supports.Every(7, 4));
+
+    ask.rows.addAll(List.of(a, b));
+    var forward = byRow(ask.placed(), List.of("a", "b"));
+    ask.rows.clear();
+    ask.rows.addAll(List.of(b, a));
+    var backward = byRow(ask.placed(), List.of("b", "a"));
+
+    assertEquals(Map.of("a", List.of(7, 12), "b", List.of(7, 11)), forward);
+    assertEquals(forward, backward);
+  }
+
+  /// A pier 2 long whose footing is no longer than it is.
+  private static Supports.Row slim(SupportAsk ask, Supports.Spacing spacing) {
+    return new Supports.Row(
+        List.of(new Supports.Across(0, 1)), 0, 1, 2, spacing, _ -> ask.deck - 1, Optional.empty());
+  }
+
+  /// The stations of each row, by the name given to the row.
+  private static Map<String, List<Integer>> byRow(
+      Supports.Answer.Placed placed, List<String> names) {
+    var found = new TreeMap<String, List<Integer>>();
+    for (Supports.Place place : placed.places()) {
+      found.computeIfAbsent(names.get(place.row()), _ -> new ArrayList<>()).add(place.station());
+    }
+    return found;
   }
 
   @Test
