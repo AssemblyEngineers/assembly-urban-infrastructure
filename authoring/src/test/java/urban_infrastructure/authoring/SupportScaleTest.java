@@ -40,9 +40,24 @@ class SupportScaleTest {
     assertEquals("max_span", refused.reason());
   }
 
-  /// A pier at a fraction of the structure that may move 40 stations.
-  private static Supports.Row loosePier(SupportAsk ask, long numerator, long denominator) {
-    return ask.pier(new Supports.At(at(numerator, denominator).at(), 40));
+  /// A pier at a fraction of the structure that may move some stations.
+  private static Supports.Row loosePier(
+      SupportAsk ask, long numerator, long denominator, long within) {
+    return ask.pier(new Supports.At(at(numerator, denominator).at(), within));
+  }
+
+  @Test
+  void searchesFiveRowsThatMayMoveFar() {
+    var ask = SupportAsk.straight(1000, SupportTerrain.flat(54));
+    for (int i = 3; i <= 7; i++) {
+      ask.rows.add(loosePier(ask, i, 10, 400));
+    }
+    ask.startAbutment = 2;
+    ask.maxSpan = OptionalLong.of(200);
+
+    var placed = assertTimeoutPreemptively(Duration.ofSeconds(20), ask::placed);
+
+    assertEquals(200, placed.longestSpan());
   }
 
   @Test
@@ -50,7 +65,7 @@ class SupportScaleTest {
     // 32 piers around the middle that have to spread for max_span.
     var ask = SupportAsk.straight(400, SupportTerrain.flat(54));
     for (int i = 180; i < 212; i++) {
-      ask.rows.add(loosePier(ask, i, 400));
+      ask.rows.add(loosePier(ask, i, 400, 40));
     }
     ask.maxSpan = OptionalLong.of(170);
 
@@ -64,8 +79,8 @@ class SupportScaleTest {
     // 16 piers on either side of the middle, each the mirror image of one on the other.
     var ask = SupportAsk.straight(401, SupportTerrain.flat(54));
     for (int i = 181; i < 197; i++) {
-      ask.rows.add(loosePier(ask, i, 401));
-      ask.rows.add(loosePier(ask, 401 - i, 401));
+      ask.rows.add(loosePier(ask, i, 401, 40));
+      ask.rows.add(loosePier(ask, 401 - i, 401, 40));
     }
     ask.maxSpan = OptionalLong.of(170);
 
