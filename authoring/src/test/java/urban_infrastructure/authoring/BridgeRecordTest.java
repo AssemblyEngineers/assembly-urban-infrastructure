@@ -324,6 +324,28 @@ final class BridgeRecordTest {
   }
 
   @Test
+  void refusesToCarryARoadOverItsOwnBlocks() {
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40).valley(40));
+    site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
+    site.road.put("width", 3L);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(
+        stopped.summary().startsWith("The bridge arch cannot carry road over its own blocks at ["),
+        stopped.summary());
+    assertTrue(
+        stopped
+            .summary()
+            .endsWith("Roll back or move the bridge first, then let it carry the road."),
+        stopped.summary());
+    assertEquals("carries", stopped.stops().getFirst().subject().orElseThrow().member().text());
+  }
+
+  @Test
   void fellsATreeThatReachesPastTheBoxItDeclares() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
     for (long y = 41; y <= 90; y++) {
