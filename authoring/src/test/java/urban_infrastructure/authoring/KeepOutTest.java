@@ -6,6 +6,7 @@ import static urban_infrastructure.authoring.TestStructure.assertStop;
 import static urban_infrastructure.authoring.TestStructure.box;
 import static urban_infrastructure.authoring.TestStructure.subject;
 
+import earthworks.authoring.Refusal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;

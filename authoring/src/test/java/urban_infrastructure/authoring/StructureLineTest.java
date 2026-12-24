@@ -11,6 +11,7 @@ import static urban_infrastructure.authoring.TestStructure.assertStop;
 import static urban_infrastructure.authoring.TestStructure.box;
 import static urban_infrastructure.authoring.TestStructure.subject;
 
+import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -196,7 +197,8 @@ final class StructureLineTest {
 
     assertStop(
         refused(Map.of("path", path, "radius", List.of(1L, 1L))),
-        "The path of arch needs one radius for each inner corner: 1, not 2.",
+        "Corner radii for arch hold 2 entries, but its 3 path points have 1 corner between the first"
+            + " and the last. Give one radius for each, or leave Corner radii blank.",
         box(0, 70, 0, 6, 70, 6),
         Optional.of(subject("radius")));
   }
@@ -205,15 +207,17 @@ final class StructureLineTest {
   void refusesARadiusOutsideWhatALineCanBeRoundedBy() {
     var path = List.of(at(0, 70, 0), at(20, 70, 0), at(20, 70, 20));
 
-    for (long radius : new long[] {-1, 33_554_433}) {
-      assertStop(
-          refused(Map.of("path", path, "radius", List.of(radius))),
-          "The radius at corner 2 of arch is "
-              + radius
-              + ". A radius is from 0, for a sharp corner, to 33554432.",
-          box(20, 70, 0, 20, 70, 0),
-          Optional.of(subject("radius", 0)));
-    }
+    assertStop(
+        refused(Map.of("path", path, "radius", List.of(-1L))),
+        "Corner radius 1 for arch is -1 blocks. Use 0 for a sharp corner or a positive radius.",
+        box(0, 70, 0, 20, 70, 20),
+        Optional.of(subject("radius", 0)));
+    assertStop(
+        refused(Map.of("path", path, "radius", List.of(33_554_433L))),
+        "Corner radius 1 for arch is 33554433 blocks, above the 33554432 blocks a line can be"
+            + " rounded by.",
+        box(0, 70, 0, 20, 70, 20),
+        Optional.of(subject("radius", 0)));
     // The largest radius is taken as written, and then does not fit these legs.
     assertStop(
         refused(Map.of("path", path, "radius", List.of(33_554_432L))),

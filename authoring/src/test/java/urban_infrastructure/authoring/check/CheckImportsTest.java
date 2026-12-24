@@ -19,12 +19,11 @@ final class CheckImportsTest {
 
   private static final Pattern OURS = Pattern.compile("urban_infrastructure(\\.\\w+)+");
 
-  /// The check itself, the two classes of the authoring part that are no layout, and the reader of
-  /// a solved file.
+  /// The check itself, the one class of the authoring part that is no layout, and the reader of a
+  /// solved file.
   private static final Pattern ALLOWED =
       Pattern.compile(
-          "urban_infrastructure\\.(authoring(\\.check(\\..*)?|\\.KeepOut|\\.Refusal)?"
-              + "|Solved(Cell)?)");
+          "urban_infrastructure\\.(authoring(\\.check(\\..*)?|\\.KeepOut)?" + "|Solved(Cell)?)");
 
   @Test
   void theCheckNamesNoClassOfALayout() throws IOException {

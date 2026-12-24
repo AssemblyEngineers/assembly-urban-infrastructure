@@ -1,5 +1,6 @@
 package fixture.walltunnel.authoring;
 
+import earthworks.authoring.Refusal;
 import fixture.walltunnel.Engine;
 import java.nio.ByteBuffer;
 import java.util.List;
@@ -21,7 +22,6 @@ import org.assemblyengine.extension.api.Name;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.authoring.Ground;
 import urban_infrastructure.authoring.KeepOut;
-import urban_infrastructure.authoring.Refusal;
 import urban_infrastructure.authoring.SolvedWriter;
 import urban_infrastructure.authoring.StructureLine;
 import urban_infrastructure.authoring.StructureType;

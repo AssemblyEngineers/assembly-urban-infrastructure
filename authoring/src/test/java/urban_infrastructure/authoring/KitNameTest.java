@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import earthworks.authoring.Refusal;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.stream.Stream;

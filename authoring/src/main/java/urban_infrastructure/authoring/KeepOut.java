@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;

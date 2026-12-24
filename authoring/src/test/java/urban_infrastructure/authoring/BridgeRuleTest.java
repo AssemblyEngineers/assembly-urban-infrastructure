@@ -7,6 +7,7 @@ import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
 import static urban_infrastructure.authoring.TypeCells.BED;
 import static urban_infrastructure.authoring.TypeCells.LINE;
 
+import earthworks.authoring.Refusal;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
