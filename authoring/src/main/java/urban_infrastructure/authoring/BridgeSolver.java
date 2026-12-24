@@ -10,6 +10,7 @@ import org.assemblyengine.authoring.api.LoweringRefused;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.SolvedMember;
 import org.assemblyengine.authoring.api.Solver;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -87,7 +88,8 @@ final class BridgeSolver implements Solver {
       return failed.get();
     }
     BridgeCheck.requireReplaceable(design, lowered);
-    return solution(design, placed, layout, report);
+    ByteBuffer formation = BridgeFormation.of(design, lowered);
+    return solution(design, placed, layout, report, formation);
   }
 
   private static Supports.Question question(BridgeDesign design) {
@@ -111,21 +113,28 @@ final class BridgeSolver implements Solver {
         SupportWorld.of(design.problem().world(), design.ground(), _ -> false, WORLD_BOTTOM));
   }
 
-  /// The one place that writes the solved file.
+  /// The one place that writes the solved file. It and the formation are one answer.
   private static Solution solution(
-      BridgeDesign design, Supports.Answer.Placed placed, TypeLayout layout, CheckReport report) {
+      BridgeDesign design,
+      Supports.Answer.Placed placed,
+      TypeLayout layout,
+      CheckReport report,
+      ByteBuffer formation) {
     ByteBuffer file =
         SolvedWriter.write(
             REVISION,
             Bridge.inputs(design.problem().element()),
-            null,
+            formation,
             layout.line(),
             layout.cells());
     return new Solution(
         StructureMembers.SOLVED.name(),
         file,
         BridgeWords.summary(design, placed, layout, report),
-        List.of());
+        List.of(),
+        List.of(),
+        List.of(),
+        List.of(new SolvedMember(Bridge.FORMATION.name(), formation)));
   }
 
   private static Stopped stopped(Problem problem, String reason, Member member) {

@@ -49,6 +49,10 @@ public final class Bridge {
   public static final Member IN_WATER =
       Member.optional(Member.choice(new Name("in_water"), "no", "yes"));
 
+  /// The ground the bridge asks of an earthwork that fits it, in Earthworks' format. The solve that
+  /// writes `solved` writes it too.
+  public static final Member FORMATION = Member.solvedDataFile(new Name("formation"));
+
   /// The widest deck a bridge takes, its own or a host's. The check of a deck for steps costs the
   /// cube of its width.
   public static final int WIDEST = 33;
@@ -116,13 +120,9 @@ public final class Bridge {
     reads.add(StructureMembers.CARRIED);
     reads.add(StructureMembers.TYPED);
     reads.add(new Read.OfDigest(CROSSES.name()));
-    ElementKind kind =
-        new ElementKind(
-            KIND,
-            StructureMembers.members(declarations),
-            new ArrayList<Member>(),
-            reads,
-            new Lay());
+    List<Member> members = StructureMembers.members(declarations);
+    members.add(FORMATION);
+    ElementKind kind = new ElementKind(KIND, members, new ArrayList<Member>(), reads, new Lay());
     return kind.withPresentation(
         new MemberPresentation.Kind(declarations, new ArrayList<MemberPresentation.Group>()));
   }
@@ -187,9 +187,19 @@ public final class Bridge {
     return roles;
   }
 
+  /// What the solver saved. [StructureForms#lower] reads a file with no formation, so this does not
+  /// use it.
   private static Solved solved(Element structure) throws LoweringRefusal {
     ByteBuffer file = StructureMembers.solvedFile(structure);
-    return Solved.read(file, ROLES, inputs(structure), null);
+    return Solved.read(file, ROLES, inputs(structure), formation(structure));
+  }
+
+  private static ByteBuffer formation(Element structure) throws LoweringRefusal {
+    try {
+      return structure.dataFile(FORMATION.name());
+    } catch (IllegalStateException unsolved) {
+      throw new LoweringRefusal("missing_solution");
+    }
   }
 
   private static final class Lay implements Lowerer {

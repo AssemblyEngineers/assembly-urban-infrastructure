@@ -56,6 +56,11 @@ final class SupportRows {
     return frame.right;
   }
 
+  /// The world height of the lowest block of the deck at a line station, joining cells aside.
+  long soffit(int station) {
+    return frame.world(deck.soffit(station));
+  }
+
   /// The world height of the lowest block of the deck, of the guides that are built and of a
   /// carried deck in each column, by the column at height 0. Supports, caps and abutments are not
   /// counted.
