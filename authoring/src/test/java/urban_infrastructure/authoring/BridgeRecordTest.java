@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -10,6 +11,7 @@ import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Solved;
@@ -98,6 +100,36 @@ final class BridgeRecordTest {
   }
 
   @Test
+  void leavesTheGroundAsItFoundItAfterOneMoveAndAnother() {
+    for (String type : List.of("std_piers", "std_bents", "std_beam")) {
+      long length = type.equals("std_beam") ? 14 : 40;
+      BridgeSite site = BridgeSite.straight(type, length);
+      // Ground that steps from column to column, with a river over the low part.
+      site.ground =
+          (x, z) -> Math.max(40, Math.max(63 - x, x + 63 - length)) - Math.floorMod(x + z, 3L);
+      for (long x = -4; x <= length + 4; x++) {
+        for (long z = -8; z <= 30; z++) {
+          for (long y = site.ground.applyAsLong(x, z) + 1; y <= 52; y++) {
+            site.blocks.put(new Position(x, y, z), "minecraft:water");
+          }
+        }
+      }
+      site.bridge.put("in_water", 1);
+      built(site);
+
+      // A few blocks to one side, over some of what it stood on.
+      site.bridge.put("path", List.of(new Position(0, 64, 2), new Position(length, 64, 2)));
+      site.build(site.accept(site.solved()));
+      // Then well away.
+      site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(length, 64, 20)));
+      site.build(site.accept(site.solved()));
+
+      assertEquals(
+          List.of(), site.changes().keySet().stream().filter(at -> at.z() < 14).toList(), type);
+    }
+  }
+
+  @Test
   void stopsOverABlockThatSomebodyPutInPlaceOfItsOwn() {
     BridgeSite site = built(BridgeSite.straight("std_piers", 40).valley(40));
     Position own =
@@ -109,6 +141,53 @@ final class BridgeRecordTest {
 
     assertTrue(stopped.summary().contains("minecraft:oak_planks"), stopped.summary());
     assertEquals(own, stopped.stops().getFirst().box().min());
+  }
+
+  @Test
+  void givesBackTheGroundOfAPierThatAKeepBoxNowHolds() {
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40).valley(40));
+    // The lowest block of a pier near the middle.
+    Position pier =
+        site.changes().keySet().stream()
+            .filter(at -> at.x() > 10 && at.x() < 30 && at.z() == 0)
+            .min(java.util.Comparator.comparingLong(Position::y))
+            .orElseThrow();
+    site.bridge.put("keep", List.of(new Box(pier, pier)));
+
+    Solved moved = site.accept(site.solved());
+
+    assertTrue(
+        expecting(moved).stream().anyMatch(cell -> cell.at().equals(pier)), "not given back");
+    site.build(moved);
+    assertEquals(null, site.changes().get(pier));
+  }
+
+  @Test
+  void solvesAgainAfterItsSolvedFileIsDamaged() {
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40).valley(40));
+    ByteBuffer saved = site.files.get("solved");
+    byte[] damaged = new byte[saved.remaining()];
+    saved.duplicate().get(damaged);
+    damaged[damaged.length / 2] ^= 1;
+    site.files.put("solved", ByteBuffer.wrap(damaged));
+
+    assertTrue(site.solve() instanceof Solution);
+  }
+
+  @Test
+  void leavesAPlantInACarriedDeckToTheElementThatLaysIt() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
+    site.road.put("width", 5L);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+    var plant = new Position(20, 64, 0);
+    site.blocks.put(plant, "minecraft:moss_carpet");
+
+    Solved solved = site.accept(site.solved());
+
+    assertTrue(expecting(solved).stream().noneMatch(cell -> cell.at().equals(plant)));
   }
 
   @Test
