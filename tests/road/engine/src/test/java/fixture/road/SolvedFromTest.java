@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 final class SolvedFromTest {
   /// One stretch of stations 2 to 4 with two boxes, then one of station 7 with one.
   private static final int[] SPANS = {
-    2, 2, 4, 2, 0, 64, -1, 5, 64, 1, 6, 64, 0, 6, 64, 0, 7, 7, 1, 9, 65, -1, 9, 65, 1
+    2, 2, 4, 2, 0, 64, -1, 5, 64, 1, 6, 64, 0, 6, 64, 0, 7, 7, 1, 9, 65, -1, 9, 65, 1, 0
   };
 
   private static byte[] digest(int of) {
@@ -44,7 +44,7 @@ final class SolvedFromTest {
                 new Class<?>[] {Element.class},
                 (_, method, _) ->
                     ByteBuffer.wrap(digest(method.getName().equals("digest") ? 1 : 2)));
-    return SolvedFrom.spans(ByteBuffer.wrap(file).asReadOnlyBuffer(), road);
+    return SolvedFrom.forms(ByteBuffer.wrap(file).asReadOnlyBuffer(), road);
   }
 
   private static Form span(String label, long x, long y, long z, long toX, long toZ) {
@@ -70,7 +70,15 @@ final class SolvedFromTest {
 
   @Test
   void aRoadWithNoStretchHasNoSpan() {
-    assertEquals(List.of(), spans(file(0)));
+    assertEquals(List.of(), spans(file(0, 0)));
+  }
+
+  @Test
+  void clearsEachCellThatTheFileNames() {
+    List<Form> forms = spans(file(0, 1, 3, 65, -2));
+
+    var removal = (Form.Removal) forms.getFirst();
+    assertEquals(new Box(new Position(3, 65, -2), new Position(3, 65, -2)), removal.box());
   }
 
   @Test
@@ -95,7 +103,9 @@ final class SolvedFromTest {
   @Test
   void refusesNumbersThatNoSolveWrites() {
     assertNull(spans(changed(0, -1)), "stretches");
-    assertNull(spans(file(-1)), "stretches and nothing");
+    assertNull(spans(file(-1, 0)), "stretches and nothing");
+    assertNull(spans(file(0, -1)), "cells to clear");
+    assertNull(spans(file(0, 1)), "cells that are not there");
     assertNull(spans(changed(1, -1)), "first station");
     assertNull(spans(changed(2, 1)), "last station before the first");
     assertNull(spans(changed(3, 0)), "boxes");

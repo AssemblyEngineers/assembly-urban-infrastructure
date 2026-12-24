@@ -497,7 +497,7 @@ final class RoadSolverTest {
       assertEquals(new Name("formation"), solution.member());
       SolvedMember solved = solution.others().getFirst();
       assertEquals(new Name("solved"), solved.member());
-      assertNotNull(SolvedFrom.spans(solved.data(), site.element()));
+      assertNotNull(SolvedFrom.forms(solved.data(), site.element()));
     }
 
     @Test
@@ -509,9 +509,9 @@ final class RoadSolverTest {
         ByteBuffer changed = ByteBuffer.allocate(saved.remaining()).put(saved.duplicate()).flip();
         changed.put(at, (byte) (changed.get(at) + 1));
 
-        assertNull(SolvedFrom.spans(changed, site.element()), "byte " + at);
+        assertNull(SolvedFrom.forms(changed, site.element()), "byte " + at);
       }
-      assertNull(SolvedFrom.spans(saved.duplicate().limit(64), site.element()));
+      assertNull(SolvedFrom.forms(saved.duplicate().limit(64), site.element()));
     }
 
     @Test
