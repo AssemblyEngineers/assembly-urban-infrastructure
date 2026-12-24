@@ -64,9 +64,18 @@ final class SupportLayout {
     return sign == 0 ? SolvedSupport.CENTER : (sign < 0 ? SolvedSupport.LEFT : SolvedSupport.RIGHT);
   }
 
-  /// The highest cell of a leg's column, or empty when the guide it holds up is not there.
-  private OptionalLong top(Placement place, TypeSpec.Support support, int sign) {
-    int middle = places.middleOf(place);
+  /// The height of the highest cell of a leg's column when the support's middle is at a line
+  /// station, or empty when the guide it holds up is not there.
+  ///
+  /// @param under the soffit of a bridge's deck, or the top of a wall, by line station
+  /// @param guides the runs of the guides
+  static OptionalLong top(
+      Frame frame,
+      TypeSpec.Support support,
+      int sign,
+      int middle,
+      IntToLongFunction under,
+      List<GuideRun> guides) {
     long rise = Ratio.of(support.rise()).plus(support.shareRise().times(frame.length)).halfUp();
     if (support.to().isPresent()) {
       var name = support.to().get();
@@ -106,7 +115,7 @@ final class SupportLayout {
             : frame.structural(support.footing().get(), rank, "supports", place.entry(), "footing");
 
     for (int sign : Frame.signs(support.side())) {
-      OptionalLong top = top(place, support, sign);
+      OptionalLong top = top(frame, support, sign, places.middleOf(place), under, guides);
       if (top.isEmpty()) {
         skip(place, sign, "no_guide");
         continue;
