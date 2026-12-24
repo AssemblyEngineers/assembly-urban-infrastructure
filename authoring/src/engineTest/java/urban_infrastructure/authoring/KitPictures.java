@@ -46,9 +46,7 @@ final class KitPictures {
   public static void main(String[] args) throws IOException {
     Map<Path, String> drawn = draw();
     for (Path old : written()) {
-      if (old.toString().endsWith(".svg")) {
-        Files.delete(old);
-      }
+      Files.delete(old);
     }
     for (var file : drawn.entrySet()) {
       Files.createDirectories(file.getKey().getParent());
@@ -56,13 +54,14 @@ final class KitPictures {
     }
   }
 
-  /// The files under [#FOLDER] as they are in the checkout.
+  /// The pictures under [#FOLDER] as they are in the checkout. Other files there, such as those a
+  /// file browser leaves, are not this task's.
   static List<Path> written() throws IOException {
     if (!Files.exists(FOLDER)) {
       return List.of();
     }
     try (Stream<Path> found = Files.walk(FOLDER)) {
-      return found.filter(Files::isRegularFile).sorted().toList();
+      return found.filter(file -> file.toString().endsWith(".svg")).sorted().toList();
     }
   }
 
@@ -91,6 +90,9 @@ final class KitPictures {
 
   private void kit(String name) {
     Kit kit = ShippedKitTest.read(name);
+    if (!kit.name().equals(name)) {
+      throw new AssertionError("the file " + name + ".aekit holds the kit " + kit.name());
+    }
     String source = source(name);
     String told = Character.toUpperCase(name.charAt(0)) + name.substring(1).replace('_', ' ');
 
@@ -221,7 +223,10 @@ final class KitPictures {
   private void picture(
       Kit kit, String file, String name, Map<Cell, BlockState> cells, boolean run) {
     String path = kit.name() + "/" + file + ".svg";
-    files.put(FOLDER.resolve(path), BlockDrawing.svg(kit.name() + " " + file, cells, run));
+    String svg = BlockDrawing.svg(kit.name() + " " + file, cells, run);
+    if (files.put(FOLDER.resolve(path), svg) != null) {
+      throw new AssertionError("two entries of " + kit.name() + " would share " + path);
+    }
     page.append("![" + name + " of " + kit.name() + "](kits/" + path + ")\n");
   }
 
