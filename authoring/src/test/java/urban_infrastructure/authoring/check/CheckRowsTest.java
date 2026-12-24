@@ -212,6 +212,15 @@ final class CheckRowsTest {
   }
 
   @Test
+  void anOwnCellThatIsSetOutsideTheDeclaredBoxBreaksTheBox() {
+    HandBuilt bridge = HandBuilt.bridge().set(-2, 9, 1, BEAM).set(-1, 9, 1, BEAM);
+
+    CheckReport report = bridge.owns(-2, 9, 1).check();
+
+    assertOnly(report, "inside_declared_box", at(-2, 9, 1));
+  }
+
+  @Test
   void aRemovedBuiltBlockBreaksOnlyTheRemovals() {
     HandBuilt bridge = HandBuilt.bridge().world(2, 1, 1, "minecraft:oak_planks");
 
