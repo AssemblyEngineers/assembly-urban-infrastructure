@@ -445,22 +445,29 @@ final class SupportPlacement {
     return slots;
   }
 
-  /// The first row that is built as a row is: the same legs, footings, thickness and cap.
+  /// The same number for two rows that are built alike: the same legs, footings, thickness and cap.
+  /// It does not depend on the order of the rows.
   private int kind(int row) {
-    int first = 0;
-    while (!alike(question.rows().get(first), question.rows().get(row))) {
-      first++;
-    }
-    return first;
+    String mine = design(question.rows().get(row));
+    return (int)
+        question.rows().stream()
+            .map(SupportPlacement::design)
+            .distinct()
+            .filter(other -> other.compareTo(mine) < 0)
+            .count();
   }
 
-  private static boolean alike(Supports.Row one, Supports.Row other) {
-    return one.legs().equals(other.legs())
-        && one.footingOut() == other.footingOut()
-        && one.footingDeep() == other.footingDeep()
-        && one.thick() == other.thick()
-        && one.cap().map(Supports.Cap::columns).equals(other.cap().map(Supports.Cap::columns))
-        && one.cap().map(Supports.Cap::deep).equals(other.cap().map(Supports.Cap::deep));
+  private static String design(Supports.Row row) {
+    String cap = row.cap().map(one -> one.columns() + " " + one.deep()).orElse("");
+    return row.legs()
+        + " "
+        + row.footingOut()
+        + " "
+        + row.footingDeep()
+        + " "
+        + row.thick()
+        + " "
+        + cap;
   }
 
   /// The most stations between two neighbors among the abutments and the supports.

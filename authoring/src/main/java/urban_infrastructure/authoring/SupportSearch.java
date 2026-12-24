@@ -3,11 +3,14 @@ package urban_infrastructure.authoring;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.TreeMap;
+import java.util.function.Function;
+import java.util.stream.IntStream;
 
 /// The exact search for where the supports stand, among the places each of them can take. It places
 /// them in the order of the stations they end up at, and keeps, for each way the ones so far can
@@ -74,6 +77,15 @@ final class SupportSearch {
     }
   }
 
+  /// An order of the rows that does not depend on the order they came in. Rows that it leaves apart
+  /// are the same to the search.
+  private static final Comparator<Slot> SLOTS =
+      Comparator.comparingInt(Slot::wanted)
+          .thenComparingInt(Slot::thick)
+          .thenComparingLong(Slot::least)
+          .thenComparingInt(Slot::kind)
+          .thenComparing(slot -> slot.places().toString());
+
   private final int length;
   private final int startAbutment;
   private final int endAbutment;
@@ -101,12 +113,43 @@ final class SupportSearch {
 
   /// The best layout that mirrors itself, empty when the rows do not or there is none.
   Optional<List<int[]>> mirrored(List<List<Slot>> rows) {
-    return partners(rows).flatMap(partner -> best(halves(rows, partner)));
+    return ordered(
+        rows, sorted -> partners(sorted).flatMap(partner -> best(halves(sorted, partner))));
   }
 
   /// The best layout, whether or not it mirrors itself.
   Optional<List<int[]>> plain(List<List<Slot>> rows) {
-    return best(all(rows));
+    return ordered(rows, sorted -> best(all(sorted)));
+  }
+
+  /// Searches the rows in the order of what they are, so that the order they came in decides
+  /// nothing, and gives the places back row by row as they came.
+  private static Optional<List<int[]>> ordered(
+      List<List<Slot>> rows, Function<List<List<Slot>>, Optional<List<int[]>>> search) {
+    List<Integer> order =
+        IntStream.range(0, rows.size())
+            .boxed()
+            .sorted((one, other) -> compare(rows.get(one), rows.get(other)))
+            .toList();
+    return search
+        .apply(order.stream().map(rows::get).toList())
+        .map(found -> {
+          var places = new int[order.size()][];
+          for (int i = 0; i < order.size(); i++) {
+            places[order.get(i)] = found.get(i);
+          }
+          return List.of(places);
+        });
+  }
+
+  private static int compare(List<Slot> one, List<Slot> other) {
+    for (int i = 0; i < Math.min(one.size(), other.size()); i++) {
+      int order = SLOTS.compare(one.get(i), other.get(i));
+      if (order != 0) {
+        return order;
+      }
+    }
+    return Integer.compare(one.size(), other.size());
   }
 
   /// Some layout, the one with the smallest total move, or empty when there is none. It is found in
@@ -312,7 +355,7 @@ final class SupportSearch {
     for (Map.Entry<int[], Way> way : ways.entrySet()) {
       int[] key = way.getKey();
       if (pass.whole() == null ? reachesEnd(key) : meets(key)) {
-        found = found == null ? way.getValue() : better(found, way.getValue());
+        found = found == null ? way.getValue() : better(found, way.getValue(), pass);
       }
     }
     return Optional.ofNullable(found);
@@ -353,7 +396,7 @@ final class SupportSearch {
         continue;
       }
       var longer = new Way(way.total() + move, way.toward() + toward(slot, place), way, row, place);
-      next.merge(reached, longer, SupportSearch::better);
+      next.merge(reached, longer, (one, other) -> better(one, other, pass));
     }
   }
 
@@ -542,11 +585,49 @@ final class SupportSearch {
     return Math.abs(2L * slot.wanted() - middle) - Math.abs(2L * place - middle);
   }
 
-  /// The better of two ways, the first when neither is.
-  private static Way better(Way first, Way second) {
-    boolean shorter = second.total() < first.total();
-    boolean inward = second.total() == first.total() && second.toward() > first.toward();
-    return shorter || inward ? second : first;
+  /// The better of two ways that have placed as many supports: the smaller total move, then moves
+  /// that lead more toward the middle, then the earlier stations. The first when neither is.
+  private Way better(Way first, Way second, Pass pass) {
+    if (second.total() != first.total()) {
+      return second.total() < first.total() ? second : first;
+    }
+    if (second.toward() != first.toward()) {
+      return second.toward() > first.toward() ? second : first;
+    }
+    return earlier(second, first, pass) ? second : first;
+  }
+
+  /// Whether one way's supports stand at earlier stations than another's, all of them taken in
+  /// order, with their mirror images when the ways hold first halves. Only what the two do not
+  /// share can decide.
+  private boolean earlier(Way way, Way than, Pass pass) {
+    var one = new ArrayList<Integer>();
+    var other = new ArrayList<Integer>();
+    Way a = way;
+    Way b = than;
+    while (a != b) {
+      places(one, a, pass);
+      places(other, b, pass);
+      a = a.before();
+      b = b.before();
+    }
+    Collections.sort(one);
+    Collections.sort(other);
+    for (int i = 0; i < one.size(); i++) {
+      int order = Integer.compare(one.get(i), other.get(i));
+      if (order != 0) {
+        return order < 0;
+      }
+    }
+    return false;
+  }
+
+  /// Adds the place that a way's last step took, and its mirror image when that stands for one.
+  private void places(List<Integer> to, Way way, Pass pass) {
+    to.add(way.place());
+    if (pass.whole() != null) {
+      to.add(mirror(pass.rows().get(way.row()).getFirst(), way.place()));
+    }
   }
 
   private boolean reachesEnd(int[] key) {

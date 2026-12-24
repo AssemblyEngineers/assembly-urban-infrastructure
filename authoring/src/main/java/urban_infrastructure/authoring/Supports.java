@@ -131,9 +131,16 @@ public final class Supports {
   ///
   /// The supports that are left stand in the layout that keeps `least` within each row and
   /// `max_span` over all of them with the abutments, has the smallest total move, then the smallest
-  /// largest move, then moves toward the middle of the structure, then takes the earlier stations.
-  /// Two neighbors of a row never have to stand farther apart than their wanted places do. Rows do
-  /// not keep `least` from one another and may stand in each other, as `TypeLayout` lays them.
+  /// largest move, then moves toward the middle of the structure, then takes the earlier stations,
+  /// those of all rows compared together in order. The order of the rows decides nothing, except
+  /// between rows that differ in the heights of their tops alone. Two neighbors of a row never have
+  /// to stand farther apart than their wanted places do. Rows do not keep `least` from one another
+  /// and may stand in each other, as `TypeLayout` lays them.
+  ///
+  /// Rows bind one another through `max_span` and as mirrored pairs, and in no other way. Rows that
+  /// do not bind each other are placed apart, each with its own largest move and its own moves
+  /// toward the middle. So where the layouts of the rows by themselves keep `max_span`, those are
+  /// the answer.
   ///
   /// A question that is the same seen from either end gets an answer that is too, whenever such a
   /// layout exists, even where another would move less in all. It is the same when its abutments
