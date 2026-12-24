@@ -90,7 +90,7 @@ record BridgeDesign(
                 Ground.level(problem.bounds().min().y()),
                 new TypeRoles(Bridge.BODY, Bridge.SURFACE, Bridge.EDGE, Bridge.FIXTURE),
                 deck,
-                choices(structure, line),
+                choices(structure, line, type),
                 kitPath)
             .keeping(keepOut);
     SupportRows asked = SupportRows.of(type, request);
@@ -300,7 +300,8 @@ record BridgeDesign(
     }
   }
 
-  private static TypeRequest.Choices choices(Element structure, StructureLine line) {
+  private static TypeRequest.Choices choices(
+      Element structure, StructureLine line, StructureType type) {
     OptionalLong span = OptionalLong.empty();
     if (structure.has(Bridge.SPAN.name())) {
       long written = structure.integer(Bridge.SPAN.name());
@@ -314,6 +315,17 @@ record BridgeDesign(
                 + " is "
                 + written
                 + ". Write 1 or more, or leave it out.");
+      }
+      if (type.spec().supports().stream().noneMatch(support -> support.every() > 0)) {
+        throw refuse(
+            structure,
+            line,
+            Bridge.SPAN,
+            "The bridge "
+                + structure.name().text()
+                + " writes span, but its type "
+                + type.name().text()
+                + " has no support that repeats, so span changes nothing. Leave span out.");
       }
       span = OptionalLong.of(written);
     }

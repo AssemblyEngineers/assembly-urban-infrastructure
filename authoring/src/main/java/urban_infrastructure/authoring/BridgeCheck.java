@@ -12,6 +12,7 @@ import java.util.Set;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.StopSubject;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -128,6 +129,58 @@ final class BridgeCheck {
     }
   }
 
+  /// Refuses an abutment in a roadway that `crosses` names, or in the clear height over it. The
+  /// check would refuse its cells without saying what they are of.
+  ///
+  /// @throws Refusal at the first such cell in order of x, then z, then y
+  static void requireAbutmentsOffRoads(BridgeDesign design, Lowered lowered) {
+    List<Position> abutments =
+        lowered.cells().entrySet().stream()
+            .filter(cell -> cell.getValue().part().filter(BridgeCheck::abutment).isPresent())
+            .map(Map.Entry::getKey)
+            .sorted(ORDER)
+            .toList();
+    StructureLine line = design.line();
+    Name element = design.problem().element().name();
+    for (Position at : abutments) {
+      for (int i = 0; i < design.crossed().size(); i++) {
+        Supports.Below road = design.crossed().get(i);
+        for (Position deck : road.cells()) {
+          if (deck.x() != at.x()
+              || deck.z() != at.z()
+              || at.y() < deck.y()
+              || at.y() > deck.y() + design.clearOverRoad()) {
+            continue;
+          }
+          int station =
+              apart(at, line.stations().get(line.first()))
+                      <= apart(at, line.stations().get(line.last()))
+                  ? line.first()
+                  : line.last();
+          String reason =
+              "The bridge "
+                  + element.text()
+                  + " has its abutment at station "
+                  + station
+                  + " in the way of "
+                  + road.name().text()
+                  + ", which crosses names: it stands in the roadway or in the clear height over"
+                  + " it. Move that end of the bridge off the road.";
+          throw new Refusal(reason, new Box(at, at))
+              .at(new StopSubject(element, Bridge.CROSSES.name(), i));
+        }
+      }
+    }
+  }
+
+  private static long apart(Position at, Position station) {
+    return Math.abs(at.x() - station.x()) + Math.abs(at.z() - station.z());
+  }
+
+  private static boolean abutment(Part part) {
+    return body(part, PartClasses.ABUTMENT);
+  }
+
   /// Refuses a set cell that holds part of a tree, or water that its part may not displace. The
   /// check refuses the other blocks that a bridge may not replace.
   ///
@@ -179,7 +232,7 @@ final class BridgeCheck {
 
   /// Whether a part is of the column or footing of a support, or of an abutment.
   private static boolean column(Part part) {
-    return supportColumn(part) || body(part, PartClasses.ABUTMENT);
+    return supportColumn(part) || abutment(part);
   }
 
   /// Whether a part is of the column or footing of a support.

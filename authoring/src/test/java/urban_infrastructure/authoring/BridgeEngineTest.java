@@ -93,6 +93,16 @@ final class BridgeEngineTest {
   }
 
   @Test
+  void countsASupportThatRestsOnRockAsPlaced() {
+    BridgeSite ridge = BridgeSolverTest.overARidge(-9, 9);
+    save(ridge, ridge.solved());
+
+    assertEquals(
+        "blocks_removed 0, supports_moved 0, supports_placed 2, supports_skipped 0",
+        counts(ridge.problem().element(), replaced()));
+  }
+
+  @Test
   void countsEachSupportOnceWhetherItStandsMovedOrIsLeftOut() {
     BridgeSite river = overARiver();
     save(river, river.solved());
