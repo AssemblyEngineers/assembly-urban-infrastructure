@@ -18,7 +18,7 @@ final class TurnedJoinTest {
 
   private static final List<Run> RUNS =
       List.of(
-          new Run("std_arch", 60, 7, 20),
+          new Run("std_arch", 85, 10, 51),
           new Run("covered_bridge", 60, 5, 30),
           new Run("covered_bridge", 60, 7, 20),
           new Run("covered_bridge", 85, 14, 43));
