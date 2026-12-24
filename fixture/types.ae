@@ -16,7 +16,7 @@ bridge_type covered_bridge {
   ]
   braces = [
     { brace = post from = sill to = plate every = 4 },
-    { brace = web from = plate to = ridge every = 2 }
+    { brace = web joint = web_joint from = plate to = ridge every = 2 }
   ]
 }
 
@@ -32,8 +32,8 @@ wall_type flying_buttress {
     { name = pier part = pier every = 8 side = right across = 7 rise = -8 footing = footing }
   ]
   braces = [
-    { brace = web from = pier to = high },
-    { brace = web from = pier to = high from_up = -1 to_up = -1 }
+    { brace = web joint = web_joint from = pier to = high },
+    { brace = web joint = web_joint from = pier to = high from_up = -1 to_up = -1 }
   ]
   slots = [
     { name = pinnacle follows = pier up = 1 }
@@ -51,12 +51,12 @@ bridge_type cable_stayed_fan {
     { name = tower part = tower at = 1/2 side = both across = 2 rise = 6 share_rise = 1/5 long = 2 footing = footing }
   ]
   braces = [
-    { brace = hanger from = tower from_across = -1 to = edge reach = 1/8 },
-    { brace = hanger from = tower from_across = -1 to = edge reach = -1/8 },
-    { brace = hanger from = tower from_across = -1 to = edge reach = 1/4 },
-    { brace = hanger from = tower from_across = -1 to = edge reach = -1/4 },
-    { brace = hanger from = tower from_across = -1 to = edge reach = 3/8 },
-    { brace = hanger from = tower from_across = -1 to = edge reach = -3/8 },
-    { brace = crossbeam from = tower to = tower to_side = opposite }
+    { brace = hanger joint = hanger_joint from = tower from_across = -1 to = edge reach = 1/8 },
+    { brace = hanger joint = hanger_joint from = tower from_across = -1 to = edge reach = -1/8 },
+    { brace = hanger joint = hanger_joint from = tower from_across = -1 to = edge reach = 1/4 },
+    { brace = hanger joint = hanger_joint from = tower from_across = -1 to = edge reach = -1/4 },
+    { brace = hanger joint = hanger_joint from = tower from_across = -1 to = edge reach = 3/8 },
+    { brace = hanger joint = hanger_joint from = tower from_across = -1 to = edge reach = -3/8 },
+    { brace = crossbeam joint = crossbeam_joint from = tower to = tower to_side = opposite }
   ]
 }

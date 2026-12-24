@@ -27,9 +27,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 /// Lays every built-in type out with each shipped kit, read and given out by the Engine's own
 /// reader and view, on a straight line, a curve and slants.
 ///
-/// It does not plan what it lays. The pinned Engine counts the cells of a sloped line, such as
-/// those of a truss, a fan or a rafter, as floating, so a plan of those types has findings until a
-/// later Engine release.
+/// It does not plan what it lays. `planTest` plans the bridge types with sloped lines, whose braces
+/// name joints.
 final class ShippedKitTest {
   @ParameterizedTest
   @ValueSource(strings = {"plain_stone", "modern_concrete"})

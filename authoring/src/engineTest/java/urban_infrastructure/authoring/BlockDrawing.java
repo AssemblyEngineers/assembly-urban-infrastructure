@@ -165,13 +165,18 @@ final class BlockDrawing {
     return List.of(new Box(0, bottom, 0, 16, bottom + 8, 16));
   }
 
-  /// The one stair the kits write: climbing east, which here is away along the path, on the floor.
+  /// The two stairs the kits write: that of a line, climbing east, which here is away along the
+  /// path, on the floor, and that of a joint, upside down with its whole side to the west.
   private static List<Box> stairs(BlockState block) {
-    if (!"east".equals(block.properties().get("facing"))
-        || "top".equals(block.properties().get("half"))) {
-      throw new AssertionError("the pictures draw only a stair that climbs east: " + block);
+    String facing = block.properties().getOrDefault("facing", "north");
+    boolean top = "top".equals(block.properties().get("half"));
+    if (facing.equals("east") && !top) {
+      return List.of(new Box(0, 0, 0, 16, 8, 16), new Box(0, 8, 8, 16, 16, 16));
     }
-    return List.of(new Box(0, 0, 0, 16, 8, 16), new Box(0, 8, 8, 16, 16, 16));
+    if (facing.equals("west") && top) {
+      return List.of(new Box(0, 0, 0, 16, 8, 8), new Box(0, 8, 0, 16, 16, 16));
+    }
+    throw new AssertionError("the pictures draw no stair turned like this: " + block);
   }
 
   /// Links turned by turns, upright or along the path.

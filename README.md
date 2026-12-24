@@ -76,12 +76,20 @@ The two kits are the looks for the structures to come and the reference for writ
 
 Both define the same names, so a design goes from one to the other by changing `kit` alone:
 
-* the roles and braces that the [built-in types](docs/types.md#the-built-in-types) use, and the
-  roles `deck`, `curb`, `parapet`, `gate`, `lamp_post` and `lamp_head`
+* the roles and braces that the [built-in types](docs/types.md#the-built-in-types) use, the roles
+  `deck`, `curb`, `parapet`, `gate`, `lamp_post` and `lamp_head`, and the brace `hanger_joint`
 * the sections `deck_5`, `deck_7`, `deck_9`, `wall_face`, `bore`, `culvert` and `conduit`
 * the parts `lamp_single`, `lamp_double` and `bollard`
 
 [The shipped kits](docs/kits.md) shows a picture of every section, brace and part of both.
+
+The Engine holds a block only through its faces, and the blocks of a sloped line meet along edges
+and at corners. A brace record of a type closes them with `joint`, which names a brace of the kit
+for the blocks that go in between, as [joints](docs/types.md#joints) says. The webs of `std_truss`
+and the crossbeams of `std_truss` and `std_arch` do. A joined web has an upside-down stair under
+each step, and a joined crossbeam under a road on a slant is a staircase in plan. A kit of your own
+for these two types needs `web_joint` and `crossbeam_joint`. In a type of your own, leave `joint`
+out where no line of the record slopes or runs across the grid, as with an upright hanger.
 
 No kind of structure exists yet, so only the tests build from these kits, and no kind has one as its
 default.

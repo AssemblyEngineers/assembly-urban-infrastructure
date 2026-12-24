@@ -13,7 +13,8 @@ ROLE_FIELDS = ("part", "footing", "cap", "coping", "rib", "lamp", "portal", "abu
 # What the kits hold beyond the names the built-in types use.
 OWN_NAMES = {
     "roles": {"deck", "parapet", "gate", "lamp_post", "lamp_head"},
-    "braces": set(),
+    # Only the fan of the fixture slopes its hangers.
+    "braces": {"hanger_joint"},
     "sections": {"deck_5", "deck_7", "deck_9", "wall_face", "bore", "culvert", "conduit"},
     "parts": {"lamp_single", "lamp_double", "bollard"},
 }
@@ -75,10 +76,18 @@ def built_in_names():
 
     return {
         "roles": named(ROLE_FIELDS),
-        "braces": named(("brace",)),
+        "braces": named(("brace", "joint")),
         "sections": named(("section",)),
         "parts": set(),
     }
+
+
+def joint_entries():
+    """The kit's brace entries that a type names as a `joint`, each with the entry it closes."""
+    files = [*sorted((ROOT / "library").glob("*.ae")), ROOT / "fixture/types.ae"]
+    text = shipped_kits.uncommented("".join(file.read_text() for file in files))
+    records = re.findall(r"\{ brace = (\w+) joint = (\w+) ", text)
+    return {joint: brace for brace, joint in records}
 
 
 def support_faults(cells, kit, registry):
@@ -195,17 +204,23 @@ class ShippedKitsTest(unittest.TestCase):
     def test_the_parts_of_a_brace_point_the_way_its_line_runs(self):
         """A brace is written for a path that runs east, which the Engine turns: a stair climbs
         that way, a standing member is upright and a level one of a hanger lies along the path. A
-        level line of another brace can run across the path, so it takes no block that lies."""
+        level line of another brace can run across the path, so it takes no block that lies.
+
+        A joint is turned as its line is, and stands under the upper of two blocks and east of the
+        lower one. So a stair there is upside down, with its whole side to the west."""
         registry = shipped_kits.registry()
+        joints = joint_entries()
+        self.assertEqual({"crossbeam_joint", "hanger_joint", "web_joint"}, set(joints))
         for name, kit in self.kits.items():
             for brace, bands in kit.braces.items():
+                stair = ("west", "top") if brace in joints else ("east", "bottom")
                 for band, string in bands.items():
                     with self.subTest(kit=name, brace=brace, band=band):
                         block, state = shipped_kits.state_of(string, registry)
                         if block.endswith("_stairs"):
-                            self.assertEqual(("east", "bottom"), (state["facing"], state["half"]))
+                            self.assertEqual(stair, (state["facing"], state["half"]))
                         level = band in ("flat", "gentle")
-                        if level and brace == "hanger":
+                        if level and joints.get(brace, brace) == "hanger":
                             self.assertIn(state.get("axis"), (None, "x"))
                         elif level or band == "steep":
                             self.assertIn(state.get("axis"), (None, "y"))

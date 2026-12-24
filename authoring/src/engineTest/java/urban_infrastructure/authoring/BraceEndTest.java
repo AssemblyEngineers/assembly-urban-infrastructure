@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.EngineSite.at;
 import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -23,7 +24,8 @@ import urban_infrastructure.SolvedCell;
 
 /// Where the braces of the built-in bridges end beside a carried deck, over the Engine's lowering.
 /// Each type should lay out on straight slants, on bends and on climbing hosts, with both ends of
-/// every line sharing a face with a block of the structure or of the host's deck.
+/// every line sharing a face with a block of the structure or of the host's deck, and with every
+/// block of the structure joined to the deck through faces.
 final class BraceEndTest {
   private static final List<String> TYPES =
       List.of(
@@ -37,7 +39,8 @@ final class BraceEndTest {
           "cable_stayed_fan");
 
   /// Types of a site's own built as the fan is, under names no rule could know: one tower pair on a
-  /// wider plan, and two pairs.
+  /// wider plan, and two pairs. The second has no footings, which on a level slant can leave a
+  /// patch that no run of faces joins to the rest, with braces or without.
   private static final List<String> OWN =
       List.of(
           """
@@ -49,11 +52,11 @@ final class BraceEndTest {
               { name = mast part = tower at = 1/2 side = both across = 2 rise = 6 share_rise = 1/5 long = 2 footing = footing }
             ]
             braces = [
-              { brace = hanger from = mast from_across = -1 to = lip reach = 1/8 },
-              { brace = hanger from = mast from_across = -1 to = lip reach = -1/8 },
-              { brace = hanger from = mast from_across = -1 to = lip reach = 3/8 },
-              { brace = hanger from = mast from_across = -1 to = lip reach = -3/8 },
-              { brace = crossbeam from = mast to = mast to_side = opposite }
+              { brace = hanger joint = hanger_joint from = mast from_across = -1 to = lip reach = 1/8 },
+              { brace = hanger joint = hanger_joint from = mast from_across = -1 to = lip reach = -1/8 },
+              { brace = hanger joint = hanger_joint from = mast from_across = -1 to = lip reach = 3/8 },
+              { brace = hanger joint = hanger_joint from = mast from_across = -1 to = lip reach = -3/8 },
+              { brace = crossbeam joint = crossbeam_joint from = mast to = mast to_side = opposite }
             ]
           }
           """,
@@ -63,14 +66,14 @@ final class BraceEndTest {
             abutment = anchorage
             guides = [{ name = lip side = both across = 1 part = beam }]
             supports = [
-              { name = mast part = tower at = 1/4 side = both across = 2 rise = 6 share_rise = 1/6 long = 2 footing = footing },
-              { name = other part = tower at = 3/4 side = both across = 2 rise = 6 share_rise = 1/6 long = 2 footing = footing }
+              { name = mast part = tower at = 1/4 side = both across = 2 rise = 6 share_rise = 1/6 long = 2 },
+              { name = other part = tower at = 3/4 side = both across = 2 rise = 6 share_rise = 1/6 long = 2 }
             ]
             braces = [
-              { brace = hanger from = mast from_across = -1 to = lip reach = 1/8 },
-              { brace = hanger from = mast from_across = -1 to = lip reach = -1/8 },
-              { brace = hanger from = other from_across = -1 to = lip reach = 1/8 },
-              { brace = hanger from = other from_across = -1 to = lip reach = -1/8 }
+              { brace = hanger joint = hanger_joint from = mast from_across = -1 to = lip reach = 1/8 },
+              { brace = hanger joint = hanger_joint from = mast from_across = -1 to = lip reach = -1/8 },
+              { brace = hanger joint = hanger_joint from = other from_across = -1 to = lip reach = 1/8 },
+              { brace = hanger joint = hanger_joint from = other from_across = -1 to = lip reach = -1/8 }
             ]
           }
           """);
@@ -80,7 +83,7 @@ final class BraceEndTest {
     {-1, 2}, {2, -1}, {1, -2}, {-2, -1}, {-1, -2}, {3, 1}, {1, 3}, {-3, 1}, {5, 3}, {-3, -5}
   };
 
-  private static List<StructureLine> slants() {
+  static List<StructureLine> slants() {
     var lines = new ArrayList<StructureLine>();
     for (int[] direction : DIRECTIONS) {
       for (int length : new int[] {14, 21, 30, 41, 60, 61}) {
@@ -96,7 +99,7 @@ final class BraceEndTest {
   }
 
   /// Straight lines that climb 1 block in `grade`, some along an axis and most on a slant.
-  private static List<StructureLine> climbs(int grade) {
+  static List<StructureLine> climbs(int grade) {
     var lines = new ArrayList<StructureLine>();
     int[][] directions = {
       {1, 0}, {0, -1}, {1, 1}, {-1, 1}, {2, 1}, {1, 2}, {-2, 1}, {2, -1}, {-1, -2}, {3, 1}, {-3, 1},
@@ -115,7 +118,7 @@ final class BraceEndTest {
     return lines;
   }
 
-  private static List<StructureLine> bends() {
+  static List<StructureLine> bends() {
     var lines = new ArrayList<StructureLine>();
     for (long radius : new long[] {20, 40, 60, 90}) {
       lines.add(EngineSite.turn(radius, 1));
@@ -126,13 +129,14 @@ final class BraceEndTest {
   }
 
   /// The type as it is written, but for a `max_span` that lets it span any of the lines.
-  private static String type(String name) {
+  static String type(String name) {
     return EngineSite.builtIn(name).replaceAll("max_span = \\d+", "max_span = 4096");
   }
 
   /// What became of a type on a line: why it stopped, or the ends of its braces that share a face
-  /// with nothing.
-  record Tried(Optional<String> stop, List<Position> loose, Set<Position> host) {}
+  /// with nothing and the blocks that no run of faces leads to from the host's deck.
+  record Tried(
+      Optional<String> stop, List<Position> loose, Set<Position> apart, Set<Position> host) {}
 
   static Tried tried(String name, StructureLine line) {
     return triedSource(type(name), line);
@@ -143,10 +147,25 @@ final class BraceEndTest {
     try {
       layout = EngineSite.lay(source, BRIDGE, line, TypeDeck.carried(5, 1), Ground.level(70));
     } catch (Refusal refused) {
-      return new Tried(Optional.of(refused.getMessage()), List.of(), Set.of());
+      return new Tried(Optional.of(refused.getMessage()), List.of(), Set.of(), Set.of());
     }
     Set<Position> host = EngineSite.hostDeck(line, 5, 1);
-    return new Tried(Optional.empty(), loose(layout, host), host);
+    Set<Position> all = EngineSite.lowered(layout.forms()).cells().keySet();
+    return new Tried(Optional.empty(), loose(layout, host), apart(all, host), host);
+  }
+
+  /// The blocks of a structure that no run of blocks sharing faces leads to from the host's deck.
+  private static Set<Position> apart(Set<Position> structure, Set<Position> host) {
+    var left = new HashSet<>(structure);
+    var reached = new ArrayDeque<>(host);
+    while (!reached.isEmpty()) {
+      for (Position next : EngineSite.beside(reached.pop())) {
+        if (left.remove(next)) {
+          reached.push(next);
+        }
+      }
+    }
+    return left;
   }
 
   /// The blocks of the two ends of every line that the braces of a sweep lay, read through slots,
@@ -187,11 +206,11 @@ final class BraceEndTest {
   }
 
   /// The ends of lines, saved ones too, that share a face with no block of the host's deck, none
-  /// that something other than their own line sets, and none of their own line that shares a face
-  /// with the deck. A chord that a line runs through on its way to its end holds it. It also holds
-  /// the layout to what it says its lines and joins are: every block of each line is set or is the
-  /// host's, every line of the sweep is one of them, and each join shares a face with a line's end
-  /// and with the deck or another part.
+  /// that something other than their own line and its joints sets, and none of their own that
+  /// shares a face with the deck. A chord that a line runs through on its way to its end holds it.
+  /// It also holds the layout to what it says its lines and joins are: every block of each line is
+  /// set or is the host's, every line of the sweep is one of them, and each join shares a face with
+  /// a line's end and with the deck or another part.
   private static List<Position> loose(TypeLayout layout, Set<Position> host) {
     var loose = new ArrayList<Position>();
     List<BraceLine> lines = layout.braceLines();
@@ -203,7 +222,7 @@ final class BraceEndTest {
     requireJoined(layout, lines, all, host);
     Set<Position> others = unlined(layout, lines);
     for (BraceLine line : lines) {
-      var own = new HashSet<>(line.blocks());
+      Set<Position> own = taken(line);
       for (Position end : List.of(line.from().at(), line.to().at())) {
         boolean held =
             others.contains(end)
@@ -253,14 +272,14 @@ final class BraceEndTest {
           () -> "two cells at " + join.at());
       assertFalse(swept.contains(join.at()), () -> "a join in the sweep at " + join.at());
       assertFalse(
-          lines.stream().anyMatch(line -> line.blocks().contains(join.at())),
+          lines.stream().anyMatch(line -> taken(line).contains(join.at())),
           () -> "a join on a line at " + join.at());
       Set<Position> next = new HashSet<>(EngineSite.beside(join.at()));
       assertFalse(host.contains(join.at()), () -> "a join in the deck at " + join.at());
       assertTrue(
           lines.stream()
               .anyMatch(line -> {
-                var own = new HashSet<>(line.blocks());
+                Set<Position> own = taken(line);
                 boolean atEnd = next.contains(line.from().at()) || next.contains(line.to().at());
                 return atEnd
                     && next.stream()
@@ -286,11 +305,18 @@ final class BraceEndTest {
     return EngineSite.lowered(List.of(bare)).cells().keySet();
   }
 
-  /// The blocks that something other than a line sets.
+  /// The blocks of a line and of its joints.
+  private static Set<Position> taken(BraceLine line) {
+    var taken = new HashSet<>(line.blocks());
+    taken.addAll(line.jointBlocks());
+    return taken;
+  }
+
+  /// The blocks that something other than a line or a joint sets.
   private static Set<Position> unlined(TypeLayout layout, List<BraceLine> lines) {
     var others = new HashSet<>(bare(layout));
     Set<Position> lined =
-        lines.stream().flatMap(line -> line.blocks().stream()).collect(Collectors.toSet());
+        lines.stream().flatMap(line -> taken(line).stream()).collect(Collectors.toSet());
     layout.cells().stream()
         .map(SolvedCell::at)
         .filter(at -> !lined.contains(at))
@@ -306,6 +332,7 @@ final class BraceEndTest {
         Supplier<String> told = () -> name + " " + line.corners();
         assertEquals(Optional.empty(), tried.stop(), told);
         assertEquals(List.of(), tried.loose(), told);
+        assertEquals(Set.of(), tried.apart(), told);
       }
     }
   }
@@ -318,6 +345,7 @@ final class BraceEndTest {
         Supplier<String> told = () -> name + " " + line.corners();
         assertEquals(Optional.empty(), tried.stop(), told);
         assertEquals(List.of(), tried.loose(), told);
+        assertEquals(Set.of(), tried.apart(), told);
       }
     }
   }
@@ -332,6 +360,7 @@ final class BraceEndTest {
         Supplier<String> told = () -> source.lines().findFirst().orElseThrow() + line.corners();
         assertEquals(Optional.empty(), tried.stop(), told);
         assertEquals(List.of(), tried.loose(), told);
+        assertEquals(Set.of(), tried.apart(), told);
       }
     }
   }
@@ -345,6 +374,7 @@ final class BraceEndTest {
           Supplier<String> told = () -> name + " " + line.corners();
           assertEquals(Optional.empty(), tried.stop(), told);
           assertEquals(List.of(), tried.loose(), told);
+          assertEquals(Set.of(), tried.apart(), told);
         }
       }
     }
