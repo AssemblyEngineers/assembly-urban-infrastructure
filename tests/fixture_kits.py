@@ -53,9 +53,15 @@ SHORT_LINES = {
     "curved": ("[[10, -40, 10], [19, -40, 10], [19, -40, 19]]", "[6]"),
 }
 LONGEST = 41
-# The one solve that is planned as well. Its line is slanted, and some of its parapet walls have
-# iron bars or chains over them.
+# A solve that is planned as well. Its line is slanted, and some of its parapet walls have iron bars
+# or chains over them.
 PLANNED_CASE = "std_suspension_slanted_plain_stone"
+# The types with sloped lines. Every one of their solves is planned, since the Engine counts a sloped
+# line as floating unless the joints of its braces close it. The last two are types of the fixture.
+JOINED = ("std_truss", "covered_bridge", "cable_stayed_fan")
+# A road on a slant, level, and the types whose structures carry it in turn.
+SLANTED_ROAD = "test_road slanted_road {\n  line = [[3, -40, 8], [28, -40, 23]]\n  width = 5\n}\n"
+CARRYING = ("std_truss", "cable_stayed_fan")
 # A straight parapet, long enough for every part to stand on it apart from the others.
 PARAPET_RUN = tuple((x, FLOOR, 8) for x in range(4, 29))
 SIDES = ("east", "north", "south", "west")
@@ -431,11 +437,12 @@ def refuse_what_a_wall_cannot_stand_by(ae, site, inputs):
 
 
 def bridge_cases():
-    """A test structure for each built-in bridge type, shipped kit and line, by name."""
-    types = re.findall(
-        r"^bridge_type (std_\w+) \{$(.*?)^\}", (ROOT / "library/bridges.ae").read_text(), re.M | re.S
-    )
-    assert len(types) == 6, [name for name, _ in types]
+    """A test structure for each built-in bridge type and each joined type of the fixture, shipped
+    kit and line, by name."""
+    built_in = (ROOT / "library/bridges.ae").read_text()
+    own = (ROOT / "fixture/types.ae").read_text()
+    types = re.findall(r"^bridge_type (\w+) \{$(.*?)^\}", built_in + own, re.M | re.S)
+    assert len(types) == 8, [name for name, _ in types]
 
     cases = {}
     for type_name, body in types:
@@ -456,10 +463,27 @@ def bridge_cases():
     return cases
 
 
+def carrying_cases():
+    """A test structure that carries the slanted road, for each of its types and shipped kits, by
+    name."""
+    return {
+        f"{type_name}_carrying_{kit}": (
+            f"test_structure {type_name}_carrying_{kit} {{\n"
+            f"  type = {type_name}\n"
+            "  carries = slanted_road\n"
+            "  width = 5\n"
+            f'  kit = "urban_infrastructure:kits/{kit}.aekit"\n'
+            "}\n"
+        )
+        for type_name in CARRYING
+        for kit in shipped_kits.NAMES
+    }
+
+
 def solve_every_bridge_type_with_each_kit(ae, site, inputs):
     """The test kind reads bridge types alone, so no solver takes a wall or a tunnel type yet.
-    `ShippedKitTest` lays those out with each kit. Only `PLANNED_CASE` is planned here, and it has
-    to plan with no finding."""
+    `ShippedKitTest` lays those out with each kit. `PLANNED_CASE` and every solve of a `JOINED` type
+    are planned here, each by itself, and have to plan with no finding."""
     cases = bridge_cases()
     (site / "bridge_cases.ae").write_text("".join(cases.values()))
     results = solve_stale(ae, site, inputs)
@@ -467,8 +491,35 @@ def solve_every_bridge_type_with_each_kit(ae, site, inputs):
     for name, result in results.items():
         assert result["outcome"] == "done" and result["refused"] is None, (name, result)
 
-    accept_solution(site, results[PLANNED_CASE], PLANNED_CASE, "solved", "bridge_cases.ae")
-    (site / "bridge_cases.ae").write_text(cases[PLANNED_CASE])
+    planned = [name for name in cases if name.startswith(JOINED) or name == PLANNED_CASE]
+    assert len(planned) == 19, planned
+    for name in planned:
+        accept_solution(site, results[name], name, "solved", "bridge_cases.ae")
+    # A solved file of an element that the site does not declare stops a plan, so each is put back
+    # for its own plan alone.
+    held = {name: solved_file(site, name).read_bytes() for name in planned}
+    for name in planned:
+        solved_file(site, name).unlink()
+    for name in planned:
+        (site / "bridge_cases.ae").write_text(cases[name])
+        solved_file(site, name).write_bytes(held[name])
+        assert_plan(ae, site, inputs)
+        solved_file(site, name).unlink()
+
+
+def solved_file(site, name):
+    return site / "data/solved" / f"{name}.solved"
+
+
+def plan_what_carries_a_slanted_road(ae, site, inputs, name):
+    """Solve and plan one of the carrying cases. The site is its own, since the road's formation
+    could not be planned without the structure that carried it."""
+    (site / "bridge_cases.ae").write_text(SLANTED_ROAD + carrying_cases()[name])
+    results = solve_stale(ae, site, inputs)
+    assert name in results, sorted(results)
+    for solved, result in results.items():
+        member = "formation" if solved == "slanted_road" else "solved"
+        accept_solution(site, result, solved, member, "bridge_cases.ae")
     assert_plan(ae, site, inputs)
 
 
@@ -488,7 +539,12 @@ def verify_shipped_kits(runtime, target):
         plan_a_wall_beside_a_slab_or_stair(ae, site, inputs)
         refuse_what_a_wall_cannot_stand_by(ae, site, inputs)
     with private_site(target) as site:
-        for name in ("post.ae", "road.ae", "structure.ae", "types.ae"):
+        for name in ("post.ae", "road.ae", "structure.ae"):
             (site / name).unlink()
         solve_every_bridge_type_with_each_kit(ae, site, inputs_with_the_kit_blocks(site))
+    for case in carrying_cases():
+        with private_site(target) as site:
+            for name in ("post.ae", "road.ae", "structure.ae"):
+                (site / name).unlink()
+            plan_what_carries_a_slanted_road(ae, site, inputs_with_the_kit_blocks(site), case)
     print("planned the shipped kits and solved every built-in bridge type with each")

@@ -51,6 +51,14 @@ brace hanger {
   steep = "minecraft:chain[axis=y]"
 }
 
+# Closes the sloped lines of a fan's hangers.
+brace hanger_joint {
+  flat = "minecraft:chain[axis=x]"
+  gentle = "minecraft:chain[axis=x]"
+  diagonal = "minecraft:chain[axis=y]"
+  steep = "minecraft:chain[axis=y]"
+}
+
 # Carries the deck of std_arch on its ribs where they are below it.
 brace post {
   flat = "minecraft:light_gray_concrete"
@@ -67,11 +75,27 @@ brace crossbeam {
   steep = "minecraft:white_concrete"
 }
 
+# Closes a crossbeam where it runs across the grid.
+brace crossbeam_joint {
+  flat = "minecraft:white_concrete"
+  gentle = "minecraft:smooth_quartz_stairs[facing=west,half=top]"
+  diagonal = "minecraft:smooth_quartz_stairs[facing=west,half=top]"
+  steep = "minecraft:white_concrete"
+}
+
 # Joins the two chords of std_truss.
 brace web {
   flat = "minecraft:light_gray_concrete"
   gentle = "minecraft:andesite_slab"
   diagonal = "minecraft:andesite_stairs[facing=east]"
+  steep = "minecraft:light_gray_concrete"
+}
+
+# Closes the sloped lines of the web, under each step.
+brace web_joint {
+  flat = "minecraft:light_gray_concrete"
+  gentle = "minecraft:andesite_stairs[facing=west,half=top]"
+  diagonal = "minecraft:andesite_stairs[facing=west,half=top]"
   steep = "minecraft:light_gray_concrete"
 }
 

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="244" height="52" viewBox="0 0 244 52">
+<title>plain_stone brace_crossbeam_joint</title>
+<g stroke-width="1" stroke-linejoin="round">
+<polygon fill="#93a096" stroke="#58605a" points="2,50 34,50 34,18 2,18"/>
+<polygon fill="#aab4ad" stroke="#666c67" points="2,18 34,18 50,2 18,2"/>
+<polygon fill="#6e7870" stroke="#424843" points="34,50 50,34 50,2 34,18"/>
+<polygon fill="#93a096" stroke="#58605a" points="66,50 98,50 98,34 66,34"/>
+<polygon fill="#aab4ad" stroke="#666c67" points="66,34 98,34 106,26 74,26"/>
+<polygon fill="#6e7870" stroke="#424843" points="98,50 106,42 106,26 98,34"/>
+<polygon fill="#93a096" stroke="#58605a" points="66,34 98,34 98,18 66,18"/>
+<polygon fill="#aab4ad" stroke="#666c67" points="66,18 98,18 114,2 82,2"/>
+<polygon fill="#6e7870" stroke="#424843" points="98,34 114,18 114,2 98,18"/>
+<polygon fill="#93a096" stroke="#58605a" points="130,50 162,50 162,34 130,34"/>
+<polygon fill="#aab4ad" stroke="#666c67" points="130,34 162,34 170,26 138,26"/>
+<polygon fill="#6e7870" stroke="#424843" points="162,50 170,42 170,26 162,34"/>
+<polygon fill="#93a096" stroke="#58605a" points="130,34 162,34 162,18 130,18"/>
+<polygon fill="#aab4ad" stroke="#666c67" points="130,18 162,18 178,2 146,2"/>
+<polygon fill="#6e7870" stroke="#424843" points="162,34 178,18 178,2 162,18"/>
+<polygon fill="#93a096" stroke="#58605a" points="194,50 226,50 226,18 194,18"/>
+<polygon fill="#aab4ad" stroke="#666c67" points="194,18 226,18 242,2 210,2"/>
+<polygon fill="#6e7870" stroke="#424843" points="226,50 242,34 242,2 226,18"/>
+</g>
+</svg>

@@ -16,20 +16,20 @@ A site writes `"urban_infrastructure:kits/modern_concrete.aekit"`.
 
 | Color | Block | Used by |
 | --- | --- | --- |
-| ![light_gray_concrete](kits/colors/light_gray_concrete.svg) | `light_gray_concrete` | `deck`, `pier`, `leg`, `bearing`, `springing`, `anchorage`, `wall`, `lining`, brace `post`, brace `web` |
+| ![light_gray_concrete](kits/colors/light_gray_concrete.svg) | `light_gray_concrete` | `deck`, `pier`, `leg`, `bearing`, `springing`, `anchorage`, `wall`, `lining`, brace `post`, brace `web`, brace `web_joint` |
 | ![smooth_stone_slab](kits/colors/smooth_stone_slab.svg) | `smooth_stone_slab` | `curb` |
 | ![gray_stained_glass_pane](kits/colors/gray_stained_glass_pane.svg) | `gray_stained_glass_pane` | `parapet` |
 | ![iron_block](kits/colors/iron_block.svg) | `iron_block` | `gate` |
 | ![gray_concrete](kits/colors/gray_concrete.svg) | `gray_concrete` | `footing`, `band`, `invert` |
-| ![white_concrete](kits/colors/white_concrete.svg) | `white_concrete` | `cap`, `beam`, `rib`, `chord`, `tower`, `coping`, `tunnel_rib`, brace `crossbeam` |
+| ![white_concrete](kits/colors/white_concrete.svg) | `white_concrete` | `cap`, `beam`, `rib`, `chord`, `tower`, `coping`, `tunnel_rib`, brace `crossbeam`, brace `crossbeam_joint` |
 | ![iron_bars](kits/colors/iron_bars.svg) | `iron_bars` | `cable`, `lamp_post` |
 | ![smooth_stone](kits/colors/smooth_stone.svg) | `smooth_stone` | `plinth`, `portal` |
 | ![sea_lantern](kits/colors/sea_lantern.svg) | `sea_lantern` | `lamp_light`, `lamp_head` |
-| ![chain](kits/colors/chain.svg) | `chain` | brace `hanger` |
+| ![chain](kits/colors/chain.svg) | `chain` | brace `hanger`, brace `hanger_joint` |
 | ![andesite_slab](kits/colors/andesite_slab.svg) | `andesite_slab` | brace `post`, brace `web` |
-| ![andesite_stairs](kits/colors/andesite_stairs.svg) | `andesite_stairs` | brace `post`, brace `web` |
+| ![andesite_stairs](kits/colors/andesite_stairs.svg) | `andesite_stairs` | brace `post`, brace `web`, brace `web_joint` |
 | ![smooth_quartz_slab](kits/colors/smooth_quartz_slab.svg) | `smooth_quartz_slab` | brace `crossbeam` |
-| ![smooth_quartz_stairs](kits/colors/smooth_quartz_stairs.svg) | `smooth_quartz_stairs` | brace `crossbeam` |
+| ![smooth_quartz_stairs](kits/colors/smooth_quartz_stairs.svg) | `smooth_quartz_stairs` | brace `crossbeam`, brace `crossbeam_joint` |
 
 ### Sections
 
@@ -85,6 +85,12 @@ Hangs the deck of std_arch and std_suspension. A level one lies along the path, 
 
 ![hanger of modern_concrete](kits/modern_concrete/brace_hanger.svg)
 
+#### `hanger_joint`
+
+Closes the sloped lines of a fan's hangers.
+
+![hanger_joint of modern_concrete](kits/modern_concrete/brace_hanger_joint.svg)
+
 #### `post`
 
 Carries the deck of std_arch on its ribs where they are below it.
@@ -97,11 +103,23 @@ Runs under the deck of std_arch and std_truss from one side to the other.
 
 ![crossbeam of modern_concrete](kits/modern_concrete/brace_crossbeam.svg)
 
+#### `crossbeam_joint`
+
+Closes a crossbeam where it runs across the grid.
+
+![crossbeam_joint of modern_concrete](kits/modern_concrete/brace_crossbeam_joint.svg)
+
 #### `web`
 
 Joins the two chords of std_truss.
 
 ![web of modern_concrete](kits/modern_concrete/brace_web.svg)
+
+#### `web_joint`
+
+Closes the sloped lines of the web, under each step.
+
+![web_joint of modern_concrete](kits/modern_concrete/brace_web_joint.svg)
 
 ### Parts
 
@@ -136,20 +154,20 @@ A site writes `"urban_infrastructure:kits/plain_stone.aekit"`.
 | ![stone_brick_wall](kits/colors/stone_brick_wall.svg) | `stone_brick_wall` | `parapet`, brace `post` |
 | ![dark_oak_planks](kits/colors/dark_oak_planks.svg) | `dark_oak_planks` | `gate`, `chord` |
 | ![cobblestone](kits/colors/cobblestone.svg) | `cobblestone` | `footing`, `invert` |
-| ![polished_andesite](kits/colors/polished_andesite.svg) | `polished_andesite` | `cap`, `beam`, `anchorage`, `band`, `tunnel_rib`, brace `crossbeam` |
+| ![polished_andesite](kits/colors/polished_andesite.svg) | `polished_andesite` | `cap`, `beam`, `anchorage`, `band`, `tunnel_rib`, brace `crossbeam`, brace `crossbeam_joint` |
 | ![smooth_stone](kits/colors/smooth_stone.svg) | `smooth_stone` | `rib`, `plinth`, `coping`, `portal` |
 | ![iron_bars](kits/colors/iron_bars.svg) | `iron_bars` | `cable` |
 | ![glowstone](kits/colors/glowstone.svg) | `glowstone` | `lamp_light` |
 | ![dark_oak_fence](kits/colors/dark_oak_fence.svg) | `dark_oak_fence` | `lamp_post` |
 | ![lantern](kits/colors/lantern.svg) | `lantern` | `lamp_head` |
-| ![chain](kits/colors/chain.svg) | `chain` | brace `hanger` |
+| ![chain](kits/colors/chain.svg) | `chain` | brace `hanger`, brace `hanger_joint` |
 | ![stone_brick_slab](kits/colors/stone_brick_slab.svg) | `stone_brick_slab` | brace `post` |
 | ![stone_brick_stairs](kits/colors/stone_brick_stairs.svg) | `stone_brick_stairs` | brace `post` |
-| ![polished_andesite_stairs](kits/colors/polished_andesite_stairs.svg) | `polished_andesite_stairs` | brace `crossbeam` |
-| ![spruce_planks](kits/colors/spruce_planks.svg) | `spruce_planks` | brace `web` |
+| ![polished_andesite_stairs](kits/colors/polished_andesite_stairs.svg) | `polished_andesite_stairs` | brace `crossbeam`, brace `crossbeam_joint` |
+| ![spruce_planks](kits/colors/spruce_planks.svg) | `spruce_planks` | brace `web`, brace `web_joint` |
 | ![spruce_slab](kits/colors/spruce_slab.svg) | `spruce_slab` | brace `web` |
-| ![spruce_stairs](kits/colors/spruce_stairs.svg) | `spruce_stairs` | brace `web` |
-| ![stripped_spruce_log](kits/colors/stripped_spruce_log.svg) | `stripped_spruce_log` | brace `web` |
+| ![spruce_stairs](kits/colors/spruce_stairs.svg) | `spruce_stairs` | brace `web`, brace `web_joint` |
+| ![stripped_spruce_log](kits/colors/stripped_spruce_log.svg) | `stripped_spruce_log` | brace `web`, brace `web_joint` |
 
 ### Sections
 
@@ -205,6 +223,12 @@ Hangs the deck of std_arch and std_suspension. A level one lies along the path, 
 
 ![hanger of plain_stone](kits/plain_stone/brace_hanger.svg)
 
+#### `hanger_joint`
+
+Closes the sloped lines of a fan's hangers.
+
+![hanger_joint of plain_stone](kits/plain_stone/brace_hanger_joint.svg)
+
 #### `post`
 
 Carries the deck of std_arch on its ribs where they are below it.
@@ -217,11 +241,23 @@ Runs under the deck of std_arch and std_truss from one side to the other.
 
 ![crossbeam of plain_stone](kits/plain_stone/brace_crossbeam.svg)
 
+#### `crossbeam_joint`
+
+Closes a crossbeam where it runs across the grid.
+
+![crossbeam_joint of plain_stone](kits/plain_stone/brace_crossbeam_joint.svg)
+
 #### `web`
 
 Joins the two chords of std_truss with spruce timber.
 
 ![web of plain_stone](kits/plain_stone/brace_web.svg)
+
+#### `web_joint`
+
+Closes the sloped lines of the web, under each step.
+
+![web_joint of plain_stone](kits/plain_stone/brace_web_joint.svg)
 
 ### Parts
 

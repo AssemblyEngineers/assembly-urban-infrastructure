@@ -67,7 +67,7 @@ bridge_type std_arch {
   braces = [
     { brace = hanger from = rib from_across = -1 to = edge where = above every = 6 },
     { brace = post from = rib from_across = -1 to = edge where = below every = 6 },
-    { brace = crossbeam from = under to = under to_side = opposite every = 6 }
+    { brace = crossbeam joint = crossbeam_joint from = under to = under to_side = opposite every = 6 }
   ]
   slots = [
     { name = parapet follows = rail up = 1 }
@@ -88,9 +88,9 @@ bridge_type std_truss {
     { part = bearing at = 1 to = bottom side = both across = 1 footing = footing }
   ]
   braces = [
-    { brace = web from = bottom to = top every = 6 step = 1/2 },
-    { brace = web from = bottom to = top every = 6 step = -1/2 },
-    { brace = crossbeam from = under to = under to_side = opposite every = 6 }
+    { brace = web joint = web_joint from = bottom to = top every = 6 step = 1/2 },
+    { brace = web joint = web_joint from = bottom to = top every = 6 step = -1/2 },
+    { brace = crossbeam joint = crossbeam_joint from = under to = under to_side = opposite every = 6 }
   ]
   slots = [
     { name = chord follows = top up = 1 }
