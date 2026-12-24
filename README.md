@@ -464,10 +464,12 @@ What the Engine and these rules do not cover:
   uncarried that no such element names, `ae solve` refuses to solve anything, by name too. So write
   a structure for every host that hangs before solving, and when moving a structure to another
   host, declare in the same edit what carries the first.
-* A structure whose blocks replace the natural ground under a station that stands on it leaves that
-  station off the ground at the host's next solve. A structure that carries this host and whose
-  stretch holds the station claims it once it is solved again. Any other, such as a pipe on a path
-  of its own that goes down through the ground beside the road, leaves the host with `AE4173` there.
+* A structure whose blocks replace the natural ground under a station that stands leaves it
+  standing, since the host [keeps what it found there](#the-stand-in-road). A station that is new to
+  the host and finds a structure where its ground was hangs. A structure that carries this host and
+  whose stretch holds the station claims it once it is solved again. Any other, such as a pipe on a
+  path of its own that goes down through the ground beside the road, leaves the host with `AE4173`
+  there.
   The designer then moves that structure, gives the station a carrier, or downgrades the finding at
   the host with a reason, as in `downgrade road { code = "AE4173" reason = "..." }`. The block
   waives the finding for every stretch of the host, one whose carrier is deleted later included.
@@ -477,7 +479,7 @@ What the Engine and these rules do not cover:
 An earthwork that fits a host has to read past the host's built deck, so the host claims its deck
 cells in its formation, as Earthworks'
 [claims](https://github.com/AssemblyEngineers/assembly-earthworks#claim-the-cells-a-structure-holds)
-describe. A road component does three things:
+describe. A road component does five things:
 
 * It keeps the block that each cell of its deck held before it, with Earthworks' `GroundHistory`,
   in its own store, and adds the claims to its formation with `addClaimsTo`.
@@ -485,6 +487,15 @@ describe. A road component does three things:
   block that stands there and no other.
 * It writes each cell of its deck over no block but the one its solve saw there, where it keeps
   such a record of it.
+* It judges whether a station stands by what it found there first. For a column that it held at
+  its last accepted solve it takes the ground it found then, and it reads only a new column from
+  the world. Both of the others change the ground under it: an earthwork that fits it fills there,
+  which would make a hanging station stand, and the abutment of a bridge that carries it takes the
+  ground there, which would make a standing one hang. Judged from the world alone, the fill creeps
+  on until no earthwork can be solved, and a carried bridge cannot be made shorter in one plan.
+* Where its deck covers one half of a plant of two blocks, it takes the other half too. It hands
+  `GroundHistory` the list of those plants as blocks it may replace, writes air in the other half
+  and clears that cell in its plan, since a history refuses to take half of a plant.
 
 ### The stand-in road
 
@@ -496,9 +507,10 @@ It keeps `line`, `radius`, `width`, `kit` and two solved members that one solve 
 `formation` is in Earthworks' format, which an earthwork reads when it lists the road in `fits`.
 `solved` says what the two were solved from, since that format has room for neither: a version
 byte, 3, the digest of the road's own members and the digest of the kit's bytes. After them come the
-stretches that stand on nothing, with their boxes, as
+stretches that stand on nothing, with their boxes, and the cells to clear, as
 [`SolvedFrom`](tests/road/engine/src/main/java/fixture/road/SolvedFrom.java) lays them out. The
-lowerer returns a span for each box, as [above](#what-a-carried-kind-declares).
+lowerer returns a span for each box, as [above](#what-a-carried-kind-declares), and a removal for
+each cell.
 
 It owns its deck, one walked sweep drawn from the kit's section `deck_` and the width, such as
 `deck_3`, so a structure that carries it builds only underneath. The paint `deck` is the surface
@@ -508,7 +520,10 @@ draws gray concrete with a smooth stone edge on each side.
 
 A station stands on the ground when the highest rock or soil block under the center of the deck
 has at most 2 cells between it and the deck, and is at most 8 blocks above the deck's
-surface. At those stations the formation pins the block directly under the deck across the whole
+surface. The road keeps that block's height for the center of each station in
+`data/stores/roadfixture/<name>/stations.tops`, and uses it again for as long as it holds the
+column. So ground that somebody digs or raises there by hand goes unnoticed until the file is
+deleted and the road solved by name. At the stations that stand the formation pins the block directly under the deck across the whole
 width, with 9 clear cells above it for the deck and 8 blocks over it. It asks for nothing
 elsewhere.
 
@@ -721,8 +736,11 @@ where one is at fault, the member, and nothing is written.
 
 A bridge declares a box: the columns of its line or stretch, widened by how far its deck, supports
 and footings reach, and inside a sharp bend as far as those lie from the stretch, from the bottom
-of the world to 8 blocks over its deck, within the site. The solver reads no block outside it, and
-the check refuses a cell outside it. Besides what the check holds it to, a bridge stops on:
+of the world to 8 blocks over its deck, within the site. The solver reads no block outside it but
+where it follows a tree that reaches past it, or looks up what it recorded in a column, which it
+reads from the bottom of the world to the top. The check refuses a cell outside it that the bridge
+sets, and allows one that the plan clears, as part of a tree or a plant or because it would be left
+on nothing, or gives back where the bridge stood before. Besides what the check holds it to, a bridge stops on:
 
 * a line of fewer than 3 stations
 * a stretch of a carried deck with natural ground directly under all of it, which leaves nothing
@@ -731,6 +749,11 @@ the check refuses a cell outside it. Besides what the check holds it to, a bridg
 * a `clear_over_road` or `clear_over_water` outside 1 to 64
 * leaves or vines in its way whose trunk the snapshot does not hold, and a tree that cannot be
   felled without leaving a block on nothing
+* logs in its way that [no grown leaf touches](#trees-plants-and-the-ground-under-a-bridge)
+* a torch or other built block that a cell given back would leave on nothing
+* a carried deck that lies on blocks of the bridge's own, as when a bridge that stands on its own
+  path comes to carry a road on the same line. Roll back or move the bridge first, then let it
+  carry the road
 * water in a cell of anything but a leg, a footing or an abutment, and in those too unless
   `in_water = yes`
 
@@ -764,19 +787,47 @@ bridge `width = 5`. There is no tool yet that picks an element to carry and its 
 A bridge clears the trees and plants in the cells it sets, and in the room up to 8 blocks over a
 deck it builds, by Earthworks' rules. A log there fells its whole tree. The leaves of a tree that
 stays, where they reach into the way, are cut with those that would then decay. The room over a
-carried deck is the carried element's. A felled tree and a cut leaf do not come back when the bridge
-later moves. A felled tree can reach past the box the bridge declares, which then takes it in.
+carried deck is the carried element's.
+
+The review says how many trees are felled and names the lowest log of each, up to 8 of them.
+Check them before you accept. Logs that touch, by a face, an edge or a corner, count as one tree
+where a leaf that grew, one that is not persistent, touches one of them. Logs without such a leaf
+count as built and stop the solve, which names a block and its cell: a wall of logs, and a trunk
+that somebody left standing, which has to be taken away first. A hut of logs that touches a tree
+cannot be told apart from it and goes with it, as with Earthworks.
+
+A felled tree, a plant cleared from the room over the deck and a cut leaf do not come back when
+the bridge later moves. A plant that the bridge itself covered does. Of a plant of two blocks that
+it covers one half of, it takes the other too, and leaves water there where the plant stood in
+water. Snow or another natural block that a cell given back would leave on nothing is cleared.
+Only what the bridge set counts as its own, so a tree or a plant that has come to stand on it
+since is cleared like any other.
 
 The solver keeps the ground that the bridge covers in
 `data/stores/urban_infrastructure/<name>/ground.aeground`, in Earthworks' format, bound to the
 solved file. It reads the ground as it was before the bridge, so a built bridge is solved again over
 itself, and a support may stand where an old one stood. A cell that a new solve no longer uses gets
-its block back in the same plan that builds the new ones.
+its block back in the same plan that builds the new ones. Where the deck lies level with the
+ground, an earthwork that fits the bridge may turn the rock under an abutment into its layer of
+soil. The next solve of the built bridge then takes the abutment one block deeper, and the one
+after that changes nothing.
 
 Every cell that the plan clears or gives back names the block that the solve saw there, so a plan
 takes nothing else. A block that somebody changed in a cell of the bridge stops the next solve,
 which names the block and the cell. Keep the store with the solved file: a solve that finds only one
 of the two stops. So does a solve after a change of the site's height.
+
+A rollback gives back blocks and not files. After you roll a plan back, put these back as they
+were before the solve that the plan built, or the next solve takes the bridge to stand where it no
+longer does:
+
+1. `data/solved/<name>.solved`
+2. `data/solved/<name>.formation`
+3. `data/stores/urban_infrastructure/<name>/ground.aeground`
+
+The same holds for each other element that was solved for the plan, as
+[Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks#move-or-remove-a-built-structure)
+says of its own. Keeping `data/` in version control is the simplest way to do it.
 
 A plan is only made of the elements in the design, so deleting a built bridge leaves its blocks. To
 take one away, roll back the plans that built it, or move it elsewhere first, which gives back the
@@ -844,7 +895,8 @@ Where answers were accepted over the built site, all three solve again, in order
 
 A road and a bridge claim the cells they fill, so an earthwork that lists both in `fits` is solved
 again over them as built, and nothing needs rolling back. A change of the bridge then gives back the
-ground it leaves in the same plan. The test structure claims no cell.
+ground it leaves in the same plan, and the road, which keeps the ground it found, judges its
+stations as before. The test structure claims no cell.
 
 `planTest` imitates the build by writing the planned cells into the capture, and the rollback by
 going back to the first capture.
