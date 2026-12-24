@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -90,6 +91,20 @@ final class BridgeEngineTest {
   private static void save(BridgeSite site, Solution solution) {
     site.files.put("solved", solution.data());
     site.files.put("formation", solution.others().getFirst().data());
+  }
+
+  @Test
+  void countsNoAirOfAnyKindAsABlockTakenAway() {
+    BridgeSite river = overARiver();
+    save(river, river.solved());
+
+    String counted =
+        counts(
+            river.problem().element(),
+            replaced(
+                "minecraft:air", "minecraft:cave_air", "minecraft:void_air", "minecraft:dirt"));
+
+    assertTrue(counted.startsWith("blocks_removed 1,"), counted);
   }
 
   @Test

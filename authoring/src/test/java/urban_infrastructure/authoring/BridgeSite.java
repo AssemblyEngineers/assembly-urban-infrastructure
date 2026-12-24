@@ -23,6 +23,7 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.Setting;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -39,6 +40,13 @@ final class BridgeSite {
   final Map<String, Object> bridge = new HashMap<>();
 
   final Map<String, Object> road = new HashMap<>();
+
+  /// A second element like the road, called `lane`.
+  final Map<String, Object> lane = new HashMap<>();
+
+  /// What the solve gets in place of what was lowered.
+  java.util.function.UnaryOperator<Lowering> relaid = lowered -> lowered;
+
   final Map<String, Long> settings = new HashMap<>();
   final Map<Position, String> blocks = new HashMap<>();
 
@@ -109,6 +117,7 @@ final class BridgeSite {
     Map<String, Element> types = TypeText.read(TypeSources.library());
     Element structure = element("arch", bridge, files);
     Element host = element("road", road, roadFiles);
+    Element other = element("lane", lane, Map.of());
     Setting none = setting(null);
     return proxy(
         Problem.class,
@@ -117,13 +126,17 @@ final class BridgeSite {
               case "element" -> structure;
               case "named" -> {
                 String wanted = ((Name) arguments[0]).text();
-                yield wanted.equals("road") ? host : types.get(wanted);
+                yield switch (wanted) {
+                  case "road" -> host;
+                  case "lane" -> other;
+                  default -> types.get(wanted);
+                };
               }
               case "bounds" -> BOUNDS;
               case "protections" -> protections;
               case "setting" -> none;
               case "world" -> snapshot();
-              case "lower" -> lower(forms(arguments[0]));
+              case "lower" -> relaid.apply(lower(forms(arguments[0])));
               default -> throw new AssertionError(name);
             });
   }
@@ -202,6 +215,10 @@ final class BridgeSite {
           }
           if (asked.equals("numberOrDefault")) {
             return members.getOrDefault("max_grade", new Rational(1, 6));
+          }
+          if (asked.equals("record")) {
+            var boxes = (List<?>) members.get(((Name) arguments[0]).text());
+            return proxy(RecordValue.class, (_, _) -> boxes.get((Integer) arguments[1]));
           }
           String member =
               arguments[0] instanceof Member declared

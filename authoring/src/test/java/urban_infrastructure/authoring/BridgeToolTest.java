@@ -7,6 +7,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.SequenceGesture;
@@ -94,5 +95,17 @@ final class BridgeToolTest {
     assertThrows(
         ToolInputRefused.class, () -> draw(begin(Map.of("radius", List.of(0L, 4L))), PATH));
     assertEquals(2, draw(begin(Map.of("radius", List.of(4L))), PATH).size());
+    var tooMany = IntStream.range(0, 1025).mapToObj(x -> new Position(x, 64, 0)).toList();
+    assertThrows(ToolInputRefused.class, () -> draw(scratch, tooMany));
+  }
+
+  @Test
+  void dropsTheDrawingWhenItIsCancelled() {
+    Session session = declared().tool().scratch(new Name("bridge"), new Name("arch"));
+    session.gesture(new SequenceInput(PATH));
+
+    session.cancel();
+
+    assertEquals(List.of(), session.commit().edits());
   }
 }
