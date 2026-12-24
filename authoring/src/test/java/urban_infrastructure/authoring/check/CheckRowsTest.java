@@ -189,6 +189,29 @@ final class CheckRowsTest {
   }
 
   @Test
+  void aTreeThatIsFelledMayReachPastTheDeclaredBox() {
+    CheckReport report = HandBuilt.bridge().fells(2, 21, 1, "minecraft:oak_leaves").check();
+
+    assertEquals(Map.of(), failed(report));
+  }
+
+  @Test
+  void anyOtherCellClearedOutsideTheDeclaredBoxBreaksTheBox() {
+    HandBuilt bridge = HandBuilt.bridge().world(2, 21, 1, "minecraft:dirt");
+
+    CheckReport report = bridge.removes(2, 21, 1, "minecraft:dirt").check();
+
+    assertOnly(report, "inside_declared_box", at(2, 21, 1));
+  }
+
+  @Test
+  void waterMayTakeThePlaceOfHalfAPlant() {
+    CheckReport report = HandBuilt.bridge().floods(2, 1, 1, "minecraft:kelp").check();
+
+    assertEquals(Map.of(), failed(report));
+  }
+
+  @Test
   void aRemovedBuiltBlockBreaksOnlyTheRemovals() {
     HandBuilt bridge = HandBuilt.bridge().world(2, 1, 1, "minecraft:oak_planks");
 
