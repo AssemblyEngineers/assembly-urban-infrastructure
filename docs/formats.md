@@ -67,6 +67,9 @@ One solution has one encoding:
 * Nothing in the file is a time, a path on disk or a version of anything but the format and the
   solver.
 
+The [carried boxes](#carried-boxes) are the exception. One set of cells can be cut into boxes in
+more than one way, and the file holds the boxes the writer was given.
+
 ### Limits
 
 | What | Limit |
@@ -304,9 +307,9 @@ structure claims the host's own cells whether or not it builds beside them. The 
 under the deck of the host's whole line, the band that Earthworks' `Line.cells` gives for the host's
 `width`. Each belongs to the station nearest to it in plan, the earlier one when two are as near, and
 has that station's height. A box holds columns of the stretch at their heights and as deep as the
-deck, and no column of a station outside the stretch. The writer merges columns in a row along x,
-then rows of one extent beside each other along z. The reader takes any boxes that keep the rules
-above.
+deck, and no column of a station outside the stretch. `TypeLayout.carried` merges columns in a row
+along x, then rows of one extent beside each other along z. The writer only sorts the boxes it is
+given, and the reader takes any that keep the rules above.
 
 ### Checksum
 

@@ -218,7 +218,8 @@ The [test structure](#the-test-structure) uses all of them.
 `StructureLine.read`, `requireSteps` and `requireDeckSteps` throw a `Refusal`, and `KeepOut.met`
 gives one. The solver returns its `stopped()`. `SolvedWriter.write` throws `SolvedWriter.TooLarge`
 or `SolvedWriter.Unlayable` instead, which are not `Refusal`s, so the solver catches both and returns
-a `Stopped` of its own with their message.
+a `Stopped` of its own with their message. The `write` that takes no carried boxes throws an
+`IllegalArgumentException` when the inputs hold `carries`.
 
 `requireSteps` looks at the line before anything is laid. It cannot see what the Engine does with a
 sweep beside a slant or a sharp corner, so a solver also calls `requireDeckSteps` on the cells that
@@ -416,6 +417,10 @@ the same.
   one when two are as near, and has that station's height. The columns are those of
   `Line.cells(width)`. The formation, the spans and the claims of structures all use this rule, so
   a structure from one station to another claims exactly the columns of a span over those stations.
+* A host refuses a line that comes back within its width of itself at another height.
+* The host's own deck has one block in each column, at the height of the station nearest to it. A
+  host refuses a line on which its sweep would lay the deck at another height, as the stand-in does
+  for a climb on a slant.
 * The lowerer returns `Form.Span(box, label)` for boxes that hold exactly the columns of the
   stations that do not stand, each at its height, and no column of a station that does. A box holds
   the block at that height and none above or below it.
@@ -424,7 +429,8 @@ the same.
   makes one finding for each label.
 * The solver decides where the host stands and saves the stretches in its solved file. The lowerer
   lays them and reads no block of the world. The solver takes natural blocks for ground and passes
-  over built ones, so that what holds the deck up is not taken for ground.
+  over built ones, so that what holds the deck up is not taken for ground. A built block is told
+  from natural ground by its block id alone, so the kit of a structure should hold no natural block.
 * A span sets no block. The host sets its own deck, and a box without a cell of that deck is
   `AE4174`.
 
@@ -443,10 +449,14 @@ What the Engine and these rules do not cover:
   a structure for every host that hangs before solving, and when moving a structure to another
   host, declare in the same edit what carries the first.
 * A structure whose blocks replace the natural ground under a station that stands on it leaves that
-  station off the ground at the host's next solve. The station is within the structure's stretch,
-  so the structure claims it once it is solved again.
-* A column has one height even where the line passes over itself, so there neither a span nor a
-  claim names the other deck. The stand-in road refuses such a line.
+  station off the ground at the host's next solve. A structure that carries this host and whose
+  stretch holds the station claims it once it is solved again. Any other, such as a pipe on a path
+  of its own that goes down through the ground beside the road, leaves the host with `AE4173` there.
+  The designer then moves that structure, gives the station a carrier, or downgrades the finding at
+  the host with a reason, as in `downgrade road { code = "AE4173" reason = "..." }`. The block
+  waives the finding for every stretch of the host, one whose carrier is deleted later included.
+* A column has one height even where the line passes over itself, so neither a span nor a claim
+  could name the other deck there. That is why a host refuses such a line.
 
 ### The stand-in road
 
