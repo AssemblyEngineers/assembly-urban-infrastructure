@@ -57,7 +57,7 @@ def check_lock(site, jars):
             raise ValueError(f"The installed {name} component differs from the requested jar")
 
 
-def install(runtime, target, component, earthworks, post, road, structure):
+def install(runtime, target, component, earthworks, post, road, structure, walls):
     """Publish the fixture site once the real loader has accepted every component.
 
     The loader holds each component to the bytecode allow-list as it adds it, so a forbidden class
@@ -70,6 +70,7 @@ def install(runtime, target, component, earthworks, post, road, structure):
         "postfixture": post,
         "roadfixture": road,
         "structurefixture": structure,
+        "walltunnelfixture": walls,
     }
     with staging_site(target) as site:
         for name in ("site.ae", "settings.ae", "types.ae", "post.ae", "road.ae", "structure.ae"):
