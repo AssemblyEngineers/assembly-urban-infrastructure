@@ -6,8 +6,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -22,19 +24,33 @@ import urban_infrastructure.Bridge;
 import urban_infrastructure.StructureMembers;
 
 /// The ground a bridge asks of an earthwork that fits it: a row for each column where it meets the
-/// ground, and none under a span.
+/// ground, none under a span, and a claim on every cell that the bridge fills.
 ///
 /// The columns of each abutment are held at the block under the deck's soffit, with the deck and
 /// [#HEADROOM] blocks over it clear, so that the ground beside an end comes up to the deck and no
-/// higher. The columns that a support stands in are held at the ground that is there, so that an
-/// earthwork neither cuts it from under a leg nor buries the leg. That goes for the columns under a
-/// carried deck too, but for those that the carried element holds in its own formation.
+/// higher. Such a column has a face toward each column of the deck beside it that is past the
+/// abutment, so that the fill behind an end need not slope down under the span. The columns that a
+/// support stands in are held at the ground that is there, and are kept clear up to the soffit, so
+/// that an earthwork neither cuts the ground from under a leg nor buries the leg. That goes for the
+/// columns under a carried deck too, but for those that the carried element holds in its own
+/// formation.
 final class BridgeFormation {
   /// The blocks over a deck that an earthwork leaves open at each abutment.
   static final int HEADROOM = 8;
 
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x).thenComparingLong(Position::z);
+
+  /// The sides of a column in the order of [#NEIGHBORS].
+  private static final List<Formation.Side> SIDES =
+      List.of(Formation.Side.WEST, Formation.Side.EAST, Formation.Side.NORTH, Formation.Side.SOUTH);
+
+  private static final List<Position> NEIGHBORS =
+      List.of(
+          new Position(-1, 0, 0),
+          new Position(1, 0, 0),
+          new Position(0, 0, -1),
+          new Position(0, 0, 1));
 
   /// A row: the height of the block to hold, and how many above it stay clear.
   private record Held(long top, long clear) {}
@@ -43,7 +59,9 @@ final class BridgeFormation {
 
   static ByteBuffer of(BridgeDesign design, Lowered lowered, BridgeRecord record) {
     var rows = new TreeMap<Position, Held>(ORDER);
-    abutments(design, rows);
+    Supports.Walked walk =
+        Supports.walked(design.line(), design.problem()::lower, design.request().roles());
+    Set<Position> abutments = abutments(design, walk, rows);
     footings(design, lowered, rows);
 
     var formation = Formation.builder();
@@ -53,6 +71,7 @@ final class BridgeFormation {
             Math.toIntExact(column.z()),
             Math.toIntExact(held.top()),
             Math.toIntExact(held.clear())));
+    faces(design, walk, abutments, rows, formation);
     record.claim(formation);
     var payload = new ByteArrayOutputStream();
     try {
@@ -63,19 +82,64 @@ final class BridgeFormation {
     return ByteBuffer.wrap(payload.toByteArray());
   }
 
-  private static void abutments(BridgeDesign design, Map<Position, Held> rows) {
+  /// Adds the rows of both ends and returns their columns.
+  private static Set<Position> abutments(
+      BridgeDesign design, Supports.Walked walk, Map<Position, Held> rows) {
     StructureLine line = design.line();
     SupportRows asked = design.asked();
-    Supports.Walked walk = Supports.walked(line, design.problem()::lower, design.request().roles());
+    var columns = new HashSet<Position>();
     for (int station : new int[] {line.first(), line.last()}) {
       long top = asked.soffit(station) - 1;
       long clear = line.stations().get(station).y() - top + HEADROOM;
-      for (long across = asked.left(); across <= asked.right(); across++) {
-        for (Position at : walk.stretch(across, station)) {
-          rows.putIfAbsent(new Position(at.x(), 0, at.z()), new Held(top, clear));
+      for (Position column : columns(design, walk, station)) {
+        columns.add(column);
+        rows.putIfAbsent(column, new Held(top, clear));
+      }
+    }
+    return columns;
+  }
+
+  private static List<Position> columns(BridgeDesign design, Supports.Walked walk, int station) {
+    var columns = new ArrayList<Position>();
+    for (long across = design.asked().left(); across <= design.asked().right(); across++) {
+      for (Position at : walk.stretch(across, station)) {
+        columns.add(new Position(at.x(), 0, at.z()));
+      }
+    }
+    return columns;
+  }
+
+  private static void faces(
+      BridgeDesign design,
+      Supports.Walked walk,
+      Set<Position> abutments,
+      Map<Position, Held> rows,
+      Formation.Builder formation) {
+    StructureLine line = design.line();
+    var past = new HashSet<Position>();
+    // Two stations from each end, since a diagonal line's next column is not always one over.
+    for (int step = 1; step <= 2; step++) {
+      for (int station : new int[] {line.first() + step, line.last() - step}) {
+        if (station > line.first() && station < line.last()) {
+          past.addAll(columns(design, walk, station));
         }
       }
     }
+    past.removeAll(abutments);
+    abutments.stream()
+        .sorted(ORDER)
+        .forEach(column -> {
+          for (int side = 0; side < SIDES.size(); side++) {
+            Position step = NEIGHBORS.get(side);
+            if (past.contains(new Position(column.x() + step.x(), 0, column.z() + step.z()))) {
+              formation.face(
+                  Math.toIntExact(column.x()),
+                  Math.toIntExact(column.z()),
+                  Math.toIntExact(rows.get(column).top()),
+                  SIDES.get(side));
+            }
+          }
+        });
   }
 
   /// The columns that legs and footings stand in, at their highest rock or soil. A column that the
@@ -94,8 +158,9 @@ final class BridgeFormation {
       }
       // The search starts at the deck's height at the station nearest to the column, which a column
       // beside the deck has too. A guide can hang lower in a column than where it is then built.
-      long from = design.asked().soffit(HostLine.nearest(column, stations));
-      ground(design, column, from).ifPresent(height -> rows.put(column, new Held(height, 0)));
+      long soffit = design.asked().soffit(HostLine.nearest(column, stations));
+      ground(design, column, soffit)
+          .ifPresent(top -> rows.put(column, new Held(top, Math.max(0, soffit - 1 - top))));
     }
   }
 
@@ -111,7 +176,8 @@ final class BridgeFormation {
     }
     Element host = design.problem().named(structure.element(carries));
     try {
-      for (Formation.Row row : Formation.read(host.dataFile(Bridge.FORMATION.name()))) {
+      ByteBuffer saved = host.dataFile(Bridge.FORMATION.name());
+      for (Formation.Row row : Formation.decode(saved).rows()) {
         hosted.add(new Position(row.x(), 0, row.z()));
       }
     } catch (IllegalArgumentException | IllegalStateException none) {
