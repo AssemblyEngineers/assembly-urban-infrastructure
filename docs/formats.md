@@ -7,7 +7,7 @@ forms and decides nothing itself. This document is the contract for the bytes in
 | --- | --- | --- |
 | The solved file | The structure's `solved` member, `data/solved/<element>.solved` | AEUI, described here |
 | The formation | The structure's `formation` member, a second solved member | AEFM, which is Earthworks' |
-| The intact ground | This component's own store | AEGS, which is Earthworks' |
+| The intact ground | This component's own store, `data/stores/urban_infrastructure/<element>/ground.aeground` | AEGS, which is Earthworks' |
 
 The Engine adds an envelope of its own to every solved file. It records the settings of the site,
 its bounds and its protections, the registry defaults the solver read and what it read of the world,
@@ -23,8 +23,12 @@ The extension API level is not raised by this: the lowerer reads the formation a
 second solved member and gives them to `Solved.read`. The [test structure](../tests/structure) does
 both.
 
-The published Earthworks 0.1.1 reads AEFM versions 1 to 3. Version 3 is for claims, which a
-structure does not declare yet, so a formation is written as version 1 or 2.
+The published Earthworks 0.1.1 reads AEFM versions 1 to 3. Version 3 is for claims. A bridge claims
+the cells it fills and those it gives back, so its formation is version 3. A formation without a
+claim is version 1, or 2 when it has an opening.
+
+A bridge also keeps the ground it covered, in Earthworks' store format. The store is bound to the
+solved file by digest, so the two are accepted, restored and removed together.
 
 One format serves every kind of structure: `bridge`, `tunnel`, `wall`, `culvert`, `conduit`, `lock`,
 `weir` and `fixtures`. What differs between them is which sections are empty. So there is one reader,
@@ -285,6 +289,9 @@ twice, so no cell can be both cleared and set.
 | A block that joins a loose end of a brace line beside a host's deck | -1 | The part that the line has at that end |
 
 The file keeps the whole block state it expects. The Engine's guards compare the block's id only.
+The lowerer returns a cell that expects a block as a `Form.Removal` over it where the cell has no part,
+and as a `Form.GuardedSolid` where it has one, so a plan never overwrites a block that the solve did
+not see.
 
 ### Carried boxes
 

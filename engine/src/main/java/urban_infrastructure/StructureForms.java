@@ -10,6 +10,7 @@ import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -58,17 +59,24 @@ public final class StructureForms {
     return forms;
   }
 
-  /// The forms of a sweep and of the cells set one by one beside it. A cell without a part, which
-  /// removes ground, has no form here, and neither has what the structure carries. A solver gives
-  /// these to the Engine's lowering, and a lowerer returns [#forms(Element, Solved)].
+  /// The forms of a sweep and of the cells set one by one beside it. A cell without a part removes
+  /// the block it expects, and a cell with both writes its part over that block alone. What the
+  /// structure carries has no form here. A solver gives these to the Engine's lowering, and a
+  /// lowerer returns [#forms(Element, Solved)].
   ///
   /// @param sweep the structure's one walked sweep
   /// @param cells the solved file's cells, each block once
   public static List<Form> forms(Form.Sweep sweep, List<SolvedCell> cells) {
     var parts = new ArrayList<SolvedCell>();
+    var exact = new ArrayList<Form>();
     for (SolvedCell cell : cells) {
-      if (cell.part() != null) {
+      BlockState expected = cell.expected();
+      if (expected == null) {
         parts.add(cell);
+      } else if (cell.part() == null) {
+        exact.add(new Form.Removal(box(cell), List.of(expected.block())));
+      } else {
+        exact.add(new Form.GuardedSolid(box(cell), cell.part(), List.of(expected.block())));
       }
     }
     var forms = new ArrayList<Form>();
@@ -76,7 +84,14 @@ public final class StructureForms {
     if (parts.size() > 0) {
       forms.add(cells(parts));
     }
+    for (Form form : exact) {
+      forms.add(form);
+    }
     return forms;
+  }
+
+  private static Box box(SolvedCell cell) {
+    return new Box(cell.at(), cell.at());
   }
 
   /// One form for all the cells. The entries are handed over in an array since that is the factory
