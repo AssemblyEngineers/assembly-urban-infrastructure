@@ -9,6 +9,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.Element;
@@ -25,6 +26,14 @@ final class HostLineTest {
   private static final Object UNDECLARED = new Object();
 
   private static final Box SITE = new Box(new Position(-64, 0, -64), new Position(63, 127, 63));
+
+  private static final List<Position> CROSSING =
+      List.of(
+          new Position(0, 64, 0),
+          new Position(20, 64, 0),
+          new Position(20, 64, 20),
+          new Position(10, 74, 20),
+          new Position(10, 74, -20));
 
   /// North for four cells, round a corner of radius 2, east to (4, 0), then up two blocks in the
   /// twelve cells to (16, 0).
@@ -397,23 +406,57 @@ final class HostLineTest {
     assertEquals(5, HostLine.nearest(new Position(0, 0, 0), stations));
   }
 
+  /// East at 64, round to the north and up, then south over the first leg at (10, 0). The legs
+  /// cross square, so the columns beside the middle one are under both decks too.
   @Test
-  void givesAColumnTheLinePassesTwiceTheHeightOfTheFirstPass() {
-    // East at 64, round to the north and up, then south over the first leg at (10, 0).
-    var line =
-        List.of(
-            new Position(0, 64, 0),
-            new Position(20, 64, 0),
-            new Position(20, 64, 20),
-            new Position(10, 74, 20),
-            new Position(10, 74, -20));
+  void givesAColumnUnderTwoDecksTheHeightOfEach() {
+    List<Position> roadway = read(Map.of("line", CROSSING, "width", 3L)).roadway();
 
-    List<Position> roadway =
-        read(Map.of("line", line, "radius", List.of(0L, 0L, 0L), "width", 3L)).roadway();
+    for (long x = 9; x <= 11; x++) {
+      for (long z = -1; z <= 1; z++) {
+        assertEquals(List.of(64L, 74L), heights(roadway, x, z), "column " + x + ", " + z);
+      }
+    }
+  }
 
-    assertEquals(
-        List.of(new Position(10, 64, 0)),
-        roadway.stream().filter(cell -> cell.x() == 10 && cell.z() == 0).toList());
+  @Test
+  void givesAColumnUnderOneDeckOfACrossingThatDecksHeightAlone() {
+    List<Position> roadway = read(Map.of("line", CROSSING, "width", 3L)).roadway();
+
+    assertEquals(List.of(64L), heights(roadway, 8, 0));
+    assertEquals(List.of(64L), heights(roadway, 12, 0));
+    assertEquals(List.of(74L), heights(roadway, 10, -2));
+    assertEquals(List.of(74L), heights(roadway, 10, 2));
+  }
+
+  /// The corner at (20, 0) is sharp, and the column outside it is in the band of neither leg alone.
+  @Test
+  void givesTheColumnThatFillsASharpCornerItsNearestStationsHeight() {
+    List<Position> roadway = read(Map.of("line", CROSSING, "width", 3L)).roadway();
+
+    assertEquals(List.of(64L), heights(roadway, 21, -1));
+  }
+
+  /// Beside this sharp turn a leg's own band reaches columns that the whole deck does not have.
+  @Test
+  void givesNoColumnThatTheWholeDeckDoesNotHave() {
+    var line = List.of(new Position(5, 64, 58), new Position(58, 64, 36), new Position(55, 64, 31));
+
+    HostLine road = read(Map.of("line", line, "width", 11L));
+
+    var deck = road.line().cells(11).stream().map(cell -> cell.at()).collect(Collectors.toSet());
+    var columns =
+        road.roadway().stream()
+            .map(at -> new Position(at.x(), 0, at.z()))
+            .collect(Collectors.toSet());
+    assertEquals(deck, columns);
+  }
+
+  private static List<Long> heights(List<Position> roadway, long x, long z) {
+    return roadway.stream()
+        .filter(cell -> cell.x() == x && cell.z() == z)
+        .map(Position::y)
+        .toList();
   }
 
   @Test

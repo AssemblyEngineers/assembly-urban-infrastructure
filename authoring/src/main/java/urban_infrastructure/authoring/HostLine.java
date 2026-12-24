@@ -5,8 +5,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
@@ -18,13 +21,18 @@ import org.assemblyengine.extension.api.space.Position;
 /// "API for other extensions" states the rules this follows.
 ///
 /// @param laid the host's corners laid in plan, with a height for every station
-/// @param roadway one cell for each column under the deck, at the height of the station nearest to
-///   it, in order of x and then z. Where the line passes over itself a column still has one height,
-///   so this does not say where the other deck is
+/// @param roadway the cells of the deck's surface in order of x, then z, then y. A column under one
+///   pass of the line has one cell, at the height of the station nearest to it. A column under
+///   several, where the line passes over itself, has a cell at the height of each
 record HostLine(LaidLine laid, List<Position> roadway) {
   private static final Name LINE = new Name("line");
   private static final Name RADIUS = new Name("radius");
   private static final Name WIDTH = new Name("width");
+
+  private static final Comparator<Position> ROADWAY_ORDER =
+      Comparator.comparingLong(Position::x)
+          .thenComparingLong(Position::z)
+          .thenComparingLong(Position::y);
 
   HostLine {
     roadway = List.copyOf(roadway);
@@ -94,14 +102,12 @@ record HostLine(LaidLine laid, List<Position> roadway) {
     // that cannot be laid along it.
     LaidLine laid = lay(host, corners, radii);
 
-    List<Path.BandCell> band;
     try {
-      band = laid.line().cells(width);
+      return new HostLine(laid, roadway(laid, width));
     } catch (IllegalArgumentException unfit) {
       throw refusal(
           host, "has a deck " + width + " wide that its line cannot carry: " + unfit.getMessage());
     }
-    return new HostLine(laid, roadway(band, laid.stations()));
   }
 
   private static LaidLine lay(Element host, List<Position> corners, List<Long> radii) {
@@ -200,15 +206,50 @@ record HostLine(LaidLine laid, List<Position> roadway) {
   }
 
   /// Gives each column of the deck the height of the station nearest to it in plan, the earlier one
-  /// when two are as near.
-  private static List<Position> roadway(List<Path.BandCell> band, List<Position> stations) {
-    Map<Position, Integer> firstStations = firstStations(stations, 0, stations.size() - 1);
+  /// when two are as near, and the height of every run of the line that passes over it. The band of
+  /// each run is laid by itself, so a run that crosses over another does not take its column from
+  /// it. A run that turns over itself is level, so it has one height there.
+  ///
+  /// A run's band ends square, so beside a sharp corner a column can be in the bands of both legs
+  /// and have both their heights.
+  ///
+  /// @throws IllegalArgumentException when the line or one of its runs cannot carry the width
+  private static List<Position> roadway(LaidLine laid, long width) {
+    List<Position> stations = laid.stations();
+    Set<Position> band = columns(laid.line(), width);
+    var cells = new TreeSet<Position>(ROADWAY_ORDER);
+    var whole = firstStations(stations, 0, stations.size() - 1);
+    for (Position column : band) {
+      cells.add(onSurface(column, stations.get(nearest(column, whole))));
+    }
 
-    return band.stream()
-        .map(Path.BandCell::at)
-        .sorted(Comparator.comparingLong(Position::x).thenComparingLong(Position::z))
-        .map(column -> onSurface(column, stations.get(nearest(column, firstStations))))
-        .toList();
+    int from = 0;
+    for (LaidLine.Run run : laid.runs()) {
+      var passed = firstStations(stations, run.start(), run.end());
+      for (Position column : columns(runLine(laid, from, run.corner()), width)) {
+        if (band.contains(column)) {
+          cells.add(onSurface(column, stations.get(nearest(column, passed))));
+        }
+      }
+      from = run.corner();
+    }
+    return List.copyOf(cells);
+  }
+
+  /// The line of one run by itself: the corners from one that the line passes through to the next.
+  private static Line runLine(LaidLine laid, int from, int to) {
+    var radii = new ArrayList<>(laid.radii().subList(from, to + 1));
+    radii.set(0, 0L);
+    radii.set(radii.size() - 1, 0L);
+    return new Line(laid.corners().subList(from, to + 1), radii);
+  }
+
+  private static Set<Position> columns(Line line, long width) {
+    var columns = new LinkedHashSet<Position>();
+    for (Path.BandCell cell : line.cells(width)) {
+      columns.add(cell.at());
+    }
+    return columns;
   }
 
   /// The first station in each column that a run of the stations passes, by the column at y 0.
