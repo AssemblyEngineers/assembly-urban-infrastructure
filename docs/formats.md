@@ -23,8 +23,8 @@ The extension API level is not raised by this: the lowerer reads the formation a
 second solved member and gives them to `Solved.read`. The [test structure](../tests/structure) does
 both.
 
-The published Earthworks 0.1.0 reads AEFM versions 1 and 2, so a formation is written as one of
-those.
+The published Earthworks 0.1.1 reads AEFM versions 1 to 3. Version 3 is for claims, which a
+structure does not declare yet, so a formation is written as version 1 or 2.
 
 One format serves every kind of structure: `bridge`, `tunnel`, `wall`, `culvert`, `conduit`, `lock`,
 `weir` and `fixtures`. What differs between them is which sections are empty. So there is one reader,

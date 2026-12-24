@@ -9,7 +9,7 @@ import org.assemblyengine.extension.api.space.Box;
 
 /// Why a structure cannot be solved, with the blocks concerned and, where one is at fault, the
 /// member to change. A solver catches it and returns [#stopped()] in place of a solution. It has
-/// the shape of Earthworks' `Refusal`, which the published 0.1.0 does not have.
+/// the shape of Earthworks' `Refusal`.
 ///
 /// A solver of another component gets one from [StructureLine] or [KeepOut], and returns it:
 ///
