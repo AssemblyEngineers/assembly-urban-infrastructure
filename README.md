@@ -81,6 +81,8 @@ Both define the same names, so a design goes from one to the other by changing `
 * the sections `deck_5`, `deck_7`, `deck_9`, `wall_face`, `bore`, `culvert` and `conduit`
 * the parts `lamp_single`, `lamp_double` and `bollard`
 
+[The shipped kits](docs/kits.md) shows a picture of every section, brace and part of both.
+
 No kind of structure exists yet, so only the tests build from these kits, and no kind has one as its
 default.
 
@@ -480,7 +482,7 @@ climb on slants.
 | --- | --- | --- |
 | `validateRuntimePin` | Checks that the pin is well formed and that the build compiles against the Earthworks it names | No |
 | `fixtureTests` | Python tests for the runtime pin, site publication, solve acceptance, the gate harness, the proof terrain and the shipped kits | No |
-| `:authoring:engineTest` | Lays types out over the lowering of the Engine runtime: closed linings, brace ends beside a carried deck, bends, the edge of the site and every built-in type with each shipped kit, and checks that [the pictures of the types](#the-pictures-of-the-types) are current | Yes |
+| `:authoring:engineTest` | Lays types out over the lowering of the Engine runtime: closed linings, brace ends beside a carried deck, bends, the edge of the site and every built-in type with each shipped kit, and checks that the pictures of [the types](#the-pictures-of-the-types) and [the kits](#the-pictures-of-the-kits) are current | Yes |
 | `fixtureSite` | Installs the components into a site under `build/fixture` with `ae component add --file` | Yes |
 | `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, takes the test structures through their stale solves and stops, plans the shipped kits and solves every built-in bridge type with each, checks the library's types in new sites and as copies, and checks that the loader refuses a forbidden class | Yes |
 | `proofTest` | Plans an empty design over the [ground of each proof case](tests/proof/README.md), and over the real cuts that are there | Yes |
@@ -563,6 +565,21 @@ them.
 ```
 
 The task needs the [pinned Engine runtime](#provision-the-engine-runtime).
+
+## The pictures of the kits
+
+[`docs/kits.md`](docs/kits.md) shows one bay of each section of each shipped kit, the four blocks of
+each brace and each part, with the pictures under [`docs/kits`](docs/kits/). The page and the
+pictures are written from the kit files, names, sizes and comments included, in flat colors of our
+own and with no texture of the game.
+
+After a change to a kit, write them again and look at them. The task needs the
+[pinned Engine runtime](#provision-the-engine-runtime), and a block new to a kit needs a color and a
+shape in `BlockLooks` first.
+
+```sh
+./gradlew writeKitPictures
+```
 
 ## What CI runs
 

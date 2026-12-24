@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="244" height="52" viewBox="0 0 244 52">
+<title>plain_stone brace_web</title>
+<g stroke-width="1" stroke-linejoin="round">
+<polygon fill="#7a5a34" stroke="#49361f" points="2,50 34,50 34,18 2,18"/>
+<polygon fill="#977e60" stroke="#5a4b39" points="2,18 34,18 50,2 18,2"/>
+<polygon fill="#5b4327" stroke="#362817" points="34,50 50,34 50,2 34,18"/>
+<polygon fill="#7a5a34" stroke="#49361f" points="66,50 98,50 98,34 66,34"/>
+<polygon fill="#977e60" stroke="#5a4b39" points="66,34 98,34 114,18 82,18"/>
+<polygon fill="#5b4327" stroke="#362817" points="98,50 114,34 114,18 98,34"/>
+<polygon fill="#7a5a34" stroke="#49361f" points="130,50 162,50 162,34 130,34"/>
+<polygon fill="#977e60" stroke="#5a4b39" points="130,34 162,34 178,18 146,18"/>
+<polygon fill="#5b4327" stroke="#362817" points="162,50 178,34 178,18 162,34"/>
+<polygon fill="#7a5a34" stroke="#49361f" points="138,26 170,26 170,10 138,10"/>
+<polygon fill="#977e60" stroke="#5a4b39" points="138,10 170,10 178,2 146,2"/>
+<polygon fill="#5b4327" stroke="#362817" points="170,26 178,18 178,2 170,10"/>
+<polygon fill="#a8854f" stroke="#644f2f" points="194,50 226,50 226,18 194,18"/>
+<polygon fill="#bb9f75" stroke="#705f46" points="194,18 226,18 242,2 210,2"/>
+<polygon fill="#7e633b" stroke="#4b3b23" points="226,50 242,34 242,2 226,18"/>
+</g>
+</svg>
