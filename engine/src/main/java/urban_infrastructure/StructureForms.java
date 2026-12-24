@@ -10,6 +10,7 @@ import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
 /// The forms of a structure that a type was laid out for, as its solver saved them. The lowerer of
@@ -36,11 +37,30 @@ public final class StructureForms {
       throws LoweringRefusal {
     ByteBuffer file = StructureMembers.solvedFile(structure);
     Solved solved = Solved.read(file, roles, StructureMembers.inputs(kind, structure), null);
-    return forms(solved.line().sweep(), solved.cells());
+    return forms(structure, solved);
+  }
+
+  /// The forms of a solved file that a kind has read itself, such as one with a formation: those of
+  /// [#forms(Form.Sweep, List)], and a `Form.Carrier` for each box in which the structure holds up
+  /// the element its member `carries` names.
+  ///
+  /// @param structure the element the file was read for
+  /// @param solved its solved file, which has a line
+  public static List<Form> forms(Element structure, Solved solved) {
+    List<Form> forms = forms(solved.line().sweep(), solved.cells());
+    if (solved.carried().size() > 0) {
+      // The reader takes boxes only beside an input of this member, so the structure writes it.
+      Name carried = structure.element(StructureMembers.CARRIES.name());
+      for (Box box : solved.carried()) {
+        forms.add(new Form.Carrier(carried, box));
+      }
+    }
+    return forms;
   }
 
   /// The forms of a sweep and of the cells set one by one beside it. A cell without a part, which
-  /// removes ground, has no form here.
+  /// removes ground, has no form here. A solver gives these to the Engine's lowering. A lowerer
+  /// returns [#forms(Element, Solved)], which adds what the structure carries.
   ///
   /// @param sweep the structure's one walked sweep
   /// @param cells the solved file's cells, each block once
