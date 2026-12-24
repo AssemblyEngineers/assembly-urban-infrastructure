@@ -148,7 +148,7 @@ final class BridgeSite {
   /// Writes into the world what the plan of an accepted solve writes.
   void build(Solved solved) {
     var laid = solved.cells().stream().filter(cell -> cell.expected() == null).toList();
-    var lowered = (Lowered) lower(StructureForms.forms(solved.line().sweep(), laid));
+    var lowered = (Lowered) relaid.apply(lower(StructureForms.forms(solved.line().sweep(), laid)));
     lowered
         .cells()
         .forEach((at, cell) -> cell.part().ifPresent(part -> built.put(at, cell.state())));

@@ -1,6 +1,5 @@
 package urban_infrastructure.authoring;
 
-import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
 import earthworks.authoring.VegetationClearing;
@@ -88,10 +87,12 @@ final class BridgeClearing {
   private static List<VegetationClearing.Clear> plan(
       BridgeDesign design, BridgeRecord record, Set<Position> cells) {
     try {
+      // Only the logs and leaves of a kit are the bridge's own vegetation. A plant or snow that
+      // has come to stand on one of its blocks reads as if it were in the record too.
       return VegetationClearing.plan(
           design.problem(),
           cells,
-          at -> NaturalGround.vegetation().contains(block(design, at)) && record.owns(at),
+          at -> wood(block(design, at)) && record.owns(at),
           VegetationClearing.Crowns.CUT);
     } catch (Refusal refused) {
       // The line is what a builder moves to leave a tree alone.
@@ -119,6 +120,10 @@ final class BridgeClearing {
             + BridgeCheck.told(at)
             + " would be left on nothing.";
     throw new Refusal(reason, new Box(at, at)).at(design.line().source());
+  }
+
+  private static boolean wood(String block) {
+    return VanillaTraits.logs().contains(block) || VanillaTraits.leaves().contains(block);
   }
 
   /// The captured block at a cell, which vegetation is told by.
