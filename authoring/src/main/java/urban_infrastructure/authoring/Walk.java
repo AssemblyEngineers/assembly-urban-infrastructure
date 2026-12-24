@@ -18,6 +18,7 @@ import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Place;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.lowering.Slot;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
@@ -70,6 +71,16 @@ final class Walk {
     this.centre = path.cells(0);
     this.first = first;
     this.end = Math.min(last + 1, centre.size() - 1);
+  }
+
+  /// The walk of a structure's line, at the height of its first corner.
+  static Walk of(StructureLine line, Function<List<Form>, Lowering> lower, TypeRoles roles) {
+    long base = line.corners().getFirst().y();
+    List<Position> corners =
+        line.corners().stream().map(at -> new Position(at.x(), base, at.z())).toList();
+    var stone = new BlockState("minecraft:stone", Map.of());
+    var probe = Part.of(roles.body(), PartClasses.tag(PartClasses.DECK), stone);
+    return new Walk(corners, line.radii(), lower, probe, line.first(), line.last());
   }
 
   /// The cell of each station of the line, and the way the Engine says it faces.
