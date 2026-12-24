@@ -119,7 +119,7 @@ class Bytes:
 def slots(data):
     """The slots of a solved file, each as `(name, across, up, every, places)`."""
     file = Bytes(data)
-    assert file.take(5) == b"AEUI\2", data[:5]
+    assert file.take(5) == b"AEUI\3", data[:5]
     file.integer()
     file.token()
     file.take(32)
