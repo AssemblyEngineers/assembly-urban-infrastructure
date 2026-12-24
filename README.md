@@ -43,10 +43,11 @@ both, and the site has to rename its own.
 ### Copy a type
 
 A locked library is not edited. To change a type, copy its element into a design file of the site,
-give the copy another name and change that. A copy is an ordinary element, and a solver treats it as
-it treats a type written from scratch. The structures that name the copy are solved from it, and
-those that name the original stay current. From the site directory, with `DIGEST` set to what
-follows `sha256:` in the `libraries` entry of `ae.lock`, the types are in these files.
+give the copy another name and change that. A copy is an ordinary element, and editing it leaves the
+structures that name the original current. The `bridge` kind takes only the shipped types for now,
+and there is no wall or tunnel kind yet, so no structure of this component can name a copy: the
+Engine loads and checks it, and nothing is solved from it. From the site directory, with `DIGEST`
+set to what follows `sha256:` in the `libraries` entry of `ae.lock`, the types are in these files.
 
 ```sh
 ls ".ae/libraries/$DIGEST"/*.ae
@@ -683,7 +684,9 @@ carries. It takes [the members of a structure](#the-members-of-a-structure) and 
 | `formation` | Data file | What the solver saved for earthworks, in Earthworks' format. The solver writes it |
 
 `type` is `std_piers`, the default, `std_bents` or `std_beam`. The other built-in types and every
-other name stop the solve. `kit` left out is the shipped plain stone.
+other name stop the solve, [a copy](#copy-a-type) of one of the three included. No shipped type has
+markings, so no part of a bridge takes the `overlay` role. `kit` left out is the shipped plain
+stone.
 
 On its own path the bridge builds its deck from the kit's section that `section` names, or `deck_`
 and the width, so plain stone draws widths 5, 7 and 9. A section has to be as wide as `width` where
@@ -803,15 +806,20 @@ A declared read, of a digest, a feature or the cells of another element, has tha
 and lowered first. Two elements that read each other have no order. So that the extension never
 makes such a pair:
 
-* A kind of structure declares its reads through `carries` and `type`, and adds none through any
-  other member that can name an earthwork, or anything else that reads the structure. An earthwork
-  reads what it lists in `fits`.
+* A kind of structure declares its reads through `carries` and `type`, and a bridge through
+  `crosses` too. No kind adds one through any other member that can name an earthwork, or anything
+  else that reads the structure. An earthwork reads what it lists in `fits`.
 * A host declares no read of a structure that carries it, or of an earthwork that fits it.
 * A structure type declares no read of the structures that use it.
 
 A design that puts an earthwork in one of those two is still a loop, such as `carries = grade` on
 a structure that `grade` fits. The run then stops before its first job, so it solves nothing else
 either, with `AE3003` `cycle` at each of the two and `AE8029` `cycle`, which names both.
+
+`crosses` reads the line of what it names, so it must not name an earthwork that lists the bridge
+in `fits`. A design that does is a loop of the same kind: `ae solve`, by name or with `--stale`,
+reports `AE3003` `cycle` at both and `AE8029` `cycle` and runs neither, and `ae plan` reports the
+two `AE3003`.
 
 ## The golden results of the built-in types
 
