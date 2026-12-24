@@ -485,7 +485,7 @@ class SupportsTest {
   @Test
   void reachesNoFartherThanEveryLessLeast() {
     // The nearest places clear of the box are 7 from where the support at 25 is wanted.
-    var placed = SupportAsk.straight(60, SupportTerrain.flat(54)).bents().keep(19, 31).placed();
+    var placed = SupportAsk.straight(60, SupportTerrain.flat(54)).bents().keep(20, 29).placed();
 
     assertTrue(place(placed, 25).leftOut());
   }
