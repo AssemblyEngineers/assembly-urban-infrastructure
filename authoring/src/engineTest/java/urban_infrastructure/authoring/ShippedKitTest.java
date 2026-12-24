@@ -47,12 +47,6 @@ final class ShippedKitTest {
       lines.add(TypeLayoutTest.curved(length));
       for (StructureLine line : lines) {
         for (TypeDeck deck : decks(kind)) {
-          // Beside a carried deck the fan has no section to place a hanger from on some lines off
-          // the axes (ASS-286). Its own deck covers those lines.
-          boolean straight = line.corners().getLast().z() == 0;
-          if (!straight && type.equals("cable_stayed_fan") && deck instanceof TypeDeck.Carried) {
-            continue;
-          }
           try {
             solve(types, type, line, deck, kit);
           } catch (Refusal | AssertionError failed) {
@@ -123,7 +117,7 @@ final class ShippedKitTest {
   }
 
   /// The blocks the shipped kits use, as the registry dump of a 1.20.1 site lists them.
-  private static Registry registry() {
+  static Registry registry() {
     try {
       String blocks =
           Files.readString(Path.of("tests/shipped_kits_registry.json"))

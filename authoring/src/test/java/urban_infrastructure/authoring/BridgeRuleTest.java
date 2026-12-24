@@ -717,6 +717,18 @@ final class BridgeRuleTest {
   }
 
   @Test
+  void aLineToAGuideThatNothingBuildsStopsTheSolveBesideAHostsDeck() {
+    var refused =
+        assertThrows(
+            Refusal.class,
+            () -> tied(5, "{ name = top across = 3 up = 6 }, { name = low across = 2 }"));
+
+    assertTrue(
+        refused.getMessage().contains("a line has no built section at station"),
+        refused.getMessage());
+  }
+
+  @Test
   void theSecondEndOfALineAlsoMovesOffTheDeck() {
     TypeCells cells =
         tied(5, "{ name = top across = 3 up = 6 part = g }, { name = low across = 2 }");

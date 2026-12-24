@@ -11,7 +11,9 @@ import java.util.Set;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.lowering.Brace;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SolvedCell;
 
 /// The straight members between guides and supports: the lines of each record, and the Engine's
 /// braces that lay them.
@@ -25,7 +27,9 @@ final class BraceLayout {
   private final List<Leg> legs;
   private final String prefix;
   private final List<Brace> braces = new ArrayList<>();
+  private final List<BraceLine> lines = new ArrayList<>();
   private final Set<Position> cells = new LinkedHashSet<>();
+  private final List<SolvedCell> saved = new ArrayList<>();
   private int names;
 
   /// How far an end is moved off a host's deck.
@@ -34,16 +38,15 @@ final class BraceLayout {
   /// One end of a line: its structure station, its offset and its height.
   private record Point(int station, long across, long height) {}
 
-  /// One line to lay, by the columns it is placed from and how far its ends are from them.
-  private record Line(
-      int station,
-      int step,
-      long fromColumn,
-      long toColumn,
-      long fromAcross,
-      long fromUp,
-      long toAcross,
-      long toUp) {}
+  /// The column an end is placed from, and whether the sweep still has it.
+  private record Column(long across, boolean built) {}
+
+  /// One line to lay, and how far its ends are from the columns they are placed from.
+  private record Line(BraceLine laid, Offsets offsets) {
+    int station() {
+      return laid.from().station();
+    }
+  }
 
   /// What the lines of one Engine brace have in common.
   private record Offsets(int step, long fromAcross, long fromUp, long toAcross, long toUp) {}
@@ -82,23 +85,62 @@ final class BraceLayout {
     return braces;
   }
 
-  /// Every block that a brace takes.
+  /// The lines of every record where they are laid, in the order the Engine gets them.
+  List<BraceLine> lines() {
+    return lines;
+  }
+
+  /// Every block that a line takes.
   Set<Position> cells() {
     return cells;
+  }
+
+  /// The blocks of the lines that the sweep does not lay, to be saved one by one.
+  List<SolvedCell> saved() {
+    return saved;
   }
 
   void lay() {
     for (int i = 0; i < frame.spec.braces().size(); i++) {
       TypeSpec.Bracing record = frame.spec.braces().get(i);
       Brace.Parts parts = parts(i, record);
-      var lines = new LinkedHashSet<Line>();
+      var found = new LinkedHashSet<Line>();
       for (Copy copy : copies(record)) {
         for (int[] stations : stations(record, copy)) {
-          line(i, record, copy, stations[0], stations[1]).ifPresent(lines::add);
+          line(i, record, parts, copy, stations[0], stations[1]).ifPresent(found::add);
         }
       }
-      emit(record, parts, List.copyOf(lines));
+      emit(parts, List.copyOf(found));
     }
+    settle();
+  }
+
+  /// Says which blocks the lines take, and saves those of the lines that the sweep does not lay.
+  private void settle() {
+    Map<Position, BraceLine> holders = holders(lines);
+    cells.addAll(holders.keySet());
+
+    Map<Position, Part> parts =
+        LineBlocks.lower(frame, lines.stream().filter(BraceLine::saved).toList());
+    holders.forEach((at, line) -> {
+      if (line.saved()) {
+        saved.add(new SolvedCell(at, null, parts.get(at)));
+      }
+    });
+  }
+
+  /// The line that has each block of some lines, as between braces of one sweep: where two reach a
+  /// block, the record written first has it, and within a record the later line.
+  ///
+  /// @param lines the lines of the records in the order of `braces`
+  static Map<Position, BraceLine> holders(List<BraceLine> lines) {
+    var holders = new LinkedHashMap<Position, BraceLine>();
+    for (BraceLine line : lines) {
+      for (Position at : line.blocks()) {
+        holders.merge(at, line, (held, next) -> held.row() == next.row() ? next : held);
+      }
+    }
+    return holders;
   }
 
   private Brace.Parts parts(int row, TypeSpec.Bracing record) {
@@ -279,7 +321,12 @@ final class BraceLayout {
   }
 
   private Optional<Line> line(
-      int row, TypeSpec.Bracing record, Copy copy, int fromStation, int toStation) {
+      int row,
+      TypeSpec.Bracing record,
+      Brace.Parts parts,
+      Copy copy,
+      int fromStation,
+      int toStation) {
     Optional<Point> from =
         point(
             record.from(),
@@ -294,37 +341,43 @@ final class BraceLayout {
       return Optional.empty();
     }
 
-    long fromColumn = column(row, from.get());
-    long toColumn = column(row, to.get());
+    Column fromColumn = column(row, from.get());
+    Column toColumn = column(row, to.get());
     Point start = from.get();
     Point end = to.get();
     if (from.get().across() != 0
         && to.get().across() != 0
-        && sameColumn(block(fromColumn, start), block(toColumn, end))) {
+        && sameColumn(block(fromColumn.across(), start), block(toColumn.across(), end))) {
       int move = 0;
       while (move < MOST_MOVED
-          && (hosted(block(fromColumn, out(start, move)))
-              || hosted(block(toColumn, out(end, move))))) {
+          && (hosted(block(fromColumn.across(), out(start, move)))
+              || hosted(block(toColumn.across(), out(end, move))))) {
         move++;
       }
       start = out(start, move);
       end = out(end, move);
     } else {
-      start = cleared(fromColumn, start);
-      end = cleared(toColumn, end);
+      start = cleared(fromColumn.across(), start);
+      end = cleared(toColumn.across(), end);
     }
 
-    requireFree(row, fromColumn, start, toColumn, end);
-    return Optional.of(
-        new Line(
-            frame.first + fromStation,
+    BraceLine.End first = end(fromColumn, start);
+    BraceLine.End second = end(toColumn, end);
+    requireFree(row, first.at(), second.at());
+    var offsets =
+        new Offsets(
             toStation - fromStation,
-            fromColumn,
-            toColumn,
-            start.across() - fromColumn,
-            start.height() - top(fromColumn, fromStation),
-            end.across() - toColumn,
-            end.height() - top(toColumn, toStation)));
+            start.across() - fromColumn.across(),
+            start.height() - top(fromColumn.across(), fromStation),
+            end.across() - toColumn.across(),
+            end.height() - top(toColumn.across(), toStation));
+    boolean unbuilt = !fromColumn.built() || !toColumn.built();
+    return Optional.of(new Line(new BraceLine(row, parts, first, second, unbuilt), offsets));
+  }
+
+  private BraceLine.End end(Column column, Point point) {
+    return new BraceLine.End(
+        block(column.across(), point), frame.first + point.station(), column.across());
   }
 
   // Ends beside a host's deck
@@ -358,7 +411,7 @@ final class BraceLayout {
   }
 
   private long top(long column, int k) {
-    return frame.columns.highest(column, frame.first + k).orElseThrow().top();
+    return frame.columns.topBeforeDeck(column, frame.first + k);
   }
 
   private static boolean kept(TypeSpec.Where where, Point from, Point to) {
@@ -369,11 +422,19 @@ final class BraceLayout {
     };
   }
 
-  private long column(int row, Point point) {
+  /// The column an end is placed from: the built one, or, when a host's deck took every one that it
+  /// could be, the one it would be placed from had the deck taken nothing. The sweep cannot lay a
+  /// line from such a column. Stops when there was none to begin with.
+  private Column column(int row, Point point) {
     int station = frame.first + point.station();
+    Optional<Long> built = frame.columns.placing(point.across(), List.of(station));
+    if (built.isPresent()) {
+      return new Column(built.get(), true);
+    }
     return frame
         .columns
-        .placing(point.across(), List.of(station))
+        .placingBeforeDeck(point.across(), station)
+        .map(across -> new Column(across, false))
         .orElseThrow(() ->
             frame.stop(
                 "braces",
@@ -382,10 +443,9 @@ final class BraceLayout {
                 "a line has no built section at station " + station + " to be placed from"));
   }
 
-  /// Refuses a line that would take a block of a host's deck or of the clear space, and remembers
-  /// the blocks it does take.
-  private void requireFree(int row, long fromColumn, Point from, long toColumn, Point to) {
-    for (Position at : segment(block(fromColumn, from), block(toColumn, to))) {
+  /// Refuses a line that would take a block of a host's deck or of the clear space.
+  private void requireFree(int row, Position from, Position to) {
+    for (Position at : segment(from, to)) {
       if (frame.reserved.contains(at)) {
         throw frame.stop(
             "braces",
@@ -399,7 +459,6 @@ final class BraceLayout {
                 + at.z()
                 + ", which is the deck of the host or the clear space");
       }
-      cells.add(at);
     }
   }
 
@@ -429,23 +488,16 @@ final class BraceLayout {
 
   // The Engine's braces
 
-  private void emit(TypeSpec.Bracing record, Brace.Parts parts, List<Line> lines) {
+  /// Gives the sweep one Engine brace for each run of lines that it can lay. The lines are grouped
+  /// with those it cannot, so that the order of all of them is the one the braces would have.
+  private void emit(Brace.Parts parts, List<Line> found) {
     Map<Offsets, List<Line>> groups = new LinkedHashMap<>();
-    lines.stream()
+    found.stream()
         .sorted(Comparator.comparingInt(Line::station))
-        .forEach(line ->
-            groups
-                .computeIfAbsent(
-                    new Offsets(
-                        line.step(),
-                        line.fromAcross(),
-                        line.fromUp(),
-                        line.toAcross(),
-                        line.toUp()),
-                    _ -> new ArrayList<>())
-                .add(line));
+        .forEach(line -> groups.computeIfAbsent(line.offsets(), _ -> new ArrayList<>()).add(line));
     groups.forEach((offsets, group) -> {
-      for (List<Line> run : runs(group)) {
+      group.forEach(line -> lines.add(line.laid()));
+      for (List<Line> run : runs(group.stream().filter(line -> !line.laid().saved()).toList())) {
         brace(parts, offsets, run);
       }
     });
@@ -476,8 +528,8 @@ final class BraceLayout {
     var to = prefix + "_" + names + "_to";
     names++;
     for (Line line : run) {
-      anchor(line.fromColumn(), line.station(), from);
-      anchor(line.toColumn(), line.station() + line.step(), to);
+      anchor(line.laid().from().column(), line.station(), from);
+      anchor(line.laid().to().column(), line.laid().to().station(), to);
     }
     long every = run.size() == 1 ? 1 : run.get(1).station() - run.getFirst().station();
     braces.add(

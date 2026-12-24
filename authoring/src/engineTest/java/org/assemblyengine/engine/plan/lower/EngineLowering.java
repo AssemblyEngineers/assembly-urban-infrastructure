@@ -35,10 +35,16 @@ public final class EngineLowering {
 
   private EngineLowering() {}
 
-  /// The cells and slot points of some forms within bounds, or why the Engine refuses them.
+  /// The cells and slot points of some forms within bounds, or why the Engine refuses them. It
+  /// knows no block but stone, so it turns none.
   public static Lowering lower(Box bounds, List<Form> forms) {
+    return lower(bounds, forms, REGISTRY);
+  }
+
+  /// As [#lower(Box, List)], with the registry of a site, which says how its blocks turn.
+  public static Lowering lower(Box bounds, List<Form> forms, Registry registry) {
     Formed formed =
-        new FormResolver(FormContext.withoutWorld(bounds, REGISTRY))
+        new FormResolver(FormContext.withoutWorld(bounds, registry))
             .formed(forms, Collections.emptySortedMap(), _ -> Optional.empty(), _ -> true);
     if (!formed.causes().isEmpty()) {
       return new LoweringRefused(formed.causes().stream().map(Object::toString).toList());

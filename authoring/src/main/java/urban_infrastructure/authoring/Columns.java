@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.IntPredicate;
+import java.util.function.LongPredicate;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Section;
@@ -30,6 +31,10 @@ final class Columns {
 
   /// The named copies that braces and slots are placed from, by station.
   private final NavigableMap<Integer, List<Section>> anchors = new TreeMap<>();
+
+  /// The highest cell that each column which gave cells to a host's deck had, by offset and
+  /// station.
+  private final NavigableMap<Long, NavigableMap<Integer, Integer>> yielded = new TreeMap<>();
 
   /// Takes the cells of a run that no part of this rank or a higher one holds.
   void claim(long across, int station, int bottom, int top, Part part, int rank, String name) {
@@ -93,6 +98,13 @@ final class Columns {
     return given;
   }
 
+  /// Records that a column gave cells to a host's deck.
+  ///
+  /// @param top the highest cell it had
+  void yielded(long across, int station, int top) {
+    yielded.computeIfAbsent(across, _ -> new TreeMap<>()).put(station, top);
+  }
+
   List<Span> at(long across, int station) {
     NavigableMap<Integer, List<Span>> stations = columns.get(across);
     return stations == null ? List.of() : stations.getOrDefault(station, List.of());
@@ -129,10 +141,28 @@ final class Columns {
   /// across the line. At the center the nearest on the right comes before one as near on the left.
   /// A column counts as built when it has a cell at every one of the stations.
   Optional<Long> placing(long across, List<Integer> stations) {
-    List<Long> built =
-        columns.keySet().stream()
-            .filter(offset -> stations.stream().allMatch(s -> !at(offset, s).isEmpty()))
-            .toList();
+    return placing(
+        across, offset -> stations.stream().allMatch(station -> !at(offset, station).isEmpty()));
+  }
+
+  /// The column that [#placing] would give at a station had a host's deck taken no cell.
+  Optional<Long> placingBeforeDeck(long across, int station) {
+    return placing(
+        across,
+        offset ->
+            !at(offset, station).isEmpty()
+                || yielded.containsKey(offset) && yielded.get(offset).containsKey(station));
+  }
+
+  /// The highest cell of a column, or of what it had before a host's deck took all of it.
+  int topBeforeDeck(long across, int station) {
+    return highest(across, station)
+        .map(Span::top)
+        .orElseGet(() -> yielded.get(across).get(station));
+  }
+
+  private Optional<Long> placing(long across, LongPredicate counts) {
+    List<Long> built = columns.keySet().stream().filter(counts::test).toList();
     if (built.contains(across)) {
       return Optional.of(across);
     }
