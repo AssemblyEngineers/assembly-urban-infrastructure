@@ -113,39 +113,6 @@ final class BridgeFormationTest {
   }
 
   @Test
-  void zzprobe() {
-    for (int over : new int[] {1, 3, 5, 9}) {
-      BridgeSite site = BridgeSite.straight("std_bents", 91);
-      site.bridge.put("width", 5L);
-      site.ground =
-          (x, z) -> {
-            long base = x <= 1 || x >= 90 ? 63 : Math.max(54, 63 - Math.min(x - 1, 90 - x));
-            long spur =
-                Math.round(64 + over + 0.5 * (-3 - z) - Math.max(0, Math.abs(x - 45) - 5) * 0.5);
-            return Math.min(90, Math.max(base, spur));
-          };
-      // Soil over rock.
-      for (long x = -3; x <= 94; x++) {
-        for (long z = -12; z <= 6; z++) {
-          for (long y = 50; y <= site.ground.applyAsLong(x, z); y++) {
-            site.blocks.put(new Position(x, y, z), "minecraft:dirt");
-          }
-        }
-      }
-      try {
-        var solution = site.solved();
-        System.out.println("PROBE " + over + " " + solution.summary());
-        rows(solution)
-            .forEach((x, r) -> {
-              if (x > 35 && x < 56) System.out.println("PROBE " + x + " " + heights(r));
-            });
-      } catch (AssertionError e) {
-        System.out.println("PROBE " + over + " " + e.getMessage());
-      }
-    }
-  }
-
-  @Test
   void facesEachAbutmentTowardTheSpanAndNothingElse() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
     site.ground = (x, _) -> x <= 0 || x >= 40 ? 70 : 40;
