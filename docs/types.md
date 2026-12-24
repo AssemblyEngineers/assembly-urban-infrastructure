@@ -373,8 +373,14 @@ whether at the deck's height or over or under it, moves outward from the line a 
 until it is clear, at most two blocks. An end at the center stays. When both ends of a line are in
 one column, they move together by the same amount, so a hanger stays upright. The rule for the
 center comes first: when one of them is at the center it stays, and the other moves only until it
-is clear by itself, so such a post can lean. A line that still takes a block of the host's deck
-after that stops the solve.
+is clear by itself, so such a post can lean.
+
+A line can still pass through the deck between two ends that are clear of it, as a level crossbeam
+does under a climbing road. Where neither end's block is in a column of blocks that the deck stands
+in, the line stays where it is and the host's blocks are left out of it, as a deck of the bridge's
+own would take them. The other blocks are saved [one by one](formats.md#cells). Any other line that
+would take a block of the host's deck stops the solve: one with an end in, over or under the deck,
+which has no way out in two blocks.
 
 A line is placed from a built column. Where a host's deck took every column that one of its ends could
 be placed from, the Engine cannot lay the line as a brace, so the solver saves its blocks
@@ -468,7 +474,8 @@ So a tower passes through its cable and a crossbeam ends at the rib without eith
 
 The deck of a host belongs to another element, and the Engine reports two elements that set one
 cell. So cells of a host's deck are left out of the structure, and a brace line that would take one
-stops the solve. The same holds for the clear space of a tunnel.
+stops the solve unless [both its ends are clear of the deck](#braces). The clear space of a tunnel
+is left out too, and every brace line that would take a cell of it stops the solve.
 
 The Engine lays a section over the whole of a station's stretch, so a stretch that reaches such a
 block is left out of the sweep and its other blocks are saved [one by one](formats.md#cells). Where
@@ -705,7 +712,8 @@ the field and the value:
 * a brace with no `every` or `at` and no support at either end
 * two sections or slots with one name, once `_left` and `_right` are added
 * a brace line with no built section at its station to be placed from, a host's deck having taken
-  none, or one that would take a cell of a host's deck
+  none, or one that would take a cell of a tunnel's clear space, or of a host's deck with an end
+  that is not clear of the deck
 * a support longer than the structure, or a drawn section or a rib longer than it
 * a tunnel with a path of its own and no `clear_width`
 * a tunnel that carries something, with a `clear_width` or a kit section whose inside leaves part of
@@ -751,7 +759,7 @@ reads.
 | A guide that is not built | Nothing. What uses it is placed from the built column on the same line when there is one, else from the nearest one inside that, else from the nearest outside. Inside and outside are both on the same side of the line, and the center counts as inside of either side, so nothing is placed from a column across the line. At `center` the nearest on the right comes before one as near on the left. The cell this gives is the guide's place there. An end of a brace or a slot that is moved across is placed in the same way. The solver names the columns it places things from |
 | A support | Sections with the heights of its columns, in keys at the first station it covers and the one after its last. Its cap is a section of the same keys. Its footing has keys of its own, `footing_out` stations wider each way |
 | A kit section | A `Section` for each run of one role in each of its columns, at the stations it is drawn at |
-| A brace | One `Brace` for each run of lines whose stations are evenly spaced and whose ends are the same distance from the sections they are placed from, with the four parts of the kit's brace entry. `step` and `start` are in stations there. A line whose column a host's deck took is no `Brace` but cells |
+| A brace | One `Brace` for each run of lines whose stations are evenly spaced and whose ends are the same distance from the sections they are placed from, with the four parts of the kit's brace entry. `step` and `start` are in stations there. A line whose column a host's deck took, or that passes through the deck, is no `Brace` but cells |
 | A slot | One `Slot`, or two for `side = both`, with `follows` the name of the section |
 | Courses, coping, abutments, lining, ribs, lamps and portals | Sections, as for a support |
 | The clear space of a tunnel | Removals of the natural blocks in it, which the solved file records as intact ground |
