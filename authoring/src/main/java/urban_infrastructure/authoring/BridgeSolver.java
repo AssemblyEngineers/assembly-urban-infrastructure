@@ -62,7 +62,6 @@ final class BridgeSolver implements Solver {
     Problem problem = design.problem();
     StructureLine line = design.line();
     line.requireSteps(design.asked().left(), design.asked().right());
-    BridgeCheck.requireOwnBlocksOffTheCarriedDeck(design, record);
 
     Optional<Stopped> grounded = onGround(design);
     if (grounded.isPresent()) {
@@ -117,7 +116,10 @@ final class BridgeSolver implements Solver {
             cells,
             layout.carried());
     return solution(
-        BridgeWords.summary(design, placed, layout, report), file, formation, record.encode(file));
+        BridgeWords.summary(design, placed, layout, changes.trees(), report),
+        file,
+        formation,
+        record.encode(file));
   }
 
   /// The stop for a stretch of a carried deck with natural ground directly under all of it, at

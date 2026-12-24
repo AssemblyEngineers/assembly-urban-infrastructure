@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
@@ -19,6 +20,9 @@ import urban_infrastructure.authoring.check.CheckReport;
 
 /// What a builder reads of a bridge's solve: why there is no layout, or the summary for review.
 final class BridgeWords {
+  /// How many felled trees a summary names.
+  private static final int TREES_TOLD = 8;
+
   private BridgeWords() {}
 
   /// The stop for a bridge that has no layout, with each thing that stands in its way.
@@ -125,7 +129,11 @@ final class BridgeWords {
 
   /// The spans, every support that is not where the type wants it and what was checked.
   static String summary(
-      BridgeDesign design, Supports.Answer.Placed placed, TypeLayout layout, CheckReport report) {
+      BridgeDesign design,
+      Supports.Answer.Placed placed,
+      TypeLayout layout,
+      List<Position> trees,
+      CheckReport report) {
     var text = new StringBuilder();
     int spans = spans(design, layout);
     text.append(spans)
@@ -142,7 +150,27 @@ final class BridgeWords {
       }
       tell(text, design, placed, legs.subList(from, i));
     }
+    tellFelled(text, trees);
     return text.append(" Checked: ").append(String.join(", ", report.ran())).append('.').toString();
+  }
+
+  /// Says which trees the bridge fells, so that somebody can see them before accepting.
+  private static void tellFelled(StringBuilder text, List<Position> trees) {
+    if (trees.isEmpty()) {
+      return;
+    }
+    int told = Math.min(trees.size(), TREES_TOLD);
+    text.append(" Fells ")
+        .append(trees.size())
+        .append(trees.size() == 1 ? " tree, at " : " trees, at ")
+        .append(
+            trees.subList(0, told).stream()
+                .map(BridgeCheck::told)
+                .collect(Collectors.joining(", ")));
+    if (trees.size() > told) {
+      text.append(" and ").append(trees.size() - told).append(" more");
+    }
+    text.append('.');
   }
 
   /// The openings between what holds the deck: the two abutments and every support that stands.
