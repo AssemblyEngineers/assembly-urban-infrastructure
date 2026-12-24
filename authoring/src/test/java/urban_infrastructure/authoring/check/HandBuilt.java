@@ -58,6 +58,8 @@ final class HandBuilt {
   private final Set<Position> columns = new HashSet<>();
   private final Set<Position> uncaptured = new HashSet<>();
   private final Set<Position> cleared = new HashSet<>();
+  private final Set<Position> beside = new HashSet<>();
+  private final Set<Position> flooded = new HashSet<>();
   private final List<Box> keep = new ArrayList<>();
   private final List<Box> protections = new ArrayList<>();
   private final List<CheckClearance> roads = new ArrayList<>();
@@ -115,6 +117,18 @@ final class HandBuilt {
   HandBuilt removes(long x, long y, long z, BlockState expected) {
     removals.put(new Position(x, y, z), expected);
     return this;
+  }
+
+  /// Clears a tree or a plant beside the structure, which the world holds.
+  HandBuilt fells(long x, long y, long z, String expected) {
+    beside.add(new Position(x, y, z));
+    return world(x, y, z, expected).removes(x, y, z, expected);
+  }
+
+  /// Leaves water in place of the half a plant that the world holds.
+  HandBuilt floods(long x, long y, long z, String expected) {
+    flooded.add(new Position(x, y, z));
+    return world(x, y, z, expected).removes(x, y, z, expected);
   }
 
   /// Puts a block in the world.
@@ -223,8 +237,8 @@ final class HandBuilt {
             carried,
             stretch,
             own,
-            Set.of(),
-            Set.of()));
+            beside,
+            flooded));
   }
 
   private static final Set<String> ROCK = Set.of("minecraft:stone");
