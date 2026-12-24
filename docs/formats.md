@@ -23,7 +23,7 @@ The extension API level is not raised by this: the lowerer reads the formation a
 second solved member and gives them to `Solved.read`. The [test structure](../tests/structure) does
 both.
 
-The published Earthworks 0.1.1 reads AEFM versions 1 to 3. Version 3 is for claims. A bridge claims
+The published Earthworks 0.1.2 reads AEFM versions 1 to 3. Version 3 is for claims. A bridge claims
 the cells it fills and those it gives back, so its formation is version 3. A formation without a
 claim is version 1, or 2 when it has an opening.
 

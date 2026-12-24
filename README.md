@@ -115,7 +115,7 @@ Start with Git, a Java 25 JDK and Python 3.10 or newer as `python3`. The build u
 | --- | --- |
 | Assembly Engine | `extension-api:0.5.25`, `authoring-api:0.2.6` |
 | Assembly Studio | `studio-api:1.8.0`, `studio-testkit:1.8.0` (tests only) |
-| Earthworks | `earthworks-authoring:0.1.1`, `earthworks:0.1.1` (the component jar, for the offline site) |
+| Earthworks | `earthworks-authoring:0.1.2`, `earthworks:0.1.2` (the component jar, for the offline site) |
 
 The Earthworks version is written once, in
 [`gradle/engine-runtime.json`](gradle/engine-runtime.json).
@@ -172,7 +172,7 @@ against the result.
 
 [`gradle/engine-runtime.json`](gradle/engine-runtime.json) pins the Engine revision, the Studio
 revision whose installer builds it, the digest of the vanilla physics pack, the Earthworks
-version and the runtime's `path` below your home directory. Earthworks 0.1.1 pins an earlier
+version and the runtime's `path` below your home directory. Earthworks 0.1.2 pins an earlier
 Engine revision, so a runtime provisioned for it is not enough here.
 
 To provision it, run the following from the root of this repository. The Studio installer

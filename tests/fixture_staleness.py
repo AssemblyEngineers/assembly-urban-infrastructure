@@ -167,7 +167,7 @@ def follow_the_site(ae, site, inputs):
     edit(site / "site.ae", "max = [31, 8, 31]", "max = [31, 8, 30]")
     settle(ae, site, inputs, ALL)
 
-    # Earthworks 0.1.1 keeps the height of the site with its saved ground, so a change of it stops
+    # Earthworks 0.1.2 keeps the height of the site with its saved ground, so a change of it stops
     # the earthwork. Putting it back leaves nothing to solve.
     edit(site / "site.ae", "max = [31, 8, 30]", "max = [31, 9, 30]")
     stopped = run(ae, site, "solve", "--stale", *inputs, expect=1)[-1]["result"]
@@ -191,7 +191,7 @@ def follow_a_build(ae, site, inputs):
     """Building what was planned makes all three stale, since the solvers of the road and the
     earthwork and the structure's check read cells that are now different. The road and the
     structure can be solved again over what stands.
-    The earthwork cannot, since Earthworks 0.1.1 surveys no built block that it did not write, so
+    The earthwork cannot, since Earthworks 0.1.2 surveys no built block that it did not write, so
     `ae solve --stale` stops there and proposes nothing. A rollback makes the answers from before
     the build current again. Once others were accepted over the built site, all three solve."""
     cells = settle(ae, site, inputs, ALL)
