@@ -214,6 +214,40 @@ final class SupportRowsTest {
   }
 
   @Test
+  void theHighestBlockOfAColumnIsThatOfItsParapetOrGuideOrCarriedDeck() {
+    Map<String, Element> types =
+        TypeText.read(
+            """
+            bridge_type railed {
+              guides = [
+                { name = edge side = both },
+                { name = rail up = 3 part = beam }
+              ]
+              supports = [{ part = pier every = 8 }]
+            }
+            """);
+
+    // The deck is at 64 with a parapet on each edge, and the rail runs 3 over its middle.
+    assertEquals(
+        List.of(65L, 64L, 67L, 64L, 65L),
+        acrossAtStation7(
+            SupportRows.of(
+                    type(types, "railed"),
+                    request(14, TypeDeck.section(new Name("full_5")), Ground.level(FLOOR)))
+                .highest()));
+    SupportRows carried =
+        SupportRows.of(
+            type(TypeText.read(TypeSources.library()), "std_piers"),
+            request(14, TypeDeck.carried(5, 2), Ground.level(FLOOR)));
+    assertEquals(List.of(63L, 63L, 63L, 63L, 63L), acrossAtStation7(carried.lowest()));
+    assertEquals(List.of(64L, 64L, 64L, 64L, 64L), acrossAtStation7(carried.highest()));
+  }
+
+  private static List<Long> acrossAtStation7(Map<Position, Long> columns) {
+    return IntStream.rangeClosed(-2, 2).mapToObj(z -> columns.get(new Position(7, 0, z))).toList();
+  }
+
+  @Test
   void aLegOnAGuideIsAskedAtTheHeightTheGuideHasOnceItHasMovedWithTheLeg() {
     Map<String, Element> types = TypeText.read(LEANING);
     Ground level = Ground.level(FLOOR);

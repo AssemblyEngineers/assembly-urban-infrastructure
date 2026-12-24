@@ -12,8 +12,8 @@ import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Position;
 
 /// What [Supports] is asked for a bridge type: one row for each record of its `supports`, in the
-/// type's order, with every leg and cap where [TypeLayout] lays it, and the lowest block over each
-/// column under the deck.
+/// type's order, with every leg and cap where [TypeLayout] lays it, and the lowest and highest block
+/// in each column of the deck.
 ///
 /// ```java
 /// SupportRows asked = SupportRows.of(type, request);
@@ -85,6 +85,36 @@ final class SupportRows {
     return lowest;
   }
 
+  /// The world height of the highest block in each column of [#lowest], of the same things: the
+  /// deck with its parapets, the guides that are built and a carried deck.
+  Map<Position, Long> highest() {
+    Map<Position, Long> highest = new HashMap<>(lowest());
+    // Laying the deck claimed its cells, and nothing else is claimed here.
+    for (long across : frame.columns.offsets()) {
+      for (int station = frame.first; station <= frame.last(); station++) {
+        Optional<Columns.Span> top = frame.columns.highest(across, station);
+        if (top.isPresent()) {
+          rises(highest, across, station, top.get().top());
+        }
+      }
+    }
+    for (int i = 0; i < frame.spec.guides().size(); i++) {
+      TypeSpec.Guide guide = frame.spec.guides().get(i);
+      if (guide.part().isPresent()) {
+        for (GuideRun run : guides.runs(i, Map.of())) {
+          for (long across : frame.across(run.sign(), guide.across(), guide.wide())) {
+            for (int station = run.from(); station <= run.to(); station++) {
+              rises(highest, across, station, run.height(station));
+            }
+          }
+        }
+      }
+    }
+    frame.hostColumns.forEach((column, surface) ->
+        highest.merge(column, frame.world(surface), Math::max));
+    return highest;
+  }
+
   private void hanging(Map<Position, Long> lowest, GuideRun run, TypeSpec.Guide guide) {
     for (long across : frame.across(run.sign(), guide.across(), guide.wide())) {
       for (int station = run.from(); station <= run.to(); station++) {
@@ -96,6 +126,12 @@ final class SupportRows {
   private void hangs(Map<Position, Long> lowest, long across, int station, long height) {
     for (Position at : frame.walk.stretch(across, station)) {
       lowest.merge(new Position(at.x(), 0, at.z()), frame.world(height), Math::min);
+    }
+  }
+
+  private void rises(Map<Position, Long> highest, long across, int station, long height) {
+    for (Position at : frame.walk.stretch(across, station)) {
+      highest.merge(new Position(at.x(), 0, at.z()), frame.world(height), Math::max);
     }
   }
 
