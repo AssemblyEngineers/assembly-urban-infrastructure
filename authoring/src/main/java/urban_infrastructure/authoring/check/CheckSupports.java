@@ -207,8 +207,10 @@ final class CheckSupports {
     }
     // The ground is read only under what no column holds, so that a change to it elsewhere under
     // the structure leaves the solve current.
+    // Of the carried deck, only the stretch is tried for resting on ground, so that nothing is read
+    // under the deck elsewhere.
     var whole = new TreeSet<Position>(cells.set().keySet());
-    whole.addAll(cells.request().carried());
+    whole.addAll(cells.request().carriedStretch());
     var loose = new HashSet<Position>();
     for (Position at : whole) {
       if (!reached.contains(at) && onRock(cells, at)) {

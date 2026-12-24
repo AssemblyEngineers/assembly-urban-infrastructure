@@ -44,9 +44,10 @@ import urban_infrastructure.authoring.KeepOut;
 /// @param carried the blocks of the whole deck of the element the structure carries, or none. They
 ///   stay that element's, and a column, a cap and the floating search go through them as through
 ///   the structure's own
-/// @param carriedStretch those of `carried` along the structure's own stretch, or none. Only
-///   `deck_is_continuous` reads them. A stretch that passes over itself at another height fails
-///   that row, which reads the highest block of a column
+/// @param carriedStretch those of `carried` along the structure's own stretch, or none.
+///   `deck_is_continuous` reads them, and only they are tried for lying on natural bearing, so that
+///   the ground under the rest of the carried deck is not read. A stretch that passes over itself
+///   at another height fails `deck_is_continuous`, which reads the highest block of a column
 /// @param own the cells the structure has recorded as its own, which it may replace and remove
 public record CheckRequest(
     CheckKind kind,

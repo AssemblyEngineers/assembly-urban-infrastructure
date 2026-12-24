@@ -51,6 +51,14 @@ final class GuideLayout {
     return runs;
   }
 
+  /// Claims the cells of every built guide that goes along the whole structure, with those that
+  /// join its climbs, as they are where no support has moved.
+  void claimBuilt() {
+    for (int i = 0; i < frame.spec.guides().size(); i++) {
+      build(frame.spec.guides().get(i), i, runs(i, Map.of()));
+    }
+  }
+
   /// The runs of one guide that goes along the whole structure, not drawn, or none where the moves
   /// leave it no stretch. A guide over the spans has none here, since the spans are not known until
   /// every support stands.

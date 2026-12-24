@@ -5,9 +5,11 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
@@ -46,7 +48,13 @@ final class BridgeSite {
   /// The solved files that the bridge has, by member.
   final Map<String, ByteBuffer> files = new HashMap<>();
 
+  /// The same for the road.
+  final Map<String, ByteBuffer> roadFiles = new HashMap<>();
+
   final List<Box> protections = new ArrayList<>();
+
+  /// The cells of the world that a solve has read.
+  final Set<Position> read = new HashSet<>();
 
   /// The height of the highest ground in a column, by x and z.
   java.util.function.LongBinaryOperator ground = (_, _) -> 40;
@@ -99,8 +107,8 @@ final class BridgeSite {
 
   Problem problem() {
     Map<String, Element> types = TypeText.read(TypeSources.library());
-    Element structure = element("arch", bridge);
-    Element host = element("road", road);
+    Element structure = element("arch", bridge, files);
+    Element host = element("road", road, roadFiles);
     Setting none = setting(null);
     return proxy(
         Problem.class,
@@ -134,6 +142,7 @@ final class BridgeSite {
           if (!HostLine.contains(BOUNDS, at)) {
             throw new IllegalStateException("not captured");
           }
+          read.add(at);
           return new BlockState(block(at.x(), at.y(), at.z()), Map.of());
         });
   }
@@ -166,7 +175,7 @@ final class BridgeSite {
     return new Lowered(cells, slots);
   }
 
-  private Element element(String name, Map<String, Object> members) {
+  private Element element(String name, Map<String, Object> members, Map<String, ByteBuffer> saved) {
     return proxy(
         Element.class,
         (asked, arguments) -> {
@@ -180,7 +189,7 @@ final class BridgeSite {
             return TypeSite.kit(lacking);
           }
           if (asked.equals("dataFile")) {
-            ByteBuffer file = files.get(((Name) arguments[0]).text());
+            ByteBuffer file = saved.get(((Name) arguments[0]).text());
             if (file == null) {
               throw new IllegalStateException("nothing is saved");
             }

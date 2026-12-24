@@ -15,6 +15,7 @@ import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.StructureMembers;
@@ -31,7 +32,8 @@ import urban_infrastructure.StructureMembers;
 /// @param clearOverRoad the blocks that stay clear over a road
 /// @param clearOverWater the blocks that stay clear over water
 /// @param crossed the roadways of what `crosses` names
-/// @param carried the surface blocks of the whole deck of the carried element, or none
+/// @param carried the surface blocks of the whole deck of the carried element, or none: one for
+///   each column at the height of its nearest station, and both where the line passes over itself
 /// @param stretch those of `carried` along the bridge's own stations
 /// @param ground which blocks are natural ground
 record BridgeDesign(
@@ -216,15 +218,13 @@ record BridgeDesign(
               + ".");
     }
 
-    HostLine host = HostLine.read(problem, hostName);
-    var stations = HostLine.firstStations(line.stations(), 0, line.stations().size() - 1);
-    for (Position at : host.roadway()) {
-      carried.add(at);
-      int nearest = HostLine.nearest(at, stations);
-      if (nearest >= line.first() && nearest <= line.last()) {
-        stretch.add(at);
-      }
-    }
+    // The line was read from the host, which refuses a host whose deck cannot be laid.
+    List<Position> stations = line.stations();
+    List<Path.BandCell> band = line.line().cells(width);
+    carried.addAll(CarriedDeck.surface(stations, band, 0, stations.size() - 1));
+    // A column that the line passes over twice keeps the deck at both heights.
+    carried.addAll(HostLine.crossings(LaidLine.of(line.corners(), line.radii()), width));
+    stretch.addAll(CarriedDeck.surface(stations, band, line.first(), line.last()));
     return TypeDeck.carried(width, 1);
   }
 
