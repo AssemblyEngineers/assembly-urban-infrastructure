@@ -113,6 +113,32 @@ record BridgeDesign(
         NaturalGround.read(problem));
   }
 
+  /// The box that the bridge declares: the columns of its stretch, widened by how far its deck,
+  /// supports and footings reach, from the bottom of the world to the top of its deck with the
+  /// headroom that its formation keeps clear, within the site. Every block that the solve reads and
+  /// every cell that it sets is in it. It comes from the line and the type and not from the cells
+  /// laid, so that the check can find a layout wrong.
+  Box declared() {
+    // One more, since a column beside a line that runs on a slant is not square to a station.
+    long reach = asked.reach() + 1;
+    Box stretch = around(line.stations().subList(line.first(), line.last() + 1));
+    Box site = problem.bounds();
+    long top =
+        asked.highest().values().stream().mapToLong(Long::longValue).max().orElse(stretch.max().y())
+            + BridgeFormation.HEADROOM;
+    var min =
+        new Position(
+            Math.max(site.min().x(), stretch.min().x() - reach),
+            Math.max(site.min().y(), BridgeSolver.WORLD_BOTTOM),
+            Math.max(site.min().z(), stretch.min().z() - reach));
+    var max =
+        new Position(
+            Math.min(site.max().x(), stretch.max().x() + reach),
+            Math.min(site.max().y(), top),
+            Math.min(site.max().z(), stretch.max().z() + reach));
+    return new Box(min, max);
+  }
+
   /// The request to lay the type over the ground that the supports were placed on.
   TypeRequest over(Ground placed) {
     return new TypeRequest(

@@ -122,7 +122,7 @@ final class BridgeFormation {
   }
 
   private static OptionalLong ground(BridgeDesign design, Position column, long from) {
-    long bottom = design.problem().bounds().min().y();
+    long bottom = design.declared().min().y();
     for (long y = from; y >= bottom; y--) {
       var at = new Position(column.x(), y, column.z());
       NaturalGround.Kind kind =

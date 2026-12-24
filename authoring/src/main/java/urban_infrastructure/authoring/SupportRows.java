@@ -57,6 +57,31 @@ final class SupportRows {
     return frame.right;
   }
 
+  /// How far from the line, in blocks across it, the deck, a built guide, a leg with its footing or
+  /// a cap reaches.
+  long reach() {
+    long reach = Math.max(-frame.left, frame.right);
+    for (TypeSpec.Guide guide : frame.spec.guides()) {
+      if (guide.part().isPresent()) {
+        for (int sign : Frame.signs(guide.side())) {
+          for (long across : frame.across(sign, guide.across(), guide.wide())) {
+            reach = Math.max(reach, Math.abs(across));
+          }
+        }
+      }
+    }
+    for (Supports.Row row : rows()) {
+      for (Supports.Across leg : row.legs()) {
+        reach = Math.max(reach, Math.max(-leg.from(), leg.to()) + row.footingOut());
+      }
+      if (row.cap().isPresent()) {
+        Supports.Across cap = row.cap().get().columns();
+        reach = Math.max(reach, Math.max(-cap.from(), cap.to()));
+      }
+    }
+    return reach;
+  }
+
   /// The world height of the lowest block of the deck at a line station, joining cells aside.
   long soffit(int station) {
     return frame.world(deck.soffit(station));

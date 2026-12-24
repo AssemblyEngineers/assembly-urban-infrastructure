@@ -59,7 +59,7 @@ final class BridgeCheck {
         design.keepOut(),
         lowered.cells(),
         removed,
-        design.problem().bounds(),
+        design.declared(),
         world,
         roads,
         List.of(new CheckClearance(water(design, lowered), design.clearOverWater())),
@@ -85,9 +85,9 @@ final class BridgeCheck {
         .stretch()
         .forEach(at -> bottoms.merge(new Position(at.x(), 0, at.z()), at.y(), Math::min));
     var surfaces = new HashSet<Position>();
-    Box site = design.problem().bounds();
+    long bottom = design.declared().min().y();
     bottoms.forEach((column, lowest) -> {
-      long down = Math.max(site.min().y(), lowest - design.clearOverWater());
+      long down = Math.max(bottom, lowest - design.clearOverWater());
       for (long y = lowest - 1; y >= down; y--) {
         var at = new Position(column.x(), y, column.z());
         Optional<BlockState> block = block(design, at);
