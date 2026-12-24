@@ -845,6 +845,10 @@ reads.
 
 The order in [which cell wins](#which-cell-wins) goes into the `tag` of each part. With equal tags
 the Engine lets a later section win and a brace win over any section, which is the other way round.
+A support's cap has its support's tag followed by `c`, so that the [check](../README.md#check) can
+tell the cells of a cap from those of a column. Where two places of one support stand so close on a
+climb that the cap of one and a column of the other reach one block, the later of the two tags as
+text has it.
 
 The Engine moves a section evenly between two keys that match in number, order, name and part, and
 changes it in a step between two that do not. Two things follow:

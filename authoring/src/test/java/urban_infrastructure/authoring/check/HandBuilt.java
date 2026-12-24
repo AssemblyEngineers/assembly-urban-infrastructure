@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.check;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -31,18 +33,20 @@ import urban_infrastructure.authoring.SolvedWriter;
 /// A small bridge written by hand as a solved file of single cells, over stone up to y 0 with air
 /// above it, which every row passes. A test changes one thing and checks what the rows make of it.
 ///
-/// Its deck is at y 10 from x 0 to 10 and from z 0 to 2, on a beam under the middle. An abutment
-/// stands at each end and a pier at x 5 with a leg on each side and a cap. A road runs under it at
-/// x 3 and a water lies under x 7.
+/// Its deck is at y 10 from x 0 to 10 and from z 0 to 2, on a beam under the middle, and it has to
+/// cover a station at each x along z 1. An abutment stands at each end and a pier at x 5 with a leg
+/// on each side and a cap across them. A road runs under it at x 3 and a water lies under x 7.
 final class HandBuilt {
   static final Name ARCH = new Name("arch");
 
   private static final Role BODY = role("body", SpatialClass.BODY);
   private static final Role SURFACE = role("surface", SpatialClass.SURFACE);
+  private static final Role EDGE = role("edge", SpatialClass.EDGE);
 
   static final Part DECK = part(SURFACE, "t900", "minecraft:smooth_stone");
   static final Part BEAM = part(BODY, "t800", "minecraft:stone_bricks");
   static final Part PIER = part(BODY, "t600", "minecraft:stone_bricks");
+  static final Part CAP = part(BODY, "t600c", "minecraft:stone_bricks");
   static final Part ABUTMENT = part(BODY, "t500", "minecraft:stone_bricks");
 
   private final Map<Position, Part> cells = new LinkedHashMap<>();
@@ -50,13 +54,22 @@ final class HandBuilt {
   private final Map<Position, BlockState> blocks = new HashMap<>();
   private final Set<Position> own = new HashSet<>();
   private final Set<Position> carried = new HashSet<>();
+  private final Set<Position> columns = new HashSet<>();
+  private final Set<Position> uncaptured = new HashSet<>();
+  private final Set<Position> cleared = new HashSet<>();
   private final List<Box> keep = new ArrayList<>();
   private final List<Box> protections = new ArrayList<>();
   private final List<CheckClearance> roads = new ArrayList<>();
   private final List<CheckClearance> water = new ArrayList<>();
   private Box declared = box(-1, -5, -2, 11, 20, 4);
+  private long bottom = -64;
 
   private HandBuilt() {}
+
+  /// The same bridge with nothing set, cleared or asked of it but what a test adds.
+  static HandBuilt nothing() {
+    return new HandBuilt();
+  }
 
   static HandBuilt bridge() {
     var bridge = new HandBuilt();
@@ -66,9 +79,12 @@ final class HandBuilt {
     bridge.set(10, 1, 0, 10, 9, 2, ABUTMENT);
     // The odd stations of a layout end their tags in one more character.
     Part pier = part(BODY, "t600x", "minecraft:stone_bricks");
-    bridge.set(5, 1, 0, 5, 8, 0, pier);
-    bridge.set(5, 1, 2, 5, 8, 2, pier);
-    bridge.set(5, 8, 1, 5, 8, 1, pier);
+    bridge.set(5, 1, 0, 5, 7, 0, pier);
+    bridge.set(5, 1, 2, 5, 7, 2, pier);
+    bridge.set(5, 8, 0, 5, 8, 2, part(BODY, "t600cx", "minecraft:stone_bricks"));
+    for (long x = 0; x <= 10; x++) {
+      bridge.covers(x, 10, 1);
+    }
     bridge.roads.add(new CheckClearance(surface(3, 4), 4));
     bridge.water.add(new CheckClearance(surface(7, 4), 4));
     return bridge;
@@ -92,13 +108,21 @@ final class HandBuilt {
   }
 
   HandBuilt removes(long x, long y, long z, String expected) {
-    removals.put(new Position(x, y, z), state(expected));
+    return removes(x, y, z, state(expected));
+  }
+
+  HandBuilt removes(long x, long y, long z, BlockState expected) {
+    removals.put(new Position(x, y, z), expected);
     return this;
   }
 
   /// Puts a block in the world.
   HandBuilt world(long x, long y, long z, String block) {
-    blocks.put(new Position(x, y, z), state(block));
+    return world(x, y, z, state(block));
+  }
+
+  HandBuilt world(long x, long y, long z, BlockState block) {
+    blocks.put(new Position(x, y, z), block);
     return this;
   }
 
@@ -109,6 +133,29 @@ final class HandBuilt {
 
   HandBuilt carries(long x, long y, long z) {
     carried.add(new Position(x, y, z));
+    return this;
+  }
+
+  /// Adds a station whose column the deck has to cover.
+  HandBuilt covers(long x, long y, long z) {
+    columns.add(new Position(x, y, z));
+    return this;
+  }
+
+  /// Leaves a block out of the snapshot.
+  HandBuilt lacks(long x, long y, long z) {
+    uncaptured.add(new Position(x, y, z));
+    return this;
+  }
+
+  /// Clears a cell as the lowering gives it, without a part.
+  HandBuilt clears(long x, long y, long z) {
+    cleared.add(new Position(x, y, z));
+    return this;
+  }
+
+  HandBuilt bottomAt(long y) {
+    bottom = y;
     return this;
   }
 
@@ -149,7 +196,11 @@ final class HandBuilt {
       }
     }
 
-    var world = new CheckWorld(snapshot(), NATURAL::contains, ROCK::contains, -64);
+    for (Position at : cleared) {
+      lowered.put(at, new LoweredCell(state("minecraft:air"), Optional.empty()));
+    }
+
+    var world = new CheckWorld(snapshot(), NATURAL::contains, ROCK::contains, bottom);
     return StructureCheck.run(
         new CheckRequest(
             CheckKind.BRIDGE,
@@ -160,12 +211,14 @@ final class HandBuilt {
             world,
             roads,
             water,
+            columns,
             carried,
             own));
   }
 
   private static final Set<String> ROCK = Set.of("minecraft:stone");
-  private static final Set<String> NATURAL = Set.of("minecraft:stone", "minecraft:dirt");
+  private static final Set<String> NATURAL =
+      Set.of("minecraft:stone", "minecraft:dirt", "minecraft:kelp");
 
   /// The bridge as a solver saves it and a lowerer reads it.
   private Solved solved() {
@@ -176,14 +229,14 @@ final class HandBuilt {
     var inputs = new SolvedInputs(new Name("bridge"), digest);
     try {
       ByteBuffer file = SolvedWriter.write(1, inputs, null, null, saved);
-      return Solved.read(file, List.of(BODY, SURFACE), inputs, null);
+      return Solved.read(file, List.of(BODY, SURFACE, EDGE), inputs, null);
     } catch (LoweringRefusal refused) {
       throw new AssertionError(refused);
     }
   }
 
   /// Stone up to y 0 and air above it, down to the bottom of the world at y -64.
-  private SnapshotWorld snapshot() {
+  SnapshotWorld snapshot() {
     return (SnapshotWorld)
         Proxy.newProxyInstance(
             SnapshotWorld.class.getClassLoader(),
@@ -193,12 +246,30 @@ final class HandBuilt {
                 throw new AssertionError(method.getName());
               }
               var at = new Position((int) arguments[0], (int) arguments[1], (int) arguments[2]);
-              if (at.y() < -64) {
+              if (at.y() < -64 || uncaptured.contains(at)) {
                 throw new IllegalStateException("not captured");
               }
               return blocks.getOrDefault(
                   at, state(at.y() <= 0 ? "minecraft:stone" : "minecraft:air"));
             });
+  }
+
+  static void assertSound(HandBuilt bridge) {
+    assertEquals(Map.of(), failed(bridge.check()));
+  }
+
+  static void assertOnly(CheckReport report, String row, Position... cells) {
+    assertEquals(Map.of(row, List.of(cells)), failed(report));
+  }
+
+  static Map<String, List<Position>> failed(CheckReport report) {
+    var failed = new LinkedHashMap<String, List<Position>>();
+    report.failures().forEach(failure -> failed.put(failure.row(), failure.cells()));
+    return failed;
+  }
+
+  static Position at(long x, long y, long z) {
+    return new Position(x, y, z);
   }
 
   static Set<Position> surface(long x, long y) {
@@ -221,8 +292,17 @@ final class HandBuilt {
     return cells;
   }
 
+  /// A parapet's part, of the class of a deck's edge, tagged like the pier.
+  static Part edge() {
+    return part(EDGE, "t600", "minecraft:stone_brick_wall");
+  }
+
   private static Role role(String name, SpatialClass spatial) {
     return new Role(new RoleName("urban_infrastructure:" + name), spatial, Scope.UNSCOPED);
+  }
+
+  static Part part(String tag) {
+    return part(BODY, tag, "minecraft:stone_bricks");
   }
 
   private static Part part(Role role, String tag, String block) {
@@ -231,5 +311,9 @@ final class HandBuilt {
 
   static BlockState state(String block) {
     return new BlockState(block, Map.of());
+  }
+
+  static BlockState waterlogged(String block) {
+    return new BlockState(block, Map.of("waterlogged", "true"));
   }
 }

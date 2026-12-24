@@ -55,4 +55,10 @@ final class PartClasses {
   static String tag(int rank) {
     return "t" + rank;
   }
+
+  /// The tag of a support's cap: its support's, followed by `c`. It tells the finished cells of a
+  /// cap from those of a column, which have to reach bearing.
+  static String capTag(int rank) {
+    return tag(rank) + "c";
+  }
 }

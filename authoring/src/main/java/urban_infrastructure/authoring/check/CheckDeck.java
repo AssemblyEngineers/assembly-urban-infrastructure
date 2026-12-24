@@ -20,19 +20,25 @@ final class CheckDeck {
 
   private CheckDeck() {}
 
-  /// The cells of every step of two blocks or more between two columns that share a side, those of
-  /// every piece of the deck but the largest, and the missing cells of every hole. A structure
-  /// without a deck fails with all its cells.
+  /// The columns that the deck has to cover and does not, the cells of every step of two blocks or
+  /// more between two columns that share a side, those of every piece of the deck but the largest,
+  /// and the missing cells of every hole. A structure without a deck fails with all its cells too,
+  /// and one that sets no cell with every column, whatever deck it carries.
   static Collection<Position> broken(CheckCells cells) {
     var tops = new HashMap<Position, Long>();
     for (Position at : cells.deck()) {
       tops.merge(column(at), at.y(), Math::max);
     }
-    if (tops.isEmpty()) {
-      return cells.set().keySet();
-    }
-
     var broken = new ArrayList<Position>();
+    if (tops.isEmpty()) {
+      broken.addAll(cells.set().keySet());
+    }
+    boolean nothing = cells.set().isEmpty();
+    for (Position station : cells.request().deckColumns()) {
+      if (nothing || !tops.containsKey(column(station))) {
+        broken.add(station);
+      }
+    }
     broken.addAll(steps(tops));
     broken.addAll(loosePieces(tops));
     broken.addAll(holes(tops));

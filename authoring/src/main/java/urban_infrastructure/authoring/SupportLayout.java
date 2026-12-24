@@ -213,7 +213,8 @@ final class SupportLayout {
 
   /// A beam across the whole deck, directly under the soffit.
   private void cap(Placement place, TypeSpec.Support support, int rank) {
-    Part part = frame.structural(support.cap().get(), rank, "supports", place.entry(), "cap");
+    Part column = frame.structural(support.cap().get(), rank, "supports", place.entry(), "cap");
+    Part part = Part.of(column.role(), PartClasses.capTag(rank), column.content());
     long under = this.under.applyAsLong(places.middleOf(place));
     for (long across = frame.left - support.capOut();
         across <= frame.right + support.capOut();

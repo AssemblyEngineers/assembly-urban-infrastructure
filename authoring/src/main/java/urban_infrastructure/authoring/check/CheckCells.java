@@ -6,7 +6,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -27,8 +26,9 @@ final class CheckCells {
 
   private static final int FIRST_SUPPORT = 600;
 
-  /// A rank as a tag writes it. The tag of an odd station ends in one more character.
-  private static final Pattern TAG = Pattern.compile("t(\\d{1,9})x?");
+  /// A rank as a tag writes it, followed by `c` for a cap. The tag of an odd station ends in one
+  /// more character.
+  private static final Pattern TAG = Pattern.compile("t(\\d{1,9})(c?)x?");
 
   private static final Set<String> AIR =
       Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air");
@@ -89,19 +89,25 @@ final class CheckCells {
     return set.containsKey(at) || request.carried().contains(at);
   }
 
-  /// The rank of a cell of a support or an abutment, empty for any other cell.
-  OptionalInt support(Position at) {
+  /// What a cell is of a support or an abutment: the rank that tells them apart, and whether it is
+  /// a cap's, the rest being their columns.
+  record Held(int rank, boolean cap) {}
+
+  /// Empty for a cell that is of no support and no abutment.
+  Optional<Held> support(Position at) {
     LoweredCell cell = set.get(at);
     if (cell == null) {
-      return OptionalInt.empty();
+      return Optional.empty();
     }
     Part part = cell.part().orElseThrow();
     Matcher tag = TAG.matcher(part.tag());
     if (part.role().spatialClass() != SpatialClass.BODY || !tag.matches()) {
-      return OptionalInt.empty();
+      return Optional.empty();
     }
     int rank = Integer.parseInt(tag.group(1));
-    return rank >= ABUTMENT && rank <= FIRST_SUPPORT ? OptionalInt.of(rank) : OptionalInt.empty();
+    return rank >= ABUTMENT && rank <= FIRST_SUPPORT
+        ? Optional.of(new Held(rank, !tag.group(2).isEmpty()))
+        : Optional.empty();
   }
 
   static boolean abutment(int rank) {
@@ -157,6 +163,14 @@ final class CheckCells {
 
   static Position up(Position at, long blocks) {
     return new Position(at.x(), at.y() + blocks, at.z());
+  }
+
+  /// The six cells that share a face with a cell.
+  static List<Position> faces(Position at) {
+    var faces = new ArrayList<>(beside(at));
+    faces.add(up(at, -1));
+    faces.add(up(at, 1));
+    return faces;
   }
 
   /// The four cells that share a side with a cell at its height.

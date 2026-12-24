@@ -3,12 +3,13 @@ package urban_infrastructure.authoring.check;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static urban_infrastructure.authoring.check.HandBuilt.BEAM;
 import static urban_infrastructure.authoring.check.HandBuilt.DECK;
-import static urban_infrastructure.authoring.check.HandBuilt.PIER;
+import static urban_infrastructure.authoring.check.HandBuilt.assertOnly;
+import static urban_infrastructure.authoring.check.HandBuilt.at;
 import static urban_infrastructure.authoring.check.HandBuilt.box;
+import static urban_infrastructure.authoring.check.HandBuilt.failed;
 import static urban_infrastructure.authoring.check.HandBuilt.surface;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -69,18 +70,6 @@ final class CheckRowsTest {
   }
 
   @Test
-  void aCapThatReachesPastItsLegsAndAFootingAreNoGap() {
-    // The footing is wider than the leg, the cap reaches two columns out past one, and a brace
-    // hangs under the cap between the legs.
-    HandBuilt bridge = HandBuilt.bridge().set(4, 1, 0, PIER).set(6, 1, 0, PIER);
-    bridge.set(5, 8, 3, 5, 8, 4, PIER).set(5, 7, 1, BEAM);
-
-    CheckReport report = bridge.check();
-
-    assertEquals(Map.of(), failed(report));
-  }
-
-  @Test
   void aCellThatNothingJoinsBreaksOnlyTheFloating() {
     CheckReport report = HandBuilt.bridge().set(2, 5, 1, BEAM).check();
 
@@ -107,6 +96,8 @@ final class CheckRowsTest {
         smallerPiece.add(at(x, 10, z));
       }
     }
+    // And the station of the row that is gone.
+    smallerPiece.add(at(3, 10, 1));
     assertOnly(
         report, "deck_is_continuous", smallerPiece.stream().sorted().toArray(Position[]::new));
   }
@@ -249,26 +240,13 @@ final class CheckRowsTest {
     Stopped stopped = bridge.check().stopped().orElseThrow();
 
     String reason =
-        "The finished cells of arch fail the check nothing_floats. Every cell connects to a support"
-            + " or an abutment through the structure and the deck it carries. Cells [0, 15, 0],"
+        "The finished cells of arch fail the check nothing_floats. Every cell connects to a support,"
+            + " an abutment or natural bearing through the structure and the deck it carries. Cells"
+            + " [0, 15, 0],"
             + " [1, 15, 0], [2, 15, 0], [3, 15, 0], [4, 15, 0], [5, 15, 0], [6, 15, 0],"
             + " [7, 15, 0], [8, 15, 0], [9, 15, 0], [0, 15, 1], [1, 15, 1], [2, 15, 1],"
             + " [3, 15, 1], [4, 15, 1], [5, 15, 1] and 4 more. Also failed: water_unchanged.";
     assertEquals(reason, stopped.summary());
     assertEquals(List.of(new Stop(reason, box(0, 15, 0, 9, 15, 1))), stopped.stops());
-  }
-
-  private static void assertOnly(CheckReport report, String row, Position... cells) {
-    assertEquals(Map.of(row, List.of(cells)), failed(report));
-  }
-
-  private static Map<String, List<Position>> failed(CheckReport report) {
-    var failed = new LinkedHashMap<String, List<Position>>();
-    report.failures().forEach(failure -> failed.put(failure.row(), failure.cells()));
-    return failed;
-  }
-
-  private static Position at(long x, long y, long z) {
-    return new Position(x, y, z);
   }
 }

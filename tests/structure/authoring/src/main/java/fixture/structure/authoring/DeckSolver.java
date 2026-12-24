@@ -16,6 +16,7 @@ import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweringRefused;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolvedMember;
 import org.assemblyengine.authoring.api.Solver;
@@ -26,6 +27,7 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
@@ -59,6 +61,9 @@ final class DeckSolver implements Solver {
 
   /// The check for steps takes longer with the cube of the width, so the width is bounded.
   private static final long MAX_WIDTH = 9;
+
+  /// The lowest height of an overworld, which the test sites are in.
+  private static final long OVERWORLD_BOTTOM = -64;
 
   /// The rock and the other natural blocks of the test worlds, standing in for Earthworks' tables.
   private static final Set<String> ROCK =
@@ -202,8 +207,7 @@ final class DeckSolver implements Solver {
     return ByteBuffer.wrap(payload.toByteArray());
   }
 
-  /// What the check reads. The site is the box the solver declares. This structure crosses nothing
-  /// and records no cells of its own.
+  /// What the check reads. The site is the box the solver declares. This structure crosses nothing.
   private static CheckRequest request(
       Problem problem, KeepOut keepOut, Lowered lowered, TypeLayout layout, StructureLine line) {
     Element structure = problem.element();
@@ -212,16 +216,15 @@ final class DeckSolver implements Solver {
       Element host = problem.named(structure.element(StructureMembers.CARRIES.name()));
       carried = hostDeck(line, host.integer(HOST_WIDTH));
     }
+    var stations = Set.copyOf(line.stations().subList(line.first(), line.last() + 1));
     var removed = new HashSet<Position>();
     for (SolvedCell cell : layout.cells()) {
       if (cell.part() == null) {
         removed.add(cell.at());
       }
     }
-    // The sites of the tests reach down to the bottom of the world.
     var world =
-        new CheckWorld(
-            problem.world(), NATURAL::contains, ROCK::contains, problem.bounds().min().y());
+        new CheckWorld(problem.world(), NATURAL::contains, ROCK::contains, OVERWORLD_BOTTOM);
     return new CheckRequest(
         CheckKind.BRIDGE,
         keepOut,
@@ -231,12 +234,39 @@ final class DeckSolver implements Solver {
         world,
         List.of(),
         List.of(),
+        stations,
         carried,
-        Set.of());
+        built(problem.world(), lowered));
   }
 
-  /// The blocks of the host's deck, one in each column of its band at the height of the station
-  /// nearest to it in plan, the earlier one when two are as near.
+  /// The cells that already hold the block the structure would set there. The test structure keeps
+  /// no record of what it built, so it takes these for its own and can be solved over itself. A
+  /// real kind gives the cells of its record.
+  private static Set<Position> built(SnapshotWorld world, Lowered lowered) {
+    var built = new HashSet<Position>();
+    lowered
+        .cells()
+        .forEach((at, cell) -> {
+          if (cell.part().isPresent() && holds(world, at, cell.state())) {
+            built.add(at);
+          }
+        });
+    return built;
+  }
+
+  private static boolean holds(SnapshotWorld world, Position at, BlockState state) {
+    try {
+      int x = Math.toIntExact(at.x());
+      int y = Math.toIntExact(at.y());
+      return world.blockState(x, y, Math.toIntExact(at.z())).equals(state);
+    } catch (IllegalStateException uncaptured) {
+      return false;
+    }
+  }
+
+  /// The blocks of the host's deck along the structure's stretch: each column of the host's band
+  /// whose nearest station in plan, the earlier one when two are as near, is one of the stretch's,
+  /// at the height of that station. The stand-in road never passes over itself.
   private static Set<Position> hostDeck(StructureLine line, long width) {
     var corners = new ArrayList<Position>();
     for (Position corner : line.corners()) {
@@ -246,13 +276,16 @@ final class DeckSolver implements Solver {
     var deck = new HashSet<Position>();
     for (Path.BandCell cell : path.band(-(width / 2), width / 2)) {
       Position column = cell.at();
-      Position nearest = line.stations().getFirst();
-      for (Position station : line.stations()) {
-        if (squared(column, station) < squared(column, nearest)) {
-          nearest = station;
+      int nearest = 0;
+      for (int i = 1; i < line.stations().size(); i++) {
+        if (squared(column, line.stations().get(i))
+            < squared(column, line.stations().get(nearest))) {
+          nearest = i;
         }
       }
-      deck.add(new Position(column.x(), nearest.y(), column.z()));
+      if (nearest >= line.first() && nearest <= line.last()) {
+        deck.add(new Position(column.x(), line.stations().get(nearest).y(), column.z()));
+      }
     }
     return deck;
   }

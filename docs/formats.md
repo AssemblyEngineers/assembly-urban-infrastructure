@@ -162,7 +162,8 @@ another. The intact ground names the digest of its solved file in its own format
 
 The roles themselves are not in the file. The lowerer gives the reader those its kind uses, at most
 one for each class, in any order, and each is taken for the class it was declared with. A file with a
-part of a class that has no role is refused. Tags order the parts of one class, as
+part of a class that has no role is refused. A support's cap has its support's tag followed by
+`c`, which the [check](../README.md#check) reads. Tags order the parts of one class, as
 [structure types](types.md#what-reaches-the-lowerer) says.
 
 The blocks are in the file, so the lowerer reads no kit. It compares the digest of the kit's bytes,
