@@ -186,11 +186,12 @@ final class BraceEndTest {
     return ends;
   }
 
-  /// The ends of lines, saved ones too, that share a face with no block of the host's deck and none
-  /// that something other than their own line sets. A chord that a line runs through on its way to
-  /// its end holds it. It also holds the layout to what it says its lines and joins are: every
-  /// block of each line is set or is the host's, every line of the sweep is one of them, and each
-  /// join shares a face with a line's end and with the deck or another part.
+  /// The ends of lines, saved ones too, that share a face with no block of the host's deck, none
+  /// that something other than their own line sets, and none of their own line that shares a face
+  /// with the deck. A chord that a line runs through on its way to its end holds it. It also holds
+  /// the layout to what it says its lines and joins are: every block of each line is set or is the
+  /// host's, every line of the sweep is one of them, and each join shares a face with a line's end
+  /// and with the deck or another part.
   private static List<Position> loose(TypeLayout layout, Set<Position> host) {
     var loose = new ArrayList<Position>();
     List<BraceLine> lines = layout.braceLines();
@@ -210,7 +211,9 @@ final class BraceEndTest {
                     .anyMatch(next ->
                         host.contains(next)
                             || others.contains(next)
-                            || (all.contains(next) && !own.contains(next)));
+                            || (all.contains(next) && !own.contains(next))
+                            || (all.contains(next)
+                                && EngineSite.beside(next).stream().anyMatch(host::contains)));
         if (!held) {
           loose.add(end);
         }

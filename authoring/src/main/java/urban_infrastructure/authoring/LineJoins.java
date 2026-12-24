@@ -6,15 +6,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
 
 /// The blocks that join loose ends of brace lines beside a host's deck. An end is loose when it
-/// shares no face with the deck or with a part of the structure other than its own line, which
-/// happens where it reaches the deck along an edge only, or where moving it off the deck took it
-/// away from what it was placed on. Such an end gets one block that shares a face with it, and one
-/// that stands over no block of the deck where that will do.
+/// shares no face with the deck, with a part of the structure other than its own line, or with a
+/// block of its own line that itself shares a face with the deck. That happens where it reaches the
+/// deck along an edge only, or where moving it off the deck took it away from what it was placed
+/// on. Such an end gets one block that shares a face with it, and one that stands over no block of
+/// the deck where that will do.
 ///
 /// Which block is taken is said in terms of the line, not of the compass, so that a structure
 /// turned around gets the same blocks turned around. See `docs/types.md`.
@@ -107,9 +109,17 @@ final class LineJoins {
   }
 
   private boolean loose(BraceLine line, Position end) {
+    Set<Position> own = Set.copyOf(line.blocks());
     return !unlined.test(end)
         && Closing.beside(end).stream()
-            .noneMatch(next -> frame.hostDeck.contains(next) || part(next, line));
+            .noneMatch(next ->
+                frame.hostDeck.contains(next)
+                    || part(next, line)
+                    || own.contains(next) && onDeck(next));
+  }
+
+  private boolean onDeck(Position at) {
+    return Closing.beside(at).stream().anyMatch(frame.hostDeck::contains);
   }
 
   /// Whether the structure sets a block by something other than one line.

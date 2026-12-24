@@ -392,8 +392,9 @@ An end at a guide that builds nothing there to begin with still stops the solve.
 Beside the deck of a host an end can also be left holding on to nothing, where it reaches the deck
 along an edge only or where moving it off the deck took it away from what it was placed on. An end
 is held when its block is set by a part that is no brace line, such as a chord, or when it shares a
-face with the deck, with such a part's block or with a block of another line off its own. A chord
-that a line runs through on its way to its end holds it. A loose end, one that nothing holds, gets
+face with the deck, with such a part's block, with a block of another line off its own, or with a
+block of its own line that shares a face with the deck itself. A chord that a line runs through on
+its way to its end holds it. A loose end, one that nothing holds, gets
 one joining block, which has the part that its line has at that end, turned the same way. It is one
 of the six blocks that share a face with the end, that nothing sets and that is not of the deck, of
 a tunnel's clear space or its mouths, of a box that the structure [may not

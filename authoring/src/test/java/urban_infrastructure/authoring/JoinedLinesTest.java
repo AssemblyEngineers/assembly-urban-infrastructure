@@ -75,12 +75,33 @@ final class JoinedLinesTest {
 
   @Test
   void aJoinStandsOverTheDeckOnlyWhenNoOtherBlockReachesIt() {
-    // Toward the line the block is over a deck block. Ahead, toward the middle, it is not.
-    Position under = at(5, 65, 2);
+    // Toward the line the block is beside a deck block and over another. Ahead, toward the middle,
+    // it is over none.
+    Position under = at(5, 64, 2);
+    Position beside = at(5, 66, 1);
     Position ahead = at(7, 66, 3);
     BraceLine line = upright(5, 3, 60, 66);
 
-    assertEquals(List.of(at(6, 66, 3)), joins(frame(under, ahead), line));
-    assertEquals(List.of(at(5, 66, 2)), joins(frame(under), line));
+    assertEquals(List.of(at(6, 66, 3)), joins(frame(under, beside, ahead), line));
+    assertEquals(List.of(at(5, 66, 2)), joins(frame(under, beside), line));
+  }
+
+  @Test
+  void aBlockOfItsOwnLineThatIsOnTheDeckHoldsAnEnd() {
+    // The block under the upper end shares a face with the deck.
+    Frame frame = frame(at(5, 65, 2), at(5, 60, 2));
+
+    assertEquals(List.of(), joins(frame, upright(5, 3, 60, 66)));
+  }
+
+  /// A road that passes over itself has two decks in one column. What is between them is over the
+  /// lower one, where what runs on it goes.
+  @Test
+  void aJoinStandsOverNoDeckOfAColumnWithTwo() {
+    // Toward the line the block is between two deck blocks. Ahead, toward the middle, it is over
+    // none.
+    Frame frame = frame(at(5, 60, 2), at(5, 68, 2), at(5, 66, 1), at(6, 66, 2));
+
+    assertEquals(List.of(at(6, 66, 3)), joins(frame, upright(5, 3, 60, 66)));
   }
 }
