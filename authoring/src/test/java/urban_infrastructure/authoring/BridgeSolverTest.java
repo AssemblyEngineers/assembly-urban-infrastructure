@@ -7,7 +7,6 @@ import java.util.List;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
-import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Bridge;
@@ -210,6 +209,23 @@ final class BridgeSolverTest {
     site.bridge.put("width", 3L);
 
     assertEquals("3 spans, the longest 12 stations.", layout(site.solved()));
+  }
+
+  @Test
+  void takesARoadAtTheHeightOfItsParapetsForItsOwnAndPassesUnderOneAbove() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.road.put("width", 5L);
+    site.bridge.put("section", "full_3");
+    site.bridge.put("crosses", List.of("road"));
+
+    site.road.put("line", List.of(new Position(20, 65, -30), new Position(20, 65, 30)));
+    Stopped stopped = site.stopped();
+    site.road.put("line", List.of(new Position(20, 70, -30), new Position(20, 70, 30)));
+
+    assertTrue(
+        stopped.summary().contains("the bridge itself does not keep clear of road"),
+        stopped.summary());
+    site.solved();
   }
 
   @Test

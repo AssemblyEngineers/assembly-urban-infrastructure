@@ -105,6 +105,7 @@ final class BridgeSolver implements Solver {
         ABUTMENT,
         ABUTMENT,
         asked.lowest(),
+        asked.highest(),
         design.clearOverRoad(),
         design.clearOverWater(),
         design.inWater(),
