@@ -226,24 +226,22 @@ def follow_a_build(ae, site, inputs):
     settle(ae, site, inputs, ALL)
 
 
-def follow_a_built_bridge(ae, site):
-    """A road on a bridge, and an earthwork that fits both, can be solved again once they are built
-    with no rollback: the bridge and the road each claim the cells they filled. A bridge that
-    then ends a station later gives back the ground of its old abutment."""
-    height = fixture_bridge.DECK
-    road = fixture_bridge.ROAD.replace(", 16]", ", 26]")
-    members = ("carries = road", "type = std_bents", "from = 4", "to = 24")
-    areas = ", ".join(
-        f"{{ box = {{ min = [{west}, -64, 22] max = [{east}, 8, 30] }} }}"
-        for west, east in ((0, 9), (21, 31))
-    )
+def prepare_a_built_bridge(ae, site, members, grade):
+    """A road on a bridge and an earthwork that fits both, with the bridge's `members` and the
+    earthwork's `areas`. Gives the inputs and a run that solves all that is stale, accepts it and
+    plans it, and gives the plan's cells and the elements that were solved."""
+    road = fixture_bridge.ROAD.replace(", 16]", ", 26]") if grade else fixture_bridge.ROAD
     fixture_bridge.prepare(site, fixture_bridge.bridge("arch", members))
     (site / "road.ae").write_text(road)
+    boxes = grade or [(0, 9, 31, 23)]
+    areas = ", ".join(
+        f"{{ box = {{ min = [{west}, -64, {north}] max = [{east}, 8, {south}] }} }}"
+        for west, north, east, south in boxes
+    )
     (site / "grade.ae").write_text(
         f"earthwork grade {{\n  areas = [{areas}]\n  cut_slope = 1\n  fill_slope = 1\n"
         "  replant = none\n  fits = [arch, road]\n}\n"
     )
-    inputs = fixture_bridge.selectors(site)
     designs = {
         "road": ("road.ae", ROAD_FILES),
         "arch": ("bridge.ae", fixture_bridge.BRIDGE_FILES),
@@ -252,25 +250,48 @@ def follow_a_built_bridge(ae, site):
 
     def settle_all(inputs):
         results = solve_stale(ae, site, inputs)
-        assert list(results) == ["road", "arch", "grade"], list(results)
+        order = [name for name in ("road", "arch", "grade") if name in results]
+        assert list(results) == order, list(results)
         for name, result in results.items():
             assert result["outcome"] == "done", (name, result)
             design, files = designs[name]
             accept_solution(site, result, name, files, design)
+        if not results:
+            return [], []
         event = run(ae, site, "plan", *inputs)[-1]
         # The ground fits both, so the earthwork has nothing to change, and a road that is built
         # has nothing to write.
         found = {one["code"] for one in event["findings"]}
-        assert event["event"] == "finished" and found <= {"AE5007"}, event
-        return planned_cells(site / event["path"])
+        assert event["event"] == "finished" and found <= {"AE5007", "AE5008"}, event
+        return planned_cells(site / event["path"]), order
 
-    cells = settle_all(inputs)
-    assert {"road", "arch"} <= {(cell["owner"] or {}).get("element") for cell in cells}
+    return fixture_bridge.selectors(site), settle_all
+
+
+def build(site, inputs, cells):
     placed = {tuple(cell["at"]): cell.get("to", AIR) for cell in cells}
-    built = with_hand_built(site, inputs, placed)
+    return with_hand_built(site, inputs, placed)
+
+
+# The boxes of ground on both sides of the valley, south of the road on the terraces.
+BANKS = [(0, 22, 9, 30), (21, 22, 31, 30)]
+
+
+def follow_a_built_bridge(ae, site):
+    """A road on a bridge, and an earthwork that fits both, can be solved again once they are built
+    with no rollback: the bridge and the road each claim the cells they filled. A bridge that
+    then ends a station later gives back the ground of its old abutment."""
+    height = fixture_bridge.DECK
+    members = ("carries = road", "type = std_bents", "from = 4", "to = 24")
+    inputs, settle_all = prepare_a_built_bridge(ae, site, members, BANKS)
+
+    cells, order = settle_all(inputs)
+    assert order == ["road", "arch", "grade"], order
+    assert {"road", "arch"} <= {(cell["owner"] or {}).get("element") for cell in cells}
+    built = build(site, inputs, cells)
 
     edit(site / "bridge.ae", "to = 24", "to = 25")
-    again = settle_all(built)
+    again, _ = settle_all(built)
     # Station 24 is at x 26, where the old abutment stood in the terrace.
     given_back = [
         cell
@@ -280,6 +301,43 @@ def follow_a_built_bridge(ae, site):
         and cell["to"]["block"] in ("minecraft:dirt", "minecraft:stone")
     ]
     assert given_back, sorted(tuple(cell["at"]) for cell in again)[:8]
+
+
+def shorten_a_built_bridge(ae, site):
+    """A carried bridge that ends one station further than the stations that hang, at both ends,
+    can be ended there again once it is built. The road keeps the ground it found under those
+    stations, so it still counts them as standing while the old abutments are in their place."""
+    members = ("carries = road", "type = std_bents", "from = 3", "to = 25")
+    inputs, settle_all = prepare_a_built_bridge(ae, site, members, BANKS)
+    built = build(site, inputs, settle_all(inputs)[0])
+    again, _ = settle_all(built)
+    assert not again, again[:4]
+
+    edit(site / "bridge.ae", "from = 3", "from = 4")
+    edit(site / "bridge.ae", "to = 25", "to = 24")
+    moved, _ = settle_all(built)
+    assert moved, "nothing changed"
+
+
+def follow_a_road_over_gentle_banks(ae, site):
+    """Over banks that fall 1 in 2, an earthwork fills under the ends of a road's deck, where the
+    road found no ground to stand on. Once that is built the road still counts those stations as
+    hanging, so nothing is left to change and the fill does not creep on."""
+    members = ("carries = road", "type = std_bents", "from = 3", "to = 26")
+    inputs, settle_all = prepare_a_built_bridge(ae, site, members, None)
+    banks = {}
+    for x in range(32):
+        top = max(-56, -47 - max(0, min(x - 4, 27 - x)) // 2)
+        for z in range(32):
+            for y in range(-64, -30):
+                block = "stone" if y <= top - 3 else "dirt" if y <= top else None
+                banks[x, y, z] = {"block": f"minecraft:{block}", "properties": {}} if block else AIR
+    shaped = with_hand_built(site, inputs, banks)
+
+    built = build(site, shaped, settle_all(shaped)[0])
+    for _ in range(2):
+        again, _ = settle_all(built)
+        assert not again, again[:4]
 
 
 def refuse_a_cycle(ae, site, inputs):
@@ -318,6 +376,7 @@ def verify_staleness(runtime, target):
         follow_the_site(ae, site, inputs)
         refuse_a_cycle(ae, site, inputs)
 
-    with private_site(target) as site:
-        follow_a_built_bridge(ae, site)
+    for follow in (follow_a_built_bridge, shorten_a_built_bridge, follow_a_road_over_gentle_banks):
+        with private_site(target) as site:
+            follow(ae, site)
     print("solved a road, a structure and an earthwork in order")

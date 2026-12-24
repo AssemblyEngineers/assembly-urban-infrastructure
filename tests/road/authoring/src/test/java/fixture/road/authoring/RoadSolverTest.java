@@ -61,6 +61,30 @@ final class RoadSolverTest {
     }
 
     @Test
+    void keepsTheGroundItFoundFirstUnderAColumnItHolds() {
+      var site = new TestSite(List.of(corner(0, DECK, 0), corner(8, DECK, 0)), 3);
+      site.ground(2, 0, (int) DECK - 4).accept();
+      // An earthwork fills under one station, and an abutment takes the ground under another.
+      site.ground(2, 0, (int) DECK - 1).ground(5, 0, (int) DECK - 9);
+
+      List<Integer> pinned =
+          site.accept().rows().stream().map(Formation.Row::x).distinct().toList();
+
+      assertEquals(List.of(0, 1, 3, 4, 5, 6, 7, 8), pinned);
+    }
+
+    @Test
+    void readsAColumnThatIsNewToItFromTheWorld() {
+      var site = new TestSite(List.of(corner(0, DECK, 0), corner(8, DECK, 0)), 3);
+      site.accept();
+      site.line(List.of(corner(0, DECK, 0), corner(12, DECK, 0))).ground(10, 0, (int) DECK - 9);
+
+      List<Integer> pinned = site.rows().stream().map(Formation.Row::x).distinct().toList();
+
+      assertEquals(List.of(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12), pinned);
+    }
+
+    @Test
     void pinsEachStationOfAClimbDirectlyUnderItsDeck() {
       var site = new TestSite(List.of(corner(0, DECK, 0), corner(6, DECK + 1, 0)), 3);
 

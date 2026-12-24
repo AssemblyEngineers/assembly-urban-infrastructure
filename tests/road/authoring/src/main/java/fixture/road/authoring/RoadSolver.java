@@ -33,9 +33,11 @@ import org.assemblyengine.extension.api.space.Position;
 /// whole width of the deck at each station that stands on the ground, and nothing elsewhere, since
 /// a structure carries the rest, with a claim on every cell of the deck, so that an earthwork that
 /// fits the road can be solved again once it is built. The road keeps the ground its deck covers in
-/// its own store, and cannot move once built. Beside the formation it saves, in the road's `solved`
-/// member, what the two were solved from and the [Spans] that a structure has to carry, so that one
-/// solve answers for both.
+/// its own store, and cannot move once built. It keeps the ground it found under each station there
+/// too, as [FoundGround], since an earthwork that fits the road and a structure that carries it
+/// both change that ground. Beside the formation it saves, in the road's `solved` member, what the
+/// two were solved from and the [Spans] that a structure has to carry, so that one solve answers
+/// for both.
 final class RoadSolver implements Solver {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
@@ -51,7 +53,8 @@ final class RoadSolver implements Solver {
       Design design = Design.read(problem.element(), problem.bounds());
       Course course = Course.lay(design, problem.bounds());
       checkDeck(design, problem.element().kit(Engine.KIT));
-      var ground = new Ground(problem.world(), problem.bounds(), design.line());
+      var ground =
+          new Ground(problem.world(), problem.bounds(), design.line(), FoundGround.of(problem));
       return solution(course, ground, problem, design, job);
     } catch (Refusal refused) {
       return new Stopped(refused.getMessage(), List.of(refused.stop()));
@@ -120,7 +123,7 @@ final class RoadSolver implements Solver {
         bytes(formation),
         summary,
         List.of(),
-        List.of(history.encode(solved)),
+        List.of(history.encode(solved), ground.found().file()),
         List.of(),
         List.of(new SolvedMember(new Name("solved"), solved)));
   }
