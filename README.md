@@ -688,7 +688,9 @@ other name stop the solve. `kit` left out is the shipped plain stone.
 On its own path the bridge builds its deck from the kit's section that `section` names, or `deck_`
 and the width, so plain stone draws widths 5, 7 and 9. A section has to be as wide as `width` where
 both are given. A bridge that carries an element builds no deck and sets no cell of it, takes
-neither `width` nor `section`, and carries at most 33 blocks of width.
+neither `width` nor `section`, and carries at most 33 blocks of width. It claims the deck along its
+stretch as [a carried kind declares](#what-a-carried-kind-declares), so the element's spans there
+are carried.
 
 The solver places the supports with [`Supports`](#where-a-support-can-stand), lays the type over the
 ground they found, and runs the [check](#check) on the cells the Engine gives. A support that
@@ -864,8 +866,9 @@ solve and that the solve gives the reason.
 `planTest` also plans [bridges](#bridges) over a gorge of its own, in
 [`tests/fixture_bridge.py`](tests/fixture_bridge.py): one of each of the three types on its own path,
 one of them in a river with seagrass, one that carries the stand-in road and sets no cell of its
-deck, one that keeps its supports off a road it crosses, one with an earthwork at each end and an open span between them, and one whose changed `span`
-moves a pier off a kept box.
+deck, one that keeps its supports off a road it crosses, one with an earthwork at each end and an
+open span between them, and one whose changed `span` moves a pier off a kept box. Without the bridge
+that carries it, the road's span over the gorge blocks the plan.
 
 The site also has the library's types and [three more](fixture/types.ae), which together use every
 form that the contract names, and planning reports nothing about them. In a copy, `planTest` misspells the name of a guide and that of a
