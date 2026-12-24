@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Solution;
@@ -420,6 +421,34 @@ final class BridgeSolverTest {
     site.solved();
 
     assertTrue(site.read.stream().allMatch(at -> at.x() >= -8 && at.x() <= 48), "reads");
+  }
+
+  @Test
+  void readsOnlyInTheBoxItDeclares() {
+    var sites = new ArrayList<BridgeSite>();
+    for (String type : List.of("std_piers", "std_bents")) {
+      sites.add(BridgeSite.straight(type, 40).valley(40));
+    }
+    sites.add(BridgeSite.straight("std_beam", 14));
+    sites.add(carrying(List.of(new Position(-60, 64, 0), new Position(180, 64, 0)), 9, 60, 100));
+    BridgeSite bent =
+        carrying(
+            List.of(new Position(0, 67, 0), new Position(24, 67, 0), new Position(24, 61, 41)),
+            9,
+            6,
+            21);
+    sites.add(bent);
+
+    for (BridgeSite site : sites) {
+      Box declared = BridgeDesign.read(site.problem()).declared();
+      site.solved();
+
+      assertEquals(
+          List.of(),
+          site.read.stream().filter(at -> !HostLine.contains(declared, at)).toList(),
+          declared.toString());
+      assertTrue(declared.max().x() - declared.min().x() < 60, declared.toString());
+    }
   }
 
   @Test

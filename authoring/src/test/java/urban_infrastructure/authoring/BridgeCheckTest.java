@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.authoring.check.CheckClearance;
@@ -102,6 +103,13 @@ final class BridgeCheckTest {
               .collect(Collectors.toSet()),
           type);
     }
+  }
+
+  @Test
+  void declaresTheColumnsOfTheLineAndNotTheSite() {
+    BridgeSite site = BridgeSite.straight("std_bents", 40);
+
+    assertEquals(new Box(new Position(-3, 0, -3), new Position(43, 72, 3)), asked(site).declared());
   }
 
   @Test
