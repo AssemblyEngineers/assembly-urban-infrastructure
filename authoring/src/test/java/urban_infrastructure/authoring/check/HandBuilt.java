@@ -226,8 +226,12 @@ final class HandBuilt {
   }
 
   private static final Set<String> ROCK = Set.of("minecraft:stone");
+
+  /// As in Earthworks' table, air is natural. Water is added so that a row has to tell it apart.
   private static final Set<String> NATURAL =
       Set.of(
+          "minecraft:air",
+          "minecraft:water",
           "minecraft:stone",
           "minecraft:dirt",
           "minecraft:kelp",
