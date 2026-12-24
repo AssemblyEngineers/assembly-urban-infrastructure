@@ -100,6 +100,8 @@ final class CheckedLayoutTest {
           Set.copyOf(line.stations().subList(line.first(), line.last() + 1)),
           carried,
           stretch(),
+          Set.of(),
+          Set.of(),
           Set.of());
     }
 

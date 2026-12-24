@@ -30,20 +30,6 @@ import urban_infrastructure.StructureMembers;
 final class BridgeRecord {
   private static final String FILE = "ground.aeground";
 
-  /// The plants of two blocks that stand on dry ground. A bridge may cover one block of such a
-  /// plant, and then has to write air at the other, which Earthworks allows for a block it is told
-  /// the bridge replaces.
-  private static final Set<String> TALL =
-      Set.of(
-          "minecraft:tall_grass",
-          "minecraft:large_fern",
-          "minecraft:sunflower",
-          "minecraft:lilac",
-          "minecraft:rose_bush",
-          "minecraft:peony",
-          "minecraft:pitcher_plant",
-          "minecraft:small_dripleaf");
-
   private final Problem problem;
   private final boolean damaged;
   private final List<String> replaceable;
@@ -69,7 +55,7 @@ final class BridgeRecord {
     Element structure = problem.element();
     var replaceable = new ArrayList<String>(SupportBlocks.WATER);
     replaceable.add(SupportBlocks.BEDROCK);
-    replaceable.addAll(TALL);
+    replaceable.addAll(TwoBlockPlants.DRY);
     var solved = StructureMembers.SOLVED.name();
     boolean damaged = structure.has(solved) && !whole(structure.dataFile(solved));
     return new BridgeRecord(problem, damaged, List.copyOf(replaceable));

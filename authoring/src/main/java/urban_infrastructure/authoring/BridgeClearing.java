@@ -77,6 +77,8 @@ final class BridgeClearing {
   static List<VegetationClearing.Clear> clears(
       BridgeDesign design, BridgeRecord record, Set<Position> room, Set<Position> set) {
     var cells = new HashSet<>(room);
+    // The clearing takes no plant that stands in water. The bridge sees to one that it covers.
+    cells.removeIf(at -> TwoBlockPlants.wet(design, at));
     while (true) {
       List<VegetationClearing.Clear> clears = plan(design, record, cells);
       List<Position> bare = bareTrunks(design, record, clears);

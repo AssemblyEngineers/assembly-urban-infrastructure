@@ -3,7 +3,6 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.GroundHistory;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
-import earthworks.authoring.VanillaTraits;
 import earthworks.authoring.VegetationClearing;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -32,15 +31,20 @@ import urban_infrastructure.StructureMembers;
 /// expects the block it takes, so a plan over a block that changed since the solve takes nothing.
 ///
 /// @param cells the cells to clear and to give back, ordered by x, then z, then y
-/// @param cleared the cells that held vegetation
+/// @param cleared the cells that the plan clears of trees and plants, and of what would be left on
+///   nothing
+/// @param flooded the cells where water takes the place of half a plant
 /// @param trees the lowest log of each tree that is felled
-record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared, List<Position> trees) {
+record BridgeChanges(
+    List<SolvedCell> cells, Set<Position> cleared, Set<Position> flooded, List<Position> trees) {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
           .thenComparingLong(Position::z)
           .thenComparingLong(Position::y);
 
   private static final BlockState AIR = new BlockState("minecraft:air", Map.of());
+
+  private static final BlockState WATER = new BlockState("minecraft:water", Map.of("level", "0"));
 
   /// Plans the clearing, and tells the record every cell that this solve writes.
   ///
@@ -61,7 +65,7 @@ record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared, List<Positio
     // Nothing of a tree that the plan clears is what was there before the bridge.
     record.fell(
         clears.stream()
-            .filter(BridgeChanges::ofTree)
+            .filter(clear -> SupportBlocks.tree(clear.predecessor()))
             .map(VegetationClearing.Clear::cell)
             .filter(at -> set.containsKey(at) && !record.owns(at))
             .collect(Collectors.toSet()));
@@ -72,8 +76,8 @@ record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared, List<Positio
         record.write(at, state);
       }
     });
+    Set<Position> halves = TwoBlockPlants.otherHalves(design, set.keySet());
     var cells = new TreeMap<Position, SolvedCell>(ORDER);
-    var emptied = new TreeSet<Position>(ORDER);
     for (VegetationClearing.Clear clear : clears) {
       Position at = clear.cell();
       // A block of the carried deck is the host's, which builds over what stands there.
@@ -81,26 +85,34 @@ record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared, List<Positio
         continue;
       }
       cells.put(at, new SolvedCell(at, clear.predecessor(), null));
-      if (halfCovered(clear, set.keySet())) {
-        emptied.add(at);
-      } else {
+      if (!halves.contains(at)) {
         record.remove(at);
       }
     }
     var cleared = new TreeSet<Position>(ORDER);
     cleared.addAll(cells.keySet());
 
-    // Ground given back into the room must not bring vegetation back with it.
+    // What the record writes beside the bridge's parts: air where ground given back into the room
+    // would bring vegetation back with it, and what takes the place of the other half of a plant.
+    var emptied = new TreeMap<Position, BlockState>(ORDER);
     room.stream()
         .filter(at -> !set.containsKey(at) && !cells.containsKey(at))
         .filter(at -> hidVegetation(design, record, at))
-        .forEach(emptied::add);
-    emptied.forEach(at -> record.write(at, AIR));
+        .forEach(at -> emptied.put(at, AIR));
+    halves.forEach(at -> emptied.put(at, TwoBlockPlants.stoodInWater(design, at) ? WATER : AIR));
+    emptied.forEach(record::write);
 
     GroundHistory.Changes changes = record.finish();
+    var flooded = new TreeSet<Position>(ORDER);
     for (GroundHistory.SourceGuard guard : changes.sourceGuards()) {
-      if (emptied.contains(guard.cell()) && !air(guard.predecessor())) {
-        cells.put(guard.cell(), new SolvedCell(guard.cell(), guard.predecessor(), null));
+      BlockState left = emptied.get(guard.cell());
+      if (left != null && !alreadyThere(left, guard.predecessor())) {
+        Part water =
+            air(left) ? null : Part.earth(Bridge.GROUND, "ground", left, Firmness.YIELDING);
+        cells.put(guard.cell(), new SolvedCell(guard.cell(), guard.predecessor(), water));
+        if (water != null) {
+          flooded.add(guard.cell());
+        }
       }
     }
     requireOwnBlocksOffTheCarriedDeck(design, changes.restorations());
@@ -111,8 +123,8 @@ record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared, List<Positio
               : Part.earth(Bridge.GROUND, "ground", back.original(), Firmness.YIELDING);
       cells.put(back.cell(), new SolvedCell(back.cell(), back.predecessor(), ground));
     }
-    takeWhatIsLeftOnNothing(design, cells, set.keySet());
-    return new BridgeChanges(List.copyOf(cells.values()), cleared, trees);
+    takeWhatIsLeftOnNothing(design, cells, cleared, set.keySet());
+    return new BridgeChanges(List.copyOf(cells.values()), cleared, flooded, trees);
   }
 
   /// Refuses a carried deck that lies on blocks of the bridge's own, as when a bridge on its own
@@ -149,7 +161,10 @@ record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared, List<Positio
   ///
   /// @throws earthworks.authoring.Refusal at a block that somebody built, such as a torch
   private static void takeWhatIsLeftOnNothing(
-      BridgeDesign design, Map<Position, SolvedCell> cells, Set<Position> set) {
+      BridgeDesign design,
+      Map<Position, SolvedCell> cells,
+      Set<Position> cleared,
+      Set<Position> set) {
     var gone = new ArrayList<Position>();
     cells.values().stream()
         .filter(cell -> cell.part() == null)
@@ -170,6 +185,7 @@ record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared, List<Positio
           throw onNothing(design, there.block(), at);
         }
         cells.put(at, new SolvedCell(at, there, null));
+        cleared.add(at);
         gone.add(at);
       }
     }
@@ -187,19 +203,16 @@ record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared, List<Positio
     return new Refusal(reason, new Box(at, at)).at(design.line().source());
   }
 
-  /// The cells that the plan empties.
+  /// The cells that the plan takes a block from and sets no part of the bridge in: those it
+  /// empties, and those it leaves water in.
   Set<Position> removed() {
-    return cells.stream()
-        .filter(cell -> cell.part() == null)
-        .map(SolvedCell::at)
-        .collect(Collectors.toSet());
-  }
-
-  private static boolean ofTree(VegetationClearing.Clear clear) {
-    String block = clear.predecessor().block();
-    return VanillaTraits.logs().contains(block)
-        || VanillaTraits.leaves().contains(block)
-        || block.equals("minecraft:vine");
+    var removed =
+        cells.stream()
+            .filter(cell -> cell.part() == null)
+            .map(SolvedCell::at)
+            .collect(Collectors.toSet());
+    removed.addAll(flooded);
+    return removed;
   }
 
   private static boolean air(BlockState state) {
@@ -214,15 +227,10 @@ record BridgeChanges(List<SolvedCell> cells, Set<Position> cleared, List<Positio
         .isPresent();
   }
 
-  /// Whether a clear is one block of a two-block plant whose other block the bridge sets.
-  private static boolean halfCovered(VegetationClearing.Clear clear, Set<Position> set) {
-    String half = clear.predecessor().property("half", "");
-    if (!half.equals("lower") && !half.equals("upper")) {
-      return false;
-    }
-    Position at = clear.cell();
-    long other = at.y() + (half.equals("lower") ? 1 : -1);
-    return set.contains(new Position(at.x(), other, at.z()));
+  private static boolean alreadyThere(BlockState left, BlockState now) {
+    return air(left)
+        ? air(now)
+        : now.block().equals(left.block()) && now.property("level", "0").equals("0");
   }
 
   private static boolean hidVegetation(BridgeDesign design, BridgeRecord record, Position at) {
