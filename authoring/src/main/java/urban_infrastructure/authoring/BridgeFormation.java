@@ -41,7 +41,7 @@ final class BridgeFormation {
 
   private BridgeFormation() {}
 
-  static ByteBuffer of(BridgeDesign design, Lowered lowered) {
+  static ByteBuffer of(BridgeDesign design, Lowered lowered, BridgeRecord record) {
     var rows = new TreeMap<Position, Held>(ORDER);
     abutments(design, rows);
     footings(design, lowered, rows);
@@ -53,6 +53,7 @@ final class BridgeFormation {
             Math.toIntExact(column.z()),
             Math.toIntExact(held.top()),
             Math.toIntExact(held.clear())));
+    record.claim(formation);
     var payload = new ByteArrayOutputStream();
     try {
       formation.writeTo(payload);

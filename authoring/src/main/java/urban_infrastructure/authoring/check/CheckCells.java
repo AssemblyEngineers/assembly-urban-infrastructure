@@ -94,6 +94,12 @@ final class CheckCells {
     return touched;
   }
 
+  /// Whether a cell only gives back what the structure recorded as its own: it clears the cell of a
+  /// block that the structure put there.
+  boolean givesBack(Position at) {
+    return removed.contains(at) && !set.containsKey(at) && request.own().contains(at);
+  }
+
   /// Whether a cell is part of the whole that holds the structure up: one it sets, or a block of
   /// the deck it carries, which the Engine counts with it.
   boolean whole(Position at) {

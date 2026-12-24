@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -25,8 +26,8 @@ import urban_infrastructure.authoring.check.CheckKind;
 import urban_infrastructure.authoring.check.CheckRequest;
 import urban_infrastructure.authoring.check.CheckWorld;
 
-/// What a bridge asks of the independent check, and what it holds its cells to beyond it: it takes
-/// no tree, and only its legs, footings and abutments displace water.
+/// What a bridge asks of the independent check, and what it holds its cells to beyond it: only its
+/// legs, footings and abutments displace water.
 final class BridgeCheck {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
@@ -35,9 +36,14 @@ final class BridgeCheck {
 
   private BridgeCheck() {}
 
-  static CheckRequest request(BridgeDesign design, TypeLayout layout, Lowered lowered) {
+  static CheckRequest request(
+      BridgeDesign design,
+      BridgeRecord record,
+      TypeLayout layout,
+      Lowered lowered,
+      BridgeChanges changes) {
     StructureLine line = design.line();
-    var removed = new HashSet<Position>();
+    var removed = new HashSet<Position>(changes.removed());
     for (SolvedCell cell : layout.cells()) {
       if (cell.part() == null) {
         removed.add(cell.at());
@@ -49,24 +55,38 @@ final class BridgeCheck {
     }
     var world =
         new CheckWorld(
-            design.problem().world(),
+            design.world(),
             SupportWorld.naturalBlocks(design.ground()),
             SupportWorld.bearingBlocks(design.ground()),
             BridgeSolver.WORLD_BOTTOM);
-    // The bridge keeps no record of what it built yet, so it takes no cell for its own.
+    var own = new HashSet<Position>();
+    Stream.concat(lowered.cells().keySet().stream(), removed.stream())
+        .filter(at -> block(design, at).isPresent() && record.owns(at))
+        .forEach(own::add);
     return new CheckRequest(
         CheckKind.BRIDGE,
         design.keepOut(),
         lowered.cells(),
         removed,
-        design.declared(),
+        // A tree is felled whole, so it can reach past what the bridge itself declares.
+        hull(design.declared(), changes.cleared()),
         world,
         roads,
         List.of(new CheckClearance(water(design, lowered), design.clearOverWater())),
         Set.copyOf(line.stations().subList(line.first(), line.last() + 1)),
         design.carried(),
         design.stretch(),
-        Set.of());
+        own);
+  }
+
+  private static Box hull(Box box, Set<Position> cells) {
+    if (cells.isEmpty()) {
+      return box;
+    }
+    var all = new ArrayList<>(cells);
+    all.add(box.min());
+    all.add(box.max());
+    return BridgeDesign.around(all);
   }
 
   /// The surface of any water within the clear height under the deck and what hangs from it, as the
@@ -120,7 +140,6 @@ final class BridgeCheck {
     try {
       return Optional.of(
           design
-              .problem()
               .world()
               .blockState(
                   Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z())));
@@ -181,8 +200,8 @@ final class BridgeCheck {
     return body(part, PartClasses.ABUTMENT);
   }
 
-  /// Refuses a set cell that holds part of a tree, or water that its part may not displace. The
-  /// check refuses the other blocks that a bridge may not replace.
+  /// Refuses a set cell that holds water that its part may not displace. The check refuses the
+  /// other blocks that a bridge may not replace.
   ///
   /// @throws Refusal at the first such cell in order of x, then z, then y
   static void requireReplaceable(BridgeDesign design, Lowered lowered) {
@@ -199,17 +218,6 @@ final class BridgeCheck {
         continue;
       }
       LoweredCell cell = lowered.cells().get(at);
-      if (SupportBlocks.tree(there.get())) {
-        String reason =
-            "The bridge "
-                + name
-                + " would take part of a tree, "
-                + there.get().block()
-                + " at "
-                + told(at)
-                + ". A bridge fells no tree yet, so clear it or move the line.";
-        throw new Refusal(reason, new Box(at, at));
-      }
       if (SupportBlocks.holdsWater(there.get())
           && !(design.inWater() && column(cell.part().orElseThrow()))) {
         String reason =
@@ -226,7 +234,8 @@ final class BridgeCheck {
     }
   }
 
-  private static String told(Position at) {
+  /// A cell as a reason names it.
+  static String told(Position at) {
     return "[" + at.x() + ", " + at.y() + ", " + at.z() + "]";
   }
 

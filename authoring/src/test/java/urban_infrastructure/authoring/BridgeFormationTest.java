@@ -20,7 +20,7 @@ final class BridgeFormationTest {
     SolvedMember member = solution.others().getFirst();
     assertEquals("formation", member.member().text());
     var rows = new TreeMap<Integer, List<Formation.Row>>();
-    for (Formation.Row row : Formation.read(member.data())) {
+    for (Formation.Row row : Formation.decode(member.data()).rows()) {
       rows.computeIfAbsent(row.x(), _ -> new java.util.ArrayList<>()).add(row);
     }
     return rows;

@@ -19,6 +19,7 @@ import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.authoring.api.StoreName;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
@@ -26,9 +27,14 @@ import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.Setting;
 import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.Bridge;
+import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedCell;
+import urban_infrastructure.StructureForms;
 
 /// A site with one bridge called `arch`, a road called `road` and the built-in types, for solving
 /// the bridge whole. The world is rock under a height that a test gives, and a block it names
@@ -50,11 +56,20 @@ final class BridgeSite {
   final Map<String, Long> settings = new HashMap<>();
   final Map<Position, String> blocks = new HashMap<>();
 
+  /// The blocks with states of their own, such as the halves of a tall plant.
+  final Map<Position, BlockState> plants = new HashMap<>();
+
+  /// The blocks that accepted plans have written, with their states.
+  private final Map<Position, BlockState> built = new HashMap<>();
+
   /// The sections and roles that the kit is without.
   String[] lacking = {};
 
   /// The solved files that the bridge has, by member.
   final Map<String, ByteBuffer> files = new HashMap<>();
+
+  /// The bridge's own store, by file name.
+  final Map<String, ByteBuffer> stores = new HashMap<>();
 
   /// The same for the road.
   final Map<String, ByteBuffer> roadFiles = new HashMap<>();
@@ -108,12 +123,82 @@ final class BridgeSite {
     return (Stopped) outcome;
   }
 
+  /// Takes a solve as an editor does: its solved files and its store are the bridge's from now on.
+  /// Returns the solved file.
+  Solved accept(Solution solution) {
+    ByteBuffer formation = solution.others().getFirst().data();
+    Solved solved;
+    try {
+      solved =
+          Solved.read(solution.data(), Bridge.ROLES, Bridge.inputs(problem().element()), formation);
+    } catch (LoweringRefusal refused) {
+      throw new AssertionError(refused);
+    }
+    files.put("solved", solution.data());
+    files.put("formation", formation);
+    for (var store : solution.storeFiles()) {
+      stores.put(store.name().filename(), store.data());
+    }
+    return solved;
+  }
+
+  /// Writes into the world what the plan of an accepted solve writes.
+  void build(Solved solved) {
+    var laid = solved.cells().stream().filter(cell -> cell.expected() == null).toList();
+    var lowered = (Lowered) lower(StructureForms.forms(solved.line().sweep(), laid));
+    lowered
+        .cells()
+        .forEach((at, cell) -> cell.part().ifPresent(part -> built.put(at, cell.state())));
+    for (SolvedCell cell : solved.cells()) {
+      if (cell.expected() == null) {
+        continue;
+      }
+      assert state(cell.at()).block().equals(cell.expected().block()) : cell.at();
+      built.put(
+          cell.at(),
+          cell.part() == null ? new BlockState("minecraft:air", Map.of()) : cell.part().content());
+    }
+  }
+
+  /// Forgets what a plan wrote in a cell, as when somebody breaks it and puts another there.
+  void demolish(Position at) {
+    built.remove(at);
+  }
+
+  /// The block of every cell that differs from the world as it was made, by its position.
+  Map<Position, String> changes() {
+    var changes = new HashMap<Position, String>();
+    built.forEach((at, state) -> {
+      BlockState plant = plants.get(at);
+      String was = plant != null ? plant.block() : made(at.x(), at.y(), at.z());
+      if (!state.block().equals(was)) {
+        changes.put(at, state.block());
+      }
+    });
+    return changes;
+  }
+
+  private BlockState state(Position at) {
+    BlockState written = built.getOrDefault(at, plants.get(at));
+    return written != null ? written : new BlockState(made(at.x(), at.y(), at.z()), Map.of());
+  }
+
   String block(long x, long y, long z) {
+    return state(new Position(x, y, z)).block();
+  }
+
+  private String made(long x, long y, long z) {
     String named = blocks.get(new Position(x, y, z));
     if (named != null) {
       return named;
     }
     return y <= ground.applyAsLong(x, z) ? rock : "minecraft:air";
+  }
+
+  /// The design as the solver reads it before the bridge is ever built.
+  BridgeDesign design() {
+    Problem problem = problem();
+    return BridgeDesign.read(problem, problem.world());
   }
 
   Problem problem() {
@@ -136,6 +221,12 @@ final class BridgeSite {
                 };
               }
               case "bounds" -> bounds;
+              case "stranded" -> List.of();
+              case "storeFile" ->
+                  java.util.Optional.ofNullable(stores.get(((StoreName) arguments[0]).filename()))
+                      .map(ByteBuffer::duplicate);
+              // As on a host without a registry, which Earthworks' history allows.
+              case "defaultBlockState" -> throw new UnsupportedOperationException(name);
               case "protections" -> protections;
               case "setting" -> none;
               case "world" -> snapshot();
@@ -159,7 +250,13 @@ final class BridgeSite {
             throw new IllegalStateException("not captured");
           }
           read.add(at);
-          return new BlockState(block(at.x(), at.y(), at.z()), Map.of());
+          BlockState state = state(at);
+          return switch (name) {
+            case "blockState" -> state;
+            case "block" -> state.block();
+            case "hasBlockEntity" -> false;
+            default -> throw new AssertionError(name);
+          };
         });
   }
 
@@ -203,6 +300,11 @@ final class BridgeSite {
           }
           if (asked.equals("kitOrDefault")) {
             return TypeSite.kit(lacking);
+          }
+          if (asked.equals("has")
+              && arguments[0] instanceof Name file
+              && saved.containsKey(file.text())) {
+            return true;
           }
           if (asked.equals("dataFile")) {
             ByteBuffer file = saved.get(((Name) arguments[0]).text());

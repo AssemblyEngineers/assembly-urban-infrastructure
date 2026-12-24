@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.authoring.api.Job;
@@ -16,20 +17,23 @@ import org.assemblyengine.authoring.api.Solver;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
+import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.authoring.check.CheckReport;
 import urban_infrastructure.authoring.check.StructureCheck;
 
 /// Lays a bridge out, or stops with the reason. It never writes part of an answer.
 ///
-/// The design is read, [Supports] places every support, [TypeLayout] lays the type over the ground
-/// that the places give, and the independent [check][StructureCheck] looks at the finished cells.
-/// Only a bridge that passes is written.
+/// The design is read over the ground as it was before the bridge, which [BridgeRecord] keeps.
+/// [Supports] places every support, [TypeLayout] lays the type over the ground that the places
+/// give, [BridgeChanges] plans what is cleared and what is given back, and the independent
+/// [check][StructureCheck] looks at the finished cells. Only a bridge that passes is written.
 final class BridgeSolver implements Solver {
   private static final int REVISION = 1;
 
@@ -42,7 +46,8 @@ final class BridgeSolver implements Solver {
   @Override
   public Outcome solve(Problem problem, Job job) {
     try {
-      return solve(BridgeDesign.read(problem));
+      BridgeRecord record = BridgeRecord.open(problem);
+      return solve(BridgeDesign.read(problem, record.before()), record);
     } catch (Refusal refused) {
       return refused.stopped();
     } catch (SolvedWriter.TooLarge | SolvedWriter.Unlayable unwritable) {
@@ -53,7 +58,7 @@ final class BridgeSolver implements Solver {
     }
   }
 
-  private static Outcome solve(BridgeDesign design) {
+  private static Outcome solve(BridgeDesign design, BridgeRecord record) {
     Problem problem = design.problem();
     StructureLine line = design.line();
     line.requireSteps(design.asked().left(), design.asked().right());
@@ -91,14 +96,27 @@ final class BridgeSolver implements Solver {
     }
 
     BridgeCheck.requireAbutmentsOffRoads(design, lowered);
-    CheckReport report = StructureCheck.run(BridgeCheck.request(design, layout, lowered));
+    BridgeChanges changes = BridgeChanges.of(design, record, lowered);
+    CheckReport report =
+        StructureCheck.run(BridgeCheck.request(design, record, layout, lowered, changes));
     Optional<Stopped> failed = report.stopped();
     if (failed.isPresent()) {
       return failed.get();
     }
     BridgeCheck.requireReplaceable(design, lowered);
-    ByteBuffer formation = BridgeFormation.of(design, lowered);
-    return solution(design, placed, layout, report, formation);
+    ByteBuffer formation = BridgeFormation.of(design, lowered, record);
+    var cells = new ArrayList<SolvedCell>(layout.cells());
+    cells.addAll(changes.cells());
+    ByteBuffer file =
+        SolvedWriter.write(
+            REVISION,
+            Bridge.inputs(problem.element()),
+            formation,
+            layout.line(),
+            cells,
+            layout.carried());
+    return solution(
+        BridgeWords.summary(design, placed, layout, report), file, formation, record.encode(file));
   }
 
   /// The stop for a stretch of a carried deck with natural ground directly under all of it, at
@@ -157,30 +175,19 @@ final class BridgeSolver implements Solver {
         design.inWater(),
         design.crossed(),
         design.keepOut(),
-        SupportWorld.of(design.problem().world(), design.ground(), _ -> false, WORLD_BOTTOM));
+        // The world is that before the bridge, so nothing in it is the bridge's own.
+        SupportWorld.of(design.world(), design.ground(), _ -> false, WORLD_BOTTOM));
   }
 
-  /// The one place that writes the solved file. It and the formation are one answer.
+  /// One answer: the solved file, the formation beside it and the store that is bound to the file.
   private static Solution solution(
-      BridgeDesign design,
-      Supports.Answer.Placed placed,
-      TypeLayout layout,
-      CheckReport report,
-      ByteBuffer formation) {
-    ByteBuffer file =
-        SolvedWriter.write(
-            REVISION,
-            Bridge.inputs(design.problem().element()),
-            formation,
-            layout.line(),
-            layout.cells(),
-            layout.carried());
+      String summary, ByteBuffer file, ByteBuffer formation, StoreFile store) {
     return new Solution(
         StructureMembers.SOLVED.name(),
         file,
-        BridgeWords.summary(design, placed, layout, report),
+        summary,
         List.of(),
-        List.of(),
+        List.of(store),
         List.of(),
         List.of(new SolvedMember(Bridge.FORMATION.name(), formation)));
   }
