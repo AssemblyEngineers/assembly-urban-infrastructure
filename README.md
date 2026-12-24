@@ -691,6 +691,15 @@ show, write the files again and read the differences.
 ./gradlew writeTypeGoldens
 ```
 
+A tool changes each number and word of the built-in types once, and drops each entry of their
+lists, and prints the changes that no golden result notices. It solves every changed type with a
+plan of its own, so it takes too long for `check`. Run it after `./gradlew fixtureSite` when a type
+or its case changes.
+
+```sh
+python3 -E -B tests/type_mutations.py
+```
+
 ## Offline checks
 
 `check` runs these without a Minecraft server.
