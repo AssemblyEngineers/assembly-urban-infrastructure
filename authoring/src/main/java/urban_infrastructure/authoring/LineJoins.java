@@ -13,7 +13,8 @@ import urban_infrastructure.SolvedCell;
 /// The blocks that join loose ends of brace lines beside a host's deck. An end is loose when it
 /// shares no face with the deck or with a part of the structure other than its own line, which
 /// happens where it reaches the deck along an edge only, or where moving it off the deck took it
-/// away from what it was placed on. Such an end gets one block that shares a face with it.
+/// away from what it was placed on. Such an end gets one block that shares a face with it, and one
+/// that stands over no block of the deck where that will do.
 ///
 /// Which block is taken is said in terms of the line, not of the compass, so that a structure
 /// turned around gets the same blocks turned around. See `docs/types.md`.
@@ -44,6 +45,9 @@ final class LineJoins {
   /// The lines that reach each block of a line.
   private final Map<Position, List<BraceLine>> on = new HashMap<>();
 
+  /// The lowest block of the host's deck in each of its columns, by the column's X and Z.
+  private final Map<Position, Long> deck = new HashMap<>();
+
   private LineJoins(Frame frame, Predicate<Position> free, Predicate<Position> unlined) {
     this.frame = frame;
     this.free = free;
@@ -62,6 +66,9 @@ final class LineJoins {
   }
 
   private List<SolvedCell> cells(List<BraceLine> lines) {
+    for (Position at : frame.hostDeck) {
+      deck.merge(column(at), at.y(), Math::min);
+    }
     for (BraceLine line : lines) {
       for (Position at : line.blocks()) {
         on.computeIfAbsent(at, _ -> new ArrayList<>()).add(line);
@@ -71,7 +78,7 @@ final class LineJoins {
     for (BraceLine line : lines) {
       for (BraceLine.End end : List.of(line.from(), line.to())) {
         if (loose(line, end.at())) {
-          choose(loose(end), free, frame.hostDeck::contains, at -> part(at, line))
+          choose(loose(end), free, frame.hostDeck::contains, at -> part(at, line), this::overDeck)
               .ifPresent(at ->
                   joins.merge(
                       at,
@@ -86,6 +93,17 @@ final class LineJoins {
             new SolvedCell(
                 at, null, LineBlocks.lower(frame, List.of(join.line())).get(join.end()))));
     return cells;
+  }
+
+  private static Position column(Position at) {
+    return new Position(at.x(), 0, at.z());
+  }
+
+  /// Whether a block stands over a block of the host's deck in its own column, where what runs on
+  /// the deck goes.
+  private boolean overDeck(Position at) {
+    Long lowest = deck.get(column(at));
+    return lowest != null && at.y() > lowest;
   }
 
   private boolean loose(BraceLine line, Position end) {
@@ -114,12 +132,24 @@ final class LineJoins {
     return 2 * (station - first) <= last - first;
   }
 
-  /// The block that joins an end: of those that share a face with it and are free, the first that
-  /// also shares a face with the deck. An end that was moved off the deck and has none takes the
-  /// first that shares a face with another part.
+  /// The block that joins an end. The free blocks beside it that stand over no block of the deck
+  /// are looked at first, and those over the deck only when they give none.
   static Optional<Position> choose(
-      Loose end, Predicate<Position> free, Predicate<Position> deck, Predicate<Position> part) {
+      Loose end,
+      Predicate<Position> free,
+      Predicate<Position> deck,
+      Predicate<Position> part,
+      Predicate<Position> over) {
     List<Position> open = around(end).stream().filter(free).toList();
+    return first(open.stream().filter(over.negate()).toList(), end, deck, part)
+        .or(() -> first(open.stream().filter(over).toList(), end, deck, part));
+  }
+
+  /// Of some blocks beside an end, in their order, the first that also shares a face with the deck.
+  /// An end that was moved off the deck and has none takes the first that shares a face with
+  /// another part.
+  private static Optional<Position> first(
+      List<Position> open, Loose end, Predicate<Position> deck, Predicate<Position> part) {
     Optional<Position> onDeck =
         open.stream().filter(at -> Closing.beside(at).stream().anyMatch(deck)).findFirst();
     if (onDeck.isPresent() || !end.moved()) {

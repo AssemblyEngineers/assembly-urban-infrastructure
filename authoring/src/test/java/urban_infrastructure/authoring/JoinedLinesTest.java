@@ -72,4 +72,15 @@ final class JoinedLinesTest {
     assertEquals(List.of(at(5, 66, 2)), joins(frame, first));
     assertEquals(List.of(), joins(frame, first, beside));
   }
+
+  @Test
+  void aJoinStandsOverTheDeckOnlyWhenNoOtherBlockReachesIt() {
+    // Toward the line the block is over a deck block. Ahead, toward the middle, it is not.
+    Position under = at(5, 65, 2);
+    Position ahead = at(7, 66, 3);
+    BraceLine line = upright(5, 3, 60, 66);
+
+    assertEquals(List.of(at(6, 66, 3)), joins(frame(under, ahead), line));
+    assertEquals(List.of(at(5, 66, 2)), joins(frame(under), line));
+  }
 }

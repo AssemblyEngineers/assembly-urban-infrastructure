@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntToLongFunction;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.SpatialClass;
@@ -228,7 +229,7 @@ public final class TypeLayout {
   }
 
   /// The blocks that join loose ends beside a host's deck. A place of a slot is where something
-  /// else stands, so no join takes one.
+  /// else stands, so no join takes one, nor a block of a box that the structure may not touch.
   private static List<SolvedCell> joins(
       Frame frame, List<BraceLine> lines, Closing closing, List<Position> clear, SlotLayout slots) {
     if (frame.hostDeck.isEmpty()) {
@@ -240,8 +241,13 @@ public final class TypeLayout {
             .flatMap(List::stream)
             .map(SolvedSlotPoint::at)
             .collect(Collectors.toSet());
+    Predicate<Position> kept =
+        at -> frame.request.keepOut().flatMap(boxes -> boxes.met(List.of(at))).isPresent();
     return LineJoins.of(
-        frame, lines, at -> !places.contains(at) && closing.free(at, space), closing::unlined);
+        frame,
+        lines,
+        at -> !places.contains(at) && closing.free(at, space) && !kept.test(at),
+        closing::unlined);
   }
 
   /// Adds the blocks of the saved lines. A block given up by a stretch of a higher rank than a
