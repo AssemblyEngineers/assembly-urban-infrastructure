@@ -212,7 +212,7 @@ The [test structure](#the-test-structure) uses all of them.
 | Package | What to call |
 | --- | --- |
 | `urban_infrastructure` | `StructureMembers` for the members, their reads and the solved file's inputs, `Solved` for what the solver saved and `StructureForms` for the forms of a type's layout |
-| `urban_infrastructure.authoring` | `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, and `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type) |
+| `urban_infrastructure.authoring` | `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type), and `Supports` for [where a support can stand](#where-a-support-can-stand) |
 | `urban_infrastructure.authoring.check` | `StructureCheck`, the [check](#check) of a solved structure's finished cells |
 
 `StructureLine.read`, `requireSteps` and `requireDeckSteps` throw a `Refusal`, and `KeepOut.met`
@@ -224,6 +224,19 @@ a `Stopped` of its own with their message. The `write` that takes no carried box
 `requireSteps` looks at the line before anything is laid. It cannot see what the Engine does with a
 sweep beside a slant or a sharp corner, so a solver also calls `requireDeckSteps` on the cells that
 `Problem.lower` gives for its deck.
+
+### Where a support can stand
+
+`Supports.place` takes the walked line, one row for each support of the type and what is around
+them, and answers with every support and its place, or with why there is no layout. It needs no
+element of this component, so a road solver can ask it whether a stretch should be a viaduct.
+`Supports.ground` hands an answer to `TypeLayout`. The rules and an example are on the class.
+
+A support stands on rock with two more under it. `SupportWorld.bearingBlocks` says which blocks
+those are: the rock and ore that Earthworks knows. Soil does not bear, and neither does anything
+built. Earthworks takes a block that a site lists only in `extra_natural` as rock, so a site that
+lists a paving block there makes its paving bear. A solver gives the same method to the
+[check](#check), with `SupportWorld.naturalBlocks`, so that the two agree.
 
 ### Laying out a structure type
 
