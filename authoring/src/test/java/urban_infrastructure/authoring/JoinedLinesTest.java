@@ -119,6 +119,18 @@ final class JoinedLinesTest {
     assertEquals(List.of(), joins(frame, upright(5, 3, 60, 66)));
   }
 
+  @Test
+  void aJointOfItsOwnLineThatIsOnTheDeckHoldsAnEnd() {
+    // The joint between the two blocks of the line is on the deck, and neither block is.
+    Frame frame = frame(at(5, 66, 3));
+    Position from = at(4, 67, 3);
+    Position to = at(5, 68, 3);
+
+    assertEquals(
+        List.of(at(4, 66, 3), at(5, 67, 3)), joins(frame, step(Optional.empty(), from, to)));
+    assertEquals(List.of(), joins(frame, step(Optional.of(PARTS), from, to)));
+  }
+
   /// A road that passes over itself has two decks in one column. What is between them is over the
   /// lower one, where what runs on it goes.
   @Test
