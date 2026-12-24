@@ -323,17 +323,19 @@ def with_hand_built(site, inputs, placed):
     directory = site / ".ae/snapshots"
     snapshot = json.loads((directory / (inputs[3] + ".json")).read_bytes())
     for chunk in snapshot["chunks"]:
-        runs = chunk["runs"]
-        blocks = [value for value, length in zip(runs[::2], runs[1::2]) for _ in range(length)]
-        palette = list(chunk["palette"])
+        runs, held = chunk["runs"], chunk["palette"]
+        lengths = zip(runs[::2], runs[1::2])
+        blocks = [held[value] for value, length in lengths for _ in range(length)]
         for (x, y, z), content in placed.items():
             if [x // 16, z // 16] == chunk["chunk"]:
-                if content not in palette:
-                    palette.append(content)
-                blocks[(y - MIN_Y) * PLANE + z % 16 * 16 + x % 16] = palette.index(content)
+                blocks[(y - MIN_Y) * PLANE + z % 16 * 16 + x % 16] = content
 
-        runs = []
-        for value in blocks:
+        # The Engine reads a palette in the order in which its blocks first appear.
+        palette, runs = [], []
+        for block in blocks:
+            if block not in palette:
+                palette.append(block)
+            value = palette.index(block)
             if runs and runs[-2] == value:
                 runs[-1] += 1
             else:
