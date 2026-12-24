@@ -482,7 +482,7 @@ climb on slants.
 | `fixtureTests` | Python tests for the runtime pin, site publication, solve acceptance, the gate harness, the proof terrain and the shipped kits | No |
 | `:authoring:engineTest` | Lays types out over the lowering of the Engine runtime: closed linings, brace ends beside a carried deck, bends, the edge of the site and every built-in type with each shipped kit, and checks that [the pictures of the types](#the-pictures-of-the-types) are current | Yes |
 | `fixtureSite` | Installs the components into a site under `build/fixture` with `ae component add --file` | Yes |
-| `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, takes the test structures through their stale solves and stops, plans the shipped kits, checks the library's types in new sites and as copies, and checks that the loader refuses a forbidden class | Yes |
+| `planTest` | Solves and plans the fixture kinds, checks that an earthwork solves after the road it fits, takes the test structures through their stale solves and stops, plans the shipped kits and solves every built-in bridge type with each, checks the library's types in new sites and as copies, and checks that the loader refuses a forbidden class | Yes |
 | `proofTest` | Plans an empty design over the [ground of each proof case](tests/proof/README.md), and over the real cuts that are there | Yes |
 
 The loader holds every component to the extension API's bytecode allow-list as it is added, so
@@ -524,6 +524,11 @@ slabs, stairs and whole blocks built by hand. The fixture world's registry lists
 plans add the 1.20.1 entries in
 [`tests/shipped_kits_registry.json`](tests/shipped_kits_registry.json). A block added to a kit needs
 its entry there.
+
+Last, `planTest` solves each of the six built-in bridge types with each kit on a straight, a slanted
+and a curved line, through the test structure. It does not plan those solves. The test structure reads
+bridge types alone, so the wall and tunnel types are only laid out with the kits, by
+`:authoring:engineTest`.
 
 `planTest` also adds the component to a site with no design of its own. The locked library has the
 bytes of [`library/`](library/), planning it reports nothing, `ae fmt` leaves its files as they are,
