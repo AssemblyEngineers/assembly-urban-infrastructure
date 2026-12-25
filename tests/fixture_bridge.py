@@ -2,7 +2,8 @@
 
 The ground is two terraces with a gorge between them, 11 blocks down. The gorge is wide along the
 low z and narrow along the high z, and a river with seagrass in its bed runs along the lowest z.
-A case may stand trees, banks or blocks of its own in it.
+A case may stand trees, banks or blocks of its own in it. The case in wide water plans over the
+world of the gate case `piers-in-water`.
 """
 
 import json
@@ -17,6 +18,7 @@ from fixture_capture import (
     MIN_Y,
     PLANE,
     SOIL_DEPTH,
+    canonical,
     family,
     planned_cells,
     save_capture,
@@ -25,6 +27,8 @@ from fixture_capture import (
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
+from gate_cases import CASES
+from gate_diff import holds_fluid
 import shipped_kits
 
 BRIDGE_FILES = ("solved", "formation")
@@ -684,8 +688,61 @@ def earthworks_beside_a_hill(runtime, target):
         assert not dug, (len(dug), dug[:8])
 
 
+def pool_selectors(site, captured):
+    """Save a gate case's world as the capture to plan against."""
+    registry, _ = world(site)
+    registries = site / ".ae/registry"
+    listed = json.loads((registries / (registry + ".json")).read_bytes())
+    listed["blocks"] |= shipped_kits.registry()
+    for name in ("water", "bedrock"):
+        listed["blocks"].setdefault("minecraft:" + name, family(False))
+    return (
+        "--registry",
+        save_capture(registries, listed),
+        "--snapshot",
+        save_capture(site / ".ae/snapshots", captured),
+    )
+
+
+def piers_in_wide_water(runtime, target):
+    """The gate case of the same name, planned. The footings take the place of their water and the
+    walls keep theirs, waterlogged. No other water changes, none is cleared, and the plan writes
+    what holds water after everything else, so that no water flows while it is applied."""
+    ae = runtime / "ae"
+    case = CASES["piers-in-water"]
+    (design,) = [one for one in case.designs if one.name == "bridge.ae"]
+    with private_site(target) as site:
+        prepare(site, design.read_text())
+        inputs = pool_selectors(site, case.world())
+        solve_and_accept(ae, site, inputs, {"arch": ("bridge.ae", BRIDGE_FILES)})
+        event = run(ae, site, "plan", *inputs)[-1]
+        assert event["event"] == "finished" and event["findings"] == [], event
+        plan = site / event["path"]
+        written = {tuple(one["at"]): (one["from"], one.get("to", AIR)) for one in planned_cells(plan)}
+        fluid = {
+            at: (holds_fluid(canonical(was)), holds_fluid(canonical(to)))
+            for at, (was, to) in written.items()
+        }
+        lost = {at for at, held in fluid.items() if held == (True, False)}
+        assert lost == set(case.water_displaced), (
+            sorted(lost - set(case.water_displaced)),
+            sorted(set(case.water_displaced) - lost),
+        )
+        gained = sorted(at for at, held in fluid.items() if held == (False, True))
+        assert not gained, gained[:8]
+        kept = {written[at][1]["block"] for at, held in fluid.items() if held == (True, True)}
+        assert kept == {"minecraft:stone_brick_wall"}, kept
+        report = json.loads((plan / "reports/urban_infrastructure.bridge.json").read_bytes())
+        assert report["arch"]["water_replaced"] == len(lost), (report, len(lost))
+
+        units = json.loads((plan / "order.json").read_bytes())["units"]
+        wet = [any(fluid.get(tuple(at), (False, False))[1] for at in unit) for unit in units]
+        assert any(wet) and wet == sorted(wet), [index for index, one in enumerate(wet) if one][:8]
+
+
 def verify_bridges(runtime, target):
     own_paths(runtime, target)
+    piers_in_wide_water(runtime, target)
     carrying_a_road(runtime, target)
     crossing_a_road(runtime, target)
     earthworks_at_the_abutments(runtime, target)
