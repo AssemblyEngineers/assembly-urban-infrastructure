@@ -406,10 +406,27 @@ final class BridgeWaterTest {
         Solved moved = solve(site);
 
         assertEquals(now, givenBack(moved), run);
+        // Once more before the plan is applied, with the bridge still where it stood.
+        moved = solve(site);
+        assertEquals(now, givenBack(moved), run);
         site.build(moved);
         solve(site);
       }
     }
+  }
+
+  @Test
+  void stillStopsAtABlockOfItsOwnThatChangedInMoreThanItsWater() {
+    BridgeSite site = wideWater();
+    site.build(solve(site));
+    Position at = foot(wideWater());
+    // Somebody has put another block there, and it is dry.
+    site.put(at, new BlockState("minecraft:oak_fence", Map.of("waterlogged", "false")));
+
+    String reason = site.stopped().summary();
+
+    assertTrue(reason.contains("changed since"), reason);
+    assertTrue(reason.contains("captured minecraft:oak_fence {waterlogged=false}"), reason);
   }
 
   @Test
