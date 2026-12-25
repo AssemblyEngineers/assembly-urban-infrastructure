@@ -1689,6 +1689,11 @@ wide, on flat ground round a sweep, an S-curve and a turn back, on a diagonal an
 expects every support to stand and no finding. A `std_suspension` that carries the stand-in road on
 a slant is built, solved again with nothing left to plan, moved along the road and taken away.
 
+[`tests/fixture_guides.py`](tests/fixture_guides.py) plans four types whose guides go through
+[points](docs/types.md#points): an S-curved guide, a stepped one, a pointed arch and one that swings
+outward with a pier under its middle, each on a straight and a curved line. It compares their blocks with
+[`tests/guide-goldens`](tests/guide-goldens/), which `./gradlew writeTypeGoldens` writes again too.
+
 The site also has the library's types and [three more](fixture/types.ae), which together use every
 form that the contract names, and planning reports nothing about them. In a copy, `planTest` misspells the name of a guide and that of a
 support, and gives one name to two guides. It expects the Engine's findings for each. A role that no

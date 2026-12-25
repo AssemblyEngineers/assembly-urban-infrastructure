@@ -372,10 +372,12 @@ def write(runtime, target):
     for name, text in produced.items():
         (GOLDENS / (name + ".txt")).write_text(text)
     print(f"wrote {len(produced)} golden results to {GOLDENS}")
-    # Imported here since that module takes its golden text from this one.
+    # Imported here since those modules take their golden text from this one.
+    import fixture_guides
     import fixture_long_spans
 
     fixture_long_spans.write_goldens(runtime, target)
+    fixture_guides.write_goldens(runtime, target)
 
 
 if __name__ == "__main__":

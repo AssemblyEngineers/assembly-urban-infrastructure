@@ -1,0 +1,63 @@
+guide_steps_straight_plain_stone
+solve: 21 stations, faces back: false, holds water: false.
+slot cap: across 0, up 1, every 1
+  6,-53,6 e  7,-53,6 e  8,-53,6 e  9,-53,6 e  10,-51,6 e  11,-51,6 e
+  12,-51,6 e  13,-51,6 e  14,-49,7 e  15,-49,7 e  16,-49,7 e  17,-49,7 e
+  18,-51,6 e  19,-51,6 e  20,-51,6 e  21,-51,6 e  22,-53,6 e  23,-53,6 e
+  24,-53,6 e  25,-53,6 e  26,-53,6 e
+a = body minecraft:cobblestone
+b = body minecraft:polished_andesite
+c = body minecraft:smooth_stone
+d = body minecraft:stone_bricks
+layer y -60
+  2 ......aa.................aa
+  3 ......aa.................aa
+  4 ......aaaaaaaaaaaaaaaaaaaaa
+  5 ......aaaaaaaaaaaaaaaaaaaaa
+  6 ......aaaaaaaaaaaaaaaaaaaaa
+  7 ......aaaaaaaaaaaaaaaaaaaaa
+layer y -59
+  2 ......dd.................dd
+  3 ......dd.................dd
+  4 ......dd.................dd
+  5 ......ddddddddddddddddddddd
+  6 ......ddddddddddddddddddddd
+layer y -58
+  2 ......dd.................dd
+  3 ......dd.................dd
+  4 ......dd.................dd
+  5 ......ddddddddddddddddddddd
+  6 ......ddddddddddddddddddddd
+layer y -57
+  2 ......dd.................dd
+  3 ......dd.................dd
+  4 ......dd.................dd
+  5 ......ddddddddddddddddddddd
+  6 ......ddddddddddddddddddddd
+layer y -56
+  2 ......dd.................dd
+  3 ......dd.................dd
+  4 ......dd.................dd
+  5 ......ddddddddddddddddddddd
+  6 ......ddddddddddddddddddddd
+layer y -55
+  2 ......dd.................dd
+  3 ......dd.................dd
+  4 ......dd.................dd
+  5 ......ddddddddddddddddddddd
+  6 ......ddddddddddddddddddddd
+layer y -54
+  2 ......cc.................cc
+  3 ......cc.................cc
+  4 ......cc.................cc
+  5 ......ccccccccccccccccccccc
+  6 ......ccccccccccccccccccccc
+layer y -53
+  6 ..........b..........b
+layer y -52
+  6 ..........bbbbb..bbbbb
+layer y -51
+  6 ..............b..b
+layer y -50
+  6 ..............b..b
+  7 ..............bbbb

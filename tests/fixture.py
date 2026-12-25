@@ -16,6 +16,7 @@ from fixture_carried import CARRIED_CHECKS
 from fixture_ends import ENDS_CHECKS
 from fixture_fixtures import FIXTURE_CHECKS
 from fixture_fixtures_earthwork import FIXTURE_EARTHWORK_CHECKS
+from fixture_guides import GUIDE_CHECKS
 from fixture_java import light_runtime
 from fixture_kits import KIT_CHECKS, no_kit_block_falls
 from fixture_library import LIBRARY_CHECKS, check_the_library_alone
@@ -272,6 +273,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *STALENESS_CHECKS,
         *STRUCTURE_CHECKS,
         *LONG_SPAN_CHECKS,
+        *GUIDE_CHECKS,
         *KIT_CHECKS,
         *BRIDGE_CHECKS,
         *VIADUCT_CHECKS,
