@@ -70,8 +70,9 @@ final class BridgeSolver implements Solver {
     Supports.Question question = question(design);
     var placement = new SupportPlacement(question);
     Supports.Answer answer = placement.answer();
-    if (answer instanceof Supports.Answer.Refused refused) {
-      return BridgeWords.refused(design, refused.rejections(), placement.widest());
+    Optional<Stopped> unlaid = unlaid(design, placement, answer);
+    if (unlaid.isPresent()) {
+      return unlaid.get();
     }
     var placed = (Supports.Answer.Placed) answer;
     TypeLayout layout =
@@ -129,6 +130,20 @@ final class BridgeSolver implements Solver {
         file,
         formation,
         record.encode(file));
+  }
+
+  /// The stop for a bridge that has no layout, or whose layout leaves a support out for water,
+  /// which is named before anything else that is in the way.
+  private static Optional<Stopped> unlaid(
+      BridgeDesign design, SupportPlacement placement, Supports.Answer answer) {
+    var rejections = new ArrayList<Supports.Rejection>();
+    placement.wet().ifPresent(rejections::add);
+    if (answer instanceof Supports.Answer.Refused refused) {
+      rejections.addAll(refused.rejections());
+    }
+    return rejections.isEmpty()
+        ? Optional.empty()
+        : Optional.of(BridgeWords.refused(design, rejections, placement.widest()));
   }
 
   /// The stop for a stretch of a carried deck with natural ground directly under all of it, at

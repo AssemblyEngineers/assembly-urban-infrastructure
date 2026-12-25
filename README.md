@@ -747,10 +747,11 @@ are carried.
 The solver places the supports with [`Supports`](#where-a-support-can-stand), lays the type over the
 ground they found, and runs the [check](#check) on the cells the Engine gives. A support that
 cannot stand where the type wants it is moved or left out, and the review says which and why, after
-the number of spans and the longest one. A support whose cap rests on rock that takes every leg
-stands, and counts as placed. So does one at a fixed place, such as a springing or a bearing, whose
-legs are all in the ground: it stays there, and the review lists it as left out. A bridge with no
-layout stops with the reason, a box and, where one is at fault, the member, and nothing is
+the number of spans and the longest one. One that only water would leave out
+[stops the solve](#supports-in-water) instead. A support whose cap rests on rock that takes every
+leg stands, and counts as placed. So does one at a fixed place, such as a springing or a bearing,
+whose legs are all in the ground: it stays there, and the review lists it as left out. A bridge with
+no layout stops with the reason, a box and, where one is at fault, the member, and nothing is
 written.
 
 A bridge declares a box: the columns of its line or stretch, widened by how far its deck, guides,
@@ -791,9 +792,12 @@ source that pours where no water was. The Engine writes every block that holds w
 rest, so no water flows while a plan is applied. The solver reads the water that is there when it
 runs, so a bridge solved before the water it will stand in is placed gets dry blocks.
 
-Without `in_water = yes`, a support that the design places with `at` and that would stand in water
-stops the solve, and so does an abutment. A repeated support is moved or left out, and the review
-says so.
+Without `in_water = yes`, a support that would stand in water stops the solve, and so does an
+abutment. A repeated support first tries the other stations in its reach, and one that finds a dry
+place there moves to it, which the review says. The solve stops only for one that would be left out
+and that `in_water = yes` would let stand. It names the first such support along the line, its box
+and `in_water`: set it to `yes`, or give a type or a path that needs no support there. A support
+that a road or a `keep` box would leave out even with `in_water = yes` is left out as before.
 
 ### Arch, truss and suspension bridges
 

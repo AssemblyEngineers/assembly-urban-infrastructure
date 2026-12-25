@@ -61,12 +61,17 @@ final class SupportJudge {
 
   private final Supports.Question question;
   private final SupportColumns columns;
+
+  /// Whether water bars no support: `in_water`, or true to ask what it would let stand.
+  private final boolean inWater;
+
   private final int length;
   private final Map<Position, List<Named>> named = new HashMap<>();
 
-  SupportJudge(Supports.Question question, SupportColumns columns) {
+  SupportJudge(Supports.Question question, SupportColumns columns, boolean inWater) {
     this.question = question;
     this.columns = columns;
+    this.inWater = inWater;
     this.length = question.last() - question.first();
     for (Supports.Below below : question.below()) {
       for (Position at : below.cells()) {
@@ -187,7 +192,7 @@ final class SupportJudge {
     obstacles(trial, block, bottom, top, cap);
 
     long waterFrom = cap ? bottom - question.clearOverWater() : bottom;
-    if ((cap || !question.inWater()) && within(read.water(), waterFrom, top)) {
+    if ((cap || !inWater) && within(read.water(), waterFrom, top)) {
       water(trial, cap, Optional.empty());
     }
 
@@ -209,7 +214,7 @@ final class SupportJudge {
   /// The boxes and the named things that bar the blocks of one column, which need no read of it.
   private void obstacles(Trial trial, Position block, long bottom, long top, boolean cap) {
     boxes(trial, block, bottom, top);
-    boolean waterBars = cap || !question.inWater();
+    boolean waterBars = cap || !inWater;
     long waterFrom = cap ? bottom - question.clearOverWater() : bottom;
     for (Named one : named.getOrDefault(column(block), List.of())) {
       long height = one.height();
@@ -237,7 +242,7 @@ final class SupportJudge {
 
   /// Water in the way of a leg, or too close under a cap.
   private void water(Trial trial, boolean cap, Optional<Name> name) {
-    if (cap && question.inWater()) {
+    if (cap && inWater) {
       trial.fault("over_water", name);
     } else {
       trial.bar(cap ? "over_water" : "in_water", name);

@@ -102,14 +102,10 @@ final class BridgeEngineTest {
         .collect(Collectors.joining(", "));
   }
 
-  /// A bridge 40 long over a river from end to end, with piers that may not stand in it.
-  private static BridgeSite overARiver() {
+  /// A bridge 40 long with no room under it for a pier, so that all four are left out.
+  private static BridgeSite overAKeptStretch() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
-    for (long x = 3; x <= 37; x++) {
-      for (long z = -4; z <= 4; z++) {
-        site.blocks.put(new Position(x, 41, z), "minecraft:water");
-      }
-    }
+    site.bridge.put("keep", List.of(new Box(new Position(3, 38, -4), new Position(37, 45, 4))));
     return site;
   }
 
@@ -120,12 +116,12 @@ final class BridgeEngineTest {
 
   @Test
   void countsNoAirOfAnyKindAsABlockTakenAway() {
-    BridgeSite river = overARiver();
-    save(river, river.solved());
+    BridgeSite kept = overAKeptStretch();
+    save(kept, kept.solved());
 
     String counted =
         counts(
-            river.problem().element(),
+            kept.problem().element(),
             replaced(
                 "minecraft:air", "minecraft:cave_air", "minecraft:void_air", "minecraft:dirt"));
 
@@ -134,8 +130,8 @@ final class BridgeEngineTest {
 
   @Test
   void countsTheWaterCellsThatHoldNoWaterAfterThePlan() {
-    BridgeSite river = overARiver();
-    save(river, river.solved());
+    BridgeSite kept = overAKeptStretch();
+    save(kept, kept.solved());
     BlockState water = block("minecraft:water");
     var wall = new BlockState("minecraft:stone_brick_wall", Map.of("waterlogged", "true"));
     var fence = new BlockState("minecraft:oak_fence", Map.of("waterlogged", "true"));
@@ -159,7 +155,7 @@ final class BridgeEngineTest {
         (Report.Obj)
             registered(ReportDeclaration.class)
                 .contributor()
-                .contribute(river.problem().element(), planned, replaced);
+                .contribute(kept.problem().element(), planned, replaced);
 
     assertEquals(new Report.Int(5), report.members().get("water_replaced"));
     assertEquals(new Report.Int(7), report.members().get("blocks_removed"));
@@ -177,12 +173,12 @@ final class BridgeEngineTest {
 
   @Test
   void countsEachSupportOnceWhetherItStandsMovedOrIsLeftOut() {
-    BridgeSite river = overARiver();
-    save(river, river.solved());
+    BridgeSite kept = overAKeptStretch();
+    save(kept, kept.solved());
 
     assertEquals(
         "blocks_removed 0, supports_moved 0, supports_placed 0, supports_skipped 4, water_replaced 0",
-        counts(river.problem().element(), replaced()));
+        counts(kept.problem().element(), replaced()));
 
     BridgeSite bents = BridgeSite.straight("std_bents", 40).valley(40);
     save(bents, bents.solved());

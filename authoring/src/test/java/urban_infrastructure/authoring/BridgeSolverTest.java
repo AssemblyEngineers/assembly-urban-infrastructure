@@ -266,18 +266,66 @@ final class BridgeSolverTest {
         site.blocks.put(new Position(x, 42, z), "minecraft:water");
       }
     }
-    Solution dry = site.solved();
+    Stopped dry = site.stopped();
     site.bridge.put("in_water", 1);
     Solution wet = site.solved();
 
-    String wetPier = " is left out: a support would stand in water, and in_water is not yes.";
-    assertEquals(
-        "1 span of 39 stations."
-            + List.of(9, 17, 23, 31).stream()
-                .map(station -> " The support wanted at station " + station + wetPier)
-                .collect(java.util.stream.Collectors.joining()),
-        layout(dry));
+    assertEquals(wetStop(9), dry.summary());
+    assertEquals(1, dry.stops().size());
+    assertEquals("in_water", member(dry));
+    Box pier = dry.stops().getFirst().box();
+    assertTrue(pier.min().x() <= 9 && pier.max().x() >= 9, pier.toString());
+    assertEquals(41, pier.min().y());
     assertEquals("5 spans, the longest 7 stations.", layout(wet));
+  }
+
+  @Test
+  void movesAPierToADryPlaceInItsReachInsteadOfStopping() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (_, _) -> 40;
+    flood(site, 9, 9);
+
+    assertEquals(
+        "5 spans, the longest 8 stations. The support wanted at station 9 stands at station 7: a"
+            + " support would stand in water, and in_water is not yes.",
+        layout(site.solved()));
+  }
+
+  @Test
+  void stopsForWaterOnlyWhereInWaterWouldLetThePierStand() {
+    BridgeSite mixed = BridgeSite.straight("std_piers", 40);
+    mixed.ground = (_, _) -> 40;
+    flood(mixed, 3, 9);
+    mixed.bridge.put("keep", List.of(under(10, 15)));
+    BridgeSite boxed = BridgeSite.straight("std_piers", 40);
+    boxed.ground = (_, _) -> 40;
+    flood(boxed, 5, 13);
+    boxed.bridge.put("keep", List.of(under(5, 13)));
+
+    assertEquals(wetStop(9), mixed.stopped().summary());
+    assertEquals(
+        "4 spans, the longest 15 stations. The support wanted at station 9 is left out: a keep box"
+            + " is in the way.",
+        layout(boxed.solved()));
+  }
+
+  private static String wetStop(int station) {
+    return "The bridge arch has no layout: at station "
+        + station
+        + ", a support would stand in water, and in_water is not yes. Set in_water = yes, or give a"
+        + " type or path that needs no support there.";
+  }
+
+  private static void flood(BridgeSite site, long from, long to) {
+    for (long x = from; x <= to; x++) {
+      for (long z = -4; z <= 4; z++) {
+        site.blocks.put(new Position(x, 41, z), "minecraft:water");
+      }
+    }
+  }
+
+  private static Box under(long from, long to) {
+    return new Box(new Position(from, 38, -4), new Position(to, 45, 4));
   }
 
   @Test

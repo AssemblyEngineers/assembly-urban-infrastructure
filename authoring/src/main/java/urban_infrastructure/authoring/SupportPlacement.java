@@ -37,6 +37,11 @@ final class SupportPlacement {
   private final int length;
   private final SupportColumns columns;
   private final SupportJudge judge;
+
+  /// Judges as the bridge would with `in_water`.
+  private final SupportJudge wading;
+
+  private Supports.Rejection wet;
   private final List<Supports.Rejection> rejections = new ArrayList<>();
   private final Map<Position, Long> bearings = new TreeMap<>();
   private OptionalLong widest = OptionalLong.empty();
@@ -45,13 +50,21 @@ final class SupportPlacement {
     this.question = question;
     this.length = question.last() - question.first();
     this.columns = new SupportColumns(question.world());
-    this.judge = new SupportJudge(question, columns);
+    this.judge = new SupportJudge(question, columns, question.inWater());
+    this.wading = new SupportJudge(question, columns, true);
   }
 
   /// The length in stations of the span that was too long, once [#answer] has refused a layout for
   /// `max_span`.
   OptionalLong widest() {
     return widest;
+  }
+
+  /// The support nearest the start of the line that is left out for water alone, once [#answer] has
+  /// run: the bridge does not set `in_water`, and with it the support could stand at some place in
+  /// its reach. Its box is that of the support where it is wanted.
+  Optional<Supports.Rejection> wet() {
+    return Optional.ofNullable(wet);
   }
 
   Supports.Answer answer() {
@@ -253,7 +266,26 @@ final class SupportPlacement {
       refuse(wanted, support, faults);
       return Optional.empty();
     }
+    if (free.isEmpty() && !question.inWater()) {
+      noteWet(wanted, support, first, last);
+    }
     return Optional.of(wanted);
+  }
+
+  /// Keeps a support that is left out as the one [#wet] names, where it is so for water alone and
+  /// is nearer the start than the one kept before.
+  private void noteWet(Wanted wanted, Supports.Row support, int first, int last) {
+    int station = question.first() + middle(support, wanted.wanted());
+    if (wet != null && wet.station() <= station) {
+      return;
+    }
+    for (int place = first; place <= last; place++) {
+      if (wading.judge(support, place) instanceof SupportJudge.Standing) {
+        Box box = ((SupportJudge.Barred) wanted.at()).box();
+        wet = new Supports.Rejection("in_water", box, station, Optional.empty());
+        return;
+      }
+    }
   }
 
   /// Refuses a support that can stand nowhere and may not be left out, for the fault nearest to
