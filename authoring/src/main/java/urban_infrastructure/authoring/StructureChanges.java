@@ -38,8 +38,14 @@ import urban_infrastructure.StructureRoles;
 /// @param flooded the cells where water takes the place of half a plant, and those that the plan
 ///   would empty and the game would fill
 /// @param trees the lowest log of each tree that is felled
+/// @param unsupported the blocks that are not the structure's and that the plan would leave on
+///   nothing, ordered as the cells are. They stay, and the plan judges them
 record StructureChanges(
-    List<SolvedCell> cells, Set<Position> cleared, Set<Position> flooded, List<Position> trees) {
+    List<SolvedCell> cells,
+    Set<Position> cleared,
+    Set<Position> flooded,
+    List<Position> trees,
+    List<Position> unsupported) {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
           .thenComparingLong(Position::z)
@@ -115,9 +121,9 @@ record StructureChanges(
     requireOwnBlocksOffTheCarriedDeck(context, changes.restorations());
     giveBack(record, cells, changes.restorations());
     takeItsOwnLogs(context, record, cells, set.keySet());
-    takeWhatIsLeftOnNothing(context, record, cells, cleared, set);
+    List<Position> unsupported = takeWhatIsLeftOnNothing(context, record, cells, cleared, set);
     flood(cells, flooded, water);
-    return new StructureChanges(List.copyOf(cells.values()), cleared, flooded, trees);
+    return new StructureChanges(List.copyOf(cells.values()), cleared, flooded, trees, unsupported);
   }
 
   /// Whether water takes the place of half a plant: it stood in water, or the game would fill it.
@@ -221,14 +227,18 @@ record StructureChanges(
   /// is a plant or a natural block. Logs that no grown leaf touches count as built. The cells of a
   /// carried deck are the host's.
   ///
-  /// @throws earthworks.authoring.Refusal at a block that somebody built, such as a torch
-  private static void takeWhatIsLeftOnNothing(
+  /// A block that somebody built, such as a torch or a lamp, stays. It may be one that goes with
+  /// another element's solve, which the structure cannot tell, so the plan judges it.
+  ///
+  /// @return the cells of those blocks
+  private static List<Position> takeWhatIsLeftOnNothing(
       StructureContext context,
       StructureRecord record,
       Map<Position, SolvedCell> cells,
       Set<Position> cleared,
       Map<Position, BlockState> set) {
     var gone = new ArrayList<Position>();
+    var built = new TreeSet<Position>(ORDER);
     var put = new HashMap<Position, BlockState>(set);
     cells.forEach((at, cell) -> {
       if (cell.part() == null) {
@@ -243,10 +253,11 @@ record StructureChanges(
               .filter(at -> !set.containsKey(at) && !context.carried().contains(at))
               // A cell that already goes is not taken twice.
               .filter(at -> !cells.containsKey(at) || cells.get(at).part() != null)
+              .filter(at -> !built.contains(at))
               .sorted(ORDER)
               .toList();
       if (left.isEmpty()) {
-        return;
+        break;
       }
       for (Position at : left) {
         SolvedCell back = cells.get(at);
@@ -254,39 +265,30 @@ record StructureChanges(
           record.owe(at, put.remove(at));
           cells.put(at, new SolvedCell(at, back.expected(), null));
         } else {
-          cells.put(at, new SolvedCell(at, goingWithItsSupport(context, record, at), null));
+          Optional<BlockState> going = goingWithItsSupport(context, record, at);
+          if (going.isEmpty()) {
+            built.add(at);
+            continue;
+          }
+          cells.put(at, new SolvedCell(at, going.get(), null));
           cleared.add(at);
         }
         gone.add(at);
       }
     }
+    return List.copyOf(built);
   }
 
-  /// The block at a cell that the plan leaves on nothing, to take with it.
-  ///
-  /// @throws earthworks.authoring.Refusal where somebody built the block
-  private static BlockState goingWithItsSupport(
+  /// The block at a cell that the plan leaves on nothing, to take with it, or none where somebody
+  /// built it, since the structure takes no block that is not its own.
+  private static Optional<BlockState> goingWithItsSupport(
       StructureContext context, StructureRecord record, Position at) {
     BlockState there = context.captured(at).orElseThrow();
     boolean natural =
         SupportWorld.naturalBlocks(context.ground()).test(there.block())
             && (!VanillaTraits.logs().contains(there.block())
                 || StructureClearing.grew(context, record, at));
-    if (!natural) {
-      throw onNothing(context, there.block(), at);
-    }
-    return there;
-  }
-
-  private static Refusal onNothing(StructureContext context, String block, Position at) {
-    String reason =
-        context.subject()
-            + " cannot give back its ground: the "
-            + block
-            + " at "
-            + StructureBlocks.told(at)
-            + " would be left on nothing.";
-    return new Refusal(reason, new Box(at, at)).at(context.design().line().source());
+    return natural ? Optional.of(there) : Optional.empty();
   }
 
   /// The cells that the plan takes a block from and sets no part of the structure in: those it

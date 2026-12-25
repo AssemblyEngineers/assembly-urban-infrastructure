@@ -611,7 +611,8 @@ def changes_under_a_climbing_road(runtime, target):
 
 def changes_under_torches(runtime, target):
     """A bridge that changes its supports and its ends leaves the torches on its deck, which the
-    new ones hold again. One that moves away from them stops, and names one."""
+    new ones hold again. One that moves away from them counts them, and its plan cannot be applied
+    and names them."""
     ae = runtime / "ae"
     height = DECK + 2
     torch = {"block": "minecraft:torch", "properties": {}}
@@ -627,10 +628,18 @@ def changes_under_torches(runtime, target):
         inputs = settle_and_build(ae, site, inputs, designs)
 
         (site / "bridge.ae").write_text(own("arch", 26, "type = std_bents", height=height))
-        stopped = run(ae, site, "solve", "--stale", *inputs, expect=1)[-1]["result"]
-        summary = stopped["report"]["summary"]
-        assert "the minecraft:torch at [" in summary, summary
-        assert summary.endswith("would be left on nothing."), summary
+        summary = solve_and_accept(ae, site, inputs, designs)["arch"]
+        said = (
+            " 3 blocks that are not its own would be left on nothing, the first the minecraft:torch"
+            f" at [12, {height + 1}, 16]. The plan judges them."
+        )
+        assert summary.endswith(said), summary
+        event = run(ae, site, "plan", *inputs)[-1]
+        assert event["event"] == "finished", event
+        assert json.loads((site / event["path"] / "manifest.json").read_bytes())["blocking"], event
+        found = event["findings"]
+        assert {(one["code"], one["name"]) for one in found} == {("AE4090", "arch")}, found
+        assert sorted(tuple(at) for one in found for at in one["cells"]) == sorted(torches), found
 
 
 def a_tree_an_earthwork_felled_too(runtime, target):

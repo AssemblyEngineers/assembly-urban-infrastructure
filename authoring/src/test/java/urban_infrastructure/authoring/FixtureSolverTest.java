@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayDeque;
@@ -543,6 +544,59 @@ final class FixtureSolverTest {
     site.hung.put(at(24, 42, 0), at(24, 41, 0));
 
     assertEquals(List.of(), FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
+  /// A line of bollards that is built, with blocks on two of them, and then moved aside.
+  private static FixtureSite movedFromUnder(String block, long... posts) {
+    FixtureSite site = FixtureSite.path(48);
+    site.build(site.solved());
+    for (long x : posts) {
+      site.put(at(x, 42, 0), new BlockState(block, Map.of()));
+      site.hung.put(at(x, 42, 0), at(x, 41, 0));
+    }
+    site.lamps.put("path", List.of(at(0, 40, 10), at(48, 40, 10)));
+    return site;
+  }
+
+  @Test
+  void aBlockOnAPartThatMovesAwayIsCountedAndLeftToThePlan() {
+    FixtureSite site = movedFromUnder("minecraft:torch", 24);
+
+    Solution moved = site.solved();
+
+    assertTrue(
+        moved
+            .summary()
+            .endsWith(
+                " 1 block that is not its own would be left on nothing, the minecraft:torch at"
+                    + " [24, 42, 0]. The plan judges it."),
+        moved.summary());
+    List<SolvedCell> cells = site.read(moved).cells();
+    assertTrue(cells.stream().noneMatch(cell -> cell.at().equals(at(24, 42, 0))));
+    assertTrue(cells.stream().anyMatch(cell -> cell.at().equals(at(24, 41, 0))));
+  }
+
+  @Test
+  void theFirstBlockAlongXIsNamedAndSnowOnAPartIsCountedToo() {
+    FixtureSite site = movedFromUnder("minecraft:snow", 48, 0);
+
+    String summary = site.solved().summary();
+
+    assertTrue(
+        summary.endsWith(
+            " 2 blocks that are not its own would be left on nothing, the first the minecraft:snow"
+                + " at [0, 42, 0]. The plan judges them."),
+        summary);
+  }
+
+  @Test
+  void nothingIsSaidOfABlockOnAPartThatStays() {
+    FixtureSite site = movedFromUnder("minecraft:torch", 24);
+    site.lamps.put("path", List.of(at(0, 40, 0), at(48, 40, 0)));
+
+    String summary = site.solved().summary();
+
+    assertFalse(summary.contains("left on nothing"), summary);
   }
 
   @Test

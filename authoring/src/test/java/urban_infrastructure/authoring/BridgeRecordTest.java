@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
@@ -500,22 +501,64 @@ final class BridgeRecordTest {
     var snow = new Position(20, 65, 0);
     BridgeSite site = movedFromUnder("minecraft:snow", snow);
 
-    Solved moved = site.accept(site.solved());
+    Solution solution = site.solved();
 
+    assertFalse(solution.summary().contains("left on nothing"), solution.summary());
+    Solved moved = site.accept(solution);
     assertTrue(
         expecting(moved).stream().anyMatch(cell -> cell.at().equals(snow) && cell.part() == null));
   }
 
   @Test
-  void stopsWhereACellItGivesBackWouldLeaveABuiltBlockOnNothing() {
-    BridgeSite site = movedFromUnder("minecraft:torch", new Position(20, 65, 0));
+  void leavesABuiltBlockThatItWouldLeaveOnNothingToThePlan() {
+    var torch = new Position(20, 65, 0);
+    BridgeSite site = movedFromUnder("minecraft:torch", torch);
 
-    Stopped stopped = site.stopped();
+    Solution moved = site.solved();
 
-    assertEquals(
-        "The bridge arch cannot give back its ground: the minecraft:torch at [20, 65, 0] would be"
-            + " left on nothing.",
-        stopped.summary());
+    assertTrue(
+        moved
+            .summary()
+            .endsWith(
+                " 1 block that is not its own would be left on nothing, the minecraft:torch at"
+                    + " [20, 65, 0]. The plan judges it."),
+        moved.summary());
+    assertTrue(site.accept(moved).cells().stream().noneMatch(cell -> cell.at().equals(torch)));
+  }
+
+  @Test
+  void countsTheBuiltBlocksItWouldLeaveOnNothingAndNamesTheFirstAlongX() {
+    var high = new Position(10, 70, 1);
+    var low = new Position(30, 65, -1);
+    BridgeSite site = movedFromUnder("minecraft:torch", low);
+    site.blocks.put(high, "minecraft:oak_fence");
+    // In the Engine's order, by y and then z and x.
+    site.stranded = (gone, _) -> gone.isEmpty() ? List.of() : List.of(low, high);
+
+    String summary = site.solved().summary();
+
+    assertTrue(
+        summary.endsWith(
+            " 2 blocks that are not its own would be left on nothing, the first the"
+                + " minecraft:oak_fence at [10, 70, 1]. The plan judges them."),
+        summary);
+  }
+
+  @Test
+  void takesTheSnowThatRestsOnABuiltBlockAndLeavesThatBlock() {
+    var fence = new Position(20, 65, 0);
+    var snow = new Position(20, 66, 0);
+    BridgeSite site = movedFromUnder("minecraft:oak_fence", fence);
+    site.blocks.put(snow, "minecraft:snow");
+    var under = new Position(20, 64, 0);
+    site.stranded = (gone, _) -> gone.contains(under) ? List.of(fence, snow) : List.of();
+
+    Solution moved = site.solved();
+
+    assertTrue(moved.summary().contains(" 1 block that is not its own "), moved.summary());
+    List<SolvedCell> cells = expecting(site.accept(moved));
+    assertTrue(cells.stream().anyMatch(cell -> cell.at().equals(snow) && cell.part() == null));
+    assertTrue(cells.stream().noneMatch(cell -> cell.at().equals(fence)));
   }
 
   @Test
@@ -662,14 +705,15 @@ final class BridgeRecordTest {
 
   @Test
   void countsLogsThatNoGrownLeafTouchesAsBuiltWhereItWouldLeaveThemOnNothing() {
-    BridgeSite site = movedFromUnder("minecraft:oak_log", new Position(20, 65, 0));
+    var log = new Position(20, 65, 0);
+    BridgeSite site = movedFromUnder("minecraft:oak_log", log);
 
-    Stopped stopped = site.stopped();
+    Solution moved = site.solved();
 
-    assertEquals(
-        "The bridge arch cannot give back its ground: the minecraft:oak_log at [20, 65, 0] would be"
-            + " left on nothing.",
-        stopped.summary());
+    assertTrue(
+        moved.summary().contains("the minecraft:oak_log at [20, 65, 0]. The plan judges it."),
+        moved.summary());
+    assertTrue(site.accept(moved).cells().stream().noneMatch(cell -> cell.at().equals(log)));
   }
 
   @Test

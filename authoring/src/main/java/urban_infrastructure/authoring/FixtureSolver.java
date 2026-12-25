@@ -4,6 +4,7 @@ import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -146,6 +147,11 @@ final class FixtureSolver implements Solver {
       return failed.get();
     }
 
+    List<Position> unsupported = unsupported(problem, changes, watered.lowered());
+    String summary =
+        summary(element, layout, report)
+            + StructureBlocks.unsupported(problem.world(), unsupported);
+
     ByteBuffer formation = FixtureFormation.of(layout, world, record, problem.bounds().max().y());
     ByteBuffer file =
         SolvedWriter.write(
@@ -153,11 +159,34 @@ final class FixtureSolver implements Solver {
     return new Solution(
         StructureMembers.SOLVED.name(),
         file,
-        summary(element, layout, report),
+        summary,
         List.of(),
         List.of(record.encode(file)),
         List.of(),
         List.of(new SolvedMember(StructureMembers.FORMATION.name(), formation)));
+  }
+
+  /// The blocks that are not the element's own and that the plan would leave on nothing once it
+  /// takes its blocks away, such as a torch on a lamp that moves. They stay, and the plan judges
+  /// them.
+  private static List<Position> unsupported(
+      Problem problem, FixtureChanges changes, Lowered lowered) {
+    var put = new HashMap<Position, BlockState>(states(lowered));
+    var gone = new ArrayList<Position>();
+    for (SolvedCell cell : changes.cells()) {
+      if (cell.part() == null) {
+        gone.add(cell.at());
+      } else {
+        put.put(cell.at(), cell.part().content());
+      }
+    }
+    if (gone.isEmpty()) {
+      return List.of();
+    }
+    return problem.stranded(gone, put).stream()
+        .filter(at -> !put.containsKey(at))
+        .sorted(FixtureChanges.ORDER)
+        .toList();
   }
 
   /// The spots that have been found to pour water out.

@@ -426,10 +426,18 @@ A type says what a structure is, and does not hold anybody to one kind of it. Ta
 solver's concern. A solve stops for three reasons only:
 
 1. It can't be built: two parts need one block, a name is not in the kit, or a value means nothing.
-2. It would do damage: it takes somebody's block, enters a keep box, a protection or the room over
-   what it crosses, or leaves a block that would fall or pop off.
+2. It would do damage: it takes somebody's block, or enters a keep box, a protection or the room
+   over what it crosses.
 3. The result does not match the design: the type says a hanger reaches the deck, and it ends a
    block short.
+
+A block that is not the element's own, and that a solve would leave on nothing by taking a block
+away, such as a torch on a deck or a lamp on its parapet, stops no solve. It stays, the review says
+how many there are and names the first, and the plan judges them by the Engine's rules: it cannot be
+applied where one would be left floating (`AE4090`), and it is refused where one that falls, such as
+an anvil, would be left over a cell that is emptied (`AE4162`). Natural ground and plants are taken
+with what holds them. Felling a tree is stricter: a solve stops where that would leave on nothing
+anything but plants, leaves and vines.
 
 A rule that is none of these is a default of a type or a setting that a person can change, or it is
 not there. Each later kind of structure follows this, and a new stop or row joins the tables here with
@@ -465,7 +473,7 @@ its reason.
 | A part of a cap that nothing would hold | Damage | The type |
 | A keep box, a protection, a road, something built or water in the way of the structure or of a support | Damage | `keep`, `crosses`, `in_water`, `clear_over_water`, the line |
 | A water source that the plan would make and that could pour out | Damage | |
-| Leaves or vines whose trunk the snapshot lacks, a tree that cannot be felled cleanly, logs that no grown leaf touches, a torch or other block left on nothing | Damage | |
+| Leaves or vines whose trunk the snapshot lacks, a tree that cannot be felled cleanly, logs that no grown leaf touches | Damage | |
 | A carried deck over blocks of the bridge's own | Damage | Roll the bridge back |
 | A block that somebody changed in a cell of the built bridge | Damage | Put the block back, or roll back the plan that built the bridge |
 | A solved file without its store, or a store without its solved file | Damage: what the last plan took could not be given back | Put both back as they were |
@@ -950,8 +958,8 @@ from the bottom of the world to 8 blocks over the highest of these, within the s
 reads no block outside it but where it follows a tree that reaches past it, or looks up what it
 recorded in a column, which it reads from the bottom of the world to the top. The check refuses a
 cell outside it that the bridge sets, and allows one that the plan clears, as part of a tree or a
-plant or because it would be left on nothing, or gives back where the bridge stood before. Besides
-what the check holds it to, a bridge stops on:
+plant or as natural ground or a plant left on nothing, or gives back where the bridge stood before.
+Besides what the check holds it to, a bridge stops on:
 
 * a line of fewer than 2 stations
 * a deck too wide for a bend of its line, with the corner and the member that gives the line
@@ -960,8 +968,6 @@ what the check holds it to, a bridge stops on:
 * leaves or vines in its way whose trunk the snapshot does not hold, and a tree that cannot be
   felled without leaving a block on nothing
 * logs in its way that [no grown leaf touches](#trees-plants-and-the-ground-under-a-bridge)
-* a torch or other built block that the plan would leave on nothing, logs that no grown leaf
-  touches among them
 * a carried deck that lies on blocks of the bridge's own, as when a bridge that stands on its own
   path comes to carry a road on the same line. Roll back or move the bridge first, then let it
   carry the road
@@ -1243,10 +1249,21 @@ Water that could pour out never stops fixtures. A new place where a block of the
 would be a new source with a way out is left out as `would_pour`, and the rest of the line is placed.
 A part that stands already keeps the water it stands with, whatever has been dug beside it since.
 
-A structure does not know what stands on it. Once parts are built on a bridge, the solve of a bridge
-that has moved stops, since it would leave them on nothing. Take the parts away first: give the
-fixtures a `keep` box over all of them, solve, accept and apply the plan, then move the bridge, take
-the box out and solve again. Before the parts are built, one `ae solve --stale` moves both.
+A structure does not know what stands on it. When a bridge with parts built on it moves, one
+`ae solve --stale` solves both: the bridge's review counts the parts that it would leave on nothing,
+the fixtures' solve takes them from their old places, and one plan moves both. Accept the two
+together. With only the bridge accepted, the parts that still stand make `ae plan` and `ae solve`
+refuse with `AE4090`; put `data/` back as it was before the solve, and solve again with `--stale`.
+
+Two kinds of move need more than that. A structure never replaces a block that is not its own, so a
+move that puts one of its blocks where a part stands, as a raised deck does, stops the structure's
+solve at `cells_allowed`. Such a move takes two plans: one that takes the parts away with a `keep`
+box over them, and one that moves the structure and places them again. Where a new place lies over a
+block that is still built, as under a lowered deck, the part is skipped as `overlaps_built` until the
+plan has been applied and the fixtures are solved again.
+
+A block that somebody put on a part, such as a torch on a lamp, is counted in the fixtures' review
+in the same way when the part goes, and the plan judges it.
 
 A cell that the structure's plan clears is the structure's too, such as where a bridge cuts back a
 tree over its deck. A part that would use it is skipped until the structure is built and solved

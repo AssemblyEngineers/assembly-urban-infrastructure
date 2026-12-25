@@ -2,14 +2,18 @@
 between them, bollards beside a road and lamps in a bridge's parapet slot, which move with it."""
 
 import json
+import re
+import shutil
 
 import fixture_bridge
 from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import run
-from fixture_capture import AIR, planned_cells
+from fixture_capture import AIR, family, planned_cells, save_capture
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
+from fixture_runtime import ROOT
+from fixture_wall import Walled, cells_of_capture, differences, wall
 
 # How the review of solved fixtures ends: the rows of the check that ran.
 CHECKED = (
@@ -295,49 +299,242 @@ def two_sets_on_one_parapet(runtime, target):
         assert first["cells"] == second["cells"], event
 
 
-def build(ae, site, inputs):
-    """Plan with no finding, and give the inputs with the planned cells written into the capture."""
+def build(ae, site, inputs, allowed=()):
+    """Plan with no finding but those of a cause in `allowed`, and give the inputs with the planned
+    cells written into the capture."""
     event = run(ae, site, "plan", *inputs)[-1]
-    assert event["event"] == "finished" and event["findings"] == [], event
+    assert event["event"] == "finished", event
+    assert {found["cause"] for found in event["findings"]} <= set(allowed), event
     placed = {
         tuple(cell["at"]): cell.get("to", AIR) for cell in planned_cells(site / event["path"])
     }
     return with_hand_built(site, inputs, placed)
 
 
+LAMPS = ("carries = arch", "slot = parapet", "part = lamp_single", "every = 8")
+LAMPS_ON_ARCH = {
+    "arch": ("bridge.ae", fixture_bridge.BRIDGE_FILES),
+    "lamps": ("lamps.ae", STRUCTURE_FILES),
+}
+
+
+def lamps_built_on_a_bridge(ae, site, inputs=None):
+    """Solve and build a bridge along z 16 with a lamp at each place of its parapet slot. Give the
+    lamps' cells and the inputs with both built."""
+    fixture_bridge.prepare(site, fixture_bridge.own("arch", 16))
+    (site / "lamps.ae").write_text(fixtures("lamps", *LAMPS))
+    inputs = inputs or fixture_bridge.selectors(site)
+    fixture_bridge.solve_and_accept(ae, site, inputs, LAMPS_ON_ARCH)
+    cells, _ = planned(ae, site, inputs)
+    return cells["lamps"], build(ae, site, inputs)
+
+
+# What a solve says of more than one block that it would leave on nothing.
+LEFT = " blocks that are not its own would be left on nothing"
+
+
+def left_on_nothing(count, block, at):
+    """What a solve says of the blocks that are not its own and that it would leave on nothing."""
+    where = f"the minecraft:{block} at {list(at)}. The plan judges "
+    if count == 1:
+        return f" 1 block that is not its own would be left on nothing, {where}it."
+    return f" {count}{LEFT}, the first {where}them."
+
+
+def blocked(ae, site, inputs):
+    """A plan that cannot be applied. Give the cells that its findings list, by code and
+    element."""
+    event = run(ae, site, "plan", *inputs)[-1]
+    assert event["event"] == "finished", event
+    assert json.loads((site / event["path"] / "manifest.json").read_bytes())["blocking"], event
+    servers = ("--servers", str(site / "servers.json"), "--server", "none")
+    refusal = run(ae, site, "apply", event["plan_id"], *servers, expect=1)[-1]
+    assert [found["cause"] for found in refusal["findings"]] == ["blocking"], refusal
+    cells = {}
+    for found in event["findings"]:
+        cells.setdefault((found["code"], found["name"]), []).extend(map(tuple, found["cells"]))
+    return {finding: sorted(listed) for finding, listed in cells.items()}
+
+
 def moving_a_built_bridge(runtime, target):
-    """A bridge with lamps built on it cannot move from under them. Once a keep box has taken them
-    away, it moves and they are placed on it again."""
+    """A bridge with lamps built on it moves with one edit, one stale solve and one plan. Its solve
+    leaves the lamps to their own solve, which takes them from the old places. What stands then is
+    what a bridge built at the new place alone would have, and the move back gives what stood
+    first."""
     ae = runtime / "ae"
-    members = ("carries = arch", "slot = parapet", "part = lamp_single", "every = 8")
-    keep = "keep = [{ box = { min = [0, -64, 0] max = [31, 8, 31] } }]"
     with private_site(target) as site:
-        fixture_bridge.prepare(site, fixture_bridge.own("arch", 16))
-        (site / "lamps.ae").write_text(fixtures("lamps", *members))
-        designs = {
-            "arch": ("bridge.ae", fixture_bridge.BRIDGE_FILES),
-            "lamps": ("lamps.ae", STRUCTURE_FILES),
-        }
-        inputs = fixture_bridge.selectors(site)
-        fixture_bridge.solve_and_accept(ae, site, inputs, designs)
-        built = build(ae, site, inputs)
+        lamps, first = lamps_built_on_a_bridge(ae, site)
+        stood = cells_of_capture(site, first[3])
 
         (site / "bridge.ae").write_text(fixture_bridge.own("arch", 14))
-        event = run(ae, site, "solve", "--stale", *built, expect=1)[-1]
-        summary = event["result"]["report"]["summary"]
-        assert "would be left on nothing" in summary, summary
+        summaries = fixture_bridge.solve_and_accept(ae, site, first, LAMPS_ON_ARCH)
+        said = left_on_nothing(len(lamps), "dark_oak_fence", (2, DECK + 2, 14))
+        assert summaries["arch"].endswith(said), summaries
+        assert summaries["lamps"] == "8 of 8 places take a part." + CHECKED, summaries
+        moved = build(ae, site, first)
+        now = cells_of_capture(site, moved[3])
+
+        with private_site(target) as alone:
+            fixture_bridge.prepare(alone, fixture_bridge.own("arch", 14))
+            (alone / "lamps.ae").write_text(fixtures("lamps", *LAMPS))
+            fresh = fixture_bridge.selectors(alone)
+            fixture_bridge.solve_and_accept(ae, alone, fresh, LAMPS_ON_ARCH)
+            there = cells_of_capture(alone, build(ae, alone, fresh)[3])
+        assert now == there, differences(now, there)
 
         (site / "bridge.ae").write_text(fixture_bridge.own("arch", 16))
-        (site / "lamps.ae").write_text(fixtures("lamps", *members, keep))
-        summaries = fixture_bridge.solve_and_accept(ae, site, built, designs)
-        assert summaries["lamps"].startswith("0 of 8 places take a part."), summaries
-        cleared = build(ae, site, built)
+        fixture_bridge.solve_and_accept(ae, site, moved, LAMPS_ON_ARCH)
+        back = cells_of_capture(site, build(ae, site, moved)[3])
+        assert back == stood, differences(back, stood)
+
+
+def a_bridge_moved_from_under_a_players_blocks(runtime, target):
+    """A torch, a fence and a plant of two blocks that stand on a built deck stop no solve when the
+    bridge moves. The plan cannot be applied, and names them. A plant of the game is ground cover,
+    which the bridge takes with the deck. An anvil on the deck refuses the plan outright."""
+    ae = runtime / "ae"
+    on = DECK + 1
+    halves = {"default": {"half": "lower"}, "properties": {"half": ["lower", "upper"]}}
+    bloom = family(False) | {"mod": "garden", "states": halves}
+    plant = {
+        (x, on + up, 16): {"block": block, "properties": {"half": half}}
+        for x, block in ((15, "minecraft:tall_grass"), (20, "garden:tall_bloom"))
+        for up, half in ((0, "lower"), (1, "upper"))
+    }
+    standing = plant | {
+        (5, on, 16): {"block": "minecraft:torch", "properties": {}},
+        (10, on, 16): {"block": BOLLARD, "properties": {}},
+    }
+    anvil = {(25, on, 16): {"block": "minecraft:anvil", "properties": {}}}
+    bridge = {"arch": LAMPS_ON_ARCH["arch"]}
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, fixture_bridge.own("arch", 16))
+        _, registry, _, snapshot = fixture_bridge.selectors(site)
+        registries = site / ".ae/registry"
+        listed = json.loads((registries / (registry + ".json")).read_bytes())
+        listed["mods"]["garden"] = "1.0.0"
+        listed["blocks"] |= {"garden:tall_bloom": bloom, "minecraft:anvil": family(False)}
+        inputs = ("--registry", save_capture(registries, listed), "--snapshot", snapshot)
+        fixture_bridge.solve_and_accept(ae, site, inputs, bridge)
+        built = with_hand_built(site, build(ae, site, inputs), standing)
+
+        (site / "bridge.ae").write_text(fixture_bridge.own("arch", 26))
+        summary = fixture_bridge.solve_and_accept(ae, site, built, bridge)["arch"]
+        assert summary.endswith(left_on_nothing(4, "torch", (5, on, 16))), summary
+        found = blocked(ae, site, built)
+        floating = [(5, on, 16), (10, on, 16), (20, on, 16), (20, on + 1, 16)]
+        assert found == {("AE4090", "arch"): floating}, found
+
+        heavy = with_hand_built(site, built, anvil)
+        summary = fixture_bridge.solve_and_accept(ae, site, heavy, bridge)["arch"]
+        assert summary.endswith(left_on_nothing(5, "torch", (5, on, 16))), summary
+        event = run(ae, site, "plan", *heavy, expect=1)[-1]
+        assert event["event"] == "refused", event
+        assert [found["code"] for found in event["findings"]] == ["AE4162"], event
+
+
+def blocks_on_built_lamps(runtime, target):
+    """A torch on a lamp stops no solve of the lamps. Where the lamp goes, the plan cannot be
+    applied and names the torch. Without it, the lamps thin out and their element can be deleted as
+    ever, and a bridge that then moves from under what is left of them is stopped by the plan."""
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        lamps, built = lamps_built_on_a_bridge(ae, site)
+        top = max(y for x, y, z in lamps if (x, z) == (10, 14))
+        torch = {(10, top + 1, 14): {"block": "minecraft:torch", "properties": {}}}
+        lit = with_hand_built(site, built, torch)
+
+        (site / "lamps.ae").write_text(fixtures("lamps", *LAMPS[:-1], "every = 16"))
+        summary = fixture_bridge.solve_and_accept(ae, site, lit, LAMPS_ON_ARCH)["lamps"]
+        assert summary.endswith(left_on_nothing(1, "torch", (10, top + 1, 14))), summary
+        found = blocked(ae, site, lit)
+        assert found == {("AE4090", "lamps"): list(torch)}, found
+
+        unlit = with_hand_built(site, lit, {at: AIR for at in torch})
+        fixture_bridge.solve_and_accept(ae, site, unlit, LAMPS_ON_ARCH)
+        thinned = build(ae, site, unlit)
+
+        (site / "lamps.ae").unlink()
+        (site / "data/solved/lamps.solved").unlink()
+        (site / "data/solved/lamps.formation").unlink()
+        shutil.rmtree(site / "data/stores/urban_infrastructure/lamps")
+        bridge = {"arch": LAMPS_ON_ARCH["arch"]}
+        fixture_bridge.solve_and_accept(ae, site, thinned, bridge)
+        build(ae, site, thinned, allowed=("nothing_written",))
 
         (site / "bridge.ae").write_text(fixture_bridge.own("arch", 14))
-        (site / "lamps.ae").write_text(fixtures("lamps", *members))
-        summaries = fixture_bridge.solve_and_accept(ae, site, cleared, designs)
+        summary = fixture_bridge.solve_and_accept(ae, site, thinned, bridge)["arch"]
+        left = len(lamps) // 2
+        assert summary.endswith(left_on_nothing(left, "dark_oak_fence", (2, DECK + 2, 14))), summary
+        found = blocked(ae, site, thinned)
+        assert list(found) == [("AE4090", "arch")], found
+        assert len(found["AE4090", "arch"]) == left, found
+
+
+def a_carried_road_and_lamps_on_a_widened_bridge(runtime, target):
+    """A truss that carries a road has lamps built on its chords. Widened by a block on each side,
+    it moves from under them in one stale solve and one plan, the road stays, and narrowed again
+    everything stands as it first did."""
+    ae = runtime / "ae"
+    library = (ROOT / "library/bridges.ae").read_text()
+    truss = re.search(r"(?ms)^bridge_type std_truss \{$.*?^\}\n", library)[0]
+    wide = truss.replace("std_truss", "wide_truss").replace("across = 2", "across = 3")
+    members = ("carries = road", "in_water = yes")
+    narrow = fixture_bridge.bridge("arch", (*members, "type = std_truss"))
+    widened = wide + fixture_bridge.bridge("arch", (*members, "type = wide_truss"))
+    designs = LAMPS_ON_ARCH | {"road": ("road.ae", ROAD_FILES)}
+    on_the_chords = fixtures("lamps", *(member.replace("parapet", "chord") for member in LAMPS))
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, narrow)
+        (site / "road.ae").write_text(fixture_bridge.ROAD)
+        (site / "lamps.ae").write_text(on_the_chords)
+        inputs = fixture_bridge.selectors(site)
+        fixture_bridge.solve_and_accept(ae, site, inputs, designs)
+        first = build(ae, site, inputs)
+        stood = cells_of_capture(site, first[3])
+
+        (site / "bridge.ae").write_text(widened)
+        summaries = fixture_bridge.solve_and_accept(ae, site, first, designs)
+        assert LEFT in summaries["arch"], summaries
         assert summaries["lamps"] == "8 of 8 places take a part." + CHECKED, summaries
-        build(ae, site, cleared)
+        moved = build(ae, site, first, allowed=("nothing_written",))
+        now = cells_of_capture(site, moved[3])
+        road = {at: content for at, content in stood.items() if at[1] == DECK and 14 <= at[2] <= 18}
+        assert all(now[at] == content for at, content in road.items()), differences(now, stood)
+        posts = [at for at, content in now.items() if content["block"] == BOLLARD]
+        assert {z for _, _, z in posts} == {11, 21}, sorted(posts)
+
+        (site / "bridge.ae").write_text(narrow)
+        fixture_bridge.solve_and_accept(ae, site, moved, LAMPS_ON_ARCH)
+        back = cells_of_capture(site, build(ae, site, moved, allowed=("nothing_written",))[3])
+        assert back == stood, differences(back, stood)
+
+
+def lamps_on_a_moved_wall(runtime, target):
+    """Lamps built on the coping of a wall move with it in one stale solve and one plan, and what
+    stands then is what a wall built at the new place alone would have."""
+    ae = runtime / "ae"
+    designs = {"dyke": ("dyke.ae", STRUCTURE_FILES), "lamps": ("lamps.ae", STRUCTURE_FILES)}
+    lamps = fixtures("lamps", "carries = dyke", "slot = coping", "part = lamp_single", "every = 8")
+
+    def built(site, z):
+        world = Walled(ae, site)
+        (site / "dyke.ae").write_text(wall(z))
+        (site / "lamps.ae").write_text(lamps)
+        fixture_bridge.solve_and_accept(ae, site, world.inputs, designs)
+        return build(ae, site, world.inputs)
+
+    with private_site(target) as site:
+        first = built(site, 12)
+        (site / "dyke.ae").write_text(wall(13))
+        summaries = fixture_bridge.solve_and_accept(ae, site, first, designs)
+        assert LEFT in summaries["dyke"], summaries
+        assert summaries["lamps"] == "2 of 2 places take a part." + CHECKED, summaries
+        now = cells_of_capture(site, build(ae, site, first)[3])
+
+        with private_site(target) as alone:
+            there = cells_of_capture(alone, built(alone, 13)[3])
+        assert now == there, differences(now, there)
 
 
 def waterlogged(content, wet=True):
@@ -574,6 +771,10 @@ FIXTURE_CHECKS = (
     lamps_under_a_crown,
     two_sets_on_one_parapet,
     moving_a_built_bridge,
+    a_bridge_moved_from_under_a_players_blocks,
+    blocks_on_built_lamps,
+    a_carried_road_and_lamps_on_a_widened_bridge,
+    lamps_on_a_moved_wall,
     a_wet_bollard,
     a_wet_lamp_on_a_parapet,
     water_that_rises_and_falls,
