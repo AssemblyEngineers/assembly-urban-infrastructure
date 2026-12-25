@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -101,6 +102,76 @@ final class SupportRoundsTest {
     assertInstanceOf(Supports.Answer.Refused.class, placement.answer());
 
     assertEquals(Map.of(0, -3), placement.moves());
+  }
+
+  @Test
+  void restsASupportLeftOutOnTheGroundUnderTheLegsWhereItsGuideHasTakenThem() {
+    SupportAsk ask = SupportAsk.straight(40, SupportTerrain.flat(40));
+    // A keep box bars every place of a pier whose legs a guide has taken 5 out, where natural
+    // ground is directly under the deck. Nothing is under the deck where the pier is written.
+    ask.keep.add(new Box(new Position(-100, -64, 5), new Position(100, 100, 5)));
+    Supports.Row written =
+        new Supports.Row(
+            List.of(new Supports.Across(0, 0)),
+            0,
+            0,
+            1,
+            new Supports.Every(20, 10),
+            _ -> ask.deck - 1,
+            Optional.empty());
+    Supports.Row swung =
+        new Supports.Row(
+            List.of(new Supports.Across(5, 5)),
+            0,
+            0,
+            1,
+            written.spacing(),
+            written.top(),
+            written.cap());
+    ask.rows.add(
+        new Supports.Row(
+            written.legs(),
+            written.footingOut(),
+            written.footingDeep(),
+            written.thick(),
+            written.spacing(),
+            written.top(),
+            written.cap(),
+            written.bearing(),
+            written.down(),
+            Optional.of(_ -> swung)));
+    Supports.Question asked = ask.question();
+    var resting = new HashSet<Position>();
+    for (int x = 0; x <= 40; x++) {
+      resting.add(new Position(x, 0, 5));
+    }
+
+    var placed =
+        assertInstanceOf(
+            Supports.Answer.Placed.class,
+            new SupportPlacement(
+                    new Supports.Question(
+                        asked.walk(),
+                        asked.first(),
+                        asked.last(),
+                        asked.rows(),
+                        asked.maxSpan(),
+                        asked.span(),
+                        asked.startAbutment(),
+                        asked.endAbutment(),
+                        asked.lowest(),
+                        asked.highest(),
+                        asked.clearOverRoad(),
+                        asked.clearOverWater(),
+                        asked.inWater(),
+                        asked.below(),
+                        asked.keepOut(),
+                        asked.world(),
+                        asked.grounded(),
+                        resting))
+                .answer());
+
+    assertTrue(placed.rested().contains(20), placed.rested().toString());
   }
 
   @Test
