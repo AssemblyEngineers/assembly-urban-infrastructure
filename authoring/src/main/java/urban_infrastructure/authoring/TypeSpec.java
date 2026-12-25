@@ -114,6 +114,8 @@ record TypeSpec(
   /// @param joint the kit's brace entry whose blocks close its lines, or empty to leave them as
   ///   they are
   /// @param at the place of a single brace, or null
+  /// @param clearOverDeck how many clear blocks a line has to leave above a bridge's deck to be
+  ///   laid, or empty to lay every line
   record Bracing(
       Name brace,
       Optional<Name> joint,
@@ -130,7 +132,8 @@ record TypeSpec(
       Ratio step,
       Ratio at,
       Ratio reach,
-      Where where) {}
+      Where where,
+      OptionalLong clearOverDeck) {}
 
   /// A record of `slots`.
   record Row(Name name, Name follows, long across, long up, long every) {}

@@ -49,7 +49,7 @@ final class TypeKinds {
             TypeRecords.bridgeSupports(SHAPE),
             TypeRecords.bridgeGuides(SHAPE),
             TypeRecords.sections(SHAPE),
-            TypeRecords.braces(SHAPE, TypeRecords.GUIDE_OR_SUPPORT),
+            TypeRecords.bridgeBraces(SHAPE),
             TypeRecords.slots(SHAPE, TypeRecords.GUIDE_OR_SUPPORT),
             integer(
                 "max_span",
