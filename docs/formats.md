@@ -34,8 +34,9 @@ One format serves every kind of structure: `bridge`, `tunnel`, `wall`, `culvert`
 `weir` and `fixtures`. What differs between them is which sections are empty. So there is one reader,
 one writer and one set of examples.
 
-`SolvedWriter` in the authoring part writes it and `Solved` in the engine part reads it.
-[`tests/formats/aeui-v3.hex`](../tests/formats/aeui-v3.hex) is an example of version 3, the one
+`SolvedWriter` in the authoring part writes it and `Solved` in the engine part reads it. The Studio
+part reads one section of it, the [drawing section](#drawing-section), and nothing else.
+[`tests/formats/aeui-v4.hex`](../tests/formats/aeui-v4.hex) is an example of version 4, the one
 described here, and [the last section](#an-example-byte-by-byte) explains each of its bytes.
 
 | Version | What changed | Example |
@@ -43,8 +44,9 @@ described here, and [the last section](#an-example-byte-by-byte) explains each o
 | 1 | The first one | [`aeui-v1.hex`](../tests/formats/aeui-v1.hex) |
 | 2 | Each [brace](#line) ends with a flag, and with the four parts of its joints when the flag is 1 | [`aeui-v2.hex`](../tests/formats/aeui-v2.hex) |
 | 3 | After the cells comes the list of [carried boxes](#carried-boxes) | [`aeui-v3.hex`](../tests/formats/aeui-v3.hex) |
+| 4 | Before the checksum come the [drawing section](#drawing-section) and its length | [`aeui-v4.hex`](../tests/formats/aeui-v4.hex) |
 
-A reader reads version 3 alone. A file of version 1 or 2 is solved again.
+A reader reads version 4 alone. A file of an earlier version is solved again.
 
 ### Encoding
 
@@ -84,11 +86,21 @@ more than one way, and the file holds the boxes the writer was given.
 | Places beside or above the line, or beside what a slot or a brace follows | -4,096 to 4,096 |
 | Stations of a line | 1 to 1,048,576 |
 | The legs of a line from corner to corner, each measured along x and along z | 1,048,575 together |
-| Entries of a table | 65,536 |
+| Entries of a table, the strings of the drawing included | 65,536 |
 | Properties of a block state | 64 |
+| Tracks of the drawing | 16 |
+| Marks of the drawing | 65,536 |
+| Bands of the drawing | 4,096 |
+| Lines of the drawing | 4,096 |
+| Positions of a line of the drawing | 2 to 4,096 |
+| A clear height in the drawing | 0 to 4,095 |
 
 A solution over the limit of the file, of a table or of the line stops the solve with a message that
-says so and what to split. A section takes 20 bytes and a cell 20, so a file has room for about
+says so and what to split. The drawing never stops a solve. Where a list of it would pass its limit,
+the writer leaves entries out: of the bands it keeps those with the least room to spare, of the marks
+first the supports that were moved or left out, and of the tracks and lines the first in their order.
+A line with more positions than a line holds is left out. A drawing that would take the file past its
+limit is left out whole. A section takes 20 bytes and a cell 20, so a file has room for about
 800,000 of them together. A carried box takes 24, and the list has no limit but the file's. The
 reader refuses a larger file without reading it.
 
@@ -137,7 +149,7 @@ lowerer both call it, so they cannot disagree about which inputs count or in wha
 | Another kind, another digest, or an input added, left out or in another place | `stale_solution`, which the Engine reports as a solution that has to be solved again |
 | A formation file that is not the one of this solve, or is missing, or is there when none belongs | `stale_solution` |
 | Bytes that are no file of this version: another magic or version, a wrong checksum, or a file over the limit | `stale_solution` |
-| A file with the right checksum that breaks this document | `Saved solution is damaged`, with the field and the byte, and that the file has to be deleted |
+| A file with the right checksum that breaks this document, the drawing section included | `Saved solution is damaged`, with the field and the byte, and that the file has to be deleted |
 | A whole file with a part of a class for which the reading kind gives no role | A sentence with the number of the class. The file is not the fault: the component has to own such a role |
 
 The Engine runs no solver, on any element of the site, while a lowerer refuses in words of its own.
@@ -319,6 +331,131 @@ deck, and no column of a station outside the stretch. `TypeLayout.carried` merge
 along x, then rows of one extent beside each other along z. The writer only sorts the boxes it is
 given, and the reader takes any that keep the rules above.
 
+### Drawing section
+
+What Studio draws over the world and in the profile: where the structure's stations are, heights
+along them, its supports, what it passes over and the lines an earthwork works from. Nothing is built
+from it. The lowerer checks its length and form, so that a damaged file is refused as any other, and
+lays nothing from it. It is the last thing in the file before the checksum:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| section | the bytes below | Nothing when the structure has nothing to draw |
+| length | integer, from 0 | The number of bytes of the section |
+
+The length comes last so that a reader can find the section from the end of the file without reading
+what is before it. A section that holds nothing has length 0 and no bytes: one whose lists are all
+empty is refused.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| strings | list of tokens | The section's own table. Every kind, reason and name below is a place in it |
+| first station | integer | The structure's first station, 0 without stations |
+| stations | list | x and z of each station of the structure, in the order of the walk, as integers |
+| tracks | list of entries | Heights along the stations |
+| marks | list of entries | Things that stand at one place, such as a support |
+| bands | list of entries | Things that run below some of the stations, such as a road |
+| lines | list of entries | Lines in the world |
+
+The strings are the section's own, so that it can be read by itself. A writer puts each in once, in
+the order the section first points at it, and none that nothing points at. A reader refuses one that
+comes twice. It does not check the other two rules, since it cannot tell what an entry of a kind it
+does not know points at.
+
+The stations are those of the structure and count from the start of the line, as every station in the
+file does: entry `i` is station `first station + i`. A structure with a line and a drawing has each
+of its stations here. One without a line has none, and then no tracks and no bands.
+
+An entry of a track, mark, band or line is:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| kind | integer | The place of its kind in the strings |
+| length | integer | The number of bytes of the body |
+| body | | As said below for each list |
+
+A reader skips an entry of a kind that it does not know by its length. So a kind of structure adds
+kinds of its own without a new layout, and a new kind is not a change of the format. The body of a
+known kind has exactly the fields below. Tracks alone have one body for every kind, which a reader
+checks whatever the kind.
+
+A writer sorts the tracks by kind, the marks by kind, station, planned station and side, the bands by
+kind, first station, last station and name, and the lines by kind and then position by position. A
+reader checks that no two tracks have one kind, and no other order.
+
+#### Tracks
+
+The body is one height for each station, as integers, each the world height of a block, or
+-2,147,483,648 for not known. So its length is four times the number of stations.
+
+| Kind | The height at a station |
+| --- | --- |
+| `deck_top` | The top block of the deck under the middle of the line |
+| `soffit` | The lowest block of the deck there |
+| `ground` | The highest rock or soil block in the column of the station, from the deck down. Where the ground reaches the deck's top or rises over it, the deck's top. Not known where the solver found none down to the bottom of the box it declares |
+
+A station with no deck has not known for `deck_top` and `soffit`.
+
+#### Marks
+
+The one kind is `support`, one mark for each [support](#line) of the line, so one for each leg.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| station | integer | The planned one when it stands there or was left out. For one that was moved, the planned one and the move, as the solve's summary names it |
+| planned station | integer | The station the type wants its middle at |
+| x, z | 2 integers | The column in the middle of the leg, or of where it was wanted |
+| side | byte | 0 under the line, 1 to its left, 2 to its right |
+| outcome | byte | 0 it stands there, 1 it was moved, 2 it was left out |
+| reason | integer | The place of the reason in the strings, or -1 for one that stands where it was wanted |
+| lowest, highest | 2 integers | Only when it stands: the world heights of its lowest and highest block, a footing and a cap included |
+
+Both stations are stations of the structure.
+
+#### Bands
+
+The kinds are `road`, a roadway of an element that `crosses` names, and `water`. A road or water that
+the structure passes twice has a band for each time. A time is a group of the columns that have it
+below: two columns are of one group when they touch, at a side or a corner, and their stations are no
+further apart than the deck is wide. The band runs from the least to the greatest station of its
+group, so two bands can share stations.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| name | integer | The place in the strings of the element's name, or -1 for water, which has none |
+| first station, last station | 2 integers | The stations it lies under, both of the structure |
+| surface | integer | The world height of its surface block, in the column where the clear height is least, and of two columns with as little, the higher one |
+| clear height asked | integer | `clear_over_road` or `clear_over_water` when the structure was solved |
+| clear height found | integer | The least number of blocks that are clear over a surface in one column. Over a road it is up to the lowest block of the structure, whatever that block is part of. Over water it is up to the lowest block of the deck or of what hangs from it, and supports, caps and abutments do not count. Both are what the check of the clear height holds the structure to |
+
+Studio draws a band as short when the height found is below the one asked. It takes the one asked
+from the design as it is now where the design writes it, and from here where not.
+A solve may refuse a clear height that the drawing shows as free, because supports are placed
+before the cells are known.
+
+#### Lines
+
+A body is a list of positions, each x, z and y as integers, which Studio joins with straight
+segments. They are corners of blocks and not blocks, so x and z reach one past the range of a block,
+and y from -2,048 to 2,048.
+
+| Kind | The line |
+| --- | --- |
+| `face` | Where an earthwork that fits a bridge slopes away from an abutment: the side of the columns that the [formation](#aeui) faces toward the span, at the top of the block it holds. A straight run of sides is one line of two positions |
+
+#### What Studio reads
+
+The Studio part reads a solved file that may be stale, since it draws the last solve of a structure
+that was changed. It takes the Engine's envelope off, and then:
+
+1. Checks the magic `AEUI`, the version and the checksum.
+2. Reads the length from the eight bytes before the end, and the section before it.
+3. Checks the section as the lowerer does, except what needs the line: that the stations are those of
+   the line.
+
+It reads nothing else and checks no digest. Whether the solve is stale comes from Studio's API. A
+file that fails any of this draws nothing.
+
 ### Checksum
 
 The last four bytes are the CRC-32 of every byte before them, as `java.util.zip.CRC32` gives it.
@@ -341,16 +478,17 @@ name.
 
 ## An example, byte by byte
 
-[`tests/formats/aeui-v3.hex`](../tests/formats/aeui-v3.hex) is a bridge under the middle of a road
+[`tests/formats/aeui-v4.hex`](../tests/formats/aeui-v4.hex) is a bridge under the middle of a road
 that turns three times. It covers stations 4 to 34 of the road's 37, and has two supports in their
 place, one moved and one left out on both sides, a slot, two braces of which the second has joints, a
 formation, four cells and three carried boxes. It uses each spatial class and each facing. Its
-digests and its boxes are not real ones.
+drawing has three tracks, a mark for each support, a road, water and two face lines. Its digests, its
+boxes and what it draws are not real ones.
 The bytes are on the left, in order and complete.
 
 ```text
 41455549                                      magic, AEUI
-03                                            version: 3
+04                                            version: 4
 00000003                                      solver revision: 3
 06 627269646765                               kind: 6 characters, bridge
 1111111111111111111111111111111111111111111111111111111111111111  digest of the structure's own members
@@ -498,5 +636,104 @@ fffffffd 00000004 00000007                    step, every, start: -3, 4, 7
 00000068 ffffffeb 00000046 00000070 ffffffed 00000046  box 0, lowest x, z, y, highest x, z, y: 104, -21, 70, 112, -19, 70
 00000068 fffffff5 00000046 00000068 fffffff7 00000046  box 1, lowest x, z, y, highest x, z, y: 104, -11, 70, 104, -9, 70
 0000006f ffffffee 00000046 00000071 fffffff4 00000046  box 2, lowest x, z, y, highest x, z, y: 111, -18, 70, 113, -12, 70
-01abc4b8                                      CRC-32 of everything above
+0000000a                                        strings of the drawing: 10
+086465636b5f746f70                              string 0: 8 characters, deck_top
+0667726f756e64                                  string 1: 6 characters, ground
+06736f66666974                                  string 2: 6 characters, soffit
+07737570706f7274                                string 3: 7 characters, support
+0a6e6f5f62656172696e67                          string 4: 10 characters, no_bearing
+096f7665725f726f6164                            string 5: 9 characters, over_road
+04726f6164                                      string 6: 4 characters, road
+046c616e65                                      string 7: 4 characters, lane
+057761746572                                    string 8: 5 characters, water
+0466616365                                      string 9: 4 characters, face
+00000004                                        first station: 4
+0000001f                                        stations: 31
+00000068 ffffffec 00000069 ffffffec 0000006a ffffffec 0000006b ffffffec  stations 4 to 7, x, z: 104, -20; 105, -20; 106, -20; 107, -20
+0000006c ffffffec 0000006d ffffffec 0000006e ffffffec 0000006f ffffffec  stations 8 to 11, x, z: 108, -20; 109, -20; 110, -20; 111, -20
+0000006f ffffffed 00000070 ffffffed 00000070 ffffffee 00000070 ffffffef  stations 12 to 15, x, z: 111, -19; 112, -19; 112, -18; 112, -17
+00000070 fffffff0 00000070 fffffff1 00000070 fffffff2 00000070 fffffff3  stations 16 to 19, x, z: 112, -16; 112, -15; 112, -14; 112, -13
+00000070 fffffff4 00000070 fffffff5 00000070 fffffff6 0000006f fffffff6  stations 20 to 23, x, z: 112, -12; 112, -11; 112, -10; 111, -10
+0000006e fffffff6 0000006d fffffff6 0000006c fffffff6 0000006b fffffff6  stations 24 to 27, x, z: 110, -10; 109, -10; 108, -10; 107, -10
+0000006a fffffff6 00000069 fffffff6 00000068 fffffff6 00000068 fffffff5  stations 28 to 31, x, z: 106, -10; 105, -10; 104, -10; 104, -11
+00000068 fffffff4 00000068 fffffff3 00000068 fffffff2  stations 32 to 34, x, z: 104, -12; 104, -13; 104, -14
+00000003                                        tracks: 3
+00000000                                        kind: string 0, deck_top
+0000007c                                        length: 124
+00000046 00000046 00000046 00000046 00000046 00000046 00000046 00000046  heights of stations 4 to 11: 70, 70, 70, 70, 70, 70, 70, 70
+00000046 00000046 00000046 00000046 00000046 00000046 00000046 00000046  heights of stations 12 to 19: 70, 70, 70, 70, 70, 70, 70, 70
+00000046 00000046 00000046 00000046 00000046 00000046 00000046 00000046  heights of stations 20 to 27: 70, 70, 70, 70, 70, 70, 70, 70
+00000046 00000046 00000046 00000046 00000046 00000046 00000046  heights of stations 28 to 34: 70, 70, 70, 70, 70, 70, 70
+00000001                                        kind: string 1, ground
+0000007c                                        length: 124
+0000003c 0000003c 0000003c 0000003c 0000003c 0000003c 0000003c 0000003c  heights of stations 4 to 11: 60, 60, 60, 60, 60, 60, 60, 60
+0000003d 0000003d 0000003d 0000003d 0000003d 0000003d 0000003d 0000003c  heights of stations 12 to 19: 61, 61, 61, 61, 61, 61, 61, 60
+0000003c 0000003c 0000003c 0000003c 0000003c 0000003c 0000003c 0000003c  heights of stations 20 to 27: 60, 60, 60, 60, 60, 60, 60, 60
+0000003c 0000003c 0000003c 0000003c 0000003c 80000000 80000000  heights of stations 28 to 34: 60, 60, 60, 60, 60, not known, not known
+00000002                                        kind: string 2, soffit
+0000007c                                        length: 124
+00000044 00000044 00000044 00000044 00000044 00000044 00000044 00000044  heights of stations 4 to 11: 68, 68, 68, 68, 68, 68, 68, 68
+00000044 00000044 00000044 00000044 00000044 00000044 00000044 00000044  heights of stations 12 to 19: 68, 68, 68, 68, 68, 68, 68, 68
+00000044 00000044 00000044 00000044 00000044 00000044 00000044 00000044  heights of stations 20 to 27: 68, 68, 68, 68, 68, 68, 68, 68
+00000044 00000044 00000044 00000044 00000044 00000044 00000044  heights of stations 28 to 34: 68, 68, 68, 68, 68, 68, 68
+00000005                                        marks: 5
+00000003                                        mark 0, kind: string 3, support
+0000001e                                        length: 30
+00000006 00000006 0000006a ffffffec             station, planned station, x, z: 6, 6, 106, -20
+00                                              side: 0, center
+00                                              outcome: 0, placed
+ffffffff                                        reason: none
+0000003b 0000005a                               lowest and highest block: 59, 90
+00000003                                        mark 1, kind: string 3, support
+0000001e                                        length: 30
+00000009 0000000a 0000006d ffffffef             station, planned station, x, z: 9, 10, 109, -17
+02                                              side: 2, right
+01                                              outcome: 1, moved
+00000004                                        reason: string 4, no_bearing
+0000003a 00000043                               lowest and highest block: 58, 67
+00000003                                        mark 2, kind: string 3, support
+0000001e                                        length: 30
+0000000a 0000000a 0000006e ffffffea             station, planned station, x, z: 10, 10, 110, -22
+01                                              side: 1, left
+00                                              outcome: 0, placed
+ffffffff                                        reason: none
+0000003c 00000043                               lowest and highest block: 60, 67
+00000003                                        mark 3, kind: string 3, support
+00000016                                        length: 22
+00000016 00000016 00000072 fffffff6             station, planned station, x, z: 22, 22, 114, -10
+01                                              side: 1, left
+02                                              outcome: 2, left out
+00000005                                        reason: string 5, over_road
+00000003                                        mark 4, kind: string 3, support
+00000016                                        length: 22
+00000016 00000016 0000006e fffffff6             station, planned station, x, z: 22, 22, 110, -10
+02                                              side: 2, right
+02                                              outcome: 2, left out
+00000005                                        reason: string 5, over_road
+00000002                                        bands: 2
+00000006                                        band 0, kind: string 6, road
+00000018                                        length: 24
+00000007                                        name: string 7, lane
+00000014 00000018                               first and last station: 20, 24
+0000003c                                        height of its surface: 60
+00000004 00000007                               clear height asked and found: 4, 7
+00000008                                        band 1, kind: string 8, water
+00000018                                        length: 24
+ffffffff                                        name: none
+0000000c 00000012                               first and last station: 12, 18
+0000003d                                        height of its surface: 61
+00000006 00000006                               clear height asked and found: 6, 6
+00000002                                        lines: 2
+00000009                                        line 0, kind: string 9, face
+0000001c                                        length: 28
+00000002                                        positions: 2
+00000066 fffffff2 00000044                      x, z, y: 102, -14, 68
+0000006b fffffff2 00000044                      x, z, y: 107, -14, 68
+00000009                                        line 1, kind: string 9, face
+0000001c                                        length: 28
+00000002                                        positions: 2
+00000069 ffffffea 00000044                      x, z, y: 105, -22, 68
+00000069 ffffffef 00000044                      x, z, y: 105, -17, 68
+0000041f                                        length of the drawing section: 1055
+1e59e0ad                                        CRC-32 of everything above
 ```
