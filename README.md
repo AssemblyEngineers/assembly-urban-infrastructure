@@ -1256,8 +1256,8 @@ A structure does not know what stands on it. When a bridge with parts built on i
 `ae solve --stale` solves both: the bridge's review counts the blocks of the parts that would lose
 what holds them, the fixtures' solve takes the parts from their old places with the snow and the
 plants that rest on them, and one plan moves both. Accept the two together. With only the bridge
-accepted, the parts that still stand make `ae plan` and `ae solve` refuse with `AE4090`; put `data/`
-back as it was before the solve, and solve again with `--stale`.
+accepted, `ae plan` refuses, since the fixtures are stale. Where `ae solve --stale` refuses too,
+with `AE4090`, put `data/` back as it was before the solve, and solve again with `--stale`.
 
 Two kinds of move need more than that. A structure never replaces a block that is not its own, so a
 move that puts one of its blocks where a part stands, as a raised deck does, stops the structure's
