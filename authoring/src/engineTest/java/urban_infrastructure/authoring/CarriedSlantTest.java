@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.LongBinaryOperator;
+import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
@@ -38,8 +39,10 @@ import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /// Bridges that carry a road, mostly on a slant, solved again once they and the road are built. The
 /// road's deck is at height 64, on rock a block under it for a number of stations at each end, over
@@ -86,6 +89,25 @@ final class CarriedSlantTest {
     assertEquals(first.others().getFirst().data(), again.others().getFirst().data());
   }
 
+  /// Every shipped type straight, at 45 degrees and at slopes of 1/2, 1/3 and 2/3, with rock under,
+  /// at and above the deck at each end. The first solve is made before anything is built, and the
+  /// next two once the road stands and once the bridge does too.
+  @ParameterizedTest
+  @MethodSource("table")
+  void aBridgeSolvesTheSameBeforeAndAfterItsRoadIsBuilt(
+      String type, long dx, long dz, long rock, long bank) {
+    var from = new Position(30, DECK, 30);
+    var to = new Position(from.x() + dx, DECK, from.z() + dz);
+    var site = new Carried(type, from, to, 5, rock, bank);
+    Solution first = site.solved();
+
+    site.road.forEach(site::put);
+    assertSameAnswer(first, site.solved());
+
+    site.build(first);
+    assertSameAnswer(first, site.solved());
+  }
+
   /// A bent road with rock one block over its deck around both ends.
   @Test
   void aBridgeOnABentRoadSolvesTheSameOverItsBuiltRoad() {
@@ -120,6 +142,25 @@ final class CarriedSlantTest {
 
   private static boolean near(Position at, long x, long z, long reach) {
     return (x - at.x()) * (x - at.x()) + (z - at.z()) * (z - at.z()) <= reach * reach;
+  }
+
+  private static Stream<Arguments> table() {
+    var rows = new ArrayList<Arguments>();
+    for (String type :
+        List.of("std_piers", "std_bents", "std_beam", "std_truss", "std_arch", "std_suspension")) {
+      boolean beam = type.equals("std_beam");
+      long[][] directions =
+          beam
+              ? new long[][] {{14, 0}, {12, 12}, {14, 7}, {15, 5}, {12, 8}}
+              : new long[][] {{68, 0}, {48, 48}, {66, 33}, {66, 22}, {66, 44}};
+      for (long[] direction : directions) {
+        for (long rock : new long[] {DECK - 1, DECK, DECK + 2}) {
+          long bank = beam ? 4 : type.equals("std_suspension") ? 30 : 6;
+          rows.add(Arguments.of(type, direction[0], direction[1], rock, bank));
+        }
+      }
+    }
+    return rows.stream();
   }
 
   private static void assertSameAnswer(Solution first, Solution again) {
