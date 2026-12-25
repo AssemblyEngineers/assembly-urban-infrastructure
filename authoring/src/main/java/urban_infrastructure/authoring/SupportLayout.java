@@ -237,6 +237,9 @@ final class SupportLayout {
         }
         if (footing != null) {
           long footed = Math.min(highest + deep, top);
+          if (!stem) {
+            footed = Math.min(footed, underDeck(across, station));
+          }
           claim(across, station, bottom, footed, footing, place.entry());
           take(blocks, across, station, bottom, footed);
         }
@@ -251,6 +254,16 @@ final class SupportLayout {
     legs.add(new Leg(place, sign, frame.outward(sign, support.across()), top, blocks, inRock));
     tell(place, sign, blocks, stems, inRock);
     stand(place, support, sign, columns, lowest, top);
+  }
+
+  /// The highest height that a footing may take beside its column. In a column of the deck that is
+  /// under the deck, so that no footing reaches over what runs on it.
+  private long underDeck(long across, int station) {
+    return frame.walk.stretch(across, station).stream()
+        .mapToLong(at ->
+            frame.deckFloors.getOrDefault(new Position(at.x(), 0, at.z()), Long.MAX_VALUE) - 1)
+        .min()
+        .orElseThrow();
   }
 
   /// Whether the ground reaches the top of a leg under all of its own columns, so that the leg has

@@ -208,7 +208,7 @@ entries: the towers of a suspension bridge are one and its anchorages another.
 | `cap_deep` | Integer, 1 to 64 | 1 | How deep the cap is |
 | `cap_out` | Integer, 0 to 64 | 0 | How far the cap reaches past the deck on each side |
 | `footing` | Role, kit | No footing | A wider base under each column |
-| `footing_out` | Integer, 1 to 16 | 1 | How far the footing reaches past the column all round. It is cut off at the ends of the structure |
+| `footing_out` | Integer, 1 to 16 | 1 | How far the footing reaches past the column all round. It is cut off at the ends of the structure. Beside the column, in a column of a bridge's deck, it ends under the deck, so that none of it stands over the road |
 | `footing_deep` | Integer, 1 to 64 | 1 | How deep the footing is |
 
 Exactly one of `every` and `at` is given. A support with `at` stands at that place. Repeated ones

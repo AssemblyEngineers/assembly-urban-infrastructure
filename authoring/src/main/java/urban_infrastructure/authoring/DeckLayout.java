@@ -68,6 +68,10 @@ final class DeckLayout {
     long line = frame.line(station);
     BlockState state = section.part().content();
     long across = section.across();
+    // An offset that cannot be laid past a bend is left to the lowering, whose stop names the deck.
+    if (frame.walk.fitsAt(across)) {
+      frame.walk.stretch(across, station).forEach(at -> floor(at, line + section.up()));
+    }
     if (section.up() < 0) {
       Part under = frame.part(PartClasses.Kind.STRUCTURE, PartClasses.DECK, state);
       shape.add(across, station, line + section.up(), line + Math.min(section.toUp(), -1), under);
@@ -114,6 +118,11 @@ final class DeckLayout {
     frame.left = -frame.right;
     drop = 1 - carried.deep();
     reserveHost(frame, carried);
+    frame.hostDeck.forEach(at -> floor(at, at.y() - frame.base));
+  }
+
+  private void floor(Position at, long height) {
+    frame.deckFloors.merge(new Position(at.x(), 0, at.z()), height, Math::min);
   }
 
   /// Keeps the structure off the blocks of its host's deck: the band of the host's line, each
