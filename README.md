@@ -1149,9 +1149,7 @@ itself, and a support may stand where an old one stood. A cell that a new solve 
 its block back in the same plan that builds the new ones. Where the deck lies level with the
 ground, an earthwork that fits the bridge may turn the rock under an abutment into its layer of
 soil. The next solve of the built bridge then takes the abutment one block deeper, and the one
-after that changes nothing. A built bridge under a carried road that climbs may move its supports
-once when it is solved again, and the plan then changes some of its cells: 58 where a road of 46
-stations climbs 2 blocks, 128 where it climbs 6. The solve after that changes nothing.
+after that changes nothing.
 
 Every cell that the plan clears or gives back names the block that the solve saw there, so a plan
 takes nothing else. A block that somebody changed in a cell of the bridge stops the next solve,
