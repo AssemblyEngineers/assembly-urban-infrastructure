@@ -6,17 +6,25 @@ beside the three, and a truss too long for its type.
 
 `tests/long-span-goldens` holds the blocks of the four bridges as `type_goldens` writes those of the
 types. `./gradlew writeTypeGoldens` writes them again.
+
+The arch and suspension types are large, so they are also solved and planned on flat ground, much
+longer than the above, round a sweep, an S-curve and a turn back, on a diagonal and up a climb.
+These have no golden results.
 """
 
 from dataclasses import dataclass
 import json
+import re
 
+from fixture_acceptance import accept_solution
 from fixture_ae import run, solve_stale
 from fixture_bridge import BRIDGE_FILES, CHECKED, bridge, chunk, solve_and_accept
-from fixture_capture import family, planned_cells, save_capture, world
+from fixture_capture import GROUND_Y, family, planned_cells, save_capture, world
 from fixture_publication import private_site
 from fixture_runtime import ROOT
+from gate_capture import STONE, flat_capture
 import shipped_kits
+import type_cases
 import type_goldens
 
 GOLDENS = ROOT / "tests/long-span-goldens"
@@ -30,12 +38,13 @@ WATER_TOP = -44
 WATER = range(16, 49)
 CHUNKS = (9, 6)
 WIDTH = 5
-SITE = """site urban_infrastructure_long_spans {
+BOUNDS = "min = [0, -64, 0] max = [143, 20, 95]"
+SITE = f"""site urban_infrastructure_long_spans {{
   language = 1
   uses = ["earthworks", "urban_infrastructure"]
   dimension = "minecraft:overworld"
-  bounds = { min = [0, -64, 0] max = [143, 20, 95] }
-}
+  bounds = {{ {BOUNDS} }}
+}}
 """
 
 
@@ -73,6 +82,114 @@ STANDS = (
     Stand("hung", "std_suspension", 40, reach=9),
     Stand("copy", COPY, 56),
 )
+
+
+@dataclass(frozen=True)
+class Course:
+    """A large bridge on flat ground, 9 wide. Each corner of its line is x, z and the height of the
+    deck over the ground, and `radii` rounds the corners between the two ends."""
+
+    name: str
+    type: str
+    kit: str
+    corners: tuple
+    radii: tuple = ()
+
+
+def level(height, *corners):
+    return tuple((x, z, height) for x, z in corners)
+
+
+COURSES = (
+    Course("hung_sweep", "std_suspension", "modern_concrete",
+           level(18, (0, 0), (90, 0), (155, 50)), (130,)),
+    Course("hung_s", "std_suspension", "plain_stone",
+           level(18, (0, 0), (55, 0), (105, 42), (160, 42)), (65, 65)),
+    Course("hung_diagonal", "std_suspension", "modern_concrete", level(18, (0, 0), (120, 78))),
+    Course("hung_back", "std_suspension", "plain_stone",
+           level(18, (0, 0), (90, 0), (90, 80), (0, 80)), (40, 40)),
+    Course("hung_climb", "std_suspension", "plain_stone", ((0, 0, 18), (150, 0, 28))),
+    Course("arch_sweep", "std_arch", "modern_concrete",
+           level(24, (0, 0), (65, 0), (120, 36)), (110,)),
+    Course("arch_s", "std_arch", "plain_stone",
+           level(24, (0, 0), (45, 0), (85, 32), (130, 32)), (55, 55)),
+    Course("arch_diagonal", "std_arch", "plain_stone", level(24, (0, 0), (90, 60))),
+    Course("arch_back", "std_arch", "modern_concrete",
+           level(24, (0, 0), (80, 0), (80, 70), (0, 70)), (35, 35)),
+    Course("arch_climb", "std_arch", "modern_concrete", ((0, 0, 24), (120, 0, 32))),
+)
+# The room around each line of a course, and the width that ends a row of them.
+ROOM = 14
+ROW_WIDTH = 500
+# A large solve takes some seconds, and they run one after another.
+LARGE_TIMEOUT = 600
+
+
+def placed_courses():
+    """The design text of every course, each on ground of its own, and the last x and z used."""
+    designs = []
+    x = z = depth = width = 0
+    for course in COURSES:
+        west = min(corner[0] for corner in course.corners)
+        north = min(corner[1] for corner in course.corners)
+        wide = max(corner[0] for corner in course.corners) - west + 2 * ROOM
+        deep = max(corner[1] for corner in course.corners) - north + 2 * ROOM
+        if x and x + wide > ROW_WIDTH:
+            x, z, depth = 0, z + depth, 0
+
+        path = type_cases.positions(
+            (x + ROOM + cx - west, GROUND_Y + up, z + ROOM + cz - north)
+            for cx, cz, up in course.corners
+        )
+        members = [f"path = {path}", "width = 9", f"type = {course.type}",
+                   f'kit = "urban_infrastructure:kits/{course.kit}.aekit"']
+        if course.radii:
+            members.append(f"radius = {list(course.radii)}")
+        designs.append(bridge(course.name, members))
+
+        x += wide
+        width = max(width, x)
+        depth = max(depth, deep)
+    return "".join(designs), (width - 1, z + depth - 1)
+
+
+def flat_ground(site, last_x, last_z):
+    """Save flat ground that bears, under the whole site and a chunk round it: one chunk, repeated."""
+    one = flat_capture(0, 0, 1, 1, [(((0, GROUND_Y - 2, 0), (15, GROUND_Y, 15)), STONE)])
+    (flat,) = one["chunks"]
+    wide, deep = last_x // 16 + 3, last_z // 16 + 3
+    one["chunks"] = [
+        flat | {"chunk": [x - 1, z - 1]} for z in range(deep) for x in range(wide)
+    ]
+    one["box"] = {"cx": -1, "cz": -1, "count_x": wide, "count_z": deep}
+    return (
+        "--registry",
+        save_capture(site / ".ae/registry", type_cases.registry()),
+        "--snapshot",
+        save_capture(site / ".ae/snapshots", one),
+    )
+
+
+def large_spans(ae, site):
+    """Every course solves with all its supports, passes the check and plans with no finding."""
+    designs, (last_x, last_z) = placed_courses()
+    bounds = f"min = [0, -64, 0] max = [{last_x}, 40, {last_z}]"
+    prepare(site, {"bridge.ae": designs}, SITE.replace(BOUNDS, bounds))
+    inputs = flat_ground(site, last_x, last_z)
+
+    results = solve_stale(ae, site, inputs, timeout=LARGE_TIMEOUT)
+    assert sorted(results) == sorted(course.name for course in COURSES), sorted(results)
+    for course in COURSES:
+        result = results[course.name]
+        assert result["outcome"] == "done", (course.name, result)
+        # A support that was left out would follow the spans in the summary.
+        spans = {"std_arch": "1 span of", "std_suspension": "3 spans, the longest"}[course.type]
+        said = result["report"]["summary"]
+        assert re.fullmatch(rf"{spans} \d+ stations\.{re.escape(CHECKED)}", said), (course.name, said)
+        accept_solution(site, result, course.name, BRIDGE_FILES, "bridge.ae")
+
+    event = run(ae, site, "plan", *inputs, timeout=LARGE_TIMEOUT)[-1]
+    assert event["event"] == "finished" and event["findings"] == [], event
 
 
 def copied_type():
@@ -119,11 +236,11 @@ def selectors(site, terrain=block_at):
     )
 
 
-def prepare(site, designs):
+def prepare(site, designs, site_text=SITE):
     for found in site.glob("*.ae"):
         if found.is_file():
             found.unlink()
-    (site / "site.ae").write_text(SITE)
+    (site / "site.ae").write_text(site_text)
     for name, text in designs.items():
         (site / name).write_text(text)
 
@@ -264,8 +381,11 @@ def verify_long_spans(runtime, target):
         assert_goldens(goldens)
     with private_site(target) as site:
         too_long(ae, site)
+    with private_site(target) as site:
+        large_spans(ae, site)
     beside_a_bearing_in_rock(ae, target)
-    print("solved and planned the arch, truss and suspension bridges over wide water")
+    print("solved and planned the arch, truss and suspension bridges over wide water, and large"
+          " arch and suspension bridges on other lines")
 
 
 def assert_goldens(produced):
