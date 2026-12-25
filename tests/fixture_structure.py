@@ -17,6 +17,7 @@ from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import MIN_Y, planned_cells, save_capture
 from fixture_kits import inputs_with_the_kit_blocks, with_hand_built
+from fixture_parallel import on_private_site
 from fixture_publication import private_site
 from fixture_road import EAST_LEG, ROAD_FILES
 
@@ -903,33 +904,46 @@ def check_busy(ae, target):
             assert kept == turned, differences(kept, turned)
 
 
-def verify_structures(runtime, target):
-    ae = runtime / "ae"
-    with private_site(target) as site:
-        inputs = selectors(site)
-        solve_the_site(ae, site, inputs)
-        follow_the_road(ae, site, inputs)
-        follow_the_named_type(ae, site, inputs)
-        follow_the_default_type(ae, site, inputs)
-        follow_the_named_kit(ae, site, inputs)
-        follow_the_default_kit(ae, site, inputs)
-        miss_the_default_library(ae, site, inputs)
-        stop_each_design(ae, site, inputs)
-    with private_site(target) as site:
-        stop_for_a_protection(ae, site, selectors(site))
-    with private_site(target) as site:
-        plan_a_climb_on_a_slant(ae, site, selectors(site))
-    for check in (
-        lose_a_role_of_the_named_kit,
-        lose_a_role_of_the_default_kit,
-        refuse_a_block_the_registry_lacks,
-        refuse_a_block_whose_sides_no_pack_describes,
-        draw_another_section,
-        check_arch,
-        stop_for_what_the_check_finds,
-        carry_a_stretch_of_a_bent_road,
-    ):
-        with private_site(target) as site:
-            check(ae, site)
-    check_busy(ae, target)
-    print("solved, planned and stopped the test structures")
+def follow_edits_of_the_site(ae, site):
+    inputs = selectors(site)
+    solve_the_site(ae, site, inputs)
+    follow_the_road(ae, site, inputs)
+    follow_the_named_type(ae, site, inputs)
+    follow_the_default_type(ae, site, inputs)
+    follow_the_named_kit(ae, site, inputs)
+    follow_the_default_kit(ae, site, inputs)
+    miss_the_default_library(ae, site, inputs)
+    stop_each_design(ae, site, inputs)
+
+
+def stop_for_a_protection_on_the_site(ae, site):
+    stop_for_a_protection(ae, site, selectors(site))
+
+
+def plan_a_climb_on_a_slant_on_the_site(ae, site):
+    plan_a_climb_on_a_slant(ae, site, selectors(site))
+
+
+def check_busy_sites(runtime, target):
+    check_busy(runtime / "ae", target)
+
+
+STRUCTURE_CHECKS = (
+    *map(
+        on_private_site,
+        (
+            follow_edits_of_the_site,
+            stop_for_a_protection_on_the_site,
+            plan_a_climb_on_a_slant_on_the_site,
+            lose_a_role_of_the_named_kit,
+            lose_a_role_of_the_default_kit,
+            refuse_a_block_the_registry_lacks,
+            refuse_a_block_whose_sides_no_pack_describes,
+            draw_another_section,
+            check_arch,
+            stop_for_what_the_check_finds,
+            carry_a_stretch_of_a_bent_road,
+        ),
+    ),
+    check_busy_sites,
+)

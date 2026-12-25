@@ -20,6 +20,7 @@ from fixture_acceptance import accept_solution
 from fixture_ae import run, solve_stale
 from fixture_bridge import BRIDGE_FILES, CHECKED, bridge, chunk, solve_and_accept
 from fixture_capture import GROUND_Y, family, planned_cells, save_capture, world
+from fixture_parallel import on_private_site
 from fixture_publication import private_site
 from fixture_runtime import ROOT
 from gate_capture import STONE, flat_capture
@@ -366,27 +367,22 @@ def beside_a_bearing_in_rock(ae, target):
         assert stop["box"]["min"][2] == 25, stop
 
 
-def verify_long_spans(runtime, target):
-    ae = runtime / "ae"
-    with private_site(target) as site:
-        said, cells, goldens = results(ae, site)
-        assert said == {
-            "arch": "1 span of 37 stations." + CHECKED,
-            "truss": "1 span of 45 stations." + CHECKED,
-            # On a line this short each anchorage, 10 long, reaches its tower, so only the middle is
-            # a span.
-            "hung": "1 span of 19 stations." + CHECKED,
-            "copy": "1 span of 37 stations." + CHECKED,
-        }, said
-        assert_shapes(cells)
-        assert_goldens(goldens)
-    with private_site(target) as site:
-        too_long(ae, site)
-    with private_site(target) as site:
-        large_spans(ae, site)
-    beside_a_bearing_in_rock(ae, target)
-    print("solved and planned the arch, truss and suspension bridges over wide water, and large"
-          " arch and suspension bridges on other lines")
+def solve_each_long_span(ae, site):
+    said, cells, goldens = results(ae, site)
+    assert said == {
+        "arch": "1 span of 37 stations." + CHECKED,
+        "truss": "1 span of 45 stations." + CHECKED,
+        # On a line this short each anchorage, 10 long, reaches its tower, so only the middle is
+        # a span.
+        "hung": "1 span of 19 stations." + CHECKED,
+        "copy": "1 span of 37 stations." + CHECKED,
+    }, said
+    assert_shapes(cells)
+    assert_goldens(goldens)
+
+
+def beside_a_bearing_in_rock_on_sites(runtime, target):
+    beside_a_bearing_in_rock(runtime / "ae", target)
 
 
 def assert_goldens(produced):
@@ -411,3 +407,11 @@ def write_goldens(runtime, target):
     for name, text in produced.items():
         (GOLDENS / (name + ".txt")).write_text(text)
     print(f"wrote {len(produced)} golden results to {GOLDENS}")
+
+
+LONG_SPAN_CHECKS = (
+    on_private_site(solve_each_long_span),
+    on_private_site(too_long),
+    on_private_site(large_spans),
+    beside_a_bearing_in_rock_on_sites,
+)

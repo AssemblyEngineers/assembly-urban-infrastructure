@@ -1,5 +1,6 @@
 """Install the pinned components into an offline site, then solve and plan it with the runtime."""
 
+import functools
 import json
 from pathlib import Path
 import shutil
@@ -7,19 +8,20 @@ import sys
 import tempfile
 
 from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
-from fixture_bridge import verify_bridges
-from fixture_long_spans import verify_long_spans
+from fixture_bridge import BRIDGE_CHECKS
+from fixture_long_spans import LONG_SPAN_CHECKS
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import AIR, planned_cells
-from fixture_carried import verify_carried
-from fixture_kits import verify_shipped_kits
-from fixture_library import verify_library
+from fixture_carried import CARRIED_CHECKS
+from fixture_kits import KIT_CHECKS
+from fixture_library import LIBRARY_CHECKS, check_the_library_alone
+from fixture_parallel import run_checks
 from fixture_publication import private_site, staging_site
 from fixture_road import ROAD_FILES, check_deck, check_formation
 from fixture_runtime import ROOT, RuntimeRefused, sha, validate_runtime
-from fixture_staleness import verify_staleness
-from fixture_structure import verify_structures
-from type_goldens import verify_types
+from fixture_staleness import STALENESS_CHECKS
+from fixture_structure import STRUCTURE_CHECKS
+from type_goldens import TYPE_CHECKS
 
 FIXTURE = ROOT / "fixture"
 STONE = {"block": "minecraft:stone", "properties": {}}
@@ -256,18 +258,28 @@ def verify_allow_list(runtime, component, earthworks, forbidden):
 
 def verify(runtime, target, component, earthworks, forbidden):
     validate_runtime(runtime)
-    verify_solve_and_plan(runtime, target)
-    verify_type_names(runtime, target)
-    verify_earthwork_follows_road(runtime, target)
-    verify_structures(runtime, target)
-    verify_carried(runtime, target)
-    verify_bridges(runtime, target)
-    verify_long_spans(runtime, target)
-    verify_staleness(runtime, target)
-    verify_shipped_kits(runtime, target)
-    verify_types(runtime, target)
-    verify_library(runtime, target, component, earthworks)
-    verify_allow_list(runtime, component, earthworks, forbidden)
+    on_the_site = (
+        # The groups that hold the slowest checks come first, so that none of those runs on alone at
+        # the end.
+        *TYPE_CHECKS,
+        *STALENESS_CHECKS,
+        *STRUCTURE_CHECKS,
+        *LONG_SPAN_CHECKS,
+        *KIT_CHECKS,
+        *BRIDGE_CHECKS,
+        *CARRIED_CHECKS,
+        *LIBRARY_CHECKS,
+        verify_solve_and_plan,
+        verify_type_names,
+        verify_earthwork_follows_road,
+    )
+    run_checks(
+        [
+            *(functools.partial(check, runtime, target) for check in on_the_site),
+            functools.partial(check_the_library_alone, runtime, component, earthworks),
+            functools.partial(verify_allow_list, runtime, component, earthworks, forbidden),
+        ]
+    )
 
 
 if __name__ == "__main__":
