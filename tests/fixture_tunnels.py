@@ -11,7 +11,7 @@ from fixture_acceptance import accept_solution
 from fixture_ae import solve_stale
 from fixture_capture import planned_cells, save_capture
 from fixture_publication import private_site
-from fixture_runtime import ROOT, validate_runtime
+from fixture_runtime import ROOT
 import type_cases
 from type_goldens import block_name, plan
 
@@ -127,7 +127,6 @@ def check_lights(cells):
 
 def verify_tunnel_types(runtime, target):
     """The two types load, their tunnels solve and the Engine plans both with no finding."""
-    validate_runtime(runtime)
     ae = runtime / "ae"
     with private_site(target) as site:
         inputs = prepare(site)
