@@ -35,7 +35,10 @@ record FixtureChanges(List<SolvedCell> cells, Set<Position> cleared, Set<Positio
   /// @param water the cells that the plan would empty and has to write as water
   /// @throws earthworks.authoring.Refusal when a cell may not be changed
   static FixtureChanges of(
-      FixtureWorld world, BridgeRecord record, Map<Position, BlockState> set, Set<Position> water) {
+      FixtureWorld world,
+      StructureRecord record,
+      Map<Position, BlockState> set,
+      Set<Position> water) {
     Map<Position, BlockState> plants = uprooted(world, set.keySet());
     var standing = new TreeMap<Position, BlockState>(ORDER);
     plants.forEach((at, plant) -> standing.put(at, record.now(at).orElse(plant)));
@@ -71,7 +74,7 @@ record FixtureChanges(List<SolvedCell> cells, Set<Position> cleared, Set<Positio
     }
     leaveOutDrownedPlants(cells, water);
     var flooded = new HashSet<Position>();
-    BridgeChanges.flood(cells, flooded, water);
+    StructureChanges.flood(cells, flooded, water);
     return new FixtureChanges(List.copyOf(cells.values()), cleared, flooded);
   }
 
@@ -104,7 +107,7 @@ record FixtureChanges(List<SolvedCell> cells, Set<Position> cleared, Set<Positio
   }
 
   private static boolean plant(SolvedCell cell) {
-    return cell.part() != null && BridgeWater.washesAway(cell.part().content().block());
+    return cell.part() != null && StructureWater.washesAway(cell.part().content().block());
   }
 
   private static SolvedCell emptied(SolvedCell cell) {

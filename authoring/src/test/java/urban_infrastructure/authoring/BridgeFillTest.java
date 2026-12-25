@@ -47,7 +47,7 @@ final class BridgeFillTest {
   /// What fills, with rock under everything and beside whatever no test puts.
   private Set<Position> filled() {
     var after = new HashMap<>(planned);
-    return BridgeWater.fill(
+    return StructureWater.fill(
         after, open, at -> Optional.of(after.getOrDefault(at, at.y() > 1 ? AIR : ROCK)));
   }
 
@@ -177,13 +177,13 @@ final class BridgeFillTest {
 
         assertEquals(
             source.sides().get(side) != 15 ? Optional.of(beside) : Optional.empty(),
-            BridgeWater.wayOut(
+            StructureWater.wayOut(
                 at, source.wet(), next -> Optional.of(next.equals(beside) ? AIR : ROCK)),
             source.dry() + " on side " + side);
       }
       assertEquals(
           source.under() ? Optional.empty() : Optional.of(below),
-          BridgeWater.wayOut(
+          StructureWater.wayOut(
               at, source.wet(), next -> Optional.of(next.equals(below) ? AIR : ROCK)),
           source.dry() + " under");
     }
@@ -215,7 +215,7 @@ final class BridgeFillTest {
   }
 
   private static Optional<Position> wayOut(Position beside, BlockState there) {
-    return BridgeWater.wayOut(
+    return StructureWater.wayOut(
         at(0, 0), WATER, next -> Optional.of(next.equals(beside) ? there : ROCK));
   }
 
@@ -225,7 +225,7 @@ final class BridgeFillTest {
     Part dry =
         Part.earth(Bridge.GROUND, "ground", new BlockState("test:pier", said), Firmness.YIELDING);
 
-    Part wet = BridgeWater.waterlogged(dry);
+    Part wet = StructureWater.waterlogged(dry);
 
     said.put("waterlogged", "true");
     assertEquals(new BlockState("test:pier", said), wet.content());

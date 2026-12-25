@@ -994,7 +994,7 @@ final class BridgeRecordTest {
     BridgeSite site = built(BridgeSite.straight("std_piers", 40));
     site.plants.put(placed, new BlockState("minecraft:oak_leaves", Map.of("persistent", "true")));
 
-    var before = BridgeRecord.open(site.problem()).before();
+    var before = StructureRecord.open(site.problem()).before();
 
     assertEquals("true", before.blockState(12, 30, 0).property("persistent", "false"));
     // Where the bridge built, what stood there is named without the bridge's own properties.

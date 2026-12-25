@@ -119,7 +119,7 @@ final class BridgeSite {
   }
 
   Outcome solve() {
-    return new BridgeSolver().solve(problem(), null);
+    return new StructureSolver().solve(problem(), null);
   }
 
   Solution solved() {

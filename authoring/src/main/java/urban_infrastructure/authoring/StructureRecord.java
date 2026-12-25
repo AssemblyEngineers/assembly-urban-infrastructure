@@ -43,7 +43,7 @@ import urban_infrastructure.StructureMembers;
 /// cell of its own that bare water has taken, as where a post was broken and its cell filled. To it
 /// a plant that water washes away is as air once water has come to the cell, and is the plant while
 /// the cell is dry.
-final class BridgeRecord {
+final class StructureRecord {
   private static final String FILE = "ground.aeground";
 
   private static final String WATERLOGGED = "waterlogged";
@@ -90,7 +90,7 @@ final class BridgeRecord {
   /// history's own record still says otherwise.
   private final Map<Position, BlockState> followed = new HashMap<>();
 
-  private BridgeRecord(Problem problem, List<String> replaceable, boolean fixtures) {
+  private StructureRecord(Problem problem, List<String> replaceable, boolean fixtures) {
     this.problem = problem;
     this.replaceable = replaceable;
     this.fixtures = fixtures;
@@ -115,19 +115,19 @@ final class BridgeRecord {
   /// Loads the record of the solve's target, or starts an empty one for a bridge never solved.
   ///
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
-  static BridgeRecord open(Problem problem) {
+  static StructureRecord open(Problem problem) {
     var replaceable = new ArrayList<String>(SupportBlocks.WATER);
     replaceable.add(SupportBlocks.BEDROCK);
     replaceable.addAll(TwoBlockPlants.DRY);
-    return new BridgeRecord(problem, List.copyOf(replaceable), false);
+    return new StructureRecord(problem, List.copyOf(replaceable), false);
   }
 
   /// The record of fixtures, whose parts stand in the place of no water. A part that is broken in
   /// water is put back, so bare water in a cell of its own stops nothing.
   ///
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
-  static BridgeRecord ofFixtures(Problem problem) {
-    return new BridgeRecord(problem, List.copyOf(TwoBlockPlants.DRY), true);
+  static StructureRecord ofFixtures(Problem problem) {
+    return new StructureRecord(problem, List.copyOf(TwoBlockPlants.DRY), true);
   }
 
   /// The ground history of any element that this extension solves, in its own store beside its
@@ -300,7 +300,7 @@ final class BridgeRecord {
   /// Whether a cell that first held a block holds only water or air once water has come to it: it
   /// held one of those, or, to fixtures, a plant that water washes away.
   private boolean givesWay(String first) {
-    return fluid(first) || fixtures && BridgeWater.washesAway(first);
+    return fluid(first) || fixtures && StructureWater.washesAway(first);
   }
 
   /// A plant of two blocks is given back whole or not at all. Where water has taken one half, or a

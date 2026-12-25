@@ -30,13 +30,13 @@ import urban_infrastructure.StructureMembers;
 /// has a leaf that grew, one that is not persistent, against one of its logs. Logs without one are
 /// what somebody built, or a trunk left standing, and stop the solve. So the bridge never cuts the
 /// last such leaf from a trunk and leaves it: it fells that tree.
-final class BridgeClearing {
+final class StructureClearing {
   private static final Comparator<Position> ROOT_FIRST =
       Comparator.comparingLong(Position::y)
           .thenComparingLong(Position::x)
           .thenComparingLong(Position::z);
 
-  private BridgeClearing() {}
+  private StructureClearing() {}
 
   /// The cells that have to be free of vegetation: those the bridge sets and the headroom over its
   /// own deck.
@@ -76,7 +76,7 @@ final class BridgeClearing {
   ///
   /// @throws Refusal when a tree or a plant cannot be taken
   static List<VegetationClearing.Clear> clears(
-      BridgeDesign design, BridgeRecord record, Set<Position> room, Set<Position> set) {
+      BridgeDesign design, StructureRecord record, Set<Position> room, Set<Position> set) {
     var cells = new HashSet<>(room);
     // The clearing takes no plant that stands in water. The bridge sees to one that it covers.
     cells.removeIf(at -> TwoBlockPlants.wet(design, at));
@@ -106,7 +106,7 @@ final class BridgeClearing {
   ///
   /// @throws Refusal at logs that no leaf has grown on
   static List<Position> felled(
-      BridgeDesign design, BridgeRecord record, List<VegetationClearing.Clear> clears) {
+      BridgeDesign design, StructureRecord record, List<VegetationClearing.Clear> clears) {
     var roots = new ArrayList<Position>();
     var seen = new HashSet<Position>();
     for (VegetationClearing.Clear clear : clears) {
@@ -126,7 +126,7 @@ final class BridgeClearing {
 
   /// One log of each trunk that the clears would strip of every grown leaf and leave standing.
   private static List<Position> bareTrunks(
-      BridgeDesign design, BridgeRecord record, List<VegetationClearing.Clear> clears) {
+      BridgeDesign design, StructureRecord record, List<VegetationClearing.Clear> clears) {
     var cut = new HashSet<Position>();
     var leaves = new ArrayList<Position>();
     for (VegetationClearing.Clear clear : clears) {
@@ -155,7 +155,7 @@ final class BridgeClearing {
 
   /// The logs of one kind that touch the log at a cell, that one included. The bridge's own are no
   /// part of a tree.
-  private static Set<Position> tree(BridgeDesign design, BridgeRecord record, Position log) {
+  private static Set<Position> tree(BridgeDesign design, StructureRecord record, Position log) {
     String kind = block(design, log);
     var tree = new HashSet<Position>();
     var frontier = new ArrayList<Position>(List.of(log));
@@ -180,7 +180,7 @@ final class BridgeClearing {
   }
 
   /// Whether the log at a cell is part of a tree that grew, and not one that somebody built.
-  static boolean grew(BridgeDesign design, BridgeRecord record, Position log) {
+  static boolean grew(BridgeDesign design, StructureRecord record, Position log) {
     return grown(design, tree(design, record, log), Set.of());
   }
 
@@ -189,7 +189,7 @@ final class BridgeClearing {
     return logs.stream()
         .flatMap(log -> beside(log).stream())
         .filter(at -> !gone.contains(at))
-        .anyMatch(at -> captured(design, at).filter(BridgeClearing::grownLeaf).isPresent());
+        .anyMatch(at -> captured(design, at).filter(StructureClearing::grownLeaf).isPresent());
   }
 
   private static boolean grownLeaf(BlockState state) {
@@ -197,7 +197,7 @@ final class BridgeClearing {
         && !state.property("persistent", "false").equals("true");
   }
 
-  private static boolean standsAsWood(BridgeDesign design, BridgeRecord record, Position at) {
+  private static boolean standsAsWood(BridgeDesign design, StructureRecord record, Position at) {
     return captured(design, at)
             .filter(state -> VanillaTraits.logs().contains(state.block()))
             .isPresent()
@@ -232,7 +232,7 @@ final class BridgeClearing {
   }
 
   private static List<VegetationClearing.Clear> plan(
-      BridgeDesign design, BridgeRecord record, Set<Position> cells) {
+      BridgeDesign design, StructureRecord record, Set<Position> cells) {
     try {
       // Only the logs and leaves of a kit are the bridge's own vegetation. A plant or snow that
       // has come to stand on one of its blocks reads as if it were in the record too.

@@ -42,10 +42,10 @@ final class BridgeCheck {
 
   static CheckRequest request(
       BridgeDesign design,
-      BridgeRecord record,
+      StructureRecord record,
       TypeLayout layout,
       Lowered lowered,
-      BridgeChanges changes) {
+      StructureChanges changes) {
     StructureLine line = design.line();
     var removed = new HashSet<Position>(changes.removed());
     for (SolvedCell cell : layout.cells()) {
@@ -62,7 +62,7 @@ final class BridgeCheck {
             design.world(),
             SupportWorld.naturalBlocks(design.ground()),
             SupportWorld.bearingBlocks(design.ground()),
-            BridgeSolver.WORLD_BOTTOM,
+            StructureSolver.WORLD_BOTTOM,
             SupportWorld.firmBlocks(design.ground()));
     var own = new HashSet<Position>();
     Stream.concat(lowered.cells().keySet().stream(), removed.stream())
@@ -326,7 +326,7 @@ final class BridgeCheck {
   /// Refuses a plan that would make a water source with a way out.
   ///
   /// @throws earthworks.authoring.Refusal always, at the source
-  static void refuseSpill(BridgeDesign design, BridgeWater.Spill spill) {
+  static void refuseSpill(BridgeDesign design, StructureWater.Spill spill) {
     String reason =
         "The bridge "
             + design.problem().element().name().text()

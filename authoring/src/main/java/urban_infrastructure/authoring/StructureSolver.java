@@ -34,13 +34,13 @@ import urban_infrastructure.authoring.check.StructureCheck;
 
 /// Lays a bridge out, or stops with the reason. It never writes part of an answer.
 ///
-/// The design is read over the ground as it was before the bridge, which [BridgeRecord] keeps. A
+/// The design is read over the ground as it was before the bridge, which [StructureRecord] keeps. A
 /// carried stretch that lies on the ground has nothing to bridge: it is laid as any other, and the
 /// review says so. [Supports] places every support, [TypeLayout] lays the type over the ground that
-/// the places give, [BridgeChanges] plans what is cleared and what is given back, and the
+/// the places give, [StructureChanges] plans what is cleared and what is given back, and the
 /// independent [check][StructureCheck] looks at the finished cells. Only a bridge that passes is
 /// written.
-final class BridgeSolver implements Solver {
+final class StructureSolver implements Solver {
   private static final int REVISION = 1;
 
   /// The lowest height of an overworld. The API gives a solver no way to ask for the world's.
@@ -52,7 +52,7 @@ final class BridgeSolver implements Solver {
   @Override
   public Outcome solve(Problem problem, Job job) {
     try {
-      BridgeRecord record = BridgeRecord.open(problem);
+      StructureRecord record = StructureRecord.open(problem);
       return solve(BridgeDesign.read(problem, record.before()), record);
     } catch (Refusal refused) {
       return refused.stopped();
@@ -64,7 +64,7 @@ final class BridgeSolver implements Solver {
     }
   }
 
-  private static Outcome solve(BridgeDesign design, BridgeRecord record) {
+  private static Outcome solve(BridgeDesign design, StructureRecord record) {
     Problem problem = design.problem();
     StructureLine line = design.line();
 
@@ -101,15 +101,17 @@ final class BridgeSolver implements Solver {
     BridgeCheck.requireAbutmentsOffRoads(design, lowered);
     // Which cells the plan empties does not depend on where its water is, and it has to be known
     // for that. A record of its own takes what this finds.
-    BridgeChanges dry = BridgeChanges.of(design, BridgeRecord.open(problem), lowered, Set.of());
-    BridgeWater.Water water =
-        BridgeWater.of(at -> BridgeCheck.block(design, at), record, lowered, dry.cells(), Map.of());
-    List<SolvedCell> laid = BridgeWater.with(layout.cells(), water.wet());
+    StructureChanges dry =
+        StructureChanges.of(design, StructureRecord.open(problem), lowered, Set.of());
+    StructureWater.Water water =
+        StructureWater.of(
+            at -> BridgeCheck.block(design, at), record, lowered, dry.cells(), Map.of());
+    List<SolvedCell> laid = StructureWater.with(layout.cells(), water.wet());
     if (!water.wet().isEmpty()) {
       // The same forms with these cells on top, which lower as the ones without them did.
       lowered = (Lowered) problem.lower(StructureForms.forms(layout.line().sweep(), laid));
     }
-    BridgeChanges changes = BridgeChanges.of(design, record, lowered, water.flooded());
+    StructureChanges changes = StructureChanges.of(design, record, lowered, water.flooded());
     // Before the check, which finds the same cells and does not say what to change.
     BridgeCheck.requireReplaceable(design, lowered, water.strays());
     water.spill().ifPresent(spill -> BridgeCheck.refuseSpill(design, spill));

@@ -34,7 +34,7 @@ import urban_infrastructure.SolvedCell;
 ///
 /// Of a bridge, only the blocks of supports and abutments may stand in water, which
 /// [BridgeCheck#requireReplaceable] holds.
-final class BridgeWater {
+final class StructureWater {
   private static final String WATERLOGGED = "waterlogged";
 
   private static final BlockState AIR = new BlockState("minecraft:air", Map.of());
@@ -118,7 +118,7 @@ final class BridgeWater {
   /// @param part whether the source is in a block that the bridge sets, and not in a cell it clears
   record Spill(Position at, Position into, boolean part) {}
 
-  private BridgeWater() {}
+  private StructureWater() {}
 
   /// The water of a plan.
   ///
@@ -129,7 +129,7 @@ final class BridgeWater {
   ///   waterlogged. No such cell is a new source
   static Water of(
       Function<Position, Optional<BlockState>> before,
-      BridgeRecord record,
+      StructureRecord record,
       Lowered lowered,
       List<SolvedCell> changes,
       Map<Position, Boolean> standing) {
@@ -204,7 +204,7 @@ final class BridgeWater {
       Position at, BlockState source, Function<Position, Optional<BlockState>> after) {
     for (Side side : Side.values()) {
       Position beside = side.of(at);
-      if (after.apply(beside).filter(BridgeWater::washes).isPresent()
+      if (after.apply(beside).filter(StructureWater::washes).isPresent()
           && covered(source, side) != WHOLE) {
         return Optional.of(beside);
       }
@@ -289,7 +289,7 @@ final class BridgeWater {
     int sources = 0;
     for (Side side : Side.values()) {
       Optional<BlockState> beside = after.apply(side.of(at));
-      if (beside.filter(BridgeWater::source).isPresent()
+      if (beside.filter(StructureWater::source).isPresent()
           && (covered(dry, side) | covered(beside.get(), side.turned(2))) != WHOLE) {
         sources++;
       }
@@ -307,9 +307,9 @@ final class BridgeWater {
   /// Where the bridge stands, the record says what was there, and a cell that it knows only the
   /// name of counts as none.
   private static boolean heldSource(
-      Function<Position, Optional<BlockState>> before, BridgeRecord record, Position at) {
+      Function<Position, Optional<BlockState>> before, StructureRecord record, Position at) {
     Optional<BlockState> held = record.owns(at) ? record.original(at) : before.apply(at);
-    return held.filter(BridgeWater::source).isPresent();
+    return held.filter(StructureWater::source).isPresent();
   }
 
   /// Whether a block is a source of water: water at level 0, a plant or a column that is always

@@ -33,7 +33,7 @@ final class FixtureFormation {
   /// @param record the record that has been told every cell of this solve
   /// @param ceiling the height of the site's highest cells
   static ByteBuffer of(
-      FixtureSolver.Layout layout, FixtureWorld world, BridgeRecord record, long ceiling) {
+      FixtureSolver.Layout layout, FixtureWorld world, StructureRecord record, long ceiling) {
     var rows = new TreeMap<Position, Long>(FixtureChanges.ORDER);
     for (FixturePlacement.Place place : layout.places()) {
       var cells = place.cells().keySet();

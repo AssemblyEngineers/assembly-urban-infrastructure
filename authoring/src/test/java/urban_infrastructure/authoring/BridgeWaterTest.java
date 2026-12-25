@@ -93,7 +93,7 @@ final class BridgeWaterTest {
     Part laid = Part.of(wet.part().role(), wet.part().tag(), new BlockState(PIER, Map.of()));
 
     List<SolvedCell> saved =
-        BridgeWater.with(List.of(new SolvedCell(wet.at(), null, laid)), List.of(wet));
+        StructureWater.with(List.of(new SolvedCell(wet.at(), null, laid)), List.of(wet));
 
     assertEquals(List.of(wet), saved);
   }

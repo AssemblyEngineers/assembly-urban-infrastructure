@@ -14,7 +14,7 @@ public final class Library implements Authoring {
   @Override
   public void register(AuthoringRegistry registry) {
     registry.solver(
-        new SolverDeclaration(new Name("bridge"), List.of(Bridge.KIND), new BridgeSolver()));
+        new SolverDeclaration(new Name("bridge"), List.of(Bridge.KIND), new StructureSolver()));
     registry.solver(
         new SolverDeclaration(new Name("fixtures"), List.of(Fixtures.KIND), new FixtureSolver()));
     BridgeTool.register(registry);

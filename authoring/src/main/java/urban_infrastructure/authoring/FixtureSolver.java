@@ -55,7 +55,7 @@ import urban_infrastructure.authoring.check.StructureCheck;
 /// with its reason, and a member that cannot be read stops the solve.
 ///
 /// [FixtureSpots] says where parts are wanted, [FixturePlacement] stands them, [FixtureRuns] joins
-/// them, [BridgeWater] says which of their blocks hold water, [FixtureChanges] plans what else
+/// them, [StructureWater] says which of their blocks hold water, [FixtureChanges] plans what else
 /// changes, and the independent [check][StructureCheck] looks at the finished cells. The ground
 /// history is that of every structure, so parts that move give back what they covered.
 final class FixtureSolver implements Solver {
@@ -82,7 +82,7 @@ final class FixtureSolver implements Solver {
       Map<Position, Part> set) {}
 
   private static Outcome solve(Problem problem) {
-    BridgeRecord record = BridgeRecord.ofFixtures(problem);
+    StructureRecord record = StructureRecord.ofFixtures(problem);
     SnapshotWorld before = record.before();
     FixtureSpots spots = FixtureSpots.read(problem);
     Element element = problem.element();
@@ -130,7 +130,7 @@ final class FixtureSolver implements Solver {
                     before,
                     FixtureWorld.replaceable(ground),
                     FixtureWorld.solid(ground),
-                    BridgeSolver.WORLD_BOTTOM),
+                    StructureSolver.WORLD_BOTTOM),
                 roads,
                 List.of(),
                 Set.of(),
@@ -175,7 +175,7 @@ final class FixtureSolver implements Solver {
       Layout layout,
       List<SolvedCell> laid,
       Lowered lowered,
-      BridgeWater.Water water,
+      StructureWater.Water water,
       Set<Position> standing) {}
 
   /// Waterlogs the blocks where the game would, as a bridge's are, until no block of theirs is a
@@ -186,7 +186,7 @@ final class FixtureSolver implements Solver {
       Problem problem,
       Function<Pouring, Layout> laying,
       FixtureWorld world,
-      BridgeRecord record,
+      StructureRecord record,
       SnapshotWorld before) {
     var pouring = new Pouring(new HashSet<>(), new HashSet<>());
     var standing = new TreeMap<Position, Boolean>(FixtureChanges.ORDER);
@@ -200,9 +200,9 @@ final class FixtureSolver implements Solver {
       // Which cells the plan empties does not depend on where its water is, and it has to be
       // known for that. A record of its own takes what this finds.
       FixtureChanges emptied =
-          FixtureChanges.of(world, BridgeRecord.ofFixtures(problem), states(lowered), Set.of());
-      BridgeWater.Water water =
-          BridgeWater.of(
+          FixtureChanges.of(world, StructureRecord.ofFixtures(problem), states(lowered), Set.of());
+      StructureWater.Water water =
+          StructureWater.of(
               at -> BridgeCheck.block(before, at),
               record,
               lowered,
@@ -210,11 +210,11 @@ final class FixtureSolver implements Solver {
               standing);
       List<Position> sources =
           water.spills().stream()
-              .filter(BridgeWater.Spill::part)
-              .map(BridgeWater.Spill::at)
+              .filter(StructureWater.Spill::part)
+              .map(StructureWater.Spill::at)
               .toList();
       if (sources.isEmpty()) {
-        List<SolvedCell> laid = BridgeWater.with(dry, water.wet());
+        List<SolvedCell> laid = StructureWater.with(dry, water.wet());
         Lowered wet = water.wet().isEmpty() ? lowered : lower(problem, laid);
         return new Watered(layout, laid, wet, water, standing.keySet());
       }
@@ -230,7 +230,7 @@ final class FixtureSolver implements Solver {
   }
 
   /// Whether the block that a cell is to hold stands there already, and is waterlogged.
-  private static Optional<Boolean> stands(BridgeRecord record, Lowered lowered, Position at) {
+  private static Optional<Boolean> stands(StructureRecord record, Lowered lowered, Position at) {
     String block = lowered.cells().get(at).state().block();
     return record
         .now(at)
@@ -350,7 +350,7 @@ final class FixtureSolver implements Solver {
   /// that still holds what it held before the element is taken anew, and what the element itself
   /// put there is held by nothing, since it goes or stays with this solve.
   private static List<Position> stranded(
-      Problem problem, BridgeRecord record, SnapshotWorld before, Set<Position> taken) {
+      Problem problem, StructureRecord record, SnapshotWorld before, Set<Position> taken) {
     List<Position> gone =
         taken.stream()
             .filter(at -> anew(problem, before, at))

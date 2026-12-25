@@ -37,7 +37,7 @@ import urban_infrastructure.StructureMembers;
 /// @param flooded the cells where water takes the place of half a plant, and those that the plan
 ///   would empty and the game would fill
 /// @param trees the lowest log of each tree that is felled
-record BridgeChanges(
+record StructureChanges(
     List<SolvedCell> cells, Set<Position> cleared, Set<Position> flooded, List<Position> trees) {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
@@ -52,8 +52,8 @@ record BridgeChanges(
   ///
   /// @param water the cells that the plan would empty and has to write as water
   /// @throws earthworks.authoring.Refusal when a tree cannot be taken or a cell may not be changed
-  static BridgeChanges of(
-      BridgeDesign design, BridgeRecord record, Lowered lowered, Set<Position> water) {
+  static StructureChanges of(
+      BridgeDesign design, StructureRecord record, Lowered lowered, Set<Position> water) {
     var set = new TreeMap<Position, BlockState>(ORDER);
     lowered
         .cells()
@@ -62,10 +62,10 @@ record BridgeChanges(
             set.put(at, cell.state());
           }
         });
-    Set<Position> room = BridgeClearing.room(design, lowered);
+    Set<Position> room = StructureClearing.room(design, lowered);
     List<VegetationClearing.Clear> clears =
-        BridgeClearing.clears(design, record, room, set.keySet());
-    List<Position> trees = BridgeClearing.felled(design, record, clears);
+        StructureClearing.clears(design, record, room, set.keySet());
+    List<Position> trees = StructureClearing.felled(design, record, clears);
     set.forEach((at, state) -> {
       // What may not be replaced is left out, for the check to refuse in its own words.
       if (replaceable(design, at)) {
@@ -115,7 +115,7 @@ record BridgeChanges(
     takeItsOwnLogs(design, record, cells, set.keySet());
     takeWhatIsLeftOnNothing(design, record, cells, cleared, set);
     flood(cells, flooded, water);
-    return new BridgeChanges(List.copyOf(cells.values()), cleared, flooded, trees);
+    return new StructureChanges(List.copyOf(cells.values()), cleared, flooded, trees);
   }
 
   /// Whether water takes the place of half a plant: it stood in water, or the game would fill it.
@@ -141,7 +141,7 @@ record BridgeChanges(
 
   /// Adds what the plan does to each cell whose ground the record gives back.
   private static void giveBack(
-      BridgeRecord record,
+      StructureRecord record,
       Map<Position, SolvedCell> cells,
       List<GroundHistory.Restoration> restorations) {
     for (GroundHistory.Restoration back : restorations) {
@@ -165,7 +165,7 @@ record BridgeChanges(
   /// does not come back. An earthwork that felled the same tree puts them back with the rest.
   private static void takeItsOwnLogs(
       BridgeDesign design,
-      BridgeRecord record,
+      StructureRecord record,
       Map<Position, SolvedCell> cells,
       Set<Position> set) {
     for (Position at : record.leftOfItsOwn(set)) {
@@ -221,7 +221,7 @@ record BridgeChanges(
   /// @throws earthworks.authoring.Refusal at a block that somebody built, such as a torch
   private static void takeWhatIsLeftOnNothing(
       BridgeDesign design,
-      BridgeRecord record,
+      StructureRecord record,
       Map<Position, SolvedCell> cells,
       Set<Position> cleared,
       Map<Position, BlockState> set) {
@@ -263,12 +263,12 @@ record BridgeChanges(
   ///
   /// @throws earthworks.authoring.Refusal where somebody built the block
   private static BlockState goingWithItsSupport(
-      BridgeDesign design, BridgeRecord record, Position at) {
+      BridgeDesign design, StructureRecord record, Position at) {
     BlockState there = BridgeCheck.block(design.problem().world(), at).orElseThrow();
     boolean natural =
         SupportWorld.naturalBlocks(design.ground()).test(there.block())
             && (!VanillaTraits.logs().contains(there.block())
-                || BridgeClearing.grew(design, record, at));
+                || StructureClearing.grew(design, record, at));
     if (!natural) {
       throw onNothing(design, there.block(), at);
     }
@@ -317,7 +317,7 @@ record BridgeChanges(
         : now.block().equals(left.block()) && now.property("level", "0").equals("0");
   }
 
-  private static boolean hidVegetation(BridgeDesign design, BridgeRecord record, Position at) {
+  private static boolean hidVegetation(BridgeDesign design, StructureRecord record, Position at) {
     return record.owns(at)
         && BridgeCheck.block(design, at)
             .filter(state -> NaturalGround.vegetation().contains(state.block()))

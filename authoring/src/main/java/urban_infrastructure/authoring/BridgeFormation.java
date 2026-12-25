@@ -72,7 +72,7 @@ final class BridgeFormation {
       Lowered lowered,
       List<Position> grounded,
       Set<Position> borne,
-      BridgeRecord record) {
+      StructureRecord record) {
     var rows = new TreeMap<Position, Held>(ORDER);
     Supports.Walked walk =
         Supports.walked(design.line(), design.problem()::lower, design.request().roles());

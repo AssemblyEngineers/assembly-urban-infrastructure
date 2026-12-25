@@ -203,7 +203,7 @@ record BridgeDesign(
     var min =
         new Position(
             Math.max(site.min().x(), stretch.min().x()),
-            Math.max(site.min().y(), BridgeSolver.WORLD_BOTTOM),
+            Math.max(site.min().y(), StructureSolver.WORLD_BOTTOM),
             Math.max(site.min().z(), stretch.min().z()));
     var max =
         new Position(
