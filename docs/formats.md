@@ -112,7 +112,7 @@ read, so a damaged file cannot ask for more memory than its size accounts for.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | magic | 4 bytes | `AEUI` in ASCII |
-| version | byte | 3 |
+| version | byte | 4 |
 | solver revision | integer, from 1 | Raised when a solver gives another answer to the same question. Nothing is refused for it. It tells a person why two files differ |
 | kind | name | The kind of the structure, which its own digest does not cover |
 | own digest | digest | The structure's own members, from `Element.digest()` |
