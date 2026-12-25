@@ -626,6 +626,30 @@ final class BridgeRulesTest {
   }
 
   @Test
+  void countsTheSpansBetweenThePlacesThatTheGroundHoldsUnderTheLegs() {
+    BridgeSite site = own("", 40);
+    site.bridge.put("width", 5L);
+    site.ground = (_, z) -> Math.abs(z) <= 1 ? 63 : 40;
+
+    String summary = site.solved().summary();
+
+    assertTrue(summary.startsWith("2 spans, the longest 3 stations."), summary);
+  }
+
+  @Test
+  void holdsNoPlaceByGroundUnderOnlySomeOfASupportsLegs() {
+    // Piers two stations long under a deck that reaches past the ground. The box leaves none from
+    // station 9 to station 31, and the ground there is under every other station.
+    BridgeSite site = own("max_span = 8", 40);
+    site.types = site.types.replace("part = pier every = 8", "part = pier every = 8 long = 2");
+    site.bridge.put("width", 5L);
+    site.bridge.put("keep", List.of(new Box(new Position(9, 45, -4), new Position(31, 58, 4))));
+    site.ground = (x, z) -> x >= 15 && x <= 25 && x % 2 == 0 && Math.abs(z) <= 1 ? 63 : 40;
+
+    assertEquals("max_span", member(site.stopped()));
+  }
+
+  @Test
   void oneLyingPlaceInReachDoesNotExcuseASupportWantedElsewhere() {
     // A ridge two stations long past where the support is wanted, with water too close under a
     // cap wherever the ground does not stand.

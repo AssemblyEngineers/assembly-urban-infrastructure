@@ -324,6 +324,18 @@ final class BridgeFormationTest {
   }
 
   @Test
+  void holdsTheGroundThatTakesTheLegsWhereTheDeckReachesPastIt() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.bridge.put("width", 5L);
+    site.ground = (_, z) -> Math.abs(z) <= 1 ? 63 : 40;
+
+    var rows = rows(site.solved());
+
+    // At a place that only the legs' ground holds, the deck rests on the middle of its columns.
+    assertEquals(held(63, 0, -1, 0, 1), heights(rows.get(9)));
+  }
+
+  @Test
   void holdsTheRockThatTakesOneLegOfASupport() {
     BridgeSite site =
         over("one", 24, "{ part = pier at = 1/2 side = both across = 2 footing = footing }");
