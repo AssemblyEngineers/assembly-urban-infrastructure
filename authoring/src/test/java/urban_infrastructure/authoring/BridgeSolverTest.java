@@ -1218,6 +1218,28 @@ final class BridgeSolverTest {
   }
 
   @Test
+  void takesTheRulesOfAnyCarriedBridgeWithEndsGivenAsPositions() {
+    List<Position> line = List.of(new Position(0, 64, 0), new Position(40, 64, 0));
+    BridgeSite site = carrying(line, 5, 2, 30);
+    site.valley(40);
+    site.types =
+        site.types.replace("bridge_type std_piers {", "bridge_type std_piers {\n  floating = yes");
+    site.bridge.remove("from");
+    site.bridge.remove("to");
+    site.bridge.put("from_at", List.of(2L, 64L, 0L));
+    site.bridge.put("to_at", List.of(30L, 64L, 0L));
+    site.bridge.put("max_step", 2L);
+
+    String summary = site.solved().summary();
+    // A carried deck has no gaps, however the ends are given.
+    site.bridge.put("gaps", List.of(Map.of("from", 10L, "to", 12L)));
+    Stopped gapped = site.stopped();
+
+    assertTrue(summary.contains(" Stations from positions: from_at 2, to_at 30."), summary);
+    assertEquals("gaps", gapped.stops().getFirst().subject().orElseThrow().member().text());
+  }
+
+  @Test
   void savesAndReportsTheStationsThatItsPositionsResolvedTo() throws LoweringRefusal {
     List<Position> line = List.of(new Position(0, 64, 0), new Position(40, 64, 0));
     BridgeSite stations = carrying(line, 5, 2, 30);
