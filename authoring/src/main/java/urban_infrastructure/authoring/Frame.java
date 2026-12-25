@@ -50,6 +50,10 @@ final class Frame {
   /// 0.
   final Map<Position, Long> hostColumns = new HashMap<>();
 
+  /// The height of the lowest cell of a bridge's deck in each column of blocks it stands in, by the
+  /// column at height 0.
+  final Map<Position, Long> deckFloors = new HashMap<>();
+
   private final Box site;
 
   /// The sections of the kit as built so far, and the line's runs and the headings of its stations,
