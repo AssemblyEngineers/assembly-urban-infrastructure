@@ -32,7 +32,10 @@ TYPE = re.compile(r"^(bridge|wall|tunnel)_type (\w+) \{$.*?^\}$", re.M | re.S)
 WORDS = {
     "side": {"both": "left", "left": "right", "right": "left", "center": "left"},
     "from": {"foot": "top", "top": "foot"},
-    "base": {"soffit": "deck", "deck": "soffit", "top": "foot", "foot": "top"},
+    "base": {
+        "soffit": "deck", "deck": "soffit", "top": "foot", "foot": "top",
+        "crown": "floor", "floor": "crown",
+    },
     "to_side": {"opposite": "same", "same": "opposite"},
     "where": {"above": "below", "below": "above", "roof": "walls", "floor": "walls"},
     "method": {"bored": "covered", "covered": "bored"},
