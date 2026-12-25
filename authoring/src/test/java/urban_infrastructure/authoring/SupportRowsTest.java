@@ -141,6 +141,49 @@ final class SupportRowsTest {
   }
 
   @Test
+  void takesTheLaterRecordsMoveForTwoSupportsWithOneAt() {
+    Map<String, Element> types =
+        TypeText.read(
+            """
+            bridge_type paired {
+              guides = [{ name = g side = both across = 1 to = 1/2 part = beam }]
+              points = [{ guide = g at = 0 }, { guide = g at = 1 across = 3 }]
+              supports = [
+                { part = bearing at = 1/2 to = g side = left across = 1 },
+                { part = bearing at = 1/2 to = g side = right across = 1 }
+              ]
+            }
+            """);
+    TypeRequest request = request(64, DECKS.getFirst(), Ground.level(FLOOR));
+    SupportRows rows = SupportRows.of(type(types, "paired"), request);
+
+    assertEquals(Map.of(Ratio.of(1, 2), -2), rows.felt(Map.of(0, -1, 1, -2)));
+  }
+
+  @Test
+  void leavesRoomForASupportThatAGuideSwingsToEitherSide() {
+    for (int across : new int[] {-9, 9}) {
+      // The guide swings only past the middle of the pier at the last place it can be asked at, so
+      // no row holds a leg that far out.
+      Map<String, Element> types =
+          TypeText.read(
+              """
+              bridge_type swung {
+                guides = [{ name = g part = beam }]
+                points = [
+                  { guide = g at = 0 }, { guide = g at = 63/64 }, { guide = g at = 1 across = %d }
+                ]
+                supports = [{ part = pier at = 1/2 to = g side = both across = 1 long = 3 wide = 1 }]
+              }
+              """
+                  .formatted(across));
+      TypeRequest request = request(64, DECKS.getFirst(), Ground.level(FLOOR));
+
+      assertEquals(12, SupportRows.of(type(types, "swung"), request).reach(), "across " + across);
+    }
+  }
+
+  @Test
   void reachesAsFarAsTheFurthestOfTheDeckTheGuidesAndTheCaps() {
     Map<String, Element> types =
         TypeText.read(

@@ -462,7 +462,10 @@ A support's move along the line takes the ends of a built guide with it, and a g
 across can then stand elsewhere over the other supports. A bridge places all its supports again
 with those moves until none of them changes, so each is judged where it is built. A support that
 then finds no place stops the solve as any other does, and so does one that has not come to rest
-after eight rounds.
+after eight rounds. A support that finds no place takes, for the next round, the free place nearest
+to where it was wanted as though nothing else had moved. A bridge can therefore stop although
+another free place for one of its supports would have held. Writing that support's `at` nearer to
+the other place solves it.
 
 Whether a guide is beside the deck, for [braces](#braces) and for the
 [check](../README.md#check), is judged at each station, and so it is for a brace on it, at the

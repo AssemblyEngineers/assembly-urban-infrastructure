@@ -88,6 +88,22 @@ final class SupportRoundsTest {
   }
 
   @Test
+  void takesTheEarlierOfTwoPlacesAsNearForASupportOfARefusedQuestion() {
+    SupportAsk ask = SupportAsk.straight(40, SupportTerrain.flat(40));
+    // No two places for one pier give spans this short, so the question is refused.
+    ask.maxSpan = OptionalLong.of(5);
+    ask.rows.add(ask.pier(SupportAsk.at(1, 2)));
+    // Stations 16 and 22 are the free places nearest to station 19, where the pier is wanted: it is
+    // 2 long, and its footing reaches one station past each end.
+    ask.keep(19, 20);
+    var placement = new SupportPlacement(ask.question());
+
+    assertInstanceOf(Supports.Answer.Refused.class, placement.answer());
+
+    assertEquals(Map.of(0, -3), placement.moves());
+  }
+
+  @Test
   void asksOnceWhereNoMoveIsFelt() {
     var asked = new ArrayList<Map<Integer, Integer>>();
 
