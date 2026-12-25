@@ -327,6 +327,23 @@ final class CheckRowsTest {
     assertOnly(report, "water_unchanged", at(0, 1, 1));
   }
 
+  @Test
+  void aRibABraceOrAJointThatDipsIntoWaterBreaksOnlyTheWaterThoughItKeepsIt() {
+    BlockState wall = wall("true", "").content();
+
+    CheckReport report =
+        HandBuilt.bridge()
+            .set(0, 1, 1, Part.of(BEAM.role(), "t800", wall))
+            .world(0, 1, 1, water(0))
+            .set(0, 2, 1, Part.of(BEAM.role(), "t400", wall))
+            .world(0, 2, 1, water(0))
+            .set(0, 3, 1, Part.of(BEAM.role(), "t999", wall))
+            .world(0, 3, 1, water(0))
+            .check();
+
+    assertOnly(report, "water_unchanged", at(0, 1, 1), at(0, 2, 1), at(0, 3, 1));
+  }
+
   private static Part wall(String waterlogged, String type) {
     Map<String, String> properties =
         type.isEmpty()
