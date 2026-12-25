@@ -26,6 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import urban_infrastructure.SolvedLine;
 
 /// Single blocks of `sections` and drawn portals on lines that are not straight along an axis,
 /// where two offsets can share a block and the Engine says which part has it. Lines start at the
@@ -241,6 +242,258 @@ final class TunnelLineTest {
     assertEquals("test:turned_south_0_1", blocks.get(at(far.x(), 106, far.z())).content().block());
   }
 
+  @ParameterizedTest
+  @CsvSource({"20, 5, 5", "48, 12, 12", "48, 6, 20", "40, 10, 40"})
+  void everyLightAtFloorLevelBesideARoadThatClimbsIsBuilt(long x, long rise, long z) {
+    StructureLine line = EngineSite.straight(x, rise, z);
+
+    TypeLayout layout =
+        EngineSite.lay(
+            "tunnel_type t { clear_width = 5 clear_height = 5 portal_form = flush"
+                + " lining = [ { part = one } ] guides = [ { name = g side = both across = 1 } ]"
+                + " sections = [ { part = lamp follows = g every = 3 } ] }",
+            TUNNEL,
+            line,
+            new TypeDeck.Carried(5, 1),
+            LOW);
+
+    Set<Position> lamps = named(blocks(layout), "test:lamp");
+    Walk walk = walk(line);
+    for (long station : Places.even(line.stations().size() - 1, 3, 1)) {
+      long y = line.stations().get((int) station).y() + 1;
+      for (long across : new long[] {-3, 3}) {
+        List<Position> wall = walk.stretch(across, (int) station);
+        assertTrue(
+            lamps.stream()
+                .anyMatch(lamp ->
+                    lamp.y() == y
+                        && wall.stream()
+                            .anyMatch(cell ->
+                                Math.abs(cell.x() - lamp.x()) + Math.abs(cell.z() - lamp.z())
+                                    <= 1)),
+            "station " + station + " offset " + across);
+      }
+    }
+    Set<Position> taken = new HashSet<>(layout.clear());
+    taken.addAll(EngineSite.hostDeck(line, 5, 1));
+    lamps.forEach(lamp -> assertFalse(taken.contains(lamp), "on a block of another: " + lamp));
+  }
+
+  @Test
+  void aLightThatARoadsDeckHasByItsOwnPlaceStaysTheDecks() {
+    TypeLayout layout =
+        EngineSite.lay(
+            "tunnel_type t { clear_width = 5 clear_height = 5 portal_form = flush"
+                + " lining = [ { part = one } ] guides = [ { name = g across = 1 up = -1 } ]"
+                + " sections = [ { part = lamp follows = g every = 3 } ] }",
+            TUNNEL,
+            EngineSite.straight(24, 0, 0),
+            new TypeDeck.Carried(5, 1),
+            LOW);
+
+    assertEquals(Set.of(), named(blocks(layout), "test:lamp"));
+  }
+
+  @Test
+  void aTunnelWithoutALightSavesNoBlockThatItsSweepSets() {
+    TypeLayout layout =
+        EngineSite.lay(
+            "tunnel_type t { clear_width = 5 clear_height = 5 rib = rib rib_every = 4"
+                + " lining = [ { part = one } ] }",
+            TUNNEL,
+            EngineSite.straight(48, 0, 12),
+            TypeDeck.none(),
+            LOW);
+
+    Set<Position> swept = EngineSite.lowered(List.of(layout.line().sweep())).cells().keySet();
+    assertEquals(
+        List.of(), layout.cells().stream().map(cell -> cell.at()).filter(swept::contains).toList());
+  }
+
+  static Stream<Arguments> walls() {
+    String ribs = "rib = rib rib_every = 4 lining = [ { part = one } ]";
+    String layers =
+        "portal_form = headwall portal_up = 1 portal_out = 1 lining = [ { part = one }, { part = two } ]";
+    return Stream.of(ribs, layers)
+        .flatMap(members ->
+            Stream.of(
+                    Arguments.of(EngineSite.straight(25, 0, 19)),
+                    Arguments.of(EngineSite.straight(48, 0, 12)),
+                    Arguments.of(EngineSite.straight(46, 0, 12)),
+                    Arguments.of(EngineSite.straight(40, 0, 40)),
+                    Arguments.of(EngineSite.straight(48, 6, 12)),
+                    Arguments.of(EngineSite.turn(12, 1)),
+                    Arguments.of(EngineSite.turn(12, -1)))
+                .map(line -> Arguments.of(members, line.get()[0])));
+  }
+
+  @ParameterizedTest
+  @MethodSource("walls")
+  void aLightChangesNoBlockButItsOwn(String members, StructureLine line) {
+    String type =
+        "tunnel_type t { clear_width = 5 clear_height = 5 "
+            + members
+            + " guides = [ { name = light side = both across = 1 up = 3 } ]";
+
+    Map<Position, Part> without =
+        blocks(EngineSite.lay(type + " }", TUNNEL, line, TypeDeck.none(), LOW));
+    Map<Position, Part> with =
+        blocks(
+            EngineSite.lay(
+                type + " sections = [ { part = lamp follows = light every = 8 } ] }",
+                TUNNEL,
+                line,
+                TypeDeck.none(),
+                LOW));
+
+    Set<Position> lamps = named(with, "test:lamp");
+    List<String> other =
+        without.entrySet().stream()
+            .filter(block -> !lamps.contains(block.getKey()))
+            .filter(block ->
+                !with.containsKey(block.getKey())
+                    || !with.get(block.getKey()).content().equals(block.getValue().content()))
+            .map(block -> block.getKey() + " was " + block.getValue().content().block())
+            .toList();
+    assertEquals(List.of(), other);
+  }
+
+  @Test
+  void aSlotKeepsItsPlacesWhereALightStandsInItsWall() {
+    String type =
+        "tunnel_type t { clear_width = 5 clear_height = 5 portal_form = flush"
+            + " lining = [ { part = one } ] guides = [ { name = wall side = both across = 1 up = 3 } ]"
+            + " slots = [ { name = wall follows = wall across = -1 every = 4 } ]";
+    StructureLine line = EngineSite.straight(48, 0, 12);
+
+    var without = EngineSite.lay(type + " }", TUNNEL, line, TypeDeck.none(), LOW).line();
+    var with =
+        EngineSite.lay(
+                type + " sections = [ { part = lamp follows = wall every = 8 } ] }",
+                TUNNEL,
+                line,
+                TypeDeck.none(),
+                LOW)
+            .line();
+
+    assertEquals(places(without), places(with));
+  }
+
+  private static List<List<String>> places(SolvedLine line) {
+    return line.pointLists().stream()
+        .map(points -> points.stream().map(point -> point.station() + " " + point.at()).toList())
+        .toList();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"0", "2"})
+  void aLightEndsInItsOwnWallWhereTheLineDoublesBack(long radius) {
+    StructureLine line =
+        EngineSite.line(
+            List.of(at(0, 100, 0), at(14, 100, 8), at(-6, 100, -27)), List.of(0L, radius, 0L));
+
+    Set<Position> lamps =
+        named(
+            blocks(
+                tunnel(
+                    "guides = [ { name = g side = both across = 1 up = 3 } ]"
+                        + " sections = [ { part = lamp follows = g every = 8 } ]",
+                    line,
+                    LOW)),
+            "test:lamp");
+
+    // Every lit block is of the wall of a station that has a light, or the one outward of it.
+    Walk walk = walk(line);
+    var walls = new HashSet<Position>();
+    for (long station : Places.even(line.stations().size() - 1, 8, 1)) {
+      for (long across : new long[] {-3, 3}) {
+        walk.stretch(across, (int) station).forEach(cell -> walls.add(at(cell.x(), 104, cell.z())));
+      }
+    }
+    assertFalse(lamps.isEmpty());
+    for (Position lamp : lamps) {
+      assertTrue(
+          walls.contains(lamp) || EngineSite.beside(lamp).stream().anyMatch(walls::contains),
+          "out of its wall: " + lamp);
+    }
+  }
+
+  @Test
+  void aLightUnderTheFloorStaysUnderIt() {
+    StructureLine line = EngineSite.straight(18, 4, 5);
+
+    TypeLayout layout =
+        tunnel(
+            "guides = [ { name = g across = 2 up = -1 } ]"
+                + " sections = [ { part = lamp follows = g every = 3 } ]",
+            line,
+            LOW);
+
+    Set<Position> lamps = named(blocks(layout), "test:lamp");
+    Walk walk = walk(line);
+    for (long station : Places.even(line.stations().size() - 1, 3, 1)) {
+      long y = line.stations().get((int) station).y();
+      assertTrue(
+          walk.stretch(2, (int) station).stream()
+              .anyMatch(cell ->
+                  lamps.contains(at(cell.x(), y, cell.z()))
+                      || lamps.contains(at(cell.x(), y - 1, cell.z()))),
+          "station " + station);
+    }
+    Set<Position> space = Set.copyOf(layout.clear());
+    for (Position lamp : lamps) {
+      assertFalse(
+          space.stream()
+              .anyMatch(
+                  cell -> cell.x() == lamp.x() && cell.z() == lamp.z() && cell.y() < lamp.y()),
+          "over the clear space: " + lamp);
+    }
+  }
+
+  @Test
+  void whereTwoLightsReachOneBlockTheOneWrittenFirstHasIt() {
+    for (StructureLine line :
+        List.of(EngineSite.straight(48, 0, 12), EngineSite.straight(40, 0, 40))) {
+      TypeLayout layout =
+          tunnel(
+              "guides = [ { name = g side = both across = 1 up = 3 } ]"
+                  + " sections = [ { part = lamp follows = g }, { part = glass follows = g } ]",
+              line,
+              LOW);
+
+      assertEquals(Set.of(), named(blocks(layout), "test:glass"));
+    }
+  }
+
+  @Test
+  void aLightTakesNoCellOfABuiltGuideOutOfTheSweep() {
+    String type =
+        "tunnel_type t { clear_width = 5 clear_height = 5 portal_form = flush"
+            + " lining = [ { part = one } ]"
+            + " guides = [ { name = rail side = both across = 1 up = 3 part = rail },"
+            + " { name = light side = both across = 1 up = 3 } ]";
+    StructureLine line = EngineSite.straight(48, 0, 12);
+
+    TypeLayout without = EngineSite.lay(type + " }", TUNNEL, line, TypeDeck.none(), LOW);
+    TypeLayout with =
+        EngineSite.lay(
+            type + " sections = [ { part = lamp follows = light } ] }",
+            TUNNEL,
+            line,
+            TypeDeck.none(),
+            LOW);
+
+    assertEquals(oneByOne(without, "test:rail"), oneByOne(with, "test:rail"));
+  }
+
+  /// The blocks of a name that a layout saves one by one, beside its sweep.
+  private static Set<Position> oneByOne(TypeLayout layout, String name) {
+    return layout.cells().stream()
+        .filter(cell -> cell.part() != null && cell.part().content().block().equals(name))
+        .map(cell -> cell.at())
+        .collect(Collectors.toSet());
+  }
+
   /// Lays a type without its `sections` and with them, and holds every block of a deck or a guide,
   /// which come before a section, to what it was. A wall's own rank is that of a deck.
   private static void assertKept(
@@ -300,15 +553,12 @@ final class TunnelLineTest {
     return Walk.of(line, forms -> EngineLowering.lower(EngineSite.BOX, forms), TypeSite.ROLES);
   }
 
-  /// Every block that a layout sets, by its sweep or one by one.
+  /// Every block that a layout sets, by its sweep or one by one, as the Engine gives them.
   private static Map<Position, Part> blocks(TypeLayout layout) {
     var blocks = new HashMap<Position, Part>();
     EngineSite.lowered(layout.forms())
         .cells()
         .forEach((block, cell) -> blocks.put(block, cell.part().orElseThrow()));
-    layout.cells().stream()
-        .filter(cell -> cell.part() != null)
-        .forEach(cell -> blocks.put(cell.at(), cell.part()));
     return blocks;
   }
 

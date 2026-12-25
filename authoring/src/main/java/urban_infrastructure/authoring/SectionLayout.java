@@ -98,7 +98,7 @@ final class SectionLayout {
         }
       }
       if (frame.spec.sections().get(row).part().isPresent()
-          && meetsSpace(across, station, bottom)) {
+          && meetsTaken(across, station, bottom)) {
         beside(across, station, bottom, new Spare.Held(PartClasses.SECTION - row, at, cell.part()));
       } else {
         shape.add(across, station, bottom, top, cell.part());
@@ -106,44 +106,44 @@ final class SectionLayout {
     }
   }
 
-  /// Whether a block of a column's stretch is one of a tunnel's clear space by way of this or
-  /// another station or offset, as happens on slants and bends.
-  private boolean meetsSpace(long across, int station, long height) {
+  /// Whether a block of a column's stretch is one that a single block may not have, by way of this
+  /// or another station or offset, as happens on slants and bends.
+  private boolean meetsTaken(long across, int station, long height) {
     return !space.isEmpty()
-        && frame.blocks(across, station, height).stream().anyMatch(space::contains);
+        && frame.blocks(across, station, height).stream().anyMatch(block -> taken(block, across));
   }
 
-  /// Sets a single block one by one where the sweep would lose it to the clear space: in the blocks
-  /// of its stretch that are free, or where none is, in the first free block outward from the line.
-  /// Outward is straight across from the line's heading for a block beside the clear space, so that
-  /// it stands face to face with it, and up or down for one over or under it.
+  /// Whether a single block at an offset may not have a block: one of a tunnel's clear space, or
+  /// for an offset beside it one of a host's deck. A deck is no wider than the clear space, so it
+  /// has a block of such an offset only where two offsets share one.
+  private boolean taken(Position block, long across) {
+    boolean aside = across < frame.left || across > frame.right;
+    return space.contains(block) || aside && frame.hostDeck.contains(block);
+  }
+
+  /// Sets a single block one by one where the sweep would lose it: in the blocks of its stretch
+  /// that are free, or where none is, in the free ones next to them outward from the line. Outward
+  /// is straight across from the line's heading for a block beside the clear space, so that it
+  /// stands face to face with it, and up or down for one over or under it. It takes one step only,
+  /// so that it never goes on through the clear space to another leg of the line: a block that is
+  /// not free either is left out with everything else that is not the structure's to set.
   private void beside(long across, int station, long height, Spare.Held light) {
     List<Position> own = frame.blocks(across, station, height);
-    List<Position> free = own.stream().filter(block -> !space.contains(block)).toList();
-    if (free.isEmpty()) {
-      free = own.stream().map(block -> outward(block, across, station, height)).toList();
+    List<Position> blocks = own.stream().filter(block -> !taken(block, across)).toList();
+    if (blocks.isEmpty()) {
+      blocks = own.stream().map(block -> outward(block, across, station, height)).toList();
     }
-    free.forEach(block -> frame.loose.merge(block, light, Spare::winner));
+    blocks.forEach(block -> frame.loose.merge(block, light, Spare::winner));
   }
 
+  /// The block next to another, away from the line.
   private Position outward(Position from, long across, int station, long height) {
-    long dx = 0;
-    long dy = 0;
-    long dz = 0;
     if (across < frame.left || across > frame.right) {
-      int sign = across < frame.left ? -1 : 1;
       Position cell = frame.walk.cell(across, station);
-      Position next = frame.walk.beside(across, sign, station);
-      dx = next.x() - cell.x();
-      dz = next.z() - cell.z();
-    } else {
-      dy = height > frame.line(station) ? 1 : -1;
+      Position next = frame.walk.beside(across, across < frame.left ? -1 : 1, station);
+      return new Position(from.x() + next.x() - cell.x(), from.y(), from.z() + next.z() - cell.z());
     }
-    Position block = from;
-    while (space.contains(block)) {
-      block = new Position(block.x() + dx, block.y() + dy, block.z() + dz);
-    }
-    return block;
+    return new Position(from.x(), from.y() + (height > frame.line(station) ? 1 : -1), from.z());
   }
 
   /// Which structure stations the record draws at.

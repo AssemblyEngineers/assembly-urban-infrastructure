@@ -2,11 +2,13 @@ package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.NavigableSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.IntPredicate;
@@ -38,6 +40,12 @@ final class Columns {
   /// The highest cell that each column which gave cells to a host's deck had, by offset and
   /// station.
   private final NavigableMap<Long, NavigableMap<Integer, Integer>> yielded = new TreeMap<>();
+
+  private record Cell(long across, int station, long height) {}
+
+  /// The cells that columns gave up to nothing but single blocks that are set by themselves. Their
+  /// other blocks are still the structure's own.
+  private final Set<Cell> lent = new HashSet<>();
 
   /// Takes the cells of a run that no part of this rank or a higher one holds.
   void claim(long across, int station, int bottom, int top, Part part, int rank, String name) {
@@ -99,6 +107,16 @@ final class Columns {
       }
     }
     return given;
+  }
+
+  /// Records that a column gave up a cell to nothing but single blocks.
+  void lend(long across, int station, long height) {
+    lent.add(new Cell(across, station, height));
+  }
+
+  /// Whether a column gave up the cell at a height to nothing but single blocks.
+  boolean lent(long across, int station, long height) {
+    return lent.contains(new Cell(across, station, height));
   }
 
   /// Records that a column gave cells to a host's deck.

@@ -811,11 +811,14 @@ tunnel_type wall_lit {
 lining takes, so each light sits flush in a wall, three blocks above the lowest clear cell.
 
 On a slant or a bend two offsets can share a block, so the block of a `part` record can be one that
-the clear space has too, by way of a neighboring station or offset. Such a block keeps whatever of
-its station's stretch is free. Where none of it is, it takes the next free block outward from the
-line: further across for one beside the clear space, higher or lower for one over or under it. So a
-light stays flush in the wall, and none is lost to the clear space. A kit section is a drawing and
-does not move: on a slant or a bend, its blocks that fall in the clear space are left out.
+the clear space has too, by way of a neighboring station or offset. Beside the clear space it can be
+one of a carried deck in the same way. Such a block keeps whatever of its station's stretch is free.
+Where none of it is, it takes the block next to it outward from the line: further across for one
+beside the clear space, higher or lower for one over or under it. So a light stays flush in the wall.
+Where that block is not free either, as in a sharp bend where the two legs run into each other, the
+light is left out. The lining and the ribs keep every block that a light does not take, and a slot
+that follows the wall keeps its place where a light stands. A kit section is a drawing and does not
+move: on a slant or a bend, its blocks that fall in the clear space are left out.
 
 A light of several blocks, such as one on a bracket, is a section of the kit that the record names in
 `section`, placed so that it stays out of the clear space. A light that something else places is a

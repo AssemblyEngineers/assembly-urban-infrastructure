@@ -328,6 +328,7 @@ public final class TypeLayout {
         int at = station;
         List<Columns.Span> given =
             frame.columns.release(across, station, height -> givenUp(frame, across, at, height));
+        lend(frame, across, station, given);
         spare.add(across, station, given);
         yielded(frame, across, station, given);
       }
@@ -342,6 +343,16 @@ public final class TypeLayout {
         .anyMatch(block ->
             frame.reserved.contains(block)
                 || frame.loose.containsKey(block) && frame.loose.get(block).rank() > rank);
+  }
+
+  /// Tells the columns which of the cells they gave up only single blocks took.
+  private static void lend(Frame frame, long across, int station, List<Columns.Span> given) {
+    for (Columns.Span cell : given) {
+      if (frame.blocks(across, station, cell.bottom()).stream()
+          .noneMatch(frame.reserved::contains)) {
+        frame.columns.lend(across, station, cell.bottom());
+      }
+    }
   }
 
   /// Tells the columns what a host's deck took, so that a brace can still be placed where it was.

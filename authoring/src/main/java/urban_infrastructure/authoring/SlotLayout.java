@@ -113,7 +113,7 @@ final class SlotLayout {
   }
 
   /// The stations of a guide's side. One that is not built has a place only where it lies on a cell
-  /// of the structure's own.
+  /// of the structure's own, which a single block set by itself leaves it.
   private List<Spot> along(TypeSpec.Guide guide, int sign) {
     long column = frame.outward(sign, guide.across());
     var spots = new ArrayList<Spot>();
@@ -122,7 +122,9 @@ final class SlotLayout {
         continue;
       }
       for (int s = run.from(); s <= run.to(); s++) {
-        if (guide.part().isPresent() || frame.columns.holds(column, s, run.height(s))) {
+        if (guide.part().isPresent()
+            || frame.columns.holds(column, s, run.height(s))
+            || frame.columns.lent(column, s, run.height(s))) {
           spots.add(new Spot(s, run.height(s)));
         }
       }
