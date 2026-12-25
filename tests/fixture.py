@@ -13,6 +13,7 @@ from fixture_long_spans import LONG_SPAN_CHECKS
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import AIR, planned_cells
 from fixture_carried import CARRIED_CHECKS
+from fixture_ends import ENDS_CHECKS
 from fixture_fixtures import FIXTURE_CHECKS
 from fixture_fixtures_earthwork import FIXTURE_EARTHWORK_CHECKS
 from fixture_java import light_runtime
@@ -276,6 +277,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *FIXTURE_CHECKS,
         *FIXTURE_EARTHWORK_CHECKS,
         *CARRIED_CHECKS,
+        *ENDS_CHECKS,
         *LIBRARY_CHECKS,
         verify_solve_and_plan,
         verify_type_names,
