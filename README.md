@@ -788,7 +788,8 @@ that can be waterlogged, such as a wall or a slab that is not double, is written
 its cell held a source, a water plant or a waterlogged block, so that the surface stays whole. It
 is written dry where the water was flowing or falling, because a waterlogged block there would be a
 source that pours where no water was. The Engine writes every block that holds water after the
-rest, so no water flows while a plan is applied.
+rest, so no water flows while a plan is applied. The solver reads the water that is there when it
+runs, so a bridge solved before the water it will stand in is placed gets dry blocks.
 
 Without `in_water = yes`, a support that the design places with `at` and that would stand in water
 stops the solve, and so does an abutment. A repeated support is moved or left out, and the review
