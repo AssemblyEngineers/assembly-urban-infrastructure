@@ -130,9 +130,10 @@ record FixtureSpots(
       }
     }
     if (spots.isEmpty()) {
+      Name given = element.has(PATH) ? PATH : CARRIES;
       throw refusal(
           problem,
-          element.has(EVERY) ? EVERY : PATH,
+          element.has(EVERY) ? EVERY : given,
           "has no place for a part: no station from "
               + line.first()
               + " to "

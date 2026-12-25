@@ -848,6 +848,16 @@ final class FixtureSolverTest {
     assertEquals("every", member(site.stopped()));
   }
 
+  /// Left out, the spacing is 24, and the design writes neither it nor a path to stop at.
+  @Test
+  void aStretchWithNoPlaceAndNoEveryStopsAtWhatItCarries() {
+    var site = FixtureSite.carrying("road");
+    site.lamps.put("from", 1L);
+    site.lamps.put("to", 10L);
+
+    assertEquals("carries", member(site.stopped()));
+  }
+
   @Test
   void theSameSiteSolvesToTheSameBytes() {
     assertEquals(masts(64, 32).solved().data(), masts(64, 32).solved().data());
