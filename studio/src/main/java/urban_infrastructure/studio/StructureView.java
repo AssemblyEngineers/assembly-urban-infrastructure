@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.assemblyengine.studio.api.Registration;
 import org.assemblyengine.studio.api.SiteFiles;
 import org.assemblyengine.studio.api.StudioContext;
@@ -26,6 +27,9 @@ final class StructureView implements Registration {
   private final SolveNotice notice;
   private final Registration feed;
 
+  /// Told what was read of each last solve, and null when nothing of one is shown.
+  private final Consumer<SolvedFacts> solved;
+
   /// The overlays of the structure shown.
   private final List<Registration> layers = new ArrayList<>();
 
@@ -35,17 +39,18 @@ final class StructureView implements Registration {
   private ShownStructure shown;
   private Registration read = () -> {};
 
-  StructureView(StudioContext context) {
+  StructureView(StudioContext context, Consumer<SolvedFacts> solved) {
     this.context = context;
+    this.solved = solved;
     notice = new SolveNotice(context);
     feed = context.profile("structure", profile);
   }
 
-  /// What a read of a solved file found: a structure to draw, a sentence that says why there is
-  /// none, or neither for one with nothing to draw.
-  private record Loaded(ShownStructure structure, String sentence) {
+  /// What a read of a solved file found: a structure to draw and what else it says, or a sentence
+  /// that says why there is none. One with nothing to draw has facts and no structure.
+  private record Loaded(ShownStructure structure, String sentence, SolvedFacts facts) {
     static Loaded none(String sentence) {
-      return new Loaded(null, sentence);
+      return new Loaded(null, sentence, null);
     }
   }
 
@@ -96,22 +101,27 @@ final class StructureView implements Registration {
     followed = null;
     show(null);
     notice.say("");
+    solved.accept(null);
   }
 
   private void land(boolean drawable, Loaded loaded) {
     show(drawable ? loaded.structure() : null);
     notice.say(loaded.sentence());
+    solved.accept(drawable ? loaded.facts() : null);
   }
 
   private static Loaded load(SiteFiles files, String element, boolean stale) throws Exception {
-    byte[] solved = files.readBytes("data/solved/" + element + ".solved", MAX_BYTES);
+    byte[] saved = files.readBytes("data/solved/" + element + ".solved", MAX_BYTES);
     Optional<Drawing> drawing;
+    SolvedRecords records;
     try {
-      drawing = DrawingFile.read(solved);
+      drawing = DrawingFile.read(saved);
+      records = SolvedRecords.read(saved);
     } catch (DrawingFile.Unreadable unreadable) {
       return Loaded.none(unreadable.getMessage());
     }
-    if (drawing.isEmpty()) return Loaded.none("");
+    var facts = new SolvedFacts(element, drawing.orElse(null), records);
+    if (drawing.isEmpty()) return new Loaded(null, "", facts);
     ClearHeights heights;
     try {
       heights = ClearHeights.read(files);
@@ -119,7 +129,8 @@ final class StructureView implements Registration {
       // The solve's own clear heights still tell what was short when it ran.
       heights = ClearHeights.UNWRITTEN;
     }
-    return new Loaded(new ShownStructure(element, drawing.get(), stale, heights), "");
+    var structure = new ShownStructure(element, drawing.get(), stale, heights);
+    return new Loaded(structure, "", facts);
   }
 
   /// Replacing an overlay is what tells Studio to draw it again. Studio keeps a layer switched off
@@ -146,7 +157,8 @@ final class StructureView implements Registration {
     }
   }
 
-  private void picked(int station, Optional<Workspace.Point> visit) {
+  /// Marks a station in the profile and, given a point, moves the camera to look at it.
+  void picked(int station, Optional<Workspace.Point> visit) {
     profile.select(station);
     visit.ifPresent(this::lookAt);
   }

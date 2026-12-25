@@ -1496,6 +1496,36 @@ Saved fixtures keep their form, and the tool does not change a `part`, `slot`, `
 that they write, or give them an `every`. With a `path` they take a new path, at a slot another
 bridge, and beside a road another road. Their ends stay when they move.
 
+### The Inspector
+
+For a selected bridge or fixtures the module adds one section to Studio's Inspector, Structure,
+under the element's name and above the settings, which stay Studio's own controls.
+
+It begins with whether the structure is solved and up to date, not solved yet or in need of a
+solve, with Solve beside the last two. Where the kit's file is no longer the one that the solve
+used, the line says that the kit changed. Of the other inputs the solved file holds digests of
+what the Engine read, which Studio does not give, so the line cannot tell a changed type, host or
+setting apart.
+
+Then comes what the last solve did:
+
+- Each support of a bridge that was moved or left out, with the reason in words and Show, which
+  moves the camera there and marks the station in the profile.
+- The places and runs of fixtures that were left out, those of one reason together, by station. The
+  solved file does not say where they are in the world, so they have no Show.
+- The stations where supports stand, or how many places take a part.
+- What a structure carries and from which station to which, and the sections of the kit of a bridge
+  on a path of its own, which its `section` setting can name.
+
+Long lists fold behind Show all. It does not count the spans or give their lengths, which the solved
+file does not hold. The review of a solve gives their number and the longest. A solve that stops is
+told by Studio itself, with its box, so the module does not repeat it. A selected bridge type says
+that it is edited as text.
+
+The words for each reason are in
+[`ReasonWords`](authoring/src/words/java/urban_infrastructure/words/ReasonWords.java), which the
+build compiles into the authoring and the Studio jars, so the review and the Inspector say the same.
+
 [`StructureTool`](studio/src/main/java/urban_infrastructure/studio/StructureTool.java) holds the
 table of tools. A kind of structure has a row for its tool, and a test fails when the Engine part
 publishes a kind with no row.
@@ -1547,7 +1577,8 @@ and the discovery test copies it with the same helper.
 
 `studioHostTest` runs every host test. Besides the two above, those place bridges and fixtures from
 the toolbar and from the keyboard, open them again, solve a bridge of each form, lamps on a bridge
-and lamps on a short stretch of a road, and draw a solved bridge beside an earthwork. It needs a
+and lamps on a short stretch of a road, draw a solved bridge beside an earthwork and read what the
+Inspector says of it. It needs a
 Studio that lets a tool with a pick be finished without its drawing, as the pinned one does.
 
 ```sh

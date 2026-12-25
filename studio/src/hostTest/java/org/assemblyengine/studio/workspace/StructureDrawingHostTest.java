@@ -37,7 +37,11 @@ class StructureDrawingHostTest {
   private static final Set<String> EARTHWORKS_SECTIONS =
       Set.of("earthworks/solve-repair", "earthworks/solve-state");
 
-  /// The one section of Urban Infrastructure, which shows only where a solve cannot be drawn.
+  /// The sections of Urban Infrastructure, each of which shows only where it has something to say.
+  private static final Set<String> URBAN_SECTIONS =
+      Set.of("urban_infrastructure/solve-drawing", "urban_infrastructure/structure-facts");
+
+  /// The section with the sentence about a solve that cannot be drawn.
   private static final String SENTENCE = "urban_infrastructure/solve-drawing";
 
   @TempDir Path temporary;
@@ -126,7 +130,7 @@ class StructureDrawingHostTest {
       DrawnSite.awaitLayers(window, EARTHWORK_LAYERS);
       assertEquals(List.of(), markers(window).stream().filter(id -> id.startsWith("s")).toList());
       var both = new HashSet<>(EARTHWORKS_SECTIONS);
-      both.add(SENTENCE);
+      both.addAll(URBAN_SECTIONS);
       assertEquals(both, sections(window).keySet());
       assertFalse(DrawnSite.saysWhy(window));
 

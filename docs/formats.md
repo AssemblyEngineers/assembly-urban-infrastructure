@@ -457,8 +457,15 @@ that was changed. It takes the Engine's envelope off, and then:
 3. Checks the section as the lowerer does, except what needs the line: that the stations are those of
    the line.
 
-It reads nothing else and checks no digest. Whether the solve is stale comes from Studio's API. A
-file that fails any of this draws nothing.
+For the Inspector it also reads, from the start of the file, the digest of the input `kit`, the
+line's first and last station and what became of each support. It passes the rest of the header, the
+tables and the line, and reads no cell or carried box. Fixtures have no drawing, so their places and
+runs that were left out are told from the support records, which give a station and no position.
+
+It checks no digest, and whether the solve is stale comes from Studio's API. Of the inputs it
+compares only the kit's digest, with the SHA-256 of the kit file's bytes, to say that the kit is
+what changed. The other digests are of what the Engine read of an element, which Studio's API does
+not give. A file that fails any of this draws nothing and lists nothing.
 
 ### Checksum
 

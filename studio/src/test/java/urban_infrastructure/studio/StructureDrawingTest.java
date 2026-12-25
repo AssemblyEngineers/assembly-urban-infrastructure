@@ -146,8 +146,9 @@ final class StructureDrawingTest {
         StudioContext.class,
         context,
         (method, args, result) -> {
-          if (method.equals("inspector")) {
-            var section = (Contributions.InspectorSection) args[0];
+          if (method.equals("inspector")
+              && args[0] instanceof Contributions.InspectorSection section
+              && section.id().equals("solve-drawing")) {
             assertTrue(section.message(), "the sentence stands where repairs do");
             notice = (JTextArea) section.content().get();
           }

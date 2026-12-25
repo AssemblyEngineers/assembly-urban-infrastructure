@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.assemblyengine.studio.api.Contributions;
 import org.assemblyengine.studio.api.Registration;
 import org.assemblyengine.studio.api.StudioContext;
@@ -22,6 +23,13 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   private static final Set<String> KINDS =
       StructureTool.ALL.stream().map(StructureTool::kind).collect(Collectors.toUnmodifiableSet());
 
+  /// The kind of a type that a bridge picks, which the Inspector says something of.
+  private static final String TYPE = "bridge_type";
+
+  /// What the selected element's block is looked for among.
+  private static final Set<String> READ =
+      Stream.concat(KINDS.stream(), Stream.of(TYPE)).collect(Collectors.toUnmodifiableSet());
+
   private static final String BROKEN_TEXT = "Fix the design text above this element first.";
   private static final String UNREAD_FILE = "The design file of this element could not be read.";
   private static final String READING = "Reading the selected element.";
@@ -35,6 +43,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   private StudioContext context;
   private StructureSolves solves;
   private StructureView view;
+  private StructureInspector inspector;
   private TypePictures pictures;
 
   /// The one selected structure as last read, or null.
@@ -69,9 +78,15 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   }
 
   private void register() {
-    solves = new StructureSolves(context.jobs(), context::refreshActionAvailability);
+    solves = new StructureSolves(context.jobs(), this::solvesChanged);
     keep(solves);
-    view = new StructureView(context);
+    // The Inspector's "Show" marks and frames what the view draws, and the view tells it what it
+    // read, so each is reached through this module.
+    inspector =
+        new StructureInspector(
+            context, solve(), place -> view.picked(place.station(), Optional.of(place.point())));
+    keep(inspector);
+    view = new StructureView(context, inspector::solved);
     keep(view);
     pictures = new TypePictures(context);
     keep(pictures);
@@ -88,7 +103,17 @@ public final class UrbanInfrastructureStudio implements StudioModule {
         context.toolbar(
             new Contributions.ToolbarGroup("structures", "Urban Infrastructure", toolbar)));
     keep(context.selection().listen(this::read));
-    keep(context.siteFiles().listenDesignChanges(() -> read(context.selection().current())));
+    keep(context.siteFiles().listenDesignChanges(this::designChanged));
+  }
+
+  private void designChanged() {
+    read(context.selection().current());
+    pictures.refresh();
+  }
+
+  private void solvesChanged() {
+    context.refreshActionAvailability();
+    inspector.render();
   }
 
   private void keep(Registration registration) {
@@ -126,13 +151,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
             "section",
             "kit.new-section",
             "kit.new-section"),
-        action(
-            "solve",
-            "Solve",
-            "Propose the blocks of the selected structure. Review them before accepting.",
-            "solve",
-            this::solveUnavailable,
-            () -> solves.start(selected.kind(), selected.name())),
+        solve(),
         action(
             "solve-stale",
             "Solve stale",
@@ -140,6 +159,17 @@ public final class UrbanInfrastructureStudio implements StudioModule {
             "stale",
             Optional::empty,
             () -> context.jobs().solveOutOfDate()));
+  }
+
+  /// The toolbar's Solve, which the Inspector's button runs too.
+  private Contributions.Action solve() {
+    return action(
+        "solve",
+        "Solve",
+        "Propose the blocks of the selected structure. Review them before accepting.",
+        "solve",
+        this::solveUnavailable,
+        () -> solves.start(selected.kind(), selected.name()));
   }
 
   /// An item that runs one of Studio's kit commands: `onSelected` on the kit of the selected
@@ -213,6 +243,19 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     return selected == null ? Optional.of("Select a structure to solve.") : Optional.empty();
   }
 
+  /// What the selected element's block says, as far as the module shows it.
+  private record Block(SelectedStructure.Found found, Optional<String> carries) {}
+
+  private static Block block(String text, String name) {
+    var found = SelectedStructure.find(text, name, READ);
+    var carries =
+        DesignText.elements(text).stream()
+            .filter(element -> element.name().equals(name))
+            .findFirst()
+            .flatMap(element -> element.fields().word("carries"));
+    return new Block(found, carries);
+  }
+
   /// Reads the one selected element's block again, off the event thread. What was read of the same
   /// element stands until the new read lands.
   private void read(Workspace.Selected selection) {
@@ -222,7 +265,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     var file = element == null ? Optional.<String>empty() : element.file();
     if (file.isEmpty()) {
       show(null, null, null);
-      view.follow(null, null);
+      showNothing();
       return;
     }
     String name = element.id();
@@ -238,20 +281,43 @@ public final class UrbanInfrastructureStudio implements StudioModule {
         context
             .background()
             .submit(
-                () -> SelectedStructure.find(files.readDesignText(file.get()), name, KINDS),
-                found -> {
-                  show(name, found.structure(), found.read() ? null : BROKEN_TEXT);
-                  if (found.read()) {
-                    view.follow(
-                        found.structure() == null ? null : name, element.solved().get("solved"));
-                  } else {
-                    view.keepStale(name);
-                  }
-                },
+                () -> block(files.readDesignText(file.get()), name),
+                block -> land(element, block),
                 failure -> {
                   show(name, null, UNREAD_FILE);
-                  view.follow(null, null);
+                  showNothing();
                 });
+  }
+
+  private void land(Workspace.Element element, Block block) {
+    var found = block.found();
+    String name = element.id();
+    var structure = found.structure();
+    boolean type = structure != null && structure.kind().equals(TYPE);
+    if (type) structure = null;
+    show(name, structure, found.read() ? null : BROKEN_TEXT);
+    if (!found.read()) {
+      inspector.follow(null);
+      view.keepStale(name);
+    } else if (structure == null) {
+      showNothing();
+      if (type) inspector.followType();
+    } else {
+      var state = element.solved().get("solved");
+      inspector.follow(
+          new StructureInspector.Selected(
+              name,
+              structure.kind(),
+              block.carries(),
+              state,
+              context.selection().dataFile(name, KIT)));
+      view.follow(name, state);
+    }
+  }
+
+  private void showNothing() {
+    inspector.follow(null);
+    view.follow(null, null);
   }
 
   private void show(String name, SelectedStructure structure, String problem) {
@@ -270,6 +336,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
       registrations.pop().close();
     }
     view = null;
+    inspector = null;
     pictures = null;
     selected = null;
     reading = false;

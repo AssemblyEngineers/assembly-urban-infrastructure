@@ -19,13 +19,19 @@ final class Screenshots {
 
   /// Studio's whole workspace, painted off screen. On the event thread.
   static BufferedImage workspace(HostWindow window) {
+    return workspace(window, HEIGHT);
+  }
+
+  /// The workspace as tall as given, for a pane that scrolls in the usual height. On the event
+  /// thread.
+  static BufferedImage workspace(HostWindow window, int height) {
     var view = window.view;
-    view.setSize(WIDTH, HEIGHT);
+    view.setSize(WIDTH, height);
     for (int pass = 0; pass < 2; pass++) {
       invalidate(view);
       layout(view);
     }
-    var image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+    var image = new BufferedImage(WIDTH, height, BufferedImage.TYPE_INT_RGB);
     var graphics = image.createGraphics();
     try {
       view.paint(graphics);

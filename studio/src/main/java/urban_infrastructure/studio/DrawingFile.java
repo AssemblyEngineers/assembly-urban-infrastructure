@@ -42,7 +42,7 @@ final class DrawingFile {
   static final class Unreadable extends Exception {
     private static final long serialVersionUID = 1L;
 
-    private Unreadable(String because) {
+    Unreadable(String because) {
       super(CANNOT + because);
     }
   }
@@ -67,6 +67,28 @@ final class DrawingFile {
   /// @throws Unreadable for a file that is damaged or of another version
   static Optional<Drawing> read(byte[] saved) throws Unreadable {
     try {
+      ByteBuffer file = checked(saved);
+      int end = file.limit() - 2 * Integer.BYTES;
+      int length = file.getInt(end);
+      require(length >= 0 && length <= end - file.position());
+      if (length == 0) {
+        return Optional.empty();
+      }
+      var section = file.slice(end - length, length);
+      Drawing drawing = new DrawingFile(section).drawing();
+      require(!section.hasRemaining());
+      return Optional.of(drawing);
+    } catch (Damaged | BufferUnderflowException | IndexOutOfBoundsException unreadable) {
+      throw new Unreadable("is damaged.");
+    }
+  }
+
+  /// The component's own bytes of a solved file whose magic, version and checksum hold, at the byte
+  /// after the version.
+  ///
+  /// @throws Unreadable for a file that is damaged or of another version
+  static ByteBuffer checked(byte[] saved) throws Unreadable {
+    try {
       ByteBuffer file = payload(saved);
       require(file.remaining() >= 4 * Integer.BYTES + 1);
       require(file.getInt() == MAGIC);
@@ -78,21 +100,11 @@ final class DrawingFile {
                 : "is of a newer version than this extension reads.");
       }
 
-      int checked = file.limit() - Integer.BYTES;
+      int checksummed = file.limit() - Integer.BYTES;
       var checksum = new CRC32();
-      checksum.update(file.duplicate().position(0).limit(checked));
-      require((int) checksum.getValue() == file.getInt(checked));
-
-      int end = checked - Integer.BYTES;
-      int length = file.getInt(end);
-      require(length >= 0 && length <= end - file.position());
-      if (length == 0) {
-        return Optional.empty();
-      }
-      var section = file.slice(end - length, length);
-      Drawing drawing = new DrawingFile(section).drawing();
-      require(!section.hasRemaining());
-      return Optional.of(drawing);
+      checksum.update(file.duplicate().position(0).limit(checksummed));
+      require((int) checksum.getValue() == file.getInt(checksummed));
+      return file;
     } catch (Damaged | BufferUnderflowException | IndexOutOfBoundsException unreadable) {
       throw new Unreadable("is damaged.");
     }

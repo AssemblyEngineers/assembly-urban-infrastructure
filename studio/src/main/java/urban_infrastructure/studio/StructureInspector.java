@@ -1,0 +1,198 @@
+package urban_infrastructure.studio;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Consumer;
+import org.assemblyengine.studio.api.Contributions;
+import org.assemblyengine.studio.api.Registration;
+import org.assemblyengine.studio.api.StudioContext;
+import org.assemblyengine.studio.api.Tokens;
+import org.assemblyengine.studio.api.Workspace;
+
+/// The Inspector section of the selected structure: whether it needs solving and why, with Solve,
+/// then what the last solve moved or left out, then what it made. For a bridge type, how the type
+/// is edited. What Studio shows of the element's settings is not repeated. Used on the event
+/// thread.
+///
+/// The state is not in Studio's state line, where the sections of all modules share one row: one of
+/// Earthworks' keeps half of it while it shows nothing, too little for a sentence and a button.
+final class StructureInspector implements Registration {
+  /// The findings shown before the rest are folded away.
+  private static final int FOLD = 5;
+
+  private final StudioContext context;
+  private final Tokens tokens;
+  private final Contributions.Action solve;
+  private final Consumer<InspectorReport.Place> show;
+  private final InspectorColumn column;
+  private final List<Registration> registrations;
+
+  /// The selected structure, or null.
+  private Selected selected;
+
+  /// Whether a bridge type is selected.
+  private boolean type;
+
+  private SolvedFacts facts;
+  private KitFacts kit;
+  private Registration kitRead = () -> {};
+  private boolean unfolded;
+
+  /// What the design says of the selected structure.
+  ///
+  /// @param carries the element that it carries
+  /// @param state the state of its solved file, or null while Studio does not know it
+  /// @param kit its kit as the design writes it
+  record Selected(
+      String name,
+      String kind,
+      Optional<String> carries,
+      Workspace.SolveState state,
+      Optional<String> kit) {}
+
+  StructureInspector(
+      StudioContext context, Contributions.Action solve, Consumer<InspectorReport.Place> show) {
+    this.context = context;
+    this.solve = solve;
+    this.show = show;
+    tokens = context.tokens();
+    column = new InspectorColumn(tokens);
+    column.setName("urban-infrastructure-structure");
+    render();
+    registrations =
+        List.of(
+            context.inspector(
+                new Contributions.InspectorSection("structure-facts", "Structure", () -> column)),
+            tokens.listen(this::render));
+  }
+
+  /// Shows a structure, or nothing for null.
+  void follow(Selected next) {
+    if (Objects.equals(selected, next) && !type) return;
+    boolean same = next != null && selected != null && next.name().equals(selected.name());
+    if (!same) unfolded = false;
+    if (!same || !next.kit().equals(selected.kit())) kit = null;
+    selected = next;
+    type = false;
+    readKit();
+    render();
+  }
+
+  /// Says how a selected bridge type is edited.
+  void followType() {
+    follow(null);
+    type = true;
+    render();
+  }
+
+  /// Takes what was read of the last solve of a structure, or null for none.
+  void solved(SolvedFacts next) {
+    facts = next;
+    // The kit may have changed since it was read.
+    readKit();
+    render();
+  }
+
+  private void readKit() {
+    kitRead.close();
+    kitRead = () -> {};
+    if (selected == null || selected.kit().isEmpty()) return;
+    String named = selected.kit().get();
+    var files = context.siteFiles();
+    kitRead =
+        context
+            .background()
+            .submit(() -> KitFacts.read(files, named), this::landed, _ -> landed(null));
+  }
+
+  private void landed(KitFacts next) {
+    kit = next;
+    render();
+  }
+
+  /// Draws the section again, as when a solve starts or ends.
+  void render() {
+    column.removeAll();
+    if (selected != null) {
+      InspectorReport report = report();
+      renderState(report);
+      renderDetails(report);
+    } else if (type) {
+      column.line(
+          "A type is edited as text, in the text editor. A bridge that uses it needs solving after"
+              + " a change.",
+          "text-secondary");
+    }
+    column.setVisible(column.getComponentCount() > 0);
+    column.revalidate();
+    column.repaint();
+  }
+
+  private InspectorReport report() {
+    SolvedFacts own = facts != null && facts.element().equals(selected.name()) ? facts : null;
+    return InspectorReport.of(
+        new InspectorReport.Subject(
+            selected.kind(), selected.carries(), selected.state(), own, kit));
+  }
+
+  private void renderState(InspectorReport report) {
+    if (selected.state() == null) return;
+    if (selected.state() == Workspace.SolveState.CURRENT) {
+      column.line("Solved, and up to date.", "text-secondary");
+      return;
+    }
+    String sentence =
+        selected.state() == Workspace.SolveState.ABSENT
+            ? "Not solved yet."
+            : "Needs solving. " + report.changed().orElse("");
+    var button = column.button(solve.title(), "Solve " + selected.name(), solve.run());
+    Optional<String> unavailable = solve.unavailableReason().get();
+    button.setEnabled(unavailable.isEmpty());
+    button.setToolTipText(unavailable.orElse(solve.description()));
+    column.line(sentence.strip(), "warning-text", button);
+  }
+
+  private void renderDetails(InspectorReport report) {
+    boolean solved = facts != null && facts.element().equals(selected.name());
+    if (solved && selected.state() == Workspace.SolveState.STALE) {
+      column.line("From the last solve, before your changes.", "text-secondary");
+    }
+    boolean many = report.findings().size() > FOLD + 1;
+    boolean cut =
+        report.findings().stream().anyMatch(finding -> !finding.text().equals(finding.whole()));
+    var shown = many && !unfolded ? report.findings().subList(0, FOLD) : report.findings();
+    for (InspectorReport.Finding finding : shown) {
+      String sentence = unfolded ? finding.whole() : finding.text();
+      finding
+          .place()
+          .ifPresentOrElse(
+              place ->
+                  column.line(
+                      sentence,
+                      "text-primary",
+                      column.link("Show", "Show: " + sentence, () -> show.accept(place))),
+              () -> column.line(sentence, "text-primary"));
+    }
+    if (many || cut) {
+      String title = unfolded ? "Show fewer" : "Show all";
+      column.line(column.link(title, title, this::fold));
+    }
+    if (solved && report.findings().isEmpty() && selected.kind().equals("bridge")) {
+      column.line("No support was moved or left out.", "text-primary");
+    }
+    report.result().forEach(sentence -> column.line(sentence, "text-secondary"));
+  }
+
+  private void fold() {
+    unfolded = !unfolded;
+    render();
+  }
+
+  @Override
+  public void close() {
+    kitRead.close();
+    kitRead = () -> {};
+    registrations.forEach(Registration::close);
+  }
+}
