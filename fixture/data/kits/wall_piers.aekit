@@ -1,0 +1,22 @@
+# Piers of stone brick wall, which can be waterlogged, on footings of cobblestone, which cannot.
+# planTest and the gate case `piers-in-water` stand them in wide water.
+kit wall_piers {
+  version = 1
+  roles = {
+    deck = "minecraft:stone_bricks"
+    curb = "minecraft:polished_andesite_slab[type=top]"
+    parapet = "minecraft:stone_brick_wall"
+    pier = "minecraft:stone_brick_wall"
+    footing = "minecraft:cobblestone"
+  }
+  legend = { d = deck c = curb p = parapet }
+}
+
+section deck_5 {
+  bay = 1
+  at = [2, 1]
+  rows = [
+    "p...p",
+    "cdddc"
+  ]
+}

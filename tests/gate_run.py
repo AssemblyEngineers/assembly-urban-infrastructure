@@ -22,6 +22,7 @@ from gate_diff import (
     planned_contents,
     unmoved_fluid,
     water_diff,
+    water_moves,
 )
 from gate_engine import GateFailure, Session, build_fixture, prepare_site
 from gate_evidence import new_run_directory, timestamp, write_result
@@ -148,6 +149,8 @@ def judge(case, water, changes, check):
             "planned_water",
             f"The plan writes {count} water or lava cells, and the case allows none",
         ))
+    if case.water_displaced is not None:
+        found.extend(judge_displaced(case.water_displaced, water))
     refused = [one for one in changes if "allowed" not in one]
     if refused:
         found.append(("other_change", f"{len(refused)} blocks changed without the plan"))
@@ -157,6 +160,21 @@ def judge(case, water, changes, check):
         kind = "check" if answered == "differs" else "check_incomplete"
         found.append((kind, f"ae check answered {answered or check['event']}"))
     return found
+
+
+def judge_displaced(expected, water):
+    """How the cells that lost their water differ from those a case says, as `(kind, message)`
+    pairs. `water` is given both lists."""
+    water["displaced"], water["gained"] = water_moves(water)
+    lost = {tuple(at) for at in water["displaced"]}
+    if lost == set(expected) and not water["gained"]:
+        return []
+    return [(
+        "displaced_water",
+        f"{len(set(expected) - lost)} cells of water the case replaces still hold it, "
+        f"{len(lost - set(expected))} other cells lost theirs and "
+        f"{len(water['gained'])} cells came to hold water",
+    )]
 
 
 def check_plan(case, plan):

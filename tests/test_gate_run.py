@@ -267,6 +267,39 @@ class RunTest(unittest.TestCase):
         self.assertEqual([], self.go()["failures"])
         self.assert_failed(self.go(water_diff_must_be_empty=True), "the case allows none")
 
+    def pool(self, after):
+        """A world with water at two cells, and a plan that writes `after` into the first."""
+        self.run_.loaded = {AT: SOURCE, BESIDE: SOURCE}
+        self.world = world_with(tuple((at, json.dumps(SOURCE)) for at in sorted(self.run_.loaded)))
+        self.run_.cells = [written(state=after)]
+
+    def test_a_case_that_names_the_replaced_water_passes_when_those_cells_alone_lose_it(self):
+        self.pool(STONE)
+
+        result = self.go(water_displaced=(AT,))
+
+        self.assertEqual([], result["failures"])
+        self.assertEqual([list(AT)], result["water"]["displaced"])
+        self.assertEqual([], result["water"]["gained"])
+
+    def test_a_case_that_names_the_replaced_water_fails_on_other_cells(self):
+        self.pool(STONE)
+
+        result = self.go(water_displaced=(BESIDE,))
+
+        self.assert_failed(
+            result,
+            "1 cells of water the case replaces still hold it, 1 other cells lost theirs and 0 "
+            "cells came to hold water",
+        )
+
+    def test_a_case_that_names_the_replaced_water_fails_on_water_that_appears(self):
+        self.run_.cells = [written(state=SOURCE)]
+
+        result = self.go(water_displaced=())
+
+        self.assert_failed(result, "0 other cells lost theirs and 1 cells came to hold water")
+
     def test_any_other_unplanned_change_fails_unless_the_case_allows_its_cell(self):
         self.run_.waiting = {FAR: STONE}
         self.assert_failed(self.go(), "1 blocks changed without the plan")
@@ -816,6 +849,15 @@ class CaseTest(unittest.TestCase):
                 self.assertTrue(all(design.is_file() for design in case.designs))
                 self.assertTrue(case.cameras and case.wait_ticks > 0)
         self.assertEqual(LEAK, CASES["bank-leak"].expect)
+
+    def test_the_pool_of_the_piers_holds_water_where_their_footings_go(self):
+        case = CASES["piers-in-water"]
+        pool = Capture(case.world())
+
+        self.assertEqual(48, len(set(case.water_displaced)))
+        for at in case.water_displaced:
+            self.assertEqual(SOURCE, pool.state(at))
+            self.assertEqual(STONE, pool.state((at[0], at[1] - 1, at[2])))
 
     def test_a_case_can_start_from_a_stored_snapshot(self):
         with tempfile.TemporaryDirectory() as folder:

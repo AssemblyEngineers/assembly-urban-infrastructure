@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from typing import Callable
 
-from fixture_capture import GROUND_Y, SOIL_DEPTH
+from fixture_capture import AIR, GROUND_Y, SOIL_DEPTH
 from fixture_runtime import ROOT
 from gate_capture import DIRT, SOURCE, STONE, block_state, flat_capture
 import type_cases
@@ -47,6 +47,9 @@ class Case:
 
     With `expect = LEAK` the run succeeds only when unplanned water is found and the rollback is
     refused for it, and nothing else went wrong.
+
+    `water_displaced` lists the cells that held water before the apply and hold none after it. A
+    case that gives it fails when other cells do so, or when a cell comes to hold water.
     """
 
     name: str
@@ -59,6 +62,7 @@ class Case:
     expect: str = PASS
     writes_nothing: tuple = ()
     allowed_changes: tuple = ()
+    water_displaced: tuple = None
 
     def __post_init__(self):
         if self.expect not in (PASS, LEAK):
@@ -97,6 +101,21 @@ def rock_world():
     """Flat ground with stone under its soil, which an earthwork needs to back its new ground."""
     rock = (((-16, -64, -16), (31, GROUND_Y - SOIL_DEPTH, 31)), STONE)
     return flat_capture(-1, -1, 3, 3, (rock,))
+
+
+def pool_world():
+    """Stone up to y -47, under a deck at y -46, and in it a pool 4 deep and 13 across, over a
+    stone bed. Below the stone is the bedrock of the flat ground."""
+    stone = (((-16, -63, -16), (47, -47, 31)), STONE)
+    pool = (((4, -57, 2), (27, -54, 14)), SOURCE)
+    air = (((4, -53, 2), (27, -47, 14)), AIR)
+    return flat_capture(-1, -1, 4, 3, (stone, pool, air))
+
+
+def footings(xs):
+    """The cells of footings 4 across, the lowest x of each given, on the bed of the pool under a
+    line at z 8."""
+    return tuple((x + dx, -57, z) for x in xs for dx in range(4) for z in range(7, 11))
 
 
 def capped_world():
@@ -195,4 +214,24 @@ TYPES = Case(
     ),
 )
 
-CASES = {case.name: case for case in (POST, PAD_POST, BANK_LEAK, CAPPED_WALLS, TYPES)}
+# Piers of walls on full footings in water wider than a span. The footings take the place of their
+# water, the walls keep theirs and are written waterlogged, and nothing else of the pool changes.
+# `planTest` holds the plan of the same world and design to the same cells.
+PIERS_IN_WATER = Case(
+    name="piers-in-water",
+    designs=tuple(DESIGNS / "piers-in-water" / name for name in ("site.ae", "bridge.ae")),
+    world=pool_world,
+    box=((0, -64, 0), (31, -40, 15)),
+    water_diff_must_be_empty=False,
+    wait_ticks=200,
+    cameras=(
+        Camera("the piers under the deck", (16, -50, 3), 0.0, 20.0),
+        Camera("the pool from above", (16, -38, -6), 0.0, 40.0),
+    ),
+    water_displaced=footings((7, 14, 21)),
+)
+
+CASES = {
+    case.name: case
+    for case in (POST, PAD_POST, BANK_LEAK, CAPPED_WALLS, TYPES, PIERS_IN_WATER)
+}

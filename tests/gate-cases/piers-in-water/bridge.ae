@@ -1,0 +1,8 @@
+# A bridge over a pool 4 deep that is wider than one span. Its piers are walls, which keep the water
+# of their cells, on footings that take its place.
+bridge arch {
+  path = [[1, -46, 8], [30, -46, 8]]
+  width = 5
+  in_water = yes
+  kit = "kits/wall_piers.aekit"
+}
