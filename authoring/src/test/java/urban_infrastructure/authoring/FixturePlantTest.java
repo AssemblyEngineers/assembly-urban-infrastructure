@@ -248,4 +248,91 @@ final class FixturePlantTest {
       }
     }
   }
+
+  /// A post in the middle of a line, standing in a plant.
+  private static FixtureSite inPlant(String part, BlockState plant) {
+    FixtureSite site = FixtureSite.path(12);
+    site.lamps.put("every", 6L);
+    site.lamps.put("part", part);
+    site.put(new Position(6, 41, 0), plant);
+    if (plant.equals(tall("lower"))) {
+      site.put(new Position(6, 42, 0), tall("upper"));
+    }
+    return site;
+  }
+
+  private static List<Position> atHeight(long y) {
+    return List.of(new Position(0, y, 0), new Position(12L, y, 0));
+  }
+
+  @Test
+  void givesBothHalvesOfATallPlantBackWhenItsPostGoes() {
+    FixtureSite site = inPlant("bollard", tall("lower"));
+    settle(site);
+    site.lamps.put("path", line(10));
+
+    settle(site);
+
+    assertEquals("minecraft:tall_grass", site.block(new Position(6, 41, 0)));
+    assertEquals("minecraft:tall_grass", site.block(new Position(6, 42, 0)));
+  }
+
+  @Test
+  void putsBackAHighPartBrokenInATallPlantUnderWater() {
+    FixtureSite site = inPlant("mast", tall("lower"));
+    settle(site);
+    site.put(new Position(6, 41, 0), WATER);
+    site.put(new Position(6, 42, 0), WATER);
+    settle(site);
+    site.put(new Position(6, 41, 0), WATER);
+    site.put(new Position(6, 42, 0), WATER);
+
+    Solved solved = settle(site);
+
+    assertEquals("oak_fence wet", written(solved, new Position(6, 42, 0)));
+  }
+
+  @Test
+  void leavesTheWaterOfAWettedPostThatASunkOneReplacesInAPlantsCell() {
+    FixtureSite site = inPlant("mast", GRASS);
+    settle(site);
+    waterlog(site, new Position(6, 41, 0), true);
+    settle(site);
+    site.lamps.put("part", "bollard");
+    site.lamps.put("path", atHeight(39));
+
+    Solved sunk = settle(site);
+
+    assertEquals("water", written(sunk, new Position(6, 41, 0)));
+  }
+
+  @Test
+  void putsNoPlantOverAPostThatTakesTheGroundUnderIt() {
+    FixtureSite site = inPlant("mast", GRASS);
+    var post = new Position(6, 41, 0);
+    settle(site);
+    site.lamps.put("part", "bollard");
+    site.lamps.put("path", atHeight(39));
+
+    settle(site);
+    assertEquals("minecraft:air", site.block(post));
+
+    site.lamps.put("path", line(10));
+    settle(site);
+    assertEquals("minecraft:grass", site.block(post));
+  }
+
+  @Test
+  void leavesACellThatWaterTookFromAPlantAloneOnceItsPostIsGone() {
+    FixtureSite site = inPlant("bollard", GRASS);
+    settle(site);
+    site.put(new Position(6, 41, 0), WATER);
+    site.lamps.put("path", line(10));
+    settle(site);
+    site.put(new Position(6, 41, 0), new BlockState("minecraft:air", Map.of()));
+
+    settle(site);
+
+    assertEquals("minecraft:air", site.block(new Position(6, 41, 0)));
+  }
 }
