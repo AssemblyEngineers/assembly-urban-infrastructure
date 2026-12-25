@@ -36,9 +36,9 @@ final class BridgeRecord {
 
   private final GroundHistory history;
 
-  /// The cells that the last solve wrote, in a bridge that is built. A plan that was applied shows
-  /// a block that is not the first one in one of them at least, and one that never was shows none,
-  /// so a solve that was never built leaves this empty.
+  /// The cells that the last solve wrote, where the plan of that solve is built: one of them at
+  /// least shows a block that is not the first one, and none of them still shows the air that was
+  /// there. A solve that was never built, over a bridge that is or not, leaves this empty.
   private final Set<Position> standing;
 
   /// The cells that this solve leaves empty though their block is still owed to them.
@@ -50,7 +50,9 @@ final class BridgeRecord {
     this.replaceable = replaceable;
     history = load(problem);
     Set<Position> written = written(problem);
-    standing = written.stream().anyMatch(this::changed) ? written : Set.of();
+    boolean built =
+        written.stream().anyMatch(this::changed) && written.stream().noneMatch(this::stillAir);
+    standing = built ? written : Set.of();
   }
 
   /// Loads the record of the solve's target, or starts an empty one for a bridge never solved.
@@ -139,6 +141,14 @@ final class BridgeRecord {
   /// them go and gives nothing back there.
   List<Position> leftOfItsOwn(Set<Position> set) {
     return standing.stream().filter(at -> !set.contains(at) && owns(at) && !changed(at)).toList();
+  }
+
+  /// Whether a cell still shows the air that was there before the bridge.
+  private boolean stillAir(Position at) {
+    return BridgeCheck.block(problem.world(), at)
+            .filter(there -> SupportBlocks.AIR.contains(there.block()))
+            .isPresent()
+        && !changed(at);
   }
 
   /// Whether the block at a captured cell is not the one that was there before the bridge.
