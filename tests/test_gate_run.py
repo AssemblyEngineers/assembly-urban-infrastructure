@@ -321,6 +321,12 @@ class RunTest(unittest.TestCase):
 
         self.assertEqual([], self.delete()["failures"])
 
+    def test_a_deletion_fails_over_a_fill_that_left_cells_out(self):
+        skipped = ("AE5008", "upper", "upper left cells out: fill_skipped.")
+        self.run_.stopped = Stopped("p-2", True, [finding(skipped), finding(UNCARRIED)], [])
+
+        self.assert_failed(self.delete(), "fill_skipped")
+
     def test_a_deletion_fails_when_the_engine_does_not_refuse_the_blocked_plan(self):
         for answer in (
             {"event": "finished", "receipt_id": "r-2"},
@@ -981,6 +987,7 @@ class CaseTest(unittest.TestCase):
 
                 self.assertEqual(ground.box, case.box)
                 self.assertEqual(ground.world(), case.world())
+                self.assertTrue(case.water_diff_must_be_empty)
                 self.assertIn(f"bounds = {{ min = [{low}] max = [{high}] }}", site.read_text())
                 self.assertTrue(world_archive(case.world()))
 

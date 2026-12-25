@@ -25,9 +25,11 @@ SERVER_NAME = "gate"
 COMMAND_TIMEOUT_SECONDS = 1800
 FETCH_TIMEOUT_SECONDS = 900
 BUILD_TIMEOUT_SECONDS = 3600
-# The codes with which a plan says that an element has nothing to write, as one that is already
-# built does. They are no errors.
-NOTHING_WRITTEN = frozenset({"AE5007", "AE5008"})
+# The code with which a plan says that an element has nothing to write, as one that is already built
+# does. It is no error.
+NOTHING_WRITTEN = "AE5007"
+# The folders that hold what solving saves: the solved files and the solvers' stores.
+SOLUTIONS = ("data/solved", "data/stores")
 # The element kinds that have a solver: its component, its name and the member it saves.
 SOLVERS = {
     "earthwork": ("earthworks", "earthwork", "solved"),
@@ -104,6 +106,13 @@ def library_elements(site):
     return {name for library in libraries for _, name in declared_elements(library)}
 
 
+def planned_elements(site, manifest):
+    """The elements that a plan has to account for: those the designs declare and those its
+    manifest lists, but for a library's."""
+    declared = {name for _, name in declared_elements(site)}
+    return sorted(declared | set(manifest["elements"]) - library_elements(site))
+
+
 def prepare_site(
     directory,
     designs,
@@ -136,7 +145,7 @@ def told_findings(findings):
     return [
         (one["code"], one.get("name"), one["message"])
         for one in findings
-        if one["code"] not in NOTHING_WRITTEN
+        if one["code"] != NOTHING_WRITTEN
     ]
 
 
@@ -164,21 +173,26 @@ def accept_offer(site, result):
 @contextmanager
 def deleted_design(site, design):
     """The site without one design file and without the solved files of the elements that it alone
-    declares, which the Engine refuses for no element. All of them come back."""
+    declares, which the Engine refuses for no element. The design comes back, and every solution
+    file is as it was: what is solved meanwhile is dropped."""
     declared = {name for _, name in declared_elements(site)}
     with tempfile.TemporaryDirectory(dir=site.parent) as folder:
         aside = Path(folder)
-        moved = [site / design]
-        moved[0].rename(aside / design)
+        for one in SOLUTIONS:
+            if (site / one).is_dir():
+                shutil.copytree(site / one, aside / one)
+        (site / design).rename(aside / design)
         try:
-            for name in sorted(declared - {name for _, name in declared_elements(site)}):
-                for solved in sorted((site / "data/solved").glob(name + ".*")):
-                    solved.rename(aside / solved.name)
-                    moved.append(solved)
+            for name in declared - {name for _, name in declared_elements(site)}:
+                for solved in (site / "data/solved").glob(name + ".*"):
+                    solved.unlink()
             yield
         finally:
-            for path in moved:
-                (aside / path.name).rename(path)
+            (aside / design).rename(site / design)
+            for one in SOLUTIONS:
+                shutil.rmtree(site / one, ignore_errors=True)
+                if (aside / one).is_dir():
+                    (aside / one).rename(site / one)
 
 
 class Session:
@@ -280,8 +294,7 @@ class Session:
             for path in sorted(directory.rglob("*"))
             if path.is_file()
         }
-        declared = {name for _, name in declared_elements(self.site)}
-        elements = sorted(declared | set(manifest["elements"]) - library_elements(self.site))
+        elements = planned_elements(self.site, manifest)
         return Plan(event["plan_id"], planned_cells(directory), files, elements)
 
     def solve(self, inputs):

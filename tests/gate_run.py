@@ -257,7 +257,11 @@ def apply_and_compare(session, sandbox, case, before, plan, planned, result, int
 def delete_and_plan(session, sandbox, deletion, after, result, interruptions):
     """Take a design out of the site with its plan still built, plan what is left and try to apply
     it. The plan has to be blocked with the findings the case names, the apply has to be refused and
-    the world has to be as `after` saw it."""
+    the world has to be as `after` saw it.
+
+    What the first plan built stands, so the blocked plan has little or nothing to write. The
+    comparison shows that planning and the refused apply leave the world alone, and not that the
+    block protects a cell the plan would change. `planTest` holds that before anything is built."""
     with deleted_design(session.site, deletion.design):
         stopped = session.stopped_plan("after")
     found = told_findings(stopped.findings)

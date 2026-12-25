@@ -1378,7 +1378,9 @@ Each run goes through these steps:
 5. Apply, wait the case's time in game ticks and capture again.
 6. For a case with a `deletes`, take that design file and the solved files of its elements out of
    the site, solve and plan again, try to apply the plan and capture. The plan has to be blocked
-   with the findings the case names, the apply refused and every cell as after step 5.
+   with the findings the case names, the apply refused and every cell as after step 5. A finding
+   that only says that an element has nothing to write does not count. The design and every
+   solution file are then as they were.
 7. Roll back, let water settle, capture again and compare with the start.
 
 `--wait-ticks 12000` waits ten minutes of game time. It must be at least 60, because lava takes 30

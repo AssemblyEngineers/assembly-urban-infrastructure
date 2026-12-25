@@ -12,6 +12,7 @@ import gate_engine
 from gate_engine import (
     GateFailure,
     Session,
+    Stopped,
     build_fixture,
     declared_elements,
     deleted_design,
@@ -50,13 +51,16 @@ class SiteTest(unittest.TestCase):
         solved.mkdir(parents=True)
         for name in ("lower.solved", "upper.solved", "arch.solved", "arch.formation"):
             (solved / name).write_text(name)
+        ground = self.root / "data/stores/upper/ground.aeground"
+        ground.parent.mkdir(parents=True)
+        ground.write_text("ground")
 
         def files():
-            return sorted(
-                path.relative_to(self.root).as_posix()
+            return {
+                path.relative_to(self.root).as_posix(): path.read_text()
                 for path in self.root.rglob("*")
                 if path.is_file()
-            )
+            }
 
         before = files()
 
@@ -67,6 +71,10 @@ class SiteTest(unittest.TestCase):
             self.assertEqual(
                 ["lower.solved", "upper.solved"], sorted(path.name for path in solved.iterdir())
             )
+            # What solving again over a built world does.
+            (solved / "upper.solved").write_text("solved again")
+            (solved / "upper.formation").write_text("new")
+            ground.write_text("built")
             raise KeyError("a step failed")
 
         self.assertEqual(before, files())
@@ -131,11 +139,11 @@ class PlanTest(unittest.TestCase):
         (self.site / "plan/manifest.json").write_text(json.dumps(manifest))
         return {"event": "finished", "path": "plan", "plan_id": "p-1", "findings": []}
 
-    def plan(self):
+    def plan(self, method="plan"):
         with patch.object(self.session, "finished", self.finished):
             with patch.object(self.session, "run", self.run_ae):
                 with patch.object(self.session, "accept") as accept:
-                    return self.session.plan("before"), accept
+                    return getattr(self.session, method)("before"), accept
 
     def test_solves_by_name_an_element_whose_solution_stale_does_not_offer(self):
         plan, accept = self.plan()
@@ -210,6 +218,24 @@ class PlanTest(unittest.TestCase):
 
         with self.assertRaisesRegex(GateFailure, "blocked"):
             self.plan()
+
+    def test_a_stopped_plan_solves_again_and_says_whether_it_is_blocked(self):
+        for blocking in (True, False):
+            with self.subTest(blocking=blocking):
+                self.blocking = blocking
+                self.commands = []
+
+                stopped, _ = self.plan("stopped_plan")
+
+                self.assertEqual(
+                    [
+                        "solve --stale",
+                        "solve grade --component earthworks --solver earthwork",
+                        "plan",
+                    ],
+                    self.commands,
+                )
+                self.assertEqual(Stopped("p-1", blocking, [], []), stopped)
 
     def test_a_solve_that_stopped_is_not_accepted(self):
         with self.assertRaisesRegex(GateFailure, "did not finish"):
