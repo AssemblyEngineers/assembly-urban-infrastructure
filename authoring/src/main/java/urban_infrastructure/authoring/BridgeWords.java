@@ -45,7 +45,10 @@ final class BridgeWords {
               + (rejection.reason().equals("max_span") && widest.isPresent()
                   ? ": one span would be " + widest.getAsLong() + " stations"
                   : "")
-              + ".";
+              + "."
+              + (rejection.reason().equals("in_water")
+                  ? " Set in_water = yes, or give a type or path that needs no support there."
+                  : "");
       Optional<StopSubject> subject = subject(design, rejection.reason());
       stops.add(new Stop(reason, rejection.box(), subject));
     }
