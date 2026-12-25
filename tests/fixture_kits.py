@@ -54,6 +54,10 @@ SHORT_LINES = {
     "curved": ("[[10, -40, 10], [19, -40, 10], [19, -40, 19]]", "[6]"),
 }
 LONGEST = 41
+# The springings and towers of these two stand so far out that the slanted line, which keeps its
+# slope, starts and ends further in.
+FAR_OUT = ("std_arch", "std_suspension")
+FAR_OUT_SLANTED = ("[[5, -40, 9], [26, -40, 22]]", None)
 # A solve that is planned as well. Its line is slanted, and some of its parapet walls have iron bars
 # over them.
 PLANNED_CASE = "std_suspension_slanted_plain_stone"
@@ -455,6 +459,8 @@ def bridge_cases():
     for type_name, body in types:
         span = re.search(r"max_span = (\d+)", body)
         lines = SHORT_LINES if span and int(span[1]) < LONGEST else LINES
+        if type_name in FAR_OUT:
+            lines = lines | {"slanted": FAR_OUT_SLANTED}
         for line, (path, radius) in lines.items():
             for kit in shipped_kits.NAMES:
                 name = f"{type_name}_{line}_{kit}"

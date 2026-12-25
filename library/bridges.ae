@@ -50,24 +50,62 @@ bridge_type std_beam {
   ]
 }
 
-# A long single span over a valley or a river. The deck passes through two ribs and hangs from them
-# where they are above it.
+# A long single span over a valley or a river. Two ribs rise from springings below the deck to high
+# over it, and a girder runs under each side of the deck. The girders hang from the ribs where these
+# are above them and stand on posts where these are below. Over the middle half, beams cross from one
+# side to the other, high enough to pass under on a span of 38 stations or more. The guide `crown`
+# that carries those beams has the height of the rib at the quarters, so a copy that changes the
+# height of the rib changes that of the crown with it.
 bridge_type std_arch {
-  max_span = 160
+  max_span = 320
   guides = [
-    { name = rib side = both across = 2 up = -9 up_middle = 3 share_middle = 1/8 wide = 2 deep = 4 part = rib },
-    { name = edge side = both across = 1 },
+    { name = rib side = both across = 2 up = -9 up_middle = 3 share_middle = 1/5 wide = 2 deep = 3 part = rib },
+    { name = girder side = both across = 1 deep = 2 part = beam },
     { name = under side = both across = 1 base = soffit up = -1 },
+    { name = crown side = both across = 1 from = 1/4 to = 3/4 up = 0 share = 3/20 up_middle = 3 share_middle = 1/5 },
     { name = rail side = both }
   ]
   supports = [
-    { part = springing at = 0 to = rib side = both across = 2 long = 3 footing = footing },
-    { part = springing at = 1 to = rib side = both across = 2 long = 3 footing = footing }
+    {
+      part = springing
+      at = 0
+      to = rib
+      side = both
+      across = 3
+      wide = 3
+      long = 6
+      footing = footing
+      footing_out = 2
+      footing_deep = 2
+    },
+    {
+      part = springing
+      at = 1
+      to = rib
+      side = both
+      across = 3
+      wide = 3
+      long = 6
+      footing = footing
+      footing_out = 2
+      footing_deep = 2
+    }
   ]
   braces = [
-    { brace = hanger from = rib from_across = -1 to = edge where = above every = 6 },
-    { brace = post from = rib from_across = -1 to = edge where = below every = 6 },
-    { brace = crossbeam joint = crossbeam_joint from = under to = under to_side = opposite every = 6 }
+    { brace = hanger from = rib from_across = -1 to = girder where = above every = 4 },
+    { brace = post from = rib from_across = -1 to = girder where = below every = 8 },
+    { brace = crossbeam joint = crossbeam_joint from = under to = under to_side = opposite every = 8 },
+    { brace = crossbeam joint = crossbeam_joint from = crown to = crown to_side = opposite every = 12 },
+    {
+      brace = crossbeam
+      joint = crossbeam_joint
+      from = crown
+      to = crown
+      to_side = opposite
+      every = 12
+      from_up = -1
+      to_up = -1
+    }
   ]
   slots = [
     { name = parapet follows = rail up = 1 }
@@ -98,26 +136,121 @@ bridge_type std_truss {
   ]
 }
 
-# The longest spans, over wide water. The cables dip between two towers and run down to an anchorage
-# at each bank.
+# The longest spans, over wide water. Cables two blocks deep dip between two tall towers and run down
+# to a heavy anchorage at each bank. Hangers hold a girder under each side of the deck. The two legs of
+# each tower are tied by three beams under its top and by two more lower down, high over the road.
 bridge_type std_suspension {
-  max_span = 256
+  max_span = 512
   abutment = anchorage
   guides = [
-    { name = cable side = both across = 1 from = 1/4 to = 3/4 up = 3 share = 1/8 up_middle = 3 part = cable },
-    { name = stay_start side = both across = 1 to = 1/4 up_end = 3 share_end = 1/8 part = cable },
-    { name = stay_end side = both across = 1 from = 3/4 up = 3 share = 1/8 up_end = 0 share_end = 0 part = cable },
-    { name = edge side = both across = 1 },
+    { name = cable side = both across = 1 from = 1/4 to = 3/4 up = 6 share = 1/8 up_middle = 4 deep = 2 part = cable },
+    { name = stay_start side = both across = 1 to = 1/4 up = 0 up_end = 6 share_end = 1/8 deep = 2 part = cable },
+    {
+      name = stay_end
+      side = both
+      across = 1
+      from = 3/4
+      up = 6
+      share = 1/8
+      up_end = 0
+      share_end = 0
+      deep = 2
+      part = cable
+    },
+    { name = girder side = both across = 1 deep = 2 part = beam },
+    { name = under side = both across = 1 base = soffit up = -1 },
+    { name = strut side = both across = 2 up = 6 share = 1/16 },
     { name = rail side = both }
   ]
   supports = [
-    { part = tower at = 1/4 to = cable side = both across = 2 rise = 3 long = 3 footing = footing },
-    { part = tower at = 3/4 to = cable side = both across = 2 rise = 3 long = 3 footing = footing },
-    { part = anchorage at = 0 to = stay_start side = both across = 2 long = 4 footing = footing },
-    { part = anchorage at = 1 to = stay_end side = both across = 2 long = 4 footing = footing }
+    {
+      name = tower
+      part = tower
+      at = 1/4
+      to = cable
+      side = both
+      across = 4
+      wide = 3
+      rise = 5
+      long = 5
+      footing = footing
+      footing_out = 2
+      footing_deep = 2
+    },
+    {
+      name = tower_end
+      part = tower
+      at = 3/4
+      to = cable
+      side = both
+      across = 4
+      wide = 3
+      rise = 5
+      long = 5
+      footing = footing
+      footing_out = 2
+      footing_deep = 2
+    },
+    { part = anchorage at = 0 to = girder side = both across = 4 wide = 4 rise = 3 long = 10 footing = footing },
+    { part = anchorage at = 1 to = girder side = both across = 4 wide = 4 rise = 3 long = 10 footing = footing }
   ]
   braces = [
-    { brace = hanger from = cable to = edge every = 6 start = 1 }
+    { brace = crossbeam joint = crossbeam_joint from = tower to = tower to_side = opposite from_up = -1 to_up = -1 },
+    { brace = crossbeam joint = crossbeam_joint from = tower to = tower to_side = opposite from_up = -2 to_up = -2 },
+    { brace = crossbeam joint = crossbeam_joint from = tower to = tower to_side = opposite from_up = -3 to_up = -3 },
+    {
+      brace = crossbeam
+      joint = crossbeam_joint
+      from = tower_end
+      to = tower_end
+      to_side = opposite
+      from_up = -1
+      to_up = -1
+    },
+    {
+      brace = crossbeam
+      joint = crossbeam_joint
+      from = tower_end
+      to = tower_end
+      to_side = opposite
+      from_up = -2
+      to_up = -2
+    },
+    {
+      brace = crossbeam
+      joint = crossbeam_joint
+      from = tower_end
+      to = tower_end
+      to_side = opposite
+      from_up = -3
+      to_up = -3
+    },
+    { brace = crossbeam joint = crossbeam_joint from = strut to = strut to_side = opposite at = 1/4 },
+    {
+      brace = crossbeam
+      joint = crossbeam_joint
+      from = strut
+      to = strut
+      to_side = opposite
+      at = 1/4
+      from_up = 1
+      to_up = 1
+    },
+    { brace = crossbeam joint = crossbeam_joint from = strut to = strut to_side = opposite at = 3/4 },
+    {
+      brace = crossbeam
+      joint = crossbeam_joint
+      from = strut
+      to = strut
+      to_side = opposite
+      at = 3/4
+      from_up = 1
+      to_up = 1
+    },
+    { brace = hanger from = cable to = girder every = 4 start = 1 },
+    { brace = hanger from = stay_start to = girder every = 4 start = 1 },
+    { brace = hanger from = stay_end to = girder every = 4 start = 1 },
+    { brace = crossbeam joint = crossbeam_joint from = under to = under to_side = opposite every = 8 }
   ]
   slots = [
     { name = parapet follows = rail up = 1 }

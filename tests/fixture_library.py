@@ -199,8 +199,9 @@ def check_a_copied_type(runtime, target):
         solve_and_accept(ae, site, inputs, {"far": ("arches.ae", STRUCTURE_FILES)})
         assert plan(ae, site, inputs) == original
 
-        assert "share_middle = 1/8" in copy
-        design.write_text(structures + copy.replace("share_middle = 1/8", "share_middle = 1/4"))
+        # The rib and the crown it carries the beams on rise together.
+        assert copy.count("share_middle = 1/5") == 2
+        design.write_text(structures + copy.replace("share_middle = 1/5", "share_middle = 1/4"))
         assert_stale(ae, site, inputs, "far")
         solve_and_accept(ae, site, inputs, {"far": ("arches.ae", STRUCTURE_FILES)})
         changed = plan(ae, site, inputs)

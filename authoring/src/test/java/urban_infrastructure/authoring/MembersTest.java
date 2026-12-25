@@ -118,8 +118,9 @@ final class MembersTest {
 
   @Test
   void theGuideOfASupportMeetsItsColumnsInTheRockToo() {
+    // An anchorage rises 3 past the girder, so rock has to reach that high to take a column of it.
     CheckMembers members =
-        over(TypeLayoutTest.builtIn(), "std_suspension", (x, _) -> x < 2 ? DECK : 40, -1);
+        over(TypeLayoutTest.builtIn(), "std_suspension", (x, _) -> x < 2 ? DECK + 3 : 40, -1);
 
     CheckMembers.Support anchorage =
         members.supports().stream()
@@ -246,8 +247,15 @@ final class MembersTest {
           }
         };
 
-    var refused =
-        assertThrows(Refusal.class, () -> lay(TypeLayoutTest.builtIn(), "std_arch", 6, ground));
+    // std_arch with short springings: its own are 6 long, and no move of them as far as `within`
+    // lets them can bring the two ends of its rib together.
+    String written = TypeSources.all();
+    String springing = "wide = 3 long = 6 footing = footing";
+    assertTrue(written.contains(springing));
+    Map<String, Element> types =
+        TypeText.read(written.replace(springing, "wide = 3 long = 3 footing = footing"));
+
+    var refused = assertThrows(Refusal.class, () -> lay(types, "std_arch", 6, ground));
 
     assertEquals(
         "The bridge arch is 7 stations long, too short for the type std_arch: its guide rib would"
@@ -285,12 +293,21 @@ final class MembersTest {
   void aRibMeetsItsSpringingsAndEveryHangerReachesItAndTheEdge() {
     CheckMembers arch = members("std_arch");
 
-    assertEquals(List.of(2, 2), meets(arch));
+    // Each rib on its two springings. The girders rest on nothing of the type's own.
+    assertEquals(List.of(2, 2, 0, 0), meets(arch));
     assertTrue(arch.guides().stream().allMatch(CheckMembers.Guide::beside));
     assertFalse(arch.braces().isEmpty());
-    // An end on the rib has its blocks; one on the edge and one under the deck have none.
-    assertTrue(arch.braces().stream().anyMatch(brace -> !brace.first().isEmpty()));
-    assertTrue(arch.braces().stream().allMatch(brace -> brace.last().isEmpty()));
+    // A hanger or a post has the blocks of the rib at one end and of the girder at the other. A
+    // crossbeam, from a guide that is not built, has none at either.
+    assertTrue(
+        arch.braces().stream()
+            .anyMatch(brace -> !brace.first().isEmpty() && !brace.last().isEmpty()));
+    assertTrue(
+        arch.braces().stream()
+            .anyMatch(brace -> brace.first().isEmpty() && brace.last().isEmpty()));
+    assertTrue(
+        arch.braces().stream()
+            .allMatch(brace -> brace.first().isEmpty() == brace.last().isEmpty()));
   }
 
   @Test
@@ -307,11 +324,12 @@ final class MembersTest {
   }
 
   @Test
-  void aCableMeetsItsTowersAndTheStaysMeetItsEndsAndTheirAnchorages() {
+  void aCableMeetsItsTowersAndTheStaysAndTheGirdersMeetTheAnchorages() {
     CheckMembers hung = members("std_suspension");
 
-    // Each cable, then each stay at the start and each at the end.
-    assertEquals(List.of(3, 3, 1, 1, 2, 2), meets(hung));
+    // Each cable, then each stay at the start, each at the end and each girder. The stays come down
+    // onto the girders, and the anchorages hold those.
+    assertEquals(List.of(3, 3, 0, 0, 1, 1, 2, 2), meets(hung));
   }
 
   @Test

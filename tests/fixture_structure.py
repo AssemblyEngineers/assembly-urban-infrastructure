@@ -474,7 +474,33 @@ def stop_for_what_the_check_finds(ae, site):
 
 
 # A road with one corner, and a suspension bridge on a stretch of it that starts and ends beside the
-# corner.
+# corner. The type is the test's own, narrow enough to stay inside the small site, which the towers
+# of std_suspension reach out of.
+SLIM_SUSPENSION = """
+bridge_type slim_suspension {
+  max_span = 256
+  abutment = anchorage
+  guides = [
+    { name = cable side = both across = 1 from = 1/4 to = 3/4 up = 3 share = 1/8 up_middle = 3 part = cable },
+    { name = stay_start side = both across = 1 to = 1/4 up_end = 3 share_end = 1/8 part = cable },
+    { name = stay_end side = both across = 1 from = 3/4 up = 3 share = 1/8 up_end = 0 share_end = 0 part = cable },
+    { name = edge side = both across = 1 },
+    { name = rail side = both }
+  ]
+  supports = [
+    { part = tower at = 1/4 to = cable side = both across = 2 rise = 3 long = 3 footing = footing },
+    { part = tower at = 3/4 to = cable side = both across = 2 rise = 3 long = 3 footing = footing },
+    { part = anchorage at = 0 to = stay_start side = both across = 2 long = 4 footing = footing },
+    { part = anchorage at = 1 to = stay_end side = both across = 2 long = 4 footing = footing }
+  ]
+  braces = [
+    { brace = hanger from = cable to = edge every = 6 start = 1 }
+  ]
+  slots = [
+    { name = parapet follows = rail up = 1 }
+  ]
+}
+"""
 BENT_ROAD = """
 road road {
   line = [[4, -60, 10], [25, -60, 4], [21, -60, 28]]
@@ -485,7 +511,7 @@ road road {
 """
 BENT_STRETCH = """
 test_structure one {
-  type = std_suspension
+  type = slim_suspension
   carries = road
   from = 25
   to = 45
@@ -501,7 +527,7 @@ def carry_a_stretch_of_a_bent_road(ae, site):
     them."""
     (site / "post.ae").unlink()
     (site / "road.ae").write_text(BENT_ROAD)
-    (site / "structure.ae").write_text(BENT_STRETCH)
+    (site / "structure.ae").write_text(SLIM_SUSPENSION + BENT_STRETCH)
     inputs = inputs_with_the_kit_blocks(site)
     results = solve_stale(ae, site, inputs)
     assert list(results) == ["road", "one"], results

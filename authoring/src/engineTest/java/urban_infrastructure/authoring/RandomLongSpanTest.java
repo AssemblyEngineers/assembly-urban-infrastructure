@@ -41,17 +41,38 @@ final class RandomLongSpanTest {
   /// bend pushes into one block.
   private static final String TOWERS_MEET = "fail the check fixed_supports_are_apart";
 
+  /// The same on a bend tight enough for the towers, which stand four blocks out, to reach over the
+  /// road beyond it too. The check then names that row first and this one after it.
+  private static final String TOWERS_MEET_OVER_THE_ROAD = "Also failed: fixed_supports_are_apart.";
+
   /// The text of each type by its name: the three that ship and copies of them.
   private static Map<String, String> types() {
     var types = new LinkedHashMap<String, String>();
     for (String type : List.of("std_arch", "std_truss", "std_suspension")) {
       types.put(type, TypeSources.library());
     }
-    copy(types, "arch_through", "std_arch", "up = -9 up_middle = 3", "up = -6 up_middle = 8");
-    copy(types, "arch_low_deck", "std_arch", "up = -9 up_middle = 3", "up = -2 up_middle = 12");
+    // The beams between the ribs hang on the guide `crown`, which has the rib's height at the
+    // quarters, so a copy that moves the rib moves the crown with it.
+    String crown = "up = 0 share = 3/20 up_middle = 3";
+    copy(
+        types,
+        "arch_through",
+        "std_arch",
+        "up = -9 up_middle = 3",
+        "up = -6 up_middle = 8",
+        crown,
+        "up = 4 share = 3/20 up_middle = 8");
+    copy(
+        types,
+        "arch_low_deck",
+        "std_arch",
+        "up = -9 up_middle = 3",
+        "up = -2 up_middle = 12",
+        crown,
+        "up = 8 share = 3/20 up_middle = 12");
     copy(types, "truss_tall", "std_truss", "up = 7", "up = 11");
     copy(types, "truss_short_bays", "std_truss", "every = 6 step", "every = 4 step");
-    copy(types, "susp_tall", "std_suspension", "rise = 3", "rise = 14");
+    copy(types, "susp_tall", "std_suspension", "rise = 5", "rise = 14");
     copy(types, "susp_thirds", "std_suspension", "1/4", "1/3", "3/4", "2/3");
     return types;
   }
@@ -176,9 +197,10 @@ final class RandomLongSpanTest {
 
     if (outcome instanceof Stopped stopped) {
       String reason = stopped.summary();
+      boolean towersMeet =
+          reason.contains(TOWERS_MEET) || reason.endsWith(TOWERS_MEET_OVER_THE_ROAD);
       boolean odd =
-          reason.contains("cannot be planned")
-              || reason.contains("fail the check") && !reason.contains(TOWERS_MEET);
+          reason.contains("cannot be planned") || reason.contains("fail the check") && !towersMeet;
       return new Judged(false, odd ? Optional.of(reason) : Optional.empty());
     }
     // A carried deck is not among the cells laid, and on a slant or a bend what stands beside it

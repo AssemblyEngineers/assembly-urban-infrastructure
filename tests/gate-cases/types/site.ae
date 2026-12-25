@@ -3,5 +3,5 @@ site urban_infrastructure_types {
   language = 1
   uses = ["earthworks", "urban_infrastructure", "roadfixture", "structurefixture", "walltunnelfixture"]
   dimension = "minecraft:overworld"
-  bounds = { min = [0, -61, 0] max = [283, 15, 239] }
+  bounds = { min = [0, -61, 0] max = [283, 15, 241] }
 }

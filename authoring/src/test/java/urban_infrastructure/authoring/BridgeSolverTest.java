@@ -185,12 +185,13 @@ final class BridgeSolverTest {
   @Test
   void stopsASupportAtAFixedPlaceWhoseGuideDoesNotRunThere() {
     BridgeSite site = BridgeSite.straight("std_suspension", 64).valley(64);
-    site.types = site.types.replace("at = 0 to = stay_start", "at = 0 to = cable");
+    assertTrue(site.types.contains("at = 0 to = girder"), site.types);
+    site.types = site.types.replace("at = 0 to = girder", "at = 0 to = cable");
 
     Stopped stopped = site.stopped();
 
     assertTrue(
-        stopped.summary().endsWith("it holds up cable, which does not run at station 2."),
+        stopped.summary().endsWith("it holds up cable, which does not run at station 5."),
         stopped.summary());
   }
 

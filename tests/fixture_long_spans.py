@@ -48,23 +48,29 @@ class Stand:
     z: int
     last: int = 56
     first: int = 8
+    reach: int = 8
 
     @property
     def origin(self):
-        return (0, self.z - 8)
+        return (0, self.z - self.reach)
 
     @property
     def size(self):
-        return (self.last + 8, 16)
+        return (self.last + 8, 2 * self.reach)
 
 
-# The copy of `std_arch`, with the deck near the foot of a higher rib.
+# The copy of `std_arch`, with the deck near the foot of a higher rib. The guide `crown`, on which
+# the beams between the ribs hang, has the rib's height at the quarters, so it moves with the rib.
 COPY = "low_arch"
-COPY_RIB = "up = -5 up_middle = 9"
+COPY_CHANGES = (
+    ("up = -9 up_middle = 3", "up = -5 up_middle = 9"),
+    ("up = 0 share = 3/20 up_middle = 3", "up = 5 share = 3/20 up_middle = 9"),
+)
 STANDS = (
     Stand("arch", "std_arch", 8),
     Stand("truss", "std_truss", 24),
-    Stand("hung", "std_suspension", 40),
+    # The footings of its towers reach 8 blocks to each side of the line.
+    Stand("hung", "std_suspension", 40, reach=9),
     Stand("copy", COPY, 56),
 )
 
@@ -72,9 +78,10 @@ STANDS = (
 def copied_type():
     """The text of `std_arch` under the site's own name, its rib at another height."""
     (text,) = [body for name, body in shipped_kits.built_in_types() if name == "std_arch"]
-    rib = "up = -9 up_middle = 3"
-    assert text.count(rib) == 1, text
-    return f"bridge_type {COPY} {{{text.replace(rib, COPY_RIB)}}}\n"
+    for old, new in COPY_CHANGES:
+        assert text.count(old) == 1, text
+        text = text.replace(old, new)
+    return f"bridge_type {COPY} {{{text}}}\n"
 
 
 def design(stand, *members):
@@ -172,19 +179,19 @@ def assert_shapes(cells):
     arch, truss, hung, copy = STANDS
     middle = (arch.first + arch.last) // 2
     for stand, above, below in ((arch, 3, 0), (copy, 9, 0), (truss, 7, 0), (hung, 1, 0)):
-        for side in (-4, -3, 3, 4):
+        for side in (-6, -5, -4, -3, 3, 4, 5, 6):
             found = heights(cells[stand.name], stand, side)
             other = heights(cells[stand.name], stand, -side)
             assert found == other, (stand.name, side, {x: (sorted(found.get(x, set()) ^ other.get(x, set()))) for x in set(found) | set(other) if found.get(x) != other.get(x)})
     # The rib of the arch rises past the deck, the copy's farther.
-    assert max(heights(cells["arch"], arch, 4)[middle]) == DECK + 9
-    assert max(heights(cells["copy"], copy, 4)[middle]) == DECK + 15
+    assert max(heights(cells["arch"], arch, 4)[middle]) == DECK + 13
+    assert max(heights(cells["copy"], copy, 4)[middle]) == DECK + 19
     # The top chord of the truss is 7 over its deck.
     assert max(heights(cells["truss"], truss, 4)[middle]) == DECK + 7
     # The towers of the suspension bridge stand over everything else of it.
     towers = max(y for _, y, _ in built(cells["hung"]))
-    assert towers > DECK + 8, towers
-    assert {x for x, y, _ in built(cells["hung"]) if y == towers} <= {19, 20, 21, 43, 44, 45}
+    assert towers == DECK + 17, towers
+    assert {x for x, y, _ in built(cells["hung"]) if y == towers} <= {*range(18, 23), *range(42, 47)}
 
 
 def too_long(ae, site):
@@ -246,10 +253,12 @@ def verify_long_spans(runtime, target):
     with private_site(target) as site:
         said, cells, goldens = results(ae, site)
         assert said == {
-            "arch": "1 span of 43 stations." + CHECKED,
+            "arch": "1 span of 37 stations." + CHECKED,
             "truss": "1 span of 45 stations." + CHECKED,
-            "hung": "3 spans, the longest 21 stations." + CHECKED,
-            "copy": "1 span of 43 stations." + CHECKED,
+            # On a line this short each anchorage, 10 long, reaches its tower, so only the middle is
+            # a span.
+            "hung": "1 span of 19 stations." + CHECKED,
+            "copy": "1 span of 37 stations." + CHECKED,
         }, said
         assert_shapes(cells)
         assert_goldens(goldens)

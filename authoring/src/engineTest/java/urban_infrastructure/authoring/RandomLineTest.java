@@ -32,6 +32,12 @@ final class RandomLineTest {
       List.of(
           at(0, 100, 0), at(-57, 100, -12), at(-75, 100, 18), at(-78, 100, 52), at(-99, 100, 71));
 
+  /// A second curve that stops the arch alone, in the same way. One of its hangers, which stand
+  /// every 4 stations, is under a bend of radius 14.
+  private static final List<Position> ARCH_STOPPED =
+      List.of(
+          at(0, 100, 0), at(1, 100, -42), at(-57, 100, -61), at(-71, 100, -30), at(-33, 100, 5));
+
   /// Level lines of 2 to 4 legs at random headings, with and without arcs, that a deck lays on.
   private static List<StructureLine> curves(long seed) {
     var random = new Random(seed);
@@ -108,7 +114,7 @@ final class RandomLineTest {
   }
 
   @Test
-  void theCurvesLayOutButForTheOneWhoseLineEndsStayOnTheDeck() {
+  void theCurvesLayOutButForThoseWhoseLineEndsStayOnTheDeck() {
     for (String name : TYPES) {
       var stopped = new ArrayList<List<Position>>();
       for (StructureLine line : CURVES) {
@@ -118,7 +124,8 @@ final class RandomLineTest {
               stopped.add(line.corners());
             });
       }
-      assertEquals(List.of(STOPPED), stopped, name);
+      var expected = name.equals("std_arch") ? List.of(ARCH_STOPPED, STOPPED) : List.of(STOPPED);
+      assertEquals(expected, stopped, name);
     }
   }
 

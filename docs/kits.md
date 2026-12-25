@@ -99,7 +99,7 @@ Carries the deck of std_arch on its ribs where they are below it.
 
 #### `crossbeam`
 
-Runs under the deck of std_arch and std_truss from one side to the other.
+Runs from one side to the other: under the deck of std_arch, std_truss and std_suspension, and high over the road between the ribs of the arch and the legs of each tower.
 
 ![crossbeam of modern_concrete](kits/modern_concrete/brace_crossbeam.svg)
 
@@ -236,7 +236,7 @@ Carries the deck of std_arch on its ribs where they are below it.
 
 #### `crossbeam`
 
-Runs under the deck of std_arch and std_truss from one side to the other.
+Runs from one side to the other: under the deck of std_arch, std_truss and std_suspension, and high over the road between the ribs of the arch and the legs of each tower.
 
 ![crossbeam of plain_stone](kits/plain_stone/brace_crossbeam.svg)
 

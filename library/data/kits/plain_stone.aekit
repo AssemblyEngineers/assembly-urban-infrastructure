@@ -70,7 +70,8 @@ brace post {
   steep = "minecraft:stone_brick_wall"
 }
 
-# Runs under the deck of std_arch and std_truss from one side to the other.
+# Runs from one side to the other: under the deck of std_arch, std_truss and std_suspension, and
+# high over the road between the ribs of the arch and the legs of each tower.
 brace crossbeam {
   flat = "minecraft:polished_andesite"
   gentle = "minecraft:polished_andesite_slab"
