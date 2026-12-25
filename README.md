@@ -919,8 +919,13 @@ place them again.
 
 A saved bridge keeps its form. On one with a path, the tool takes a new path and refuses a road and
 stations. On one that carries a road, it takes another road or new stations and refuses a path and
-an empty pick. To change the form, delete the bridge and place a new one. Studio words these
-refusals itself.
+an empty pick. A bridge moved to another road keeps its `from` and `to`, which the tool can't take
+away, so type them again when the new road is shorter or you want another stretch. To change the
+form, delete the bridge and place a new one.
+
+A saved bridge that has no line yet takes no road when it has a `width` or a `section`, and no path
+when it has `from` or `to`. No bridge takes a road that it `crosses`. Studio words these refusals
+itself.
 
 [`StructureTool`](studio/src/main/java/urban_infrastructure/studio/StructureTool.java) holds the
 table of tools. A kind of structure has a row for its tool, and a test fails when the Engine part
