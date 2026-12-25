@@ -497,9 +497,10 @@ def a_moved_pier(runtime, target):
 
 def a_moved_arch_and_a_moved_suspension_bridge(runtime, target):
     """A tree beside the deck, in the way of a rib or of a tower, is felled. When the bridge then
-    moves away, nothing of it is left, and only what was felled stays away."""
+    moves, what stands is the bridge as it is built there alone, and only what was felled stays
+    away. On this site the two places can overlap."""
     ae = runtime / "ae"
-    for kind, z, to, x in (("std_arch", 16, 26, 15), ("std_suspension", 8, 24, 9)):
+    for kind, z, to, x in (("std_arch", 16, 24, 9), ("std_suspension", 8, 23, 9)):
         standing = tree(x, z - 4 if z > 8 else z + 4, FLOOR, 17)
         trunk = {at for at, block in standing.items() if block == "oak_log"}
         with private_site(target) as site:
@@ -511,10 +512,16 @@ def a_moved_arch_and_a_moved_suspension_bridge(runtime, target):
             empty = ("minecraft:air", "minecraft:water")
             assert any(first[at][1] not in empty for at in trunk), (kind, first)
 
-            second = world.build(own("arch", to, f"type = {kind}", "in_water = yes"))
-            new = {at for at, (_, to) in second.items() if to not in (*empty, world.start(at))}
-            left = {at: block for at, block in world.now.items() if at not in new}
-            assert set(left) <= cut and set(left.values()) <= {"minecraft:air"}, (kind, left)
+            moved = own("arch", to, f"type = {kind}", "in_water = yes")
+            world.build(moved)
+        with private_site(target) as site:
+            prepare(site, "")
+            alone = Built(ae, site, standing)
+            alone.build(moved)
+        missing = dict(alone.now.items() - world.now.items())
+        assert not missing, (kind, missing)
+        left = dict(world.now.items() - alone.now.items())
+        assert set(left) <= cut and set(left.values()) <= {"minecraft:air"}, (kind, left)
 
 
 def a_built_block_in_the_way(runtime, target):
