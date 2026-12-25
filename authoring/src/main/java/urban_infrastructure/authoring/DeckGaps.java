@@ -14,8 +14,9 @@ import urban_infrastructure.SolvedCell;
 /// Cuts the gaps out of a bridge's own deck. The Engine lays a section over its whole stretch and
 /// fills holes between sections side by side, so leaving stretches out of the sweep loses blocks
 /// beside a gap too. Every block of the deck outside a gap is one that the deck drawn without gaps
-/// has, as the Engine lowers it: what the cut sweep no longer sets is saved one by one. Which of
-/// two sections has a block they share stays the Engine's to say, by the keys of the sweep.
+/// has, as the Engine lowers it: what the cut sweep no longer sets is saved one by one. No block of
+/// the deck is left in a gap. Which of two sections has a block they share stays the Engine's to
+/// say, by the keys of the sweep.
 final class DeckGaps {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
@@ -58,7 +59,8 @@ final class DeckGaps {
   }
 
   /// The blocks of the deck outside every gap that the sweep does not set as a deck. A run that
-  /// reaches one of them would set it too, so it is given up, which can add more.
+  /// reaches one of them, or one inside a gap, would set it too, so it is given up, which can
+  /// change more.
   private List<SolvedCell> patch(Spare spare) {
     var drawn = new TreeMap<Position, LoweredCell>(ORDER);
     drawn.putAll(lower(frame.wholeDeck));
@@ -67,12 +69,39 @@ final class DeckGaps {
       Map<Position, LoweredCell> swept = lower(frame.columns);
       var missing = new TreeMap<Position, LoweredCell>(drawn);
       missing.keySet().removeIf(at -> swept.containsKey(at) && deck(swept.get(at)));
-      if (!releaseAt(missing.keySet(), spare)) {
+      var inside = new HashSet<Position>();
+      swept.forEach((at, cell) -> {
+        if (deck(cell) && frame.gapped(at)) {
+          inside.add(at);
+        }
+      });
+      var wrong = new HashSet<Position>(inside);
+      wrong.addAll(missing.keySet());
+      boolean released = releaseAt(wrong, spare);
+      // A block that the filling alone sets in a gap is of no run. The nearest runs about it make
+      // it, at most the deck's width away.
+      for (long reach = 1; !released && reach <= frame.right - frame.left; reach++) {
+        released = releaseAt(beside(inside, reach), spare);
+      }
+      if (!released) {
         return missing.entrySet().stream()
             .map(cell -> new SolvedCell(cell.getKey(), null, cell.getValue().part().orElseThrow()))
             .toList();
       }
     }
+  }
+
+  /// The blocks level with some blocks and no more than `reach` columns from one, either way.
+  private static Set<Position> beside(Set<Position> blocks, long reach) {
+    var beside = new HashSet<Position>();
+    for (Position at : blocks) {
+      for (long x = at.x() - reach; x <= at.x() + reach; x++) {
+        for (long z = at.z() - reach; z <= at.z() + reach; z++) {
+          beside.add(new Position(x, at.y(), z));
+        }
+      }
+    }
+    return beside;
   }
 
   /// Whether a cell is one of a deck, at a station with an even number or an odd one.

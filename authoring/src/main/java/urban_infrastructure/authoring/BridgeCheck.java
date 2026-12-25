@@ -114,7 +114,7 @@ final class BridgeCheck {
         };
     var covered = new HashSet<Position>(stations);
     if (reach >= 0) {
-      for (Path.BandCell cell : line.line().cells(2 * reach + 1)) {
+      for (Path.BandCell cell : band(line, reach)) {
         Position at = cell.at();
         int station = abreast.station(at);
         covered.add(new Position(at.x(), line.stations().get(station).y(), at.z()));
@@ -126,11 +126,19 @@ final class BridgeCheck {
             .filter(cell -> cell.getValue().part().filter(BridgeCheck::deck).isPresent())
             .map(cell -> new Position(cell.getKey().x(), 0, cell.getKey().z()))
             .collect(Collectors.toCollection(HashSet::new));
-    line.line()
-        .cells(2 * (reach + 1) + 1)
-        .forEach(cell -> open.add(new Position(cell.at().x(), 0, cell.at().z())));
+    // One column past the deck, where the line can be laid that wide.
+    band(line, reach + 1).forEach(cell -> open.add(new Position(cell.at().x(), 0, cell.at().z())));
     open.removeIf(gapped.negate());
     return new DeckColumns(covered, open);
+  }
+
+  /// The columns of the widest band of a line that can be laid, of at most so many to either side.
+  private static List<Path.BandCell> band(StructureLine line, long side) {
+    try {
+      return line.line().cells(2 * side + 1);
+    } catch (IllegalArgumentException unfit) {
+      return side == 0 ? List.of() : band(line, side - 1);
+    }
   }
 
   /// Whether a part is of a deck.
