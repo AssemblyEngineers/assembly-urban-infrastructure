@@ -197,9 +197,7 @@ final class CheckWater {
     // at an inner one.
     boolean eastWest = side.equals("east") || side.equals("west");
     String part =
-        quarter.endsWith("first")
-            ? eastWest ? "north" : "west"
-            : eastWest ? "south" : "east";
+        quarter.endsWith("first") ? eastWest ? "north" : "west" : eastWest ? "south" : "east";
     String facing = state.property("facing", "north");
     String shape = state.property("shape", "straight");
     List<String> around = List.of("north", "east", "south", "west");
