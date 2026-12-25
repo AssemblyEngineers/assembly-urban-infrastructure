@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
@@ -26,16 +27,20 @@ import java.util.function.IntToLongFunction;
 import java.util.function.LongBinaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.engine.plan.lower.EngineLowering;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import urban_infrastructure.authoring.check.CheckKind;
 import urban_infrastructure.authoring.check.CheckReport;
 import urban_infrastructure.authoring.check.CheckRequest;
@@ -121,19 +126,20 @@ final class CheckedLayoutTest {
             });
   }
 
-  private static Laid lay(String type, StructureLine line, TypeDeck deck, Ground ground) {
-    var types = TypeLayoutTest.builtIn();
+  private static TypeLayout layout(
+      Map<String, Element> types, String type, StructureLine line, TypeDeck deck, Ground ground) {
     StructureType read = StructureType.read(TypeSite.problem(types), new Name(type), BRIDGE);
-    TypeLayout layout =
-        TypeLayout.lay(
-            read,
-            new TypeRequest(
-                line,
-                forms -> EngineLowering.lower(SITE, forms),
-                KIT,
-                ground,
-                TypeSite.ROLES,
-                deck));
+    return TypeLayout.lay(
+        read,
+        new TypeRequest(
+            line, forms -> EngineLowering.lower(SITE, forms), KIT, ground, TypeSite.ROLES, deck));
+  }
+
+  private static Laid lay(String type, StructureLine line, TypeDeck deck, Ground ground) {
+    return laid(layout(TypeLayoutTest.builtIn(), type, line, deck, ground), line, deck);
+  }
+
+  private static Laid laid(TypeLayout layout, StructureLine line, TypeDeck deck) {
     var lowered = assertInstanceOf(Lowered.class, EngineLowering.lower(SITE, layout.forms()));
     Set<Position> carried =
         deck instanceof TypeDeck.Carried host
@@ -177,6 +183,114 @@ final class CheckedLayoutTest {
         return false;
       }
     };
+  }
+
+  /// The blocks of a line of a brace and of its joints.
+  private static List<Position> blocks(BraceLine line) {
+    var blocks = new ArrayList<>(line.blocks());
+    blocks.addAll(line.jointBlocks());
+    return blocks;
+  }
+
+  /// The fewest clear blocks between a surface block of the deck and a block of a line above it.
+  private static long clearOverDeck(List<Position> line, Set<Position> deck) {
+    return line.stream()
+        .flatMapToLong(at ->
+            deck.stream()
+                .filter(top -> top.x() == at.x() && top.z() == at.z() && top.y() < at.y())
+                .mapToLong(top -> at.y() - top.y() - 1))
+        .min()
+        .orElse(Long.MAX_VALUE);
+  }
+
+  private static Set<Position> surface(Laid laid) {
+    var surface = new HashSet<Position>();
+    laid.cells()
+        .forEach((at, cell) -> {
+          if (cell.part().filter(part -> part.role() == TypeSite.ROLES.surface()).isPresent()) {
+            surface.add(at);
+          }
+        });
+    assertFalse(surface.isEmpty());
+    return surface;
+  }
+
+  /// Lays `std_arch` and a copy of it without `clear_over_deck`. What the arch lays has to be the
+  /// copy's lines that leave 4 blocks clear or run under the deck, and both have to pass the check.
+  ///
+  /// @return how many beams from crown to crown the arch lays, and how many the copy
+  private static List<Long> crownBeams(StructureLine line, long width) {
+    TypeDeck deck =
+        width > 9 ? TypeDeck.carried(width, 1) : TypeDeck.section(new Name("deck_" + width));
+    String source = EngineSite.builtIn("std_arch").replace("clear_over_deck = 4", "");
+    TypeLayout arch = layout(TypeLayoutTest.builtIn(), "std_arch", line, deck, ground(LEVEL));
+    TypeLayout copy = layout(TypeText.read(source), "std_arch", line, deck, ground(LEVEL));
+    // A host's deck is what it is, and the bridge's own is read from the cells it lowers to.
+    Set<Position> surface =
+        width > 9 ? EngineSite.hostDeck(line, width, 1) : surface(laid(arch, line, deck));
+
+    // The records from the fourth on are the two that carry the beams from crown to crown.
+    assertEquals(
+        copy.braceLines().stream()
+            .filter(beam -> beam.row() < 3 || clearOverDeck(blocks(beam), surface) >= 4)
+            .map(CheckedLayoutTest::blocks)
+            .toList(),
+        arch.braceLines().stream().map(CheckedLayoutTest::blocks).toList());
+    assertEquals(List.of(), failed(laid(arch, line, deck).check(LEVEL)));
+    assertEquals(List.of(), failed(laid(copy, line, deck).check(LEVEL)));
+
+    return Stream.of(arch, copy)
+        .map(layout -> layout.braceLines().stream().filter(beam -> beam.row() >= 3).count())
+        .toList();
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "17, 0, 4",
+    "24, 0, 4",
+    "30, 0, 4",
+    "31, 2, 4",
+    "37, 2, 4",
+    "38, 4, 4",
+    "44, 4, 4",
+    "49, 6, 6"
+  })
+  void aStraightArchLaysNoBeamThatHangsLowOverTheRoad(int stations, long beams, long all) {
+    for (long width : new long[] {5, 9, 13}) {
+      assertEquals(
+          List.of(beams, all),
+          crownBeams(EngineSite.straight(stations - 1, 0, 0), width),
+          "width " + width);
+    }
+  }
+
+  @Test
+  void aClimbingArchAndABentOneLayNoBeamThatHangsLowOverTheRoad() {
+    assertEquals(List.of(2L, 4L), crownBeams(EngineSite.straight(36, 4, 0), 5));
+    assertEquals(List.of(2L, 4L), crownBeams(EngineSite.turn(8, 1), 5));
+    // Climbing on a slant, with its own deck and with a host's.
+    assertEquals(List.of(2L, 4L), crownBeams(EngineSite.straight(30, 8, 6), 9));
+    assertEquals(List.of(2L, 4L), crownBeams(EngineSite.straight(28, 2, 5), 13));
+  }
+
+  /// The member says nothing about a line that runs under the deck.
+  @Test
+  void aBeamUnderTheDeckIsLaidWhateverItsRecordAsksToLeaveClear() {
+    String under = "to = under to_side = opposite every = 8";
+    String source = EngineSite.builtIn("std_arch");
+    String asking = source.replace(under, under + " clear_over_deck = 384");
+    assertNotEquals(source, asking);
+    StructureLine line = EngineSite.straight(48, 0, 0);
+    TypeDeck deck = TypeDeck.section(new Name("deck_5"));
+    Ground ground = ground(LEVEL);
+
+    assertEquals(
+        layout(TypeLayoutTest.builtIn(), "std_arch", line, deck, ground).braceLines().stream()
+            .map(CheckedLayoutTest::blocks)
+            .toList(),
+        layout(TypeText.read(asking), "std_arch", line, deck, ground).braceLines().stream()
+            .map(CheckedLayoutTest::blocks)
+            .toList());
   }
 
   private static List<String> failed(CheckReport report) {
