@@ -276,4 +276,24 @@ final class BridgeWaterTest {
     assertEquals(5, under.size());
     assertEquals(under, written);
   }
+
+  @Test
+  void keepsAColumnWetThatTookALoneSourceWhenItIsSolvedAgain() {
+    Position at = foot(wideWater());
+    BridgeSite site = wideWater();
+    // A stream with one source in it, which the game would not make again beside flowing water.
+    for (long x = 5; x <= 35; x++) {
+      for (long z = -6; z <= 6; z++) {
+        for (long y = 36; y <= SURFACE; y++) {
+          site.plants.put(new Position(x, y, z), water(3));
+        }
+      }
+    }
+    site.plants.put(at, water(0));
+    site.build(solve(site));
+
+    Solved again = solve(site);
+
+    assertTrue(cells(site, again, PIER, "true").contains(at));
+  }
 }
