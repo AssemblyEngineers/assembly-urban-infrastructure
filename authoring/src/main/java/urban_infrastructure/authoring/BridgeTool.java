@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.GestureInput;
@@ -55,50 +56,70 @@ final class BridgeTool implements Tool {
 
   @Override
   public Session scratch(Name kind, Name element) {
-    return new Placing(true, false, false, -1);
+    return new Placing(Saved.NOTHING);
   }
 
   @Override
   public Session begin(Element element) {
-    boolean unsized =
-        !element.has(Bridge.WIDTH.name()) && !element.has(StructureMembers.SECTION.name());
-    boolean radius = element.has(StructureMembers.RADIUS.name());
-    return new Placing(
-        unsized,
-        element.has(StructureMembers.PATH.name()),
-        element.has(StructureMembers.CARRIES.name()),
-        radius ? element.integers(StructureMembers.RADIUS.name()).size() : -1);
+    return new Placing(Saved.of(element));
+  }
+
+  /// What the design already writes of a bridge, none of which the tool can take away.
+  ///
+  /// @param unsized whether the bridge has nothing that draws its own deck
+  /// @param drawn whether it has a path of its own, so that it can carry nothing
+  /// @param carried whether it names what it carries, so that it has no path to draw
+  /// @param stationed whether it has a station and no path, so that only a road fits it
+  /// @param crossed what it passes over, none of which it can carry
+  /// @param radii how many radii it writes, or -1 when it writes none
+  private record Saved(
+      boolean unsized,
+      boolean drawn,
+      boolean carried,
+      boolean stationed,
+      List<Name> crossed,
+      int radii) {
+    static final Saved NOTHING = new Saved(true, false, false, false, List.of(), -1);
+
+    static Saved of(Element element) {
+      boolean unsized =
+          !element.has(Bridge.WIDTH.name()) && !element.has(StructureMembers.SECTION.name());
+      boolean drawn = element.has(StructureMembers.PATH.name());
+      boolean station =
+          element.has(StructureMembers.FROM.name()) || element.has(StructureMembers.TO.name());
+      Name crosses = Bridge.CROSSES.name();
+      var crossed =
+          IntStream.range(0, element.has(crosses) ? element.count(crosses) : 0)
+              .mapToObj(i -> element.element(crosses, i))
+              .toList();
+      Name radius = StructureMembers.RADIUS.name();
+      return new Saved(
+          unsized,
+          drawn,
+          element.has(StructureMembers.CARRIES.name()),
+          station && !drawn,
+          crossed,
+          element.has(radius) ? element.integers(radius).size() : -1);
+    }
   }
 
   /// One placing of a bridge, which holds the proposal so far. It has no points to drag.
   private static final class Placing implements Session {
-    /// Whether the bridge has nothing that draws its own deck.
-    private final boolean unsized;
-
-    /// Whether the design gives the bridge a path of its own, so that it can carry nothing.
-    private final boolean drawn;
-
-    /// Whether the design names what the bridge carries, so that it has no path to draw.
-    private final boolean carried;
-
-    /// How many radii the design writes, or -1 when it writes none.
-    private final int radii;
+    private final Saved saved;
 
     private List<Edit> path = List.of();
     private List<Edit> road = List.of();
     private List<Edit> stretch = List.of();
     private State preview = new State(List.of(), new Proposal(List.of()));
 
-    Placing(boolean unsized, boolean drawn, boolean carried, int radii) {
-      this.unsized = unsized;
-      this.drawn = drawn;
-      this.carried = carried;
-      this.radii = radii;
+    Placing(Saved saved) {
+      this.saved = saved;
     }
 
     @Override
     public State gesture(GestureInput input) {
-      if (carried
+      if (saved.carried()
+          || saved.stationed()
           || !road.isEmpty()
           || !(input instanceof SequenceInput(var points))
           || !drawable(points)) {
@@ -115,19 +136,22 @@ final class BridgeTool implements Tool {
     }
 
     /// An empty selection takes a new bridge's road away. A bridge that the design has on a road
-    /// refuses it, so that previewing an untouched selection leaves it as it was opened.
+    /// refuses it, so that previewing an untouched selection leaves it as it was opened. A bridge
+    /// with a deck of its own and no line takes no road, since `carries` allows no width or section
+    /// beside it, and no bridge takes a road that it crosses.
     @Override
     public State pick(Name pick, List<Name> elements) {
-      if (drawn
+      if (saved.drawn()
           || !path.isEmpty()
           || !pick.equals(ROAD)
           || elements.size() > 1
-          || carried && elements.isEmpty()) {
+          || saved.carried() && elements.isEmpty()
+          || !saved.carried() && !saved.unsized()
+          || !elements.isEmpty() && saved.crossed().contains(elements.getFirst())) {
         throw new ToolInputRefused();
       }
       if (elements.isEmpty()) {
         road = List.of();
-        stretch = List.of();
       } else {
         road = List.of(Edit.word(StructureMembers.CARRIES.name(), elements.getFirst()));
       }
@@ -136,8 +160,7 @@ final class BridgeTool implements Tool {
 
     @Override
     public State range(Name range, Rational from, Rational to) {
-      boolean onRoad = carried || !road.isEmpty();
-      if (!onRoad || !range.equals(STATIONS) || !span(from, to)) {
+      if (!onRoad() || !range.equals(STATIONS) || !span(from, to)) {
         throw new ToolInputRefused();
       }
       stretch =
@@ -152,12 +175,18 @@ final class BridgeTool implements Tool {
     private State propose(List<OverlayMark> marks) {
       var edits = new ArrayList<Edit>(path);
       edits.addAll(road);
-      edits.addAll(stretch);
-      if (unsized && !path.isEmpty()) {
+      // Studio holds typed stations for the whole session and goes on showing them, so they are
+      // kept while the pick is empty and written once there is a road again.
+      if (onRoad()) edits.addAll(stretch);
+      if (saved.unsized() && !path.isEmpty()) {
         edits.add(new Edit(Bridge.WIDTH.name(), Long.toString(NEW_WIDTH)));
       }
       preview = new State(List.of(), new Proposal(edits), marks);
       return preview;
+    }
+
+    private boolean onRoad() {
+      return saved.carried() || !road.isEmpty();
     }
 
     /// Whether the points can be a path: at least two, no two in a row in one column, and as many
@@ -165,7 +194,7 @@ final class BridgeTool implements Tool {
     private boolean drawable(List<Position> points) {
       if (points.size() < 2
           || points.size() > LaidLine.MAX_CORNERS
-          || radii >= 0 && radii != points.size() - 2) {
+          || saved.radii() >= 0 && saved.radii() != points.size() - 2) {
         return false;
       }
       for (int i = 1; i < points.size(); i++) {
