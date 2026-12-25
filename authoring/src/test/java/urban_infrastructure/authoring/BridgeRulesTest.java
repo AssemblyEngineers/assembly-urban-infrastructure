@@ -169,6 +169,14 @@ final class BridgeRulesTest {
     into.bridge.put("in_water", 1);
     BridgeSite nothingAsked = flooded(hanging(5), 58);
     nothingAsked.settings.put("clear_over_water", 0L);
+    // One block short of the 6 is too low for the place, not only for the finished bridge.
+    BridgeSite short1 = flooded(hanging(5), 53);
+    assertTrue(
+        short1
+            .stopped()
+            .summary()
+            .contains("a leg that ends in the air would be too low over water"),
+        short1.stopped().summary());
 
     // Water that keeps a support out stops the solve, as under a cap, until in_water allows for it.
     assertTrue(
