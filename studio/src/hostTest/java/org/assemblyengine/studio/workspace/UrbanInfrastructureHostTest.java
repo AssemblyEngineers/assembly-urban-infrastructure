@@ -165,7 +165,9 @@ class UrbanInfrastructureHostTest {
       window.run("tools.commit");
       window.awaitDesign("post.ae", "bridge bridge_1 {");
 
-      window.press("solve");
+      PALETTE.start(window, "solve", "Solve");
+      cancel(window, startOfPreview(window));
+      TOOLBAR.start(window, "solve", "Solve");
       var start = startOfPreview(window);
       assertFalse(Files.exists(window.site.resolve("data/solved/bridge_1.solved")));
       onEdt(start::doClick);
@@ -183,24 +185,28 @@ class UrbanInfrastructureHostTest {
     try (var window = HostWindow.open(temporary)) {
       for (var way : List.of(TOOLBAR, PALETTE)) {
         way.start(window, "solve-stale", "Solve stale");
-        var start = startOfPreview(window);
-        onEdt(() -> {
-          var cancel =
-              HostWindow.all(
-                      start.getParent(),
-                      AbstractButton.class,
-                      button -> "Cancel".equals(button.getText()))
-                  .getFirst();
-          cancel.doClick();
-        });
-        window.await(
-            () -> !start.isShowing() && window.view.unavailableReason("tools.scratch") == null,
-            "the preview gone");
+        cancel(window, startOfPreview(window));
       }
       try (var files = Files.walk(window.site.resolve("data"))) {
         assertEquals(List.of(), files.filter(file -> file.toString().endsWith(".solved")).toList());
       }
     }
+  }
+
+  /// Cancels the waiting preview that `start` belongs to, so that nothing runs.
+  private static void cancel(HostWindow window, AbstractButton start) throws Exception {
+    onEdt(() -> {
+      var cancel =
+          HostWindow.all(
+                  start.getParent(),
+                  AbstractButton.class,
+                  button -> "Cancel".equals(button.getText()))
+              .getFirst();
+      cancel.doClick();
+    });
+    window.await(
+        () -> !start.isShowing() && window.view.unavailableReason("tools.scratch") == null,
+        "the preview gone");
   }
 
   private static AbstractButton startOfPreview(HostWindow window) throws Exception {
