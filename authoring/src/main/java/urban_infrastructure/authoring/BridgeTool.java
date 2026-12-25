@@ -25,13 +25,15 @@ import org.assemblyengine.authoring.api.ToolRange;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.StructureMembers;
 
 /// Places a bridge in one of two forms. Drawing places a path of its own, as points in order, each
 /// at the height of the deck there. Picking a road makes the bridge carry it, and the range may
 /// then narrow it to a stretch of the road, whose stations can be pointed at on the road's line. A
-/// new bridge takes either form. A saved one keeps its own.
+/// new bridge takes either form. A saved one keeps its own. [PlacingInputs.Forms] says whether the
+/// ends of a stretch are written as stations or as positions.
 final class BridgeTool implements Tool {
   /// The narrowest deck that the default kit draws, which a new bridge on its own path starts with.
   private static final long NEW_WIDTH = 5;
@@ -67,7 +69,8 @@ final class BridgeTool implements Tool {
   /// @param unsized whether the bridge has nothing that draws its own deck
   /// @param drawn whether it has a path of its own, so that it can carry nothing
   /// @param carried whether it names what it carries, so that it has no path to draw
-  /// @param stationed whether it has a station and no path, so that only a road fits it
+  /// @param stationed whether it gives an end of a stretch and no path, so that only a road fits it
+  /// @param forms how the ends of its stretch are written
   /// @param crossed what it passes over, none of which it can carry
   /// @param radii how many radii it writes, or -1 when it writes none
   private record Saved(
@@ -75,16 +78,17 @@ final class BridgeTool implements Tool {
       boolean drawn,
       boolean carried,
       boolean stationed,
+      PlacingInputs.Forms forms,
       List<Name> crossed,
       int radii) {
-    static final Saved NOTHING = new Saved(true, false, false, false, List.of(), -1);
+    static final Saved NOTHING =
+        new Saved(true, false, false, false, PlacingInputs.Forms.NEW, List.of(), -1);
 
     static Saved of(Element element) {
       boolean unsized =
           !element.has(Bridge.WIDTH.name()) && !element.has(StructureMembers.SECTION.name());
       boolean drawn = element.has(StructureMembers.PATH.name());
-      boolean station =
-          element.has(StructureMembers.FROM.name()) || element.has(StructureMembers.TO.name());
+      boolean station = PlacingInputs.givesEnd(element);
       Name crosses = Bridge.CROSSES.name();
       var crossed =
           IntStream.range(0, element.has(crosses) ? element.count(crosses) : 0)
@@ -95,6 +99,7 @@ final class BridgeTool implements Tool {
           drawn,
           element.has(StructureMembers.CARRIES.name()),
           station && !drawn,
+          PlacingInputs.Forms.of(element),
           crossed,
           PlacingInputs.radii(element));
     }
@@ -112,7 +117,7 @@ final class BridgeTool implements Tool {
 
     private List<Edit> path = List.of();
     private List<Edit> road = List.of();
-    private List<Edit> stretch = List.of();
+    private Optional<PlacingInputs.Stations> stretch = Optional.empty();
     // The picked road, and the one the stretch was given for. Neither names a saved road.
     private List<Name> picked = List.of();
     private List<Name> stretched = List.of();
@@ -163,7 +168,7 @@ final class BridgeTool implements Tool {
         road = List.of();
       } else {
         road = List.of(Edit.word(StructureMembers.CARRIES.name(), elements.getFirst()));
-        if (!stretched.isEmpty() && !stretched.equals(elements)) stretch = List.of();
+        if (!stretched.isEmpty() && !stretched.equals(elements)) stretch = Optional.empty();
       }
       picked = List.copyOf(elements);
       lines = List.of();
@@ -185,7 +190,17 @@ final class BridgeTool implements Tool {
       if (!onRoad() || !range.equals(STATIONS)) {
         throw new ToolInputRefused();
       }
-      stretch = PlacingInputs.stretch(from, to);
+      var stations = PlacingInputs.stations(from, to);
+      PlacingInputs.requirePositions(
+          stations,
+          saved.forms(),
+          cells(),
+          road.isEmpty()
+              ? "An end of this stretch is a position, which the tool takes from the road's line."
+                  + " Pick the road first."
+              : "An end of this stretch is a position, and the tool cannot read this road's line."
+                  + " Type the position in the Inspector or the text.");
+      stretch = Optional.of(stations);
       stretched = picked;
       return propose(List.of());
     }
@@ -196,7 +211,10 @@ final class BridgeTool implements Tool {
       var edits = new ArrayList<Edit>(path);
       edits.addAll(road);
       // Stations are kept while the pick is empty, and written once their road is picked again.
-      if (onRoad()) edits.addAll(stretch);
+      if (onRoad()) {
+        stretch.ifPresent(
+            stations -> edits.addAll(PlacingInputs.stretch(stations, saved.forms(), cells())));
+      }
       if (saved.unsized() && !path.isEmpty()) {
         edits.add(new Edit(Bridge.WIDTH.name(), Long.toString(NEW_WIDTH)));
       }
@@ -206,6 +224,11 @@ final class BridgeTool implements Tool {
 
     private boolean onRoad() {
       return saved.carried() || !road.isEmpty();
+    }
+
+    /// The cell of each station of the picked road, or none while the tool does not know them.
+    private List<Position> cells() {
+      return lines.isEmpty() ? List.of() : lines.getFirst().cells();
     }
 
     @Override

@@ -144,6 +144,158 @@ final class BridgeToolTest {
     assertEquals(stations, session.state().lines());
   }
 
+  /// A road that climbs from 64 to 66 over four stations.
+  private static Element climbing() {
+    return road(new Position(0, 64, 0), new Position(4, 66, 0));
+  }
+
+  /// A level road that runs east, turns back and passes over its own station 5 going north.
+  private static Element crossingItself() {
+    return road(
+        new Position(0, 64, 0),
+        new Position(10, 64, 0),
+        new Position(10, 64, 5),
+        new Position(5, 64, 5),
+        new Position(5, 64, -5));
+  }
+
+  private static final List<String> NEW_POSITIONS =
+      List.of("carries = main_street", "from_at = [1,65,0]", "to_at = [3,66,0]");
+
+  @Test
+  void writesANewBridgesStationsOnAPickedRoadAsThePositionsOfThoseStations() {
+    Session session = onNewBridge();
+    pickElements(session, climbing());
+
+    range(session, 1, 3);
+
+    assertEquals(NEW_POSITIONS, written(session));
+  }
+
+  @Test
+  void writesStationsForANewBridgeWherePositionsCannotBeHad() {
+    var lineless = host("main_street", Map.of());
+    var tooLong = road(new Position(0, 64, 0), new Position(65_536, 64, 0));
+    var cases = List.of(lineless, tooLong, climbing(), crossingItself());
+    // The climbing road has no station 7, and the last road is back at station 5 at station 25.
+    var ends = List.of(List.of(1, 3), List.of(1, 3), List.of(1, 7), List.of(2, 25));
+    for (int i = 0; i < cases.size(); i++) {
+      Session session = onNewBridge();
+      pickElements(session, cases.get(i));
+      range(session, ends.get(i).getFirst(), ends.get(i).getLast());
+
+      assertEquals(
+          List.of(
+              "carries = main_street",
+              "from = " + ends.get(i).getFirst(),
+              "to = " + ends.get(i).getLast()),
+          written(session));
+    }
+  }
+
+  @Test
+  void writesAPositionForTheStationThatARoadPassesFirst() {
+    Session session = onNewBridge();
+    pickElements(session, crossingItself());
+
+    range(session, 5, 20);
+
+    assertEquals(
+        List.of("carries = main_street", "from_at = [5,64,0]", "to_at = [5,64,5]"),
+        written(session));
+  }
+
+  @Test
+  void keepsPositionsOverAClearedPickAndDropsThemWithAnotherRoad() {
+    Session session = onNewBridge();
+    pickElements(session, climbing());
+    range(session, 1, 3);
+
+    pickElements(session);
+    var cleared = written(session);
+    pickElements(session, climbing());
+    var back = written(session);
+    pickElements(session, host("other_street", Map.of("line", List.of())));
+
+    assertEquals(List.of(), cleared);
+    assertEquals(NEW_POSITIONS, back);
+    assertEquals(List.of("carries = other_street"), written(session));
+  }
+
+  @Test
+  void keepsASavedBridgesStationsAsStations() {
+    Session session = begin(Map.of("carries", new Name("main_street"), "from", 1L, "to", 2L));
+    pickElements(session, climbing());
+
+    range(session, 1, 3);
+
+    assertEquals(List.of("carries = main_street", "from = 1", "to = 3"), written(session));
+  }
+
+  @Test
+  void keepsTheFormOfEachEndOfASavedBridge() {
+    var both = Map.<String, Object>of("from_at", List.of(), "to_at", List.of());
+    var first = Map.<String, Object>of("from_at", List.of());
+    var last = Map.<String, Object>of("to_at", List.of());
+    var mixed = Map.<String, Object>of("from", 1L, "to_at", List.of());
+    var expected =
+        Map.of(
+            both, NEW_POSITIONS,
+            first, NEW_POSITIONS,
+            last, NEW_POSITIONS,
+            mixed, List.of("carries = main_street", "from = 1", "to_at = [3,66,0]"));
+    for (var saved : expected.entrySet()) {
+      Session session = begin(saved.getKey());
+      pickElements(session, climbing());
+
+      range(session, 1, 3);
+
+      assertEquals(saved.getValue(), written(session), saved.getKey().toString());
+    }
+  }
+
+  @Test
+  void saysWhyASavedBridgeWithPositionsTakesNoStations() {
+    var members = Map.<String, Object>of("carries", new Name("main_street"), "from_at", List.of());
+    Session unpicked = begin(members);
+    Session lineless = begin(members);
+    pickElements(lineless, host("main_street", Map.of()));
+    Session short_ = begin(members);
+    pickElements(short_, climbing());
+    Session crossed = begin(members);
+    pickElements(crossed, crossingItself());
+
+    assertEquals(
+        "An end of this stretch is a position, which the tool takes from the road's line. Pick the"
+            + " road first.",
+        reason(() -> range(unpicked, 1, 3)));
+    assertEquals(
+        "An end of this stretch is a position, and the tool cannot read this road's line. Type the"
+            + " position in the Inspector or the text.",
+        reason(() -> range(lineless, 1, 3)));
+    assertEquals("The stations of this road end at 4.", reason(() -> range(short_, 1, 5)));
+    assertEquals(
+        "The road passes over itself at station 25, so a position there stands for an earlier"
+            + " station. Choose another station.",
+        reason(() -> range(crossed, 2, 25)));
+    assertEquals(List.of(), written(unpicked));
+    assertEquals(List.of("carries = main_street"), written(crossed));
+  }
+
+  @Test
+  void countsPositionsAsStationsOfABridgeWithoutARoad() {
+    for (var members :
+        List.of(
+            Map.<String, Object>of("from_at", List.of()),
+            Map.<String, Object>of("to_at", List.of()))) {
+      Session session = begin(members);
+
+      assertThrows(ToolInputRefused.class, () -> draw(session, PATH));
+      pick(session, "main_street");
+      assertEquals(List.of("carries = main_street"), written(session));
+    }
+  }
+
   @Test
   void showsTheCellsOfARoundedRoadAlongItsArc() {
     var corners =

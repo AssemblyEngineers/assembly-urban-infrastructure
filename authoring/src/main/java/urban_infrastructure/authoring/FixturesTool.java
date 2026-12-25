@@ -26,6 +26,7 @@ import org.assemblyengine.authoring.api.ToolRange;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.StructureMembers;
@@ -35,7 +36,8 @@ import urban_infrastructure.StructureMembers;
 /// Picking a road puts them beside it, on both sides. The range narrows what was picked to a
 /// stretch. Its stations can be pointed at on a picked road, and on a picked structure that has a
 /// path of its own. A new element takes any of the three, and is given a part and, on what was
-/// picked, a spacing. A saved one keeps its form and what it writes.
+/// picked, a spacing. A saved one keeps its form and what it writes. [PlacingInputs.Forms] says
+/// whether the ends of a stretch are written as stations or as positions.
 final class FixturesTool implements Tool {
   /// A part that both shipped kits have, so that a new element can be solved at once.
   private static final Name NEW_PART = new Name("lamp_single");
@@ -88,7 +90,8 @@ final class FixturesTool implements Tool {
   /// @param drawn whether it has a path of its own
   /// @param carried whether it names what it carries
   /// @param slotted whether it names a slot
-  /// @param stationed whether it has a station and no path, so that only a host fits it
+  /// @param stationed whether it gives an end of a stretch and no path, so that only a host fits it
+  /// @param forms how the ends of its stretch are written
   /// @param side the side it writes, when it writes one
   /// @param offset the offset it writes, when it writes one
   /// @param radii how many radii it writes, or -1 when it writes none
@@ -99,6 +102,7 @@ final class FixturesTool implements Tool {
       boolean carried,
       boolean slotted,
       boolean stationed,
+      PlacingInputs.Forms forms,
       OptionalInt side,
       OptionalLong offset,
       int radii,
@@ -110,6 +114,7 @@ final class FixturesTool implements Tool {
             false,
             false,
             false,
+            PlacingInputs.Forms.NEW,
             OptionalInt.empty(),
             OptionalLong.empty(),
             -1,
@@ -117,8 +122,7 @@ final class FixturesTool implements Tool {
 
     static Saved of(Element element) {
       boolean drawn = element.has(StructureMembers.PATH.name());
-      boolean station =
-          element.has(StructureMembers.FROM.name()) || element.has(StructureMembers.TO.name());
+      boolean station = PlacingInputs.givesEnd(element);
       Name side = Fixtures.SIDE.name();
       Name offset = Fixtures.OFFSET.name();
       return new Saved(
@@ -127,6 +131,7 @@ final class FixturesTool implements Tool {
           element.has(StructureMembers.CARRIES.name()),
           element.has(Fixtures.SLOT.name()),
           station && !drawn,
+          PlacingInputs.Forms.of(element),
           element.has(side) ? OptionalInt.of(element.choice(side)) : OptionalInt.empty(),
           element.has(offset) ? OptionalLong.of(element.integer(offset)) : OptionalLong.empty(),
           PlacingInputs.radii(element),
@@ -189,7 +194,7 @@ final class FixturesTool implements Tool {
     private List<RangeLine> structureLines = List.of();
 
     private List<RangeLine> roadLines = List.of();
-    private List<Edit> stretch = List.of();
+    private Optional<PlacingInputs.Stations> stretch = Optional.empty();
     // The picked road that the stretch was given for, or none.
     private List<Name> stretched = List.of();
     private State preview = new State(List.of(), new Proposal(List.of()));
@@ -237,7 +242,7 @@ final class FixturesTool implements Tool {
         road = List.copyOf(elements);
         roadLines = List.of();
         boolean moved = !road.isEmpty() && !stretched.isEmpty() && !stretched.equals(road);
-        if (moved) stretch = List.of();
+        if (moved) stretch = Optional.empty();
       }
       return propose(List.of());
     }
@@ -283,13 +288,36 @@ final class FixturesTool implements Tool {
       if (!hosted() || !range.equals(STATIONS)) {
         throw new ToolInputRefused();
       }
-      stretch = PlacingInputs.stretch(from, to);
+      var stations = PlacingInputs.stations(from, to);
+      PlacingInputs.requirePositions(stations, saved.forms(), cells(), withoutCells());
+      stretch = Optional.of(stations);
       stretched = road;
       return propose(List.of());
     }
 
     private boolean hosted() {
       return saved.carried() || !structure.isEmpty() || !road.isEmpty();
+    }
+
+    /// The cell of each station of the picked road, or none while the tool does not know them. A
+    /// structure's line is not used for positions, since a slot's stations are the solved bridge's.
+    private List<Position> cells() {
+      return roadLines.isEmpty() ? List.of() : roadLines.getFirst().cells();
+    }
+
+    /// Why the tool refuses stations for an end written as a position while it has no cells.
+    private String withoutCells() {
+      String end = "An end of this stretch is a position, ";
+      if (!structure.isEmpty()) {
+        return end
+            + "and the tool takes none from a bridge. Type the position in the Inspector or the"
+            + " text.";
+      }
+      return road.isEmpty()
+          ? end + "which the tool takes from the road's line. Pick the road first."
+          : end
+              + "and the tool cannot read this road's line. Type the position in the Inspector or"
+              + " the text.";
     }
 
     /// Proposes the members that place the element, and for a new one a part and, on what was
@@ -314,7 +342,8 @@ final class FixturesTool implements Tool {
       // Stations are kept while nothing is picked, and written once there is a host again. Those
       // given on a road are dropped when another road is picked.
       if (hosted()) {
-        edits.addAll(stretch);
+        stretch.ifPresent(
+            stations -> edits.addAll(PlacingInputs.stretch(stations, saved.forms(), cells())));
       }
       preview =
           new State(

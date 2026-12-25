@@ -157,6 +157,98 @@ final class FixturesToolTest {
     assertEquals(List.of(stationsAlongX(4)), shown(bridge));
   }
 
+  private static final List<String> ON_ROAD =
+      List.of("carries = main_street", "side = both", "offset = 4", NEW_EVERY, NEW_PART);
+
+  private static List<String> onRoadThen(String... ends) {
+    var written = new ArrayList<>(ON_ROAD);
+    written.addAll(List.of(ends));
+    return written;
+  }
+
+  @Test
+  void writesNewStationsAsPositionsOnARoadAndAsStationsOnABridge() {
+    Session road = onNewElement();
+    Session bridge = onNewElement();
+    pickElements(road, "road", straight("main_street", "line", 8));
+    pickElements(bridge, "structure", straight("arch", "path", 8));
+
+    range(road, 2, 6);
+    range(bridge, 2, 6);
+
+    assertEquals(onRoadThen("from_at = [2,64,0]", "to_at = [6,64,0]"), written(road));
+    assertEquals(
+        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART, "from = 2", "to = 6"),
+        written(bridge));
+  }
+
+  @Test
+  void writesStationsGivenOnABridgeAsPositionsOnceTheyAreOnARoad() {
+    Session session = onNewElement();
+    pickElements(session, "structure", straight("arch", "path", 8));
+    range(session, 2, 6);
+
+    pickElements(session, "structure");
+    pickElements(session, "road", straight("main_street", "line", 8));
+
+    assertEquals(onRoadThen("from_at = [2,64,0]", "to_at = [6,64,0]"), written(session));
+  }
+
+  @Test
+  void keepsTheFormOfASavedElementOnARoad() {
+    var stations = Map.<String, Object>of("carries", "road", "part", "bollard", "from", 1L);
+    var positions =
+        Map.<String, Object>of("carries", "road", "part", "bollard", "from_at", List.of());
+    Session station = begin(stations);
+    Session position = begin(positions);
+    pickElements(station, "road", straight("main_street", "line", 8));
+    pickElements(position, "road", straight("main_street", "line", 8));
+
+    range(station, 2, 6);
+    range(position, 2, 6);
+
+    assertEquals(List.of("carries = main_street", "from = 2", "to = 6"), written(station));
+    assertEquals(
+        List.of("carries = main_street", "from_at = [2,64,0]", "to_at = [6,64,0]"),
+        written(position));
+  }
+
+  @Test
+  void saysWhyASavedElementWithPositionsTakesNoStations() {
+    var members = Map.<String, Object>of("carries", "arch", "slot", "parapet", "to_at", List.of());
+    Session unpicked = begin(members);
+    Session lineless = begin(Map.of("from_at", List.of()));
+    pickElements(lineless, "road", BridgeToolTest.host("main_street", Map.of()));
+    Session bridge = begin(members);
+    pickElements(bridge, "structure", straight("arch", "path", 8));
+
+    assertEquals(
+        "An end of this stretch is a position, which the tool takes from the road's line. Pick the"
+            + " road first.",
+        BridgeToolTest.reason(() -> range(unpicked, 1, 3)));
+    assertEquals(
+        "An end of this stretch is a position, and the tool cannot read this road's line. Type the"
+            + " position in the Inspector or the text.",
+        BridgeToolTest.reason(() -> range(lineless, 1, 3)));
+    assertEquals(
+        "An end of this stretch is a position, and the tool takes none from a bridge. Type the"
+            + " position in the Inspector or the text.",
+        BridgeToolTest.reason(() -> range(bridge, 1, 3)));
+    assertEquals(List.of("carries = arch"), written(bridge));
+  }
+
+  @Test
+  void leavesAPositionThatItCannotReadAsTheDesignHasIt() {
+    Session session = begin(Map.of("from_at", List.of(), "part", "bollard"));
+    pickElements(session, "road", straight("main_street", "line", 8));
+    range(session, 2, 6);
+
+    pickElements(session, "road");
+    pickElements(session, "structure", straight("arch", "path", 8));
+
+    assertEquals(List.of("carries = arch", "slot = parapet"), written(session));
+  }
+
   @Test
   void givesNoLineForAStructureThatCarriesARoad() {
     Session session = onNewElement();
@@ -482,7 +574,9 @@ final class FixturesToolTest {
         List.of(
             Map.<String, Object>of("slot", "parapet"),
             Map.<String, Object>of("from", 4L),
-            Map.<String, Object>of("to", 9L))) {
+            Map.<String, Object>of("to", 9L),
+            Map.<String, Object>of("from_at", List.of()),
+            Map.<String, Object>of("to_at", List.of()))) {
       Session session = begin(written);
 
       assertRefused(session, () -> draw(session, PATH));
