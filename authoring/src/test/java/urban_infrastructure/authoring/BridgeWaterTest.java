@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -78,6 +79,21 @@ final class BridgeWaterTest {
                 .thenComparingLong(Position::x)
                 .thenComparingLong(Position::z))
         .orElseThrow();
+  }
+
+  @Test
+  void savesAWetCellInPlaceOfTheLayoutsCellThereAndNotBesideIt() {
+    SolvedCell wet =
+        solve(wideWater()).cells().stream()
+            .filter(cell -> cell.part().content().property("waterlogged", "").equals("true"))
+            .findFirst()
+            .orElseThrow();
+    Part laid = Part.of(wet.part().role(), wet.part().tag(), new BlockState(PIER, Map.of()));
+
+    List<SolvedCell> saved =
+        BridgeWater.with(List.of(new SolvedCell(wet.at(), null, laid)), List.of(wet));
+
+    assertEquals(List.of(wet), saved);
   }
 
   @Test
