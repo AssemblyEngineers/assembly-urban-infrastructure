@@ -33,9 +33,8 @@ final class CheckRows {
           new CheckRow(
               "nothing_floats",
               "Unless the type lets its cells float, every cell connects through the structure and"
-                  + " the deck it carries to a support that stands on the ground, an abutment, a"
-                  + " piece of a deck that lies on natural bearing, or a carried deck that lies on"
-                  + " the ground.",
+                  + " the deck it carries to a support that stands on the ground, an abutment, or"
+                  + " a piece of a deck that lies on natural ground.",
               BRIDGES,
               CheckSupports::floating),
           new CheckRow(

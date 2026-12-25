@@ -356,11 +356,27 @@ final class CheckHoldTest {
   }
 
   @Test
-  void aDeckOnRimsTooThinToBearFloats() {
-    CheckReport report = rims(9).check();
+  void aDeckThatLiesOnNaturalGroundIsHeldHoweverThinOrSoftItIs() {
+    assertSound(rims(9));
+    assertSound(rimsOf(rims(9), 9, "minecraft:dirt"));
+  }
 
-    assertEquals(List.of("nothing_floats"), List.copyOf(failed(report).keySet()));
-    assertEquals(44, failed(report).get("nothing_floats").size());
+  @Test
+  void aDeckOnRimsThatSomebodyBuiltFloats() {
+    CheckReport report = rimsOf(rims(9), 9, "minecraft:stone_bricks").check();
+
+    assertEquals(44, failed(report).get("nothing_floats").size(), failed(report).toString());
+  }
+
+  private static HandBuilt rimsOf(HandBuilt bridge, long bottom, String block) {
+    for (long x : new long[] {0, 10}) {
+      for (long y = bottom; y <= 9; y++) {
+        for (long z = 0; z <= 2; z++) {
+          bridge.world(x, y, z, block);
+        }
+      }
+    }
+    return bridge;
   }
 
   /// A deck and its beam over a gorge, with rock from `bottom` to y 9 under each end.

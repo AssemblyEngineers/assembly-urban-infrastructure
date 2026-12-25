@@ -1,12 +1,39 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 
 /// Where things stand along a stretch of stations, as the "Places along the line" and "Spacing" of
 /// `docs/types.md` give it. Stations here count from 0 at the start of the stretch.
 final class Places {
   private Places() {}
+
+  /// The first and last station of each stretch that nothing holds, between the first and the last
+  /// station that something does.
+  static List<long[]> unheld(BitSet held) {
+    var stretches = new ArrayList<long[]>();
+    for (int end = held.nextSetBit(0); end >= 0; end = held.nextSetBit(end + 1)) {
+      int next = held.nextSetBit(end + 1);
+      if (next > end + 1) {
+        stretches.add(new long[] {end + 1, next - 1});
+      }
+    }
+    return stretches;
+  }
+
+  /// The most stations in a row, after `from` and before `to`, that `held` does not have.
+  static long longestUnheld(BitSet held, int from, int to) {
+    long longest = 0;
+    int at = from + 1;
+    while (at < to) {
+      int next = held.nextSetBit(at);
+      int end = next < 0 || next > to ? to : next;
+      longest = Math.max(longest, end - at);
+      at = end + 1;
+    }
+    return longest;
+  }
 
   /// The first station of a thing `long` stations thick whose middle is nearest a place. A thing as
   /// near on both sides goes toward the middle of the stretch, and at the middle it takes the

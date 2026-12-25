@@ -1,7 +1,7 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.BitSet;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.function.IntToLongFunction;
@@ -95,29 +95,33 @@ final class AbutmentLayout {
   }
 
   private void requireSpans(List<long[]> held) {
-    if (frame.spec.maxSpan().isEmpty() || held.isEmpty() || frame.request.ground().holdsDeck()) {
+    if (frame.spec.maxSpan().isEmpty()) {
       return;
     }
     long most = frame.spec.maxSpan().getAsLong();
-    held.sort(Comparator.comparingLong(stations -> stations[0]));
-    long end = held.getFirst()[1];
-    for (long[] next : held) {
-      long span = next[0] - end - 1;
+    var holds = new BitSet();
+    held.forEach(stations -> holds.set((int) stations[0], (int) stations[1] + 1));
+    for (int k = 0; k <= frame.length; k++) {
+      if (frame.request.ground().liesUnder(frame.first + k)) {
+        holds.set(k);
+      }
+    }
+    for (long[] gap : Places.unheld(holds)) {
+      long span = gap[1] - gap[0] + 1;
       if (span > most) {
         throw frame.stop(
             "max_span",
             -1,
             "max_span",
             "the span from station "
-                + (frame.first + end + 1)
+                + (frame.first + gap[0])
                 + " to station "
-                + (frame.first + next[0] - 1)
+                + (frame.first + gap[1])
                 + " is "
                 + span
                 + " stations, more than max_span, "
                 + most);
       }
-      end = Math.max(end, next[1]);
     }
   }
 }

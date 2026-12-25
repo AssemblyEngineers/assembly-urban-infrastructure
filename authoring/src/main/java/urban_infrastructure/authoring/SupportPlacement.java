@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.TreeMap;
+import java.util.stream.IntStream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -35,6 +37,7 @@ final class SupportPlacement {
   private record Fault(String reason, Optional<Name> crossed) {}
 
   /// The blocks that are clear between the bridge and what is below it, and how many have to be.
+  /// Fewer than none are left where the bridge would take what is there.
   record Room(long left, long needed) {}
 
   /// One thing that stops a bridge.
@@ -172,7 +175,7 @@ final class SupportPlacement {
       } catch (SupportColumns.Uncaptured rockless) {
         // Firm ground over no rock still ends what is crossed. What needs rock reads again and
         // stops for itself.
-        read = firm.below(column.x(), column.z(), low);
+        read = firm.under(column.x(), column.z(), low);
       }
 
       var here = new ArrayList<Map.Entry<Fault, Long>>();
@@ -241,9 +244,10 @@ final class SupportPlacement {
     stops.add(new Stopping(rejection, "", Optional.of(new Room(clearOver(worst), needed))));
   }
 
-  /// The clear blocks between a block below and the lowest block of the structure in its column.
+  /// The clear blocks between a block below and the lowest block of the structure in its column,
+  /// less than none for a block at that height or over it.
   private long clearOver(Position below) {
-    return Math.max(0, question.lowest().get(SupportJudge.column(below)) - below.y() - 1);
+    return question.lowest().get(SupportJudge.column(below)) - below.y() - 1;
   }
 
   /// Whether the structure takes a cell of a road or water that `crosses` names, from its lowest
@@ -344,7 +348,7 @@ final class SupportPlacement {
     }
 
     var wanted = new Wanted(row, from, here, free);
-    boolean refused = free.isEmpty() && refuses(support, faults);
+    boolean refused = free.isEmpty() && refuses(support, from, faults);
     int told = stops.size();
     if (refused) {
       refuse(wanted, support, faults);
@@ -363,17 +367,24 @@ final class SupportPlacement {
     return refused ? Optional.empty() : Optional.of(wanted);
   }
 
-  /// Whether a support with no free place is a fault. A fixed one always is. A repeated one is
-  /// where something that would fail bars it, unless the ground takes it at every such place under
-  /// a deck that lies on the ground, where there is nothing to build.
-  private boolean refuses(Supports.Row support, TreeMap<Integer, SupportJudge.Barred> faults) {
+  /// Whether a support with no free place is a fault. A fixed one is, and a repeated one where
+  /// something that would fail bars it, unless the ground takes it at every such place where the
+  /// deck lies on the ground, where it needs no support.
+  private boolean refuses(
+      Supports.Row support, int wanted, TreeMap<Integer, SupportJudge.Barred> faults) {
     if (support.spacing() instanceof Supports.At) {
       return true;
     }
-    boolean held =
-        question.grounded()
-            && faults.values().stream().allMatch(barred -> barred.reason().equals("on_ground"));
-    return !faults.isEmpty() && !held;
+    return !faults.isEmpty()
+        && !lies(wanted, support)
+        && !faults.entrySet().stream()
+            .allMatch(
+                at -> at.getValue().reason().equals("on_ground") && lies(at.getKey(), support));
+  }
+
+  /// Whether the deck lies on ground at every station of a support that stands at a place.
+  private boolean lies(int from, Supports.Row support) {
+    return IntStream.range(from, from + support.thick()).allMatch(question.grounded()::contains);
   }
 
   /// A support that water keeps out, so that `in_water` would let it stand, or would have the
@@ -425,13 +436,8 @@ final class SupportPlacement {
     reject(barred.reason(), barred.box(), station, barred.crossed());
   }
 
-  /// The most stations between neighbors: none where the ground holds the deck.
-  private OptionalLong maxSpan() {
-    return question.grounded() ? OptionalLong.empty() : question.maxSpan();
-  }
-
   private Supports.Answer layout(List<List<Wanted>> rows) {
-    OptionalLong max = maxSpan();
+    OptionalLong max = question.maxSpan();
     Optional<List<List<Integer>>> found = search(rows, max);
     if (found.isEmpty()) {
       refuseLayout(rows);
@@ -584,7 +590,15 @@ final class SupportPlacement {
         length,
         Math.min(question.startAbutment(), length + 1),
         Math.min(question.endAbutment(), length + 1),
-        span);
+        span,
+        lies());
+  }
+
+  /// The stations at which the deck lies on ground, from the structure's first.
+  private BitSet lies() {
+    var lies = new BitSet();
+    question.grounded().forEach(lies::set);
+    return lies;
   }
 
   private static List<List<Integer>> lists(List<int[]> rows) {
@@ -647,28 +661,20 @@ final class SupportPlacement {
     return longest;
   }
 
-  /// The first and last station of each stretch that no abutment or support holds.
+  /// The first and last station of each stretch that no abutment or support holds, nor the ground
+  /// under the deck.
   private List<long[]> gaps(List<int[]> supports) {
-    var held = new ArrayList<>(supports);
+    BitSet held = lies();
+    for (int[] support : supports) {
+      held.set(support[0], support[1] + 1);
+    }
     if (question.startAbutment() > 0) {
-      held.add(new int[] {0, Math.min(question.startAbutment(), length + 1) - 1});
+      held.set(0, Math.min(question.startAbutment(), length + 1));
     }
     if (question.endAbutment() > 0) {
-      held.add(new int[] {Math.max(0, length + 1 - question.endAbutment()), length});
+      held.set(Math.max(0, length + 1 - question.endAbutment()), length + 1);
     }
-    held.sort(Comparator.comparingInt(stations -> stations[0]));
-    var gaps = new ArrayList<long[]>();
-    if (held.isEmpty()) {
-      return gaps;
-    }
-    long end = held.getFirst()[1];
-    for (int[] next : held) {
-      if (next[0] - end - 1 > 0) {
-        gaps.add(new long[] {end + 1, next[0] - 1});
-      }
-      end = Math.max(end, next[1]);
-    }
-    return gaps;
+    return Places.unheld(held);
   }
 
   /// Says why there is no layout: the span that no layout does better than, or `least`.
@@ -701,12 +707,12 @@ final class SupportPlacement {
     for (List<Wanted> row : rows) {
       reached.add(row.stream().flatMap(wanted -> wanted.free().keySet().stream()).toList());
     }
-    long max = maxSpan().orElseThrow();
+    long max = question.maxSpan().orElseThrow();
     return gaps(held(reached)).stream().filter(gap -> gap[1] - gap[0] + 1 > max).findFirst();
   }
 
   private long[] widestOfShortest(List<List<Wanted>> rows, List<List<Integer>> loose) {
-    long low = maxSpan().orElseThrow() + 1;
+    long low = question.maxSpan().orElseThrow() + 1;
     long high = longestSpan(held(loose));
     List<List<Integer>> best = loose;
     while (low < high) {

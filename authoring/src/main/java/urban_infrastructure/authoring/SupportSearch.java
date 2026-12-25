@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -93,12 +94,21 @@ final class SupportSearch {
   private final int endAbutment;
   private final OptionalLong span;
 
+  /// The stations at which the deck lies on ground, which holds it there as a support does.
+  private final BitSet lies;
+
   /// @param length the number of the structure's last station
   /// @param startAbutment the stations of the abutment at the first station, 0 where that end has
   ///   none and what hangs over it is no span
   /// @param endAbutment the same at the last station
   /// @param span the most stations between two neighbors, or empty for no limit
   SupportSearch(int length, int startAbutment, int endAbutment, OptionalLong span) {
+    this(length, startAbutment, endAbutment, span, new BitSet());
+  }
+
+  /// @param lies the stations at which the deck lies on ground
+  SupportSearch(int length, int startAbutment, int endAbutment, OptionalLong span, BitSet lies) {
+    this.lies = (BitSet) lies.clone();
     this.length = length;
     this.startAbutment = startAbutment;
     this.endAbutment = endAbutment;
@@ -168,7 +178,8 @@ final class SupportSearch {
   /// rows are not the same seen from either end. Rows with the same supports that mirror themselves
   /// are taken two at a time, so that one can move one way and the other the other.
   Optional<int[]> partners(List<List<Slot>> rows) {
-    if (startAbutment != endAbutment) {
+    if (startAbutment != endAbutment
+        || lies.stream().anyMatch(station -> !lies.get(length - station))) {
       return Optional.empty();
     }
     var partner = new int[rows.size()];
@@ -387,7 +398,7 @@ final class SupportSearch {
     for (int place : slot.places()) {
       long move = Math.abs(place - slot.wanted());
       boolean early = place < latest;
-      boolean apart = !open(covered) && span.isPresent() && gap(covered, place) > span.getAsLong();
+      boolean apart = span.isPresent() && gap(covered, place) > span.getAsLong();
       boolean close = key[2 * row + 1] >= 0 && close(pass, row, placed, key[2 * row + 1], place);
       if (move > bound || early || apart || close || passes(key, pass, row, place)) {
         continue;
@@ -405,14 +416,19 @@ final class SupportSearch {
     }
   }
 
-  /// The stations between what is covered and a support, or the end abutment where the support
-  /// stands in it.
+  /// The most stations in a row that nothing holds between what is covered and a support, or the
+  /// end abutment where the support stands in it. What hangs before anything holds it, at an end
+  /// without an abutment, is no span.
   private long gap(int covered, int place) {
-    return Math.min(place, length + 1 - endAbutment) - covered - 1L;
+    int from = open(covered) ? lies.nextSetBit(0) : covered;
+    if (open(covered) && from < 0) {
+      return 0;
+    }
+    return Places.longestUnheld(lies, from, (int) Math.min(place, length + 1L - endAbutment));
   }
 
-  /// Whether nothing holds anything before what comes next: the first end has no abutment and no
-  /// support is placed yet.
+  /// Whether nothing is held by an abutment or a support yet: the first end has no abutment and no
+  /// support is placed.
   private boolean open(int covered) {
     return startAbutment == 0 && covered < 0;
   }
@@ -642,15 +658,28 @@ final class SupportSearch {
   }
 
   private boolean reachesEnd(int[] key) {
-    return span.isEmpty()
-        || endAbutment == 0
-        || gap(key[key.length - 1], length + 1) <= span.getAsLong();
+    if (span.isEmpty()) {
+      return true;
+    }
+    int covered = key[key.length - 1];
+    if (endAbutment > 0) {
+      return gap(covered, length + 1) <= span.getAsLong();
+    }
+    // Past the last support of an open end, only ground that the deck lies on further on leaves a
+    // span.
+    return lies.isEmpty() || gap(covered, lies.length() - 1) <= span.getAsLong();
   }
 
   /// Whether the span holds across the middle. The covered stations of the first halves end at
   /// `covered`, so those of their mirror images start at `length - covered`.
   private boolean meets(int[] key) {
-    long gap = length - 2L * key[key.length - 1] - 1;
-    return span.isEmpty() || open(key[key.length - 1]) || gap <= span.getAsLong();
+    int covered = key[key.length - 1];
+    if (span.isEmpty()) {
+      return true;
+    }
+    // Where nothing is placed and both ends are open, only ground on both sides makes a span.
+    int from = open(covered) ? lies.nextSetBit(0) : covered;
+    int to = open(covered) ? lies.length() - 1 : length - covered;
+    return from < 0 || Places.longestUnheld(lies, from, to) <= span.getAsLong();
   }
 }

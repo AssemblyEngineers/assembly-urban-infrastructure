@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.IntToLongFunction;
 import org.assemblyengine.authoring.api.Lowering;
@@ -76,20 +77,20 @@ import org.assemblyengine.extension.api.space.Position;
 /// | Word | Meaning |
 /// | --- | --- |
 /// | `over_road` | A roadway or the clear height over it |
-/// | `over_water` | A cap that does not clear water. With `in_water` it leaves no support out |
+/// | `over_water` | A cap, or a leg that ends in the air, that does not clear water. With `in_water` it leaves no support out for a cap |
 /// | `in_water` | A leg or footing in water, and the bridge does not set `in_water` |
 /// | `keep` | A `keep` box |
 /// | `protected` | A box the site protects |
 /// | `built` | Something built that `crosses` names |
 /// | `no_bearing` | A column with nothing that bears under it |
-/// | `on_ground` | The ground takes every leg of a repeated support, or a cap over them is unheld. It leaves the support out where `grounded` |
+/// | `on_ground` | The ground takes every leg of a repeated support, or a cap over them is unheld. It leaves a support out where the deck lies on the ground at its stations |
 /// | `loose_cap` | A part of the cap that nothing would hold |
 /// | `unnamed` | A block that is neither known natural ground nor named in `crosses` |
 /// | `spacing` | Moved to keep `least` or to mirror the others, or no layout keeps `least` |
 /// | `max_span` | Moved so that no span is longer than `max_span`, or a span no layout closes |
 /// | `clearance` | The structure itself does not clear a road or water |
 /// | `long` | A support longer than the structure |
-/// | `uncaptured` | A cell that the snapshot does not hold |
+/// | `uncaptured` | A cell that a support needs and the snapshot does not hold |
 ///
 /// Known natural ground is what [SupportWorld#natural] says, and for [SupportWorld#of] what
 /// Earthworks' tables hold and bedrock. They do not hold every block that a world generates: ice,
@@ -371,8 +372,9 @@ public final class Supports {
   /// @param below the roadways, waters and built things that `crosses` names
   /// @param keepOut the boxes the structure may not touch
   /// @param world the blocks around it
-  /// @param grounded whether the ground reaches the deck everywhere, so that nothing has to span:
-  ///   `max_span` is not held, and a repeated support that the ground takes is left out
+  /// @param grounded the stations, counted from `first`, at which the deck lies directly on natural
+  ///   ground. The ground bears it there as a support does: `max_span` counts it as one, and a
+  ///   support that the ground takes under it is left out
   public record Question(
       Walked walk,
       int first,
@@ -390,7 +392,7 @@ public final class Supports {
       List<Below> below,
       KeepOut keepOut,
       SupportWorld world,
-      boolean grounded) {
+      Set<Integer> grounded) {
     /// Checks the values and copies the collections.
     public Question {
       Objects.requireNonNull(walk, "a question needs the walked line");
@@ -413,6 +415,7 @@ public final class Supports {
       below = List.copyOf(below);
       Objects.requireNonNull(keepOut, "a question needs the boxes to keep off");
       Objects.requireNonNull(world, "a question needs the world");
+      grounded = Set.copyOf(grounded);
     }
 
     /// A question of a structure that does not lie on the ground.
@@ -450,7 +453,7 @@ public final class Supports {
           below,
           keepOut,
           world,
-          false);
+          Set.of());
     }
   }
 

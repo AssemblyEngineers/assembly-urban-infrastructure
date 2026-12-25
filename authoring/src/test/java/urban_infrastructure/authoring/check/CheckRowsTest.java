@@ -376,13 +376,31 @@ final class CheckRowsTest {
     String reason =
         "The finished cells of arch fail the check nothing_floats. Unless the type lets its cells"
             + " float, every cell connects through the structure and the deck it carries to a support"
-            + " that stands on the ground, an abutment, a piece of a deck that lies on natural"
-            + " bearing, or a carried deck that lies on the ground. Cells"
+            + " that stands on the ground, an abutment, or a piece of a deck that lies on natural"
+            + " ground. Cells"
             + " [0, 15, 0],"
             + " [1, 15, 0], [2, 15, 0], [3, 15, 0], [4, 15, 0], [5, 15, 0], [6, 15, 0],"
             + " [7, 15, 0], [8, 15, 0], [9, 15, 0], [0, 15, 1], [1, 15, 1], [2, 15, 1],"
             + " [3, 15, 1], [4, 15, 1], [5, 15, 1] and 4 more. Also failed: water_unchanged.";
     assertEquals(reason, stopped.summary());
     assertEquals(List.of(new Stop(reason, box(0, 15, 0, 9, 15, 1))), stopped.stops());
+  }
+
+  @Test
+  void givesTheWorstPlaceAsTheLeastRoom() {
+    // The beam is one block over the first road and two over the second, which is read later.
+    CheckReport report =
+        HandBuilt.bridge()
+            .road(HandBuilt.surface(2, 7), 4)
+            .road(HandBuilt.surface(6, 6), 4)
+            .check();
+
+    String sentence =
+        report.failures().stream()
+            .filter(failure -> failure.row().equals("clearance_below"))
+            .findFirst()
+            .orElseThrow()
+            .sentence();
+    assertTrue(sentence.contains("The least room is 1"), sentence);
   }
 }

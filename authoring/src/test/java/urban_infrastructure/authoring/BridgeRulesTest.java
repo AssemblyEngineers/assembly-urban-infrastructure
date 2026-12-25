@@ -160,6 +160,42 @@ final class BridgeRulesTest {
   }
 
   @Test
+  void keepsTheClearHeightOverWaterUnderALegThatEndsInTheAir() {
+    // Legs of 5 blocks end at 59, which leaves 4 over water at 54 and the 6 asked over water at 52.
+    BridgeSite near = flooded(hanging(5), 54);
+    BridgeSite far = flooded(hanging(5), 52);
+    // Legs of 9 blocks end in water at 55, which in_water alone answers for.
+    BridgeSite into = flooded(hanging(9), 55);
+    into.bridge.put("in_water", 1);
+    BridgeSite nothingAsked = flooded(hanging(5), 58);
+    nothingAsked.settings.put("clear_over_water", 0L);
+
+    // Water that keeps a support out stops the solve, as under a cap, until in_water allows for it.
+    assertTrue(
+        near.stopped().summary().contains("a leg that ends in the air would be too low over water"),
+        near.stopped().summary());
+    near.bridge.put("in_water", 1);
+    Solution low = built(near, near.solved());
+    built(far, far.solved());
+    built(into, into.solved());
+    built(nothingAsked, nothingAsked.solved());
+
+    assertTrue(
+        low.summary().contains("a leg that ends in the air would be too low over water"),
+        low.summary());
+    assertTrue(!legAt(near, 59));
+    assertTrue(legAt(far, 59));
+    assertTrue(legAt(into, 55));
+    assertTrue(legAt(nothingAsked, 59));
+  }
+
+  /// Whether anything of a leg stands at a height between the abutments.
+  private static boolean legAt(BridgeSite site, long y) {
+    return LongStream.rangeClosed(4, 36)
+        .anyMatch(x -> !site.block(x, y, 0).equals("minecraft:air"));
+  }
+
+  @Test
   void asksForNoRoomOverARoadOrWaterWhereTheSettingIsZero() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
     site.settings.put("clear_over_road", 0L);
@@ -217,10 +253,15 @@ final class BridgeRulesTest {
     BridgeSite oneEnd = own("abutments = start max_span = 8", 40);
     oneEnd.bridge.put("keep", List.of(keep.getLast()));
 
-    open.solved();
-    oneEnd.solved();
+    String both = open.solved().summary();
+    String one = oneEnd.solved().summary();
 
     assertEquals("max_span", member(held.stopped()));
+    assertTrue(both.contains(" 16 stations hang over the open end."), both);
+    assertTrue(one.contains(" 16 stations hang over the open end."), one);
+    assertTrue(!one.contains("open start"), one);
+    String whole = own("", 40).solved().summary();
+    assertTrue(!whole.contains(" over the open "), whole);
   }
 
   @Test
@@ -289,6 +330,16 @@ final class BridgeRulesTest {
   }
 
   @Test
+  void saysThatTheBridgeWouldTakeABlockRatherThanThatItLeavesNoRoom() {
+    BridgeSite site = overRoad(List.of(new Position(20, 64, -30), new Position(20, 64, 30)));
+    site.bridge.put("clear_over_road", 0L);
+
+    String summary = site.stopped().summary();
+
+    assertTrue(summary.contains(", the bridge would take blocks of road."), summary);
+  }
+
+  @Test
   void leavesAKeepBoxUnderALegThatEndsInTheAir() {
     BridgeSite site = own("", 40);
     site.types =
@@ -331,11 +382,150 @@ final class BridgeRulesTest {
         .toList();
   }
 
+  @Test
+  void refusesAGapThatStartsBeforeTheLine() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.bridge.put("gaps", List.of(Map.of("from", -1L, "to", 3L)));
+
+    assertEquals("gaps", member(site.stopped()));
+  }
+
+  @Test
+  void buildsEveryColumnOfDeckBesideAGap() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.bridge.put("gaps", List.of(Map.of("from", 10L, "to", 12L)));
+
+    built(site, site.solved());
+
+    for (long x = 0; x <= 40; x++) {
+      for (long z = -1; z <= 1; z++) {
+        boolean gap = x >= 10 && x <= 12;
+        assertEquals(gap, site.block(x, 64, z).equals("minecraft:air"), x + " " + z);
+      }
+    }
+  }
+
+  @Test
+  void buildsAnAbutmentWholeUnderAGapOverItsEnd() {
+    BridgeSite whole = BridgeSite.straight("std_beam", 16);
+    BridgeSite gapped = BridgeSite.straight("std_beam", 16);
+    gapped.bridge.put("gaps", List.of(Map.of("from", 0L, "to", 1L)));
+
+    built(whole, whole.solved());
+    built(gapped, gapped.solved());
+
+    for (long x = 0; x <= 1; x++) {
+      for (long y = 40; y <= 62; y++) {
+        for (long z = -4; z <= 4; z++) {
+          assertEquals(whole.block(x, y, z), gapped.block(x, y, z), x + " " + y + " " + z);
+        }
+      }
+    }
+  }
+
+  @Test
+  void movesALegThatEndsInTheAirForABoxAtItsLastBlock() {
+    BridgeSite free = hanging(5);
+    built(free, free.solved());
+    long foot = LongStream.rangeClosed(41, 63).filter(y -> legAt(free, y)).findFirst().getAsLong();
+    BridgeSite kept = hanging(5);
+    kept.bridge.put("keep", List.of(new Box(new Position(4, foot, -4), new Position(36, foot, 4))));
+
+    built(kept, kept.solved());
+
+    assertTrue(!legAt(kept, foot));
+  }
+
+  @Test
+  void standsNoLegThatEndsInTheAirOnARoadThoughItNeedsNoRoom() {
+    BridgeSite free = hanging(5);
+    built(free, free.solved());
+    long foot = LongStream.rangeClosed(41, 63).filter(y -> legAt(free, y)).findFirst().getAsLong();
+    BridgeSite site =
+        overRoad(List.of(new Position(16, foot - 1, -30), new Position(16, foot - 1, 30)));
+    site.types = hanging(5).types;
+    site.bridge.put("clear_over_road", 0L);
+
+    built(site, site.solved());
+
+    assertEquals("minecraft:air", site.block(16, foot, 0));
+  }
+
+  @Test
+  void givesTheClearHeightOverWaterAsWhatAShortfallOverWaterNeeds() {
+    BridgeSite site = flooded(BridgeSite.straight("std_piers", 40).valley(40), 61);
+    site.bridge.put("in_water", 1);
+
+    String summary = site.stopped().summary();
+
+    assertTrue(summary.contains(" clear over water, which needs 6."), summary);
+  }
+
+  @Test
+  void tellsTheCheckTheLargestStepThatTheBridgeAsksFor() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.bridge.put("max_step", 2L);
+    BridgeDesign design = site.design();
+
+    TypeLayout layout = TypeLayout.lay(design.type(), design.over(Ground.level(40)));
+
+    assertEquals(2, layout.members().asked().maxStep());
+  }
+
   /// A bridge on a copy of the type on piers that has these members too.
   private static BridgeSite own(String members, long length) {
     BridgeSite site = BridgeSite.straight("std_piers", length);
     site.types =
         site.types.replace("bridge_type std_piers {", "bridge_type std_piers {\n  " + members);
+    return site;
+  }
+
+  @Test
+  void needsNoSupportWhereTheDeckLiesOnTheGround() {
+    BridgeSite middle = own("", 40);
+    middle.ground = (x, _) -> x >= 10 && x <= 30 ? 63 : 40;
+    BridgeSite side = own("", 40);
+    side.ground = (x, _) -> x <= 20 ? 63 : 40;
+
+    for (BridgeSite site : List.of(middle, side)) {
+      String summary = site.solved().summary();
+      assertTrue(summary.contains("the ground takes every leg"), summary);
+    }
+  }
+
+  @Test
+  void countsTheGroundUnderTheDeckAsBearingForMaxSpan() {
+    // The box leaves no pier from station 9 to station 31.
+    var keep = List.of(new Box(new Position(9, 45, -4), new Position(31, 58, 4)));
+    BridgeSite lies = own("max_span = 8", 40);
+    lies.bridge.put("keep", keep);
+    lies.ground = (x, _) -> x >= 15 && x <= 25 ? 63 : 40;
+    BridgeSite thin = own("max_span = 8", 40);
+    thin.bridge.put("keep", keep);
+    thin.ground = (x, _) -> x >= 10 && x <= 11 ? 63 : 40;
+
+    lies.solved();
+    assertEquals("max_span", member(thin.stopped()));
+  }
+
+  /// A bridge on a copy of the type on piers whose legs end in the air, so many blocks down.
+  private static BridgeSite hanging(long down) {
+    BridgeSite site = own("", 40);
+    site.types =
+        site.types.replace(
+            "part = pier every", "bearing = none down = " + down + " part = pier every");
+    return site;
+  }
+
+  /// Water over the rock, up to a height, clear of the abutments.
+  private static BridgeSite flooded(BridgeSite site, long level) {
+    for (long x = 2; x <= 38; x++) {
+      for (long z = -10; z <= 10; z++) {
+        for (long y = 41; y <= level; y++) {
+          site.blocks.put(new Position(x, y, z), "minecraft:water");
+        }
+      }
+    }
     return site;
   }
 

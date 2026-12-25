@@ -86,6 +86,27 @@ final class BridgeSolverTest {
   }
 
   @Test
+  void asksForNoGroundUnderABridgeThatNothingBearsFrom() {
+    BridgeSite bare = BridgeSite.straight("plank", 40);
+    bare.types = bare.types + "bridge_type plank { abutments = none floating = yes }\n";
+    BridgeSite hung = BridgeSite.straight("std_piers", 40);
+    hung.types =
+        hung.types
+            .replace(
+                "bridge_type std_piers {",
+                "bridge_type std_piers {\n  abutments = none floating = yes")
+            .replace("part = pier every", "bearing = none down = 4 part = pier every");
+
+    for (BridgeSite site : List.of(bare, hung)) {
+      // The box of the site ends above the rock.
+      site.bounds = new Box(new Position(-64, 45, -64), new Position(191, 127, 63));
+      site.ground = (_, _) -> 40;
+
+      site.solved();
+    }
+  }
+
+  @Test
   void stopsABeamLongerThanItsMaxSpan() {
     Stopped stopped = BridgeSite.straight("std_beam", 40).valley(40).stopped();
 
@@ -602,11 +623,7 @@ final class BridgeSolverTest {
     site.road.put("line", List.of(new Position(20, 70, -30), new Position(20, 70, 30)));
 
     assertTrue(
-        stopped
-            .summary()
-            .matches(
-                ".*: at station \\d+, the bridge leaves \\d+ blocks? clear over"
-                    + " road, which needs 4\\."),
+        stopped.summary().matches(".*: at station \\d+, the bridge would take blocks of road\\."),
         stopped.summary());
     site.solved();
   }
@@ -1116,9 +1133,48 @@ final class BridgeSolverTest {
     site.ground = (x, _) -> x <= 3 || x >= 11 ? 63 : 40;
 
     assertEquals(
-        "1 span of 11 stations. The support wanted at station 1 is left out: the ground takes every"
+        "1 span of 7 stations. The support wanted at station 1 is left out: the ground takes every"
             + " leg. The support wanted at station 13 is left out: the ground takes every leg.",
         layout(site.solved()));
+  }
+
+  @Test
+  void buildsACarriedStretchThatLiesOnTheGroundInPart() {
+    for (long z : new long[] {0, 17}) {
+      BridgeSite site =
+          carrying(List.of(new Position(0, 64, 0), new Position(40, 64, z)), 5, 2, 30);
+      site.ground = (x, _) -> x <= 15 ? 63 : 40;
+      BridgeSite whole =
+          carrying(List.of(new Position(0, 64, 0), new Position(40, 64, z)), 5, 2, 30);
+      whole.ground = (_, _) -> 63;
+
+      String part = site.solved().summary();
+
+      assertTrue(part.contains("the ground takes every leg"), part);
+      assertTrue(!part.startsWith("Nothing to bridge"), part);
+      assertTrue(whole.solved().summary().startsWith("Nothing to bridge"), "z " + z);
+    }
+  }
+
+  @Test
+  void tellsADeckThatNothingHoldsOnceAndNotWhereItLiesOnTheGround() {
+    BridgeSite free = BridgeSite.straight("std_piers", 40);
+    free.types =
+        free.types.replace(
+            "bridge_type std_piers {",
+            "bridge_type std_piers {\n  abutments = none floating = yes");
+    free.bridge.put("keep", List.of(new Box(new Position(-4, 45, -4), new Position(44, 62, 4))));
+    free.ground = (_, _) -> 40;
+
+    String hanging = layout(free.solved());
+    free.ground = (x, _) -> x >= 10 && x <= 30 ? 63 : 40;
+    free.bridge.remove("keep");
+    free.bridge.put("keep", List.of(new Box(new Position(-4, 45, -4), new Position(9, 62, 4))));
+    String lying = layout(free.solved());
+
+    assertTrue(hanging.contains(" 41 stations hang free."), hanging);
+    assertTrue(!hanging.contains("open"), hanging);
+    assertTrue(!lying.contains("free"), lying);
   }
 
   @Test
@@ -1219,8 +1275,10 @@ final class BridgeSolverTest {
         spanned.summary());
     assertEquals("span", spanned.stops().getFirst().subject().orElseThrow().member().text());
 
+    // Ground under the legs that does not reach across the deck takes them and holds no deck.
     BridgeSite pier = BridgeSite.straight("std_piers", 40);
-    pier.ground = (_, _) -> 63;
+    pier.bridge.put("width", 5L);
+    pier.ground = (_, z) -> Math.abs(z) <= 1 ? 63 : 40;
     assertTrue(
         pier.stopped().summary().endsWith("the ground takes every leg."), pier.stopped().summary());
 

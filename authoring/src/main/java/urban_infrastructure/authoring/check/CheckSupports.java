@@ -226,9 +226,9 @@ final class CheckSupports {
     return !cells.whole(up(at, -1)) && grounded(cells, at, bearing);
   }
 
-  /// Whether a block of the carried deck lies on natural ground, rock or not. Its host put it
-  /// there, and it holds what is joined to it.
-  private static boolean hostRests(CheckCells cells, Position at) {
+  /// Whether a cell lies directly on natural ground, rock or not. A deck that does is held, its own
+  /// or a carried one, and holds what is joined to it.
+  private static boolean lies(CheckCells cells, Position at) {
     Position under = up(at, -1);
     return !cells.whole(under) && onGround(cells, under);
   }
@@ -271,9 +271,9 @@ final class CheckSupports {
   /// The set cells that no path through faces joins to a column of a support or an abutment, or to
   /// the ground that stands for a column of a support that sets nothing there. A support that may
   /// end in the air holds only where its lowest cell stands on firm ground. Cells that no column
-  /// holds are held too where they rest on bearing ground and a cell of a deck is among them, as a
-  /// deck on rock rims is, or where they join a carried deck that lies on natural ground. The path
-  /// may run through the carried deck. A type that lets its cells float fails none.
+  /// holds are held too where they rest on natural ground and a cell of a deck is among them, as a
+  /// deck on a rim is, or where they join a carried deck that lies on natural ground. The path may
+  /// run through the carried deck. A type that lets its cells float fails none.
   static List<Position> floating(CheckCells cells) {
     if (cells.members().asked().floating()) {
       return List.of();
@@ -281,7 +281,7 @@ final class CheckSupports {
     var reached = new HashSet<Position>();
     reachFromColumns(cells, reached);
     for (Position at : new TreeSet<>(cells.request().carriedStretch())) {
-      if (!reached.contains(at) && hostRests(cells, at)) {
+      if (!reached.contains(at) && lies(cells, at)) {
         reach(cells, at, reached);
       }
     }
@@ -293,7 +293,7 @@ final class CheckSupports {
     whole.addAll(cells.request().carriedStretch());
     var loose = new HashSet<Position>();
     for (Position at : whole) {
-      if (!reached.contains(at) && onBearing(cells, at, Bearing.ROCK)) {
+      if (!reached.contains(at) && lies(cells, at)) {
         List<Position> piece = reach(cells, at, reached);
         if (piece.stream().noneMatch(cells::ofADeck)) {
           loose.addAll(piece);

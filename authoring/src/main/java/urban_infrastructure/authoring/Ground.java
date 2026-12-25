@@ -25,9 +25,9 @@ public interface Ground {
     return bearing(x, z);
   }
 
-  /// Whether the ground reaches the deck everywhere, so that there is no span to hold to
-  /// `max_span`.
-  default boolean holdsDeck() {
+  /// Whether the deck lies directly on natural ground at a station of the line, which bears it
+  /// there as a support does.
+  default boolean liesUnder(int station) {
     return false;
   }
 

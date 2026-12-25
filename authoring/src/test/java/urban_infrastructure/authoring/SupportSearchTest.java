@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -21,10 +22,36 @@ class SupportSearchTest {
       int startAbutment,
       int endAbutment,
       OptionalLong span,
-      List<List<SupportSearch.Slot>> rows) {
+      List<List<SupportSearch.Slot>> rows,
+      BitSet lies) {
     Question {
       rows = List.copyOf(rows);
     }
+
+    Question(
+        int length,
+        int startAbutment,
+        int endAbutment,
+        OptionalLong span,
+        List<List<SupportSearch.Slot>> rows) {
+      this(length, startAbutment, endAbutment, span, rows, new BitSet());
+    }
+  }
+
+  /// A question over a deck that lies on ground at a few stretches, sometimes with an open end.
+  private static Question onGround(Random random, Question question, boolean mirrored) {
+    int length = question.length();
+    var lies = new BitSet();
+    for (int stretch = random.nextInt(3); stretch >= 0; stretch--) {
+      int from = random.nextInt(length + 1);
+      lies.set(from, Math.min(length + 1, from + 1 + random.nextInt(5)));
+    }
+    if (mirrored) {
+      lies.stream().boxed().toList().forEach(station -> lies.set(length - station));
+    }
+    int start = random.nextInt(4) == 0 ? 0 : question.startAbutment();
+    int end = mirrored ? start : random.nextInt(4) == 0 ? 0 : question.endAbutment();
+    return new Question(length, start, end, question.span(), question.rows(), lies);
   }
 
   private static int mirror(int length, SupportSearch.Slot slot, int place) {
@@ -141,7 +168,11 @@ class SupportSearchTest {
 
   private static SupportSearch search(Question question) {
     return new SupportSearch(
-        question.length(), question.startAbutment(), question.endAbutment(), question.span());
+        question.length(),
+        question.startAbutment(),
+        question.endAbutment(),
+        question.span(),
+        question.lies());
   }
 
   /// Every way to give each support one of its places.
@@ -177,8 +208,13 @@ class SupportSearchTest {
   private static boolean valid(Question question, List<int[]> layout) {
     int length = question.length();
     var held = new ArrayList<int[]>();
-    held.add(new int[] {0, question.startAbutment() - 1});
-    held.add(new int[] {length + 1 - question.endAbutment(), length});
+    if (question.startAbutment() > 0) {
+      held.add(new int[] {0, question.startAbutment() - 1});
+    }
+    if (question.endAbutment() > 0) {
+      held.add(new int[] {length + 1 - question.endAbutment(), length});
+    }
+    question.lies().stream().forEach(station -> held.add(new int[] {station, station}));
     for (int row = 0; row < layout.size(); row++) {
       List<SupportSearch.Slot> slots = question.rows().get(row);
       for (int i = 0; i < slots.size(); i++) {
@@ -199,7 +235,7 @@ class SupportSearchTest {
         }
       }
     }
-    if (question.span().isEmpty()) {
+    if (question.span().isEmpty() || held.isEmpty()) {
       return true;
     }
     held.sort(Comparator.comparingInt(stations -> stations[0]));
@@ -370,7 +406,10 @@ class SupportSearchTest {
 
     var turned = new Turned(question);
     boolean alike =
-        question.startAbutment() == question.endAbutment() && turned.itself(wanted(question));
+        question.startAbutment() == question.endAbutment()
+            && question.lies().stream()
+                .allMatch(station -> question.lies().get(question.length() - station))
+            && turned.itself(wanted(question));
     var symmetric = alike ? valid.stream().filter(turned::itself).toList() : valid;
     if (alike && !symmetric.isEmpty()) {
       assertTrue(turned.itself(found.get()), question.toString());
@@ -385,6 +424,17 @@ class SupportSearchTest {
     return question.rows().stream()
         .map(row -> row.stream().mapToInt(SupportSearch.Slot::wanted).toArray())
         .toList();
+  }
+
+  @Test
+  void countsAStationThatTheDeckLiesOnAsOneThatASupportHolds() {
+    var random = new Random(346);
+    for (int i = 0; i < 20_000; i++) {
+      assertAnswers(onGround(random, question(random), false));
+    }
+    for (int i = 0; i < 5_000; i++) {
+      assertAnswers(onGround(random, symmetric(random), true));
+    }
   }
 
   @Test

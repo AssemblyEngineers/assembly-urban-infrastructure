@@ -63,8 +63,8 @@ record AnsweredGround(
   }
 
   @Override
-  public boolean holdsDeck() {
-    return question.grounded();
+  public boolean liesUnder(int station) {
+    return question.grounded().contains(station - question.first());
   }
 
   /// A bridge asks for no surface, so this is the bearing.

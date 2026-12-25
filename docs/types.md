@@ -194,7 +194,8 @@ it and the review gives its length. No repeated support stands at an end, open o
 With `abutment_bearing` left out, the abutments stand on what the first support's `bearing` names, and
 on rock where that support has `bearing = none` or the type has no support.
 
-An abutment counts as a support for `max_span`. A solve that finds a longer gap stops and gives both
+An abutment counts as a support for `max_span`, and so does a station where natural ground lies
+directly under every column of the deck. A solve that finds a longer gap stops and gives both
 numbers.
 
 With `floating = yes` the check does not ask for a path from each block to the ground. Everything else
@@ -243,7 +244,8 @@ sand fall, and nothing built counts. With `none` a leg reaches `down` blocks, it
 ends in the air, or sooner on such ground. It is never left out for want of bearing, and the rows of
 the check about bearing do not ask about it. It holds nothing up from the ground either, except where
 its lowest block stands on ground that a `ground` support would take. `down` belongs with `none` and
-is required there.
+is required there. A leg that ends in the air keeps `clear_over_water` over water, as it keeps
+`clear_over_road` over a road. One that reaches into the water stands in it.
 
 The top of a support, which has a rise when `rise` or `share_rise` is not 0:
 
@@ -281,9 +283,10 @@ since every support of an answer has bearing under it.
 A bridge's abutment stands on whatever bears under its columns. When nothing bears under any of
 them, the solve stops and gives the station.
 
-Where the ground reaches the deck of a carried stretch everywhere, there is nothing to bridge, and the
-review says so. The type is laid as usual. A repeated support that the ground takes is left out, where
-elsewhere it moves or the solve stops, and `max_span` is not held.
+A station where natural ground lies directly under every column of the deck needs no support: a
+repeated support wanted there that cannot stand is left out, where elsewhere it moves or the solve
+stops, and `max_span` counts the station as bearing. Where this holds at every station of a carried
+stretch there is nothing to bridge, and the review says so. The type is laid as usual.
 
 A support's `at` or `every` is where the type wants it. A bridge's own `span` replaces `every`. A
 support that would reach past either end of the structure is moved in until it does not.
