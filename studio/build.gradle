@@ -1,9 +1,9 @@
-def studioApi = 'org.assemblyengine:studio-api:1.8.0'
+def studioApi = 'org.assemblyengine:studio-api:2.0.0'
 
 dependencies {
     compileOnly studioApi
     testImplementation studioApi
-    testImplementation 'org.assemblyengine:studio-testkit:1.8.0'
+    testImplementation 'org.assemblyengine:studio-testkit:2.0.0'
     testImplementation platform("org.junit:junit-bom:${rootProject.junitVersion}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
