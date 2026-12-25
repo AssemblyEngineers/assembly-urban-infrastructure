@@ -17,6 +17,8 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import urban_infrastructure.authoring.check.CheckMembers;
 
 /// What the layout of a type tells the check it joined, on a level straight line of 64 with a deck
@@ -132,6 +134,30 @@ final class MembersTest {
         members.guides().stream()
             .flatMap(guide -> guide.meets().stream())
             .anyMatch(thing -> thing.containsAll(anchorage.heads())));
+  }
+
+  /// Rock at the height of the deck and up to 3 over it: the anchorage stands on the rock until it
+  /// takes the whole of its columns, and the girder ends in the rock or against it.
+  @ParameterizedTest
+  @ValueSource(longs = {0, 1, 2, 3})
+  void theGirderLiesAgainstWhatItsAnchorageStandsOn(long over) {
+    CheckMembers members =
+        over(TypeLayoutTest.builtIn(), "std_suspension", (x, _) -> x < 16 ? DECK + over : 40, -1);
+
+    for (CheckMembers.Guide guide : members.guides()) {
+      for (Set<Position> thing : guide.meets()) {
+        assertTrue(
+            thing.stream().anyMatch(at -> against(guide.cells(), at)),
+            () -> "a guide from " + along(guide.cells()).getFirst() + " does not reach");
+      }
+    }
+  }
+
+  private static boolean against(Set<Position> cells, Position at) {
+    return cells.stream()
+        .anyMatch(cell ->
+            Math.abs(cell.x() - at.x()) + Math.abs(cell.y() - at.y()) + Math.abs(cell.z() - at.z())
+                <= 1);
   }
 
   @Test

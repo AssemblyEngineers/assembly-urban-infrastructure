@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring.check;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.check.HandBuilt.BEAM;
 import static urban_infrastructure.authoring.check.HandBuilt.assertOnly;
@@ -319,6 +320,81 @@ final class CheckJoinedTest {
             .support(Set.of(), List.of(at(2, 5, 1)), 2, false, false);
     assertEquals(
         Set.of("nothing_floats", "guides_are_continuous"), HandBuilt.failed(over.check()).keySet());
+  }
+
+  /// A cable along the side of the deck whose tower stands a column farther out, a block short of
+  /// where it starts, and the stay that stands against the tower and leads into the cable.
+  private static final Set<Position> CABLE = Set.of(at(5, 10, 3), at(6, 10, 3), at(7, 10, 3));
+
+  private static final Set<Position> STAY = Set.of(at(2, 10, 3), at(3, 10, 3), at(4, 10, 3));
+
+  private static final Set<Position> TOWER = Set.of(at(4, 10, 4));
+
+  private static HandBuilt stayed() {
+    HandBuilt bridge = HandBuilt.bridge().set(4, 10, 4, BEAM);
+    CABLE.forEach(at -> bridge.set(at.x(), at.y(), at.z(), BEAM));
+    STAY.forEach(at -> bridge.set(at.x(), at.y(), at.z(), BEAM));
+    return bridge;
+  }
+
+  @Test
+  void aRunReachesWhatHoldsItThroughAGuideThatItCarriesOnInto() {
+    assertSound(stayed().joined(CABLE, List.of(TOWER), List.of(STAY)));
+
+    // A guide that it does not carry on into takes it nowhere.
+    assertOnly(
+        stayed().joined(CABLE, List.of(TOWER), List.of()).check(),
+        "guides_are_continuous",
+        at(4, 10, 4));
+  }
+
+  @Test
+  void theGuideThatARunCarriesOnIntoHasToTouchItAndWhatHoldsIt() {
+    // Against the tower and not against the run.
+    Set<Position> apart = Set.of(at(2, 10, 3), at(3, 10, 3), at(3, 10, 4));
+    // Against the run and not against the tower.
+    Set<Position> elsewhere = Set.of(at(6, 10, 4));
+    for (Set<Position> partner : List.of(apart, elsewhere)) {
+      HandBuilt bridge = stayed().set(3, 10, 4, BEAM).set(6, 10, 4, BEAM);
+
+      assertOnly(
+          bridge.joined(CABLE, List.of(TOWER), List.of(partner)).check(),
+          "guides_are_continuous",
+          at(4, 10, 4));
+    }
+
+    // Where the block of the stay that stands against both is missing, the two do not touch.
+    assertEquals(
+        List.of(at(4, 10, 4)),
+        HandBuilt.failed(
+                stayed().without(4, 10, 3).joined(CABLE, List.of(TOWER), List.of(STAY)).check())
+            .get("guides_are_continuous"));
+  }
+
+  @Test
+  void aRunTouchesItselfTheGuideThatItIsToCarryOnFrom() {
+    Set<Position> before = Set.of(at(2, 10, 3), at(3, 10, 3));
+    Set<Position> between = Set.of(at(4, 10, 3));
+    HandBuilt bridge = stayed().joined(CABLE, List.of(before), List.of(before, between));
+
+    assertEquals(
+        List.of(at(2, 10, 3), at(3, 10, 3)),
+        HandBuilt.failed(bridge.check()).get("guides_are_continuous"));
+  }
+
+  @Test
+  void theRockInAColumnOfASupportIsThereToLieAgainst() {
+    Set<Position> end = Set.of(at(5, 0, 1));
+    List<Set<Position>> rock = List.of(Set.of(at(5, 0, 0)));
+    HandBuilt bridge = HandBuilt.bridge().set(5, 0, 1, BEAM).guide(end, false, rock);
+
+    // Rock that no support has a column in holds nothing.
+    assertEquals(
+        List.of(at(5, 0, 0)), HandBuilt.failed(bridge.check()).get("guides_are_continuous"));
+
+    bridge.support(LEG, List.of(), 5, true, false);
+
+    assertFalse(HandBuilt.failed(bridge.check()).containsKey("guides_are_continuous"));
   }
 
   @Test

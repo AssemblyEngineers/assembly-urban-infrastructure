@@ -211,7 +211,13 @@ final class HandBuilt {
 
   /// Says that a guide was built of some blocks and joins some things.
   HandBuilt guide(Set<Position> blocks, boolean beside, List<Set<Position>> meets) {
-    guides.add(new CheckMembers.Guide(blocks, meets, beside));
+    guides.add(new CheckMembers.Guide(blocks, meets, List.of(), beside));
+    return this;
+  }
+
+  /// Says that a guide joins some things, and carries on into some other guides.
+  HandBuilt joined(Set<Position> blocks, List<Set<Position>> meets, List<Set<Position>> partners) {
+    guides.add(new CheckMembers.Guide(blocks, meets, partners, false));
     return this;
   }
 
