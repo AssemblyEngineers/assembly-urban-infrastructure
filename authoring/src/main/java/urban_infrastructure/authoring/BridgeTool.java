@@ -101,6 +101,12 @@ final class BridgeTool implements Tool {
           crossed,
           element.has(radius) ? element.integers(radius).size() : -1);
     }
+
+    /// Whether `carries` can stand beside what is written: it allows no path, width, section or
+    /// radius.
+    boolean takesRoad() {
+      return carried || !drawn && unsized && radii < 0;
+    }
   }
 
   /// One placing of a bridge, which holds the proposal so far. It has no points to drag.
@@ -137,16 +143,15 @@ final class BridgeTool implements Tool {
 
     /// An empty selection takes a new bridge's road away. A bridge that the design has on a road
     /// refuses it, so that previewing an untouched selection leaves it as it was opened. A bridge
-    /// with a deck of its own and no line takes no road, since `carries` allows no width or section
-    /// beside it, and no bridge takes a road that it crosses.
+    /// that writes what `carries` does not allow beside it takes no road, and no bridge takes a
+    /// road that it crosses.
     @Override
     public State pick(Name pick, List<Name> elements) {
-      if (saved.drawn()
+      if (!saved.takesRoad()
           || !path.isEmpty()
           || !pick.equals(ROAD)
           || elements.size() > 1
           || saved.carried() && elements.isEmpty()
-          || !saved.carried() && !saved.unsized()
           || !elements.isEmpty() && saved.crossed().contains(elements.getFirst())) {
         throw new ToolInputRefused();
       }

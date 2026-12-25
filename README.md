@@ -923,9 +923,9 @@ an empty pick. A bridge moved to another road keeps its `from` and `to`, which t
 away, so type them again when the new road is shorter or you want another stretch. To change the
 form, delete the bridge and place a new one.
 
-A saved bridge that has no line yet takes no road when it has a `width` or a `section`, and no path
-when it has `from` or `to`. No bridge takes a road that it `crosses`. Studio words these refusals
-itself.
+A saved bridge that has no line yet takes no road when it has a `width`, a `section` or a `radius`,
+and no path when it has `from` or `to`. No bridge takes a road that it `crosses`. Studio words these
+refusals itself.
 
 [`StructureTool`](studio/src/main/java/urban_infrastructure/studio/StructureTool.java) holds the
 table of tools. A kind of structure has a row for its tool, and a test fails when the Engine part
