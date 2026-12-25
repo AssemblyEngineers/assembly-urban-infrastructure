@@ -9,7 +9,8 @@ them so far, the [`bridge`](#bridges), on piers, bents or a beam, on an arch, be
 hung from cables. The Engine part also holds
 [the members every kind of structure shares](#the-members-of-a-structure), and the authoring part
 [lays a type out](#laying-out-a-structure-type) for such a kind. The entry class of the authoring
-worker registers the bridge's solver and tool, and that of Studio registers nothing.
+worker registers the bridge's solver and two tools, and [that of Studio](#in-studio) the items a
+builder draws and solves with.
 
 A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
 blocks that stay clear over a road and over water across its full width. The Engine shows editors
@@ -154,7 +155,8 @@ builds of one revision give the same bytes.
 
 The tests hold `component.json` to the pinned API levels and the entry classes, check the
 contents of the component jar and that packing the same parts twice gives the same bytes, and
-run the Studio entry through the published testkit's `StudioModuleChecks` and `TokenLint`.
+run the Studio module in the published testkit's context, with its `StudioModuleChecks` and
+`TokenLint`.
 
 ### Build from a local Maven repository
 
@@ -896,6 +898,37 @@ says of its own. Keeping `data/` in version control is the simplest way to do it
 A plan is only made of the elements in the design, so deleting a built bridge leaves its blocks. To
 take one away, roll back the plans that built it, or move it elsewhere first, which gives back the
 ground where it stood.
+
+## In Studio
+
+The Studio module adds one toolbar group, and each item is also an action in the command palette.
+
+| Item | What it does |
+| --- | --- |
+| Bridge | Draws the path of a bridge, point by point |
+| Bridge on a road | Picks a road for a bridge to carry, then the stations it spans |
+| New kit, New section | Runs Studio's command. New section needs an open kit |
+| Solve | Solves the selected structure |
+| Solve stale | Runs Studio's solve of everything out of date |
+
+There are two bridge tools because Studio gives a tool that takes drawn points no way to pick an
+element or set stations. With a bridge selected that is written the other way, a tool is not offered
+and says which one to use.
+
+[`StructureTool`](studio/src/main/java/urban_infrastructure/studio/StructureTool.java) holds the
+table of tools. A kind of structure has a row for each tool that places it, and a test fails when the
+Engine part publishes a kind with no row.
+
+The checks in Studio itself are not part of `check`, since the component builds without a Studio
+checkout. To run them, run `./gradlew :installDist` in a Studio checkout, then name it here:
+
+```sh
+./gradlew studioHostTest -PstudioCheckout=../assembly-studio
+```
+
+They open Studio's workspace without a window on a site made from the fixture, with the pinned
+Engine, load the built jar beside Earthworks, place bridges from the toolbar and from the keyboard,
+solve one, and write pictures of the toolbar in the three themes to `studio/build/screenshots`.
 
 ## How staleness flows
 
