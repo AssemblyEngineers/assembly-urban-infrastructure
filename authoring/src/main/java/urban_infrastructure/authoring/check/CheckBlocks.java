@@ -101,8 +101,9 @@ final class CheckBlocks {
         .toList();
   }
 
-  /// The cleared cells that hold water which is not the structure's own, and the set cells that put
-  /// water where there is none.
+  /// The cells where water changes that no column of a support or an abutment displaces. Those are
+  /// the cleared cells that hold water which is not the structure's own, and the set cells that
+  /// [#changesWater] names.
   static List<Position> changedWater(CheckCells cells) {
     var changed = new ArrayList<Position>();
     for (Position at : cells.removed()) {
@@ -115,11 +116,41 @@ final class CheckBlocks {
     cells
         .set()
         .forEach((at, cell) -> {
-          if (holdsWater(cell.state())
-              && cells.block(at).filter(state -> !holdsWater(state)).isPresent()) {
+          if (cells
+              .block(at)
+              .filter(was -> changesWater(cells, at, was, cell.state()))
+              .isPresent()) {
             changed.add(at);
           }
         });
     return changed;
+  }
+
+  /// Whether setting a cell changes its water in a way that is not a column displacing it. A block
+  /// that holds water may not take a dry cell, nor make a source of flowing water. A block that
+  /// holds none may take a cell of water only as part of a column, and not where it could have kept
+  /// a source: that would leave a hole in the water.
+  private static boolean changesWater(
+      CheckCells cells, Position at, BlockState was, BlockState is) {
+    if (holdsWater(is)) {
+      return !holdsWater(was) || flowing(was);
+    }
+    if (!holdsWater(was)) {
+      return false;
+    }
+    boolean column = cells.support(at).filter(of -> !of.cap()).isPresent();
+    // The record gives only the name of a block where the structure stands, so whether the water
+    // there was a source is not known.
+    return !column || takesWater(is) && !flowing(was) && !cells.request().own().contains(at);
+  }
+
+  private static boolean flowing(BlockState state) {
+    return state.block().equals("minecraft:water") && !state.property("level", "0").equals("0");
+  }
+
+  /// Whether a dry block can be waterlogged. A double slab fills its cell.
+  private static boolean takesWater(BlockState state) {
+    return state.property("waterlogged", "").equals("false")
+        && !state.property("type", "").equals("double");
   }
 }

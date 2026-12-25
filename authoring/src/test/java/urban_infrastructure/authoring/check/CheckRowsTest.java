@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static urban_infrastructure.authoring.check.HandBuilt.BEAM;
 import static urban_infrastructure.authoring.check.HandBuilt.DECK;
 import static urban_infrastructure.authoring.check.HandBuilt.assertOnly;
+import static urban_infrastructure.authoring.check.HandBuilt.assertSound;
 import static urban_infrastructure.authoring.check.HandBuilt.at;
 import static urban_infrastructure.authoring.check.HandBuilt.box;
 import static urban_infrastructure.authoring.check.HandBuilt.failed;
@@ -16,6 +17,7 @@ import java.util.Set;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
@@ -267,6 +269,77 @@ final class CheckRowsTest {
     CheckReport report = HandBuilt.bridge().world(0, 1, 1, "minecraft:water").check();
 
     assertEquals(Map.of(), failed(report));
+  }
+
+  @Test
+  void aDeckOrACapThatDisplacesWaterBreaksOnlyTheWater() {
+    CheckReport report =
+        HandBuilt.bridge()
+            .world(3, 9, 1, "minecraft:water")
+            .world(5, 8, 1, "minecraft:water")
+            .check();
+
+    assertOnly(report, "water_unchanged", at(5, 8, 1), at(3, 9, 1));
+  }
+
+  @Test
+  void aColumnMayBeDryWhereItsBlockCannotBeWaterloggedOrTheWaterWasFlowing() {
+    Part wall = wall("false", "");
+    Part slab = wall("false", "double");
+
+    assertSound(
+        HandBuilt.bridge()
+            .set(0, 1, 1, slab)
+            .world(0, 1, 1, water(0))
+            .set(0, 2, 1, wall)
+            .world(0, 2, 1, water(3)));
+  }
+
+  @Test
+  void aColumnThatLeavesAWaterSourceDryThoughItCouldHoldItBreaksOnlyTheWater() {
+    CheckReport report =
+        HandBuilt.bridge()
+            .set(0, 1, 1, wall("false", ""))
+            .world(0, 1, 1, water(0))
+            .set(0, 2, 1, wall("false", ""))
+            .world(0, 2, 1, "minecraft:kelp")
+            .check();
+
+    assertOnly(report, "water_unchanged", at(0, 1, 1), at(0, 2, 1));
+  }
+
+  @Test
+  void aColumnMayBeDryInItsOwnCellsSinceTheRecordKeepsNoLevel() {
+    assertSound(
+        HandBuilt.bridge()
+            .set(0, 1, 1, wall("false", ""))
+            .world(0, 1, 1, "minecraft:water")
+            .owns(0, 1, 1));
+  }
+
+  @Test
+  void aWaterloggedBlockKeepsASourceAndMakesNoneOfFlowingWater() {
+    Part wall = wall("true", "");
+    assertSound(HandBuilt.bridge().set(0, 1, 1, wall).world(0, 1, 1, water(0)));
+
+    CheckReport report = HandBuilt.bridge().set(0, 1, 1, wall).world(0, 1, 1, water(2)).check();
+
+    assertOnly(report, "water_unchanged", at(0, 1, 1));
+  }
+
+  private static Part wall(String waterlogged, String type) {
+    Map<String, String> properties =
+        type.isEmpty()
+            ? Map.of("waterlogged", waterlogged)
+            : Map.of("waterlogged", waterlogged, "type", type);
+    return Part.of(
+        HandBuilt.ABUTMENT.role(),
+        HandBuilt.ABUTMENT.tag(),
+        new BlockState("minecraft:stone_brick_wall", properties));
+  }
+
+  private static BlockState water(int level) {
+    return new BlockState("minecraft:water", Map.of("level", Integer.toString(level)));
   }
 
   @Test
