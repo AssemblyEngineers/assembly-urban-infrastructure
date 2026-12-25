@@ -295,6 +295,29 @@ final class BridgeRecordTest {
   }
 
   @Test
+  void solvesAgainOverTreesThatAnAcceptedSolveWouldFellAndNeverDid() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    for (long x = 12; x <= 16; x += 4) {
+      trunk(site, x, 0, 41, 66);
+      site.blocks.put(new Position(x, 67, 0), "minecraft:oak_leaves");
+    }
+    site.accept(site.solved());
+
+    // The same design again, one that would clear the trunks from beside them, and one well away.
+    site.accept(site.solved());
+    site.bridge.put("path", List.of(new Position(0, 64, 1), new Position(40, 64, 1)));
+    site.accept(site.solved());
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+    site.build(site.accept(site.solved()));
+
+    for (long x = 12; x <= 16; x += 4) {
+      for (long y = 41; y <= 66; y++) {
+        assertEquals("minecraft:oak_log", site.block(x, y, 0), "trunk at " + x + ", " + y);
+      }
+    }
+  }
+
+  @Test
   void clearsAPlantThatCameToStandOnItsDeck() {
     BridgeSite site = built(BridgeSite.straight("std_piers", 40));
     var low = new Position(20, 65, 0);
