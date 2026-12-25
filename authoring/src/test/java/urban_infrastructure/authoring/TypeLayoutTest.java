@@ -167,6 +167,12 @@ final class TypeLayoutTest {
         .collect(Collectors.toSet());
   }
 
+  /// No layout the tests make is near the limit, so only this notices a change of it.
+  @Test
+  void aSuspensionBridgeSpansAtMost512Stations() {
+    assertEquals(512, builtIn().get("std_suspension").integer(new Name("max_span")));
+  }
+
   @Test
   void everyBuiltInTypeLaysOutOnAStraightAndACurvedLine() {
     Map<String, Element> types = builtIn();
