@@ -1,17 +1,17 @@
 std_truss_straight_plain_stone
-solve: 25 stations of deck. Checked: supports_reach_bearing, nothing_floats, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+solve: 25 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
 slot chord_left: across 0, up 1, every 1
-  6,-49,3 e  7,-49,3 e  8,-49,3 e  9,-49,3 e  10,-49,3 e  11,-49,3 e
-  12,-49,3 e  13,-49,3 e  14,-49,3 e  15,-49,3 e  16,-49,3 e  17,-49,3 e
-  18,-49,3 e  19,-49,3 e  20,-49,3 e  21,-49,3 e  22,-49,3 e  23,-49,3 e
-  24,-49,3 e  25,-49,3 e  26,-49,3 e  27,-49,3 e  28,-49,3 e  29,-49,3 e
-  30,-49,3 e
+  6,-49,2 e  7,-49,2 e  8,-49,2 e  9,-49,2 e  10,-49,2 e  11,-49,2 e
+  12,-49,2 e  13,-49,2 e  14,-49,2 e  15,-49,2 e  16,-49,2 e  17,-49,2 e
+  18,-49,2 e  19,-49,2 e  20,-49,2 e  21,-49,2 e  22,-49,2 e  23,-49,2 e
+  24,-49,2 e  25,-49,2 e  26,-49,2 e  27,-49,2 e  28,-49,2 e  29,-49,2 e
+  30,-49,2 e
 slot chord_right: across 0, up 1, every 1
-  6,-49,9 e  7,-49,9 e  8,-49,9 e  9,-49,9 e  10,-49,9 e  11,-49,9 e
-  12,-49,9 e  13,-49,9 e  14,-49,9 e  15,-49,9 e  16,-49,9 e  17,-49,9 e
-  18,-49,9 e  19,-49,9 e  20,-49,9 e  21,-49,9 e  22,-49,9 e  23,-49,9 e
-  24,-49,9 e  25,-49,9 e  26,-49,9 e  27,-49,9 e  28,-49,9 e  29,-49,9 e
-  30,-49,9 e
+  6,-49,10 e  7,-49,10 e  8,-49,10 e  9,-49,10 e  10,-49,10 e  11,-49,10 e
+  12,-49,10 e  13,-49,10 e  14,-49,10 e  15,-49,10 e  16,-49,10 e  17,-49,10 e
+  18,-49,10 e  19,-49,10 e  20,-49,10 e  21,-49,10 e  22,-49,10 e  23,-49,10 e
+  24,-49,10 e  25,-49,10 e  26,-49,10 e  27,-49,10 e  28,-49,10 e  29,-49,10 e
+  30,-49,10 e
 a = body minecraft:cobblestone
 b = body minecraft:dark_oak_planks
 c = body minecraft:polished_andesite
@@ -19,67 +19,69 @@ d = body minecraft:stone_bricks
 e = body minecraft:stripped_spruce_log[axis=y]
 f = deck minecraft:polished_andesite_slab[type=top,waterlogged=false]
 g = deck minecraft:stone_bricks
-h = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=low]
-i = edge minecraft:stone_brick_wall[east=low,north=low,south=none,up=true,waterlogged=false,west=none]
-j = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterlogged=false,west=low]
-k = edge minecraft:stone_brick_wall[east=low,north=none,south=low,up=true,waterlogged=false,west=none]
-l = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
-m = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=low]
-n = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
+h = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=false,waterlogged=false,west=low]
+i = edge minecraft:stone_brick_wall[east=low,north=none,south=none,up=true,waterlogged=false,west=none]
+j = edge minecraft:stone_brick_wall[east=none,north=none,south=none,up=true,waterlogged=false,west=low]
 layer y -60
+  1 ......aaa...................aaa
   2 ......aaa...................aaa
   3 ......aaa...................aaa
   4 ......aaa...................aaa
-  5 ......aaa...................aaa
-  6 ......d.......................d
-  7 ......aaa...................aaa
-  8 ......aaa...................aaa
-  9 ......aaa...................aaa
- 10 ......aaa...................aaa
-layer y -59
-  3 ......dd.....................dd
-  4 ......dd.....................dd
   5 ......d.......................d
   6 ......d.......................d
   7 ......d.......................d
-  8 ......dd.....................dd
+  8 ......aaa...................aaa
+  9 ......aaa...................aaa
+ 10 ......aaa...................aaa
+ 11 ......aaa...................aaa
+layer y -59
+  2 ......dd.....................dd
+  3 ......dd.....................dd
+  4 ......d.......................d
+  5 ......d.......................d
+  6 ......d.......................d
+  7 ......d.......................d
+  8 ......d.......................d
   9 ......dd.....................dd
+ 10 ......dd.....................dd
 layer y -58
+  2 ......dd....c.....c.....c....dd
   3 ......dd....c.....c.....c....dd
-  4 ......dd....c.....c.....c....dd
+  4 ......d.....c.....c.....c.....d
   5 ......d.....c.....c.....c.....d
   6 ......d.....c.....c.....c.....d
   7 ......d.....c.....c.....c.....d
-  8 ......dd....c.....c.....c....dd
+  8 ......d.....c.....c.....c.....d
   9 ......dd....c.....c.....c....dd
+ 10 ......dd....c.....c.....c....dd
 layer y -57
-  3 ......bbbbbbbbbbbbbbbbbbbbbbbbb
+  2 ......bbbbbbbbbbbbbbbbbbbbbbbbb
   4 ......fffffffffffffffffffffffff
   5 ......ggggggggggggggggggggggggg
   6 ......ggggggggggggggggggggggggg
   7 ......ggggggggggggggggggggggggg
   8 ......fffffffffffffffffffffffff
-  9 ......bbbbbbbbbbbbbbbbbbbbbbbbb
+ 10 ......bbbbbbbbbbbbbbbbbbbbbbbbb
 layer y -56
-  3 ......ee...eee...eee...eee...ee
-  4 ......ihlllhhhlllhhhlllhhhlllhm
-  8 ......kjllljjjllljjjllljjjllljn
-  9 ......ee...eee...eee...eee...ee
+  2 ......ee...eee...eee...eee...ee
+  4 ......ihhhhhhhhhhhhhhhhhhhhhhhj
+  8 ......ihhhhhhhhhhhhhhhhhhhhhhhj
+ 10 ......ee...eee...eee...eee...ee
 layer y -55
-  3 .......e...e.e...e.e...e.e...e
-  9 .......e...e.e...e.e...e.e...e
+  2 .......e...e.e...e.e...e.e...e
+ 10 .......e...e.e...e.e...e.e...e
 layer y -54
-  3 .......ee.ee.ee.ee.ee.ee.ee.ee
-  9 .......ee.ee.ee.ee.ee.ee.ee.ee
+  2 .......ee.ee.ee.ee.ee.ee.ee.ee
+ 10 .......ee.ee.ee.ee.ee.ee.ee.ee
 layer y -53
-  3 ........e.e...e.e...e.e...e.e
-  9 ........e.e...e.e...e.e...e.e
+  2 ........e.e...e.e...e.e...e.e
+ 10 ........e.e...e.e...e.e...e.e
 layer y -52
-  3 ........eee...eee...eee...eee
-  9 ........eee...eee...eee...eee
+  2 ........eee...eee...eee...eee
+ 10 ........eee...eee...eee...eee
 layer y -51
-  3 .........e.....e.....e.....e
-  9 .........e.....e.....e.....e
+  2 .........e.....e.....e.....e
+ 10 .........e.....e.....e.....e
 layer y -50
-  3 ......bbbbbbbbbbbbbbbbbbbbbbbbb
-  9 ......bbbbbbbbbbbbbbbbbbbbbbbbb
+  2 ......bbbbbbbbbbbbbbbbbbbbbbbbb
+ 10 ......bbbbbbbbbbbbbbbbbbbbbbbbb

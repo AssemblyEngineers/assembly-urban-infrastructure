@@ -1,12 +1,16 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.IntToLongFunction;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedSupport;
+import urban_infrastructure.authoring.check.CheckMembers;
 
 /// The columns, caps and footings of the supports, from what each holds down to bearing.
 final class SupportLayout {
@@ -19,6 +23,13 @@ final class SupportLayout {
 
   private final List<Leg> legs = new ArrayList<>();
   private final List<SolvedSupport> report = new ArrayList<>();
+
+  /// What the check is told of each leg.
+  private final List<CheckMembers.Support> members = new ArrayList<>();
+
+  /// The blocks at the top of each column of a leg, footing or cap that the ground takes the whole
+  /// of, so that nothing is set there.
+  private final List<Position> grounded = new ArrayList<>();
 
   SupportLayout(Frame frame, SupportPlaces places, List<GuideRun> guides, IntToLongFunction under) {
     this.frame = frame;
@@ -36,6 +47,16 @@ final class SupportLayout {
     return places.all();
   }
 
+  /// Every leg as the check is told of it, those that set no block among them.
+  List<CheckMembers.Support> members() {
+    return members;
+  }
+
+  /// Where the ground stands for a column of a support, at the height that the column would reach.
+  List<Position> grounded() {
+    return grounded;
+  }
+
   /// What became of each support, for the solved file.
   List<SolvedSupport> report() {
     return report;
@@ -47,6 +68,7 @@ final class SupportLayout {
       if (place.leftOut()) {
         for (int sign : Frame.signs(support.side())) {
           skip(place, sign, place.reason());
+          tell(place, sign, Set.of(), Set.of(), List.of());
         }
       } else {
         build(place, support);
@@ -122,6 +144,7 @@ final class SupportLayout {
     for (int sign : Frame.signs(support.side())) {
       OptionalLong top = top(frame, support, sign, places.middleOf(place), under, guides);
       if (top.isEmpty()) {
+        requireGuide(place, support);
         skip(place, sign, "no_guide");
         continue;
       }
@@ -132,21 +155,56 @@ final class SupportLayout {
     }
   }
 
-  /// The blocks under a leg or its footing: the heights of bearing under one column at one station,
-  /// the lowest and the highest, or empty when some block has none.
+  /// Refuses a support of a bridge at a fixed place whose guide does not run there, which would
+  /// leave the bridge without it.
+  private void requireGuide(Placement place, TypeSpec.Support support) {
+    if (support.at() != null && frame.spec.kind() == StructureType.Kind.BRIDGE) {
+      throw frame.stop(
+          "supports",
+          place.entry(),
+          "to",
+          "it holds up "
+              + support.to().orElseThrow().text()
+              + ", which does not run at station "
+              + (frame.first + place.planned()));
+    }
+  }
+
+  /// Tells the check of one leg.
+  private void tell(
+      Placement place, int sign, Set<Position> blocks, Set<Position> stems, List<Position> heads) {
+    TypeSpec.Support support = frame.spec.supports().get(place.entry());
+    Position at = frame.request.line().stations().get(frame.first + place.planned());
+    boolean beside = sign != 0 && support.across() - support.wide() + 1 >= 1;
+    members.add(
+        new CheckMembers.Support(
+            blocks,
+            stems,
+            heads,
+            at,
+            frame.first + place.from(),
+            frame.first + place.to(),
+            support.at() != null,
+            beside));
+  }
+
+  /// The heights of bearing under the blocks of one column at one station, or empty when some block
+  /// has none.
   private long[] bearing(long across, int station) {
-    long low = Long.MAX_VALUE;
-    long high = Long.MIN_VALUE;
-    for (Position at : frame.walk.stretch(across, station)) {
-      OptionalLong found = frame.request.ground().bearing(at.x(), at.z());
+    List<Position> blocks = frame.walk.stretch(across, station);
+    var heights = new long[blocks.size()];
+    for (int i = 0; i < heights.length; i++) {
+      OptionalLong found = frame.request.ground().bearing(blocks.get(i).x(), blocks.get(i).z());
       if (found.isEmpty()) {
         return new long[0];
       }
-      long height = found.getAsLong() - frame.base;
-      low = Math.min(low, height);
-      high = Math.max(high, height);
+      heights[i] = found.getAsLong() - frame.base;
     }
-    return new long[] {low, high};
+    return heights;
+  }
+
+  private static long lowest(long[] heights) {
+    return Arrays.stream(heights).min().orElseThrow();
   }
 
   private void leg(
@@ -157,37 +215,102 @@ final class SupportLayout {
     long from = Math.max(0, place.from() - out);
     long to = Math.min(frame.length, place.to() + out);
 
-    // SupportPlaces left out any support with a block under it that does not bear.
-    long highest = Long.MIN_VALUE;
-    for (long across = columns.getFirst() - out; across <= columns.getLast() + out; across++) {
-      for (long k = from; k <= to; k++) {
-        highest = Math.max(highest, bearing(across, frame.first + (int) k)[1]);
-      }
-    }
-    // A leg whose top is not above its bearing sets nothing.
-    if (top <= highest) {
-      skip(place, sign, "on_ground");
+    ground(columns.getFirst() - out, columns.getLast() + out, from, to, top);
+    if (taken(place, columns, top)) {
+      leaveToGround(place, sign, columns, top);
       return;
     }
+    long highest = highestUnder(columns.getFirst() - out, columns.getLast() + out, from, to, top);
 
+    var blocks = new LinkedHashSet<Position>();
+    var stems = new LinkedHashSet<Position>();
+    var inRock = new ArrayList<Position>();
     long lowest = top;
     for (long across = columns.getFirst() - out; across <= columns.getLast() + out; across++) {
       for (long k = from; k <= to; k++) {
         int station = frame.first + (int) k;
-        long bottom = bearing(across, station)[0] + 1;
+        long bottom = lowest(bearing(across, station)) + 1;
         lowest = Math.min(lowest, bottom);
         boolean stem = columns.contains(across) && k >= place.from() && k <= place.to();
+        if (stem && bottom > top) {
+          inRock.addAll(frame.blocks(across, station, top));
+        }
         if (footing != null) {
-          claim(across, station, bottom, Math.min(highest + deep, top), footing, place.entry());
+          long footed = Math.min(highest + deep, top);
+          claim(across, station, bottom, footed, footing, place.entry());
+          take(blocks, across, station, bottom, footed);
         }
         if (stem) {
-          long foot = footing == null ? bottom : highest + deep + 1;
+          long foot = footing == null ? bottom : Math.max(bottom, highest + deep + 1);
           claim(across, station, foot, top, column, place.entry());
+          take(stems, across, station, foot, top);
         }
       }
     }
-    legs.add(new Leg(place, sign, frame.outward(sign, support.across()), top));
+    blocks.addAll(stems);
+    legs.add(new Leg(place, sign, frame.outward(sign, support.across()), top, blocks, inRock));
+    tell(place, sign, blocks, stems, inRock);
     stand(place, support, sign, columns, lowest, top);
+  }
+
+  /// Whether the ground reaches the top of a leg under all of its own columns, so that the leg has
+  /// nothing to set. SupportPlaces left out any support with a block under it that does not bear.
+  private boolean taken(Placement place, List<Long> columns, long top) {
+    for (long across : columns) {
+      for (int k = place.from(); k <= place.to(); k++) {
+        if (lowest(bearing(across, frame.first + k)) < top) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  /// Leaves out a leg whose columns are all in the ground, and tells the check where their tops
+  /// are.
+  private void leaveToGround(Placement place, int sign, List<Long> columns, long top) {
+    skip(place, sign, "on_ground");
+    var heads = new ArrayList<Position>();
+    for (long across : columns) {
+      for (int k = place.from(); k <= place.to(); k++) {
+        heads.addAll(frame.blocks(across, frame.first + k, top));
+      }
+    }
+    tell(place, sign, Set.of(), Set.of(), heads);
+  }
+
+  /// Notes the columns of a rectangle where the ground reaches `top`, so that nothing of a support
+  /// is set there.
+  private void ground(long across, long toAcross, long from, long to, long top) {
+    for (long offset = across; offset <= toAcross; offset++) {
+      for (long k = from; k <= to; k++) {
+        int station = frame.first + (int) k;
+        long[] found = bearing(offset, station);
+        if (found.length != 0 && lowest(found) >= top) {
+          grounded.addAll(frame.blocks(offset, station, top));
+        }
+      }
+    }
+  }
+
+  /// The highest bearing under the top within a footing, at which the footing is level. Where the
+  /// ground reaches the top, nothing is set, and that height does not count.
+  private long highestUnder(long across, long toAcross, long from, long to, long top) {
+    long highest = Long.MIN_VALUE;
+    for (long offset = across; offset <= toAcross; offset++) {
+      for (long k = from; k <= to; k++) {
+        for (long height : bearing(offset, frame.first + (int) k)) {
+          highest = height < top ? Math.max(highest, height) : highest;
+        }
+      }
+    }
+    return highest;
+  }
+
+  private void take(Set<Position> blocks, long across, int station, long bottom, long top) {
+    for (long height = bottom; height <= top; height++) {
+      blocks.addAll(frame.blocks(across, station, height));
+    }
   }
 
   private void claim(long across, int station, long bottom, long top, Part part, int entry) {
@@ -230,9 +353,10 @@ final class SupportLayout {
     Part column = frame.structural(support.cap().get(), rank, "supports", place.entry(), "cap");
     Part part = Part.of(column.role(), PartClasses.capTag(rank), column.content());
     long under = this.under.applyAsLong(places.middleOf(place));
-    for (long across = frame.left - support.capOut();
-        across <= frame.right + support.capOut();
-        across++) {
+    long first = frame.left - support.capOut();
+    long last = frame.right + support.capOut();
+    ground(first, last, place.from(), place.to(), under - 1);
+    for (long across = first; across <= last; across++) {
       for (int k = place.from(); k <= place.to(); k++) {
         int station = frame.first + k;
         long[] found = bearing(across, station);
@@ -240,7 +364,7 @@ final class SupportLayout {
           claim(
               across,
               station,
-              Math.max(under - support.capDeep(), found[0] + 1),
+              Math.max(under - support.capDeep(), lowest(found) + 1),
               under - 1,
               part,
               place.entry());

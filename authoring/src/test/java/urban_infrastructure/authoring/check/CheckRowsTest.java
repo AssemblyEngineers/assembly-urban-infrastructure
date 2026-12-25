@@ -24,7 +24,12 @@ final class CheckRowsTest {
   private static final List<String> ROWS =
       List.of(
           "supports_reach_bearing",
+          "fixed_supports_on_bearing",
           "nothing_floats",
+          "guides_are_continuous",
+          "braces_reach_both_ends",
+          "roadway_is_clear",
+          "fixed_supports_are_apart",
           "deck_is_continuous",
           "clearance_below",
           "cells_allowed",

@@ -1,0 +1,352 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import earthworks.authoring.Refusal;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.function.LongBinaryOperator;
+import java.util.stream.Collectors;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+import urban_infrastructure.authoring.check.CheckMembers;
+
+/// What the layout of a type tells the check it joined, on a level straight line of 64 with a deck
+/// 5 wide, so that the rows of the check have something to hold each member to.
+final class MembersTest {
+  private static CheckMembers members(String type) {
+    return TypeLayoutTest.lay(TypeLayoutTest.builtIn(), type, TypeSite.straight(64)).members();
+  }
+
+  /// The height of the deck of the straight line.
+  private static final long DECK = 64;
+
+  /// The layout of a type on the straight line of 64 over a ground with rock up to `bearing`, but
+  /// that the support whose middle is at `left` is left out of it.
+  private static CheckMembers over(
+      Map<String, Element> types, String name, LongBinaryOperator bearing, long left) {
+    var ground =
+        new Ground() {
+          @Override
+          public OptionalLong bearing(long x, long z) {
+            return OptionalLong.of(bearing.applyAsLong(x, z));
+          }
+
+          @Override
+          public long surface(long x, long z) {
+            return bearing.applyAsLong(x, z);
+          }
+
+          @Override
+          public Stand stand(SupportPlace place) {
+            return place.station() == left || place.station() == left + 1
+                ? Stand.out("keep")
+                : Stand.here();
+          }
+
+          @Override
+          public int abutment(boolean atStart) {
+            return 1;
+          }
+
+          @Override
+          public boolean fallsAway(long x, long z, long top) {
+            return false;
+          }
+        };
+    return lay(types, name, 64, ground).members();
+  }
+
+  private static TypeLayout lay(
+      Map<String, Element> types, String name, long length, Ground ground) {
+    var request =
+        new TypeRequest(
+            TypeSite.straight(length),
+            TypeSite.engine(),
+            TypeSite.kit(),
+            ground,
+            TypeSite.ROLES,
+            TypeDeck.section(new Name("deck_5")));
+    var type =
+        StructureType.read(TypeSite.problem(types), new Name(name), StructureType.Kind.BRIDGE);
+    return TypeLayout.lay(type, request);
+  }
+
+  /// How far along the line a set of blocks reaches.
+  private static List<Long> along(Set<Position> blocks) {
+    return blocks.stream().map(Position::x).distinct().sorted().toList();
+  }
+
+  @Test
+  void everyLegIsToldWithItsStationsAndTheOnesThatSetNothingWithTheTopsOfTheirColumns() {
+    List<CheckMembers.Support> built =
+        over(TypeLayoutTest.builtIn(), "std_piers", (_, _) -> 40, -1).supports();
+    long first = built.getFirst().firstStation();
+    long last = built.getFirst().lastStation();
+
+    assertEquals(first + 1, last);
+    assertEquals(List.of(first, last), along(built.getFirst().column()));
+
+    // Rock up to the soffit under the whole of the first pier, and the second left out.
+    List<CheckMembers.Support> told =
+        over(
+                TypeLayoutTest.builtIn(),
+                "std_piers",
+                (x, _) -> x >= first && x <= last ? DECK - 1 : 40,
+                built.get(1).firstStation())
+            .supports();
+
+    assertEquals(built.size(), told.size());
+    assertEquals(Set.of(), told.getFirst().cells());
+    var heads = new HashSet<Position>();
+    for (long x = first; x <= last; x++) {
+      heads.add(new Position(x, DECK - 1, 0));
+      heads.add(new Position(x, DECK - 1, 1));
+    }
+    assertEquals(heads, Set.copyOf(told.getFirst().heads()));
+    assertEquals(Set.of(), told.get(1).cells());
+    assertEquals(List.of(), told.get(1).heads());
+  }
+
+  @Test
+  void theGuideOfASupportMeetsItsColumnsInTheRockToo() {
+    CheckMembers members =
+        over(TypeLayoutTest.builtIn(), "std_suspension", (x, _) -> x < 2 ? DECK : 40, -1);
+
+    CheckMembers.Support anchorage =
+        members.supports().stream()
+            .filter(support -> !support.cells().isEmpty() && !support.heads().isEmpty())
+            .findFirst()
+            .orElseThrow();
+
+    assertTrue(
+        members.guides().stream()
+            .flatMap(guide -> guide.meets().stream())
+            .anyMatch(thing -> thing.containsAll(anchorage.heads())));
+  }
+
+  @Test
+  void aLegHalfOverRockIsBuiltDownOverItsDrop() {
+    CheckMembers.Support pier =
+        over(TypeLayoutTest.builtIn(), "std_piers", (_, z) -> z <= 0 ? DECK - 1 : 40, -1)
+            .supports()
+            .getFirst();
+
+    // The top of the column that the rock stands for is told apart from those that are set.
+    assertFalse(pier.heads().isEmpty());
+    assertTrue(pier.heads().stream().allMatch(at -> at.z() <= 0 && at.y() == DECK - 1));
+    assertEquals(Set.of(1L), pier.column().stream().map(Position::z).collect(Collectors.toSet()));
+    // The footing below it is at 41, on the floor at 40.
+    assertEquals(41, pier.cells().stream().mapToLong(Position::y).min().orElseThrow());
+    assertEquals(42, pier.column().stream().mapToLong(Position::y).min().orElseThrow());
+  }
+
+  @Test
+  void eachEndOfABraceOnALegIsToldTheLegThatItIsOn() {
+    Map<String, Element> types =
+        TypeText.read(
+            """
+            bridge_type rigged {
+              guides = [{ name = edge side = both }]
+              supports = [{ name = mast part = pier every = 16 side = both across = 2 rise = 6 }]
+              braces = [{ brace = hanger from = mast to = edge reach = 1/8 }]
+            }
+            """);
+
+    List<CheckMembers.Brace> stays = over(types, "rigged", (_, _) -> 40, -1).braces();
+
+    assertEquals(4, stays.size());
+    for (CheckMembers.Brace stay : stays) {
+      assertTrue(stay.first().contains(stay.blocks().getFirst()), stay.blocks().toString());
+    }
+  }
+
+  @Test
+  void aBraceIsBesideTheDeckWhenBothItsEndsAreOnOneSideOfIt() {
+    CheckMembers truss = over(TypeLayoutTest.builtIn(), "std_truss", (_, _) -> 40, -1);
+
+    // The diagonals run along one side, and the beams under the deck from one side to the other.
+    Map<Boolean, Long> braces =
+        truss.braces().stream()
+            .collect(Collectors.groupingBy(CheckMembers.Brace::beside, Collectors.counting()));
+    long diagonals = truss.braces().stream().filter(brace -> !brace.first().isEmpty()).count();
+
+    assertEquals(diagonals, braces.get(true));
+    assertEquals(truss.braces().size() - diagonals, braces.get(false));
+    assertTrue(truss.braces().stream().anyMatch(brace -> !brace.joints().isEmpty()));
+  }
+
+  /// Whether the lines of one brace of a type with a guide and a pier at the edge of the deck, and
+  /// one of each beside it, are told as beside the deck.
+  private static Set<Boolean> besideWith(String brace) {
+    Map<String, Element> types =
+        TypeText.read(
+            """
+            bridge_type strung {
+              guides = [
+                { name = in side = both up = 3 part = beam },
+                { name = out side = both across = 1 up = 3 part = beam }
+              ]
+              supports = [
+                { name = near part = pier every = 16 side = both wide = 1 rise = 6 },
+                { name = far part = pier every = 16 side = both across = 2 rise = 6 }
+              ]
+              braces = [BRACE]
+            }
+            """
+                .replace("BRACE", brace));
+    return over(types, "strung", (_, _) -> 40, -1).braces().stream()
+        .map(CheckMembers.Brace::beside)
+        .collect(Collectors.toSet());
+  }
+
+  @Test
+  void aBraceWithAnEndAtTheEdgeOfTheDeckIsNotBesideIt() {
+    assertEquals(Set.of(false), besideWith("{ brace = hanger from = in to = out every = 8 }"));
+    assertEquals(Set.of(false), besideWith("{ brace = hanger from = near to = out reach = 1/8 }"));
+    assertEquals(Set.of(true), besideWith("{ brace = hanger from = far to = out reach = 1/8 }"));
+  }
+
+  @Test
+  void aBridgeWhoseMovedSupportsLeaveARibNoLengthIsTooShortForItsType() {
+    var ground =
+        new Ground() {
+          @Override
+          public OptionalLong bearing(long x, long z) {
+            return OptionalLong.of(40);
+          }
+
+          @Override
+          public long surface(long x, long z) {
+            return 40;
+          }
+
+          // Each springing is moved three stations toward the other.
+          @Override
+          public Stand stand(SupportPlace place) {
+            return Stand.moved(place.station() < 3 ? 3 : -3, "keep");
+          }
+
+          @Override
+          public int abutment(boolean atStart) {
+            return 1;
+          }
+
+          @Override
+          public boolean fallsAway(long x, long z, long top) {
+            return false;
+          }
+        };
+
+    var refused =
+        assertThrows(Refusal.class, () -> lay(TypeLayoutTest.builtIn(), "std_arch", 6, ground));
+
+    assertEquals(
+        "The bridge arch is 7 stations long, too short for the type std_arch: its guide rib would"
+            + " have no length.",
+        refused.getMessage());
+  }
+
+  @Test
+  void aGuideWhoseColumnIsTheEdgeOfTheDeckIsNotBesideIt() {
+    Map<String, Element> types =
+        TypeText.read(
+            """
+            bridge_type edged {
+              abutment = stone
+              guides = [
+                { name = in side = both across = 0 up = -3 part = beam },
+                { name = out side = both across = 1 up = -3 part = beam }
+              ]
+            }
+            """);
+
+    assertEquals(
+        List.of(false, false, true, true),
+        over(types, "edged", (_, _) -> 40, -1).guides().stream()
+            .map(CheckMembers.Guide::beside)
+            .toList());
+  }
+
+  /// How many things each guide is told to meet, in the order the guides are drawn.
+  private static List<Integer> meets(CheckMembers members) {
+    return members.guides().stream().map(guide -> guide.meets().size()).toList();
+  }
+
+  @Test
+  void aRibMeetsItsSpringingsAndEveryHangerReachesItAndTheEdge() {
+    CheckMembers arch = members("std_arch");
+
+    assertEquals(List.of(2, 2), meets(arch));
+    assertTrue(arch.guides().stream().allMatch(CheckMembers.Guide::beside));
+    assertFalse(arch.braces().isEmpty());
+    // An end on the rib has its blocks; one on the edge and one under the deck have none.
+    assertTrue(arch.braces().stream().anyMatch(brace -> !brace.first().isEmpty()));
+    assertTrue(arch.braces().stream().allMatch(brace -> brace.last().isEmpty()));
+  }
+
+  @Test
+  void theChordsOfATrussMeetTheirBearingsAndEveryDiagonalMeetsBoth() {
+    CheckMembers truss = members("std_truss");
+
+    // The bottom chord of each side rests on two bearings, and the top chord on nothing.
+    assertEquals(List.of(2, 2, 0, 0), meets(truss));
+    long diagonals =
+        truss.braces().stream()
+            .filter(brace -> !brace.first().isEmpty() && !brace.last().isEmpty())
+            .count();
+    assertTrue(diagonals > 0, "no diagonal");
+  }
+
+  @Test
+  void aCableMeetsItsTowersAndTheStaysMeetItsEndsAndTheirAnchorages() {
+    CheckMembers hung = members("std_suspension");
+
+    // Each cable, then each stay at the start and each at the end.
+    assertEquals(List.of(3, 3, 1, 1, 2, 2), meets(hung));
+  }
+
+  @Test
+  void everySupportAtAFixedPlaceIsToldAsOne() {
+    for (String type : List.of("std_arch", "std_truss", "std_suspension")) {
+      List<CheckMembers.Support> supports = members(type).supports();
+
+      assertTrue(supports.stream().allMatch(CheckMembers.Support::fixed), type);
+    }
+    assertTrue(members("std_piers").supports().stream().noneMatch(CheckMembers.Support::fixed));
+    // A tower and a bearing of the truss stand beside the deck. A bearing 2 wide whose outer column
+    // is just outside the deck reaches into its edge.
+    assertTrue(members("std_suspension").supports().getFirst().beside());
+    assertTrue(members("std_truss").supports().getFirst().beside());
+    Map<String, Element> close =
+        TypeText.read(
+            """
+            bridge_type close {
+              guides = [{ name = chord side = both across = 1 part = chord }]
+              supports = [
+                { part = bearing at = 0 to = chord side = both across = 1 },
+                { part = bearing at = 1 to = chord side = both across = 1 }
+              ]
+            }
+            """);
+    assertFalse(over(close, "close", (_, _) -> 40, -1).supports().getFirst().beside());
+  }
+
+  @Test
+  void theColumnsOfASupportLeaveItsFootingOut() {
+    CheckMembers.Support springing = members("std_arch").supports().getFirst();
+
+    assertFalse(springing.column().isEmpty());
+    Set<Position> footing = new java.util.HashSet<>(springing.cells());
+    footing.removeAll(springing.column());
+    assertFalse(footing.isEmpty());
+  }
+}

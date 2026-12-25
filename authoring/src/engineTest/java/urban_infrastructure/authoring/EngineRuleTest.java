@@ -190,12 +190,14 @@ final class EngineRuleTest {
 
   /// The two ways of saving single cells differ here. A brace passes through a block of a chord's
   /// stretch that is given up, and the chord ranks above it. Only what that stretch held saves the
-  /// chord, since the pass over the whole lowering leaves every block of a brace alone.
+  /// chord, since the pass over the whole lowering leaves every block of a brace alone. The truss
+  /// here stands one block from the deck, as a copy may: the shipped one stands further out, where
+  /// none of its webs passes through a chord like this.
   @Test
   void aChordKeepsABlockThatABracePassesThrough() {
     TypeLayout layout =
         EngineSite.lay(
-            EngineSite.builtIn("std_truss"),
+            EngineSite.builtIn("std_truss").replace("across = 2", "across = 1"),
             BRIDGE,
             EngineSite.straight(10, 0, 3),
             TypeDeck.carried(3, 1),

@@ -167,6 +167,115 @@ final class SupportRowsTest {
   }
 
   @Test
+  void reachesAsFarAsTheEndOfABraceAndAsASectionBesideTheDeck() {
+    Map<String, Element> types =
+        TypeText.read(
+            """
+            bridge_type braced {
+              abutment = stone
+              guides = [{ name = a side = both across = 1 }, { name = b side = both across = 1 }]
+              braces = [{ brace = x from = a to = b from_across = 6 every = 4 }]
+            }
+
+            bridge_type inward {
+              abutment = stone
+              guides = [{ name = a side = both across = 4 }]
+              braces = [{ brace = x from = a to = a from_across = -3 to_across = -3 every = 4 }]
+            }
+
+            bridge_type drawn {
+              abutment = stone
+              guides = [{ name = a side = both across = 1 }]
+              sections = [{ section = box_3 follows = a across = 4 }]
+            }
+
+            bridge_type spanned {
+              guides = [{ name = a side = both across = 1 over = span }]
+              supports = [{ part = pier every = 8 }]
+              sections = [{ section = box_3 follows = a across = 4 }]
+            }
+            """);
+    TypeRequest request = request(64, DECKS.getFirst(), Ground.level(FLOOR));
+
+    // The deck is 5 wide, so the column of a guide beside it is 3 from the line.
+    assertEquals(9, SupportRows.of(type(types, "braced"), request).reach());
+    assertEquals(3, SupportRows.of(type(types, "inward"), request).reach());
+    assertEquals(8, SupportRows.of(type(types, "drawn"), request).reach());
+    assertEquals(8, SupportRows.of(type(types, "spanned"), request).reach());
+
+    // Beside a host's deck, 7 wide, an end can be moved outward off it.
+    TypeRequest carried = request(64, DECKS.getLast(), Ground.level(FLOOR));
+    assertEquals(
+        10 + BraceLayout.MOST_MOVED, SupportRows.of(type(types, "braced"), carried).reach());
+  }
+
+  @Test
+  void nothingThatFollowsTheSupportsIsAboveTheTopItGivesForThem() {
+    Map<String, Element> types =
+        TypeText.read(
+            """
+            bridge_type piered {
+              supports = [{ part = pier every = 8 }]
+            }
+
+            bridge_type arched {
+              guides = [{ name = a side = both across = 1 over = span up_middle = 14 part = rib }]
+              supports = [{ part = pier every = 8 }]
+            }
+
+            bridge_type capped {
+              guides = [{ name = a side = both across = 1 over = span up_middle = 14 }]
+              supports = [{ part = pier every = 8 }]
+              sections = [{ section = box_3 follows = a up = 2 }]
+            }
+
+            bridge_type braced {
+              abutment = stone
+              guides = [{ name = a side = both across = 1 up = 9 }]
+              braces = [{ brace = x from = a to = a to_up = 4 every = 4 }]
+            }
+
+            bridge_type masted {
+              guides = [{ name = a side = both across = 1 }]
+              supports = [{ name = mast part = pier at = 1/2 side = both across = 2 rise = 6 }]
+              braces = [{ brace = x from = mast from_up = 3 to = a reach = 1/8 }]
+            }
+
+            bridge_type sunk {
+              guides = [{ name = a side = both across = 1 over = span up = 30 share = -1/4 part = rib }]
+              supports = [{ part = pier every = 8 }]
+            }
+
+            bridge_type towered {
+              guides = [{ name = a side = both across = 1 up = 1 }]
+              supports = [{ part = pier at = 1/2 to = a side = both across = 1 rise = 20 }]
+            }
+            """);
+    TypeRequest level = request(64, DECKS.getFirst(), Ground.level(FLOOR));
+    // Climbs from 64 to 72.
+    var climbing =
+        new TypeRequest(
+            TypeSite.line(
+                List.of(new Position(0, 64, 0), new Position(64, 72, 0)), List.of(0L, 0L)),
+            TypeSite.engine(),
+            TypeSite.kit(),
+            Ground.level(FLOOR),
+            TypeSite.ROLES,
+            DECKS.getFirst());
+
+    // Directly under the deck, at its highest station.
+    assertEquals(71, SupportRows.of(type(types, "piered"), climbing).unlaidTop());
+    assertEquals(78, SupportRows.of(type(types, "arched"), level).unlaidTop());
+    assertEquals(80, SupportRows.of(type(types, "capped"), level).unlaidTop());
+    assertEquals(77, SupportRows.of(type(types, "braced"), level).unlaidTop());
+    assertEquals(73, SupportRows.of(type(types, "masted"), level).unlaidTop());
+    // A guide whose share is negative is highest over its shortest span.
+    assertEquals(94, SupportRows.of(type(types, "sunk"), level).unlaidTop());
+    // A leg that stands over its guide is as high as the guide and its rise.
+    assertEquals(85, SupportRows.of(type(types, "towered"), level).unlaidTop());
+  }
+
+  @Test
   void theRowsOfPiersHoldWhatTheLayoutLays() {
     Map<String, Element> types = TypeText.read(TypeSources.library());
     for (TypeDeck deck : DECKS) {
@@ -296,6 +405,52 @@ final class SupportRowsTest {
             .filter(column -> !lowest.containsKey(column))
             .toList());
     assertEquals(lowest.keySet(), rows.highest().keySet());
+  }
+
+  /// Hangers beside the deck to lines that are not built, one over it and one under it, and a
+  /// section farther out and lower still.
+  private static final String HUNG =
+      """
+      bridge_type hung {
+        abutment = stone
+        guides = [
+          { name = edge side = both across = 1 },
+          { name = high side = both across = 1 up = 5 },
+          { name = low side = both across = 1 up = -6 },
+          { name = walk side = both across = 3 up = -9 }
+        ]
+        braces = [
+          { brace = hanger from = edge to = high every = 8 },
+          { brace = hanger from = edge to = low every = 8 }
+        ]
+        sections = [ { section = deck_1 follows = walk } ]
+      }
+      """;
+
+  @Test
+  void theColumnsReachTheSectionsAndTheBracesBetweenGuides() {
+    TypeRequest request = request(32, DECKS.getFirst(), Ground.level(FLOOR));
+
+    SupportRows rows = SupportRows.of(type(TypeText.read(HUNG), "hung"), request);
+
+    // The deck of 5 reaches 2 to each side, so the braces are 3 from the line and the section 5.
+    assertEquals(58, lowestAt(rows.lowest(), 3));
+    assertEquals(55, lowestAt(rows.lowest(), 5));
+    assertEquals(
+        69,
+        rows.highest().entrySet().stream()
+            .filter(column -> column.getKey().z() == 3)
+            .mapToLong(Map.Entry::getValue)
+            .max()
+            .orElseThrow());
+  }
+
+  private static long lowestAt(Map<Position, Long> columns, int z) {
+    return columns.entrySet().stream()
+        .filter(column -> column.getKey().z() == z)
+        .mapToLong(Map.Entry::getValue)
+        .min()
+        .orElseThrow();
   }
 
   private static List<Long> acrossAtStation7(Map<Position, Long> columns) {

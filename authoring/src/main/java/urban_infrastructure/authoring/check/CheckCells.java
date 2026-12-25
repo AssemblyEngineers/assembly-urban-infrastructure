@@ -26,6 +26,14 @@ final class CheckCells {
 
   private static final int FIRST_SUPPORT = 600;
 
+  /// The same for a brace: the rank of the first record of braces, the rank below which no brace
+  /// is, and that of the first record's joint. A later record ranks one lower, its joint too.
+  private static final int FIRST_BRACE = 400;
+
+  private static final int BELOW_BRACES = 300;
+
+  private static final int JOINT = 999;
+
   /// A rank as a tag writes it, followed by `c` for a cap. The tag of an odd station ends in one
   /// more character.
   private static final Pattern TAG = Pattern.compile("t(\\d{1,9})(c?)x?");
@@ -55,12 +63,14 @@ final class CheckCells {
           "minecraft:tall_seagrass");
 
   private final CheckRequest request;
+  private final CheckMembers members;
   private final Map<Position, LoweredCell> set = new HashMap<>();
   private final Set<Position> removed = new HashSet<>();
   private final Map<Position, Optional<BlockState>> blocks = new HashMap<>();
 
-  CheckCells(CheckRequest request) {
+  CheckCells(CheckRequest request, CheckMembers members) {
     this.request = request;
+    this.members = members;
     removed.addAll(request.removed());
     request
         .cells()
@@ -71,6 +81,10 @@ final class CheckCells {
             removed.add(at);
           }
         });
+  }
+
+  CheckMembers members() {
+    return members;
   }
 
   CheckRequest request() {
@@ -117,18 +131,35 @@ final class CheckCells {
 
   /// Empty for a cell that is of no support and no abutment.
   Optional<Held> support(Position at) {
+    return tag(at)
+        .flatMap(tag -> {
+          int rank = Integer.parseInt(tag.group(1));
+          return rank >= ABUTMENT && rank <= FIRST_SUPPORT
+              ? Optional.of(new Held(rank, !tag.group(2).isEmpty()))
+              : Optional.empty();
+        });
+  }
+
+  /// Whether the cell set at a place is one of a brace or of a joint.
+  boolean braced(Position at) {
+    return tag(at)
+        .map(tag -> Integer.parseInt(tag.group(1)))
+        .filter(rank ->
+            rank > BELOW_BRACES && rank <= FIRST_BRACE
+                || rank > JOINT - (FIRST_BRACE - BELOW_BRACES) && rank <= JOINT)
+        .isPresent();
+  }
+
+  /// The tag of the body part set at a place, taken apart, or empty where none is.
+  private Optional<Matcher> tag(Position at) {
     LoweredCell cell = set.get(at);
     if (cell == null) {
       return Optional.empty();
     }
     Part part = cell.part().orElseThrow();
     Matcher tag = TAG.matcher(part.tag());
-    if (part.role().spatialClass() != SpatialClass.BODY || !tag.matches()) {
-      return Optional.empty();
-    }
-    int rank = Integer.parseInt(tag.group(1));
-    return rank >= ABUTMENT && rank <= FIRST_SUPPORT
-        ? Optional.of(new Held(rank, !tag.group(2).isEmpty()))
+    return part.role().spatialClass() == SpatialClass.BODY && tag.matches()
+        ? Optional.of(tag)
         : Optional.empty();
   }
 

@@ -33,13 +33,15 @@ import urban_infrastructure.StructureMembers;
 /// beside it that is past the abutment, so that the fill behind an end need not slope down under
 /// the span. The columns that a support stands in are held at the ground that is there, and are
 /// kept clear up to the soffit, so that an earthwork neither cuts the ground from under a leg nor
-/// buries the leg. That goes for the columns under a carried deck too, but for those that the
-/// carried element holds in its own formation.
+/// buries the leg. So are those where the ground takes the place of a leg, a footing or a cap,
+/// which would otherwise be dug from under what rests there. That goes for the columns under a
+/// carried deck too, but for those that the carried element holds in its own formation.
 ///
 /// Where the ground beside the deck reaches the soffit's height, as on a hillside, the row holds
-/// the top of that ground, so that an earthwork leaves the hill as it is. Where that top lies above
-/// the box the bridge declares, the column has no row, and neither has a column under the deck
-/// whose ground stands over the soffit.
+/// the top of that ground, so that an earthwork leaves the hill as it is. A tower that the ground
+/// takes over the deck is held so too, at the top of the ground that takes it. Where that top lies
+/// above the box the bridge declares, the column has no row, and neither has a column under the
+/// deck whose ground stands over the soffit.
 final class BridgeFormation {
   /// The blocks over a deck that an earthwork leaves open at each abutment.
   static final int HEADROOM = 8;
@@ -63,12 +65,15 @@ final class BridgeFormation {
 
   private BridgeFormation() {}
 
-  static ByteBuffer of(BridgeDesign design, Lowered lowered, BridgeRecord record) {
+  /// @param grounded where the ground stands for a column of a support, at the height that the
+  ///   column would reach
+  static ByteBuffer of(
+      BridgeDesign design, Lowered lowered, List<Position> grounded, BridgeRecord record) {
     var rows = new TreeMap<Position, Held>(ORDER);
     Supports.Walked walk =
         Supports.walked(design.line(), design.problem()::lower, design.request().roles());
     Set<Position> abutments = abutments(design, walk, rows);
-    footings(design, lowered, rows);
+    supports(design, lowered, grounded, rows);
 
     var formation = Formation.builder();
     rows.forEach((column, held) ->
@@ -151,39 +156,57 @@ final class BridgeFormation {
         });
   }
 
-  /// The columns that legs and footings stand in, at their highest rock or soil. A column that the
-  /// carried element holds is left to it, which holds it at its own height.
-  private static void footings(BridgeDesign design, Lowered lowered, Map<Position, Held> rows) {
+  /// The columns that legs and footings stand in and those that the ground takes, at their highest
+  /// rock or soil. A column that the carried element holds is left to it, which holds it at its own
+  /// height.
+  private static void supports(
+      BridgeDesign design, Lowered lowered, List<Position> grounded, Map<Position, Held> rows) {
+    // The lowest height that the search for the ground of each column may start at.
+    var from = new TreeMap<Position, Long>(ORDER);
+    for (Map.Entry<Position, LoweredCell> cell : lowered.cells().entrySet()) {
+      if (cell.getValue().part().filter(BridgeCheck::supportColumn).isPresent()) {
+        from.putIfAbsent(column(cell.getKey()), Long.MIN_VALUE);
+      }
+    }
+    // Where the ground takes a tower that rises over the deck, what holds it is up there.
+    grounded.forEach(top -> from.merge(column(top), top.y(), Math::max));
+
     Set<Position> hosted = hosted(design);
     StructureLine line = design.line();
     Map<Position, Integer> stations =
         HostLine.firstStations(line.stations(), line.first(), line.last());
-    for (Map.Entry<Position, LoweredCell> cell : lowered.cells().entrySet()) {
-      Position at = cell.getKey();
-      var column = new Position(at.x(), 0, at.z());
-      boolean support = cell.getValue().part().filter(BridgeCheck::supportColumn).isPresent();
-      if (!support || rows.containsKey(column) || hosted.contains(column)) {
-        continue;
+    from.forEach((column, lowest) -> {
+      if (rows.containsKey(column) || hosted.contains(column)) {
+        return;
       }
       // The search starts at the deck's height at the station nearest to the column, which a column
       // beside the deck has too. A guide can hang lower in a column than where it is then built.
       long soffit = design.asked().soffit(HostLine.nearest(column, stations));
-      OptionalLong top;
-      if (design.asked().lowest().containsKey(column)) {
-        // A row under ground that stands over the soffit would have an earthwork cut the hill back
-        // from it, beside the deck too.
-        top =
-            ground(design, column.x(), soffit + 1, column.z())
-                ? OptionalLong.empty()
-                : below(design, column, soffit);
-      } else {
-        top =
-            ground(design, column.x(), soffit, column.z())
-                ? hillTop(design, column, soffit)
-                : below(design, column, soffit);
-      }
-      top.ifPresent(height -> rows.put(column, new Held(height, Math.max(0, soffit - 1 - height))));
+      long start = Math.max(lowest, soffit);
+      heldAt(design, column, soffit, start)
+          .ifPresent(
+              height -> rows.put(column, new Held(height, Math.max(0, soffit - 1 - height))));
+    });
+  }
+
+  /// The height to hold a column of a support at, or nothing where it has no row. The search starts
+  /// at the soffit, and higher only for a tower that the ground takes over the deck.
+  private static OptionalLong heldAt(
+      BridgeDesign design, Position column, long soffit, long start) {
+    if (start == soffit && design.asked().lowest().containsKey(column)) {
+      // A row under ground that stands over the soffit would have an earthwork cut the hill back
+      // from it, beside the deck too.
+      return ground(design, column.x(), soffit + 1, column.z())
+          ? OptionalLong.empty()
+          : below(design, column, soffit);
     }
+    return ground(design, column.x(), start, column.z())
+        ? hillTop(design, column, start)
+        : below(design, column, start);
+  }
+
+  private static Position column(Position at) {
+    return new Position(at.x(), 0, at.z());
   }
 
   /// The columns that the carried element holds in its own formation, by the column at height 0.

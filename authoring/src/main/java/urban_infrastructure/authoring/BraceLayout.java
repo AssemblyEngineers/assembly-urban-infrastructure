@@ -10,9 +10,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.LongStream;
+import java.util.stream.Stream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.lowering.Brace;
@@ -41,6 +44,9 @@ final class BraceLayout {
   /// The lines in the order of `lines`, each with what an Engine brace says of it.
   private final List<Line> found = new ArrayList<>();
 
+  /// What the two ends of each line are on, in the order of `lines`.
+  private final List<Ties> ties = new ArrayList<>();
+
   /// Where each group of lines that one Engine brace could lay begins in `lines`.
   private final List<Integer> groups = new ArrayList<>();
 
@@ -54,7 +60,7 @@ final class BraceLayout {
   private int names;
 
   /// How far an end is moved off a host's deck.
-  private static final int MOST_MOVED = 2;
+  static final int MOST_MOVED = 2;
 
   /// One end of a line: its structure station, its offset and its height.
   private record Point(int station, long across, long height) {}
@@ -74,6 +80,12 @@ final class BraceLayout {
 
   /// A column at one station.
   private record Stationed(long column, int station) {}
+
+  /// What one end of a line is on: a guide or a support, its side and the structure station.
+  record Tie(Name on, int sign, int station) {}
+
+  /// The two of a line.
+  record Ties(Tie first, Tie last) {}
 
   /// The sides of one copy of a record: of its two ends, and the side it is mirrored to.
   private record Copy(int from, int to) {
@@ -114,6 +126,11 @@ final class BraceLayout {
     return lines;
   }
 
+  /// What the ends of each line are on, in the order of [#lines].
+  List<Ties> ties() {
+    return ties;
+  }
+
   /// Every block that a line takes, its joints apart.
   Set<Position> cells() {
     return cells;
@@ -136,13 +153,18 @@ final class BraceLayout {
       Brace.Parts parts = parts(record.brace(), PartClasses.BRACE - i);
       int rank = PartClasses.JOINT - i;
       Optional<Brace.Parts> closing = record.joint().map(joint -> parts(joint, rank));
-      var kept = new LinkedHashSet<Line>();
+      var kept = new LinkedHashMap<Line, Ties>();
       for (Copy copy : copies(record)) {
         for (int[] stations : stations(record, copy)) {
-          line(i, record, parts, closing, copy, stations[0], stations[1]).ifPresent(kept::add);
+          var on =
+              new Ties(
+                  new Tie(record.from(), copy.from(), stations[0]),
+                  new Tie(record.to(), copy.to(), stations[1]));
+          line(i, record, parts, closing, copy, stations[0], stations[1])
+              .ifPresent(line -> kept.putIfAbsent(line, on));
         }
       }
-      group(List.copyOf(kept));
+      group(kept);
     }
     emit();
     Set<Position> held = holders(lines).keySet();
@@ -277,6 +299,42 @@ final class BraceLayout {
       }
     }
     return copies;
+  }
+
+  /// The blocks of the lines whose two ends are both on guides, where the guides stand as given,
+  /// with no support placed. No end is moved off a host's deck and nothing is refused.
+  List<List<Position>> betweenGuides() {
+    var found = new ArrayList<List<Position>>();
+    for (TypeSpec.Bracing record : frame.spec.braces()) {
+      if (frame.spec.guide(record.from()).isPresent()
+          && frame.spec.guide(record.to()).isPresent()) {
+        for (Copy copy : copies(record)) {
+          for (int[] stations : stations(record, copy)) {
+            between(record, copy, stations).ifPresent(found::add);
+          }
+        }
+      }
+    }
+    return found;
+  }
+
+  private Optional<List<Position>> between(TypeSpec.Bracing record, Copy copy, int[] stations) {
+    Optional<Point> from =
+        point(
+            record.from(),
+            copy.from(),
+            copy.mirrored(),
+            record.fromAcross(),
+            record.fromUp(),
+            stations[0]);
+    Optional<Point> to =
+        point(
+            record.to(), copy.to(), copy.mirrored(), record.toAcross(), record.toUp(), stations[1]);
+    if (from.isEmpty() || to.isEmpty() || !kept(record.where(), from.get(), to.get())) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        segment(block(from.get().across(), from.get()), block(to.get().across(), to.get())));
   }
 
   // The stations of the lines
@@ -452,8 +510,12 @@ final class BraceLayout {
       return Optional.empty();
     }
 
-    Column fromColumn = column(row, from.get());
-    Column toColumn = column(row, to.get());
+    Optional<List<Column>> placed = columns(row, from.get(), to.get());
+    if (placed.isEmpty()) {
+      return Optional.empty();
+    }
+    Column fromColumn = placed.get().getFirst();
+    Column toColumn = placed.get().getLast();
     Point start = from.get();
     Point end = to.get();
     if (from.get().across() != 0
@@ -542,25 +604,53 @@ final class BraceLayout {
     };
   }
 
+  /// The columns that the two ends of a line are placed from, or empty for a line that is left out,
+  /// as one is at a station where nothing is built because rock carries a host's deck.
+  private Optional<List<Column>> columns(int row, Point from, Point to) {
+    Optional<Column> first = column(from);
+    Optional<Column> second = column(to);
+    if (first.isPresent() && second.isPresent()) {
+      return Optional.of(List.of(first.get(), second.get()));
+    }
+    if (onRock(from, to)) {
+      return Optional.empty();
+    }
+    int station = frame.first + (first.isEmpty() ? from : to).station();
+    throw frame.stop(
+        "braces",
+        row,
+        "from",
+        "a line has no built section at station " + station + " to be placed from");
+  }
+
   /// The column an end is placed from: the built one, or, when a host's deck took every one that it
   /// could be, the one it would be placed from had the deck taken nothing. The sweep cannot lay a
-  /// line from such a column. Stops when there was none to begin with.
-  private Column column(int row, Point point) {
+  /// line from such a column. Empty when there was none to begin with.
+  private Optional<Column> column(Point point) {
     int station = frame.first + point.station();
     Optional<Long> built = frame.columns.placing(point.across(), List.of(station));
-    if (built.isPresent()) {
-      return new Column(built.get(), true);
-    }
-    return frame
-        .columns
-        .placingBeforeDeck(point.across(), station)
-        .map(across -> new Column(across, false))
-        .orElseThrow(() ->
-            frame.stop(
-                "braces",
-                row,
-                "from",
-                "a line has no built section at station " + station + " to be placed from"));
+    return built
+        .map(across -> new Column(across, true))
+        .or(() ->
+            frame
+                .columns
+                .placingBeforeDeck(point.across(), station)
+                .map(across -> new Column(across, false)));
+  }
+
+  /// Whether bearing rock reaches the height of a line in some block from one end across to the
+  /// other, so that rock carries the deck there.
+  private boolean onRock(Point from, Point to) {
+    return Stream.of(from, to)
+        .anyMatch(end ->
+            LongStream.rangeClosed(
+                    Math.min(from.across(), to.across()), Math.max(from.across(), to.across()))
+                .boxed()
+                .flatMap(across -> frame.walk.stretch(across, frame.first + end.station()).stream())
+                .anyMatch(at -> {
+                  OptionalLong bearing = frame.request.ground().bearing(at.x(), at.z());
+                  return bearing.isPresent() && bearing.getAsLong() >= frame.world(end.height());
+                }));
   }
 
   /// Whether a host's deck takes a part of a line. It can when the blocks of both ends are clear of
@@ -666,9 +756,9 @@ final class BraceLayout {
   /// Takes the lines of one record in groups that one Engine brace could lay. The lines that the
   /// sweep cannot lay are grouped with those it can, so that the order of all of them is the one
   /// the braces would have.
-  private void group(List<Line> record) {
+  private void group(Map<Line, Ties> record) {
     Map<Offsets, List<Line>> alike = new LinkedHashMap<>();
-    record.stream()
+    record.keySet().stream()
         .sorted(Comparator.comparingInt(Line::station))
         .forEach(line -> alike.computeIfAbsent(line.offsets(), _ -> new ArrayList<>()).add(line));
     alike
@@ -678,6 +768,7 @@ final class BraceLayout {
           group.forEach(line -> {
             found.add(line);
             lines.add(line.laid());
+            ties.add(record.get(line));
           });
         });
   }

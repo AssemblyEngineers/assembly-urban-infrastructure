@@ -1,83 +1,85 @@
 std_truss_straight_modern_concrete
-solve: 25 stations of deck. Checked: supports_reach_bearing, nothing_floats, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+solve: 25 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
 slot chord_left: across 0, up 1, every 1
-  6,-49,3 e  7,-49,3 e  8,-49,3 e  9,-49,3 e  10,-49,3 e  11,-49,3 e
-  12,-49,3 e  13,-49,3 e  14,-49,3 e  15,-49,3 e  16,-49,3 e  17,-49,3 e
-  18,-49,3 e  19,-49,3 e  20,-49,3 e  21,-49,3 e  22,-49,3 e  23,-49,3 e
-  24,-49,3 e  25,-49,3 e  26,-49,3 e  27,-49,3 e  28,-49,3 e  29,-49,3 e
-  30,-49,3 e
+  6,-49,2 e  7,-49,2 e  8,-49,2 e  9,-49,2 e  10,-49,2 e  11,-49,2 e
+  12,-49,2 e  13,-49,2 e  14,-49,2 e  15,-49,2 e  16,-49,2 e  17,-49,2 e
+  18,-49,2 e  19,-49,2 e  20,-49,2 e  21,-49,2 e  22,-49,2 e  23,-49,2 e
+  24,-49,2 e  25,-49,2 e  26,-49,2 e  27,-49,2 e  28,-49,2 e  29,-49,2 e
+  30,-49,2 e
 slot chord_right: across 0, up 1, every 1
-  6,-49,9 e  7,-49,9 e  8,-49,9 e  9,-49,9 e  10,-49,9 e  11,-49,9 e
-  12,-49,9 e  13,-49,9 e  14,-49,9 e  15,-49,9 e  16,-49,9 e  17,-49,9 e
-  18,-49,9 e  19,-49,9 e  20,-49,9 e  21,-49,9 e  22,-49,9 e  23,-49,9 e
-  24,-49,9 e  25,-49,9 e  26,-49,9 e  27,-49,9 e  28,-49,9 e  29,-49,9 e
-  30,-49,9 e
+  6,-49,10 e  7,-49,10 e  8,-49,10 e  9,-49,10 e  10,-49,10 e  11,-49,10 e
+  12,-49,10 e  13,-49,10 e  14,-49,10 e  15,-49,10 e  16,-49,10 e  17,-49,10 e
+  18,-49,10 e  19,-49,10 e  20,-49,10 e  21,-49,10 e  22,-49,10 e  23,-49,10 e
+  24,-49,10 e  25,-49,10 e  26,-49,10 e  27,-49,10 e  28,-49,10 e  29,-49,10 e
+  30,-49,10 e
 a = body minecraft:gray_concrete
 b = body minecraft:light_gray_concrete
 c = body minecraft:white_concrete
 d = deck minecraft:light_gray_concrete
 e = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
-f = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=true,waterlogged=false,west=true]
-g = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=false,waterlogged=false,west=true]
+f = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=false,waterlogged=false,west=true]
+g = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=false]
 h = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
-i = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=true,waterlogged=false,west=false]
-j = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=true,waterlogged=false,west=true]
-k = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=false]
-l = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=true]
 layer y -60
+  1 ......aaa...................aaa
   2 ......aaa...................aaa
   3 ......aaa...................aaa
   4 ......aaa...................aaa
-  5 ......aaa...................aaa
-  6 ......b.......................b
-  7 ......aaa...................aaa
-  8 ......aaa...................aaa
-  9 ......aaa...................aaa
- 10 ......aaa...................aaa
-layer y -59
-  3 ......bb.....................bb
-  4 ......bb.....................bb
   5 ......b.......................b
   6 ......b.......................b
   7 ......b.......................b
-  8 ......bb.....................bb
+  8 ......aaa...................aaa
+  9 ......aaa...................aaa
+ 10 ......aaa...................aaa
+ 11 ......aaa...................aaa
+layer y -59
+  2 ......bb.....................bb
+  3 ......bb.....................bb
+  4 ......b.......................b
+  5 ......b.......................b
+  6 ......b.......................b
+  7 ......b.......................b
+  8 ......b.......................b
   9 ......bb.....................bb
+ 10 ......bb.....................bb
 layer y -58
+  2 ......bb....c.....c.....c....bb
   3 ......bb....c.....c.....c....bb
-  4 ......bb....c.....c.....c....bb
+  4 ......b.....c.....c.....c.....b
   5 ......b.....c.....c.....c.....b
   6 ......b.....c.....c.....c.....b
   7 ......b.....c.....c.....c.....b
-  8 ......bb....c.....c.....c....bb
+  8 ......b.....c.....c.....c.....b
   9 ......bb....c.....c.....c....bb
+ 10 ......bb....c.....c.....c....bb
 layer y -57
-  3 ......ccccccccccccccccccccccccc
+  2 ......ccccccccccccccccccccccccc
   4 ......eeeeeeeeeeeeeeeeeeeeeeeee
   5 ......ddddddddddddddddddddddddd
   6 ......ddddddddddddddddddddddddd
   7 ......ddddddddddddddddddddddddd
   8 ......eeeeeeeeeeeeeeeeeeeeeeeee
-  9 ......ccccccccccccccccccccccccc
+ 10 ......ccccccccccccccccccccccccc
 layer y -56
-  3 ......bb...bbb...bbb...bbb...bb
-  4 ......klhhhlllhhhlllhhhlllhhhlg
-  8 ......ijhhhjjjhhhjjjhhhjjjhhhjf
-  9 ......bb...bbb...bbb...bbb...bb
+  2 ......bb...bbb...bbb...bbb...bb
+  4 ......ghhhhhhhhhhhhhhhhhhhhhhhf
+  8 ......ghhhhhhhhhhhhhhhhhhhhhhhf
+ 10 ......bb...bbb...bbb...bbb...bb
 layer y -55
-  3 .......b...b.b...b.b...b.b...b
-  9 .......b...b.b...b.b...b.b...b
+  2 .......b...b.b...b.b...b.b...b
+ 10 .......b...b.b...b.b...b.b...b
 layer y -54
-  3 .......bb.bb.bb.bb.bb.bb.bb.bb
-  9 .......bb.bb.bb.bb.bb.bb.bb.bb
+  2 .......bb.bb.bb.bb.bb.bb.bb.bb
+ 10 .......bb.bb.bb.bb.bb.bb.bb.bb
 layer y -53
-  3 ........b.b...b.b...b.b...b.b
-  9 ........b.b...b.b...b.b...b.b
+  2 ........b.b...b.b...b.b...b.b
+ 10 ........b.b...b.b...b.b...b.b
 layer y -52
-  3 ........bbb...bbb...bbb...bbb
-  9 ........bbb...bbb...bbb...bbb
+  2 ........bbb...bbb...bbb...bbb
+ 10 ........bbb...bbb...bbb...bbb
 layer y -51
-  3 .........b.....b.....b.....b
-  9 .........b.....b.....b.....b
+  2 .........b.....b.....b.....b
+ 10 .........b.....b.....b.....b
 layer y -50
-  3 ......ccccccccccccccccccccccccc
-  9 ......ccccccccccccccccccccccccc
+  2 ......ccccccccccccccccccccccccc
+ 10 ......ccccccccccccccccccccccccc

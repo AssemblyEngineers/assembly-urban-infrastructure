@@ -5,7 +5,8 @@ buildings, such as bridges, tunnels, retaining walls and sewers. It builds on
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks), which shapes the
 ground around them. A design can hold structure types today (`bridge_type`, `wall_type` and
 `tunnel_type`), and [the library](#the-library) has 13 of them. One kind of structure builds from
-them so far, the [`bridge`](#bridges), with piers, bents or a beam. The Engine part also holds
+them so far, the [`bridge`](#bridges), on piers, bents or a beam, on an arch, between trusses or
+hung from cables. The Engine part also holds
 [the members every kind of structure shares](#the-members-of-a-structure), and the authoring part
 [lays a type out](#laying-out-a-structure-type) for such a kind. The entry class of the authoring
 worker registers the bridge's solver and tool, and that of Studio registers nothing.
@@ -44,9 +45,10 @@ both, and the site has to rename its own.
 
 A locked library is not edited. To change a type, copy its element into a design file of the site,
 give the copy another name and change that. A copy is an ordinary element, and editing it leaves the
-structures that name the original current. The `bridge` kind takes only the shipped types for now,
-and there is no wall or tunnel kind yet, so no structure of this component can name a copy: the
-Engine loads and checks it, and nothing is solved from it. From the site directory, with `DIGEST`
+structures that name the original current. The `bridge` kind solves a copy of a bridge type as it
+solves a shipped one. There is no wall or tunnel kind yet, so no structure of this component can
+name a copy of a wall or tunnel type: the Engine loads and checks it, and nothing is solved from it.
+From the site directory, with `DIGEST`
 set to what follows `sha256:` in the `libraries` entry of `ae.lock`, the types are in these files.
 
 ```sh
@@ -302,13 +304,23 @@ The caller builds one `CheckRequest`:
 | `carriedStretch` | Those of `carried` along the structure's stretch, or none, which are all of the carried deck that `deck_is_continuous` reads. A block here that is not in `carried` is a wrong request and throws |
 | `own` | The cells the structure has recorded as its own |
 
+A solver that lays a type passes `TypeLayout.members()` as a second argument, which says what the
+layout built and joined: each run of a built guide with what it has to reach, each line of a brace
+with what its ends are on, and each leg of each support. The rows about members judge the finished
+cells against it, and have nothing to judge without it.
+
 The rows are in one table, in this order. A row has a name, which a report and a stop use, and the
 kinds it applies to. A later kind adds its rows to the table, or its name to the kinds of a row.
 
 | Row | What holds | Added by |
 | --- | --- | --- |
 | `supports_reach_bearing` | Every column of a support and every abutment reaches natural bearing with no gap under it, and every cap is held. [What holds a structure up](#what-holds-a-structure-up) says how | Bridge |
-| `nothing_floats` | Every cell shares a face with another on a path to a column of a support or an abutment, or is in a piece that lies on natural bearing and holds a cell of a deck. The path may run through the carried deck, as the Engine counts it. A loose part that lies on the ground floats here, though the Engine would let it be | Bridge |
+| `fixed_supports_on_bearing` | A support at a fixed place, such as a springing, a tower or an anchorage, stands on bearing, or has rock at the top of every one of its columns, where the ground holds it. None is missing otherwise | Bridge |
+| `nothing_floats` | Every cell shares a face with another on a path to a column of a support or an abutment, or is in a piece that lies on natural bearing and holds a cell of a deck. The path may run through the carried deck, as the Engine counts it. Rock that takes a column of a support counts as that column. Any other loose part that lies on the ground floats here, though the Engine would let it be | Bridge |
+| `guides_are_continuous` | Each run of a built guide, such as a rib, a cable or a chord, is in one piece and reaches what holds it up, or the rock that takes a column of that, and the guide it carries on from | Bridge |
+| `braces_reach_both_ends` | Each line of a brace, such as a hanger, a post or a diagonal, is whole and reaches what each end is on, by a face or, on the same level, by a corner, as a line on a slant does. An end on a guide that is not built reaches some other block, and a line with two such ends, as a beam under a deck has, touches one anywhere along it | Bridge |
+| `roadway_is_clear` | No block of a guide or a support beside the deck stands over it, the deck's outermost blocks apart, since on a bend the column beside the deck and the one at its edge are at places the same block. A brace whose two ends are on such things on one side, and its joints, may pass over the deck only more than 4 blocks above it. That is the default of `clear_over_road`, and the row holds to it whatever a site sets | Bridge |
+| `fixed_supports_are_apart` | The columns of two supports at fixed places with a station of the line between them share no block. Two at neighboring stations may merge, as on the inner side of a bend. A longer bridge or a gentler bend keeps two apart | Bridge |
 | `deck_is_continuous` | The deck covers the column of every station, is one piece, and has no hole and no step of two blocks between columns that share a side. A hole is an area of at most 64 columns that the deck closes around. A structure with no deck fails, and so does one that sets no cell | Bridge |
 | `clearance_below` | Nothing of the structure stands in the clear height over a roadway or a water, but that the columns of supports and abutments may stand in water. Their caps may not | Bridge |
 | `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that only gives back the structure's own block may be in a box or a roadway. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Bridge |
@@ -718,8 +730,8 @@ carries. It takes [the members of a structure](#the-members-of-a-structure) and 
 | `in_water` | Word | `no`, the default, or `yes`: whether legs, footings and abutments may stand in water |
 | `formation` | Data file | What the solver saved for earthworks, in Earthworks' format. The solver writes it |
 
-`type` is `std_piers`, the default, `std_bents` or `std_beam`. The other built-in types and every
-other name stop the solve, [a copy](#copy-a-type) of one of the three included. No shipped type has
+`type` is any bridge type, `std_piers` by default: one of the six that ship, or one the site has,
+such as [a copy](#copy-a-type) of one. A wall or tunnel type stops the solve. No shipped type has
 markings, so no part of a bridge takes the `overlay` role. `kit` left out is the shipped plain
 stone.
 
@@ -734,18 +746,22 @@ The solver places the supports with [`Supports`](#where-a-support-can-stand), la
 ground they found, and runs the [check](#check) on the cells the Engine gives. A support that
 cannot stand where the type wants it is moved or left out, and the review says which and why, after
 the number of spans and the longest one. A support whose cap rests on rock that takes every leg
-stands, and counts as placed. A bridge with no layout stops with the reason, a box and,
-where one is at fault, the member, and nothing is written.
+stands, and counts as placed. So does one at a fixed place, such as a springing or a bearing, whose
+legs are all in the ground: it stays there, and the review lists it as left out. A bridge with no
+layout stops with the reason, a box and, where one is at fault, the member, and nothing is
+written.
 
-A bridge declares a box: the columns of its line or stretch, widened by how far its deck, supports
-and footings reach, and inside a sharp bend as far as those lie from the stretch, from the bottom
-of the world to 8 blocks over its deck, within the site. The solver reads no block outside it but
-where it follows a tree that reaches past it, or looks up what it recorded in a column, which it
-reads from the bottom of the world to the top. The check refuses a cell outside it that the bridge
-sets, and allows one that the plan clears, as part of a tree or a plant or because it would be left
-on nothing, or gives back where the bridge stood before. Besides what the check holds it to, a bridge stops on:
+A bridge declares a box: the columns of its line or stretch, widened by how far its deck, guides,
+braces, supports and footings reach, and inside a sharp bend as far as those lie from the stretch,
+from the bottom of the world to 8 blocks over the highest of these, within the site. The solver
+reads no block outside it but where it follows a tree that reaches past it, or looks up what it
+recorded in a column, which it reads from the bottom of the world to the top. The check refuses a
+cell outside it that the bridge sets, and allows one that the plan clears, as part of a tree or a
+plant or because it would be left on nothing, or gives back where the bridge stood before. Besides
+what the check holds it to, a bridge stops on:
 
 * a line of fewer than 3 stations
+* a deck too wide for a bend of its line, with the corner and the member that gives the line
 * a stretch of a carried deck with natural ground directly under all of it, which leaves nothing
   to bridge
 * an abutment in a roadway that `crosses` names, or in the clear height over it
@@ -761,6 +777,39 @@ on nothing, or gives back where the bridge stood before. Besides what the check 
 * water in a cell of anything but a leg, a footing or an abutment, and in those too unless
   `in_water = yes`
 
+### Arch, truss and suspension bridges
+
+`std_arch`, `std_truss` and `std_suspension` take the same path through the solver as a type on
+piers, and so does a type copied from one of them. Their springings, bearings, towers and anchorages
+stand at [fixed places](docs/types.md#supports), and the solver moves one only as far as its
+`within` to find bearing. Where the banks reach a support, as under a deck that lies on rock at both
+ends, it stays at its place and the ground holds it. A line whose span is longer than the type's `max_span` stops with both
+numbers, at the member `max_span` of the type.
+
+A line with bends is built like a straight one and passes the same check, or stops. This was tried
+with the three types on lines 16 to 112 blocks long, with one right-angle bend, two bends and a turn
+back, with bends of radius 3 and more and decks 1 to 9 wide. What stopped:
+
+* the two towers of a suspension bridge a few dozen blocks long on a bend, where the inner legs
+  would take one block
+* a turn back whose legs are nearer to each other than the bridge is wide
+* a copy of a type whose hangers lean, on some bends, where their blocks join nothing
+
+A straight line on a slant can stop too: a short suspension bridge, up to 30 stations, where the
+anchorage and the tower of one bank take a block together, which a longer bridge avoids. So can a
+bridge that carries a deck which climbs on a slant, where a hanger or a post does not reach what it
+is on.
+
+On a bend a cable can share a column with the edge of the deck, since both round to the same
+blocks, and the diagonals of a truss and their joints can stand over the outer columns. The check
+does not count those columns. A guide or a support beside the deck that reaches further in stops the
+solve at `roadway_is_clear`, and so does a brace from such things that does it within 4 blocks above
+the deck. A gentler bend, or guides further out (`across`), keeps it off. Higher than that a brace
+may pass over the road, as a stay of a fan can. A truss with its chords one block from the deck
+stops on many bends, so `std_truss` has them two out, which leaves a slot one block wide open
+between each parapet and its truss. The towers of a suspension bridge stand close beside the deck,
+so on a tight bend the two legs of one tower look close together.
+
 Water needs no entry in `crosses`: the bridge finds it under the deck and holds
 `clear_over_water` above it. Roadways are read from the elements `crosses` names, and anything built
 under the deck that it does not name stops the solve.
@@ -770,14 +819,20 @@ the deck at the block directly under it, keeps the deck and 8 blocks above it cl
 toward the deck past the end, so that the ground behind an abutment need not slope down under the
 span. Under each support it holds the columns of the legs and footings at the highest rock or soil
 there and keeps the room above them clear up to the soffit, under a carried deck too, but for the
-columns that the carried element holds in its own formation. It asks for nothing under a span, so an
-earthwork whose own grade lies over the ground there still fills it. Where the ground beside the
-deck reaches the soffit's height, as on a hillside, a support's column there is held at the top of
-that ground, so that the earthwork leaves the hill as it is, and has no row where the top lies above
-the box the bridge declares. A column under the deck whose ground stands over the soffit has no row
-either, since an earthwork would cut the hill back from it. It claims every cell that the
-bridge fills, with the block that was there before, so that an earthwork that lists the bridge in
-`fits` can be solved again once the bridge is built. Such an earthwork is solved after it.
+columns that the carried element holds in its own formation. It holds in the same way each column
+where the ground takes the place of a leg, a footing or a cap, so that a support which the ground
+holds keeps its ground. It asks for nothing under a span, so an earthwork whose own grade lies over
+the ground there still fills it.
+
+Where the ground beside the deck reaches the soffit's height, as on a hillside, a support's column
+there is held at the top of that ground, so that the earthwork leaves the hill as it is, and so is
+a tower that the ground takes over the deck. Such a column has no row where the top lies above the
+box the bridge declares. A column under the deck whose ground stands over the soffit has no row
+either, since an earthwork would cut the hill back from it.
+
+The formation also claims every cell that the bridge fills, with the block that was there before,
+so that an earthwork that lists the bridge in `fits` can be solved again once the bridge is built.
+Such an earthwork is solved after it.
 
 The lowerer lays out nothing. It reads the two saved files and refuses with `missing_solution` or
 `stale_solution`. `ae plan` reports for each bridge the supports placed, moved and left out, and the
@@ -788,8 +843,8 @@ bridge `width = 5`. There is no tool yet that picks an element to carry and its 
 
 ### Trees, plants and the ground under a bridge
 
-A bridge clears the trees and plants in the cells it sets, and in the room up to 8 blocks over a
-deck it builds, by Earthworks' rules. A log there fells its whole tree. The leaves of a tree that
+A bridge clears the trees and plants in the cells it sets, those of its ribs, towers, cables and
+braces among them, and in the room up to 8 blocks over a deck it builds, by Earthworks' rules. A log there fells its whole tree. The leaves of a tree that
 stays, where they reach into the way, are cut with those that would then decay. The room over a
 carried deck is the carried element's.
 
@@ -990,11 +1045,18 @@ Last it edits the road into members no deck can be laid from, and checks that pl
 solve and that the solve gives the reason.
 
 `planTest` also plans [bridges](#bridges) over a gorge of its own, in
-[`tests/fixture_bridge.py`](tests/fixture_bridge.py): one of each of the three types on its own path,
-one of them in a river with seagrass, one that carries the stand-in road and sets no cell of its
-deck, one that keeps its supports off a road it crosses, one with an earthwork at each end and an
-open span between them, and one whose changed `span` moves a pier off a kept box. Without the bridge
-that carries it, the road's span over the gorge blocks the plan.
+[`tests/fixture_bridge.py`](tests/fixture_bridge.py): one of each of the three types on piers on its
+own path, one of them in a river with seagrass, one that carries the stand-in road and sets no cell
+of its deck, one that keeps its supports off a road it crosses, one with an earthwork at each end and
+an open span between them, one whose changed `span` moves a pier off a kept box, and an arch and a
+suspension bridge that each fell a tree in the way of a rib or a tower and then move away. Without
+the bridge that carries it, the road's span over the gorge blocks the plan.
+
+[`tests/fixture_long_spans.py`](tests/fixture_long_spans.py) plans `std_arch`, `std_truss`,
+`std_suspension` and a copy of `std_arch` with its rib at another height over wide water, checks how
+each stands and compares their blocks with [`tests/long-span-goldens`](tests/long-span-goldens/),
+which `./gradlew writeTypeGoldens` writes again too. It also solves a truss longer than its
+`max_span` and expects the stop.
 
 The site also has the library's types and [three more](fixture/types.ae), which together use every
 form that the contract names, and planning reports nothing about them. In a copy, `planTest` misspells the name of a guide and that of a

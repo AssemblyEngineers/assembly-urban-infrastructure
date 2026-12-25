@@ -142,7 +142,7 @@ final class CheckSupports {
 
   /// Whether a block of bearing rock stays where it is, with neither deck nor structure in its
   /// place.
-  private static boolean stays(CheckCells cells, Position at) {
+  static boolean stays(CheckCells cells, Position at) {
     return !cells.whole(at) && deep(cells, at);
   }
 
@@ -172,12 +172,12 @@ final class CheckSupports {
     return under;
   }
 
-  private static boolean grounded(CheckCells cells, Position lowest) {
+  static boolean grounded(CheckCells cells, Position lowest) {
     return deep(cells, ground(cells, lowest));
   }
 
   /// Whether a block bears with as many under it as bearing asks for.
-  private static boolean deep(CheckCells cells, Position top) {
+  static boolean deep(CheckCells cells, Position top) {
     for (int deep = 0; deep < BEARING_DEEP; deep++) {
       if (!bears(cells, up(top, -deep))) {
         return false;
@@ -195,14 +195,25 @@ final class CheckSupports {
         && cells.block(at).filter(state -> world.bears().test(state.block())).isPresent();
   }
 
-  /// The set cells that no path through faces joins to a column of a support or an abutment. Cells
-  /// that no column holds are held too where they rest on bearing ground and a cell of a deck is
-  /// among them, as a deck on rock rims is. The path may run through the carried deck.
+  /// The set cells that no path through faces joins to a column of a support or an abutment, or to
+  /// the rock that stands for a column of a support that sets nothing there. Cells that no column
+  /// holds are held too where they rest on bearing ground and a cell of a deck is among them, as a
+  /// deck on rock rims is. The path may run through the carried deck.
   static List<Position> floating(CheckCells cells) {
     var reached = new HashSet<Position>();
     for (Position at : cells.set().keySet()) {
       if (cells.support(at).filter(of -> !of.cap()).isPresent()) {
         reach(cells, at, reached);
+      }
+    }
+    for (CheckMembers.Support support : cells.members().supports()) {
+      for (Position head : support.heads()) {
+        if (deep(cells, head)) {
+          faces(head).stream().filter(cells::whole).forEach(at -> reach(cells, at, reached));
+          if (cells.whole(head)) {
+            reach(cells, head, reached);
+          }
+        }
       }
     }
     // The ground is read only under what no column holds, so that a change to it elsewhere under

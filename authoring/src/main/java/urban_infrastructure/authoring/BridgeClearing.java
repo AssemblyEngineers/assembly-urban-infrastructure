@@ -21,9 +21,10 @@ import urban_infrastructure.StructureMembers;
 /// with a log where the bridge needs room is felled whole, and one whose leaves only reach in loses
 /// those leaves and stays.
 ///
-/// The room is the bridge's own cells and, on its own path, its deck and [BridgeFormation#HEADROOM]
-/// blocks over it, outside the keep boxes and the protections. Over a carried deck the room is the
-/// host's.
+/// The room is the bridge's own cells and, on its own path, the columns that [SupportRows#lowest]
+/// counts, up to [BridgeFormation#HEADROOM] blocks over the highest of what is there, outside the
+/// keep boxes and the protections. Those are the columns of the deck and of the guides, sections
+/// and braces between guides along it. Over a carried deck the room is the host's.
 ///
 /// Logs that touch, by a face, an edge or a corner, are one tree here, as a branch steps. A tree
 /// has a leaf that grew, one that is not persistent, against one of its logs. Logs without one are

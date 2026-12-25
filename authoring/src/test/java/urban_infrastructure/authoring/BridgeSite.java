@@ -51,6 +51,12 @@ final class BridgeSite {
   /// A second element like the road, called `lane`.
   final Map<String, Object> lane = new HashMap<>();
 
+  /// How the forms of a solve become cells. The stand-in lays level straight lines only.
+  Function<List<Form>, Lowering> engine = BridgeSite::lower;
+
+  /// The design text of the types that the site has.
+  String types = TypeSources.library();
+
   /// What the solve gets in place of what was lowered.
   java.util.function.UnaryOperator<Lowering> relaid = lowered -> lowered;
 
@@ -207,7 +213,7 @@ final class BridgeSite {
   }
 
   Problem problem() {
-    Map<String, Element> types = TypeText.read(TypeSources.library());
+    Map<String, Element> named = TypeText.read(types);
     Element structure = element("arch", bridge, files);
     Element host = element("road", road, roadFiles);
     Element other = element("lane", lane, Map.of());
@@ -222,7 +228,7 @@ final class BridgeSite {
                 yield switch (wanted) {
                   case "road" -> host;
                   case "lane" -> other;
-                  default -> types.get(wanted);
+                  default -> named.get(wanted);
                 };
               }
               case "bounds" -> bounds;
@@ -238,7 +244,7 @@ final class BridgeSite {
               case "protections" -> protections;
               case "setting" -> none;
               case "world" -> snapshot();
-              case "lower" -> relaid.apply(lower(forms(arguments[0])));
+              case "lower" -> relaid.apply(engine.apply(forms(arguments[0])));
               default -> throw new AssertionError(name);
             });
   }

@@ -1,5 +1,5 @@
 std_arch_curved_plain_stone
-solve: 57 stations of deck. Checked: supports_reach_bearing, nothing_floats, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+solve: 57 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
 slot parapet_left: across 0, up 1, every 1
   8,-44,6 e  9,-44,6 e  10,-44,6 e  11,-44,6 e  12,-44,6 e  13,-44,6 e
   14,-44,6 e  15,-44,6 e  16,-44,6 e  17,-44,6 e  18,-44,6 e  19,-44,6 e

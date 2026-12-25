@@ -39,8 +39,10 @@ RIVER_TO_Z = 10
 FOOTED = FLOOR - SOIL_DEPTH + 1
 # How the review of a solved bridge ends: the rows of the check that ran.
 CHECKED = (
-    " Checked: supports_reach_bearing, nothing_floats, deck_is_continuous, clearance_below,"
-    " cells_allowed, inside_declared_box, removals_allowed, water_unchanged."
+    " Checked: supports_reach_bearing, fixed_supports_on_bearing, nothing_floats,"
+    " guides_are_continuous, braces_reach_both_ends, roadway_is_clear,"
+    " fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed,"
+    " inside_declared_box, removals_allowed, water_unchanged."
 )
 ROAD = f"""test_road road {{
   line = [[2, {DECK}, 16], [29, {DECK}, 16]]
@@ -95,7 +97,7 @@ def block_at(x, y, z):
     return "air"
 
 
-def chunk(chunk_x, chunk_z, standing):
+def chunk(chunk_x, chunk_z, standing, block_at=block_at):
     """One chunk as the capture keeps it: its blocks in the order they first come, and their runs
     layer by layer from the lowest, each layer in z then x."""
     blocks, runs = [], []
@@ -475,6 +477,28 @@ def a_moved_pier(runtime, target):
         assert set(left) <= cut and set(left.values()) <= {"minecraft:air"}, left
 
 
+def a_moved_arch_and_a_moved_suspension_bridge(runtime, target):
+    """A tree beside the deck, in the way of a rib or of a tower, is felled. When the bridge then
+    moves away, nothing of it is left, and only what was felled stays away."""
+    ae = runtime / "ae"
+    for kind, z, to, x in (("std_arch", 16, 26, 15), ("std_suspension", 8, 24, 9)):
+        standing = tree(x, z - 4 if z > 8 else z + 4, FLOOR, 17)
+        trunk = {at for at, block in standing.items() if block == "oak_log"}
+        with private_site(target) as site:
+            prepare(site, "")
+            world = Built(ae, site, standing)
+            first = world.build(own("arch", z, f"type = {kind}", "in_water = yes"))
+            cut = {at for at, (was, _) in first.items() if was.startswith("minecraft:oak_")}
+            assert trunk <= cut, (kind, sorted(trunk - cut))
+            empty = ("minecraft:air", "minecraft:water")
+            assert any(first[at][1] not in empty for at in trunk), (kind, first)
+
+            second = world.build(own("arch", to, f"type = {kind}", "in_water = yes"))
+            new = {at for at, (_, to) in second.items() if to not in (*empty, world.start(at))}
+            left = {at: block for at, block in world.now.items() if at not in new}
+            assert set(left) <= cut and set(left.values()) <= {"minecraft:air"}, (kind, left)
+
+
 def a_built_block_in_the_way(runtime, target):
     """A block that somebody built in a footing's cell stops the solve, which names the cell, and
     one that changes a cell of a solved bridge stops the plan."""
@@ -662,9 +686,10 @@ def verify_bridges(runtime, target):
     earthworks_at_the_abutments(runtime, target)
     a_changed_span(runtime, target)
     a_moved_pier(runtime, target)
+    a_moved_arch_and_a_moved_suspension_bridge(runtime, target)
     a_built_block_in_the_way(runtime, target)
     earthworks_beside_a_hill(runtime, target)
     changes_under_a_climbing_road(runtime, target)
     changes_under_torches(runtime, target)
     a_tree_an_earthwork_felled_too(runtime, target)
-    print("solved and planned bridges of the three types, over a road and between earthworks")
+    print("solved and planned bridges of five types, over a road and between earthworks")

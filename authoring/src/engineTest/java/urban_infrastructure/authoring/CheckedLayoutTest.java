@@ -222,8 +222,24 @@ final class CheckedLayoutTest {
     return ground;
   }
 
+  /// Takes the rock out from under the top two blocks of some high patches, so that they are a
+  /// crust over a hollow, which does not bear.
+  private static SupportTerrain hollowed(SupportTerrain ground, long seed) {
+    var random = new Random(seed);
+    for (long x = -2; x <= 17; x++) {
+      for (long z = -5; z <= 5; z++) {
+        long top = ground.bearingAt(x * 4, z * 3);
+        if (top > BED + 12 && random.nextInt(4) == 0) {
+          ground.fill(x * 4, x * 4 + 3, BED + 12, top - 2, z * 3, z * 3 + 2, "air");
+        }
+      }
+    }
+    return ground;
+  }
+
   /// Where the library gives a layout, the independent check finds nothing wrong with it. The same
-  /// bents laid where the type wants them fail the check over some of the same ground.
+  /// bents laid where the type wants them, on the highest rock of each column, fail the check over
+  /// some of the same ground.
   @Test
   void whatTheSupportsLibraryAllowsPassesTheCheck() {
     StructureLine line = EngineSite.straight(60, 0, 0);
@@ -238,7 +254,7 @@ final class CheckedLayoutTest {
     int placed = 0;
     int naive = 0;
     for (long seed = 0; seed < 300; seed++) {
-      SupportTerrain ground = uneven(seed);
+      SupportTerrain ground = hollowed(uneven(seed), seed);
       var rock =
           new CheckWorld(
               snapshot(at -> ground.block(at).orElseThrow().block().substring(10)),

@@ -64,6 +64,9 @@ final class HandBuilt {
   private final List<Box> protections = new ArrayList<>();
   private final List<CheckClearance> roads = new ArrayList<>();
   private final List<CheckClearance> water = new ArrayList<>();
+  private final List<CheckMembers.Guide> guides = new ArrayList<>();
+  private final List<CheckMembers.Brace> braces = new ArrayList<>();
+  private final List<CheckMembers.Support> supports = new ArrayList<>();
   private Box declared = box(-1, -5, -2, 11, 20, 4);
   private long bottom = -64;
 
@@ -206,6 +209,37 @@ final class HandBuilt {
     return this;
   }
 
+  /// Says that a guide was built of some blocks and joins some things.
+  HandBuilt guide(Set<Position> blocks, boolean beside, List<Set<Position>> meets) {
+    guides.add(new CheckMembers.Guide(blocks, meets, beside));
+    return this;
+  }
+
+  /// Says that a line of a brace was built, from one thing to another.
+  HandBuilt brace(List<Position> blocks, Set<Position> first, Set<Position> last) {
+    return brace(blocks, first, last, Set.of(), false);
+  }
+
+  /// The same with its joints and whether it stands beside the deck.
+  HandBuilt brace(
+      List<Position> blocks,
+      Set<Position> first,
+      Set<Position> last,
+      Set<Position> joints,
+      boolean beside) {
+    braces.add(new CheckMembers.Brace(blocks, first, last, joints, beside));
+    return this;
+  }
+
+  /// Says that a leg of a support was built, or left out where it has neither blocks nor heads.
+  HandBuilt support(
+      Set<Position> blocks, List<Position> heads, int station, boolean fixed, boolean beside) {
+    Position at = new Position(station, 10, 1);
+    supports.add(
+        new CheckMembers.Support(blocks, blocks, heads, at, station, station, fixed, beside));
+    return this;
+  }
+
   CheckReport check() {
     Solved solved = solved();
     var lowered = new HashMap<Position, LoweredCell>();
@@ -238,7 +272,8 @@ final class HandBuilt {
             stretch,
             own,
             beside,
-            flooded));
+            flooded),
+        new CheckMembers(guides, braces, supports));
   }
 
   private static final Set<String> ROCK = Set.of("minecraft:stone");

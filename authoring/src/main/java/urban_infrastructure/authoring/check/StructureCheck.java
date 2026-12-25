@@ -2,6 +2,7 @@ package urban_infrastructure.authoring.check;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.TreeSet;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -21,8 +22,17 @@ public final class StructureCheck {
   private StructureCheck() {}
 
   /// Runs every row that applies to the request's kind, each whether or not an earlier one failed.
+  /// The rows about members have none to judge.
   public static CheckReport run(CheckRequest request) {
-    var cells = new CheckCells(request);
+    return run(request, CheckMembers.none());
+  }
+
+  /// Runs the same rows, and holds the cells to what a layout says it built and joined.
+  ///
+  /// @param members what `TypeLayout.members` gives for the structure
+  public static CheckReport run(CheckRequest request, CheckMembers members) {
+    Objects.requireNonNull(members, "a check needs the members, or none of them");
+    var cells = new CheckCells(request, members);
     var ran = new ArrayList<String>();
     var failures = new ArrayList<CheckFailure>();
     for (CheckRow row : CheckRows.TABLE) {

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Stop;
@@ -26,7 +27,10 @@ final class BridgeWords {
   private BridgeWords() {}
 
   /// The stop for a bridge that has no layout, with each thing that stands in its way.
-  static Stopped refused(BridgeDesign design, List<Supports.Rejection> rejections) {
+  ///
+  /// @param widest the length of the span that was too long, where the reason is `max_span`
+  static Stopped refused(
+      BridgeDesign design, List<Supports.Rejection> rejections, OptionalLong widest) {
     String name = design.problem().element().name().text();
     var stops = new ArrayList<Stop>();
     for (Supports.Rejection rejection : rejections) {
@@ -38,6 +42,9 @@ final class BridgeWords {
               + ", "
               + built(design, rejection)
                   .orElseGet(() -> why(design, rejection.reason(), rejection.crossed()))
+              + (rejection.reason().equals("max_span") && widest.isPresent()
+                  ? ": one span would be " + widest.getAsLong() + " stations"
+                  : "")
               + ".";
       Optional<StopSubject> subject = subject(design, rejection.reason());
       stops.add(new Stop(reason, rejection.box(), subject));
@@ -238,9 +245,16 @@ final class BridgeWords {
     }
   }
 
-  /// A support none of whose legs has a block to set, as its cap lies on rock. It stands.
+  /// A support none of whose legs has a block to set, as its cap lies on rock or it stands at a
+  /// fixed place that the ground holds. It counts as placed. Without a cap it sets nothing, and is
+  /// listed as left out.
   private static void rests(StringBuilder text, BridgeDesign design, Supports.Place place) {
     text.append(" The support wanted at station ").append(place.wanted());
+    boolean capped = design.type().spec().supports().get(place.row()).cap().isPresent();
+    if (!capped && place.move() == 0) {
+      text.append(" is left out: the ground takes every leg.");
+      return;
+    }
     if (place.move() != 0) {
       text.append(" stands at station ")
           .append(station(place))

@@ -178,12 +178,7 @@ final class TypeLayoutTest {
       lines.add(curved(length(name)));
       for (StructureLine line : lines) {
         for (TypeDeck deck : decks(kind(types.get(name)))) {
-          // Beside a carried deck the fan has no column to place a hanger from on some lines
-          // off the axes, which the tests over the Engine's own lowering hold.
-          boolean straight = line.corners().getLast().z() == 0;
-          if (straight || !(name.equals("cable_stayed_fan") && deck instanceof TypeDeck.Carried)) {
-            assertLaysOut(types, name, line, deck);
-          }
+          assertLaysOut(types, name, line, deck);
         }
       }
     }

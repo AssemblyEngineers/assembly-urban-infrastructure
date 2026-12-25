@@ -32,8 +32,10 @@ DEFAULT_KIT = "META-INF/assembly/library/data/kits/plain.aekit"
 DEFAULT_TYPE = "META-INF/assembly/library/types.ae"
 # How the review of a solved structure ends: the rows of the check that ran.
 CHECKED = (
-    " Checked: supports_reach_bearing, nothing_floats, deck_is_continuous, clearance_below,"
-    " cells_allowed, inside_declared_box, removals_allowed, water_unchanged."
+    " Checked: supports_reach_bearing, fixed_supports_on_bearing, nothing_floats,"
+    " guides_are_continuous, braces_reach_both_ends, roadway_is_clear,"
+    " fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed,"
+    " inside_declared_box, removals_allowed, water_unchanged."
 )
 
 ROAD_LINE = "[[3, -60, 13], [3, -60, 3], [8, -60, 3], [26, -57, 3], [30, -57, 3]]"

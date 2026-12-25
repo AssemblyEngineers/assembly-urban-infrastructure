@@ -5,8 +5,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
+import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.Position;
 
 /// One thing a type draws, such as a column of a guide or of a kit section, as runs of cells for
 /// each station. Heights count from the height of the sweep's path.
@@ -24,6 +26,17 @@ final class Shape {
         .computeIfAbsent(across, _ -> new TreeMap<>())
         .computeIfAbsent(station, _ -> new ArrayList<>())
         .add(new Run(Math.toIntExact(bottom), Math.toIntExact(top), part));
+  }
+
+  /// Adds the blocks of every cell, over the stations they are drawn at.
+  void blocks(Frame frame, Set<Position> into) {
+    columns.forEach((across, stations) ->
+        stations.forEach((station, runs) ->
+            runs.forEach(run -> {
+              for (int height = run.bottom(); height <= run.top(); height++) {
+                into.addAll(frame.blocks(across, station, height));
+              }
+            })));
   }
 
   /// Gives every cell to the columns, at a rank.

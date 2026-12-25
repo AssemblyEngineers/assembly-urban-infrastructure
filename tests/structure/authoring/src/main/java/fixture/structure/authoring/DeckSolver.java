@@ -161,7 +161,8 @@ final class DeckSolver implements Solver {
 
     // The finished cells are checked without the layout's working, and only a structure that passes
     // is written.
-    CheckReport report = StructureCheck.run(request(problem, keepOut, lowered, layout, line));
+    CheckReport report =
+        StructureCheck.run(request(problem, keepOut, lowered, layout, line), layout.members());
     Optional<Stopped> failed = report.stopped();
     if (failed.isPresent()) {
       return failed.get();

@@ -9,7 +9,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.IntToLongFunction;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.Position;
 
 /// What [Supports] is asked for a bridge type: one row for each record of its `supports`, in the
@@ -28,16 +30,26 @@ final class SupportRows {
   private final DeckLayout deck;
   private final GuideLayout guides;
 
+  /// The built guides that go along the whole structure, where no support has moved.
+  private final List<GuideRun> built = new ArrayList<>();
+
   /// The answer of [#lowest], which walks every station, once it is asked.
   private Map<Position, Long> lowest;
 
   private SupportRows(Frame frame) {
     this.frame = frame;
     this.deck = DeckLayout.of(frame);
+    // Before any line beside the path is walked, so that a deck too wide for a bend is refused at
+    // that bend and at the member that gives the line.
+    frame.request.line().requireSteps(frame.left, frame.right);
     this.guides = new GuideLayout(frame, frame::line, deck::soffit, (_, _, _) -> false);
     // The built guides join the deck in the frame's columns, with the cells that join a climb. A
     // guide over the spans is not known before the supports are.
     guides.claimBuilt();
+    for (int i = 0; i < frame.spec.guides().size(); i++) {
+      built.addAll(guides.runs(i, Map.of()));
+    }
+    new SectionLayout(frame, built, (_, _, _) -> false).lay();
   }
 
   /// Lays the deck of a request, which the rows are measured from.
@@ -61,10 +73,13 @@ final class SupportRows {
     return frame.right;
   }
 
-  /// How far from the line, in blocks across it, the deck, a built guide, a leg with its footing or
-  /// a cap reaches.
+  /// How far from the line, in blocks across it, the deck, a built guide, a section, an end of a
+  /// brace, a leg with its footing or a cap reaches.
   long reach() {
     long reach = Math.max(-frame.left, frame.right);
+    for (long across : frame.columns.offsets()) {
+      reach = Math.max(reach, Math.abs(across));
+    }
     for (TypeSpec.Guide guide : frame.spec.guides()) {
       if (guide.part().isPresent()) {
         for (int sign : Frame.signs(guide.side())) {
@@ -73,6 +88,13 @@ final class SupportRows {
           }
         }
       }
+    }
+    for (TypeSpec.Bracing brace : frame.spec.braces()) {
+      reach = Math.max(reach, braced(brace.from(), brace.fromAcross()));
+      reach = Math.max(reach, braced(brace.to(), brace.toAcross()));
+    }
+    for (TypeSpec.Drawn record : frame.spec.sections()) {
+      reach = Math.max(reach, drawn(record));
     }
     for (Supports.Row row : rows()) {
       for (Supports.Across leg : row.legs()) {
@@ -106,15 +128,131 @@ final class SupportRows {
     return cells;
   }
 
+  /// How far out an end of a brace can be: its guide's column or its support's, moved by the
+  /// record, and farther where it may be moved off the deck of a host.
+  private long braced(Name on, long more) {
+    TypeSpec.Aside side;
+    long across;
+    if (frame.spec.guide(on).isPresent()) {
+      side = frame.spec.guide(on).get().side();
+      across = frame.spec.guide(on).get().across();
+    } else {
+      TypeSpec.Support support = frame.spec.support(on).orElseThrow();
+      side = support.side();
+      across = support.across();
+    }
+    long reach = 0;
+    for (int sign : Frame.signs(side)) {
+      long column = frame.outward(sign, across);
+      long end = sign == 0 ? Math.abs(column) + Math.abs(more) : Math.abs(column + sign * more);
+      reach = Math.max(reach, end);
+    }
+    return frame.request.deck() instanceof TypeDeck.Carried
+        ? reach + BraceLayout.MOST_MOVED
+        : reach;
+  }
+
+  /// How far out a section along a guide over the spans can be. One along any other guide is drawn
+  /// by now, so it is among the frame's columns.
+  private long drawn(TypeSpec.Drawn record) {
+    Optional<TypeSpec.Guide> follows =
+        frame.spec.guide(record.follows()).filter(TypeSpec.Guide::overSpan);
+    if (follows.isEmpty()) {
+      return 0;
+    }
+    long reach = 0;
+    for (int sign : Frame.signs(follows.get().side())) {
+      long column = frame.outward(sign, follows.get().across() + record.across());
+      for (Section cell : grid(record)) {
+        reach = Math.max(reach, Math.abs(column + (sign < 0 ? -1 : 1) * cell.across()));
+      }
+    }
+    return reach;
+  }
+
+  private List<Section> grid(TypeSpec.Drawn record) {
+    int row = frame.spec.sections().indexOf(record);
+    return frame.drawn(
+        record.section(), frame.first, PartClasses.SECTION - row, "sections", row, "section");
+  }
+
+  /// A world height that nothing laid once the supports are placed is above: a leg, a guide over
+  /// the spans, a section along one, or the end of a brace. Each guide is worked out once, from the
+  /// highest of its base and the highest of its curve.
+  long unlaidTop() {
+    var peaks = new HashMap<Name, Long>();
+    for (TypeSpec.Guide guide : frame.spec.guides()) {
+      peaks.put(guide.name(), peak(guide));
+    }
+    long top = Long.MIN_VALUE;
+    for (TypeSpec.Support support : frame.spec.supports()) {
+      top = Math.max(top, legsTop(support, peaks));
+    }
+    long legs = top;
+    for (TypeSpec.Guide guide : frame.spec.guides()) {
+      if (guide.overSpan() && guide.part().isPresent()) {
+        top = Math.max(top, peaks.get(guide.name()));
+      }
+    }
+    for (TypeSpec.Drawn record : frame.spec.sections()) {
+      if (frame.spec.guide(record.follows()).filter(TypeSpec.Guide::overSpan).isPresent()) {
+        long up = grid(record).stream().mapToLong(Section::toUp).max().orElse(0);
+        top = Math.max(top, peaks.get(record.follows()) + record.up() + up);
+      }
+    }
+    for (TypeSpec.Bracing brace : frame.spec.braces()) {
+      top = Math.max(top, peaks.getOrDefault(brace.from(), legs) + brace.fromUp());
+      top = Math.max(top, peaks.getOrDefault(brace.to(), legs) + brace.toUp());
+    }
+    return top;
+  }
+
+  /// A world height that a guide is nowhere above, over any of its spans.
+  private long peak(TypeSpec.Guide guide) {
+    long base = Long.MIN_VALUE;
+    for (int station = frame.first; station <= frame.last(); station++) {
+      base =
+          Math.max(
+              base,
+              guide.base() == TypeSpec.Base.FIRST ? frame.line(station) : deck.soffit(station));
+    }
+    // A share of a span is of at most the whole length, and the height over its base is highest at
+    // the shortest span or the longest.
+    long shape = GuideLayout.peak(guide, frame.length);
+    if (guide.overSpan()) {
+      shape = Math.max(shape, GuideLayout.peak(guide, 0));
+    }
+    return frame.world(base + shape);
+  }
+
+  /// The world height that no leg of a support is above.
+  private long legsTop(TypeSpec.Support support, Map<Name, Long> peaks) {
+    if (support.to().isPresent()) {
+      // Where the guide does not run, a support is asked about under the deck, which is drawn.
+      long rise = Ratio.of(support.rise()).plus(support.shareRise().times(frame.length)).halfUp();
+      return peaks.get(support.to().get()) + (support.hasRise() ? rise : 0);
+    }
+    long top = Long.MIN_VALUE;
+    int sign = Frame.signs(support.side()).getFirst();
+    for (int station = frame.first; station <= frame.last(); station++) {
+      long under =
+          SupportLayout.top(frame, support, sign, station, deck::soffit, List.of()).orElseThrow();
+      top = Math.max(top, frame.world(under));
+    }
+    return top;
+  }
+
   /// The world height of the lowest block of the deck at a line station, joining cells aside.
   long soffit(int station) {
     return frame.world(deck.soffit(station));
   }
 
-  /// The world height of the lowest block of the deck, of the guides that are built and of a
-  /// carried deck in each column, by the column at height 0, the cells that join a climb among
-  /// them. Supports, caps and abutments are not counted. Of a carried deck, only the columns that
-  /// the structure claims are here, and those of the stations where its abutments stand.
+  /// The world height of the lowest block of the deck, of the guides that are built, of the
+  /// sections drawn along guides, of the braces between guides and of a carried deck in each
+  /// column, by the column at height 0, the cells that join a climb among them. Supports, their
+  /// braces, caps and abutments are not counted, and nor is what a guide over the spans holds. Of a
+  /// carried deck, only the columns that the structure claims are here, and those of the stations
+  /// where its abutments stand.
   Map<Position, Long> lowest() {
     if (lowest == null) {
       lowest = Collections.unmodifiableMap(hanging());
@@ -150,11 +288,15 @@ final class SupportRows {
         }
       }
     }
+    for (Position at : braced()) {
+      lowest.merge(new Position(at.x(), 0, at.z()), at.y(), Math::min);
+    }
     return lowest;
   }
 
   /// The world height of the highest block in each column of [#lowest], of the same things: the
-  /// deck with its parapets, the guides that are built and a carried deck.
+  /// deck with its parapets, the guides that are built, sections, braces between guides and a
+  /// carried deck.
   Map<Position, Long> highest() {
     Map<Position, Long> highest = new HashMap<>(lowest());
     for (long across : frame.columns.offsets()) {
@@ -165,12 +307,21 @@ final class SupportRows {
         }
       }
     }
+    for (Position at : braced()) {
+      highest.merge(new Position(at.x(), 0, at.z()), at.y(), Math::max);
+    }
     if (frame.request.deck() instanceof TypeDeck.Carried(long width, _)) {
       for (Position at : carried(width)) {
         highest.merge(new Position(at.x(), 0, at.z()), at.y(), Math::max);
       }
     }
     return highest;
+  }
+
+  /// The blocks of the lines of the braces whose ends are both on guides.
+  private List<Position> braced() {
+    return new BraceLayout(frame, built, List.of())
+        .betweenGuides().stream().flatMap(List::stream).toList();
   }
 
   /// The surface of the carried deck along the structure's stretch.

@@ -19,6 +19,7 @@ import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SolvedSlotPoint;
 import urban_infrastructure.StructureForms;
+import urban_infrastructure.authoring.check.CheckMembers;
 
 /// A structure type laid along a line: the forms that stand for it, and the clear space of a
 /// tunnel. The forms are one walked sweep and, where the sweep had to give up part of a stretch,
@@ -52,6 +53,8 @@ public final class TypeLayout {
   private final List<SolvedCell> joins;
   private final List<Box> carried;
   private final List<Placement> supports;
+  private final CheckMembers members;
+  private final List<Position> grounded;
 
   private TypeLayout(
       SolvedLine line,
@@ -61,7 +64,8 @@ public final class TypeLayout {
       BraceLayout braces,
       List<SolvedCell> joins,
       List<Box> carried,
-      List<Placement> supports) {
+      SupportLayout supports,
+      CheckMembers members) {
     this.line = line;
     this.cells = List.copyOf(cells);
     this.deckTags = Set.copyOf(deckTags);
@@ -70,7 +74,9 @@ public final class TypeLayout {
     this.lineCells = List.copyOf(braces.saved());
     this.joins = List.copyOf(joins);
     this.carried = List.copyOf(carried);
-    this.supports = List.copyOf(supports);
+    this.supports = supports == null ? List.of() : List.copyOf(supports.placements());
+    this.members = members;
+    this.grounded = supports == null ? List.of() : List.copyOf(supports.grounded());
   }
 
   /// Lays a type along the line of a request.
@@ -104,6 +110,16 @@ public final class TypeLayout {
   /// heights. Empty unless the request's deck is [TypeDeck#carried].
   public List<Box> carried() {
     return carried;
+  }
+
+  /// What the layout built and joined, for a `CheckRequest`. Only a bridge has any.
+  public CheckMembers members() {
+    return members;
+  }
+
+  /// Where the ground stands for a column of a support, at the height that the column would reach.
+  List<Position> grounded() {
+    return grounded;
   }
 
   /// The forms that set the line's and the cells' blocks, as `StructureForms` gives them. The
@@ -161,14 +177,13 @@ public final class TypeLayout {
   private static TypeLayout bridge(Frame frame) {
     DeckLayout deck = DeckLayout.of(frame);
     SupportPlaces places = SupportPlaces.of(frame);
-    var guides =
-        new GuideLayout(frame, frame::line, deck::soffit, (_, _, _) -> false)
-            .lay(places.spans(), places.moved());
+    var layout = new GuideLayout(frame, frame::line, deck::soffit, (_, _, _) -> false);
+    var guides = layout.lay(places.spans(), places.moved());
     new SectionLayout(frame, guides, (_, _, _) -> false).lay();
     var supports = new SupportLayout(frame, places, guides, deck::soffit);
     supports.lay();
     new AbutmentLayout(frame, deck::soffit).lay(places.all());
-    return finish(frame, guides, supports.legs(), supports, null);
+    return finish(frame, guides, supports.legs(), supports, null, layout.drawn());
   }
 
   private static TypeLayout wall(Frame frame) {
@@ -186,7 +201,7 @@ public final class TypeLayout {
     if (frame.columns.offsets().isEmpty()) {
       throw frame.buried();
     }
-    return finish(frame, guides, supports.legs(), supports, null);
+    return finish(frame, guides, supports.legs(), supports, null, Map.of());
   }
 
   private static TypeLayout tunnel(Frame frame) {
@@ -196,7 +211,7 @@ public final class TypeLayout {
             .lay(List.of(), Map.of());
     tunnel.build();
     new SectionLayout(frame, guides, tunnel::clear).lay();
-    return finish(frame, guides, List.of(), null, tunnel);
+    return finish(frame, guides, List.of(), null, tunnel, Map.of());
   }
 
   /// What follows once everything built from stations is in place: the cells of others are given
@@ -206,7 +221,8 @@ public final class TypeLayout {
       List<GuideRun> guides,
       List<Leg> legs,
       SupportLayout supports,
-      TunnelLayout tunnel) {
+      TunnelLayout tunnel,
+      Map<GuideRun, Set<Position>> drawn) {
     List<Position> clear = tunnel == null ? List.of() : tunnel.space();
     frame.reserved.addAll(clear);
     // What the columns lower to before anything is given up, which only a bend can make less of.
@@ -248,15 +264,12 @@ public final class TypeLayout {
       cells.addAll(joins);
     }
     addLineCells(cells, braces.saved());
+    CheckMembers members =
+        frame.spec.kind() == StructureType.Kind.BRIDGE
+            ? Members.of(frame, drawn, supports, braces)
+            : CheckMembers.none();
     return new TypeLayout(
-        line,
-        cells,
-        deck,
-        clear,
-        braces,
-        joins,
-        carriedBoxes(frame),
-        supports == null ? List.of() : supports.placements());
+        line, cells, deck, clear, braces, joins, carriedBoxes(frame), supports, members);
   }
 
   /// The boxes of the host's deck along the stretch, none where no deck is carried.

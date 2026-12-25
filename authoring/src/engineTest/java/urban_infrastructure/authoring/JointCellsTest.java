@@ -258,9 +258,10 @@ final class JointCellsTest {
     return room;
   }
 
-  /// The truss with a room along its middle, `up` over the road.
+  /// The truss with a room along its middle, `up` over the road. It stands one block from the deck,
+  /// as a copy may: the joints of the shipped one stand further out, where no room of the road is.
   private static String trussWithARoom(int up) {
-    String truss = BraceEndTest.type("std_truss");
+    String truss = BraceEndTest.type("std_truss").replace("across = 2", "across = 1");
     return withARoom(
         truss.replace("guides = [", "guides = [\n    { name = middle },"), "middle", up);
   }

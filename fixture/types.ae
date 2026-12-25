@@ -40,15 +40,19 @@ wall_type flying_buttress {
   ]
 }
 
-# A deck hung by stays that fan out from the top of a pair of towers in the middle.
+# A deck hung by stays that fan out from the top of a pair of towers in the middle. The stays stand
+# two blocks out, so that they pass over the road higher than the check asks on a bend. They hold a
+# beam on each side, and crossbeams under the deck reach under both beams. A slot one block wide is
+# open between each parapet and its beam.
 bridge_type cable_stayed_fan {
   max_span = 128
   abutment = anchorage
   guides = [
-    { name = edge side = both across = 1 part = beam }
+    { name = edge side = both across = 2 part = beam },
+    { name = under side = both across = 2 base = soffit up = -1 }
   ]
   supports = [
-    { name = tower part = tower at = 1/2 side = both across = 2 rise = 6 share_rise = 1/5 long = 2 footing = footing }
+    { name = tower part = tower at = 1/2 side = both across = 3 rise = 6 share_rise = 1/5 long = 2 footing = footing }
   ]
   braces = [
     { brace = hanger joint = hanger_joint from = tower from_across = -1 to = edge reach = 1/8 },
@@ -57,6 +61,7 @@ bridge_type cable_stayed_fan {
     { brace = hanger joint = hanger_joint from = tower from_across = -1 to = edge reach = -1/4 },
     { brace = hanger joint = hanger_joint from = tower from_across = -1 to = edge reach = 3/8 },
     { brace = hanger joint = hanger_joint from = tower from_across = -1 to = edge reach = -3/8 },
-    { brace = crossbeam joint = crossbeam_joint from = tower to = tower to_side = opposite }
+    { brace = crossbeam joint = crossbeam_joint from = tower to = tower to_side = opposite },
+    { brace = crossbeam joint = crossbeam_joint from = under to = under to_side = opposite every = 6 }
   ]
 }

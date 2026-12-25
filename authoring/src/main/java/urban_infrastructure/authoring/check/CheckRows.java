@@ -17,11 +17,41 @@ final class CheckRows {
               BRIDGES,
               CheckSupports::unsupported),
           new CheckRow(
+              "fixed_supports_on_bearing",
+              "Every support at a fixed place is on bearing.",
+              BRIDGES,
+              CheckJoined::unfounded),
+          new CheckRow(
               "nothing_floats",
               "Through the structure and the deck it carries, every cell connects to a support, an"
                   + " abutment, or a piece of a deck that lies on natural bearing.",
               BRIDGES,
               CheckSupports::floating),
+          new CheckRow(
+              "guides_are_continuous",
+              "Every built guide is in one piece and reaches what holds it and what it joins.",
+              BRIDGES,
+              CheckJoined::brokenGuides),
+          new CheckRow(
+              "braces_reach_both_ends",
+              "Every brace line is whole and reaches both the things it joins.",
+              BRIDGES,
+              CheckJoined::brokenBraces),
+          new CheckRow(
+              "roadway_is_clear",
+              "No guide or support beside the deck stands over it, its outermost blocks apart, and"
+                  + " no brace from them is within "
+                  + CheckJoined.CLEAR_OVER_ROAD
+                  + " blocks above it. A gentler bend, or guides further out (across), keeps them"
+                  + " off it.",
+              BRIDGES,
+              CheckJoined::overDeck),
+          new CheckRow(
+              "fixed_supports_are_apart",
+              "Two fixed supports with a station between them share no block. A longer bridge or a"
+                  + " gentler bend keeps them apart.",
+              BRIDGES,
+              CheckJoined::overlapping),
           new CheckRow(
               "deck_is_continuous",
               "The deck covers every station in one piece, with no hole and no step of two blocks.",

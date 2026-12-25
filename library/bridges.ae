@@ -75,17 +75,18 @@ bridge_type std_arch {
 }
 
 # A long plain span between two trusses, with crossbeams under the deck, for a railway or a heavy
-# road over water.
+# road over water. The trusses stand two blocks out, so that their webs stay off the road on a bend,
+# and a slot one block wide is open between each parapet and its truss.
 bridge_type std_truss {
   max_span = 96
   guides = [
-    { name = bottom side = both across = 1 part = chord },
-    { name = top side = both across = 1 up = 7 part = chord },
-    { name = under side = both across = 1 base = soffit up = -1 }
+    { name = bottom side = both across = 2 part = chord },
+    { name = top side = both across = 2 up = 7 part = chord },
+    { name = under side = both across = 2 base = soffit up = -1 }
   ]
   supports = [
-    { part = bearing at = 0 to = bottom side = both across = 1 footing = footing },
-    { part = bearing at = 1 to = bottom side = both across = 1 footing = footing }
+    { part = bearing at = 0 to = bottom side = both across = 2 footing = footing },
+    { part = bearing at = 1 to = bottom side = both across = 2 footing = footing }
   ]
   braces = [
     { brace = web joint = web_joint from = bottom to = top every = 6 step = 1/2 },
