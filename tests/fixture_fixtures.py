@@ -268,6 +268,33 @@ def lamps_under_a_crown(runtime, target):
         assert summaries["lamps"] == "8 of 8 places take a part." + CHECKED, summaries
 
 
+def two_sets_on_one_parapet(runtime, target):
+    """Lamps and posts of two kits at the same places of a parapet. Neither names the other, so the
+    plan warns both of the cells that the later takes."""
+    ae = runtime / "ae"
+    members = ("carries = arch", "slot = parapet", "every = 8")
+    lamps = fixtures("lamps", "part = lamp_single", *members)
+    kit = 'kit = "urban_infrastructure:kits/modern_concrete.aekit"'
+    posts = fixtures("posts", "part = bollard", kit, *members)
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, fixture_bridge.own("arch", 16))
+        (site / "lamps.ae").write_text(lamps + posts)
+        inputs = fixture_bridge.selectors(site)
+        designs = {
+            "arch": ("bridge.ae", fixture_bridge.BRIDGE_FILES),
+            "lamps": ("lamps.ae", STRUCTURE_FILES),
+            "posts": ("lamps.ae", STRUCTURE_FILES),
+        }
+        fixture_bridge.solve_and_accept(ae, site, inputs, designs)
+
+        event = run(ae, site, "plan", *inputs)[-1]
+        assert event["event"] == "finished", event
+        found = [(one["code"], one["name"]) for one in event["findings"]]
+        assert found == [("AE3006", "lamps"), ("AE3006", "posts")], event
+        first, second = event["findings"]
+        assert first["cells"] == second["cells"], event
+
+
 def build(ae, site, inputs):
     """Plan with no finding, and give the inputs with the planned cells written into the capture."""
     event = run(ae, site, "plan", *inputs)[-1]
@@ -545,6 +572,7 @@ FIXTURE_CHECKS = (
     bollards_along_a_tight_bend,
     lamps_in_a_parapet,
     lamps_under_a_crown,
+    two_sets_on_one_parapet,
     moving_a_built_bridge,
     a_wet_bollard,
     a_wet_lamp_on_a_parapet,

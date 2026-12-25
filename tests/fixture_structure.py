@@ -64,6 +64,13 @@ BRICKS = block("bricks")
 PLAIN = (block("smooth_stone"), block("gray_concrete"))
 BRICK = (block("gray_concrete"), block("smooth_stone"))
 
+# `over` and `span` set different blocks in the cells both set, in one file, and neither names the
+# other.
+TAKEN = [("AE3006", "over"), ("AE3006", "span")]
+# Once the road has moved, the stretch of `span` holds a part of the road that hangs, so the two
+# also carry one stretch.
+SHARED = [*TAKEN, ("AE4175", "over"), ("AE4175", "span")]
+
 ARC_COLUMNS = (
     {(x, z) for x in range(2, 5) for z in range(23, 30)}
     | {(x, z) for x in range(7, 11) for z in range(18, 21)}
@@ -77,23 +84,33 @@ def edit(file, old, new):
     file.write_text(text.replace(old, new))
 
 
-def assert_waits(ae, site, inputs, expected):
-    """Planning refuses for exactly these elements, each with its code and cause."""
+def assert_waits(ae, site, inputs, expected, warned=()):
+    """Planning refuses for exactly these elements, each with its code and cause, beside exactly
+    these warnings on others."""
     event = run(ae, site, "plan", *inputs, expect=1)[-1]
     assert event["event"] == "refused", event
-    found = {finding["name"]: (finding["code"], finding["cause"]) for finding in event["findings"]}
-    assert found == expected and len(event["findings"]) == len(expected), event["findings"]
+    waiting = [finding for finding in event["findings"] if finding["name"] in expected]
+    found = {finding["name"]: (finding["code"], finding["cause"]) for finding in waiting}
+    others = sorted(
+        (finding["code"], finding["name"])
+        for finding in event["findings"]
+        if finding["name"] not in expected
+    )
+    assert found == expected and len(waiting) == len(expected), event["findings"]
+    assert others == sorted(warned), event["findings"]
 
 
-def assert_stale(ae, site, inputs, *names):
-    assert_waits(ae, site, inputs, {name: ("AE3005", "stale") for name in names})
+def assert_stale(ae, site, inputs, *names, warned=()):
+    stale = {name: ("AE3005", "stale") for name in names}
+    assert_waits(ae, site, inputs, stale, warned)
 
 
-def assert_plan(ae, site, inputs):
-    """Plan with no finding, and give the road's cells by column and each structure's blocks by
-    position."""
+def assert_plan(ae, site, inputs, warned=()):
+    """Plan with exactly these warnings, each a code and an element, and give the road's cells by
+    column and each structure's blocks by position."""
     event = run(ae, site, "plan", *inputs)[-1]
-    assert event["event"] == "finished" and event["findings"] == [], event
+    found = sorted((finding["code"], finding["name"]) for finding in event["findings"])
+    assert event["event"] == "finished" and found == sorted(warned), event
     elements = {}
     for cell in planned_cells(site / event["path"]):
         x, y, z = cell["at"]
@@ -228,7 +245,7 @@ def solve_the_site(ae, site, inputs):
     order = solve(ae, site, inputs, *ELEMENTS)
     assert order.index("road") < min(order.index("over"), order.index("span")), order
 
-    cells = assert_plan(ae, site, inputs)
+    cells = assert_plan(ae, site, inputs, TAKEN)
     check_arc(cells["arc"])
     check_ramp(cells["ramp"], BRICKS)
     check_under_road(cells, stretch_columns(11, 3))
@@ -244,7 +261,7 @@ def follow_the_road(ae, site, inputs):
     assert_waits(ae, site, inputs, {"road": stale, "over": dependency, "span": dependency})
     order = solve(ae, site, inputs, "road", "over", "span")
     assert order[0] == "road", order
-    cells = assert_plan(ae, site, inputs)
+    cells = assert_plan(ae, site, inputs, SHARED)
     check_under_road(cells, stretch_columns(12, 4))
 
 
@@ -255,18 +272,18 @@ def follow_the_named_kit(ae, site, inputs):
     shutil.copyfile(kit, spare)
     for change in (("kit brick", "kit spare"), ('["dd"]', '["d."]')):
         edit(spare, *change)
-        assert_plan(ae, site, inputs)
+        assert_plan(ae, site, inputs, SHARED)
         solve(ae, site, inputs)
 
     edit(kit, '["dd"]', '["d."]')
     assert_stale(ae, site, inputs, "ramp", "span")
     solve(ae, site, inputs, "ramp", "span")
-    assert_plan(ae, site, inputs)
+    assert_plan(ae, site, inputs, SHARED)
 
     edit(kit, "minecraft:bricks", "minecraft:stone_bricks")
     assert_stale(ae, site, inputs, "ramp", "span")
     solve(ae, site, inputs, "ramp", "span")
-    cells = assert_plan(ae, site, inputs)
+    cells = assert_plan(ae, site, inputs, SHARED)
     # The type edits before this one left these depths.
     check_ramp(cells["ramp"], block("stone_bricks"), depth=3)
     check_under_road(cells, stretch_columns(12, 4), over_depth=3, span_depth=2)
@@ -281,7 +298,8 @@ def follow_the_named_type(ae, site, inputs):
     edit(site / "structure.ae", "up = -1 part = beam", "up = -2 part = beam")
     assert_stale(ae, site, inputs, "span")
     solve(ae, site, inputs, "span")
-    check_under_road(assert_plan(ae, site, inputs), stretch_columns(12, 4), span_depth=2)
+    cells = assert_plan(ae, site, inputs, SHARED)
+    check_under_road(cells, stretch_columns(12, 4), span_depth=2)
 
 
 def change_the_library(ae, site, entry_name, old, new):
@@ -308,7 +326,7 @@ def follow_the_default_type(ae, site, inputs):
     change_the_library(ae, site, DEFAULT_TYPE, b"up = -1 part = beam", b"up = -3 part = beam")
     assert_stale(ae, site, inputs, "arc", "ramp", "over")
     solve(ae, site, inputs, "arc", "ramp", "over")
-    cells = assert_plan(ae, site, inputs)
+    cells = assert_plan(ae, site, inputs, SHARED)
     check_arc(cells["arc"], depth=3)
     check_ramp(cells["ramp"], BRICKS, depth=3)
     check_under_road(cells, stretch_columns(12, 4), over_depth=3, span_depth=2)
@@ -321,7 +339,7 @@ def follow_the_default_kit(ae, site, inputs):
 
     assert_stale(ae, site, inputs, "arc", "over")
     solve(ae, site, inputs, "arc", "over")
-    check_arc(assert_plan(ae, site, inputs)["arc"], depth=3)
+    check_arc(assert_plan(ae, site, inputs, SHARED)["arc"], depth=3)
 
 
 def miss_the_default_library(ae, site, inputs):
@@ -459,7 +477,6 @@ def solve_and_stop(ae, site, inputs, name, reason, member):
 def stop_for_what_the_check_finds(ae, site):
     """A built block where the deck goes is none the structure may take, so the check refuses what
     the solver laid and no solved file is written."""
-    declare_alone(site, ARC_ALONE)
     inputs = with_hand_built(site, selectors(site), {(3, -60, 25): block("bricks")})
     solve_and_stop(
         ae,
@@ -550,14 +567,15 @@ def stop_each_design(ae, site, inputs):
     )
     for name, change, reason, member in STOPS:
         edit(design, *change)
-        assert_stale(ae, site, inputs, name)
+        # The two that overlap are warned of while neither of them waits.
+        assert_stale(ae, site, inputs, name, warned=() if name == "span" else SHARED)
         solve_and_stop(ae, site, inputs, name, reason, member)
         design.write_text(accepted)
 
 
 def declare_alone(site, structure):
-    """Leave one structure as the whole site, since the Engine refuses a solve by name while another
-    element waits for one."""
+    """Leave one structure as the whole site, so that a solve of what is stale and a plan are of it
+    alone. A plan would stop at the fixture's road, which nothing else here carries."""
     for name in ("post.ae", "road.ae"):
         (site / name).unlink()
     (site / "structure.ae").write_text(structure)
@@ -725,14 +743,13 @@ def plan_a_climb_on_a_slant(ae, site, inputs):
 
 def stop_for_a_protection(ae, site, inputs):
     """A protected box stops the solve of the structure that would touch it."""
-    declared = (site / "structure.ae").read_text()
-    ramp = declared[declared.index("test_structure ramp") : declared.index("test_structure over")]
-    declare_alone(site, ramp)
     (site / "protection.ae").write_text(
         "protection yard {\n  box = { min = [20, -58, 24] max = [20, -58, 24] }\n}\n"
     )
 
-    assert_waits(ae, site, inputs, {"ramp": ("AE3005", "absent")})
+    absent, dependency = ("AE3005", "absent"), ("AE3003", "dependency")
+    waiting = {name: absent for name in ("post", "road", "arc", "ramp")}
+    assert_waits(ae, site, inputs, {**waiting, "over": dependency, "span": dependency})
     solve_and_stop(
         ae,
         site,

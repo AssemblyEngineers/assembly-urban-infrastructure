@@ -213,7 +213,7 @@ POST = Case(
 )
 
 # Two elements share cells: the earthwork fills the pad around the posts standing in it. It also
-# shows that an earthwork is solved by name and its ground store accepted.
+# shows that a new earthwork is solved and its ground store accepted.
 PAD_POST = Case(
     name="pad-post",
     designs=tuple(DESIGNS / "pad-post" / name for name in ("site.ae", "grade.ae", "post.ae")),

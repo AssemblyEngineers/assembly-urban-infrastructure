@@ -117,9 +117,9 @@ Start with Git, a Java 25 JDK and Python 3.10 or newer as `python3`. The build u
 
 | Package repository | Modules |
 | --- | --- |
-| Assembly Engine | `extension-api:0.5.25`, `authoring-api:0.2.6` |
-| Assembly Studio | `studio-api:2.0.0`, `studio-testkit:2.0.0` (tests only) |
-| Earthworks | `earthworks-authoring:0.1.2`, `earthworks:0.1.2` (the component jar, for the offline site) |
+| Assembly Engine | `extension-api:0.5.25`, `authoring-api:0.2.7` |
+| Assembly Studio | `studio-api:2.1.0`, `studio-testkit:2.1.0` (tests only) |
+| Earthworks | `earthworks-authoring:0.1.4`, `earthworks:0.1.4` (the component jar, for the offline site) |
 
 The Earthworks version is written once, in
 [`gradle/engine-runtime.json`](gradle/engine-runtime.json).
@@ -177,8 +177,7 @@ against the result.
 
 [`gradle/engine-runtime.json`](gradle/engine-runtime.json) pins the Engine revision, the Studio
 revision whose installer builds it, the digest of the vanilla physics pack, the Earthworks
-version and the runtime's `path` below your home directory. Earthworks 0.1.2 pins an earlier
-Engine revision, so a runtime provisioned for it is not enough here.
+version and the runtime's `path` below your home directory.
 
 To provision it, run the following from the root of this repository. The Studio installer
 builds the pinned Engine without opening the desktop app and puts it at the pinned `path`. It
@@ -472,13 +471,10 @@ names. A bridge, a wall and a tunnel claim alike.
 
 What the Engine and these rules do not cover:
 
-* Two structures can claim one stretch. Two identical ones in two files conflict in their blocks,
-  and in one file the later takes the cells. Two whose blocks miss each other plan with no finding.
-  A lowerer sees its own element alone, so only the Engine could report this.
-* The Engine judges no span of an element that a pending or failed element names. While a span is
-  uncarried that no such element names, `ae solve` refuses to solve anything, by name too. So write
-  a structure for every host that hangs before solving, and when moving a structure to another
-  host, declare in the same edit what carries the first.
+* Two structures that claim one stretch give the warning `AE4175`, which does not stop a plan. Two
+  carriers that overlap by half of the shorter one or less give none.
+* The Engine judges no span of an element that a pending or failed element names, so the plan
+  reports that element's own finding and not the span.
 * A structure whose blocks replace the natural ground under a station that stands leaves it
   standing, since the host [keeps what it found there](#the-stand-in-road). A station that is new to
   the host and finds a structure where its ground was hangs. A structure that carries this host and
@@ -699,15 +695,16 @@ cells against `keep` and the protections. It also stops on an even width or one 
 kit with no role `deck` for a deck of its own and on a structure the Engine cannot plan.
 
 One solve gives the `solved` file and the `formation`, so the component declares authoring API
-0.2.6, and it requires `earthworks` for the format. The formation pins the block under the line at
+0.2.7, and it requires `earthworks` for the format. The formation pins the block under the line at
 the structure's first and last station, which gives an earthwork that lists the structure in
 `fits` ground to meet.
 
 [`fixture/structure.ae`](fixture/structure.ae) declares four of them. `arc` turns a rounded corner
 on its own path and `ramp` climbs on one. `over` carries the whole stand-in road and `span` a
 stretch of it, and the two overlap. Both are in one design file, so the later one takes the cells
-they share without a finding. `arc` and `over` leave `kit` out, and the other two name
-`data/kits/brick.aekit`. `span` names a type that the file declares and the others leave `type` out.
+they share, and the plan warns of that on each (`AE3006`). `arc` and `over` leave `kit` out, and the
+other two name `data/kits/brick.aekit`. `span` names a type that the file declares and the others
+leave `type` out.
 
 `planTest` also lowers the Engine's own `arch` fixture, written as a `bridge_type`, and compares it
 cell by cell, and a type with three guides, braces and two slots on a straight line, a curve and a
@@ -1024,13 +1021,14 @@ and moves with the structure. Where the structure's own block fills the place, t
 first free block over it, at most 3 up. A slot with `side = both` gives the two slots `_left` and
 `_right`, and `slot` without either uses both.
 
-A solve sees what is built and the structure in `carries`, built or not. A part planned together with
-a road, a bridge or other fixtures that are not built yet does not see them, and the plan gives no
-finding for a cell that two elements want: one of them takes it. So build the other element first:
-leave the parts out of the design until it is built, then add them and solve, and they skip the
-places it takes. Two fixtures elements that come near each other are built the same way, one after
-the other. If one plan has already built both, roll it back, put `data/` back as it was before they
-were solved, and build them one at a time.
+A solve sees what is built and the structure in `carries`, built or not. A part planned together
+with a road, a bridge or other fixtures that are not built yet does not see them. Where two of them
+want a cell for different blocks, the element written later in one design file takes it and both get
+the warning `AE3006`, and across two files the plan stops with `AE3004`. The same block from both
+gives no finding. So build the other element first: leave the parts out of the design until it is
+built, then add them and solve, and they skip the places it takes. Two fixtures elements that come
+near each other are built the same way, one after the other. If one plan has already built both,
+roll it back, put `data/` back as it was before they were solved, and build them one at a time.
 
 As for a bridge, a block that somebody changes in a cell of a part or a run, once a solve of it has
 been accepted, stops the next solve with `This block changed since the Saved solution was accepted`,
@@ -1621,8 +1619,7 @@ Each run goes through these steps:
    Check that the server loaded exactly those cells.
 2. Turn off random ticks, mob griefing, weather, fire and spawning, and forceload the capture's
    chunks. Fluid ticks stay on.
-3. Capture, then solve and accept whatever has no current solution, and plan. A solver that
-   `ae solve --stale` does not offer, such as an earthwork's, is run for its element by name.
+3. Capture, then solve and accept whatever has no current solution, and plan.
 4. Refuse a plan with a cell outside the case's box, or with an element of its designs that holds
    no planned cell.
 5. Apply, wait the case's time in game ticks and capture again.
@@ -1707,11 +1704,10 @@ cell the plan does not write and that holds and held no water or lava. A case ca
 the run takes out after the apply with the findings the next plan has to give, and `expect=LEAK` for
 a control. `water_displaced` lists the cells that must lose their water and `water_filled` those that
 must come to hold it, and then no other cell may lose or gain any. `captured(path)` starts from a snapshot that
-`ae fetch snapshot` stored. The box must lie at least one chunk inside the capture. A new kind of
-element with a solver needs a line in `SOLVERS` in [`tests/gate_engine.py`](tests/gate_engine.py). The save writer places blocks and
-biomes of the overworld, and refuses a capture that holds a block entity. A capture holds no
-pending fluid ticks, so water caught while it was flowing stays still until something beside it
-changes.
+`ae fetch snapshot` stored. The box must lie at least one chunk inside the capture. The save writer
+places blocks and biomes of the overworld, and refuses a capture that holds a block entity. A
+capture holds no pending fluid ticks, so water caught while it was flowing stays still until
+something beside it changes.
 
 ## Environment variables
 
@@ -1730,7 +1726,7 @@ changes.
 
 Urban Infrastructure requires Earthworks, which requires the `vanilla_1_20_1` physics pack.
 The command below uses shell variables that the build does not read. Set `ENGINE` to an Engine
-installation that accepts extension API 0.5.25 and authoring API 0.2.6, `AE_VANILLA_PACK` to the
+installation that accepts extension API 0.5.25 and authoring API 0.2.7, `AE_VANILLA_PACK` to the
 pack's jar (the pinned runtime has it at `packs/vanilla-1.20.1/vanilla-1.20.1.jar`), and
 `EARTHWORKS_JAR` and `URBAN_INFRASTRUCTURE_JAR` to the absolute paths of the two component jars.
 Run this from the site directory.

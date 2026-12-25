@@ -39,14 +39,6 @@ def write(site, **designs):
         (site / DESIGNS[name][0]).write_text(text)
 
 
-def first_grade(ae, site, inputs):
-    """Solve the earthwork by name, which an unsolved one needs, and accept the answer."""
-    by_name = ("grade", "--component", "earthworks", "--solver", "earthwork")
-    result = run(ae, site, "solve", *by_name, *inputs)[-1]["result"]
-    assert result["outcome"] == "done", result
-    accept_solution(site, result, "grade", "solved", DESIGNS["grade"][0])
-
-
 def solved(ae, site, inputs):
     """Solve and accept what is pending, and give each summary by element."""
     results = solve_stale(ae, site, inputs)
@@ -104,7 +96,7 @@ def bollards_on_a_leveled_pad(runtime, target):
         fixture_bridge.prepare(site, "")
         write(site, grade=pad(TOP - 1, []))
         inputs = fixture_bridge.selectors(site)
-        first_grade(ae, site, inputs)
+        assert list(solved(ae, site, inputs)) == ["grade"]
         inputs, _ = applied(ae, site, inputs)
 
         write(site, grade=pad(TOP - 1, ["lamps"]), lamps=row(TOP - 1, 26, 2))
@@ -218,7 +210,7 @@ def pylons_sunk_in_a_bank(runtime, target):
         assert summaries["lamps"].startswith("3 of 3 places take a part."), summaries
 
         write(site, grade=earthwork(areas, ["lamps"]))
-        first_grade(ae, site, inputs)
+        assert list(solved(ae, site, inputs)) == ["grade"]
         _, placed = applied(ae, site, inputs)
         assert not placed, sorted(placed.items())[:8]
 

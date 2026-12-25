@@ -4,5 +4,5 @@
   "entry": "fixture.road.Engine",
   "exports": [],
   "requires": ["earthworks"],
-  "authoring": {"api": "0.2.6", "entry": "fixture.road.authoring.Road", "exports": []}
+  "authoring": {"api": "0.2.7", "entry": "fixture.road.authoring.Road", "exports": []}
 }

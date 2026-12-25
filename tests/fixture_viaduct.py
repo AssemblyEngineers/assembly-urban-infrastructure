@@ -395,8 +395,9 @@ def deleted_bridge(runtime, target):
         assert_clear_of_road(finished, line, proof.points, VALLEY_ROAD)
         solutions = saved(site)
         with deleted_design(site, case.deletes.design):
-            # No solve comes first here: the Engine refuses one while the plan has this error.
             start = selectors(site, proof)
+            # The error refuses no solve, and before the build nothing is pending.
+            assert solve(ae, site, start) == {}
             written, cells = refused_plan(ae, site, start, case, finished, line)
             assert written == [("AE4173", "upper")], written
             owners = {cell["owner"]["element"] for cell in cells if cell["kind"] != "confirm"}

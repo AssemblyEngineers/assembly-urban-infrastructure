@@ -117,13 +117,15 @@ def solve(ae, site, inputs):
 
 
 def plan(ae, site, inputs):
-    """Plan, and give the event and the plan's directory. The plan blocks exactly when it has a
-    finding."""
+    """Plan, and give the event and the plan's directory. The plan blocks exactly when it has an
+    error."""
     event = run(ae, site, "plan", *inputs)[-1]
     assert event["event"] == "finished", event
     directory = site / event["path"]
     manifest = json.loads((directory / "manifest.json").read_bytes())
-    assert manifest["blocking"] is bool(event["findings"]), (manifest, event)
+    # The warnings these plans can have.
+    errors = [one for one in event["findings"] if one["code"] not in ("AE3006", "AE4175")]
+    assert manifest["blocking"] is bool(errors), (manifest, event)
     return event, directory
 
 
@@ -134,6 +136,14 @@ def settle(ae, site, inputs):
 
 def findings(event):
     return [(one["code"], one["name"], one["message"]) for one in event["findings"]]
+
+
+def shared_stretch(first, second):
+    """The warning on each of two elements that carry one stretch of the road."""
+    return [
+        ("AE4175", name, f"{name} carries the same stretch as another element: {other} on road")
+        for name, other in ((first, second), (second, first))
+    ]
 
 
 def cells_of(event):
@@ -217,17 +227,12 @@ def repoint_the_bridge(ae, site):
     assert findings(event) == [SPUR_UNCARRIED], event
 
     # The stale bridge names the spur now, and the Engine judges no span of an element that a
-    # pending one names. Nothing names the road, so its span is found, and while it is the Engine
-    # refuses to solve anything, the bridge included.
+    # pending one names. Nothing names the road, so its span is found.
     (site / "bridge.ae").write_text(structure("viaduct", carries="spur"))
     stale = ("AE3005", "viaduct", "The solved data for viaduct is stale.")
     assert findings(run(ae, site, "plan", *inputs, expect=1)[-1]) == [stale, UNCARRIED]
-    assert findings(run(ae, site, "solve", "--stale", *inputs, expect=1)[-1]) == [stale, UNCARRIED]
-
-    # A structure for the road, declared beside the edit, names it and lets both be solved.
-    (site / "causeway.ae").write_text(structure("causeway"))
     event, _ = settle(ae, site, inputs)
-    assert event["findings"] == [], event
+    assert findings(event) == [UNCARRIED], event
 
 
 def point_the_bridge_at_the_spur(ae, site):
@@ -245,28 +250,28 @@ def assert_conflict(event, *names):
 
 def double_the_bridge(ae, site):
     """Two identical bridges in two files conflict in every cell, so neither sets a block that
-    counts and the span is uncarried too."""
+    counts and the span is uncarried too. They claim one stretch, and the plan warns of that."""
     declare(site, a=structure("a"), b=structure("b"))
     event, _ = settle(ae, site, selectors(site))
     assert_conflict(event, "a", "b")
     assert UNCARRIED in findings(event), event
-    assert len(event["findings"]) == 3, event
+    assert [one for one in findings(event) if one[0] == "AE4175"] == shared_stretch("a", "b"), event
+    assert len(event["findings"]) == 5, event
 
 
 def double_the_bridge_in_one_file(ae, site):
     """In one file the later element takes the cells both set, so the second bridge carries the
-    road and the plan has nothing to report."""
+    road. The plan warns that the two claim one stretch."""
     declare(site, bridge=structure("a") + structure("b"))
     event, directory = settle(ae, site, selectors(site))
-    assert event["findings"] == [], event
+    assert findings(event) == shared_stretch("a", "b"), event
     owners = {cell["owner"]["element"] for cell in planned_cells(directory)}
     assert owners == {"road", "b"}, owners
 
 
 def interleave_two_bridges(ae, site):
-    """Two bridges on one stretch whose blocks miss each other plan with no finding. The Engine
-    lets two elements carry one cell, and a lowerer sees its own element alone, so nothing here
-    can report it."""
+    """Two bridges on one stretch whose blocks miss each other. The plan is not blocked, and it
+    warns that the two claim one stretch."""
     declare(
         site,
         a=structure("a", "type = low"),
@@ -274,7 +279,7 @@ def interleave_two_bridges(ae, site):
         kinds=TYPES,
     )
     event, directory = settle(ae, site, selectors(site))
-    assert event["findings"] == [], event
+    assert findings(event) == shared_stretch("a", "b"), event
     owners = {cell["owner"]["element"] for cell in planned_cells(directory)}
     assert owners == {"road", "a", "b"}, owners
 
@@ -326,13 +331,18 @@ def solve_the_road_over_abutments_in_its_ground(ae, site):
     assert {one["code"] for one in event["findings"]} == {"AE5007"}, event
 
 
-def carry_with_walls_and_tunnels(ae, site, kind, *members):
-    """A wall or a tunnel claims the deck as a bridge does."""
-    declare(site, carrier=structure("viaduct", *members, kind=kind))
+def straighten_the_road(site):
+    """Give the site the straight road and the walls and tunnels. Gives its inputs."""
     (site / "road.ae").write_text(STRAIGHT_ROAD)
     # The fixture site names no component with a wall or a tunnel.
     edit(site / "site.ae", '"structurefixture"]', '"structurefixture", "walltunnelfixture"]')
-    inputs = inputs_with_the_kit_blocks(site)
+    return inputs_with_the_kit_blocks(site)
+
+
+def carry_with_walls_and_tunnels(ae, site, kind, *members):
+    """A wall or a tunnel claims the deck as a bridge does."""
+    declare(site, carrier=structure("viaduct", *members, kind=kind))
+    inputs = straighten_the_road(site)
     event, _ = settle(ae, site, inputs)
     assert event["findings"] == [], event
 
@@ -340,6 +350,21 @@ def carry_with_walls_and_tunnels(ae, site, kind, *members):
     event, _ = settle(ae, site, inputs)
     assert findings(event) == [STRAIGHT_UNCARRIED], event
     assert cells_of(event) == {cell for cell in STRAIGHT_VALLEY if cell[0] == 26}, event
+
+
+def go_on_from_a_bridge_with_a_wall(ae, site):
+    """A wall that goes on from a bridge claims the column where they meet, which hangs. That is
+    not more than half of what either claims, so the two carry no stretch twice. The bridge's
+    abutment and the wall's face stand in the same cells there, so the two are in one design file,
+    and the plan warns of those cells alone."""
+    wall = ("type = std_headwall", "ground = -60", "from = 14")
+    both = structure("viaduct", "to = 14") + structure("parapet", *wall, kind="test_wall")
+    declare(site, bridge=both)
+    event, _ = settle(ae, site, straighten_the_road(site))
+    found = [(code, name) for code, name, _ in findings(event)]
+    assert found == [("AE3006", "viaduct"), ("AE3006", "parapet")], event
+    met = {tuple(cell[::2]) for one in event["findings"] for cell in one["cells"]}
+    assert met == {(25, 15), (25, 16), (25, 17)}, event
 
 
 def split_a_slant_and_a_curve(ae, site):
@@ -385,6 +410,7 @@ CARRIED_CHECKS = tuple(
             double_the_bridge,
             double_the_bridge_in_one_file,
             interleave_two_bridges,
+            go_on_from_a_bridge_with_a_wall,
             solve_the_road_over_the_standing_bridge,
             solve_the_road_over_abutments_in_its_ground,
             split_a_slant_and_a_curve,

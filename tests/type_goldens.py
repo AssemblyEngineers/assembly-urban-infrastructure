@@ -310,13 +310,14 @@ def change_library(ae, site, path, old, new):
 
 def stale(ae, site, inputs):
     """The elements a plan refuses for because their solution is stale. A road that a stale tunnel
-    carries is then held by nothing, and the plan says that too. Any other finding fails."""
+    carries is then held by nothing, and the plan warns of that too, since the blocks in the air are
+    the design's own. Any other finding fails."""
     event = run(ae, site, "plan", *inputs, expect=1, timeout=TIMEOUT)[-1]
     assert event["event"] == "refused" and event["reason"] == "needs_solve", event
     found = [(one["code"], one["cause"], one["name"]) for one in event["findings"]]
     names = [name for code, cause, name in found if (code, cause) == ("AE3005", "stale")]
     assert names and len(names) == len(set(names)), event["findings"]
-    fallen = {("AE4090", "newly_floating", f"{name}_road") for name in names}
+    fallen = {("AE4091", "built_in_air", f"{name}_road") for name in names}
     assert all(one[2] in names or one in fallen for one in found), event["findings"]
     return set(names)
 

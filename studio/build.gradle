@@ -1,9 +1,9 @@
-def studioApi = 'org.assemblyengine:studio-api:2.0.0'
+def studioApi = 'org.assemblyengine:studio-api:2.1.0'
 
 dependencies {
     compileOnly studioApi
     testImplementation studioApi
-    testImplementation 'org.assemblyengine:studio-testkit:2.0.0'
+    testImplementation 'org.assemblyengine:studio-testkit:2.1.0'
     // The module compiles against the Studio API alone. StructureToolTest holds its table to what
     // the other two parts register, which takes them and the APIs they register with.
     testImplementation project(':engine'), project(':authoring')

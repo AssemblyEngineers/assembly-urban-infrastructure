@@ -129,9 +129,7 @@ class PlanTest(unittest.TestCase):
 
     def finished(self, *arguments):
         self.commands.append(" ".join(arguments[:-4]))
-        if arguments[1] == "--stale":
-            return {"review": []}
-        return {"result": {"named": True}}
+        return {"review": [{"offered": True}]}
 
     def run_ae(self, *arguments):
         self.commands.append(arguments[0])
@@ -145,18 +143,11 @@ class PlanTest(unittest.TestCase):
                 with patch.object(self.session, "accept") as accept:
                     return getattr(self.session, method)("before"), accept
 
-    def test_solves_by_name_an_element_whose_solution_stale_does_not_offer(self):
+    def test_accepts_what_one_stale_solve_offers_and_plans(self):
         plan, accept = self.plan()
 
-        self.assertEqual(
-            [
-                "solve --stale",
-                "solve grade --component earthworks --solver earthwork",
-                "plan",
-            ],
-            self.commands,
-        )
-        accept.assert_called_once_with({"named": True})
+        self.assertEqual(["solve --stale", "plan"], self.commands)
+        accept.assert_called_once_with({"offered": True})
         self.assertEqual(["grade", "other"], plan.elements)
 
     def test_leaves_the_elements_of_a_locked_library_out_of_the_plan(self):
@@ -227,14 +218,7 @@ class PlanTest(unittest.TestCase):
 
                 stopped, _ = self.plan("stopped_plan")
 
-                self.assertEqual(
-                    [
-                        "solve --stale",
-                        "solve grade --component earthworks --solver earthwork",
-                        "plan",
-                    ],
-                    self.commands,
-                )
+                self.assertEqual(["solve --stale", "plan"], self.commands)
                 self.assertEqual(Stopped("p-1", blocking, [], []), stopped)
 
     def test_a_solve_that_stopped_is_not_accepted(self):

@@ -30,11 +30,6 @@ BUILD_TIMEOUT_SECONDS = 3600
 NOTHING_WRITTEN = "AE5007"
 # The folders that hold what solving saves: the solved files and the solvers' stores.
 SOLUTIONS = ("data/solved", "data/stores")
-# The element kinds that have a solver: its component, its name and the member it saves.
-SOLVERS = {
-    "earthwork": ("earthworks", "earthwork", "solved"),
-    "fixture_post": ("postfixture", "column", "column"),
-}
 # The blocks of a design file that declare no element.
 NO_ELEMENTS = frozenset({"site", "settings"})
 # A string or a comment, whose braces mean nothing, and then what opens or closes a block.
@@ -298,21 +293,9 @@ class Session:
         return Plan(event["plan_id"], planned_cells(directory), files, elements)
 
     def solve(self, inputs):
-        """Solve whatever has no current solution and accept each one, as an editor would.
-
-        `ae solve --stale` offers a solution that has gone stale, but not the first one of an
-        element whose lowering does not ask for it, such as an earthwork: `ae plan` accepts that
-        element and it writes nothing. Those are solved by name.
-        """
+        """Solve whatever has no current solution and accept each one, as an editor would."""
         for result in self.finished("solve", "--stale", *inputs)["review"]:
             self.accept(result)
-        for kind, name in declared_elements(self.site):
-            if kind not in SOLVERS:
-                continue
-            component, solver, member = SOLVERS[kind]
-            if not (self.site / "data/solved" / f"{name}.{member}").is_file():
-                chosen = ("--component", component, "--solver", solver)
-                self.accept(self.finished("solve", name, *chosen, *inputs)["result"])
 
     def accept(self, result):
         accept_offer(self.site, result)
