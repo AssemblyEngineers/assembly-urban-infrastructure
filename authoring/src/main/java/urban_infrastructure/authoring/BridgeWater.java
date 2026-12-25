@@ -13,10 +13,11 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
 
-/// The blocks of a bridge that keep the water of the cell they take. A block of a support or an
-/// abutment that can be waterlogged is written waterlogged where the cell held a water source, so
-/// that the surface of the water stays whole. Where the water was flowing it is written dry, since
-/// a waterlogged block there would be a source that pours where no water was.
+/// The blocks of a bridge that keep the water of the cell they take. A block that can be
+/// waterlogged is written waterlogged where the cell held a water source, so that the surface of
+/// the water stays whole. Where the water was flowing it is written dry, since a waterlogged block
+/// there would be a source that pours where no water was. Only the blocks of supports and abutments
+/// may stand in water, which [BridgeCheck#requireReplaceable] holds.
 final class BridgeWater {
   private static final String WATERLOGGED = "waterlogged";
 
@@ -51,11 +52,10 @@ final class BridgeWater {
     return List.copyOf(merged.values());
   }
 
-  /// Whether a cell is of a support or an abutment, and its block can be waterlogged and is not. A
-  /// double slab fills its cell.
+  /// Whether a cell's block can be waterlogged and is not. A double slab fills its cell.
   private static boolean takesWater(LoweredCell cell) {
     BlockState state = cell.state();
-    return cell.part().filter(BridgeCheck::column).isPresent()
+    return cell.part().isPresent()
         && state.property(WATERLOGGED, "").equals("false")
         && !state.property("type", "").equals("double");
   }
