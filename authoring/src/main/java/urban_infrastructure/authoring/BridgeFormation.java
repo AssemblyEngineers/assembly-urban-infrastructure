@@ -16,12 +16,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
-import org.assemblyengine.extension.api.Element;
-import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
-import urban_infrastructure.Bridge;
-import urban_infrastructure.StructureMembers;
 
 /// The ground a bridge asks of an earthwork that fits it: a row for each column where it meets the
 /// ground, none under a span, and a claim on every cell that the bridge fills.
@@ -214,20 +210,12 @@ final class BridgeFormation {
   /// nothing, or an element that keeps no formation, holds none.
   private static Set<Position> hosted(BridgeDesign design) {
     var hosted = new HashSet<Position>();
-    Element structure = design.problem().element();
-    Name carries = StructureMembers.CARRIES.name();
-    if (!structure.has(carries)) {
-      return hosted;
-    }
-    Element host = design.problem().named(structure.element(carries));
-    try {
-      ByteBuffer saved = host.dataFile(Bridge.FORMATION.name());
-      for (Formation.Row row : Formation.decode(saved).rows()) {
-        hosted.add(new Position(row.x(), 0, row.z()));
-      }
-    } catch (IllegalArgumentException | IllegalStateException none) {
-      // The element's kind declares no formation, or nothing is saved for it.
-    }
+    BridgeDesign.hostFormation(design.problem())
+        .ifPresent(saved -> {
+          for (Formation.Row row : saved.rows()) {
+            hosted.add(new Position(row.x(), 0, row.z()));
+          }
+        });
     return hosted;
   }
 

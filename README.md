@@ -515,6 +515,12 @@ describe. A road component does five things:
   road cannot have recorded as air. The stand-in road stops there, and the road has to be raised
   or lowered.
 
+A bridge that carries the road reads its claims too. The footing of a support beside the road can
+reach under the deck's outer columns, and up to the deck where the ground is close under it. The
+bridge takes a block of the deck for the road's own, and not for something built in its way, only
+where the road claims to hold the cell. The stand-in road claims no cell where somebody had built,
+so their block stays in the way.
+
 ### The stand-in road
 
 No road component exists yet, so the tests use their own, [`tests/road`](tests/road/), with the

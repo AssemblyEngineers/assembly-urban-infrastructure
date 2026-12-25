@@ -1,0 +1,274 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import earthworks.authoring.Formation;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.LongBinaryOperator;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.engine.plan.lower.EngineLowering;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.RoleName;
+import org.assemblyengine.extension.api.Scope;
+import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.lowering.Anchor;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Key;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.lowering.Place;
+import org.assemblyengine.extension.api.lowering.Section;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Path;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+/// Bridges that carry a road, mostly on a slant, solved again once they and the road are built. The
+/// road's deck is at height 64, on rock a block under it for a number of stations at each end, over
+/// a bed at height 14. The road is laid as the stand-in road lays it and claims its deck as that
+/// road does.
+final class CarriedSlantTest {
+  private static final long DECK = 64;
+  private static final long BED = 14;
+  private static final Position FROM = new Position(14, DECK, 16);
+  private static final Position TO = new Position(81, DECK, 49);
+
+  /// Every shipped type at a slope of 1/2, the suspension bridge toward each quarter, straight, at
+  /// 45 degrees and at the other slopes and widths.
+  @ParameterizedTest
+  @CsvSource({
+    "std_suspension, 67, 33, 5, 30",
+    "std_suspension, -33, 67, 7, 30",
+    "std_suspension, -67, -33, 3, 30",
+    "std_suspension, 33, -67, 9, 30",
+    "std_suspension, 75, -25, 5, 30",
+    "std_suspension, 30, 75, 7, 30",
+    "std_suspension, -75, 50, 9, 30",
+    "std_suspension, -15, -75, 3, 30",
+    "std_suspension, 68, 0, 5, 30",
+    "std_suspension, 68, 68, 5, 20",
+    "std_piers, 67, 33, 5, 6",
+    "std_bents, 67, 33, 9, 6",
+    "std_beam, 14, 7, 5, 4",
+    "std_truss, 67, 33, 5, 6",
+    "std_arch, 67, 33, 5, 6"
+  })
+  void aBridgeOnASlantSolvesTheSameOverItsBuiltRoad(
+      String type, long dx, long dz, long width, long bank) {
+    var from = new Position(30, DECK, 30);
+    var to = new Position(from.x() + dx, DECK, from.z() + dz);
+    var site = new Carried(type, from, to, width, DECK - 1, bank);
+    Solution first = site.solved();
+
+    site.build(first);
+
+    Solution again = site.solved();
+    assertEquals(first.data(), again.data());
+    assertEquals(first.others().getFirst().data(), again.others().getFirst().data());
+  }
+
+  /// The road claims the rest of its deck, and somebody's blocks stand where its curb would be at
+  /// the start.
+  @Test
+  void blocksThatTheRoadDoesNotClaimStopTheSolve() {
+    var site = new Carried("std_suspension", FROM, TO, 5);
+    List<Position> theirs = site.road.keySet().stream().filter(at -> at.x() <= 30).toList();
+    theirs.forEach(site.road::remove);
+    site.claim(Formation.Holding.HELD);
+    theirs.forEach(at -> site.put(at, "minecraft:stone_bricks"));
+
+    assertStopsAt(site, "minecraft:stone_bricks at [13, 64, 18]");
+  }
+
+  /// The curb is the road's by the columns of its line alone, and not by anything it says it holds.
+  @Test
+  void aBlockOfTheDeckStopsTheSolveWhereTheRoadOnlyGivesTheCellBack() {
+    var site = new Carried("std_suspension", FROM, TO, 5);
+    site.claim(Formation.Holding.GIVING_BACK);
+    site.road.forEach(site::put);
+
+    assertStopsAt(site, "minecraft:smooth_stone at [13, 64, 18]");
+  }
+
+  /// A structure that carries a road knows of its deck alone, so a claim elsewhere excuses no
+  /// block.
+  @Test
+  void aClaimAboveTheDeckIsNotTheRoadsDeck() {
+    var site = new Carried("std_suspension", FROM, TO, 5);
+    List<Position> above =
+        site.road.keySet().stream()
+            .filter(at -> at.x() <= 30)
+            .map(at -> new Position(at.x(), at.y() + 1, at.z()))
+            .toList();
+    above.forEach(at -> site.road.put(at, "minecraft:stone_bricks"));
+    site.claim(Formation.Holding.HELD);
+    above.forEach(at -> site.put(at, "minecraft:stone_bricks"));
+
+    assertStopsAt(site, "minecraft:stone_bricks at [18, 65, 15]");
+  }
+
+  /// A block of somebody's in each anchorage, so that the box around them takes in the curb.
+  @Test
+  void theReasonNamesSomebodysBlockAndNotTheRoadBesideIt() {
+    var site = new Carried("std_suspension", FROM, TO, 5);
+    site.road.forEach(site::put);
+    site.put(new Position(16, DECK, 22), "minecraft:stone_bricks");
+    site.put(new Position(20, DECK, 14), "minecraft:stone_bricks");
+
+    assertStopsAt(site, "minecraft:stone_bricks at [16, 64, 22]");
+  }
+
+  /// A road that is solved and not yet built claims cells where the rock still is, and a support
+  /// that reads them finds that rock.
+  @Test
+  void rockThatTheRoadHasYetToBuildOverIsStillRock() {
+    var unclaimed = new Carried("std_suspension", FROM, TO, 5, DECK, 30);
+    unclaimed.site.roadFiles.clear();
+    var claimed = new Carried("std_suspension", FROM, TO, 5, DECK, 30);
+
+    assertEquals(unclaimed.solved().data(), claimed.solved().data());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"3, 74", "0, 68", "8, 71"})
+  void aBuiltBridgeMovesToAnotherStretchOfItsRoad(long first, long last) {
+    var site = new Carried("std_suspension", FROM, TO, 5);
+    site.build(site.solved());
+    site.site.bridge.put("from", first);
+    site.site.bridge.put("to", last);
+    site.build(site.solved());
+    Map<Position, String> moved = site.site.changes();
+
+    site.build(site.solved());
+
+    assertEquals(moved, site.site.changes());
+  }
+
+  private static void assertStopsAt(Carried site, String block) {
+    var stopped = assertInstanceOf(Stopped.class, site.site.solve());
+    assertTrue(stopped.summary().contains(block), stopped.summary());
+  }
+
+  /// A site with a bridge that carries a level road.
+  private static final class Carried {
+    final BridgeSite site;
+    final Map<Position, String> road = new LinkedHashMap<>();
+
+    Carried(String type, Position from, Position to, long width) {
+      this(type, from, to, width, DECK - 1, 30);
+    }
+
+    /// @param rock the height of the rock under each end of the road
+    /// @param bank how many stations at each end have that rock under them
+    Carried(String type, Position from, Position to, long width, long rock, long bank) {
+      site = BridgeSite.straight(type, 40);
+      site.road.put("line", List.of(from, to));
+      site.road.put("width", width);
+      site.bridge.remove("path");
+      site.bridge.remove("width");
+      site.bridge.put("carries", "road");
+      site.bounds = new Box(new Position(-128, 0, -128), new Position(191, 127, 191));
+      site.engine = forms -> EngineLowering.lower(EngineSite.BOX, forms);
+      site.ground = banks(from, to, rock, bank);
+      lay(from, to, width);
+      claim(Formation.Holding.HELD);
+    }
+
+    Solution solved() {
+      Object outcome = site.solve();
+      if (outcome instanceof Stopped stopped) {
+        throw new AssertionError(stopped.summary());
+      }
+      return (Solution) outcome;
+    }
+
+    /// Accepts a solve and builds it and the road.
+    void build(Solution solution) {
+      site.build(site.accept(solution));
+      road.forEach(this::put);
+    }
+
+    private static LongBinaryOperator banks(Position from, Position to, long rock, long bank) {
+      long dx = to.x() - from.x();
+      long dz = to.z() - from.z();
+      long stations = Math.max(Math.abs(dx), Math.abs(dz));
+      return (x, z) -> {
+        double along =
+            (double) ((x - from.x()) * dx + (z - from.z()) * dz) / (dx * dx + dz * dz) * stations;
+        return along < bank || along > stations - bank ? rock : BED;
+      };
+    }
+
+    /// The deck of the stand-in road: one walked sweep, with its curbs outermost.
+    private void lay(Position from, Position to, long width) {
+      var sections = new ArrayList<Section>();
+      for (long across = -width / 2; across <= width / 2; across++) {
+        boolean curb = Math.abs(across) == width / 2;
+        var role =
+            new Role(
+                new RoleName(curb ? "roadfixture:edge" : "roadfixture:deck"),
+                curb ? SpatialClass.EDGE : SpatialClass.SURFACE,
+                Scope.UNSCOPED);
+        var block =
+            new BlockState(curb ? "minecraft:smooth_stone" : "minecraft:gray_concrete", Map.of());
+        var part = Part.of(role, curb ? "edge" : "deck", block);
+        var name = Optional.of(new Name("s" + (across + width / 2)));
+        sections.add(new Section(across, 0, 0, part, name));
+      }
+      var sweep =
+          new Form.Sweep(
+              List.of(new Anchor.At(from), new Anchor.At(to)),
+              List.of(0L, 0L),
+              Path.Laying.WALKED,
+              List.of(),
+              List.of(),
+              List.of(new Key(new Place.Station(0), sections)),
+              List.of());
+      var lowered = (Lowered) EngineLowering.lower(EngineSite.BOX, List.of(sweep));
+      lowered.cells().forEach((at, cell) -> road.put(at, cell.state().block()));
+    }
+
+    /// Writes the road's formation, which claims every cell of its deck.
+    void claim(Formation.Holding holding) {
+      var formation = Formation.builder();
+      var air = new BlockState("minecraft:air", Map.of());
+      for (Position at : road.keySet()) {
+        int x = Math.toIntExact(at.x());
+        int y = Math.toIntExact(at.y());
+        int z = Math.toIntExact(at.z());
+        if (holding == Formation.Holding.HELD) {
+          formation.hold(x, z, y, y, air);
+        } else {
+          formation.giveBack(x, z, y, y, air);
+        }
+      }
+      var bytes = new ByteArrayOutputStream();
+      try {
+        formation.writeTo(bytes);
+      } catch (IOException impossible) {
+        throw new UncheckedIOException(impossible);
+      }
+      site.roadFiles.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+    }
+
+    /// Puts a block into the world as it now is.
+    void put(Position at, String block) {
+      site.put(at, new BlockState(block, Map.of()));
+    }
+  }
+}

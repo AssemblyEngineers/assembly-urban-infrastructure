@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.Formation;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
@@ -36,6 +37,9 @@ import urban_infrastructure.StructureMembers;
 /// @param carried the surface blocks of the whole deck of the carried element, or none: one for
 ///   each column at the height of its nearest station, and both where the line passes over itself
 /// @param stretch those of `carried` along the bridge's own stations
+/// @param hostSet those of `carried` that the carried element claims to hold in its formation,
+///   which are the cells it sets. A cell where somebody had built when it was solved is not
+///   claimed, so it is not among them
 /// @param ground which blocks are natural ground
 /// @param declared the box that the bridge declares: the columns of its stretch, widened by how far
 ///   its deck, guides, braces, supports and footings reach, and inside a sharp bend as far as those
@@ -57,6 +61,7 @@ record BridgeDesign(
     List<Supports.Below> crossed,
     Set<Position> carried,
     Set<Position> stretch,
+    Set<Position> hostSet,
     NaturalGround ground,
     Box declared,
     SnapshotWorld world) {
@@ -117,9 +122,55 @@ record BridgeDesign(
         crossed(problem, line),
         carried,
         stretch,
+        hostSet(problem, carried),
         NaturalGround.read(problem),
         declared(problem, line, asked),
         world);
+  }
+
+  /// Whether the block at a cell is the carried element's own: it claims the cell, and what is
+  /// there is no natural ground. Ground that it has yet to build over is read as ground.
+  boolean builtByHost(Position at) {
+    // Asked of every cell of a column that a support reads, so the set goes first.
+    return hostSet.contains(at)
+        && BridgeCheck.block(world, at)
+            .filter(state -> !SupportWorld.naturalBlocks(ground).test(state.block()))
+            .isPresent();
+  }
+
+  /// The formation of the element that the bridge carries. None where the bridge carries nothing,
+  /// or the element keeps no formation.
+  static Optional<Formation.Decoded> hostFormation(Problem problem) {
+    Element structure = problem.element();
+    Name carries = StructureMembers.CARRIES.name();
+    if (!structure.has(carries)) {
+      return Optional.empty();
+    }
+    Element host = problem.named(structure.element(carries));
+    try {
+      return Optional.of(Formation.decode(host.dataFile(Bridge.FORMATION.name())));
+    } catch (IllegalArgumentException | IllegalStateException none) {
+      // The element's kind declares no formation, or nothing is saved for it.
+      return Optional.empty();
+    }
+  }
+
+  private static Set<Position> hostSet(Problem problem, Set<Position> carried) {
+    var set = new HashSet<Position>();
+    List<Formation.Claim> claims =
+        hostFormation(problem).map(Formation.Decoded::claims).orElse(List.of());
+    for (Formation.Claim claim : claims) {
+      if (claim.holding() != Formation.Holding.HELD) {
+        continue;
+      }
+      for (long y = claim.fromY(); y <= claim.toY(); y++) {
+        var at = new Position(claim.x(), y, claim.z());
+        if (carried.contains(at)) {
+          set.add(at);
+        }
+      }
+    }
+    return set;
   }
 
   private static Box declared(Problem problem, StructureLine line, SupportRows asked) {

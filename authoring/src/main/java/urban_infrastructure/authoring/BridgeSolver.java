@@ -195,8 +195,9 @@ final class BridgeSolver implements Solver {
         design.inWater(),
         design.crossed(),
         design.keepOut(),
-        // The world is that before the bridge, so nothing in it is the bridge's own.
-        SupportWorld.of(design.world(), design.ground(), _ -> false, WORLD_BOTTOM));
+        // The world is that before the bridge, so nothing in it is the bridge's own. What the
+        // carried element has built of its deck is the site's too, and in no support's way.
+        SupportWorld.of(design.world(), design.ground(), design::builtByHost, WORLD_BOTTOM));
   }
 
   /// One answer: the solved file, the formation beside it and the store that is bound to the file.
