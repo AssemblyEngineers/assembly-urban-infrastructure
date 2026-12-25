@@ -61,7 +61,7 @@ class StructureToolTest {
   }
 
   @Test
-  void namesAnAuthoringToolThatPlacesItsKindAsTheRowSays() {
+  void namesAnAuthoringToolThatPlacesItsKind() {
     var declared = authoring();
 
     for (var row : StructureTool.ALL) {
@@ -73,8 +73,6 @@ class StructureToolTest {
               .findFirst()
               .orElseThrow();
       assertEquals(List.of(new Name(row.kind())), tool.kinds(), row.id());
-      assertEquals(row.line().equals("path"), tool.gesture().isPresent(), row.id());
-      assertEquals(row.line().equals("carries"), !tool.picks().isEmpty(), row.id());
     }
   }
 

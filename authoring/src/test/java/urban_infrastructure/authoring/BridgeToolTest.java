@@ -2,7 +2,6 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -29,10 +28,6 @@ final class BridgeToolTest {
       List.of(new Position(0, 64, 0), new Position(20, 66, 0), new Position(20, 66, 12));
 
   private static ToolDeclaration declared() {
-    return declared("bridge");
-  }
-
-  private static ToolDeclaration declared(String name) {
     var tools = new ArrayList<ToolDeclaration>();
     BridgeTool.register(
         (AuthoringRegistry)
@@ -43,19 +38,13 @@ final class BridgeToolTest {
                   tools.add((ToolDeclaration) arguments[0]);
                   return null;
                 }));
-    return tools.stream()
-        .filter(tool -> tool.name().equals(new Name(name)))
-        .findFirst()
-        .orElseThrow();
+    assertEquals(1, tools.size());
+    return tools.getFirst();
   }
 
   /// A session on a bridge that writes these members.
   private static Session begin(Map<String, Object> members) {
-    return begin("bridge", members);
-  }
-
-  private static Session begin(String tool, Map<String, Object> members) {
-    return declared(tool)
+    return declared()
         .tool()
         .begin(
             (Element)
@@ -73,13 +62,17 @@ final class BridgeToolTest {
     return written(session);
   }
 
-  /// A session of the road tool on a bridge that the design does not have yet.
+  /// A session on a bridge that the design does not have yet.
   private static Session onNewBridge() {
-    return declared("bridge_on_road").tool().scratch(new Name("bridge"), new Name("arch"));
+    return declared().tool().scratch(new Name("bridge"), new Name("arch"));
   }
 
   private static void pick(Session session, String road) {
     session.pick(new Name("road"), List.of(new Name(road)));
+  }
+
+  private static void clearPick(Session session) {
+    session.pick(new Name("road"), List.of());
   }
 
   private static void range(Session session, long from, long to) {
@@ -102,7 +95,7 @@ final class BridgeToolTest {
 
   @Test
   void writesThePathAndAWidthForANewBridge() {
-    Session session = declared().tool().scratch(new Name("bridge"), new Name("arch"));
+    Session session = onNewBridge();
 
     assertEquals(
         List.of("path = [[0,64,0],[20,66,0],[20,66,12]]", "width = 5"), draw(session, PATH));
@@ -118,7 +111,7 @@ final class BridgeToolTest {
 
   @Test
   void refusesAPathThatTheBridgeCannotTake() {
-    Session scratch = declared().tool().scratch(new Name("bridge"), new Name("arch"));
+    Session scratch = onNewBridge();
     var twice = List.of(new Position(0, 64, 0), new Position(0, 70, 0));
 
     assertThrows(ToolInputRefused.class, () -> draw(scratch, PATH.subList(0, 1)));
@@ -133,7 +126,7 @@ final class BridgeToolTest {
 
   @Test
   void dropsTheDrawingWhenItIsCancelled() {
-    Session session = declared().tool().scratch(new Name("bridge"), new Name("arch"));
+    Session session = onNewBridge();
     session.gesture(new SequenceInput(PATH));
 
     session.cancel();
@@ -142,34 +135,31 @@ final class BridgeToolTest {
   }
 
   @Test
-  void picksOneRoadAndSetsStationsForABridge() {
-    ToolDeclaration tool = declared("bridge_on_road");
+  void picksAtMostOneRoadAndSetsStations() {
+    ToolDeclaration tool = declared();
 
-    assertEquals(List.of(new Name("bridge")), tool.kinds());
     assertEquals(
-        List.of(new Pick(new Name("road"), List.of(new Name("road")), 1, 1)), tool.picks());
+        List.of(new Pick(new Name("road"), List.of(new Name("road")), 0, 1)), tool.picks());
     assertEquals(List.of(new ToolRange(new Name("stations"))), tool.ranges());
-    assertTrue(tool.gesture().isEmpty());
   }
 
   @Test
-  void writesTheRoadAndAWidthForANewBridgeAndThenItsStations() {
+  void writesTheRoadWithNoWidthForANewBridgeAndThenItsStations() {
     Session session = onNewBridge();
 
     pick(session, "main_street");
     var picked = written(session);
     range(session, 4, 40);
 
-    assertEquals(List.of("carries = main_street", "width = 5"), picked);
-    assertEquals(
-        List.of("carries = main_street", "from = 4", "to = 40", "width = 5"), written(session));
+    assertEquals(List.of("carries = main_street"), picked);
+    assertEquals(List.of("carries = main_street", "from = 4", "to = 40"), written(session));
   }
 
   @Test
   void movesABridgeThatIsOnARoad() {
     var members = Map.<String, Object>of("carries", "road", "width", 7L);
-    Session stations = begin("bridge_on_road", members);
-    Session road = begin("bridge_on_road", members);
+    Session stations = begin(members);
+    Session road = begin(members);
 
     range(stations, 0, 1_048_575);
     pick(road, "other_street");
@@ -195,7 +185,7 @@ final class BridgeToolTest {
     assertThrows(
         ToolInputRefused.class,
         () -> session.range(new Name("width"), new Rational(1, 1), new Rational(2, 1)));
-    assertEquals(List.of("carries = road", "width = 5"), written(session));
+    assertEquals(List.of("carries = road"), written(session));
   }
 
   @Test
@@ -211,10 +201,54 @@ final class BridgeToolTest {
   }
 
   @Test
-  void refusesARoadForABridgeWithAPathOfItsOwn() {
-    Session session = begin("bridge_on_road", Map.of("path", List.of(), "width", 5L));
+  void takesTheRoadAndItsStationsAwayFromANewBridge() {
+    Session session = onNewBridge();
+    pick(session, "road");
+    range(session, 1, 2);
+
+    clearPick(session);
+    var cleared = written(session);
+
+    assertEquals(List.of(), cleared);
+    assertThrows(ToolInputRefused.class, () -> range(session, 1, 2));
+    assertEquals(
+        List.of("path = [[0,64,0],[20,66,0],[20,66,12]]", "width = 5"), draw(session, PATH));
+  }
+
+  @Test
+  void refusesAnEmptyPickForABridgeThatIsOnARoad() {
+    Session session = begin(Map.of("carries", "road", "width", 5L));
+
+    assertThrows(ToolInputRefused.class, () -> clearPick(session));
+    assertEquals(List.of(), written(session));
+  }
+
+  @Test
+  void refusesAPathOnceARoadIsPicked() {
+    Session session = onNewBridge();
+    pick(session, "road");
+
+    assertThrows(ToolInputRefused.class, () -> draw(session, PATH));
+    assertEquals(List.of("carries = road"), written(session));
+  }
+
+  @Test
+  void refusesARoadOnceAPathIsDrawn() {
+    Session session = onNewBridge();
+    var drawn = draw(session, PATH);
 
     assertThrows(ToolInputRefused.class, () -> pick(session, "road"));
+    assertThrows(ToolInputRefused.class, () -> clearPick(session));
+    assertThrows(ToolInputRefused.class, () -> range(session, 1, 2));
+    assertEquals(drawn, written(session));
+  }
+
+  @Test
+  void refusesARoadForABridgeWithAPathOfItsOwn() {
+    Session session = begin(Map.of("path", List.of(), "width", 5L));
+
+    assertThrows(ToolInputRefused.class, () -> pick(session, "road"));
+    assertThrows(ToolInputRefused.class, () -> clearPick(session));
     assertThrows(ToolInputRefused.class, () -> range(session, 1, 2));
     assertEquals(List.of(), written(session));
   }

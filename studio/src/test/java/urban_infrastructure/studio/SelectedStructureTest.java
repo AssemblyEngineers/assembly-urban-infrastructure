@@ -2,7 +2,6 @@ package urban_infrastructure.studio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -12,57 +11,53 @@ class SelectedStructureTest {
 
   private static final String TEXT =
       """
-      # bridge arch { carries = commented_out }
       road arch { line = [[0, 64, 0], [8, 64, 0]] }
-      bridge other { note = "bridge arch {" width = 5 }
       bridge arch {
-        # carries = not_this
+        # a comment with a brace }
         path = [[0, 64, 0], [20, 66, 0]]
-        deck = { carries = nested max_grade = -1/6 }
-        width = 7
+        deck = { max_grade = -1/6 }
       }
       bridge over { carries = main_street from = 4 }
       """;
 
-  private static Optional<Map<String, String>> members(String text, String name) {
-    return SelectedStructure.find(text, name, KINDS).map(SelectedStructure::members);
+  private static Optional<String> kind(String text, String name) {
+    return SelectedStructure.find(text, name, KINDS).map(SelectedStructure::kind);
   }
 
   @Test
-  void readsTheMembersOfTheStructureOfThatName() {
-    var arch = members(TEXT, "arch").orElseThrow();
-    var over = members(TEXT, "over").orElseThrow();
-
-    assertEquals(Set.of("path", "deck", "width"), arch.keySet());
-    assertEquals("7", arch.get("width"));
-    assertEquals(Map.of("carries", "main_street", "from", "4"), over);
+  void findsTheStructureOfThatName() {
+    assertEquals(Optional.of("bridge"), kind(TEXT, "arch"));
+    assertEquals(Optional.of("bridge"), kind(TEXT, "over"));
   }
 
   @Test
   void findsNoStructureUnderAnotherName() {
-    assertEquals(Optional.empty(), members(TEXT, "road"));
-    assertEquals(Optional.empty(), members(TEXT, "commented_out"));
-    assertEquals(Optional.empty(), members("", "arch"));
+    assertEquals(Optional.empty(), kind(TEXT, "road"));
+    assertEquals(Optional.empty(), kind("", "arch"));
+    assertEquals(Optional.empty(), kind("road arch { }", "arch"));
+  }
+
+  @Test
+  void findsNoStructureInACommentOrAString() {
+    assertEquals(Optional.empty(), kind("# bridge arch { }", "arch"));
+    assertEquals(Optional.empty(), kind("road r { note = \"bridge arch {\" }", "arch"));
   }
 
   @Test
   void findsNoStructureInsideAnotherBlock() {
-    var nested = "site s { bridge arch { width = 3 } } bridge arch { width = 5 }";
+    assertEquals(Optional.empty(), kind("site s { bridge arch { width = 3 } }", "arch"));
+  }
 
-    assertEquals(Optional.of(Map.of("width", "5")), members(nested, "arch"));
+  @Test
+  void countsNoBracesInAString() {
+    var text = "road r { note = \"}\" bridge inner { } } road s { note = \"{\" } bridge arch { }";
+
+    assertEquals(Optional.empty(), kind(text, "inner"));
+    assertEquals(Optional.of("bridge"), kind(text, "arch"));
   }
 
   @Test
   void readsBrokenTextAsFarAsItGoes() {
-    var open = members("bridge arch { carries = road from = \"unfinished", "arch");
-
-    assertEquals(Optional.of(Map.of("carries", "road")), open);
-  }
-
-  @Test
-  void stopsAtTheEndOfTheBlock() {
-    var first = members("bridge a { width = 5 } bridge b { carries = road }", "a");
-
-    assertEquals(Optional.of(Map.of("width", "5")), first);
+    assertEquals(Optional.of("bridge"), kind("bridge arch { carries = \"unfinished", "arch"));
   }
 }

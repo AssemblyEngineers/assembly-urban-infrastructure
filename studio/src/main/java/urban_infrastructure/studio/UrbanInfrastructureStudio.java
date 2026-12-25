@@ -83,15 +83,8 @@ public final class UrbanInfrastructureStudio implements StudioModule {
         tool.icon(),
         tool.workerTool(),
         tool.id(),
-        () -> unavailable(tool),
+        Optional::empty,
         true);
-  }
-
-  private Optional<String> unavailable(StructureTool tool) {
-    if (reading) {
-      return Optional.of("Reading the selected element.");
-    }
-    return selected == null ? Optional.empty() : tool.refusal(selected);
   }
 
   /// The items that draw nothing: Studio's two kit commands, which take no structure, and solves.

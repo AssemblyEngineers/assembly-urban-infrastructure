@@ -1,20 +1,17 @@
 package urban_infrastructure.studio;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/// The selected structure as its design file writes it. Studio's selection has the element's name
-/// and file but not its kind, so the module reads that from the text.
+/// Which kind of structure an element is. Studio's selection has its name and file but not its
+/// kind, so the module reads that from the design text.
 ///
 /// @param name the element's name
 /// @param kind the element kind of its block
-/// @param members the members the block writes, each with the first token of its value
-record SelectedStructure(String name, String kind, Map<String, String> members) {
+record SelectedStructure(String name, String kind) {
   /// A comment or blank space, then a string, a word or number, or a mark.
   private static final Pattern TOKEN =
       Pattern.compile(
@@ -32,7 +29,7 @@ record SelectedStructure(String name, String kind, Map<String, String> members) 
           && kinds.contains(kind)
           && tokens.get(i + 1).equals(name)
           && tokens.get(i + 2).equals("{")) {
-        return Optional.of(new SelectedStructure(name, kind, members(tokens, i + 3)));
+        return Optional.of(new SelectedStructure(name, kind));
       }
       depth += nesting(kind);
     }
@@ -47,19 +44,6 @@ record SelectedStructure(String name, String kind, Map<String, String> members) 
       matcher.region(matcher.end(), text.length());
     }
     return tokens;
-  }
-
-  /// The members of the block whose first token is at `start`.
-  private static Map<String, String> members(List<String> tokens, int start) {
-    var members = new LinkedHashMap<String, String>();
-    int depth = 0;
-    for (int i = start; i + 2 < tokens.size() && depth >= 0; i++) {
-      if (depth == 0 && tokens.get(i + 1).equals("=")) {
-        members.put(tokens.get(i), tokens.get(i + 2));
-      }
-      depth += nesting(tokens.get(i));
-    }
-    return members;
   }
 
   private static int nesting(String token) {
