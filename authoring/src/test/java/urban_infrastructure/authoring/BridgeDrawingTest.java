@@ -443,6 +443,101 @@ final class BridgeDrawingTest {
     }
   }
 
+  /// Piers under a guide whose points take it farther out at its middle.
+  ///
+  /// @param middle which stations the piers between those at 1/4 and 3/4 stand at
+  private static BridgeSite swung(String middle) {
+    BridgeSite site = BridgeSite.straight("t", 80);
+    site.types =
+        """
+        bridge_type t {
+          abutment = abutment
+          guides = [{ name = g side = both across = 2 base = soffit up = -4 from = 1/4 to = 3/4
+            join = steps part = rib }]
+          points = [{ guide = g at = 0 }, { guide = g at = 1/2 across = 6 }]
+          supports = [
+            { part = a at = 1/4 to = g side = both across = 2 long = 1 wide = 1 },
+            { part = m %s to = g side = both across = 2 long = 1 wide = 1 },
+            { part = b at = 3/4 within = 6 to = g side = both across = 2 long = 1 wide = 1 }
+          ]
+        }
+        """
+            .formatted(middle);
+    return site;
+  }
+
+  private static List<Long> across(SolvedDrawing drawing, int station) {
+    return drawing.marks().stream()
+        .filter(mark -> mark.station() == station)
+        .map(SolvedDrawing.Mark::z)
+        .toList();
+  }
+
+  @Test
+  void marksALegWhereTheGuideOverItHasTakenIt() {
+    BridgeSite site = swung("at = 1/2");
+    Solution solution = site.solved();
+    site.build(site.accept(solution));
+
+    SolvedDrawing drawing = DrawnSolve.of(solution.data());
+
+    assertEquals(List.of(-9L, 9L), across(drawing, 40));
+    assertTrue(site.changes().containsKey(new Position(40, 41, -9)));
+    assertTrue(site.changes().containsKey(new Position(40, 41, 9)));
+  }
+
+  @Test
+  void marksALegThatWasLeftOutWhereTheGuideWouldHaveHadIt() {
+    BridgeSite site = swung("every = 10");
+    site.bridge.put("keep", List.of(new Box(new Position(33, 0, -30), new Position(47, 50, 30))));
+
+    SolvedDrawing drawing = drawn(site);
+
+    assertEquals(
+        List.of(SolvedSupport.SKIPPED, SolvedSupport.SKIPPED),
+        drawing.marks().stream()
+            .filter(mark -> mark.station() == 40)
+            .map(SolvedDrawing.Mark::outcome)
+            .toList());
+    assertEquals(List.of(-9L, 9L), across(drawing, 40));
+  }
+
+  /// The pier at 3/4 moves 2 stations, which takes the guide's step past station 40.
+  @Test
+  void marksALegThatWasLeftOutUnderTheGuideAsAnotherSupportsMoveLeavesIt() {
+    BridgeSite site = swung("every = 10");
+    site.bridge.put(
+        "keep",
+        List.of(
+            new Box(new Position(33, 0, -30), new Position(47, 50, 30)),
+            new Box(new Position(57, 0, -30), new Position(61, 50, 30))));
+    Solution solution = site.solved();
+    site.build(site.accept(solution));
+
+    SolvedDrawing drawing = DrawnSolve.of(solution.data());
+
+    assertEquals(List.of(-3L, 3L), across(drawing, 40));
+    assertTrue(site.changes().containsKey(new Position(40, 60, 3)));
+    assertFalse(site.changes().containsKey(new Position(40, 60, 9)));
+  }
+
+  /// A pier kept off station 40 moves back behind the guide's step, which is farther in.
+  @Test
+  void marksAMovedLegInTheColumnsThatItCovers() {
+    BridgeSite site = swung("every = 10");
+    site.bridge.put("keep", List.of(new Box(new Position(36, 0, -30), new Position(44, 50, 30))));
+
+    SolvedDrawing drawing = drawn(site);
+
+    assertEquals(
+        List.of(40, 40),
+        drawing.marks().stream()
+            .filter(mark -> mark.station() == 35)
+            .map(SolvedDrawing.Mark::planned)
+            .toList());
+    assertEquals(List.of(-3L, 3L), across(drawing, 35));
+  }
+
   /// A gap has ground under it and no deck, and what is below on its two sides is told apart.
   @Test
   void givesNoDeckAndNoClearHeightAtTheStationsOfAGap() {
