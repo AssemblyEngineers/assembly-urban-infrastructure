@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -57,9 +58,13 @@ final class BridgeDrawingTest {
   }
 
   private static void water(BridgeSite site, long from, long to) {
+    water(site, from, to, 41);
+  }
+
+  private static void water(BridgeSite site, long from, long to, long y) {
     for (long x = from; x <= to; x++) {
       for (long z = -4; z <= 4; z++) {
-        site.blocks.put(new Position(x, 41, z), "minecraft:water");
+        site.blocks.put(new Position(x, y, z), "minecraft:water");
       }
     }
   }
@@ -326,6 +331,198 @@ final class BridgeDrawingTest {
       assertEquals(left.get(i).station(), right.get(i).station());
       assertTrue(left.get(i).z() < 0 && right.get(i).z() > 0, left.get(i) + " " + right.get(i));
     }
+  }
+
+  /// A gap has ground under it and no deck, and what is below on its two sides is told apart.
+  @Test
+  void givesNoDeckAndNoClearHeightAtTheStationsOfAGap() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    water(site, 5, 25);
+    site.bridge.put("in_water", 1);
+    site.bridge.put("gaps", List.of(Map.of("from", 10L, "to", 12L)));
+
+    SolvedDrawing drawing = drawn(site);
+
+    for (int station = 10; station <= 12; station++) {
+      assertEquals(OptionalLong.empty(), height(drawing, "deck_top", station), "" + station);
+      assertEquals(OptionalLong.empty(), height(drawing, "soffit", station), "" + station);
+      assertEquals(OptionalLong.of(40), height(drawing, "ground", station), "" + station);
+    }
+    for (int station : new int[] {9, 13}) {
+      assertEquals(OptionalLong.of(64), height(drawing, "deck_top", station), "" + station);
+      assertEquals(OptionalLong.of(64), height(drawing, "soffit", station), "" + station);
+    }
+    List<SolvedDrawing.Band> water = bands(drawing, "water");
+    assertEquals(List.of(5, 13), water.stream().map(SolvedDrawing.Band::first).toList());
+    assertEquals(List.of(9, 25), water.stream().map(SolvedDrawing.Band::last).toList());
+  }
+
+  /// Two legs of a path that lie side by side, 3 stations apart, with the gap at the turn.
+  @Test
+  void keepsTheTwoSidesOfAGapApartWhereTheirColumnsTouch() {
+    BridgeSite site = BridgeSite.straight("std_piers", 10);
+    site.bridge.put(
+        "path",
+        List.of(
+            new Position(0, 64, 0),
+            new Position(10, 64, 0),
+            new Position(10, 64, 1),
+            new Position(0, 64, 1)));
+    water(site, 9, 10);
+    BridgeDesign design = site.design();
+    // The last is at a station of the gap, as a guide or brace that crosses one is.
+    var under = List.of(new Position(9, 64, 0), new Position(9, 64, 1), new Position(10, 64, 0));
+
+    for (List<TypeRequest.Gap> gaps :
+        List.of(List.<TypeRequest.Gap>of(), List.of(new TypeRequest.Gap(10, 11)))) {
+      var drawing =
+          new StructureDrawing(
+              design.line(), gaps, design.world(), design.ground(), design.declared());
+      List<SolvedDrawing.Band> bands = drawing.water(under, 6, 3);
+      assertEquals(gaps.isEmpty() ? 1 : 2, bands.size(), bands.toString());
+      assertTrue(bands.stream().noneMatch(band -> drawing.gapped(band.first())), bands.toString());
+    }
+  }
+
+  /// On a slant the gap takes the columns that the deck's rule gives its stations, which are not
+  /// all nearest to them.
+  @Test
+  void givesNoClearHeightInAColumnThatAGapTakesFromADeckOnASlant() {
+    BridgeSite site = BridgeSite.straight("std_piers", 30);
+    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(30, 64, 13)));
+    for (long x = -4; x <= 34; x++) {
+      for (long z = -4; z <= 17; z++) {
+        site.blocks.put(new Position(x, 41, z), "minecraft:water");
+      }
+    }
+    BridgeDesign design = site.design();
+    StructureLine line = design.line();
+    var abreast =
+        new Abreast(line.corners(), line.radii(), line.stations(), line.first(), line.last());
+    var under = new ArrayList<Position>();
+    for (long x = 0; x <= 30; x++) {
+      for (long z = x * 13 / 30 - 2; z <= x * 13 / 30 + 2; z++) {
+        int station = abreast.station(new Position(x, 0, z));
+        if (station >= 10 && station <= 14) {
+          under.add(new Position(x, 64, z));
+        }
+      }
+    }
+    var drawing =
+        new StructureDrawing(
+            line,
+            List.of(new TypeRequest.Gap(10, 14)),
+            design.world(),
+            design.ground(),
+            design.declared());
+
+    assertFalse(under.isEmpty());
+    assertEquals(List.of(), drawing.water(under, 6, 3));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"none", "start", "end", "both"})
+  void drawsAFaceOnlyAtAnEndThatHasAnAbutment(String ends) {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.types =
+        site.types.replace(
+            "bridge_type std_piers {",
+            "bridge_type std_piers {\n  abutments = " + ends + " floating = yes");
+
+    SolvedDrawing drawing = drawn(site);
+
+    var expected = new ArrayList<Long>();
+    if (ends.equals("start") || ends.equals("both")) {
+      expected.add(1L);
+    }
+    if (ends.equals("end") || ends.equals("both")) {
+      expected.add(40L);
+    }
+    assertEquals(
+        expected,
+        drawing.lines().stream().map(line -> line.positions().getFirst().x()).sorted().toList());
+    assertEquals(OptionalLong.of(64), height(drawing, "soffit", 0));
+    assertEquals(OptionalLong.of(64), height(drawing, "soffit", 40));
+  }
+
+  /// The pier is 4 blocks across. A deck 3 wide leaves one of its columns beside the deck, and one
+  /// 5 wide has them all under it.
+  private static BridgeSite hanging(long width) {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.bridge.put("width", width);
+    site.types =
+        site.types
+            .replace(
+                "bridge_type std_piers {",
+                "bridge_type std_piers {\n  abutments = none floating = yes")
+            .replace("part = pier every", "bearing = none down = 4 part = pier every");
+    return site;
+  }
+
+  /// A leg that ends in the air is marked down to its end, and the clear height over water is to
+  /// that end, as the check counts it.
+  @ParameterizedTest
+  @ValueSource(longs = {3, 5})
+  void countsTheEndOfALegInTheAirOverWater(long width) {
+    BridgeSite site = hanging(width);
+    water(site, 0, 40);
+
+    SolvedDrawing drawing = drawn(site);
+
+    long end = drawing.marks().stream().mapToLong(SolvedDrawing.Mark::lowest).min().orElseThrow();
+    assertTrue(end > 42 && end < 64, "the legs end at " + end);
+    SolvedDrawing.Band water = bands(drawing, "water").getFirst();
+    assertEquals(end - 42, water.found());
+    assertEquals(OptionalLong.of(40), height(drawing, "ground", 20));
+  }
+
+  @Test
+  void countsNoClearHeightUnderALegThatEndsInTheWater() {
+    BridgeSite site = hanging(3);
+    for (long y = 41; y <= 61; y++) {
+      water(site, 0, 40, y);
+    }
+    site.bridge.put("in_water", 1);
+    site.settings.put("clear_over_water", 2L);
+
+    SolvedDrawing drawing = drawn(site);
+
+    assertEquals(60, drawing.marks().getFirst().lowest());
+    assertEquals(2, bands(drawing, "water").getFirst().found());
+  }
+
+  /// A deck that lies on water asks for no room over it and has none.
+  @Test
+  void drawsAClearHeightOfNoneWhereNoneIsAsked() {
+    BridgeSite site = BridgeSite.straight("plank", 40);
+    site.types = site.types + "bridge_type plank { abutments = none floating = yes }\n";
+    site.ground = (_, _) -> 62;
+    water(site, 5, 25, 63);
+    site.settings.put("clear_over_water", 0L);
+
+    assertEquals(
+        List.of(new SolvedDrawing.Band("water", Optional.empty(), 5, 25, 63, 0, 0)),
+        drawn(site).bands());
+  }
+
+  /// Where the deck lies on the ground, the ground is the block under it.
+  @Test
+  void drawsTheGroundUnderADeckThatLiesOnIt() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (x, _) -> x >= 10 && x <= 30 ? 63 : 40;
+
+    SolvedDrawing drawing = drawn(site);
+
+    for (int station = 10; station <= 30; station++) {
+      assertEquals(OptionalLong.of(64), height(drawing, "soffit", station), "" + station);
+      assertEquals(OptionalLong.of(63), height(drawing, "ground", station), "" + station);
+    }
+    assertEquals(List.of(), drawing.bands());
+    assertTrue(
+        drawing.marks().stream()
+            .filter(mark -> mark.station() > 10 && mark.station() < 30)
+            .allMatch(mark -> mark.outcome() == SolvedSupport.SKIPPED),
+        drawing.marks().toString());
   }
 
   @Test
