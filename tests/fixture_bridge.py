@@ -59,6 +59,25 @@ EARTHWORK = """earthwork {name} {{
 """
 
 
+# The states of the blocks of a tree, which a history needs to give one back.
+TREE_STATES = {
+    "oak_log": {"default": {"axis": "y"}, "properties": {"axis": ["x", "y", "z"]}},
+    "oak_leaves": {
+        "default": {"distance": "7", "persistent": "false", "waterlogged": "false"},
+        "properties": {
+            "distance": [str(step) for step in range(1, 8)],
+            "persistent": ["false", "true"],
+            "waterlogged": ["false", "true"],
+        },
+    },
+}
+# The captured state of each, as it grew.
+GROWN = {
+    "oak_log": {"axis": "y"},
+    "oak_leaves": {"distance": "1", "persistent": "false", "waterlogged": "false"},
+}
+
+
 def ground(x, z):
     """The height of the highest block of the ground, the river's bed included."""
     first, last = (3, 28) if z < NARROW_FROM_Z else (9, 21)
@@ -94,7 +113,10 @@ def chunk(chunk_x, chunk_z, standing):
     return {
         "chunk": [chunk_x, chunk_z],
         "status": "ok",
-        "palette": [{"block": "minecraft:" + name, "properties": {}} for name in blocks],
+        "palette": [
+            {"block": "minecraft:" + name, "properties": GROWN.get(name, {})}
+            for name in blocks
+        ],
         "runs": runs,
     }
 
@@ -106,8 +128,10 @@ def selectors(site, standing=None):
     registries = site / ".ae/registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
     listed["blocks"] |= shipped_kits.registry()
-    for name in ("water", "seagrass", "oak_log", "oak_leaves"):
+    for name in ("water", "seagrass", "oak_log", "oak_leaves", "torch"):
         listed["blocks"].setdefault("minecraft:" + name, family(False))
+    for name, states in TREE_STATES.items():
+        listed["blocks"]["minecraft:" + name] = family(False) | {"states": states}
     halves = {"default": {"half": "lower"}, "properties": {"half": ["lower", "upper"]}}
     listed["blocks"]["minecraft:tall_grass"] = family(False) | {"states": halves}
     captured = json.loads((site / ".ae/snapshots" / (snapshot + ".json")).read_bytes())
@@ -503,6 +527,93 @@ def a_built_block_in_the_way(runtime, target):
         assert named in summary, summary
 
 
+def settle_and_build(ae, site, inputs, designs):
+    """Solve what is pending, accept it and plan it with nothing found but what wrote nothing, then
+    write the plan into the capture. Give the inputs of the built world."""
+    for name, result in solve_stale(ae, site, inputs).items():
+        assert result["outcome"] == "done", (name, result)
+        design, members = designs[name]
+        accept_solution(site, result, name, members, design)
+    event = run(ae, site, "plan", *inputs)[-1]
+    found = [one for one in event["findings"] if one["code"] not in ("AE5007", "AE5008")]
+    assert event["event"] == "finished" and not found, event
+    placed = {tuple(one["at"]): one.get("to", AIR) for one in planned_cells(site / event["path"])}
+    return with_hand_built(site, inputs, placed)
+
+
+def changes_under_a_climbing_road(runtime, target):
+    """A built bridge under a road that climbs changes its supports, which the road's deck stands
+    on before and after."""
+    ae = runtime / "ae"
+    climbing = ROAD.replace(f"[29, {DECK}, 16]", f"[29, {DECK + 2}, 16]")
+    designs = {"road": ("road.ae", ROAD_FILES), "arch": ("bridge.ae", BRIDGE_FILES)}
+    with private_site(target) as site:
+        prepare(site, "")
+        (site / "road.ae").write_text(climbing)
+        inputs = selectors(site)
+        for members in (("type = std_piers",), ("type = std_bents",), ("span = 6",)):
+            design = bridge("arch", ("carries = road", *members))
+            (site / "bridge.ae").write_text(design)
+            inputs = settle_and_build(ae, site, inputs, designs)
+
+
+def changes_under_torches(runtime, target):
+    """A bridge that changes its supports and its ends leaves the torches on its deck, which the
+    new ones hold again. One that moves away from them stops, and names one."""
+    ae = runtime / "ae"
+    height = DECK + 2
+    torch = {"block": "minecraft:torch", "properties": {}}
+    torches = {(x, height + 1, 16): torch for x in (12, 16, 20)}
+    designs = {"arch": ("bridge.ae", BRIDGE_FILES)}
+    with private_site(target) as site:
+        prepare(site, own("arch", 16, height=height))
+        inputs = settle_and_build(ae, site, selectors(site), designs)
+        inputs = with_hand_built(site, inputs, torches)
+
+        changed = own("arch", 16, "type = std_bents", first=3, last=28, height=height)
+        (site / "bridge.ae").write_text(changed)
+        inputs = settle_and_build(ae, site, inputs, designs)
+
+        (site / "bridge.ae").write_text(own("arch", 26, "type = std_bents", height=height))
+        stopped = run(ae, site, "solve", "--stale", *inputs, expect=1)[-1]["result"]
+        summary = stopped["report"]["summary"]
+        assert "the minecraft:torch at [" in summary, summary
+        assert summary.endswith("would be left on nothing."), summary
+
+
+def a_tree_an_earthwork_felled_too(runtime, target):
+    """A tree on a bank that the bridge builds over and that an earthwork fells as well. When the
+    bridge moves away the earthwork puts all of the trunk back, the cells that the bridge built in
+    with the rest, so nothing hangs and the plan has nothing to report."""
+    ae = runtime / "ae"
+    designs = {"arch": ("bridge.ae", BRIDGE_FILES), "west": ("west.ae", "solved")}
+    standing = tree(5, 26, TOP, 6)
+    height = DECK + 2
+    with private_site(target) as site:
+        prepare(site, own("arch", 26, "type = std_bents", first=5, last=26, height=height))
+        (site / "west.ae").write_text(EARTHWORK.format(name="west", west=0, east=9))
+        inputs = settle_and_build(ae, site, selectors(site, standing), designs)
+        (site / "bridge.ae").write_text(own("arch", 16, "type = std_bents", height=height))
+        inputs = settle_and_build(ae, site, inputs, designs)
+
+        directory = site / ".ae/snapshots"
+        captured = json.loads((directory / (inputs[3] + ".json")).read_bytes())
+        trunk = [at for at, block in standing.items() if block == "oak_log"]
+        assert {block_in(captured, at) for at in trunk} == {"minecraft:oak_log"}
+
+
+def block_in(snapshot, at):
+    """The block that a capture holds at a position."""
+    x, y, z = at
+    chunk = next(one for one in snapshot["chunks"] if one["chunk"] == [x // 16, z // 16])
+    index = (y - MIN_Y) * PLANE + z % 16 * 16 + x % 16
+    for value, length in zip(chunk["runs"][::2], chunk["runs"][1::2]):
+        if index < length:
+            return chunk["palette"][value]["block"]
+        index -= length
+    raise ValueError(at)
+
+
 def beside_a_hill(x, z):
     """The top of a valley 8 blocks deep with the spur of a hill, which stands 3 blocks over a deck
     beside its edge at z 14, rises 1 in 2 toward the low z and falls under the deck."""
@@ -553,4 +664,7 @@ def verify_bridges(runtime, target):
     a_moved_pier(runtime, target)
     a_built_block_in_the_way(runtime, target)
     earthworks_beside_a_hill(runtime, target)
+    changes_under_a_climbing_road(runtime, target)
+    changes_under_torches(runtime, target)
+    a_tree_an_earthwork_felled_too(runtime, target)
     print("solved and planned bridges of the three types, over a road and between earthworks")
