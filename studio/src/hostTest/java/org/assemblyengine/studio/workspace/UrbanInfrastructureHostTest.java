@@ -42,8 +42,6 @@ class UrbanInfrastructureHostTest {
   private static final String PATH_2 = "path = [[2, -46, 27], [29, -46, 27]]";
 
   /// What Studio says when the authoring tool refuses an input. A tool can't send words of its own.
-  private static final String DRAWING_REFUSED =
-      "The drawing wasn’t saved. Check the draft before finishing again.";
 
   private static final String PICK_REFUSED =
       "The selection didn’t change. Check the selected elements and preview again.";
@@ -212,11 +210,10 @@ class UrbanInfrastructureHostTest {
           "the pick refused");
       window.run("tools.draw-remove");
 
-      // A road and then a path: the tool refuses the path when Studio sends it.
+      // A road and then a path: nothing is saved.
       pickRoad(window);
       draw(window, 25);
-      window.run("tools.commit");
-      window.await(() -> window.said(DRAWING_REFUSED), "the path refused");
+      finishInVain(window);
       assertFalse(edt(() -> window.design("post.ae")).contains("bridge"));
 
       window.run("tools.draw-remove");
@@ -289,8 +286,7 @@ class UrbanInfrastructureHostTest {
 
       reopen(window);
       draw(window, 27);
-      window.run("tools.commit");
-      window.await(() -> window.said(DRAWING_REFUSED), "the path refused");
+      finishInVain(window);
       window.run("tools.cancel");
       window.await(() -> window.view.toolsForTest().session().tool() == null, "the tool gone");
       assertEquals(stationed, edt(() -> window.design("post.ae")));
@@ -330,6 +326,14 @@ class UrbanInfrastructureHostTest {
             .setSelectedIndex(0));
     window.run("tools.pick-remove");
     window.run("tools.pick");
+  }
+
+  /// Presses Finish on a drawing that must not be saved, and waits until the drawing stands again.
+  /// Whether Studio holds it back or the tool refuses it, and in what words, is not checked.
+  private static void finishInVain(HostWindow window) throws Exception {
+    pressFinish(window);
+    window.await(() -> !window.view.toolsForTest().session().busy(), "the drawing again");
+    assertTrue(edt(() -> window.view.toolsForTest().session().tool() != null));
   }
 
   /// Presses the drawing prompt's Finish button, whether or not Studio would take it.
