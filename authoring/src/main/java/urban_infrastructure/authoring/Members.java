@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.authoring.check.CheckMembers;
@@ -35,17 +36,27 @@ final class Members {
 
   private List<CheckMembers.Guide> guides() {
     var meets = new LinkedHashMap<GuideRun, List<Set<Position>>>();
-    drawn.keySet().forEach(run -> meets.put(run, new ArrayList<>()));
+    var partners = new LinkedHashMap<GuideRun, List<Set<Position>>>();
+    for (GuideRun run : drawn.keySet()) {
+      meets.put(run, new ArrayList<>());
+      partners.put(run, new ArrayList<>());
+    }
     for (Leg leg : legs) {
-      // A guide can lie on the rock that takes some of the columns of the leg it is on.
-      var thing = new LinkedHashSet<>(leg.blocks());
-      thing.addAll(leg.inRock());
-      held(leg).ifPresent(run -> meets.get(run).add(thing));
+      held(leg)
+          .ifPresent(run -> {
+            // A guide can lie on or against the rock that takes cells of the columns of its leg.
+            var thing = new LinkedHashSet<>(leg.blocks());
+            thing.addAll(leg.inRock());
+            thing.addAll(inRock(leg, drawn.get(run)));
+            meets.get(run).add(thing);
+          });
     }
     for (GuideRun run : drawn.keySet()) {
       for (GuideRun before : drawn.keySet()) {
         if (follows(before, run)) {
           meets.get(run).add(drawn.get(before));
+          partners.get(run).add(drawn.get(before));
+          partners.get(before).add(drawn.get(run));
         }
       }
     }
@@ -53,9 +64,30 @@ final class Members {
         .map(run -> {
           TypeSpec.Guide guide = run.getKey().spec();
           boolean beside = run.getKey().sign() != 0 && guide.across() - guide.wide() + 1 >= 1;
-          return new CheckMembers.Guide(run.getValue(), meets.get(run.getKey()), beside);
+          return new CheckMembers.Guide(
+              run.getValue(), meets.get(run.getKey()), partners.get(run.getKey()), beside);
         })
         .toList();
+  }
+
+  /// The blocks of a leg's columns, at the heights of the guide on it, that bearing rock has taken.
+  private List<Position> inRock(Leg leg, Set<Position> guide) {
+    TypeSpec.Support support = frame.spec.supports().get(leg.place().entry());
+    long low = guide.stream().mapToLong(Position::y).min().orElseThrow();
+    long high =
+        Math.min(frame.world(leg.top()), guide.stream().mapToLong(Position::y).max().orElseThrow());
+    var taken = new ArrayList<Position>();
+    for (long across : frame.across(leg.sign(), support.across(), support.wide())) {
+      for (int k = leg.place().from(); k <= leg.place().to(); k++) {
+        for (Position at : frame.walk.stretch(across, frame.first + k)) {
+          OptionalLong rock = frame.request.ground().bearing(at.x(), at.z());
+          for (long y = low; rock.isPresent() && y <= Math.min(high, rock.getAsLong()); y++) {
+            taken.add(new Position(at.x(), y, at.z()));
+          }
+        }
+      }
+    }
+    return taken;
   }
 
   /// The built run that a leg holds up, as [SupportLayout#top] picks it.

@@ -27,12 +27,18 @@ public record CheckMembers(List<Guide> guides, List<Brace> braces, List<Support>
   ///
   /// @param cells its blocks
   /// @param meets the blocks of each thing it has to share a block or a face with
+  /// @param partners the blocks of each guide that it carries on into, or that carries on into it
   /// @param beside whether it stands beside the deck, so that none of it may stand over it
-  public record Guide(Set<Position> cells, List<Set<Position>> meets, boolean beside) {
+  public record Guide(
+      Set<Position> cells,
+      List<Set<Position>> meets,
+      List<Set<Position>> partners,
+      boolean beside) {
     /// Copies the collections.
     public Guide {
       cells = Set.copyOf(cells);
       meets = meets.stream().map(Set::copyOf).toList();
+      partners = partners.stream().map(Set::copyOf).toList();
     }
   }
 

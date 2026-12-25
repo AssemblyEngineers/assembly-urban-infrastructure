@@ -56,11 +56,14 @@ final class CheckJoined {
   /// but its largest, and those of each thing that a run does not reach.
   static Set<Position> brokenGuides(CheckCells cells) {
     var broken = new TreeSet<Position>();
-    var heads = new HashSet<Position>();
-    cells.members().supports().forEach(support -> heads.addAll(support.heads()));
-    // What is met is a block that is there, or the rock that stands for a column of a support.
+    var columns = new HashSet<Position>();
+    for (CheckMembers.Support support : cells.members().supports()) {
+      support.column().forEach(at -> columns.add(column(at)));
+      support.heads().forEach(at -> columns.add(column(at)));
+    }
+    // What is met is a block that is there, or the rock in a column of a support.
     Predicate<Position> met =
-        at -> cells.whole(at) || heads.contains(at) && CheckSupports.deep(cells, at);
+        at -> cells.whole(at) || columns.contains(column(at)) && CheckSupports.deep(cells, at);
     for (CheckMembers.Guide guide : cells.members().guides()) {
       var there = new HashSet<Position>();
       for (Position at : guide.cells()) {
@@ -71,8 +74,17 @@ final class CheckJoined {
         }
       }
       broken.addAll(loosePieces(there));
+      // A run may pass beside what holds it, as a cable does a tower on a slant, where a guide
+      // that it carries on into touches both.
+      var through = new HashSet<>(there);
+      for (Set<Position> partner : guide.partners()) {
+        if (partner.stream().anyMatch(at -> cells.whole(at) && touches(there, at))) {
+          partner.stream().filter(cells::whole).forEach(through::add);
+        }
+      }
       for (Set<Position> thing : guide.meets()) {
-        if (thing.stream().noneMatch(at -> met.test(at) && touches(there, at))) {
+        Set<Position> by = guide.partners().contains(thing) ? there : through;
+        if (thing.stream().noneMatch(at -> met.test(at) && touches(by, at))) {
           broken.addAll(thing);
         }
       }
