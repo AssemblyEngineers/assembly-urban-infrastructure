@@ -147,7 +147,7 @@ def input_members(site, name):
     """The members that the header of an AEUI file lists as inputs, as `docs/formats.md` lays it
     out."""
     data = solved_payload(site, name, "solved")
-    assert data[:5] == b"AEUI\3", data[:5]
+    assert data[:5] == b"AEUI\4", data[:5]
     # The solver revision, then the kind and the structure's own digest.
     at = 9
     at += 1 + data[at] + 32

@@ -185,8 +185,21 @@ final class Wire {
     return cursor;
   }
 
-  void finish() throws LoweringRefusal {
-    if (cursor != end) throw damaged("it has more data than it says, from byte " + cursor);
+  /// The number of bytes from the cursor to the checksum.
+  int left() {
+    return end - cursor;
+  }
+
+  /// The integer just before the checksum, which is read without moving the cursor.
+  int last(String what) throws LoweringRefusal {
+    if (end - cursor < WORD_BYTES) throw truncated(what);
+    return wordAt(end - WORD_BYTES);
+  }
+
+  /// Passes over bytes that the reader has no use for.
+  void skip(String what, int length) throws LoweringRefusal {
+    if (length < 0 || length > end - cursor) throw truncated(what);
+    cursor += length;
   }
 
   private int wordAt(int offset) {

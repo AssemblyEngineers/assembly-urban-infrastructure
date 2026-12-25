@@ -83,7 +83,7 @@ public final class SolvedWriter {
       super(message);
     }
 
-    private static TooLarge solution(String size, int most) {
+    static TooLarge solution(String size, int most) {
       return new TooLarge(
           "The solution takes "
               + size
@@ -141,6 +141,19 @@ public final class SolvedWriter {
     return write(revision, inputs, formation, line, cells, List.of());
   }
 
+  /// Encodes the solution of a structure that draws nothing in Studio.
+  ///
+  /// @see #write(int, SolvedInputs, ByteBuffer, SolvedLine, List, List, SolvedDrawing)
+  public static ByteBuffer write(
+      int revision,
+      SolvedInputs inputs,
+      ByteBuffer formation,
+      SolvedLine line,
+      List<SolvedCell> cells,
+      List<Box> carried) {
+    return write(revision, inputs, formation, line, cells, carried, SolvedDrawing.NONE);
+  }
+
   /// Encodes a solution, and reads it back before returning it, so no solver can save a file that
   /// its lowerer would call damaged.
   ///
@@ -152,8 +165,10 @@ public final class SolvedWriter {
   /// @param carried the boxes in which the structure holds up the element it carries, in any order,
   ///   each at most once, as `TypeLayout.carried` gives them. Empty for a structure that carries
   ///   nothing
+  /// @param drawing what Studio draws of the structure
   /// @return the file
-  /// @throws TooLarge when the file, one of its tables or the line would pass its limit
+  /// @throws TooLarge when the file without its drawing, one of its tables or the line would pass
+  ///   its limit
   /// @throws Unlayable when the Engine could not lay a section beside a bend of the line
   /// @throws IllegalArgumentException when the solution holds something the format cannot
   public static ByteBuffer write(
@@ -162,7 +177,8 @@ public final class SolvedWriter {
       ByteBuffer formation,
       SolvedLine line,
       List<SolvedCell> cells,
-      List<Box> carried) {
+      List<Box> carried,
+      SolvedDrawing drawing) {
     var writer = new SolvedWriter();
     List<SolvedCell> ordered = cells.stream().sorted(CELL_ORDER).toList();
     List<SolvedSupport> supports =
@@ -176,6 +192,7 @@ public final class SolvedWriter {
       if (line != null) writer.line(line, supports);
       writer.cells(ordered);
       writer.carried(carried.stream().sorted(BOX_ORDER).toList());
+      writer.drawing(DrawingWriter.section(drawing));
       writer.checksum();
     } catch (IOException e) {
       throw new UncheckedIOException("writing to memory failed", e);
@@ -537,6 +554,16 @@ public final class SolvedWriter {
       position(box.min());
       position(box.max());
     }
+  }
+
+  /// The drawing is last, with its length after it, so that it can be found from the end. Writes
+  /// the drawing, or none where it would make the file larger than a solved file may be.
+  private void drawing(byte[] section) throws IOException {
+    // The length of the section and the checksum follow it.
+    long size = (long) buffer.size() + section.length + 2 * Integer.BYTES;
+    byte[] written = size > Solved.MAX_BYTES ? new byte[0] : section;
+    data.write(written);
+    data.writeInt(written.length);
   }
 
   private void checksum() throws IOException {

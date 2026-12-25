@@ -1,10 +1,13 @@
 package urban_infrastructure.authoring;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleName;
@@ -30,10 +33,11 @@ import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SolvedSlotPoint;
 import urban_infrastructure.SolvedSupport;
 
-/// The solution in `tests/formats/aeui-v3.hex`: a bridge on the middle of a road that turns three
+/// The solution in `tests/formats/aeui-v4.hex`: a bridge on the middle of a road that turns three
 /// times, with a pair of legs of which one was moved and one left out, a lamp slot, and a former
 /// pier's cells that are given back. It uses every section, every class and every facing of the
-/// format, and stands for no real design.
+/// format, and stands for no real design. Its drawing section has heights, supports, a road, water
+/// and faces that the structure above does not work out: it shows their layout and nothing else.
 final class SolvedExample {
   static final int REVISION = 3;
 
@@ -223,7 +227,70 @@ final class SolvedExample {
         new Box(new Position(111, 70, -18), new Position(113, 70, -12)));
   }
 
+  /// What the example draws, in another order than the file has it.
+  static SolvedDrawing drawing() {
+    Form.Sweep sweep = line().sweep();
+    List<Position> corners =
+        sweep.path().stream().map(anchor -> ((Anchor.At) anchor).position()).toList();
+    return new SolvedDrawing(
+        4,
+        new Path(corners, sweep.radii())
+            .cells(0).subList(4, 35).stream().map(Path.Cell::at).toList(),
+        List.of(
+            new SolvedDrawing.Track("soffit", heights(68, 31)),
+            new SolvedDrawing.Track("ground", ground()),
+            new SolvedDrawing.Track("deck_top", heights(70, 31))),
+        List.of(
+            mark(22, 22, 114, -10, SolvedSupport.LEFT, SolvedSupport.SKIPPED, "over_road", 0, 0),
+            mark(22, 22, 110, -10, SolvedSupport.RIGHT, SolvedSupport.SKIPPED, "over_road", 0, 0),
+            mark(10, 10, 110, -22, SolvedSupport.LEFT, SolvedSupport.PLACED, "", 60, 67),
+            mark(9, 10, 109, -17, SolvedSupport.RIGHT, SolvedSupport.MOVED, "no_bearing", 58, 67),
+            mark(6, 6, 106, -20, SolvedSupport.CENTER, SolvedSupport.PLACED, "", 59, 90)),
+        List.of(
+            new SolvedDrawing.Band("water", Optional.empty(), 12, 18, 61, 6, 6),
+            new SolvedDrawing.Band("road", Optional.of(new Name("lane")), 20, 24, 60, 4, 7)),
+        List.of(
+            face(new Position(105, 68, -22), new Position(105, 68, -17)),
+            face(new Position(102, 68, -14), new Position(107, 68, -14))));
+  }
+
+  private static List<OptionalLong> heights(long height, int count) {
+    return Collections.nCopies(count, OptionalLong.of(height));
+  }
+
+  private static List<OptionalLong> ground() {
+    var ground = new ArrayList<OptionalLong>();
+    ground.addAll(heights(60, 8));
+    ground.addAll(heights(61, 7));
+    ground.addAll(heights(60, 14));
+    ground.addAll(Collections.nCopies(2, OptionalLong.empty()));
+    return ground;
+  }
+
+  private static SolvedDrawing.Mark mark(
+      int station,
+      int planned,
+      long x,
+      long z,
+      int side,
+      int outcome,
+      String reason,
+      long lowest,
+      long highest) {
+    return new SolvedDrawing.Mark(
+        "support", station, planned, x, z, side, outcome, reason, lowest, highest);
+  }
+
+  private static SolvedDrawing.Line face(Position from, Position to) {
+    return new SolvedDrawing.Line("face", List.of(from, to));
+  }
+
   static ByteBuffer write() {
-    return SolvedWriter.write(REVISION, inputs(), formation(), line(), cells(), carried());
+    return write(drawing());
+  }
+
+  /// The example with another drawing.
+  static ByteBuffer write(SolvedDrawing drawing) {
+    return SolvedWriter.write(REVISION, inputs(), formation(), line(), cells(), carried(), drawing);
   }
 }

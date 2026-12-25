@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.zip.CRC32;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
@@ -234,7 +235,8 @@ final class SolvedFormatTest {
             SolvedExample.formation(),
             solved.line(),
             solved.cells(),
-            solved.carried());
+            solved.carried(),
+            SolvedExample.drawing());
 
     assertArrayEquals(file, bytes(again));
   }
@@ -253,7 +255,8 @@ final class SolvedFormatTest {
             SolvedExample.formation(),
             backwards,
             SolvedExample.cells().reversed(),
-            SolvedExample.carried().reversed());
+            SolvedExample.carried().reversed(),
+            reversed(SolvedExample.drawing()));
 
     assertArrayEquals(bytes(SolvedExample.write()), bytes(file));
   }
@@ -547,9 +550,9 @@ final class SolvedFormatTest {
           box 0                          | 5 |        69 | a carried box ends before it begins
           box 1                          | 0 |       103 | a carried box is out of order or repeated
           box 2                          | 0 |       104 | a carried box is out of order or repeated
-          carried boxes                  | 0 |         4 | number of carried boxes is 4
+          carried boxes                  | 0 |       100 | number of carried boxes is 100
           carried boxes                  | 0 |        -1 | number of carried boxes is -1
-          carried boxes                  | 0 |         2 | more data than it says
+          carried boxes                  | 0 |         2 | has 1079 bytes and says 1055
           support 4                      | 1 |         3 | nothing uses the name 4
           slot 0                         | 0 |         3 | before anything uses 2
           """)
@@ -629,8 +632,9 @@ final class SolvedFormatTest {
     byte[] none = new byte[4];
     byte[] part = {0, 1, 'a', 0, 0, 0, 0};
     byte[] noLine = new byte[1];
-    byte[] state = cut("names", none, one, token("a"), none, none, noLine, none, none);
-    byte[] unusedPart = cut("names", none, one, token("a"), none, one, part, noLine, none, none);
+    byte[] state = cut("names", none, one, token("a"), none, none, noLine, none, none, none);
+    byte[] unusedPart =
+        cut("names", none, one, token("a"), none, one, part, noLine, none, none, none);
 
     assertTrue(refusal(state).contains("nothing uses the block state 0"));
     assertTrue(refusal(unusedPart).contains("nothing uses the part 0"));
@@ -648,7 +652,7 @@ final class SolvedFormatTest {
     byte[] all = token("abcdefghijklmnopqrstuvwxyz0123456789_:./-");
     byte[] none = new byte[4];
     byte[] file =
-        cut("names", none, new byte[] {0, 0, 0, 1}, all, none, none, new byte[1], none, none);
+        cut("names", none, new byte[] {0, 0, 0, 1}, all, none, none, new byte[1], none, none, none);
     assertTrue(refusal(file).contains("nothing uses the block state 0"));
   }
 
@@ -709,7 +713,7 @@ final class SolvedFormatTest {
     byte[] otherMagic = bytes(SolvedExample.write());
     otherMagic[3] = 'X';
     byte[] newer = bytes(SolvedExample.write());
-    newer[4] = 4;
+    newer[4] = 5;
     // Without a look at its size, this one would be refused for the data after its last cell.
     byte[] tooLarge = Arrays.copyOf(bytes(SolvedExample.write()), Solved.MAX_BYTES + 1);
 
@@ -726,10 +730,307 @@ final class SolvedFormatTest {
   }
 
   @Test
-  void refusesDataAfterTheLastCarriedBox() {
+  void refusesAByteAfterTheLengthOfTheDrawing() {
     byte[] file = bytes(SolvedExample.write());
 
-    assertTrue(refusal(sealed(Arrays.copyOf(file, file.length + 1))).contains("more data"));
+    String message = refusal(sealed(Arrays.copyOf(file, file.length + 1)));
+
+    assertTrue(message.contains("the drawing section has"), message);
+  }
+
+  // The drawing section
+
+  @Test
+  void refusesASectionWithAByteAfterItsLastList() {
+    byte[] longer = ByteBuffer.allocate(4).putInt(1056).array();
+
+    String message = refusal(cut("length of the drawing section", new byte[1], longer));
+
+    assertTrue(message.contains("the drawing section is not as long as it says"), message);
+  }
+
+  /// A mark of a kind that the reader does not know is passed over whole, so what it holds is not
+  /// held to the rules of a support.
+  @Test
+  void doesNotReadWhatAMarkOfAnUnknownKindHolds() throws LoweringRefusal {
+    byte[] file = withBytes("string 3", 1, "suppert".getBytes(StandardCharsets.US_ASCII));
+    int side = offset("station, planned station, x, z: 6, 6") + 16;
+    file[side] = 3;
+
+    Solved solved = read(sealed(file));
+
+    assertEquals(4, solved.cells().size());
+  }
+
+  private static SolvedDrawing reversed(SolvedDrawing drawing) {
+    return new SolvedDrawing(
+        drawing.first(),
+        drawing.stations(),
+        drawing.tracks().reversed(),
+        drawing.marks().reversed(),
+        drawing.bands().reversed(),
+        drawing.lines().reversed());
+  }
+
+  /// The number of bytes in the example before the length of its drawing section.
+  private static int drawingEnd() {
+    return offset("length of the drawing section");
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      textBlock =
+          """
+          length of the drawing section | 0 | 1054 | has 1055 bytes and says 1054
+          length of the drawing section | 0 | 1056 | has 1055 bytes and says 1056
+          length of the drawing section | 0 | -1 | has 1055 bytes and says -1
+          strings of the drawing | 0 | 65537 | strings of the drawing
+          first station: | 0 | 3 | stations of the drawing are not those of the structure
+          first station: | 0 | -1 | first station of the drawing is -1
+          stations: 31 | 0 | 30 | stations of the drawing are not those of the structure
+          stations 4 to 7 | 0 | 33554433 | x of a station is 33554433
+          stations 4 to 7 | 1 | -33554433 | z of a station is -33554433
+          tracks: 3 | 0 | 17 | tracks
+          kind: string 0, deck_top | 0 | 10 | kind of a track is 10
+          kind: string 1, ground | 0 | 0 | two tracks have one kind
+          length: 124 | 0 | 128 | a track is not as long as it says
+          length: 124 | 0 | 100000 | length of a track is 100000
+          heights of stations 4 to 11: 70 | 0 | 2048 | a height of a track is 2048
+          heights of stations 4 to 11: 70 | 0 | -2049 | a height of a track is -2049
+          marks: 5 | 0 | 65537 | marks
+          mark 0, kind | 0 | -1 | kind of a mark is -1
+          station, planned station, x, z: 6, 6 | 0 | 3 | station of a mark is 3
+          station, planned station, x, z: 6, 6 | 1 | 35 | planned station of a mark is 35
+          station, planned station, x, z: 6, 6 | 2 | 33554433 | x of a mark is 33554433
+          reason: none | 0 | 4 | has a reason exactly when
+          reason: string 4, no_bearing | 0 | -1 | has a reason exactly when
+          reason: string 4, no_bearing | 0 | 10 | reason of a mark is 10
+          lowest and highest block: 59 | 0 | -2049 | lowest block of a mark is -2049
+          lowest and highest block: 59 | 1 | 58 | highest block of a mark is 58
+          bands: 2 | 0 | 4097 | bands
+          name: string 7, lane | 0 | 10 | name of a band is 10
+          first and last station: 20, 24 | 0 | 35 | first station of a band is 35
+          first and last station: 20, 24 | 1 | 19 | last station of a band is 19
+          height of its surface: 60 | 0 | 2048 | surface of a band is 2048
+          clear height asked and found: 4, 7 | 0 | 4096 | clear height asked is 4096
+          clear height asked and found: 4, 7 | 1 | -1 | clear height found is -1
+          lines: 2 | 0 | 4097 | lines
+          positions: 2 | 0 | 1 | number of positions of a line is 1
+          positions: 2 | 0 | 4097 | number of positions of a line is 4097
+          x, z, y: 102, -14, 68 | 0 | 33554434 | x of a position is 33554434
+          x, z, y: 102, -14, 68 | 2 | 2049 | y of a position is 2049
+          """)
+  void refusesADrawingThatIsWrong(String row, int field, int value, String says) {
+    String message = refusal(changed(row, field, value));
+
+    assertTrue(message.contains(says), message);
+  }
+
+  /// The side and the outcome of a mark are the two bytes after its four integers.
+  @ParameterizedTest
+  @CsvSource({"16, side of a mark", "17, outcome of a mark"})
+  void refusesAMarkOfNoSideOrOutcome(int field, String says) {
+    byte[] file = withBytes("station, planned station, x, z: 6, 6", field, (byte) 3);
+
+    String message = refusal(file);
+
+    assertTrue(message.contains(says), message);
+  }
+
+  @Test
+  void refusesAWordThatComesTwiceInTheDrawing() {
+    // "road" takes the place of "lane", which has as many characters.
+    byte[] road = "road".getBytes(StandardCharsets.US_ASCII);
+
+    String message = refusal(withBytes("string 7", 1, road));
+
+    assertTrue(message.contains("a string of the drawing comes twice"), message);
+  }
+
+  @Test
+  void takesTheCornersThatReachOnePastTheRangeOfABlock() throws LoweringRefusal {
+    read(changed("x, z, y: 102, -14, 68", 0, 33_554_433));
+    read(changed("x, z, y: 102, -14, 68", 2, 2048));
+  }
+
+  /// A letter of a kind's name is changed, so that the reader does not know it.
+  @ParameterizedTest
+  @CsvSource({"string 3, suppert", "string 6, raid", "string 9, fade"})
+  void passesOverAnEntryOfAKindItDoesNotKnow(String row, String unknown) throws LoweringRefusal {
+    byte[] name = unknown.getBytes(StandardCharsets.US_ASCII);
+
+    Solved solved = read(withBytes(row, 1, name));
+
+    assertEquals(4, solved.cells().size());
+  }
+
+  @Test
+  void aStructureWithNothingToDrawHasASectionOfNoBytes() throws LoweringRefusal {
+    byte[] drawn = bytes(SolvedExample.write());
+    byte[] file = bytes(SolvedExample.write(SolvedDrawing.NONE));
+
+    assertEquals(drawingEnd() - 1055 + 8, file.length);
+    assertEquals(0, ByteBuffer.wrap(file).getInt(file.length - 8));
+    assertArrayEquals(Arrays.copyOf(drawn, file.length - 8), Arrays.copyOf(file, file.length - 8));
+    assertEquals(4, read(file).cells().size());
+  }
+
+  /// A section of seven empty lists, which should have no bytes instead.
+  @Test
+  void refusesASectionThatHoldsNothing() {
+    var section = ByteBuffer.allocate(28 + 4).putInt(24, 0).putInt(28, 28);
+    var inputs = new SolvedInputs(new Name("fixtures"), SolvedExample.digest(1));
+    byte[] bare = bytes(SolvedWriter.write(1, inputs, null, null, List.of()));
+    var file = Arrays.copyOf(bare, bare.length - 8 + 28 + 4 + 4);
+    System.arraycopy(section.array(), 0, file, bare.length - 8, 32);
+
+    var refused =
+        assertThrows(
+            LoweringRefusal.class,
+            () -> Solved.read(ByteBuffer.wrap(sealed(file)), SolvedExample.ROLES, inputs, null));
+
+    assertTrue(refused.getMessage().contains("holds nothing"), refused.getMessage());
+  }
+
+  @Test
+  void refusesToWriteADrawingThatTheReaderWouldRefuse() {
+    SolvedDrawing drawing = SolvedExample.drawing();
+    var shifted =
+        new SolvedDrawing(
+            5,
+            drawing.stations(),
+            drawing.tracks(),
+            drawing.marks(),
+            drawing.bands(),
+            drawing.lines());
+
+    var refused = assertThrows(IllegalArgumentException.class, () -> SolvedExample.write(shifted));
+
+    assertTrue(refused.getMessage().contains("not those of the structure"));
+  }
+
+  @Test
+  void refusesToWriteATrackWithoutAHeightForEachStation() {
+    var refused =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> SolvedExample.write(withTracks(List.of(track("ground", 30)))));
+
+    assertTrue(refused.getMessage().contains("a height for each station"));
+  }
+
+  // The drawing never stops a solve
+
+  @Test
+  void leavesOutTheTracksPastTheLimit() {
+    var tracks = new ArrayList<SolvedDrawing.Track>();
+    for (int i = 0; i <= Solved.MAX_TRACKS; i++) {
+      tracks.add(track("t" + (char) ('a' + i), 31));
+    }
+
+    assertEquals(Solved.MAX_TRACKS, DrawnSolve.of(written(withTracks(tracks))).tracks().size());
+  }
+
+  @Test
+  void keepsTheBandsWithTheLeastRoomToSpare() {
+    SolvedDrawing drawing = SolvedExample.drawing();
+    var bands = new ArrayList<SolvedDrawing.Band>();
+    for (int i = 0; i < Solved.MAX_BANDS; i++) {
+      bands.add(new SolvedDrawing.Band("water", Optional.empty(), 4, 4, 61, 6, 9));
+    }
+    var tight = new SolvedDrawing.Band("water", Optional.empty(), 34, 34, 61, 6, 6);
+    bands.add(tight);
+
+    List<SolvedDrawing.Band> kept =
+        DrawnSolve.of(written(withLists(drawing, drawing.marks(), bands, drawing.lines()))).bands();
+
+    assertEquals(Solved.MAX_BANDS, kept.size());
+    assertEquals(tight, kept.getLast());
+  }
+
+  @Test
+  void keepsTheSupportsThatWereMovedOrLeftOut() {
+    SolvedDrawing drawing = SolvedExample.drawing();
+    var marks = new ArrayList<SolvedDrawing.Mark>();
+    for (int i = 0; i < Solved.MAX_MARKS; i++) {
+      marks.add(new SolvedDrawing.Mark("support", 6, 6, i, 0, 0, SolvedSupport.PLACED, "", 59, 90));
+    }
+    marks.add(
+        new SolvedDrawing.Mark("support", 34, 33, 0, 0, 0, SolvedSupport.MOVED, "keep", 59, 90));
+    marks.add(
+        new SolvedDrawing.Mark("support", 34, 34, 0, 0, 0, SolvedSupport.SKIPPED, "keep", 0, 0));
+
+    List<SolvedDrawing.Mark> kept =
+        DrawnSolve.of(written(withLists(drawing, marks, drawing.bands(), drawing.lines()))).marks();
+
+    assertEquals(Solved.MAX_MARKS, kept.size());
+    assertEquals(
+        marks.subList(Solved.MAX_MARKS, marks.size()), kept.subList(kept.size() - 2, kept.size()));
+  }
+
+  @Test
+  void leavesOutTheLinesPastTheLimitAndOneTooLongToHold() {
+    SolvedDrawing drawing = SolvedExample.drawing();
+    var lines = new ArrayList<SolvedDrawing.Line>();
+    lines.add(lineOf(Solved.MAX_POSITIONS + 1, 0));
+    for (int i = 1; i <= Solved.MAX_LINES + 1; i++) {
+      lines.add(lineOf(2, i));
+    }
+
+    List<SolvedDrawing.Line> kept =
+        DrawnSolve.of(written(withLists(drawing, drawing.marks(), drawing.bands(), lines))).lines();
+
+    assertEquals(lines.subList(1, Solved.MAX_LINES + 1), kept);
+  }
+
+  @Test
+  void leavesOutADrawingThatWouldMakeTheFileTooLarge() {
+    SolvedDrawing drawing = SolvedExample.drawing();
+    var lines = new ArrayList<SolvedDrawing.Line>();
+    for (int i = 0; i < 400; i++) {
+      lines.add(lineOf(Solved.MAX_POSITIONS, i));
+    }
+
+    ByteBuffer file = written(withLists(drawing, drawing.marks(), drawing.bands(), lines));
+
+    assertEquals(SolvedDrawing.NONE, DrawnSolve.of(file));
+  }
+
+  private static SolvedDrawing.Line lineOf(int positions, long x) {
+    var at = new ArrayList<Position>(positions);
+    for (int i = 0; i < positions; i++) {
+      at.add(new Position(x, 68, i));
+    }
+    return new SolvedDrawing.Line("face", at);
+  }
+
+  private static ByteBuffer written(SolvedDrawing drawing) {
+    return SolvedExample.write(drawing);
+  }
+
+  private static SolvedDrawing withLists(
+      SolvedDrawing drawing,
+      List<SolvedDrawing.Mark> marks,
+      List<SolvedDrawing.Band> bands,
+      List<SolvedDrawing.Line> lines) {
+    return new SolvedDrawing(
+        drawing.first(), drawing.stations(), drawing.tracks(), marks, bands, lines);
+  }
+
+  private static SolvedDrawing.Track track(String kind, int count) {
+    return new SolvedDrawing.Track(kind, Collections.nCopies(count, OptionalLong.empty()));
+  }
+
+  private static SolvedDrawing withTracks(List<SolvedDrawing.Track> tracks) {
+    SolvedDrawing drawing = SolvedExample.drawing();
+    return new SolvedDrawing(
+        drawing.first(),
+        drawing.stations(),
+        tracks,
+        drawing.marks(),
+        drawing.bands(),
+        drawing.lines());
   }
 
   // Carried boxes

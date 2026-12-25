@@ -35,7 +35,7 @@ public final class Solved {
   public static final int MAGIC = 0x41455549;
 
   /// The version this reader and the writer share.
-  public static final int VERSION = 3;
+  public static final int VERSION = 4;
 
   /// The largest file, 16 MiB.
   public static final int MAX_BYTES = 16_777_216;
@@ -62,6 +62,27 @@ public final class Solved {
 
   /// The most properties of a block state.
   public static final int MAX_PROPERTIES = 64;
+
+  /// The height of a track of the drawing where it is not known.
+  public static final int UNKNOWN_HEIGHT = 0x80000000;
+
+  /// The most tracks of the drawing.
+  public static final int MAX_TRACKS = 16;
+
+  /// The most marks of the drawing.
+  public static final int MAX_MARKS = 65_536;
+
+  /// The most bands of the drawing.
+  public static final int MAX_BANDS = 4096;
+
+  /// The most lines of the drawing.
+  public static final int MAX_LINES = 4096;
+
+  /// The most positions of a line of the drawing.
+  public static final int MAX_POSITIONS = 4096;
+
+  /// The largest clear height of the drawing, from the bottom of the world's range to its top.
+  public static final int MAX_CLEAR = 4095;
 
   /// The number of spatial classes a part can have, as `docs/formats.md` numbers them.
   private static final int CLASSES = 6;
@@ -145,7 +166,7 @@ public final class Solved {
     if (wire.choice("line flag", 1) == 1) line = readLine();
     readCells();
     readCarried(carries);
-    wire.finish();
+    DrawingSection.check(wire, line);
     names.finish();
     palette.finish();
     parts.finish();
