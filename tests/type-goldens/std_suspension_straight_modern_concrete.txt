@@ -1,169 +1,317 @@
 std_suspension_straight_modern_concrete
 solve: 49 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
 slot parapet_left: across 0, up 1, every 1
-  8,-54,6 e  9,-54,6 e  10,-54,6 e  11,-54,6 e  12,-54,6 e  13,-54,6 e
-  14,-54,6 e  15,-54,6 e  16,-54,6 e  17,-54,6 e  18,-54,6 e  19,-54,6 e
-  20,-54,6 e  21,-54,6 e  22,-54,6 e  23,-54,6 e  24,-54,6 e  25,-54,6 e
-  26,-54,6 e  27,-54,6 e  28,-54,6 e  29,-54,6 e  30,-54,6 e  31,-54,6 e
-  32,-54,6 e  33,-54,6 e  34,-54,6 e  35,-54,6 e  36,-54,6 e  37,-54,6 e
-  38,-54,6 e  39,-54,6 e  40,-54,6 e  41,-54,6 e  42,-54,6 e  43,-54,6 e
-  44,-54,6 e  45,-54,6 e  46,-54,6 e  47,-54,6 e  48,-54,6 e  49,-54,6 e
-  50,-54,6 e  51,-54,6 e  52,-54,6 e  53,-54,6 e  54,-54,6 e  55,-54,6 e
-  56,-54,6 e
+  9,-54,7 e  10,-54,7 e  11,-54,7 e  12,-54,7 e  13,-54,7 e  14,-54,7 e
+  15,-54,7 e  16,-54,7 e  17,-54,7 e  18,-54,7 e  19,-54,7 e  20,-54,7 e
+  21,-54,7 e  22,-54,7 e  23,-54,7 e  24,-54,7 e  25,-54,7 e  26,-54,7 e
+  27,-54,7 e  28,-54,7 e  29,-54,7 e  30,-54,7 e  31,-54,7 e  32,-54,7 e
+  33,-54,7 e  34,-54,7 e  35,-54,7 e  36,-54,7 e  37,-54,7 e  38,-54,7 e
+  39,-54,7 e  40,-54,7 e  41,-54,7 e  42,-54,7 e  43,-54,7 e  44,-54,7 e
+  45,-54,7 e  46,-54,7 e  47,-54,7 e  48,-54,7 e  49,-54,7 e  50,-54,7 e
+  51,-54,7 e  52,-54,7 e  53,-54,7 e  54,-54,7 e  55,-54,7 e  56,-54,7 e
+  57,-54,7 e
 slot parapet_right: across 0, up 1, every 1
-  8,-54,10 e  9,-54,10 e  10,-54,10 e  11,-54,10 e  12,-54,10 e  13,-54,10 e
-  14,-54,10 e  15,-54,10 e  16,-54,10 e  17,-54,10 e  18,-54,10 e  19,-54,10 e
-  20,-54,10 e  21,-54,10 e  22,-54,10 e  23,-54,10 e  24,-54,10 e  25,-54,10 e
-  26,-54,10 e  27,-54,10 e  28,-54,10 e  29,-54,10 e  30,-54,10 e  31,-54,10 e
-  32,-54,10 e  33,-54,10 e  34,-54,10 e  35,-54,10 e  36,-54,10 e  37,-54,10 e
-  38,-54,10 e  39,-54,10 e  40,-54,10 e  41,-54,10 e  42,-54,10 e  43,-54,10 e
-  44,-54,10 e  45,-54,10 e  46,-54,10 e  47,-54,10 e  48,-54,10 e  49,-54,10 e
-  50,-54,10 e  51,-54,10 e  52,-54,10 e  53,-54,10 e  54,-54,10 e  55,-54,10 e
-  56,-54,10 e
+  9,-54,11 e  10,-54,11 e  11,-54,11 e  12,-54,11 e  13,-54,11 e  14,-54,11 e
+  15,-54,11 e  16,-54,11 e  17,-54,11 e  18,-54,11 e  19,-54,11 e  20,-54,11 e
+  21,-54,11 e  22,-54,11 e  23,-54,11 e  24,-54,11 e  25,-54,11 e  26,-54,11 e
+  27,-54,11 e  28,-54,11 e  29,-54,11 e  30,-54,11 e  31,-54,11 e  32,-54,11 e
+  33,-54,11 e  34,-54,11 e  35,-54,11 e  36,-54,11 e  37,-54,11 e  38,-54,11 e
+  39,-54,11 e  40,-54,11 e  41,-54,11 e  42,-54,11 e  43,-54,11 e  44,-54,11 e
+  45,-54,11 e  46,-54,11 e  47,-54,11 e  48,-54,11 e  49,-54,11 e  50,-54,11 e
+  51,-54,11 e  52,-54,11 e  53,-54,11 e  54,-54,11 e  55,-54,11 e  56,-54,11 e
+  57,-54,11 e
 a = body minecraft:chain[axis=y,waterlogged=false]
 b = body minecraft:gray_concrete
 c = body minecraft:iron_bars[east=false,north=false,south=false,waterlogged=false,west=true]
-d = body minecraft:iron_bars[east=false,north=false,south=true,waterlogged=false,west=true]
-e = body minecraft:iron_bars[east=false,north=true,south=false,waterlogged=false,west=true]
-f = body minecraft:iron_bars[east=true,north=false,south=false,waterlogged=false,west=false]
-g = body minecraft:iron_bars[east=true,north=false,south=false,waterlogged=false,west=true]
-h = body minecraft:iron_bars[east=true,north=false,south=true,waterlogged=false,west=false]
-i = body minecraft:iron_bars[east=true,north=false,south=true,waterlogged=false,west=true]
-j = body minecraft:iron_bars[east=true,north=true,south=false,waterlogged=false,west=false]
-k = body minecraft:iron_bars[east=true,north=true,south=false,waterlogged=false,west=true]
-l = body minecraft:iron_bars[east=true,north=true,south=true,waterlogged=false,west=true]
-m = body minecraft:light_gray_concrete
-n = body minecraft:white_concrete
-o = deck minecraft:light_gray_concrete
-p = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
-q = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=true,waterlogged=false,west=true]
-r = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=false,waterlogged=false,west=true]
-s = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
-t = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=true,waterlogged=false,west=false]
-u = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=true,waterlogged=false,west=true]
-v = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=false]
-w = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=true]
+d = body minecraft:iron_bars[east=false,north=false,south=true,waterlogged=false,west=false]
+e = body minecraft:iron_bars[east=false,north=false,south=true,waterlogged=false,west=true]
+f = body minecraft:iron_bars[east=false,north=true,south=false,waterlogged=false,west=false]
+g = body minecraft:iron_bars[east=false,north=true,south=false,waterlogged=false,west=true]
+h = body minecraft:iron_bars[east=false,north=true,south=true,waterlogged=false,west=true]
+i = body minecraft:iron_bars[east=true,north=false,south=false,waterlogged=false,west=false]
+j = body minecraft:iron_bars[east=true,north=false,south=false,waterlogged=false,west=true]
+k = body minecraft:iron_bars[east=true,north=false,south=true,waterlogged=false,west=false]
+l = body minecraft:iron_bars[east=true,north=false,south=true,waterlogged=false,west=true]
+m = body minecraft:iron_bars[east=true,north=true,south=false,waterlogged=false,west=false]
+n = body minecraft:iron_bars[east=true,north=true,south=false,waterlogged=false,west=true]
+o = body minecraft:iron_bars[east=true,north=true,south=true,waterlogged=false,west=false]
+p = body minecraft:iron_bars[east=true,north=true,south=true,waterlogged=false,west=true]
+q = body minecraft:light_gray_concrete
+r = body minecraft:white_concrete
+s = deck minecraft:light_gray_concrete
+t = deck minecraft:smooth_stone_slab[type=top,waterlogged=false]
+u = edge minecraft:gray_stained_glass_pane[east=false,north=false,south=true,waterlogged=false,west=true]
+v = edge minecraft:gray_stained_glass_pane[east=false,north=true,south=false,waterlogged=false,west=true]
+w = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
+x = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=true,waterlogged=false,west=false]
+y = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=true,waterlogged=false,west=true]
+z = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=false]
+A = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=true]
 layer y -60
-  3 ........bbbbb.....bbbbb...................bbbbb.....bbbbb
-  4 ........bbbbb.....bbbbb...................bbbbb.....bbbbb
-  5 ........bbbbb.....bbbbb...................bbbbb.....bbbbb
-  6 ........bbbbb.....bbbbb...................bbbbb.....bbbbb
-  7 ........m...............................................m
-  8 ........m...............................................m
-  9 ........m...............................................m
- 10 ........bbbbb.....bbbbb...................bbbbb.....bbbbb
- 11 ........bbbbb.....bbbbb...................bbbbb.....bbbbb
- 12 ........bbbbb.....bbbbb...................bbbbb.....bbbbb
- 13 ........bbbbb.....bbbbb...................bbbbb.....bbbbb
+  1 .................bbbbbbbbb...............bbbbbbbbb
+  2 .........bbbbbbbbbbbbbbbbb...............bbbbbbbbbbbbbbbbb
+  3 .........bbbbbbbbbbbbbbbbb...............bbbbbbbbbbbbbbbbb
+  4 .........bbbbbbbbbbbbbbbbb...............bbbbbbbbbbbbbbbbb
+  5 .........bbbbbbbbbbbbbbbbb...............bbbbbbbbbbbbbbbbb
+  6 .........bbbbbbbbbbbbbbbbb...............bbbbbbbbbbbbbbbbb
+  7 .........bbbbbbbbbbbbbbbbb...............bbbbbbbbbbbbbbbbb
+  8 .........q...............................................q
+  9 .........q...............................................q
+ 10 .........q...............................................q
+ 11 .........bbbbbbbbbbbbbbbbb...............bbbbbbbbbbbbbbbbb
+ 12 .........bbbbbbbbbbbbbbbbb...............bbbbbbbbbbbbbbbbb
+ 13 .........bbbbbbbbbbbbbbbbb...............bbbbbbbbbbbbbbbbb
+ 14 .........bbbbbbbbbbbbbbbbb...............bbbbbbbbbbbbbbbbb
+ 15 .........bbbbbbbbbbbbbbbbb...............bbbbbbbbbbbbbbbbb
+ 16 .........bbbbbbbbbbbbbbbbb...............bbbbbbbbbbbbbbbbb
+ 17 .................bbbbbbbbb...............bbbbbbbbb
 layer y -59
-  4 ........mmmm.......nnn.....................nnn.......mmmm
-  5 ........mmmm.......nnn.....................nnn.......mmmm
-  6 ........m...............................................m
-  7 ........m...............................................m
-  8 ........m...............................................m
-  9 ........m...............................................m
- 10 ........m...............................................m
- 11 ........mmmm.......nnn.....................nnn.......mmmm
- 12 ........mmmm.......nnn.....................nnn.......mmmm
+  1 .................bbbbbbbbb...............bbbbbbbbb
+  2 .................bbbbbbbbb...............bbbbbbbbb
+  3 .........qqqqqqqqbbbbbbbbb...............bbbbbbbbbqqqqqqqq
+  4 .........qqqqqqqqbbbbbbbbb...............bbbbbbbbbqqqqqqqq
+  5 .........qqqqqqqqbbbbbbbbb...............bbbbbbbbbqqqqqqqq
+  6 .........qqqqqqqqbbbbbbbbb...............bbbbbbbbbqqqqqqqq
+  7 .........q.......bbbbbbbbb...............bbbbbbbbb.......q
+  8 .........q...............................................q
+  9 .........q...............................................q
+ 10 .........q...............................................q
+ 11 .........q.......bbbbbbbbb...............bbbbbbbbb.......q
+ 12 .........qqqqqqqqbbbbbbbbb...............bbbbbbbbbqqqqqqqq
+ 13 .........qqqqqqqqbbbbbbbbb...............bbbbbbbbbqqqqqqqq
+ 14 .........qqqqqqqqbbbbbbbbb...............bbbbbbbbbqqqqqqqq
+ 15 .........qqqqqqqqbbbbbbbbb...............bbbbbbbbbqqqqqqqq
+ 16 .................bbbbbbbbb...............bbbbbbbbb
+ 17 .................bbbbbbbbb...............bbbbbbbbb
 layer y -58
-  4 ........mmmm.......nnn.....................nnn.......mmmm
-  5 ........mmmm.......nnn.....................nnn.......mmmm
-  6 ........m...............................................m
-  7 ........m...............................................m
-  8 ........m...............................................m
-  9 ........m...............................................m
- 10 ........m...............................................m
- 11 ........mmmm.......nnn.....................nnn.......mmmm
- 12 ........mmmm.......nnn.....................nnn.......mmmm
+  3 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  4 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  5 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  6 .........qqqqqqqqqq.............................qqqqqqqqqq
+  7 .........q...............................................q
+  8 .........q...............................................q
+  9 .........q...............................................q
+ 10 .........q...............................................q
+ 11 .........q...............................................q
+ 12 .........qqqqqqqqqq.............................qqqqqqqqqq
+ 13 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+ 14 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+ 15 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
 layer y -57
-  4 ........mmmm.......nnn.....................nnn.......mmmm
-  5 ........mmmm.......nnn.....................nnn.......mmmm
-  6 ........m...............................................m
-  7 ........m...............................................m
-  8 ........m...............................................m
-  9 ........m...............................................m
- 10 ........m...............................................m
- 11 ........mmmm.......nnn.....................nnn.......mmmm
- 12 ........mmmm.......nnn.....................nnn.......mmmm
+  3 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  4 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  5 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  6 .........qqqqqqqqqq.............................qqqqqqqqqq
+  7 .........q...............................................q
+  8 .........q...............................................q
+  9 .........q...............................................q
+ 10 .........q...............................................q
+ 11 .........q...............................................q
+ 12 .........qqqqqqqqqq.............................qqqqqqqqqq
+ 13 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+ 14 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+ 15 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
 layer y -56
-  4 ........mmmm.......nnn.....................nnn.......mmmm
-  5 ........mmmm.......nnn.....................nnn.......mmmm
-  6 ........m...............................................m
-  7 ........m...............................................m
-  8 ........m...............................................m
-  9 ........m...............................................m
- 10 ........m...............................................m
- 11 ........mmmm.......nnn.....................nnn.......mmmm
- 12 ........mmmm.......nnn.....................nnn.......mmmm
+  3 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  4 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  5 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  6 .........onrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrnh
+  7 .........q.......r.......r.......r.......r.......r.......q
+  8 .........q.......r.......r.......r.......r.......r.......q
+  9 .........q.......r.......r.......r.......r.......r.......q
+ 10 .........q.......r.......r.......r.......r.......r.......q
+ 11 .........q.......r.......r.......r.......r.......r.......q
+ 12 .........olrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrlh
+ 13 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+ 14 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+ 15 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
 layer y -55
-  4 ........mmmm.......nnn.....................nnn.......mmmm
-  5 ........jkmm.......nnn....a.....a.....a....nnn.......mmke
-  6 ........ppppppppppppppppppppppppppppppppppppppppppppppppp
-  7 ........ooooooooooooooooooooooooooooooooooooooooooooooooo
-  8 ........ooooooooooooooooooooooooooooooooooooooooooooooooo
-  9 ........ooooooooooooooooooooooooooooooooooooooooooooooooo
- 10 ........ppppppppppppppppppppppppppppppppppppppppppppppppp
- 11 ........himm.......nnn....a.....a.....a....nnn.......mmid
- 12 ........mmmm.......nnn.....................nnn.......mmmm
+  3 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  4 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  5 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  6 .........mnnrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrnng
+  7 .........ttttttttttttttttttttttttttttttttttttttttttttttttt
+  8 .........sssssssssssssssssssssssssssssssssssssssssssssssss
+  9 .........sssssssssssssssssssssssssssssssssssssssssssssssss
+ 10 .........sssssssssssssssssssssssssssssssssssssssssssssssss
+ 11 .........ttttttttttttttttttttttttttttttttttttttttttttttttt
+ 12 .........kllrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrlle
+ 13 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+ 14 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+ 15 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
 layer y -54
-  4 ........mmmm.......nnn.....................nnn.......mmmm
-  5 ........mllm.......nnn....a.....a.....a....nnn.......mllm
-  6 ........vwwwssssssswwwssssssssssssssssssssswwwssssssswwwr
- 10 ........tuuusssssssuuusssssssssssssssssssssuuusssssssuuuq
- 11 ........mllm.......nnn....a.....a.....a....nnn.......mllm
- 12 ........mmmm.......nnn.....................nnn.......mmmm
+  3 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  4 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  5 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  6 .........qpppqqqqqq......a...a...a...a...a......qqqqqqpppq
+  7 .........zAAAAAAAAAwwwwwwwwwwwwwwwwwwwwwwwwwwwwwAAAAAAAAAv
+ 11 .........xyyyyyyyyywwwwwwwwwwwwwwwwwwwwwwwwwwwwwyyyyyyyyyu
+ 12 .........qpppqqqqqq......a...a...a...a...a......qqqqqqpppq
+ 13 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+ 14 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+ 15 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
 layer y -53
-  4 ...................nnn.....................nnn
-  5 ..........fgc......nnn....a.....a.....a....nnn......fgc
- 11 ..........fgc......nnn....a.....a.....a....nnn......fgc
- 12 ...................nnn.....................nnn
+  3 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  4 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  5 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  6 .........qqnnnqqqqq......a...a...a...a...a......qqqqqnnnqq
+ 12 .........qqlllqqqqq......a...a...a...a...a......qqqqqlllqq
+ 13 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+ 14 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+ 15 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
 layer y -52
-  4 ...................nnn.....................nnn
-  5 ............fc.....nnn....a.fgggggggc.a....nnn.....fc
- 11 ............fc.....nnn....a.fgggggggc.a....nnn.....fc
- 12 ...................nnn.....................nnn
+  3 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  4 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  5 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+  6 .........qqqnnnqqqq......a...aijjjjjca...a......qqqqnnnqqq
+ 12 .........qqqlllqqqq......a...aijjjjjca...a......qqqqlllqqq
+ 13 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+ 14 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
+ 15 .........qqqqqqqqqqrrrrr...................rrrrrqqqqqqqqqq
 layer y -51
-  4 ...................nnn.....................nnn
-  5 .............fc....nnn....fgc.......fgc....nnn....fc
- 11 .............fc....nnn....fgc.......fgc....nnn....fc
- 12 ...................nnn.....................nnn
+  3 ...................rrrrr...................rrrrr
+  4 ...................rrrrr...................rrrrr
+  5 ...................rrrrr...................rrrrr
+  6 .............ijc.a.......a.ijjjjjjjjjjjc.a.......a.ijc
+ 12 .............ijc.a.......a.ijjjjjjjjjjjc.a.......a.ijc
+ 13 ...................rrrrr...................rrrrr
+ 14 ...................rrrrr...................rrrrr
+ 15 ...................rrrrr...................rrrrr
 layer y -50
-  4 ...................nnn.....................nnn
-  5 ..............fgc..nnn..fgc...........fgc..nnn..fgc
- 11 ..............fgc..nnn..fgc...........fgc..nnn..fgc
- 12 ...................nnn.....................nnn
+  3 ...................rrrrr...................rrrrr
+  4 ...................rrrrr...................rrrrr
+  5 ...................rrrrr...................rrrrr
+  6 ..............ijca.......aijjjc.....ijjjca.......aijc
+ 12 ..............ijca.......aijjjc.....ijjjca.......aijc
+ 13 ...................rrrrr...................rrrrr
+ 14 ...................rrrrr...................rrrrr
+ 15 ...................rrrrr...................rrrrr
 layer y -49
-  4 ...................nnn.....................nnn
-  5 ................fc.nnnggc...............fggnnn.fc
- 11 ................fc.nnnggc...............fggnnn.fc
- 12 ...................nnn.....................nnn
+  3 ...................rrrrr...................rrrrr
+  4 ...................rrrrr...................rrrrr
+  5 ...................rrrrr...................rrrrr
+  6 ...............ijc.......ijc...........ijc.......ijc
+ 12 ...............ijc.......ijc...........ijc.......ijc
+ 13 ...................rrrrr...................rrrrr
+ 14 ...................rrrrr...................rrrrr
+ 15 ...................rrrrr...................rrrrr
 layer y -48
-  4 ...................nnn.....................nnn
-  5 .................fgnnkc...................fknngc
- 11 .................fgnnic...................finngc
- 12 ...................nnn.....................nnn
+  3 ...................rrrrr...................rrrrr
+  4 ...................rrrrr...................rrrrr
+  5 ...................rrrrr...................rrrrr
+  6 ................ijc.....ijc.............ijc.....ijc
+ 12 ................ijc.....ijc.............ijc.....ijc
+ 13 ...................rrrrr...................rrrrr
+ 14 ...................rrrrr...................rrrrr
+ 15 ...................rrrrr...................rrrrr
 layer y -47
-  4 ...................nnn.....................nnn
-  5 ..................fkke.....................jkkc
- 11 ..................fiid.....................hiic
- 12 ...................nnn.....................nnn
+  3 ...................rrrrr...................rrrrr
+  4 ...................rrrrr...................rrrrr
+  5 ...................rrrrr...................rrrrr
+  6 .................ijg...mjc...............ijg...mjc
+ 12 .................ije...kjc...............ije...kjc
+ 13 ...................rrrrr...................rrrrr
+ 14 ...................rrrrr...................rrrrr
+ 15 ...................rrrrr...................rrrrr
 layer y -46
-  4 ...................nnn.....................nnn
-  5 ...................nkn.....................nkn
- 11 ...................nin.....................nin
- 12 ...................nnn.....................nnn
+  3 ...................rrrrr...................rrrrr
+  4 ...................rrrrr...................rrrrr
+  5 ...................rrrrr...................rrrrr
+  6 ..................innrnnc.................innrnnc
+  7 .....................r.......................r
+  8 .....................r.......................r
+  9 .....................r.......................r
+ 10 .....................r.......................r
+ 11 .....................r.......................r
+ 12 ..................illrllc.................illrllc
+ 13 ...................rrrrr...................rrrrr
+ 14 ...................rrrrr...................rrrrr
+ 15 ...................rrrrr...................rrrrr
 layer y -45
-  4 ...................nnn.....................nnn
-  5 ...................nnn.....................nnn
- 11 ...................nnn.....................nnn
- 12 ...................nnn.....................nnn
+  3 ...................rrrrr...................rrrrr
+  4 ...................rrrrr...................rrrrr
+  5 ...................rrrrr...................rrrrr
+  6 ...................mnpng...................mnpng
+  7 .....................r.......................r
+  8 .....................r.......................r
+  9 .....................r.......................r
+ 10 .....................r.......................r
+ 11 .....................r.......................r
+ 12 ...................klple...................klple
+ 13 ...................rrrrr...................rrrrr
+ 14 ...................rrrrr...................rrrrr
+ 15 ...................rrrrr...................rrrrr
 layer y -44
-  4 ...................nnn.....................nnn
-  5 ...................nnn.....................nnn
- 11 ...................nnn.....................nnn
- 12 ...................nnn.....................nnn
+  3 ...................rrrrr...................rrrrr
+  4 ...................rrrrr...................rrrrr
+  5 ...................rrrrr...................rrrrr
+  6 ....................mng.....................mng
+ 12 ....................kle.....................kle
+ 13 ...................rrrrr...................rrrrr
+ 14 ...................rrrrr...................rrrrr
+ 15 ...................rrrrr...................rrrrr
 layer y -43
-  4 ...................nnn.....................nnn
-  5 ...................nnn.....................nnn
- 11 ...................nnn.....................nnn
- 12 ...................nnn.....................nnn
+  3 ...................rrrrr...................rrrrr
+  4 ...................rrrrr...................rrrrr
+  5 ...................rrrrr...................rrrrr
+  6 .....................f.......................f
+ 12 .....................d.......................d
+ 13 ...................rrrrr...................rrrrr
+ 14 ...................rrrrr...................rrrrr
+ 15 ...................rrrrr...................rrrrr
+layer y -42
+  3 ...................rrrrr...................rrrrr
+  4 ...................rrrrr...................rrrrr
+  5 ...................rrrrr...................rrrrr
+ 13 ...................rrrrr...................rrrrr
+ 14 ...................rrrrr...................rrrrr
+ 15 ...................rrrrr...................rrrrr
+layer y -41
+  3 ...................rrrrr...................rrrrr
+  4 ...................rrrrr...................rrrrr
+  5 ...................rrrrr...................rrrrr
+  6 ...................rrrrr...................rrrrr
+  7 ...................rrrrr...................rrrrr
+  8 ...................rrrrr...................rrrrr
+  9 ...................rrrrr...................rrrrr
+ 10 ...................rrrrr...................rrrrr
+ 11 ...................rrrrr...................rrrrr
+ 12 ...................rrrrr...................rrrrr
+ 13 ...................rrrrr...................rrrrr
+ 14 ...................rrrrr...................rrrrr
+ 15 ...................rrrrr...................rrrrr
+layer y -40
+  3 ...................rrrrr...................rrrrr
+  4 ...................rrrrr...................rrrrr
+  5 ...................rrrrr...................rrrrr
+  6 ...................rrrrr...................rrrrr
+  7 ...................rrrrr...................rrrrr
+  8 ...................rrrrr...................rrrrr
+  9 ...................rrrrr...................rrrrr
+ 10 ...................rrrrr...................rrrrr
+ 11 ...................rrrrr...................rrrrr
+ 12 ...................rrrrr...................rrrrr
+ 13 ...................rrrrr...................rrrrr
+ 14 ...................rrrrr...................rrrrr
+ 15 ...................rrrrr...................rrrrr
+layer y -39
+  3 ...................rrrrr...................rrrrr
+  4 ...................rrrrr...................rrrrr
+  5 ...................rrrrr...................rrrrr
+  6 ...................rrrrr...................rrrrr
+  7 ...................rrrrr...................rrrrr
+  8 ...................rrrrr...................rrrrr
+  9 ...................rrrrr...................rrrrr
+ 10 ...................rrrrr...................rrrrr
+ 11 ...................rrrrr...................rrrrr
+ 12 ...................rrrrr...................rrrrr
+ 13 ...................rrrrr...................rrrrr
+ 14 ...................rrrrr...................rrrrr
+ 15 ...................rrrrr...................rrrrr
+layer y -38
+  3 ...................rrrrr...................rrrrr
+  4 ...................rrrrr...................rrrrr
+  5 ...................rrrrr...................rrrrr
+ 13 ...................rrrrr...................rrrrr
+ 14 ...................rrrrr...................rrrrr
+ 15 ...................rrrrr...................rrrrr

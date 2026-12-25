@@ -125,7 +125,7 @@ CASES = MappingProxyType({
         case(
             "through-arch",
             "strait",
-            "Ribs 4 deep, hangers and beams every 6, and a look accepted in game",
+            "Ribs 3 deep, hangers every 4, posts and beams every 8, and a look accepted in game",
             real="through-arch",
             **STRAIT,
         ),

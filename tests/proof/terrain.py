@@ -299,7 +299,7 @@ STRAIT_LINE = (10, 148)
 STRAIT_Z = 24
 # How deep the rock lies, and how far in from each end of the line.
 STRAIT_BANK_ROCK = -7
-STRAIT_BANK_REACH = 6
+STRAIT_BANK_REACH = 7
 
 
 def strait_surface(x, _z):

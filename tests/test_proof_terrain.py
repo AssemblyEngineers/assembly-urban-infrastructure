@@ -699,17 +699,19 @@ class StraitTest(TerrainTest):
                 self.assertEqual([deck - 1] * 2, [land.surface(x, z) for x in (start, end)])
                 self.assertTrue(all(land.surface(x, z) < deck for x in range(start, end + 1)))
 
-    def test_hangers_posts_and_crossbeams_stand_exactly_every_6(self):
+    def test_hangers_posts_and_crossbeams_stand_in_even_bays(self):
         arch = structure_type("std_arch")
         (start, _, _), (end, _, _) = CASES["through-arch"].points["line"]
         water = CASES["through-arch"].points["water_x"]
 
         self.assertTrue(start < water[0] and water[1] < end)
-        for brace in ("hanger", "post", "crossbeam"):
+        # The line is 138 stations, which neither 4 nor 8 divides.
+        for brace, spacing, bays_of in (("hanger", 4, {4, 5}), ("post", 8, {8, 9}),
+                                        ("crossbeam", 8, {8, 9})):
             every = number(record(arch, f"brace = {brace}"), "every")
             with self.subTest(brace):
-                self.assertEqual(6, every)
-                self.assertEqual({every}, gaps(places(end - start, every, 1)))
+                self.assertEqual(spacing, every)
+                self.assertEqual(bays_of, gaps(places(end - start, every, 1)))
 
     def test_the_water_is_deep_over_a_bed_that_bears_piers(self):
         land = ground("strait")
@@ -727,10 +729,10 @@ class StraitTest(TerrainTest):
         land = ground("strait")
         foot = record(structure_type("std_arch"), "part = springing at = 0")
         long, across = number(foot, "long"), number(foot, "across")
+        wide = number(foot, "wide", 2)
         rib = record(structure_type("std_arch"), "name = rib")
         outer = DECK_WIDTH // 2 + across
-        # The springing gives no `footing_out` and no `footing_deep`, so each is 1.
-        out, footing = 1, 1
+        out, footing = number(foot, "footing_out", 1), number(foot, "footing_deep", 1)
 
         water = CASES["through-arch"].points["water_level"]
         self.assertGreaterEqual(deck - water - 1, CLEAR_OVER_WATER)
@@ -741,8 +743,8 @@ class StraitTest(TerrainTest):
             top = guide_height(rib, end - start, first + long // 2, deck) - number(rib, "deep")
             low_x = max(start, start + first - out)
             xs = range(low_x, min(end, start + first + long - 1 + out) + 1)
-            for low in (z - outer, z + outer - 1):
-                zs = range(low - out, low + 1 + out + 1)
+            for low in (z - outer, z + outer - wide + 1):
+                zs = range(low - out, low + wide + out)
                 with self.subTest(x=xs, z=zs):
                     self.assertBears("strait", xs, zs)
                     rock = max(land.bearing(x, column) for x in xs for column in zs)

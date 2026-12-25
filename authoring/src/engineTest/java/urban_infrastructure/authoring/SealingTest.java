@@ -275,6 +275,33 @@ final class SealingTest {
     assertEquals(List.of("test:one"), pillar);
   }
 
+  /// A through arch of the test's own, with ribs 4 deep. The blocks of the case below were found on
+  /// it.
+  private static final String SLIM_ARCH =
+      """
+      bridge_type slim_arch {
+        max_span = 4096
+        guides = [
+          { name = rib side = both across = 2 up = -9 up_middle = 3 share_middle = 1/8 wide = 2 deep = 4 part = rib },
+          { name = edge side = both across = 1 },
+          { name = under side = both across = 1 base = soffit up = -1 },
+          { name = rail side = both }
+        ]
+        supports = [
+          { part = springing at = 0 to = rib side = both across = 2 long = 3 footing = footing },
+          { part = springing at = 1 to = rib side = both across = 2 long = 3 footing = footing }
+        ]
+        braces = [
+          { brace = hanger from = rib from_across = -1 to = edge where = above every = 6 },
+          { brace = post from = rib from_across = -1 to = edge where = below every = 6 },
+          { brace = crossbeam joint = crossbeam_joint from = under to = under to_side = opposite every = 6 }
+        ]
+        slots = [
+          { name = parapet follows = rail up = 1 }
+        ]
+      }
+      """;
+
   /// The Engine fills a block beside a bend only while the stretches of both its offsets are in the
   /// sweep. One that goes with a stretch given up for the host's deck is saved by itself.
   @Test
@@ -296,7 +323,7 @@ final class SealingTest {
         at(12, 99, -12),
         at(13, 99, -11));
     assertHas(
-        EngineSite.builtIn("std_arch").replaceAll("max_span = \\d+", "max_span = 4096"),
+        SLIM_ARCH,
         BRIDGE,
         EngineSite.line(
             List.of(

@@ -61,7 +61,8 @@ TYPES = {
     # High enough that the springings stand clear of the ground.
     "std_arch": Shape("bridge", 48, 28, 12, 16, 8),
     "std_truss": Shape("bridge", 24, 15, 7, 4, 6),
-    "std_suspension": Shape("bridge", 48, 28, 12, 6, 8),
+    # Its towers stand four blocks out, and their footings two further.
+    "std_suspension": Shape("bridge", 48, 28, 12, 6, 9),
     # Deep enough that the batter steps out more than once.
     "std_retaining": Shape("wall", 17, 14, 9, 9, 7, ("top = line",)),
     "std_headwall": Shape("wall", 12, 10, 6, 6, 6, ground=6),

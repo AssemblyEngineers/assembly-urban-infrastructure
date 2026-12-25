@@ -23,7 +23,7 @@ only the walls of a lock or a weir hold its water.
 | --- | --- | --- |
 | `ridge-tunnel` | `ridge` | 7 clear blocks throughout, a two-layer roof, ribs and lamps at spacing, 2 layers of cover, and the ridge restored, with the cave lined through |
 | `portal-bents` | `valley` | Bents at 12-block centers, founded legs and the crosshead on the soffit |
-| `through-arch` | `strait` | Ribs 4 deep, hangers and beams every 6, and a look accepted in game |
+| `through-arch` | `strait` | Ribs 3 deep, hangers every 4, posts and beams every 8, and a look accepted in game |
 | `road-below` | `wide_road` | The bent that would stand in the road is skipped, the span doubles and clearance holds across the full width, with exactly 4 clear at the road's higher side and 5 at the center line |
 | `low-soffit` | `valley` | The check fails a deck with 4 clear blocks over the road at the center line and 3 at its higher side, so only a check of the full width fails it |
 | `hollow-wall` | `cut` | A wall unbroken to bearing on three solid courses, with returns that close the hollow |
