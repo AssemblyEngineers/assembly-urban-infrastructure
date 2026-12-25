@@ -298,6 +298,40 @@ final class CheckedLayoutTest {
     assertEquals(0, arch.braceLines().stream().filter(beam -> beam.row() >= 3).count());
   }
 
+  /// Beside rock that stands over the deck, on a slant and on one that climbs, a footing ends under
+  /// the deck in every column of blocks that the deck has and no column of a leg does.
+  @Test
+  void noFootingReachesOverAColumnOfTheDeck() {
+    LongBinaryOperator banks = (x, z) -> x < 12 || x > 36 ? 110 : BED;
+    for (long rise : new long[] {0, 3, 8}) {
+      for (long aside : new long[] {10, 20, 30}) {
+        StructureLine line = EngineSite.straight(48, rise, aside);
+        TypeDeck deck = TypeDeck.section(new Name("deck_9"));
+        TypeLayout layout =
+            layout(TypeLayoutTest.builtIn(), "std_suspension", line, deck, ground(banks));
+        Laid laid = laid(layout, line, deck);
+        var floors = new HashMap<Position, Long>();
+        surface(laid)
+            .forEach(at -> floors.merge(new Position(at.x(), 0, at.z()), at.y(), Math::min));
+        var legs = new HashSet<Position>();
+        layout.members().supports().forEach(leg -> legs.addAll(columnsOf(leg.column())));
+
+        var over =
+            laid.cells().entrySet().stream()
+                .filter(set -> COLUMN.matcher(set.getValue().part().orElseThrow().tag()).matches())
+                .map(Map.Entry::getKey)
+                .filter(at -> !legs.contains(new Position(at.x(), 0, at.z())))
+                .filter(at -> {
+                  Long floor = floors.get(new Position(at.x(), 0, at.z()));
+                  return floor != null && at.y() >= floor;
+                })
+                .toList();
+
+        assertEquals(List.of(), over, rise + " up and " + aside + " aside");
+      }
+    }
+  }
+
   /// The member says nothing about a line that runs under the deck.
   @Test
   void aBeamUnderTheDeckIsLaidWhateverItsRecordAsksToLeaveClear() {
