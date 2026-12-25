@@ -53,9 +53,10 @@ bridge_type std_beam {
 # A long single span over a valley or a river. Two ribs rise from springings below the deck to high
 # over it, and a girder runs under each side of the deck. The girders hang from the ribs where these
 # are above them and stand on posts where these are below. Over the middle half, beams cross from one
-# side to the other, high enough to pass under on a span of 38 stations or more. The guide `crown`
-# that carries those beams has the height of the rib at the quarters, so a copy that changes the
-# height of the rib changes that of the crown with it.
+# side to the other. They set `clear_over_deck`, so one that would leave less than 4 blocks clear over
+# the deck is not laid, and a short span has fewer of them, or none. The guide `crown` that carries
+# those beams has the height of the rib at the quarters, so a copy that changes the height of the rib
+# changes that of the crown with it.
 bridge_type std_arch {
   max_span = 320
   guides = [
@@ -95,7 +96,15 @@ bridge_type std_arch {
     { brace = hanger from = rib from_across = -1 to = girder where = above every = 4 },
     { brace = post from = rib from_across = -1 to = girder where = below every = 8 },
     { brace = crossbeam joint = crossbeam_joint from = under to = under to_side = opposite every = 8 },
-    { brace = crossbeam joint = crossbeam_joint from = crown to = crown to_side = opposite every = 12 },
+    {
+      brace = crossbeam
+      joint = crossbeam_joint
+      from = crown
+      to = crown
+      to_side = opposite
+      every = 12
+      clear_over_deck = 4
+    },
     {
       brace = crossbeam
       joint = crossbeam_joint
@@ -105,6 +114,7 @@ bridge_type std_arch {
       every = 12
       from_up = -1
       to_up = -1
+      clear_over_deck = 4
     }
   ]
   slots = [

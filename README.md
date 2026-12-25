@@ -859,9 +859,9 @@ what it is on.
 `std_arch` and `std_suspension` are drawn for long spans and are heavy on short ones. Up to about 50
 stations each anchorage of a suspension bridge reaches its tower, so no side span shows. The beams
 between the ribs of an arch have the height of the rib at the quarters, so the shorter the bridge,
-the lower they cross the road. They leave 4 blocks clear over the deck at 38 stations, 2 at 25 and
-none at 13. No row of the check sees this, since a beam from one side to the other is not beside the
-deck. Under 38 stations, use another type, or a copy without the two braces from `crown`.
+the lower they would cross the road. `std_arch` lays one only where it leaves 4 blocks clear over the
+deck ([`clear_over_deck`](docs/types.md#braces)), so a short arch has fewer beams. A level one has
+all of them from 38 stations, only the upper ones from 31, and none from 11 to 30.
 
 On a bend a cable can share a column with the edge of the deck, since both round to the same
 blocks, and the diagonals of a truss and their joints can stand over the outer columns. The check
