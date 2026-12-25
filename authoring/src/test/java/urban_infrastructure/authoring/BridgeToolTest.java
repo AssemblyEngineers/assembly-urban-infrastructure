@@ -11,9 +11,11 @@ import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.Pick;
+import org.assemblyengine.authoring.api.RangeLine;
 import org.assemblyengine.authoring.api.SequenceGesture;
 import org.assemblyengine.authoring.api.SequenceInput;
 import org.assemblyengine.authoring.api.Session;
+import org.assemblyengine.authoring.api.State;
 import org.assemblyengine.authoring.api.ToolDeclaration;
 import org.assemblyengine.authoring.api.ToolInputRefused;
 import org.assemblyengine.authoring.api.ToolRange;
@@ -22,6 +24,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 final class BridgeToolTest {
   private static final List<Position> PATH =
@@ -88,6 +91,111 @@ final class BridgeToolTest {
     return session.commit().edits().stream()
         .map((Edit edit) -> edit.member().text() + " = " + edit.text())
         .toList();
+  }
+
+  /// An element as the Engine hands it to a pick, which refuses to read a member it leaves out.
+  static Element host(String name, Map<String, Object> members) {
+    return (Element)
+        Proxy.newProxyInstance(
+            Element.class.getClassLoader(),
+            new Class<?>[] {Element.class},
+            (_, method, arguments) -> {
+              if (method.getName().equals("name")) return new Name(name);
+              var value = members.get(((Name) arguments[0]).text());
+              if (value == null) throw new IllegalStateException("omitted");
+              return value;
+            });
+  }
+
+  /// A road whose line has these corners and no inner radius written.
+  private static Element road(Position... corners) {
+    return host("main_street", Map.of("line", List.of(corners)));
+  }
+
+  private static State pickElements(Session session, Element... elements) {
+    return session.pickElements(new Name("road"), List.of(elements));
+  }
+
+  private static List<RangeLine> line(Position... stations) {
+    return List.of(new RangeLine(new Name("stations"), 0, List.of(stations)));
+  }
+
+  /// The reason that a refused input gives.
+  static String reason(Executable input) {
+    return assertThrows(ToolInputRefused.class, input).text().orElseThrow();
+  }
+
+  @Test
+  void givesTheStationsOfAPickedRoadAsALineAndKeepsItOverARange() {
+    Session session = onNewBridge();
+    var climbing = road(new Position(0, 64, 0), new Position(4, 66, 0));
+    var stations =
+        line(
+            new Position(0, 64, 0),
+            new Position(1, 65, 0),
+            new Position(2, 65, 0),
+            new Position(3, 66, 0),
+            new Position(4, 66, 0));
+
+    assertEquals(stations, pickElements(session, climbing).lines());
+    assertEquals(List.of("carries = main_street"), written(session));
+    range(session, 1, 3);
+    assertEquals(stations, session.state().lines());
+  }
+
+  @Test
+  void showsNoLineOnceTheRoadIsClearedOrPickedByName() {
+    var flat = road(new Position(0, 64, 0), new Position(4, 64, 0));
+    Session cleared = onNewBridge();
+    pickElements(cleared, flat);
+    Session named = onNewBridge();
+    pickElements(named, flat);
+
+    assertEquals(List.of(), pickElements(cleared).lines());
+    pick(named, "other_street");
+
+    assertEquals(List.of(), named.state().lines());
+    assertEquals(List.of("carries = other_street"), written(named));
+  }
+
+  @Test
+  void picksARoadThatGivesNoLineAndShowsNone() {
+    var unreadable =
+        List.of(
+            host("main_street", Map.of()),
+            road(new Position(0, 64, 0)),
+            road(new Position(0, 64, 0), new Position(2_000_000, 64, 0)),
+            road(new Position(0, 40_000_000, 0), new Position(4, 64, 0)),
+            road(new Position(0, 64, 0), new Position(70_000, 64, 0)),
+            road(new Position(0, 64, 0), new Position(8, 64, 0), new Position(0, 64, 0)));
+    for (Element host : unreadable) {
+      Session session = onNewBridge();
+
+      assertEquals(List.of(), pickElements(session, host).lines());
+      assertEquals(List.of("carries = main_street"), written(session));
+    }
+  }
+
+  @Test
+  void saysWhyARoadCannotBePicked() {
+    var flat = road(new Position(0, 64, 0), new Position(4, 64, 0));
+    var crossing = Map.<String, Object>of("crosses", List.of(new Name("main_street")));
+    Session drawn = onNewBridge();
+    draw(drawn, PATH);
+
+    assertEquals(
+        "A bridge with a path, width, section or radius of its own cannot carry a road.",
+        reason(() -> pickElements(begin(Map.of("width", 7L)), flat)));
+    assertEquals(
+        "This bridge has a drawn path, so it cannot carry a road.",
+        reason(() -> pickElements(drawn, flat)));
+    assertEquals(
+        "The tool cannot take away what this bridge carries. Pick another road to replace it.",
+        reason(() -> clearPick(begin(Map.of("carries", "road")))));
+    assertEquals(
+        "This bridge crosses that road, so it cannot carry it.",
+        reason(() -> pickElements(begin(crossing), flat)));
+    assertEquals(List.of(), drawn.state().lines());
   }
 
   @Test

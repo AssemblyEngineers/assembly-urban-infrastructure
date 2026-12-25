@@ -43,11 +43,14 @@ class UrbanInfrastructureHostTest {
   private static final String PATH_1 = "path = [[2, -46, 25], [29, -46, 25]]";
   private static final String PATH_2 = "path = [[2, -46, 27], [29, -46, 27]]";
 
-  /// What Studio says when the authoring tool refuses an input. A tool can't send words of its own.
+  /// Why the bridge tool refuses a road, in the words it gives Studio.
+  private static final String OWN_LINE_REFUSED =
+      "A bridge with a path, width, section or radius of its own cannot carry a road.";
 
-  private static final String PICK_REFUSED =
-      "The selection didn’t change. Check the selected elements and preview again.";
+  private static final String EMPTY_PICK_REFUSED =
+      "The tool cannot take away what this bridge carries. Pick another road to replace it.";
 
+  /// What Studio says when the authoring tool refuses a range and gives no words.
   private static final String RANGE_REFUSED =
       "The range didn’t change. Check both endpoints and preview again.";
 
@@ -313,8 +316,13 @@ class UrbanInfrastructureHostTest {
           "the pick refused");
       window.run("tools.draw-remove");
 
-      // A road and then a path: nothing is saved.
+      // A road and then a path: nothing is saved. The road's line has Studio ask for stations, and
+      // it takes no point until it has them.
       pickRoad(window);
+      window.await(
+          () -> "Finish choosing the stations first.".equals(window.reason("tools.draw")),
+          "the stations asked for");
+      window.typeRange("1", "26");
       draw(window, 25);
       finishInVain(window);
       assertFalse(edt(() -> window.design("post.ae")).contains("bridge"));
@@ -322,7 +330,7 @@ class UrbanInfrastructureHostTest {
       window.run("tools.draw-remove");
       window.run("tools.draw-remove");
       window.run("tools.commit");
-      window.awaitDesign("post.ae", "bridge bridge_1 {", "carries = road");
+      window.awaitDesign("post.ae", "bridge bridge_1 {", "carries = road", "from = 1", "to = 26");
       assertFalse(edt(() -> window.design("post.ae")).contains("path"));
     }
   }
@@ -343,7 +351,7 @@ class UrbanInfrastructureHostTest {
 
       reopen(window, "bridge_1", "bridge");
       pickRoad(window);
-      window.await(() -> window.said(PICK_REFUSED), "the road refused");
+      window.await(() -> window.said(OWN_LINE_REFUSED), "the road refused");
       window.run("tools.cancel");
       window.typeRange("1", "26");
       window.await(() -> window.said(RANGE_REFUSED), "the stations refused");
@@ -376,7 +384,7 @@ class UrbanInfrastructureHostTest {
       reopen(window, "bridge_1", "bridge");
       window.run("tools.pick");
       window.run("tools.pick");
-      window.await(() -> window.said(PICK_REFUSED), "the empty pick refused");
+      window.await(() -> window.said(EMPTY_PICK_REFUSED), "the empty pick refused");
       window.run("tools.cancel");
       window.run("tools.commit");
       window.awaitDesign("post.ae", placed);

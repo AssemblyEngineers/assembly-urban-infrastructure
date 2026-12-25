@@ -13,6 +13,7 @@ import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.OverlayLine;
 import org.assemblyengine.authoring.api.OverlayStyle;
 import org.assemblyengine.authoring.api.Pick;
+import org.assemblyengine.authoring.api.RangeLine;
 import org.assemblyengine.authoring.api.SequenceGesture;
 import org.assemblyengine.authoring.api.SequenceInput;
 import org.assemblyengine.authoring.api.Session;
@@ -122,6 +123,100 @@ final class FixturesToolTest {
             new Pick(new Name("road"), List.of(new Name("road")), 0, 1)),
         tool.picks());
     assertEquals(List.of(new ToolRange(new Name("stations"))), tool.ranges());
+  }
+
+  /// A host whose line at `member` is level and runs along x.
+  private static Element straight(String name, String member, int length) {
+    var corners = List.of(new Position(0, 64, 0), new Position(length, 64, 0));
+    return BridgeToolTest.host(name, Map.of(member, corners));
+  }
+
+  private static List<Position> stationsAlongX(int length) {
+    return IntStream.rangeClosed(0, length).mapToObj(x -> new Position(x, 64, 0)).toList();
+  }
+
+  private static List<List<Position>> shown(Session session) {
+    return session.state().lines().stream().map(RangeLine::cells).toList();
+  }
+
+  private static void pickElements(Session session, String pick, Element... elements) {
+    session.pickElements(new Name(pick), List.of(elements));
+  }
+
+  @Test
+  void givesTheStationsOfAPickedRoadOrOfAStructureOnItsOwnPath() {
+    Session road = onNewElement();
+    Session bridge = onNewElement();
+
+    pickElements(road, "road", straight("main_street", "line", 3));
+    pickElements(bridge, "structure", straight("arch", "path", 4));
+
+    assertEquals(List.of(stationsAlongX(3)), shown(road));
+    assertEquals(List.of(stationsAlongX(4)), shown(bridge));
+    range(bridge, 1, 2);
+    assertEquals(List.of(stationsAlongX(4)), shown(bridge));
+  }
+
+  @Test
+  void givesNoLineForAStructureThatCarriesARoad() {
+    Session session = onNewElement();
+
+    pickElements(
+        session, "structure", BridgeToolTest.host("arch", Map.of("carries", new Name("road"))));
+
+    assertEquals(List.of(), session.state().lines());
+    assertEquals(
+        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART), written(session));
+  }
+
+  @Test
+  void keepsTheLineOfOnePickWhenTheOtherIsClearedAndDropsItWithItsOwn() {
+    Session session = onNewElement();
+    pickElements(session, "road", straight("main_street", "line", 3));
+
+    pickElements(session, "structure");
+
+    assertEquals(List.of(stationsAlongX(3)), shown(session));
+    pickElements(session, "road");
+    assertEquals(List.of(), session.state().lines());
+    pickElements(session, "road", straight("main_street", "line", 3));
+    pickRoad(session, "other_street");
+    assertEquals(List.of(), session.state().lines());
+  }
+
+  @Test
+  void saysWhyAnElementCannotBePicked() {
+    var bridge = straight("arch", "path", 4);
+    var street = straight("main_street", "line", 3);
+    Session drawn = onNewElement();
+    draw(drawn, PATH);
+    Session onRoad = onNewElement();
+    pickElements(onRoad, "road", street);
+    Session onBridge = onNewElement();
+    pickElements(onBridge, "structure", bridge);
+
+    assertEquals(
+        "Fixtures with a path of their own cannot be put on a picked element.",
+        BridgeToolTest.reason(() -> pickElements(drawn, "road", street)));
+    assertEquals(
+        "The tool cannot take away what these fixtures carry. Pick another to replace it.",
+        BridgeToolTest.reason(() -> pickStructure(begin(Map.of("carries", "arch")))));
+    assertEquals(
+        "These fixtures write a side, offset, radius or max_grade, or follow a line, so they cannot"
+            + " go to a slot.",
+        BridgeToolTest.reason(
+            () -> pickElements(begin(Map.of("offset", 2L)), "structure", bridge)));
+    assertEquals(
+        "These fixtures write a slot or radius, or a side and offset that do not fit beside a road.",
+        BridgeToolTest.reason(
+            () -> pickElements(begin(Map.of("slot", "parapet")), "road", street)));
+    assertEquals(
+        "A road is picked already. Clear it first.",
+        BridgeToolTest.reason(() -> pickElements(onRoad, "structure", bridge)));
+    assertEquals(
+        "A structure is picked already. Clear it first.",
+        BridgeToolTest.reason(() -> pickElements(onBridge, "road", street)));
+    assertEquals(List.of(stationsAlongX(3)), shown(onRoad));
   }
 
   @Test

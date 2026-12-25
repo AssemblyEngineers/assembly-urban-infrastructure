@@ -26,9 +26,16 @@ import org.assemblyengine.extension.api.space.Position;
 ///   pass of the line has one cell, at the height of the station nearest to it. A column under
 ///   several, where the line passes over itself, has a cell at the height of each
 record HostLine(LaidLine laid, List<Position> roadway) {
-  private static final Name LINE = new Name("line");
+  static final Name LINE = new Name("line");
   private static final Name RADIUS = new Name("radius");
   private static final Name WIDTH = new Name("width");
+
+  /// The farthest a corner of a line read without a site may lie from 0, the bound of the world
+  /// that a tool's range line has too.
+  private static final Box WORLD =
+      new Box(
+          new Position(-30_000_000, -30_000_000, -30_000_000),
+          new Position(30_000_000, 30_000_000, 30_000_000));
 
   private static final Comparator<Position> ROADWAY_ORDER =
       Comparator.comparingLong(Position::x)
@@ -85,19 +92,10 @@ record HostLine(LaidLine laid, List<Position> roadway) {
 
   /// @throws Refusal when the element cannot be read as a host
   static HostLine read(Element host) {
-    List<Position> corners = corners(host);
+    List<Position> corners = corners(host, LINE);
     List<Long> radii = radii(host, corners.size());
     long width = width(host);
-
-    long length = LaidLine.length(corners);
-    if (length > LaidLine.MAX_LENGTH) {
-      throw refusal(
-          host,
-          "has a line "
-              + length
-              + " blocks long, measured along x and z, more than "
-              + LaidLine.MAX_LENGTH);
-    }
+    requireLength(host, corners);
 
     // The corners are checked first, since a line that folds back on itself says more than a deck
     // that cannot be laid along it.
@@ -108,6 +106,35 @@ record HostLine(LaidLine laid, List<Position> roadway) {
     } catch (IllegalArgumentException unfit) {
       throw refusal(
           host, "has a deck " + width + " wide that its line cannot carry: " + unfit.getMessage());
+    }
+  }
+
+  /// Lays the line that an element writes in `member`, without the width and the deck that
+  /// [#read(Element)] asks for.
+  ///
+  /// @throws Refusal when the element writes no such line, or one that cannot be laid or that
+  ///   reaches outside the world
+  static LaidLine path(Element host, Name member) {
+    List<Position> corners = corners(host, member);
+    for (Position corner : corners) {
+      if (!contains(WORLD, corner)) {
+        throw refusal(host, "has a line that reaches outside the world");
+      }
+    }
+    List<Long> radii = radii(host, corners.size());
+    requireLength(host, corners);
+    return lay(host, corners, radii);
+  }
+
+  private static void requireLength(Element host, List<Position> corners) {
+    long length = LaidLine.length(corners);
+    if (length > LaidLine.MAX_LENGTH) {
+      throw refusal(
+          host,
+          "has a line "
+              + length
+              + " blocks long, measured along x and z, more than "
+              + LaidLine.MAX_LENGTH);
     }
   }
 
@@ -129,7 +156,7 @@ record HostLine(LaidLine laid, List<Position> roadway) {
   /// Laying a line and its deck costs as much as they are long and wide, so neither may be larger
   /// than the site.
   private static void requireWithin(Box site, Element host) {
-    List<Position> corners = corners(host);
+    List<Position> corners = corners(host, LINE);
     for (int i = 0; i < corners.size(); i++) {
       Position at = corners.get(i);
       if (!contains(site, at)) {
@@ -153,10 +180,10 @@ record HostLine(LaidLine laid, List<Position> roadway) {
         && at.z() <= box.max().z();
   }
 
-  private static List<Position> corners(Element host) {
+  private static List<Position> corners(Element host, Name member) {
     List<Position> corners;
     try {
-      corners = host.positions(LINE);
+      corners = host.positions(member);
     } catch (IllegalArgumentException | IllegalStateException absent) {
       throw refusal(host, "has no line");
     }

@@ -1199,10 +1199,12 @@ The Studio module adds one toolbar group, and each item is also an action in the
 | Solve stale | Runs Studio's solve of everything out of date |
 
 A new bridge takes either form. Placing points gives it a `path`. Picking a road gives it
-`carries`, and typed stations give it `from` and `to`. Studio does not finish a new bridge with
-neither, and takes no pick while points are placed. A road picked first and then points are refused
-at the finish. Remove the points to keep the road. To draw instead, remove them, clear the pick and
-place them again.
+`carries`, and two stations give it `from` and `to`. Studio does not finish a new bridge with
+neither, and takes no pick while points are placed. Once a road is picked it asks for the stations:
+type them, or point at them on the road in the 3D view. Finish takes the whole road. A road of more
+than 65,536 stations can only be typed. Studio takes no points while it asks, and points placed
+after the stations are refused at the finish. Remove the points to keep the road. To draw instead,
+remove them, clear the pick and place them again.
 
 A saved bridge keeps its form. On one with a path, the tool takes a new path and refuses a road and
 stations. On one that carries a road, it takes another road or new stations and refuses a path and
@@ -1211,8 +1213,8 @@ away, so type them again when the new road is shorter or you want another stretc
 form, delete the bridge and place a new one.
 
 A saved bridge that has no line yet takes no road when it has a `width`, a `section` or a `radius`,
-and no path when it has `from` or `to`. No bridge takes a road that it `crosses`. Studio words these
-refusals itself.
+and no path when it has `from` or `to`. No bridge takes a road that it `crosses`. Studio says why
+the tool refuses a pick.
 
 New fixtures take one of three forms, one at a time, refused as a bridge's are. Pick elements has a
 selection for a `structure`, which is a bridge, and one for a `road`.
@@ -1223,14 +1225,18 @@ selection for a `structure`, which is a bridge, and one for a `road`.
 | Pick a bridge | `carries`, `slot = parapet` and `every = 8` |
 | Pick a road | `carries`, `side = both`, `offset = 4` and `every = 8` |
 
-Typed stations give a picked bridge or road `from` and `to`. New fixtures also get
-`part = lamp_single`, which both shipped kits have, so that they can be solved at once. An offset of
-4 is the first column beside a road 7 blocks wide, so the lamps stand beside such a road or a
-narrower one. On a wider road the places are skipped as `in_roadway`, and the review says so. On a
-picked bridge or road they get `every = 8`. Left out beside a road it is 24, and a short stretch of
-stations might hold no part at all. Change any of these in the Inspector or the text. A `std_truss`
-bridge has a `chord` slot and no `parapet`, so write `slot = chord` there, as the solve says when it
-names the slots the bridge has. Solve a bridge before the fixtures at its slot.
+Stations give a picked bridge or road `from` and `to`. On a road, and on a bridge that has a `path`
+of its own, they can be typed or pointed at in the 3D view. A bridge that carries a road gives
+nothing to point at, since the tool can't read the road's heights from it, so type its stations.
+
+New fixtures also get `part = lamp_single`, which both shipped kits have, so that they can be solved
+at once. An offset of 4 is the first column beside a road 7 blocks wide, so the lamps stand beside
+such a road or a narrower one. On a wider road the places are skipped as `in_roadway`, and the
+review says so. On a picked bridge or road they get `every = 8`. Left out beside a road it is 24,
+and a short stretch of stations might hold no part at all. Change any of these in the Inspector or
+the text. A `std_truss` bridge has a `chord` slot and no `parapet`, so write `slot = chord` there,
+as the solve says when it names the slots the bridge has. Solve a bridge before the fixtures at its
+slot.
 
 Saved fixtures keep their form, and the tool does not change a `part`, `slot`, `side` or `offset`
 that they write, or give them an `every`. With a `path` they take a new path, at a slot another

@@ -13,6 +13,7 @@ import org.assemblyengine.authoring.api.OverlayStyle;
 import org.assemblyengine.authoring.api.Pick;
 import org.assemblyengine.authoring.api.Point;
 import org.assemblyengine.authoring.api.Proposal;
+import org.assemblyengine.authoring.api.RangeLine;
 import org.assemblyengine.authoring.api.SequenceGesture;
 import org.assemblyengine.authoring.api.SequenceInput;
 import org.assemblyengine.authoring.api.Session;
@@ -29,8 +30,8 @@ import urban_infrastructure.StructureMembers;
 
 /// Places a bridge in one of two forms. Drawing places a path of its own, as points in order, each
 /// at the height of the deck there. Picking a road makes the bridge carry it, and the range may
-/// then narrow it to a stretch of the road. A new bridge takes either form. A saved one keeps its
-/// own.
+/// then narrow it to a stretch of the road, whose stations can be pointed at on the road's line. A
+/// new bridge takes either form. A saved one keeps its own.
 final class BridgeTool implements Tool {
   /// The narrowest deck that the default kit draws, which a new bridge on its own path starts with.
   private static final long NEW_WIDTH = 5;
@@ -112,6 +113,7 @@ final class BridgeTool implements Tool {
     private List<Edit> path = List.of();
     private List<Edit> road = List.of();
     private List<Edit> stretch = List.of();
+    private List<RangeLine> lines = List.of();
     private State preview = new State(List.of(), new Proposal(List.of()));
 
     Placing(Saved saved) {
@@ -137,18 +139,38 @@ final class BridgeTool implements Tool {
     /// road that it crosses.
     @Override
     public State pick(Name pick, List<Name> elements) {
-      if (!saved.takesRoad()
-          || !path.isEmpty()
-          || !pick.equals(ROAD)
-          || elements.size() > 1
-          || saved.carried() && elements.isEmpty()
-          || !elements.isEmpty() && saved.crossed().contains(elements.getFirst())) {
+      if (!pick.equals(ROAD) || elements.size() > 1) {
         throw new ToolInputRefused();
+      }
+      if (!saved.takesRoad()) {
+        throw new ToolInputRefused(
+            "A bridge with a path, width, section or radius of its own cannot carry a road.");
+      }
+      if (!path.isEmpty()) {
+        throw new ToolInputRefused("This bridge has a drawn path, so it cannot carry a road.");
+      }
+      if (saved.carried() && elements.isEmpty()) {
+        throw new ToolInputRefused(
+            "The tool cannot take away what this bridge carries. Pick another road to replace it.");
+      }
+      if (!elements.isEmpty() && saved.crossed().contains(elements.getFirst())) {
+        throw new ToolInputRefused("This bridge crosses that road, so it cannot carry it.");
       }
       if (elements.isEmpty()) {
         road = List.of();
       } else {
         road = List.of(Edit.word(StructureMembers.CARRIES.name(), elements.getFirst()));
+      }
+      lines = List.of();
+      return propose(List.of());
+    }
+
+    /// As [#pick], and gives the stations of the picked road as a line.
+    @Override
+    public State pickElements(Name pick, List<Element> elements) {
+      pick(pick, elements.stream().map(Element::name).toList());
+      if (!elements.isEmpty()) {
+        lines = PlacingInputs.stationLines(STATIONS, elements.getFirst(), HostLine.LINE);
       }
       return propose(List.of());
     }
@@ -173,7 +195,7 @@ final class BridgeTool implements Tool {
       if (saved.unsized() && !path.isEmpty()) {
         edits.add(new Edit(Bridge.WIDTH.name(), Long.toString(NEW_WIDTH)));
       }
-      preview = new State(List.of(), new Proposal(edits), marks);
+      preview = new State(List.of(), new Proposal(edits), marks, lines);
       return preview;
     }
 

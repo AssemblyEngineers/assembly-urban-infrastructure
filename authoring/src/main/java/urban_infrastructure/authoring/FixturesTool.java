@@ -14,6 +14,7 @@ import org.assemblyengine.authoring.api.OverlayStyle;
 import org.assemblyengine.authoring.api.Pick;
 import org.assemblyengine.authoring.api.Point;
 import org.assemblyengine.authoring.api.Proposal;
+import org.assemblyengine.authoring.api.RangeLine;
 import org.assemblyengine.authoring.api.SequenceGesture;
 import org.assemblyengine.authoring.api.SequenceInput;
 import org.assemblyengine.authoring.api.Session;
@@ -32,8 +33,9 @@ import urban_infrastructure.StructureMembers;
 /// Places fixtures in one of three forms. Drawing places a path of their own, as points in order,
 /// each at the height of the line there. Picking a structure puts the parts at its parapet slot.
 /// Picking a road puts them beside it, on both sides. The range narrows what was picked to a
-/// stretch. A new element takes any of the three, and is given a part and, on what was picked, a
-/// spacing. A saved one keeps its form and what it writes.
+/// stretch. Its stations can be pointed at on a picked road, and on a picked structure that has a
+/// path of its own. A new element takes any of the three, and is given a part and, on what was
+/// picked, a spacing. A saved one keeps its form and what it writes.
 final class FixturesTool implements Tool {
   /// A part that both shipped kits have, so that a new element can be solved at once.
   private static final Name NEW_PART = new Name("lamp_single");
@@ -182,6 +184,11 @@ final class FixturesTool implements Tool {
     private List<Name> structure = List.of();
 
     private List<Name> road = List.of();
+
+    /// The stations of what each pick holds, as far as its element gives them.
+    private List<RangeLine> structureLines = List.of();
+
+    private List<RangeLine> roadLines = List.of();
     private List<Edit> stretch = List.of();
     private State preview = new State(List.of(), new Proposal(List.of()));
 
@@ -207,28 +214,64 @@ final class FixturesTool implements Tool {
     @Override
     public State pick(Name pick, List<Name> elements) {
       boolean ofStructure = pick.equals(STRUCTURE);
-      if (!ofStructure && !pick.equals(ROAD)
-          || saved.drawn()
-          || !path.isEmpty()
-          || elements.size() > 1
-          || saved.carried() && elements.isEmpty()
-          || !elements.isEmpty() && !takes(ofStructure)) {
+      if (!ofStructure && !pick.equals(ROAD) || elements.size() > 1) {
         throw new ToolInputRefused();
+      }
+      if (saved.drawn() || !path.isEmpty()) {
+        throw new ToolInputRefused(
+            "Fixtures with a path of their own cannot be put on a picked element.");
+      }
+      if (saved.carried() && elements.isEmpty()) {
+        throw new ToolInputRefused(
+            "The tool cannot take away what these fixtures carry. Pick another to replace it.");
+      }
+      if (!elements.isEmpty()) {
+        requireTakes(ofStructure);
       }
       if (ofStructure) {
         structure = List.copyOf(elements);
+        structureLines = List.of();
       } else {
         road = List.copyOf(elements);
+        roadLines = List.of();
       }
       return propose(List.of());
     }
 
-    /// Whether an element of one pick can be picked: the saved element allows that form, and the
-    /// other pick holds nothing.
-    private boolean takes(boolean ofStructure) {
-      return ofStructure
-          ? saved.takesStructure() && road.isEmpty()
-          : saved.takesRoad() && structure.isEmpty();
+    /// As [#pick], and keeps the stations of what was picked as a line. A structure that carries a
+    /// road writes no line of its own, and the road's heights are not to be had from it, so it
+    /// gives none.
+    @Override
+    public State pickElements(Name pick, List<Element> elements) {
+      pick(pick, elements.stream().map(Element::name).toList());
+      if (!elements.isEmpty()) {
+        Element host = elements.getFirst();
+        if (pick.equals(STRUCTURE)) {
+          structureLines = PlacingInputs.stationLines(STATIONS, host, StructureMembers.PATH.name());
+        } else {
+          roadLines = PlacingInputs.stationLines(STATIONS, host, HostLine.LINE);
+        }
+      }
+      return propose(List.of());
+    }
+
+    /// An element of one pick can be picked where the saved element allows that form and the other
+    /// pick holds nothing.
+    private void requireTakes(boolean ofStructure) {
+      if (ofStructure && !saved.takesStructure()) {
+        throw new ToolInputRefused(
+            "These fixtures write a side, offset, radius or max_grade, or follow a line, so they"
+                + " cannot go to a slot.");
+      }
+      if (!ofStructure && !saved.takesRoad()) {
+        throw new ToolInputRefused(
+            "These fixtures write a slot or radius, or a side and offset that do not fit beside a"
+                + " road.");
+      }
+      if (!(ofStructure ? road : structure).isEmpty()) {
+        String other = ofStructure ? "road" : "structure";
+        throw new ToolInputRefused("A " + other + " is picked already. Clear it first.");
+      }
     }
 
     @Override
@@ -268,7 +311,12 @@ final class FixturesTool implements Tool {
       if (hosted()) {
         edits.addAll(stretch);
       }
-      preview = new State(List.of(), new Proposal(edits), marks);
+      preview =
+          new State(
+              List.of(),
+              new Proposal(edits),
+              marks,
+              structure.isEmpty() ? roadLines : structureLines);
       return preview;
     }
 

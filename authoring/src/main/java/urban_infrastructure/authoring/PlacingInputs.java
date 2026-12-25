@@ -3,8 +3,10 @@ package urban_infrastructure.authoring;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Edit;
+import org.assemblyengine.authoring.api.RangeLine;
 import org.assemblyengine.authoring.api.ToolInputRefused;
 import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Solved;
@@ -19,6 +21,24 @@ final class PlacingInputs {
   static int radii(Element element) {
     var radius = StructureMembers.RADIUS.name();
     return element.has(radius) ? element.integers(radius).size() : -1;
+  }
+
+  /// The line on which a client can point at the stations of a picked host, or none where the host
+  /// does not itself write a line that gives every station its height, or has more stations than a
+  /// line can show. The client takes typed stations either way.
+  ///
+  /// @param member the member of the host that holds its corners
+  static List<RangeLine> stationLines(Name range, Element host, Name member) {
+    LaidLine laid;
+    try {
+      laid = HostLine.path(host, member);
+    } catch (HostLine.Refusal unreadable) {
+      return List.of();
+    }
+    if (laid.stations().size() > RangeLine.MAX_CELLS) {
+      return List.of();
+    }
+    return List.of(new RangeLine(range, 0, laid.stations()));
   }
 
   /// Whether the points can be a path: at least two, no two in a row in one column, and as many
