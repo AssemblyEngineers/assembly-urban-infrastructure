@@ -602,7 +602,11 @@ final class BridgeSolverTest {
     site.road.put("line", List.of(new Position(20, 70, -30), new Position(20, 70, 30)));
 
     assertTrue(
-        stopped.summary().contains("the bridge itself does not keep clear of road"),
+        stopped
+            .summary()
+            .matches(
+                ".*: at station \\d+, the bridge leaves \\d+ blocks? clear over"
+                    + " road, which needs 4\\."),
         stopped.summary());
     site.solved();
   }

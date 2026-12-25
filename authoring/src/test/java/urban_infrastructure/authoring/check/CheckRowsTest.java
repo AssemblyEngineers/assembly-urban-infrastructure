@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring.check;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.check.HandBuilt.BEAM;
 import static urban_infrastructure.authoring.check.HandBuilt.DECK;
 import static urban_infrastructure.authoring.check.HandBuilt.assertOnly;
@@ -133,6 +134,9 @@ final class CheckRowsTest {
     CheckReport report = HandBuilt.bridge().set(3, 8, 1, BEAM).check();
 
     assertOnly(report, "clearance_below", at(3, 8, 1));
+    assertTrue(
+        report.failures().getFirst().sentence().endsWith(" over a road, which needs 4."),
+        report.failures().getFirst().sentence());
   }
 
   @Test
@@ -142,6 +146,9 @@ final class CheckRowsTest {
     CheckReport report = bridge.set(7, 8, 1, BEAM).check();
 
     assertOnly(report, "clearance_below", at(7, 8, 1));
+    assertTrue(
+        report.failures().getFirst().sentence().contains(" over water, which needs "),
+        report.failures().getFirst().sentence());
   }
 
   @Test

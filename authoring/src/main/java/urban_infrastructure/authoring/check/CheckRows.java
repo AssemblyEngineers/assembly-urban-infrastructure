@@ -71,7 +71,8 @@ final class CheckRows {
               "clearance_below",
               "Nothing stands in the clear height over a road or water below.",
               ALL,
-              CheckBlocks::inClearance),
+              CheckBlocks::inClearance,
+              CheckBlocks::leastRoom),
           new CheckRow(
               "cells_allowed",
               "No cell is in a keep box, a protection, a roadway or the carried deck, takes a block"

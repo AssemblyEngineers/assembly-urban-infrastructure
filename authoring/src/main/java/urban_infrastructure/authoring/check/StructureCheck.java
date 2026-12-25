@@ -42,7 +42,11 @@ public final class StructureCheck {
       ran.add(row.name());
       List<Position> failing = List.copyOf(new TreeSet<>(row.failing().apply(cells)));
       if (!failing.isEmpty()) {
-        String sentence = row.sentence() + CheckRows.spills(row, cells, failing);
+        String found = row.found().apply(cells);
+        String sentence =
+            row.sentence()
+                + (found.isEmpty() ? "" : " " + found)
+                + CheckRows.spills(row, cells, failing);
         failures.add(new CheckFailure(row.name(), sentence, failing));
       }
     }

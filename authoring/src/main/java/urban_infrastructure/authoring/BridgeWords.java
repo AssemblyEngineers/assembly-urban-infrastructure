@@ -42,6 +42,7 @@ final class BridgeWords {
               + rejection.station()
               + ", "
               + built(design, rejection)
+                  .or(() -> tooLow(stopping))
                   .orElseGet(() -> why(design, rejection.reason(), rejection.crossed()))
               + (rejection.reason().equals("max_span") && widest.isPresent()
                   ? ": one span would be " + widest.getAsLong() + " stations"
@@ -52,6 +53,22 @@ final class BridgeWords {
       stops.add(new Stop(reason, rejection.box(), subject));
     }
     return new Stopped(stops.getFirst().reason(), stops);
+  }
+
+  /// The words for a bridge that comes too near what is below it, with what is left and what is
+  /// needed. What is crossed may be under the bridge or at the height of it.
+  private static Optional<String> tooLow(SupportPlacement.Stopping stopping) {
+    String below = stopping.rejection().crossed().map(Name::text).orElse("water");
+    return stopping
+        .room()
+        .map(room ->
+            "the bridge leaves "
+                + room.left()
+                + (room.left() == 1 ? " block" : " blocks")
+                + " clear over "
+                + below
+                + ", which needs "
+                + room.needed());
   }
 
   /// What to do about water. A bridge that could still not stand with `in_water` says so here, so
@@ -129,10 +146,6 @@ final class BridgeWords {
               + design.type().spec().maxSpan().orElseThrow()
               + ", of the type "
               + design.type().name().text();
-      // What is crossed may be under the bridge or at the height of it.
-      case "clearance" ->
-          "the bridge itself does not keep clear of "
-              + crossed.map(Name::text).orElse("a road or water there");
       case "long" -> "a support is longer than the bridge";
       // A column is read downward, so this is mostly the bottom of the site.
       case "uncaptured" -> "the site ends before any rock bears the bridge";

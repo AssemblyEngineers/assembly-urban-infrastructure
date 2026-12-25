@@ -34,11 +34,18 @@ final class SupportPlacement {
   /// A cell that fails a rule of the structure itself.
   private record Fault(String reason, Optional<Name> crossed) {}
 
+  /// The blocks that are clear between the bridge and what is below it, and how many have to be.
+  record Room(long left, long needed) {}
+
   /// One thing that stops a bridge.
   ///
   /// @param still the reason that a support kept out for water could still not stand for with
   ///   `in_water`, empty when it could, and for anything else
-  record Stopping(Supports.Rejection rejection, String still) {}
+  record Stopping(Supports.Rejection rejection, String still, Optional<Room> room) {
+    Stopping(Supports.Rejection rejection, String still) {
+      this(rejection, still, Optional.empty());
+    }
+  }
 
   private final Supports.Question question;
   private final int length;
@@ -197,9 +204,46 @@ final class SupportPlacement {
 
     for (Fault fault : found) {
       List<Position> cells = faults.get(fault);
-      reject(
-          fault.reason(), SupportJudge.around(cells), station(cells.getFirst()), fault.crossed());
+      if (fault.reason().equals("clearance")) {
+        tooLow(fault, cells);
+      } else {
+        reject(
+            fault.reason(), SupportJudge.around(cells), station(cells.getFirst()), fault.crossed());
+      }
     }
+  }
+
+  /// Rejects the bridge for coming too near what is below it, and tells the place where the fewest
+  /// blocks are clear.
+  ///
+  /// @param cells the blocks of the road or water that are too near
+  private void tooLow(Fault fault, List<Position> cells) {
+    Position worst = cells.getFirst();
+    for (Position at : cells) {
+      if (clearOver(at) < clearOver(worst)) {
+        worst = at;
+      }
+    }
+    boolean road =
+        fault.crossed().isPresent()
+            && question.below().stream()
+                .anyMatch(below ->
+                    below.name().equals(fault.crossed().get())
+                        && below.kind() == Supports.Below.Kind.ROADWAY);
+    long needed = road ? question.clearOverRoad() : question.clearOverWater();
+    var rejection =
+        new Supports.Rejection(
+            fault.reason(),
+            SupportJudge.around(cells),
+            question.first() + station(worst),
+            fault.crossed());
+    rejections.add(rejection);
+    stops.add(new Stopping(rejection, "", Optional.of(new Room(clearOver(worst), needed))));
+  }
+
+  /// The clear blocks between a block below and the lowest block of the structure in its column.
+  private long clearOver(Position below) {
+    return Math.max(0, question.lowest().get(SupportJudge.column(below)) - below.y() - 1);
   }
 
   /// Whether the structure takes a cell of a road or water that `crosses` names, from its lowest

@@ -5,6 +5,7 @@ import static urban_infrastructure.authoring.check.CheckCells.contains;
 import static urban_infrastructure.authoring.check.CheckCells.holdsWater;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -30,6 +31,35 @@ final class CheckBlocks {
           .forEach(inside::add);
     }
     return inside;
+  }
+
+  /// What is left and what is needed at the place where [#inClearance] finds the fewest blocks
+  /// clear, a road's place before water's where they are as near.
+  static String leastRoom(CheckCells cells) {
+    var inside = new HashSet<>(inClearance(cells));
+    String least = "";
+    long fewest = Long.MAX_VALUE;
+    var below = new ArrayList<>(cells.request().roads());
+    below.addAll(cells.request().water());
+    for (int i = 0; i < below.size(); i++) {
+      CheckClearance under = below.get(i);
+      for (Position surface : under.cells()) {
+        for (long left = 0; left < Math.min(under.clear(), fewest); left++) {
+          if (inside.contains(CheckCells.up(surface, left + 1))) {
+            fewest = left;
+            least =
+                "The least room is "
+                    + left
+                    + (left == 1 ? " block" : " blocks")
+                    + (i < cells.request().roads().size() ? " over a road" : " over water")
+                    + ", which needs "
+                    + under.clear()
+                    + ".";
+          }
+        }
+      }
+    }
+    return least;
   }
 
   private static List<Position> above(CheckCells cells, CheckClearance under) {
