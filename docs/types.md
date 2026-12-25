@@ -836,8 +836,12 @@ a section of the kit, and gives no `portal`, `portal_form`, `portal_up` or `port
   as a headwall's columns do. Draw a wall down to that row where it should reach the ground.
 * A column whose lowest block is higher stays as drawn, open underneath, so a hood, a cornice or a
   side arch hangs as it is written. A portal with no block in its lowest filled row outside the
-  lining is not founded at all. A block of air is not founded and fills no row. Ground that bears
-  nothing under a founded column stops the solve.
+  lining is not founded at all.
+* When that row is over the clear space and a column of it stands on the lining or a rib, or is level
+  with them, they carry the portal and none of it is founded. So a portal that is only a cornice
+  hangs from the lining.
+* A block of air is not founded and fills no row. Air that the section draws directly under a foot is
+  filled by its founding. Ground that bears nothing under a founded column stops the solve.
 * A section of a kit is one grid across the line with no depth, so there is nothing to mirror front
   to back. Both mouths get the same grid, its right to the right of the line, with its blocks turned
   to the way the line runs there. A block with a front faces the same way along the line at both

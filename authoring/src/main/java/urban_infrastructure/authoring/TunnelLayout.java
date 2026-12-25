@@ -2,10 +2,12 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.Name;
@@ -405,9 +407,8 @@ final class TunnelLayout {
     }
   }
 
-  /// The drawn portal at one station. Its feet are the blocks of its lowest filled row that stand
-  /// outside the lining: each of their columns goes on down to bearing in the part of that block,
-  /// as a headwall's columns do. A column that starts higher stays as drawn. Air fills no row.
+  /// The drawn portal at one station. Its feet are founded before it is drawn, so that they take
+  /// the place of any air of the section under them.
   private void drawnPortal(Name name, int station) {
     List<Section> grid =
         frame.drawn(name, station, PartClasses.PORTAL, "portal_section", -1, "portal_section");
@@ -420,23 +421,52 @@ final class TunnelLayout {
         row = Math.min(row, cell.up());
       }
     }
-    var feet = new TreeMap<Long, Part>();
-    for (Section cell : grid) {
-      if (cell.up() == row
-          && !Closing.air(cell.part())
-          && !lined(cell.across(), station, frame.line(station) + row)) {
-        feet.put(cell.across(), cell.part());
-      }
-    }
 
+    for (var foot : feet(grid, station, row).entrySet()) {
+      long across = foot.getKey();
+      long under = row;
+      while (airAt(grid, across, under - 1)) {
+        under--;
+      }
+      long from = frame.line(station) + row;
+      long bottom =
+          Math.min(founded(across, station, from, "the portal"), frame.line(station) + under);
+      face(across, station, bottom, from - 1, foot.getValue());
+    }
     for (Section cell : grid) {
       column(station, cell.across(), cell.up(), cell.toUp(), cell.part(), PartClasses.PORTAL);
     }
-    for (var foot : feet.entrySet()) {
-      long from = frame.line(station) + row;
-      long bottom = founded(foot.getKey(), station, from, "the portal");
-      face(foot.getKey(), station, bottom, from - 1, foot.getValue());
+  }
+
+  /// The columns of a drawn portal to found, with the part of each: those of its lowest filled row
+  /// that stand outside the lining. There are none when that row is over the clear space and a
+  /// column of it stands on the lining or a rib, or is level with them, since they carry it then.
+  private SortedMap<Long, Part> feet(List<Section> grid, int station, long row) {
+    var feet = new TreeMap<Long, Part>();
+    for (Section cell : grid) {
+      if (cell.up() != row || Closing.air(cell.part())) {
+        continue;
+      }
+      long at = frame.line(station) + row;
+      boolean held = lined(cell.across(), station, at);
+      if (row > height && (held || lined(cell.across(), station, at - 1))) {
+        return Collections.emptySortedMap();
+      }
+      if (!held) {
+        feet.put(cell.across(), cell.part());
+      }
     }
+    return feet;
+  }
+
+  /// Whether a section draws air in a column at a height from its `at` cell.
+  private static boolean airAt(List<Section> grid, long across, long up) {
+    return grid.stream()
+        .anyMatch(cell ->
+            cell.across() == across
+                && cell.up() <= up
+                && up <= cell.toUp()
+                && Closing.air(cell.part()));
   }
 
   /// Whether the lining or a rib holds the block of a column at a height.

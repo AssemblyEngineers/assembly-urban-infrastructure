@@ -45,7 +45,17 @@ final class TypeSite {
           SolvedExample.ROLES.get(2),
           SolvedExample.ROLES.get(4));
   private static final List<String> PORTALS =
-      List.of("gable", "inlay", "vent", "hood", "side_arch");
+      List.of(
+          "gable",
+          "inlay",
+          "vent",
+          "hood",
+          "side_arch",
+          "cornice",
+          "fascia",
+          "pair",
+          "sunk",
+          "apron");
 
   private TypeSite() {}
 
@@ -245,7 +255,8 @@ final class TypeSite {
                   case "brace" -> parts((Name) arguments[0], (KitPainter) arguments[1]);
                   case "section" ->
                       switch (((Name) arguments[0]).text()) {
-                        case "turned" -> turned(arguments);
+                        case "turned" -> turned(arguments, 0);
+                        case "vane" -> turned(arguments, 6);
                         case "stuck" -> stuck(arguments);
                         default -> section((Name) arguments[0], (KitPainter) arguments[4]);
                       };
@@ -266,14 +277,15 @@ final class TypeSite {
     return new Brace.Parts(painter.paint(brace, block(brace)).orElseThrow());
   }
 
-  /// One block on the `at` cell, named for the heading, rise and run it was asked for with.
-  private static List<Section> turned(Object[] arguments) {
+  /// One block on the `at` cell, or `up` over it, named for the heading, rise and run it was asked
+  /// for with.
+  private static List<Section> turned(Object[] arguments, long up) {
     var heading = arguments[1].toString().toLowerCase(Locale.ROOT);
     long rise = (Long) arguments[2];
     var climb = rise < 0 ? "down" + -rise : "" + rise;
     var block = new Name("turned_" + heading + "_" + climb + "_" + arguments[3]);
     Part part = ((KitPainter) arguments[4]).paint((Name) arguments[0], block(block)).orElseThrow();
-    return List.of(cell(0, 0, 0, part));
+    return List.of(cell(0, up, up, part));
   }
 
   /// One block on the `at` cell, which cannot be turned from east.
@@ -298,6 +310,9 @@ final class TypeSite {
   /// to pier.
   private static List<Section> portal(Name name, KitPainter painter) {
     var block = painter.paint(name, block(name)).orElseThrow();
+    if (List.of("cornice", "fascia", "pair", "sunk", "apron").contains(name.text())) {
+      return smallPortal(name, painter, block);
+    }
     if (name.text().equals("gable")) {
       var gable = run(-2, 2, 5, block);
       gable.addAll(
@@ -325,6 +340,30 @@ final class TypeSite {
     var arch = run(3, 6, 4, block);
     arch.addAll(List.of(cell(-3, 0, 3, block), cell(3, 0, 3, block), cell(6, 0, 3, block)));
     return arch;
+  }
+
+  /// `cornice` is a row over the roof that reaches 4 to each side. `fascia` is level with the roof,
+  /// with blocks over the line and 4 to each side. `apron` is a row level with the floor that
+  /// reaches 4 to each side. `pair` has jambs two blocks wide, those on the right of `head`. `sunk`
+  /// has a jamb 3 to each side with air under it, one block on the left and two on the right.
+  private static List<Section> smallPortal(Name name, KitPainter painter, Part block) {
+    if (name.text().equals("cornice")) {
+      return run(-4, 4, 5, block);
+    }
+    if (name.text().equals("fascia")) {
+      return List.of(cell(-4, 4, 4, block), cell(0, 4, 4, block), cell(4, 4, 4, block));
+    }
+    if (name.text().equals("apron")) {
+      return run(-4, 4, 0, block);
+    }
+    if (name.text().equals("pair")) {
+      var head = painter.paint(new Name("head"), block(new Name("head"))).orElseThrow();
+      return List.of(
+          cell(-4, 0, 2, block), cell(-3, 0, 2, block), cell(3, 0, 2, head), cell(4, 0, 2, head));
+    }
+    var air = painter.paint(name, new BlockState("minecraft:air", Map.of())).orElseThrow();
+    return List.of(
+        cell(-3, -1, -1, air), cell(-3, 0, 2, block), cell(3, -2, -1, air), cell(3, 0, 2, block));
   }
 
   /// One block at a height in each column from `first` to `last`.

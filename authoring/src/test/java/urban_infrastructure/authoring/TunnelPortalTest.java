@@ -46,6 +46,80 @@ final class TunnelPortalTest {
   }
 
   @Test
+  void theMouthsOfAStretchOfALineAreItsOwnEnds() {
+    TypeCells cells =
+        TypeCells.on(
+            TypeSite.stretch(32, 8, 24),
+            TUNNEL,
+            BORE + "portal_section = gable portal_long = 2",
+            TypeDeck.none(),
+            BED,
+            TypeRequest.Choices.none());
+
+    assertEquals(List.of(8L, 9L, 23L, 24L), cells.stations(32, 6, 0, "gable"));
+  }
+
+  @Test
+  void eachFootIsFoundedInItsOwnRole() {
+    TypeCells cells = tunnel("portal_section = pair");
+
+    assertEquals("-9..2 pair", cells.column(0, -4));
+    assertEquals("-9..2 pair", cells.column(0, -3));
+    assertEquals("-9..2 head", cells.column(0, 3));
+    assertEquals("-9..2 head", cells.column(0, 4));
+  }
+
+  @Test
+  void aCorniceOverTheRoofIsCarriedByTheLining() {
+    TypeCells cells = tunnel("portal_section = cornice", bearingLeftOfColumn(-100));
+
+    assertEquals("5 cornice", cells.column(0, 4));
+    assertEquals("5 cornice", cells.column(0, -3));
+    assertEquals("0 one, 4 one, 5 cornice", cells.column(0, 0));
+  }
+
+  @Test
+  void aCorniceLevelWithTheRoofIsCarriedByTheLining() {
+    TypeCells cells = tunnel("portal_section = fascia", bearingLeftOfColumn(-100));
+
+    assertEquals("4 fascia", cells.column(0, 4));
+    assertEquals("4 fascia", cells.column(0, -4));
+    assertEquals("0 one, 4 one", cells.column(0, 0));
+  }
+
+  @Test
+  void aRowThatStandsInTheFloorIsFoundedBesideTheLining() {
+    TypeCells cells = tunnel("portal_section = apron");
+
+    assertEquals("-9..0 apron", cells.column(0, 3));
+    assertEquals("-9..0 apron", cells.column(0, -4));
+    assertEquals("0 one, 4 one", cells.column(0, 0));
+  }
+
+  @Test
+  void aCorniceOnARibIsCarriedByIt() {
+    TypeCells cells = tunnel("portal_section = cornice rib = two rib_every = 16");
+
+    assertEquals("5 cornice", cells.column(0, 4));
+  }
+
+  @Test
+  void airUnderAFootIsFilledByItsFounding() {
+    TypeCells cells = tunnel("portal_section = sunk");
+
+    assertEquals("-9..2 sunk", cells.column(0, -3));
+    assertEquals("-9..2 sunk", cells.column(0, 3));
+  }
+
+  @Test
+  void airUnderAFootIsFilledOnGroundAboveTheFootToo() {
+    TypeCells cells = tunnel("portal_section = sunk", Ground.level(LINE + 2));
+
+    assertEquals("-1..2 sunk", cells.column(0, -3));
+    assertEquals("-2..2 sunk", cells.column(0, 3));
+  }
+
+  @Test
   void aDrawnPortalCoversOneStationUnlessItSaysMore() {
     TypeCells cells = tunnel("portal_section = gable");
 
