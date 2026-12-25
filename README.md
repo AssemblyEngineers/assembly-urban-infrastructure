@@ -270,7 +270,13 @@ The check of a kind of another component runs the rows that hold for
 Where the element has `carries`, the solve itself reads the host's line and keeps the surface of
 its whole deck out of the structure: no cell there is set, cleared or given back, and a layout that
 would set one stops at `cells_allowed`. A host that the solve cannot read stops it with the reason.
-A kind lays its type around that deck by giving `TypeDeck.carried` the host's width.
+A kind gives `TypeDeck.carried` the host's width, and the solved file then holds the boxes in
+which the structure holds the host up. A bridge type and a tunnel type also lay their blocks around
+the deck with it. A wall type does not read it for its blocks, so a wall kind lowers its own top
+under the deck with `TypeRequest.Choices.topHeight`, which counts from the line: -1 for the deck,
+and -2 where the type has a coping. No row that [every structure](#check) runs asks whether a wall
+stands, so a wall kind brings its own: a row in `CheckKind` for a kind of this component, a refusal
+in `require` for one of another.
 
 `claim` pins columns with `column`, cuts one off from its neighbor with `face` and keeps a band
 under one clear with `opening`. It cannot claim cells: the solve claims every cell that the
