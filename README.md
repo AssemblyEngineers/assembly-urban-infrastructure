@@ -328,7 +328,7 @@ kinds it applies to. A later kind adds its rows to the table, or its name to the
 | `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that only gives back the structure's own block may be in a box or a roadway. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Bridge |
 | `inside_declared_box` | Every cell that is set or cleared is inside the declared box, but for a cell that only gives back the structure's own block | Bridge |
 | `removals_allowed` | Only air, water, natural blocks and the structure's own cells are cleared | Bridge |
-| `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. No other block puts water where there is none or makes a source of flowing water. Only a column of a support or an abutment may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged | Bridge |
+| `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. A source that forms so may not have air, flowing water or a block that water washes away beside or under it, unless a face between them holds the water back. No other block puts water where there is none or makes a source of flowing water. Only a column of a support or an abutment may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged | Bridge |
 
 A report sees only what these rows ask. The deck row does not see a notch in one side of a deck, or
 a lane that is missing beside the line. A stretch that passes over itself at another height fails it,
@@ -780,6 +780,8 @@ what the check holds it to, a bridge stops on:
 * water in a cell of anything but a leg, a footing or an abutment, and in those too unless
   `in_water = yes`
 * a cell of anything but those that the game would fill from the water beside it
+* a water source that the plan would make where there was none, and that could
+  [pour out](#supports-in-water)
 
 ### Supports in water
 
@@ -796,6 +798,13 @@ clears is written as water by the same rule, as where a trunk stood in a pool. O
 make the next. Elsewhere a block is written dry, so a cell where the water flowed or fell gets no
 source that would pour where no water was. A cleared cell with only one source beside it is left
 empty, and water flows into it.
+
+A source that the plan makes where there was none must have no way out, or it could pour out of the
+water it came from. The solve stops where such a source has, beside it or under it, air, flowing
+water or a block that water washes away, such as grass or a torch, with no face between them to hold
+the water back. It names both cells. This happens at a thin bank with lower ground behind it, and
+where water ends on a flat shelf. Move the bridge or the support there, or, where the source would
+be in a block of the bridge, use a kit whose supports are full blocks, which take no water.
 
 A block of the bridge's own that has been wetted or dried since counts as unchanged, as after a
 canal is filled or a river drained. The next solve writes it by the water around it. Where the cell

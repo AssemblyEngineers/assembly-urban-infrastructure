@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -13,6 +14,7 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Bridge;
+import urban_infrastructure.authoring.check.ShapedSides;
 
 /// Which cells of a plan the game would make a source of, in rows of cells over rock.
 final class BridgeFillTest {
@@ -131,6 +133,90 @@ final class BridgeFillTest {
     open(1, 0, new BlockState("minecraft:oak_stairs", stairs));
 
     assertEquals(Set.of(at(1, 0)), filled());
+  }
+
+  /// North, east, south and west of a cell, in the order of [ShapedSides].
+  private static final List<Position> BESIDE = List.of(at(0, -1), at(1, 0), at(0, 1), at(-1, 0));
+
+  @Test
+  void countsASourceWhereTheTwoFacesBetweenLeaveAQuarterOpen() {
+    for (ShapedSides.Shaped into : ShapedSides.all()) {
+      for (ShapedSides.Shaped from : ShapedSides.all()) {
+        for (int side = 0; side < 4; side++) {
+          planned.clear();
+          open.clear();
+          BESIDE.forEach(beside -> planned.put(beside, ROCK));
+          // One plain source on another side that lets water in, and the block under test.
+          for (int other = 0; other < 4; other++) {
+            if (other != side && into.sides().get(other) != 15) {
+              planned.put(BESIDE.get(other), WATER);
+              break;
+            }
+          }
+          planned.put(BESIDE.get(side), from.wet());
+          open(0, 0, into.dry());
+
+          boolean passes = (into.sides().get(side) | from.sides().get((side + 2) % 4)) != 15;
+
+          assertEquals(
+              passes,
+              filled().contains(at(0, 0)),
+              into.dry() + " from " + from.dry() + " on side " + side);
+        }
+      }
+    }
+  }
+
+  @Test
+  void findsAWayOutOfASourceThroughEachSideThatItLeavesOpenAndUnderIt() {
+    Position at = at(0, 0);
+    var below = new Position(0, 0, 0);
+    for (ShapedSides.Shaped source : ShapedSides.all()) {
+      for (int side = 0; side < 4; side++) {
+        Position beside = BESIDE.get(side);
+
+        assertEquals(
+            source.sides().get(side) != 15 ? Optional.of(beside) : Optional.empty(),
+            BridgeWater.wayOut(
+                at, source.wet(), next -> Optional.of(next.equals(beside) ? AIR : ROCK)),
+            source.dry() + " on side " + side);
+      }
+      assertEquals(
+          source.under() ? Optional.empty() : Optional.of(below),
+          BridgeWater.wayOut(
+              at, source.wet(), next -> Optional.of(next.equals(below) ? AIR : ROCK)),
+          source.dry() + " under");
+    }
+  }
+
+  @Test
+  void letsWaterOutIntoWhatItRunsIntoAndNothingElse() {
+    Position beside = BESIDE.getFirst();
+    for (BlockState there :
+        List.of(
+            AIR,
+            state("minecraft:water", "level", "3"),
+            new BlockState("minecraft:torch", Map.of()),
+            new BlockState("minecraft:short_grass", Map.of()),
+            new BlockState("minecraft:white_carpet", Map.of()),
+            new BlockState("minecraft:snow", Map.of("layers", "1")))) {
+      assertEquals(Optional.of(beside), wayOut(beside, there), there.block());
+    }
+    for (BlockState there :
+        List.of(
+            ROCK,
+            WATER,
+            WALL,
+            new BlockState("minecraft:ladder", Map.of()),
+            new BlockState("minecraft:sugar_cane", Map.of()),
+            new BlockState("minecraft:piston_head", Map.of()))) {
+      assertEquals(Optional.empty(), wayOut(beside, there), there.block());
+    }
+  }
+
+  private static Optional<Position> wayOut(Position beside, BlockState there) {
+    return BridgeWater.wayOut(
+        at(0, 0), WATER, next -> Optional.of(next.equals(beside) ? there : ROCK));
   }
 
   @Test

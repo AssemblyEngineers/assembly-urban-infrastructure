@@ -241,6 +241,23 @@ final class BridgeCheck {
     }
   }
 
+  /// Refuses a plan that would make a water source with a way out.
+  ///
+  /// @throws earthworks.authoring.Refusal always, at the source
+  static void refuseSpill(BridgeDesign design, BridgeWater.Spill spill) {
+    String reason =
+        "The bridge "
+            + design.problem().element().name().text()
+            + " would make a water source at "
+            + told(spill.at())
+            + (spill.part() ? "" : ", where it clears a block,")
+            + " that could pour out into "
+            + told(spill.into())
+            + ". Move the bridge or the support"
+            + (spill.part() ? ", or use a kit whose supports are full blocks." : ".");
+    throw new Refusal(reason, new Box(spill.at(), spill.at())).at(design.line().source());
+  }
+
   /// A cell as a reason names it.
   static String told(Position at) {
     return "[" + at.x() + ", " + at.y() + ", " + at.z() + "]";

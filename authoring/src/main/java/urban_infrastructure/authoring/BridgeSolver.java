@@ -111,6 +111,7 @@ final class BridgeSolver implements Solver {
     BridgeChanges changes = BridgeChanges.of(design, record, lowered, water.flooded());
     // Before the check, which finds the same cells and does not say what to change.
     BridgeCheck.requireReplaceable(design, lowered, water.strays());
+    water.spill().ifPresent(spill -> BridgeCheck.refuseSpill(design, spill));
     CheckReport report =
         StructureCheck.run(
             BridgeCheck.request(design, record, layout, lowered, changes), layout.members());
