@@ -1240,25 +1240,43 @@ A kit of a locked library, as the shipped kits are, opens read-only, and Section
 add to one. Studio's own New kit still makes a kit while an element is selected.
 
 A new bridge takes either form. Placing points gives it a `path`. Picking a road gives it `carries`,
-and two stations give it `from` and `to`. Studio does not finish a new bridge with neither, and
-takes no pick while points are placed. Once a road is picked it asks for the stations: type them, or
-point at them on the road in the 3D view. Finish takes the whole road, and pointing at the second
-station finishes a new bridge at once, while new fixtures wait for Finish. On a new bridge or new
-fixtures, picking another road drops the stations given for the one before, although Edit range
-still shows them. Fixtures moved to or from a bridge keep theirs. A road of more than 65,536
-stations can only be typed. Studio takes no points while it asks, and points placed after the
-stations are refused at the finish. Remove the points to keep the road. To draw instead, remove
-them, clear the pick and place them again.
+and two stations narrow it to the stretch between them. Studio does not finish a new bridge with
+neither, and takes no pick while points are placed. Once a road is picked it asks for the stations:
+type them, or point at them on the road in the 3D view. Finish takes the whole road, and writes
+neither end. Pointing at the second station finishes a new bridge at once, while new fixtures wait
+for Finish. On a new bridge or new fixtures, picking another road drops the stations given for the
+one before, although Edit range still shows them. Fixtures moved to or from a bridge keep theirs. A
+road of more than 65,536 stations can only be typed. Studio takes no points while it asks, and
+points placed after the stations are refused at the finish. Remove the points to keep the road. To
+draw instead, remove them, clear the pick and place them again.
+
+For a new bridge or new fixtures on a road, the two stations are saved as
+[`from_at` and `to_at`](#ends-given-as-positions), the cells of those stations on the road, so that
+the stretch stays over the same ground when the road before it changes. The tool saves `from` and
+`to` for both ends where no position can say them: on a road whose line it can't read (more than
+65,536 stations, or a line that can't be laid), for a station past the end of the road, for a
+station where the road passes over itself at one height, since a position there stands for the
+earlier pass, and for fixtures on a bridge.
 
 A saved bridge keeps its form. On one with a path, the tool takes a new path and refuses a road and
 stations. On one that carries a road, it takes another road or new stations and refuses a path and
-an empty pick. A bridge moved to another road keeps its `from` and `to`, which the tool can't take
-away, so type them again when the new road is shorter or you want another stretch. To change the
+an empty pick. A bridge moved to another road keeps its ends, which the tool can't take away, so
+type the stations again when the new road is shorter or you want another stretch. Saved positions
+resolve on the new road, and stop the solve when they are more than 16 blocks from it. To change the
 form, delete the bridge and place a new one.
 
+A saved bridge or saved fixtures also keep the form of each end: one given as `from` or `to` stays a
+station, and one given as `from_at` or `to_at` stays a position. An end that is left out takes the
+form of the other, and is a station when both are left out. The tool reads a position from the line
+of the road, so it takes stations for such an element only after its road is picked in the tool.
+Where it can't write a position, it refuses the stations and says why, and you type the position in
+the Inspector or the text. The tools don't show the stations that saved positions stand for, since
+the tool API gives a range no starting value. The summary of a solve names them.
+
 A saved bridge that has no line yet takes no road when it has a `width`, a `section` or a `radius`,
-and no path when it has `from` or `to`. No bridge takes a road that it `crosses`. Studio says why
-the tool refuses a pick. An open tool sees the design as it was when the tool was opened.
+and no path when it has an end of a stretch, as a station or a position. No bridge takes a road that
+it `crosses`. Studio says why the tool refuses a pick. An open tool sees the design as it was when
+the tool was opened.
 
 New fixtures take one of three forms, one at a time, refused as a bridge's are. Pick elements has a
 selection for a `structure`, which is a bridge, and one for a `road`.
@@ -1269,9 +1287,10 @@ selection for a `structure`, which is a bridge, and one for a `road`.
 | Pick a bridge | `carries`, `slot = parapet` and `every = 8` |
 | Pick a road | `carries`, `side = both`, `offset = 4` and `every = 8` |
 
-Stations give a picked bridge or road `from` and `to`. On a road, and on a bridge that has a `path`
-of its own, they can be typed or pointed at in the 3D view. A bridge that carries a road gives
-nothing to point at, since the tool can't read the road's heights from it, so type its stations.
+Stations narrow a picked bridge or road: `from` and `to` on a bridge, and `from_at` and `to_at` on a
+road. On a road, and on a bridge that has a `path` of its own, they can be typed or pointed at in the
+3D view. A bridge that carries a road gives nothing to point at, since the tool can't read the road's
+heights from it, so type its stations.
 
 New fixtures also get `part = lamp_single`, which both shipped kits have, so that they can be solved
 at once. An offset of 4 is the first column beside a road 7 blocks wide, so the lamps stand beside
@@ -1284,11 +1303,7 @@ slot.
 
 Saved fixtures keep their form, and the tool does not change a `part`, `slot`, `side` or `offset`
 that they write, or give them an `every`. With a `path` they take a new path, at a slot another
-bridge, and beside a road another road. Their `from` and `to` stay when they move.
-
-The tools write stations and never `from_at` or `to_at`, which are typed in the Inspector or the
-text. Stations typed into a tool for an element that gives an end as a position write `from` and
-`to` beside it, which the solve refuses. Remove the position first.
+bridge, and beside a road another road. Their ends stay when they move.
 
 [`StructureTool`](studio/src/main/java/urban_infrastructure/studio/StructureTool.java) holds the
 table of tools. A kind of structure has a row for its tool, and a test fails when the Engine part
@@ -1563,7 +1578,8 @@ planning is what checks the library.
 [given by positions](#ends-given-as-positions) under a road, with fixtures at its slot, then adds 20
 blocks to the start of the road, shortens it and gives it a bend, and expects the same cells each
 time. It moves the road too far, grows the road before a bridge that is built, and shortens the road
-before a tunnel.
+before a tunnel. It also changes the road under a bridge and lamps that have the members the Bridge
+and Fixtures tools write.
 
 In other copies, [`tests/fixture_carried.py`](tests/fixture_carried.py) holds the road and the
 structures to [what a carried kind declares](#what-a-carried-kind-declares). It deletes a bridge and
