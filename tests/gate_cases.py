@@ -7,7 +7,7 @@ from typing import Callable
 
 from fixture_capture import AIR, GROUND_Y, SOIL_DEPTH
 from fixture_runtime import ROOT
-from gate_capture import DIRT, SOURCE, STONE, block_state, flat_capture
+from gate_capture import DIRT, SAND, SOURCE, STONE, block_state, flat_capture
 import type_cases
 
 DESIGNS = ROOT / "tests/gate-cases"
@@ -49,7 +49,8 @@ class Case:
     refused for it, and nothing else went wrong.
 
     `water_displaced` lists the cells that held water before the apply and hold none after it. A
-    case that gives it fails when other cells do so, or when a cell comes to hold water.
+    case that gives it fails when other cells do so, or when the cells that come to hold water are
+    not those `water_filled` lists.
     """
 
     name: str
@@ -63,6 +64,7 @@ class Case:
     writes_nothing: tuple = ()
     allowed_changes: tuple = ()
     water_displaced: tuple = None
+    water_filled: tuple = ()
 
     def __post_init__(self):
         if self.expect not in (PASS, LEAK):
@@ -103,19 +105,44 @@ def rock_world():
     return flat_capture(-1, -1, 3, 3, (rock,))
 
 
+# The column of the oak in the soft pool, beside the footing of a pier.
+TRUNK = (11, 24)
+
+
 def pool_world():
-    """Stone up to y -47, under a deck at y -46, and in it a pool 4 deep and 13 across, over a
-    stone bed. Below the stone is the bedrock of the flat ground."""
-    stone = (((-16, -63, -16), (47, -47, 31)), STONE)
+    """Stone up to y -47, under decks at y -46, and in it two pools 4 deep and 13 across over stone
+    beds. From x 13 on, the bed of the second is 2 deeper and has 1 to 4 sand on it, so that no two
+    cells side by side hold sand to the same height and none has air or water under it. A grown oak
+    stands on the bare part of that bed, up through the deck."""
+    stone = (((-16, -63, -16), (47, -47, 47)), STONE)
     pool = (((4, -57, 2), (27, -54, 14)), SOURCE)
     air = (((4, -53, 2), (27, -47, 14)), AIR)
-    return flat_capture(-1, -1, 4, 3, (stone, pool, air))
+    soft = (((4, -57, 18), (27, -54, 30)), SOURCE)
+    over = (((4, -53, 18), (27, -47, 30)), AIR)
+    deeper = (((13, -59, 18), (27, -58, 30)), SOURCE)
+    sand = tuple(
+        (((x, -59, z), (x, -60 + sand_depth(x, z), z)), SAND)
+        for x in range(13, 28)
+        for z in range(18, 31)
+    )
+    x, z = TRUNK
+    trunk = (((x, -57, z), (x, -44, z)), block_state("minecraft:oak_log", axis="y"))
+    crown = block_state(
+        "minecraft:oak_leaves", distance="1", persistent="false", waterlogged="false"
+    )
+    leaf = (((x, -43, z), (x, -43, z)), crown)
+    fills = (stone, pool, air, soft, over, deeper, *sand, trunk, leaf)
+    return flat_capture(-1, -1, 4, 4, fills)
 
 
-def footings(xs):
-    """The cells of footings 4 across, the lowest x of each given, on the bed of the pool under a
-    line at z 8."""
-    return tuple((x + dx, -57, z) for x in xs for dx in range(4) for z in range(7, 11))
+def sand_depth(x, z):
+    """How much sand lies on the bed of the soft pool at a column."""
+    return (x + z) % 4 + 1
+
+
+def footings(xs, y=-57, zs=range(7, 11)):
+    """The cells of footings 4 across, the lowest x of each given, on a pool's bed under a line."""
+    return tuple((x + dx, y, z) for x in xs for dx in range(4) for z in zs)
 
 
 def capped_world():
@@ -214,21 +241,36 @@ TYPES = Case(
     ),
 )
 
-# Piers of walls on full footings in water wider than a span. The footings take the place of their
-# water, the walls keep theirs and are written waterlogged, and nothing else of the pool changes.
-# `planTest` holds the plan of the same world and design to the same cells.
+# Piers of walls on full footings in water wider than a span, in two pools. The footings take the
+# place of their water, the walls keep theirs and are written waterlogged, and nothing else of the
+# water changes. In the second pool the walls that go down through sand, and the cells of the trunk
+# that the bridge fells, have water beside them and are written to hold it, since the game would
+# fill them. `planTest` holds the plan of the same world and design to the same cells.
 PIERS_IN_WATER = Case(
     name="piers-in-water",
     designs=tuple(DESIGNS / "piers-in-water" / name for name in ("site.ae", "bridge.ae")),
     world=pool_world,
-    box=((0, -64, 0), (31, -40, 15)),
+    box=((0, -64, 0), (31, -40, 31)),
     water_diff_must_be_empty=False,
     wait_ticks=200,
     cameras=(
         Camera("the piers under the deck", (16, -50, 3), 0.0, 20.0),
         Camera("the pool from above", (16, -38, -6), 0.0, 40.0),
+        Camera("the piers in the soft bed", (16, -50, 19), 0.0, 20.0),
     ),
-    water_displaced=footings((7, 14, 21)),
+    # The footings in the sand of the second pool stand where no water was.
+    water_displaced=footings((7, 14, 21)) + footings((7,), zs=range(23, 27)),
+    water_filled=(
+        # The trunk that is felled, from the bed to the surface.
+        *((11, y, 24) for y in range(-57, -53)),
+        # The walls that go down through sand.
+        *((15, y, 24) for y in range(-58, -55)),
+        (16, -58, 25),
+        (22, -58, 24),
+        (22, -57, 24),
+        *((22, y, 25) for y in range(-58, -55)),
+        *((23, y, 24) for y in range(-58, -55)),
+    ),
 )
 
 CASES = {

@@ -18,7 +18,7 @@ from unittest.mock import call, patch
 
 from fixture_capture import AIR
 import gate
-from gate_capture import DIRT, SOURCE, STONE, Capture, block_state, flat_capture
+from gate_capture import DIRT, SAND, SOURCE, STONE, Capture, block_state, flat_capture
 from gate_cases import CASES, LEAK, Camera, Case, captured, require_margin
 from gate_engine import GateFailure, Plan, Session
 from gate_evidence import REDACTED, RESULT, new_run_directory, write_result
@@ -289,8 +289,8 @@ class RunTest(unittest.TestCase):
 
         self.assert_failed(
             result,
-            "1 cells of water the case replaces still hold it, 1 other cells lost theirs and 0 "
-            "cells came to hold water",
+            "1 cells of water the case replaces still hold it, 1 other cells lost theirs, 0 cells "
+            "the case fills are dry and 0 other cells came to hold water",
         )
 
     def test_a_case_that_names_the_replaced_water_fails_on_water_that_appears(self):
@@ -298,7 +298,22 @@ class RunTest(unittest.TestCase):
 
         result = self.go(water_displaced=())
 
-        self.assert_failed(result, "0 other cells lost theirs and 1 cells came to hold water")
+        self.assert_failed(result, "0 cells the case fills are dry and 1 other cells came to hold")
+
+    def test_a_case_that_names_the_filled_cells_passes_when_those_alone_gain_water(self):
+        self.run_.cells = [written(state=SOURCE)]
+
+        result = self.go(water_displaced=(), water_filled=(AT,))
+
+        self.assertEqual([], result["failures"])
+        self.assertEqual([list(AT)], result["water"]["gained"])
+
+    def test_a_case_that_names_the_filled_cells_fails_when_one_stays_dry(self):
+        self.pool(STONE)
+
+        result = self.go(water_displaced=(AT,), water_filled=(FAR,))
+
+        self.assert_failed(result, "1 cells the case fills are dry and 0 other cells came to hold")
 
     def test_any_other_unplanned_change_fails_unless_the_case_allows_its_cell(self):
         self.run_.waiting = {FAR: STONE}
@@ -854,10 +869,27 @@ class CaseTest(unittest.TestCase):
         case = CASES["piers-in-water"]
         pool = Capture(case.world())
 
-        self.assertEqual(48, len(set(case.water_displaced)))
+        self.assertEqual(64, len(set(case.water_displaced)))
         for at in case.water_displaced:
             self.assertEqual(SOURCE, pool.state(at))
             self.assertEqual(STONE, pool.state((at[0], at[1] - 1, at[2])))
+
+    def test_no_sand_of_the_soft_pool_has_room_to_fall_and_no_cell_it_fills_holds_water(self):
+        case = CASES["piers-in-water"]
+        pool = Capture(case.world())
+        sand = [
+            (x, y, z)
+            for x in range(4, 28)
+            for y in range(-59, -53)
+            for z in range(18, 31)
+            if pool.state((x, y, z)) == SAND
+        ]
+
+        self.assertTrue(sand)
+        for x, y, z in sand:
+            self.assertIn(pool.state((x, y - 1, z)), (SAND, STONE))
+        for at in case.water_filled:
+            self.assertNotEqual(SOURCE, pool.state(at))
 
     def test_a_case_can_start_from_a_stored_snapshot(self):
         with tempfile.TemporaryDirectory() as folder:

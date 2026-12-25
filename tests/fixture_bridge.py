@@ -82,6 +82,7 @@ TREE_STATES = {
 GROWN = {
     "oak_log": {"axis": "y"},
     "oak_leaves": {"distance": "1", "persistent": "false", "waterlogged": "false"},
+    "water": {"level": "0"},
 }
 
 
@@ -135,10 +136,13 @@ def selectors(site, standing=None):
     registries = site / ".ae/registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
     listed["blocks"] |= shipped_kits.registry()
-    for name in ("water", "seagrass", "oak_log", "oak_leaves", "torch"):
+    for name in ("seagrass", "oak_log", "oak_leaves", "torch"):
         listed["blocks"].setdefault("minecraft:" + name, family(False))
     for name, states in TREE_STATES.items():
         listed["blocks"]["minecraft:" + name] = family(False) | {"states": states}
+    # A plan can write water, so its level has to be a property of it.
+    level = {"default": {"level": "0"}, "properties": {"level": list(map(str, range(16)))}}
+    listed["blocks"]["minecraft:water"] = family(False) | {"states": level}
     halves = {"default": {"half": "lower"}, "properties": {"half": ["lower", "upper"]}}
     listed["blocks"]["minecraft:tall_grass"] = family(False) | {"states": halves}
     captured = json.loads((site / ".ae/snapshots" / (snapshot + ".json")).read_bytes())
@@ -454,6 +458,10 @@ def a_moved_pier(runtime, target):
     def standing(cells):
         return sorted(at for at in cells if world.block(at).startswith("minecraft:oak_"))
 
+    def emptied(at):
+        """What a felled cell holds: water where it stood in the river, and air over that."""
+        return "minecraft:water" if at[1] <= FLOOR + 2 else "minecraft:air"
+
     with private_site(target) as site:
         prepare(site, "")
         world = Built(ae, site, felled | between | beside)
@@ -467,7 +475,7 @@ def a_moved_pier(runtime, target):
         # which the deck takes a block of.
         assert any(first[at][1] != "minecraft:air" for at in trunk if at[1] < DECK - 3), first
         below = {at: first[at][1] for at in passing if at[1] < DECK - 3}
-        assert set(below.values()) == {"minecraft:air"}, below
+        assert below == {at: emptied(at) for at in below}, below
         assert any(first[at][1] != "minecraft:air" for at in passing if at[1] >= DECK - 1), first
         kept = {at for at, block in beside.items() if block == "oak_log"}
         assert not kept & first.keys(), sorted(kept & first.keys())
@@ -484,7 +492,7 @@ def a_moved_pier(runtime, target):
         world.build(own("arch", 26, "type = std_bents", first=8, last=22))
         assert not standing(felled | between), standing(felled | between)
         left = {at: block for at, block in world.now.items() if at[2] < 18}
-        assert set(left) <= cut and set(left.values()) <= {"minecraft:air"}, left
+        assert set(left) <= cut and left == {at: emptied(at) for at in left}, left
 
 
 def a_moved_arch_and_a_moved_suspension_bridge(runtime, target):
@@ -695,8 +703,25 @@ def pool_selectors(site, captured):
     registries = site / ".ae/registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
     listed["blocks"] |= shipped_kits.registry()
-    for name in ("water", "bedrock", "grass_block"):
-        listed["blocks"].setdefault("minecraft:" + name, family(False))
+    for name in ("bedrock", "grass_block", "sand"):
+        listed["blocks"].setdefault("minecraft:" + name, family(name == "sand"))
+    # The plan writes water, so its level has to be a property of it.
+    water = family(False)
+    water["states"] = {"default": {"level": "0"}, "properties": {"level": list(map(str, range(16)))}}
+    listed["blocks"]["minecraft:water"] = water
+    leaves = family(False)
+    leaves["states"] = {
+        "default": {"distance": "7", "persistent": "false", "waterlogged": "false"},
+        "properties": {
+            "distance": list(map(str, range(1, 8))),
+            "persistent": ["true", "false"],
+            "waterlogged": ["true", "false"],
+        },
+    }
+    log = family(True)
+    log["states"] = {"default": {"axis": "y"}, "properties": {"axis": ["x", "y", "z"]}}
+    listed["blocks"].setdefault("minecraft:oak_leaves", leaves)
+    listed["blocks"].setdefault("minecraft:oak_log", log)
     return (
         "--registry",
         save_capture(registries, listed),
@@ -705,14 +730,15 @@ def pool_selectors(site, captured):
     )
 
 
-def displaced_by_plan(ae, site, captured):
-    """Plan the bridge of the site over a world, and hold its plan to what piers may do to water.
-    The footings take the place of theirs and the walls keep theirs, waterlogged. No water comes
-    anywhere it was not, none is cleared, the report counts the cells that lose it, and the plan
-    writes what holds water after everything else, so that no water flows while it is applied.
-    Give the cells that lose their water."""
+def displaced_by_plan(ae, site, captured, bridges=("arch",)):
+    """Plan the bridges of the site over a world, and hold their plan to what piers may do to water.
+    The footings take the place of theirs and the walls keep theirs, waterlogged. Water comes only
+    into a wall or a cleared cell that the game would fill, none is cleared, the reports count the
+    cells that lose it, and the plan writes what holds water after everything else, so that no water
+    flows while it is applied. Give the cells that lose their water and those that come to hold
+    it."""
     inputs = pool_selectors(site, captured)
-    solve_and_accept(ae, site, inputs, {"arch": ("bridge.ae", BRIDGE_FILES)})
+    solve_and_accept(ae, site, inputs, {name: ("bridge.ae", BRIDGE_FILES) for name in bridges})
     event = run(ae, site, "plan", *inputs)[-1]
     assert event["event"] == "finished" and event["findings"] == [], event
     plan = site / event["path"]
@@ -723,18 +749,20 @@ def displaced_by_plan(ae, site, captured):
     }
     lost = {at for at, held in fluid.items() if held == (True, False)}
     into = {written[at][1]["block"] for at in lost}
-    assert into <= {"minecraft:cobblestone", "minecraft:stone_brick_wall"}, into
-    gained = sorted(at for at, held in fluid.items() if held == (False, True))
-    assert not gained, gained[:8]
+    assert into <= {"minecraft:cobblestone"}, into
+    gained = {at for at, held in fluid.items() if held == (False, True)}
+    filled = {written[at][1]["block"] for at in gained}
+    assert filled <= {"minecraft:water", "minecraft:stone_brick_wall"}, filled
     kept = {written[at][1]["block"] for at, held in fluid.items() if held == (True, True)}
     assert kept == {"minecraft:stone_brick_wall"}, kept
     report = json.loads((plan / "reports/urban_infrastructure.bridge.json").read_bytes())
-    assert report["arch"]["water_replaced"] == len(lost), (report, len(lost))
+    counted = sum(report[name]["water_replaced"] for name in bridges)
+    assert counted == len(lost), (report, len(lost))
 
     units = json.loads((plan / "order.json").read_bytes())["units"]
     wet = [any(fluid.get(tuple(at), (False, False))[1] for at in unit) for unit in units]
     assert any(wet) and wet == sorted(wet), [index for index, one in enumerate(wet) if one][:8]
-    return lost
+    return lost, gained
 
 
 def piers_in_wide_water(runtime, target):
@@ -746,11 +774,9 @@ def piers_in_wide_water(runtime, target):
     (design,) = [one for one in case.designs if one.name == "bridge.ae"]
     with private_site(target) as site:
         prepare(site, design.read_text())
-        lost = displaced_by_plan(ae, site, case.world())
-        assert lost == set(case.water_displaced), (
-            sorted(lost - set(case.water_displaced)),
-            sorted(set(case.water_displaced) - lost),
-        )
+        lost, gained = displaced_by_plan(ae, site, case.world(), ("arch", "soft"))
+        for found, named in ((lost, case.water_displaced), (gained, case.water_filled)):
+            assert found == set(named), (sorted(found - set(named)), sorted(set(named) - found))
 
     strait = PROOF_CASES["piers-in-water"]
     path = ", ".join(f"[{x}, {y}, {z}]" for x, y, z in strait.points["line"])
@@ -761,8 +787,9 @@ def piers_in_wide_water(runtime, target):
         narrow = "max = [31, 8, 31]"
         assert narrow in declared.read_text()
         declared.write_text(declared.read_text().replace(narrow, "max = [159, 63, 47]"))
-        lost = displaced_by_plan(ae, site, strait.world())
+        lost, gained = displaced_by_plan(ae, site, strait.world())
         assert lost, "No pier of the strait takes the place of water"
+        assert not gained, sorted(gained)[:8]
 
 
 def verify_bridges(runtime, target):
