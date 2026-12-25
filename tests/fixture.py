@@ -13,7 +13,8 @@ from fixture_long_spans import LONG_SPAN_CHECKS
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import AIR, planned_cells
 from fixture_carried import CARRIED_CHECKS
-from fixture_kits import KIT_CHECKS
+from fixture_java import light_runtime
+from fixture_kits import KIT_CHECKS, no_kit_block_falls
 from fixture_library import LIBRARY_CHECKS, check_the_library_alone
 from fixture_parallel import run_checks
 from fixture_publication import private_site, staging_site
@@ -273,13 +274,16 @@ def verify(runtime, target, component, earthworks, forbidden):
         verify_type_names,
         verify_earthwork_follows_road,
     )
-    run_checks(
-        [
-            *(functools.partial(check, runtime, target) for check in on_the_site),
-            functools.partial(check_the_library_alone, runtime, component, earthworks),
-            functools.partial(verify_allow_list, runtime, component, earthworks, forbidden),
-        ]
-    )
+    with light_runtime(runtime) as light:
+        run_checks(
+            [
+                *(functools.partial(check, light, target) for check in on_the_site),
+                # These read or install the runtime of the pin, so they take that one itself.
+                functools.partial(no_kit_block_falls, runtime, target),
+                functools.partial(check_the_library_alone, runtime, component, earthworks),
+                functools.partial(verify_allow_list, runtime, component, earthworks, forbidden),
+            ]
+        )
 
 
 if __name__ == "__main__":

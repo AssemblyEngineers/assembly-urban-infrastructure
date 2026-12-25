@@ -589,7 +589,6 @@ def no_kit_block_falls(runtime, target):
 
 
 KIT_CHECKS = (
-    no_kit_block_falls,
     on_private_site(plan_what_a_kit_draws),
     on_private_site(solve_every_bridge_type),
     *(on_private_site(functools.partial(carry_a_slanted_road, name)) for name in carrying_cases()),
