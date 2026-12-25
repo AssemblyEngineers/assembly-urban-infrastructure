@@ -192,9 +192,10 @@ record BridgeChanges(
   }
 
   /// Sees to what the plan would leave on nothing, with all that it puts in place: the bridge's
-  /// parts and the ground given back. What is there goes with its support where it is a plant, a
-  /// natural block or the bridge's own. Logs that no grown leaf touches count as built. The cells
-  /// of a carried deck are the host's.
+  /// parts and the ground given back. Ground that could not stand, such as snow from the crown of a
+  /// felled tree, stays away and is still owed. What else is there goes with its support where it
+  /// is a plant or a natural block. Logs that no grown leaf touches count as built. The cells of a
+  /// carried deck are the host's.
   ///
   /// @throws earthworks.authoring.Refusal at a block that somebody built, such as a torch
   private static void takeWhatIsLeftOnNothing(
@@ -215,16 +216,23 @@ record BridgeChanges(
     while (!gone.isEmpty()) {
       List<Position> left =
           design.problem().stranded(gone, put).stream()
-              .filter(at ->
-                  !set.containsKey(at) && !cells.containsKey(at) && !design.carried().contains(at))
+              .filter(at -> !set.containsKey(at) && !design.carried().contains(at))
+              // A cell that already goes is not taken twice.
+              .filter(at -> !cells.containsKey(at) || cells.get(at).part() != null)
               .sorted(ORDER)
               .toList();
       if (left.isEmpty()) {
         return;
       }
       for (Position at : left) {
-        cells.put(at, new SolvedCell(at, goingWithItsSupport(design, record, at), null));
-        cleared.add(at);
+        SolvedCell back = cells.get(at);
+        if (back != null) {
+          record.owe(at, put.remove(at));
+          cells.put(at, new SolvedCell(at, back.expected(), null));
+        } else {
+          cells.put(at, new SolvedCell(at, goingWithItsSupport(design, record, at), null));
+          cleared.add(at);
+        }
         gone.add(at);
       }
     }
@@ -240,7 +248,7 @@ record BridgeChanges(
         SupportWorld.naturalBlocks(design.ground()).test(there.block())
             && (!VanillaTraits.logs().contains(there.block())
                 || BridgeClearing.grew(design, record, at));
-    if (!natural && !record.owns(at)) {
+    if (!natural) {
       throw onNothing(design, there.block(), at);
     }
     return there;
