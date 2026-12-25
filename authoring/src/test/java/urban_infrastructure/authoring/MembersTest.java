@@ -250,10 +250,8 @@ final class MembersTest {
     // std_arch with short springings: its own are 6 long, and no move of them as far as `within`
     // lets them can bring the two ends of its rib together.
     String written = TypeSources.all();
-    String springing = "wide = 3 long = 6 footing = footing";
-    assertTrue(written.contains(springing));
-    Map<String, Element> types =
-        TypeText.read(written.replace(springing, "wide = 3 long = 3 footing = footing"));
+    assertTrue(written.contains("long = 6"));
+    Map<String, Element> types = TypeText.read(written.replace("long = 6", "long = 3"));
 
     var refused = assertThrows(Refusal.class, () -> lay(types, "std_arch", 6, ground));
 

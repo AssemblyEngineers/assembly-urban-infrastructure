@@ -136,8 +136,9 @@ def structure_type(name):
 
 
 def record(text, start):
-    """The one record of a type's text that begins with `start`."""
-    return re.search(rf"\{{ {start} [^}}]*\}}", text)[0]
+    """The one record of a type's text that begins with `start`, over one line or several."""
+    words = r"\s+".join(map(re.escape, start.split()))
+    return re.search(rf"\{{\s+{words}\s[^}}]*\}}", text)[0]
 
 
 def number(text, field, default=None):
