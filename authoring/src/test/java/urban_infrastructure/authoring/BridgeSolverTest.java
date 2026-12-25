@@ -374,6 +374,25 @@ final class BridgeSolverTest {
   }
 
   @Test
+  void tellsTheSecondReasonOfThePlaceNearestToWhereTheSupportIsWanted() {
+    BridgeSite site = BridgeSite.straight("std_bents", 40);
+    // Water too deep under the deck for a cap, but for rock that reaches over the deck at the low
+    // end of the first support's reach, where its cap would lie on the ground.
+    site.ground = (x, _) -> x >= 5 && x <= 10 ? 72 : 40;
+    for (long x = 3; x <= 37; x++) {
+      for (long y = 41; y <= 57 && (x < 5 || x > 10); y++) {
+        for (long z = -4; z <= 4; z++) {
+          site.blocks.put(new Position(x, y, z), "minecraft:water");
+        }
+      }
+    }
+
+    String dry = site.stopped().summary();
+
+    assertTrue(dry.contains("it still could not stand, as a cap would be too low"), dry);
+  }
+
+  @Test
   void saysToRaiseTheLineWhereOnlyACapWouldBeTooLowOverWater() {
     BridgeSite site = BridgeSite.straight("std_bents", 40);
     site.bridge.put("width", 7L);
