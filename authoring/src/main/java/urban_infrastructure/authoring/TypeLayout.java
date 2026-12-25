@@ -234,7 +234,7 @@ public final class TypeLayout {
       SupportLayout supports,
       TunnelLayout tunnel,
       List<Position> clear,
-      Map<GuideRun, Set<Position>> drawn) {
+      Map<GuideRun, GuideLayout.Built> drawn) {
     frame.reserved.addAll(clear);
     Form.Sweep whole = beforeGivingUp(frame);
     var spare = new Spare(frame);

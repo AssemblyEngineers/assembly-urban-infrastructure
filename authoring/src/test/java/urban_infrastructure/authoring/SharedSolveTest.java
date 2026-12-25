@@ -46,6 +46,7 @@ final class SharedSolveTest {
           "SupportLayout",
           "SupportPlacement",
           "SupportPlaces",
+          "SupportRounds",
           "SupportRows",
           "Supports");
 

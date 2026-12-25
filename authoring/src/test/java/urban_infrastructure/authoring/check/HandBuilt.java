@@ -257,6 +257,12 @@ final class HandBuilt {
     return this;
   }
 
+  /// Says that a guide beside the deck was built of some blocks, some of which may stand over it.
+  HandBuilt crossing(Set<Position> blocks, Set<Position> overDeck) {
+    guides.add(new CheckMembers.Guide(blocks, List.of(), List.of(), true, overDeck));
+    return this;
+  }
+
   /// Says that a guide joins some things, and carries on into some other guides.
   HandBuilt joined(Set<Position> blocks, List<Set<Position>> meets, List<Set<Position>> partners) {
     guides.add(new CheckMembers.Guide(blocks, meets, partners, false));

@@ -560,7 +560,114 @@ final class SupportRowsTest {
         points = [{ guide = a at = 0 }, { guide = a at = 1/2 across = 5 }, { guide = a at = 1 }]
         braces = [{ brace = x from = a to = a every = 4 }]
       }
+
+      bridge_type ended {
+        guides = [{ name = a side = both across = 1 from = 1/4 to = 3/4 part = parapet }]
+        points = [{ guide = a at = 0 }, { guide = a at = 1 across = 8 }]
+        supports = [
+          { part = pier at = 1/2 to = a side = both across = 1 long = 1 wide = 1 },
+          { part = pier at = 3/4 within = 8 to = a side = both across = 1 long = 1 wide = 1 },
+          { part = pier at = 1/4 within = 8 to = a side = both across = 1 long = 1 wide = 1 }
+        ]
+      }
+
+      bridge_type still {
+        guides = [{ name = a side = both across = 1 from = 1/4 to = 3/4 part = parapet }]
+        supports = [{ part = pier at = 3/4 to = a side = both across = 1 long = 1 wide = 1 }]
+      }
+
+      bridge_type peaked {
+        guides = [{ name = a side = both across = 1 part = parapet }]
+        points = [{ guide = a at = 0 }, { guide = a at = 3/8 across = 8 }, { guide = a at = 1 }]
+        supports = [{ part = pier at = 1/2 to = a side = both across = 4 long = 1 wide = 1 }]
+      }
       """;
+
+  @Test
+  void reachesAsFarAsTheEndOfABraceOnASupportThatAGuideTakesOut() {
+    Map<String, Element> types =
+        TypeText.read(
+            """
+            bridge_type stood {
+              guides = [{ name = a side = both across = 1 }]
+              points = [{ guide = a at = 0 across = 5 }, { guide = a at = 1 across = 5 }]
+              supports = [{ name = s part = pier at = 1/2 to = a side = both across = 1 long = 1
+                wide = 1 }]
+              braces = [{ brace = x from = s to = a from_across = 3 at = 1/2 }]
+            }
+
+            bridge_type written {
+              guides = [{ name = a side = both across = 6 }]
+              supports = [{ name = s part = pier at = 1/2 to = a side = both across = 6 long = 1
+                wide = 1 }]
+              braces = [{ brace = x from = s to = a from_across = 3 at = 1/2 }]
+            }
+            """);
+    TypeRequest request = request(64, DECKS.getLast(), Ground.level(FLOOR));
+
+    assertEquals(
+        SupportRows.of(type(types, "written"), request).reach(),
+        SupportRows.of(type(types, "stood"), request).reach());
+  }
+
+  private static List<Supports.Across> pair(long out) {
+    return List.of(new Supports.Across(-out, -out), new Supports.Across(out, out));
+  }
+
+  @Test
+  void aSupportIsAskedWithTheMoveThatItWouldMakeAndThoseOfTheOthers() {
+    Map<String, Element> types = TypeText.read(SWUNG);
+    TypeRequest request = request(64, DECKS.getLast(), Ground.level(FLOOR));
+    SupportRows rows = SupportRows.of(type(types, "ended"), request);
+
+    // The guide's start moves with the support at 1/4, which stays at that end of it.
+    Supports.Row end = rows.rows().get(2);
+    assertEquals(end.legsAt().apply(16), end.legsAt().apply(20));
+    // Halfway along the guide, and two thirds of the way once its end has moved back 8.
+    assertEquals(pair(8), rows.rows().getFirst().legsAt().apply(32));
+    assertEquals(pair(9), rows.rows(Map.of(1, -8)).getFirst().legsAt().apply(32));
+  }
+
+  @Test
+  void onlyAMoveOfAnEndOfASwingingGuideIsFelt() {
+    Map<String, Element> types = TypeText.read(SWUNG);
+    TypeRequest request = request(64, DECKS.getLast(), Ground.level(FLOOR));
+    SupportRows rows = SupportRows.of(type(types, "ended"), request);
+
+    assertEquals(Map.of(), rows.felt(Map.of(0, 3)));
+    assertEquals(Map.of(Ratio.of(3, 4), -8), rows.felt(Map.of(0, 3, 1, -8)));
+    SupportRows still = SupportRows.of(type(types, "still"), request);
+    assertEquals(Map.of(), still.felt(Map.of(0, -8)));
+  }
+
+  @Test
+  void reachesAsFarAsALegUnderTheOutermostPointThoughNoStationIsThere() {
+    Map<String, Element> types = TypeText.read(SWUNG);
+    TypeRequest request = request(4, DECKS.getLast(), Ground.level(FLOOR));
+
+    assertEquals(15, SupportRows.of(type(types, "peaked"), request).reach());
+  }
+
+  @Test
+  void reachesAsFarAsASectionAlongAGuideOverTheSpansThatSwingsOut() {
+    Map<String, Element> types =
+        TypeText.read(
+            """
+            bridge_type swept {
+              guides = [{ name = a side = both across = 1 over = span }]
+              points = [{ guide = a at = 0 }, { guide = a at = 1/2 across = 5 },
+                { guide = a at = 1 }]
+              supports = [{ part = pier every = 8 }]
+              sections = [{ section = box_3 follows = a across = 4 }]
+            }
+            """);
+
+    // 8 without the points, as in `spanned` above, and 5 more with them.
+    assertEquals(
+        13,
+        SupportRows.of(type(types, "swept"), request(64, DECKS.getFirst(), Ground.level(FLOOR)))
+            .reach());
+  }
 
   @Test
   void reachesAsFarAsTheSwingOfAGuide() {

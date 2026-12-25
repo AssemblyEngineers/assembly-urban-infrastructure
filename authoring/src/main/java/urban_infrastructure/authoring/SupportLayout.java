@@ -183,8 +183,7 @@ final class SupportLayout {
     TypeSpec.Support support = frame.spec.supports().get(place.entry());
     Position at = frame.request.line().stations().get(frame.first + place.planned());
     CheckMembers.Bearing bearing = CheckMembers.Bearing.valueOf(support.bearing().name());
-    long farthest = Math.max(support.across(), acrossUnder(place, support, sign));
-    boolean beside = sign != 0 && farthest - support.wide() + 1 >= 1;
+    boolean beside = sign != 0 && acrossUnder(place, support, sign) - support.wide() + 1 >= 1;
     members.add(
         new CheckMembers.Support(
             blocks,

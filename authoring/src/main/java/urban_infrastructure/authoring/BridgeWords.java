@@ -131,6 +131,9 @@ final class BridgeWords {
       case "protected" -> "a box the site protects is in the way";
       case "built" -> crossed.map(Name::text).orElse("something built") + " is in the way";
       case "no_bearing" -> "nothing under a support bears it";
+      // A guide that changes across takes a support with it as the others move.
+      case "unsettled" ->
+          "a support finds no place that lasts as the guide above it moves with the other supports";
       case "on_ground" ->
           design.type().spec().supports().stream().anyMatch(support -> support.cap().isPresent())
               ? "the ground takes every leg and no cap rests on rock"

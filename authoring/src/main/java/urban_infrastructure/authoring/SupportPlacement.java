@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -82,6 +83,10 @@ final class SupportPlacement {
 
   private final Map<Position, Long> bearings = new TreeMap<>();
   private OptionalLong widest = OptionalLong.empty();
+  private final Map<Integer, Integer> moves = new TreeMap<>();
+
+  /// The design of each row, once it is asked.
+  private List<String> designs;
 
   SupportPlacement(Supports.Question question) {
     this.question = question;
@@ -110,6 +115,25 @@ final class SupportPlacement {
     all.sort(Comparator.comparingInt(stop -> stop.rejection().station()));
     all.addAll(stops.subList(single, stops.size()));
     return all;
+  }
+
+  /// How many stations [#answer] moves each support with `at`, by its row. A refused question has
+  /// no layout, so there each is taken to go to its free place nearest to where it is wanted.
+  Map<Integer, Integer> moves() {
+    return moves;
+  }
+
+  /// The stop for a support with `at` that no number of answers left in one place.
+  Stopping unsettled(int row) {
+    Supports.Row support = question.rows().get(row);
+    int from = wanted(support).getFirst().intValue();
+    var rejection =
+        new Supports.Rejection(
+            "unsettled",
+            structure(from, from + support.thick() - 1),
+            question.first() + middle(support, from),
+            Optional.empty());
+    return new Stopping(rejection, "");
   }
 
   Supports.Answer answer() {
@@ -356,6 +380,7 @@ final class SupportPlacement {
     }
 
     var wanted = new Wanted(row, from, here, free);
+    propose(row, support, from, free.navigableKeySet());
     boolean refused = free.isEmpty() && refuses(support, from, faults);
     markRested(support, free.isEmpty() && !refused, first, last);
     int told = stops.size();
@@ -410,14 +435,23 @@ final class SupportPlacement {
   /// Whether natural ground is directly under the deck in every column of a support's legs, however
   /// wide the deck is beside them.
   private boolean rests(int from, Supports.Row support) {
-    return !support.legs().isEmpty()
-        && support.legs().stream()
+    List<Supports.Across> legs = support.legsAt().apply(question.first() + middle(support, from));
+    return !legs.isEmpty()
+        && legs.stream()
             .flatMapToLong(leg -> LongStream.rangeClosed(leg.from(), leg.to()))
             .allMatch(across ->
                 IntStream.range(from, from + support.thick())
                     .mapToObj(k -> question.walk().stretch(across, question.first() + k))
                     .flatMap(List::stream)
                     .allMatch(at -> question.resting().contains(SupportJudge.column(at))));
+  }
+
+  /// Takes a support at a fixed place to move to the nearest station where it is free, which a
+  /// refused question tells. A layout that is found puts its own move in the place of this one.
+  private void propose(int row, Supports.Row support, int from, NavigableSet<Integer> free) {
+    if (support.spacing() instanceof Supports.At && !free.isEmpty()) {
+      moves.put(row, nearest(from, free) - from);
+    }
   }
 
   /// A support that water keeps out, so that `in_water` would let it stand, or would have the
@@ -443,17 +477,19 @@ final class SupportPlacement {
         }
       }
     }
-    return new Stopping(
-        rejection, faults.isEmpty() ? "" : nearest(wanted.wanted(), faults).reason());
+    String still =
+        faults.isEmpty()
+            ? ""
+            : faults.get(nearest(wanted.wanted(), faults.navigableKeySet())).reason();
+    return new Stopping(rejection, still);
   }
 
-  /// The place nearest to a station.
-  private static SupportJudge.Barred nearest(
-      int from, TreeMap<Integer, SupportJudge.Barred> places) {
-    return places.entrySet().stream()
-        .min(Comparator.comparingInt(entry -> Math.abs(entry.getKey() - from)))
-        .orElseThrow()
-        .getValue();
+  /// The station nearest to `from`, the earlier of two as near.
+  private static int nearest(int from, NavigableSet<Integer> stations) {
+    Integer before = stations.floor(from);
+    Integer after = stations.ceiling(from);
+    boolean earlier = after == null || before != null && from - before <= after - from;
+    return earlier ? before : after;
   }
 
   /// Refuses a support that can stand nowhere and may not be left out, for the fault nearest to
@@ -462,7 +498,9 @@ final class SupportPlacement {
       Wanted wanted, Supports.Row support, TreeMap<Integer, SupportJudge.Barred> faults) {
     int from = wanted.wanted();
     SupportJudge.Barred barred =
-        faults.isEmpty() ? (SupportJudge.Barred) wanted.at() : nearest(from, faults);
+        faults.isEmpty()
+            ? (SupportJudge.Barred) wanted.at()
+            : faults.get(nearest(from, faults.navigableKeySet()));
     // Something unnamed is reported where it is, which may be beside the support's own station.
     int station =
         barred.reason().equals("unnamed") ? station(barred.box().min()) : middle(support, from);
@@ -496,6 +534,9 @@ final class SupportPlacement {
         boolean spanned = loose.get(i).get(standing) == wanted.wanted();
         standing++;
         SupportJudge.Standing stands = wanted.free().get(from);
+        if (support.spacing() instanceof Supports.At) {
+          moves.put(i, from - wanted.wanted());
+        }
         places.add(standing(wanted, support, from, spanned));
         held.add(new int[] {from, from + support.thick() - 1});
         (support.bearing() == Supports.Bearing.ROCK ? rock : ground).putAll(stands.bearings());
@@ -663,13 +704,11 @@ final class SupportPlacement {
   /// The same number for two rows that are built alike: the same legs at every station, footings,
   /// thickness and cap. It does not depend on the order of the rows.
   private int kind(int row) {
-    String mine = design(question.rows().get(row));
-    return (int)
-        question.rows().stream()
-            .map(this::design)
-            .distinct()
-            .filter(other -> other.compareTo(mine) < 0)
-            .count();
+    if (designs == null) {
+      designs = question.rows().stream().map(this::design).toList();
+    }
+    String mine = designs.get(row);
+    return (int) designs.stream().distinct().filter(other -> other.compareTo(mine) < 0).count();
   }
 
   private String design(Supports.Row row) {

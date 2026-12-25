@@ -139,6 +139,17 @@ final class BraceLayout {
     return ties;
   }
 
+  /// The run of a guide that an end of a line is on, empty for one on a support.
+  Optional<GuideRun> run(Tie on) {
+    return run(on.on(), on.sign(), frame.first + on.station());
+  }
+
+  private Optional<GuideRun> run(Name guide, int sign, int station) {
+    return guides.stream()
+        .filter(run -> run.spec().name().equals(guide) && run.sign() == sign && run.runsAt(station))
+        .findFirst();
+  }
+
   /// Every block that a line takes, its joints apart.
   Set<Position> cells() {
     return cells;
@@ -479,10 +490,7 @@ final class BraceLayout {
     long move = (sign != 0 ? sign : mirrored) < 0 && sign == 0 ? -movedAcross : movedAcross;
     int station = frame.first + k;
     if (frame.spec.guide(name).isPresent()) {
-      return guides.stream()
-          .filter(
-              run -> run.spec().name().equals(name) && run.sign() == sign && run.runsAt(station))
-          .findFirst()
+      return run(name, sign, station)
           .map(run ->
               new Point(
                   k, outward(run.across(station), sign, move), run.height(station) + movedUp));

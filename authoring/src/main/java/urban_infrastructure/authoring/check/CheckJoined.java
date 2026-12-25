@@ -137,7 +137,9 @@ final class CheckJoined {
     var over = new TreeSet<Position>();
     for (CheckMembers.Guide guide : cells.members().guides()) {
       if (guide.beside()) {
-        over(tops, guide.cells(), clear, cells.set()::containsKey, over);
+        Predicate<Position> own =
+            at -> cells.set().containsKey(at) && !guide.overDeck().contains(at);
+        over(tops, guide.cells(), clear, own, over);
       }
     }
     for (CheckMembers.Brace brace : cells.members().braces()) {

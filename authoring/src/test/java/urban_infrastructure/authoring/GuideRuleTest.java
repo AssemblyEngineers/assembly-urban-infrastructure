@@ -40,6 +40,102 @@ final class GuideRuleTest {
         + " ]";
   }
 
+  // Names
+
+  @Test
+  void theColumnThatCarriesAGuidesNameMovesWithIt() {
+    TypeLayout layout =
+        TypeLayoutTest.lay(
+            TypeText.read(
+                "bridge_type t { abutment = abutment guides = [ { name = g side = right across = 1"
+                    + " part = parapet } ]"
+                    + points("g", "at = 0", "at = 1 across = 3")
+                    + " }"),
+            "t",
+            TypeSite.straight(16));
+
+    var named = new ArrayList<Long>();
+    for (var key : layout.line().sweep().keys()) {
+      for (var section : key.sections()) {
+        if (section.name().map(new Name("g")::equals).orElse(false)) {
+          named.add(section.across());
+        }
+      }
+    }
+
+    // The deck's right edge is at offset 2, and the guide goes from 3 to 6.
+    assertEquals(List.of(3L, 4L, 5L, 6L), named.stream().distinct().toList());
+  }
+
+  /// A tunnel whose clear space is from offset -2 to 2 and 4 high, with a band along it that steps.
+  private static TypeCells bore(String first, String second) {
+    return TypeCells.of(
+        TUNNEL,
+        "clear_width = 5 clear_height = 4 portal_form = flush lining = [{ part = one }]"
+            + " guides = [ { name = g side = right across = 1 join = steps part = g } ]"
+            + points("g", first, second),
+        12);
+  }
+
+  // Tunnels
+
+  @Test
+  void aFillThatWouldTakeTheClearSpaceIsMadeAtTheStationThatStaysOutOfIt() {
+    // Beside the bore, then on its roof. At station 5 the fill would cross the bore, and at station
+    // 6 it goes over it.
+    TypeCells cells = bore("at = 0 up = 2", "at = 1/2 up = 4 across = -3");
+
+    assertEquals("", band(cells, 5, 2));
+    assertEquals("3", band(cells, 5, 3));
+    assertEquals("5", band(cells, 6, 0));
+    assertEquals("3..5", band(cells, 6, 3));
+
+    // The other way round the fill is over the bore at the first station of the two.
+    TypeCells back = bore("at = 0 up = 4 across = -3", "at = 1/2 up = 2");
+    assertEquals("5", band(back, 5, 0));
+    assertEquals("3", band(back, 6, 3));
+  }
+
+  /// The heights of the band in a column, empty where it has none.
+  private static String band(TypeCells cells, long station, long across) {
+    return Arrays.stream(cells.column(station, across).split(", "))
+        .filter(run -> run.endsWith(" g"))
+        .map(run -> run.substring(0, run.length() - 2))
+        .collect(Collectors.joining(", "));
+  }
+
+  @Test
+  void aFillWhoseClimbWouldCrossTheClearSpaceIsMadeAtTheOtherStation() {
+    // Beside the bore over its roof, then in under its floor. A fill at the higher station would
+    // climb down through the bore.
+    TypeCells cells = bore("at = 0 up = 6", "at = 1/2 up = -3 across = -3");
+
+    // The floor takes the columns out, and they climb beside the bore.
+    assertEquals("", band(cells, 5, 0));
+    assertEquals("-2..7", band(cells, 5, 3));
+    assertEquals("-2", band(cells, 6, 0));
+    assertEquals("-2", band(cells, 6, 3));
+  }
+
+  @Test
+  void stopsAFillWhoseClimbCrossesTheClearSpaceFromEitherStation() {
+    var refused =
+        assertThrows(
+            Refusal.class, () -> bore("at = 0 up = -3 across = -2", "at = 1/2 up = 6 across = -4"));
+
+    assertTrue(refused.getMessage().contains("cell of the clear space"), refused.getMessage());
+  }
+
+  @Test
+  void stopsAFillThatTakesTheClearSpaceFromEitherStation() {
+    var refused =
+        assertThrows(Refusal.class, () -> bore("at = 0 up = 2", "at = 1/2 up = 2 across = -6"));
+
+    assertTrue(
+        refused.getMessage().endsWith("it would take a cell of the clear space at station 5."),
+        refused.getMessage());
+  }
+
   // Heights
 
   @Test

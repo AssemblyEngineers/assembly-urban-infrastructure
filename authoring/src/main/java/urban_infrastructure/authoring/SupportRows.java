@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -9,7 +10,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.IntToLongFunction;
+import java.util.stream.IntStream;
+import java.util.stream.LongStream;
+import java.util.stream.Stream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.lowering.Section;
@@ -37,6 +42,12 @@ final class SupportRows {
   /// The answer of [#lowest], which walks every station, once it is asked.
   private Map<Position, Long> lowest;
 
+  /// The runs of a guide that a support holds up, by the moves that took them there. A repeated
+  /// support asks for them at every station.
+  private final Map<Held, List<GuideRun>> runs = new HashMap<>();
+
+  private record Held(Name guide, Map<Ratio, Integer> moved) {}
+
   private SupportRows(Frame frame) {
     this.frame = frame;
     this.deck = DeckLayout.of(frame);
@@ -61,7 +72,35 @@ final class SupportRows {
   }
 
   List<Supports.Row> rows() {
-    return frame.spec.supports().stream().map(this::row).toList();
+    return rows(Map.of());
+  }
+
+  /// The rows with the guides where the supports that moved have taken them.
+  ///
+  /// @param moves how many stations each support with `at` and `to` was moved, by its record, as
+  ///   far as that is known
+  List<Supports.Row> rows(Map<Integer, Integer> moves) {
+    return IntStream.range(0, frame.spec.supports().size())
+        .mapToObj(row -> row(row, moves))
+        .toList();
+  }
+
+  /// What `moves` does to the guides that the supports are judged by: the ends of the built guides
+  /// that supports hold up, where one of those changes across. Where none does, a move takes no
+  /// other support anywhere else, and this is empty.
+  Map<Ratio, Integer> felt(Map<Integer, Integer> moves) {
+    List<TypeSpec.Guide> held =
+        frame.spec.supports().stream()
+            .flatMap(support -> support.to().flatMap(frame.spec::guide).stream())
+            .filter(guide -> guide.part().isPresent() && !guide.overSpan())
+            .toList();
+    if (held.stream().noneMatch(TypeSpec.Guide::swings)) {
+      return Map.of();
+    }
+    Map<Ratio, Integer> felt = moved(-1, 0, moves);
+    felt.keySet()
+        .retainAll(held.stream().flatMap(g -> Stream.of(g.from(), g.to())).distinct().toList());
+    return felt;
   }
 
   /// The offset of the leftmost column of the deck, 0 or below.
@@ -92,6 +131,9 @@ final class SupportRows {
         }
       }
     }
+    for (TypeSpec.Support support : frame.spec.supports()) {
+      reach = Math.max(reach, guided(support));
+    }
     for (TypeSpec.Bracing brace : frame.spec.braces()) {
       reach = Math.max(reach, braced(brace.from(), brace.fromAcross()));
       reach = Math.max(reach, braced(brace.to(), brace.toAcross()));
@@ -111,6 +153,38 @@ final class SupportRows {
       }
     }
     return reach;
+  }
+
+  /// How far out a leg or its footing can be where a guide that changes across holds it.
+  private long guided(TypeSpec.Support support) {
+    long out = support.footing().isPresent() ? support.footingOut() : 0;
+    long reach = 0;
+    for (long across : taken(support)) {
+      for (int sign : Frame.signs(support.side())) {
+        for (long column : frame.across(sign, across, support.wide())) {
+          reach = Math.max(reach, Math.abs(column) + out);
+        }
+      }
+    }
+    return reach;
+  }
+
+  /// The `across` that a guide that changes across can take a support to, none for another. The
+  /// moves of other supports take the guide's points to other stations than the rows ask at, but
+  /// never farther out than the outermost of them.
+  private long[] taken(TypeSpec.Support support) {
+    Optional<TypeSpec.Guide> held =
+        support
+            .to()
+            .flatMap(frame.spec::guide)
+            .filter(guide -> guide.swings() && !guide.overSpan());
+    if (held.isEmpty()) {
+      return new long[0];
+    }
+    return Arrays.stream(swing(held.get()))
+        .map(written -> written - held.get().across())
+        .flatMap(shift -> LongStream.of(support.across() + shift, support.across() - shift))
+        .toArray();
   }
 
   /// The cells of the structure's stations on the outermost line of each side, as far out as
@@ -155,7 +229,9 @@ final class SupportRows {
     } else {
       TypeSpec.Support support = frame.spec.support(on).orElseThrow();
       side = support.side();
-      across = new long[] {support.across()};
+      across =
+          LongStream.concat(LongStream.of(support.across()), Arrays.stream(taken(support)))
+              .toArray();
     }
     long reach = 0;
     for (int sign : Frame.signs(side)) {
@@ -405,7 +481,8 @@ final class SupportRows {
         : stretch;
   }
 
-  private Supports.Row row(TypeSpec.Support support) {
+  private Supports.Row row(int row, Map<Integer, Integer> moves) {
+    TypeSpec.Support support = frame.spec.supports().get(row);
     List<Supports.Across> legs = legs(support, _ -> 0);
     boolean footed = support.footing().isPresent();
     Optional<Supports.Cap> cap =
@@ -423,11 +500,11 @@ final class SupportRows {
         footed ? support.footingDeep() : 0,
         Math.toIntExact(support.thick()),
         spacing(support),
-        top(support),
+        top(row, moves),
         cap,
         support.bearing(),
         support.down(),
-        station -> legsAt(support, station));
+        station -> legsAt(row, station, moves));
   }
 
   /// The offsets of each leg of a support, with what each side's `across` takes on.
@@ -443,8 +520,9 @@ final class SupportRows {
 
   /// The legs of a support where they stand when its middle is at a station, under a guide that
   /// changes across.
-  private List<Supports.Across> legsAt(TypeSpec.Support support, int station) {
-    Map<Ratio, Integer> moved = moved(support, station);
+  private List<Supports.Across> legsAt(int row, int station, Map<Integer, Integer> moves) {
+    TypeSpec.Support support = frame.spec.supports().get(row);
+    Map<Ratio, Integer> moved = moved(row, station, moves);
     return legs(
         support, sign -> GuideLayout.under(frame, support, sign, station - frame.first, moved));
   }
@@ -462,40 +540,58 @@ final class SupportRows {
   /// legs of a support are level with each other, so one side speaks for all. A leg whose guide
   /// does not reach the station is left out by `TypeLayout`, and is asked here as if it stood under
   /// the deck.
-  private IntToLongFunction top(TypeSpec.Support support) {
+  private IntToLongFunction top(int row, Map<Integer, Integer> moves) {
+    TypeSpec.Support support = frame.spec.supports().get(row);
     int sign = Frame.signs(support.side()).getFirst();
     return station -> {
       OptionalLong top =
-          SupportLayout.top(frame, support, sign, station, deck::soffit, held(support, station));
+          SupportLayout.top(frame, support, sign, station, deck::soffit, held(row, station, moves));
       return frame.world(top.orElse(deck.soffit(station) - 1));
     };
   }
 
-  /// The move that a support with `at` has made when its middle is at a station.
-  private Map<Ratio, Integer> moved(TypeSpec.Support support, int station) {
-    if (support.at() == null || support.to().isEmpty()) {
-      return Map.of();
+  /// The moves that the ends of guides have made when the middle of the support of record `row` is
+  /// at a station: its own, and those of the others as `moves` knows them. Where two supports of
+  /// one `at` move, the later record's move counts, as `SupportPlaces` has it.
+  private Map<Ratio, Integer> moved(int row, int station, Map<Integer, Integer> moves) {
+    var moved = new TreeMap<Ratio, Integer>();
+    for (int i = 0; i < frame.spec.supports().size(); i++) {
+      TypeSpec.Support support = frame.spec.supports().get(i);
+      if (support.at() != null && support.to().isPresent()) {
+        int move = i == row ? station - wanted(support) : moves.getOrDefault(i, 0);
+        if (move != 0) {
+          moved.put(support.at(), move);
+        }
+      }
     }
+    return moved;
+  }
+
+  /// The line station of the middle of a support with `at` where the type wants it.
+  private int wanted(TypeSpec.Support support) {
     int thick = Math.toIntExact(support.thick());
     int from = (int) Places.block(support.at().times(frame.length), frame.length, thick);
-    int wanted = frame.first + Places.middle(from, thick, frame.length);
-    return Map.of(support.at(), station - wanted);
+    return frame.first + Places.middle(from, thick, frame.length);
   }
 
   /// The runs of the guide that a support holds up, as they are once the built guides have moved
-  /// with the support to this station. Another support's move is not known here. It changes no
-  /// height at the end of a guide, which is where a support at 0 or 1 stands.
-  private List<GuideRun> held(TypeSpec.Support support, int station) {
-    if (support.to().isEmpty()) {
+  /// with the supports and the middle of this one is at a station.
+  private List<GuideRun> held(int row, int station, Map<Integer, Integer> moves) {
+    Optional<Name> to = frame.spec.supports().get(row).to();
+    if (to.isEmpty()) {
       return List.of();
     }
-    Map<Ratio, Integer> moved = moved(support, station);
-    var runs = new ArrayList<GuideRun>();
+    var held = new Held(to.get(), moved(row, station, moves));
+    return runs.computeIfAbsent(held, this::runs);
+  }
+
+  private List<GuideRun> runs(Held held) {
+    var found = new ArrayList<GuideRun>();
     for (int i = 0; i < frame.spec.guides().size(); i++) {
-      if (frame.spec.guides().get(i).name().equals(support.to().get())) {
-        runs.addAll(guides.runs(i, moved));
+      if (frame.spec.guides().get(i).name().equals(held.guide())) {
+        found.addAll(guides.runs(i, held.moved()));
       }
     }
-    return runs;
+    return found;
   }
 }

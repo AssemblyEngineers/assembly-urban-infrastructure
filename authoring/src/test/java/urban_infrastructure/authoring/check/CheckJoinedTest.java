@@ -168,6 +168,20 @@ final class CheckJoinedTest {
   }
 
   @Test
+  void aGuideThatCrossesTheDeckBreaksTheRoadwayOnlyWhereItIsBesideIt() {
+    Set<Position> blocks = Set.of(at(2, 11, 1), at(3, 11, 1));
+
+    CheckReport report =
+        HandBuilt.bridge()
+            .set(2, 11, 1, BEAM)
+            .set(3, 11, 1, BEAM)
+            .crossing(blocks, Set.of(at(2, 11, 1)))
+            .check();
+
+    assertEquals(List.of(at(3, 11, 1)), HandBuilt.failed(report).get("roadway_is_clear"));
+  }
+
+  @Test
   void aBraceBesideTheDeckThatStandsOverItOrItsJointBreaksOnlyTheRoadway() {
     var brace = HandBuilt.part("t400");
     var joint = HandBuilt.part("t999");

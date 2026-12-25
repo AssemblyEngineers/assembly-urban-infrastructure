@@ -66,16 +66,34 @@ public record CheckMembers(
   /// @param meets the blocks of each thing it has to share a block or a face with
   /// @param partners the blocks of each guide that it carries on into, or that carries on into it
   /// @param beside whether it stands beside the deck, so that none of it may stand over it
+  /// @param overDeck those of `cells` that may stand over the deck although it is beside it: those
+  ///   of a guide that changes across where it is over the deck
   public record Guide(
       Set<Position> cells,
       List<Set<Position>> meets,
       List<Set<Position>> partners,
-      boolean beside) {
+      boolean beside,
+      Set<Position> overDeck) {
     /// Copies the collections.
     public Guide {
       cells = Set.copyOf(cells);
       meets = meets.stream().map(Set::copyOf).toList();
       partners = partners.stream().map(Set::copyOf).toList();
+      overDeck = Set.copyOf(overDeck);
+    }
+
+    /// A run that is beside the deck along its whole length, or nowhere.
+    ///
+    /// @param cells its blocks
+    /// @param meets as the record has them
+    /// @param partners as the record has them
+    /// @param beside whether it stands beside the deck
+    public Guide(
+        Set<Position> cells,
+        List<Set<Position>> meets,
+        List<Set<Position>> partners,
+        boolean beside) {
+      this(cells, meets, partners, beside, Set.of());
     }
   }
 

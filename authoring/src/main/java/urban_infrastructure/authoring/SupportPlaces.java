@@ -21,23 +21,26 @@ final class SupportPlaces {
     for (int i = 0; i < frame.spec.supports().size(); i++) {
       places.entry(i, frame.spec.supports().get(i));
     }
-    places.judgeHeldAgain();
+    places.judgeHeld();
     return places;
   }
 
-  /// A support under a guide that changes across stands where the guide ends up, which the move of
-  /// a support judged after it can change. Judges the ground under each such support once more.
-  private void judgeHeldAgain() {
+  /// Judges the ground under each support that a guide moves across, now that every support has
+  /// moved. The move of a later support changes where the guide takes an earlier one.
+  private void judgeHeld() {
     placed.replaceAll(place -> {
       TypeSpec.Support support = frame.spec.supports().get(place.entry());
-      boolean held =
-          support.to().flatMap(frame.spec::guide).filter(TypeSpec.Guide::swings).isPresent();
-      if (place.leftOut() || !held || bears(support, place.from(), moved)) {
+      if (place.leftOut() || !movedAcross(support) || bears(support, place.from(), moved)) {
         return place;
       }
       return new Placement(
           place.entry(), place.planned(), place.from(), place.thick(), "no_bearing", true);
     });
+  }
+
+  /// Whether the guide that a support holds up changes across, and so takes the support with it.
+  private boolean movedAcross(TypeSpec.Support support) {
+    return support.to().flatMap(frame.spec::guide).filter(TypeSpec.Guide::swings).isPresent();
   }
 
   /// Every place of every support, in the order of the records and then along the line.
@@ -140,7 +143,8 @@ final class SupportPlaces {
     if (support.at() != null && support.to().isPresent() && settled != from) {
       follows.put(support.at(), settled - from);
     }
-    if (!bears(support, settled, follows)) {
+    // A support that a guide moves across is judged once every support has moved, in judgeHeld.
+    if (!movedAcross(support) && !bears(support, settled, follows)) {
       placed.add(new Placement(row, planned, settled, thick, "no_bearing", true));
       return;
     }

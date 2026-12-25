@@ -446,7 +446,9 @@ stations, the one farther out, at the center the one farther right, also takes t
 the innermost one of the other, as the higher one [fills a climb](#heights). Where its columns
 overlap nothing may need adding. On a bend or a slant the cells of two neighboring columns can meet
 only corner to corner at those stations, and then the stations beside them take both columns too,
-until they meet face to face. A drawn [section](#sections) moves with the guide and is not filled
+until they meet face to face. Where this would take a cell of a tunnel's clear space, the station
+nearer in takes the columns out to the farther one instead, with the stations beside it as before.
+A drawn [section](#sections) moves with the guide and is not filled
 across in this way, so a section one block wide breaks where its guide moves.
 
 What uses the guide follows it. A brace, a section and a slot take its `across` at their own
@@ -455,10 +457,20 @@ as much as the guide has at the support's middle station. A guide with `side = b
 support's leg on the same side, and a support at the center stays. A support with `at` cannot hold
 up a guide that has `over = span` and moves across.
 
-A guide counts as beside the deck, for [braces](#braces) and for the
-[check](../README.md#check), when it is beside it at any of its points. So one that swings from
-beside the deck into the road stops the solve at `roadway_is_clear`. One that would take a cell of a
-tunnel's clear space stops the solve as any guide does.
+A support's move along the line takes the ends of a built guide with it, and a guide that moves
+across can then stand elsewhere over the other supports. A bridge places all its supports again
+with those moves until none of them changes, so each is judged where it is built. A support that
+then finds no place stops the solve as any other does, and so does one that has not come to rest
+after eight rounds.
+
+Whether a guide is beside the deck, for [braces](#braces) and for the
+[check](../README.md#check), is judged at each station, and so it is for a brace on it, at the
+station of that end, and for a support under it, where it stands. Where the points have the guide
+over the deck it is as a guide written there, and where they have it beside the deck no part of it
+may stand over the deck. So a guide can start beside the road and lean in over it, as an arch rib
+does. The blocks that join two stations may stand over the deck where the guide at either of the
+two is over it. A guide that would take a cell of a tunnel's clear space stops the solve as any
+guide does.
 
 ### Sections
 

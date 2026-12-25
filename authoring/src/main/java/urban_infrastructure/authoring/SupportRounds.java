@@ -1,0 +1,66 @@
+package urban_infrastructure.authoring;
+
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalLong;
+import java.util.function.Function;
+
+/// Places the supports of a bridge, as many times as it takes for each to be judged where it is
+/// built. A support that moves takes the ends of guides with it, and a guide that changes across
+/// then holds other supports somewhere else. Where no move does that, one answer is enough.
+final class SupportRounds {
+  /// The most times that the supports are placed.
+  static final int MOST = 8;
+
+  /// What the last answer came to.
+  ///
+  /// @param question what it answered
+  /// @param stops why the bridge stops, none when `answer` is to be built
+  /// @param widest as [SupportPlacement#widest] gives it
+  record Outcome(
+      Supports.Question question,
+      Supports.Answer answer,
+      List<SupportPlacement.Stopping> stops,
+      OptionalLong widest) {}
+
+  private SupportRounds() {}
+
+  /// Asks for places, first with nothing moved and then with the moves of the answer before, until
+  /// they are the moves that were asked with. After [#MOST] answers a question that was refused
+  /// stops as it was, and one that was not stops at the first support that still moved.
+  ///
+  /// @param question the question to ask where each support with `at` has moved so far, by row
+  /// @param felt what of those moves changes what is asked, as [SupportRows#felt] gives it
+  static Outcome place(
+      Function<Map<Integer, Integer>, Supports.Question> question,
+      Function<Map<Integer, Integer>, Map<Ratio, Integer>> felt) {
+    Map<Integer, Integer> known = Map.of();
+    for (int round = 1; ; round++) {
+      Supports.Question asked = question.apply(known);
+      var placement = new SupportPlacement(asked);
+      Supports.Answer answer = placement.answer();
+      Map<Integer, Integer> found = placement.moves();
+      boolean settled = felt.apply(found).equals(felt.apply(known));
+      if (!settled && round < MOST) {
+        known = found;
+        continue;
+      }
+      List<SupportPlacement.Stopping> stops = placement.stops();
+      if (!settled && stops.isEmpty()) {
+        stops = List.of(placement.unsettled(moving(asked, known, found)));
+      }
+      return new Outcome(asked, answer, stops, placement.widest());
+    }
+  }
+
+  /// The first row whose support did not stay where it was taken to be.
+  private static int moving(
+      Supports.Question asked, Map<Integer, Integer> known, Map<Integer, Integer> found) {
+    for (int row = 0; row < asked.rows().size(); row++) {
+      if (!found.getOrDefault(row, 0).equals(known.getOrDefault(row, 0))) {
+        return row;
+      }
+    }
+    throw new IllegalStateException("no support moved between two answers that differ");
+  }
+}

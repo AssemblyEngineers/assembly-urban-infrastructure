@@ -36,15 +36,34 @@ final class Shape {
         (across, stations) -> stations.keySet().removeIf(station -> !kept.test(across, station)));
   }
 
+  /// Takes a run of cells of a column at a station.
+  interface Cells {
+    void at(long across, int station, Run run);
+  }
+
+  /// Hands over every run of cells.
+  void forEach(Cells each) {
+    columns.forEach((across, stations) ->
+        stations.forEach((station, runs) -> runs.forEach(run -> each.at(across, station, run))));
+  }
+
   /// Adds the blocks of every cell, over the stations they are drawn at.
   void blocks(Frame frame, Set<Position> into) {
+    blocks(frame, (_, _) -> true, into);
+  }
+
+  /// The same for the cells of the columns at the stations that `where` takes.
+  void blocks(Frame frame, BiPredicate<Long, Integer> where, Set<Position> into) {
     columns.forEach((across, stations) ->
-        stations.forEach((station, runs) ->
-            runs.forEach(run -> {
+        stations.forEach((station, runs) -> {
+          if (where.test(across, station)) {
+            for (Run run : runs) {
               for (int height = run.bottom(); height <= run.top(); height++) {
                 into.addAll(frame.blocks(across, station, height));
               }
-            })));
+            }
+          }
+        }));
   }
 
   /// Gives every cell to the columns, at a rank.

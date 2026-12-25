@@ -36,15 +36,19 @@ final class BridgeStructure extends StructureDesign {
   private static final int ABUTMENT = 1;
 
   private final BridgeDesign design;
-  private final Supports.Question question;
-  private final SupportPlacement placement;
-  private final Supports.Answer answer;
+  private final SupportRounds.Outcome placed;
 
   BridgeStructure(BridgeDesign design) {
     this.design = design;
-    this.question = question(design);
-    this.placement = new SupportPlacement(question);
-    this.answer = placement.answer();
+    Supports.Walked walk =
+        Supports.walked(design.line(), design.problem()::lower, design.request().roles());
+    SupportRows asked = design.asked();
+    Map<Position, Long> ungapped = asked.ungapped();
+    Set<Position> resting = resting(design, ungapped);
+    Set<Integer> lying = lying(design, walk, ungapped, resting);
+    this.placed =
+        SupportRounds.place(
+            moves -> question(design, walk, asked.rows(moves), lying, resting), asked::felt);
   }
 
   /// Reads the bridge that the solve is of, over the world as it was before it.
@@ -81,15 +85,14 @@ final class BridgeStructure extends StructureDesign {
 
   @Override
   Optional<Stopped> stopped() {
-    List<SupportPlacement.Stopping> stops = placement.stops();
-    return stops.isEmpty()
+    return placed.stops().isEmpty()
         ? Optional.empty()
-        : Optional.of(BridgeWords.refused(design, stops, placement.widest()));
+        : Optional.of(BridgeWords.refused(design, placed.stops(), placed.widest()));
   }
 
   @Override
   protected TypeLayout lay() {
-    Ground ground = Supports.ground(question, (Supports.Answer.Placed) answer);
+    Ground ground = Supports.ground(placed.question(), (Supports.Answer.Placed) placed.answer());
     return TypeLayout.lay(design.type(), design.over(ground));
   }
 
@@ -227,16 +230,20 @@ final class BridgeStructure extends StructureDesign {
 
   @Override
   protected void claim(StructureFormation formation, TypeLayout layout, Lowered lowered) {
-    var held = new HashSet<>(question.grounded());
-    held.addAll(((Supports.Answer.Placed) answer).rested());
+    var held = new HashSet<>(placed.question().grounded());
+    held.addAll(((Supports.Answer.Placed) placed.answer()).rested());
     BridgeFormation.claim(
-        design, lowered, layout.grounded(), borne(design, question, held), formation);
+        design, lowered, layout.grounded(), borne(design, placed.question(), held), formation);
   }
 
   @Override
   protected String summary(TypeLayout layout, List<Position> felled) {
-    var placed = (Supports.Answer.Placed) answer;
-    return BridgeWords.summary(design, placed, layout, felled, question.grounded());
+    return BridgeWords.summary(
+        design,
+        (Supports.Answer.Placed) placed.answer(),
+        layout,
+        felled,
+        placed.question().grounded());
   }
 
   @Override
@@ -306,17 +313,20 @@ final class BridgeStructure extends StructureDesign {
     return kind == NaturalGround.Kind.ROCK || kind == NaturalGround.Kind.SOIL;
   }
 
-  private static Supports.Question question(BridgeDesign design) {
+  /// The question of where the supports go, with the guides where `rows` has them.
+  private static Supports.Question question(
+      BridgeDesign design,
+      Supports.Walked walk,
+      List<Supports.Row> rows,
+      Set<Integer> lying,
+      Set<Position> resting) {
     StructureLine line = design.line();
     SupportRows asked = design.asked();
-    Supports.Walked walk = Supports.walked(line, design.problem()::lower, design.request().roles());
-    Map<Position, Long> ungapped = asked.ungapped();
-    Set<Position> resting = resting(design, ungapped);
     return new Supports.Question(
         walk,
         line.first(),
         line.last(),
-        asked.rows(),
+        rows,
         design.type().spec().maxSpan(),
         design.request().choices().span(),
         design.type().spec().abutments().atStart() ? ABUTMENT : 0,
@@ -332,7 +342,7 @@ final class BridgeStructure extends StructureDesign {
         // carried element has built of its deck is the site's too, and in no support's way.
         SupportWorld.of(
             design.world(), design.ground(), design::builtByHost, StructureBlocks.WORLD_BOTTOM),
-        lying(design, walk, ungapped, resting),
+        lying,
         resting);
   }
 }

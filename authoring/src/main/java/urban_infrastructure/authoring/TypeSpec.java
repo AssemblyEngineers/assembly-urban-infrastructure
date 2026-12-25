@@ -144,12 +144,6 @@ record TypeSpec(
       points = List.copyOf(points);
     }
 
-    /// The farthest out that it is written to stand, counted as `across`: at its outermost point
-    /// where it has points.
-    long farthest() {
-      return across + points.stream().mapToLong(Point::across).max().orElse(0);
-    }
-
     /// Whether a point moves it across.
     boolean swings() {
       return points.stream().anyMatch(point -> point.across() != 0);

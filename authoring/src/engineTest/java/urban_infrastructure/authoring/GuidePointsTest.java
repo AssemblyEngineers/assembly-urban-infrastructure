@@ -33,18 +33,7 @@ final class GuidePointsTest {
       String source = type(random, join, side);
       try {
         StructureLine line = line(random);
-        TypeLayout layout =
-            EngineSite.lay(
-                source, BRIDGE, line, TypeDeck.section(new Name("deck_5")), Ground.level(80));
-        var cells = EngineSite.lowered(List.of(layout.line().sweep())).cells();
-        var guide = new HashSet<Position>();
-        cells.forEach((position, cell) -> {
-          if (cell.part()
-              .map(part -> part.content().block().toString().contains("chord"))
-              .orElse(false)) {
-            guide.add(position);
-          }
-        });
+        Set<Position> guide = guide(source, line);
         laid++;
         assertEquals(
             side.equals("both") ? 2 : 1,
@@ -55,6 +44,39 @@ final class GuidePointsTest {
       }
     }
     assertTrue(laid >= 100, "laid " + laid);
+  }
+
+  /// Inside a sharp corner the two lines are far apart station by station, so that the join takes
+  /// several stations.
+  @Test
+  void aStepAtASharpCornerIsFilledOverAsManyStationsAsItTakes() {
+    String source =
+        "bridge_type t { abutment = abutment guides = [ { name = g side = right across = 4 up = 12"
+            + " join = steps part = chord } ] points = [ { guide = g at = 0 },"
+            + " { guide = g at = 1/2 across = 4 } ] }";
+    StructureLine corner =
+        EngineSite.line(
+            List.of(at(0, 100, 0), at(12, 100, 0), at(12, 100, 12)), List.of(0L, 0L, 0L));
+
+    assertEquals(1, pieces(guide(source, corner)));
+  }
+
+  /// The blocks of the guides of a bridge laid along a line.
+  private static Set<Position> guide(String source, StructureLine line) {
+    TypeLayout layout =
+        EngineSite.lay(
+            source, BRIDGE, line, TypeDeck.section(new Name("deck_5")), Ground.level(80));
+    var guide = new HashSet<Position>();
+    EngineSite.lowered(List.of(layout.line().sweep()))
+        .cells()
+        .forEach((position, cell) -> {
+          if (cell.part()
+              .map(part -> part.content().block().toString().contains("chord"))
+              .orElse(false)) {
+            guide.add(position);
+          }
+        });
+    return guide;
   }
 
   /// A guide high over the deck, so that nothing else takes its cells.

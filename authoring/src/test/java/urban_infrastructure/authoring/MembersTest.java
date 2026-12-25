@@ -398,13 +398,17 @@ final class MembersTest {
 
   /// A guide at the edge of the deck whose points take it to `to` halfway.
   private static boolean besideTheDeck(long to) {
+    return swung(to).beside();
+  }
+
+  private static CheckMembers.Guide swung(long to) {
     var types =
         TypeText.read(
             "bridge_type t { abutment = stone guides = [{ name = g side = right part = parapet }]"
                 + " points = [{ guide = g at = 0 }, { guide = g at = 1/2 across = "
                 + to
                 + " }] }");
-    return lay(types, "t", 16, Ground.level(DECK - 10)).members().guides().getFirst().beside();
+    return lay(types, "t", 16, Ground.level(DECK - 10)).members().guides().getFirst();
   }
 
   @Test
@@ -412,5 +416,84 @@ final class MembersTest {
     assertTrue(besideTheDeck(1));
     assertFalse(besideTheDeck(0));
     assertFalse(besideTheDeck(-1));
+  }
+
+  @Test
+  void aGuideThatIsBesideTheDeckInPartMayStandOverItInTheRest() {
+    // Its points move it out from station 4 on. The deck's right edge is at z 2.
+    Set<Position> over = swung(1).overDeck();
+
+    // Stations 0 to 3 are over the deck, and station 4 joins them in the column of the edge.
+    assertEquals(List.of(0L, 1L, 2L, 3L, 4L), along(over));
+    assertTrue(over.stream().allMatch(at -> at.z() == 2), over.toString());
+    assertTrue(swung(1).cells().stream().anyMatch(at -> at.x() > 4 && at.z() == 3));
+    // Moved out by 2, the join between its two places beside the deck may not stand over it.
+    assertTrue(swung(2).overDeck().stream().allMatch(at -> at.z() == 2));
+    assertEquals(Set.of(), swung(0).overDeck());
+    assertEquals(Set.of(), members("std_arch").guides().getFirst().overDeck());
+  }
+
+  @Test
+  void aBraceIsBesideTheDeckAtTheStationsWhereItsGuidesAre() {
+    Map<String, Element> types =
+        TypeText.read(
+            """
+            bridge_type posted {
+              abutment = stone
+              guides = [
+                { name = low side = right up = 1 part = beam },
+                { name = high side = right up = 5 part = beam }
+              ]
+              points = [
+                { guide = low at = 0 }, { guide = low at = 1 across = 1 },
+                { guide = high at = 0 }, { guide = high at = 1 across = 1 }
+              ]
+              braces = [{ brace = x from = low to = high every = 4 }]
+            }
+            """);
+
+    CheckMembers members = lay(types, "posted", 16, Ground.level(DECK - 10)).members();
+
+    assertEquals(
+        List.of(false, false, true, true, true),
+        members.braces().stream().map(CheckMembers.Brace::beside).toList());
+  }
+
+  /// A pier under a guide that is written at `across` and moved `by` along its whole length, with a
+  /// brace from the pier to that guide and one to a guide that stands beside the deck.
+  private static CheckMembers moved(long across, long by) {
+    var types =
+        TypeText.read(
+            """
+            bridge_type t {
+              abutment = stone
+              guides = [
+                { name = g side = both across = %d up = 6 part = beam },
+                { name = h side = both across = 3 up = 6 part = beam }
+              ]
+              points = [{ guide = g at = 0 across = %d }, { guide = g at = 1 across = %d }]
+              supports = [{ part = pier at = 1/2 to = g side = both across = %d long = 1 wide = 1 }]
+              braces = [{ brace = x from = p to = g reach = 1/4 },
+                { brace = x from = p to = h reach = 1/4 }]
+            }
+            """
+                .replace("part = pier", "name = p part = pier")
+                .formatted(across, by, by, across));
+    return lay(types, "t", 16, Ground.level(DECK - 10)).members();
+  }
+
+  @Test
+  void aSupportAndItsBraceAreBesideTheDeckWhereTheyStandAndNotWhereTheyAreWritten() {
+    CheckMembers in = moved(1, -2);
+    CheckMembers out = moved(-1, 2);
+
+    assertEquals(
+        List.of(false, false), in.supports().stream().map(CheckMembers.Support::beside).toList());
+    assertEquals(
+        List.of(true, true), out.supports().stream().map(CheckMembers.Support::beside).toList());
+    // The line to the guide beside the deck is not beside it either, for its end on the pier.
+    assertFalse(in.braces().isEmpty());
+    assertTrue(in.braces().stream().noneMatch(CheckMembers.Brace::beside));
+    assertTrue(out.braces().stream().allMatch(CheckMembers.Brace::beside));
   }
 }

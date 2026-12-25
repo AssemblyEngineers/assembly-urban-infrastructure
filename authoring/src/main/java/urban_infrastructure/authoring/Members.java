@@ -18,18 +18,21 @@ final class Members {
   private final Frame frame;
 
   /// The blocks of each built run.
-  private final Map<GuideRun, Set<Position>> drawn;
+  private final Map<GuideRun, GuideLayout.Built> drawn;
 
   private final List<Leg> legs;
 
-  private Members(Frame frame, Map<GuideRun, Set<Position>> drawn, List<Leg> legs) {
+  private Members(Frame frame, Map<GuideRun, GuideLayout.Built> drawn, List<Leg> legs) {
     this.frame = frame;
     this.drawn = drawn;
     this.legs = legs;
   }
 
   static CheckMembers of(
-      Frame frame, Map<GuideRun, Set<Position>> drawn, SupportLayout supports, BraceLayout braces) {
+      Frame frame,
+      Map<GuideRun, GuideLayout.Built> drawn,
+      SupportLayout supports,
+      BraceLayout braces) {
     var members = new Members(frame, drawn, supports.legs());
     return new CheckMembers(
         members.guides(), members.braces(braces), supports.members(), members.asked());
@@ -57,27 +60,32 @@ final class Members {
             // A guide can lie on or against the rock that takes cells of the columns of its leg.
             var thing = new LinkedHashSet<>(leg.blocks());
             thing.addAll(leg.inRock());
-            thing.addAll(inRock(leg, drawn.get(run)));
+            thing.addAll(inRock(leg, blocks(run)));
             meets.get(run).add(thing);
           });
     }
     for (GuideRun run : drawn.keySet()) {
       for (GuideRun before : drawn.keySet()) {
         if (follows(before, run)) {
-          meets.get(run).add(drawn.get(before));
-          partners.get(run).add(drawn.get(before));
-          partners.get(before).add(drawn.get(run));
+          meets.get(run).add(blocks(before));
+          partners.get(run).add(blocks(before));
+          partners.get(before).add(blocks(run));
         }
       }
     }
     return drawn.entrySet().stream()
-        .map(run -> {
-          TypeSpec.Guide guide = run.getKey().spec();
-          boolean beside = run.getKey().sign() != 0 && guide.farthest() - guide.wide() + 1 >= 1;
-          return new CheckMembers.Guide(
-              run.getValue(), meets.get(run.getKey()), partners.get(run.getKey()), beside);
-        })
+        .map(run ->
+            new CheckMembers.Guide(
+                run.getValue().cells(),
+                meets.get(run.getKey()),
+                partners.get(run.getKey()),
+                run.getKey().everBeside(),
+                run.getValue().overDeck()))
         .toList();
+  }
+
+  private Set<Position> blocks(GuideRun run) {
+    return drawn.get(run).cells();
   }
 
   /// The blocks of a leg's columns, at the heights of the guide on it, that bearing rock has taken.
@@ -144,7 +152,9 @@ final class Members {
       BraceLine line = braces.lines().get(i);
       // A line from one side to the other, or to the middle, crosses the deck as it is meant to.
       boolean beside =
-          on.first().sign() == on.last().sign() && beside(on.first()) && beside(on.last());
+          on.first().sign() == on.last().sign()
+              && beside(braces, on.first())
+              && beside(braces, on.last());
       lines.add(
           new CheckMembers.Brace(
               line.blocks(),
@@ -157,23 +167,23 @@ final class Members {
     return lines;
   }
 
-  /// Whether what an end is on stands beside the deck.
-  private boolean beside(BraceLayout.Tie on) {
-    Optional<TypeSpec.Guide> guide = frame.spec.guide(on.on());
-    if (guide.isPresent()) {
-      return on.sign() != 0 && guide.get().farthest() - guide.get().wide() + 1 >= 1;
+  /// Whether what an end is on stands beside the deck there.
+  private boolean beside(BraceLayout braces, BraceLayout.Tie on) {
+    if (frame.spec.guide(on.on()).isPresent()) {
+      return braces.run(on).orElseThrow().beside(frame.first + on.station());
     }
     TypeSpec.Support support = frame.spec.support(on.on()).orElseThrow();
-    // A leg that a guide moves outward stands beside the deck where it was moved to.
-    long farthest =
+    // A leg that a guide moves stands where it was moved to.
+    long across =
         legs.stream()
             .filter(leg ->
                 frame.spec.supports().get(leg.place().entry()) == support
                     && leg.sign() == on.sign()
                     && leg.runsAt(on.station()))
             .mapToLong(leg -> (leg.column() - frame.outward(on.sign(), 0)) * on.sign())
-            .reduce(support.across(), Math::max);
-    return on.sign() != 0 && farthest - support.wide() + 1 >= 1;
+            .max()
+            .orElse(support.across());
+    return on.sign() != 0 && across - support.wide() + 1 >= 1;
   }
 
   /// The blocks of what an end is on, none for a guide that is not built.
@@ -186,7 +196,7 @@ final class Members {
                   && run.getKey().sign() == on.sign()
                   && run.getKey().runsAt(station))
           .findFirst()
-          .map(Map.Entry::getValue)
+          .map(run -> run.getValue().cells())
           .orElse(Set.of());
     }
     TypeSpec.Support support = frame.spec.support(on.on()).orElseThrow();
