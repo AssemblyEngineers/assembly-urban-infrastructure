@@ -622,10 +622,10 @@ final class SupportRowsTest {
 
     // The guide's start moves with the support at 1/4, which stays at that end of it.
     Supports.Row end = rows.rows().get(2);
-    assertEquals(end.legsAt().apply(16), end.legsAt().apply(20));
+    assertEquals(end.at(16).legs(), end.at(20).legs());
     // Halfway along the guide, and two thirds of the way once its end has moved back 8.
-    assertEquals(pair(8), rows.rows().getFirst().legsAt().apply(32));
-    assertEquals(pair(9), rows.rows(Map.of(1, -8)).getFirst().legsAt().apply(32));
+    assertEquals(pair(8), rows.rows().getFirst().at(32).legs());
+    assertEquals(pair(9), rows.rows(Map.of(1, -8)).getFirst().at(32).legs());
   }
 
   @Test
@@ -686,8 +686,8 @@ final class SupportRowsTest {
     Supports.Row row = SupportRows.of(type(types, "swung"), request).rows().getFirst();
 
     assertEquals(List.of(new Supports.Across(-4, -4), new Supports.Across(4, 4)), row.legs());
-    assertEquals(row.legs(), row.legsAt().apply(0));
+    assertEquals(row.legs(), row.at(0).legs());
     assertEquals(
-        List.of(new Supports.Across(-9, -9), new Supports.Across(9, 9)), row.legsAt().apply(32));
+        List.of(new Supports.Across(-9, -9), new Supports.Across(9, 9)), row.at(32).legs());
   }
 }

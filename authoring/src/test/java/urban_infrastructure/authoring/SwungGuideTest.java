@@ -122,6 +122,35 @@ final class SwungGuideTest {
     assertTrue(reason.contains("at station 40, a keep box is in the way"), reason);
   }
 
+  /// A pier 2 long that moves past the middle of the bridge, where the guide it holds up ends. Its
+  /// middle station has then moved one more or one less than its first.
+  @Test
+  void judgesALongPierThatMovesPastTheMiddleByTheMoveOfItsFirstStation() {
+    var site = BridgeSite.straight("t", 40);
+    site.types =
+        """
+        bridge_type t {
+          abutment = abutment
+          guides = [
+            { name = g side = both across = 2 base = soffit up = -4 from = 0 to = 1/2 join = steps
+              part = rib }
+          ]
+          points = [{ guide = g at = 0 }, { guide = g at = 1 across = 1 }]
+          supports = [
+            { part = a at = 0 to = g side = both across = 2 long = 1 wide = 1 },
+            { part = m at = 1/2 within = 4 to = g side = both across = 2 long = 2 wide = 1 }
+          ]
+        }
+        """;
+    site.bridge.put("keep", List.of(new Box(new Position(17, 0, -30), new Position(20, 50, 30))));
+
+    Solution solution = site.solved();
+
+    assertTrue(
+        solution.summary().contains("The support wanted at station 20 stands at station 22"),
+        solution.summary());
+  }
+
   /// Ribs that start and end beside a deck 7 wide and lean in over it between.
   @Test
   void buildsRibsThatLeanInOverTheDeck() {

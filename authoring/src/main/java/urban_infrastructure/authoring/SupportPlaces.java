@@ -98,7 +98,7 @@ final class SupportPlaces {
     long length = frame.length;
     long thick = support.thick();
     if (support.at() != null) {
-      return List.of(Places.block(support.at().times(length), length, thick));
+      return List.of(fixed(support, length));
     }
 
     boolean wall = frame.spec.kind() == StructureType.Kind.WALL;
@@ -109,6 +109,12 @@ final class SupportPlaces {
     List<Long> places = Places.even(length, every, thick);
     // A bridge has nothing that repeats at its two ends.
     return wall ? places : places.subList(1, places.size() - 1);
+  }
+
+  /// The first station of the place where a support with `at` is wanted, counted from the
+  /// structure's first. A move is the stations from here to the first station of the support.
+  static long fixed(TypeSpec.Support support, long length) {
+    return Places.block(support.at().times(length), length, support.thick());
   }
 
   private void place(int row, TypeSpec.Support support, int from) {

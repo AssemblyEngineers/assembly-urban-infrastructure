@@ -91,10 +91,11 @@ final class SupportJudge {
   }
 
   /// Whether a support of a row can stand with its first station at `from`.
-  Verdict judge(Supports.Row row, int from) {
+  Verdict judge(Supports.Row asked, int from) {
+    Supports.Row row = asked.at(from);
     var trial = new Trial(row, from);
     var footings = new ArrayList<OptionalLong>();
-    for (Supports.Across leg : row.legsAt().apply(trial.middle)) {
+    for (Supports.Across leg : row.legs()) {
       footings.add(leg(trial, leg));
     }
     row.cap().ifPresent(cap -> cap(trial, cap.columns()));

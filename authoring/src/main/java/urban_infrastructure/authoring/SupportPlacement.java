@@ -435,7 +435,7 @@ final class SupportPlacement {
   /// Whether natural ground is directly under the deck in every column of a support's legs, however
   /// wide the deck is beside them.
   private boolean rests(int from, Supports.Row support) {
-    List<Supports.Across> legs = support.legsAt().apply(question.first() + middle(support, from));
+    List<Supports.Across> legs = support.at(from).legs();
     return !legs.isEmpty()
         && legs.stream()
             .flatMapToLong(leg -> LongStream.rangeClosed(leg.from(), leg.to()))
@@ -714,8 +714,8 @@ final class SupportPlacement {
   private String design(Supports.Row row) {
     String cap = row.cap().map(one -> one.columns() + " " + one.deep()).orElse("");
     List<List<Supports.Across>> moved =
-        IntStream.rangeClosed(question.first(), question.last())
-            .mapToObj(station -> row.legsAt().apply(station))
+        IntStream.rangeClosed(0, length + 1 - row.thick())
+            .mapToObj(from -> row.at(from).legs())
             .toList();
     String legs =
         moved.stream().allMatch(row.legs()::equals) ? row.legs().toString() : moved.toString();
@@ -808,7 +808,7 @@ final class SupportPlacement {
     long right = 0;
     for (Supports.Row row : question.rows()) {
       for (int k = from; k <= to; k++) {
-        for (Supports.Across leg : row.legsAt().apply(question.first() + k)) {
+        for (Supports.Across leg : row.at(k).legs()) {
           left = Math.min(left, leg.from());
           right = Math.max(right, leg.to());
         }

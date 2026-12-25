@@ -287,8 +287,9 @@ public final class Supports {
   /// @param cap the beam on the legs
   /// @param bearing what its legs stand on
   /// @param down with no bearing, how many blocks a leg reaches from its top, and 0 otherwise
-  /// @param legsAt the offsets of each leg when its middle is at a station, as many as `legs`. They
-  ///   differ from `legs` under a guide that changes across
+  /// @param standing the row of a support whose first station is a number of stations from the
+  ///   structure's first, for one under a guide that points move: its legs and their height then
+  ///   depend on how far it has moved. Empty for a row that is the same wherever it stands
   public record Row(
       List<Across> legs,
       long footingOut,
@@ -299,8 +300,8 @@ public final class Supports {
       Optional<Cap> cap,
       Bearing bearing,
       long down,
-      IntFunction<List<Across>> legsAt) {
-    /// A support whose legs stand at the same offsets at every station.
+      Optional<IntFunction<Row>> standing) {
+    /// A support that is the same wherever it stands.
     public Row(
         List<Across> legs,
         long footingOut,
@@ -312,20 +313,7 @@ public final class Supports {
         Bearing bearing,
         long down) {
       this(
-          legs,
-          footingOut,
-          footingDeep,
-          thick,
-          spacing,
-          top,
-          cap,
-          bearing,
-          down,
-          same(List.copyOf(legs)));
-    }
-
-    private static IntFunction<List<Across>> same(List<Across> legs) {
-      return _ -> legs;
+          legs, footingOut, footingDeep, thick, spacing, top, cap, bearing, down, Optional.empty());
     }
 
     /// Checks the values and copies the legs.
@@ -341,7 +329,12 @@ public final class Supports {
       require(
           bearing == Bearing.NONE ? down >= 1 : down == 0,
           "down is at least 1 with no bearing, and 0 otherwise");
-      Objects.requireNonNull(legsAt, "a support needs where its legs stand");
+      Objects.requireNonNull(standing, "a support is the same wherever it stands or says how");
+    }
+
+    /// The row of a support whose first station is `from` stations from the structure's first.
+    Row at(int from) {
+      return standing.map(row -> row.apply(from)).orElse(this);
     }
 
     /// A support on rock.

@@ -1132,7 +1132,15 @@ class SupportsTest {
             pier.cap(),
             pier.bearing(),
             pier.down(),
-            _ -> List.of(new Supports.Across(4, 5))));
+            Optional.of(_ ->
+                new Supports.Row(
+                    List.of(new Supports.Across(4, 5)),
+                    pier.footingOut(),
+                    pier.footingDeep(),
+                    pier.thick(),
+                    pier.spacing(),
+                    pier.top(),
+                    pier.cap()))));
 
     assertEquals("no_bearing", ask.refused().reason());
   }

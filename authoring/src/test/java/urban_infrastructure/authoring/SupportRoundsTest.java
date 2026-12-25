@@ -37,20 +37,28 @@ final class SupportRoundsTest {
       int wanted,
       Map<Integer, Integer> moves,
       BiPredicate<Integer, Map<Integer, Integer>> barred) {
+    Function<Long, Supports.Row> legged =
+        across ->
+            new Supports.Row(
+                List.of(new Supports.Across(across, across)),
+                0,
+                0,
+                1,
+                SupportAsk.at(wanted, 40),
+                _ -> ask.deck - 1,
+                Optional.empty());
+    Supports.Row plain = legged.apply(0L);
     return new Supports.Row(
-        List.of(new Supports.Across(0, 0)),
-        0,
-        0,
-        1,
-        SupportAsk.at(wanted, 40),
-        _ -> ask.deck - 1,
-        Optional.empty(),
-        Supports.Bearing.ROCK,
-        0,
-        station -> {
-          long across = station == wanted && barred.test(row, moves) ? 5 : 0;
-          return List.of(new Supports.Across(across, across));
-        });
+        plain.legs(),
+        plain.footingOut(),
+        plain.footingDeep(),
+        plain.thick(),
+        plain.spacing(),
+        plain.top(),
+        plain.cap(),
+        plain.bearing(),
+        plain.down(),
+        Optional.of(from -> legged.apply(from == wanted && barred.test(row, moves) ? 5L : 0L)));
   }
 
   private static Map<Ratio, Integer> every(Map<Integer, Integer> moves) {
