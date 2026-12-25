@@ -229,7 +229,9 @@ boxes throws an `IllegalArgumentException` when the inputs hold `carries`.
 
 `requireSteps` looks at the line before anything is laid. It cannot see what the Engine does with a
 sweep beside a slant or a sharp corner, so a solver also calls `requireDeckSteps` on the cells that
-`Problem.lower` gives for its deck.
+`Problem.lower` gives for its deck. In its summary a solver adds `StructureLine.positionsTold`, which
+names the stations that [ends given as positions](#ends-given-as-positions) resolved to and is empty
+without one.
 
 ### Where a support can stand
 
@@ -597,19 +599,20 @@ of it from a first to a last station. `StructureLine` and `KeepOut` in
 | `radius` | Integers | For `path`: one radius for each inner corner, from 0 (sharp) to 33554432. Left out, every corner is sharp |
 | `carries` | Element | The host whose line it follows |
 | `from`, `to` | Integer | For `carries`: the first and last station, counted from the start of the host's line. Left out, they are 0 and the host's last station |
+| `from_at`, `to_at` | Position | For `carries`: the same two ends as a position `[x, y, z]` each, [resolved to a station](#ends-given-as-positions) at every solve |
 | `max_grade` | Number | The steepest a run may be, 1/6 when left out. 0 is a level line, and below 0 is refused |
 | `keep` | Records of `box` | Boxes the structure may not touch |
 
-* Exactly one of `path` and `carries` is given. `from` or `to` beside `path` is refused, since a
-  structure on its own path covers all of it, and so is `radius` beside `carries`, since a carried
-  line has the radii of its host.
+* Exactly one of `path` and `carries` is given. `from`, `to`, `from_at` or `to_at` beside `path` is
+  refused, since a structure on its own path covers all of it, and so is `radius` beside `carries`,
+  since a carried line has the radii of its host.
 * A `path` has from 2 to 1,024 corners, all inside the site, and no two in a row in one column. Its
   stations and heights follow [the rules for a host](#members-of-a-host), and the structure covers
   all of them.
 * A line, the structure's own or its host's, is at most 1,048,575 blocks long, each leg measured
   along x and along z, which is what a [solved file](docs/formats.md#limits) holds.
-* A carried line is the whole line of the host, however short the stretch. `from` is below `to`,
-  both on the line. A reversed pair is refused and not swapped.
+* A carried line is the whole line of the host, however short the stretch. The first station is
+  below the last, both on the line. A reversed pair is refused and not swapped.
 * A line that both curves and climbs is refused. For a carried line that refuses the whole host,
   wherever the stretch is.
 * A run lies between two neighboring corners that lie on stations, and its grade is its rise or fall
@@ -640,6 +643,37 @@ of it from a first to a last station. `StructureLine` and `KeepOut` in
   first.
 * A structure may not touch a box of its `keep` or one that the site protects. The stop is for the
   first it meets, those of `keep` first in written order. Each kind asks this of its own cells.
+
+### Ends given as positions
+
+`from` and `to` count stations from the start of the host's line, so an edit that lengthens or
+shortens the host before a structure moves the structure along it. `from_at` and `to_at` name places
+instead, and the structure stays over the same ground. The rule is the same for every kind of
+element that has `carries`: each kind of structure and [fixtures](#fixtures).
+
+```
+bridge crossing {
+  carries = road
+  from_at = [36, 64, 8]
+  to_at = [50, 64, 8]
+}
+```
+
+* Every solve resolves each position to the station nearest to it along the ground, by the station's
+  cell on the line. A tie goes to the smaller difference in height, then to the lower station.
+* A position more than 16 blocks along the ground from its nearest station stops the solve, with the
+  member, the position, the host and the distance, and a box at the position. A position that far off
+  names a place that the line does not pass any more. Its height never stops the solve.
+* One end is a station or a position, so `from` beside `from_at` is refused, and so is `to` beside
+  `to_at`. One end can be a station and the other a position, and an end left out is the end of the
+  host's line.
+* The first end has to resolve to a lower station than the last. Where it does not, the stop names
+  both stations.
+* The summary of a solve names the station each position resolved to.
+* A position is a list of three integers, so a list of any other length stops the solve.
+
+What is saved holds the stations, not the positions, and it is stale once the host or a member of
+the element changes. So a position that is moved within one station asks for a new solve too.
 
 Each stop gives its reason, a box and, where one is at fault, the member and its entry. A line or a
 deck that cannot be laid is traced to one corner, or two neighboring ones, that fail by themselves.
@@ -993,6 +1027,7 @@ fixtures lamps {
 | `max_grade` | Integer | The steepest climb of that line, as for a structure |
 | `carries` | Element | The element whose line or slot the parts follow |
 | `from`, `to` | Integers | The stretch, in stations of the host's line. Left out, it is the whole line |
+| `from_at`, `to_at` | Positions `[x, y, z]` | The stretch [as positions](#ends-given-as-positions). `every` still counts from the start of the line, so parts can move within the stretch when that start moves. At a slot the saved line lies at one height, so a tie goes to the lower station |
 | `slot` | Name | A slot of the structure in `carries`. It is refused beside `path`, `radius`, `max_grade`, `side` and `offset` |
 | `kit` | Data file | The kit that has the part. Left out, it is the shipped plain stone |
 | `part` | Name | The part to place, one of the kit's `part` entries |
@@ -1250,6 +1285,10 @@ slot.
 Saved fixtures keep their form, and the tool does not change a `part`, `slot`, `side` or `offset`
 that they write, or give them an `every`. With a `path` they take a new path, at a slot another
 bridge, and beside a road another road. Their `from` and `to` stay when they move.
+
+The tools write stations and never `from_at` or `to_at`, which are typed in the Inspector or the
+text. Stations typed into a tool for an element that gives an end as a position write `from` and
+`to` beside it, which the solve refuses. Remove the position first.
 
 [`StructureTool`](studio/src/main/java/urban_infrastructure/studio/StructureTool.java) holds the
 table of tools. A kind of structure has a row for its tool, and a test fails when the Engine part
@@ -1519,6 +1558,12 @@ and an element of the site with the name of a type is `AE2005`. A new bridge tha
 solves. A copy of `std_arch` gives the cells of the original, and changing the copy's rise leaves
 the structures that use `std_arch` current. `ae check` verifies only the receipt of an apply, so
 planning is what checks the library.
+
+[`tests/fixture_ends.py`](tests/fixture_ends.py) builds a bridge
+[given by positions](#ends-given-as-positions) under a road, with fixtures at its slot, then adds 20
+blocks to the start of the road, shortens it and gives it a bend, and expects the same cells each
+time. It moves the road too far, grows the road before a bridge that is built, and shortens the road
+before a tunnel.
 
 In other copies, [`tests/fixture_carried.py`](tests/fixture_carried.py) holds the road and the
 structures to [what a carried kind declares](#what-a-carried-kind-declares). It deletes a bridge and
