@@ -1,14 +1,203 @@
 package urban_infrastructure.studio;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import org.assemblyengine.studio.api.Contributions;
+import org.assemblyengine.studio.api.Registration;
 import org.assemblyengine.studio.api.StudioContext;
 import org.assemblyengine.studio.api.StudioModule;
+import org.assemblyengine.studio.api.Viewport;
+import org.assemblyengine.studio.api.Workspace;
 
-/// The entry Studio loads for each open site. It contributes nothing yet, so it keeps no
-/// registrations and has nothing to release.
+/// The entry Studio loads for each open site. It offers the drawing tools of the structures, new
+/// kits and sections, and solves. Only the host accepts edits to the site.
 public final class UrbanInfrastructureStudio implements StudioModule {
-  @Override
-  public void start(StudioContext context) {}
+  private static final Set<String> KINDS =
+      StructureTool.ALL.stream().map(StructureTool::kind).collect(Collectors.toUnmodifiableSet());
+
+  /// What this module has registered, the latest first, which is the order it is released in.
+  private final Deque<Registration> registrations = new ArrayDeque<>();
+
+  private StudioContext context;
+  private StructureSolves solves;
+
+  /// The one selected structure as last read, or null.
+  private SelectedStructure selected;
+
+  /// Whether the first read of a newly selected element is still out.
+  private boolean reading;
+
+  private Registration read = () -> {};
 
   @Override
-  public void close() {}
+  public void start(StudioContext supplied) {
+    context = supplied;
+    try {
+      register();
+      read(context.selection().current());
+    } catch (RuntimeException | Error failure) {
+      try {
+        close();
+      } catch (RuntimeException | Error cleanup) {
+        failure.addSuppressed(cleanup);
+      }
+      throw failure;
+    }
+  }
+
+  private void register() {
+    solves = new StructureSolves(context.jobs(), context::refreshActionAvailability);
+    keep(solves);
+    var toolbar = new ArrayList<String>();
+    for (var tool : StructureTool.ALL) {
+      keep(context.tool(drawing(tool)));
+      toolbar.add(tool.id());
+    }
+    for (var action : actions()) {
+      keep(context.action(action));
+      toolbar.add(action.id());
+    }
+    keep(
+        context.toolbar(
+            new Contributions.ToolbarGroup("structures", "Urban Infrastructure", toolbar)));
+    keep(context.selection().listen(this::read));
+    keep(context.siteFiles().listenDesignChanges(() -> read(context.selection().current())));
+  }
+
+  private void keep(Registration registration) {
+    registrations.push(registration);
+  }
+
+  /// Registering a tool also registers its action, which the palette lists.
+  private Viewport.Tool drawing(StructureTool tool) {
+    return new Viewport.Tool(
+        tool.id(),
+        tool.title(),
+        tool.description(),
+        tool.icon(),
+        tool.workerTool(),
+        tool.id(),
+        () -> unavailable(tool),
+        true);
+  }
+
+  private Optional<String> unavailable(StructureTool tool) {
+    if (reading) {
+      return Optional.of("Reading the selected element.");
+    }
+    return selected == null ? Optional.empty() : tool.refusal(selected);
+  }
+
+  /// The items that draw nothing: Studio's two kit commands, which take no structure, and solves.
+  private List<Contributions.Action> actions() {
+    return List.of(
+        host(
+            "kit",
+            "New kit",
+            "Create a kit for structures to draw their blocks from.",
+            "block-pack",
+            "kit.new"),
+        host(
+            "section",
+            "New section",
+            "Add a section to the open kit.",
+            "section",
+            "kit.new-section"),
+        action(
+            "solve",
+            "Solve",
+            "Propose the blocks of the selected structure. Review them before accepting.",
+            "solve",
+            this::solveUnavailable,
+            () -> solves.start(selected.kind(), selected.name())),
+        action(
+            "solve-stale",
+            "Solve stale",
+            "Solve everything that is out of date. Review the results before accepting them.",
+            "stale",
+            Optional::empty,
+            () -> context.jobs().solveOutOfDate()));
+  }
+
+  private Contributions.Action host(
+      String id, String title, String description, String icon, String hostAction) {
+    return action(
+        id,
+        title,
+        description,
+        icon,
+        () -> context.hostActionUnavailableReason(hostAction),
+        () -> context.runHostAction(hostAction));
+  }
+
+  private static Contributions.Action action(
+      String id,
+      String title,
+      String description,
+      String icon,
+      Supplier<Optional<String>> unavailable,
+      Runnable run) {
+    return new Contributions.Action(
+        id, title, description, Optional.of(icon), Optional.empty(), unavailable, run);
+  }
+
+  private Optional<String> solveUnavailable() {
+    if (solves.running()) {
+      return Optional.of("Wait for the current solve to finish.");
+    }
+    if (reading) {
+      return Optional.of("Reading the selected element.");
+    }
+    return selected == null ? Optional.of("Select a structure to solve.") : Optional.empty();
+  }
+
+  /// Reads the one selected element's block again, off the event thread. What was read of the same
+  /// element stands until the new read lands.
+  private void read(Workspace.Selected selection) {
+    read.close();
+    var elements = selection.elements();
+    var element = elements.size() == 1 ? elements.getFirst() : null;
+    var file = element == null ? Optional.<String>empty() : element.file();
+    if (file.isEmpty()) {
+      show(null);
+      return;
+    }
+    String name = element.id();
+    if (selected != null && !selected.name().equals(name)) {
+      selected = null;
+    }
+    reading = selected == null;
+    context.refreshActionAvailability();
+    var files = context.siteFiles();
+    read =
+        context
+            .background()
+            .submit(
+                () -> SelectedStructure.find(files.readDesignText(file.get()), name, KINDS),
+                found -> show(found.orElse(null)),
+                failure -> show(null));
+  }
+
+  private void show(SelectedStructure structure) {
+    selected = structure;
+    reading = false;
+    context.refreshActionAvailability();
+  }
+
+  @Override
+  public void close() {
+    read.close();
+    read = () -> {};
+    while (!registrations.isEmpty()) {
+      registrations.pop().close();
+    }
+    selected = null;
+    reading = false;
+  }
 }

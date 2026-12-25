@@ -4,6 +4,11 @@ dependencies {
     compileOnly studioApi
     testImplementation studioApi
     testImplementation 'org.assemblyengine:studio-testkit:2.0.0'
+    // The module compiles against the Studio API alone. StructureToolTest holds its table to what
+    // the other two parts register, which takes them and the APIs they register with.
+    testImplementation project(':engine'), project(':authoring')
+    testImplementation rootProject.extensionApi, rootProject.authoringApi
+    testImplementation(rootProject.earthworksAuthoringApi) { transitive = false }
     testImplementation platform("org.junit:junit-bom:${rootProject.junitVersion}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
