@@ -287,6 +287,11 @@ final class BridgeRecordTest {
             .filter(change -> change.getKey().z() < 14)
             .filter(change -> !change.getValue().equals("minecraft:air"))
             .toList());
+    for (long x = 12; x <= 16; x += 4) {
+      for (long y = 41; y <= 66; y++) {
+        assertEquals("minecraft:air", site.block(x, y, 0), "trunk at " + x + ", " + y);
+      }
+    }
   }
 
   @Test
@@ -322,6 +327,19 @@ final class BridgeRecordTest {
     Solved again = site.accept(site.solved());
 
     assertEquals(List.of(), expecting(again));
+  }
+
+  @Test
+  void takesNoLogOfItsOwnKitForPartOfATreeOnItsDeck() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.relaid = BridgeRecordTest::ofLogs;
+    built(site);
+    trunk(site, 20, 0, 65, 66);
+    site.blocks.put(new Position(20, 67, 0), "minecraft:oak_leaves");
+
+    Solution again = site.solved();
+
+    assertTrue(again.summary().contains(" Fells 1 tree, at [20, 65, 0]."), again.summary());
   }
 
   @Test
@@ -536,6 +554,11 @@ final class BridgeRecordTest {
     BridgeSite site = overWater("std_piers");
     site.plants.put(low, new BlockState("minecraft:tall_seagrass", Map.of("half", "lower")));
     site.plants.put(high, new BlockState("minecraft:tall_seagrass", Map.of("half", "upper")));
+    // No water beside it, as where it stands in a hole: it is water itself.
+    for (long step : new long[] {-1, 1}) {
+      site.blocks.put(new Position(high.x() + step, high.y(), high.z()), "minecraft:stone");
+      site.blocks.put(new Position(high.x(), high.y(), high.z() + step), "minecraft:stone");
+    }
 
     Solved solved = site.accept(site.solved());
 
@@ -552,6 +575,20 @@ final class BridgeRecordTest {
 
     assertEquals("minecraft:tall_seagrass", site.block(low.x(), low.y(), low.z()));
     assertEquals("minecraft:tall_seagrass", site.block(high.x(), high.y(), high.z()));
+  }
+
+  @Test
+  void stopsWhereTheOtherHalfOfATallSeagrassIsKept() {
+    Position low = footOverWater();
+    var high = new Position(low.x(), low.y() + 1, low.z());
+    BridgeSite site = overWater("std_piers");
+    site.plants.put(low, new BlockState("minecraft:tall_seagrass", Map.of("half", "lower")));
+    site.plants.put(high, new BlockState("minecraft:tall_seagrass", Map.of("half", "upper")));
+    site.bridge.put("keep", List.of(new Box(high, high)));
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(stopped.summary().contains("cells_allowed"), stopped.summary());
   }
 
   @Test
