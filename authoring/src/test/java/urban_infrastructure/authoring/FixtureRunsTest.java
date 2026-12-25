@@ -50,7 +50,7 @@ final class FixtureRunsTest {
             new KeepOut(new Name("lamps"), keep, List.of()),
             Map.of(),
             4);
-    return FixtureRuns.join(List.of(from, to), world, limits, Set.of()).getFirst();
+    return FixtureRuns.join(List.of(from, to), world, limits, Set.of(), Set.of()).getFirst();
   }
 
   private static FixtureRuns.Run joined(long first, long second) {

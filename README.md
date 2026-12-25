@@ -329,7 +329,7 @@ kinds it applies to. A later kind adds its rows to the table, or its name to the
 | `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that only gives back the structure's own block may be in a box or a roadway. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Bridge |
 | `inside_declared_box` | Every cell that is set or cleared is inside the declared box, but for a cell that only gives back the structure's own block | Bridge |
 | `removals_allowed` | Only air, water, natural blocks and the structure's own cells are cleared | Bridge |
-| `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. A source that forms so may not have air, flowing water or a block that water washes away beside or under it, unless a face between them holds the water back. No other block puts water where there is none or makes a source of flowing water. Of a bridge, only a column of a support or an abutment may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged. A block of fixtures that can be waterlogged may stand where water would form, and may hold the water of its own cell | Bridge |
+| `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. A source that forms so may not have air, flowing water or a block that water washes away beside or under it, unless a face between them holds the water back. No other block puts water where there is none or makes a source of flowing water. Of a bridge, only a column of a support or an abutment may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged. A block of fixtures that can be waterlogged may stand where water would form, and may hold the water of its own cell. The water of a part that stands already, and of a cell that a plan of fixtures leaves water in, is not judged | Bridge |
 
 A report sees only what these rows ask. The deck row does not see a notch in one side of a deck, or
 a lane that is missing beside the line. A stretch that passes over itself at another height fails it,
@@ -1032,7 +1032,12 @@ back as it was, or roll back the plan that built over it.
 Water is not such a change. A part or a run that has been waterlogged or dried counts as unchanged,
 and so does its cell where water stands now, as after a post is broken in a flooded ditch, and the
 next plan puts the part back. A broken part that stood in air is put back too. One that stood in the
-place of ground and was broken dry stops the solve until that ground is back in its cell.
+place of ground or of a plant and was broken dry stops the solve until that block is back in its
+cell.
+
+A plant that water washes away, such as grass or a flower, counts as air once water has come to its
+cell: what is given back there is water, and neither half of a tall one. While the cell is dry the
+plant is given back.
 
 The water around parts is planned by the [rule for supports](#supports-in-water). A block that can
 be waterlogged, such as a fence or bars, is written waterlogged where the game would make a source
@@ -1040,6 +1045,10 @@ of its cell, as for a post sunk into a causeway with water on both sides, and a 
 empties is written as water where the game would fill it. A part around which water has since risen
 stays where it is, and one that was waterlogged leaves its water behind when it is taken away. A new
 part still takes no place that holds water.
+
+Water that could pour out never stops fixtures. A new place where a block of the part or of its run
+would be a new source with a way out is left out as `would_pour`, and the rest of the line is placed.
+A part that stands already keeps the water it stands with, whatever has been dug beside it since.
 
 A structure does not know what stands on it. Once parts are built on a bridge, the solve of a bridge
 that has moved stops, since it would leave them on nothing. Take the parts away first: give the
@@ -1085,6 +1094,7 @@ protections and roadway as the part is.
 | `in_roadway` | It would lie on the road the line is carried by, or in the clear height over it |
 | `no_room` | The host fills the slot's place and the 3 blocks over it |
 | `in_water` | It would stand in water, or on it |
+| `would_pour` | A block of it would be a new source of water that could pour out |
 | `overlaps_built` | It would replace a built block, or use a cell that the host sets or clears |
 | `in_tree` | It would replace a log or leaves of a tree |
 | `holds_block` | It would take a block that another, which is no plant but a vine, stands on or hangs from |

@@ -180,10 +180,14 @@ final class FixtureSite {
     return solved;
   }
 
-  /// Takes a solve and writes into the world what its plan writes.
+  /// Takes a solve and writes into the world what its plan writes, as far as the Engine's guard
+  /// lets it.
   Solved build(Solution solution) {
     Solved solved = accept(solution);
     for (SolvedCell cell : solved.cells()) {
+      if (cell.expected() != null && !cell.expected().block().equals(block(cell.at()))) {
+        continue;
+      }
       built.put(
           cell.at(),
           cell.part() == null

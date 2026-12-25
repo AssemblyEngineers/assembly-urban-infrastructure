@@ -42,11 +42,13 @@ final class FixtureRuns {
   ///
   /// @param places the places in the order of their stations
   /// @param parts the cells of every part, which a run keeps out of
+  /// @param pouring the spots whose runs to leave out, as they would pour water out
   static List<Run> join(
       List<FixturePlacement.Place> places,
       FixtureWorld world,
       FixtureLimits limits,
-      Set<Position> parts) {
+      Set<Position> parts,
+      Set<FixtureSpots.Spot> pouring) {
     var joiner = new FixtureRuns(world, limits, parts);
     var runs = new ArrayList<Run>();
     for (int side : places.stream().map(place -> place.spot().side()).distinct().toList()) {
@@ -56,7 +58,9 @@ final class FixtureRuns {
         FixturePlacement.Place from = row.get(i - 1);
         FixturePlacement.Place to = row.get(i);
         if (from.skip().isEmpty() && to.skip().isEmpty()) {
-          runs.add(joiner.join(from, to));
+          Run run = joiner.join(from, to);
+          boolean pours = run.skip().isEmpty() && pouring.contains(from.spot());
+          runs.add(pours ? new Run(from, to, Set.of(), Optional.of(FixtureSkip.WOULD_POUR)) : run);
         }
       }
     }

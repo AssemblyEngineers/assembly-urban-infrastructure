@@ -1,7 +1,9 @@
 package urban_infrastructure.authoring.check;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import org.assemblyengine.extension.api.space.Position;
 
 /// The table of rows, in the order a report lists them. A later slice adds its rows here, and the
 /// runner stays as it is.
@@ -11,6 +13,8 @@ final class CheckRows {
   private static final Set<CheckKind> FIXTURES = Set.of(CheckKind.FIXTURES);
 
   private static final Set<CheckKind> ALL = Set.of(CheckKind.BRIDGE, CheckKind.FIXTURES);
+
+  private static final String WATER_UNCHANGED = "water_unchanged";
 
   static final List<CheckRow> TABLE =
       List.of(
@@ -83,7 +87,7 @@ final class CheckRows {
               ALL,
               CheckBlocks::removedOthers),
           new CheckRow(
-              "water_unchanged",
+              WATER_UNCHANGED,
               "No water changes, by the plan or by itself after it, but where a column of a support or an"
                   + " abutment stands, or a block of fixtures holds it.",
               ALL,
@@ -100,4 +104,23 @@ final class CheckRows {
               CheckFixtures::loose));
 
   private CheckRows() {}
+
+  /// Where the first source that fails `water_unchanged` in fixtures could run to, in words. A
+  /// bridge says so itself before it is checked.
+  static String spills(CheckRow row, CheckCells cells, List<Position> failing) {
+    if (!row.name().equals(WATER_UNCHANGED) || cells.request().kind() != CheckKind.FIXTURES) {
+      return "";
+    }
+    Map<Position, Position> spills = CheckWater.formed(cells).spills();
+    return failing.stream()
+        .filter(spills::containsKey)
+        .findFirst()
+        .map(
+            at -> " A source at " + told(at) + " could pour out into " + told(spills.get(at)) + ".")
+        .orElse("");
+  }
+
+  private static String told(Position at) {
+    return "[" + at.x() + ", " + at.y() + ", " + at.z() + "]";
+  }
 }

@@ -64,7 +64,8 @@ final class CheckWater {
   ///   clears, that the game makes a source of. Those that had a source before and keep it are not
   ///   among them
   /// @param pouring those of them whose water could run out
-  record Formed(Set<Position> cells, List<Position> pouring) {}
+  /// @param spills where each of `pouring` could run to
+  record Formed(Set<Position> cells, List<Position> pouring, Map<Position, Position> spills) {}
 
   static Formed formed(CheckCells cells) {
     var after = new HashMap<Position, BlockState>();
@@ -73,7 +74,7 @@ final class CheckWater {
         .set()
         .forEach((at, cell) -> {
           BlockState state = cell.state();
-          if (!canHold(state)) {
+          if (!canHold(state) || cells.request().left().contains(at)) {
             after.put(at, state);
           } else if (kept(cells, at)) {
             after.put(at, with(state, "true"));
@@ -110,25 +111,34 @@ final class CheckWater {
     }
     List<Position> pouring =
         formed.stream()
-            .filter(at -> pours(cells, after, at))
+            .filter(
+                at -> !cells.request().left().contains(at) && into(cells, after, at).isPresent())
             .sorted(
                 Comparator.comparingLong(Position::y)
                     .thenComparingLong(Position::x)
                     .thenComparingLong(Position::z))
             .toList();
-    return new Formed(formed, pouring);
+    var spills = new HashMap<Position, Position>();
+    pouring.forEach(at -> spills.put(at, into(cells, after, at).orElseThrow()));
+    return new Formed(formed, pouring, spills);
   }
 
-  /// Whether the water of a source could run into a cell beside it or under it.
-  private static boolean pours(CheckCells cells, Map<Position, BlockState> after, Position at) {
+  /// The first cell beside or under a source that its water could run into.
+  private static Optional<Position> into(
+      CheckCells cells, Map<Position, BlockState> after, Position at) {
     BlockState source = after.get(at);
-    return CheckCells.beside(at).stream()
-            .anyMatch(next ->
+    Optional<Position> beside =
+        CheckCells.beside(at).stream()
+            .filter(next ->
                 after(cells, after, next)
                     .filter(there -> washes(there) && passes(source, at, there, next))
                     .isPresent())
-        || !closesUnder(source)
-            && after(cells, after, CheckCells.up(at, -1)).filter(CheckWater::washes).isPresent();
+            .findFirst();
+    Position under = CheckCells.up(at, -1);
+    return beside.or(() ->
+        Optional.of(under)
+            .filter(_ -> !closesUnder(source))
+            .filter(_ -> after(cells, after, under).filter(CheckWater::washes).isPresent()));
   }
 
   private static boolean washes(BlockState state) {

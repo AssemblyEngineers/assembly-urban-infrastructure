@@ -21,9 +21,14 @@ final class FixturePlacement {
   private final FixtureLimits limits;
   private final Set<Position> taken = new HashSet<>();
 
-  private FixturePlacement(FixtureWorld world, FixtureLimits limits) {
+  /// The spots whose part would pour water out.
+  private final Set<FixtureSpots.Spot> pouring;
+
+  private FixturePlacement(
+      FixtureWorld world, FixtureLimits limits, Set<FixtureSpots.Spot> pouring) {
     this.world = world;
     this.limits = limits;
+    this.pouring = pouring;
   }
 
   /// One spot and what stands there.
@@ -33,9 +38,15 @@ final class FixturePlacement {
   record Place(FixtureSpots.Spot spot, Map<Position, Part> cells, Optional<FixtureSkip> skip) {}
 
   /// The places of the spots, in their order. Of two parts that would overlap, the first stands.
+  ///
+  /// @param pouring the spots to leave out, as their parts would pour water out
   static List<Place> place(
-      FixtureSpots spots, FixturePart part, FixtureWorld world, FixtureLimits limits) {
-    var placement = new FixturePlacement(world, limits);
+      FixtureSpots spots,
+      FixturePart part,
+      FixtureWorld world,
+      FixtureLimits limits,
+      Set<FixtureSpots.Spot> pouring) {
+    var placement = new FixturePlacement(world, limits, pouring);
     var places = new ArrayList<Place>();
     for (FixtureSpots.Spot spot : spots.spots()) {
       places.add(placement.place(spot, part.facing(spot.facing()), spots.atSlot()));
@@ -63,7 +74,9 @@ final class FixturePlacement {
           new Position(origin.x() + by.x(), origin.y() + by.y(), origin.z() + by.z()),
           offset.getValue());
     }
-    Optional<FixtureSkip> skip = unfit(cells.keySet());
+    Optional<FixtureSkip> skip =
+        unfit(cells.keySet())
+            .or(() -> Optional.of(FixtureSkip.WOULD_POUR).filter(_ -> pouring.contains(spot)));
     if (skip.isPresent()) {
       return skipped(spot, skip.get());
     }

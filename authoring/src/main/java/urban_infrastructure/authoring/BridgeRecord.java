@@ -22,10 +22,13 @@ import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.authoring.api.StoreName;
 import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
+import urban_infrastructure.HostSlots;
 import urban_infrastructure.StructureMembers;
 
 /// The ground that a bridge or fixtures have built over, kept in this component's store with
@@ -37,7 +40,9 @@ import urban_infrastructure.StructureMembers;
 /// A block of the element's own that has been wetted or dried since counts as unchanged. Where the
 /// cell held water or air before the element, it is remembered from then on as what its
 /// waterlogging says is there now: a water source, or air. The record [#ofFixtures] also takes a
-/// cell of its own that bare water has taken, as where a post was broken and its cell filled.
+/// cell of its own that bare water has taken, as where a post was broken and its cell filled. To it
+/// a plant that water washes away is as air once water has come to the cell, and is the plant while
+/// the cell is dry.
 final class BridgeRecord {
   private static final String FILE = "ground.aeground";
 
@@ -74,6 +79,10 @@ final class BridgeRecord {
   /// history is shown the first block of.
   private final Map<Position, BlockState> filled = new HashMap<>();
 
+  /// The cells that the last solve of fixtures wrote waterlogged, empty where its solved file does
+  /// not read.
+  private final Optional<Set<Position>> writtenWet;
+
   /// The cells that this solve sets a block in or clears.
   private final Set<Position> set = new HashSet<>();
 
@@ -86,6 +95,7 @@ final class BridgeRecord {
     this.replaceable = replaceable;
     this.fixtures = fixtures;
     Set<Position> written = claimed(problem);
+    writtenWet = fixtures ? writtenWet(problem) : Optional.empty();
     GroundHistory read = history(problem, replaceable);
     rewatered = rewatered(read);
     Map<Position, BlockState> shown = turned(rewatered);
@@ -94,6 +104,9 @@ final class BridgeRecord {
     }
     history = shown.isEmpty() ? read : history(new Reread(problem, shown), replaceable);
     originals.keySet().forEach(this::follow);
+    if (fixtures) {
+      originals.keySet().forEach(this::leaveNoHalfPlant);
+    }
     boolean built =
         written.stream().anyMatch(this::changed) && written.stream().noneMatch(this::stillAir);
     standing = built ? written : Set.of();
@@ -148,6 +161,34 @@ final class BridgeRecord {
     return doubtful;
   }
 
+  /// The cells that the parts in the last solved file of fixtures are waterlogged in.
+  private static Optional<Set<Position>> writtenWet(Problem problem) {
+    Element element = problem.element();
+    var member = StructureMembers.SOLVED.name();
+    if (!element.has(member) || !whole(element.dataFile(member))) {
+      return Optional.empty();
+    }
+    HostSlots last;
+    try {
+      last = HostSlots.read(element.dataFile(member));
+    } catch (LoweringRefusal unreadable) {
+      return Optional.empty();
+    }
+    var wet = new HashSet<Position>();
+    for (Form form : last.forms()) {
+      if (form instanceof Form.Cells cells) {
+        cells
+            .parts()
+            .forEach((at, part) -> {
+              if (waterlogged(part.content())) {
+                wet.add(at);
+              }
+            });
+      }
+    }
+    return Optional.of(wet);
+  }
+
   /// Has the history shown its first block at each claimed cell that water has taken.
   private void showFirstWhereFilled(GroundHistory read, Map<Position, BlockState> shown) {
     for (Position at : originals.keySet()) {
@@ -161,10 +202,25 @@ final class BridgeRecord {
       String first = read.originalBlock(at);
       if (!first.equals(WATER.block())) {
         filled.put(at, there.get());
-        // Air of any kind is known by its name, and ground keeps its states.
-        shown.put(at, fluid(first) ? new BlockState(first, Map.of()) : originals.get(at));
+        shown.put(at, asFirst(read, at, first));
       }
     }
+  }
+
+  /// The first block of a claimed cell with its states, as the last formation claims it where that
+  /// still is the block. Air of any kind is known by its name, and a cell that was followed since
+  /// has a plant's name alone, to which the half of a tall one is added.
+  private BlockState asFirst(GroundHistory read, Position at, String first) {
+    BlockState claimed = originals.get(at);
+    if (claimed.block().equals(first)) {
+      return claimed;
+    }
+    if (!TwoBlockPlants.DRY.contains(first)) {
+      return new BlockState(first, Map.of());
+    }
+    var below = new Position(at.x(), at.y() - 1, at.z());
+    boolean upper = read.originalBlock(below).equals(first);
+    return new BlockState(first, Map.of("half", upper ? "upper" : "lower"));
   }
 
   /// Whether a history still tracks a cell that holds a block, and finds nothing changed there.
@@ -196,35 +252,71 @@ final class BridgeRecord {
     return state.property(WATERLOGGED, "false").equals("true");
   }
 
-  /// Settles what a claimed cell that held water or air before the bridge is remembered to have
-  /// held: what its waterlogging now says where it was wetted or dried, and otherwise what the last
-  /// formation says, which may have followed the water in an earlier solve.
+  /// Settles what a claimed cell that water can take is remembered to have held: what its
+  /// waterlogging now says where it was wetted or dried, and otherwise what the last formation
+  /// says, which may have followed the water in an earlier solve. A plant is not followed while its
+  /// cell is dry, so that it comes back.
   private void follow(Position at) {
+    String first = history.originalBlock(at);
+    if (!givesWay(first)) {
+      return;
+    }
     BlockState bare = filled.get(at);
     if (bare != null) {
       // Water that flows is not there to give back.
-      if (fluid(history.originalBlock(at))) {
-        followed.put(at, bare.property("level", "0").equals("0") ? WATER : AIR);
-      }
+      followed.put(at, bare.property("level", "0").equals("0") ? WATER : AIR);
       return;
     }
     Optional<BlockState> there = BridgeCheck.block(problem.world(), at);
-    if (there.isEmpty() || fluid(there.get().block())) {
-      return;
-    }
-    String first = history.originalBlock(at);
-    if (!fluid(first)) {
+    if (there.isEmpty() || fluid(there.get().block()) || there.get().block().equals(first)) {
       return;
     }
     BlockState claimed = originals.get(at);
     boolean moved = fluid(claimed.block()) && !claimed.block().equals(first);
-    // A post that is dried again reads as the dry one that stood there before, which the history
-    // accepts as it is. So fixtures ask the block, once a cell has been followed.
-    boolean says = fixtures && moved && !there.get().property(WATERLOGGED, "").isEmpty();
-    if (rewatered.containsKey(at) || says) {
-      followed.put(at, waterlogged(there.get()) ? WATER : AIR);
+    if (rewatered.containsKey(at) || asks(at, there.get(), moved)) {
+      if (waterlogged(there.get())) {
+        followed.put(at, WATER);
+      } else if (fluid(first)) {
+        followed.put(at, AIR);
+      }
     } else if (moved) {
       followed.put(at, claimed);
+    }
+  }
+
+  /// Whether fixtures ask a block for its water though the history accepts it as it is. A post that
+  /// is dried again reads as the dry one that stood there before, so a cell that has been followed
+  /// is asked. One that is wetted again reads as the wet one of an earlier solve, so is a block
+  /// that is wet where the last solve wrote none.
+  private boolean asks(Position at, BlockState there, boolean moved) {
+    if (!fixtures || there.property(WATERLOGGED, "").isEmpty()) {
+      return false;
+    }
+    return moved || waterlogged(there) && writtenWet.map(wet -> !wet.contains(at)).orElse(false);
+  }
+
+  /// Whether a cell that first held a block holds only water or air once water has come to it: it
+  /// held one of those, or, to fixtures, a plant that water washes away.
+  private boolean givesWay(String first) {
+    return fluid(first) || fixtures && BridgeWater.washesAway(first);
+  }
+
+  /// A plant of two blocks is given back whole or not at all. Where water has taken one half, or a
+  /// half is no longer claimed, the other is given back as air.
+  private void leaveNoHalfPlant(Position at) {
+    String plant = history.originalBlock(at);
+    if (!TwoBlockPlants.DRY.contains(plant) || followed.containsKey(at)) {
+      return;
+    }
+    boolean whole =
+        Stream.of(at.y() - 1, at.y() + 1)
+            .map(y -> new Position(at.x(), y, at.z()))
+            .anyMatch(other ->
+                originals.containsKey(other)
+                    && history.originalBlock(other).equals(plant)
+                    && !followed.containsKey(other));
+    if (!whole) {
+      followed.put(at, AIR);
     }
   }
 
@@ -285,19 +377,33 @@ final class BridgeRecord {
     return new Before(problem.world(), history, problem.bounds(), originals, followed);
   }
 
-  /// [#before] without the water that has come to stand at a cell of the element's own that was
-  /// air, so that a part may stay where it was placed in the dry.
+  /// [#before] without the water that has come to stand at a cell of the element's own that was air
+  /// or a plant, so that a part may stay where it was placed in the dry. A plant that was there is
+  /// washed away, and the cell reads as air.
   SnapshotWorld beforeItsWater() {
     var others = new HashMap<>(followed);
-    others.keySet().removeIf(this::wetted);
+    followed.keySet().stream()
+        .filter(this::wetted)
+        .forEach(at -> {
+          if (fluid(history.originalBlock(at))) {
+            others.remove(at);
+          } else {
+            others.put(at, AIR);
+          }
+        });
     return new Before(problem.world(), history, problem.bounds(), originals, others);
   }
 
-  /// Whether water has come to a cell of the element's that was air before it: into a block that
-  /// still stands there, though a solve may have given it back since, or into the place of one that
-  /// was broken.
+  /// Whether water has come to a cell of the element's that was air or a plant before it: into a
+  /// block that still stands there, though a solve may have given it back since, or into the place
+  /// of one that was broken.
   boolean wetted(Position at) {
     return WATER.equals(followed.get(at));
+  }
+
+  /// The block that stands at a cell now, empty when the snapshot does not hold it.
+  Optional<BlockState> now(Position at) {
+    return BridgeCheck.block(problem.world(), at);
   }
 
   /// The states of the block that was at a cell before the bridge, empty where only its name is
@@ -394,7 +500,7 @@ final class BridgeRecord {
   /// history is shown that ground, so it would take the cell for restored already.
   private List<GroundHistory.Restoration> writeGroundThatWaterTook() {
     return filled.keySet().stream()
-        .filter(at -> !set.contains(at) && !fluid(history.originalBlock(at)))
+        .filter(at -> !set.contains(at) && !givesWay(history.originalBlock(at)))
         .map(at -> {
           BlockState first = originals.get(at);
           history.write(at, first);

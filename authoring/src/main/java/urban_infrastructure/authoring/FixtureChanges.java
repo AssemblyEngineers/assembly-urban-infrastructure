@@ -37,10 +37,16 @@ record FixtureChanges(List<SolvedCell> cells, Set<Position> cleared, Set<Positio
   static FixtureChanges of(
       FixtureWorld world, BridgeRecord record, Map<Position, BlockState> set, Set<Position> water) {
     Map<Position, BlockState> plants = uprooted(world, set.keySet());
+    var standing = new TreeMap<Position, BlockState>(ORDER);
+    plants.forEach((at, plant) -> standing.put(at, record.now(at).orElse(plant)));
     set.forEach(record::write);
     plants.forEach((at, plant) -> {
-      // Half of a plant of two blocks is taken by writing air. Any other plant only goes.
-      if (TwoBlockPlants.DRY.contains(plant.block())) {
+      // Half of a plant of two blocks is taken by writing air, and so is a cell where a block of
+      // the element's own stands in the plant's place. Any other plant only goes.
+      boolean written =
+          TwoBlockPlants.DRY.contains(plant.block())
+              || !standing.get(at).block().equals(plant.block());
+      if (written) {
         record.write(at, AIR);
       } else {
         record.remove(at);
@@ -49,22 +55,64 @@ record FixtureChanges(List<SolvedCell> cells, Set<Position> cleared, Set<Positio
     GroundHistory.Changes changes = record.finish();
 
     var cells = new TreeMap<Position, SolvedCell>(ORDER);
-    plants.forEach((at, plant) -> cells.put(at, new SolvedCell(at, plant, null)));
+    standing.forEach((at, there) -> cells.put(at, new SolvedCell(at, there, null)));
     var cleared = new HashSet<>(plants.keySet());
     for (GroundHistory.Restoration back : changes.restorations()) {
-      // The host builds over a cell of its own.
-      if (world.host().containsKey(back.cell())) {
+      // The host builds over a cell of its own, and air given back to air is nothing to write.
+      if (world.host().containsKey(back.cell())
+          || air(back.original()) && air(back.predecessor())) {
         continue;
       }
       Part ground =
-          SupportBlocks.AIR.contains(back.original().block())
+          air(back.original())
               ? null
               : Part.earth(Bridge.GROUND, "ground", back.original(), Firmness.YIELDING);
       cells.put(back.cell(), new SolvedCell(back.cell(), back.predecessor(), ground));
     }
+    leaveOutDrownedPlants(cells, water);
     var flooded = new HashSet<Position>();
     BridgeChanges.flood(cells, flooded, water);
     return new FixtureChanges(List.copyOf(cells.values()), cleared, flooded);
+  }
+
+  /// The cells that the plan changes, as water finds them: a plant that it would wash away keeps it
+  /// out of no cell.
+  List<SolvedCell> asWaterFindsThem() {
+    return cells.stream().map(cell -> plant(cell) ? emptied(cell) : cell).toList();
+  }
+
+  /// Puts no plant where the game would fill its cell, and no half of a tall one without the other.
+  private static void leaveOutDrownedPlants(Map<Position, SolvedCell> cells, Set<Position> water) {
+    for (Position at : water) {
+      SolvedCell drowned = cells.get(at);
+      if (drowned == null || !plant(drowned)) {
+        continue;
+      }
+      cells.put(at, emptied(drowned));
+      String block = drowned.part().content().block();
+      if (!TwoBlockPlants.DRY.contains(block)) {
+        continue;
+      }
+      for (long y : new long[] {at.y() - 1, at.y() + 1}) {
+        var other = new Position(at.x(), y, at.z());
+        SolvedCell half = cells.get(other);
+        if (half != null && plant(half) && half.part().content().block().equals(block)) {
+          cells.put(other, emptied(half));
+        }
+      }
+    }
+  }
+
+  private static boolean plant(SolvedCell cell) {
+    return cell.part() != null && BridgeWater.washesAway(cell.part().content().block());
+  }
+
+  private static SolvedCell emptied(SolvedCell cell) {
+    return new SolvedCell(cell.at(), cell.expected(), null);
+  }
+
+  private static boolean air(BlockState state) {
+    return SupportBlocks.AIR.contains(state.block());
   }
 
   /// The cells that the plan takes a block from and sets no part in: those it empties, and those it

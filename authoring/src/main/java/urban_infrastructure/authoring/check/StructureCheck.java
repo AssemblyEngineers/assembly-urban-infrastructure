@@ -42,7 +42,8 @@ public final class StructureCheck {
       ran.add(row.name());
       List<Position> failing = List.copyOf(new TreeSet<>(row.failing().apply(cells)));
       if (!failing.isEmpty()) {
-        failures.add(new CheckFailure(row.name(), row.sentence(), failing));
+        String sentence = row.sentence() + CheckRows.spills(row, cells, failing);
+        failures.add(new CheckFailure(row.name(), sentence, failing));
       }
     }
     return new CheckReport(request.keepOut().structure(), ran, failures);

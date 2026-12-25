@@ -14,6 +14,8 @@ enum FixtureSkip {
   /// The host's blocks fill the place and the three cells over it.
   NO_ROOM,
   IN_WATER,
+  /// Its block, or a block of the run, would be a new source of water that could run out.
+  WOULD_POUR,
   OVERLAPS_BUILT,
   IN_TREE,
   /// A block that is no plant stands on, hangs from or is held by what the part would take.

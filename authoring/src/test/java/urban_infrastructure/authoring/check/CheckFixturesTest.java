@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring.check;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -225,6 +226,17 @@ final class CheckFixturesTest {
     set(at(0, 1, 0), PART);
 
     assertOnly(check(Set.of()), "water_unchanged", at(0, 1, 0));
+  }
+
+  @Test
+  void namesWhereTheWaterOfASourceCouldPourOut() {
+    water.addAll(List.of(at(-1, 1, 0), at(1, 1, 0), at(0, 1, -1)));
+    fence(at(0, 1, 0), "true");
+
+    String sentence = check(Set.of()).failures().getFirst().sentence();
+
+    assertTrue(
+        sentence.endsWith(" A source at [0, 1, 0] could pour out into [0, 1, 1]."), sentence);
   }
 
   private void fence(Position at, String waterlogged) {

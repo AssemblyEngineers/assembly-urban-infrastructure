@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Job;
@@ -98,14 +99,16 @@ final class FixtureSolver implements Solver {
             spots.cleared(),
             taken -> stranded(problem, record, before, taken));
     FixtureLimits limits = FixtureLimits.read(problem, spots.roadway());
-    Layout layout = layout(spots, part, link, world, limits);
+    Function<Pouring, Layout> laying = pouring -> layout(spots, part, link, world, limits, pouring);
 
-    Planned planned = planned(problem, layout, world, record, before);
-    FixtureChanges changes = planned.changes();
-    var cells = new ArrayList<SolvedCell>(planned.laid());
+    Watered watered = watered(problem, laying, world, record, before);
+    Layout layout = watered.layout();
+    FixtureChanges changes =
+        FixtureChanges.of(world, record, states(watered.lowered()), watered.water().flooded());
+    var cells = new ArrayList<SolvedCell>(watered.laid());
     cells.addAll(changes.cells());
 
-    Map<Position, LoweredCell> lowered = checked(layout, planned.lowered());
+    Map<Position, LoweredCell> lowered = checked(layout, watered.lowered());
     Set<Position> removed = changes.removed();
     var own = new HashSet<Position>();
     Stream.concat(lowered.keySet().stream(), removed.stream())
@@ -135,7 +138,9 @@ final class FixtureSolver implements Solver {
                 Set.of(),
                 own,
                 changes.cleared(),
-                changes.flooded()));
+                changes.flooded(),
+                Stream.concat(watered.standing().stream(), changes.flooded().stream())
+                    .collect(Collectors.toSet())));
     Optional<Stopped> failed = report.stopped();
     if (failed.isPresent()) {
       return failed.get();
@@ -155,36 +160,93 @@ final class FixtureSolver implements Solver {
         List.of(new SolvedMember(Bridge.FORMATION.name(), formation)));
   }
 
-  /// The cells of the parts and the runs as the plan leaves them, and what it changes beside them.
+  /// The spots that have been found to pour water out.
+  ///
+  /// @param parts those whose part is left out
+  /// @param runs those whose run to the next part is left out
+  private record Pouring(Set<FixtureSpots.Spot> parts, Set<FixtureSpots.Spot> runs) {}
+
+  /// The parts and the runs with their water.
   ///
   /// @param laid the cells as the solved file saves them
   /// @param lowered what the Engine lowers them to
-  private record Planned(List<SolvedCell> laid, Lowered lowered, FixtureChanges changes) {}
-
-  /// Waterlogs the blocks where the game would, as a bridge's are.
-  private static Planned planned(
-      Problem problem,
+  /// @param standing the cells of parts that are left with the water they stand with
+  private record Watered(
       Layout layout,
+      List<SolvedCell> laid,
+      Lowered lowered,
+      BridgeWater.Water water,
+      Set<Position> standing) {}
+
+  /// Waterlogs the blocks where the game would, as a bridge's are, until no block of theirs is a
+  /// new source that could pour out. A part that stands already is left with the water it stands
+  /// with. Any other part or run that would pour is left out, which can change the water of the
+  /// rest, so the layout is made again.
+  private static Watered watered(
+      Problem problem,
+      Function<Pouring, Layout> laying,
       FixtureWorld world,
       BridgeRecord record,
       SnapshotWorld before) {
-    var dry =
-        layout.set().entrySet().stream()
-            .map(cell -> new SolvedCell(cell.getKey(), null, cell.getValue()))
-            .toList();
-    Lowered lowered = lower(problem, dry);
-    // Which cells the plan empties does not depend on where its water is, and it has to be known
-    // for that. A record of its own takes what this finds.
-    FixtureChanges emptied =
-        FixtureChanges.of(world, BridgeRecord.ofFixtures(problem), states(lowered), Set.of());
-    BridgeWater.Water water =
-        BridgeWater.of(at -> BridgeCheck.block(before, at), record, lowered, emptied.cells());
-    List<SolvedCell> laid = BridgeWater.with(dry, water.wet());
-    if (!water.wet().isEmpty()) {
-      lowered = lower(problem, laid);
+    var pouring = new Pouring(new HashSet<>(), new HashSet<>());
+    var standing = new TreeMap<Position, Boolean>(FixtureChanges.ORDER);
+    while (true) {
+      Layout layout = laying.apply(pouring);
+      var dry =
+          layout.set().entrySet().stream()
+              .map(cell -> new SolvedCell(cell.getKey(), null, cell.getValue()))
+              .toList();
+      Lowered lowered = lower(problem, dry);
+      // Which cells the plan empties does not depend on where its water is, and it has to be
+      // known for that. A record of its own takes what this finds.
+      FixtureChanges emptied =
+          FixtureChanges.of(world, BridgeRecord.ofFixtures(problem), states(lowered), Set.of());
+      BridgeWater.Water water =
+          BridgeWater.of(
+              at -> BridgeCheck.block(before, at),
+              record,
+              lowered,
+              emptied.asWaterFindsThem(),
+              standing);
+      List<Position> sources =
+          water.spills().stream()
+              .filter(BridgeWater.Spill::part)
+              .map(BridgeWater.Spill::at)
+              .toList();
+      if (sources.isEmpty()) {
+        List<SolvedCell> laid = BridgeWater.with(dry, water.wet());
+        Lowered wet = water.wet().isEmpty() ? lowered : lower(problem, laid);
+        return new Watered(layout, laid, wet, water, standing.keySet());
+      }
+      for (Position at : sources) {
+        Optional<Boolean> stands = stands(record, lowered, at);
+        if (stands.isPresent()) {
+          standing.put(at, stands.get());
+        } else {
+          leaveOut(layout, at, pouring);
+        }
+      }
     }
-    FixtureChanges changes = FixtureChanges.of(world, record, states(lowered), water.flooded());
-    return new Planned(laid, lowered, changes);
+  }
+
+  /// Whether the block that a cell is to hold stands there already, and is waterlogged.
+  private static Optional<Boolean> stands(BridgeRecord record, Lowered lowered, Position at) {
+    String block = lowered.cells().get(at).state().block();
+    return record
+        .now(at)
+        .filter(there -> record.owns(at) && there.block().equals(block))
+        .map(there -> there.property("waterlogged", "false").equals("true"));
+  }
+
+  /// Marks the part or the run that stands in a cell. One that is left out already stays out for
+  /// its own reason, and is tried again if a part it met goes.
+  private static void leaveOut(Layout layout, Position at, Pouring pouring) {
+    layout.places().stream()
+        .filter(place -> place.skip().isEmpty() && place.cells().containsKey(at))
+        .forEach(place -> pouring.parts().add(place.spot()));
+    layout.runs().stream()
+        .filter(run -> run.skip().isEmpty() && run.cells().contains(at))
+        .forEach(run -> pouring.runs().add(run.from().spot()));
   }
 
   /// The Engine's own lowering gives each block the states that the plan will write.
@@ -240,13 +302,15 @@ final class FixtureSolver implements Solver {
       FixturePart part,
       Optional<Part> link,
       FixtureWorld world,
-      FixtureLimits limits) {
-    List<FixturePlacement.Place> places = FixturePlacement.place(spots, part, world, limits);
+      FixtureLimits limits,
+      Pouring pouring) {
+    List<FixturePlacement.Place> places =
+        FixturePlacement.place(spots, part, world, limits, pouring.parts());
     var set = new TreeMap<Position, Part>(FixtureChanges.ORDER);
     places.forEach(place -> set.putAll(place.cells()));
     List<FixtureRuns.Run> runs = List.of();
     if (link.isPresent()) {
-      runs = FixtureRuns.join(places, world, limits, Set.copyOf(set.keySet()));
+      runs = FixtureRuns.join(places, world, limits, Set.copyOf(set.keySet()), pouring.runs());
       for (FixtureRuns.Run run : runs) {
         run.cells().forEach(at -> set.put(at, link.get()));
       }

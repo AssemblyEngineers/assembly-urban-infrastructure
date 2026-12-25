@@ -506,6 +506,35 @@ def posts_sunk_in_a_causeway(runtime, target):
         world.build()
 
 
+def lamps_give_way_to_bollards_in_tall_grass(runtime, target):
+    """Bollards take the places of lamps that stand in tall grass. Nothing of a lamp is left over
+    them, and a line that moves away gives the grass back."""
+    ae = runtime / "ae"
+    grass = {
+        (3, TOP + up, z): {"block": "minecraft:tall_grass", "properties": {"half": half}}
+        for z in ROW
+        for up, half in ((1, "lower"), (2, "upper"))
+    }
+    lamps = bollard_row(TOP, 3).replace("part = bollard", "part = lamp_single")
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, lamps)
+        world = Built(ae, site, BOLLARDS)
+        world.put(grass)
+        high = [at for at in world.build() if at[1] > TOP + 2]
+        assert high, world.now
+
+        (site / "bridge.ae").write_text(bollard_row(TOP, 3))
+        world.build()
+        assert [world.now[3, TOP + 1, z]["block"] for z in ROW] == [BOLLARD] * 3, world.now
+        over = [at for at, to in world.now.items() if at[1] > TOP + 1 and to != AIR]
+        assert over == [], over
+        assert world.build() == {}
+
+        (site / "bridge.ae").write_text(bollard_row(TOP, 8))
+        world.build()
+        assert all(world.now[at] == to for at, to in grass.items()), world.now
+
+
 # Each has a site of its own, so they can run side by side.
 FIXTURE_CHECKS = (
     pylons_along_a_path,
@@ -522,4 +551,5 @@ FIXTURE_CHECKS = (
     water_that_rises_and_falls,
     moving_and_emptying_a_dry_line_in_new_water,
     posts_sunk_in_a_causeway,
+    lamps_give_way_to_bollards_in_tall_grass,
 )

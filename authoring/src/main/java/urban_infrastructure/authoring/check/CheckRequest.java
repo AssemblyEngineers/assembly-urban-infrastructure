@@ -55,6 +55,8 @@ import urban_infrastructure.authoring.KeepOut;
 ///   what would be left on nothing. Each may lie outside the declared box, since a tree is felled
 ///   whole
 /// @param flooded those of `removed` that the plan leaves water in, in place of half a plant
+/// @param left the cells whose water is not the plan's doing: parts of fixtures that keep the water
+///   they stand with, and cells the game fills once they are cleared. None of them is a new source
 public record CheckRequest(
     CheckKind kind,
     KeepOut keepOut,
@@ -69,7 +71,42 @@ public record CheckRequest(
     Set<Position> carriedStretch,
     Set<Position> own,
     Set<Position> cleared,
-    Set<Position> flooded) {
+    Set<Position> flooded,
+    Set<Position> left) {
+  /// A request whose every source is the plan's doing.
+  public CheckRequest(
+      CheckKind kind,
+      KeepOut keepOut,
+      Map<Position, LoweredCell> cells,
+      Set<Position> removed,
+      Box declared,
+      CheckWorld world,
+      List<CheckClearance> roads,
+      List<CheckClearance> water,
+      Set<Position> deckColumns,
+      Set<Position> carried,
+      Set<Position> carriedStretch,
+      Set<Position> own,
+      Set<Position> cleared,
+      Set<Position> flooded) {
+    this(
+        kind,
+        keepOut,
+        cells,
+        removed,
+        declared,
+        world,
+        roads,
+        water,
+        deckColumns,
+        carried,
+        carriedStretch,
+        own,
+        cleared,
+        flooded,
+        Set.of());
+  }
+
   /// Copies the collections.
   ///
   /// @throws IllegalArgumentException when a bridge gives no column for its deck, or a block of the
@@ -96,5 +133,6 @@ public record CheckRequest(
     own = Set.copyOf(own);
     cleared = Set.copyOf(cleared);
     flooded = Set.copyOf(flooded);
+    left = Set.copyOf(left);
   }
 }

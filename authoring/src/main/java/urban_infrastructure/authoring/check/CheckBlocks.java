@@ -128,6 +128,9 @@ final class CheckBlocks {
     cells
         .set()
         .forEach((at, cell) -> {
+          if (cells.request().left().contains(at)) {
+            return;
+          }
           if (cells
               .block(at)
               .filter(was -> changesWater(cells, formed, at, was, cell.state()))

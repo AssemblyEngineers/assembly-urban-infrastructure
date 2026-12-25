@@ -37,7 +37,7 @@ final class FixtureWaterTest {
     return LongStream.of(POSTS).mapToObj(x -> new Position(x, height, z)).toList();
   }
 
-  private static void waterlog(FixtureSite site, Position at, boolean wet) {
+  static void waterlog(FixtureSite site, Position at, boolean wet) {
     BlockState now = site.state(at);
     var properties = new HashMap<>(now.properties());
     properties.put("waterlogged", Boolean.toString(wet));
@@ -45,7 +45,7 @@ final class FixtureWaterTest {
   }
 
   /// Water on the rock all round the line, or the same taken away again.
-  private static void pond(FixtureSite site, boolean full) {
+  static void pond(FixtureSite site, boolean full) {
     for (long x = -3; x <= 15; x++) {
       for (long z = -3; z <= 3; z++) {
         var at = new Position(x, 41, z);
@@ -61,7 +61,7 @@ final class FixtureWaterTest {
 
   /// The block that the plan of a solve writes at a cell, as `name` or `name wet`, or null where
   /// the solve has nothing there.
-  private static String written(Solved solved, Position at) {
+  static String written(Solved solved, Position at) {
     return solved.cells().stream()
         .filter(cell -> cell.at().equals(at))
         .findFirst()
@@ -83,7 +83,7 @@ final class FixtureWaterTest {
   }
 
   /// Solves, builds and solves once more, which has to leave the same parts.
-  private static Solved settle(FixtureSite site) {
+  static Solved settle(FixtureSite site) {
     Solved solved = site.build(site.solved());
     site.build(site.solved());
     return solved;
@@ -275,7 +275,7 @@ final class FixtureWaterTest {
   }
 
   /// A causeway one block wide with water on both sides, and posts sunk one deep into it.
-  private static FixtureSite causeway() {
+  static FixtureSite causeway() {
     FixtureSite site = FixtureSite.path(12);
     site.lamps.put("path", List.of(new Position(0, 39, 0), new Position(12L, 39, 0)));
     site.lamps.put("every", 6L);
@@ -362,6 +362,103 @@ final class FixtureWaterTest {
     Solved moved = settle(site);
     assertEquals(null, written(moved, broken));
     assertWritten(moved, List.of(new Position(0, 41, 0), new Position(12, 41, 0)), "water");
+  }
+
+  @Test
+  void keepsAPostWaterloggedAgainAfterItWasDriedAndSolvedOnce() {
+    FixtureSite site = row();
+    var post = new Position(6, 41, 0);
+    waterlog(site, post, true);
+    settle(site);
+    settle(site);
+    waterlog(site, post, false);
+    site.build(site.solved());
+
+    waterlog(site, post, true);
+
+    assertEquals("oak_fence wet", written(settle(site), post));
+  }
+
+  /// Water flowing in the cell along the line from the post at station 6, and in the one under it.
+  private static void dig(FixtureSite site) {
+    var flowing = new BlockState("minecraft:water", Map.of("level", "1"));
+    site.put(new Position(7, 40, 0), flowing);
+    site.put(new Position(7, 39, 0), flowing);
+  }
+
+  @Test
+  void keepsAWetPostBesideWhichSomebodyHasDug() {
+    FixtureSite site = causeway();
+    settle(site);
+    dig(site);
+
+    assertWritten(settle(site), cells(40, 0), "oak_fence wet");
+  }
+
+  @Test
+  void leavesOutANewPlaceWhoseWaterWouldPourOut() {
+    FixtureSite site = causeway();
+    dig(site);
+
+    Solved solved = settle(site);
+
+    assertEquals(List.of("6 0 would_pour"), FixtureSite.skips(solved, Fixtures.PART_ENTRY));
+    assertWritten(
+        solved, List.of(new Position(0, 40, 0), new Position(12, 40, 0)), "oak_fence wet");
+  }
+
+  @Test
+  void keepsADryPostDryWhereItsWaterWouldPourOut() {
+    FixtureSite site = row();
+    site.put(new Position(6, 41, -1), WATER);
+    site.put(new Position(6, 41, 1), WATER);
+    site.put(new Position(7, 41, 0), new BlockState("minecraft:water", Map.of("level", "1")));
+
+    Solved solved = settle(site);
+
+    assertWritten(solved, cells(41, 0), "oak_fence");
+  }
+
+  @Test
+  void writesWaterInACellThatItEmptiesThoughTheWaterThereCouldPourOut() {
+    FixtureSite site = row();
+    settle(site);
+    site.put(new Position(6, 41, -1), WATER);
+    site.put(new Position(6, 41, 1), WATER);
+    site.put(new Position(7, 41, 0), new BlockState("minecraft:water", Map.of("level", "1")));
+    site.lamps.put("path", List.of(new Position(0, 40, 10), new Position(12L, 40, 10)));
+
+    Solved solved = settle(site);
+
+    assertEquals("water", written(solved, new Position(6, 41, 0)));
+  }
+
+  /// A cable between the tops of two high parts, long enough to sag by three blocks.
+  private static FixtureSite sagging() {
+    FixtureSite site = FixtureSite.path(48);
+    site.lamps.put("part", "mast");
+    site.lamps.put("every", 48L);
+    site.lamps.put("link", "cable");
+    return site;
+  }
+
+  @Test
+  void leavesOutARunThatWouldPourOut() {
+    // A cell of the run where it steps up, so that one cell beside it along the line is empty.
+    List<Position> run = FixtureSite.set(sagging().solvedFile(), Fixtures.LINK_TAG);
+    Position step =
+        run.stream()
+            .filter(at -> run.contains(new Position(at.x(), at.y() - 1, at.z())))
+            .findFirst()
+            .orElseThrow();
+    FixtureSite site = sagging();
+    site.put(new Position(step.x(), step.y(), -1), WATER);
+    site.put(new Position(step.x(), step.y(), 1), WATER);
+
+    Solved solved = settle(site);
+
+    assertEquals(List.of("0 0 would_pour"), FixtureSite.skips(solved, Fixtures.RUN_ENTRY));
+    assertEquals(List.of(), FixtureSite.set(solved, Fixtures.LINK_TAG));
   }
 
   @Test

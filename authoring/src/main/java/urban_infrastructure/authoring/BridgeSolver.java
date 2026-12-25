@@ -5,6 +5,7 @@ import earthworks.authoring.Refusal;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.authoring.api.Job;
@@ -103,7 +104,7 @@ final class BridgeSolver implements Solver {
     // for that. A record of its own takes what this finds.
     BridgeChanges dry = BridgeChanges.of(design, BridgeRecord.open(problem), lowered, Set.of());
     BridgeWater.Water water =
-        BridgeWater.of(at -> BridgeCheck.block(design, at), record, lowered, dry.cells());
+        BridgeWater.of(at -> BridgeCheck.block(design, at), record, lowered, dry.cells(), Map.of());
     List<SolvedCell> laid = BridgeWater.with(layout.cells(), water.wet());
     if (!water.wet().isEmpty()) {
       // The same forms with these cells on top, which lower as the ones without them did.

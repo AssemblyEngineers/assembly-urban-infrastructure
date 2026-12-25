@@ -103,9 +103,14 @@ final class BridgeWater {
   ///   Such a cell wins over the sweep's, which has the same part but for the property
   /// @param flooded the cells that the plan would empty and has to write as water
   /// @param strays the cells that the game would fill where no leg, footing or abutment stands
-  /// @param spill the first new source that could pour out, if any could
+  /// @param spills the new sources that could pour out, the lowest first
   record Water(
-      List<SolvedCell> wet, Set<Position> flooded, Set<Position> strays, Optional<Spill> spill) {}
+      List<SolvedCell> wet, Set<Position> flooded, Set<Position> strays, List<Spill> spills) {
+    /// The first new source that could pour out, if any could.
+    Optional<Spill> spill() {
+      return spills.stream().findFirst();
+    }
+  }
 
   /// A cell that the plan makes a source of, and one beside or under it that the water could run
   /// into.
@@ -120,11 +125,14 @@ final class BridgeWater {
   /// @param before the blocks of the world as it was before the element
   /// @param lowered what the layout's forms lower to
   /// @param changes what the plan changes beside those cells, with every block of a part dry
+  /// @param standing the cells of parts that keep the water they stand with, and whether each is
+  ///   waterlogged. No such cell is a new source
   static Water of(
       Function<Position, Optional<BlockState>> before,
       BridgeRecord record,
       Lowered lowered,
-      List<SolvedCell> changes) {
+      List<SolvedCell> changes,
+      Map<Position, Boolean> standing) {
     // What each cell of the plan holds after it, but for the water still to be found.
     var planned = new HashMap<Position, BlockState>();
     var open = new TreeSet<Position>(ORDER);
@@ -148,10 +156,11 @@ final class BridgeWater {
           planned.put(at, cell.state());
           open.remove(at);
           if (takesWater(cell.state())) {
-            if (heldSource(before, record, at)) {
+            Boolean stands = standing.get(at);
+            if (stands == null ? heldSource(before, record, at) : stands) {
               wet.add(at);
               planned.put(at, filled(cell.state()));
-            } else {
+            } else if (stands == null) {
               open.add(at);
             }
           }
@@ -177,15 +186,15 @@ final class BridgeWater {
     List<SolvedCell> cells =
         wet.stream().map(at -> new SolvedCell(at, null, waterlogged(parts.get(at)))).toList();
     // The fill takes no cell that held a source before the bridge, so each of these is a new one.
-    Optional<Spill> spill =
+    List<Spill> spills =
         filled.stream()
             .sorted(ORDER)
             .flatMap(at ->
                 wayOut(at, planned.get(at), after)
                     .map(into -> new Spill(at, into, parts.containsKey(at)))
                     .stream())
-            .findFirst();
-    return new Water(cells, flooded, strays, spill);
+            .toList();
+    return new Water(cells, flooded, strays, spills);
   }
 
   /// The first cell that a source could pour into: one beside it or under it that holds air,
@@ -205,6 +214,11 @@ final class BridgeWater {
         .apply(below)
         .filter(there -> washes(there) && !closedBelow(source))
         .map(_ -> below);
+  }
+
+  /// Whether water that gets to a block washes it away, as with grass and flowers.
+  static boolean washesAway(String block) {
+    return WASHED.matcher(block).matches();
   }
 
   /// Whether water gets into the cell of a block: it is air, water that flows, or washed away. None
