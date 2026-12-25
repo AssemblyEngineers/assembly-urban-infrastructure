@@ -78,7 +78,7 @@ record FixtureWorld(
 
   /// The block at a cell before the fixtures, empty when the snapshot does not hold it.
   Optional<BlockState> block(Position at) {
-    return BridgeCheck.block(before, at);
+    return StructureBlocks.block(before, at);
   }
 
   /// Whether a part can stand on the block at a cell: one that carries, with a full top. A slab has

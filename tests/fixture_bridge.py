@@ -129,9 +129,10 @@ def chunk(chunk_x, chunk_z, standing, block_at=block_at):
     }
 
 
-def selectors(site, standing=None):
+def selectors(site, standing=None, block_at=block_at):
     """Save the gorge in place of the flat ground, with a registry that lists the kits' blocks.
-    `standing` gives the blocks of a case's own by position."""
+    `standing` gives the blocks of a case's own by position, and `block_at` another ground than the
+    gorge."""
     registry, snapshot = world(site)
     registries = site / ".ae/registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
@@ -145,9 +146,10 @@ def selectors(site, standing=None):
     listed["blocks"]["minecraft:water"] = family(False) | {"states": level}
     halves = {"default": {"half": "lower"}, "properties": {"half": ["lower", "upper"]}}
     listed["blocks"]["minecraft:tall_grass"] = family(False) | {"states": halves}
+    listed["blocks"].setdefault("minecraft:grass_block", family(True))
     captured = json.loads((site / ".ae/snapshots" / (snapshot + ".json")).read_bytes())
     captured["chunks"] = [
-        chunk(x, z, standing or {}) for z in range(CHUNKS_Z) for x in range(CHUNKS_X)
+        chunk(x, z, standing or {}, block_at) for z in range(CHUNKS_Z) for x in range(CHUNKS_X)
     ]
     return (
         "--registry",

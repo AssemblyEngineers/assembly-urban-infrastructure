@@ -1,0 +1,127 @@
+package urban_infrastructure.authoring;
+
+import earthworks.authoring.Formation;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SolvedInputs;
+import urban_infrastructure.authoring.check.CheckClearance;
+import urban_infrastructure.authoring.check.CheckKind;
+import urban_infrastructure.authoring.check.CheckReport;
+
+/// One element of a kind of structure, read and ready for the shared solve of [StructureSolver]. A
+/// kind writes one subclass, which holds what its design asks and says where it differs from the
+/// other kinds. It reads the ground from the world that the solve hands it, which is the world as
+/// it was before the structure.
+///
+/// Every method but [#lay], [#require], [#claim] and [#summary] only answers, and may be asked more
+/// than once.
+public abstract class StructureDesign {
+  /// Starts a design.
+  protected StructureDesign() {}
+
+  /// The word for the kind in a reason, such as `wall` in "The wall dyke cannot be planned".
+  protected abstract String word();
+
+  /// What the solved file is bound to, which the kind's lowerer computes in the same way.
+  protected abstract SolvedInputs inputs();
+
+  /// The line the structure follows.
+  protected abstract StructureLine line();
+
+  /// The boxes the structure may not touch.
+  protected abstract KeepOut keepOut();
+
+  /// The box the structure stays inside, which comes from the design and not from the cells laid,
+  /// so that the check can find a layout wrong. Every cell that the structure sets is in it.
+  protected abstract Box declared();
+
+  /// Lays the type out over the ground. The solve asks once, before anything that takes the layout.
+  ///
+  /// @throws earthworks.authoring.Refusal when it cannot be built as it is written
+  protected abstract TypeLayout lay();
+
+  /// What the kind says of a solve that passed, for review. The solve adds after it the stations
+  /// that ends given as positions resolved to, and then what [#checked] gives.
+  ///
+  /// @param felled the lowest log of each tree that the solve fells
+  protected abstract String summary(TypeLayout layout, List<Position> felled);
+
+  /// What the summary ends with: nothing, unless the kind lists the rows of the check that ran. A
+  /// sentence here starts with a space.
+  ///
+  /// @param report what the check found, with the rows that ran
+  protected String checked(CheckReport report) {
+    return "";
+  }
+
+  /// Whose rows the check runs.
+  protected CheckKind check() {
+    return CheckKind.STRUCTURE;
+  }
+
+  /// The kind's own refusals, asked of the cells that the Engine lowers the layout to, after the
+  /// keep boxes and before anything of the world is changed.
+  ///
+  /// @throws earthworks.authoring.Refusal when the layout may not be built
+  protected void require(TypeLayout layout, Lowered lowered) {}
+
+  /// The blocks of the whole deck of the element the structure carries, which stay that element's.
+  protected Set<Position> carried() {
+    return Set.of();
+  }
+
+  /// The roadways that the structure passes over, each with the height that stays clear over it.
+  protected List<CheckClearance> roads() {
+    return List.of();
+  }
+
+  /// Asks of an earthwork that fits the structure what the kind wants of it. The solve then adds a
+  /// claim on every cell that the structure holds or gives back.
+  protected void claim(Formation.Builder formation, TypeLayout layout, Lowered lowered) {}
+
+  // The rest no kind of another component can say yet.
+
+  /// Why there is no layout to lay, where the kind knows before [#lay], with every cause at once.
+  Optional<Stopped> stopped() {
+    return Optional.empty();
+  }
+
+  /// The refusals that come before the keep boxes.
+  void requireLaid(TypeLayout layout, Lowered lowered) {}
+
+  /// The kind's own rule on water.
+  ///
+  /// @param filled the cells of parts that the game would fill with water
+  void requireWater(Lowered lowered, Set<Position> filled) {}
+
+  /// Those of [#carried] along the structure's own stretch.
+  Set<Position> carriedStretch() {
+    return Set.of();
+  }
+
+  /// The columns that a deck has to cover and those that no deck may be in, for a kind of check
+  /// that asks about a deck.
+  DeckColumns deckColumns(TypeLayout layout, Lowered lowered) {
+    return DeckColumns.NONE;
+  }
+
+  /// The cells beyond those it sets that the structure needs free of trees and plants.
+  List<Position> headroom() {
+    return List.of();
+  }
+
+  /// The waters below the structure, each with the height that stays clear over it.
+  List<CheckClearance> water(Lowered lowered) {
+    return List.of();
+  }
+
+  /// The columns that a deck has to cover, and those that no deck may be in.
+  record DeckColumns(Set<Position> covered, Set<Position> open) {
+    static final DeckColumns NONE = new DeckColumns(Set.of(), Set.of());
+  }
+}

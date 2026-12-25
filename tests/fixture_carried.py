@@ -109,7 +109,7 @@ def solve(ae, site, inputs):
         text = (site / design).read_text()
         if f"road {name} {{" in text:
             members = ROAD_FILES
-        elif f"test_structure {name} {{" in text:
+        elif f"test_structure {name} {{" in text or f"test_wall {name} {{" in text:
             members = STRUCTURE_FILES
         else:
             members = "solved"

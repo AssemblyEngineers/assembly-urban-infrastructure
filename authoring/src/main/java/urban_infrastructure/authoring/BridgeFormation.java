@@ -2,10 +2,6 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.Formation;
 import earthworks.authoring.NaturalGround;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -64,22 +60,23 @@ final class BridgeFormation {
 
   private BridgeFormation() {}
 
+  /// Adds the rows and the faces of a bridge to a formation.
+  ///
   /// @param grounded where the ground stands for a column of a support, at the height that the
   ///   column would reach
   /// @param borne the columns in which the ground holds the deck itself
-  static ByteBuffer of(
+  static void claim(
       BridgeDesign design,
       Lowered lowered,
       List<Position> grounded,
       Set<Position> borne,
-      StructureRecord record) {
+      Formation.Builder formation) {
     var rows = new TreeMap<Position, Held>(ORDER);
     Supports.Walked walk =
         Supports.walked(design.line(), design.problem()::lower, design.request().roles());
     Set<Position> abutments = abutments(design, walk, rows);
     supports(design, lowered, grounded, borne, rows);
 
-    var formation = Formation.builder();
     rows.forEach((column, held) ->
         formation.column(
             Math.toIntExact(column.x()),
@@ -87,14 +84,6 @@ final class BridgeFormation {
             Math.toIntExact(held.top()),
             Math.toIntExact(held.clear())));
     faces(design, walk, abutments, rows, formation);
-    record.claim(formation);
-    var payload = new ByteArrayOutputStream();
-    try {
-      formation.writeTo(payload);
-    } catch (IOException impossible) {
-      throw new UncheckedIOException("Unable to encode the bridge's formation", impossible);
-    }
-    return ByteBuffer.wrap(payload.toByteArray());
   }
 
   /// Adds the rows of the ends that have an abutment and returns their columns.

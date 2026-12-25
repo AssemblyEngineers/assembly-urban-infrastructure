@@ -39,7 +39,7 @@ public final class HostSlots {
   /// @throws LoweringRefusal with the reason `stale_solution` when the bytes are not those of a
   ///   file of this version, and with a sentence when such a file breaks the format
   public static HostSlots read(ByteBuffer file) throws LoweringRefusal {
-    Solved solved = Solved.open(file, Bridge.ROLES);
+    Solved solved = Solved.open(file, StructureRoles.ALL);
     return new HostSlots(solved.line(), solved.cells());
   }
 

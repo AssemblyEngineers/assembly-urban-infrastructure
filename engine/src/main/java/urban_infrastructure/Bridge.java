@@ -13,10 +13,6 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.ReportDeclaration;
 import org.assemblyengine.extension.api.Role;
-import org.assemblyengine.extension.api.RoleDeclaration;
-import org.assemblyengine.extension.api.RoleName;
-import org.assemblyengine.extension.api.Scope;
-import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
@@ -64,36 +60,36 @@ public final class Bridge {
 
   /// The ground the bridge asks of an earthwork that fits it, in Earthworks' format. The solve that
   /// writes `solved` writes it too.
-  public static final Member FORMATION = Member.solvedDataFile(new Name("formation"));
+  public static final Member FORMATION = StructureMembers.FORMATION;
 
   /// The widest deck a bridge takes, its own or a host's. The check of a deck for steps costs the
   /// cube of its width.
   public static final int WIDEST = 33;
 
   /// The kit of a bridge that names none.
-  public static final String DEFAULT_KIT = "urban_infrastructure:kits/plain_stone.aekit";
+  public static final String DEFAULT_KIT = StructureMembers.DEFAULT_KIT;
 
   /// What carries: piers, bents, legs, footings, caps, beams and every other part that holds.
-  public static final Role BODY = role("body", SpatialClass.BODY);
+  public static final Role BODY = StructureRoles.BODY;
 
   /// The top of a deck the bridge builds itself.
-  public static final Role SURFACE = role("surface", SpatialClass.SURFACE);
+  public static final Role SURFACE = StructureRoles.SURFACE;
 
   /// The parapets and curbs of a deck.
-  public static final Role EDGE = role("edge", SpatialClass.EDGE);
+  public static final Role EDGE = StructureRoles.EDGE;
 
   /// Markings on a deck.
-  public static final Role OVERLAY = role("overlay", SpatialClass.OVERLAY);
+  public static final Role OVERLAY = StructureRoles.OVERLAY;
 
   /// Lamps and the other parts that stand in slots.
-  public static final Role FIXTURE = role("fixture", SpatialClass.FIXTURE);
+  public static final Role FIXTURE = StructureRoles.FIXTURE;
 
   /// Ground that the bridge puts back where it took it before. It is the only `EARTH` of a bridge
   /// and it yields, so an earthwork's own ground wins where the two differ.
-  public static final Role GROUND = role("ground", SpatialClass.EARTH);
+  public static final Role GROUND = StructureRoles.GROUND;
 
   /// The roles a solved file of this kind places its parts in, one for each class.
-  public static final List<Role> ROLES = roles();
+  public static final List<Role> ROLES = StructureRoles.ALL;
 
   private static final Name REPORT = new Name("bridge");
 
@@ -115,12 +111,6 @@ public final class Bridge {
   }
 
   static void register(Registry registry) {
-    declare(registry, "body", BODY);
-    declare(registry, "surface", SURFACE);
-    declare(registry, "edge", EDGE);
-    declare(registry, "overlay", OVERLAY);
-    declare(registry, "fixture", FIXTURE);
-    declare(registry, "ground", GROUND);
     registry.elementKind(kind());
     registry.report(new ReportDeclaration(KIND, REPORT, new Counts()));
   }
@@ -216,38 +206,11 @@ public final class Bridge {
                 .build()));
   }
 
-  private static Role role(String name, SpatialClass spatial) {
-    return new Role(new RoleName("urban_infrastructure:" + name), spatial, Scope.UNSCOPED);
-  }
-
-  private static void declare(Registry registry, String name, Role role) {
-    registry.role(new RoleDeclaration(new Name(name), role.spatialClass(), Scope.UNSCOPED));
-  }
-
-  private static List<Role> roles() {
-    List<Role> roles = new ArrayList<Role>();
-    roles.add(BODY);
-    roles.add(SURFACE);
-    roles.add(EDGE);
-    roles.add(OVERLAY);
-    roles.add(FIXTURE);
-    roles.add(GROUND);
-    return roles;
-  }
-
   /// What the solver saved. [StructureForms#lower] reads a file with no formation, so the lowerer
   /// reads it here.
   private static Solved solved(Element structure) throws LoweringRefusal {
     ByteBuffer file = StructureMembers.solvedFile(structure);
-    return Solved.read(file, ROLES, inputs(structure), formation(structure));
-  }
-
-  static ByteBuffer formation(Element structure) throws LoweringRefusal {
-    try {
-      return structure.dataFile(FORMATION.name());
-    } catch (IllegalStateException unsolved) {
-      throw new LoweringRefusal("missing_solution");
-    }
+    return Solved.read(file, ROLES, inputs(structure), StructureMembers.formationFile(structure));
   }
 
   private static final class Lay implements Lowerer {

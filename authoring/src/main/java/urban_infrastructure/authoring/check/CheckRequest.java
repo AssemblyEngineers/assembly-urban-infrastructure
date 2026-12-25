@@ -15,7 +15,7 @@ import urban_infrastructure.authoring.KeepOut;
 /// ```java
 /// var request =
 ///     new CheckRequest(
-///         CheckKind.BRIDGE,
+///         CheckKind.STRUCTURE,
 ///         KeepOut.read(problem),
 ///         lowered.cells(),
 ///         removed,
@@ -41,8 +41,8 @@ import urban_infrastructure.authoring.KeepOut;
 /// @param roads each roadway under the structure
 /// @param water each water under the structure
 /// @param deckColumns the columns the deck has to cover, one for each station of the structure's
-///   stretch, which a bridge cannot leave empty. Only the x and z of each say which column it is.
-///   The y is where a report puts a column without deck
+///   stretch, which a kind that has to build a deck cannot leave empty. Only the x and z of each
+///   say which column it is. The y is where a report puts a column without deck
 /// @param carried the blocks of the whole deck of the element the structure carries, or none. They
 ///   stay that element's, and a column, a cap and the floating search go through them as through
 ///   the structure's own
@@ -57,8 +57,8 @@ import urban_infrastructure.authoring.KeepOut;
 /// @param flooded those of `removed` that the plan leaves water in, in place of half a plant
 /// @param left the cells whose water is not the plan's doing: parts of fixtures that keep the water
 ///   they stand with, and cells the game fills once they are cleared. None of them is a new source
-/// @param gapColumns the columns that a gap of a bridge takes, where no deck may be, none for a
-///   structure without gaps. Only the x and z of each say which column it is
+/// @param gapColumns the columns that a gap takes, where no deck may be, none for a structure
+///   without gaps. Only the x and z of each say which column it is
 public record CheckRequest(
     CheckKind kind,
     KeepOut keepOut,
@@ -148,8 +148,8 @@ public record CheckRequest(
 
   /// Copies the collections.
   ///
-  /// @throws IllegalArgumentException when a bridge gives no column for its deck, or a block of the
-  ///   stretch's deck is none of the whole deck, which are faults of the caller
+  /// @throws IllegalArgumentException when a kind that has to build a deck gives no column for it,
+  ///   or a block of the stretch's deck is none of the whole deck, which are faults of the caller
   public CheckRequest {
     Objects.requireNonNull(kind, "a check needs the kind of structure");
     Objects.requireNonNull(keepOut, "a check needs the boxes to keep out of");
@@ -160,8 +160,8 @@ public record CheckRequest(
     roads = List.copyOf(roads);
     water = List.copyOf(water);
     deckColumns = Set.copyOf(deckColumns);
-    if (kind == CheckKind.BRIDGE && deckColumns.isEmpty()) {
-      throw new IllegalArgumentException("a check of a bridge needs the columns of its deck");
+    if (kind.needsDeck() && deckColumns.isEmpty()) {
+      throw new IllegalArgumentException("a check of this kind needs the columns of its deck");
     }
     carried = Set.copyOf(carried);
     carriedStretch = Set.copyOf(carriedStretch);

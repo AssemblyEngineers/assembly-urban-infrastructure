@@ -27,7 +27,6 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
-import urban_infrastructure.Bridge;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.HostSlots;
 import urban_infrastructure.Solved;
@@ -35,6 +34,7 @@ import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SolvedSlotPoint;
 import urban_infrastructure.SolvedSupport;
 import urban_infrastructure.StructureMembers;
+import urban_infrastructure.StructureRoles;
 
 /// Where the parts of a `fixtures` element are wanted: at every so many stations of a line, or at
 /// the places of a slot of the structure it carries. A place that cannot be used is not moved, so
@@ -598,7 +598,7 @@ record FixtureSpots(
       int last,
       Function<List<Form>, Lowering> lower) {
     var stone = new BlockState("minecraft:stone", Map.of());
-    Part probe = Part.of(Bridge.FIXTURE, Fixtures.PART_TAG, stone);
+    Part probe = Part.of(StructureRoles.FIXTURE, Fixtures.PART_TAG, stone);
     return new Walk(corners, radii, lower, probe, first, last);
   }
 

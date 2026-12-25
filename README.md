@@ -213,12 +213,13 @@ every listed jar's hash, the launcher's hash, the executables and the physics pa
 ## API for other extensions
 
 A component that declares a kind of structure requires `urban_infrastructure` and calls these.
-The [test structure](#the-test-structure) uses all of them.
+The [test structure](#the-test-structure) has a solver of its own that calls them, and the
+[test wall](#the-test-wall-and-tunnel) is [solved the shared way](#solving-a-kind-of-structure).
 
 | Package | What to call |
 | --- | --- |
 | `urban_infrastructure` | `StructureMembers` for the members, their reads and the solved file's inputs, `Solved` for what the solver saved and `StructureForms` for the forms of a type's layout |
-| `urban_infrastructure.authoring` | `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type), and `Supports` for [where a support can stand](#where-a-support-can-stand) |
+| `urban_infrastructure.authoring` | `StructureSolver` and `StructureDesign` to [solve a kind](#solving-a-kind-of-structure), `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type), and `Supports` for [where a support can stand](#where-a-support-can-stand) |
 | `urban_infrastructure.authoring.check` | `StructureCheck`, the [check](#check) of a solved structure's finished cells |
 
 `StructureLine.read`, `requireSteps` and `requireDeckSteps` throw Earthworks' `Refusal`,
@@ -233,6 +234,49 @@ sweep beside a slant or a sharp corner, so a solver also calls `requireDeckSteps
 `Problem.lower` gives for its deck. In its summary a solver adds `StructureLine.positionsTold`, which
 names the stations that [ends given as positions](#ends-given-as-positions) resolved to and is empty
 without one.
+
+### Solving a kind of structure
+
+`StructureSolver` is the one way in that a bridge and the test wall are solved by. It reads what the
+structure built before from the kind's store and reads the design over the ground as it was then.
+It lays the type out, lowers it and holds it to `keep` and the protections. Then it settles the
+water, clears trees and plants, gives back the ground of cells the structure holds no more, runs the
+[check](#check) and writes the solved file with its formation and the store. A solve stops for what
+can't be built, does damage or doesn't match the design, and writes nothing then. Its summary is
+the kind's own words, then the stations that [ends given as positions](#ends-given-as-positions)
+resolved to, then what the kind says of the check.
+
+A kind writes one subclass of `StructureDesign`, which is read afresh on each solve, and registers
+the solver:
+
+```java
+registry.solver(
+    new SolverDeclaration(new Name("wall"), List.of(WALL), new StructureSolver(Wall::read)));
+```
+
+| Method of `StructureDesign` | What the kind gives |
+| --- | --- |
+| `word` | The word for the kind in a reason |
+| `inputs` | What the solved file is bound to, which the lowerer computes in the same way |
+| `line`, `keepOut`, `declared` | The line, the boxes the structure may not touch and the box it stays inside |
+| `lay` | The type laid out over the ground |
+| `summary`, `checked` | What the kind says for review, before and after those stations. `checked` says nothing unless the kind lists the rows that ran |
+| `check` | Whose rows the check runs. The default, `CheckKind.STRUCTURE`, runs those that hold for every structure |
+| `require` | Refusals of the kind's own, after the keep boxes |
+| `claim` | What the kind asks of an earthwork that fits it, beside the claim on every cell it holds |
+| `carried`, `roads` | The deck of the carried element, and the roadways below |
+
+The kind declares `StructureMembers.FORMATION` beside the members that `StructureMembers.members`
+gives. Its lowerer reads the solved file with `Solved.read`, giving it
+`StructureMembers.formationFile`, and lays it with `StructureForms.forms`. The solve puts ground
+back where the structure built before, so those roles include one of class `EARTH`. The Engine lets
+a component lower roles of its own only, so a kind of another component declares its own, and a kind
+of this component reads with `StructureRoles.ALL`. Two solved files need authoring API 0.2.6, and
+the formation needs `earthworks`.
+
+Another component cannot yet say which cells of a carried deck to leave alone, give a water
+clearance or a clearing room over the structure, or stop with several causes at once. Only a bridge
+does those.
 
 ### Where a support can stand
 
@@ -298,7 +342,7 @@ The caller builds one `CheckRequest`:
 
 | Part of the request | What the solver gives |
 | --- | --- |
-| `kind` | The kind of structure, which picks the rows |
+| `kind` | The kind of structure, which picks the rows. `STRUCTURE` has none of its own |
 | `keepOut` | `KeepOut.read(problem)` |
 | `cells` | What `Problem.lower` gives, with the part of each cell |
 | `removed` | The cells of the solved file that have no part, which clear a block |
@@ -315,10 +359,11 @@ layout built and joined: each run of a built guide with what it has to reach, ea
 with what its ends are on, and each leg of each support. The rows about members judge the finished
 cells against it, and have nothing to judge without it.
 
-The rows are in one table, in this order. A row has a name, which a report and a stop use, and the
-kinds it applies to. A later kind adds its rows to the table, or its name to the kinds of a row.
+A row has a name, which a report and a stop use. Some rows hold for every structure and each kind
+has its own beside them, so a later kind adds a table of its rows to `CheckKind`. A bridge's check
+runs these, in this order. The third column says which checks run the row.
 
-| Row | What holds | Added by |
+| Row | What holds | Run for |
 | --- | --- | --- |
 | `supports_reach_bearing` | Every column of a support that stands on the ground and every abutment reaches its bearing with no gap under it, every cap is held, and a leg that ends in the air reaches as far down as its support says. [What holds a structure up](#what-holds-a-structure-up) says how | Bridge |
 | `fixed_supports_on_bearing` | A support at a fixed place that stands on the ground, such as a springing, a tower or an anchorage, is on its bearing, or has it at the top of every one of its columns, where the ground holds it. None is missing otherwise | Bridge |
@@ -328,11 +373,11 @@ kinds it applies to. A later kind adds its rows to the table, or its name to the
 | `roadway_is_clear` | No block of a guide or a support beside the deck stands over it within the type's `clear_over_deck`, 4 unless the type says, the deck's outermost blocks apart, since on a bend the column beside the deck and the one at its edge are at places the same block. A brace whose two ends are on such things on one side, and its joints, may pass over the deck only above that, or above the `clear_over_deck` of its own record where it writes one. A site's `clear_over_road` does not change it | Bridge |
 | `fixed_supports_are_apart` | The columns of two supports of different parts at fixed places with a station of the line between them share no block. Two of one part merge, and so may two at neighboring stations, as on the inner side of a bend | Bridge |
 | `deck_is_continuous` | The deck covers every column of a station that is not in a gap and none of one that is, is in one piece where it has no gap, and has no hole and no step larger than `max_step` between columns that share a side. A hole is an area of at most 64 columns that the deck closes around. A structure with no deck of its own or carried fails | Bridge |
-| `clearance_below` | Nothing of the structure stands in the clear height over a roadway or a water, but that the columns of supports and abutments may stand in water. Their caps may not | Bridge |
-| `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that only gives back the structure's own block may be in a box or a roadway. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Bridge |
-| `inside_declared_box` | Every cell that is set or cleared is inside the declared box, but for a cell that only gives back the structure's own block | Bridge |
-| `removals_allowed` | Only air, water, natural blocks and the structure's own cells are cleared | Bridge |
-| `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. A source that forms so may not have air, flowing water or a block that water washes away beside or under it, unless a face between them holds the water back. No other block puts water where there is none or makes a source of flowing water. Of a bridge, only a column of a support or an abutment may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged. A block of fixtures that can be waterlogged may stand where water would form, and may hold the water of its own cell. The water of a part that stands already, and of a cell that a plan of fixtures leaves water in, is not judged | Bridge |
+| `clearance_below` | Nothing of the structure stands in the clear height over a roadway or a water, but that the columns of supports and abutments may stand in water. Their caps may not | Every structure |
+| `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that only gives back the structure's own block may be in a box or a roadway. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Every structure |
+| `inside_declared_box` | Every cell that is set or cleared is inside the declared box, but for a cell that only gives back the structure's own block | Every structure |
+| `removals_allowed` | Only air, water, natural blocks and the structure's own cells are cleared | Every structure |
+| `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. A source that forms so may not have air, flowing water or a block that water washes away beside or under it, unless a face between them holds the water back. No other block puts water where there is none or makes a source of flowing water. Only a column of a support or an abutment may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged. A block of fixtures that can be waterlogged may stand where water would form, and may hold the water of its own cell. The water of a part that stands already, and of a cell that a plan of fixtures leaves water in, is not judged | Every structure |
 
 A report sees only what these rows ask. The deck row does not see a notch in one side of a deck, or
 a lane that is missing beside the line. A stretch that passes over itself at another height fails it,
@@ -812,11 +857,16 @@ climb on slants.
 `test_tunnel`. Both have the members above, default to the plain stone kit and to the default type of
 their kind, and place nothing of their own choosing. They lay the type along the whole line.
 
-The solver `wall` stands the wall on a bed at the bottom of the site. Its surface is level at the
-member `ground`, or at the bed without one, and the ground falls away behind both ends. A wall also
-has `top`, which replaces that of its type. The solver `tunnel` takes its clear width from the type
-or from what the structure carries. The built-in tunnel types give no `clear_width`, so with one of
-them it needs `carries`. Their solvers do not run the [check](#check). `planTest` plans a tunnel
+The wall is [solved the shared way](#solving-a-kind-of-structure), so it runs the
+[check](#check), keeps what it built over and has a second solved member, `formation`. Its ground is
+a stand-in: a bed at the bottom of the site, with a surface level at the member `ground`, or at the
+bed without one, that falls away behind both ends. With `terrain = real` it stands on the ground of
+the world: it bears on the highest rock of a column and follows the highest rock or soil. A wall also
+has `top`, which replaces that of its type.
+
+The solver `tunnel` takes its clear width from the type or from what the structure carries. The
+built-in tunnel types give no `clear_width`, so with one of them it needs `carries`. It does not run
+the [check](#check) and keeps no record of what it built. `planTest` plans a tunnel
 whose portals a kit section draws and one with lights along both walls, in
 [`tests/fixture_tunnels.py`](tests/fixture_tunnels.py), and expects no finding.
 
@@ -1609,6 +1659,10 @@ of its deck, one that keeps its supports off a road it crosses, one with an eart
 an open span between them, one whose changed `span` moves a pier off a kept box, and an arch and a
 suspension bridge that each fell a tree in the way of a rib or a tower and then move away. Without
 the bridge that carries it, the road's span over the gorge blocks the plan.
+
+In [`tests/fixture_wall.py`](tests/fixture_wall.py) `planTest` builds the test wall on a slope with
+grass, a tree and a pond beside it, moves it and then moves it away from the slope. Every cell it
+held is as it was before the wall, compared one by one.
 
 [`tests/fixture_long_spans.py`](tests/fixture_long_spans.py) plans `std_arch`, `std_truss`,
 `std_suspension` and a copy of `std_arch` with its rib at another height over wide water, checks how

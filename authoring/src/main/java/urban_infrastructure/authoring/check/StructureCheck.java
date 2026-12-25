@@ -6,8 +6,8 @@ import java.util.Objects;
 import java.util.TreeSet;
 import org.assemblyengine.extension.api.space.Position;
 
-/// Runs the table of rows over the finished cells of a structure. A solver calls it on every solve,
-/// after `Problem.lower`, and writes its solved file only when no row fails:
+/// Runs the rows of a structure's kind over the finished cells of a structure. A solver calls it on
+/// every solve, after `Problem.lower`, and writes its solved file only when no row fails:
 ///
 /// ```java
 /// CheckReport report = StructureCheck.run(request);
@@ -35,10 +35,7 @@ public final class StructureCheck {
     var cells = new CheckCells(request, members);
     var ran = new ArrayList<String>();
     var failures = new ArrayList<CheckFailure>();
-    for (CheckRow row : BridgeRows.TABLE) {
-      if (!row.kinds().contains(request.kind())) {
-        continue;
-      }
+    for (CheckRow row : request.kind().rows()) {
       ran.add(row.name());
       List<Position> failing = List.copyOf(new TreeSet<>(row.failing().apply(cells)));
       if (!failing.isEmpty()) {
@@ -46,7 +43,7 @@ public final class StructureCheck {
         String sentence =
             row.sentence()
                 + (found.isEmpty() ? "" : " " + found)
-                + BridgeRows.spills(row, cells, failing);
+                + CheckRows.spills(row, cells, failing);
         failures.add(new CheckFailure(row.name(), sentence, failing));
       }
     }

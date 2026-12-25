@@ -25,8 +25,9 @@ public final class Engine implements Component {
     registry.elementKind(TypeKinds.bridge());
     registry.elementKind(TypeKinds.wall());
     registry.elementKind(TypeKinds.tunnel());
+    // Before the kinds, which place their parts in these roles.
+    StructureRoles.register(registry);
     Bridge.register(registry);
-    // After the bridge, which declares the roles that fixtures share with it.
     Fixtures.register(registry);
   }
 

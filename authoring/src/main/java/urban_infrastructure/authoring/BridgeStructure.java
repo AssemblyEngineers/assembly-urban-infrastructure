@@ -1,0 +1,338 @@
+package urban_infrastructure.authoring;
+
+import earthworks.authoring.Formation;
+import earthworks.authoring.NaturalGround;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.LongStream;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Path;
+import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.Bridge;
+import urban_infrastructure.SolvedInputs;
+import urban_infrastructure.StructureMembers;
+import urban_infrastructure.authoring.check.CheckClearance;
+import urban_infrastructure.authoring.check.CheckKind;
+import urban_infrastructure.authoring.check.CheckReport;
+
+/// What a bridge gives the shared solve of [StructureSolver].
+///
+/// A carried stretch that lies on the ground has nothing to bridge: it is laid as any other, and
+/// the review says so. [Supports] places every support before [TypeLayout] lays the type over the
+/// ground that the places give. Where they cannot all stand, the solve stops with each thing in the
+/// way.
+final class BridgeStructure extends StructureDesign {
+  /// How long an abutment is, in stations.
+  private static final int ABUTMENT = 1;
+
+  private final BridgeDesign design;
+  private final Supports.Question question;
+  private final SupportPlacement placement;
+  private final Supports.Answer answer;
+
+  BridgeStructure(BridgeDesign design) {
+    this.design = design;
+    this.question = question(design);
+    this.placement = new SupportPlacement(question);
+    this.answer = placement.answer();
+  }
+
+  /// Reads the bridge that the solve is of, over the world as it was before it.
+  ///
+  /// @throws earthworks.authoring.Refusal when the design cannot be built from
+  static BridgeStructure read(Problem problem, SnapshotWorld before) {
+    return new BridgeStructure(BridgeDesign.read(problem, before));
+  }
+
+  @Override
+  protected String word() {
+    return "bridge";
+  }
+
+  @Override
+  protected SolvedInputs inputs() {
+    return Bridge.inputs(design.problem().element());
+  }
+
+  @Override
+  protected StructureLine line() {
+    return design.line();
+  }
+
+  @Override
+  protected KeepOut keepOut() {
+    return design.keepOut();
+  }
+
+  @Override
+  protected Box declared() {
+    return design.declared();
+  }
+
+  @Override
+  Optional<Stopped> stopped() {
+    List<SupportPlacement.Stopping> stops = placement.stops();
+    return stops.isEmpty()
+        ? Optional.empty()
+        : Optional.of(BridgeWords.refused(design, stops, placement.widest()));
+  }
+
+  @Override
+  protected TypeLayout lay() {
+    Ground ground = Supports.ground(question, (Supports.Answer.Placed) answer);
+    return TypeLayout.lay(design.type(), design.over(ground));
+  }
+
+  @Override
+  void requireLaid(TypeLayout layout, Lowered lowered) {
+    design.line().requireDeckSteps(layout.deck(lowered), design.request().choices().maxStep());
+  }
+
+  @Override
+  protected void require(TypeLayout layout, Lowered lowered) {
+    BridgeCheck.requireAbutmentsOffRoads(design, lowered);
+  }
+
+  @Override
+  void requireWater(Lowered lowered, Set<Position> filled) {
+    BridgeCheck.requireReplaceable(design, lowered, filled);
+  }
+
+  @Override
+  protected CheckKind check() {
+    return CheckKind.BRIDGE;
+  }
+
+  @Override
+  protected Set<Position> carried() {
+    return design.carried();
+  }
+
+  @Override
+  Set<Position> carriedStretch() {
+    return design.stretch();
+  }
+
+  @Override
+  protected List<CheckClearance> roads() {
+    var roads = new ArrayList<CheckClearance>();
+    for (Supports.Below road : design.crossed()) {
+      roads.add(new CheckClearance(Set.copyOf(road.cells()), design.clearOverRoad()));
+    }
+    return roads;
+  }
+
+  @Override
+  List<CheckClearance> water(Lowered lowered) {
+    return List.of(new CheckClearance(BridgeCheck.water(design, lowered), design.clearOverWater()));
+  }
+
+  /// A deck without a gap has to cover the column of every station of the stretch. With gaps, every
+  /// column of the line's band belongs to a station, as [Abreast] says, and is judged by it: a deck
+  /// has to be there, or in a gap may not be. What the layout left out is not read here, so that
+  /// this can find it wrong.
+  @Override
+  DeckColumns deckColumns(TypeLayout layout, Lowered lowered) {
+    // How far to either side of the line the deck has a surface in every column.
+    long reach = layout.surfaceReach();
+    StructureLine line = design.line();
+    var stations = line.stations().subList(line.first(), line.last() + 1);
+    List<TypeRequest.Gap> gaps = design.request().choices().gaps();
+    if (gaps.isEmpty()) {
+      return new DeckColumns(Set.copyOf(stations), Set.of());
+    }
+
+    var abreast =
+        new Abreast(line.corners(), line.radii(), line.stations(), line.first(), line.last());
+    Predicate<Position> gapped =
+        column -> {
+          int station = abreast.station(column);
+          return gaps.stream().anyMatch(gap -> station >= gap.from() && station <= gap.to());
+        };
+    var covered = new HashSet<Position>(stations);
+    if (reach >= 0) {
+      for (Path.BandCell cell : band(line, reach)) {
+        Position at = cell.at();
+        int station = abreast.station(at);
+        covered.add(new Position(at.x(), line.stations().get(station).y(), at.z()));
+      }
+    }
+    covered.removeIf(gapped);
+    var open =
+        lowered.cells().entrySet().stream()
+            .filter(cell -> cell.getValue().part().filter(BridgeStructure::deck).isPresent())
+            .map(cell -> new Position(cell.getKey().x(), 0, cell.getKey().z()))
+            .collect(Collectors.toCollection(HashSet::new));
+    // One column past the deck, where the line can be laid that wide.
+    band(line, reach + 1).forEach(cell -> open.add(new Position(cell.at().x(), 0, cell.at().z())));
+    open.removeIf(gapped.negate());
+    return new DeckColumns(covered, open);
+  }
+
+  /// The columns of the widest band of a line that can be laid, of at most so many to either side.
+  private static List<Path.BandCell> band(StructureLine line, long side) {
+    try {
+      return line.line().cells(2 * side + 1);
+    } catch (IllegalArgumentException unfit) {
+      return side == 0 ? List.of() : band(line, side - 1);
+    }
+  }
+
+  /// Whether a part is of a deck.
+  private static boolean deck(Part part) {
+    return part.tag().replaceAll("x$", "").equals(PartClasses.tag(PartClasses.DECK));
+  }
+
+  /// On a path of its own, the columns that [SupportRows#lowest] counts, up to
+  /// [BridgeFormation#HEADROOM] blocks over the highest of what is there, outside the keep boxes
+  /// and the protections. Those are the columns of the deck and of the guides, sections and braces
+  /// between guides along it. Over a carried deck the room is the host's.
+  @Override
+  List<Position> headroom() {
+    var room = new ArrayList<Position>();
+    if (design.problem().element().has(StructureMembers.CARRIES.name())) {
+      return room;
+    }
+
+    Box site = design.problem().bounds();
+    var boxes = new ArrayList<Box>(design.keepOut().keep());
+    boxes.addAll(design.keepOut().protections());
+    Map<Position, Long> highest = design.asked().highest();
+    design
+        .asked()
+        .lowest()
+        .forEach((column, low) -> {
+          long top = Math.min(site.max().y(), highest.get(column) + BridgeFormation.HEADROOM);
+          for (long y = Math.max(site.min().y(), low); y <= top; y++) {
+            var at = new Position(column.x(), y, column.z());
+            if (HostLine.contains(site, at)
+                && boxes.stream().noneMatch(box -> HostLine.contains(box, at))) {
+              room.add(at);
+            }
+          }
+        });
+    return room;
+  }
+
+  @Override
+  protected void claim(Formation.Builder formation, TypeLayout layout, Lowered lowered) {
+    var held = new HashSet<>(question.grounded());
+    held.addAll(((Supports.Answer.Placed) answer).rested());
+    BridgeFormation.claim(
+        design, lowered, layout.grounded(), borne(design, question, held), formation);
+  }
+
+  @Override
+  protected String summary(TypeLayout layout, List<Position> felled) {
+    var placed = (Supports.Answer.Placed) answer;
+    return BridgeWords.summary(design, placed, layout, felled, question.grounded());
+  }
+
+  @Override
+  protected String checked(CheckReport report) {
+    return " Checked: " + String.join(", ", report.ran()) + ".";
+  }
+
+  /// The columns, at height 0, in which natural ground is directly under the lowest block of the
+  /// deck and of what hangs from it. A gap changes nothing here, since the ground is where it is
+  /// with the deck or without.
+  private static Set<Position> resting(BridgeDesign design, Map<Position, Long> ungapped) {
+    return ungapped.entrySet().stream()
+        .filter(column ->
+            grounded(
+                design,
+                new Position(column.getKey().x(), column.getValue() - 1, column.getKey().z())))
+        .map(Map.Entry::getKey)
+        .collect(Collectors.toSet());
+  }
+
+  /// The stations, counted from the first, at which the deck lies directly on natural ground: every
+  /// one of its columns rests on it. The walk of a carried stretch reaches past its ends, where it
+  /// has no deck to hold.
+  private static Set<Integer> lying(
+      BridgeDesign design,
+      Supports.Walked walk,
+      Map<Position, Long> ungapped,
+      Set<Position> resting) {
+    StructureLine line = design.line();
+    SupportRows asked = design.asked();
+    var lying = new HashSet<Integer>();
+    for (int station = line.first(); station <= line.last(); station++) {
+      int at = station;
+      if (LongStream.rangeClosed(asked.left(), asked.right())
+          .boxed()
+          .flatMap(across -> walk.stretch(across, at).stream())
+          .map(column -> new Position(column.x(), 0, column.z()))
+          .allMatch(column -> resting.contains(column) || !ungapped.containsKey(column))) {
+        lying.add(station - line.first());
+      }
+    }
+    return lying;
+  }
+
+  /// The columns in which the ground holds the deck: those of the deck that rest on it, at each
+  /// station the ground holds. A column of a gap is none.
+  private static Set<Position> borne(
+      BridgeDesign design, Supports.Question question, Set<Integer> held) {
+    SupportRows asked = design.asked();
+    var borne = new HashSet<Position>();
+    for (int station : held) {
+      for (long across = asked.left(); across <= asked.right(); across++) {
+        for (Position at : question.walk().stretch(across, question.first() + station)) {
+          var column = new Position(at.x(), 0, at.z());
+          if (question.resting().contains(column) && !asked.gapped(at)) {
+            borne.add(column);
+          }
+        }
+      }
+    }
+    return borne;
+  }
+
+  private static boolean grounded(BridgeDesign design, Position at) {
+    NaturalGround.Kind kind =
+        BridgeCheck.block(design, at).map(design.ground()::kindOf).orElse(NaturalGround.Kind.NONE);
+    return kind == NaturalGround.Kind.ROCK || kind == NaturalGround.Kind.SOIL;
+  }
+
+  private static Supports.Question question(BridgeDesign design) {
+    StructureLine line = design.line();
+    SupportRows asked = design.asked();
+    Supports.Walked walk = Supports.walked(line, design.problem()::lower, design.request().roles());
+    Map<Position, Long> ungapped = asked.ungapped();
+    Set<Position> resting = resting(design, ungapped);
+    return new Supports.Question(
+        walk,
+        line.first(),
+        line.last(),
+        asked.rows(),
+        design.type().spec().maxSpan(),
+        design.request().choices().span(),
+        design.type().spec().abutments().atStart() ? ABUTMENT : 0,
+        design.type().spec().abutments().atEnd() ? ABUTMENT : 0,
+        asked.lowest(),
+        asked.highest(),
+        design.clearOverRoad(),
+        design.clearOverWater(),
+        design.inWater(),
+        design.crossed(),
+        design.keepOut(),
+        // The world is that before the bridge, so nothing in it is the bridge's own. What the
+        // carried element has built of its deck is the site's too, and in no support's way.
+        SupportWorld.of(
+            design.world(), design.ground(), design::builtByHost, StructureBlocks.WORLD_BOTTOM),
+        lying(design, walk, ungapped, resting),
+        resting);
+  }
+}

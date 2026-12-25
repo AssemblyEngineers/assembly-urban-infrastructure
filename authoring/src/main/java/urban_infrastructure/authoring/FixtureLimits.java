@@ -24,7 +24,7 @@ record FixtureLimits(Box site, KeepOut keepOut, Map<Position, List<Position>> ro
         problem.bounds(),
         KeepOut.read(problem),
         columns,
-        BridgeDesign.clearance(problem, "clear_over_road"));
+        StructureSettings.clearance(problem, "clear_over_road"));
   }
 
   Optional<FixtureSkip> kept(Position at) {

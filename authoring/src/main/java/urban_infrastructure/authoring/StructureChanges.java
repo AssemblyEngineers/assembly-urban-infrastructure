@@ -23,13 +23,14 @@ import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
-import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureMembers;
+import urban_infrastructure.StructureRoles;
 
-/// What a bridge changes beside setting its parts: the trees and plants it clears, and the ground
-/// it gives back where it stood before and no longer does. Each is a cell of the solved file that
-/// expects the block it takes, so a plan over a block that changed since the solve takes nothing.
+/// What a structure changes beside setting its parts: the trees and plants it clears, and the
+/// ground it gives back where it stood before and no longer does. Each is a cell of the solved file
+/// that expects the block it takes, so a plan over a block that changed since the solve takes
+/// nothing.
 ///
 /// @param cells the cells to clear and to give back, ordered by x, then z, then y
 /// @param cleared the cells that the plan clears of trees and plants, and of what would be left on
@@ -53,7 +54,7 @@ record StructureChanges(
   /// @param water the cells that the plan would empty and has to write as water
   /// @throws earthworks.authoring.Refusal when a tree cannot be taken or a cell may not be changed
   static StructureChanges of(
-      BridgeDesign design, StructureRecord record, Lowered lowered, Set<Position> water) {
+      StructureContext context, StructureRecord record, Lowered lowered, Set<Position> water) {
     var set = new TreeMap<Position, BlockState>(ORDER);
     lowered
         .cells()
@@ -62,22 +63,22 @@ record StructureChanges(
             set.put(at, cell.state());
           }
         });
-    Set<Position> room = StructureClearing.room(design, lowered);
+    Set<Position> room = StructureClearing.room(context, lowered);
     List<VegetationClearing.Clear> clears =
-        StructureClearing.clears(design, record, room, set.keySet());
-    List<Position> trees = StructureClearing.felled(design, record, clears);
+        StructureClearing.clears(context, record, room, set.keySet());
+    List<Position> trees = StructureClearing.felled(context, record, clears);
     set.forEach((at, state) -> {
       // What may not be replaced is left out, for the check to refuse in its own words.
-      if (replaceable(design, at)) {
+      if (replaceable(context, at)) {
         record.write(at, state);
       }
     });
-    Set<Position> halves = TwoBlockPlants.otherHalves(design, set.keySet());
+    Set<Position> halves = TwoBlockPlants.otherHalves(context, set.keySet());
     var cells = new TreeMap<Position, SolvedCell>(ORDER);
     for (VegetationClearing.Clear clear : clears) {
       Position at = clear.cell();
       // A block of the carried deck is the host's, which builds over what stands there.
-      if (set.containsKey(at) || design.carried().contains(at)) {
+      if (set.containsKey(at) || context.design().carried().contains(at)) {
         continue;
       }
       cells.put(at, new SolvedCell(at, clear.predecessor(), null));
@@ -88,14 +89,15 @@ record StructureChanges(
     var cleared = new TreeSet<Position>(ORDER);
     cleared.addAll(cells.keySet());
 
-    // What the record writes beside the bridge's parts: air where ground given back into the room
+    // What the record writes beside the structure's parts: air where ground given back into the
+    // room
     // would bring vegetation back with it, and what takes the place of the other half of a plant.
     var emptied = new TreeMap<Position, BlockState>(ORDER);
     room.stream()
         .filter(at -> !set.containsKey(at) && !cells.containsKey(at))
-        .filter(at -> hidVegetation(design, record, at))
+        .filter(at -> hidVegetation(context, record, at))
         .forEach(at -> emptied.put(at, water.contains(at) ? WATER : AIR));
-    halves.forEach(at -> emptied.put(at, wet(design, water, at) ? WATER : AIR));
+    halves.forEach(at -> emptied.put(at, wet(context, water, at) ? WATER : AIR));
     emptied.forEach(record::write);
 
     GroundHistory.Changes changes = record.finish();
@@ -110,17 +112,17 @@ record StructureChanges(
         }
       }
     }
-    requireOwnBlocksOffTheCarriedDeck(design, changes.restorations());
+    requireOwnBlocksOffTheCarriedDeck(context, changes.restorations());
     giveBack(record, cells, changes.restorations());
-    takeItsOwnLogs(design, record, cells, set.keySet());
-    takeWhatIsLeftOnNothing(design, record, cells, cleared, set);
+    takeItsOwnLogs(context, record, cells, set.keySet());
+    takeWhatIsLeftOnNothing(context, record, cells, cleared, set);
     flood(cells, flooded, water);
     return new StructureChanges(List.copyOf(cells.values()), cleared, flooded, trees);
   }
 
   /// Whether water takes the place of half a plant: it stood in water, or the game would fill it.
-  private static boolean wet(BridgeDesign design, Set<Position> water, Position at) {
-    return water.contains(at) || TwoBlockPlants.holdsWater(design, at);
+  private static boolean wet(StructureContext context, Set<Position> water, Position at) {
+    return water.contains(at) || TwoBlockPlants.holdsWater(context, at);
   }
 
   /// Writes water in the cells that the plan would empty and the game would fill, so that it does
@@ -136,7 +138,7 @@ record StructureChanges(
   }
 
   private static Part ground(BlockState state) {
-    return Part.earth(Bridge.GROUND, "ground", state, Firmness.YIELDING);
+    return Part.earth(StructureRoles.GROUND, "ground", state, Firmness.YIELDING);
   }
 
   /// Adds what the plan does to each cell whose ground the record gives back.
@@ -145,7 +147,7 @@ record StructureChanges(
       Map<Position, SolvedCell> cells,
       List<GroundHistory.Restoration> restorations) {
     for (GroundHistory.Restoration back : restorations) {
-      // Nothing of a tree comes back where the bridge built on it, since it felled the whole of
+      // Nothing of a tree comes back where the structure built on it, since it felled the whole of
       // it, though its own block there may be a log of the same kind. A tree that stands in the
       // cell itself is left standing. The cell is still owed, so an earthwork that felled the
       // same tree puts all of it back.
@@ -161,19 +163,19 @@ record StructureChanges(
     }
   }
 
-  /// Takes the logs of the bridge's own that the history lets go, as part of a felled tree, which
-  /// does not come back. An earthwork that felled the same tree puts them back with the rest.
+  /// Takes the logs of the structure's own that the history lets go, as part of a felled tree,
+  /// which does not come back. An earthwork that felled the same tree puts them back with the rest.
   private static void takeItsOwnLogs(
-      BridgeDesign design,
+      StructureContext context,
       StructureRecord record,
       Map<Position, SolvedCell> cells,
       Set<Position> set) {
     for (Position at : record.leftOfItsOwn(set)) {
-      if (cells.containsKey(at) || design.carried().contains(at)) {
+      if (cells.containsKey(at) || context.design().carried().contains(at)) {
         continue;
       }
       BlockState log =
-          design
+          context
               .problem()
               .world()
               .blockState(
@@ -183,36 +185,38 @@ record StructureChanges(
     }
   }
 
-  /// Refuses a carried deck that lies on blocks of the bridge's own, as when a bridge on its own
-  /// path comes to carry a road on the same line. The cells of a carried deck are the host's, so
-  /// the bridge can neither give them back nor hand them over.
+  /// Refuses a carried deck that lies on blocks of the structure's own, as when a structure on its
+  /// own path comes to carry a road on the same line. The cells of a carried deck are the host's,
+  /// so the structure can neither give them back nor hand them over.
   ///
   /// @throws earthworks.authoring.Refusal at the first such cell that the record would give back
   private static void requireOwnBlocksOffTheCarriedDeck(
-      BridgeDesign design, List<GroundHistory.Restoration> restorations) {
+      StructureContext context, List<GroundHistory.Restoration> restorations) {
     Optional<Position> own =
         restorations.stream()
-            .filter(back -> !air(back.predecessor()) && design.carried().contains(back.cell()))
+            .filter(back ->
+                !air(back.predecessor()) && context.design().carried().contains(back.cell()))
             .map(GroundHistory.Restoration::cell)
             .findFirst();
     if (own.isEmpty()) {
       return;
     }
-    Element structure = design.problem().element();
+    Element structure = context.problem().element();
     Position at = own.get();
     String reason =
-        "The bridge "
-            + structure.name().text()
+        context.subject()
             + " cannot carry "
             + structure.element(StructureMembers.CARRIES.name()).text()
             + " over its own blocks at "
-            + BridgeCheck.told(at)
-            + ". Roll back or move the bridge first, then let it carry the road.";
+            + StructureBlocks.told(at)
+            + ". Roll back or move the "
+            + context.design().word()
+            + " first, then let it carry the road.";
     throw new Refusal(reason, new Box(at, at))
         .at(new StopSubject(structure.name(), StructureMembers.CARRIES.name()));
   }
 
-  /// Sees to what the plan would leave on nothing, with all that it puts in place: the bridge's
+  /// Sees to what the plan would leave on nothing, with all that it puts in place: the structure's
   /// parts and the ground given back. Ground that could not stand, such as snow from the crown of a
   /// felled tree, stays away and is still owed. What else is there goes with its support where it
   /// is a plant or a natural block. Logs that no grown leaf touches count as built. The cells of a
@@ -220,7 +224,7 @@ record StructureChanges(
   ///
   /// @throws earthworks.authoring.Refusal at a block that somebody built, such as a torch
   private static void takeWhatIsLeftOnNothing(
-      BridgeDesign design,
+      StructureContext context,
       StructureRecord record,
       Map<Position, SolvedCell> cells,
       Set<Position> cleared,
@@ -236,8 +240,8 @@ record StructureChanges(
     });
     while (!gone.isEmpty()) {
       List<Position> left =
-          design.problem().stranded(gone, put).stream()
-              .filter(at -> !set.containsKey(at) && !design.carried().contains(at))
+          context.problem().stranded(gone, put).stream()
+              .filter(at -> !set.containsKey(at) && !context.design().carried().contains(at))
               // A cell that already goes is not taken twice.
               .filter(at -> !cells.containsKey(at) || cells.get(at).part() != null)
               .sorted(ORDER)
@@ -251,7 +255,7 @@ record StructureChanges(
           record.owe(at, put.remove(at));
           cells.put(at, new SolvedCell(at, back.expected(), null));
         } else {
-          cells.put(at, new SolvedCell(at, goingWithItsSupport(design, record, at), null));
+          cells.put(at, new SolvedCell(at, goingWithItsSupport(context, record, at), null));
           cleared.add(at);
         }
         gone.add(at);
@@ -263,31 +267,30 @@ record StructureChanges(
   ///
   /// @throws earthworks.authoring.Refusal where somebody built the block
   private static BlockState goingWithItsSupport(
-      BridgeDesign design, StructureRecord record, Position at) {
-    BlockState there = BridgeCheck.block(design.problem().world(), at).orElseThrow();
+      StructureContext context, StructureRecord record, Position at) {
+    BlockState there = context.captured(at).orElseThrow();
     boolean natural =
-        SupportWorld.naturalBlocks(design.ground()).test(there.block())
+        SupportWorld.naturalBlocks(context.ground()).test(there.block())
             && (!VanillaTraits.logs().contains(there.block())
-                || StructureClearing.grew(design, record, at));
+                || StructureClearing.grew(context, record, at));
     if (!natural) {
-      throw onNothing(design, there.block(), at);
+      throw onNothing(context, there.block(), at);
     }
     return there;
   }
 
-  private static Refusal onNothing(BridgeDesign design, String block, Position at) {
+  private static Refusal onNothing(StructureContext context, String block, Position at) {
     String reason =
-        "The bridge "
-            + design.problem().element().name().text()
+        context.subject()
             + " cannot give back its ground: the "
             + block
             + " at "
-            + BridgeCheck.told(at)
+            + StructureBlocks.told(at)
             + " would be left on nothing.";
-    return new Refusal(reason, new Box(at, at)).at(design.line().source());
+    return new Refusal(reason, new Box(at, at)).at(context.design().line().source());
   }
 
-  /// The cells that the plan takes a block from and sets no part of the bridge in: those it
+  /// The cells that the plan takes a block from and sets no part of the structure in: those it
   /// empties, and those it leaves water in.
   Set<Position> removed() {
     var removed =
@@ -303,11 +306,12 @@ record StructureChanges(
     return SupportBlocks.AIR.contains(state.block());
   }
 
-  /// Whether the block that is there before the bridge is one that a bridge may replace.
-  private static boolean replaceable(BridgeDesign design, Position at) {
-    return BridgeCheck.block(design, at)
+  /// Whether the block that is there before the structure is one that it may replace.
+  private static boolean replaceable(StructureContext context, Position at) {
+    return context
+        .block(at)
         .filter(
-            state -> air(state) || SupportWorld.naturalBlocks(design.ground()).test(state.block()))
+            state -> air(state) || SupportWorld.naturalBlocks(context.ground()).test(state.block()))
         .isPresent();
   }
 
@@ -317,9 +321,11 @@ record StructureChanges(
         : now.block().equals(left.block()) && now.property("level", "0").equals("0");
   }
 
-  private static boolean hidVegetation(BridgeDesign design, StructureRecord record, Position at) {
+  private static boolean hidVegetation(
+      StructureContext context, StructureRecord record, Position at) {
     return record.owns(at)
-        && BridgeCheck.block(design, at)
+        && context
+            .block(at)
             .filter(state -> NaturalGround.vegetation().contains(state.block()))
             .isPresent();
   }

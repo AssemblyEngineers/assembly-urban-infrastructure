@@ -27,11 +27,10 @@ import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
-import urban_infrastructure.Bridge;
 import urban_infrastructure.HostSlots;
 import urban_infrastructure.StructureMembers;
 
-/// The ground that a bridge or fixtures have built over, kept in this component's store with
+/// The ground that a structure or fixtures have built over, kept in this component's store with
 /// Earthworks' `GroundHistory`, and the world as it was before them.
 ///
 /// Every read of a solver goes through [#before], so what is built solves to the same layout as
@@ -58,17 +57,17 @@ final class StructureRecord {
 
   /// The cells that the last solve wrote, where the plan of that solve is built: one of them at
   /// least shows a block that is not the first one, and none of them still shows the air that was
-  /// there. A solve that was never built, over a bridge that is or not, leaves this empty.
+  /// there. A solve that was never built, over a structure that is or not, leaves this empty.
   private final Set<Position> standing;
 
-  /// The block that was at a cell before the bridge, with its states, at each cell that the last
+  /// The block that was at a cell before the structure, with its states, at each cell that the last
   /// solve's formation claims. The history gives only the name of such a block.
   private final Map<Position, BlockState> originals = new HashMap<>();
 
   /// The cells that this solve leaves empty though their block is still owed to them.
   private final Map<Position, BlockState> owed = new HashMap<>();
 
-  /// The captured block at each cell of the bridge's own that was wetted or dried. The history is
+  /// The captured block at each cell of the element's own that was wetted or dried. The history is
   /// shown the block it recorded there.
   private final Map<Position, BlockState> rewatered;
 
@@ -86,7 +85,7 @@ final class StructureRecord {
   /// The cells that this solve sets a block in or clears.
   private final Set<Position> set = new HashSet<>();
 
-  /// The water or air that a cell is now remembered to have held before the bridge, where the
+  /// The water or air that a cell is now remembered to have held before the structure, where the
   /// history's own record still says otherwise.
   private final Map<Position, BlockState> followed = new HashMap<>();
 
@@ -112,7 +111,7 @@ final class StructureRecord {
     standing = built ? written : Set.of();
   }
 
-  /// Loads the record of the solve's target, or starts an empty one for a bridge never solved.
+  /// Loads the record of the solve's target, or starts an empty one for a structure never solved.
   ///
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
   static StructureRecord open(Problem problem) {
@@ -150,7 +149,7 @@ final class StructureRecord {
   private Map<Position, BlockState> rewatered(GroundHistory read) {
     var doubtful = new LinkedHashMap<Position, BlockState>();
     for (Position at : originals.keySet()) {
-      BridgeCheck.block(problem.world(), at)
+      StructureBlocks.block(problem.world(), at)
           .filter(there -> !there.property(WATERLOGGED, "").isEmpty() && !accounts(read, at, there))
           .ifPresent(there -> doubtful.put(at, there));
     }
@@ -193,7 +192,7 @@ final class StructureRecord {
   private void showFirstWhereFilled(GroundHistory read, Map<Position, BlockState> shown) {
     for (Position at : originals.keySet()) {
       Optional<BlockState> there =
-          BridgeCheck.block(problem.world(), at)
+          StructureBlocks.block(problem.world(), at)
               .filter(block -> block.block().equals(WATER.block()));
       if (there.isEmpty()) {
         continue;
@@ -265,7 +264,7 @@ final class StructureRecord {
       }
       return;
     }
-    Optional<BlockState> there = BridgeCheck.block(problem.world(), at);
+    Optional<BlockState> there = StructureBlocks.block(problem.world(), at);
     if (there.isEmpty() || fluid(there.get().block())) {
       return;
     }
@@ -326,18 +325,18 @@ final class StructureRecord {
     return SupportBlocks.AIR.contains(block) || block.equals(WATER.block());
   }
 
-  /// The name of the block that was at a cell before the bridge.
+  /// The name of the block that was at a cell before the structure.
   private String first(Position at) {
     BlockState now = followed.get(at);
     return now == null ? history.originalBlock(at) : now.block();
   }
 
   /// Reads the claims of the last solve's formation: keeps the block that each claimed cell had
-  /// before the bridge, and gives the cells that the solve wrote, which are those held. None where
-  /// there is no formation that reads.
+  /// before the structure, and gives the cells that the solve wrote, which are those held. None
+  /// where there is no formation that reads.
   private Set<Position> claimed(Problem of) {
     Element structure = of.element();
-    var member = Bridge.FORMATION.name();
+    var member = StructureMembers.FORMATION.name();
     if (!structure.has(member)) {
       return Set.of();
     }
@@ -372,9 +371,9 @@ final class StructureRecord {
     return content.getInt(end) == (int) checksum.getValue();
   }
 
-  /// The world as it was before the bridge: the recorded block where the bridge has built, and the
-  /// captured one everywhere else. A recorded block has its states where the last formation claims
-  /// its cell, and is its name alone where not.
+  /// The world as it was before the element: the recorded block where the element has built, and
+  /// the captured one everywhere else. A recorded block has its states where the last formation
+  /// claims its cell, and is its name alone where not.
   SnapshotWorld before() {
     return new Before(problem.world(), history, problem.bounds(), originals, followed);
   }
@@ -405,10 +404,10 @@ final class StructureRecord {
 
   /// The block that stands at a cell now, empty when the snapshot does not hold it.
   Optional<BlockState> now(Position at) {
-    return BridgeCheck.block(problem.world(), at);
+    return StructureBlocks.block(problem.world(), at);
   }
 
-  /// The states of the block that was at a cell before the bridge, empty where only its name is
+  /// The states of the block that was at a cell before the structure, empty where only its name is
   /// known.
   Optional<BlockState> original(Position at) {
     return Optional.ofNullable(followed.get(at))
@@ -417,38 +416,38 @@ final class StructureRecord {
                 .filter(state -> state.block().equals(history.originalBlock(at))));
   }
 
-  /// Whether the block at a captured cell is the bridge's: one that was not there before the
-  /// bridge, or part of a tree in a cell that the bridge wrote and has built. A log of a kit, where
-  /// a log of its kind was felled, reads as the first block.
+  /// Whether the block at a captured cell is the element's: one that was not there before it, or
+  /// part of a tree in a cell that it wrote and has built. A log of a kit, where a log of its kind
+  /// was felled, reads as the first block.
   boolean owns(Position at) {
     if (changed(at)) {
       return true;
     }
     return standing.contains(at)
-        && BridgeCheck.block(problem.world(), at).filter(SupportBlocks::tree).isPresent();
+        && StructureBlocks.block(problem.world(), at).filter(SupportBlocks::tree).isPresent();
   }
 
-  /// Whether the last solve wrote a cell of a bridge that is built.
+  /// Whether the last solve wrote a cell of a structure that is built.
   boolean built(Position at) {
     return standing.contains(at);
   }
 
-  /// The cells where the bridge built a block of a tree as a log of its kit, where one of that kind
-  /// was felled, and that it no longer sets. They show what was there before, so the history lets
-  /// them go and gives nothing back there.
+  /// The cells where the structure built a block of a tree as a log of its kit, where one of that
+  /// kind was felled, and that it no longer sets. They show what was there before, so the history
+  /// lets them go and gives nothing back there.
   List<Position> leftOfItsOwn(Set<Position> set) {
     return standing.stream().filter(at -> !set.contains(at) && owns(at) && !changed(at)).toList();
   }
 
-  /// Whether a cell still shows the air that was there before the bridge.
+  /// Whether a cell still shows the air that was there before the element.
   private boolean stillAir(Position at) {
-    return BridgeCheck.block(problem.world(), at)
+    return StructureBlocks.block(problem.world(), at)
             .filter(there -> SupportBlocks.AIR.contains(there.block()))
             .isPresent()
         && !changed(at);
   }
 
-  /// Whether the block at a captured cell is not the one that was there before the bridge.
+  /// Whether the block at a captured cell is not the one that was there before the element.
   private boolean changed(Position at) {
     String now =
         problem
@@ -457,7 +456,7 @@ final class StructureRecord {
     return !now.equals(first(at));
   }
 
-  /// Records a block that the bridge writes.
+  /// Records a block that the element writes.
   ///
   /// @throws earthworks.authoring.Refusal when the cell may not be written
   void write(Position at, BlockState state) {
@@ -516,7 +515,7 @@ final class StructureRecord {
     return filled.getOrDefault(at, rewatered.getOrDefault(at, seen));
   }
 
-  /// Claims every cell the record holds, for an earthwork that fits the bridge.
+  /// Claims every cell the record holds, for an earthwork that fits the element.
   void claim(Formation.Builder formation) {
     if (followed.isEmpty()) {
       history.addClaimsTo(formation);
@@ -524,7 +523,7 @@ final class StructureRecord {
       claimAsFollowed(formation);
     }
     // Owing a cell counts over giving it back, so an earthwork that saved the block puts it back
-    // itself instead of leaving it to the bridge.
+    // itself instead of leaving it to the element.
     owed.forEach((at, original) -> {
       int y = Math.toIntExact(at.y());
       formation.owe(Math.toIntExact(at.x()), Math.toIntExact(at.z()), y, y, original);

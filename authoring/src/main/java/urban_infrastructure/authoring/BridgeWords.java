@@ -7,7 +7,6 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
@@ -18,13 +17,9 @@ import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedSupport;
 import urban_infrastructure.StructureMembers;
-import urban_infrastructure.authoring.check.CheckReport;
 
 /// What a builder reads of a bridge's solve: why there is no layout, or the summary for review.
 final class BridgeWords {
-  /// How many felled trees a summary names.
-  private static final int TREES_TOLD = 8;
-
   private BridgeWords() {}
 
   /// The stop for a bridge that has no layout, with each thing that stands in its way.
@@ -192,8 +187,7 @@ final class BridgeWords {
       Supports.Answer.Placed placed,
       TypeLayout layout,
       List<Position> trees,
-      Set<Integer> lying,
-      CheckReport report) {
+      Set<Integer> lying) {
     var text = new StringBuilder();
     List<int[]> held = held(design, layout, lying, placed.rested());
     // Only a carried stretch can have nothing to bridge: a path of its own is the bridge's to
@@ -214,9 +208,8 @@ final class BridgeWords {
       }
       tell(text, design, placed, legs.subList(from, i));
     }
-    tellFelled(text, trees);
-    text.append(design.line().positionsTold(design.problem().element()));
-    return text.append(" Checked: ").append(String.join(", ", report.ran())).append('.').toString();
+    StructureWords.tellFelled(text, trees);
+    return text.toString();
   }
 
   private static void tellSpans(StringBuilder text, int spans, long longest) {
@@ -268,25 +261,6 @@ final class BridgeWords {
         .append(stations == 1 ? " station hangs " : " stations hang ")
         .append(where)
         .append('.');
-  }
-
-  /// Says which trees the bridge fells, so that somebody can see them before accepting.
-  private static void tellFelled(StringBuilder text, List<Position> trees) {
-    if (trees.isEmpty()) {
-      return;
-    }
-    int told = Math.min(trees.size(), TREES_TOLD);
-    text.append(" Fells ")
-        .append(trees.size())
-        .append(trees.size() == 1 ? " tree, at " : " trees, at ")
-        .append(
-            trees.subList(0, told).stream()
-                .map(BridgeCheck::told)
-                .collect(Collectors.joining(", ")));
-    if (trees.size() > told) {
-      text.append(" and ").append(trees.size() - told).append(" more");
-    }
-    text.append('.');
   }
 
   /// The first and last station of the stretch that each abutment and standing support covers.

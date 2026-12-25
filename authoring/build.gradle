@@ -34,6 +34,10 @@ tasks.test {
     workingDir rootProject.projectDir
     inputs.file(rootProject.file('component.json')).withPropertyName('descriptor')
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // SharedSolveTest reads the sources, comments included, which the class files do not hold.
+    inputs.files(rootProject.fileTree('authoring/src/main/java'),
+            rootProject.fileTree('engine/src/main/java'))
+        .withPropertyName('mainSources').withPathSensitivity(PathSensitivity.RELATIVE)
     // SolvedFormatTest reads the example files and the document that explains one of them.
     inputs.dir(rootProject.file('tests/formats')).withPropertyName('formats')
         .withPathSensitivity(PathSensitivity.RELATIVE)

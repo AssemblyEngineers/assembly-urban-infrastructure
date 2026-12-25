@@ -1,7 +1,6 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,29 +8,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
-import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
-import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
-import urban_infrastructure.SolvedCell;
-import urban_infrastructure.authoring.check.CheckClearance;
-import urban_infrastructure.authoring.check.CheckKind;
-import urban_infrastructure.authoring.check.CheckRequest;
-import urban_infrastructure.authoring.check.CheckWorld;
 
-/// What a bridge asks of the independent check, and what it holds its cells to beyond it: only its
-/// legs, footings and abutments displace water.
+/// What a bridge holds its cells to beyond the independent check, and the water below it, which it
+/// asks the check about: only its legs, footings and abutments displace water.
 final class BridgeCheck {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
@@ -40,116 +29,10 @@ final class BridgeCheck {
 
   private BridgeCheck() {}
 
-  static CheckRequest request(
-      BridgeDesign design,
-      StructureRecord record,
-      TypeLayout layout,
-      Lowered lowered,
-      StructureChanges changes) {
-    StructureLine line = design.line();
-    var removed = new HashSet<Position>(changes.removed());
-    for (SolvedCell cell : layout.cells()) {
-      if (cell.part() == null) {
-        removed.add(cell.at());
-      }
-    }
-    var roads = new ArrayList<CheckClearance>();
-    for (Supports.Below road : design.crossed()) {
-      roads.add(new CheckClearance(Set.copyOf(road.cells()), design.clearOverRoad()));
-    }
-    var world =
-        new CheckWorld(
-            design.world(),
-            SupportWorld.naturalBlocks(design.ground()),
-            SupportWorld.bearingBlocks(design.ground()),
-            StructureSolver.WORLD_BOTTOM,
-            SupportWorld.firmBlocks(design.ground()));
-    var own = new HashSet<Position>();
-    Stream.concat(lowered.cells().keySet().stream(), removed.stream())
-        .filter(at -> block(design, at).isPresent() && record.owns(at))
-        .forEach(own::add);
-    DeckColumns deck = deckColumns(design, layout.surfaceReach(), lowered);
-    return new CheckRequest(
-        CheckKind.BRIDGE,
-        design.keepOut(),
-        lowered.cells(),
-        removed,
-        design.declared(),
-        world,
-        roads,
-        List.of(new CheckClearance(water(design, lowered), design.clearOverWater())),
-        deck.covered(),
-        design.carried(),
-        design.stretch(),
-        own,
-        changes.cleared(),
-        changes.flooded(),
-        Set.of(),
-        deck.open());
-  }
-
-  /// The columns that the deck has to cover, and those that no deck may be in.
-  private record DeckColumns(Set<Position> covered, Set<Position> open) {}
-
-  /// A deck without a gap has to cover the column of every station of the stretch. With gaps, every
-  /// column of the line's band belongs to a station, as [Abreast] says, and is judged by it: a deck
-  /// has to be there, or in a gap may not be. What the layout left out is not read here, so that
-  /// this can find it wrong.
-  ///
-  /// @param reach how far to either side of the line the deck has a surface in every column
-  private static DeckColumns deckColumns(BridgeDesign design, long reach, Lowered lowered) {
-    StructureLine line = design.line();
-    var stations = line.stations().subList(line.first(), line.last() + 1);
-    List<TypeRequest.Gap> gaps = design.request().choices().gaps();
-    if (gaps.isEmpty()) {
-      return new DeckColumns(Set.copyOf(stations), Set.of());
-    }
-
-    var abreast =
-        new Abreast(line.corners(), line.radii(), line.stations(), line.first(), line.last());
-    Predicate<Position> gapped =
-        column -> {
-          int station = abreast.station(column);
-          return gaps.stream().anyMatch(gap -> station >= gap.from() && station <= gap.to());
-        };
-    var covered = new HashSet<Position>(stations);
-    if (reach >= 0) {
-      for (Path.BandCell cell : band(line, reach)) {
-        Position at = cell.at();
-        int station = abreast.station(at);
-        covered.add(new Position(at.x(), line.stations().get(station).y(), at.z()));
-      }
-    }
-    covered.removeIf(gapped);
-    var open =
-        lowered.cells().entrySet().stream()
-            .filter(cell -> cell.getValue().part().filter(BridgeCheck::deck).isPresent())
-            .map(cell -> new Position(cell.getKey().x(), 0, cell.getKey().z()))
-            .collect(Collectors.toCollection(HashSet::new));
-    // One column past the deck, where the line can be laid that wide.
-    band(line, reach + 1).forEach(cell -> open.add(new Position(cell.at().x(), 0, cell.at().z())));
-    open.removeIf(gapped.negate());
-    return new DeckColumns(covered, open);
-  }
-
-  /// The columns of the widest band of a line that can be laid, of at most so many to either side.
-  private static List<Path.BandCell> band(StructureLine line, long side) {
-    try {
-      return line.line().cells(2 * side + 1);
-    } catch (IllegalArgumentException unfit) {
-      return side == 0 ? List.of() : band(line, side - 1);
-    }
-  }
-
-  /// Whether a part is of a deck.
-  private static boolean deck(Part part) {
-    return part.tag().replaceAll("x$", "").equals(PartClasses.tag(PartClasses.DECK));
-  }
-
   /// The surface of any water within the clear height under the deck and what hangs from it, as the
   /// cells of the plan and the carried deck have them. What the solver asked of [Supports] is not
   /// read here, so that this can find it wrong.
-  private static Set<Position> water(BridgeDesign design, Lowered lowered) {
+  static Set<Position> water(BridgeDesign design, Lowered lowered) {
     var bottoms = new HashMap<Position, Long>();
     lowered
         .cells()
@@ -182,18 +65,12 @@ final class BridgeCheck {
     return surfaces;
   }
 
-  /// The water under a height of a column with only air between, within the clear height.
+  /// The water under a height of a column with only air between, within the clear height and the
+  /// declared box.
   private static Optional<Position> surfaceUnder(
       BridgeDesign design, Position column, long lowest) {
     long down = Math.max(design.declared().min().y(), lowest - design.clearOverWater());
-    for (long y = lowest - 1; y >= down; y--) {
-      var at = new Position(column.x(), y, column.z());
-      Optional<BlockState> block = block(design, at);
-      if (block.isEmpty() || !SupportBlocks.AIR.contains(block.get().block())) {
-        return block.filter(SupportBlocks::holdsWater).map(_ -> at);
-      }
-    }
-    return Optional.empty();
+    return StructureBlocks.waterUnder(design.world(), column, lowest, down);
   }
 
   /// Whether a part holds the deck up rather than hanging from it: a support, its cap or an
@@ -211,18 +88,7 @@ final class BridgeCheck {
 
   /// The block at a cell, empty when the snapshot does not hold it.
   static Optional<BlockState> block(BridgeDesign design, Position at) {
-    return block(design.world(), at);
-  }
-
-  /// The block at a cell of a world, empty when it does not hold the cell.
-  static Optional<BlockState> block(SnapshotWorld world, Position at) {
-    try {
-      return Optional.of(
-          world.blockState(
-              Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z())));
-    } catch (IllegalStateException uncaptured) {
-      return Optional.empty();
-    }
+    return StructureBlocks.block(design.world(), at);
   }
 
   /// Refuses an abutment in a roadway that `crosses` names, or in the clear height over it. The
@@ -281,9 +147,9 @@ final class BridgeCheck {
   /// fill with water from beside it where its part may not stand in water. The check refuses the
   /// other blocks that a bridge may not replace.
   ///
-  /// @param strays the cells that the game would fill where no leg, footing or abutment stands
+  /// @param filled the cells of parts that the game would fill with water
   /// @throws Refusal at the first such cell in order of x, then z, then y
-  static void requireReplaceable(BridgeDesign design, Lowered lowered, Set<Position> strays) {
+  static void requireReplaceable(BridgeDesign design, Lowered lowered, Set<Position> filled) {
     List<Position> set =
         lowered.cells().entrySet().stream()
             .filter(cell -> cell.getValue().part().isPresent())
@@ -310,7 +176,7 @@ final class BridgeCheck {
         throw new Refusal(reason, new Box(at, at))
             .at(design.inWater() ? design.line().source() : allow);
       }
-      if (strays.contains(at)) {
+      if (filled.contains(at) && !column(cell.part().orElseThrow())) {
         String reason =
             "The bridge "
                 + name
@@ -323,26 +189,9 @@ final class BridgeCheck {
     }
   }
 
-  /// Refuses a plan that would make a water source with a way out.
-  ///
-  /// @throws earthworks.authoring.Refusal always, at the source
-  static void refuseSpill(BridgeDesign design, StructureWater.Spill spill) {
-    String reason =
-        "The bridge "
-            + design.problem().element().name().text()
-            + " would make a water source at "
-            + told(spill.at())
-            + (spill.part() ? "" : ", where it clears a block,")
-            + " that could pour out into "
-            + told(spill.into())
-            + ". Move the bridge or the support"
-            + (spill.part() ? ", or use a kit whose supports are full blocks." : ".");
-    throw new Refusal(reason, new Box(spill.at(), spill.at())).at(design.line().source());
-  }
-
   /// A cell as a reason names it.
   static String told(Position at) {
-    return "[" + at.x() + ", " + at.y() + ", " + at.z() + "]";
+    return StructureBlocks.told(at);
   }
 
   /// Whether a part is of the column or footing of a support, or of an abutment.

@@ -89,6 +89,15 @@ public final class StructureMembers {
   /// The file the solver saves its answer in. A design cannot write it.
   public static final Member SOLVED = Member.solvedDataFile(new Name("solved"));
 
+  /// The file of the ground a structure asks of an earthwork that fits it, in Earthworks' format,
+  /// which holds what the cells of the structure held before it as well. A kind that uses the
+  /// shared solve of the authoring part declares it beside [#members], and the solve writes it with
+  /// [#SOLVED].
+  public static final Member FORMATION = Member.solvedDataFile(new Name("formation"));
+
+  /// The kit of a structure of this component that names none.
+  public static final String DEFAULT_KIT = "urban_infrastructure:kits/plain_stone.aekit";
+
   /// The read of the carried element, which every kind declares. It has the host solved first and
   /// lets [#inputs] take the host's digest.
   public static final Read CARRIED = new Read.OfDigest(CARRIES.name());
@@ -148,6 +157,17 @@ public final class StructureMembers {
   public static ByteBuffer solvedFile(Element structure) throws LoweringRefusal {
     try {
       return structure.dataFile(SOLVED.name());
+    } catch (IllegalStateException unsolved) {
+      throw new LoweringRefusal("missing_solution");
+    }
+  }
+
+  /// The bytes of a structure's formation file, for a kind that declares [#FORMATION].
+  ///
+  /// @throws LoweringRefusal with the reason `missing_solution` when nothing is solved
+  public static ByteBuffer formationFile(Element structure) throws LoweringRefusal {
+    try {
+      return structure.dataFile(FORMATION.name());
     } catch (IllegalStateException unsolved) {
       throw new LoweringRefusal("missing_solution");
     }

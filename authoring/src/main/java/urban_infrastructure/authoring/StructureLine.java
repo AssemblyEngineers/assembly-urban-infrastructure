@@ -637,7 +637,7 @@ public record StructureLine(
     requireSteps(left, right, 1, "");
   }
 
-  /// As [#requireSteps(long, long)], for a deck that may step `most` blocks, as a bridge's
+  /// As [#requireSteps(long, long)], for a deck that may step `most` blocks, as a kind's own
   /// `max_step` says.
   ///
   /// @throws Refusal for a larger step

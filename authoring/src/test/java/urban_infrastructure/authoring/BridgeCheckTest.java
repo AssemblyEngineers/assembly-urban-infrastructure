@@ -17,9 +17,12 @@ import urban_infrastructure.authoring.check.CheckRequest;
 
 final class BridgeCheckTest {
   private static CheckRequest request(BridgeDesign design, TypeLayout layout, Lowered lowered) {
+    var context =
+        new StructureContext(
+            design.problem(), design.world(), design.ground(), new BridgeStructure(design));
     StructureRecord record = StructureRecord.open(design.problem());
-    StructureChanges changes = StructureChanges.of(design, record, lowered, Set.of());
-    return BridgeCheck.request(design, record, layout, lowered, changes);
+    StructureChanges changes = StructureChanges.of(context, record, lowered, Set.of());
+    return StructureSolver.request(context, record, layout, lowered, changes);
   }
 
   /// What the solver asks the check about a site's bridge, over level ground.

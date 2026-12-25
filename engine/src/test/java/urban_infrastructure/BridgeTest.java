@@ -34,6 +34,7 @@ final class BridgeTest {
                   }
                   return null;
                 });
+    StructureRoles.register(registry);
     Bridge.register(registry);
     return kinds.getFirst();
   }

@@ -69,11 +69,6 @@ record BridgeDesign(
     SnapshotWorld world) {
   private static final Name HOST_WIDTH = new Name("width");
 
-  /// The least and the most that a clear height of the site may be.
-  private static final long LEAST_CLEAR = 0;
-
-  private static final long MOST_CLEAR = 64;
-
   /// The largest `max_step` that a bridge may write.
   private static final long MOST_STEP = 384;
 
@@ -122,9 +117,10 @@ record BridgeDesign(
         asked,
         keepOut,
         structure.has(Bridge.IN_WATER.name()) && structure.choice(Bridge.IN_WATER.name()) == 1,
-        clearance(problem, "clear_over_road"),
-        clearance(problem, "clear_over_water"),
-        crossed(problem, line),
+        StructureSettings.clearance(problem, "clear_over_road"),
+        StructureSettings.clearance(problem, "clear_over_water"),
+        StructureCrossings.read(
+            problem, Bridge.CROSSES, line, " A bridge keeps clear of water without naming it."),
         carried,
         stretch,
         hostSet(problem, carried),
@@ -138,7 +134,7 @@ record BridgeDesign(
   boolean builtByHost(Position at) {
     // Asked of every cell of a column that a support reads, so the set goes first.
     return hostSet.contains(at)
-        && BridgeCheck.block(world, at)
+        && StructureBlocks.block(world, at)
             .filter(state -> !SupportWorld.naturalBlocks(ground).test(state.block()))
             .isPresent();
   }
@@ -192,7 +188,7 @@ record BridgeDesign(
       columns.add(new Position(at.x() - 1, stations.getFirst().y(), at.z() - 1));
       columns.add(new Position(at.x() + 1, stations.getFirst().y(), at.z() + 1));
     }
-    Box stretch = around(columns);
+    Box stretch = StructureBlocks.around(columns);
     Box site = problem.bounds();
     long drawn =
         asked.highest().values().stream()
@@ -203,7 +199,7 @@ record BridgeDesign(
     var min =
         new Position(
             Math.max(site.min().x(), stretch.min().x()),
-            Math.max(site.min().y(), StructureSolver.WORLD_BOTTOM),
+            Math.max(site.min().y(), StructureBlocks.WORLD_BOTTOM),
             Math.max(site.min().z(), stretch.min().z()));
     var max =
         new Position(
@@ -235,22 +231,7 @@ record BridgeDesign(
   private static Refusal refuse(
       Element structure, StructureLine line, Member member, String reason) {
     var subject = new StopSubject(structure.name(), member.name());
-    return new Refusal(reason, around(line.stations())).at(subject);
-  }
-
-  /// The smallest box that holds some cells.
-  static Box around(List<Position> cells) {
-    Position min = cells.getFirst();
-    Position max = cells.getFirst();
-    for (Position at : cells) {
-      min =
-          new Position(
-              Math.min(min.x(), at.x()), Math.min(min.y(), at.y()), Math.min(min.z(), at.z()));
-      max =
-          new Position(
-              Math.max(max.x(), at.x()), Math.max(max.y(), at.y()), Math.max(max.z(), at.z()));
-    }
-    return new Box(min, max);
+    return new Refusal(reason, StructureBlocks.around(line.stations())).at(subject);
   }
 
   private static void requireLength(Element structure, StructureLine line) {
@@ -262,7 +243,7 @@ record BridgeDesign(
               + " is "
               + stations
               + " station long, too short for a line: it needs at least 2 stations.";
-      throw new Refusal(reason, around(line.stations())).at(line.source());
+      throw new Refusal(reason, StructureBlocks.around(line.stations())).at(line.source());
     }
   }
 
@@ -471,7 +452,7 @@ record BridgeDesign(
                 + " to "
                 + line.last()
                 + ".";
-        throw new Refusal(reason, around(line.stations())).at(subject);
+        throw new Refusal(reason, StructureBlocks.around(line.stations())).at(subject);
       }
       gaps.add(new TypeRequest.Gap((int) from, (int) to));
       open.set((int) from, (int) to + 1);
@@ -486,47 +467,5 @@ record BridgeDesign(
               + " leave no station with a deck. Leave a station between or beside them.");
     }
     return gaps;
-  }
-
-  /// A clear height of the site. The Engine takes the declared range as a hint only.
-  static long clearance(Problem problem, String setting) {
-    long blocks = problem.element().setting(new Name(setting)).integerOrDefault();
-    if (blocks < LEAST_CLEAR || blocks > MOST_CLEAR) {
-      String reason =
-          "The setting "
-              + setting
-              + " is "
-              + blocks
-              + ". Set it from "
-              + LEAST_CLEAR
-              + " to "
-              + MOST_CLEAR
-              + " in settings urban_infrastructure.";
-      throw new Refusal(reason, problem.bounds());
-    }
-    return blocks;
-  }
-
-  /// The roadway of each element that `crosses` names.
-  private static List<Supports.Below> crossed(Problem problem, StructureLine line) {
-    Element structure = problem.element();
-    Name member = Bridge.CROSSES.name();
-    var below = new ArrayList<Supports.Below>();
-    int count = structure.has(member) ? structure.count(member) : 0;
-    for (int i = 0; i < count; i++) {
-      Name other = structure.element(member, i);
-      try {
-        HostLine road = HostLine.read(problem, other);
-        below.add(new Supports.Below(other, Supports.Below.Kind.ROADWAY, road.roadway()));
-      } catch (HostLine.Refusal unread) {
-        var subject = new StopSubject(structure.name(), member, i);
-        String reason =
-            unread.getMessage()
-                + " crosses takes an element with line, radius and width, such as a road. A bridge"
-                + " keeps clear of water without naming it.";
-        throw new Refusal(reason, around(line.stations())).at(subject);
-      }
-    }
-    return below;
   }
 }

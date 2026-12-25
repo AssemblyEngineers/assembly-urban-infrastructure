@@ -12,8 +12,8 @@ import org.assemblyengine.extension.api.lowering.Firmness;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
-import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedCell;
+import urban_infrastructure.StructureRoles;
 
 /// What fixtures change beside setting their cells: the plants that would be left in pieces or on
 /// nothing, and the ground given back where the element stood before and no longer does.
@@ -69,7 +69,7 @@ record FixtureChanges(List<SolvedCell> cells, Set<Position> cleared, Set<Positio
       Part ground =
           air(back.original())
               ? null
-              : Part.earth(Bridge.GROUND, "ground", back.original(), Firmness.YIELDING);
+              : Part.earth(StructureRoles.GROUND, "ground", back.original(), Firmness.YIELDING);
       cells.put(back.cell(), new SolvedCell(back.cell(), back.predecessor(), ground));
     }
     leaveOutDrownedPlants(cells, water);

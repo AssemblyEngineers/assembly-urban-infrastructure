@@ -103,7 +103,7 @@ public final class Fixtures {
     StructureMembers.addLine(declarations);
     addSlot(declarations);
     StructureMembers.addLimits(declarations);
-    StructureMembers.addKit(declarations, Bridge.DEFAULT_KIT);
+    StructureMembers.addKit(declarations, StructureMembers.DEFAULT_KIT);
     addPlacing(declarations);
     List<Read> reads = new ArrayList<Read>();
     reads.add(StructureMembers.CARRIED);
@@ -116,7 +116,7 @@ public final class Fixtures {
   /// The declared members, and the formation that the solve saves beside the solved file.
   private static List<Member> members(List<Declaration> declarations) {
     List<Member> members = StructureMembers.members(declarations);
-    members.add(Bridge.FORMATION);
+    members.add(StructureMembers.FORMATION);
     return members;
   }
 
@@ -180,9 +180,9 @@ public final class Fixtures {
   private static Solved solved(Element fixtures) throws LoweringRefusal {
     return Solved.read(
         StructureMembers.solvedFile(fixtures),
-        Bridge.ROLES,
+        StructureRoles.ALL,
         inputs(fixtures),
-        Bridge.formation(fixtures));
+        StructureMembers.formationFile(fixtures));
   }
 
   /// Reports how many parts were placed, how many places were skipped and how many runs were left

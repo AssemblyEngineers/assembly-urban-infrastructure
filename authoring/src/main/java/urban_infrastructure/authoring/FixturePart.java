@@ -19,8 +19,8 @@ import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
-import urban_infrastructure.Bridge;
 import urban_infrastructure.Fixtures;
+import urban_infrastructure.StructureRoles;
 
 /// The part of the kit that the element places, turned to face each way it is asked for. The
 /// Engine's lowering turns its blocks.
@@ -57,7 +57,8 @@ final class FixturePart {
     }
     Map<Position, Part> cells =
         kit.part(
-            name, (_, state) -> Optional.of(Part.of(Bridge.FIXTURE, Fixtures.PART_TAG, state)));
+            name,
+            (_, state) -> Optional.of(Part.of(StructureRoles.FIXTURE, Fixtures.PART_TAG, state)));
     return new FixturePart(problem, cells);
   }
 

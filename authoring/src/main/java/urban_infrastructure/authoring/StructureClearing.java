@@ -8,28 +8,23 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
-import urban_infrastructure.StructureMembers;
 
-/// The trees and plants that a bridge clears, by Earthworks' tree rules with the crowns cut: a tree
-/// with a log where the bridge needs room is felled whole, and one whose leaves only reach in loses
-/// those leaves and stays.
+/// The trees and plants that a structure clears, by Earthworks' tree rules with the crowns cut: a
+/// tree with a log where the structure needs room is felled whole, and one whose leaves only reach
+/// in loses those leaves and stays.
 ///
-/// The room is the bridge's own cells and, on its own path, the columns that [SupportRows#lowest]
-/// counts, up to [BridgeFormation#HEADROOM] blocks over the highest of what is there, outside the
-/// keep boxes and the protections. Those are the columns of the deck and of the guides, sections
-/// and braces between guides along it. Over a carried deck the room is the host's.
+/// The room is the structure's own cells and the headroom that its kind asks for.
 ///
 /// Logs that touch, by a face, an edge or a corner, are one tree here, as a branch steps. A tree
 /// has a leaf that grew, one that is not persistent, against one of its logs. Logs without one are
-/// what somebody built, or a trunk left standing, and stop the solve. So the bridge never cuts the
-/// last such leaf from a trunk and leaves it: it fells that tree.
+/// what somebody built, or a trunk left standing, and stop the solve. So the structure never cuts
+/// the last such leaf from a trunk and leaves it: it fells that tree.
 final class StructureClearing {
   private static final Comparator<Position> ROOT_FIRST =
       Comparator.comparingLong(Position::y)
@@ -38,51 +33,30 @@ final class StructureClearing {
 
   private StructureClearing() {}
 
-  /// The cells that have to be free of vegetation: those the bridge sets and the headroom over its
-  /// own deck.
-  static Set<Position> room(BridgeDesign design, Lowered lowered) {
+  /// The cells that have to be free of vegetation: those the structure sets and its headroom.
+  static Set<Position> room(StructureContext context, Lowered lowered) {
     var room = new HashSet<Position>();
     for (Map.Entry<Position, LoweredCell> cell : lowered.cells().entrySet()) {
       if (cell.getValue().part().isPresent()) {
         room.add(cell.getKey());
       }
     }
-    if (design.problem().element().has(StructureMembers.CARRIES.name())) {
-      return room;
-    }
-
-    Box site = design.problem().bounds();
-    var boxes = new ArrayList<Box>(design.keepOut().keep());
-    boxes.addAll(design.keepOut().protections());
-    Map<Position, Long> highest = design.asked().highest();
-    design
-        .asked()
-        .lowest()
-        .forEach((column, low) -> {
-          long top = Math.min(site.max().y(), highest.get(column) + BridgeFormation.HEADROOM);
-          for (long y = Math.max(site.min().y(), low); y <= top; y++) {
-            var at = new Position(column.x(), y, column.z());
-            if (HostLine.contains(site, at)
-                && boxes.stream().noneMatch(box -> HostLine.contains(box, at))) {
-              room.add(at);
-            }
-          }
-        });
+    room.addAll(context.design().headroom());
     return room;
   }
 
   /// The blocks to clear so that the room holds no vegetation, with the plants that the removals
-  /// would leave on nothing. A removal at a cell that the bridge sets is in the list too.
+  /// would leave on nothing. A removal at a cell that the structure sets is in the list too.
   ///
   /// @throws Refusal when a tree or a plant cannot be taken
   static List<VegetationClearing.Clear> clears(
-      BridgeDesign design, StructureRecord record, Set<Position> room, Set<Position> set) {
+      StructureContext context, StructureRecord record, Set<Position> room, Set<Position> set) {
     var cells = new HashSet<>(room);
-    // The clearing takes no plant that stands in water. The bridge sees to one that it covers.
-    cells.removeIf(at -> TwoBlockPlants.wet(design, at));
+    // The clearing takes no plant that stands in water. The structure sees to one that it covers.
+    cells.removeIf(at -> TwoBlockPlants.wet(context, at));
     while (true) {
-      List<VegetationClearing.Clear> clears = plan(design, record, cells);
-      List<Position> bare = bareTrunks(design, record, clears);
+      List<VegetationClearing.Clear> clears = plan(context, record, cells);
+      List<Position> bare = bareTrunks(context, record, clears);
       List<Position> gone =
           clears.stream()
               .map(VegetationClearing.Clear::cell)
@@ -91,13 +65,13 @@ final class StructureClearing {
       List<Position> left =
           gone.isEmpty()
               ? List.of()
-              : design.problem().stranded(gone).stream().filter(at -> !set.contains(at)).toList();
+              : context.problem().stranded(gone).stream().filter(at -> !set.contains(at)).toList();
       if (left.isEmpty() && bare.isEmpty()) {
         return clears;
       }
       cells.addAll(bare);
       for (Position at : left) {
-        take(design, cells, at);
+        take(context, cells, at);
       }
     }
   }
@@ -106,7 +80,7 @@ final class StructureClearing {
   ///
   /// @throws Refusal at logs that no leaf has grown on
   static List<Position> felled(
-      BridgeDesign design, StructureRecord record, List<VegetationClearing.Clear> clears) {
+      StructureContext context, StructureRecord record, List<VegetationClearing.Clear> clears) {
     var roots = new ArrayList<Position>();
     var seen = new HashSet<Position>();
     for (VegetationClearing.Clear clear : clears) {
@@ -114,10 +88,10 @@ final class StructureClearing {
           || seen.contains(clear.cell())) {
         continue;
       }
-      Set<Position> tree = tree(design, record, clear.cell());
+      Set<Position> tree = tree(context, record, clear.cell());
       seen.addAll(tree);
-      if (!grown(design, tree, Set.of())) {
-        throw built(design, clear.cell(), clear.predecessor().block());
+      if (!grown(context, tree, Set.of())) {
+        throw built(context, clear.cell(), clear.predecessor().block());
       }
       roots.add(tree.stream().min(ROOT_FIRST).orElseThrow());
     }
@@ -126,7 +100,7 @@ final class StructureClearing {
 
   /// One log of each trunk that the clears would strip of every grown leaf and leave standing.
   private static List<Position> bareTrunks(
-      BridgeDesign design, StructureRecord record, List<VegetationClearing.Clear> clears) {
+      StructureContext context, StructureRecord record, List<VegetationClearing.Clear> clears) {
     var cut = new HashSet<Position>();
     var leaves = new ArrayList<Position>();
     for (VegetationClearing.Clear clear : clears) {
@@ -140,12 +114,12 @@ final class StructureClearing {
     var seen = new HashSet<Position>();
     for (Position leaf : leaves) {
       for (Position log : beside(leaf)) {
-        if (cut.contains(log) || seen.contains(log) || !standsAsWood(design, record, log)) {
+        if (cut.contains(log) || seen.contains(log) || !standsAsWood(context, record, log)) {
           continue;
         }
-        Set<Position> tree = tree(design, record, log);
+        Set<Position> tree = tree(context, record, log);
         seen.addAll(tree);
-        if (!grown(design, tree, cut)) {
+        if (!grown(context, tree, cut)) {
           bare.add(log);
         }
       }
@@ -153,10 +127,11 @@ final class StructureClearing {
     return bare;
   }
 
-  /// The logs of one kind that touch the log at a cell, that one included. The bridge's own are no
-  /// part of a tree.
-  private static Set<Position> tree(BridgeDesign design, StructureRecord record, Position log) {
-    String kind = block(design, log);
+  /// The logs of one kind that touch the log at a cell, that one included. The structure's own are
+  /// no part of a tree.
+  private static Set<Position> tree(
+      StructureContext context, StructureRecord record, Position log) {
+    String kind = block(context, log);
     var tree = new HashSet<Position>();
     var frontier = new ArrayList<Position>(List.of(log));
     tree.add(log);
@@ -167,7 +142,7 @@ final class StructureClearing {
           for (long z = -1; z <= 1; z++) {
             var next = new Position(from.x() + x, from.y() + y, from.z() + z);
             if (!tree.contains(next)
-                && captured(design, next).filter(state -> state.block().equals(kind)).isPresent()
+                && context.captured(next).filter(state -> state.block().equals(kind)).isPresent()
                 && !record.owns(next)) {
               tree.add(next);
               frontier.add(next);
@@ -180,16 +155,16 @@ final class StructureClearing {
   }
 
   /// Whether the log at a cell is part of a tree that grew, and not one that somebody built.
-  static boolean grew(BridgeDesign design, StructureRecord record, Position log) {
-    return grown(design, tree(design, record, log), Set.of());
+  static boolean grew(StructureContext context, StructureRecord record, Position log) {
+    return grown(context, tree(context, record, log), Set.of());
   }
 
   /// Whether a leaf that grew, and that is not among those gone, is against one of the logs.
-  private static boolean grown(BridgeDesign design, Set<Position> logs, Set<Position> gone) {
+  private static boolean grown(StructureContext context, Set<Position> logs, Set<Position> gone) {
     return logs.stream()
         .flatMap(log -> beside(log).stream())
         .filter(at -> !gone.contains(at))
-        .anyMatch(at -> captured(design, at).filter(StructureClearing::grownLeaf).isPresent());
+        .anyMatch(at -> context.captured(at).filter(StructureClearing::grownLeaf).isPresent());
   }
 
   private static boolean grownLeaf(BlockState state) {
@@ -197,8 +172,10 @@ final class StructureClearing {
         && !state.property("persistent", "false").equals("true");
   }
 
-  private static boolean standsAsWood(BridgeDesign design, StructureRecord record, Position at) {
-    return captured(design, at)
+  private static boolean standsAsWood(
+      StructureContext context, StructureRecord record, Position at) {
+    return context
+            .captured(at)
             .filter(state -> VanillaTraits.logs().contains(state.block()))
             .isPresent()
         && !record.owns(at);
@@ -214,43 +191,38 @@ final class StructureClearing {
         new Position(at.x(), at.y(), at.z() + 1));
   }
 
-  private static Optional<BlockState> captured(BridgeDesign design, Position at) {
-    return BridgeCheck.block(design.problem().world(), at);
-  }
-
-  private static Refusal built(BridgeDesign design, Position at, String block) {
+  private static Refusal built(StructureContext context, Position at, String block) {
     String reason =
-        "The bridge "
-            + design.problem().element().name().text()
+        context.subject()
             + " would take the "
             + block
             + " at "
-            + BridgeCheck.told(at)
+            + StructureBlocks.told(at)
             + ", which no grown leaf touches, so it counts as built. Take those logs away or move"
             + " the line.";
-    return new Refusal(reason, new Box(at, at)).at(design.line().source());
+    return new Refusal(reason, new Box(at, at)).at(context.design().line().source());
   }
 
   private static List<VegetationClearing.Clear> plan(
-      BridgeDesign design, StructureRecord record, Set<Position> cells) {
+      StructureContext context, StructureRecord record, Set<Position> cells) {
     try {
-      // Only the logs and leaves of a kit are the bridge's own vegetation. A plant or snow that
+      // Only the logs and leaves of a kit are the structure's own vegetation. A plant or snow that
       // has come to stand on one of its blocks reads as if it were in the record too.
       return VegetationClearing.plan(
-          design.problem(),
+          context.problem(),
           cells,
-          at -> wood(block(design, at)) && record.owns(at),
+          at -> wood(block(context, at)) && record.owns(at),
           VegetationClearing.Crowns.CUT);
     } catch (Refusal refused) {
       // The line is what a builder moves to leave a tree alone.
-      throw refused.at(design.line().source());
+      throw refused.at(context.design().line().source());
     }
   }
 
   /// Adds a plant, or a leaf or vine, that a removal leaves on nothing. Taking one of those fells
   /// no tree, and nothing else can be taken so.
-  private static void take(BridgeDesign design, Set<Position> cells, Position at) {
-    String block = block(design, at);
+  private static void take(StructureContext context, Set<Position> cells, Position at) {
+    String block = block(context, at);
     boolean loose =
         VanillaTraits.foliage().contains(block)
             || VanillaTraits.leaves().contains(block)
@@ -259,14 +231,13 @@ final class StructureClearing {
       return;
     }
     String reason =
-        "The bridge "
-            + design.problem().element().name().text()
+        context.subject()
             + " cannot clear its trees: the "
             + block
             + " at "
-            + BridgeCheck.told(at)
+            + StructureBlocks.told(at)
             + " would be left on nothing.";
-    throw new Refusal(reason, new Box(at, at)).at(design.line().source());
+    throw new Refusal(reason, new Box(at, at)).at(context.design().line().source());
   }
 
   private static boolean wood(String block) {
@@ -274,8 +245,8 @@ final class StructureClearing {
   }
 
   /// The captured block at a cell, which vegetation is told by.
-  private static String block(BridgeDesign design, Position at) {
-    return design
+  private static String block(StructureContext context, Position at) {
+    return context
         .problem()
         .world()
         .block(Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z()));

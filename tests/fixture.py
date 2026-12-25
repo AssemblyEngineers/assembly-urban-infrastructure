@@ -27,6 +27,7 @@ from fixture_staleness import STALENESS_CHECKS
 from fixture_structure import STRUCTURE_CHECKS
 from fixture_tunnels import verify_tunnel_types
 from fixture_viaduct import VIADUCT_CHECKS
+from fixture_wall import WALL_CHECKS
 from type_goldens import TYPE_CHECKS
 
 FIXTURE = ROOT / "fixture"
@@ -278,6 +279,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *FIXTURE_EARTHWORK_CHECKS,
         *CARRIED_CHECKS,
         *ENDS_CHECKS,
+        *WALL_CHECKS,
         *LIBRARY_CHECKS,
         verify_solve_and_plan,
         verify_type_names,

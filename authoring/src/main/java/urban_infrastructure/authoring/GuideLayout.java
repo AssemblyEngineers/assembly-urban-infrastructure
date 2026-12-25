@@ -135,7 +135,7 @@ final class GuideLayout {
             + ": its guide "
             + guide.name().text()
             + " would have no length.";
-    return new Refusal(reason, BridgeDesign.around(line.stations())).at(line.source());
+    return new Refusal(reason, StructureBlocks.around(line.stations())).at(line.source());
   }
 
   private void addSpan(List<GuideRun> runs, TypeSpec.Guide guide, int row, int sign, long[] span) {

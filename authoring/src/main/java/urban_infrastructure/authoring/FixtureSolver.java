@@ -38,12 +38,12 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
-import urban_infrastructure.Bridge;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SolvedSupport;
 import urban_infrastructure.StructureMembers;
+import urban_infrastructure.StructureRoles;
 import urban_infrastructure.authoring.check.CheckClearance;
 import urban_infrastructure.authoring.check.CheckKind;
 import urban_infrastructure.authoring.check.CheckReport;
@@ -130,7 +130,7 @@ final class FixtureSolver implements Solver {
                     before,
                     FixtureWorld.replaceable(ground),
                     FixtureWorld.solid(ground),
-                    StructureSolver.WORLD_BOTTOM),
+                    StructureBlocks.WORLD_BOTTOM),
                 roads,
                 List.of(),
                 Set.of(),
@@ -157,7 +157,7 @@ final class FixtureSolver implements Solver {
         List.of(),
         List.of(record.encode(file)),
         List.of(),
-        List.of(new SolvedMember(Bridge.FORMATION.name(), formation)));
+        List.of(new SolvedMember(StructureMembers.FORMATION.name(), formation)));
   }
 
   /// The spots that have been found to pour water out.
@@ -178,7 +178,7 @@ final class FixtureSolver implements Solver {
       StructureWater.Water water,
       Set<Position> standing) {}
 
-  /// Waterlogs the blocks where the game would, as a bridge's are, until no block of theirs is a
+  /// Waterlogs the blocks where the game would, as a structure's are, until no block of theirs is a
   /// new source that could pour out. A part that stands already is left with the water it stands
   /// with. Any other part or run that would pour is left out, which can change the water of the
   /// rest, so the layout is made again.
@@ -203,7 +203,7 @@ final class FixtureSolver implements Solver {
           FixtureChanges.of(world, StructureRecord.ofFixtures(problem), states(lowered), Set.of());
       StructureWater.Water water =
           StructureWater.of(
-              at -> BridgeCheck.block(before, at),
+              at -> StructureBlocks.block(before, at),
               record,
               lowered,
               emptied.asWaterFindsThem(),
@@ -294,7 +294,7 @@ final class FixtureSolver implements Solver {
               + " names.";
       throw new Refusal(reason, problem.bounds()).at(new StopSubject(element.name(), member));
     }
-    return Optional.of(Part.of(Bridge.FIXTURE, Fixtures.LINK_TAG, kit.role(role)));
+    return Optional.of(Part.of(StructureRoles.FIXTURE, Fixtures.LINK_TAG, kit.role(role)));
   }
 
   private static Layout layout(
@@ -365,9 +365,9 @@ final class FixtureSolver implements Solver {
   }
 
   private static boolean anew(Problem problem, SnapshotWorld before, Position at) {
-    Optional<BlockState> held = BridgeCheck.block(before, at);
+    Optional<BlockState> held = StructureBlocks.block(before, at);
     return held.filter(there -> !SupportBlocks.AIR.contains(there.block())).isPresent()
-        && held.equals(BridgeCheck.block(problem.world(), at));
+        && held.equals(StructureBlocks.block(problem.world(), at));
   }
 
   /// The box that the element declares: its places, widened by how far its part reaches and as high
@@ -392,7 +392,7 @@ final class FixtureSolver implements Solver {
       corners.add(new Position(at.x() - reach, at.y() - down, at.z() - reach));
       corners.add(new Position(at.x() + reach, at.y() + up, at.z() + reach));
     }
-    return BridgeDesign.around(corners);
+    return StructureBlocks.around(corners);
   }
 
   /// The line as a solved file holds it, with a record for each place and each run left out. It has

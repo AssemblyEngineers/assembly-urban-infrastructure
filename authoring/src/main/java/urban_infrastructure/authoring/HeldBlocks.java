@@ -64,7 +64,7 @@ final class HeldBlocks {
         // The cell that has `at` on this side of it.
         var from = new Position(at.x() - step.x(), at.y() - step.y(), at.z() - step.z());
         boolean needs =
-            BridgeCheck.block(world, from)
+            StructureBlocks.block(world, from)
                 .filter(there -> holders(there).contains(side))
                 .isPresent();
         if (needs && gone.add(from)) {

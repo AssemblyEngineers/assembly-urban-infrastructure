@@ -1,9 +1,31 @@
 package urban_infrastructure.authoring.check;
 
-/// A kind of structure whose cells are checked, which picks the rows that run. A slice that adds a
-/// kind adds it here and names it in the rows of the table that apply to it.
+import java.util.List;
+import java.util.stream.Stream;
+
+/// A kind of structure whose cells are checked, which picks the rows that run: those that hold for
+/// each structure, and the kind's own. A slice that adds a kind writes its rows in a list of their
+/// own and names that list here.
 public enum CheckKind {
-  BRIDGE,
+  BRIDGE(BridgeRows.ROWS, List.of()),
   /// Parts placed one by one, with the runs between them.
-  FIXTURES
+  FIXTURES(List.of(), FixtureRows.ROWS),
+  /// A structure with no rows of its own, held to those that hold for each one.
+  STRUCTURE(List.of(), List.of());
+
+  private final List<CheckRow> rows;
+
+  CheckKind(List<CheckRow> before, List<CheckRow> after) {
+    rows = Stream.of(before, CheckRows.EACH, after).flatMap(List::stream).toList();
+  }
+
+  /// The rows that run for this kind, in the order a report lists them.
+  List<CheckRow> rows() {
+    return rows;
+  }
+
+  /// Whether a request of this kind has to give the columns of a deck.
+  boolean needsDeck() {
+    return this == BRIDGE;
+  }
 }

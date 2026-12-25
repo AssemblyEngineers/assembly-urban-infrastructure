@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -16,10 +17,11 @@ import java.util.regex.Pattern;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
 
-/// The water of the cells of a bridge or of fixtures, so that the plan leaves none to move.
+/// The water of the cells of a structure or of fixtures, so that the plan leaves none to move.
 ///
 /// A block that can be waterlogged is written waterlogged where the cell held a water source, so
 /// that the surface of the water stays whole, and where the game would make a source there once the
@@ -31,9 +33,6 @@ import urban_infrastructure.SolvedCell;
 ///
 /// A source that the plan makes where there was none may have no way out, since it could pour out
 /// of the pool it was taken from.
-///
-/// Of a bridge, only the blocks of supports and abutments may stand in water, which
-/// [BridgeCheck#requireReplaceable] holds.
 final class StructureWater {
   private static final String WATERLOGGED = "waterlogged";
 
@@ -102,10 +101,10 @@ final class StructureWater {
   /// @param wet the cells of parts to save waterlogged, each with the part that the layout gave it.
   ///   Such a cell wins over the sweep's, which has the same part but for the property
   /// @param flooded the cells that the plan would empty and has to write as water
-  /// @param strays the cells that the game would fill where no leg, footing or abutment stands
+  /// @param filledParts the cells of parts that the game would fill
   /// @param spills the new sources that could pour out, the lowest first
   record Water(
-      List<SolvedCell> wet, Set<Position> flooded, Set<Position> strays, List<Spill> spills) {
+      List<SolvedCell> wet, Set<Position> flooded, Set<Position> filledParts, List<Spill> spills) {
     /// The first new source that could pour out, if any could.
     Optional<Spill> spill() {
       return spills.stream().findFirst();
@@ -115,7 +114,8 @@ final class StructureWater {
   /// A cell that the plan makes a source of, and one beside or under it that the water could run
   /// into.
   ///
-  /// @param part whether the source is in a block that the bridge sets, and not in a cell it clears
+  /// @param part whether the source is in a block that the structure sets, and not in a cell it
+  ///   clears
   record Spill(Position at, Position into, boolean part) {}
 
   private StructureWater() {}
@@ -171,21 +171,19 @@ final class StructureWater {
     Set<Position> filled = fill(planned, open, after);
 
     var flooded = new HashSet<Position>();
-    var strays = new HashSet<Position>();
+    var filledParts = new HashSet<Position>();
     for (Position at : filled) {
-      Part part = parts.get(at);
-      if (part == null) {
+      if (!parts.containsKey(at)) {
         flooded.add(at);
         continue;
       }
       wet.add(at);
-      if (!BridgeCheck.column(part)) {
-        strays.add(at);
-      }
+      filledParts.add(at);
     }
     List<SolvedCell> cells =
         wet.stream().map(at -> new SolvedCell(at, null, waterlogged(parts.get(at)))).toList();
-    // The fill takes no cell that held a source before the bridge, so each of these is a new one.
+    // The fill takes no cell that held a source before the structure, so each of these is a new
+    // one.
     List<Spill> spills =
         filled.stream()
             .sorted(ORDER)
@@ -194,7 +192,25 @@ final class StructureWater {
                     .map(into -> new Spill(at, into, parts.containsKey(at)))
                     .stream())
             .toList();
-    return new Water(cells, flooded, strays, spills);
+    return new Water(cells, flooded, filledParts, spills);
+  }
+
+  /// Refuses a plan that would make a water source with a way out.
+  ///
+  /// @throws earthworks.authoring.Refusal always, at the source
+  static void refuseSpill(StructureContext context, Spill spill) {
+    String reason =
+        context.subject()
+            + " would make a water source at "
+            + StructureBlocks.told(spill.at())
+            + (spill.part() ? "" : ", where it clears a block,")
+            + " that could pour out into "
+            + StructureBlocks.told(spill.into())
+            + ". Move the "
+            + context.design().word()
+            + " or the support"
+            + (spill.part() ? ", or use a kit whose supports are full blocks." : ".");
+    throw new Refusal(reason, new Box(spill.at(), spill.at())).at(context.design().line().source());
   }
 
   /// The first cell that a source could pour into: one beside it or under it that holds air,
@@ -301,10 +317,10 @@ final class StructureWater {
             .isPresent();
   }
 
-  /// Whether the cell held a water source before the bridge: water at level 0, a water plant or a
-  /// waterlogged block. One that somebody built is refused by the check.
+  /// Whether the cell held a water source before the structure: water at level 0, a water plant or
+  /// a waterlogged block. One that somebody built is refused by the check.
   ///
-  /// Where the bridge stands, the record says what was there, and a cell that it knows only the
+  /// Where the structure stands, the record says what was there, and a cell that it knows only the
   /// name of counts as none.
   private static boolean heldSource(
       Function<Position, Optional<BlockState>> before, StructureRecord record, Position at) {

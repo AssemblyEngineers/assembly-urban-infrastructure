@@ -217,8 +217,8 @@ final class CheckBlocks {
   }
 
   /// Whether setting a cell changes its water in a way that is not a column displacing it, or
-  /// leaves water to form there. Of a bridge, only a column may stand where water was or forms, so
-  /// a guide, a brace or a cap there fails even where its block is waterlogged. A block of fixtures
+  /// leaves water to form there. Only a column may stand where water was or forms, so a guide, a
+  /// brace or a cap there fails even where its block is waterlogged, but that a block of fixtures
   /// that can be waterlogged may stand where water forms, and where its own cell holds water. A
   /// block that can be waterlogged is waterlogged exactly where it keeps a source or one would
   /// form. Any other block that holds water may not take a dry cell, nor make a source of flowing
