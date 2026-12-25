@@ -26,3 +26,64 @@ tasks.test {
     inputs.dir(file('src/main/java')).withPropertyName('studioSources')
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// Checks against the real Studio host, from an installed Studio build. They are not part of `check`,
+// since the component builds without one. `studioCheckout` names the checkout that ran
+// `./gradlew :installDist`.
+def studioCheckout = rootProject.file(
+    providers.gradleProperty('studioCheckout').getOrElse('../assembly-studio'))
+def hostLib = new File(studioCheckout, 'build/install/assembly-studio/lib')
+// The launcher's order, so that the classes app.jar replaces come before the upstream ones.
+def hostApplication = files("$hostLib/assembly-studio.jar", "$hostLib/app.jar")
+def hostLibraries = fileTree(hostLib) {
+    include '*.jar'
+    exclude 'assembly-studio.jar', 'app.jar', 'studio-api*.jar'
+}
+
+sourceSets {
+    hostTest
+}
+// The host loads the module from the installed component jar, so this set has none of its classes.
+dependencies {
+    hostTestImplementation studioApi
+    hostTestImplementation platform("org.junit:junit-bom:${rootProject.junitVersion}")
+    hostTestImplementation 'org.junit.jupiter:junit-jupiter'
+    hostTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    hostTestCompileOnly hostApplication
+    hostTestRuntimeOnly hostApplication, hostLibraries
+}
+
+tasks.named('compileHostTestJava') {
+    doFirst {
+        def missing = hostApplication.files.find { !it.isFile() }
+        if (missing != null) {
+            throw new GradleException("Missing ${missing}. Run ./gradlew :installDist in Studio.")
+        }
+    }
+}
+
+def hostSite = layout.buildDirectory.dir('host-site')
+tasks.register('studioHostSite', Exec) {
+    group = 'verification'
+    description = 'Writes the site the Studio host checks open, from the built fixture.'
+    dependsOn ':fixtureSite'
+    workingDir rootProject.projectDir
+    commandLine 'python3', '-E', '-B', 'tests/studio_host_site.py',
+        rootProject.layout.buildDirectory.dir('fixture').get().asFile.absolutePath,
+        hostSite.get().asFile.absolutePath
+}
+
+tasks.register('studioHostTest', Test) {
+    group = 'verification'
+    description = 'Loads the built component in the Studio host, offline and without a window.'
+    dependsOn 'studioHostSite'
+    useJUnitPlatform()
+    testClassesDirs = sourceSets.hostTest.output.classesDirs
+    classpath = sourceSets.hostTest.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'java.io.tmpdir', temporaryDir.absolutePath
+    systemProperty 'urban_infrastructure.site', hostSite.get().asFile.absolutePath
+    systemProperty 'urban_infrastructure.ae', "${rootProject.runtimeDirectory}/ae"
+    outputs.upToDateWhen { false }
+}
