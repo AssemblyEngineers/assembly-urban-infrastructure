@@ -59,7 +59,8 @@ final class BridgeCheck {
             design.world(),
             SupportWorld.naturalBlocks(design.ground()),
             SupportWorld.bearingBlocks(design.ground()),
-            BridgeSolver.WORLD_BOTTOM);
+            BridgeSolver.WORLD_BOTTOM,
+            SupportWorld.firmBlocks(design.ground()));
     var own = new HashSet<Position>();
     Stream.concat(lowered.cells().keySet().stream(), removed.stream())
         .filter(at -> block(design, at).isPresent() && record.owns(at))
@@ -73,12 +74,26 @@ final class BridgeCheck {
         world,
         roads,
         List.of(new CheckClearance(water(design, lowered), design.clearOverWater())),
-        Set.copyOf(line.stations().subList(line.first(), line.last() + 1)),
+        deckColumns(design),
         design.carried(),
         design.stretch(),
         own,
         changes.cleared(),
         changes.flooded());
+  }
+
+  /// The station columns that the deck has to cover: those of the stretch that are in no gap.
+  private static Set<Position> deckColumns(BridgeDesign design) {
+    StructureLine line = design.line();
+    var columns = new HashSet<Position>();
+    for (int station = line.first(); station <= line.last(); station++) {
+      int at = station;
+      if (design.request().choices().gaps().stream()
+          .noneMatch(gap -> at >= gap.from() && at <= gap.to())) {
+        columns.add(line.stations().get(station));
+      }
+    }
+    return columns;
   }
 
   /// The surface of any water within the clear height under the deck and what hangs from it, as the

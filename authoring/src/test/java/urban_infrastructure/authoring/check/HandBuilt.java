@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -67,6 +68,11 @@ final class HandBuilt {
   private final List<CheckMembers.Guide> guides = new ArrayList<>();
   private final List<CheckMembers.Brace> braces = new ArrayList<>();
   private final List<CheckMembers.Support> supports = new ArrayList<>();
+  private long clearOverDeck = CheckMembers.Asked.DEFAULT.clearOverDeck();
+  private boolean floating;
+  private CheckMembers.Bearing abutments = CheckMembers.Bearing.ROCK;
+  private long maxStep = 1;
+  private final List<Set<Position>> stretches = new ArrayList<>();
   private Box declared = box(-1, -5, -2, 11, 20, 4);
   private long bottom = -64;
 
@@ -163,8 +169,49 @@ final class HandBuilt {
 
   /// Adds a station whose column the deck has to cover.
   HandBuilt covers(long x, long y, long z) {
-    columns.add(new Position(x, y, z));
+    return covers(x, y, z, true);
+  }
+
+  /// The same, or takes it away, as for a station in a gap.
+  HandBuilt covers(long x, long y, long z, boolean asked) {
+    var at = new Position(x, y, z);
+    if (asked) {
+      columns.add(at);
+    } else {
+      columns.remove(at);
+    }
     return this;
+  }
+
+  HandBuilt clearOverDeck(long blocks) {
+    clearOverDeck = blocks;
+    return this;
+  }
+
+  HandBuilt floating() {
+    floating = true;
+    return this;
+  }
+
+  HandBuilt abutmentsOn(CheckMembers.Bearing bearing) {
+    abutments = bearing;
+    return this;
+  }
+
+  HandBuilt maxStep(long blocks) {
+    maxStep = blocks;
+    return this;
+  }
+
+  /// Says that the deck has two stretches along z 1, from and to two places of x each.
+  HandBuilt stretches(long from, long to, long next, long last) {
+    stretches.add(line(from, to));
+    stretches.add(line(next, last));
+    return this;
+  }
+
+  private static Set<Position> line(long from, long to) {
+    return Set.copyOf(cellsOf(box(from, 10, 1, to, 10, 1)));
   }
 
   /// Leaves a block out of the snapshot.
@@ -237,6 +284,33 @@ final class HandBuilt {
     return this;
   }
 
+  /// The same for a line whose record writes a clear height of its own.
+  HandBuilt brace(
+      List<Position> blocks,
+      Set<Position> first,
+      Set<Position> last,
+      Set<Position> joints,
+      boolean beside,
+      long clear) {
+    braces.add(new CheckMembers.Brace(blocks, first, last, joints, beside, OptionalLong.of(clear)));
+    return this;
+  }
+
+  /// Says that a leg was built of some part on some bearing, in the columns given.
+  HandBuilt leg(
+      Set<Position> blocks,
+      List<Position> heads,
+      int station,
+      boolean fixed,
+      String part,
+      CheckMembers.Bearing bearing) {
+    Position at = new Position(station, 10, 1);
+    supports.add(
+        new CheckMembers.Support(
+            blocks, blocks, heads, at, station, station, fixed, false, part, 0, bearing));
+    return this;
+  }
+
   /// Says that a leg of a support was built, or left out where it has neither blocks nor heads.
   HandBuilt support(
       Set<Position> blocks, List<Position> heads, int station, boolean fixed, boolean beside) {
@@ -262,7 +336,8 @@ final class HandBuilt {
       lowered.put(at, new LoweredCell(state("minecraft:air"), Optional.empty()));
     }
 
-    var world = new CheckWorld(snapshot(), NATURAL::contains, ROCK::contains, bottom);
+    var world =
+        new CheckWorld(snapshot(), NATURAL::contains, ROCK::contains, bottom, FIRM::contains);
     return StructureCheck.run(
         new CheckRequest(
             CheckKind.BRIDGE,
@@ -279,10 +354,16 @@ final class HandBuilt {
             own,
             beside,
             flooded),
-        new CheckMembers(guides, braces, supports));
+        new CheckMembers(
+            guides,
+            braces,
+            supports,
+            new CheckMembers.Asked(clearOverDeck, floating, abutments, maxStep, stretches)));
   }
 
   private static final Set<String> ROCK = Set.of("minecraft:stone");
+
+  private static final Set<String> FIRM = Set.of("minecraft:stone", "minecraft:dirt");
 
   /// As in Earthworks' table, air is natural. Water is added so that a row has to tell it apart.
   private static final Set<String> NATURAL =

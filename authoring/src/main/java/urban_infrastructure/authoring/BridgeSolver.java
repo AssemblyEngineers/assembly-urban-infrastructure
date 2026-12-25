@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweringRefused;
@@ -21,10 +20,7 @@ import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.authoring.api.StoreFile;
-import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
-import org.assemblyengine.extension.api.Name;
-import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedCell;
@@ -35,17 +31,19 @@ import urban_infrastructure.authoring.check.StructureCheck;
 
 /// Lays a bridge out, or stops with the reason. It never writes part of an answer.
 ///
-/// The design is read over the ground as it was before the bridge, which [BridgeRecord] keeps.
-/// [Supports] places every support, [TypeLayout] lays the type over the ground that the places
-/// give, [BridgeChanges] plans what is cleared and what is given back, and the independent
-/// [check][StructureCheck] looks at the finished cells. Only a bridge that passes is written.
+/// The design is read over the ground as it was before the bridge, which [BridgeRecord] keeps. A
+/// carried stretch that lies on the ground has nothing to bridge: it is laid as any other, and the
+/// review says so. [Supports] places every support, [TypeLayout] lays the type over the ground that
+/// the places give, [BridgeChanges] plans what is cleared and what is given back, and the
+/// independent [check][StructureCheck] looks at the finished cells. Only a bridge that passes is
+/// written.
 final class BridgeSolver implements Solver {
   private static final int REVISION = 1;
 
   /// The lowest height of an overworld. The API gives a solver no way to ask for the world's.
   static final long WORLD_BOTTOM = -64;
 
-  /// How long the abutment at each end is, in stations.
+  /// How long an abutment is, in stations.
   private static final int ABUTMENT = 1;
 
   @Override
@@ -67,11 +65,8 @@ final class BridgeSolver implements Solver {
     Problem problem = design.problem();
     StructureLine line = design.line();
 
-    Optional<Stopped> grounded = onGround(design);
-    if (grounded.isPresent()) {
-      return grounded.get();
-    }
-    Supports.Question question = question(design);
+    boolean grounded = onGround(design);
+    Supports.Question question = question(design, grounded);
     var placement = new SupportPlacement(question);
     Supports.Answer answer = placement.answer();
     List<SupportPlacement.Stopping> stops = placement.stops();
@@ -95,7 +90,7 @@ final class BridgeSolver implements Solver {
       return new Stopped(reason, List.of(stop));
     }
     var lowered = (Lowered) lowering;
-    line.requireDeckSteps(layout.deck(lowered));
+    line.requireDeckSteps(layout.deck(lowered), design.request().choices().maxStep());
     Optional<Refusal> met = design.keepOut().met(lowered.cells().keySet());
     if (met.isPresent()) {
       return met.get().stopped();
@@ -135,53 +130,18 @@ final class BridgeSolver implements Solver {
             cells,
             layout.carried());
     return solution(
-        BridgeWords.summary(design, placed, layout, changes.trees(), report),
+        BridgeWords.summary(design, placed, layout, changes.trees(), grounded, report),
         file,
         formation,
         record.encode(file));
   }
 
-  /// The stop for a stretch of a carried deck with natural ground directly under all of it, at
-  /// which a bridge would set nothing.
-  private static Optional<Stopped> onGround(BridgeDesign design) {
-    boolean over =
-        design.stretch().isEmpty()
-            || !design.stretch().stream()
-                .allMatch(at -> grounded(design, new Position(at.x(), at.y() - 1, at.z())));
-    if (over) {
-      return Optional.empty();
-    }
-    Element structure = design.problem().element();
-    StructureLine line = design.line();
-    Name first = written(structure, StructureMembers.FROM, StructureMembers.FROM_AT);
-    Name last = written(structure, StructureMembers.TO, StructureMembers.TO_AT);
-    String reason =
-        "The bridge "
-            + structure.name().text()
-            + " has nothing to bridge: the ground reaches the deck of "
-            + structure.element(StructureMembers.CARRIES.name()).text()
-            + " everywhere from station "
-            + line.first()
-            + " to station "
-            + line.last()
-            + ". Set "
-            + first.text()
-            + " and "
-            + last.text()
-            + " around a span of it.";
-    Box box = BridgeDesign.around(line.stations().subList(line.first(), line.last() + 1));
-    List<Stop> stops =
-        Stream.of(first, last)
-            .map(member -> new StopSubject(structure.name(), member))
-            .map(subject -> new Stop(reason, box, Optional.of(subject)))
-            .toList();
-    return Optional.of(new Stopped(reason, stops));
-  }
-
-  /// The member that gives an end of the stretch: the position where the design writes one, and the
-  /// station otherwise.
-  private static Name written(Element structure, Member station, Member position) {
-    return structure.has(position.name()) ? position.name() : station.name();
+  /// Whether a carried stretch has natural ground directly under all of it, so that there is
+  /// nothing to bridge.
+  private static boolean onGround(BridgeDesign design) {
+    return !design.stretch().isEmpty()
+        && design.stretch().stream()
+            .allMatch(at -> grounded(design, new Position(at.x(), at.y() - 1, at.z())));
   }
 
   private static boolean grounded(BridgeDesign design, Position at) {
@@ -190,7 +150,7 @@ final class BridgeSolver implements Solver {
     return kind == NaturalGround.Kind.ROCK || kind == NaturalGround.Kind.SOIL;
   }
 
-  private static Supports.Question question(BridgeDesign design) {
+  private static Supports.Question question(BridgeDesign design, boolean grounded) {
     StructureLine line = design.line();
     SupportRows asked = design.asked();
     return new Supports.Question(
@@ -200,8 +160,8 @@ final class BridgeSolver implements Solver {
         asked.rows(),
         design.type().spec().maxSpan(),
         design.request().choices().span(),
-        ABUTMENT,
-        ABUTMENT,
+        design.type().spec().abutments().atStart() ? ABUTMENT : 0,
+        design.type().spec().abutments().atEnd() ? ABUTMENT : 0,
         asked.lowest(),
         asked.highest(),
         design.clearOverRoad(),
@@ -211,7 +171,8 @@ final class BridgeSolver implements Solver {
         design.keepOut(),
         // The world is that before the bridge, so nothing in it is the bridge's own. What the
         // carried element has built of its deck is the site's too, and in no support's way.
-        SupportWorld.of(design.world(), design.ground(), design::builtByHost, WORLD_BOTTOM));
+        SupportWorld.of(design.world(), design.ground(), design::builtByHost, WORLD_BOTTOM),
+        grounded);
   }
 
   /// One answer: the solved file, the formation beside it and the store that is bound to the file.

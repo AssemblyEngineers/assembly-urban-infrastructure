@@ -89,7 +89,7 @@ final class BridgeFormation {
     return ByteBuffer.wrap(payload.toByteArray());
   }
 
-  /// Adds the rows of both ends and returns their columns.
+  /// Adds the rows of the ends that have an abutment and returns their columns.
   private static Set<Position> abutments(
       BridgeDesign design, Supports.Walked walk, Map<Position, Held> rows) {
     StructureLine line = design.line();
@@ -97,7 +97,15 @@ final class BridgeFormation {
     var columns = new HashSet<Position>();
     Map<Position, Integer> stations =
         HostLine.firstStations(line.stations(), 0, line.stations().size() - 1);
-    for (int station : new int[] {line.first(), line.last()}) {
+    TypeSpec.Ends ends = design.type().spec().abutments();
+    var stood = new ArrayList<Integer>();
+    if (ends.atStart()) {
+      stood.add(line.first());
+    }
+    if (ends.atEnd()) {
+      stood.add(line.last());
+    }
+    for (int station : stood) {
       for (Position column : columns(design, walk, station)) {
         columns.add(column);
         int nearest = HostLine.nearest(column, stations);

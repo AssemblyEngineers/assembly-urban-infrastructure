@@ -12,8 +12,9 @@ import org.assemblyengine.extension.api.space.Position;
 record AnsweredGround(
     Map<List<Integer>, Ground.Stand> stands,
     Map<Position, Long> bearings,
-    int startAbutment,
-    int endAbutment)
+    Map<Position, Long> firm,
+    Supports.Question question,
+    SupportColumns columns)
     implements Ground {
   static AnsweredGround of(Supports.Question question, Supports.Answer.Placed answer) {
     var stands = new HashMap<List<Integer>, Ground.Stand>();
@@ -25,13 +26,45 @@ record AnsweredGround(
       stands.put(List.of(place.row(), place.wanted()), stand);
     }
     return new AnsweredGround(
-        Map.copyOf(stands), answer.bearings(), question.startAbutment(), question.endAbutment());
+        Map.copyOf(stands),
+        answer.bearings(),
+        answer.ground(),
+        question,
+        new SupportColumns(question.world(), true));
   }
 
   @Override
   public OptionalLong bearing(long x, long z) {
     Long height = bearings.get(new Position(x, 0, z));
     return height == null ? OptionalLong.empty() : OptionalLong.of(height);
+  }
+
+  /// Firm ground as the supports were judged on it, or else as the column under the structure has
+  /// it, as for an abutment.
+  @Override
+  public OptionalLong bearing(long x, long z, Supports.Bearing bearing) {
+    if (bearing == Supports.Bearing.ROCK) {
+      return bearing(x, z);
+    }
+    var column = new Position(x, 0, z);
+    Long height = firm.get(column);
+    if (height != null) {
+      return OptionalLong.of(height);
+    }
+    Long from = question.lowest().get(column);
+    if (from == null) {
+      return OptionalLong.empty();
+    }
+    try {
+      return columns.below(x, z, from).bearing();
+    } catch (SupportColumns.Uncaptured uncaptured) {
+      return OptionalLong.empty();
+    }
+  }
+
+  @Override
+  public boolean holdsDeck() {
+    return question.grounded();
   }
 
   /// A bridge asks for no surface, so this is the bearing.
@@ -55,7 +88,7 @@ record AnsweredGround(
 
   @Override
   public int abutment(boolean atStart) {
-    return atStart ? startAbutment : endAbutment;
+    return atStart ? question.startAbutment() : question.endAbutment();
   }
 
   @Override

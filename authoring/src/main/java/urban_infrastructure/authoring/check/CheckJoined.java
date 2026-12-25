@@ -16,19 +16,15 @@ import org.assemblyengine.extension.api.space.Position;
 /// The rows about the members that a layout says it joined. They judge the finished cells: a block
 /// is there when the structure sets it or it is a block of the carried deck.
 final class CheckJoined {
-  /// The blocks that a site keeps clear over a road where it sets no `clear_over_road`. The check
-  /// names no class of a layout, so a test holds this to the setting's default.
-  static final long CLEAR_OVER_ROAD = 4;
-
   private CheckJoined() {}
 
   /// The fixed supports that are on no bearing. One with blocks has all of them there and each of
-  /// its columns reaches bearing. One without rests on rock at the height of its top, under all of
-  /// its columns.
+  /// its columns reaches bearing. One without rests on bearing at the height of its top, under all
+  /// of its columns. One that may end in the air is not held to it.
   static Set<Position> unfounded(CheckCells cells) {
     var unfounded = new TreeSet<Position>();
     for (CheckMembers.Support support : cells.members().supports()) {
-      if (!support.fixed()) {
+      if (!support.fixed() || support.bearing() == CheckMembers.Bearing.NONE) {
         continue;
       }
       if (support.cells().isEmpty()) {
@@ -37,14 +33,14 @@ final class CheckJoined {
         }
         // Rock that the structure sets a cell in still holds what is over it.
         support.heads().stream()
-            .filter(at -> !CheckSupports.deep(cells, at))
+            .filter(at -> !CheckSupports.deep(cells, at, support.bearing()))
             .forEach(unfounded::add);
         continue;
       }
       for (Position at : support.cells()) {
         if (!cells.whole(at)
             || !support.cells().contains(CheckCells.up(at, -1))
-                && !CheckSupports.grounded(cells, at)) {
+                && !CheckSupports.grounded(cells, at, support.bearing())) {
           unfounded.add(at);
         }
       }
@@ -56,14 +52,7 @@ final class CheckJoined {
   /// but its largest, and those of each thing that a run does not reach.
   static Set<Position> brokenGuides(CheckCells cells) {
     var broken = new TreeSet<Position>();
-    var columns = new HashSet<Position>();
-    for (CheckMembers.Support support : cells.members().supports()) {
-      support.column().forEach(at -> columns.add(column(at)));
-      support.heads().forEach(at -> columns.add(column(at)));
-    }
-    // What is met is a block that is there, or the rock in a column of a support.
-    Predicate<Position> met =
-        at -> cells.whole(at) || columns.contains(column(at)) && CheckSupports.deep(cells, at);
+    Predicate<Position> met = met(cells);
     for (CheckMembers.Guide guide : cells.members().guides()) {
       var there = new HashSet<Position>();
       for (Position at : guide.cells()) {
@@ -90,6 +79,22 @@ final class CheckJoined {
       }
     }
     return broken;
+  }
+
+  /// What a guide meets: a block that is there, or the ground that a column of a support bears on.
+  private static Predicate<Position> met(CheckCells cells) {
+    var rock = new HashSet<Position>();
+    var ground = new HashSet<Position>();
+    for (CheckMembers.Support support : cells.members().supports()) {
+      var columns = support.bearing() == CheckMembers.Bearing.ROCK ? rock : ground;
+      support.column().forEach(at -> columns.add(column(at)));
+      support.heads().forEach(at -> columns.add(column(at)));
+    }
+    return at ->
+        cells.whole(at)
+            || rock.contains(column(at)) && CheckSupports.deep(cells, at, CheckMembers.Bearing.ROCK)
+            || ground.contains(column(at))
+                && CheckSupports.deep(cells, at, CheckMembers.Bearing.GROUND);
   }
 
   /// The brace lines that are not whole or do not reach both the things they join: the blocks that
@@ -120,31 +125,32 @@ final class CheckJoined {
 
   /// The blocks of the guides, braces and supports beside the deck that stand over it, where what
   /// runs on the deck goes. The outermost columns of the deck do not count: on a bend the column
-  /// beside the deck and the one at its edge are at places the same block. A brace or its joint is
-  /// in the way only where something uses the roadway, up to the height that a site keeps clear
-  /// over a road where it sets none. A stay or a hanger may pass higher. A guide or a support may
-  /// not stand over the deck at any height.
+  /// beside the deck and the one at its edge are at places the same block. A block is in the way up
+  /// to the clear height of the type above the deck, and a brace and its joint up to that of their
+  /// record where it writes one. A stay or a hanger may pass higher.
   static Set<Position> overDeck(CheckCells cells) {
     var tops = new HashMap<Position, Long>();
     for (Position at : cells.deck()) {
       tops.merge(column(at), at.y(), Math::max);
     }
+    long clear = cells.members().asked().clearOverDeck();
     var over = new TreeSet<Position>();
     for (CheckMembers.Guide guide : cells.members().guides()) {
       if (guide.beside()) {
-        over(tops, guide.cells(), Long.MAX_VALUE, cells.set()::containsKey, over);
+        over(tops, guide.cells(), clear, cells.set()::containsKey, over);
       }
     }
     for (CheckMembers.Brace brace : cells.members().braces()) {
       if (brace.beside()) {
-        over(tops, brace.blocks(), CLEAR_OVER_ROAD, cells::braced, over);
-        over(tops, brace.joints(), CLEAR_OVER_ROAD, cells::braced, over);
+        long own = brace.clearOverDeck().orElse(clear);
+        over(tops, brace.blocks(), own, cells::braced, over);
+        over(tops, brace.joints(), own, cells::braced, over);
       }
     }
     for (CheckMembers.Support support : cells.members().supports()) {
       if (support.beside()) {
         // Where the ground took a footing, what is set in its place is not the support's.
-        over(tops, support.cells(), Long.MAX_VALUE, at -> cells.support(at).isPresent(), over);
+        over(tops, support.cells(), clear, at -> cells.support(at).isPresent(), over);
       }
     }
     return over;
@@ -175,22 +181,28 @@ final class CheckJoined {
     return faces(column).stream().filter(next -> next.y() == 0).allMatch(tops::containsKey);
   }
 
-  /// The blocks that the columns of two fixed supports both take although there is a station of the
-  /// line between them, as the inner legs of a sharp bend can. Footings may meet, and so may two
-  /// supports at neighboring stations, which stand against each other on a straight line too.
+  /// The blocks that the columns of two fixed supports of different parts both take although there
+  /// is a station of the line between them, as the inner legs of a sharp bend can. Supports of one
+  /// part merge. Footings may meet, and so may two supports at neighboring stations, which stand
+  /// against each other on a straight line too.
   static Set<Position> overlapping(CheckCells cells) {
     var taken = new HashMap<Position, List<CheckMembers.Support>>();
     var shared = new TreeSet<Position>();
     for (CheckMembers.Support support : cells.members().supports()) {
       for (Position at : support.fixed() ? support.column() : Set.<Position>of()) {
         List<CheckMembers.Support> others = taken.computeIfAbsent(at, _ -> new ArrayList<>(1));
-        if (others.stream().anyMatch(other -> apart(other, support))) {
+        if (others.stream().anyMatch(other -> !merge(other, support) && apart(other, support))) {
           shared.add(at);
         }
         others.add(support);
       }
     }
     return shared;
+  }
+
+  /// Whether two supports are built of one part, so that a block both take is one and the same.
+  private static boolean merge(CheckMembers.Support one, CheckMembers.Support other) {
+    return !one.part().isEmpty() && one.part().equals(other.part());
   }
 
   /// Whether there is a station that neither support covers between the two.

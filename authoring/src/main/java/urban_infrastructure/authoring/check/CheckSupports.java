@@ -8,13 +8,16 @@ import static urban_infrastructure.authoring.check.CheckCells.plant;
 import static urban_infrastructure.authoring.check.CheckCells.up;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.authoring.check.CheckMembers.Bearing;
 
 /// The rows about what holds a structure up.
 final class CheckSupports {
@@ -24,7 +27,8 @@ final class CheckSupports {
   private CheckSupports() {}
 
   /// The lowest cells of the columns of supports and abutments that do not reach bearing, and the
-  /// cells of the caps that nothing holds.
+  /// cells of the caps that nothing holds. A support that may end in the air is not asked about its
+  /// columns.
   static Set<Position> unsupported(CheckCells cells) {
     var columns = new TreeMap<Integer, Set<Position>>();
     var caps = new TreeMap<Integer, Set<Position>>();
@@ -37,25 +41,49 @@ final class CheckSupports {
           });
     }
 
+    Map<Integer, Bearing> bearings = bearings(cells);
     var unsupported = new TreeSet<Position>();
-    columns.forEach((rank, column) -> unsupported.addAll(gaps(cells, rank, column)));
-    caps.forEach(
-        (rank, cap) -> unsupported.addAll(loose(cells, cap, columns.getOrDefault(rank, Set.of()))));
+    columns.forEach((rank, column) -> {
+      Bearing bearing = bearings.getOrDefault(rank, Bearing.ROCK);
+      if (bearing != Bearing.NONE) {
+        unsupported.addAll(gaps(cells, rank, column, bearing));
+      }
+    });
+    caps.forEach((rank, cap) ->
+        unsupported.addAll(
+            loose(
+                cells,
+                cap,
+                columns.getOrDefault(rank, Set.of()),
+                bearings.getOrDefault(rank, Bearing.ROCK))));
     return unsupported;
+  }
+
+  /// What the columns of each rank stand on: those of each entry of the type's supports, and of the
+  /// abutments.
+  private static Map<Integer, Bearing> bearings(CheckCells cells) {
+    var bearings = new HashMap<Integer, Bearing>();
+    for (CheckMembers.Support support : cells.members().supports()) {
+      bearings.put(CheckCells.rank(support.entry()), support.bearing());
+    }
+    // An abutment's rank is below every support's.
+    bearings.put(CheckCells.ABUTMENT, cells.members().asked().abutments());
+    return bearings;
   }
 
   /// The lowest cells of the columns of one support, or of the abutments, that have a gap under
   /// them. A column goes down through the other cells of the whole to the first block of the world,
   /// which has to bear.
-  private static List<Position> gaps(CheckCells cells, int rank, Set<Position> column) {
+  private static List<Position> gaps(
+      CheckCells cells, int rank, Set<Position> column, Bearing bearing) {
     var gaps = new ArrayList<Position>();
     for (Position at : column) {
-      if (!column.contains(up(at, -1)) && !grounded(cells, at)) {
+      if (!column.contains(up(at, -1)) && !grounded(cells, at, bearing)) {
         gaps.add(at);
       }
     }
     if (CheckCells.abutment(rank)) {
-      gaps.removeIf(at -> leans(cells, column, at));
+      gaps.removeIf(at -> leans(cells, column, at, bearing));
     }
     return gaps;
   }
@@ -63,12 +91,17 @@ final class CheckSupports {
   /// Whether a column of an abutment that ends short of rock rests on ground all the same: what is
   /// directly under it is natural ground and no plant, and it shares a side with a column of the
   /// abutment that does reach rock.
-  private static boolean leans(CheckCells cells, Set<Position> abutments, Position lowest) {
-    Position under = ground(cells, lowest);
-    return !cells.removed().contains(under)
-        && cells.block(under).filter(state -> solid(cells, state)).isPresent()
+  private static boolean leans(
+      CheckCells cells, Set<Position> abutments, Position lowest, Bearing bearing) {
+    return onGround(cells, ground(cells, lowest))
         && beside(lowest).stream()
-            .anyMatch(next -> abutments.contains(next) && grounded(cells, next));
+            .anyMatch(next -> abutments.contains(next) && grounded(cells, next, bearing));
+  }
+
+  /// Whether a block is natural ground that the plan leaves where it is.
+  private static boolean onGround(CheckCells cells, Position at) {
+    return !cells.removed().contains(at)
+        && cells.block(at).filter(state -> solid(cells, state)).isPresent();
   }
 
   /// Natural ground that a column can rest on: no air, water or plant, which a table of natural
@@ -84,7 +117,8 @@ final class CheckSupports {
   /// column of its support that it shares a face with, by the deck or the rest of the structure
   /// above it, or by bearing rock that it lies on. Where the support has no column at all, the deck
   /// or the structure above holds a stretch only with bearing rock close by.
-  private static List<Position> loose(CheckCells cells, Set<Position> cap, Set<Position> columns) {
+  private static List<Position> loose(
+      CheckCells cells, Set<Position> cap, Set<Position> columns, Bearing bearing) {
     var loose = new ArrayList<Position>();
     var seen = new HashSet<Position>();
     for (Position start : cap) {
@@ -100,10 +134,10 @@ final class CheckSupports {
         }
       }
       boolean held =
-          stretch.stream().anyMatch(at -> onRock(cells, at))
+          stretch.stream().anyMatch(at -> onBearing(cells, at, bearing))
               || (columns.isEmpty()
                   ? stretch.stream().anyMatch(at -> under(cells, cap, at))
-                      && byRock(cells, stretch)
+                      && byBearing(cells, stretch, bearing)
                       && stretch.stream().noneMatch(at -> overWater(cells, at))
                   : stretch.stream()
                       .anyMatch(at ->
@@ -122,16 +156,16 @@ final class CheckSupports {
     return cells.whole(above) && !cap.contains(above);
   }
 
-  /// Whether bearing rock stands beside or under a stretch of a cap, within one block sideways of
-  /// its cells, at the height of the block under its lowest cell or one below that. A support whose
-  /// legs were all left out stands this close to the rock.
-  private static boolean byRock(CheckCells cells, List<Position> stretch) {
+  /// Whether ground that bears stands beside or under a stretch of a cap, within one block sideways
+  /// of its cells, at the height of the block under its lowest cell or one below that. A support
+  /// whose legs were all left out stands this close to it.
+  private static boolean byBearing(CheckCells cells, List<Position> stretch, Bearing bearing) {
     long lowest = stretch.stream().mapToLong(Position::y).min().orElseThrow();
     for (Position at : stretch) {
       for (long x = at.x() - 1; x <= at.x() + 1; x++) {
         for (long z = at.z() - 1; z <= at.z() + 1; z++) {
-          if (stays(cells, new Position(x, lowest - 1, z))
-              || stays(cells, new Position(x, lowest - 2, z))) {
+          if (stays(cells, new Position(x, lowest - 1, z), bearing)
+              || stays(cells, new Position(x, lowest - 2, z), bearing)) {
             return true;
           }
         }
@@ -140,10 +174,10 @@ final class CheckSupports {
     return false;
   }
 
-  /// Whether a block of bearing rock stays where it is, with neither deck nor structure in its
+  /// Whether a block of ground that bears stays where it is, with neither deck nor structure in its
   /// place.
-  static boolean stays(CheckCells cells, Position at) {
-    return !cells.whole(at) && deep(cells, at);
+  private static boolean stays(CheckCells cells, Position at, Bearing bearing) {
+    return !cells.whole(at) && deep(cells, at, bearing);
   }
 
   /// Whether what a cell of a cap is over, past the air under it, holds water.
@@ -158,9 +192,16 @@ final class CheckSupports {
     return cells.block(under).filter(CheckCells::holdsWater).isPresent();
   }
 
-  /// Whether bearing rock lies directly under a cell.
-  private static boolean onRock(CheckCells cells, Position at) {
-    return !cells.whole(up(at, -1)) && grounded(cells, at);
+  /// Whether ground that bears lies directly under a cell.
+  private static boolean onBearing(CheckCells cells, Position at, Bearing bearing) {
+    return !cells.whole(up(at, -1)) && grounded(cells, at, bearing);
+  }
+
+  /// Whether a block of the carried deck lies on natural ground, rock or not. Its host put it
+  /// there, and it holds what is joined to it.
+  private static boolean hostRests(CheckCells cells, Position at) {
+    Position under = up(at, -1);
+    return !cells.whole(under) && onGround(cells, under);
   }
 
   /// The first block under a cell that is no cell of the whole.
@@ -172,48 +213,47 @@ final class CheckSupports {
     return under;
   }
 
-  static boolean grounded(CheckCells cells, Position lowest) {
-    return deep(cells, ground(cells, lowest));
+  static boolean grounded(CheckCells cells, Position lowest, Bearing bearing) {
+    return deep(cells, ground(cells, lowest), bearing);
   }
 
-  /// Whether a block bears with as many under it as bearing asks for.
-  static boolean deep(CheckCells cells, Position top) {
-    for (int deep = 0; deep < BEARING_DEEP; deep++) {
-      if (!bears(cells, up(top, -deep))) {
+  /// Whether a block bears with as many under it as bearing asks for: three of rock, or one of firm
+  /// ground.
+  static boolean deep(CheckCells cells, Position top, Bearing bearing) {
+    int most = bearing == Bearing.ROCK ? BEARING_DEEP : 1;
+    for (int deep = 0; deep < most; deep++) {
+      if (!bears(cells, up(top, -deep), bearing)) {
         return false;
       }
     }
     return true;
   }
 
-  private static boolean bears(CheckCells cells, Position at) {
+  private static boolean bears(CheckCells cells, Position at, Bearing bearing) {
     CheckWorld world = cells.request().world();
     if (at.y() < world.bottom()) {
       return true;
     }
+    var table = bearing == Bearing.ROCK ? world.bears() : world.firm();
     return !cells.removed().contains(at)
-        && cells.block(at).filter(state -> world.bears().test(state.block())).isPresent();
+        && cells.block(at).filter(state -> table.test(state.block())).isPresent();
   }
 
   /// The set cells that no path through faces joins to a column of a support or an abutment, or to
-  /// the rock that stands for a column of a support that sets nothing there. Cells that no column
+  /// the ground that stands for a column of a support that sets nothing there. A support that may
+  /// end in the air holds only where its lowest cell stands on firm ground. Cells that no column
   /// holds are held too where they rest on bearing ground and a cell of a deck is among them, as a
-  /// deck on rock rims is. The path may run through the carried deck.
+  /// deck on rock rims is, or where they join a carried deck that lies on natural ground. The path
+  /// may run through the carried deck. A type that lets its cells float fails none.
   static List<Position> floating(CheckCells cells) {
-    var reached = new HashSet<Position>();
-    for (Position at : cells.set().keySet()) {
-      if (cells.support(at).filter(of -> !of.cap()).isPresent()) {
-        reach(cells, at, reached);
-      }
+    if (cells.members().asked().floating()) {
+      return List.of();
     }
-    for (CheckMembers.Support support : cells.members().supports()) {
-      for (Position head : support.heads()) {
-        if (deep(cells, head)) {
-          faces(head).stream().filter(cells::whole).forEach(at -> reach(cells, at, reached));
-          if (cells.whole(head)) {
-            reach(cells, head, reached);
-          }
-        }
+    var reached = new HashSet<Position>();
+    reachFromColumns(cells, reached);
+    for (Position at : new TreeSet<>(cells.request().carriedStretch())) {
+      if (!reached.contains(at) && hostRests(cells, at)) {
+        reach(cells, at, reached);
       }
     }
     // The ground is read only under what no column holds, so that a change to it elsewhere under
@@ -224,7 +264,7 @@ final class CheckSupports {
     whole.addAll(cells.request().carriedStretch());
     var loose = new HashSet<Position>();
     for (Position at : whole) {
-      if (!reached.contains(at) && onRock(cells, at)) {
+      if (!reached.contains(at) && onBearing(cells, at, Bearing.ROCK)) {
         List<Position> piece = reach(cells, at, reached);
         if (piece.stream().noneMatch(cells::ofADeck)) {
           loose.addAll(piece);
@@ -234,6 +274,34 @@ final class CheckSupports {
     return cells.set().keySet().stream()
         .filter(at -> !reached.contains(at) || loose.contains(at))
         .toList();
+  }
+
+  /// Adds to `reached` what the supports and abutments hold.
+  private static void reachFromColumns(CheckCells cells, Set<Position> reached) {
+    var hanging = new HashSet<Position>();
+    var standing = new HashSet<Position>();
+    for (CheckMembers.Support support : cells.members().supports()) {
+      (support.bearing() == Bearing.NONE ? hanging : standing).addAll(support.cells());
+    }
+    hanging.removeAll(standing);
+    for (Position at : cells.set().keySet()) {
+      if (cells.support(at).filter(of -> !of.cap()).isPresent()
+          && (!hanging.contains(at)
+              || !hanging.contains(up(at, -1)) && grounded(cells, at, Bearing.GROUND))) {
+        reach(cells, at, reached);
+      }
+    }
+    for (CheckMembers.Support support : cells.members().supports()) {
+      Bearing bearing = support.bearing() == Bearing.ROCK ? Bearing.ROCK : Bearing.GROUND;
+      for (Position head : support.heads()) {
+        if (deep(cells, head, bearing)) {
+          faces(head).stream().filter(cells::whole).forEach(at -> reach(cells, at, reached));
+          if (cells.whole(head)) {
+            reach(cells, head, reached);
+          }
+        }
+      }
+    }
   }
 
   /// Adds to `reached` the cells that faces join to `from`, and gives those it added.

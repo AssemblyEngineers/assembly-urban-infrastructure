@@ -37,8 +37,8 @@ final class RandomLongSpanTest {
   /// The designs with banks right under the deck: each type on each shape of line, twice.
   private static final int RIMS = 54;
 
-  /// The rows of the check that a shipped type or a copy of one may fail: two towers that a short
-  /// bend pushes into one block.
+  /// The rows of the check that a shipped type or a copy of one may fail: supports of different
+  /// parts, such as a tower and an anchorage, that a short bend or a slant pushes into one block.
   private static final String TOWERS_MEET = "fail the check fixed_supports_are_apart";
 
   /// The same on a bend tight enough for the towers, which stand four blocks out, to reach over the

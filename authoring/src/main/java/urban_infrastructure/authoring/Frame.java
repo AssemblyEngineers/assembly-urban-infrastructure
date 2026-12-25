@@ -101,6 +101,12 @@ final class Frame {
     return first + length;
   }
 
+  /// Whether a bridge builds no deck at a line station.
+  boolean inGap(int station) {
+    return request.choices().gaps().stream()
+        .anyMatch(gap -> station >= gap.from() && station <= gap.to());
+  }
+
   /// The height of the line at a line station, which is the surface of a deck there.
   long line(int station) {
     return request.line().stations().get(station).y() - base;

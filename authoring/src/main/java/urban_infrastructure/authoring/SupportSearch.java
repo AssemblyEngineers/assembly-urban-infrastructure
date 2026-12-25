@@ -94,6 +94,9 @@ final class SupportSearch {
   private final OptionalLong span;
 
   /// @param length the number of the structure's last station
+  /// @param startAbutment the stations of the abutment at the first station, 0 where that end has
+  ///   none and what hangs over it is no span
+  /// @param endAbutment the same at the last station
   /// @param span the most stations between two neighbors, or empty for no limit
   SupportSearch(int length, int startAbutment, int endAbutment, OptionalLong span) {
     this.length = length;
@@ -384,7 +387,7 @@ final class SupportSearch {
     for (int place : slot.places()) {
       long move = Math.abs(place - slot.wanted());
       boolean early = place < latest;
-      boolean apart = span.isPresent() && gap(covered, place) > span.getAsLong();
+      boolean apart = !open(covered) && span.isPresent() && gap(covered, place) > span.getAsLong();
       boolean close = key[2 * row + 1] >= 0 && close(pass, row, placed, key[2 * row + 1], place);
       if (move > bound || early || apart || close || passes(key, pass, row, place)) {
         continue;
@@ -406,6 +409,12 @@ final class SupportSearch {
   /// stands in it.
   private long gap(int covered, int place) {
     return Math.min(place, length + 1 - endAbutment) - covered - 1L;
+  }
+
+  /// Whether nothing holds anything before what comes next: the first end has no abutment and no
+  /// support is placed yet.
+  private boolean open(int covered) {
+    return startAbutment == 0 && covered < 0;
   }
 
   /// Whether a single support would be placed here although another support could take the place
@@ -633,13 +642,15 @@ final class SupportSearch {
   }
 
   private boolean reachesEnd(int[] key) {
-    return span.isEmpty() || gap(key[key.length - 1], length + 1) <= span.getAsLong();
+    return span.isEmpty()
+        || endAbutment == 0
+        || gap(key[key.length - 1], length + 1) <= span.getAsLong();
   }
 
   /// Whether the span holds across the middle. The covered stations of the first halves end at
   /// `covered`, so those of their mirror images start at `length - covered`.
   private boolean meets(int[] key) {
     long gap = length - 2L * key[key.length - 1] - 1;
-    return span.isEmpty() || gap <= span.getAsLong();
+    return span.isEmpty() || open(key[key.length - 1]) || gap <= span.getAsLong();
   }
 }

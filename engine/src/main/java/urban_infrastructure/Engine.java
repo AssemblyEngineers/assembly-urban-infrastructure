@@ -63,7 +63,7 @@ public final class Engine implements Component {
                 .description(description)
                 .group(CLEARANCES)
                 .unit("blocks")
-                .minimum(1)
+                .minimum(0)
                 .maximum(64)
                 .defaultValue(blocks)
                 .build());

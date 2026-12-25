@@ -88,7 +88,7 @@ final class SupportPlaces {
     }
     long every = frame.request.choices().span().orElse(support.every());
     List<Long> places = Places.even(length, every, thick);
-    // A bridge has its abutments at the two ends.
+    // A bridge has nothing that repeats at its two ends.
     return wall ? places : places.subList(1, places.size() - 1);
   }
 
@@ -131,8 +131,12 @@ final class SupportPlaces {
   }
 
   /// Whether every block under the legs of a support at a place, their footings included, finds
-  /// bearing. A support with one that does not is left out whole and holds nothing.
+  /// bearing. A support with one that does not is left out whole and holds nothing. One that may
+  /// end in the air needs none.
   private boolean bears(TypeSpec.Support support, int from) {
+    if (support.bearing() == Supports.Bearing.NONE) {
+      return true;
+    }
     long out = support.footing().isPresent() ? support.footingOut() : 0;
     long start = Math.max(0, from - out);
     long end = Math.min(frame.length, from + support.thick() - 1 + out);
@@ -140,7 +144,7 @@ final class SupportPlaces {
       List<Long> columns = frame.across(sign, support.across(), support.wide());
       for (long across = columns.getFirst() - out; across <= columns.getLast() + out; across++) {
         for (long k = start; k <= end; k++) {
-          if (!bears(frame.walk.stretch(across, frame.first + (int) k))) {
+          if (!bears(frame.walk.stretch(across, frame.first + (int) k), support.bearing())) {
             return false;
           }
         }
@@ -149,9 +153,9 @@ final class SupportPlaces {
     return true;
   }
 
-  private boolean bears(List<Position> blocks) {
+  private boolean bears(List<Position> blocks, Supports.Bearing bearing) {
     Ground ground = frame.request.ground();
-    return blocks.stream().allMatch(at -> ground.bearing(at.x(), at.z()).isPresent());
+    return blocks.stream().allMatch(at -> ground.bearing(at.x(), at.z(), bearing).isPresent());
   }
 
   int middleOf(Placement place) {

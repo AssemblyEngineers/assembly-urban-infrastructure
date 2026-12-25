@@ -32,14 +32,16 @@ final class TypeReader {
     List<TypeSpec.Support> supports =
         kind == StructureType.Kind.TUNNEL ? List.of() : supports(type, kind);
     List<TypeSpec.Guide> guides = guides(type, kind, supports);
+    boolean bridge = kind == StructureType.Kind.BRIDGE;
     OptionalLong maxSpan = OptionalLong.empty();
     Optional<Name> abutment = Optional.empty();
-    if (kind == StructureType.Kind.BRIDGE) {
+    TypeSpec.Ends abutments = TypeSpec.Ends.BOTH;
+    Supports.Bearing abutmentBearing = Supports.Bearing.ROCK;
+    if (bridge) {
       maxSpan = type.integer("max_span", 1, SPACING);
-      abutment = type.name("abutment").or(() -> supports.stream().findFirst().map(s -> s.part()));
-      if (abutment.isEmpty()) {
-        throw type.stop("abutment", "it has no supports, so abutment has to be written");
-      }
+      abutments = TypeSpec.Ends.values()[type.choice("abutments", 0)];
+      abutment = abutment(type, supports, abutments);
+      abutmentBearing = abutmentBearing(type, supports, abutments);
     }
 
     var spec =
@@ -53,11 +55,42 @@ final class TypeReader {
             slots(type),
             maxSpan,
             abutment,
+            abutments,
+            abutmentBearing,
+            bridge && type.choice("floating", 0) == 1,
+            bridge ? type.integer("clear_over_deck", 4, 0, UP) : 4,
             wall,
             tunnel);
     requireBraceEnds(type, spec);
     requireDistinctNames(problem, spec);
     return spec;
+  }
+
+  /// The role of a bridge type's abutments: `abutment`, or the first support's part.
+  private static Optional<Name> abutment(
+      TypeFields type, List<TypeSpec.Support> supports, TypeSpec.Ends ends) {
+    type.only("abutment", ends != TypeSpec.Ends.NONE, "a type that has abutments");
+    if (ends == TypeSpec.Ends.NONE) {
+      return Optional.empty();
+    }
+    Optional<Name> abutment =
+        type.name("abutment").or(() -> supports.stream().findFirst().map(s -> s.part()));
+    if (abutment.isEmpty()) {
+      throw type.stop("abutment", "it has no supports, so abutment has to be written");
+    }
+    return abutment;
+  }
+
+  /// What a bridge type's abutments stand on: `abutment_bearing`, or what the first support stands
+  /// on where that is something.
+  private static Supports.Bearing abutmentBearing(
+      TypeFields type, List<TypeSpec.Support> supports, TypeSpec.Ends ends) {
+    type.only("abutment_bearing", ends != TypeSpec.Ends.NONE, "a type that has abutments");
+    Supports.Bearing first =
+        supports.isEmpty() || supports.getFirst().bearing() == Supports.Bearing.NONE
+            ? Supports.Bearing.ROCK
+            : supports.getFirst().bearing();
+    return Supports.Bearing.values()[type.choice("abutment_bearing", first.ordinal())];
   }
 
   /// A kind declares a member that the other two do not, and asking for one that an element does
@@ -122,6 +155,17 @@ final class TypeReader {
     fields.only("footing_out", footing.isPresent(), "footing");
     fields.only("footing_deep", footing.isPresent(), "footing");
 
+    Supports.Bearing bearing = Supports.Bearing.ROCK;
+    long down = 0;
+    if (bridge) {
+      bearing = Supports.Bearing.values()[fields.choice("bearing", 0)];
+      fields.only("down", bearing == Supports.Bearing.NONE, "bearing = none");
+      if (bearing == Supports.Bearing.NONE && !fields.has("down")) {
+        throw fields.stop("down", "bearing = none needs down, how far a leg reaches");
+      }
+      down = fields.integer("down", 0, 1, UP);
+    }
+
     return new TypeSpec.Support(
         fields.name("name"),
         fields.required("part"),
@@ -142,7 +186,9 @@ final class TypeReader {
         capOut,
         footing,
         fields.integer("footing_out", 1, 1, 16),
-        fields.integer("footing_deep", 1, 1, 64));
+        fields.integer("footing_deep", 1, 1, 64),
+        bearing,
+        down);
   }
 
   private static List<TypeSpec.Guide> guides(
@@ -253,7 +299,7 @@ final class TypeReader {
         at,
         fields.number("reach", -1, 1, Ratio.ZERO),
         TypeSpec.Where.values()[fields.choice("where", 0)],
-        bridge ? fields.integer("clear_over_deck", 1, UP) : OptionalLong.empty());
+        bridge ? fields.integer("clear_over_deck", 0, UP) : OptionalLong.empty());
   }
 
   private static List<TypeSpec.Row> slots(TypeFields type) {

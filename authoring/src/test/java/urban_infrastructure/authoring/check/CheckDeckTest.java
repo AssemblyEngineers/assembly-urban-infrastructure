@@ -58,10 +58,70 @@ final class CheckDeckTest {
   }
 
   @Test
-  void aStructureThatSetsNothingFailsThoughItCarriesADeck() {
-    HandBuilt bridge = HandBuilt.nothing().carries(0, 10, 1).covers(0, 10, 1);
+  void aStructureThatSetsNothingPassesOnTheDeckItCarries() {
+    assertSound(HandBuilt.nothing().carries(0, 10, 1).covers(0, 10, 1));
+    assertOnly(
+        HandBuilt.nothing().carries(0, 10, 1).covers(1, 10, 1).check(), DECK_ROW, at(1, 10, 1));
+  }
 
-    assertOnly(bridge.removes(0, 1, 1, "minecraft:air").check(), DECK_ROW, at(0, 10, 1));
+  @Test
+  void aStructureThatSetsNothingAndCarriesNothingFails() {
+    assertOnly(HandBuilt.nothing().covers(0, 10, 1).check(), DECK_ROW, at(0, 10, 1));
+  }
+
+  @Test
+  void aGapTheDesignAsksForLeavesTwoPiecesOfDeck() {
+    HandBuilt broken = gapped(HandBuilt.bridge());
+    assertEquals(List.of(DECK_ROW), List.copyOf(failed(broken.check()).keySet()));
+
+    assertSound(gapped(HandBuilt.bridge()).stretches(0, 2, 6, 10));
+  }
+
+  @Test
+  void aBreakThatNoGapAsksForStillBreaksTheDeck() {
+    HandBuilt bridge = gapped(HandBuilt.bridge()).stretches(0, 2, 6, 10);
+    bridge.without(8, 10, 0).without(8, 10, 1).without(8, 10, 2);
+
+    // The stretch from 6 to 10 keeps its larger piece, the two columns past the break, and
+    // station 8 has no deck.
+    var broken = failed(bridge.check()).get(DECK_ROW);
+
+    assertEquals(
+        Set.of(
+            at(8, 10, 1),
+            at(9, 10, 0),
+            at(9, 10, 1),
+            at(9, 10, 2),
+            at(10, 10, 0),
+            at(10, 10, 1),
+            at(10, 10, 2)),
+        Set.copyOf(broken));
+  }
+
+  @Test
+  void aStepIsAsLargeAsTheDesignAllows() {
+    // The deck beyond x 5 is two blocks higher, with a face of the beam between.
+    HandBuilt bridge = HandBuilt.bridge();
+    for (long x = 6; x <= 10; x++) {
+      for (long z = 0; z <= 2; z++) {
+        bridge.without(x, 10, z).set(x, 12, z, DECK);
+      }
+      bridge.set(x, 10, 1, x, 11, 1, BEAM);
+    }
+
+    assertEquals(List.of(DECK_ROW), List.copyOf(failed(bridge.check()).keySet()));
+    assertSound(bridge.maxStep(2));
+  }
+
+  /// The bridge with no deck at x 3, 4 and 5, which its stations there do not ask for.
+  private static HandBuilt gapped(HandBuilt bridge) {
+    for (long x = 3; x <= 5; x++) {
+      for (long z = 0; z <= 2; z++) {
+        bridge.without(x, 10, z);
+      }
+      bridge.covers(x, 10, 1, false);
+    }
+    return bridge;
   }
 
   @Test

@@ -32,6 +32,12 @@ public interface SupportWorld {
   /// and the two under it.
   boolean bears(Position at);
 
+  /// Whether the block at a cell is rock or soil that does not fall, which a support with `ground`
+  /// bearing stands on. A world that does not say takes only what bears.
+  default boolean firm(Position at) {
+    return bears(at);
+  }
+
   /// Whether the block at a cell is natural ground or grows on it, which a support may replace.
   boolean natural(Position at);
 
@@ -51,7 +57,7 @@ public interface SupportWorld {
     Objects.requireNonNull(snapshot, "a world needs the snapshot");
     Objects.requireNonNull(owned, "a world needs to know what the site owns");
     return new SnapshotSupportWorld(
-        snapshot, bearingBlocks(ground), naturalBlocks(ground), owned, bottom);
+        snapshot, bearingBlocks(ground), firmBlocks(ground), naturalBlocks(ground), owned, bottom);
   }
 
   /// Which blocks bear, by their ids: the rock and ore that Earthworks knows, with what the site
@@ -66,6 +72,17 @@ public interface SupportWorld {
     return block ->
         SupportBlocks.BEDROCK.equals(block)
             || ground.kindOf(new BlockState(block, java.util.Map.of())) == NaturalGround.Kind.ROCK;
+  }
+
+  /// Which blocks are firm ground, by their ids: what [#bearingBlocks] takes, and the soil that
+  /// Earthworks knows but for what falls.
+  static Predicate<String> firmBlocks(NaturalGround ground) {
+    Predicate<String> bears = bearingBlocks(ground);
+    return block ->
+        bears.test(block)
+            || !SupportBlocks.FALLING.contains(block)
+                && ground.kindOf(new BlockState(block, java.util.Map.of()))
+                    == NaturalGround.Kind.SOIL;
   }
 
   /// Which blocks are natural, by their ids: Earthworks' rock, soil and vegetation, bedrock, and

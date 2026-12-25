@@ -6,6 +6,10 @@ import org.assemblyengine.extension.api.space.BlockState;
 
 /// The blocks that the support rules tell apart by their ids.
 final class SupportBlocks {
+  /// The blocks of Earthworks' soil that fall when nothing is under them.
+  static final Set<String> FALLING =
+      Set.of("minecraft:gravel", "minecraft:sand", "minecraft:red_sand");
+
   /// Natural rock that Earthworks' tables do not list.
   static final String BEDROCK = "minecraft:bedrock";
 

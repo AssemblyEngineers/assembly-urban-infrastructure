@@ -68,7 +68,51 @@ final class TypeKinds {
                         "Abutment",
                         "The role of the wall under each end of the deck. Left out, it is the part"
                             + " of the first support.")
-                    .group(ENDS))),
+                    .group(ENDS)),
+            choice(
+                "abutments",
+                facts("Abutments", "Which ends of the deck stand on an abutment.")
+                    .choice("both", "Both", "An abutment at each end.")
+                    .choice("start", "Start", "One at the first station. The other end hangs.")
+                    .choice("end", "End", "One at the last station. The other end hangs.")
+                    .choice("none", "None", "Both ends hang.")
+                    .defaultValue("both")
+                    .group(ENDS),
+                "both",
+                "start",
+                "end",
+                "none"),
+            choice(
+                "abutment_bearing",
+                facts(
+                        "Abutment bearing",
+                        "What the abutments stand on. Left out, what the first support stands on, or"
+                            + " rock.")
+                    .choice("rock", "Rock", "Rock, three blocks deep.")
+                    .choice("ground", "Ground", "Any rock or soil that does not fall.")
+                    .group(ENDS),
+                "rock",
+                "ground"),
+            choice(
+                "floating",
+                facts("Floating", "Whether parts may stand with no path to the ground.")
+                    .choice("no", "No", "Every block connects to something on the ground.")
+                    .choice("yes", "Yes", "Blocks may float.")
+                    .defaultValue("no")
+                    .group(SHAPE),
+                "no",
+                "yes"),
+            integer(
+                "clear_over_deck",
+                facts(
+                        "Clear over the deck",
+                        "The blocks over the deck that no guide, brace or support beside it may take."
+                            + " 0 for none.")
+                    .unit(BLOCKS)
+                    .defaultValue(4)
+                    .group(SHAPE),
+                0,
+                384)),
         List.of(new Group(SHAPE, "Shape"), new Group(ENDS, "Ends")));
   }
 

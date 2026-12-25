@@ -36,7 +36,8 @@ final class SupportJudge {
   /// The support can stand there.
   ///
   /// @param footings as in [Supports.Place]
-  /// @param bearings the bearing of every column it was judged on, by the column at height 0
+  /// @param bearings the bearing of every column it was judged on, by the column at height 0: rock
+  ///   or firm ground as its row asks, and none for a column that ends in the air
   /// @param trees the parts of trees among its blocks
   /// @param box the box around its blocks
   record Standing(
@@ -62,15 +63,20 @@ final class SupportJudge {
   private final Supports.Question question;
   private final SupportColumns columns;
 
+  /// The columns as a support sees them that does not ask for rock.
+  private final SupportColumns firm;
+
   /// Whether water bars no support: `in_water`, or true to ask what it would let stand.
   private final boolean inWater;
 
   private final int length;
   private final Map<Position, List<Named>> named = new HashMap<>();
 
-  SupportJudge(Supports.Question question, SupportColumns columns, boolean inWater) {
+  SupportJudge(
+      Supports.Question question, SupportColumns columns, SupportColumns firm, boolean inWater) {
     this.question = question;
     this.columns = columns;
+    this.firm = firm;
     this.inWater = inWater;
     this.length = question.last() - question.first();
     for (Supports.Below below : question.below()) {
@@ -109,7 +115,7 @@ final class SupportJudge {
     var stretches = new ArrayList<Stretch>();
     for (long across = leg.from() - out; across <= leg.to() + out; across++) {
       for (int k = first; k <= last; k++) {
-        stretches.add(trial.stretch(across, k));
+        stretches.add(trial.stretch(across, k, trial.top - row.down()));
       }
     }
     boolean bears = stretches.stream().allMatch(stretch -> stretch.low().isPresent());
@@ -161,8 +167,9 @@ final class SupportJudge {
   private void cap(Trial trial, Supports.Across across) {
     for (long offset = across.from(); offset <= across.to(); offset++) {
       for (int k = trial.from; k <= trial.to(); k++) {
-        Stretch stretch = trial.stretch(offset, k);
         long deepest = trial.capTop - trial.capDeep + 1;
+        // A cap over a leg that ends in the air is not cut short where the leg ends.
+        Stretch stretch = trial.stretch(offset, k, deepest - 1);
         if (stretch.low().isEmpty()) {
           stretch.blocks().forEach(at -> obstacles(trial, at, deepest, trial.capTop, true));
           continue;
@@ -188,7 +195,10 @@ final class SupportJudge {
   /// bridge sets `in_water`, and a cap has to clear it.
   private void claim(Trial trial, Position block, long bottom, long top, boolean cap) {
     trial.low = Math.min(trial.low, bottom);
-    SupportColumns.Column read = columns.below(block.x(), block.z(), trial.read, bottom);
+    SupportColumns.Column read =
+        trial.row.bearing() == Supports.Bearing.NONE
+            ? firm.above(block.x(), block.z(), trial.read, bottom - 1)
+            : trial.columns().below(block.x(), block.z(), trial.read, bottom);
     obstacles(trial, block, bottom, top, cap);
 
     long waterFrom = cap ? bottom - question.clearOverWater() : bottom;
@@ -395,20 +405,34 @@ final class SupportJudge {
       return from + row.thick() - 1;
     }
 
-    Stretch stretch(long across, int station) {
+    /// The columns as this support sees them.
+    SupportColumns columns() {
+      return row.bearing() == Supports.Bearing.ROCK ? columns : firm;
+    }
+
+    /// @param floor with no bearing, the height the blocks stop above
+    Stretch stretch(long across, int station, long floor) {
       List<Position> blocks = question.walk().stretch(across, question.first() + station);
       long lowest = Long.MAX_VALUE;
       long below = Long.MIN_VALUE;
       boolean bears = true;
       for (Position block : blocks) {
         footprint.add(column(block));
-        OptionalLong found = columns.below(block.x(), block.z(), read).bearing();
+        boolean hangs = row.bearing() == Supports.Bearing.NONE;
+        OptionalLong found =
+            hangs
+                ? firm.above(block.x(), block.z(), read, floor).bearing()
+                : columns().below(block.x(), block.z(), read).bearing();
+        if (hangs && found.isEmpty()) {
+          found = OptionalLong.of(floor);
+        } else if (found.isPresent()) {
+          bearings.put(column(block), found.getAsLong());
+        }
         if (found.isEmpty()) {
           fault("no_bearing");
           bears = false;
           continue;
         }
-        bearings.put(column(block), found.getAsLong());
         lowest = Math.min(lowest, found.getAsLong());
         if (found.getAsLong() < top) {
           below = Math.max(below, found.getAsLong());

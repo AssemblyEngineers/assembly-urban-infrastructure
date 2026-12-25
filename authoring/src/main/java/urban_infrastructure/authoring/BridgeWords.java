@@ -157,20 +157,22 @@ final class BridgeWords {
     };
   }
 
-  /// The spans, every support that is not where the type wants it and what was checked.
+  /// The spans, what hangs over an end without an abutment, every support that is not where the
+  /// type wants it and what was checked.
   static String summary(
       BridgeDesign design,
       Supports.Answer.Placed placed,
       TypeLayout layout,
       List<Position> trees,
+      boolean grounded,
       CheckReport report) {
     var text = new StringBuilder();
-    int spans = spans(design, layout);
-    text.append(spans)
-        .append(spans == 1 ? " span" : " spans, the longest")
-        .append(spans == 1 ? " of " : " ")
-        .append(placed.longestSpan())
-        .append(placed.longestSpan() == 1 ? " station." : " stations.");
+    if (grounded) {
+      nothingToBridge(text, design);
+    } else {
+      tellSpans(text, spans(design, layout), placed.longestSpan());
+    }
+    tellOpen(text, design, layout);
     List<SolvedSupport> legs = layout.line().supports();
     int i = 0;
     while (i < legs.size()) {
@@ -183,6 +185,57 @@ final class BridgeWords {
     tellFelled(text, trees);
     text.append(design.line().positionsTold(design.problem().element()));
     return text.append(" Checked: ").append(String.join(", ", report.ran())).append('.').toString();
+  }
+
+  private static void tellSpans(StringBuilder text, int spans, long longest) {
+    if (spans == 0) {
+      text.append("No span.");
+      return;
+    }
+    text.append(spans)
+        .append(spans == 1 ? " span" : " spans, the longest")
+        .append(spans == 1 ? " of " : " ")
+        .append(longest)
+        .append(longest == 1 ? " station." : " stations.");
+  }
+
+  private static void nothingToBridge(StringBuilder text, BridgeDesign design) {
+    StructureLine line = design.line();
+    Name host = design.problem().element().element(StructureMembers.CARRIES.name());
+    text.append("Nothing to bridge: the ground reaches the deck of ")
+        .append(host.text())
+        .append(" everywhere from station ")
+        .append(line.first())
+        .append(" to station ")
+        .append(line.last())
+        .append('.');
+  }
+
+  /// Says how much of the deck hangs over each end that has no abutment.
+  private static void tellOpen(StringBuilder text, BridgeDesign design, TypeLayout layout) {
+    TypeSpec.Ends ends = design.type().spec().abutments();
+    int length = design.line().last() - design.line().first();
+    int first = length + 1;
+    int last = -1;
+    for (int[] held : held(design, layout)) {
+      first = Math.min(first, held[0]);
+      last = Math.max(last, held[1]);
+    }
+    if (!ends.atStart() && first > 0) {
+      hangs(text, first, "start");
+    }
+    if (!ends.atEnd() && last < length) {
+      hangs(text, length - last, "end");
+    }
+  }
+
+  private static void hangs(StringBuilder text, int stations, String end) {
+    text.append(' ')
+        .append(stations)
+        .append(stations == 1 ? " station hangs" : " stations hang")
+        .append(" over the open ")
+        .append(end)
+        .append('.');
   }
 
   /// Says which trees the bridge fells, so that somebody can see them before accepting.
@@ -204,20 +257,31 @@ final class BridgeWords {
     text.append('.');
   }
 
-  /// The openings between what holds the deck: the two abutments and every support that stands.
-  private static int spans(BridgeDesign design, TypeLayout layout) {
+  /// The first and last station of the stretch that each abutment and standing support covers.
+  private static List<int[]> held(BridgeDesign design, TypeLayout layout) {
+    TypeSpec.Ends ends = design.type().spec().abutments();
     int length = design.line().last() - design.line().first();
     var held = new ArrayList<int[]>();
-    held.add(new int[] {0, 0});
-    held.add(new int[] {length, length});
+    if (ends.atStart()) {
+      held.add(new int[] {0, 0});
+    }
+    if (ends.atEnd()) {
+      held.add(new int[] {length, length});
+    }
     for (Placement support : layout.placements()) {
       if (!support.leftOut()) {
         held.add(new int[] {support.from(), support.to()});
       }
     }
     held.sort(Comparator.comparingInt(stations -> stations[0]));
+    return held;
+  }
+
+  /// The openings between what holds the deck.
+  private static int spans(BridgeDesign design, TypeLayout layout) {
+    List<int[]> held = held(design, layout);
     int spans = 0;
-    int end = 0;
+    int end = held.isEmpty() ? 0 : held.getFirst()[1];
     for (int[] next : held) {
       if (next[0] - end > 1) {
         spans++;
@@ -275,7 +339,7 @@ final class BridgeWords {
   private static void rests(StringBuilder text, BridgeDesign design, Supports.Place place) {
     text.append(" The support wanted at station ").append(place.wanted());
     boolean capped = design.type().spec().supports().get(place.row()).cap().isPresent();
-    if (!capped && place.move() == 0) {
+    if (place.leftOut() || !capped && place.move() == 0) {
       text.append(" is left out: the ground takes every leg.");
       return;
     }

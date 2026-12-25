@@ -1,6 +1,8 @@
 package urban_infrastructure.authoring.check;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.Set;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -10,17 +12,60 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param guides each unbroken run of a guide that is built
 /// @param braces each straight line of a brace
 /// @param supports each leg of each support
-public record CheckMembers(List<Guide> guides, List<Brace> braces, List<Support> supports) {
+/// @param asked what the type and the structure ask of the cells where they are free to ask
+public record CheckMembers(
+    List<Guide> guides, List<Brace> braces, List<Support> supports, Asked asked) {
   /// Copies the lists.
   public CheckMembers {
     guides = List.copyOf(guides);
     braces = List.copyOf(braces);
     supports = List.copyOf(supports);
+    Objects.requireNonNull(asked, "a check needs what is asked");
+  }
+
+  /// The same held to what a type asks when it writes nothing.
+  public CheckMembers(List<Guide> guides, List<Brace> braces, List<Support> supports) {
+    this(guides, braces, supports, Asked.DEFAULT);
   }
 
   /// Nothing to hold the cells to.
   public static CheckMembers none() {
     return new CheckMembers(List.of(), List.of(), List.of());
+  }
+
+  /// What a column stands on to be held.
+  public enum Bearing {
+    /// Rock, three blocks deep.
+    ROCK,
+    /// One block of rock or soil that does not fall.
+    GROUND,
+    /// Nothing: the column may end in the air.
+    NONE
+  }
+
+  /// What a type and a structure ask of the finished cells where a person can change it.
+  ///
+  /// @param clearOverDeck the blocks over the deck that no guide or support beside it, and no brace
+  ///   from them, may take, 0 for none
+  /// @param floating whether cells need no path to the ground
+  /// @param abutments what the abutments stand on
+  /// @param maxStep the largest step between two columns of the deck that share a side
+  /// @param stretches the station columns of each stretch of deck between gaps, none for a deck
+  ///   without a gap
+  public record Asked(
+      long clearOverDeck,
+      boolean floating,
+      Bearing abutments,
+      long maxStep,
+      List<Set<Position>> stretches) {
+    /// What holds where nothing is written.
+    public static final Asked DEFAULT = new Asked(4, false, Bearing.ROCK, 1, List.of());
+
+    /// Copies the stretches.
+    public Asked {
+      Objects.requireNonNull(abutments, "an abutment stands on something");
+      stretches = stretches.stream().map(Set::copyOf).toList();
+    }
   }
 
   /// One run of a built guide, such as a rib, a cable or a chord.
@@ -52,12 +97,14 @@ public record CheckMembers(List<Guide> guides, List<Brace> braces, List<Support>
   /// @param joints the blocks of its joints, none for a line without them
   /// @param beside whether both the things it is on stand beside the deck, on one side, so that
   ///   none of it may stand over the deck. A beam across and a rafter are not beside it
+  /// @param clearOverDeck the clear height that its record writes, or empty for the type's
   public record Brace(
       List<Position> blocks,
       Set<Position> first,
       Set<Position> last,
       Set<Position> joints,
-      boolean beside) {
+      boolean beside,
+      OptionalLong clearOverDeck) {
     /// Checks the line and copies the collections.
     public Brace {
       blocks = List.copyOf(blocks);
@@ -67,6 +114,17 @@ public record CheckMembers(List<Guide> guides, List<Brace> braces, List<Support>
       first = Set.copyOf(first);
       last = Set.copyOf(last);
       joints = Set.copyOf(joints);
+      Objects.requireNonNull(clearOverDeck, "a line has a clear height or none of its own");
+    }
+
+    /// A line whose record writes no clear height.
+    public Brace(
+        List<Position> blocks,
+        Set<Position> first,
+        Set<Position> last,
+        Set<Position> joints,
+        boolean beside) {
+      this(blocks, first, last, joints, beside, OptionalLong.empty());
     }
   }
 
@@ -82,6 +140,10 @@ public record CheckMembers(List<Guide> guides, List<Brace> braces, List<Support>
   /// @param lastStation the last one
   /// @param fixed whether it stands at a fixed place, `at`, so that it has to be on bearing
   /// @param beside whether it stands beside the deck, so that none of it may stand over it
+  /// @param part the role its column is built of, empty when not said. Two supports of one part
+  ///   merge where they meet
+  /// @param entry the place of its record in the type's supports, from 0
+  /// @param bearing what it stands on
   public record Support(
       Set<Position> cells,
       Set<Position> column,
@@ -90,12 +152,30 @@ public record CheckMembers(List<Guide> guides, List<Brace> braces, List<Support>
       int firstStation,
       int lastStation,
       boolean fixed,
-      boolean beside) {
+      boolean beside,
+      String part,
+      int entry,
+      Bearing bearing) {
     /// Copies the collections.
     public Support {
       cells = Set.copyOf(cells);
       column = Set.copyOf(column);
       heads = List.copyOf(heads);
+      Objects.requireNonNull(part, "a part may be empty, not null");
+      Objects.requireNonNull(bearing, "a support stands on something");
+    }
+
+    /// A leg on rock, of a part that is not said.
+    public Support(
+        Set<Position> cells,
+        Set<Position> column,
+        List<Position> heads,
+        Position at,
+        int firstStation,
+        int lastStation,
+        boolean fixed,
+        boolean beside) {
+      this(cells, column, heads, at, firstStation, lastStation, fixed, beside, "", 0, Bearing.ROCK);
     }
   }
 }

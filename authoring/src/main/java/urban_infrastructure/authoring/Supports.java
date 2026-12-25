@@ -82,7 +82,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// | `protected` | A box the site protects |
 /// | `built` | Something built that `crosses` names |
 /// | `no_bearing` | A column with nothing that bears under it |
-/// | `on_ground` | The ground takes every leg of a repeated support, or a cap over them is unheld |
+/// | `on_ground` | The ground takes every leg of a repeated support, or a cap over them is unheld. It leaves the support out where `grounded` |
 /// | `loose_cap` | A part of the cap that nothing would hold |
 /// | `unnamed` | A block that is neither known natural ground nor named in `crosses` |
 /// | `spacing` | Moved to keep `least` or to mirror the others, or no layout keeps `least` |
@@ -129,9 +129,9 @@ public final class Supports {
   /// named in `crosses`. Either refuses the question at once.
   ///
   /// The wanted places of a row are those of `docs/types.md`: even spacing at `every`, or at `span`
-  /// where the structure has one, without the two ends where the abutments stand, or the one place
-  /// of `at`. A repeated support may stand up to `every - least` stations from its wanted place,
-  /// and one with `at` up to `within`.
+  /// where the structure has one, without the two ends, or the one place of `at`. A repeated
+  /// support may stand up to `every - least` stations from its wanted place, and one with `at` up
+  /// to `within`.
   ///
   /// A repeated support is left out when every place in its reach is barred by a roadway, a `keep`
   /// box, a protection, water that it may not stand in or something built that `crosses` names. A
@@ -216,6 +216,16 @@ public final class Supports {
     List<Position> stretch(long across, int station);
   }
 
+  /// What a support stands on.
+  public enum Bearing {
+    /// Rock, three blocks deep.
+    ROCK,
+    /// One block of rock or soil that does not fall.
+    GROUND,
+    /// Nothing: its legs end `down` blocks under their tops, or sooner on the ground.
+    NONE
+  }
+
   /// A run of offsets across the line, negative to the left, both ends included.
   public record Across(long from, long to) {
     /// Checks the order.
@@ -273,6 +283,8 @@ public final class Supports {
   /// @param spacing where it is wanted
   /// @param top the height of the highest block of its legs when its middle is at a station
   /// @param cap the beam on the legs
+  /// @param bearing what its legs stand on
+  /// @param down with no bearing, how many blocks a leg reaches from its top, and 0 otherwise
   public record Row(
       List<Across> legs,
       long footingOut,
@@ -280,7 +292,9 @@ public final class Supports {
       int thick,
       Spacing spacing,
       IntToLongFunction top,
-      Optional<Cap> cap) {
+      Optional<Cap> cap,
+      Bearing bearing,
+      long down) {
     /// Checks the values and copies the legs.
     public Row {
       legs = List.copyOf(legs);
@@ -290,6 +304,22 @@ public final class Supports {
       Objects.requireNonNull(spacing, "a support needs its wanted places");
       Objects.requireNonNull(top, "a support needs the height of its legs");
       Objects.requireNonNull(cap, "a support has a cap or none");
+      Objects.requireNonNull(bearing, "a support stands on something or on nothing");
+      require(
+          bearing == Bearing.NONE ? down >= 1 : down == 0,
+          "down is at least 1 with no bearing, and 0 otherwise");
+    }
+
+    /// A support on rock.
+    public Row(
+        List<Across> legs,
+        long footingOut,
+        long footingDeep,
+        int thick,
+        Spacing spacing,
+        IntToLongFunction top,
+        Optional<Cap> cap) {
+      this(legs, footingOut, footingDeep, thick, spacing, top, cap, Bearing.ROCK, 0);
     }
   }
 
@@ -325,8 +355,10 @@ public final class Supports {
   /// @param rows one for each support of the type, in the type's order
   /// @param maxSpan the type's `max_span`
   /// @param span the structure's own `span`, which replaces the `every` of repeated supports
-  /// @param startAbutment how many stations long the abutment at the first station is
-  /// @param endAbutment how many stations long the one at the last station is
+  /// @param startAbutment how many stations long the abutment at the first station is, 0 where that
+  ///   end has none
+  /// @param endAbutment how many stations long the one at the last station is, 0 where that end has
+  ///   none
   /// @param lowest the height of the lowest block of the deck, and of what hangs from it, or of the
   ///   deck it carries, in each column under it, by the column at height 0. Supports, caps and
   ///   abutments are not counted
@@ -339,6 +371,8 @@ public final class Supports {
   /// @param below the roadways, waters and built things that `crosses` names
   /// @param keepOut the boxes the structure may not touch
   /// @param world the blocks around it
+  /// @param grounded whether the ground reaches the deck everywhere, so that nothing has to span:
+  ///   `max_span` is not held, and a repeated support that the ground takes is left out
   public record Question(
       Walked walk,
       int first,
@@ -355,7 +389,8 @@ public final class Supports {
       boolean inWater,
       List<Below> below,
       KeepOut keepOut,
-      SupportWorld world) {
+      SupportWorld world,
+      boolean grounded) {
     /// Checks the values and copies the collections.
     public Question {
       Objects.requireNonNull(walk, "a question needs the walked line");
@@ -363,7 +398,7 @@ public final class Supports {
       rows = List.copyOf(rows);
       Objects.requireNonNull(maxSpan, "a question has max_span or none");
       require(span.isEmpty() || span.getAsLong() >= 1, "span is at least 1");
-      require(startAbutment >= 1 && endAbutment >= 1, "an abutment is at least 1 station long");
+      require(startAbutment >= 0 && endAbutment >= 0, "an abutment's length is 0 or more");
       lowest = Map.copyOf(lowest);
       require(!lowest.isEmpty(), "a structure has columns");
       highest = Map.copyOf(highest);
@@ -379,6 +414,44 @@ public final class Supports {
       Objects.requireNonNull(keepOut, "a question needs the boxes to keep off");
       Objects.requireNonNull(world, "a question needs the world");
     }
+
+    /// A question of a structure that does not lie on the ground.
+    public Question(
+        Walked walk,
+        int first,
+        int last,
+        List<Row> rows,
+        OptionalLong maxSpan,
+        OptionalLong span,
+        int startAbutment,
+        int endAbutment,
+        Map<Position, Long> lowest,
+        Map<Position, Long> highest,
+        long clearOverRoad,
+        long clearOverWater,
+        boolean inWater,
+        List<Below> below,
+        KeepOut keepOut,
+        SupportWorld world) {
+      this(
+          walk,
+          first,
+          last,
+          rows,
+          maxSpan,
+          span,
+          startAbutment,
+          endAbutment,
+          lowest,
+          highest,
+          clearOverRoad,
+          clearOverWater,
+          inWater,
+          below,
+          keepOut,
+          world,
+          false);
+    }
   }
 
   /// What [#place] answers.
@@ -387,14 +460,21 @@ public final class Supports {
     ///
     /// @param places every support of every row, by row and then along the line
     /// @param longestSpan the most stations between two neighboring supports or abutments
-    /// @param bearings the height of the highest block that bears in each column under the
+    /// @param bearings the height of the highest rock that bears in each column under the
     ///   structure, a support or a cap, by the column at height 0
-    record Placed(List<Place> places, long longestSpan, Map<Position, Long> bearings)
+    /// @param ground the height of the highest firm ground in each column of a support that does
+    ///   not ask for rock, and has some within its reach
+    record Placed(
+        List<Place> places,
+        long longestSpan,
+        Map<Position, Long> bearings,
+        Map<Position, Long> ground)
         implements Answer {
       /// Copies the collections.
       public Placed {
         places = List.copyOf(places);
         bearings = Map.copyOf(bearings);
+        ground = Map.copyOf(ground);
       }
     }
 

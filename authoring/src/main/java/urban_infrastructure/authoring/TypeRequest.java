@@ -106,6 +106,18 @@ public record TypeRequest(
     this(line, lower, kit, ground, roles, deck, Choices.none());
   }
 
+  /// A stretch of stations of the line where a bridge builds no deck, both ends included.
+  public record Gap(int from, int to) {
+    /// Checks the order.
+    ///
+    /// @throws IllegalArgumentException when `from` is past `to`, which is a fault of the caller
+    public Gap {
+      if (from > to) {
+        throw new IllegalArgumentException("a gap runs from " + from + " to " + to);
+      }
+    }
+  }
+
   /// What a structure can say for itself. Each value that is present wins over the type's.
   ///
   /// @param span a bridge's own `span`, which replaces the `every` of its repeated supports
@@ -114,13 +126,17 @@ public record TypeRequest(
   /// @param topHeight a wall's `top_height`
   /// @param returns a wall's `returns`
   /// @param lining a tunnel's `section`, the kit section that draws its lining
+  /// @param maxStep a bridge's `max_step`, the largest step of its deck
+  /// @param gaps a bridge's `gaps`
   public record Choices(
       OptionalLong span,
       Optional<String> top,
       OptionalLong topUp,
       OptionalLong topHeight,
       OptionalLong returns,
-      Optional<Name> lining) {
+      Optional<Name> lining,
+      long maxStep,
+      List<Gap> gaps) {
     /// Checks the values.
     ///
     /// @throws IllegalArgumentException when `span` is below 1, which is a fault of the caller
@@ -129,6 +145,23 @@ public record TypeRequest(
         throw new IllegalArgumentException(
             "span is " + span.getAsLong() + ", and it has to be at least 1");
       }
+      if (maxStep < 1) {
+        throw new IllegalArgumentException(
+            "max_step is " + maxStep + ", and it has to be at least 1");
+      }
+      gaps = List.copyOf(gaps);
+    }
+
+    /// The choices of a structure whose deck, if it has one, steps one block at most and has no
+    /// gap.
+    public Choices(
+        OptionalLong span,
+        Optional<String> top,
+        OptionalLong topUp,
+        OptionalLong topHeight,
+        OptionalLong returns,
+        Optional<Name> lining) {
+      this(span, top, topUp, topHeight, returns, lining, 1, List.of());
     }
 
     /// Nothing of the structure's own.

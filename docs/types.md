@@ -27,7 +27,7 @@ kind [`bridge`](../README.md#bridges) builds from any bridge type.
 | Soffit | The lowest cell of the deck at a station |
 | Guide | A named line along a structure, at its own height and to one side of it |
 | Role | A name for a block, which the kit defines |
-| Bearing | The highest natural rock block of a column of ground that has two more under it, as Earthworks tells rock from soil. Soil, loose blocks and anything built do not bear, so a column of a structure goes down through them |
+| Bearing | The highest natural rock block of a column of ground that has two more under it, as Earthworks tells rock from soil. Soil, loose blocks and anything built do not bear, so a column of a structure goes down through them. A support or an abutment of a bridge can ask for [other ground](#supports) |
 
 Every distance along a structure is in stations and every other distance is in blocks. On a run
 along x or z a station is a block. A run on a slant has a station for each step along x or z, so 12
@@ -178,11 +178,31 @@ every 6 blocks.
 | `braces` | Records | None | Straight members between guides |
 | `slots` | Records | None | Places other elements bind to |
 | `max_span` | Integer, 1 to 4096 | No limit | The most stations between two neighboring supports, not counting their own |
-| `abutment` | Role, kit | The `part` of the first support | What the wall under each end of the deck is built of. A type with no supports has to give it |
+| `abutment` | Role, kit | The `part` of the first support | What the wall under each end of the deck is built of. A type with abutments and no supports has to give it |
+| `abutments` | `both`, `start`, `end`, `none` | `both` | Which ends of the deck stand on an abutment |
+| `abutment_bearing` | `rock`, `ground` | What the first support stands on, or rock | What the abutments stand on |
+| `floating` | `no`, `yes` | `no` | Whether blocks may stand with no path to the ground |
+| `clear_over_deck` | Integer, 0 to 384 | 4 | The blocks over the deck that nothing beside it may take, 0 for none |
 
-A bridge always has an abutment at each end. The bridge and the ground decide its size, so a type
-gives only its role. An abutment counts as a support for `max_span`. A solve that finds a longer gap
-stops and gives both numbers.
+The bridge and the ground decide the size of an abutment, so a type gives only its role and what it
+stands on. `start` is the end at the structure's first station. An end without an abutment is open:
+the deck there hangs from the last support before it, which is no span, so `max_span` does not count
+it and the review gives its length. No repeated support stands at an end, open or not. A support with
+`at = 0` or `at = 1` can. A type with `abutments = none` writes neither `abutment` nor
+`abutment_bearing`.
+
+With `abutment_bearing` left out, the abutments stand on what the first support's `bearing` names, and
+on rock where that support has `bearing = none` or the type has no support.
+
+An abutment counts as a support for `max_span`. A solve that finds a longer gap stops and gives both
+numbers.
+
+With `floating = yes` the check does not ask for a path from each block to the ground. Everything else
+it asks stays.
+
+A guide or a support beside the deck may not stand over it within `clear_over_deck` blocks above it,
+its outermost column apart, and nor may a brace from them. A gantry beam lower than that needs a
+lower value on the type, or on its [own record](#braces).
 
 ### Supports
 
@@ -210,10 +230,20 @@ entries: the towers of a suspension bridge are one and its anchorages another.
 | `footing` | Role, kit | No footing | A wider base under each column |
 | `footing_out` | Integer, 1 to 16 | 1 | How far the footing reaches past the column all round. It is cut off at the ends of the structure. Beside the column, in a column of a bridge's deck, it ends under the deck, so that none of it stands over the road |
 | `footing_deep` | Integer, 1 to 64 | 1 | How deep the footing is |
+| `bearing` | `rock`, `ground`, `none` | `rock` | What its legs stand on. Bridges only |
+| `down` | Integer, 1 to 384 | | How many blocks a leg with `bearing = none` reaches from its top. Bridges only |
 
 Exactly one of `every` and `at` is given. A support with `at` stands at that place. Repeated ones
 stand at the places that [even spacing](#spacing) gives. A bridge has one at each place but the
-first and the last, where its abutments are.
+first and the last, whether or not an abutment stands there.
+
+A support with `bearing = rock` goes down to [bearing](#words). With `ground` it stands on the highest
+block of rock or soil that does not fall, one deep, so it stops on a flat of dirt. Gravel, sand and red
+sand fall, and nothing built counts. With `none` a leg reaches `down` blocks, its top included, and
+ends in the air, or sooner on such ground. It is never left out for want of bearing, and the rows of
+the check about bearing do not ask about it. It holds nothing up from the ground either, except where
+its lowest block stands on ground that a `ground` support would take. `down` belongs with `none` and
+is required there.
 
 The top of a support, which has a rise when `rise` or `share_rise` is not 0:
 
@@ -243,12 +273,17 @@ repeated support that the ground takes moves to another station instead.
 A cap runs across the whole deck, under the soffit. A support with `to` or a rise takes no cap.
 
 A support with any block under a leg or its footing where nothing bears is left out whole: legs, cap
-and footings. The review says `no_bearing` for each leg. It holds nothing, so neither `max_span` nor
+and footings. A support with `bearing = none` is not left out for this. The review says `no_bearing`
+for each leg. It holds nothing, so neither `max_span` nor
 `over = span` counts it. A solver that asks `Supports` where its supports can stand never meets this,
 since every support of an answer has bearing under it.
 
 A bridge's abutment stands on whatever bears under its columns. When nothing bears under any of
 them, the solve stops and gives the station.
+
+Where the ground reaches the deck of a carried stretch everywhere, there is nothing to bridge, and the
+review says so. The type is laid as usual. A repeated support that the ground takes is left out, where
+elsewhere it moves or the solve stops, and `max_span` is not held.
 
 A support's `at` or `every` is where the type wants it. A bridge's own `span` replaces `every`. A
 support that would reach past either end of the structure is moved in until it does not.
@@ -374,7 +409,7 @@ diagonals, rafters, stays, crossbeams and the solid spandrel of a stone arch are
 | `at` | Number, 0 to 1 | | Lays it once, at this fraction |
 | `reach` | Number, -1 to 1 | 0 | How much of the length along it ends |
 | `where` | `any`, `above`, `below` | `any` | Lays it only where `from` is above or below `to` |
-| `clear_over_deck` | Integer, 1 to 384 | Every line is laid | The clear blocks a line has to leave above a bridge's deck, see below |
+| `clear_over_deck` | Integer, 0 to 384 | Every line is laid | The clear blocks a line has to leave above a bridge's deck, see below |
 
 The kit's brace entry has four blocks, and the Engine picks one by the slope of each line: flat,
 gentle, diagonal or steep. A type does not name them.
@@ -399,18 +434,21 @@ A brace between two guides that both have `side = both` is laid on each side. Wi
 `side = both`. A brace with one end on such a guide and the other on a guide with another `side` is
 laid from both.
 
-Within 4 blocks above a bridge's deck, a brace whose two ends are on things beside the deck on one
-side may stand over the outermost column and no further in, its joints too, or the solve stops at
-`roadway_is_clear`. Higher than that it may pass over the road, as a stay of a fan can. This shows on
-bends, since a brace runs straight between its ends and so cuts the inside of a bend. A greater
-`across` moves it out, as the chords of `std_truss` stand at `across = 2`.
+Within the clear height above a bridge's deck, a brace whose two ends are on things beside the deck on
+one side may stand over the outermost column and no further in, its joints too, or the solve stops at
+`roadway_is_clear`. The clear height is the record's `clear_over_deck` where it writes one, and the
+type's otherwise, 4 unless the type says. Higher than that a brace may pass over the road, as a stay
+of a fan can. This shows on bends, since a brace runs straight between its ends and so cuts the inside
+of a bend. A greater `across` moves it out, as the chords of `std_truss` stand at `across = 2`.
 
-Only a bridge type has `clear_over_deck`, for a line that would cross the road. A line is not laid
-where a block of it or of its joints would stand above the top of the deck in its column with fewer
-clear blocks than that between them. This holds on level, climbing and bent lines alike, and whatever
-a site sets. The other lines of the record are laid. A block in the deck or under it does not count,
-so the member does nothing for a line that runs under the deck. A record without it has every line
-laid, however low.
+A record of `braces` in a bridge type can have `clear_over_deck` of its own, for lines that would cross
+the road. A line is not laid where a block of it or of its joints would stand above the top of the deck
+in its column with fewer clear blocks than that between them. This holds on level, climbing and bent
+lines alike, and whatever a site sets. The other lines of the record are laid. A block in the deck or
+under it does not count, so the member does nothing for a line that runs under the deck. A record
+without it has every line laid, however low. That is the record's default, not the type's: such a line
+beside the deck is still held to the type's `clear_over_deck` by `roadway_is_clear`. With 0 on the
+record, every line is laid and held to nothing.
 
 Beside the deck of a host, an end whose block is in a column of blocks that the deck stands in,
 whether at the deck's height or over or under it, moves outward from the line a block at a time
@@ -910,6 +948,7 @@ the field and the value:
 * a guide or a part further than 4096 blocks from its line
 * an offset at which the line cannot be laid past a bend, or at which it leaves the site. A
   structure needs up to two blocks of room to the edge of the site past its ends
+* `bearing = none` without `down`, or `abutment` or `abutment_bearing` with `abutments = none`
 * nothing bearing under any column of an abutment, under a column of a wall or a headwall, or
   under a foot of a drawn portal
 * a wall that would set no block, the ground standing at or above its top along the whole line
@@ -931,7 +970,7 @@ digest, refuses with `stale_solution` when it differs, and otherwise turns the f
 without deciding anything.
 
 These are read by the solver alone and leave nothing in the file but their results: `max_span`,
-`least`, `within`, `over`, `top`, `top_up`, `top_height`, `returns`, `method`, `min_cover`, every
+`abutments`, `abutment_bearing`, `floating`, `clear_over_deck`, `bearing`, `down`, `least`, `within`, `over`, `top`, `top_up`, `top_height`, `returns`, `method`, `min_cover`, every
 `share`, and `where`. `faces`, `holds` and the footing also go into the formation that Earthworks
 reads.
 

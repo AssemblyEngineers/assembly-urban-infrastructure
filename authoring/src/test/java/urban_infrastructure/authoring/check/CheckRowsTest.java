@@ -367,9 +367,10 @@ final class CheckRowsTest {
     Stopped stopped = bridge.check().stopped().orElseThrow();
 
     String reason =
-        "The finished cells of arch fail the check nothing_floats. Through the structure and the deck"
-            + " it carries, every cell connects to a support, an abutment, or a piece of a deck that"
-            + " lies on natural bearing. Cells"
+        "The finished cells of arch fail the check nothing_floats. Unless the type lets its cells"
+            + " float, every cell connects through the structure and the deck it carries to a support"
+            + " that stands on the ground, an abutment, a piece of a deck that lies on natural"
+            + " bearing, or a carried deck that lies on the ground. Cells"
             + " [0, 15, 0],"
             + " [1, 15, 0], [2, 15, 0], [3, 15, 0], [4, 15, 0], [5, 15, 0], [6, 15, 0],"
             + " [7, 15, 0], [8, 15, 0], [9, 15, 0], [0, 15, 1], [1, 15, 1], [2, 15, 1],"

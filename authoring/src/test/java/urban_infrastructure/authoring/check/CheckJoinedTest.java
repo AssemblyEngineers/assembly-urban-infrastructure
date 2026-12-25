@@ -17,7 +17,6 @@ import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
-import urban_infrastructure.Engine;
 
 /// The rows about members, each on the sound bridge with one thing about a member made wrong.
 ///
@@ -183,43 +182,68 @@ final class CheckJoinedTest {
         List.of(at(2, 11, 1), at(3, 11, 1), at(3, 12, 1)),
         HandBuilt.failed(report).get("roadway_is_clear"));
     String told = report.stopped().orElseThrow().summary();
-    assertTrue(told.contains("A gentler bend, or guides further out (across)"), told);
+    assertTrue(told.contains("A gentler bend, guides further out (across)"), told);
+  }
+
+  /// The deck is at 10, and a type that writes no `clear_over_deck` keeps 4 blocks clear.
+  @Test
+  void aGuideABraceAndASupportAreInTheWayUpToTheClearHeightOfTheType() {
+    assertEquals(
+        Set.of(at(2, 14, 1), at(4, 14, 1), at(6, 14, 1), at(8, 14, 1)), inTheWay(overhead()));
+    assertEquals(
+        Set.of(
+            at(2, 14, 1),
+            at(4, 14, 1),
+            at(6, 14, 1),
+            at(8, 14, 1),
+            at(3, 15, 1),
+            at(5, 15, 1),
+            at(7, 15, 1),
+            at(9, 15, 1)),
+        inTheWay(overhead().clearOverDeck(5)));
+    assertEquals(Set.of(), inTheWay(overhead().clearOverDeck(3)));
+    assertEquals(Set.of(), inTheWay(overhead().clearOverDeck(0)));
   }
 
   @Test
-  void theHeightABraceMustPassOverIsTheDefaultClearanceOverARoad() {
-    assertEquals(Engine.CLEAR_OVER_ROAD, CheckJoined.CLEAR_OVER_ROAD);
+  void aBraceIsHeldToTheClearHeightOfItsRecordWhereItWritesOne() {
+    HandBuilt lower = HandBuilt.bridge().set(2, 14, 1, HandBuilt.part("t400"));
+    lower.brace(List.of(at(2, 14, 1)), Set.of(), Set.of(), Set.of(), true, 3);
+    assertEquals(Set.of(), inTheWay(lower));
+
+    HandBuilt higher = HandBuilt.bridge().set(2, 18, 1, HandBuilt.part("t400")).clearOverDeck(0);
+    higher.brace(List.of(at(2, 18, 1)), Set.of(), Set.of(), Set.of(), true, 8);
+    assertEquals(Set.of(at(2, 18, 1)), inTheWay(higher));
   }
 
-  /// The deck is at 10, and a site keeps 4 blocks clear over a road where it sets no height.
-  @Test
-  void aBraceIsInTheWayUpToTheClearanceOverARoadAndAGuideOrASupportAtAnyHeight() {
+  private static Set<Position> inTheWay(HandBuilt bridge) {
+    return Set.copyOf(HandBuilt.failed(bridge.check()).getOrDefault("roadway_is_clear", List.of()));
+  }
+
+  /// A brace, its joint, a guide and a support beside the deck, each with a block 4 over it and one
+  /// 5 over it. Nothing holds these up, which other rows see.
+  private static HandBuilt overhead() {
     var brace = HandBuilt.part("t400");
-    // A later record of braces ranks under the first, and so does its joint.
-    var later = HandBuilt.part("t395");
-    var joint = HandBuilt.part("t994");
+    var joint = HandBuilt.part("t999");
     HandBuilt bridge =
         HandBuilt.bridge()
             .set(2, 14, 1, brace)
             .set(3, 15, 1, brace)
-            .set(9, 11, 1, later)
-            .brace(List.of(at(9, 11, 1)), Set.of(), Set.of(), Set.of(), true)
             .set(4, 14, 1, joint)
             .set(5, 15, 1, joint)
-            .set(7, 18, 1, BEAM)
-            .set(8, 18, 1, HandBuilt.PIER)
-            .support(Set.of(at(8, 18, 1)), List.of(), 8, false, true)
-            .brace(
-                List.of(at(2, 14, 1), at(3, 15, 1)),
-                Set.of(),
-                Set.of(),
-                Set.of(at(4, 14, 1), at(5, 15, 1)),
-                true)
-            .guide(Set.of(at(7, 18, 1)), true, List.of());
-
-    assertEquals(
-        Set.of(at(2, 14, 1), at(4, 14, 1), at(7, 18, 1), at(8, 18, 1), at(9, 11, 1)),
-        Set.copyOf(HandBuilt.failed(bridge.check()).get("roadway_is_clear")));
+            .set(6, 14, 1, BEAM)
+            .set(7, 15, 1, BEAM)
+            .set(8, 14, 1, HandBuilt.PIER)
+            .set(9, 15, 1, HandBuilt.PIER);
+    return bridge
+        .brace(
+            List.of(at(2, 14, 1), at(3, 15, 1)),
+            Set.of(),
+            Set.of(),
+            Set.of(at(4, 14, 1), at(5, 15, 1)),
+            true)
+        .guide(Set.of(at(6, 14, 1), at(7, 15, 1)), true, List.of())
+        .support(Set.of(at(8, 14, 1), at(9, 15, 1)), List.of(), 8, false, true);
   }
 
   @Test

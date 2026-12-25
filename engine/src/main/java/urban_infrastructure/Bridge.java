@@ -49,6 +49,19 @@ public final class Bridge {
   public static final Member IN_WATER =
       Member.optional(Member.choice(new Name("in_water"), "no", "yes"));
 
+  /// The first station of a record of [#GAPS].
+  public static final Member GAP_FROM = new Member(new Name("from"), Member.Type.INTEGER);
+
+  /// The last station of a record of [#GAPS].
+  public static final Member GAP_TO = new Member(new Name("to"), Member.Type.INTEGER);
+
+  /// The stretches of stations where the bridge builds no deck.
+  public static final Member GAPS =
+      Member.optional(Member.records(new Name("gaps"), GAP_FROM, GAP_TO));
+
+  /// The largest step between two columns of the deck that share a side, 1 when left out.
+  public static final Member MAX_STEP = Member.optional(new Name("max_step"), Member.Type.INTEGER);
+
   /// The ground the bridge asks of an earthwork that fits it, in Earthworks' format. The solve that
   /// writes `solved` writes it too.
   public static final Member FORMATION = Member.solvedDataFile(new Name("formation"));
@@ -165,6 +178,41 @@ public final class Bridge {
                 .choice("no", "No", "Supports keep out of water.")
                 .choice("yes", "Yes", "A support in water goes down to the bed.")
                 .defaultValue("no")
+                .build()));
+    declarations.add(
+        GAPS.withPresentation(
+                MemberPresentation.builder()
+                    .label("Gaps")
+                    .description(
+                        "Stretches of stations where the deck is left out. A bridge that carries"
+                            + " something has that element's deck.")
+                    .singular("Gap")
+                    .build())
+            .withFields(
+                GAP_FROM.withPresentation(
+                    MemberPresentation.builder()
+                        .label("From")
+                        .description("The first station without a deck.")
+                        .unit("stations")
+                        .minimum(0)
+                        .build()),
+                GAP_TO.withPresentation(
+                    MemberPresentation.builder()
+                        .label("To")
+                        .description("The last station without a deck.")
+                        .unit("stations")
+                        .minimum(0)
+                        .build())));
+    declarations.add(
+        MAX_STEP.withPresentation(
+            MemberPresentation.builder()
+                .label("Largest step")
+                .description(
+                    "The most blocks the deck may step between two columns that share a side.")
+                .unit("blocks")
+                .minimum(1)
+                .maximum(384)
+                .defaultValue(1)
                 .build()));
   }
 

@@ -14,7 +14,8 @@ draws and solves with.
 
 A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
 blocks that stay clear over a road and over water across its full width. The Engine shows editors
-their range of 1 to 64 and does not enforce it, so a bridge's solver stops on a value outside it.
+their range of 0 to 64 and does not enforce it, so a bridge's solver stops on a value outside it. 0
+asks for no room.
 
 [Structure types](docs/types.md) is the contract for the elements that say how a bridge, a wall or a
 tunnel is made. [Saved formats](docs/formats.md) is the contract for the file a solver saves its answer
@@ -242,7 +243,8 @@ element of this component, so a road solver can ask it whether a stretch should 
 
 A support stands on rock with two more under it. `SupportWorld.bearingBlocks` says which blocks
 those are: the rock and ore that Earthworks knows, and bedrock. Soil does not bear, and neither
-does anything built. Earthworks takes a block that a site lists only in `extra_natural` as rock, so a site that
+does anything built. A row with `Bearing.GROUND` stands on one block of rock or of soil that does not
+fall, and one with `Bearing.NONE` ends `down` blocks under its top. Earthworks takes a block that a site lists only in `extra_natural` as rock, so a site that
 lists a paving block there makes its paving bear. A solver gives the same method to the
 [check](#check), with `SupportWorld.naturalBlocks`, so that the two agree.
 
@@ -318,14 +320,14 @@ kinds it applies to. A later kind adds its rows to the table, or its name to the
 
 | Row | What holds | Added by |
 | --- | --- | --- |
-| `supports_reach_bearing` | Every column of a support and every abutment reaches natural bearing with no gap under it, and every cap is held. [What holds a structure up](#what-holds-a-structure-up) says how | Bridge |
-| `fixed_supports_on_bearing` | A support at a fixed place, such as a springing, a tower or an anchorage, stands on bearing, or has rock at the top of every one of its columns, where the ground holds it. None is missing otherwise | Bridge |
-| `nothing_floats` | Every cell shares a face with another on a path to a column of a support or an abutment, or is in a piece that lies on natural bearing and holds a cell of a deck. The path may run through the carried deck, as the Engine counts it. Rock that takes a column of a support counts as that column. Any other loose part that lies on the ground floats here, though the Engine would let it be | Bridge |
+| `supports_reach_bearing` | Every column of a support that stands on the ground and every abutment reaches its bearing with no gap under it, and every cap is held. [What holds a structure up](#what-holds-a-structure-up) says how | Bridge |
+| `fixed_supports_on_bearing` | A support at a fixed place that stands on the ground, such as a springing, a tower or an anchorage, is on its bearing, or has it at the top of every one of its columns, where the ground holds it. None is missing otherwise | Bridge |
+| `nothing_floats` | Every cell shares a face with another on a path to a column of a support that stands on the ground or of an abutment, or is in a piece that lies on the ground and holds a cell of a deck. The path may run through the carried deck, as the Engine counts it. Ground that takes a column of a support counts as that column. A support with `bearing = none` counts only where its lowest block stands on firm ground. Any other loose part that lies on the ground floats here, though the Engine would let it be. A type with `floating = yes` is not held to this row | Bridge |
 | `guides_are_continuous` | Each run of a built guide, such as a rib, a cable or a chord, is in one piece and reaches what holds it up, or the rock in a column of that, and the guide it carries on from. It also reaches a support that a guide next to it along the line touches, where the two guides touch | Bridge |
 | `braces_reach_both_ends` | Each line of a brace, such as a hanger, a post or a diagonal, is whole and reaches what each end is on, by a face or, on the same level, by a corner, as a line on a slant does. An end on a guide that is not built reaches some other block, and a line with two such ends, as a beam under a deck has, touches one anywhere along it | Bridge |
-| `roadway_is_clear` | No block of a guide or a support beside the deck stands over it, the deck's outermost blocks apart, since on a bend the column beside the deck and the one at its edge are at places the same block. A brace whose two ends are on such things on one side, and its joints, may pass over the deck only more than 4 blocks above it. That is the default of `clear_over_road`, and the row holds to it whatever a site sets | Bridge |
-| `fixed_supports_are_apart` | The columns of two supports at fixed places with a station of the line between them share no block. Two at neighboring stations may merge, as on the inner side of a bend. A longer bridge or a gentler bend keeps two apart | Bridge |
-| `deck_is_continuous` | The deck covers the column of every station, is one piece, and has no hole and no step of two blocks between columns that share a side. A hole is an area of at most 64 columns that the deck closes around. A structure with no deck fails, and so does one that sets no cell | Bridge |
+| `roadway_is_clear` | No block of a guide or a support beside the deck stands over it within the type's `clear_over_deck`, 4 unless the type says, the deck's outermost blocks apart, since on a bend the column beside the deck and the one at its edge are at places the same block. A brace whose two ends are on such things on one side, and its joints, may pass over the deck only above that, or above the `clear_over_deck` of its own record where it writes one. A site's `clear_over_road` does not change it | Bridge |
+| `fixed_supports_are_apart` | The columns of two supports of different parts at fixed places with a station of the line between them share no block. Two of one part merge, and so may two at neighboring stations, as on the inner side of a bend | Bridge |
+| `deck_is_continuous` | The deck covers the column of every station that no gap of the bridge takes, is one piece between gaps, and has no hole and no step larger than `max_step` between columns that share a side. A hole is an area of at most 64 columns that the deck closes around. A structure with no deck of its own or carried fails | Bridge |
 | `clearance_below` | Nothing of the structure stands in the clear height over a roadway or a water, but that the columns of supports and abutments may stand in water. Their caps may not | Bridge |
 | `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that only gives back the structure's own block may be in a box or a roadway. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Bridge |
 | `inside_declared_box` | Every cell that is set or cleared is inside the declared box, but for a cell that only gives back the structure's own block | Bridge |
@@ -335,6 +337,11 @@ kinds it applies to. A later kind adds its rows to the table, or its name to the
 A report sees only what these rows ask. The deck row does not see a notch in one side of a deck, or
 a lane that is missing beside the line. A stretch that passes over itself at another height fails it,
 since it reads the highest block of each column.
+
+The check is independent of the solver: it compares the finished cells with what the type and the
+structure ask for, not with an idea of a proper bridge. What they ask reaches it in the second
+argument, `CheckMembers`, whose `asked` holds the clear height, `floating`, what the abutments stand
+on, `max_step` and the stretches of deck between gaps.
 
 A stop names the first failed row, its sentence and its 16 lowest cells by y, then z, then x, and
 how many more there are, and then every other failed row. All rows run.
@@ -351,6 +358,54 @@ cells, takes about 90 ms on its first run and 20 to 40 ms after that.
 These were timed over a snapshot held in memory, so they leave out what the Engine takes to record
 each block that is read.
 
+#### Why a solve stops
+
+A type says what a structure is, and does not hold anybody to one kind of it. Taste is not the
+solver's concern. A solve stops for three reasons only:
+
+1. It can't be built: two parts need one block, a name is not in the kit, or a value means nothing.
+2. It would do damage: it takes somebody's block, enters a keep box, a protection or the room over
+   what it crosses, or leaves a block that would fall or pop off.
+3. The result does not match the design: the type says a hanger reaches the deck, and it ends a
+   block short.
+
+A rule that is none of these is a default of a type or a setting that a person can change, or it is
+not there. Each later kind of structure follows this, and a new stop or row joins the tables here with
+its reason.
+
+| Row of the check | Reason | What changes it |
+| --- | --- | --- |
+| `supports_reach_bearing` | Design: the type stands the support on the ground | A support's `bearing`, a type's `abutment_bearing` |
+| `fixed_supports_on_bearing` | Design: the same, for a support at `at` | `bearing` |
+| `nothing_floats` | Damage: a block that nothing holds | `floating` |
+| `guides_are_continuous` | Design: a guide that the type draws is broken or ends short | The type |
+| `braces_reach_both_ends` | Design: a brace ends short of what it joins | The type |
+| `roadway_is_clear` | Design: something stands in the clear height the type asks for | `clear_over_deck` |
+| `fixed_supports_are_apart` | Can't be built: two parts need one block | One part for both |
+| `deck_is_continuous` | Design: the deck is not the one asked for | `gaps`, `max_step` |
+| `clearance_below` | Damage: it enters the room over a road or water | `clear_over_road`, `clear_over_water` |
+| `cells_allowed` | Damage: a keep box, a protection, a road or somebody's block | `keep` |
+| `inside_declared_box` | Damage: a block outside what the solve said it would touch | |
+| `removals_allowed` | Damage: it would remove somebody's block | |
+| `water_unchanged` | Damage: it would take or move water | `in_water` |
+
+| Stop of a bridge's solver | Reason | What changes it |
+| --- | --- | --- |
+| A name, a section, a brace or a role that the kit or the site lacks, or a block that the Engine cannot turn | Can't be built | The kit |
+| A value outside its range, two members or fields that contradict each other, a gap outside the line or over every station, a setting outside 0 to 64 | Can't be built | The value |
+| A line of fewer than 2 stations, a support longer than the structure, a deck too wide for a bend, a line that leaves the site or that the format cannot hold | Can't be built | |
+| Ground that the snapshot does not hold | Can't be built | The site |
+| A brace with nothing to be placed from, or a slot that the Engine cannot place | Can't be built | The type |
+| A step of the deck larger than `max_step`, a run steeper than `max_grade` | Design | `max_step`, `max_grade` |
+| A span over `max_span`, or no layout that keeps `least` | Design | `max_span`, `least`, `span` |
+| A support that the type stands on the ground and that finds none, or that the ground takes whole where the deck does not lie on it | Design | `bearing` |
+| An abutment with nothing that bears under it | Design | `abutments`, `abutment_bearing` |
+| A part of a cap that nothing would hold | Damage | The type |
+| A keep box, a protection, a road, something built or water in the way of the structure or of a support | Damage | `keep`, `crosses`, `in_water`, the line |
+| A water source that the plan would make and that could pour out | Damage | |
+| Leaves or vines whose trunk the snapshot lacks, a tree that cannot be felled cleanly, logs that no grown leaf touches, a torch or other block left on nothing | Damage | |
+| A carried deck over blocks of the bridge's own | Damage | Roll the bridge back |
+
 #### What holds a structure up
 
 The rows find a support, an abutment and the deck by the parts of the cells alone. The deck is the
@@ -361,7 +416,8 @@ wins](docs/types.md#which-cell-wins).
 
 * A column goes down through the other cells of the structure and the carried deck to the first
   block of the world, which has to bear: a block that bears with two more under it, as [structure
-  types](docs/types.md#words) say. No column of a support is let off.
+  types](docs/types.md#words) say, or for [`bearing = ground`](docs/types.md#supports) one block of
+  firm ground. No column of a support that stands on the ground is let off.
 * A column of an abutment that does not reach rock is let off when the block directly under it is
   natural ground and no plant, and it shares a side with a column of the same abutment that does.
 * Each connected stretch of a cap has to share a face with a column of its own support, or have the
@@ -375,8 +431,9 @@ Which columns a support ought to have cannot be read from its cells. A leg that 
 altogether beside one that stands is not seen, and neither is a whole place of a repeated support
 when its cap hangs from the deck.
 
-A patch of soil two or more blocks wide with no rock under it can stop the solve. An abutment column
-that ends over it is let off only beside one that reaches rock, and on a slant there may be none.
+A patch of soil two or more blocks wide with no rock under it can stop the solve of a type that asks
+for rock. An abutment column that ends over it is let off only beside one that reaches rock, and on a
+slant there may be none. `abutment_bearing = ground` takes the soil.
 
 ### Members of a host
 
@@ -618,8 +675,9 @@ of it from a first to a last station. `StructureLine` and `KeepOut` in
 * A run lies between two neighboring corners that lie on stations, and its grade is its rise or fall
   over its number of stations. A run steeper than `max_grade`, with two neighboring stations in the
   stretch, stops the solve. The grades are compared exactly.
-* A deck may not step two blocks or more between two columns that share a side. It is checked twice,
-  along the line and then in the cells the Engine gives the deck.
+* A deck may not step two blocks or more between two columns that share a side, or, for a bridge with
+  `max_step`, more than that. It is checked twice, along the line and then in the cells the Engine
+  gives the deck.
 * The first check is made before anything is laid. The kind of the structure gives the deck's
   width, as offsets across the line, so it asks for this check.
   * A column has the height of the nearest station in plan, the earlier one when two are as near,
@@ -770,6 +828,8 @@ carries. It takes [the members of a structure](#the-members-of-a-structure) and 
 | `span` | Integer | The stations from one repeated support to the next, 1 or more, in place of the type's `every`. Only a type with a repeated support takes it, so `std_beam` does not |
 | `crosses` | Elements | Elements with the [members of a host](#members-of-a-host) that the bridge passes over |
 | `in_water` | Word | `no`, the default, or `yes`: whether legs, footings and abutments may stand in water |
+| `gaps` | Records | Stretches of stations where the bridge builds no deck, each with `from` and `to`, both counted in, such as `gaps = [{ from = 10 to = 12 }]`. Stations are the line's, as for `from` and `to` of a bridge. Not with `carries` |
+| `max_step` | Integer | The most blocks the deck may step between two columns that share a side, 1 to 384, 1 by default |
 | `formation` | Data file | What the solver saved for earthworks, in Earthworks' format. The solver writes it |
 
 `type` is any bridge type, `std_piers` by default: one of the six that ship, or one the site has,
@@ -794,6 +854,14 @@ whose legs are all in the ground: it stays there, and the review lists it as lef
 no layout stops with the reason, a box and, where one is at fault, the member, and nothing is
 written.
 
+[Why a solve stops](#why-a-solve-stops) gives the reason for each stop. A stretch of a carried deck
+with natural ground directly under all of it is no stop: the type is laid as usual, a support that the
+ground takes is left out, `max_span` is not held, and the review says that there is nothing to bridge.
+
+A deck with `gaps` is not drawn there, and nothing else changes: supports and abutments stand where
+they would, and a guide or brace of the type is laid as usual. A brace that ends on the deck in a gap
+reaches nothing and stops the solve at `braces_reach_both_ends`.
+
 A bridge declares a box: the columns of its line or stretch, widened by how far its deck, guides,
 braces, supports and footings reach, and inside a sharp bend as far as those lie from the stretch,
 from the bottom of the world to 8 blocks over the highest of these, within the site. The solver
@@ -803,12 +871,10 @@ cell outside it that the bridge sets, and allows one that the plan clears, as pa
 plant or because it would be left on nothing, or gives back where the bridge stood before. Besides
 what the check holds it to, a bridge stops on:
 
-* a line of fewer than 3 stations
+* a line of fewer than 2 stations
 * a deck too wide for a bend of its line, with the corner and the member that gives the line
-* a stretch of a carried deck with natural ground directly under all of it, which leaves nothing
-  to bridge
 * an abutment in a roadway that `crosses` names, or in the clear height over it
-* a `clear_over_road` or `clear_over_water` outside 1 to 64
+* a `clear_over_road` or `clear_over_water` outside 0 to 64
 * leaves or vines in its way whose trunk the snapshot does not hold, and a tree that cannot be
   felled without leaving a block on nothing
 * logs in its way that [no grown leaf touches](#trees-plants-and-the-ground-under-a-bridge)
@@ -882,16 +948,16 @@ with `std_truss` on lines 16 to 112 blocks long and the other two on lines up to
 right-angle bend, two bends and a turn back, with bends of radius 3 and more and decks 1 to 9 wide.
 What stopped:
 
-* two supports that would take one block on a bend: the two towers of a suspension bridge up to
-  about 60 blocks long, and the springings of an arch up to about 24. On the tightest of these a
-  tower also stands over the road beyond the bend
+* two supports of different parts that would take one block on a bend, such as a tower and an
+  anchorage of a short suspension bridge. Two towers, or two springings, are of one part and merge.
+  On a tight bend a tower can also stand over the road beyond the bend
 * a turn back whose legs are near each other, such as 16 blocks apart under a deck 9 wide, where
   what stands beside the line cannot be laid past the bends
 * a copy of a type whose hangers lean, on some bends, where their blocks join nothing
 
 A straight line can stop too. A suspension bridge needs 10 stations, since an anchorage is 10 long,
-and an arch 6. On a slant, two supports of one side can take a block together: a suspension bridge
-stopped there at some lengths up to 68 stations, and an arch up to 16, which a longer bridge avoids.
+and an arch 6. On a slant, two supports of one side can take a block together, and where their parts differ,
+as a tower's and an anchorage's do, the bridge stops. A longer one avoids it.
 So can a bridge that carries a deck which climbs on a slant, where a hanger or a post does not reach
 what it is on.
 
@@ -904,10 +970,10 @@ all of them from 38 stations, only the upper ones from 31, and none from 11 to 3
 
 On a bend a cable can share a column with the edge of the deck, since both round to the same
 blocks, and the diagonals of a truss and their joints can stand over the outer columns. The check
-does not count those columns. A guide or a support beside the deck that reaches further in stops the
-solve at `roadway_is_clear`, and so does a brace from such things that does it within 4 blocks above
-the deck. A gentler bend, or guides further out (`across`), keeps it off. Higher than that a brace
-may pass over the road, as a stay of a fan can. A truss with its chords one block from the deck
+does not count those columns. A guide or a support beside the deck that reaches further in within the
+type's `clear_over_deck` stops the solve at `roadway_is_clear`, and so does a brace from such things
+that does it. A gentler bend, guides further out (`across`) or a lower clear height keeps it off.
+Higher than that a brace may pass over the road, as a stay of a fan can. A truss with its chords one block from the deck
 stops on many bends, so `std_truss` has them two out, which leaves a slot one block wide open
 between each parapet and its truss. The towers of a suspension bridge stand out beside its girders,
 so on a bend the inner leg of one reaches well toward the middle of the turn.

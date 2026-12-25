@@ -24,7 +24,7 @@ final class TypeText {
       Map.of("bridge_type", "max_span", "wall_type", "thick", "tunnel_type", "rib");
 
   /// The words of every choice, by their places. No word has two but `floor`, which is read by its
-  /// field.
+  /// field, and those of the fields in [#FIELD_CHOICES].
   private static final List<List<String>> CHOICES =
       List.of(
           List.of("center", "left", "right", "both"),
@@ -40,6 +40,14 @@ final class TypeText {
           List.of("nothing", "water"),
           List.of("bored", "covered", "either"),
           List.of("headwall", "collar", "flush"));
+
+  /// The fields whose words other choices have at other places.
+  private static final Map<String, List<String>> FIELD_CHOICES =
+      Map.of(
+          "abutments", List.of("both", "start", "end", "none"),
+          "abutment_bearing", List.of("rock", "ground"),
+          "bearing", List.of("rock", "ground", "none"),
+          "floating", List.of("no", "yes"));
 
   private static final List<String> LAYER_SIDES = List.of("all", "roof", "walls", "floor");
 
@@ -176,6 +184,9 @@ final class TypeText {
   }
 
   private static int place(String field, String word) {
+    if (FIELD_CHOICES.containsKey(field)) {
+      return FIELD_CHOICES.get(field).indexOf(word);
+    }
     if (field.equals("where") && LAYER_SIDES.contains(word)) {
       return LAYER_SIDES.indexOf(word);
     }

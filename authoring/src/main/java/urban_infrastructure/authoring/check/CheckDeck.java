@@ -20,10 +20,10 @@ final class CheckDeck {
 
   private CheckDeck() {}
 
-  /// The columns that the deck has to cover and does not, the cells of every step of two blocks or
-  /// more between two columns that share a side, those of every piece of the deck but the largest,
-  /// and the missing cells of every hole. A structure without a deck fails with all its cells too,
-  /// and one that sets no cell with every column, whatever deck it carries.
+  /// The columns that the deck has to cover and does not, the cells of every step larger than the
+  /// design allows between two columns that share a side, those of every piece of the deck but the
+  /// largest of each stretch between gaps, and the missing cells of every hole. A structure without
+  /// a deck fails with all its cells too.
   static Collection<Position> broken(CheckCells cells) {
     var tops = new HashMap<Position, Long>();
     for (Position at : cells.deck()) {
@@ -33,24 +33,24 @@ final class CheckDeck {
     if (tops.isEmpty()) {
       broken.addAll(cells.set().keySet());
     }
-    boolean nothing = cells.set().isEmpty();
     for (Position station : cells.request().deckColumns()) {
-      if (nothing || !tops.containsKey(column(station))) {
+      if (!tops.containsKey(column(station))) {
         broken.add(station);
       }
     }
-    broken.addAll(steps(tops));
-    broken.addAll(loosePieces(tops));
+    CheckMembers.Asked asked = cells.members().asked();
+    broken.addAll(steps(tops, asked.maxStep()));
+    broken.addAll(loosePieces(tops, asked));
     broken.addAll(holes(tops));
     return broken;
   }
 
-  private static List<Position> steps(Map<Position, Long> tops) {
+  private static List<Position> steps(Map<Position, Long> tops, long most) {
     var steps = new ArrayList<Position>();
     tops.forEach((column, top) -> {
       for (Position next : CheckCells.beside(column)) {
         Long other = tops.get(next);
-        if (other != null && Math.abs(other - top) >= 2) {
+        if (other != null && Math.abs(other - top) > most) {
           steps.add(at(column, top));
         }
       }
@@ -58,15 +58,16 @@ final class CheckDeck {
     return steps;
   }
 
-  /// The top cells of the pieces that are left when the largest is taken out, the one with the
-  /// lowest cell where two are as large. Two columns are of one piece when they share a side and
-  /// their tops differ by one at most.
-  private static List<Position> loosePieces(Map<Position, Long> tops) {
+  /// The top cells of the pieces that are left when the largest of each stretch of deck is taken
+  /// out, the one with the lowest cell where two are as large. A deck without a gap is one stretch.
+  /// Two columns are of one piece when they share a side and their tops differ by no more than a
+  /// step may be.
+  private static List<Position> loosePieces(Map<Position, Long> tops, CheckMembers.Asked asked) {
     var pieces = new ArrayList<List<Position>>();
     var seen = new HashSet<Position>();
     for (Position start : new TreeMap<>(tops).keySet()) {
       if (seen.add(start)) {
-        pieces.add(piece(start, tops, seen));
+        pieces.add(piece(start, tops, seen, asked.maxStep()));
       }
     }
     Comparator<List<Position>> largest = Comparator.comparingInt(List::size);
@@ -74,11 +75,24 @@ final class CheckDeck {
         largest
             .reversed()
             .thenComparing(piece -> piece.stream().min(Position::compareTo).orElseThrow()));
-    return pieces.stream().skip(1).flatMap(List::stream).toList();
+
+    var kept = new HashSet<List<Position>>();
+    if (asked.stretches().isEmpty()) {
+      pieces.stream().findFirst().ifPresent(kept::add);
+    }
+    for (Set<Position> stretch : asked.stretches()) {
+      var columns = new HashSet<Position>();
+      stretch.forEach(at -> columns.add(column(at)));
+      pieces.stream()
+          .filter(piece -> piece.stream().anyMatch(at -> columns.contains(column(at))))
+          .findFirst()
+          .ifPresent(kept::add);
+    }
+    return pieces.stream().filter(piece -> !kept.contains(piece)).flatMap(List::stream).toList();
   }
 
   private static List<Position> piece(
-      Position start, Map<Position, Long> tops, Set<Position> seen) {
+      Position start, Map<Position, Long> tops, Set<Position> seen, long most) {
     var piece = new ArrayList<Position>();
     var next = new ArrayDeque<>(List.of(start));
     while (!next.isEmpty()) {
@@ -87,7 +101,7 @@ final class CheckDeck {
       piece.add(at(column, top));
       for (Position side : CheckCells.beside(column)) {
         Long other = tops.get(side);
-        if (other != null && Math.abs(other - top) <= 1 && seen.add(side)) {
+        if (other != null && Math.abs(other - top) <= most && seen.add(side)) {
           next.add(side);
         }
       }

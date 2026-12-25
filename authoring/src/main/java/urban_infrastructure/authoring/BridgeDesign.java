@@ -4,6 +4,7 @@ import earthworks.authoring.Formation;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +16,7 @@ import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
@@ -68,9 +70,12 @@ record BridgeDesign(
   private static final Name HOST_WIDTH = new Name("width");
 
   /// The least and the most that a clear height of the site may be.
-  private static final long LEAST_CLEAR = 1;
+  private static final long LEAST_CLEAR = 0;
 
   private static final long MOST_CLEAR = 64;
+
+  /// The largest `max_step` that a bridge may write.
+  private static final long MOST_STEP = 384;
 
   /// Reads the design of the solve's target.
   ///
@@ -250,14 +255,13 @@ record BridgeDesign(
 
   private static void requireLength(Element structure, StructureLine line) {
     int stations = line.last() - line.first() + 1;
-    if (stations < 3) {
+    if (stations < 2) {
       String reason =
           "The bridge "
               + structure.name().text()
               + " is "
               + stations
-              + " stations long, too short for one span: it needs an abutment at each end and at"
-              + " least one station between them.";
+              + " station long, too short for a line: it needs at least 2 stations.";
       throw new Refusal(reason, around(line.stations())).at(line.source());
     }
   }
@@ -265,7 +269,7 @@ record BridgeDesign(
   private static TypeDeck hostDeck(
       Problem problem, StructureLine line, Set<Position> carried, Set<Position> stretch) {
     Element structure = problem.element();
-    for (Member member : List.of(Bridge.WIDTH, StructureMembers.SECTION)) {
+    for (Member member : List.of(Bridge.WIDTH, StructureMembers.SECTION, Bridge.GAPS)) {
       if (structure.has(member.name())) {
         throw refuse(
             structure,
@@ -414,7 +418,74 @@ record BridgeDesign(
         OptionalLong.empty(),
         OptionalLong.empty(),
         OptionalLong.empty(),
-        Optional.empty());
+        Optional.empty(),
+        maxStep(structure, line),
+        gaps(structure, line));
+  }
+
+  private static long maxStep(Element structure, StructureLine line) {
+    if (!structure.has(Bridge.MAX_STEP.name())) {
+      return 1;
+    }
+    long written = structure.integer(Bridge.MAX_STEP.name());
+    if (written < 1 || written > MOST_STEP) {
+      throw refuse(
+          structure,
+          line,
+          Bridge.MAX_STEP,
+          "The max_step of "
+              + structure.name().text()
+              + " is "
+              + written
+              + ". Write from 1 to "
+              + MOST_STEP
+              + ", or leave it out.");
+    }
+    return written;
+  }
+
+  /// The stretches without a deck, each within the stations of the bridge. A bridge keeps a deck at
+  /// one station at least.
+  private static List<TypeRequest.Gap> gaps(Element structure, StructureLine line) {
+    Name member = Bridge.GAPS.name();
+    var gaps = new ArrayList<TypeRequest.Gap>();
+    int count = structure.has(member) ? structure.count(member) : 0;
+    var open = new BitSet();
+    for (int i = 0; i < count; i++) {
+      RecordValue record = structure.record(member, i);
+      long from = record.integer(Bridge.GAP_FROM.name());
+      long to = record.integer(Bridge.GAP_TO.name());
+      if (from < line.first() || to > line.last() || from > to) {
+        var subject = new StopSubject(structure.name(), member, i);
+        String reason =
+            "The gap "
+                + (i + 1)
+                + " of "
+                + structure.name().text()
+                + " runs from station "
+                + from
+                + " to station "
+                + to
+                + ". Write from no later than to, both from "
+                + line.first()
+                + " to "
+                + line.last()
+                + ".";
+        throw new Refusal(reason, around(line.stations())).at(subject);
+      }
+      gaps.add(new TypeRequest.Gap((int) from, (int) to));
+      open.set((int) from, (int) to + 1);
+    }
+    if (open.cardinality() == line.last() - line.first() + 1) {
+      throw refuse(
+          structure,
+          line,
+          Bridge.GAPS,
+          "The gaps of "
+              + structure.name().text()
+              + " leave no station with a deck. Leave a station between or beside them.");
+    }
+    return gaps;
   }
 
   /// A clear height of the site. The Engine takes the declared range as a hint only.

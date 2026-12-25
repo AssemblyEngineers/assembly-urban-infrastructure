@@ -42,13 +42,24 @@ final class SupportColumns {
 
   private final SupportWorld world;
 
+  /// Whether firm ground one block deep bears, in place of rock.
+  private final boolean ground;
+
   /// A column as it was asked for.
-  private record Read(long x, long z, long from, long down) {}
+  ///
+  /// @param floor the height a column that ends in the air stops above, or the lowest long
+  private record Read(long x, long z, long from, long down, long floor) {}
 
   private final Map<Read, Column> read = new HashMap<>();
 
   SupportColumns(SupportWorld world) {
+    this(world, false);
+  }
+
+  /// @param ground whether firm ground bears, as for a support that does not ask for rock
+  SupportColumns(SupportWorld world, boolean ground) {
     this.world = world;
+    this.ground = ground;
   }
 
   /// The column at x and z, from a height down to its bearing.
@@ -63,7 +74,15 @@ final class SupportColumns {
   ///
   /// @throws Uncaptured when a cell on the way was not captured
   Column below(long x, long z, long from, long down) {
-    return read.computeIfAbsent(new Read(x, z, from, down), this::read);
+    return read.computeIfAbsent(new Read(x, z, from, down, Long.MIN_VALUE), this::read);
+  }
+
+  /// The column at x and z of a leg that may end in the air, from a height down to the ground or to
+  /// the block at `floor`, which is not read. Without ground above it, its bearing is `floor`.
+  ///
+  /// @throws Uncaptured when a cell on the way was not captured
+  Column above(long x, long z, long from, long floor) {
+    return read.computeIfAbsent(new Read(x, z, from, floor, floor), this::read);
   }
 
   private Column read(Read from) {
@@ -72,7 +91,8 @@ final class SupportColumns {
     var trees = new ArrayList<Long>();
     int rock = 0;
     OptionalLong bearing = OptionalLong.empty();
-    for (long y = from.from(); y > from.from() - DEEPEST; y--) {
+    int deep = ground ? 1 : BEARING_DEEP;
+    for (long y = from.from(); y > Math.max(from.floor(), from.from() - DEEPEST); y--) {
       if (bearing.isPresent() && y < from.down()) {
         break;
       }
@@ -80,9 +100,9 @@ final class SupportColumns {
       BlockState state = world.block(at).orElseThrow(() -> new Uncaptured(at));
       boolean owned = world.owned(at);
 
-      rock = !owned && world.bears(at) ? rock + 1 : 0;
-      if (rock == BEARING_DEEP && bearing.isEmpty()) {
-        bearing = OptionalLong.of(y + BEARING_DEEP - 1);
+      rock = !owned && (ground ? world.firm(at) : world.bears(at)) ? rock + 1 : 0;
+      if (rock == deep && bearing.isEmpty()) {
+        bearing = OptionalLong.of(y + deep - 1);
         if (y < from.down()) {
           break;
         }

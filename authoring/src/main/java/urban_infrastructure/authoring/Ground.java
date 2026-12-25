@@ -19,6 +19,18 @@ public interface Ground {
   /// place and a wall with a column over one stop the solve.
   OptionalLong bearing(long x, long z);
 
+  /// The height of the highest block in a column that holds a support with some bearing. Ground
+  /// that does not say is rock all through.
+  default OptionalLong bearing(long x, long z, Supports.Bearing bearing) {
+    return bearing(x, z);
+  }
+
+  /// Whether the ground reaches the deck everywhere, so that there is no span to hold to
+  /// `max_span`.
+  default boolean holdsDeck() {
+    return false;
+  }
+
   /// The height of the highest natural ground in a column, which a wall's crest follows.
   long surface(long x, long z);
 
@@ -27,7 +39,8 @@ public interface Ground {
   /// @return how many stations to move it, or why it is left out
   Stand stand(SupportPlace place);
 
-  /// How many stations long the abutment at one end of a bridge is, at least 1.
+  /// How many stations long the abutment at one end of a bridge is, at least 1. It is asked only of
+  /// an end that the type gives an abutment.
   int abutment(boolean atStart);
 
   /// Whether the ground behind a wall's end falls away, so that the wall has to turn back.

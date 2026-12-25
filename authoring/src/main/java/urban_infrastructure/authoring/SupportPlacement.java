@@ -43,6 +43,10 @@ final class SupportPlacement {
   private final Supports.Question question;
   private final int length;
   private final SupportColumns columns;
+
+  /// The columns as a support sees them that does not ask for rock.
+  private final SupportColumns firm;
+
   private final SupportJudge judge;
 
   /// Judges as the bridge would with `in_water`.
@@ -65,8 +69,9 @@ final class SupportPlacement {
     this.question = question;
     this.length = question.last() - question.first();
     this.columns = new SupportColumns(question.world());
-    this.judge = new SupportJudge(question, columns, question.inWater());
-    this.wading = new SupportJudge(question, columns, true);
+    this.firm = new SupportColumns(question.world(), true);
+    this.judge = new SupportJudge(question, columns, firm, question.inWater());
+    this.wading = new SupportJudge(question, columns, firm, true);
   }
 
   /// The length in stations of the span that was too long, once [#answer] has refused a layout for
@@ -153,8 +158,15 @@ final class SupportPlacement {
     for (Map.Entry<Position, Long> entry : lowest.entrySet()) {
       Position column = entry.getKey();
       long low = entry.getValue();
-      SupportColumns.Column read = columns.below(column.x(), column.z(), low);
-      read.bearing().ifPresent(height -> bearings.put(column, height));
+      SupportColumns.Column read;
+      try {
+        read = columns.below(column.x(), column.z(), low);
+        read.bearing().ifPresent(height -> bearings.put(column, height));
+      } catch (SupportColumns.Uncaptured rockless) {
+        // Firm ground over no rock still ends what is crossed. What needs rock reads again and
+        // stops for itself.
+        read = firm.below(column.x(), column.z(), low);
+      }
 
       var here = new ArrayList<Map.Entry<Fault, Long>>();
       List<Supports.Below> there = named.getOrDefault(column, List.of());
@@ -246,7 +258,7 @@ final class SupportPlacement {
           List.of(Places.block(Ratio.of(at.at()).times(length), length, row.thick()));
       case Supports.Every every -> {
         List<Long> places = Places.even(length, question.span().orElse(every.every()), row.thick());
-        // The abutments stand at the two ends.
+        // No support that repeats stands at an end, whether or not an abutment does.
         yield places.subList(1, places.size() - 1);
       }
     };
@@ -288,8 +300,7 @@ final class SupportPlacement {
     }
 
     var wanted = new Wanted(row, from, here, free);
-    boolean fixed = support.spacing() instanceof Supports.At;
-    boolean refused = free.isEmpty() && (fixed || !faults.isEmpty());
+    boolean refused = free.isEmpty() && refuses(support, faults);
     int told = stops.size();
     if (refused) {
       refuse(wanted, support, faults);
@@ -306,6 +317,19 @@ final class SupportPlacement {
       }
     }
     return refused ? Optional.empty() : Optional.of(wanted);
+  }
+
+  /// Whether a support with no free place is a fault. A fixed one always is. A repeated one is
+  /// where something that would fail bars it, unless the ground takes it at every such place under
+  /// a deck that lies on the ground, where there is nothing to build.
+  private boolean refuses(Supports.Row support, TreeMap<Integer, SupportJudge.Barred> faults) {
+    if (support.spacing() instanceof Supports.At) {
+      return true;
+    }
+    boolean held =
+        question.grounded()
+            && faults.values().stream().allMatch(barred -> barred.reason().equals("on_ground"));
+    return !faults.isEmpty() && !held;
   }
 
   /// A support that water keeps out, so that `in_water` would let it stand, or would have the
@@ -357,8 +381,13 @@ final class SupportPlacement {
     reject(barred.reason(), barred.box(), station, barred.crossed());
   }
 
+  /// The most stations between neighbors: none where the ground holds the deck.
+  private OptionalLong maxSpan() {
+    return question.grounded() ? OptionalLong.empty() : question.maxSpan();
+  }
+
   private Supports.Answer layout(List<List<Wanted>> rows) {
-    OptionalLong max = question.maxSpan();
+    OptionalLong max = maxSpan();
     Optional<List<List<Integer>>> found = search(rows, max);
     if (found.isEmpty()) {
       refuseLayout(rows);
@@ -370,7 +399,8 @@ final class SupportPlacement {
         max.isEmpty() ? found.get() : search(rows, OptionalLong.empty()).orElseThrow();
     var places = new ArrayList<Supports.Place>();
     var held = new ArrayList<int[]>();
-    var all = new TreeMap<>(bearings);
+    var rock = new TreeMap<>(bearings);
+    var ground = new TreeMap<Position, Long>();
     for (int i = 0; i < rows.size(); i++) {
       Supports.Row support = question.rows().get(i);
       int standing = 0;
@@ -385,10 +415,10 @@ final class SupportPlacement {
         SupportJudge.Standing stands = wanted.free().get(from);
         places.add(standing(wanted, support, from, spanned));
         held.add(new int[] {from, from + support.thick() - 1});
-        all.putAll(stands.bearings());
+        (support.bearing() == Supports.Bearing.ROCK ? rock : ground).putAll(stands.bearings());
       }
     }
-    return new Supports.Answer.Placed(places, longestSpan(held), all);
+    return new Supports.Answer.Placed(places, longestSpan(held), rock, ground);
   }
 
   private Supports.Place leftOut(Wanted wanted, Supports.Row support) {
@@ -504,6 +534,7 @@ final class SupportPlacement {
     return search.any(slots).map(SupportPlacement::lists);
   }
 
+  /// The search among the places. An end without an abutment has no length to it.
   private SupportSearch search(OptionalLong span) {
     return new SupportSearch(
         length,
@@ -562,7 +593,8 @@ final class SupportPlacement {
         + cap;
   }
 
-  /// The most stations between two neighbors among the abutments and the supports.
+  /// The most stations between two neighbors among the abutments and the supports. What lies past
+  /// the last of these at an end without an abutment is between no two.
   private long longestSpan(List<int[]> supports) {
     long longest = 0;
     for (long[] gap : gaps(supports)) {
@@ -574,10 +606,17 @@ final class SupportPlacement {
   /// The first and last station of each stretch that no abutment or support holds.
   private List<long[]> gaps(List<int[]> supports) {
     var held = new ArrayList<>(supports);
-    held.add(new int[] {0, Math.min(question.startAbutment(), length + 1) - 1});
-    held.add(new int[] {Math.max(0, length + 1 - question.endAbutment()), length});
+    if (question.startAbutment() > 0) {
+      held.add(new int[] {0, Math.min(question.startAbutment(), length + 1) - 1});
+    }
+    if (question.endAbutment() > 0) {
+      held.add(new int[] {Math.max(0, length + 1 - question.endAbutment()), length});
+    }
     held.sort(Comparator.comparingInt(stations -> stations[0]));
     var gaps = new ArrayList<long[]>();
+    if (held.isEmpty()) {
+      return gaps;
+    }
     long end = held.getFirst()[1];
     for (int[] next : held) {
       if (next[0] - end - 1 > 0) {
@@ -618,12 +657,12 @@ final class SupportPlacement {
     for (List<Wanted> row : rows) {
       reached.add(row.stream().flatMap(wanted -> wanted.free().keySet().stream()).toList());
     }
-    long max = question.maxSpan().orElseThrow();
+    long max = maxSpan().orElseThrow();
     return gaps(held(reached)).stream().filter(gap -> gap[1] - gap[0] + 1 > max).findFirst();
   }
 
   private long[] widestOfShortest(List<List<Wanted>> rows, List<List<Integer>> loose) {
-    long low = question.maxSpan().orElseThrow() + 1;
+    long low = maxSpan().orElseThrow() + 1;
     long high = longestSpan(held(loose));
     List<List<Integer>> best = loose;
     while (low < high) {

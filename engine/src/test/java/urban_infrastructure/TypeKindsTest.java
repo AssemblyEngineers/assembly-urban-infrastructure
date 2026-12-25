@@ -47,7 +47,10 @@ final class TypeKindsTest {
 
     assertKind(kind, "wall_type", table("Wall types"));
     assertFields(kind, "courses", table("Courses"));
-    assertFields(kind, "supports", without(table("Supports"), "cap", "cap_deep", "cap_out"));
+    assertFields(
+        kind,
+        "supports",
+        without(table("Supports"), "cap", "cap_deep", "cap_out", "bearing", "down"));
     assertFields(kind, "guides", without(table("Guides"), "over"), "top", "foot");
     assertFields(kind, "braces", without(table("Braces"), "clear_over_deck"));
     assertSharedRecords(kind);
@@ -187,7 +190,7 @@ final class TypeKindsTest {
     if (row.written().matches("-?\\d+")) {
       expected =
           Optional.of(scalar(Long.parseLong(row.written()), member.type() == Member.Type.INTEGER));
-    } else if (member.type() == Member.Type.CHOICE) {
+    } else if (member.type() == Member.Type.CHOICE && row.written().startsWith("`")) {
       expected = Optional.of(new MemberPresentation.ChoiceValue(words(row.written()).getFirst()));
     }
     assertEquals(expected, declaration.facts().defaultValue(), at);

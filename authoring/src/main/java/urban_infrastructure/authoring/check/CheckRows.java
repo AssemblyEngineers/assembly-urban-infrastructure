@@ -20,19 +20,21 @@ final class CheckRows {
       List.of(
           new CheckRow(
               "supports_reach_bearing",
-              "Every column of a support and every abutment reaches natural bearing with no gap under"
-                  + " it, and every cap is held.",
+              "Every column of a support that stands on the ground and every abutment reaches its"
+                  + " bearing with no gap under it, and every cap is held.",
               BRIDGES,
               CheckSupports::unsupported),
           new CheckRow(
               "fixed_supports_on_bearing",
-              "Every support at a fixed place is on bearing.",
+              "Every support at a fixed place that stands on the ground is on its bearing.",
               BRIDGES,
               CheckJoined::unfounded),
           new CheckRow(
               "nothing_floats",
-              "Through the structure and the deck it carries, every cell connects to a support, an"
-                  + " abutment, or a piece of a deck that lies on natural bearing.",
+              "Unless the type lets its cells float, every cell connects through the structure and"
+                  + " the deck it carries to a support that stands on the ground, an abutment, a"
+                  + " piece of a deck that lies on natural bearing, or a carried deck that lies on"
+                  + " the ground.",
               BRIDGES,
               CheckSupports::floating),
           new CheckRow(
@@ -47,22 +49,22 @@ final class CheckRows {
               CheckJoined::brokenBraces),
           new CheckRow(
               "roadway_is_clear",
-              "No guide or support beside the deck stands over it, its outermost blocks apart, and"
-                  + " no brace from them is within "
-                  + CheckJoined.CLEAR_OVER_ROAD
-                  + " blocks above it. A gentler bend, or guides further out (across), keeps them"
-                  + " off it.",
+              "No guide or support beside the deck stands over it within the clear height of the"
+                  + " type, its outermost blocks apart, and no brace from them within that of its"
+                  + " record or of the type. A gentler bend, guides further out (across) or a lower"
+                  + " clear_over_deck keeps them off it.",
               BRIDGES,
               CheckJoined::overDeck),
           new CheckRow(
               "fixed_supports_are_apart",
-              "Two fixed supports with a station between them share no block. A longer bridge or a"
-                  + " gentler bend keeps them apart.",
+              "Two fixed supports of different parts with a station between them share no block. A"
+                  + " longer bridge, a gentler bend or one part for both keeps them apart.",
               BRIDGES,
               CheckJoined::overlapping),
           new CheckRow(
               "deck_is_continuous",
-              "The deck covers every station in one piece, with no hole and no step of two blocks.",
+              "The deck covers every station that is not in a gap, in one piece between gaps, with no"
+                  + " hole and no step larger than max_step.",
               BRIDGES,
               CheckDeck::broken),
           new CheckRow(

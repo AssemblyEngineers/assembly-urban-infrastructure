@@ -67,7 +67,8 @@ final class TypeRecords {
                     "The guide it holds up. Left out, it holds up the structure.",
                     "How far its top is above what it holds. 0 ends directly under it."),
                 cap,
-                supportFooting()));
+                supportFooting(),
+                supportGround()));
     return supports("What holds the bridge up.", group, fields);
   }
 
@@ -182,9 +183,10 @@ final class TypeRecords {
             facts(
                     "Clear over the deck",
                     "Leaves out a line that would leave fewer clear blocks than this above the deck."
-                        + " Lines under the deck are laid. Left out, every line is laid.")
+                        + " Lines under the deck are laid. Left out, every line is laid, and one"
+                        + " beside the deck is held to the type's clear_over_deck.")
                 .unit(BLOCKS),
-            1,
+            0,
             MAX_UP);
     return braces(group, GUIDE_OR_SUPPORT, List.of(clear));
   }
@@ -297,6 +299,33 @@ final class TypeRecords {
     fields.add(up("rise", "Rise", rise));
     fields.add(
         share("share_rise", "Rise share", "Adds this share of the structure's length to rise."));
+    return fields;
+  }
+
+  /// What a bridge's support stands on.
+  private static List<Declaration> supportGround() {
+    var fields = new ArrayList<Declaration>();
+    fields.add(
+        choice(
+            "bearing",
+            facts("Bearing", "What its legs stand on.")
+                .choice("rock", "Rock", "Rock, three blocks deep.")
+                .choice("ground", "Ground", "Any rock or soil that does not fall.")
+                .choice("none", "None", "Nothing: its legs end in the air after down blocks.")
+                .defaultValue("rock"),
+            "rock",
+            "ground",
+            "none"));
+    fields.add(
+        integer(
+            "down",
+            facts(
+                    "Down",
+                    "With no bearing, how many blocks a leg reaches from its top. It ends sooner on"
+                        + " the ground.")
+                .unit(BLOCKS),
+            1,
+            MAX_UP));
     return fields;
   }
 

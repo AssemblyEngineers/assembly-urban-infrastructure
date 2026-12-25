@@ -114,8 +114,8 @@ final class TypeStopTest {
             bridge(
                 "guides = [{ name = a side = both }]"
                     + " braces = [{ brace = x from = a to = a to_side = opposite every = 4"
-                    + " clear_over_deck = 0 }]",
-                "record 1 of braces: clear_over_deck is 0, outside 1 to 384",
+                    + " clear_over_deck = -1 }]",
+                "record 1 of braces: clear_over_deck is -1, outside 0 to 384",
                 field("braces", 0, "clear_over_deck")),
             bridge(
                 "supports = [{ part = p every = 6 at = 1/2 }]",

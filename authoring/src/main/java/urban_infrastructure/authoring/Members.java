@@ -31,7 +31,40 @@ final class Members {
   static CheckMembers of(
       Frame frame, Map<GuideRun, Set<Position>> drawn, SupportLayout supports, BraceLayout braces) {
     var members = new Members(frame, drawn, supports.legs());
-    return new CheckMembers(members.guides(), members.braces(braces), supports.members());
+    return new CheckMembers(
+        members.guides(), members.braces(braces), supports.members(), members.asked());
+  }
+
+  /// What the type and the structure ask of the cells.
+  private CheckMembers.Asked asked() {
+    return new CheckMembers.Asked(
+        frame.spec.clearOverDeck(),
+        frame.spec.floating(),
+        CheckMembers.Bearing.valueOf(frame.spec.abutmentBearing().name()),
+        frame.request.choices().maxStep(),
+        stretches());
+  }
+
+  /// The station columns of each stretch of deck between gaps, none where the deck has no gap.
+  private List<Set<Position>> stretches() {
+    if (frame.request.choices().gaps().isEmpty()) {
+      return List.of();
+    }
+    List<Position> stations = frame.request.line().stations();
+    var stretches = new ArrayList<Set<Position>>();
+    Set<Position> stretch = null;
+    for (int station = frame.first; station <= frame.last(); station++) {
+      if (frame.inGap(station)) {
+        stretch = null;
+        continue;
+      }
+      if (stretch == null) {
+        stretch = new LinkedHashSet<>();
+        stretches.add(stretch);
+      }
+      stretch.add(stations.get(station));
+    }
+    return stretches;
   }
 
   private List<CheckMembers.Guide> guides() {
@@ -80,7 +113,7 @@ final class Members {
     for (long across : frame.across(leg.sign(), support.across(), support.wide())) {
       for (int k = leg.place().from(); k <= leg.place().to(); k++) {
         for (Position at : frame.walk.stretch(across, frame.first + k)) {
-          OptionalLong rock = frame.request.ground().bearing(at.x(), at.z());
+          OptionalLong rock = frame.request.ground().bearing(at.x(), at.z(), support.bearing());
           for (long y = low; rock.isPresent() && y <= Math.min(high, rock.getAsLong()); y++) {
             taken.add(new Position(at.x(), y, at.z()));
           }
@@ -140,7 +173,8 @@ final class Members {
               blocks(on.first()),
               blocks(on.last()),
               Set.copyOf(line.jointBlocks()),
-              beside));
+              beside,
+              on.clearOverDeck()));
     }
     return lines;
   }

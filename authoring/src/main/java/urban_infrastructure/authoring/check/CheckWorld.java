@@ -18,17 +18,30 @@ import org.assemblyengine.authoring.api.SnapshotWorld;
 /// @param natural whether a block, by its id, is natural ground or what grows on it, which a
 ///   structure may replace and remove
 /// @param bears whether a block, by its id, is rock that bears a structure
+/// @param firm whether a block, by its id, is rock or soil that does not fall, which bears a
+///   support written with `bearing = ground`
 /// @param bottom the lowest height of the world. The API gives a solver no way to ask for it:
 ///   `problem.bounds()` is the site's box, which can end above it. The caller has to know which
 ///   dimension it builds in, -64 in the overworld of 1.20 and 0 in the nether and the end. What
 ///   lies below it is taken to bear. `minecraft:bedrock` in the world is judged by the two tables
 ///   like any block: Earthworks' do not list it, `SupportWorld`'s add it
 public record CheckWorld(
-    SnapshotWorld snapshot, Predicate<String> natural, Predicate<String> bears, long bottom) {
+    SnapshotWorld snapshot,
+    Predicate<String> natural,
+    Predicate<String> bears,
+    long bottom,
+    Predicate<String> firm) {
   /// Checks the parts.
   public CheckWorld {
     Objects.requireNonNull(snapshot, "a check needs the snapshot");
     Objects.requireNonNull(natural, "a check needs to know which blocks are natural");
     Objects.requireNonNull(bears, "a check needs to know which blocks bear");
+    Objects.requireNonNull(firm, "a check needs to know which blocks are firm ground");
+  }
+
+  /// A world whose only firm ground is what bears.
+  public CheckWorld(
+      SnapshotWorld snapshot, Predicate<String> natural, Predicate<String> bears, long bottom) {
+    this(snapshot, natural, bears, bottom, bears);
   }
 }

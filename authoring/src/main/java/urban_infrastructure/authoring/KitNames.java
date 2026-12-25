@@ -31,7 +31,7 @@ final class KitNames {
     guides();
     sections();
     supports();
-    role(spec.abutment().orElseThrow(), "abutment", -1, "abutment");
+    spec.abutment().ifPresent(abutment -> role(abutment, "abutment", -1, "abutment"));
   }
 
   private void wall() {

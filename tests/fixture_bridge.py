@@ -799,6 +799,97 @@ def piers_in_wide_water(runtime, target):
         assert not gained, sorted(gained)[:8]
 
 
+# Types that a proper bridge would not be drawn from: one with open ends, one whose legs end in the
+# air and one with a beam that leaves two blocks clear over the road.
+OWN_TYPES = """bridge_type open_ends {
+  abutments = none
+  guides = [{ name = edge side = both }]
+  supports = [{ part = pier every = 8 }]
+}
+bridge_type stilted {
+  guides = [{ name = edge side = both }]
+  supports = [{ part = pier every = 8 bearing = none down = 4 }]
+}
+bridge_type low_beam {
+  clear_over_deck = 2
+  guides = [{ name = edge side = both }]
+  supports = [{ name = post part = pier every = 9 side = both across = 3 long = 1 wide = 1 rise = 3 }]
+  braces = [{ brace = crossbeam from = post to = post to_side = opposite }]
+}
+"""
+
+
+def open_ends_and_legs_in_the_air(runtime, target):
+    """A bridge without abutments hangs over its ends from its piers, and a leg with no bearing
+    ends in the air. Both plan with no finding, since the deck holds what hangs."""
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        prepare(
+            site,
+            OWN_TYPES
+            + own("open", 13, "type = open_ends")
+            + own("stilts", 19, "type = stilted"),
+        )
+        inputs = selectors(site)
+        designs = {name: ("bridge.ae", BRIDGE_FILES) for name in ("open", "stilts")}
+        summaries = solve_and_accept(ae, site, inputs, designs)
+        assert "over the open start." in summaries["open"], summaries
+        assert "over the open end." in summaries["open"], summaries
+
+        cells, _ = planned(ae, site, inputs)
+        assert_deck(cells["open"], 13)
+        assert_deck(cells["stilts"], 19)
+        # No wall stands under the ends of the open deck.
+        assert not [at for at in cells["open"] if at[0] in (2, 29) and at[1] < DECK]
+        # A leg of the stilts reaches 4 blocks down from under the deck and no further.
+        legs = [at for at in cells["stilts"] if 4 < at[0] < 27 and at[1] < DECK]
+        assert legs and min(y for _, y, _ in legs) == DECK - 4, sorted(legs)[:8]
+
+
+def a_low_beam_and_a_gap(runtime, target):
+    """A beam two blocks over the road where the type asks for no more, and a deck with a gap where
+    the bridge asks for one."""
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        prepare(
+            site,
+            OWN_TYPES
+            + own("gantry", 16, "type = low_beam")
+            + own("gap", 26, "gaps = [{ from = 4 to = 5 }]", first=5, last=25),
+        )
+        inputs = selectors(site)
+        designs = {name: ("bridge.ae", BRIDGE_FILES) for name in ("gantry", "gap")}
+        solve_and_accept(ae, site, inputs, designs)
+
+        cells, _ = planned(ae, site, inputs)
+        over = {z for x, y, z in cells["gantry"] if y == DECK + 3}
+        assert set(range(14, 19)) <= over, sorted(over)
+        deck = columns(cells["gap"], DECK)
+        assert not deck & {(x, z) for x in (9, 10) for z in range(24, 29)}, sorted(deck)
+        assert {(8, 26), (11, 26)} <= deck, sorted(deck)
+
+
+def nothing_to_bridge(runtime, target):
+    """A carried road that lies on the ground everywhere solves, says that there is nothing to
+    bridge, and plans with no finding, also where the type leaves no block at all."""
+    ae = runtime / "ae"
+    filled = {
+        (x, y, z): "dirt" if y > TOP - SOIL_DEPTH else "stone"
+        for x in range(2, 30)
+        for y in range(FLOOR + 1, TOP + 1)
+        for z in range(11, 22)
+    }
+    for kind in ("std_piers", "std_truss"):
+        with private_site(target) as site:
+            prepare(site, bridge("arch", ("carries = road", f"type = {kind}")))
+            (site / "road.ae").write_text(ROAD)
+            inputs = selectors(site, filled)
+            designs = {"road": ("road.ae", ROAD_FILES), "arch": ("bridge.ae", BRIDGE_FILES)}
+            summary = solve_and_accept(ae, site, inputs, designs)["arch"]
+            assert summary.startswith("Nothing to bridge"), (kind, summary)
+            planned(ae, site, inputs)
+
+
 # Each has sites of its own, so they can run side by side.
 BRIDGE_CHECKS = (
     own_paths,
@@ -814,4 +905,7 @@ BRIDGE_CHECKS = (
     changes_under_a_climbing_road,
     changes_under_torches,
     a_tree_an_earthwork_felled_too,
+    open_ends_and_legs_in_the_air,
+    a_low_beam_and_a_gap,
+    nothing_to_bridge,
 )

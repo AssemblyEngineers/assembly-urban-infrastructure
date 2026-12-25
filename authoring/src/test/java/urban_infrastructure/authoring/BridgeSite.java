@@ -376,8 +376,8 @@ final class BridgeSite {
             return members.getOrDefault("max_grade", new Rational(1, 6));
           }
           if (asked.equals("record")) {
-            var boxes = (List<?>) members.get(((Name) arguments[0]).text());
-            return proxy(RecordValue.class, (_, _) -> boxes.get((Integer) arguments[1]));
+            var records = (List<?>) members.get(((Name) arguments[0]).text());
+            return record(records.get((Integer) arguments[1]));
           }
           String member =
               arguments[0] instanceof Member declared
@@ -385,6 +385,14 @@ final class BridgeSite {
                   : ((Name) arguments[0]).text();
           return answer(asked, members, member, arguments);
         });
+  }
+
+  /// A record that is a box, or the fields of a record by name.
+  private static RecordValue record(Object record) {
+    return proxy(
+        RecordValue.class,
+        (_, field) ->
+            record instanceof Map<?, ?> fields ? fields.get(((Name) field[0]).text()) : record);
   }
 
   @SuppressWarnings("unchecked")

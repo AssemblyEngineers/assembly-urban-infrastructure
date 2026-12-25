@@ -634,6 +634,18 @@ public record StructureLine(
   /// @param right the highest offset
   /// @throws Refusal for the step at the earliest station, or when the band cannot be laid
   public void requireSteps(long left, long right) {
+    requireSteps(left, right, 1, "");
+  }
+
+  /// As [#requireSteps(long, long)], for a deck that may step `most` blocks, as a bridge's
+  /// `max_step` says.
+  ///
+  /// @throws Refusal for a larger step
+  public void requireSteps(long left, long right, long most) {
+    requireSteps(left, right, most, " Or set max_step higher.");
+  }
+
+  private void requireSteps(long left, long right, long most, String advice) {
     Map<Position, Integer> deck = deck(left, right);
     var columns =
         deck.keySet().stream()
@@ -648,7 +660,7 @@ public record StructureLine(
         var beside = new Position(column.x() + side.x(), 0, column.z() + side.z());
         Integer other = deck.get(beside);
         if (other != null) {
-          requireStep(column, deck.get(column), beside, other);
+          requireStep(column, deck.get(column), beside, other, most, advice);
         }
       }
     }
@@ -667,6 +679,17 @@ public record StructureLine(
   /// @param deck the cells of the deck, in any order
   /// @throws Refusal for the step
   public void requireDeckSteps(Collection<Position> deck) {
+    requireDeckSteps(deck, 1, "");
+  }
+
+  /// As [#requireDeckSteps(Collection)], for a deck that may step `most` blocks.
+  ///
+  /// @throws Refusal for a larger step
+  public void requireDeckSteps(Collection<Position> deck, long most) {
+    requireDeckSteps(deck, most, " Or set max_step higher.");
+  }
+
+  private void requireDeckSteps(Collection<Position> deck, long most, String advice) {
     var tops = new HashMap<Position, Long>();
     for (Position at : deck) {
       tops.merge(new Position(at.x(), 0, at.z()), at.y(), Math::max);
@@ -675,7 +698,7 @@ public record StructureLine(
     Map<Position, Integer> passed = HostLine.firstStations(stations, first, last);
     Optional<Position> earliest =
         tops.keySet().stream()
-            .filter(column -> stepBeside(column, tops).isPresent())
+            .filter(column -> stepBeside(column, tops, most).isPresent())
             .min(
                 Comparator.<Position>comparingInt(column -> HostLine.nearest(column, passed))
                     .thenComparingLong(Position::x)
@@ -685,7 +708,7 @@ public record StructureLine(
     }
 
     Position column = earliest.get();
-    Position beside = stepBeside(column, tops).orElseThrow();
+    Position beside = stepBeside(column, tops, most).orElseThrow();
     Position here = new Position(column.x(), tops.get(column), column.z());
     Position there = new Position(beside.x(), tops.get(beside), beside.z());
     throw new Refusal(
@@ -699,17 +722,19 @@ public record StructureLine(
                 + described(here)
                 + " to "
                 + described(there)
-                + " beside it. Climb over a longer run, turn less sharply or narrow the deck.",
+                + " beside it. Climb over a longer run, turn less sharply or narrow the deck."
+                + advice,
             around(List.of(here, there)))
         .at(source);
   }
 
   /// The first column beside one whose highest cell is two blocks or more above or below its own.
-  private static Optional<Position> stepBeside(Position column, Map<Position, Long> tops) {
+  private static Optional<Position> stepBeside(
+      Position column, Map<Position, Long> tops, long most) {
     long top = tops.get(column);
     return SIDES.stream()
         .map(side -> new Position(column.x() + side.x(), 0, column.z() + side.z()))
-        .filter(beside -> tops.containsKey(beside) && Math.abs(tops.get(beside) - top) >= 2)
+        .filter(beside -> tops.containsKey(beside) && Math.abs(tops.get(beside) - top) > most)
         .findFirst();
   }
 
@@ -808,11 +833,12 @@ public record StructureLine(
         .at(source);
   }
 
-  private void requireStep(Position column, int station, Position beside, int other) {
+  private void requireStep(
+      Position column, int station, Position beside, int other, long most, String advice) {
     Position here = new Position(column.x(), stations.get(station).y(), column.z());
     Position there = new Position(beside.x(), stations.get(other).y(), beside.z());
     long step = Math.abs(there.y() - here.y());
-    if (step < 2) {
+    if (step <= most) {
       return;
     }
 
@@ -825,7 +851,8 @@ public record StructureLine(
                 + station
                 + ", to the column beside it at station "
                 + other
-                + ". Climb over a longer run, turn less sharply or narrow the deck.",
+                + ". Climb over a longer run, turn less sharply or narrow the deck."
+                + advice,
             around(List.of(here, there)))
         .at(source);
   }

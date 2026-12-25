@@ -9,7 +9,12 @@ import org.assemblyengine.extension.api.Name;
 ///
 /// @param name the type element's name
 /// @param maxSpan the longest span a bridge type allows
-/// @param abutment the role of a bridge's abutments, the first support's when none is written
+/// @param abutment the role of a bridge's abutments, the first support's when none is written.
+///   Empty for a type without abutments
+/// @param abutments which ends of a bridge have one
+/// @param abutmentBearing what a bridge's abutments stand on
+/// @param floating whether a bridge's cells need no path to the ground
+/// @param clearOverDeck the blocks over a bridge's deck that nothing beside it may take
 /// @param wall what only a wall type says, or null
 /// @param tunnel what only a tunnel type says, or null
 record TypeSpec(
@@ -22,6 +27,10 @@ record TypeSpec(
     List<Row> slots,
     OptionalLong maxSpan,
     Optional<Name> abutment,
+    Ends abutments,
+    Supports.Bearing abutmentBearing,
+    boolean floating,
+    long clearOverDeck,
     Wall wall,
     Tunnel tunnel) {
   TypeSpec {
@@ -30,6 +39,22 @@ record TypeSpec(
     sections = List.copyOf(sections);
     braces = List.copyOf(braces);
     slots = List.copyOf(slots);
+  }
+
+  /// Which ends of a bridge have an abutment. The order is that of the `abutments` words.
+  enum Ends {
+    BOTH,
+    START,
+    END,
+    NONE;
+
+    boolean atStart() {
+      return this == BOTH || this == START;
+    }
+
+    boolean atEnd() {
+      return this == BOTH || this == END;
+    }
   }
 
   /// Which side a guide or a support is on. The order is that of the `side` words.
@@ -45,6 +70,8 @@ record TypeSpec(
   /// @param every the spacing of repeated supports, 0 for one written with `at`
   /// @param at the place of a single support, or null
   /// @param hasRise whether `rise` or `share_rise` is not 0
+  /// @param bearing what its legs stand on, rock where its kind does not say
+  /// @param down how far a leg with no bearing reaches from its top, 0 otherwise
   record Support(
       Optional<Name> name,
       Name part,
@@ -65,7 +92,9 @@ record TypeSpec(
       long capOut,
       Optional<Name> footing,
       long footingOut,
-      long footingDeep) {}
+      long footingDeep,
+      Supports.Bearing bearing,
+      long down) {}
 
   /// What a guide's heights count from: the first word of its kind's `base`, or the second, which
   /// is `soffit`, `foot` or `crown`.

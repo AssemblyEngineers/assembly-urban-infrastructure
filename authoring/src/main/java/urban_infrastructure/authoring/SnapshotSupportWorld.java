@@ -11,6 +11,7 @@ import org.assemblyengine.extension.api.space.Position;
 record SnapshotSupportWorld(
     SnapshotWorld snapshot,
     Predicate<String> bearingBlocks,
+    Predicate<String> firmBlocks,
     Predicate<String> naturalBlocks,
     Predicate<Position> ownedCells,
     long bottom)
@@ -36,6 +37,11 @@ record SnapshotSupportWorld(
   public boolean bears(Position at) {
     return at.y() < bottom
         || block(at).filter(state -> bearingBlocks.test(state.block())).isPresent();
+  }
+
+  @Override
+  public boolean firm(Position at) {
+    return at.y() < bottom || block(at).filter(state -> firmBlocks.test(state.block())).isPresent();
   }
 
   @Override

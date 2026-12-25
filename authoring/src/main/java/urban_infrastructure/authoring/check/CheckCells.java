@@ -22,7 +22,7 @@ final class CheckCells {
   /// The ranks that a layout writes in the tag of a body part: an abutment's, and the highest and
   /// lowest of a support's, its cap and footing included. An entry of the type's supports has a
   /// rank one below the entry before it.
-  private static final int ABUTMENT = 500;
+  static final int ABUTMENT = 500;
 
   private static final int FIRST_SUPPORT = 600;
 
@@ -165,6 +165,11 @@ final class CheckCells {
 
   static boolean abutment(int rank) {
     return rank == ABUTMENT;
+  }
+
+  /// The rank of the columns and caps of an entry of the type's supports.
+  static int rank(int entry) {
+    return FIRST_SUPPORT - entry;
   }
 
   /// The cells of the walked surface of the structure's own deck, and the blocks of the carried one

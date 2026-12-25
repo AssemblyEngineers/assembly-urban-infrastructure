@@ -42,7 +42,7 @@ final class SupportRows {
     this.deck = DeckLayout.of(frame);
     // Before any line beside the path is walked, so that a deck too wide for a bend is refused at
     // that bend and at the member that gives the line.
-    frame.request.line().requireSteps(frame.left, frame.right);
+    frame.request.line().requireSteps(frame.left, frame.right, frame.request.choices().maxStep());
     this.guides = new GuideLayout(frame, frame::line, deck::soffit, (_, _, _) -> false);
     // The built guides join the deck in the frame's columns, with the cells that join a climb. A
     // guide over the spans is not known before the supports are.
@@ -263,7 +263,7 @@ final class SupportRows {
     var lowest = new HashMap<Position, Long>();
     if (!(frame.request.deck() instanceof TypeDeck.Carried(long width, long deep))) {
       for (int station = frame.first; station <= frame.last(); station++) {
-        for (long across = frame.left; across <= frame.right; across++) {
+        for (long across = frame.left; across <= frame.right && !frame.inGap(station); across++) {
           hangs(lowest, across, station, deck.soffit(station));
         }
       }
@@ -365,7 +365,9 @@ final class SupportRows {
         Math.toIntExact(support.thick()),
         spacing(support),
         top(support),
-        cap);
+        cap,
+        support.bearing(),
+        support.down());
   }
 
   private static Supports.Spacing spacing(TypeSpec.Support support) {

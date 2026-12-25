@@ -8,8 +8,9 @@ import java.util.function.IntToLongFunction;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Position;
 
-/// The wall under each end of a bridge's deck, and the check of the spans between what holds the
-/// deck up.
+/// The wall under each end of a bridge's deck that the type gives one, and the check of the spans
+/// between what holds the deck up. What hangs past the last of these at an end without one is no
+/// span.
 final class AbutmentLayout {
   private final Frame frame;
   private final IntToLongFunction soffit;
@@ -19,14 +20,25 @@ final class AbutmentLayout {
     this.soffit = soffit;
   }
 
-  /// Builds both abutments and refuses a span that is longer than the type allows.
+  /// Builds the abutments and refuses a span that is longer than the type allows.
   void lay(List<Placement> supports) {
-    Part part =
-        frame.structural(
-            frame.spec.abutment().orElseThrow(), PartClasses.ABUTMENT, "abutment", -1, "abutment");
     var held = new ArrayList<long[]>();
-    held.add(build(true, part));
-    held.add(build(false, part));
+    TypeSpec.Ends ends = frame.spec.abutments();
+    if (ends != TypeSpec.Ends.NONE) {
+      Part part =
+          frame.structural(
+              frame.spec.abutment().orElseThrow(),
+              PartClasses.ABUTMENT,
+              "abutment",
+              -1,
+              "abutment");
+      if (ends.atStart()) {
+        held.add(build(true, part));
+      }
+      if (ends.atEnd()) {
+        held.add(build(false, part));
+      }
+    }
     for (Placement support : supports) {
       if (!support.leftOut()) {
         held.add(new long[] {support.from(), support.to()});
@@ -60,7 +72,8 @@ final class AbutmentLayout {
     for (long across = frame.left; across <= frame.right; across++) {
       long bottom = Long.MIN_VALUE;
       for (Position at : frame.walk.stretch(across, station)) {
-        OptionalLong found = frame.request.ground().bearing(at.x(), at.z());
+        OptionalLong found =
+            frame.request.ground().bearing(at.x(), at.z(), frame.spec.abutmentBearing());
         if (found.isPresent()) {
           long height = found.getAsLong() - frame.base + 1;
           bottom = bottom == Long.MIN_VALUE ? height : Math.min(bottom, height);
@@ -82,7 +95,7 @@ final class AbutmentLayout {
   }
 
   private void requireSpans(List<long[]> held) {
-    if (frame.spec.maxSpan().isEmpty()) {
+    if (frame.spec.maxSpan().isEmpty() || held.isEmpty() || frame.request.ground().holdsDeck()) {
       return;
     }
     long most = frame.spec.maxSpan().getAsLong();

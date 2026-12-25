@@ -37,7 +37,7 @@ final class EngineTest {
             .description(declaration.facts().description().orElseThrow())
             .group(new Name("clearances"))
             .unit("blocks")
-            .minimum(1)
+            .minimum(0)
             .maximum(64)
             .defaultValue(blocks)
             .build();

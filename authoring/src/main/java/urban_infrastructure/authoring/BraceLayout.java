@@ -91,7 +91,9 @@ final class BraceLayout {
   record Tie(Name on, int sign, int station) {}
 
   /// The two of a line.
-  record Ties(Tie first, Tie last) {}
+  ///
+  /// @param clearOverDeck what the line's record writes
+  record Ties(Tie first, Tie last, OptionalLong clearOverDeck) {}
 
   /// The sides of one copy of a record: of its two ends, and the side it is mirrored to.
   private record Copy(int from, int to) {
@@ -165,7 +167,8 @@ final class BraceLayout {
           var on =
               new Ties(
                   new Tie(record.from(), copy.from(), stations[0]),
-                  new Tie(record.to(), copy.to(), stations[1]));
+                  new Tie(record.to(), copy.to(), stations[1]),
+                  record.clearOverDeck());
           line(i, record, parts, closing, copy, stations[0], stations[1])
               .ifPresent(line -> kept.putIfAbsent(line, on));
         }
@@ -606,6 +609,9 @@ final class BraceLayout {
     }
     for (long across = frame.left; across <= frame.right; across++) {
       for (int station = frame.first; station <= frame.last(); station++) {
+        if (frame.inGap(station)) {
+          continue;
+        }
         long top = frame.world(frame.line(station));
         for (Position at : frame.walk.stretch(across, station)) {
           tops.merge(new Position(at.x(), 0, at.z()), top, Math::max);

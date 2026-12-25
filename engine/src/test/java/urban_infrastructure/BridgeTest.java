@@ -93,6 +93,8 @@ final class BridgeTest {
             "span",
             "crosses",
             "in_water",
+            "gaps",
+            "max_step",
             "solved",
             "formation"),
         members);

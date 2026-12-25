@@ -55,7 +55,10 @@ final class DeckLayout {
         frame.left = Math.min(frame.left, section.across());
         frame.right = Math.max(frame.right, section.across());
         drop = Math.min(drop, section.up());
-        add(shape, section, s);
+        // A gap has the deck's width and depth about it, and none of its blocks.
+        if (!frame.inGap(s)) {
+          add(shape, section, s);
+        }
       }
     }
     shape.join();

@@ -66,14 +66,10 @@ final class BridgeSolverTest {
   }
 
   @Test
-  void stopsALineTooShortForOneSpan() {
-    Stopped stopped = BridgeSite.straight("std_piers", 1).stopped();
+  void solvesALineOfTwoStationsWhichItsAbutmentsCover() {
+    Solution solution = BridgeSite.straight("std_piers", 1).solved();
 
-    assertEquals(
-        "The bridge arch is 2 stations long, too short for one span: it needs an abutment at each"
-            + " end and at least one station between them.",
-        stopped.summary());
-    assertEquals("path", stopped.stops().getFirst().subject().orElseThrow().member().text());
+    assertEquals("No span.", layout(solution));
   }
 
   @Test
@@ -101,7 +97,7 @@ final class BridgeSolverTest {
   @Test
   void stopsAClearHeightOfTheSiteThatIsOutOfRange() {
     for (String setting : List.of("clear_over_road", "clear_over_water")) {
-      for (long blocks : new long[] {0, 65}) {
+      for (long blocks : new long[] {-1, 65}) {
         BridgeSite site = BridgeSite.straight("std_piers", 40);
         site.settings.put(setting, blocks);
 
@@ -110,7 +106,7 @@ final class BridgeSolverTest {
                 + setting
                 + " is "
                 + blocks
-                + ". Set it from 1 to 64 in settings urban_infrastructure.",
+                + ". Set it from 0 to 64 in settings urban_infrastructure.",
             site.stopped().summary());
       }
     }
@@ -826,11 +822,12 @@ final class BridgeSolverTest {
 
     assertEquals(
         "The deck of arch steps 2 blocks at station 0, to the column beside it at station 1. Climb"
-            + " over a longer run, turn less sharply or narrow the deck.",
+            + " over a longer run, turn less sharply or narrow the deck. Or set max_step higher.",
         steep.stopped().summary());
     assertEquals(
         "The deck of arch steps 2 blocks at station 19, from [19, 64, 0] to [20, 66, 0] beside it."
-            + " Climb over a longer run, turn less sharply or narrow the deck.",
+            + " Climb over a longer run, turn less sharply or narrow the deck. Or set max_step"
+            + " higher.",
         laid.stopped().summary());
   }
 
@@ -1121,60 +1118,43 @@ final class BridgeSolverTest {
   }
 
   @Test
-  void saysThatAStretchOnTheGroundHasNothingToBridge() {
-    BridgeSite site = carrying(List.of(new Position(0, 64, 0), new Position(40, 64, 0)), 5, 2, 9);
-    site.ground = (_, _) -> 63;
-    site.rock = "minecraft:dirt";
+  void solvesAStretchOnTheGroundAndSaysThereIsNothingToBridge() {
+    for (String type : List.of("std_piers", "std_bents", "std_beam")) {
+      BridgeSite site =
+          carrying(List.of(new Position(0, 64, 0), new Position(40, 64, 0)), 5, 2, 30);
+      site.bridge.put("type", type);
+      site.ground = (_, _) -> 63;
 
-    Stopped stopped = site.stopped();
+      Solution solution = site.solved();
 
-    assertEquals(
-        "The bridge arch has nothing to bridge: the ground reaches the deck of road everywhere from"
-            + " station 2 to station 9. Set from and to around a span of it.",
-        stopped.summary());
-    assertEquals(
-        List.of("from", "to"),
-        stopped.stops().stream()
-            .map(stop -> stop.subject().orElseThrow().member().text())
-            .toList());
+      assertTrue(
+          solution
+              .summary()
+              .startsWith(
+                  "Nothing to bridge: the ground reaches the deck of road everywhere from station 2"
+                      + " to station 30."),
+          type + ": " + solution.summary());
+    }
   }
 
   @Test
-  void pointsAtThePositionsOfAStretchThatHasNothingToBridge() {
+  void tellsThePositionsOfAStretchThatHasNothingToBridge() {
     BridgeSite site = carrying(List.of(new Position(0, 64, 0), new Position(40, 64, 0)), 5, 2, 9);
     site.bridge.remove("from");
-    site.bridge.put("from_at", List.of(2L, 64L, 0L));
-    site.ground = (_, _) -> 63;
-    site.rock = "minecraft:dirt";
-
-    Stopped stopped = site.stopped();
-
-    assertTrue(
-        stopped.summary().endsWith("Set from_at and to around a span of it."), stopped.summary());
-    assertEquals(
-        List.of("from_at", "to"),
-        stopped.stops().stream()
-            .map(stop -> stop.subject().orElseThrow().member().text())
-            .toList());
-  }
-
-  @Test
-  void pointsAtTheLastEndOfAStretchWithNothingToBridgeAsItIsWritten() {
-    BridgeSite site = carrying(List.of(new Position(0, 64, 0), new Position(40, 64, 0)), 5, 2, 9);
     site.bridge.remove("to");
+    site.bridge.put("from_at", List.of(2L, 64L, 0L));
     site.bridge.put("to_at", List.of(9L, 64L, 0L));
     site.ground = (_, _) -> 63;
-    site.rock = "minecraft:dirt";
 
-    Stopped stopped = site.stopped();
+    String summary = site.solved().summary();
 
     assertTrue(
-        stopped.summary().endsWith("Set from and to_at around a span of it."), stopped.summary());
-    assertEquals(
-        List.of("from", "to_at"),
-        stopped.stops().stream()
-            .map(stop -> stop.subject().orElseThrow().member().text())
-            .toList());
+        summary.startsWith(
+            "Nothing to bridge: the ground reaches the deck of road everywhere from station 2"
+                + " to station 9."),
+        summary);
+    assertTrue(
+        summary.contains(" Stations from positions: from_at 2, to_at 9. Checked: "), summary);
   }
 
   @Test
