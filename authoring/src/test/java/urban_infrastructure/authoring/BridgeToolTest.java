@@ -238,12 +238,14 @@ final class BridgeToolTest {
     var first = Map.<String, Object>of("from_at", List.of());
     var last = Map.<String, Object>of("to_at", List.of());
     var mixed = Map.<String, Object>of("from", 1L, "to_at", List.of());
+    var mixedBack = Map.<String, Object>of("from_at", List.of(), "to", 2L);
     var expected =
         Map.of(
             both, NEW_POSITIONS,
             first, NEW_POSITIONS,
             last, NEW_POSITIONS,
-            mixed, List.of("carries = main_street", "from = 1", "to_at = [3,66,0]"));
+            mixed, List.of("carries = main_street", "from = 1", "to_at = [3,66,0]"),
+            mixedBack, List.of("carries = main_street", "from_at = [1,65,0]", "to = 3"));
     for (var saved : expected.entrySet()) {
       Session session = begin(saved.getKey());
       pickElements(session, climbing());
@@ -264,6 +266,9 @@ final class BridgeToolTest {
     pickElements(short_, climbing());
     Session crossed = begin(members);
     pickElements(crossed, crossingItself());
+    // Only its first end is a position.
+    Session mixed = begin(Map.of("from_at", List.of(), "to", 28L));
+    pickElements(mixed, crossingItself());
 
     assertEquals(
         "An end of this stretch is a position, which the tool takes from the road's line. Pick the"
@@ -278,6 +283,10 @@ final class BridgeToolTest {
         "The road passes over itself at station 25, so a position there stands for an earlier"
             + " station. Choose another station.",
         reason(() -> range(crossed, 2, 25)));
+    assertEquals(
+        "The road passes over itself at station 25, so a position there stands for an earlier"
+            + " station. Choose another station.",
+        reason(() -> range(mixed, 25, 28)));
     assertEquals(List.of(), written(unpicked));
     assertEquals(List.of("carries = main_street"), written(crossed));
   }
