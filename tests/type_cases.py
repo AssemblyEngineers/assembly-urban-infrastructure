@@ -156,7 +156,7 @@ def design(case, type_name=None):
     if case.shape.kind == "tunnel":
         lines.append(f"  carries = {case.name}_road")
         road = [
-            f"test_road {case.name}_road {{",
+            f"road {case.name}_road {{",
             f"  line = {positions(corners)}",
             f"  radius = [{case.shape.radius if len(corners) > 2 else ''}]",
             "  width = 5",

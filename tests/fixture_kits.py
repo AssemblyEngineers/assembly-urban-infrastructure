@@ -62,7 +62,7 @@ PLANNED_CASE = "std_suspension_slanted_plain_stone"
 JOINED = ("std_truss", "covered_bridge", "cable_stayed_fan")
 # A road on a slant, level, and the types whose structures carry it in turn.
 SLANTED_ROAD = (
-    "test_road slanted_road {\n  line = [[3, -40, 8], [28, -40, 23]]\n  width = 5\n"
+    "road slanted_road {\n  line = [[3, -40, 8], [28, -40, 23]]\n  width = 5\n"
     '  kit = "kits/road.aekit"\n}\n'
 )
 CARRYING = ("std_truss", "cable_stayed_fan")

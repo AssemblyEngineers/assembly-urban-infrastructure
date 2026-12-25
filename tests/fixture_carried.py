@@ -26,7 +26,7 @@ BRIDGE = """test_structure viaduct {
 }
 """
 # A second road, over the same floor of the valley.
-SPUR = """test_road spur {
+SPUR = """road spur {
   line = [[23, -57, 9], [29, -57, 9]]
   width = 3
   kit = "kits/road.aekit"
@@ -34,7 +34,7 @@ SPUR = """test_road spur {
 """
 SPUR_UNCARRIED = ("AE4173", "spur", "No element carries this span of spur: stations 1 to 3")
 # A road on a slant and a curve, too high over all of its ground to stand on any.
-HIGH_ROAD = """test_road road {
+HIGH_ROAD = """road road {
   line = [[3, -55, 29], [9, -55, 29], [22, -55, 16]]
   radius = [5]
   width = 3
@@ -43,7 +43,7 @@ HIGH_ROAD = """test_road road {
 """
 # A straight road with the valley in its middle, far enough from the edges of the site for a wall
 # and a tunnel beside its deck.
-STRAIGHT_ROAD = """test_road road {
+STRAIGHT_ROAD = """road road {
   line = [[11, -57, 16], [29, -57, 16]]
   width = 3
   kit = "kits/road.aekit"
@@ -107,7 +107,7 @@ def solve(ae, site, inputs):
         assert result["outcome"] == "done", (name, result)
         design = design_of(site, name)
         text = (site / design).read_text()
-        if f"test_road {name} {{" in text:
+        if f"road {name} {{" in text:
             members = ROAD_FILES
         elif f"test_structure {name} {{" in text:
             members = STRUCTURE_FILES

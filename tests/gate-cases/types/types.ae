@@ -321,7 +321,7 @@ test_wall std_barrier_curved_plain_stone {
   kit = "urban_infrastructure:kits/plain_stone.aekit"
 }
 
-test_road std_bored_straight_modern_concrete_road {
+road std_bored_straight_modern_concrete_road {
   line = [[82, -58, 178], [112, -58, 178]]
   radius = []
   width = 5
@@ -333,7 +333,7 @@ test_tunnel std_bored_straight_modern_concrete {
   kit = "urban_infrastructure:kits/modern_concrete.aekit"
 }
 
-test_road std_bored_straight_plain_stone_road {
+road std_bored_straight_plain_stone_road {
   line = [[82, -58, 196], [112, -58, 196]]
   radius = []
   width = 5
@@ -345,7 +345,7 @@ test_tunnel std_bored_straight_plain_stone {
   kit = "urban_infrastructure:kits/plain_stone.aekit"
 }
 
-test_road std_bored_curved_modern_concrete_road {
+road std_bored_curved_modern_concrete_road {
   line = [[130, -58, 178], [147, -58, 178], [147, -58, 195]]
   radius = [8]
   width = 5
@@ -357,7 +357,7 @@ test_tunnel std_bored_curved_modern_concrete {
   kit = "urban_infrastructure:kits/modern_concrete.aekit"
 }
 
-test_road std_bored_curved_plain_stone_road {
+road std_bored_curved_plain_stone_road {
   line = [[165, -58, 178], [182, -58, 178], [182, -58, 195]]
   radius = [8]
   width = 5
@@ -369,7 +369,7 @@ test_tunnel std_bored_curved_plain_stone {
   kit = "urban_infrastructure:kits/plain_stone.aekit"
 }
 
-test_road std_covered_straight_modern_concrete_road {
+road std_covered_straight_modern_concrete_road {
   line = [[8, -58, 214], [38, -58, 214]]
   radius = []
   width = 5
@@ -381,7 +381,7 @@ test_tunnel std_covered_straight_modern_concrete {
   kit = "urban_infrastructure:kits/modern_concrete.aekit"
 }
 
-test_road std_covered_straight_plain_stone_road {
+road std_covered_straight_plain_stone_road {
   line = [[8, -58, 232], [38, -58, 232]]
   radius = []
   width = 5
@@ -393,7 +393,7 @@ test_tunnel std_covered_straight_plain_stone {
   kit = "urban_infrastructure:kits/plain_stone.aekit"
 }
 
-test_road std_covered_curved_modern_concrete_road {
+road std_covered_curved_modern_concrete_road {
   line = [[56, -58, 214], [73, -58, 214], [73, -58, 231]]
   radius = [8]
   width = 5
@@ -405,7 +405,7 @@ test_tunnel std_covered_curved_modern_concrete {
   kit = "urban_infrastructure:kits/modern_concrete.aekit"
 }
 
-test_road std_covered_curved_plain_stone_road {
+road std_covered_curved_plain_stone_road {
   line = [[91, -58, 214], [108, -58, 214], [108, -58, 231]]
   radius = [8]
   width = 5

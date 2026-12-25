@@ -44,7 +44,7 @@ CHECKED = (
     " fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed,"
     " inside_declared_box, removals_allowed, water_unchanged."
 )
-ROAD = f"""test_road road {{
+ROAD = f"""road road {{
   line = [[2, {DECK}, 16], [29, {DECK}, 16]]
   radius = []
   width = 5
@@ -295,7 +295,7 @@ def crossing_a_road(runtime, target):
     reaches the bridge."""
     ae = runtime / "ae"
     low = (
-        f"test_road road {{\n  line = [[15, {FLOOR + 1}, 12], [15, {FLOOR + 1}, 20]]\n"
+        f"road road {{\n  line = [[15, {FLOOR + 1}, 12], [15, {FLOOR + 1}, 20]]\n"
         '  radius = []\n  width = 3\n  kit = "kits/road.aekit"\n}\n'
     )
     members = ("type = std_bents", "crosses = [road]")
