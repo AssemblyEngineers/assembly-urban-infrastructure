@@ -202,8 +202,7 @@ final class StructureSolverTest {
 
   /// A kind whose claim comes on what the writer refuses, which stands for a layout of its own that
   /// the writer refuses.
-  private static Stopped unwritable(Runnable writing) {
-    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+  private static Stopped unwritable(BridgeSite site, Runnable writing) {
     return stopped(
         site,
         it ->
@@ -227,22 +226,28 @@ final class StructureSolverTest {
             new Position(300, 70, -94),
             new Position(200, 70, -94));
 
-    Stopped large = unwritable(() -> SolvedFormatTest.writeParts(65_537));
+    Runnable tooLarge = () -> SolvedFormatTest.writeParts(65_537);
+    Stopped large = unwritable(BridgeSite.straight("std_piers", 40).valley(40), tooLarge);
     Stopped unlayable =
-        unwritable(() ->
-            SolvedWriter.write(
-                1,
-                SolvedExample.inputs(),
-                null,
-                SolvedFormatTest.beamed(jog, 0, 10, 50, 7),
-                List.of(),
-                List.of()));
+        unwritable(
+            BridgeSite.straight("std_piers", 40).valley(40),
+            () ->
+                SolvedWriter.write(
+                    1,
+                    SolvedExample.inputs(),
+                    null,
+                    SolvedFormatTest.beamed(jog, 0, 10, 50, 7),
+                    List.of(),
+                    List.of()));
 
     assertTrue(large.summary().startsWith("The solution takes 65537 parts"), large.summary());
     assertTrue(unlayable.summary().contains("cannot be laid past its bend"), unlayable.summary());
     for (Stopped stopped : List.of(large, unlayable)) {
       assertEquals("path", stopped.stops().getFirst().subject().orElseThrow().member().text());
     }
+    // An element that carries another has its line from that one.
+    Stop carried = unwritable(carrying(), tooLarge).stops().getFirst();
+    assertEquals("carries", carried.subject().orElseThrow().member().text());
   }
 
   private static void assertGivesNull(String method, UnaryOperator<Thing> kind) {
