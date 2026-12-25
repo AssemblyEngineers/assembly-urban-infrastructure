@@ -106,6 +106,7 @@ final class SolvedFromTest {
     assertNull(spans(file(-1, 0)), "stretches and nothing");
     assertNull(spans(file(0, -1)), "cells to clear");
     assertNull(spans(file(0, 1)), "cells that are not there");
+    assertNull(spans(file(0, 0, 1, 2, 3)), "a cell beyond the count");
     assertNull(spans(changed(1, -1)), "first station");
     assertNull(spans(changed(2, 1)), "last station before the first");
     assertNull(spans(changed(3, 0)), "boxes");

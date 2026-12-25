@@ -54,20 +54,6 @@ final class TwoBlockPlants {
         || partners(design, at).stream().anyMatch(other -> holdsWater(design, other));
   }
 
-  /// Whether the half at a cell stood in water, so that water and not air takes its place.
-  static boolean stoodInWater(BridgeDesign design, Position at) {
-    return before(design, at).equals(TALL_SEAGRASS)
-        || holdsWater(design, at)
-        || List.of(
-                new Position(at.x() - 1, at.y(), at.z()),
-                new Position(at.x() + 1, at.y(), at.z()),
-                new Position(at.x(), at.y(), at.z() - 1),
-                new Position(at.x(), at.y(), at.z() + 1))
-            .stream()
-            .anyMatch(beside ->
-                BridgeCheck.block(design, beside).filter(SupportBlocks::holdsWater).isPresent());
-  }
-
   /// The cell of the other half of the plant at a cell, or none.
   private static List<Position> partners(BridgeDesign design, Position at) {
     String plant = before(design, at);
@@ -81,7 +67,9 @@ final class TwoBlockPlants {
         .toList();
   }
 
-  private static boolean holdsWater(BridgeDesign design, Position at) {
+  /// Whether the block at a cell holds water. A half that does leaves water and not air, and the
+  /// water that a bridge wrote there holds it again at the next solve.
+  static boolean holdsWater(BridgeDesign design, Position at) {
     return BridgeCheck.block(design.problem().world(), at)
         .filter(SupportBlocks::holdsWater)
         .isPresent();

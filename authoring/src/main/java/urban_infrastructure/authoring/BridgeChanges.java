@@ -99,7 +99,7 @@ record BridgeChanges(
         .filter(at -> !set.containsKey(at) && !cells.containsKey(at))
         .filter(at -> hidVegetation(design, record, at))
         .forEach(at -> emptied.put(at, AIR));
-    halves.forEach(at -> emptied.put(at, TwoBlockPlants.stoodInWater(design, at) ? WATER : AIR));
+    halves.forEach(at -> emptied.put(at, TwoBlockPlants.holdsWater(design, at) ? WATER : AIR));
     emptied.forEach(record::write);
 
     GroundHistory.Changes changes = record.finish();
