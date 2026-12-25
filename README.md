@@ -753,7 +753,8 @@ on nothing, or gives back where the bridge stood before. Besides what the check 
 * leaves or vines in its way whose trunk the snapshot does not hold, and a tree that cannot be
   felled without leaving a block on nothing
 * logs in its way that [no grown leaf touches](#trees-plants-and-the-ground-under-a-bridge)
-* a torch or other built block that a cell given back would leave on nothing
+* a torch or other built block that the plan would leave on nothing, logs that no grown leaf
+  touches among them
 * a carried deck that lies on blocks of the bridge's own, as when a bridge that stands on its own
   path comes to carry a road on the same line. Roll back or move the bridge first, then let it
   carry the road
@@ -800,11 +801,13 @@ that somebody left standing, which has to be taken away first. A hut of logs tha
 cannot be told apart from it and goes with it, as with Earthworks.
 
 A felled tree, a plant cleared from the room over the deck and a cut leaf do not come back when
-the bridge later moves. A plant that the bridge itself covered does. Of a plant of two blocks that
-it covers one half of, it takes the other too, and leaves water there where the plant stood in
-water. Snow or another natural block that a cell given back would leave on nothing is cleared.
-Only what the bridge set counts as its own, so a tree or a plant that has come to stand on it
-since is cleared like any other.
+the bridge later moves, and neither does a log or leaf of that tree in a cell where the bridge
+built. An earthwork that felled the same tree puts all of it back, those cells with the rest. A
+plant that the bridge itself covered does come back, but for a vine, which counts as part of a
+tree. Of a plant of two blocks that it covers one half of, it takes the other too, and leaves water
+there where the plant stood in water. Snow or another natural block that the plan would leave on
+nothing is cleared. Only what the bridge set counts as its own, so a tree or a plant that has come
+to stand on it since is cleared like any other.
 
 The solver keeps the ground that the bridge covers in
 `data/stores/urban_infrastructure/<name>/ground.aeground`, in Earthworks' format, bound to the
@@ -813,7 +816,9 @@ itself, and a support may stand where an old one stood. A cell that a new solve 
 its block back in the same plan that builds the new ones. Where the deck lies level with the
 ground, an earthwork that fits the bridge may turn the rock under an abutment into its layer of
 soil. The next solve of the built bridge then takes the abutment one block deeper, and the one
-after that changes nothing.
+after that changes nothing. A built bridge under a carried road that climbs may move its supports
+once when it is solved again, and the plan then changes some of its cells: 58 where a road of 46
+stations climbs 2 blocks, 128 where it climbs 6. The solve after that changes nothing.
 
 Every cell that the plan clears or gives back names the block that the solve saw there, so a plan
 takes nothing else. A block that somebody changed in a cell of the bridge stops the next solve,
