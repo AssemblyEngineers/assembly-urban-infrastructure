@@ -109,8 +109,8 @@ record BridgeChanges(
     }
     requireOwnBlocksOffTheCarriedDeck(design, changes.restorations());
     for (GroundHistory.Restoration back : changes.restorations()) {
-      // Nothing of a tree comes back where the bridge built on it. Where an accepted solve was
-      // never built, the tree still stands there and is left.
+      // Nothing of a tree comes back where the bridge built on it. A tree that stands in the cell
+      // itself is left standing.
       boolean felled =
           SupportBlocks.tree(back.original())
               && !back.predecessor().block().equals(back.original().block());
