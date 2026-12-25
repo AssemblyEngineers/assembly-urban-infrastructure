@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
@@ -10,6 +11,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +48,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 final class CarriedSlantTest {
   private static final long DECK = 64;
   private static final long BED = 14;
+  private static final String GRAY = "minecraft:gray_concrete";
   private static final Position FROM = new Position(14, DECK, 16);
   private static final Position TO = new Position(81, DECK, 49);
 
@@ -79,6 +82,47 @@ final class CarriedSlantTest {
     site.build(first);
 
     Solution again = site.solved();
+    assertEquals(first.data(), again.data());
+    assertEquals(first.others().getFirst().data(), again.others().getFirst().data());
+  }
+
+  /// A bent road with rock one block over its deck around both ends.
+  @Test
+  void aBridgeOnABentRoadSolvesTheSameOverItsBuiltRoad() {
+    var line =
+        List.of(new Position(4, DECK, 6), new Position(45, DECK, -12), new Position(88, DECK, 11));
+    var site = new Carried("std_suspension", line, 3, aroundEnds(line, DECK + 1, 20), GRAY);
+    Solution first = site.solved();
+
+    site.build(first);
+
+    assertSameAnswer(first, site.solved());
+  }
+
+  /// Stone is natural ground, and a deck laid of it over rock would read as more of that rock.
+  @Test
+  void aDeckOfStoneIsTheRoadsAndNoRock() {
+    var line = List.of(new Position(30, DECK, 30), new Position(98, DECK, 30));
+    var ends = aroundEnds(line, DECK - 1, 30);
+    var site = new Carried("std_piers", line, 5, ends, "minecraft:stone");
+    Solution first = site.solved();
+
+    site.build(first);
+
+    assertSameAnswer(first, site.solved());
+  }
+
+  private static LongBinaryOperator aroundEnds(List<Position> line, long rock, long reach) {
+    Position start = line.getFirst();
+    Position end = line.getLast();
+    return (x, z) -> near(start, x, z, reach) || near(end, x, z, reach) ? rock : BED;
+  }
+
+  private static boolean near(Position at, long x, long z, long reach) {
+    return (x - at.x()) * (x - at.x()) + (z - at.z()) * (z - at.z()) <= reach * reach;
+  }
+
+  private static void assertSameAnswer(Solution first, Solution again) {
     assertEquals(first.data(), again.data());
     assertEquals(first.others().getFirst().data(), again.others().getFirst().data());
   }
@@ -147,15 +191,16 @@ final class CarriedSlantTest {
     assertStopsAt(site, "minecraft:stone_bricks at [16, 64, 22]");
   }
 
-  /// A road that is solved and not yet built claims cells where the rock still is, and a support
-  /// that reads them finds that rock.
+  /// A road that is solved and not yet built claims cells where the rock still is. The road will
+  /// cut it, so no support stands on it, as none does once the road is built. A road that keeps no
+  /// formation says nothing, and there the rock bears.
   @Test
-  void rockThatTheRoadHasYetToBuildOverIsStillRock() {
+  void rockThatTheRoadHasYetToBuildOverIsNoRock() {
     var unclaimed = new Carried("std_suspension", FROM, TO, 5, DECK, 30);
     unclaimed.site.roadFiles.clear();
     var claimed = new Carried("std_suspension", FROM, TO, 5, DECK, 30);
 
-    assertEquals(unclaimed.solved().data(), claimed.solved().data());
+    assertNotEquals(unclaimed.solved().data(), claimed.solved().data());
   }
 
   @ParameterizedTest
@@ -190,16 +235,21 @@ final class CarriedSlantTest {
     /// @param rock the height of the rock under each end of the road
     /// @param bank how many stations at each end have that rock under them
     Carried(String type, Position from, Position to, long width, long rock, long bank) {
+      this(type, List.of(from, to), width, banks(from, to, rock, bank), GRAY);
+    }
+
+    Carried(
+        String type, List<Position> line, long width, LongBinaryOperator ground, String surface) {
       site = BridgeSite.straight(type, 40);
-      site.road.put("line", List.of(from, to));
+      site.road.put("line", line);
       site.road.put("width", width);
       site.bridge.remove("path");
       site.bridge.remove("width");
       site.bridge.put("carries", "road");
       site.bounds = new Box(new Position(-128, 0, -128), new Position(191, 127, 191));
       site.engine = forms -> EngineLowering.lower(EngineSite.BOX, forms);
-      site.ground = banks(from, to, rock, bank);
-      lay(from, to, width);
+      site.ground = ground;
+      lay(line, width, surface);
       claim(Formation.Holding.HELD);
     }
 
@@ -229,7 +279,7 @@ final class CarriedSlantTest {
     }
 
     /// The deck of the stand-in road: one walked sweep, with its curbs outermost.
-    private void lay(Position from, Position to, long width) {
+    private void lay(List<Position> line, long width, String surface) {
       var sections = new ArrayList<Section>();
       for (long across = -width / 2; across <= width / 2; across++) {
         boolean curb = Math.abs(across) == width / 2;
@@ -238,16 +288,15 @@ final class CarriedSlantTest {
                 new RoleName(curb ? "roadfixture:edge" : "roadfixture:deck"),
                 curb ? SpatialClass.EDGE : SpatialClass.SURFACE,
                 Scope.UNSCOPED);
-        var block =
-            new BlockState(curb ? "minecraft:smooth_stone" : "minecraft:gray_concrete", Map.of());
+        var block = new BlockState(curb ? "minecraft:smooth_stone" : surface, Map.of());
         var part = Part.of(role, curb ? "edge" : "deck", block);
         var name = Optional.of(new Name("s" + (across + width / 2)));
         sections.add(new Section(across, 0, 0, part, name));
       }
       var sweep =
           new Form.Sweep(
-              List.of(new Anchor.At(from), new Anchor.At(to)),
-              List.of(0L, 0L),
+              line.stream().<Anchor>map(Anchor.At::new).toList(),
+              Collections.nCopies(line.size(), 0L),
               Path.Laying.WALKED,
               List.of(),
               List.of(),

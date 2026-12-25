@@ -38,7 +38,7 @@ import urban_infrastructure.StructureMembers;
 /// @param stretch those of `carried` along the bridge's own stations
 /// @param hostSet those of `carried` that the carried element claims to hold in its formation,
 ///   which are the cells it sets. A cell where somebody had built when it was solved is not
-///   claimed, so it is not among them
+///   claimed, so it is not among them. `world` shows each as the element's block
 /// @param ground which blocks are natural ground
 /// @param declared the box that the bridge declares: the columns of its stretch, widened by how far
 ///   its deck, guides, braces, supports and footings reach, and inside a sharp bend as far as those
@@ -117,16 +117,6 @@ record BridgeDesign(
         NaturalGround.read(problem),
         declared(problem, line, asked),
         world);
-  }
-
-  /// Whether the block at a cell is the carried element's own: it claims the cell, and what is
-  /// there is no natural ground. Ground that it has yet to build over is read as ground.
-  boolean builtByHost(Position at) {
-    // Asked of every cell of a column that a support reads, so the set goes first.
-    return hostSet.contains(at)
-        && StructureBlocks.block(world, at)
-            .filter(state -> !SupportWorld.naturalBlocks(ground).test(state.block()))
-            .isPresent();
   }
 
   private static Box declared(Problem problem, StructureLine line, SupportRows asked) {

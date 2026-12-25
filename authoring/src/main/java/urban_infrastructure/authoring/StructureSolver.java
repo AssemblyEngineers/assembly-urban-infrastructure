@@ -54,7 +54,8 @@ import urban_infrastructure.authoring.check.StructureCheck;
 /// structure that passes is written, with its formation.
 ///
 /// Where the element carries another, the solve itself works out that element's deck and keeps the
-/// structure off it, so that no kind can leave it out.
+/// structure off it, so that no kind can leave it out. A cell of that deck that the element holds
+/// in its formation reads as its block and as no ground, whether it is built yet or not.
 ///
 /// A kind solved here declares [StructureMembers#FORMATION] beside [StructureMembers#members], and
 /// its lowerer reads its solved file with that formation. The solve puts ground back where the
@@ -76,7 +77,7 @@ public final class StructureSolver implements Solver {
   public Outcome solve(Problem problem, Job job) {
     try {
       StructureRecord record = StructureRecord.open(problem);
-      SnapshotWorld before = record.before();
+      SnapshotWorld before = HostBlocks.over(problem, record.before());
       StructureDesign design =
           given(read.apply(problem, before), "the function that reads the design");
       // Nothing but a reason asks these two, so a solve that passes would never come to them.

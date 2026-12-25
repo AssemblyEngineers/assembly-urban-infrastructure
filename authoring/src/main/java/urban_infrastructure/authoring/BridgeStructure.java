@@ -344,9 +344,12 @@ final class BridgeStructure extends StructureDesign {
         design.crossed(),
         design.keepOut(),
         // The world is that before the bridge, so nothing in it is the bridge's own. What the
-        // carried element has built of its deck is the site's too, and in no support's way.
+        // carried element holds of its deck is its block, and in no support's way.
         SupportWorld.of(
-            design.world(), design.ground(), design::builtByHost, StructureBlocks.WORLD_BOTTOM),
+            design.world(),
+            design.ground(),
+            design.hostSet()::contains,
+            StructureBlocks.WORLD_BOTTOM),
         lying,
         resting);
   }

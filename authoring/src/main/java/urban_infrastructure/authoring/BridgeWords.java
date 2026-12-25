@@ -107,7 +107,7 @@ final class BridgeWords {
               BridgeCheck.block(design, at)
                   .map(BlockState::block)
                   .filter(id -> !SupportBlocks.AIR.contains(id) && !natural.test(id))
-                  .filter(_ -> !design.builtByHost(at));
+                  .filter(_ -> !design.hostSet().contains(at));
           if (block.isPresent()) {
             return Optional.of(
                 "the "

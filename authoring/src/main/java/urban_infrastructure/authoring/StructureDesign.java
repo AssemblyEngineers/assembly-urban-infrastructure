@@ -17,7 +17,8 @@ import urban_infrastructure.authoring.check.CheckReport;
 /// One element of a kind of structure, read and ready for the shared solve of [StructureSolver]. A
 /// kind writes one subclass, which holds what its design asks and says where it differs from the
 /// other kinds. It reads the ground from the world that the solve hands it, which is the world as
-/// it was before the structure.
+/// it was before the structure. Where the element carries another, each cell of that element's deck
+/// that it holds in its formation reads there as its block and as no ground.
 ///
 /// Every method but [#lay], [#require], [#claim] and [#summary] only answers, and may be asked more
 /// than once.

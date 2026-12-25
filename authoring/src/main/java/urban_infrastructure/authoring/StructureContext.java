@@ -11,7 +11,8 @@ import org.assemblyengine.extension.api.space.Position;
 /// One solve of a structure, as the classes that every kind shares ask of it.
 ///
 /// @param problem the solve
-/// @param before the world as it was before the structure, which every read of the ground goes to
+/// @param before the world as it was before the structure, which every read of the ground goes to,
+///   with the carried element's block in each cell of its deck that it holds
 /// @param ground which blocks are natural ground
 /// @param design what the structure's kind gives
 /// @param deck the deck of the element the structure carries, worked out once for the solve
