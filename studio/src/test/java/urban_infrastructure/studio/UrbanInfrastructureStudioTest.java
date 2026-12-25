@@ -120,11 +120,11 @@ class UrbanInfrastructureStudioTest {
 
     assertEquals("Urban Infrastructure", group.title());
     assertEquals(
-        List.of("bridge", "bridge-on-road", "kit", "section", "solve", "solve-stale"),
+        List.of("bridge", "bridge-on-road", "new-kit", "new-section", "solve", "solve-stale"),
         group.actionIds());
     assertEquals(List.of("bridge", "bridge-on-road"), List.copyOf(tools.keySet()));
     assertEquals(
-        List.of("kit", "section", "solve", "solve-stale"),
+        List.of("new-kit", "new-section", "solve", "solve-stale"),
         onUi(() -> context.actions().stream().map(Contributions.Action::id).toList()));
   }
 
@@ -185,8 +185,24 @@ class UrbanInfrastructureStudioTest {
     var waiting = Optional.of("Reading the selected element.");
     assertEquals(waiting, toolReason("bridge"));
     assertEquals(waiting, reason("solve"));
+    int refreshes = onUi(context::actionAvailabilityRefreshes);
     settle();
     assertEquals(Optional.empty(), toolReason("bridge"));
+    assertTrue(onUi(context::actionAvailabilityRefreshes) > refreshes);
+  }
+
+  @Test
+  void waitsAgainWhenAnotherElementIsSelected() throws Exception {
+    select("arch");
+
+    onUi(() ->
+        context.select(
+            new Workspace.Selected(List.of(new Workspace.Element("over", Optional.of(FILE))))));
+    var waiting = toolReason("bridge-on-road");
+    settle();
+
+    assertEquals(Optional.of("Reading the selected element."), waiting);
+    assertEquals(Optional.empty(), toolReason("bridge-on-road"));
   }
 
   @Test
@@ -215,13 +231,13 @@ class UrbanInfrastructureStudioTest {
 
   @Test
   void asksStudioForNewKitsAndSectionsAndSaysWhyNot() throws Exception {
-    onUi(() -> context.runAction("kit"));
-    onUi(() -> context.runAction("section"));
+    onUi(() -> context.runAction("new-kit"));
+    onUi(() -> context.runAction("new-section"));
     onUi(() -> context.hostActionReason("kit.new-section", "Open a kit first."));
 
     assertEquals(List.of("kit.new", "kit.new-section"), context.hostActionRuns());
-    assertEquals(Optional.of("Open a kit first."), reason("section"));
-    assertEquals(Optional.empty(), reason("kit"));
+    assertEquals(Optional.of("Open a kit first."), reason("new-section"));
+    assertEquals(Optional.empty(), reason("new-kit"));
   }
 
   @Test
