@@ -920,7 +920,7 @@ place them again.
 A saved bridge keeps its form. On one with a path, the tool takes a new path and refuses a road and
 stations. On one that carries a road, it takes another road or new stations and refuses a path and
 an empty pick. To change the form, delete the bridge and place a new one. Studio words these
-refusals itself, and says only that the drawing, the selection or the range did not change.
+refusals itself.
 
 [`StructureTool`](studio/src/main/java/urban_infrastructure/studio/StructureTool.java) holds the
 table of tools. A kind of structure has a row for its tool, and a test fails when the Engine part
