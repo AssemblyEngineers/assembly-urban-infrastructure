@@ -956,10 +956,10 @@ What stopped:
 * a copy of a type whose hangers lean, on some bends, where their blocks join nothing
 
 A straight line can stop too. A suspension bridge needs 10 stations, since an anchorage is 10 long,
-and an arch 6. On a slant, two supports of one side can take a block together, and where their parts differ,
-as a tower's and an anchorage's do, the bridge stops. A longer one avoids it.
-So can a bridge that carries a deck which climbs on a slant, where a hanger or a post does not reach
-what it is on.
+and an arch 6. On a slant, two supports of one side can take a block together, and where their parts
+differ, as a tower's and an anchorage's do, the bridge stops. A longer one avoids it. So can a
+bridge that carries a deck which climbs on a slant, where a hanger or a post does not reach what it
+is on.
 
 `std_arch` and `std_suspension` are drawn for long spans and are heavy on short ones. Up to about 50
 stations each anchorage of a suspension bridge reaches its tower, so no side span shows. The beams
@@ -968,15 +968,15 @@ the lower they would cross the road. `std_arch` lays one only where it leaves 4 
 deck ([`clear_over_deck`](docs/types.md#braces)), so a short arch has fewer beams. A level one has
 all of them from 38 stations, only the upper ones from 31, and none from 11 to 30.
 
-On a bend a cable can share a column with the edge of the deck, since both round to the same
-blocks, and the diagonals of a truss and their joints can stand over the outer columns. The check
-does not count those columns. A guide or a support beside the deck that reaches further in within the
-type's `clear_over_deck` stops the solve at `roadway_is_clear`, and so does a brace from such things
-that does it. A gentler bend, guides further out (`across`) or a lower clear height keeps it off.
-Higher than that a brace may pass over the road, as a stay of a fan can. A truss with its chords one block from the deck
-stops on many bends, so `std_truss` has them two out, which leaves a slot one block wide open
-between each parapet and its truss. The towers of a suspension bridge stand out beside its girders,
-so on a bend the inner leg of one reaches well toward the middle of the turn.
+On a bend a cable can share a column with the edge of the deck, since both round to the same blocks,
+and the diagonals of a truss and their joints can stand over the outer columns. The check does not
+count those columns. A guide or a support beside the deck that reaches further in within the type's
+`clear_over_deck` stops the solve at `roadway_is_clear`, and so does a brace from such things that
+does it. A gentler bend, guides further out (`across`) or a lower clear height keeps it off. Higher
+than that a brace may pass over the road, as a stay of a fan can. A truss with its chords one block
+from the deck stops on many bends, so `std_truss` has them two out, which leaves a slot one block
+wide open between each parapet and its truss. The towers of a suspension bridge stand out beside its
+girders, so on a bend the inner leg of one reaches well toward the middle of the turn.
 
 Water needs no entry in `crosses`: the bridge finds it under the deck and holds
 `clear_over_water` above it. Roadways are read from the elements `crosses` names, and anything built

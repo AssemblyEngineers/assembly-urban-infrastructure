@@ -339,8 +339,8 @@ def low_soffit_stops(runtime, target):
     assert canonical(reports[0]) == canonical(reports[1]), reports
 
     reason = (
-        "The bridge viaduct has no layout: at station 14, the bridge itself does not keep clear of"
-        " street."
+        "The bridge viaduct has no layout: at station 14, the bridge leaves 3 blocks clear over"
+        " street, which needs 4."
     )
     assert reports[0]["summary"] == reason, reports[0]
     (stop,) = reports[0]["stops"]
