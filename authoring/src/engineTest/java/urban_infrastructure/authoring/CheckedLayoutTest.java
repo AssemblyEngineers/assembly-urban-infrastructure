@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static urban_infrastructure.authoring.EngineSite.at;
 import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
 
 import java.lang.reflect.Proxy;
@@ -271,6 +272,30 @@ final class CheckedLayoutTest {
     // Climbing on a slant, with its own deck and with a host's.
     assertEquals(List.of(2L, 4L), crownBeams(EngineSite.straight(30, 8, 6), 9));
     assertEquals(List.of(2L, 4L), crownBeams(EngineSite.straight(28, 2, 5), 13));
+  }
+
+  /// On a slant that climbs, the lane of one edge of the deck stands a block over the lane in the
+  /// middle where a beam passes it, and one column of blocks holds two stations of the deck.
+  @Test
+  void theDeckInAColumnIsAsHighAsItsHighestBlockInEveryLane() {
+    assertEquals(List.of(0L, 4L), crownBeams(EngineSite.straight(15, 2, 10), 5));
+    assertEquals(List.of(2L, 4L), crownBeams(EngineSite.straight(15, 2, 15), 9));
+  }
+
+  /// A road that climbs round and passes over itself, under the beams of an arch on its upper pass.
+  @Test
+  void aRoadThatPassesOverItselfIsAsHighThereAsItsUpperPass() {
+    var corners =
+        List.of(at(0, 100, 0), at(60, 100, 0), at(60, 106, 40), at(30, 106, 40), at(30, 106, -40));
+    StructureLine upper = EngineSite.part(corners, List.of(0L, 0L, 0L, 0L, 0L), 155, 178);
+
+    TypeDeck road = TypeDeck.carried(13, 1);
+    String source = EngineSite.builtIn("std_arch").replace("clear_over_deck = 4", "");
+    TypeLayout arch = layout(TypeLayoutTest.builtIn(), "std_arch", upper, road, ground(LEVEL));
+    TypeLayout copy = layout(TypeText.read(source), "std_arch", upper, road, ground(LEVEL));
+
+    assertEquals(4, copy.braceLines().stream().filter(beam -> beam.row() >= 3).count());
+    assertEquals(0, arch.braceLines().stream().filter(beam -> beam.row() >= 3).count());
   }
 
   /// The member says nothing about a line that runs under the deck.
