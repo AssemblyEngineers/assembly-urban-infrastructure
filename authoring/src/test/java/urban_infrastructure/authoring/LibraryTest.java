@@ -38,7 +38,7 @@ final class LibraryTest {
   }
 
   @Test
-  void offersTheSolverAndTheToolOfABridge() {
+  void offersTheSolverAndTheTwoToolsOfABridge() {
     var offered = new ArrayList<Object>();
     new Library()
         .register(
@@ -52,10 +52,12 @@ final class LibraryTest {
                     }));
 
     var solver = (SolverDeclaration) offered.getFirst();
-    var tool = (ToolDeclaration) offered.getLast();
+    var tools = offered.stream().skip(1).map(ToolDeclaration.class::cast).toList();
 
-    assertEquals(2, offered.size());
     assertEquals(List.of(new Name("bridge")), solver.kinds());
-    assertEquals(List.of(new Name("bridge")), tool.kinds());
+    assertEquals(
+        List.of(new Name("bridge"), new Name("bridge_on_road")),
+        tools.stream().map(ToolDeclaration::name).toList());
+    for (var tool : tools) assertEquals(List.of(new Name("bridge")), tool.kinds());
   }
 }
