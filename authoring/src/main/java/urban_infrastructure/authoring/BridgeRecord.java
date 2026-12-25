@@ -41,6 +41,10 @@ final class BridgeRecord {
   /// there. A solve that was never built, over a bridge that is or not, leaves this empty.
   private final Set<Position> standing;
 
+  /// The block that was at a cell before the bridge, with its states, at each cell that the last
+  /// solve's formation claims. The history gives only the name of such a block.
+  private final Map<Position, BlockState> originals = new HashMap<>();
+
   /// The cells that this solve leaves empty though their block is still owed to them.
   private final Map<Position, BlockState> owed = new HashMap<>();
 
@@ -49,7 +53,7 @@ final class BridgeRecord {
     this.damaged = damaged;
     this.replaceable = replaceable;
     history = load(problem);
-    Set<Position> written = written(problem);
+    Set<Position> written = claimed(problem);
     boolean built =
         written.stream().anyMatch(this::changed) && written.stream().noneMatch(this::stillAir);
     standing = built ? written : Set.of();
@@ -76,9 +80,10 @@ final class BridgeRecord {
         : GroundHistory.open(of, solved, store, replaceable);
   }
 
-  /// The cells that the last solve wrote, as the claims of its formation hold them. None where
+  /// Reads the claims of the last solve's formation: keeps the block that each claimed cell had
+  /// before the bridge, and gives the cells that the solve wrote, which are those held. None where
   /// there is no formation that reads.
-  private static Set<Position> written(Problem of) {
+  private Set<Position> claimed(Problem of) {
     Element structure = of.element();
     var member = Bridge.FORMATION.name();
     if (!structure.has(member)) {
@@ -92,11 +97,12 @@ final class BridgeRecord {
     }
     var cells = new HashSet<Position>();
     for (Formation.Claim claim : last.claims()) {
-      if (claim.holding() != Formation.Holding.HELD) {
-        continue;
-      }
       for (long y = claim.fromY(); y <= claim.toY(); y++) {
-        cells.add(new Position(claim.x(), y, claim.z()));
+        var at = new Position(claim.x(), y, claim.z());
+        originals.put(at, claim.original());
+        if (claim.holding() == Formation.Holding.HELD) {
+          cells.add(at);
+        }
       }
     }
     return cells;
@@ -115,9 +121,17 @@ final class BridgeRecord {
   }
 
   /// The world as it was before the bridge: the recorded block where the bridge has built, and the
-  /// captured one everywhere else.
+  /// captured one everywhere else. A recorded block has its states where the last formation claims
+  /// its cell, and is its name alone where not.
   SnapshotWorld before() {
-    return new Before(problem.world(), history, problem.bounds());
+    return new Before(problem.world(), history, problem.bounds(), originals);
+  }
+
+  /// The states of the block that was at a cell before the bridge, empty where only its name is
+  /// known.
+  Optional<BlockState> original(Position at) {
+    return Optional.ofNullable(originals.get(at))
+        .filter(state -> state.block().equals(history.originalBlock(at)));
   }
 
   /// Whether the block at a captured cell is the bridge's: one that was not there before the
@@ -202,7 +216,8 @@ final class BridgeRecord {
   }
 
   /// The world of [#before].
-  private record Before(SnapshotWorld now, GroundHistory history, Box site)
+  private record Before(
+      SnapshotWorld now, GroundHistory history, Box site, Map<Position, BlockState> originals)
       implements SnapshotWorld {
     @Override
     public String block(int x, int y, int z) {
@@ -216,8 +231,15 @@ final class BridgeRecord {
       if (y < site.min().y() || y > site.max().y()) {
         return captured;
       }
-      String original = history.originalBlock(new Position(x, y, z));
-      return original.equals(captured.block()) ? captured : new BlockState(original, Map.of());
+      var at = new Position(x, y, z);
+      String original = history.originalBlock(at);
+      if (original.equals(captured.block())) {
+        return captured;
+      }
+      BlockState recorded = originals.get(at);
+      return recorded != null && recorded.block().equals(original)
+          ? recorded
+          : new BlockState(original, Map.of());
     }
 
     @Override

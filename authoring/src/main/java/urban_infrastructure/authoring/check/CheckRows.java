@@ -80,7 +80,8 @@ final class CheckRows {
               CheckBlocks::removedOthers),
           new CheckRow(
               "water_unchanged",
-              "No water changes but where a column of a support or an abutment displaces it.",
+              "No water changes, by the plan or by itself after it, but where a column of a support or an"
+                  + " abutment stands.",
               BRIDGES,
               CheckBlocks::changedWater));
 

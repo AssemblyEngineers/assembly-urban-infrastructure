@@ -6,6 +6,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweringRefused;
@@ -91,12 +92,6 @@ final class BridgeSolver implements Solver {
       return new Stopped(reason, List.of(stop));
     }
     var lowered = (Lowered) lowering;
-    List<SolvedCell> wet = BridgeWater.waterlogged(design, record, lowered);
-    List<SolvedCell> laid = BridgeWater.with(layout.cells(), wet);
-    if (!wet.isEmpty()) {
-      // The same forms with these cells on top, which lower as the ones without them did.
-      lowered = (Lowered) problem.lower(StructureForms.forms(layout.line().sweep(), laid));
-    }
     line.requireDeckSteps(layout.deck(lowered));
     Optional<Refusal> met = design.keepOut().met(lowered.cells().keySet());
     if (met.isPresent()) {
@@ -104,9 +99,18 @@ final class BridgeSolver implements Solver {
     }
 
     BridgeCheck.requireAbutmentsOffRoads(design, lowered);
-    BridgeChanges changes = BridgeChanges.of(design, record, lowered);
+    // Which cells the plan empties does not depend on where its water is, and it has to be known
+    // for that. A record of its own takes what this finds.
+    BridgeChanges dry = BridgeChanges.of(design, BridgeRecord.open(problem), lowered, Set.of());
+    BridgeWater.Water water = BridgeWater.of(design, record, lowered, dry);
+    List<SolvedCell> laid = BridgeWater.with(layout.cells(), water.wet());
+    if (!water.wet().isEmpty()) {
+      // The same forms with these cells on top, which lower as the ones without them did.
+      lowered = (Lowered) problem.lower(StructureForms.forms(layout.line().sweep(), laid));
+    }
+    BridgeChanges changes = BridgeChanges.of(design, record, lowered, water.flooded());
     // Before the check, which finds the same cells and does not say what to change.
-    BridgeCheck.requireReplaceable(design, lowered);
+    BridgeCheck.requireReplaceable(design, lowered, water.strays());
     CheckReport report =
         StructureCheck.run(
             BridgeCheck.request(design, record, layout, lowered, changes), layout.members());

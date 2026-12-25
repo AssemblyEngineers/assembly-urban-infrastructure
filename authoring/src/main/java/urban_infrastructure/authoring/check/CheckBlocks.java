@@ -6,6 +6,7 @@ import static urban_infrastructure.authoring.check.CheckCells.holdsWater;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -101,15 +102,24 @@ final class CheckBlocks {
         .toList();
   }
 
-  /// The cells where water changes that no column of a support or an abutment displaces. Those are
-  /// the cleared cells that hold water which is not the structure's own, and the set cells that
-  /// [#changesWater] names.
+  /// The cells where water changes that no column of a support or an abutment displaces, or where
+  /// it would change by itself once the plan is applied. A cleared cell may hold no water that is
+  /// not the structure's own, unless the plan leaves water there, and it may not be left empty
+  /// where [CheckWater] has water form. [#changesWater] judges the set cells.
   static List<Position> changedWater(CheckCells cells) {
+    Set<Position> formed = CheckWater.formed(cells);
     var changed = new ArrayList<Position>();
     for (Position at : cells.removed()) {
-      if (!cells.request().own().contains(at)
-          && !cells.request().flooded().contains(at)
-          && cells.block(at).filter(CheckCells::holdsWater).isPresent()) {
+      boolean wrong;
+      if (cells.request().flooded().contains(at)) {
+        wrong = !formed.contains(at) && !CheckWater.kept(cells, at);
+      } else {
+        wrong =
+            formed.contains(at)
+                || !cells.request().own().contains(at)
+                    && cells.block(at).filter(CheckCells::holdsWater).isPresent();
+      }
+      if (wrong && !cells.set().containsKey(at)) {
         changed.add(at);
       }
     }
@@ -118,7 +128,7 @@ final class CheckBlocks {
         .forEach((at, cell) -> {
           if (cells
               .block(at)
-              .filter(was -> changesWater(cells, at, was, cell.state()))
+              .filter(was -> changesWater(cells, formed, at, was, cell.state()))
               .isPresent()) {
             changed.add(at);
           }
@@ -126,37 +136,31 @@ final class CheckBlocks {
     return changed;
   }
 
-  /// Whether setting a cell changes its water in a way that is not a column displacing it. A block
-  /// that holds water may not take a dry cell, nor make a source of flowing water. Only a column
-  /// may take a cell of water, so a guide, a brace or a cap there fails even where its block is
-  /// waterlogged. A column that holds no water may not take a cell where it could have kept a
-  /// source: that would leave a hole in the water.
+  /// Whether setting a cell changes its water in a way that is not a column displacing it, or
+  /// leaves water to form there. Only a column may stand where water was or forms, so a guide, a
+  /// brace or a cap there fails even where its block is waterlogged. A block that can be
+  /// waterlogged is waterlogged exactly where it keeps a source or one would form. Any other block
+  /// that holds water may not take a dry cell, nor make a source of flowing water.
   private static boolean changesWater(
-      CheckCells cells, Position at, BlockState was, BlockState is) {
-    if (is.equals(was)) {
+      CheckCells cells, Set<Position> formed, Position at, BlockState was, BlockState is) {
+    boolean forms = formed.contains(at);
+    if (is.equals(was) && !forms) {
       return false;
     }
-    if (!holdsWater(was)) {
-      return holdsWater(is);
-    }
-    if (cells.support(at).filter(of -> !of.cap()).isEmpty()) {
+    boolean column = cells.support(at).filter(of -> !of.cap()).isPresent();
+    if ((forms || holdsWater(was)) && !column) {
       return true;
     }
-    if (holdsWater(is)) {
-      return flowing(was);
+    if (CheckWater.canHold(is)) {
+      return holdsWater(is) != (forms || CheckWater.kept(cells, at));
     }
-    // The record gives only the name of a block where the structure stands, so whether the water
-    // there was a source is not known.
-    return takesWater(is) && !flowing(was) && !cells.request().own().contains(at);
+    if (holdsWater(is)) {
+      return !holdsWater(was) || flowing(was);
+    }
+    return false;
   }
 
   private static boolean flowing(BlockState state) {
     return state.block().equals("minecraft:water") && !state.property("level", "0").equals("0");
-  }
-
-  /// Whether a dry block can be waterlogged. A double slab fills its cell.
-  private static boolean takesWater(BlockState state) {
-    return state.property("waterlogged", "").equals("false")
-        && !state.property("type", "").equals("double");
   }
 }
