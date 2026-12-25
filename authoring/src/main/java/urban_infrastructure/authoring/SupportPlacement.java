@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,6 +34,12 @@ final class SupportPlacement {
   /// A cell that fails a rule of the structure itself.
   private record Fault(String reason, Optional<Name> crossed) {}
 
+  /// One thing that stops a bridge.
+  ///
+  /// @param still the reason that a support kept out for water could still not stand for with
+  ///   `in_water`, empty when it could, and for anything else
+  record Stopping(Supports.Rejection rejection, String still) {}
+
   private final Supports.Question question;
   private final int length;
   private final SupportColumns columns;
@@ -41,7 +48,15 @@ final class SupportPlacement {
   /// Judges as the bridge would with `in_water`.
   private final SupportJudge wading;
 
-  private Supports.Rejection wet;
+  /// What [#stops] gives, those of the supports first.
+  private final List<Stopping> stops = new ArrayList<>();
+
+  /// How many of [#stops] are of single supports, or of the structure itself.
+  private int single;
+
+  /// The lowest of the supports that water keeps out and the answer leaves out.
+  private Stopping leftOut;
+
   private final List<Supports.Rejection> rejections = new ArrayList<>();
   private final Map<Position, Long> bearings = new TreeMap<>();
   private OptionalLong widest = OptionalLong.empty();
@@ -60,11 +75,18 @@ final class SupportPlacement {
     return widest;
   }
 
-  /// The support nearest the start of the line that is left out for water alone, once [#answer] has
-  /// run: the bridge does not set `in_water`, and with it the support could stand at some place in
-  /// its reach. Its box is that of the support where it is wanted.
-  Optional<Supports.Rejection> wet() {
-    return Optional.ofNullable(wet);
+  /// Why a bridge stops, once [#answer] has run, and empty when it does not. These are the
+  /// rejections of that answer and, without `in_water`, the first support that water keeps out of
+  /// those the answer leaves out. Those of single supports run from the start of the line, and what
+  /// is wrong with the layout as a whole follows them.
+  List<Stopping> stops() {
+    var all = new ArrayList<>(stops.subList(0, single));
+    if (leftOut != null) {
+      all.add(leftOut);
+    }
+    all.sort(Comparator.comparingInt(stop -> stop.rejection().station()));
+    all.addAll(stops.subList(single, stops.size()));
+    return all;
   }
 
   Supports.Answer answer() {
@@ -74,6 +96,7 @@ final class SupportPlacement {
         return new Supports.Answer.Refused(rejections);
       }
       List<List<Wanted>> rows = rows();
+      single = stops.size();
       if (!rejections.isEmpty()) {
         return new Supports.Answer.Refused(rejections);
       }
@@ -89,6 +112,7 @@ final class SupportPlacement {
     var rejection = new Supports.Rejection(reason, box, question.first() + station, crossed);
     if (!rejections.contains(rejection)) {
       rejections.add(rejection);
+      stops.add(new Stopping(rejection, ""));
     }
   }
 
@@ -244,6 +268,7 @@ final class SupportPlacement {
     int last = (int) Math.min(length + 1L - support.thick(), from + reach);
     var free = new TreeMap<Integer, SupportJudge.Standing>();
     var faults = new TreeMap<Integer, SupportJudge.Barred>();
+    var bars = new HashSet<String>();
     SupportJudge.Verdict here = null;
     for (int place = first; place <= last; place++) {
       SupportJudge.Verdict verdict = judge.judge(support, place);
@@ -253,7 +278,9 @@ final class SupportPlacement {
       switch (verdict) {
         case SupportJudge.Standing standing -> free.put(place, standing);
         case SupportJudge.Barred barred -> {
-          if (!barred.leaves()) {
+          if (barred.leaves()) {
+            bars.add(barred.reason());
+          } else {
             faults.put(place, barred);
           }
         }
@@ -262,30 +289,59 @@ final class SupportPlacement {
 
     var wanted = new Wanted(row, from, here, free);
     boolean fixed = support.spacing() instanceof Supports.At;
-    if (free.isEmpty() && (fixed || !faults.isEmpty())) {
+    boolean refused = free.isEmpty() && (fixed || !faults.isEmpty());
+    int told = stops.size();
+    if (refused) {
       refuse(wanted, support, faults);
-      return Optional.empty();
     }
-    if (free.isEmpty() && !question.inWater()) {
-      noteWet(wanted, support, first, last);
-    }
-    return Optional.of(wanted);
-  }
-
-  /// Keeps a support that is left out as the one [#wet] names, where it is so for water alone and
-  /// is nearer the start than the one kept before.
-  private void noteWet(Wanted wanted, Supports.Row support, int first, int last) {
-    int station = question.first() + middle(support, wanted.wanted());
-    if (wet != null && wet.station() <= station) {
-      return;
-    }
-    for (int place = first; place <= last; place++) {
-      if (wading.judge(support, place) instanceof SupportJudge.Standing) {
-        Box box = ((SupportJudge.Barred) wanted.at()).box();
-        wet = new Supports.Rejection("in_water", box, station, Optional.empty());
-        return;
+    // Water comes before whatever else keeps a support out.
+    boolean wet = bars.contains("in_water") || bars.contains("over_water");
+    if (free.isEmpty() && wet && !question.inWater()) {
+      Stopping water = water(wanted, support, bars.contains("in_water"), first, last);
+      if (refused) {
+        stops.subList(told, stops.size()).clear();
+        stops.add(water);
+      } else if (leftOut == null || water.rejection().station() < leftOut.rejection().station()) {
+        leftOut = water;
       }
     }
+    return refused ? Optional.empty() : Optional.of(wanted);
+  }
+
+  /// A support that water keeps out, so that `in_water` would let it stand, or would have the
+  /// bridge stop for what else is wrong there. Its box is that of the support where it is wanted.
+  ///
+  /// @param leg whether a leg or a footing would stand in water, and not a cap only too low over it
+  private Stopping water(Wanted wanted, Supports.Row support, boolean leg, int first, int last) {
+    Box box = ((SupportJudge.Barred) wanted.at()).box();
+    int station = question.first() + middle(support, wanted.wanted());
+    var rejection =
+        new Supports.Rejection(leg ? "in_water" : "over_water", box, station, Optional.empty());
+
+    var faults = new TreeMap<Integer, SupportJudge.Barred>();
+    for (int place = first; place <= last && leg; place++) {
+      switch (wading.judge(support, place)) {
+        case SupportJudge.Standing _ -> {
+          return new Stopping(rejection, "");
+        }
+        case SupportJudge.Barred barred -> {
+          if (!barred.leaves()) {
+            faults.put(place, barred);
+          }
+        }
+      }
+    }
+    return new Stopping(
+        rejection, faults.isEmpty() ? "" : nearest(wanted.wanted(), faults).reason());
+  }
+
+  /// The place nearest to a station.
+  private static SupportJudge.Barred nearest(
+      int from, TreeMap<Integer, SupportJudge.Barred> places) {
+    return places.entrySet().stream()
+        .min(Comparator.comparingInt(entry -> Math.abs(entry.getKey() - from)))
+        .orElseThrow()
+        .getValue();
   }
 
   /// Refuses a support that can stand nowhere and may not be left out, for the fault nearest to
@@ -294,10 +350,7 @@ final class SupportPlacement {
       Wanted wanted, Supports.Row support, TreeMap<Integer, SupportJudge.Barred> faults) {
     int from = wanted.wanted();
     SupportJudge.Barred barred =
-        faults.entrySet().stream()
-            .min(Comparator.comparingInt(entry -> Math.abs(entry.getKey() - from)))
-            .map(Map.Entry::getValue)
-            .orElseGet(() -> (SupportJudge.Barred) wanted.at());
+        faults.isEmpty() ? (SupportJudge.Barred) wanted.at() : nearest(from, faults);
     // Something unnamed is reported where it is, which may be beside the support's own station.
     int station =
         barred.reason().equals("unnamed") ? station(barred.box().min()) : middle(support, from);

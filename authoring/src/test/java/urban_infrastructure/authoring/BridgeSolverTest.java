@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
@@ -326,6 +328,95 @@ final class BridgeSolverTest {
     assertTrue(span.contains("within max_span, 16"), span);
   }
 
+  @Test
+  void namesAPierForWaterThoughAStationInItsReachHasRockOverTheDeck() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    // Rock banks that reach over the deck, so that they take every leg, and a river between them.
+    site.ground = (x, _) -> x >= 9 && x <= 16 ? 40 : 72;
+    for (long x = 9; x <= 16; x++) {
+      for (long z = -4; z <= 4; z++) {
+        site.blocks.put(new Position(x, 41, z), "minecraft:water");
+      }
+    }
+
+    Stopped stopped = site.stopped();
+
+    assertEquals("in_water", member(stopped), stopped.summary());
+    assertTrue(stopped.summary().contains("would stand in water"), stopped.summary());
+  }
+
+  @Test
+  void saysThatInWaterWouldStillStopAtACapTooLowOverTheWater() {
+    BridgeSite site = BridgeSite.straight("std_bents", 40);
+    site.ground = (_, _) -> 40;
+    for (long x = 3; x <= 37; x++) {
+      for (long y = 41; y <= 57; y++) {
+        for (long z = -4; z <= 4; z++) {
+          site.blocks.put(new Position(x, y, z), "minecraft:water");
+        }
+      }
+    }
+
+    Stopped dry = site.stopped();
+    site.bridge.put("in_water", 1);
+    Stopped wet = site.stopped();
+
+    assertTrue(
+        dry.summary()
+            .endsWith(
+                "a support would stand in water, and in_water is not yes. With in_water = yes it"
+                    + " still could not stand, as a cap would be too low over water. Set in_water ="
+                    + " yes and raise the line, or give a type or path that needs no support"
+                    + " there."),
+        dry.summary());
+    assertEquals("in_water", member(dry));
+    assertTrue(wet.summary().contains("a cap would be too low over water"), wet.summary());
+  }
+
+  @Test
+  void saysToRaiseTheLineWhereOnlyACapWouldBeTooLowOverWater() {
+    BridgeSite site = BridgeSite.straight("std_bents", 40);
+    site.bridge.put("width", 7L);
+    // Rock that carries the legs, with a shallow trench of water between them under each cap.
+    site.ground = (_, z) -> z == 0 ? 56 : 57;
+    for (long x = 3; x <= 37; x++) {
+      site.blocks.put(new Position(x, 57, 0), "minecraft:water");
+    }
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(
+        stopped
+            .summary()
+            .endsWith(
+                "a cap would be too low over water. Raise the line, or give a type or path that"
+                    + " needs no support there."),
+        stopped.summary());
+    assertEquals("path", member(stopped));
+  }
+
+  @Test
+  void tellsTheSupportsThatWaterKeepsOutFromTheStartOfTheLine() {
+    BridgeSite site = BridgeSite.straight("std_suspension", 64);
+    site.ground = (_, _) -> 40;
+    for (long x = 3; x <= 61; x++) {
+      for (long z = -6; z <= 6; z++) {
+        site.blocks.put(new Position(x, 41, z), "minecraft:water");
+      }
+    }
+
+    Stopped stopped = site.stopped();
+
+    List<Long> stations =
+        stopped.stops().stream()
+            .map(stop -> Pattern.compile("at station (\\d+)").matcher(stop.reason()))
+            .filter(Matcher::find)
+            .map(found -> Long.valueOf(found.group(1)))
+            .toList();
+    assertTrue(stations.size() > 1, stopped.summary());
+    assertEquals(stations.stream().sorted().toList(), stations);
+  }
+
   private static String wetStop(int station) {
     return "The bridge arch has no layout: at station "
         + station
@@ -611,7 +702,9 @@ final class BridgeSolverTest {
       Stopped stopped =
           BridgeWords.refused(
               design,
-              List.of(new Supports.Rejection(word, box, 7, Optional.of(new Name("lane")))),
+              List.of(
+                  new SupportPlacement.Stopping(
+                      new Supports.Rejection(word, box, 7, Optional.of(new Name("lane"))), "")),
               OptionalLong.empty());
       Stop stop = stopped.stops().getFirst();
 
