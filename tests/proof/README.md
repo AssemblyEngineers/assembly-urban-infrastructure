@@ -1,7 +1,7 @@
 # Ground for the proof cases
 
-Urban Infrastructure is to be proven by 22 cases, and each has ground to stand on here. No structure
-kind exists yet, so nothing is solved: there is terrain, a catalog and the tests of both.
+Urban Infrastructure is to be proven by 22 cases, and each has ground to stand on here. Four of them
+are [solved](#solved-cases) with the kind `bridge`. The others have ground and no design yet.
 
 [`terrain.py`](terrain.py) makes the ground in code, so one checkout always gives the same bytes and
 CI needs no stored world. [`catalog.py`](catalog.py) maps each case to its terrain and box and gives
@@ -43,6 +43,27 @@ only the walls of a lock or a weir hold its water.
 | `everything-together` | `city` | `ae solve --stale` solves all in order, the checks pass and a second run is byte for byte the same |
 | `unplanned-structures` | `workshop` | A covered bridge with rafters, a flying buttress and a cable-stayed fan, each written as a type, solve and pass the check with no code change |
 | `climbing-curve` | `climb` | A 9-wide bridge climbs 1 in 6 around a curve with no gap or two-block step, and every lamp stands on the deck |
+
+## Solved cases
+
+Each of these has its design in [`tests/gate-cases`](../gate-cases/), in the folder of its name, for
+a [live gate](../../README.md#live-gates) of the same name. A design bridges the line of its case
+with `std_bents` in plain stone and a deck 7 wide, which reaches the higher side of the road. It
+names the road of the terrain in `crosses` as an element of the [stand-in
+road](../../README.md#the-stand-in-road), since the built blocks of a road stop a bridge that does
+not. `planTest` solves and plans each on its ground, builds it into the simulated world, rolls it
+back and measures the built blocks, in [`fixture_viaduct.py`](../fixture_viaduct.py).
+
+| Case | What the built blocks show |
+| --- | --- |
+| `portal-bents` | Eight bents at 12-block centers, each with two legs 2 by 2 at the edges of the deck, unbroken down to stone with two more under it, under a crosshead 2 deep across the deck. No support or footing is in a column of the road |
+| `road-below` | The bent at x 57 is left out and the centers around it are 24 blocks apart. Over every column of the road under the deck there are 5 clear blocks on its lower side and 4 on its higher side |
+| `low-soffit` | On the line of the case the solve stops and writes nothing. The same line one block higher has 5 and 4 clear. With `clear_over_road = 3` in the gate case `low-soffit-setting` it has 4 and 3, the figures of the table |
+| `deleted-bridge` | With the bridge out of the design, the road it carried has one error, `AE4173` for stations 10 to 97. The plan is blocked, `ae apply` refuses it and it changes no block |
+
+The stop of `low-soffit` comes from the search for places for the supports, before the independent
+check runs. It names station 14, the box of the road's blocks under the deck on its higher side and
+the road. It does not say how many blocks are missing.
 
 ## Checks
 

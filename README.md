@@ -1195,6 +1195,10 @@ rather than each cell. It then edits the post, solves it by name with `ae solve`
 Last it edits the road into members no deck can be laid from, and checks that planning asks for a
 solve and that the solve gives the reason.
 
+`planTest` solves the designs of the [viaduct gate](#live-gates) on the ground of their proof cases
+and measures what they build, in [`tests/fixture_viaduct.py`](tests/fixture_viaduct.py) and as [the
+proof cases](tests/proof/README.md#solved-cases) say.
+
 `planTest` also plans [bridges](#bridges) over a gorge of its own, in
 [`tests/fixture_bridge.py`](tests/fixture_bridge.py): one of each of the three types on piers on its
 own path, one of them in a river with seagrass, one that carries the stand-in road and sets no cell
@@ -1339,6 +1343,13 @@ python3 -E -B tests/gate.py run post
 | `bank-leak` | Clears one cell of a bank that holds water | Passes when water runs out and the Engine refuses the rollback |
 | `types` | Applies the 52 structures of [the golden results](#the-golden-results-of-the-built-in-types), side by side on flat ground, and rolls them back | Passes with an empty water diff |
 | `piers-in-water` | Applies two bridges whose piers of walls stand on full footings, one in a pool over bare rock and one over a bed soft with sand, beside a trunk in the water, and rolls them back | Passes when the footings' cells alone lose their water, only the named walls and trunk cells come to hold it, no water moves and the rollback gives back every cell |
+| `portal-bents` | Applies a viaduct on portal bents over the road and river of a valley, and rolls it back | Passes with an empty water diff |
+| `road-below` | Applies a viaduct that leaves out the bent that would stand in a wide road, and rolls it back | Passes with an empty water diff |
+| `low-soffit`, `low-soffit-setting` | Applies a low viaduct over a road that the line one block higher, or a site that asks for 3 clear blocks, lets through, and rolls it back | Passes with an empty water diff |
+| `deleted-bridge` | Applies a road on a bridge, takes the bridge out of the design, plans and tries to apply, and rolls back | Passes when the plan without the bridge is blocked with the one error for the road's uncarried span, `ae apply` refuses it, no cell changes and the water diff is empty |
+
+The cases from `portal-bents` on are the gate of the viaduct. Each stands on the ground of a [proof
+case](tests/proof/README.md#solved-cases), and `planTest` measures what their plans build.
 
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
 ticks run with no player online, so run it after changing the harness. Its rollback is refused
@@ -1365,7 +1376,10 @@ Each run goes through these steps:
 4. Refuse a plan with a cell outside the case's box, or with an element of its designs that holds
    no planned cell.
 5. Apply, wait the case's time in game ticks and capture again.
-6. Roll back, let water settle, capture again and compare with the start.
+6. For a case with a `deletes`, take that design file and the solved files of its elements out of
+   the site, solve and plan again, try to apply the plan and capture. The plan has to be blocked
+   with the findings the case names, the apply refused and every cell as after step 5.
+7. Roll back, let water settle, capture again and compare with the start.
 
 `--wait-ticks 12000` waits ten minutes of game time. It must be at least 60, because lava takes 30
 ticks for a step. `--timeout` bounds the whole run in seconds. A run that fails, is interrupted or
@@ -1437,8 +1451,9 @@ the world starts from, the box the plan must stay inside, whether the plan may w
 the wait in ticks (60 or more) and the camera spots. It can also name `allowed_changes`, the cells
 whose blocks may change without the plan, each with a reason. After the rollback that covers only a
 cell the plan does not write and that holds and held no water or lava. A case can also name
-`writes_nothing`, the elements that are meant to hold no planned cell, and `expect=LEAK` for a
-control. `water_displaced` lists the cells that must lose their water and `water_filled` those that
+`writes_nothing`, the elements that are meant to hold no planned cell, `deletes`, a design that
+the run takes out after the apply with the findings the next plan has to give, and `expect=LEAK` for
+a control. `water_displaced` lists the cells that must lose their water and `water_filled` those that
 must come to hold it, and then no other cell may lose or gain any. `captured(path)` starts from a snapshot that
 `ae fetch snapshot` stored. The box must lie at least one chunk inside the capture. A new kind of
 element with a solver needs a line in `SOLVERS` in [`tests/gate_engine.py`](tests/gate_engine.py). The save writer places blocks and
