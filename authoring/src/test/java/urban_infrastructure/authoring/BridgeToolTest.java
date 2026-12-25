@@ -223,6 +223,23 @@ final class BridgeToolTest {
   }
 
   @Test
+  void refusesAPickOfARoadWithoutALineForStationsThatArePositions() {
+    Session session = begin(Map.of("from_at", List.of()));
+    pickElements(session, climbing());
+    range(session, 1, 3);
+    var accepted = written(session);
+    pickElements(session);
+
+    assertEquals(
+        "An end of this stretch is a position, and the tool cannot read this road's line. Type the"
+            + " position in the Inspector or the text.",
+        reason(() -> pick(session, "main_street")));
+    assertEquals(List.of(), written(session));
+    pickElements(session, climbing());
+    assertEquals(accepted, written(session));
+  }
+
+  @Test
   void keepsASavedBridgesStationsAsStations() {
     Session session = begin(Map.of("carries", new Name("main_street"), "from", 1L, "to", 2L));
     pickElements(session, climbing());

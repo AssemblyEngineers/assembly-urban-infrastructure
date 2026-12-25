@@ -147,6 +147,40 @@ final class BridgeTool implements Tool {
     /// road that it crosses.
     @Override
     public State pick(Name pick, List<Name> elements) {
+      return take(pick, elements, List.of());
+    }
+
+    /// As [#pick], and gives the stations of the picked road as a line.
+    @Override
+    public State pickElements(Name pick, List<Element> elements) {
+      List<RangeLine> line =
+          elements.isEmpty()
+              ? List.of()
+              : PlacingInputs.stationLines(STATIONS, elements.getFirst(), HostLine.LINE);
+      return take(pick, elements.stream().map(Element::name).toList(), line);
+    }
+
+    /// Takes a pick and the line of what it holds. A refusal leaves the session as it was.
+    private State take(Name pick, List<Name> elements, List<RangeLine> line) {
+      requirePickable(pick, elements);
+      // Stations of one road are not those of another.
+      boolean moved = !elements.isEmpty() && !stretched.isEmpty() && !stretched.equals(elements);
+      Optional<PlacingInputs.Stations> kept = moved ? Optional.empty() : stretch;
+      if (!elements.isEmpty() && kept.isPresent()) {
+        PlacingInputs.requirePositions(
+            kept.orElseThrow(), saved.forms(), cells(line), PlacingInputs.withoutRoad(true));
+      }
+      road =
+          elements.isEmpty()
+              ? List.of()
+              : List.of(Edit.word(StructureMembers.CARRIES.name(), elements.getFirst()));
+      picked = List.copyOf(elements);
+      lines = line;
+      stretch = kept;
+      return propose(List.of());
+    }
+
+    private void requirePickable(Name pick, List<Name> elements) {
       if (!pick.equals(ROAD) || elements.size() > 1) {
         throw new ToolInputRefused();
       }
@@ -164,25 +198,6 @@ final class BridgeTool implements Tool {
       if (!elements.isEmpty() && saved.crossed().contains(elements.getFirst())) {
         throw new ToolInputRefused("This bridge crosses that road, so it cannot carry it.");
       }
-      if (elements.isEmpty()) {
-        road = List.of();
-      } else {
-        road = List.of(Edit.word(StructureMembers.CARRIES.name(), elements.getFirst()));
-        if (!stretched.isEmpty() && !stretched.equals(elements)) stretch = Optional.empty();
-      }
-      picked = List.copyOf(elements);
-      lines = List.of();
-      return propose(List.of());
-    }
-
-    /// As [#pick], and gives the stations of the picked road as a line.
-    @Override
-    public State pickElements(Name pick, List<Element> elements) {
-      pick(pick, elements.stream().map(Element::name).toList());
-      if (!elements.isEmpty()) {
-        lines = PlacingInputs.stationLines(STATIONS, elements.getFirst(), HostLine.LINE);
-      }
-      return propose(List.of());
     }
 
     @Override
@@ -192,14 +207,7 @@ final class BridgeTool implements Tool {
       }
       var stations = PlacingInputs.stations(from, to);
       PlacingInputs.requirePositions(
-          stations,
-          saved.forms(),
-          cells(),
-          road.isEmpty()
-              ? "An end of this stretch is a position, which the tool takes from the road's line."
-                  + " Pick the road first."
-              : "An end of this stretch is a position, and the tool cannot read this road's line."
-                  + " Type the position in the Inspector or the text.");
+          stations, saved.forms(), cells(lines), PlacingInputs.withoutRoad(!road.isEmpty()));
       stretch = Optional.of(stations);
       stretched = picked;
       return propose(List.of());
@@ -213,7 +221,7 @@ final class BridgeTool implements Tool {
       // Stations are kept while the pick is empty, and written once their road is picked again.
       if (onRoad()) {
         stretch.ifPresent(
-            stations -> edits.addAll(PlacingInputs.stretch(stations, saved.forms(), cells())));
+            stations -> edits.addAll(PlacingInputs.stretch(stations, saved.forms(), cells(lines))));
       }
       if (saved.unsized() && !path.isEmpty()) {
         edits.add(new Edit(Bridge.WIDTH.name(), Long.toString(NEW_WIDTH)));
@@ -226,9 +234,9 @@ final class BridgeTool implements Tool {
       return saved.carried() || !road.isEmpty();
     }
 
-    /// The cell of each station of the picked road, or none while the tool does not know them.
-    private List<Position> cells() {
-      return lines.isEmpty() ? List.of() : lines.getFirst().cells();
+    /// The cell of each station of a road's line, or none where the tool does not know them.
+    private static List<Position> cells(List<RangeLine> line) {
+      return line.isEmpty() ? List.of() : line.getFirst().cells();
     }
 
     @Override

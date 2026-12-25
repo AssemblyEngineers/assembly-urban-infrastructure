@@ -220,6 +220,52 @@ final class FixturesTool implements Tool {
     /// refuses it, so that previewing an untouched selection leaves it as it was opened.
     @Override
     public State pick(Name pick, List<Name> elements) {
+      return take(pick, elements, List.of());
+    }
+
+    /// As [#pick], and keeps the stations of what was picked as a line. A structure that carries a
+    /// road writes no line of its own, and the road's heights are not to be had from it, so it
+    /// gives none.
+    @Override
+    public State pickElements(Name pick, List<Element> elements) {
+      Name member = pick.equals(STRUCTURE) ? StructureMembers.PATH.name() : HostLine.LINE;
+      List<RangeLine> line =
+          elements.isEmpty()
+              ? List.of()
+              : PlacingInputs.stationLines(STATIONS, elements.getFirst(), member);
+      return take(pick, elements.stream().map(Element::name).toList(), line);
+    }
+
+    /// Takes a pick and the line of what it holds. A refusal leaves the session as it was.
+    private State take(Name pick, List<Name> elements, List<RangeLine> line) {
+      requirePickable(pick, elements);
+      boolean ofStructure = pick.equals(STRUCTURE);
+      List<Name> onStructure = ofStructure ? List.copyOf(elements) : structure;
+      List<Name> onRoad = ofStructure ? road : List.copyOf(elements);
+      List<RangeLine> lineOfRoad = ofStructure ? roadLines : line;
+
+      // Stations of one road are not those of another.
+      boolean moved =
+          !ofStructure && !onRoad.isEmpty() && !stretched.isEmpty() && !stretched.equals(onRoad);
+      Optional<PlacingInputs.Stations> kept = moved ? Optional.empty() : stretch;
+      boolean written = !onStructure.isEmpty() || !onRoad.isEmpty();
+      if (written && kept.isPresent()) {
+        PlacingInputs.requirePositions(
+            kept.orElseThrow(),
+            saved.forms(),
+            cells(lineOfRoad),
+            withoutCells(onStructure, onRoad));
+      }
+
+      structure = onStructure;
+      road = onRoad;
+      structureLines = ofStructure ? line : structureLines;
+      roadLines = lineOfRoad;
+      stretch = kept;
+      return propose(List.of());
+    }
+
+    private void requirePickable(Name pick, List<Name> elements) {
       boolean ofStructure = pick.equals(STRUCTURE);
       if (!ofStructure && !pick.equals(ROAD) || elements.size() > 1) {
         throw new ToolInputRefused();
@@ -235,33 +281,6 @@ final class FixturesTool implements Tool {
       if (!elements.isEmpty()) {
         requireTakes(ofStructure);
       }
-      if (ofStructure) {
-        structure = List.copyOf(elements);
-        structureLines = List.of();
-      } else {
-        road = List.copyOf(elements);
-        roadLines = List.of();
-        boolean moved = !road.isEmpty() && !stretched.isEmpty() && !stretched.equals(road);
-        if (moved) stretch = Optional.empty();
-      }
-      return propose(List.of());
-    }
-
-    /// As [#pick], and keeps the stations of what was picked as a line. A structure that carries a
-    /// road writes no line of its own, and the road's heights are not to be had from it, so it
-    /// gives none.
-    @Override
-    public State pickElements(Name pick, List<Element> elements) {
-      pick(pick, elements.stream().map(Element::name).toList());
-      if (!elements.isEmpty()) {
-        Element host = elements.getFirst();
-        if (pick.equals(STRUCTURE)) {
-          structureLines = PlacingInputs.stationLines(STATIONS, host, StructureMembers.PATH.name());
-        } else {
-          roadLines = PlacingInputs.stationLines(STATIONS, host, HostLine.LINE);
-        }
-      }
-      return propose(List.of());
     }
 
     /// An element of one pick can be picked where the saved element allows that form and the other
@@ -289,7 +308,8 @@ final class FixturesTool implements Tool {
         throw new ToolInputRefused();
       }
       var stations = PlacingInputs.stations(from, to);
-      PlacingInputs.requirePositions(stations, saved.forms(), cells(), withoutCells());
+      PlacingInputs.requirePositions(
+          stations, saved.forms(), cells(roadLines), withoutCells(structure, road));
       stretch = Optional.of(stations);
       stretched = road;
       return propose(List.of());
@@ -299,25 +319,20 @@ final class FixturesTool implements Tool {
       return saved.carried() || !structure.isEmpty() || !road.isEmpty();
     }
 
-    /// The cell of each station of the picked road, or none while the tool does not know them. A
+    /// The cell of each station of a road's line, or none where the tool does not know them. A
     /// structure's line is not used for positions, since a slot's stations are the solved bridge's.
-    private List<Position> cells() {
-      return roadLines.isEmpty() ? List.of() : roadLines.getFirst().cells();
+    private static List<Position> cells(List<RangeLine> roadLine) {
+      return roadLine.isEmpty() ? List.of() : roadLine.getFirst().cells();
     }
 
-    /// Why the tool refuses stations for an end written as a position while it has no cells.
-    private String withoutCells() {
-      String end = "An end of this stretch is a position, ";
-      if (!structure.isEmpty()) {
-        return end
-            + "and the tool takes none from a bridge. Type the position in the Inspector or the"
-            + " text.";
+    /// Why the tool refuses stations for an end written as a position while it has no cells. An
+    /// element at a slot takes no road, so it is not told to pick one.
+    private String withoutCells(List<Name> onStructure, List<Name> onRoad) {
+      if (saved.slotted() || !onStructure.isEmpty()) {
+        return "An end of this stretch is a position, and the tool takes none from a bridge. Type"
+            + " the position in the Inspector or the text.";
       }
-      return road.isEmpty()
-          ? end + "which the tool takes from the road's line. Pick the road first."
-          : end
-              + "and the tool cannot read this road's line. Type the position in the Inspector or"
-              + " the text.";
+      return PlacingInputs.withoutRoad(!onRoad.isEmpty());
     }
 
     /// Proposes the members that place the element, and for a new one a part and, on what was
@@ -342,8 +357,8 @@ final class FixturesTool implements Tool {
       // Stations are kept while nothing is picked, and written once there is a host again. Those
       // given on a road are dropped when another road is picked.
       if (hosted()) {
-        stretch.ifPresent(
-            stations -> edits.addAll(PlacingInputs.stretch(stations, saved.forms(), cells())));
+        stretch.ifPresent(stations ->
+            edits.addAll(PlacingInputs.stretch(stations, saved.forms(), cells(roadLines))));
       }
       preview =
           new State(

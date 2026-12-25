@@ -216,7 +216,8 @@ final class FixturesToolTest {
   @Test
   void saysWhyASavedElementWithPositionsTakesNoStations() {
     var members = Map.<String, Object>of("carries", "arch", "slot", "parapet", "to_at", List.of());
-    Session unpicked = begin(members);
+    Session slotted = begin(members);
+    Session unpicked = begin(Map.of("carries", "road", "from_at", List.of()));
     Session lineless = begin(Map.of("from_at", List.of()));
     pickElements(lineless, "road", BridgeToolTest.host("main_street", Map.of()));
     Session bridge = begin(members);
@@ -226,6 +227,11 @@ final class FixturesToolTest {
         "An end of this stretch is a position, which the tool takes from the road's line. Pick the"
             + " road first.",
         BridgeToolTest.reason(() -> range(unpicked, 1, 3)));
+    // Its slot lets it take no road, so it is not told to pick one.
+    assertEquals(
+        "An end of this stretch is a position, and the tool takes none from a bridge. Type the"
+            + " position in the Inspector or the text.",
+        BridgeToolTest.reason(() -> range(slotted, 1, 3)));
     assertEquals(
         "An end of this stretch is a position, and the tool cannot read this road's line. Type the"
             + " position in the Inspector or the text.",
@@ -238,10 +244,40 @@ final class FixturesToolTest {
   }
 
   @Test
-  void leavesAPositionThatItCannotReadAsTheDesignHasIt() {
+  void refusesAPickThatCannotTakeTheStationsAndKeepsWhatItHad() {
+    var bridge = straight("arch", "path", 8);
+    var street = straight("main_street", "line", 8);
+    for (var saved :
+        List.of(
+            Map.<String, Object>of("from_at", List.of(), "part", "bollard"),
+            Map.<String, Object>of("from_at", List.of(), "to", 9L, "part", "bollard"))) {
+      Session session = begin(saved);
+      pickElements(session, "road", street);
+      range(session, 2, 6);
+      var accepted = written(session);
+      pickElements(session, "road");
+
+      assertEquals(
+          "An end of this stretch is a position, and the tool takes none from a bridge. Type the"
+              + " position in the Inspector or the text.",
+          BridgeToolTest.reason(() -> pickElements(session, "structure", bridge)));
+      assertEquals(
+          "An end of this stretch is a position, and the tool cannot read this road's line. Type"
+              + " the position in the Inspector or the text.",
+          BridgeToolTest.reason(() -> pickRoad(session, "main_street")));
+      assertEquals(List.of(), written(session));
+      assertEquals(List.of(), session.state().lines());
+      pickElements(session, "road", street);
+      assertEquals(accepted, written(session));
+    }
+  }
+
+  @Test
+  void takesABridgeForASavedPositionOnceTheStationsAreDropped() {
     Session session = begin(Map.of("from_at", List.of(), "part", "bollard"));
     pickElements(session, "road", straight("main_street", "line", 8));
     range(session, 2, 6);
+    pickElements(session, "road", straight("other_street", "line", 8));
 
     pickElements(session, "road");
     pickElements(session, "structure", straight("arch", "path", 8));

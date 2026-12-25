@@ -1245,8 +1245,8 @@ neither, and takes no pick while points are placed. Once a road is picked it ask
 type them, or point at them on the road in the 3D view. Finish takes the whole road, and writes
 neither end. Pointing at the second station finishes a new bridge at once, while new fixtures wait
 for Finish. On a new bridge or new fixtures, picking another road drops the stations given for the
-one before, although Edit range still shows them. Fixtures moved to or from a bridge keep theirs. A
-road of more than 65,536 stations can only be typed. Studio takes no points while it asks, and
+one before, although Edit range still shows them. New fixtures moved to or from a bridge keep theirs.
+A road of more than 65,536 stations can only be typed. Studio takes no points while it asks, and
 points placed after the stations are refused at the finish. Remove the points to keep the road. To
 draw instead, remove them, clear the pick and place them again.
 
@@ -1268,10 +1268,13 @@ form, delete the bridge and place a new one.
 A saved bridge or saved fixtures also keep the form of each end: one given as `from` or `to` stays a
 station, and one given as `from_at` or `to_at` stays a position. An end that is left out takes the
 form of the other, and is a station when both are left out. The tool reads a position from the line
-of the road, so it takes stations for such an element only after its road is picked in the tool.
-Where it can't write a position, it refuses the stations and says why, and you type the position in
-the Inspector or the text. The tools don't show the stations that saved positions stand for, since
-the tool API gives a range no starting value. The summary of a solve names them.
+of the road, so it takes stations for such an element only after its road is picked in the tool, and
+never for fixtures at a slot. Where it can't write a position, it refuses the stations and says why,
+and you type the position in the Inspector or the text. It writes both ends of a stretch or neither:
+once it has taken stations, it also refuses a pick that it couldn't write them on, such as a bridge
+for stations typed on a road, and stays as it was. Cancel the tool and open it again to make that
+pick. The tools don't show the stations that saved positions stand for, since the tool API gives a
+range no starting value. The summary of a solve names them.
 
 A saved bridge that has no line yet takes no road when it has a `width`, a `section` or a `radius`,
 and no path when it has an end of a stretch, as a station or a position. No bridge takes a road that

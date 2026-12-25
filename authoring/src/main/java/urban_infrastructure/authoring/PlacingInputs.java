@@ -1,6 +1,5 @@
 package urban_infrastructure.authoring;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -119,7 +118,20 @@ final class PlacingInputs {
     return new Stations(from.numerator(), to.numerator());
   }
 
-  /// Refuses stations for an end that is written as a position when no position stands for them.
+  /// Why stations for an end written as a position are refused on a road without cells.
+  ///
+  /// @param picked whether a road is picked, whose line the tool then cannot read
+  static String withoutRoad(boolean picked) {
+    String end = "An end of this stretch is a position, ";
+    return picked
+        ? end
+            + "and the tool cannot read this road's line. Type the position in the Inspector or the"
+            + " text."
+        : end + "which the tool takes from the road's line. Pick the road first.";
+  }
+
+  /// Refuses stations for an end that is written as a position when no position stands for them. A
+  /// tool asks this when it takes a range, and again when a pick changes what they are written on.
   ///
   /// @param road the cell of each station of the road, or none where the tool does not know them
   /// @param unknown what to say where it does not
@@ -152,43 +164,30 @@ final class PlacingInputs {
         && StretchEnds.nearest(road.get((int) station), road) == (int) station;
   }
 
-  /// The edits that narrow a host to a stretch. An end that is written as a position, and that no
-  /// position stands for, is left as the design has it.
+  /// The edits that narrow a host to a stretch, one for each end.
   ///
   /// @param road the cell of each station of the road, or none where the tool does not know them
+  /// @param stations what [#requirePositions] has passed with these forms and cells
   static List<Edit> stretch(Stations stations, Forms forms, List<Position> road) {
     // A new element takes one form for both ends.
     boolean positions =
         forms.fresh() && standsFor(road, stations.from()) && standsFor(road, stations.to());
-    var edits = new ArrayList<Edit>();
-    addEnd(
-        edits,
-        StructureMembers.FROM.name(),
-        StructureMembers.FROM_AT.name(),
-        positions || forms.fromAt(),
-        stations.from(),
-        road);
-    addEnd(
-        edits,
-        StructureMembers.TO.name(),
-        StructureMembers.TO_AT.name(),
-        positions || forms.toAt(),
-        stations.to(),
-        road);
-    return edits;
+    Edit first =
+        positions || forms.fromAt()
+            ? position(StructureMembers.FROM_AT.name(), road, stations.from())
+            : station(StructureMembers.FROM.name(), stations.from());
+    Edit last =
+        positions || forms.toAt()
+            ? position(StructureMembers.TO_AT.name(), road, stations.to())
+            : station(StructureMembers.TO.name(), stations.to());
+    return List.of(first, last);
   }
 
-  private static void addEnd(
-      List<Edit> edits,
-      Name station,
-      Name position,
-      boolean asPosition,
-      long at,
-      List<Position> road) {
-    if (!asPosition) {
-      edits.add(new Edit(station, Long.toString(at)));
-    } else if (standsFor(road, at)) {
-      edits.add(new Edit(position, text(road.get((int) at))));
-    }
+  private static Edit station(Name member, long station) {
+    return new Edit(member, Long.toString(station));
+  }
+
+  private static Edit position(Name member, List<Position> road, long station) {
+    return new Edit(member, text(road.get((int) station)));
   }
 }
