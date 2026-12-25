@@ -9,8 +9,8 @@ them so far, the [`bridge`](#bridges), on piers, bents or a beam, on an arch, be
 hung from cables. The Engine part also holds
 [the members every kind of structure shares](#the-members-of-a-structure), and the authoring part
 [lays a type out](#laying-out-a-structure-type) for such a kind. The entry class of the authoring
-worker registers the bridge's solver and two tools, and [that of Studio](#in-studio) the items a
-builder draws and solves with.
+worker registers the bridge's solver and tool, and [that of Studio](#in-studio) the items a builder
+draws and solves with.
 
 A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
 blocks that stay clear over a road and over water across its full width. The Engine shows editors
@@ -840,8 +840,9 @@ The lowerer lays out nothing. It reads the two saved files and refuses with `mis
 `stale_solution`. `ae plan` reports for each bridge the supports placed, moved and left out, and the
 blocks other than air that it takes away, in `reports/urban_infrastructure.bridge.json`.
 
-One tool, `bridge`, draws the path of a bridge as points at the height of the deck, and gives a new
-bridge `width = 5`. There is no tool yet that picks an element to carry and its stations.
+One tool, `bridge`, draws the path of a bridge as points at the height of the deck, or picks a road
+for it to carry and takes its stations. It gives a new bridge on a path `width = 5`, and none to one
+on a road, which has the road's deck.
 
 ### Trees, plants and the ground under a bridge
 
@@ -905,22 +906,30 @@ The Studio module adds one toolbar group, and each item is also an action in the
 
 | Item | What it does |
 | --- | --- |
-| Bridge | Draws the path of a bridge, point by point |
-| Bridge on a road | Picks a road for a bridge to carry, then the stations it spans |
+| Bridge | Draws the path of a bridge, or picks a road for it to carry and the stations it spans |
 | New kit, New section | Runs Studio's command. New section needs an open kit |
 | Solve | Solves the selected structure |
 | Solve stale | Runs Studio's solve of everything out of date |
 
-There are two bridge tools because Studio gives a tool that takes drawn points no way to pick an
-element or set stations. With a bridge selected that is written the other way, a tool is not offered
-and says which one to use.
+A new bridge takes either form. Placing points gives it a `path`. Picking a road gives it
+`carries`, and typed stations give it `from` and `to`. Studio does not finish a new bridge with
+neither, and takes no pick while points are placed. A road picked first and then points are refused
+at the finish. Remove the points to keep the road. To draw instead, remove them, clear the pick and
+place them again.
+
+A saved bridge keeps its form. On one with a path, the tool takes a new path and refuses a road and
+stations. On one that carries a road, it takes another road or new stations and refuses a path and
+an empty pick. To change the form, delete the bridge and place a new one. Studio words these
+refusals itself, and says only that the drawing, the selection or the range did not change.
 
 [`StructureTool`](studio/src/main/java/urban_infrastructure/studio/StructureTool.java) holds the
-table of tools. A kind of structure has a row for each tool that places it, and a test fails when the
-Engine part publishes a kind with no row.
+table of tools. A kind of structure has a row for its tool, and a test fails when the Engine part
+publishes a kind with no row.
 
 The checks in Studio itself are not part of `check`, since the component builds without a Studio
-checkout. To run them, run `./gradlew :installDist` in a Studio checkout, then name it here:
+checkout. To run them, run `./gradlew :installDist` in a Studio checkout, then name it here. It has
+to be a Studio that lets a tool with a pick be finished without its drawing. The `studioInstaller`
+revision in [`gradle/engine-runtime.json`](gradle/engine-runtime.json) is older than that.
 
 ```sh
 ./gradlew studioHostTest -PstudioCheckout=../assembly-studio
@@ -928,7 +937,8 @@ checkout. To run them, run `./gradlew :installDist` in a Studio checkout, then n
 
 They open Studio's workspace without a window on a site made from the fixture, with the pinned
 Engine, load the built jar beside Earthworks, place bridges from the toolbar and from the keyboard,
-solve one, and write pictures of the toolbar in the three themes to `studio/build/screenshots`.
+open them again, solve one of each form, and write pictures of the toolbar in the three themes to
+`studio/build/screenshots`.
 
 ## How staleness flows
 
