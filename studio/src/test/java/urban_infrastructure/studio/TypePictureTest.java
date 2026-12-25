@@ -1,0 +1,112 @@
+package urban_infrastructure.studio;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import org.assemblyengine.studio.api.Contributions.Picture;
+import org.assemblyengine.studio.api.Contributions.Picture.Point;
+import org.junit.jupiter.api.Test;
+
+/// The picture of a bridge type, drawn from its own members: the built-in types, the types of the
+/// fixture site, and small ones whose lines can be counted.
+final class TypePictureTest {
+  private static List<DesignText.Element> bridgeTypes(String file) throws IOException {
+    return DesignText.elements(Files.readString(Path.of(file))).stream()
+        .filter(element -> element.kind().equals("bridge_type"))
+        .toList();
+  }
+
+  private static Optional<Picture> picture(String members) {
+    return TypePicture.of(
+        DesignText.elements("bridge_type t { " + members + " }").getFirst().fields());
+  }
+
+  /// The strokes that are lines and not filled blocks, without the ground line.
+  private static List<List<Point>> lines(Picture picture) {
+    return picture.strokes().stream()
+        .skip(1)
+        .filter(stroke -> !stroke.filled())
+        .map(Picture.Stroke::points)
+        .toList();
+  }
+
+  @Test
+  void drawsEveryBuiltInTypeAndEveryBridgeTypeOfTheFixtureSite() throws IOException {
+    var built = bridgeTypes("library/bridges.ae");
+    var written = bridgeTypes("fixture/types.ae");
+
+    assertEquals(6, built.size());
+    assertEquals(
+        List.of("covered_bridge", "cable_stayed_fan"),
+        written.stream().map(DesignText.Element::name).toList());
+    for (var type : built) {
+      assertTrue(TypePicture.of(type.fields()).isPresent(), type.name());
+    }
+    for (var type : written) {
+      assertTrue(TypePicture.of(type.fields()).isPresent(), type.name());
+    }
+  }
+
+  @Test
+  void standsASupportAtEachPlaceThatTheTypeWantsOne() {
+    Picture picture = picture("supports = [{ part = pier every = 32 }]").orElseThrow();
+
+    // Two abutments, the piers at 32 and 64, and the deck.
+    assertEquals(5, picture.strokes().stream().filter(Picture.Stroke::filled).count());
+    assertEquals(96, picture.width());
+  }
+
+  @Test
+  void liftsAGuideByItsShareOfTheLengthInTheMiddle() {
+    Picture picture =
+        picture("guides = [{ name = rib up = -10 up_middle = 2 share_middle = 1/8 part = rib }]")
+            .orElseThrow();
+
+    var rib = lines(picture).getFirst();
+    double start = rib.getFirst().y();
+    double middle = rib.get(rib.size() / 2).y();
+    // From -10 to 2 and an eighth of 96 over that.
+    assertEquals(24, middle - start, 1e-9);
+    assertEquals(start, rib.getLast().y(), 1e-9);
+  }
+
+  @Test
+  void hangsABraceAtEachPlaceAboveOrBelow() {
+    String guides =
+        "guides = [{ name = rib up = -10 up_middle = 10 part = rib }, { name = edge }] ";
+
+    Picture every = picture(guides + "braces = [{ from = rib to = edge every = 8 }]").orElseThrow();
+    Picture above =
+        picture(guides + "braces = [{ from = rib to = edge every = 8 where = above }]")
+            .orElseThrow();
+
+    // The rib and a brace at each of 13 places.
+    assertEquals(14, lines(every).size());
+    assertTrue(lines(above).size() < lines(every).size());
+    assertTrue(lines(above).stream().skip(1).allMatch(line -> line.get(0).y() > line.get(1).y()));
+  }
+
+  @Test
+  void repeatsAGuideOverEachSpan() {
+    Picture picture =
+        picture(
+                "supports = [{ part = pier every = 48 }] guides = [{ name = rib over = span up = -8"
+                    + " up_middle = -2 up_end = -8 part = rib }]")
+            .orElseThrow();
+
+    assertEquals(2, lines(picture).size());
+    assertEquals(48, lines(picture).getLast().getFirst().x(), 1e-9);
+  }
+
+  @Test
+  void leavesATypeThatItCannotDrawToThePlainFallback() {
+    assertEquals(Optional.empty(), picture("max_span = 16"));
+    assertEquals(Optional.empty(), picture("supports = [{ part = pier every = none }]"));
+    assertEquals(Optional.empty(), picture("guides = [{ part = rib }]"));
+  }
+}

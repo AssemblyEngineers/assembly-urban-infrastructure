@@ -14,49 +14,13 @@ import org.assemblyengine.studio.api.SiteFiles;
 record ClearHeights(OptionalInt road, OptionalInt water) {
   static final ClearHeights UNWRITTEN = new ClearHeights(OptionalInt.empty(), OptionalInt.empty());
 
-  /// How far below the site's root design files are looked for.
-  private static final int DEPTH = 8;
-
   /// What the design has of the two settings, from every design file of the site.
   static ClearHeights read(SiteFiles files) throws Exception {
     ClearHeights found = UNWRITTEN;
-    // The root is asked for as "", which Studio reads as it does "." and the testkit's context
-    // lists too.
-    var directories = new ArrayList<String>(List.of(""));
-    for (int depth = 0; depth < DEPTH && !directories.isEmpty(); depth++) {
-      var below = new ArrayList<String>();
-      for (String directory : directories) {
-        for (String entry : files.list(directory)) {
-          if (outsideTheDesign(entry)) continue;
-          if (entry.endsWith(".ae")) {
-            found = found.with(of(files.readDesignText(entry)));
-          } else if (isDirectory(files, entry)) {
-            below.add(entry);
-          }
-        }
-      }
-      directories = below;
+    for (String file : DesignFiles.list(files)) {
+      found = found.with(of(files.readDesignText(file)));
     }
     return found;
-  }
-
-  /// The Engine's design files are those outside `data` and outside hidden folders. The whole path
-  /// is looked at, since the testkit's context lists everything below a directory where Studio
-  /// lists its immediate children.
-  private static boolean outsideTheDesign(String entry) {
-    return entry.startsWith(".")
-        || entry.contains("/.")
-        || entry.equals("data")
-        || entry.startsWith("data/");
-  }
-
-  private static boolean isDirectory(SiteFiles files, String entry) {
-    try {
-      files.list(entry);
-      return true;
-    } catch (Exception notListed) {
-      return false;
-    }
   }
 
   private ClearHeights with(ClearHeights other) {

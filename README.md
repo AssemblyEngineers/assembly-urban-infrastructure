@@ -1806,7 +1806,12 @@ a picture of each built-in type for Studio's picker, as the strokes of a
 `Contributions.Picture`. Each is drawn from the cells that the type's solve gives with the plain stone
 kit along a straight line over level ground. The ground, the water, the passage through `std_headwall`
 and the ground over the two tunnels are drawn around them and come from no solve. The Studio module
-does not load the pictures yet.
+does not load these.
+
+Where a bridge's `type` is picked, Studio shows each bridge type of the site and of its locked
+libraries as a tile. The module draws the tile when the design changes, for a type of your own as
+for a built-in one: its side over level ground, from the type's supports, guides, sections and
+braces. It is a sketch and not a solve. A type with nothing to draw shows its name alone.
 
 After a change to a built-in type, the plain stone kit or the layout, write them again and look at
 them.

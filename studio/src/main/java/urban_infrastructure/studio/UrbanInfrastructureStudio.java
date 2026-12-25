@@ -35,6 +35,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   private StudioContext context;
   private StructureSolves solves;
   private StructureView view;
+  private TypePictures pictures;
 
   /// The one selected structure as last read, or null.
   private SelectedStructure selected;
@@ -56,6 +57,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     try {
       register();
       read(context.selection().current());
+      pictures.refresh();
     } catch (RuntimeException | Error failure) {
       try {
         close();
@@ -71,6 +73,8 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     keep(solves);
     view = new StructureView(context);
     keep(view);
+    pictures = new TypePictures(context);
+    keep(pictures);
     var toolbar = new ArrayList<String>();
     for (var tool : StructureTool.ALL) {
       keep(context.tool(drawing(tool)));
@@ -266,6 +270,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
       registrations.pop().close();
     }
     view = null;
+    pictures = null;
     selected = null;
     reading = false;
     landed = null;

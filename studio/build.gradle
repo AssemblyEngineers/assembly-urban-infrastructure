@@ -36,6 +36,9 @@ tasks.test {
     // The solved files that the reader and the drawing are held to.
     inputs.dir(rootProject.file('tests/formats')).withPropertyName('formats')
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // The types that the pictures are drawn from.
+    inputs.files(rootProject.file('library/bridges.ae'), rootProject.file('fixture/types.ae'))
+        .withPropertyName('types').withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // Checks against the real Studio host, from an installed Studio build. They are not part of `check`,
