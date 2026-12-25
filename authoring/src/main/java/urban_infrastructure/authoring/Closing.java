@@ -163,18 +163,21 @@ final class Closing {
   }
 
   private Map<Position, LoweredCell> lower(Form.Sweep sweep) {
-    var bare =
-        new Form.Sweep(
-            sweep.path(),
-            sweep.radii(),
-            sweep.laying(),
-            sweep.profile(),
-            List.of(),
-            sweep.keys(),
-            List.of());
-    return frame.request.lower().apply(List.of(bare)) instanceof Lowered lowered
+    return frame.request.lower().apply(List.of(bare(sweep))) instanceof Lowered lowered
         ? lowered.cells()
         : Map.of();
+  }
+
+  /// A sweep without its braces.
+  static Form.Sweep bare(Form.Sweep sweep) {
+    return new Form.Sweep(
+        sweep.path(),
+        sweep.radii(),
+        sweep.laying(),
+        sweep.profile(),
+        List.of(),
+        sweep.keys(),
+        List.of());
   }
 
   private Refusal filled(Position at) {

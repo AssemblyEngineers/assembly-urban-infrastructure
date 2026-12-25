@@ -2,21 +2,24 @@ package urban_infrastructure.authoring;
 
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
+import urban_infrastructure.StructureForms;
 
 /// Cuts the gaps out of a bridge's own deck. The Engine lays a section over its whole stretch and
 /// fills holes between sections side by side, so leaving stretches out of the sweep loses blocks
-/// beside a gap too. Every block of the deck outside a gap is one that the deck drawn without gaps
-/// has, as the Engine lowers it: what the cut sweep no longer sets is saved one by one. No block of
-/// the deck is left in a gap. Which of two sections has a block they share stays the Engine's to
-/// say, by the keys of the sweep.
+/// beside a gap too. Every block of the deck outside a gap is as the bridge without gaps has it, as
+/// the Engine lowers both: what the cut sweep no longer sets so is saved one by one. No block of
+/// the deck is left in a gap. Where the bridge cannot be laid out without its gaps, a block of the
+/// deck that two sections share may be the other one's.
 final class DeckGaps {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
@@ -104,6 +107,37 @@ final class DeckGaps {
     return beside;
   }
 
+  /// Saves, over the finished sweep, each block of the deck outside the gaps that it does not set
+  /// as the bridge without gaps does: a single cell wins over the sweep. The patch cannot see all
+  /// of them, since which of two sections has a block they share follows the keys of the finished
+  /// sweep, with the sections that braces and slots name among them.
+  ///
+  /// @param whole the same layout with no gap
+  /// @param sweep the finished sweep
+  /// @param braced the blocks of the braces, which stay theirs
+  /// @param cells the cells saved so far, in which this replaces and adds
+  static void settle(
+      Frame frame,
+      TypeLayout whole,
+      Form.Sweep sweep,
+      Set<Position> braced,
+      List<SolvedCell> cells) {
+    var drawn = new TreeMap<Position, LoweredCell>(ORDER);
+    drawn.putAll(
+        lower(frame, StructureForms.forms(Closing.bare(whole.line().sweep()), whole.cells())));
+    Map<Position, LoweredCell> now = lower(frame, StructureForms.forms(Closing.bare(sweep), cells));
+    var other = new LinkedHashMap<Position, SolvedCell>();
+    drawn.forEach((at, cell) -> {
+      LoweredCell there = now.get(at);
+      boolean unlike = there == null || deck(there) && !there.state().equals(cell.state());
+      if (deck(cell) && unlike && !frame.gapped(at) && !braced.contains(at)) {
+        other.put(at, new SolvedCell(at, null, cell.part().orElseThrow()));
+      }
+    });
+    cells.removeIf(cell -> other.containsKey(cell.at()));
+    cells.addAll(other.values());
+  }
+
   /// Whether a cell is one of a deck, at a station with an even number or an odd one.
   static boolean deck(LoweredCell cell) {
     String tag = PartClasses.tag(PartClasses.DECK);
@@ -132,8 +166,11 @@ final class DeckGaps {
   }
 
   private Map<Position, LoweredCell> lower(Columns columns) {
-    var sweep = Emitter.sweep(frame, columns, List.of(), List.of());
-    return frame.request.lower().apply(List.of(sweep)) instanceof Lowered lowered
+    return lower(frame, List.of(Emitter.sweep(frame, columns, List.of(), List.of())));
+  }
+
+  private static Map<Position, LoweredCell> lower(Frame frame, List<Form> forms) {
+    return frame.request.lower().apply(forms) instanceof Lowered lowered
         ? lowered.cells()
         : Map.of();
   }

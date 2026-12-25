@@ -83,6 +83,21 @@ public record TypeRequest(
         line, lower, kit, ground, roles, deck, choices, kitPath, Optional.of(boxes));
   }
 
+  /// This request with no gap, for the bridge that a gapped deck is held to.
+  TypeRequest withoutGaps() {
+    var without =
+        new Choices(
+            choices.span(),
+            choices.top(),
+            choices.topUp(),
+            choices.topHeight(),
+            choices.returns(),
+            choices.lining(),
+            choices.maxStep(),
+            List.of());
+    return new TypeRequest(line, lower, kit, ground, roles, deck, without, kitPath, keepOut);
+  }
+
   /// A request whose kit a stop names by the member that names its file.
   public TypeRequest(
       StructureLine line,

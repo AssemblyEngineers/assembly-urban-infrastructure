@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntToLongFunction;
 import java.util.function.Predicate;
@@ -269,6 +270,12 @@ public final class TypeLayout {
       cells.addAll(joins);
     }
     addLineCells(cells, braces.saved());
+    if (!frame.request.choices().gaps().isEmpty()) {
+      SolvedLine swept = line;
+      unbroken(frame)
+          .ifPresent(
+              ungapped -> DeckGaps.settle(frame, ungapped, swept.sweep(), braces.cells(), cells));
+    }
     CheckMembers members =
         frame.spec.kind() == StructureType.Kind.BRIDGE
             ? Members.of(frame, drawn, supports, braces)
@@ -284,6 +291,16 @@ public final class TypeLayout {
         supports,
         members,
         frame.surfaceReach());
+  }
+
+  /// The same bridge laid out with no gap, or nothing where that stops. A gap may be what keeps the
+  /// deck out of something built, and then the deck stays as it was cut.
+  private static Optional<TypeLayout> unbroken(Frame frame) {
+    try {
+      return Optional.of(bridge(new Frame(frame.spec, frame.request.withoutGaps())));
+    } catch (Refusal unlaid) {
+      return Optional.empty();
+    }
   }
 
   /// What the columns lower to before anything is given up, which only a bend can make less of, or
