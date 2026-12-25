@@ -28,6 +28,9 @@ tasks.test {
     // ResourceColorsTest reads the resources as they are checked in.
     inputs.dir(file('src/main/resources')).withPropertyName('studioResources')
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // The solved files that the reader and the drawing are held to.
+    inputs.dir(rootProject.file('tests/formats')).withPropertyName('formats')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // Checks against the real Studio host, from an installed Studio build. They are not part of `check`,

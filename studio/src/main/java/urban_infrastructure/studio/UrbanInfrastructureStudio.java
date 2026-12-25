@@ -16,7 +16,8 @@ import org.assemblyengine.studio.api.Viewport;
 import org.assemblyengine.studio.api.Workspace;
 
 /// The entry Studio loads for each open site. It offers the drawing tools of the structures, kits
-/// and sections, and solves. Only the host accepts edits to the site.
+/// and sections, and solves, and draws the last solve of the selected structure. Only the host
+/// accepts edits to the site.
 public final class UrbanInfrastructureStudio implements StudioModule {
   private static final Set<String> KINDS =
       StructureTool.ALL.stream().map(StructureTool::kind).collect(Collectors.toUnmodifiableSet());
@@ -33,6 +34,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
 
   private StudioContext context;
   private StructureSolves solves;
+  private StructureView view;
 
   /// The one selected structure as last read, or null.
   private SelectedStructure selected;
@@ -67,6 +69,8 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   private void register() {
     solves = new StructureSolves(context.jobs(), context::refreshActionAvailability);
     keep(solves);
+    view = new StructureView(context);
+    keep(view);
     var toolbar = new ArrayList<String>();
     for (var tool : StructureTool.ALL) {
       keep(context.tool(drawing(tool)));
@@ -214,6 +218,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     var file = element == null ? Optional.<String>empty() : element.file();
     if (file.isEmpty()) {
       show(null, null, null);
+      view.follow(null, null);
       return;
     }
     String name = element.id();
@@ -221,6 +226,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
       selected = null;
       landed = null;
     }
+    view.keepOnly(name);
     reading = !name.equals(landed);
     context.refreshActionAvailability();
     var files = context.siteFiles();
@@ -229,8 +235,19 @@ public final class UrbanInfrastructureStudio implements StudioModule {
             .background()
             .submit(
                 () -> SelectedStructure.find(files.readDesignText(file.get()), name, KINDS),
-                found -> show(name, found.structure(), found.read() ? null : BROKEN_TEXT),
-                failure -> show(name, null, UNREAD_FILE));
+                found -> {
+                  show(name, found.structure(), found.read() ? null : BROKEN_TEXT);
+                  if (found.read()) {
+                    view.follow(
+                        found.structure() == null ? null : name, element.solved().get("solved"));
+                  } else {
+                    view.keepStale(name);
+                  }
+                },
+                failure -> {
+                  show(name, null, UNREAD_FILE);
+                  view.follow(null, null);
+                });
   }
 
   private void show(String name, SelectedStructure structure, String problem) {
@@ -248,6 +265,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     while (!registrations.isEmpty()) {
       registrations.pop().close();
     }
+    view = null;
     selected = null;
     reading = false;
     landed = null;

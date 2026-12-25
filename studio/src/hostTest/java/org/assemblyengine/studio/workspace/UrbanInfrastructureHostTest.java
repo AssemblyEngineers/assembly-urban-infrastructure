@@ -607,7 +607,7 @@ class UrbanInfrastructureHostTest {
         "the preview gone");
   }
 
-  private static AbstractButton startOfPreview(HostWindow window) throws Exception {
+  static AbstractButton startOfPreview(HostWindow window) throws Exception {
     window.await(() -> !previewButtons(window).toList().isEmpty(), "the solve preview");
     return edt(() -> previewButtons(window).findFirst().orElseThrow());
   }

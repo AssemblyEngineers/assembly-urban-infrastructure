@@ -50,7 +50,7 @@ record SelectedStructure(String name, String kind) {
   }
 
   /// Adds the tokens of the text, and says whether they reach its end.
-  private static boolean tokenize(String text, List<String> tokens) {
+  static boolean tokenize(String text, List<String> tokens) {
     var matcher = TOKEN.matcher(text);
     while (matcher.lookingAt()) {
       tokens.add(matcher.group(1));
@@ -59,7 +59,8 @@ record SelectedStructure(String name, String kind) {
     return matcher.usePattern(REST).matches();
   }
 
-  private static int nesting(String token) {
+  /// How a token changes the depth of brackets.
+  static int nesting(String token) {
     return switch (token) {
       case "{", "[" -> 1;
       case "}", "]" -> -1;

@@ -1390,6 +1390,17 @@ Kit and Section act on the kit the element uses, whether its design names it or 
 A kit of a locked library, as the shipped kits are, opens read-only, and Section says why it can't
 add to one. Studio's own New kit still makes a kit while an element is selected.
 
+Selecting a solved structure draws its last solve over the views, in three layers of the key, and
+along its line in the profile. Clearance gives the clear height over each road and water below, in
+the conflict color where it is less than the `clear_over_road` or `clear_over_water` that the design
+writes now, or, where it writes none, than the one the last solve used. Supports puts a box on each
+leg, shows moved and left out ones apart, and takes the camera to one that was left out when it is
+clicked. Faces is the line that an earthwork slopes away from. A structure that changed since its
+solve is drawn muted. All of it comes from the [drawing section](docs/formats.md#drawing-section) of
+the solved file, so a kind that writes one is drawn without a change to the Studio module. A solved
+file that cannot be drawn says why in the Inspector: it is larger than 512 MiB, unreadable, damaged
+or of another version.
+
 A new bridge takes either form. Placing points gives it a `path`. Picking a road gives it `carries`,
 and two stations narrow it to the stretch between them. Studio does not finish a new bridge with
 neither, and takes no pick while points are placed. Once a road is picked it asks for the stations:
@@ -1509,9 +1520,9 @@ in a checkout named `assembly-urban-infrastructure` beside its own, or in the di
 and the discovery test copies it with the same helper.
 
 `studioHostTest` runs every host test. Besides the two above, those place bridges and fixtures from
-the toolbar and from the keyboard, open them again, and solve a bridge of each form, lamps on a
-bridge and lamps on a short stretch of a road. It needs a Studio that lets a tool with a pick be
-finished without its drawing, as the pinned one does.
+the toolbar and from the keyboard, open them again, solve a bridge of each form, lamps on a bridge
+and lamps on a short stretch of a road, and draw a solved bridge beside an earthwork. It needs a
+Studio that lets a tool with a pick be finished without its drawing, as the pinned one does.
 
 ```sh
 ./gradlew :studio:studioHostTest -PstudioCheckout=../assembly-studio
