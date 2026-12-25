@@ -53,6 +53,8 @@ def engineTest = tasks.register('engineTest', Test) {
     testClassesDirs = sourceSets.engineTest.output.classesDirs
     classpath = sourceSets.engineTest.runtimeClasspath
     useJUnitPlatform()
+    // The classes share only files that they read, and each keeps about one processor busy.
+    maxParallelForks = Math.max(1, gradle.startParameter.maxWorkerCount.intdiv(2))
     workingDir rootProject.projectDir
     inputs.files(rootProject.fileTree('library') { include '*.ae' })
         .withPropertyName('builtInTypes').withPathSensitivity(PathSensitivity.RELATIVE)
