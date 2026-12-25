@@ -50,6 +50,31 @@ final class BridgeEngineTest {
         .orElseThrow();
   }
 
+  /// Cells of a plan: a block at each cell it is given, in a row along x, and none where a block is
+  /// null.
+  private static Facet cells(BlockState... states) {
+    return (Facet)
+        Proxy.newProxyInstance(
+            Facet.class.getClassLoader(),
+            new Class<?>[] {Facet.class},
+            (_, method, arguments) ->
+                switch (method.getName()) {
+                  case "isEmpty" -> states.length == 0;
+                  case "bounds" ->
+                      new Box(new Position(0, 0, 0), new Position(states.length, 0, 0));
+                  case "sets" -> {
+                    long x = ((Position) arguments[0]).x();
+                    yield x < states.length && states[(int) x] != null;
+                  }
+                  case "content" -> states[(int) ((Position) arguments[0]).x()];
+                  default -> throw new AssertionError(method.getName());
+                });
+  }
+
+  private static BlockState block(String block) {
+    return new BlockState(block, Map.of());
+  }
+
   /// What a plan replaces: a block at each cell it is given, in a row along x.
   private static Facet replaced(String... blocks) {
     return (Facet)
@@ -108,12 +133,38 @@ final class BridgeEngineTest {
   }
 
   @Test
+  void countsTheWaterCellsThatHoldNoWaterAfterThePlan() {
+    BridgeSite river = overARiver();
+    save(river, river.solved());
+    BlockState water = block("minecraft:water");
+    var wall = new BlockState("minecraft:stone_brick_wall", Map.of("waterlogged", "true"));
+    var fence = new BlockState("minecraft:oak_fence", Map.of("waterlogged", "true"));
+    BlockState stone = block("minecraft:stone");
+
+    // In turn: water and seagrass under stone, water that a waterlogged wall keeps, a waterlogged
+    // fence under stone, stone under water, water cleared to air, which no element owns, and air
+    // under stone.
+    Facet replaced =
+        cells(
+            water, block("minecraft:seagrass"), water, fence, stone, water, block("minecraft:air"));
+    Facet planned = cells(stone, stone, wall, stone, water, null, stone);
+    var report =
+        (Report.Obj)
+            registered(ReportDeclaration.class)
+                .contributor()
+                .contribute(river.problem().element(), planned, replaced);
+
+    assertEquals(new Report.Int(4), report.members().get("water_replaced"));
+    assertEquals(new Report.Int(6), report.members().get("blocks_removed"));
+  }
+
+  @Test
   void countsASupportThatRestsOnRockAsPlaced() {
     BridgeSite ridge = BridgeSolverTest.overARidge(-9, 9);
     save(ridge, ridge.solved());
 
     assertEquals(
-        "blocks_removed 0, supports_moved 0, supports_placed 2, supports_skipped 0",
+        "blocks_removed 0, supports_moved 0, supports_placed 2, supports_skipped 0, water_replaced 0",
         counts(ridge.problem().element(), replaced()));
   }
 
@@ -123,14 +174,14 @@ final class BridgeEngineTest {
     save(river, river.solved());
 
     assertEquals(
-        "blocks_removed 0, supports_moved 0, supports_placed 0, supports_skipped 4",
+        "blocks_removed 0, supports_moved 0, supports_placed 0, supports_skipped 4, water_replaced 0",
         counts(river.problem().element(), replaced()));
 
     BridgeSite bents = BridgeSite.straight("std_bents", 40).valley(40);
     save(bents, bents.solved());
 
     assertEquals(
-        "blocks_removed 2, supports_moved 0, supports_placed 2, supports_skipped 0",
+        "blocks_removed 2, supports_moved 0, supports_placed 2, supports_skipped 0, water_replaced 0",
         counts(
             bents.problem().element(),
             replaced("minecraft:stone", "minecraft:air", "minecraft:water")));
@@ -144,7 +195,7 @@ final class BridgeEngineTest {
     save(site, site.solved());
 
     assertEquals(
-        "blocks_removed 0, supports_moved 1, supports_placed 1, supports_skipped 0",
+        "blocks_removed 0, supports_moved 1, supports_placed 1, supports_skipped 0, water_replaced 0",
         counts(site.problem().element(), replaced()));
   }
 

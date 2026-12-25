@@ -24,6 +24,7 @@ import org.assemblyengine.extension.api.read.Facet;
 import org.assemblyengine.extension.api.read.Read;
 import org.assemblyengine.extension.api.report.Report;
 import org.assemblyengine.extension.api.report.ReportContributor;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -209,7 +210,8 @@ public final class Bridge {
   }
 
   /// Reports how many supports stand where the type wants them, how many moved and how many were
-  /// left out, and how many blocks of the world the plan takes away for the bridge.
+  /// left out, how many blocks of the world the plan takes away for the bridge and how many cells
+  /// of water it replaces.
   private static final class Counts implements ReportContributor {
     @Override
     public Report contribute(Element structure, Facet planned) {
@@ -225,7 +227,7 @@ public final class Bridge {
         // The plan calls this after the lowerer read the same file, so there is nothing to refuse.
         return new Report.Obj(report);
       }
-      report.put("blocks_removed", new Report.Int(removed(replaced)));
+      taken(planned, replaced, report);
       return new Report.Obj(report);
     }
 
@@ -258,31 +260,53 @@ public final class Bridge {
       return first.entry() == other.entry() && first.planned() == other.planned();
     }
 
-    /// The cells the plan writes for the bridge that held something other than air. A facet gives
-    /// no way to walk its cells, so each cell of its bounds is asked for.
-    private static long removed(Facet replaced) {
-      if (replaced.isEmpty()) {
-        return 0;
-      }
-      Box box = replaced.bounds();
-      long count = 0;
-      for (long x = box.min().x(); x <= box.max().x(); x++) {
-        for (long z = box.min().z(); z <= box.max().z(); z++) {
-          for (long y = box.min().y(); y <= box.max().y(); y++) {
-            Position at = new Position(x, y, z);
-            if (replaced.sets(at) && !air(replaced.content(at).block())) {
-              count++;
+    /// Counts two things among the cells the plan writes for the bridge: those that held something
+    /// other than air, and those that held water and hold none after. A waterlogged block keeps the
+    /// water of its cell, so that cell is not one of the second. A facet gives no way to walk its
+    /// cells, so each cell of its bounds is asked for.
+    private static void taken(Facet planned, Facet replaced, TreeMap<String, Report> report) {
+      long removed = 0;
+      long water = 0;
+      if (!replaced.isEmpty()) {
+        Box box = replaced.bounds();
+        for (long x = box.min().x(); x <= box.max().x(); x++) {
+          for (long z = box.min().z(); z <= box.max().z(); z++) {
+            for (long y = box.min().y(); y <= box.max().y(); y++) {
+              Position at = new Position(x, y, z);
+              if (!replaced.sets(at)) {
+                continue;
+              }
+              BlockState was = replaced.content(at);
+              if (!air(was.block())) {
+                removed++;
+              }
+              if (holdsWater(was) && !(planned.sets(at) && holdsWater(planned.content(at)))) {
+                water++;
+              }
             }
           }
         }
       }
-      return count;
+      report.put("blocks_removed", new Report.Int(removed));
+      report.put("water_replaced", new Report.Int(water));
     }
 
     private static boolean air(String block) {
       return block.equals("minecraft:air")
           || block.equals("minecraft:cave_air")
           || block.equals("minecraft:void_air");
+    }
+
+    /// Whether a block is water, a column or a plant that is always water, or waterlogged.
+    private static boolean holdsWater(BlockState state) {
+      String block = state.block();
+      return block.equals("minecraft:water")
+          || block.equals("minecraft:bubble_column")
+          || block.equals("minecraft:kelp")
+          || block.equals("minecraft:kelp_plant")
+          || block.equals("minecraft:seagrass")
+          || block.equals("minecraft:tall_seagrass")
+          || state.property("waterlogged", "false").equals("true");
     }
   }
 }
