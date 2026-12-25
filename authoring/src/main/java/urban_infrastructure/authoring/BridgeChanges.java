@@ -108,7 +108,15 @@ record BridgeChanges(
       }
     }
     requireOwnBlocksOffTheCarriedDeck(design, changes.restorations());
-    for (GroundHistory.Restoration back : changes.restorations()) {
+    giveBack(cells, changes.restorations());
+    takeWhatIsLeftOnNothing(design, cells, cleared, set.keySet());
+    return new BridgeChanges(List.copyOf(cells.values()), cleared, flooded, trees);
+  }
+
+  /// Adds what the plan does to each cell whose ground the record gives back.
+  private static void giveBack(
+      Map<Position, SolvedCell> cells, List<GroundHistory.Restoration> restorations) {
+    for (GroundHistory.Restoration back : restorations) {
       // Nothing of a tree comes back where the bridge built on it. A tree that stands in the cell
       // itself is left standing.
       boolean felled =
@@ -120,8 +128,6 @@ record BridgeChanges(
               : Part.earth(Bridge.GROUND, "ground", back.original(), Firmness.YIELDING);
       cells.put(back.cell(), new SolvedCell(back.cell(), back.predecessor(), ground));
     }
-    takeWhatIsLeftOnNothing(design, cells, cleared, set.keySet());
-    return new BridgeChanges(List.copyOf(cells.values()), cleared, flooded, trees);
   }
 
   /// Refuses a carried deck that lies on blocks of the bridge's own, as when a bridge on its own
