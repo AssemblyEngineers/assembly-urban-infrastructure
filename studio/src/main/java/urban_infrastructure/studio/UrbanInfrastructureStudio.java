@@ -219,6 +219,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     String name = element.id();
     if (selected != null && !selected.name().equals(name)) {
       selected = null;
+      landed = null;
     }
     reading = !name.equals(landed);
     context.refreshActionAvailability();

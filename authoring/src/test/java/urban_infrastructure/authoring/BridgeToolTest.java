@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.lang.reflect.Proxy;
@@ -144,6 +145,41 @@ final class BridgeToolTest {
   }
 
   @Test
+  void showsTheCellsOfARoundedRoadAlongItsArc() {
+    var corners =
+        List.of(new Position(0, 64, 0), new Position(10, 64, 0), new Position(10, 64, 10));
+    var rounded = host("main_street", Map.of("line", corners, "radius", List.of(4L)));
+    var cells = LaidLine.of(corners, List.of(0L, 4L, 0L)).stations();
+
+    var shown = pickElements(onNewBridge(), rounded).lines().getFirst().cells();
+
+    assertEquals(cells, shown);
+    assertFalse(shown.contains(corners.get(1)));
+  }
+
+  @Test
+  void showsALineOfAsManyStationsAsItCanHold() {
+    var fits = road(new Position(0, 64, 0), new Position(65_535, 64, 0));
+    var over = road(new Position(0, 64, 0), new Position(65_536, 64, 0));
+    // Its corners are 80,000 blocks apart along x and z, and its arc cuts that to about 63,000.
+    var cutShort = bend(20_000, 20_000);
+    // Its ends are 60,000 blocks apart, but it goes out and back over about 119,000.
+    var stillOver = bend(30_000, 1_000);
+
+    assertEquals(65_536, pickElements(onNewBridge(), fits).lines().getFirst().cells().size());
+    assertEquals(List.of(), pickElements(onNewBridge(), over).lines());
+    assertEquals(1, pickElements(onNewBridge(), cutShort).lines().size());
+    assertEquals(List.of(), pickElements(onNewBridge(), stillOver).lines());
+  }
+
+  /// A level road that runs `leg` blocks out along x and z, and as far back along z, with one arc.
+  private static Element bend(int leg, long radius) {
+    var corners =
+        List.of(new Position(0, 64, 0), new Position(leg, 64, leg), new Position(2 * leg, 64, 0));
+    return host("main_street", Map.of("line", corners, "radius", List.of(radius)));
+  }
+
+  @Test
   void showsNoLineOnceTheRoadIsClearedOrPickedByName() {
     var flat = road(new Position(0, 64, 0), new Position(4, 64, 0));
     Session cleared = onNewBridge();
@@ -282,14 +318,21 @@ final class BridgeToolTest {
   }
 
   @Test
-  void keepsTheStationsWhenAnotherRoadIsPicked() {
+  void dropsTheStationsOfOneRoadWhenAnotherIsPicked() {
     Session session = onNewBridge();
     pick(session, "road");
     range(session, 1, 2);
+    pick(session, "road");
+    var again = written(session);
+    clearPick(session);
 
     pick(session, "other_street");
 
-    assertEquals(List.of("carries = other_street", "from = 1", "to = 2"), written(session));
+    assertEquals(List.of("carries = road", "from = 1", "to = 2"), again);
+    assertEquals(List.of("carries = other_street"), written(session));
+    range(session, 3, 4);
+    pick(session, "other_street");
+    assertEquals(List.of("carries = other_street", "from = 3", "to = 4"), written(session));
   }
 
   @Test

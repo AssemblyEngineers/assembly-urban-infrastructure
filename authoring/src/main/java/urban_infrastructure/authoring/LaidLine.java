@@ -51,6 +51,19 @@ record LaidLine(
     return length;
   }
 
+  /// The fewest stations that [#of] can give these corners. A walked line has at least a station
+  /// for each block along x and along z between two corners that it passes through, and it cuts
+  /// inside a rounded one.
+  static long fewestStations(List<Position> corners, List<Long> radii) {
+    var passed = new ArrayList<Position>();
+    for (int i = 0; i < corners.size(); i++) {
+      if (i == 0 || i == corners.size() - 1 || !curves(corners, radii, i)) {
+        passed.add(corners.get(i));
+      }
+    }
+    return length(passed) + 1;
+  }
+
   /// The line between two neighboring corners that lie on stations. Its height changes evenly.
   ///
   /// @param corner the index of the corner that ends the run

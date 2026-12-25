@@ -190,6 +190,8 @@ final class FixturesTool implements Tool {
 
     private List<RangeLine> roadLines = List.of();
     private List<Edit> stretch = List.of();
+    // The picked road that the stretch was given for, or none.
+    private List<Name> stretched = List.of();
     private State preview = new State(List.of(), new Proposal(List.of()));
 
     Placing(Saved saved) {
@@ -234,6 +236,8 @@ final class FixturesTool implements Tool {
       } else {
         road = List.copyOf(elements);
         roadLines = List.of();
+        boolean moved = !road.isEmpty() && !stretched.isEmpty() && !stretched.equals(road);
+        if (moved) stretch = List.of();
       }
       return propose(List.of());
     }
@@ -280,6 +284,7 @@ final class FixturesTool implements Tool {
         throw new ToolInputRefused();
       }
       stretch = PlacingInputs.stretch(from, to);
+      stretched = road;
       return propose(List.of());
     }
 
@@ -306,8 +311,8 @@ final class FixturesTool implements Tool {
         }
         edits.add(Edit.word(Fixtures.PART.name(), NEW_PART));
       }
-      // Studio holds typed stations for the whole session and goes on showing them, so they are
-      // kept while nothing is picked and written once there is a host again.
+      // Stations are kept while nothing is picked, and written once there is a host again. Those
+      // given on a road are dropped when another road is picked.
       if (hosted()) {
         edits.addAll(stretch);
       }

@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.RangeLine;
@@ -29,16 +30,17 @@ final class PlacingInputs {
   ///
   /// @param member the member of the host that holds its corners
   static List<RangeLine> stationLines(Name range, Element host, Name member) {
-    LaidLine laid;
+    Optional<LaidLine> laid;
     try {
-      laid = HostLine.path(host, member);
+      laid = HostLine.path(host, member, RangeLine.MAX_CELLS);
     } catch (HostLine.Refusal unreadable) {
       return List.of();
     }
-    if (laid.stations().size() > RangeLine.MAX_CELLS) {
+    // A rounded line can have more than its fewest stations, so what was laid is counted too.
+    if (laid.isEmpty() || laid.orElseThrow().stations().size() > RangeLine.MAX_CELLS) {
       return List.of();
     }
-    return List.of(new RangeLine(range, 0, laid.stations()));
+    return List.of(new RangeLine(range, 0, laid.orElseThrow().stations()));
   }
 
   /// Whether the points can be a path: at least two, no two in a row in one column, and as many

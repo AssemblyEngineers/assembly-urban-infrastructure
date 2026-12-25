@@ -547,13 +547,13 @@ deleted and the road solved by name. At the stations that stand the formation pi
 width, with 9 clear cells above it for the deck and 8 blocks over it. It asks for nothing
 elsewhere.
 
-The lowerer refuses with `stale_solution` once the road's own members or the bytes of its kit
-differ from those in `solved`, so `ae plan` reports the road as needing a solve and
-`ae solve --stale` gives one. It refuses with the same word for members or a kit that no deck can
-be laid from, since the Engine runs no solver while the lowerer refuses in other words, and the
-solve then gives the reason. A deck that lowers but that the Engine finds fault with, such as one
-with cells outside the site or with blocks left floating, also stops the solve, with the Engine's
-finding instead of the road's reason.
+The lowerer refuses with `stale_solution` once the road's own members or the bytes of its kit differ
+from those in `solved`, so `ae plan` reports the road as needing a solve and `ae solve --stale`
+gives one. It refuses with the same word for members or a kit that no deck can be laid from, since
+the Engine runs no solver while the lowerer refuses in other words, and the solve then gives the
+reason. A deck that lowers but that the Engine finds fault with, such as one with cells outside the
+site, also stops the solve, with the Engine's finding instead of the road's reason. Blocks of the
+road's own that are left floating are only the warning `AE4091`, which does not stop it.
 
 The road does not tie its formation to its solved file as a structure does, so a formation put back
 from another solve goes unnoticed, and a real host has to tie the two.
@@ -1023,12 +1023,13 @@ first free block over it, at most 3 up. A slot with `side = both` gives the two 
 
 A solve sees what is built and the structure in `carries`, built or not. A part planned together
 with a road, a bridge or other fixtures that are not built yet does not see them. Where two of them
-want a cell for different blocks, the element written later in one design file takes it and both get
-the warning `AE3006`, and across two files the plan stops with `AE3004`. The same block from both
-gives no finding. So build the other element first: leave the parts out of the design until it is
-built, then add them and solve, and they skip the places it takes. Two fixtures elements that come
-near each other are built the same way, one after the other. If one plan has already built both,
-roll it back, put `data/` back as it was before they were solved, and build them one at a time.
+want a cell, in one design file the element written later takes it. If their blocks differ, both get
+the warning `AE3006`, unless one names the other, as fixtures name what is in their `carries`. The
+same block from both gives no finding there. Across two files the plan stops with `AE3004`, whatever
+the blocks. So build the other element first: leave the parts out of the design until it is built,
+then add them and solve, and they skip the places it takes. Two fixtures elements that come near
+each other are built the same way, one after the other. If one plan has already built both, roll it
+back, put `data/` back as it was before they were solved, and build them one at a time.
 
 As for a bridge, a block that somebody changes in a cell of a part or a run, once a solve of it has
 been accepted, stops the next solve with `This block changed since the Saved solution was accepted`,
@@ -1203,13 +1204,16 @@ Kit and Section act on the kit the element uses, whether its design names it or 
 A kit of a locked library, as the shipped kits are, opens read-only, and Section says why it can't
 add to one. Studio's own New kit still makes a kit while an element is selected.
 
-A new bridge takes either form. Placing points gives it a `path`. Picking a road gives it
-`carries`, and two stations give it `from` and `to`. Studio does not finish a new bridge with
-neither, and takes no pick while points are placed. Once a road is picked it asks for the stations:
-type them, or point at them on the road in the 3D view. Finish takes the whole road. A road of more
-than 65,536 stations can only be typed. Studio takes no points while it asks, and points placed
-after the stations are refused at the finish. Remove the points to keep the road. To draw instead,
-remove them, clear the pick and place them again.
+A new bridge takes either form. Placing points gives it a `path`. Picking a road gives it `carries`,
+and two stations give it `from` and `to`. Studio does not finish a new bridge with neither, and
+takes no pick while points are placed. Once a road is picked it asks for the stations: type them, or
+point at them on the road in the 3D view. Finish takes the whole road, and pointing at the second
+station finishes a new bridge at once, while new fixtures wait for Finish. On a new bridge or new
+fixtures, picking another road drops the stations given for the one before, although Edit range
+still shows them. Fixtures moved to or from a bridge keep theirs. A road of more than 65,536
+stations can only be typed. Studio takes no points while it asks, and points placed after the
+stations are refused at the finish. Remove the points to keep the road. To draw instead, remove
+them, clear the pick and place them again.
 
 A saved bridge keeps its form. On one with a path, the tool takes a new path and refuses a road and
 stations. On one that carries a road, it takes another road or new stations and refuses a path and
@@ -1219,7 +1223,7 @@ form, delete the bridge and place a new one.
 
 A saved bridge that has no line yet takes no road when it has a `width`, a `section` or a `radius`,
 and no path when it has `from` or `to`. No bridge takes a road that it `crosses`. Studio says why
-the tool refuses a pick.
+the tool refuses a pick. An open tool sees the design as it was when the tool was opened.
 
 New fixtures take one of three forms, one at a time, refused as a bridge's are. Pick elements has a
 selection for a `structure`, which is a bridge, and one for a `road`.

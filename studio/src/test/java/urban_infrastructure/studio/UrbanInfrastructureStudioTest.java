@@ -201,6 +201,23 @@ class UrbanInfrastructureStudioTest {
   }
 
   @Test
+  void waitsForAnElementSelectedAgainBeforeTheNextOneIsRead() throws Exception {
+    select("arch");
+
+    for (var name : List.of("over", "arch")) {
+      onUi(() ->
+          context.select(
+              new Workspace.Selected(List.of(new Workspace.Element(name, Optional.of(FILE))))));
+    }
+
+    for (var id : List.of("new-kit", "new-section", "solve")) {
+      assertEquals(Optional.of("Reading the selected element."), reason(id), id);
+    }
+    settle();
+    assertEquals(Optional.empty(), reason("solve"));
+  }
+
+  @Test
   void readsTheSelectedElementAgainWhenTheDesignChanges() throws Exception {
     select("arch");
 

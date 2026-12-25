@@ -477,8 +477,10 @@ lower. Where they are level, only `any` lays it. `where` looks at the points aft
 #### Joints
 
 The Engine holds a block only where it shares a face with a block that is held. The blocks of a
-sloped line meet along edges or at corners, so a truss web or a stay is reported as floating
-(`AE4090`). A record with `joint` closes those gaps.
+sloped line meet along edges or at corners, so a truss web or a stay without joints is loose. The
+bridge's own check `nothing_floats` then stops the solve. The Engine gives blocks of the design's
+own that are left floating the warning `AE4091`, which stops no solve, and keeps `AE4090` for blocks
+that the design does not own. A record with `joint` closes those gaps.
 
 `joint` names a brace entry of the kit, whose four blocks are the joints of a flat, a gentle, a
 diagonal and a steep line. Where two blocks of a line in a row share no face, the Engine lays joints

@@ -182,6 +182,30 @@ final class FixturesToolTest {
     pickElements(session, "road", straight("main_street", "line", 3));
     pickRoad(session, "other_street");
     assertEquals(List.of(), session.state().lines());
+    pickElements(session, "road");
+    pickElements(session, "structure", straight("arch", "path", 4));
+    pickStructure(session, "other_bridge");
+    assertEquals(List.of(), session.state().lines());
+  }
+
+  @Test
+  void dropsTheStationsOfOneRoadWhenAnotherIsPicked() {
+    Session session = onNewElement();
+    pickRoad(session, "main_street");
+    range(session, 1, 2);
+    pickRoad(session);
+
+    pickRoad(session, "other_street");
+    var moved = written(session);
+    range(session, 3, 4);
+    pickRoad(session, "other_street");
+
+    var onRoad =
+        List.of("carries = other_street", "side = both", "offset = 4", NEW_EVERY, NEW_PART);
+    assertEquals(onRoad, moved);
+    var narrowed = new ArrayList<>(onRoad);
+    narrowed.addAll(List.of("from = 3", "to = 4"));
+    assertEquals(narrowed, written(session));
   }
 
   @Test

@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import org.assemblyengine.authoring.api.Problem;
@@ -110,11 +111,11 @@ record HostLine(LaidLine laid, List<Position> roadway) {
   }
 
   /// Lays the line that an element writes in `member`, without the width and the deck that
-  /// [#read(Element)] asks for.
+  /// [#read(Element)] asks for. A line that surely has more than `most` stations is not laid.
   ///
   /// @throws Refusal when the element writes no such line, or one that cannot be laid or that
   ///   reaches outside the world
-  static LaidLine path(Element host, Name member) {
+  static Optional<LaidLine> path(Element host, Name member, long most) {
     List<Position> corners = corners(host, member);
     for (Position corner : corners) {
       if (!contains(WORLD, corner)) {
@@ -123,7 +124,8 @@ record HostLine(LaidLine laid, List<Position> roadway) {
     }
     List<Long> radii = radii(host, corners.size());
     requireLength(host, corners);
-    return lay(host, corners, radii);
+    if (LaidLine.fewestStations(corners, radii) > most) return Optional.empty();
+    return Optional.of(lay(host, corners, radii));
   }
 
   private static void requireLength(Element host, List<Position> corners) {

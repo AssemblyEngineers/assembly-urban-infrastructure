@@ -113,6 +113,9 @@ final class BridgeTool implements Tool {
     private List<Edit> path = List.of();
     private List<Edit> road = List.of();
     private List<Edit> stretch = List.of();
+    // The picked road, and the one the stretch was given for. Neither names a saved road.
+    private List<Name> picked = List.of();
+    private List<Name> stretched = List.of();
     private List<RangeLine> lines = List.of();
     private State preview = new State(List.of(), new Proposal(List.of()));
 
@@ -160,7 +163,9 @@ final class BridgeTool implements Tool {
         road = List.of();
       } else {
         road = List.of(Edit.word(StructureMembers.CARRIES.name(), elements.getFirst()));
+        if (!stretched.isEmpty() && !stretched.equals(elements)) stretch = List.of();
       }
+      picked = List.copyOf(elements);
       lines = List.of();
       return propose(List.of());
     }
@@ -181,6 +186,7 @@ final class BridgeTool implements Tool {
         throw new ToolInputRefused();
       }
       stretch = PlacingInputs.stretch(from, to);
+      stretched = picked;
       return propose(List.of());
     }
 
@@ -189,8 +195,7 @@ final class BridgeTool implements Tool {
     private State propose(List<OverlayMark> marks) {
       var edits = new ArrayList<Edit>(path);
       edits.addAll(road);
-      // Studio holds typed stations for the whole session and goes on showing them, so they are
-      // kept while the pick is empty and written once there is a road again.
+      // Stations are kept while the pick is empty, and written once their road is picked again.
       if (onRoad()) edits.addAll(stretch);
       if (saved.unsized() && !path.isEmpty()) {
         edits.add(new Edit(Bridge.WIDTH.name(), Long.toString(NEW_WIDTH)));
