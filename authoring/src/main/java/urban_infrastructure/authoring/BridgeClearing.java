@@ -178,6 +178,11 @@ final class BridgeClearing {
     return tree;
   }
 
+  /// Whether the log at a cell is part of a tree that grew, and not one that somebody built.
+  static boolean grew(BridgeDesign design, BridgeRecord record, Position log) {
+    return grown(design, tree(design, record, log), Set.of());
+  }
+
   /// Whether a leaf that grew, and that is not among those gone, is against one of the logs.
   private static boolean grown(BridgeDesign design, Set<Position> logs, Set<Position> gone) {
     return logs.stream()

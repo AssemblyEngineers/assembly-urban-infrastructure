@@ -4,9 +4,12 @@ import earthworks.authoring.Formation;
 import earthworks.authoring.GroundHistory;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.zip.CRC32;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -16,6 +19,7 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.Bridge;
 import urban_infrastructure.StructureMembers;
 
 /// The ground that a bridge has built over, kept in this component's store with Earthworks'
@@ -32,11 +36,21 @@ final class BridgeRecord {
 
   private final GroundHistory history;
 
+  /// The cells that the last solve wrote, in a bridge that is built. A plan that was applied shows
+  /// a block that is not the first one in one of them at least, and one that never was shows none,
+  /// so a solve that was never built leaves this empty.
+  private final Set<Position> standing;
+
+  /// The cells that this solve leaves empty though their block is still owed to them.
+  private final Map<Position, BlockState> owed = new HashMap<>();
+
   private BridgeRecord(Problem problem, boolean damaged, List<String> replaceable) {
     this.problem = problem;
     this.damaged = damaged;
     this.replaceable = replaceable;
     history = load(problem);
+    Set<Position> written = written(problem);
+    standing = written.stream().anyMatch(this::changed) ? written : Set.of();
   }
 
   /// Loads the record of the solve's target, or starts an empty one for a bridge never solved.
@@ -60,6 +74,32 @@ final class BridgeRecord {
         : GroundHistory.open(of, solved, store, replaceable);
   }
 
+  /// The cells that the last solve wrote, as the claims of its formation hold them. None where
+  /// there is no formation that reads.
+  private static Set<Position> written(Problem of) {
+    Element structure = of.element();
+    var member = Bridge.FORMATION.name();
+    if (!structure.has(member)) {
+      return Set.of();
+    }
+    Formation.Decoded last;
+    try {
+      last = Formation.decode(structure.dataFile(member));
+    } catch (IllegalArgumentException damaged) {
+      return Set.of();
+    }
+    var cells = new HashSet<Position>();
+    for (Formation.Claim claim : last.claims()) {
+      if (claim.holding() != Formation.Holding.HELD) {
+        continue;
+      }
+      for (long y = claim.fromY(); y <= claim.toY(); y++) {
+        cells.add(new Position(claim.x(), y, claim.z()));
+      }
+    }
+    return cells;
+  }
+
   /// Whether a solved file ends with the checksum of what is before it, as `SolvedWriter` ends it.
   private static boolean whole(ByteBuffer file) {
     ByteBuffer content = file.slice();
@@ -78,8 +118,31 @@ final class BridgeRecord {
     return new Before(problem.world(), history, problem.bounds());
   }
 
-  /// Whether the block at a captured cell is not the one that was there before the bridge.
+  /// Whether the block at a captured cell is the bridge's: one that was not there before the
+  /// bridge, or part of a tree in a cell that the bridge wrote and has built. A log of a kit, where
+  /// a log of its kind was felled, reads as the first block.
   boolean owns(Position at) {
+    if (changed(at)) {
+      return true;
+    }
+    return standing.contains(at)
+        && BridgeCheck.block(problem.world(), at).filter(SupportBlocks::tree).isPresent();
+  }
+
+  /// Whether the last solve wrote a cell of a bridge that is built.
+  boolean built(Position at) {
+    return standing.contains(at);
+  }
+
+  /// The cells where the bridge built a block of a tree as a log of its kit, where one of that kind
+  /// was felled, and that it no longer sets. They show what was there before, so the history lets
+  /// them go and gives nothing back there.
+  List<Position> leftOfItsOwn(Set<Position> set) {
+    return standing.stream().filter(at -> !set.contains(at) && owns(at) && !changed(at)).toList();
+  }
+
+  /// Whether the block at a captured cell is not the one that was there before the bridge.
+  private boolean changed(Position at) {
     String now =
         problem
             .world()
@@ -99,6 +162,12 @@ final class BridgeRecord {
     history.noteRemoval(at);
   }
 
+  /// Tells the record that the plan leaves a cell empty though the block that was there is still
+  /// owed to it, as with a cell of a felled tree.
+  void owe(Position at, BlockState original) {
+    owed.put(at, original);
+  }
+
   /// Ends the record of this solve, with what the plan has to give back.
   ///
   /// @throws earthworks.authoring.Refusal when a cell to give back changed since the last solve
@@ -109,6 +178,12 @@ final class BridgeRecord {
   /// Claims every cell the record holds, for an earthwork that fits the bridge.
   void claim(Formation.Builder formation) {
     history.addClaimsTo(formation);
+    // Owing a cell counts over giving it back, so an earthwork that saved the block puts it back
+    // itself instead of leaving it to the bridge.
+    owed.forEach((at, original) -> {
+      int y = Math.toIntExact(at.y());
+      formation.owe(Math.toIntExact(at.x()), Math.toIntExact(at.z()), y, y, original);
+    });
   }
 
   /// The store file that goes with a solved file.
