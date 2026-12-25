@@ -116,4 +116,41 @@ final class HostBlocksTest {
 
     assertEquals(List.of("minecraft:barrier", "minecraft:barrier", "minecraft:barrier"), over);
   }
+
+  /// A chest or a sign that stands where the host is to lay its deck goes with the block.
+  @Test
+  void aHeldCellHasNoBlockEntity() {
+    BridgeSite site = site();
+    var air = new BlockState("minecraft:air", Map.of());
+    claim(site, formation -> formation.hold(10, 0, 64, 64, air));
+
+    SnapshotWorld over = HostBlocks.over(site.problem(), new Chests());
+
+    assertEquals(
+        List.of(false, true),
+        List.of(over.hasBlockEntity(10, 64, 0), over.hasBlockEntity(11, 64, 0)));
+  }
+
+  /// A world with a chest in every cell.
+  private static final class Chests implements SnapshotWorld {
+    @Override
+    public String block(int x, int y, int z) {
+      return "minecraft:chest";
+    }
+
+    @Override
+    public BlockState blockState(int x, int y, int z) {
+      return new BlockState("minecraft:chest", Map.of());
+    }
+
+    @Override
+    public boolean hasBlockEntity(int x, int y, int z) {
+      return true;
+    }
+
+    @Override
+    public String biome(int x, int y, int z) {
+      return "minecraft:plains";
+    }
+  }
 }
