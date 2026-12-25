@@ -852,7 +852,7 @@ What stopped:
 
 A straight line can stop too. A suspension bridge needs 10 stations, since an anchorage is 10 long,
 and an arch 6. On a slant, two supports of one side can take a block together: a suspension bridge
-stopped there at some lengths up to 57 stations, and an arch up to 12, which a longer bridge avoids.
+stopped there at some lengths up to 68 stations, and an arch up to 16, which a longer bridge avoids.
 So can a bridge that carries a deck which climbs on a slant, where a hanger or a post does not reach
 what it is on.
 
