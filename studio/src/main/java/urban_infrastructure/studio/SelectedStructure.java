@@ -2,7 +2,6 @@ package urban_infrastructure.studio;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -12,38 +11,52 @@ import java.util.regex.Pattern;
 /// @param name the element's name
 /// @param kind the element kind of its block
 record SelectedStructure(String name, String kind) {
-  /// A comment or blank space, then a string, a word or number, or a mark.
-  private static final Pattern TOKEN =
-      Pattern.compile(
-          "(?:[ \\t\\r\\n]++|#[^\\n]*+)*+"
-              + "(\"(?:[^\"\\\\\\n]++|\\\\.)*+\"|[a-z0-9_./-]++|[\\[\\]{}=,])");
+  /// Comments and blank space.
+  private static final String SPACE = "(?:[ \\t\\r\\n]++|#[^\\n]*+)*+";
 
-  /// The block of one of these kinds that has this name, when the text has one. Text that is broken
-  /// further on is read as far as it goes, and the Engine reports what is wrong with it.
-  static Optional<SelectedStructure> find(String text, String name, Set<String> kinds) {
-    var tokens = tokens(text);
+  /// Space, then a string, a word or number, or a mark.
+  private static final Pattern TOKEN =
+      Pattern.compile(SPACE + "(\"(?:[^\"\\\\\\n]++|\\\\.)*+\"|[a-z0-9_./-]++|[\\[\\]{}=,])");
+
+  private static final Pattern REST = Pattern.compile(SPACE);
+
+  /// What the design text says of one element.
+  ///
+  /// @param structure the structure that the element is, or null
+  /// @param read whether the text could be read as far as the element
+  record Found(SelectedStructure structure, boolean read) {}
+
+  /// Looks for the block of one of these kinds that has this name. Text that is broken further on
+  /// is read as far as it goes, and the Engine reports what is wrong with it. An element with no
+  /// block of those kinds counts as read when a block of another kind has its name, or when the
+  /// whole text reads with every bracket closed.
+  static Found find(String text, String name, Set<String> kinds) {
+    var tokens = new ArrayList<String>();
+    boolean whole = tokenize(text, tokens);
+    boolean other = false;
     int depth = 0;
-    for (int i = 0; i + 2 < tokens.size(); i++) {
+    for (int i = 0; i < tokens.size(); i++) {
       String kind = tokens.get(i);
       if (depth == 0
-          && kinds.contains(kind)
+          && i + 2 < tokens.size()
           && tokens.get(i + 1).equals(name)
           && tokens.get(i + 2).equals("{")) {
-        return Optional.of(new SelectedStructure(name, kind));
+        if (kinds.contains(kind)) return new Found(new SelectedStructure(name, kind), true);
+        other = true;
       }
       depth += nesting(kind);
     }
-    return Optional.empty();
+    return new Found(null, other || whole && depth == 0);
   }
 
-  private static List<String> tokens(String text) {
-    var tokens = new ArrayList<String>();
+  /// Adds the tokens of the text, and says whether they reach its end.
+  private static boolean tokenize(String text, List<String> tokens) {
     var matcher = TOKEN.matcher(text);
     while (matcher.lookingAt()) {
       tokens.add(matcher.group(1));
       matcher.region(matcher.end(), text.length());
     }
-    return tokens;
+    return matcher.usePattern(REST).matches();
   }
 
   private static int nesting(String token) {

@@ -204,6 +204,47 @@ class UrbanInfrastructureStudioTest {
   }
 
   @Test
+  void saysToFixTheTextWhenItCannotReadAsFarAsTheElement() throws Exception {
+    select("arch");
+
+    onUi(() -> context.setDesignBuffer(FILE, "post extra { size = 3; }\n" + DESIGN));
+    settle();
+    var broken = reason("solve");
+    onUi(() -> context.setDesignBuffer(FILE, DESIGN));
+    settle();
+
+    assertEquals(Optional.of("Fix the design text above this element first."), broken);
+    assertEquals(Optional.empty(), reason("solve"));
+  }
+
+  @Test
+  void saysWhenTheDesignFileCannotBeRead() throws Exception {
+    var gone = new Workspace.Element("arch", Optional.of("gone.ae"));
+
+    onUi(() -> context.select(new Workspace.Selected(List.of(gone))));
+    settle();
+
+    assertEquals(
+        Optional.of("The design file of this element could not be read."), reason("solve"));
+    select();
+    assertEquals(Optional.of("Select a structure to solve."), reason("solve"));
+  }
+
+  @Test
+  void holdsOneReadOfTheSelectionAndDropsItWhenItCloses() throws Exception {
+    var held = context.outstandingRegistrations().size();
+    for (var name : List.of("arch", "over")) {
+      onUi(() ->
+          context.select(
+              new Workspace.Selected(List.of(new Workspace.Element(name, Optional.of(FILE))))));
+    }
+
+    assertEquals(held + 1, context.outstandingRegistrations().size());
+    onUi(module::close);
+    assertEquals(List.of(), context.outstandingRegistrations());
+  }
+
+  @Test
   void solvesTheSelectedBridgeOnceAtATime() throws Exception {
     select("over");
     int refreshes = onUi(context::actionAvailabilityRefreshes);

@@ -21,6 +21,9 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   private static final Set<String> KINDS =
       StructureTool.ALL.stream().map(StructureTool::kind).collect(Collectors.toUnmodifiableSet());
 
+  private static final String BROKEN_TEXT = "Fix the design text above this element first.";
+  private static final String UNREAD_FILE = "The design file of this element could not be read.";
+
   /// What this module has registered, the latest first, which is the order it is released in.
   private final Deque<Registration> registrations = new ArrayDeque<>();
 
@@ -32,6 +35,9 @@ public final class UrbanInfrastructureStudio implements StudioModule {
 
   /// Whether the first read of a newly selected element is still out.
   private boolean reading;
+
+  /// Why the selected element's block could not be read, or null.
+  private String unread;
 
   private Registration read = () -> {};
 
@@ -148,6 +154,9 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     if (reading) {
       return Optional.of("Reading the selected element.");
     }
+    if (unread != null) {
+      return Optional.of(unread);
+    }
     return selected == null ? Optional.of("Select a structure to solve.") : Optional.empty();
   }
 
@@ -159,7 +168,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     var element = elements.size() == 1 ? elements.getFirst() : null;
     var file = element == null ? Optional.<String>empty() : element.file();
     if (file.isEmpty()) {
-      show(null);
+      show(null, null);
       return;
     }
     String name = element.id();
@@ -174,12 +183,13 @@ public final class UrbanInfrastructureStudio implements StudioModule {
             .background()
             .submit(
                 () -> SelectedStructure.find(files.readDesignText(file.get()), name, KINDS),
-                found -> show(found.orElse(null)),
-                failure -> show(null));
+                found -> show(found.structure(), found.read() ? null : BROKEN_TEXT),
+                failure -> show(null, UNREAD_FILE));
   }
 
-  private void show(SelectedStructure structure) {
+  private void show(SelectedStructure structure, String problem) {
     selected = structure;
+    unread = problem;
     reading = false;
     context.refreshActionAvailability();
   }
@@ -193,5 +203,6 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     }
     selected = null;
     reading = false;
+    unread = null;
   }
 }
