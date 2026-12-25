@@ -724,7 +724,9 @@ The solver `wall` stands the wall on a bed at the bottom of the site. Its surfac
 member `ground`, or at the bed without one, and the ground falls away behind both ends. A wall also
 has `top`, which replaces that of its type. The solver `tunnel` takes its clear width from the type
 or from what the structure carries. The built-in tunnel types give no `clear_width`, so with one of
-them it needs `carries`. Their solvers do not run the [check](#check).
+them it needs `carries`. Their solvers do not run the [check](#check). `planTest` plans a tunnel
+whose portals a kit section draws and one with lights along both walls, in
+[`tests/fixture_tunnels.py`](tests/fixture_tunnels.py), and expects no finding.
 
 ## Bridges
 

@@ -24,6 +24,7 @@ from fixture_road import ROAD_FILES, check_deck, check_formation
 from fixture_runtime import ROOT, RuntimeRefused, sha, validate_runtime
 from fixture_staleness import STALENESS_CHECKS
 from fixture_structure import STRUCTURE_CHECKS
+from fixture_tunnels import verify_tunnel_types
 from fixture_viaduct import VIADUCT_CHECKS
 from type_goldens import TYPE_CHECKS
 
@@ -279,6 +280,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         verify_solve_and_plan,
         verify_type_names,
         verify_earthwork_follows_road,
+        verify_tunnel_types,
     )
     with light_runtime(runtime) as light:
         run_checks(
