@@ -129,6 +129,30 @@ final class TypeRecords {
     return guides(choice("base", base, "floor", "crown"), List.of(), group);
   }
 
+  /// The points that guides go through. A record cannot hold records, so they are a member of the
+  /// type, and each names its guide.
+  static Declaration points(Name group) {
+    var fields = new ArrayList<Declaration>();
+    fields.add(required(refersToGuide("guide", facts("Guide", "The guide that goes through it."))));
+    fields.add(
+        required(
+            number(
+                "at",
+                facts("At", "Where it is, as a fraction of the guide's own stretch.")
+                    .unit("of the stretch"),
+                0,
+                1)));
+    fields.add(up("up", "Height", "The height there, added to the guide's up."));
+    fields.add(share("share", "Share", "Adds this share of the length to up."));
+    fields.add(across("across", "Across", "Moves the guide across there, outward on a side."));
+    return records(
+        "points",
+        "Point",
+        facts("Points", "The points that guides go through, in the order each guide passes them.")
+            .group(group),
+        fields);
+  }
+
   /// Kit sections, or single blocks, drawn along guides.
   static Declaration sections(Name group) {
     var fields = new ArrayList<Declaration>();
@@ -386,6 +410,17 @@ final class TypeRecords {
     for (Declaration height : guideHeights()) {
       fields.add(height);
     }
+    fields.add(
+        choice(
+            "join",
+            facts("Joined by", "How its points are joined. Only a guide with points has it.")
+                .choice("straight", "Straight", "A straight piece from each point to the next.")
+                .choice("steps", "Steps", "Each point holds up to the next one.")
+                .choice("smooth", "Smooth", "A curve through all the points.")
+                .defaultValue("straight"),
+            "straight",
+            "steps",
+            "smooth"));
     fields.add(
         role("part", facts("Part", "The role it is built of. Left out, it is only a line.")));
     fields.add(

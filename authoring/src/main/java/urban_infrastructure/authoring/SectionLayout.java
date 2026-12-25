@@ -45,8 +45,7 @@ final class SectionLayout {
 
     for (int sign : Frame.signs(guide.side())) {
       var shape = new Shape();
-      // The at cell's column, and the grid as it is on the right and mirrored on the left.
-      long at = frame.outward(sign, guide.across() + record.across());
+      // The grid as it is on the right and mirrored on the left.
       int mirror = sign < 0 ? -1 : 1;
       for (GuideRun run : runs) {
         if (run.spec() != guide || run.sign() != sign) {
@@ -55,6 +54,8 @@ final class SectionLayout {
         for (int s = run.from(); s <= run.to(); s++) {
           if (drawn[s - frame.first]) {
             long height = run.height(s) + record.up();
+            // The at cell's column, which follows the guide.
+            long at = run.across(s) + mirror * record.across();
             List<Section> grid = grid(frame, record, row, s);
             add(shape, grid, at, mirror, s, height, row);
           }

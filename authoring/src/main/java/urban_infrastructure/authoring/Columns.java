@@ -166,6 +166,46 @@ final class Columns {
         across, offset -> stations.stream().allMatch(station -> !at(offset, station).isEmpty()));
   }
 
+  /// The column that each station of something is placed from, where it is at its own offset at
+  /// each. Where all are at one offset, that is what [#placing] gives. Otherwise the columns are
+  /// each as far across from their station's offset as the others, taken in the order of
+  /// [#placing]: none across first, then the nearest inside at every station, then the nearest.
+  /// Empty when no one distance has a column at every station.
+  Optional<List<Long>> placingEach(List<Long> offsets, List<Integer> stations) {
+    long first = offsets.getFirst();
+    if (offsets.stream().allMatch(offset -> offset == first)) {
+      return placing(first, stations).map(column -> offsets.stream().map(_ -> column).toList());
+    }
+    Comparator<Long> order =
+        Comparator.<Long, Boolean>comparing(apart -> apart != 0)
+            .thenComparing(apart -> !inside(offsets, apart))
+            .thenComparingLong(Math::abs)
+            .thenComparing(Comparator.naturalOrder());
+    return columns.keySet().stream()
+        .filter(column -> !at(column, stations.getFirst()).isEmpty())
+        .map(column -> first - column)
+        .filter(apart -> everywhere(offsets, stations, apart))
+        .min(order)
+        .map(apart -> offsets.stream().map(offset -> offset - apart).toList());
+  }
+
+  /// Whether there is a column that far across at every station, none of them across the line.
+  private boolean everywhere(List<Long> offsets, List<Integer> stations, long apart) {
+    for (int i = 0; i < offsets.size(); i++) {
+      long offset = offsets.get(i);
+      long column = offset - apart;
+      boolean across = offset > 0 && column < 0 || offset < 0 && column > 0;
+      if (across || at(column, stations.get(i)).isEmpty()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static boolean inside(List<Long> offsets, long apart) {
+    return offsets.stream().allMatch(offset -> Math.abs(offset - apart) <= Math.abs(offset));
+  }
+
   /// The column that [#placing] would give at a station had a host's deck taken no cell.
   Optional<Long> placingBeforeDeck(long across, int station) {
     return placing(

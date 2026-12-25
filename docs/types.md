@@ -174,6 +174,7 @@ every 6 blocks.
 | --- | --- | --- | --- |
 | `supports` | Records | None | What holds the bridge up |
 | `guides` | Records | None | The named lines of its shape |
+| `points` | Records | None | The [points](#points) that guides go through |
 | `sections` | Records | None | Kit sections drawn along guides |
 | `braces` | Records | None | Straight members between guides |
 | `slots` | Records | None | Places other elements bind to |
@@ -330,11 +331,12 @@ cable is, or only be a line for other records to use.
 | `up_middle` | Integer, -384 to 384 | On the straight line between its ends | Its height in the middle |
 | `up_end` | Integer, -384 to 384 | `up` | Its height at the end |
 | `share`, `share_middle`, `share_end` | Number, -4 to 4 | 0, 0 and `share` | Adds this share of the length to the height of the same name |
+| `join` | `straight`, `steps`, `smooth` | `straight` | How its [points](#points) are joined. Only a guide with points has it |
 | `part` | Role, kit | Not built | What it is built of |
 | `wide` | Integer, 1 to 33 | 1 | How wide it is |
 | `deep` | Integer, 1 to 64 | 1 | How deep it is, down from its height |
 
-Height along a guide:
+Height along a guide without [points](#points):
 
 * With neither `up_middle` nor `share_middle` it is a straight line from one end to the other.
 * With `share_middle` and no `up_middle`, the middle starts halfway between the two ends, their
@@ -358,6 +360,106 @@ length of a span is one less than its number of stations, as a structure's is. O
 entries with `every` divide a structure into spans, and a type that uses `over = span` has exactly
 one of them. An aqueduct is a rib with `over = span`.
 
+#### Points
+
+A guide goes through any list of points with the records of the type's `points`, each of which
+names its guide:
+
+```text
+guides = [{ name = rib side = both across = 2 up = -4 join = smooth part = rib }]
+points = [
+  { guide = rib at = 0 },
+  { guide = rib at = 1/4 up = 9 across = 3 },
+  { guide = rib at = 3/4 up = 9 across = -1 },
+  { guide = rib at = 1 }
+]
+```
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `guide` | Name, refers to `guide` | Required | The guide that goes through it. A support is not one |
+| `at` | Number, 0 to 1 | Required | Where it is, as a share of the guide's own stretch |
+| `up` | Integer, -384 to 384 | 0 | The height there |
+| `share` | Number, -4 to 4 | 0 | Adds this share of the length to `up` |
+| `across` | Integer, -64 to 64 | 0 | Moves the guide across there, outward for a guide on a side |
+
+A guide has 2 to 64 points, in the order it passes them: each has a greater `at` than the one of the
+same guide before it. Records of different guides may be mixed. The guide's own `up` and `share`
+are added to every point, and its `across` to every point's `across`. It cannot have `up_middle`,
+`up_end`, `share_middle` or `share_end`. Before the first point and after the last, their height and
+distance hold. A point's `share` is of the same length as the guide's, and with `over = span` the
+points repeat in each span, as shares of that span.
+
+`join` says how the points are joined. Height and distance are each worked out exactly at every
+station of the stretch and rounded once, with halves going up, so two mirrored sides are alike. The
+pictures show a guide seen from the side, 33 stations long, through points at 0, 1/4, 1/2, 3/4 and
+1 with `up` 0, 8, 8, 2 and 6.
+
+`straight`, a straight piece from each point to the next:
+
+```text
+  8         #########
+  7        ##       ###
+  6       ##          ##           ##
+  5      ##            ##        ###
+  4     ##              ###    ###
+  3    ##                 ## ###
+  2   ##                   ###
+  1  ##
+  0 ##
+```
+
+`steps`, each point's height and distance held up to the next point. A station exactly at a point
+takes that point, so steps at the same shares from both ends lie a station apart:
+
+```text
+  8         ################
+  7         #              #
+  6         #              #        #
+  5         #              #        #
+  4         #              #        #
+  3         #              #        #
+  2         #              ##########
+  1         #
+  0 #########
+```
+
+`smooth`, a cubic through all the points, in Hermite form. Its slope at an inner point is that
+between the two neighbors, and at an end that of the first or last piece. Two points make a
+straight line. The curve can pass above the highest point or below the lowest:
+
+```text
+  9           #####
+  8         ###   ###
+  7       ###       ###
+  6      ##           ##            #
+  5     ##             ##         ###
+  4     #               ##       ##
+  3    ##                ##    ###
+  2   ##                  ######
+  1  ##
+  0 ##
+```
+
+A built guide stays in one piece, face to face, where it changes `across` too. Of two neighboring
+stations, the one farther out, at the center the one farther right, also takes the columns back to
+the innermost one of the other, as the higher one [fills a climb](#heights). Where its columns
+overlap nothing may need adding. On a bend or a slant the cells of two neighboring columns can meet
+only corner to corner at those stations, and then the stations beside them take both columns too,
+until they meet face to face. A drawn [section](#sections) moves with the guide and is not filled
+across in this way, so a section one block wide breaks where its guide moves.
+
+What uses the guide follows it. A brace, a section and a slot take its `across` at their own
+station, and a [support](#supports) whose `to` names it stands under it: the support moves across by
+as much as the guide has at the support's middle station. A guide with `side = both` moves only the
+support's leg on the same side, and a support at the center stays. A support with `at` cannot hold
+up a guide that has `over = span` and moves across.
+
+A guide counts as beside the deck, for [braces](#braces) and for the
+[check](../README.md#check), when it is beside it at any of its points. So one that swings from
+beside the deck into the road stops the solve at `roadway_is_clear`. One that would take a cell of a
+tunnel's clear space stops the solve as any guide does.
+
 ### Sections
 
 A record here draws a section of the kit along a guide, or one block of a role. Use a section for a
@@ -368,7 +470,7 @@ block, such as a light.
 | --- | --- | --- | --- |
 | `section` | Section, kit | None | The section to draw |
 | `part` | Role, kit | None | The role of one block to draw in place of a section |
-| `follows` | Name, refers to `guide` | Required | The guide that its `at` cell, or the block, lies on |
+| `follows` | Name, refers to `guide` | Required | The guide that its `at` cell, or the block, lies on, also where [points](#points) move it |
 | `across` | Integer, -64 to 64 | 0 | Moves it across, outward for a guide on a side |
 | `up` | Integer, -384 to 384 | 0 | Moves it up |
 | `every` | Integer, 1 to 4096 | At every station | Draws it only at a spacing |
@@ -697,7 +799,7 @@ round, write its path the other way.
 | `top_height` | Integer, 1 to 384 | None | How far the top is above the line. It wins over `top` and `top_up` |
 | `faces` | `none`, `back` | `none` | Whether the wall holds ground |
 | `holds` | `nothing`, `water` | `nothing` | Whether the wall holds water |
-| `supports`, `guides`, `sections`, `braces`, `slots` | Records | None | As for a bridge, with the differences below |
+| `supports`, `guides`, `points`, `sections`, `braces`, `slots` | Records | None | As for a bridge, with the differences below |
 
 A wall can give `returns`, `top`, `top_up`, `top_height`, `faces` and `holds` itself. Its own value
 wins over the type's.
@@ -796,7 +898,7 @@ and floor of two, with a rib every 6 blocks and a light set into the roof every 
 | `portal_out` | Integer, 0 to 64 | 3 | How far it reaches past the lining on each side |
 | `portal_section` | Section, kit | None | A section that draws each portal, in place of the four members above |
 | `portal_long` | Integer, 1 to 64 | 1 | How many stations a portal of `portal_section` covers at each mouth |
-| `guides`, `sections`, `braces`, `slots` | Records | None | As for a bridge, with the differences below |
+| `guides`, `points`, `sections`, `braces`, `slots` | Records | None | As for a bridge, with the differences below |
 
 A tunnel can give `min_cover` itself, and its own value wins. Neither may be below 2, since
 Earthworks stops on a thinner roof over an opening.
@@ -932,6 +1034,11 @@ the field and the value:
   belong with the others
 * `from` not less than `to`, or a guide that starts and ends at one station
 * `over = span` without exactly one support that has `every`
+* a point that names something other than a guide, a guide with one point or more than 64, or an
+  `at` that does not rise
+* `join` on a guide without points, or `up_middle`, `up_end`, `share_middle` or `share_end` on one
+  with points
+* a support with `at` whose `to` is a guide that has `over = span` and moves across
 * a brace with no `every` or `at` and no support at either end
 * two sections or slots with one name, once `_left` and `_right` are added
 * a brace line with no built section at its station to be placed from, a host's deck having taken
@@ -946,8 +1053,9 @@ the field and the value:
 * a slot whose places are not at one distance from the cells they can be placed from, which the
   Engine's one slot cannot say. This happens when the slot stands `across` or `up` from a guide, or
   follows one that is not built, and the column it has to be placed from does not run level with
-  that guide. Give the guide a `part` and write the slot without `across`, so that it stands on the
-  guide's own cells, or move it to a column that runs level with the guide
+  that guide, or does not move across as it does. Give the guide a `part` and write the slot without
+  `across`, so that it stands on the guide's own cells, or move it to a column that runs level with
+  the guide
 * a guide or a part further than 4096 blocks from its line
 * an offset at which the line cannot be laid past a bend, or at which it leaves the site. A
   structure needs up to two blocks of room to the edge of the site past its ends
@@ -962,7 +1070,7 @@ the field and the value:
   drawn. A kit is written for a line that heads east, so this stops where the line heads another
   way. A cell painted with a brace is turned the way its leg climbs, so it can also stop on a leg
   that falls to the east
-* more than 64 records in one member
+* more than 64 records in one member, or in `points` more than 4096
 * a span over `max_span`
 
 ## What reaches the lowerer
@@ -974,13 +1082,13 @@ without deciding anything.
 
 These are read by the solver alone and leave nothing in the file but their results: `max_span`,
 `abutments`, `abutment_bearing`, `floating`, `clear_over_deck`, `bearing`, `down`, `least`, `within`, `over`, `top`, `top_up`, `top_height`, `returns`, `method`, `min_cover`, every
-`share`, and `where`. `faces`, `holds` and the footing also go into the formation that Earthworks
+`share`, `points`, `join` and `where`. `faces`, `holds` and the footing also go into the formation that Earthworks
 reads.
 
 | In a type | In the Engine's forms |
 | --- | --- |
 | The structure | One `Form.Sweep` along its line, walked, with keys. For a structure that carries another element that is the whole line of its host, with a key without sections before the structure and one after it, and stations count from its start |
-| A guide that is built | One `Section` for each of its columns in each key, from its height down to `deep`. The column at `across` has the guide's name, with `_left` or `_right` added for `side = both`. A key stands at both stations beside every change of height, and where the guide starts and stops |
+| A guide that is built | One `Section` for each of its columns in each key, from its height down to `deep`. The column at `across` has the guide's name, with `_left` or `_right` added for `side = both`. A key stands at both stations beside every change of height or of `across`, and where the guide starts and stops |
 | A guide that is not built | Nothing. What uses it is placed from the built column on the same line when there is one, else from the nearest one inside that, else from the nearest outside. Inside and outside are both on the same side of the line, and the center counts as inside of either side, so nothing is placed from a column across the line. At `center` the nearest on the right comes before one as near on the left. The cell this gives is the guide's place there. An end of a brace or a slot that is moved across is placed in the same way. The solver names the columns it places things from |
 | A support | Sections with the heights of its columns, in keys at the first station it covers and the one after its last. Its cap is a section of the same keys. Its footing has keys of its own, `footing_out` stations wider each way |
 | A kit section | A `Section` for each run of one role in each of its columns, at the stations it is drawn at |

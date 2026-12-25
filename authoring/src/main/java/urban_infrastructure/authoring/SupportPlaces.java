@@ -21,7 +21,23 @@ final class SupportPlaces {
     for (int i = 0; i < frame.spec.supports().size(); i++) {
       places.entry(i, frame.spec.supports().get(i));
     }
+    places.judgeHeldAgain();
     return places;
+  }
+
+  /// A support under a guide that changes across stands where the guide ends up, which the move of
+  /// a support judged after it can change. Judges the ground under each such support once more.
+  private void judgeHeldAgain() {
+    placed.replaceAll(place -> {
+      TypeSpec.Support support = frame.spec.supports().get(place.entry());
+      boolean held =
+          support.to().flatMap(frame.spec::guide).filter(TypeSpec.Guide::swings).isPresent();
+      if (place.leftOut() || !held || bears(support, place.from(), moved)) {
+        return place;
+      }
+      return new Placement(
+          place.entry(), place.planned(), place.from(), place.thick(), "no_bearing", true);
+    });
   }
 
   /// Every place of every support, in the order of the records and then along the line.
@@ -120,7 +136,11 @@ final class SupportPlaces {
     }
 
     int settled = Math.max(0, Math.min(from + stand.move(), frame.length + 1 - thick));
-    if (!bears(support, settled)) {
+    Map<Ratio, Integer> follows = new TreeMap<>(moved);
+    if (support.at() != null && support.to().isPresent() && settled != from) {
+      follows.put(support.at(), settled - from);
+    }
+    if (!bears(support, settled, follows)) {
       placed.add(new Placement(row, planned, settled, thick, "no_bearing", true));
       return;
     }
@@ -133,15 +153,19 @@ final class SupportPlaces {
   /// Whether every block under the legs of a support at a place, their footings included, finds
   /// bearing. A support with one that does not is left out whole and holds nothing. One that may
   /// end in the air needs none.
-  private boolean bears(TypeSpec.Support support, int from) {
+  ///
+  /// @param follows the moves that the guide it holds up has made
+  private boolean bears(TypeSpec.Support support, int from, Map<Ratio, Integer> follows) {
     if (support.bearing() == Supports.Bearing.NONE) {
       return true;
     }
     long out = support.footing().isPresent() ? support.footingOut() : 0;
     long start = Math.max(0, from - out);
     long end = Math.min(frame.length, from + support.thick() - 1 + out);
+    int middle = Places.middle(from, (int) support.thick(), frame.length);
     for (int sign : Frame.signs(support.side())) {
-      List<Long> columns = frame.across(sign, support.across(), support.wide());
+      long under = GuideLayout.under(frame, support, sign, middle, follows);
+      List<Long> columns = frame.across(sign, support.across() + under, support.wide());
       for (long across = columns.getFirst() - out; across <= columns.getLast() + out; across++) {
         for (long k = start; k <= end; k++) {
           if (!bears(frame.walk.stretch(across, frame.first + (int) k), support.bearing())) {

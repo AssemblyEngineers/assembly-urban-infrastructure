@@ -183,7 +183,8 @@ final class SupportLayout {
     TypeSpec.Support support = frame.spec.supports().get(place.entry());
     Position at = frame.request.line().stations().get(frame.first + place.planned());
     CheckMembers.Bearing bearing = CheckMembers.Bearing.valueOf(support.bearing().name());
-    boolean beside = sign != 0 && support.across() - support.wide() + 1 >= 1;
+    long farthest = Math.max(support.across(), acrossUnder(place, support, sign));
+    boolean beside = sign != 0 && farthest - support.wide() + 1 >= 1;
     members.add(
         new CheckMembers.Support(
             blocks,
@@ -198,6 +199,12 @@ final class SupportLayout {
             place.entry(),
             bearing,
             foot));
+  }
+
+  /// A support's `across` where it stands, which a guide that changes across moves it from.
+  private long acrossUnder(Placement place, TypeSpec.Support support, int sign) {
+    int middle = places.middleOf(place) - frame.first;
+    return support.across() + GuideLayout.under(frame, support, sign, middle, places.moved());
   }
 
   /// The heights that what a support sets stands on, under the blocks of one column at one station,
@@ -225,7 +232,8 @@ final class SupportLayout {
 
   private void leg(
       Placement place, TypeSpec.Support support, int sign, long top, Part column, Part footing) {
-    List<Long> columns = frame.across(sign, support.across(), support.wide());
+    long across = acrossUnder(place, support, sign);
+    List<Long> columns = frame.across(sign, across, support.wide());
     long out = footing == null ? 0 : support.footingOut();
     long deep = footing == null ? 0 : support.footingDeep();
     long from = Math.max(0, place.from() - out);
@@ -245,32 +253,32 @@ final class SupportLayout {
     var stems = new LinkedHashSet<Position>();
     var inRock = new ArrayList<Position>();
     long lowest = top;
-    for (long across = columns.getFirst() - out; across <= columns.getLast() + out; across++) {
+    for (long offset = columns.getFirst() - out; offset <= columns.getLast() + out; offset++) {
       for (long k = from; k <= to; k++) {
         int station = frame.first + (int) k;
-        long bottom = lowest(bearing(support, across, station, floor)) + 1;
+        long bottom = lowest(bearing(support, offset, station, floor)) + 1;
         lowest = Math.min(lowest, bottom);
-        boolean stem = columns.contains(across) && k >= place.from() && k <= place.to();
+        boolean stem = columns.contains(offset) && k >= place.from() && k <= place.to();
         if (stem && bottom > top) {
-          inRock.addAll(frame.blocks(across, station, top));
+          inRock.addAll(frame.blocks(offset, station, top));
         }
         if (footing != null) {
           long footed = Math.min(highest + deep, top);
           if (!stem) {
-            footed = Math.min(footed, underDeck(across, station));
+            footed = Math.min(footed, underDeck(offset, station));
           }
-          claim(across, station, bottom, footed, footing, place.entry());
-          take(blocks, across, station, bottom, footed);
+          claim(offset, station, bottom, footed, footing, place.entry());
+          take(blocks, offset, station, bottom, footed);
         }
         if (stem) {
           long foot = footing == null ? bottom : Math.max(bottom, highest + deep + 1);
-          claim(across, station, foot, top, column, place.entry());
-          take(stems, across, station, foot, top);
+          claim(offset, station, foot, top, column, place.entry());
+          take(stems, offset, station, foot, top);
         }
       }
     }
     blocks.addAll(stems);
-    legs.add(new Leg(place, sign, frame.outward(sign, support.across()), top, blocks, inRock));
+    legs.add(new Leg(place, sign, frame.outward(sign, across), top, blocks, inRock));
     OptionalLong foot =
         support.bearing() == Supports.Bearing.NONE
             ? OptionalLong.of(frame.world(top - support.down() + 1))

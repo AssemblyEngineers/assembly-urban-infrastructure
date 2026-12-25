@@ -395,4 +395,22 @@ final class MembersTest {
     footing.removeAll(springing.column());
     assertFalse(footing.isEmpty());
   }
+
+  /// A guide at the edge of the deck whose points take it to `to` halfway.
+  private static boolean besideTheDeck(long to) {
+    var types =
+        TypeText.read(
+            "bridge_type t { abutment = stone guides = [{ name = g side = right part = parapet }]"
+                + " points = [{ guide = g at = 0 }, { guide = g at = 1/2 across = "
+                + to
+                + " }] }");
+    return lay(types, "t", 16, Ground.level(DECK - 10)).members().guides().getFirst().beside();
+  }
+
+  @Test
+  void aGuideIsBesideTheDeckWhenAnyOfItsPointsTakesItThere() {
+    assertTrue(besideTheDeck(1));
+    assertFalse(besideTheDeck(0));
+    assertFalse(besideTheDeck(-1));
+  }
 }

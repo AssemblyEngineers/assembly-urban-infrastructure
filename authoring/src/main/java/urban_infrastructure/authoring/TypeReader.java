@@ -2,8 +2,10 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -19,6 +21,11 @@ final class TypeReader {
   private static final long UP = 384;
   private static final long ACROSS = 64;
   private static final long SPACING = 4096;
+
+  /// The most points of one guide, and of the `points` of a type, which has 64 guides at most.
+  private static final int POINTS = 64;
+
+  private static final int ALL_POINTS = 64 * POINTS;
 
   private TypeReader() {}
 
@@ -62,6 +69,7 @@ final class TypeReader {
             wall,
             tunnel);
     requireBraceEnds(type, spec);
+    requireHeldGuides(type, spec);
     requireDistinctNames(problem, spec);
     return spec;
   }
@@ -195,9 +203,11 @@ final class TypeReader {
       TypeFields type, StructureType.Kind kind, List<TypeSpec.Support> supports) {
     var guides = new ArrayList<TypeSpec.Guide>();
     int count = type.count("guides");
+    Map<Name, List<TypeSpec.Point>> points = points(type, count);
     for (int i = 0; i < count; i++) {
       TypeFields fields = type.record("guides", i);
-      TypeSpec.Guide guide = guide(fields, kind == StructureType.Kind.BRIDGE);
+      List<TypeSpec.Point> own = points.getOrDefault(fields.required("name"), List.of());
+      TypeSpec.Guide guide = guide(fields, kind == StructureType.Kind.BRIDGE, own);
       long repeating = supports.stream().filter(support -> support.every() > 0).count();
       if (guide.overSpan() && repeating != 1) {
         throw fields.stop(
@@ -208,7 +218,58 @@ final class TypeReader {
     return guides;
   }
 
-  private static TypeSpec.Guide guide(TypeFields fields, boolean bridge) {
+  /// The points of each guide that has any, in the order they are written.
+  private static Map<Name, List<TypeSpec.Point>> points(TypeFields type, int guides) {
+    Set<Name> names = new HashSet<>();
+    for (int i = 0; i < guides; i++) {
+      names.add(type.record("guides", i).required("name"));
+    }
+
+    var points = new HashMap<Name, List<TypeSpec.Point>>();
+    int count = type.count("points", ALL_POINTS);
+    for (int i = 0; i < count; i++) {
+      TypeFields fields = type.record("points", i);
+      Name guide = fields.required("guide");
+      if (!names.contains(guide)) {
+        throw fields.stop("guide", "guide is " + guide.text() + ", which is not a guide");
+      }
+      List<TypeSpec.Point> own = points.computeIfAbsent(guide, _ -> new ArrayList<>());
+      if (own.size() == POINTS) {
+        throw fields.stop("guide", "guide " + guide.text() + " has more than 64 points");
+      }
+      var point =
+          new TypeSpec.Point(
+              fields.requiredNumber("at", 0, 1),
+              fields.integer("up", 0, -UP, UP),
+              fields.number("share", -4, 4, Ratio.ZERO),
+              fields.integer("across", 0, -ACROSS, ACROSS));
+      if (!own.isEmpty() && point.at().compareTo(own.getLast().at()) <= 0) {
+        throw fields.stop(
+            "at", "at is not above that of the point before it of guide " + guide.text());
+      }
+      own.add(point);
+    }
+    return points;
+  }
+
+  /// Refuses what a guide has points or a `join` beside that does not go with them.
+  private static void requirePoints(TypeFields fields, List<TypeSpec.Point> points) {
+    fields.only("join", !points.isEmpty(), "points");
+    if (points.isEmpty()) {
+      return;
+    }
+    if (points.size() == 1) {
+      throw fields.stop("name", "it has 1 point, and a guide with points has 2 to 64");
+    }
+    for (String field : List.of("up_middle", "up_end", "share_middle", "share_end")) {
+      if (fields.has(field)) {
+        throw fields.stop(field, field + " is written, and a guide with points has none");
+      }
+    }
+  }
+
+  private static TypeSpec.Guide guide(
+      TypeFields fields, boolean bridge, List<TypeSpec.Point> points) {
     Ratio from = fields.number("from", 0, 1, Ratio.ZERO);
     Ratio to = fields.number("to", 0, 1, Ratio.ONE);
     if (from.compareTo(to) >= 0) {
@@ -217,6 +278,7 @@ final class TypeReader {
     long up = fields.integer("up", 0, -UP, UP);
     Ratio share = fields.number("share", -4, 4, Ratio.ZERO);
     Optional<Name> part = fields.name("part");
+    requirePoints(fields, points);
 
     return new TypeSpec.Guide(
         fields.required("name"),
@@ -234,7 +296,9 @@ final class TypeReader {
         fields.number("share_end", -4, 4, share),
         part,
         fields.integer("wide", 1, 1, 33),
-        fields.integer("deep", 1, 1, 64));
+        fields.integer("deep", 1, 1, 64),
+        points,
+        TypeSpec.Join.values()[fields.choice("join", 0)]);
   }
 
   private static List<TypeSpec.Drawn> sections(TypeFields type) {
@@ -452,6 +516,25 @@ final class TypeReader {
               && spec.sideOf(brace.to()) == TypeSpec.Aside.BOTH;
       if (brace.opposite() && !bothSides) {
         throw fields.stop("to_side", "to_side = opposite needs side = both at both ends");
+      }
+    }
+  }
+
+  /// Refuses a support at a fixed place that holds up a guide which changes across and repeats in
+  /// each span. Where the guide is at the support is not known until every support stands.
+  private static void requireHeldGuides(TypeFields type, TypeSpec spec) {
+    for (int i = 0; i < spec.supports().size(); i++) {
+      TypeSpec.Support support = spec.supports().get(i);
+      Optional<TypeSpec.Guide> held =
+          support.to().flatMap(spec::guide).filter(guide -> guide.overSpan() && guide.swings());
+      if (support.at() != null && held.isPresent()) {
+        throw type.record("supports", i)
+            .stop(
+                "to",
+                "it holds up "
+                    + held.get().name().text()
+                    + ", which runs over the spans and changes across, and a support with at"
+                    + " cannot follow that");
       }
     }
   }

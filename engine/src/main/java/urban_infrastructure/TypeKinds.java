@@ -49,6 +49,7 @@ final class TypeKinds {
         List.of(
             TypeRecords.bridgeSupports(SHAPE),
             TypeRecords.bridgeGuides(SHAPE),
+            TypeRecords.points(SHAPE),
             TypeRecords.sections(SHAPE),
             TypeRecords.bridgeBraces(SHAPE),
             TypeRecords.slots(SHAPE, TypeRecords.GUIDE_OR_SUPPORT),
@@ -127,6 +128,7 @@ final class TypeKinds {
                 List.of(
                     TypeRecords.wallSupports(SHAPE),
                     TypeRecords.wallGuides(SHAPE),
+                    TypeRecords.points(SHAPE),
                     TypeRecords.sections(SHAPE),
                     TypeRecords.braces(SHAPE, TypeRecords.GUIDE_OR_SUPPORT),
                     TypeRecords.slots(SHAPE, TypeRecords.GUIDE_OR_SUPPORT))));
@@ -150,6 +152,7 @@ final class TypeKinds {
                 tunnelPortals(),
                 List.of(
                     TypeRecords.tunnelGuides(SHAPE),
+                    TypeRecords.points(SHAPE),
                     TypeRecords.sections(SHAPE),
                     TypeRecords.braces(SHAPE, TypeRecords.GUIDE),
                     TypeRecords.slots(SHAPE, TypeRecords.GUIDE))));

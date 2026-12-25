@@ -57,6 +57,11 @@ record Ratio(BigInteger num, BigInteger den) implements Comparable<Ratio> {
     return new Ratio(num, den.multiply(BigInteger.valueOf(other)));
   }
 
+  /// @param other not zero
+  Ratio over(Ratio other) {
+    return new Ratio(num.multiply(other.den), den.multiply(other.num));
+  }
+
   @Override
   public int compareTo(Ratio other) {
     return num.multiply(other.den).compareTo(other.num.multiply(den));

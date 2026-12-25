@@ -98,6 +98,7 @@ final class TypeKindsTest {
   }
 
   private static void assertSharedRecords(ElementKind kind) throws IOException {
+    assertFields(kind, "points", table("Points"));
     assertFields(kind, "sections", table("Sections"));
     assertFields(kind, "slots", table("Slots"));
   }

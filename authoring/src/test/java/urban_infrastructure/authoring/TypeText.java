@@ -33,6 +33,7 @@ final class TypeText {
           List.of("floor", "crown"),
           List.of("structure", "span"),
           List.of("same", "opposite"),
+          List.of("straight", "steps", "smooth"),
           List.of("even", "fixed"),
           List.of("any", "above", "below"),
           List.of("crest", "line"),

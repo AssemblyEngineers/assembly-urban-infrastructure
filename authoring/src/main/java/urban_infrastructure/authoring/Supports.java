@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.function.IntToLongFunction;
 import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.extension.api.Name;
@@ -277,7 +278,7 @@ public final class Supports {
 
   /// One support of the type. Its place in the question's list is its row.
   ///
-  /// @param legs the offsets of each leg, the left one first
+  /// @param legs the offsets of each leg, the left one first, as the type writes them
   /// @param footingOut how far a footing reaches past a leg all round, 0 with no footing
   /// @param footingDeep how deep a footing is, 0 with no footing
   /// @param thick how many stations it covers
@@ -286,6 +287,8 @@ public final class Supports {
   /// @param cap the beam on the legs
   /// @param bearing what its legs stand on
   /// @param down with no bearing, how many blocks a leg reaches from its top, and 0 otherwise
+  /// @param legsAt the offsets of each leg when its middle is at a station, as many as `legs`. They
+  ///   differ from `legs` under a guide that changes across
   public record Row(
       List<Across> legs,
       long footingOut,
@@ -295,7 +298,36 @@ public final class Supports {
       IntToLongFunction top,
       Optional<Cap> cap,
       Bearing bearing,
-      long down) {
+      long down,
+      IntFunction<List<Across>> legsAt) {
+    /// A support whose legs stand at the same offsets at every station.
+    public Row(
+        List<Across> legs,
+        long footingOut,
+        long footingDeep,
+        int thick,
+        Spacing spacing,
+        IntToLongFunction top,
+        Optional<Cap> cap,
+        Bearing bearing,
+        long down) {
+      this(
+          legs,
+          footingOut,
+          footingDeep,
+          thick,
+          spacing,
+          top,
+          cap,
+          bearing,
+          down,
+          same(List.copyOf(legs)));
+    }
+
+    private static IntFunction<List<Across>> same(List<Across> legs) {
+      return _ -> legs;
+    }
+
     /// Checks the values and copies the legs.
     public Row {
       legs = List.copyOf(legs);
@@ -309,6 +341,7 @@ public final class Supports {
       require(
           bearing == Bearing.NONE ? down >= 1 : down == 0,
           "down is at least 1 with no bearing, and 0 otherwise");
+      Objects.requireNonNull(legsAt, "a support needs where its legs stand");
     }
 
     /// A support on rock.

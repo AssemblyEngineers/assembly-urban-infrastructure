@@ -13,6 +13,8 @@ import org.assemblyengine.extension.api.space.Box;
 /// The members of a type, or the fields of one of its records, with stops that name the type, the
 /// record, the field and the value.
 final class TypeFields {
+  private static final int MOST_RECORDS = 64;
+
   private final Box site;
   private final Name type;
   private final Element element;
@@ -36,20 +38,25 @@ final class TypeFields {
 
   /// How many records a member has, at most 64.
   int count(String records) {
+    return count(records, MOST_RECORDS);
+  }
+
+  /// The same for a member that takes another number of records.
+  int count(String records, int most) {
     Name name = new Name(records);
     int count = element.has(name) ? element.count(name) : 0;
-    return checkedCount(name, count);
+    return checkedCount(name, count, most);
   }
 
   /// The same for a member that a type has to write.
   int requiredCount(String records) {
     Name name = new Name(records);
-    return checkedCount(name, element.count(name));
+    return checkedCount(name, element.count(name), MOST_RECORDS);
   }
 
-  private int checkedCount(Name name, int count) {
-    if (count > 64) {
-      throw refusal(name.text() + " has " + count + " records, more than 64")
+  private int checkedCount(Name name, int count, int most) {
+    if (count > most) {
+      throw refusal(name.text() + " has " + count + " records, more than " + most)
           .at(new StopSubject(type, name));
     }
     return count;
@@ -90,9 +97,11 @@ final class TypeFields {
 
   /// A number field, or null when it is left out.
   Ratio number(String field, long minimum, long maximum) {
-    if (!has(field)) {
-      return null;
-    }
+    return has(field) ? requiredNumber(field, minimum, maximum) : null;
+  }
+
+  /// A number that the design has to write, so there is no asking whether it did.
+  Ratio requiredNumber(String field, long minimum, long maximum) {
     Name name = new Name(field);
     Rational written = record == null ? element.number(name) : record.number(name);
     Ratio value = Ratio.of(written);

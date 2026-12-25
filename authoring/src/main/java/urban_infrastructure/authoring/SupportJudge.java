@@ -94,7 +94,7 @@ final class SupportJudge {
   Verdict judge(Supports.Row row, int from) {
     var trial = new Trial(row, from);
     var footings = new ArrayList<OptionalLong>();
-    for (Supports.Across leg : row.legs()) {
+    for (Supports.Across leg : row.legsAt().apply(trial.middle)) {
       footings.add(leg(trial, leg));
     }
     row.cap().ifPresent(cap -> cap(trial, cap.columns()));
@@ -383,6 +383,10 @@ final class SupportJudge {
   private final class Trial {
     final Supports.Row row;
     final int from;
+
+    /// The station of the support's middle.
+    final int middle;
+
     final long top;
     final long capTop;
     final long capDeep;
@@ -408,7 +412,7 @@ final class SupportJudge {
     Trial(Supports.Row row, int from) {
       this.row = row;
       this.from = from;
-      int middle = question.first() + Places.middle(from, row.thick(), length);
+      this.middle = question.first() + Places.middle(from, row.thick(), length);
       this.top = row.top().applyAsLong(middle);
       this.capTop = row.cap().map(cap -> cap.top().applyAsLong(middle)).orElse(top);
       this.capDeep = row.cap().map(Supports.Cap::deep).orElse(0L);

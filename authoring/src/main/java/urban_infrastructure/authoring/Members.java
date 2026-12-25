@@ -73,7 +73,7 @@ final class Members {
     return drawn.entrySet().stream()
         .map(run -> {
           TypeSpec.Guide guide = run.getKey().spec();
-          boolean beside = run.getKey().sign() != 0 && guide.across() - guide.wide() + 1 >= 1;
+          boolean beside = run.getKey().sign() != 0 && guide.farthest() - guide.wide() + 1 >= 1;
           return new CheckMembers.Guide(
               run.getValue(), meets.get(run.getKey()), partners.get(run.getKey()), beside);
         })
@@ -87,9 +87,10 @@ final class Members {
     long high =
         Math.min(frame.world(leg.top()), guide.stream().mapToLong(Position::y).max().orElseThrow());
     var taken = new ArrayList<Position>();
+    long moved = leg.column() - frame.outward(leg.sign(), support.across());
     for (long across : frame.across(leg.sign(), support.across(), support.wide())) {
       for (int k = leg.place().from(); k <= leg.place().to(); k++) {
-        for (Position at : frame.walk.stretch(across, frame.first + k)) {
+        for (Position at : frame.walk.stretch(across + moved, frame.first + k)) {
           OptionalLong rock = frame.request.ground().bearing(at.x(), at.z(), support.bearing());
           for (long y = low; rock.isPresent() && y <= Math.min(high, rock.getAsLong()); y++) {
             taken.add(new Position(at.x(), y, at.z()));
@@ -160,10 +161,19 @@ final class Members {
   private boolean beside(BraceLayout.Tie on) {
     Optional<TypeSpec.Guide> guide = frame.spec.guide(on.on());
     if (guide.isPresent()) {
-      return on.sign() != 0 && guide.get().across() - guide.get().wide() + 1 >= 1;
+      return on.sign() != 0 && guide.get().farthest() - guide.get().wide() + 1 >= 1;
     }
     TypeSpec.Support support = frame.spec.support(on.on()).orElseThrow();
-    return on.sign() != 0 && support.across() - support.wide() + 1 >= 1;
+    // A leg that a guide moves outward stands beside the deck where it was moved to.
+    long farthest =
+        legs.stream()
+            .filter(leg ->
+                frame.spec.supports().get(leg.place().entry()) == support
+                    && leg.sign() == on.sign()
+                    && leg.runsAt(on.station()))
+            .mapToLong(leg -> (leg.column() - frame.outward(on.sign(), 0)) * on.sign())
+            .reduce(support.across(), Math::max);
+    return on.sign() != 0 && farthest - support.wide() + 1 >= 1;
   }
 
   /// The blocks of what an end is on, none for a guide that is not built.

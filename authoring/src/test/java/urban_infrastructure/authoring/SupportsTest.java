@@ -1093,4 +1093,47 @@ class SupportsTest {
             .mapToInt(support -> Math.abs(support.move()))
             .sum());
   }
+
+  @Test
+  void judgesTheGroundWhereALegStandsAtItsStation() {
+    var ground = SupportTerrain.flat(54);
+    var moved =
+        new SupportWorld() {
+          @Override
+          public Optional<BlockState> block(Position at) {
+            return ground.block(at);
+          }
+
+          @Override
+          public boolean bears(Position at) {
+            return at.z() < 4 && ground.bears(at);
+          }
+
+          @Override
+          public boolean natural(Position at) {
+            return ground.natural(at);
+          }
+
+          @Override
+          public boolean owned(Position at) {
+            return false;
+          }
+        };
+    var ask = SupportAsk.straight(40, moved);
+    Supports.Row pier = ask.pier(at(1, 2));
+    ask.rows.add(
+        new Supports.Row(
+            pier.legs(),
+            pier.footingOut(),
+            pier.footingDeep(),
+            pier.thick(),
+            pier.spacing(),
+            pier.top(),
+            pier.cap(),
+            pier.bearing(),
+            pier.down(),
+            _ -> List.of(new Supports.Across(4, 5))));
+
+    assertEquals("no_bearing", ask.refused().reason());
+  }
 }

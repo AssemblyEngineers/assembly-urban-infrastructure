@@ -103,10 +103,24 @@ record TypeSpec(
     SECOND
   }
 
+  /// How the points of a guide are joined. The order is that of the `join` words.
+  enum Join {
+    STRAIGHT,
+    STEPS,
+    SMOOTH
+  }
+
+  /// A record of `points`.
+  ///
+  /// @param at its share of the guide's own stretch
+  /// @param across how far it moves the guide across, outward on a side
+  record Point(Ratio at, long up, Ratio share, long across) {}
+
   /// A record of `guides`.
   ///
   /// @param upMiddle the written height in the middle, or empty
   /// @param shareMiddle the written share of the middle, or null
+  /// @param points the records of `points` that name it, with `at` strictly rising, or none
   record Guide(
       Name name,
       Aside side,
@@ -123,7 +137,24 @@ record TypeSpec(
       Ratio shareEnd,
       Optional<Name> part,
       long wide,
-      long deep) {}
+      long deep,
+      List<Point> points,
+      Join join) {
+    Guide {
+      points = List.copyOf(points);
+    }
+
+    /// The farthest out that it is written to stand, counted as `across`: at its outermost point
+    /// where it has points.
+    long farthest() {
+      return across + points.stream().mapToLong(Point::across).max().orElse(0);
+    }
+
+    /// Whether a point moves it across.
+    boolean swings() {
+      return points.stream().anyMatch(point -> point.across() != 0);
+    }
+  }
 
   /// A record of `sections`, which has one of a section and a part.
   ///

@@ -84,8 +84,10 @@ final class SupportRows {
     for (TypeSpec.Guide guide : frame.spec.guides()) {
       if (guide.part().isPresent()) {
         for (int sign : Frame.signs(guide.side())) {
-          for (long across : frame.across(sign, guide.across(), guide.wide())) {
-            reach = Math.max(reach, Math.abs(across));
+          for (long written : swing(guide)) {
+            for (long across : frame.across(sign, written, guide.wide())) {
+              reach = Math.max(reach, Math.abs(across));
+            }
           }
         }
       }
@@ -98,8 +100,10 @@ final class SupportRows {
       reach = Math.max(reach, drawn(record));
     }
     for (Supports.Row row : rows()) {
-      for (Supports.Across leg : row.legs()) {
-        reach = Math.max(reach, Math.max(-leg.from(), leg.to()) + row.footingOut());
+      for (int station = frame.first; station <= frame.last(); station++) {
+        for (Supports.Across leg : row.legsAt().apply(station)) {
+          reach = Math.max(reach, Math.max(-leg.from(), leg.to()) + row.footingOut());
+        }
       }
       if (row.cap().isPresent()) {
         Supports.Across cap = row.cap().get().columns();
@@ -129,24 +133,37 @@ final class SupportRows {
     return cells;
   }
 
+  /// The least and the most that a guide's `across` comes to, its points counted.
+  private long[] swing(TypeSpec.Guide guide) {
+    if (guide.points().isEmpty()) {
+      return new long[] {guide.across()};
+    }
+    GuideCurve aside = GuideCurve.across(guide);
+    return new long[] {
+      guide.across() + aside.lowest().halfUp(), guide.across() + aside.highest().halfUp()
+    };
+  }
+
   /// How far out an end of a brace can be: its guide's column or its support's, moved by the
   /// record, and farther where it may be moved off the deck of a host.
   private long braced(Name on, long more) {
     TypeSpec.Aside side;
-    long across;
+    long[] across;
     if (frame.spec.guide(on).isPresent()) {
       side = frame.spec.guide(on).get().side();
-      across = frame.spec.guide(on).get().across();
+      across = swing(frame.spec.guide(on).get());
     } else {
       TypeSpec.Support support = frame.spec.support(on).orElseThrow();
       side = support.side();
-      across = support.across();
+      across = new long[] {support.across()};
     }
     long reach = 0;
     for (int sign : Frame.signs(side)) {
-      long column = frame.outward(sign, across);
-      long end = sign == 0 ? Math.abs(column) + Math.abs(more) : Math.abs(column + sign * more);
-      reach = Math.max(reach, end);
+      for (long written : across) {
+        long column = frame.outward(sign, written);
+        long end = sign == 0 ? Math.abs(column) + Math.abs(more) : Math.abs(column + sign * more);
+        reach = Math.max(reach, end);
+      }
     }
     return frame.request.deck() instanceof TypeDeck.Carried
         ? reach + BraceLayout.MOST_MOVED
@@ -163,9 +180,11 @@ final class SupportRows {
     }
     long reach = 0;
     for (int sign : Frame.signs(follows.get().side())) {
-      long column = frame.outward(sign, follows.get().across() + record.across());
-      for (Section cell : grid(record)) {
-        reach = Math.max(reach, Math.abs(column + (sign < 0 ? -1 : 1) * cell.across()));
+      for (long written : swing(follows.get())) {
+        long column = frame.outward(sign, written + record.across());
+        for (Section cell : grid(record)) {
+          reach = Math.max(reach, Math.abs(column + (sign < 0 ? -1 : 1) * cell.across()));
+        }
       }
     }
     return reach;
@@ -387,11 +406,7 @@ final class SupportRows {
   }
 
   private Supports.Row row(TypeSpec.Support support) {
-    var legs = new ArrayList<Supports.Across>();
-    for (int sign : Frame.signs(support.side())) {
-      List<Long> columns = frame.across(sign, support.across(), support.wide());
-      legs.add(new Supports.Across(columns.getFirst(), columns.getLast()));
-    }
+    List<Supports.Across> legs = legs(support, _ -> 0);
     boolean footed = support.footing().isPresent();
     Optional<Supports.Cap> cap =
         support.cap().isPresent()
@@ -411,7 +426,27 @@ final class SupportRows {
         top(support),
         cap,
         support.bearing(),
-        support.down());
+        support.down(),
+        station -> legsAt(support, station));
+  }
+
+  /// The offsets of each leg of a support, with what each side's `across` takes on.
+  private List<Supports.Across> legs(TypeSpec.Support support, IntToLongFunction under) {
+    var legs = new ArrayList<Supports.Across>();
+    for (int sign : Frame.signs(support.side())) {
+      long across = support.across() + under.applyAsLong(sign);
+      List<Long> columns = frame.across(sign, across, support.wide());
+      legs.add(new Supports.Across(columns.getFirst(), columns.getLast()));
+    }
+    return legs;
+  }
+
+  /// The legs of a support where they stand when its middle is at a station, under a guide that
+  /// changes across.
+  private List<Supports.Across> legsAt(TypeSpec.Support support, int station) {
+    Map<Ratio, Integer> moved = moved(support, station);
+    return legs(
+        support, sign -> GuideLayout.under(frame, support, sign, station - frame.first, moved));
   }
 
   private static Supports.Spacing spacing(TypeSpec.Support support) {
@@ -436,6 +471,17 @@ final class SupportRows {
     };
   }
 
+  /// The move that a support with `at` has made when its middle is at a station.
+  private Map<Ratio, Integer> moved(TypeSpec.Support support, int station) {
+    if (support.at() == null || support.to().isEmpty()) {
+      return Map.of();
+    }
+    int thick = Math.toIntExact(support.thick());
+    int from = (int) Places.block(support.at().times(frame.length), frame.length, thick);
+    int wanted = frame.first + Places.middle(from, thick, frame.length);
+    return Map.of(support.at(), station - wanted);
+  }
+
   /// The runs of the guide that a support holds up, as they are once the built guides have moved
   /// with the support to this station. Another support's move is not known here. It changes no
   /// height at the end of a guide, which is where a support at 0 or 1 stands.
@@ -443,13 +489,7 @@ final class SupportRows {
     if (support.to().isEmpty()) {
       return List.of();
     }
-    Map<Ratio, Integer> moved = Map.of();
-    if (support.at() != null) {
-      int thick = Math.toIntExact(support.thick());
-      int from = (int) Places.block(support.at().times(frame.length), frame.length, thick);
-      int wanted = frame.first + Places.middle(from, thick, frame.length);
-      moved = Map.of(support.at(), station - wanted);
-    }
+    Map<Ratio, Integer> moved = moved(support, station);
     var runs = new ArrayList<GuideRun>();
     for (int i = 0; i < frame.spec.guides().size(); i++) {
       if (frame.spec.guides().get(i).name().equals(support.to().get())) {

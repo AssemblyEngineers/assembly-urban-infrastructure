@@ -484,7 +484,8 @@ final class BraceLayout {
               run -> run.spec().name().equals(name) && run.sign() == sign && run.runsAt(station))
           .findFirst()
           .map(run ->
-              new Point(k, outward(run.across(), sign, move), run.height(station) + movedUp));
+              new Point(
+                  k, outward(run.across(station), sign, move), run.height(station) + movedUp));
     }
     int entry = entry(name);
     return legs.stream()

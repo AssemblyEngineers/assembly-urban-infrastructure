@@ -19,8 +19,9 @@ final class SlotLayout {
   private final List<Slot> slots = new ArrayList<>();
   private final List<List<SolvedSlotPoint>> points = new ArrayList<>();
 
-  /// The guide or support that a slot follows, at one line station.
-  private record Spot(int station, long height) {}
+  /// The guide or support that a slot follows, at one line station: its height and its column's
+  /// offset there.
+  private record Spot(int station, long height, long column) {}
 
   /// Where one station of a slot is placed from: the column, the cell of it that is named, and how
   /// far the place is from them.
@@ -54,11 +55,7 @@ final class SlotLayout {
 
   private void lay(int index, TypeSpec.Row row, String name, int sign) {
     Optional<TypeSpec.Guide> guide = frame.spec.guide(row.follows());
-    OptionalLong column = column(row.follows(), sign);
-    if (column.isEmpty()) {
-      return;
-    }
-    long target = column.getAsLong() + (sign < 0 ? -row.across() : row.across());
+    long move = sign < 0 ? -row.across() : row.across();
     List<Spot> spots = guide.isPresent() ? along(guide.get(), sign) : upon(row.follows(), sign);
     if (spots.isEmpty()) {
       return;
@@ -69,19 +66,19 @@ final class SlotLayout {
       boolean built =
           guide.get().part().isPresent()
               && spots.stream()
-                  .allMatch(
-                      spot -> frame.columns.named(target, spot.station(), own, spot.height()));
+                  .allMatch(spot ->
+                      frame.columns.named(spot.column(), spot.station(), own, spot.height()));
       if (built) {
         var placed =
             spots.stream()
-                .map(spot -> new Placed(spot.station(), target, spot.height(), 0, row.up()))
+                .map(spot -> new Placed(spot.station(), spot.column(), spot.height(), 0, row.up()))
                 .toList();
         add(row, name, own, placed);
         return;
       }
     }
 
-    List<Placed> placed = place(row, target, spots);
+    List<Placed> placed = place(row, move, spots);
     if (placed.isEmpty()) {
       return;
     }
@@ -102,20 +99,9 @@ final class SlotLayout {
     add(row, name, follows, placed);
   }
 
-  /// The offset of what a slot follows, or empty for a support with no leg on that side.
-  private OptionalLong column(Name name, int sign) {
-    Optional<TypeSpec.Guide> guide = frame.spec.guide(name);
-    if (guide.isPresent()) {
-      return OptionalLong.of(frame.outward(sign, guide.get().across()));
-    }
-    TypeSpec.Support support = frame.spec.support(name).orElseThrow();
-    return OptionalLong.of(frame.outward(sign, support.across()));
-  }
-
   /// The stations of a guide's side. One that is not built has a place only where it lies on a cell
   /// of the structure's own, which a single block set by itself leaves it.
   private List<Spot> along(TypeSpec.Guide guide, int sign) {
-    long column = frame.outward(sign, guide.across());
     var spots = new ArrayList<Spot>();
     for (GuideRun run : guides) {
       if (run.spec() != guide || run.sign() != sign) {
@@ -123,9 +109,9 @@ final class SlotLayout {
       }
       for (int s = run.from(); s <= run.to(); s++) {
         if (guide.part().isPresent()
-            || frame.columns.holds(column, s, run.height(s))
-            || frame.columns.lent(column, s, run.height(s))) {
-          spots.add(new Spot(s, run.height(s)));
+            || frame.columns.holds(run.across(s), s, run.height(s))
+            || frame.columns.lent(run.across(s), s, run.height(s))) {
+          spots.add(new Spot(s, run.height(s), run.across(s)));
         }
       }
     }
@@ -139,24 +125,30 @@ final class SlotLayout {
     for (Leg leg : legs) {
       if (leg.place().entry() == entry && leg.sign() == sign) {
         for (int k = leg.place().from(); k <= leg.place().to(); k++) {
-          spots.add(new Spot(frame.first + k, leg.top()));
+          spots.add(new Spot(frame.first + k, leg.top(), leg.column()));
         }
       }
     }
     return spots;
   }
 
-  /// One Engine slot has one distance from the section it follows. So the column it is placed from
-  /// is one that is built at all its stations where there is one, and the cell of it that is named
-  /// is the same distance from the guide at each.
-  private List<Placed> place(TypeSpec.Row row, long target, List<Spot> spots) {
+  /// One Engine slot has one distance from the section it follows. So the columns it is placed from
+  /// are as far across from what it follows at all its stations where some are built so, and the
+  /// cell of each that is named is the same distance from the guide in height.
+  ///
+  /// @param move how far right of what it follows its places are
+  private List<Placed> place(TypeSpec.Row row, long move, List<Spot> spots) {
     List<Integer> stations = spots.stream().map(Spot::station).toList();
-    Optional<Long> whole = frame.columns.placing(target, stations);
+    List<Long> targets = spots.stream().map(spot -> spot.column() + move).toList();
+    Optional<List<Long>> whole = frame.columns.placingEach(targets, stations);
     var columns = new ArrayList<Long>();
     var placing = new ArrayList<Spot>();
-    for (Spot spot : spots) {
+    for (int i = 0; i < spots.size(); i++) {
+      int at = i;
+      Spot spot = spots.get(i);
       whole
-          .or(() -> frame.columns.placing(target, List.of(spot.station())))
+          .map(each -> each.get(at))
+          .or(() -> frame.columns.placing(targets.get(at), List.of(spot.station())))
           .ifPresent(column -> {
             columns.add(column);
             placing.add(spot);
@@ -173,7 +165,7 @@ final class SlotLayout {
               ? spot.height() + common.getAsLong()
               : frame.columns.highest(from, spot.station()).orElseThrow().top();
       long up = spot.height() + row.up() - cell;
-      placed.add(new Placed(spot.station(), from, cell, target - from, up));
+      placed.add(new Placed(spot.station(), from, cell, spot.column() + move - from, up));
     }
     return placed;
   }

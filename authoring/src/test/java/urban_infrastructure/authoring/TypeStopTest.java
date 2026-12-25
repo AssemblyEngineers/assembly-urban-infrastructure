@@ -99,6 +99,90 @@ final class TypeStopTest {
 
   private static final String LINED = "lining = [{ part = stone }] ";
 
+  private static final String GUIDE = "guides = [{ name = a }] ";
+
+  /// What a guide's points and their join do not go with.
+  static Stream<Arguments> points() {
+    String two = "points = [{ guide = a at = 0 }, { guide = a at = 1 }]";
+    return Stream.of(
+            bridge(
+                "guides = [{ name = a join = smooth }]",
+                "record 1 of guides: join is written, which belongs only with points",
+                field("guides", 0, "join")),
+            bridge(
+                "guides = [{ name = a up_middle = 2 }] " + two,
+                "record 1 of guides: up_middle is written, and a guide with points has none",
+                field("guides", 0, "up_middle")),
+            bridge(
+                "guides = [{ name = a up_end = 2 }] " + two,
+                "record 1 of guides: up_end is written, and a guide with points has none",
+                field("guides", 0, "up_end")),
+            bridge(
+                "guides = [{ name = a share_middle = 1/8 }] " + two,
+                "record 1 of guides: share_middle is written, and a guide with points has none",
+                field("guides", 0, "share_middle")),
+            bridge(
+                "guides = [{ name = a share_end = 1/8 }] " + two,
+                "record 1 of guides: share_end is written, and a guide with points has none",
+                field("guides", 0, "share_end")),
+            bridge(
+                GUIDE + "points = [{ guide = a at = 0 }]",
+                "record 1 of guides: it has 1 point, and a guide with points has 2 to 64",
+                field("guides", 0, "name")),
+            bridge(
+                GUIDE + "points = [{ guide = a at = 1/2 }, { guide = a at = 1/2 }]",
+                "record 2 of points: at is not above that of the point before it of guide a",
+                field("points", 1, "at")),
+            bridge(
+                "guides = [{ name = a }, { name = b }] points = [{ guide = a at = 1/2 },"
+                    + " { guide = b at = 0 }, { guide = a at = 1/4 }]",
+                "record 3 of points: at is not above that of the point before it of guide a",
+                field("points", 2, "at")),
+            bridge(
+                "supports = [{ name = s part = p at = 0 }] points = [{ guide = s at = 0 }]",
+                "record 1 of points: guide is s, which is not a guide",
+                field("points", 0, "guide")),
+            bridge(
+                GUIDE + "points = [{ guide = a at = 3/2 }]",
+                "record 1 of points: at is 3/2, outside 0 to 1",
+                field("points", 0, "at")),
+            bridge(
+                GUIDE + "points = [{ guide = a at = 0 up = 385 }]",
+                "record 1 of points: up is 385, outside -384 to 384",
+                field("points", 0, "up")),
+            bridge(
+                GUIDE + "points = [{ guide = a at = 0 share = 5 }]",
+                "record 1 of points: share is 5/1, outside -4 to 4",
+                field("points", 0, "share")),
+            bridge(
+                GUIDE + "points = [{ guide = a at = 0 across = 65 }]",
+                "record 1 of points: across is 65, outside -64 to 64",
+                field("points", 0, "across")),
+            bridge(
+                GUIDE + "points = " + points(65),
+                "record 65 of points: guide a has more than 64 points",
+                field("points", 64, "guide")),
+            bridge(
+                GUIDE + "points = " + points(4097),
+                "points has 4097 records, more than 4096",
+                member("points")),
+            bridge(
+                "supports = [{ part = p every = 8 }, { part = q at = 1/4 to = a }]"
+                    + " guides = [{ name = a over = span }]"
+                    + " points = [{ guide = a at = 0 }, { guide = a at = 1 across = 2 }]",
+                "record 2 of supports: it holds up a, which runs over the spans and changes"
+                    + " across, and a support with at cannot follow that",
+                field("supports", 1, "to")))
+        .map(Arguments::of);
+  }
+
+  /// Points of guide `a` at rising places.
+  private static String points(int count) {
+    return IntStream.range(0, count)
+        .mapToObj(i -> "{ guide = a at = " + (i + 1) + "/10007 }")
+        .collect(Collectors.joining(", ", "[", "]"));
+  }
+
   /// Ranges, fields that exclude each other or belong together, and names.
   static Stream<Arguments> values() {
     return Stream.of(
@@ -484,6 +568,7 @@ final class TypeStopTest {
   @ParameterizedTest
   @MethodSource({
     "values",
+    "points",
     "braces",
     "wallsAndTunnels",
     "counts",

@@ -544,4 +544,43 @@ final class SupportRowsTest {
     assertEquals(64 - 3, rows.get(0).top().applyAsLong(3));
     assertEquals(64 - 6, rows.get(1).top().applyAsLong(17));
   }
+
+  /// A guide at the edge of a carried deck 7 wide, whose points swing it out by 5 halfway.
+  private static final String SWUNG =
+      """
+      bridge_type swung {
+        guides = [{ name = a side = both across = 1 part = parapet }]
+        points = [{ guide = a at = 0 }, { guide = a at = 1/2 across = 5 }, { guide = a at = 1 }]
+        supports = [{ part = pier at = 1/2 to = a side = both across = 1 long = 1 wide = 1 }]
+      }
+
+      bridge_type tied {
+        abutment = stone
+        guides = [{ name = a side = both across = 1 }]
+        points = [{ guide = a at = 0 }, { guide = a at = 1/2 across = 5 }, { guide = a at = 1 }]
+        braces = [{ brace = x from = a to = a every = 4 }]
+      }
+      """;
+
+  @Test
+  void reachesAsFarAsTheSwingOfAGuide() {
+    Map<String, Element> types = TypeText.read(SWUNG);
+    TypeRequest request = request(64, DECKS.getLast(), Ground.level(FLOOR));
+
+    assertEquals(9, SupportRows.of(type(types, "swung"), request).reach());
+    assertEquals(9 + BraceLayout.MOST_MOVED, SupportRows.of(type(types, "tied"), request).reach());
+  }
+
+  @Test
+  void theLegsOfARowUnderASwungGuideMoveWithIt() {
+    Map<String, Element> types = TypeText.read(SWUNG);
+    TypeRequest request = request(64, DECKS.getLast(), Ground.level(FLOOR));
+
+    Supports.Row row = SupportRows.of(type(types, "swung"), request).rows().getFirst();
+
+    assertEquals(List.of(new Supports.Across(-4, -4), new Supports.Across(4, 4)), row.legs());
+    assertEquals(row.legs(), row.legsAt().apply(0));
+    assertEquals(
+        List.of(new Supports.Across(-9, -9), new Supports.Across(9, 9)), row.legsAt().apply(32));
+  }
 }

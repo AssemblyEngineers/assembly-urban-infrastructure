@@ -660,29 +660,27 @@ final class SupportPlacement {
     return slots;
   }
 
-  /// The same number for two rows that are built alike: the same legs, footings, thickness and cap.
-  /// It does not depend on the order of the rows.
+  /// The same number for two rows that are built alike: the same legs at every station, footings,
+  /// thickness and cap. It does not depend on the order of the rows.
   private int kind(int row) {
     String mine = design(question.rows().get(row));
     return (int)
         question.rows().stream()
-            .map(SupportPlacement::design)
+            .map(this::design)
             .distinct()
             .filter(other -> other.compareTo(mine) < 0)
             .count();
   }
 
-  private static String design(Supports.Row row) {
+  private String design(Supports.Row row) {
     String cap = row.cap().map(one -> one.columns() + " " + one.deep()).orElse("");
-    return row.legs()
-        + " "
-        + row.footingOut()
-        + " "
-        + row.footingDeep()
-        + " "
-        + row.thick()
-        + " "
-        + cap;
+    List<List<Supports.Across>> moved =
+        IntStream.rangeClosed(question.first(), question.last())
+            .mapToObj(station -> row.legsAt().apply(station))
+            .toList();
+    String legs =
+        moved.stream().allMatch(row.legs()::equals) ? row.legs().toString() : moved.toString();
+    return legs + " " + row.footingOut() + " " + row.footingDeep() + " " + row.thick() + " " + cap;
   }
 
   /// The most stations between two neighbors among the abutments and the supports. What lies past
@@ -770,9 +768,11 @@ final class SupportPlacement {
     long left = 0;
     long right = 0;
     for (Supports.Row row : question.rows()) {
-      for (Supports.Across leg : row.legs()) {
-        left = Math.min(left, leg.from());
-        right = Math.max(right, leg.to());
+      for (int k = from; k <= to; k++) {
+        for (Supports.Across leg : row.legsAt().apply(question.first() + k)) {
+          left = Math.min(left, leg.from());
+          right = Math.max(right, leg.to());
+        }
       }
     }
     var cells = new ArrayList<Position>();

@@ -8,6 +8,7 @@ import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiPredicate;
+import java.util.function.IntToLongFunction;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -50,12 +51,19 @@ final class Shape {
   ///
   /// @param name the name of the column at `named`, or null
   void claim(Columns into, int rank, String name, long named) {
-    columns.forEach((across, stations) -> {
-      String column = across == named ? name : null;
-      stations.forEach((station, runs) ->
+    claim(into, rank, name, _ -> named);
+  }
+
+  /// The same for a thing whose named column is not the same at every station.
+  ///
+  /// @param named the offset of the named column at a station
+  void claim(Columns into, int rank, String name, IntToLongFunction named) {
+    columns.forEach((across, stations) ->
+        stations.forEach((station, runs) -> {
+          String column = across == named.applyAsLong(station) ? name : null;
           runs.forEach(run ->
-              into.claim(across, station, run.bottom(), run.top(), run.part(), rank, column)));
-    });
+              into.claim(across, station, run.bottom(), run.top(), run.part(), rank, column));
+        }));
   }
 
   /// Adds the cells that join a climb. Where a column changes height from one station to the next,
