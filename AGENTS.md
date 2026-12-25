@@ -12,6 +12,23 @@ Work directly in this repository: make the change, run the checks it touches and
 Follow [build and check](README.md#build-and-check) to resolve the APIs and build with Java 25. `check` and `build` also need Python 3.10 or newer and
 the pinned Engine runtime, which the same section explains how to provision.
 
+## Studio tests
+
+The Studio module has three layers of tests. [Testing the Studio
+module](README.md#testing-the-studio-module) says what each needs and how to add a case.
+
+* Headless tests, `./gradlew :studio:check`. They run in `check` and CI, and include `TokenLint` and
+  the color check of the resources. Every change under `studio/` needs them, with a case for each
+  contribution or action it adds and for what a new overlay or profile produces from a solved file.
+* Screenshot tests, `./gradlew :studio:studioScreenshots`, run by hand. A change to anything the
+  module shows (a toolbar item, pane, inspector section, overlay layer or profile) needs a picture
+  of it in dark, light and high contrast, attached to the change.
+* The discovery test, `./gradlew :studio:studioDiscoveryTest`, run by hand with Studio at the pin. A
+  change to `component.json`, the component jar's contents, the Studio entry class, the fixture
+  site's components or a Studio pin needs it.
+
+A hand run that was skipped has not been done. Say which ones you ran.
+
 ## Java
 
 Write readable Java with clear domain names, explicit invariants and immutable values where

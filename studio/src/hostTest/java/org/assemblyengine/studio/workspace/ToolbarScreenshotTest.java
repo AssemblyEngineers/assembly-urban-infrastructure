@@ -3,14 +3,8 @@ package org.assemblyengine.studio.workspace;
 import static org.assemblyengine.studio.workspace.HostWindow.edt;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.awt.Container;
 import java.awt.Rectangle;
-import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
-import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
 import org.assemblyengine.studio.theme.Theme;
 import org.junit.jupiter.api.Timeout;
@@ -28,29 +22,12 @@ class ToolbarScreenshotTest {
   @EnumSource(Theme.class)
   void paintsTheToolbar(Theme theme) throws Exception {
     try (var window = HostWindow.open(temporary, theme)) {
-      String name = theme.name().toLowerCase(Locale.ROOT).replace('_', '-');
-      var whole = edt(() -> paint(window));
+      var whole = edt(() -> Screenshots.workspace(window));
       var rail = edt(() -> moduleItems(window));
-      write(whole, "workspace-" + name);
-      write(whole.getSubimage(rail.x, rail.y, rail.width, rail.height), "toolbar-" + name);
+      Screenshots.write(whole, "workspace", theme);
+      Screenshots.write(
+          whole.getSubimage(rail.x, rail.y, rail.width, rail.height), "toolbar", theme);
     }
-  }
-
-  private static BufferedImage paint(HostWindow window) {
-    var view = window.view;
-    view.setSize(1600, 1000);
-    for (int pass = 0; pass < 2; pass++) {
-      invalidate(view);
-      layout(view);
-    }
-    var image = new BufferedImage(1600, 1000, BufferedImage.TYPE_INT_RGB);
-    var graphics = image.createGraphics();
-    try {
-      view.paint(graphics);
-    } finally {
-      graphics.dispose();
-    }
-    return image;
   }
 
   /// The strip of the toolbar from its first item to its last, with room around it.
@@ -65,23 +42,5 @@ class ToolbarScreenshotTest {
     assertTrue(area.width > 0 && area.height > 0, area.toString());
     area.grow(24, 24);
     return area.intersection(new Rectangle(window.view.getSize()));
-  }
-
-  private static void invalidate(Container container) {
-    for (var child : container.getComponents())
-      if (child instanceof Container nested) invalidate(nested);
-    container.invalidate();
-  }
-
-  private static void layout(Container container) {
-    container.doLayout();
-    for (var child : container.getComponents())
-      if (child instanceof Container nested) layout(nested);
-  }
-
-  private static void write(BufferedImage image, String name) throws IOException {
-    var folder = Path.of("build/screenshots");
-    Files.createDirectories(folder);
-    ImageIO.write(image, "png", folder.resolve(name + ".png").toFile());
   }
 }

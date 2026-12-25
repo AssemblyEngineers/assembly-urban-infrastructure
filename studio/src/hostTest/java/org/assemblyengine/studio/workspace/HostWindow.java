@@ -29,9 +29,10 @@ import org.assemblyengine.studio.theme.StudioTheme;
 import org.assemblyengine.studio.theme.Theme;
 import org.assemblyengine.studio.ui.DialogScaffold;
 import org.assemblyengine.studio.workspace.drawing.DialogCapture;
+import org.assemblyengine.studio.workspace.site.WorkspaceEngine;
 
-/// Studio's workspace on a copy of the fixture site, with the pinned Engine and without a window.
-/// Every method may be called off the event thread.
+/// Studio's workspace on a copy of a fixture site, without a window. Every method may be called off
+/// the event thread.
 final class HostWindow implements AutoCloseable {
   static final String COMPONENT = "urban_infrastructure";
 
@@ -44,12 +45,9 @@ final class HostWindow implements AutoCloseable {
   /// The dialogs Studio would have shown, the latest last.
   final List<JComponent> dialogs = new ArrayList<>();
 
-  private HostWindow(Path temporary, Theme theme) throws Exception {
-    site = temporary.resolve("site");
-    copy(Path.of(System.getProperty("urban_infrastructure.site")), site);
-    var preferences =
-        new StudioPreferences(temporary.resolve("state").resolve("preferences.properties"));
-    preferences.setEnginePath(Path.of(System.getProperty("urban_infrastructure.ae")));
+  private HostWindow(Path site, StudioPreferences preferences, Theme theme, WorkspaceEngine engine)
+      throws Exception {
+    this.site = site;
     var model = DemoSite.openLocal(site);
     preferences.setSiteTrust(model.root(), true);
     var prompts =
@@ -76,6 +74,7 @@ final class HostWindow implements AutoCloseable {
                   .preferences(preferences)
                   .onQuit(() -> {})
                   .prompts(prompts)
+                  .engine(engine)
                   .build();
           built.setSize(1600, 1000);
           DialogCapture.present(built.toolsForTest(), dialogs::add);
@@ -89,13 +88,30 @@ final class HostWindow implements AutoCloseable {
 
   /// Opens the window and waits for both modules and the first check of the design.
   static HostWindow open(Path temporary, Theme theme) throws Exception {
-    var window = new HostWindow(temporary, theme);
-    window.view.extensionSession().ready().get(60, TimeUnit.SECONDS);
-    window.await(() -> window.view.extensionSession().loadedModules().size() == 2, "both modules");
+    var site = temporary.resolve("site");
+    copy(Path.of(System.getProperty("urban_infrastructure.site")), site);
+    var preferences =
+        new StudioPreferences(temporary.resolve("state").resolve("preferences.properties"));
+    preferences.setEnginePath(Path.of(System.getProperty("urban_infrastructure.ae")));
+    var window = new HostWindow(site, preferences, theme, null);
+    window.awaitModules();
     window.await(
         () -> window.button("bridge") != null && window.reason(action("bridge")) == null,
         "the Bridge tool");
     return window;
+  }
+
+  /// Opens a window without an Engine on a site that a test has prepared, with its `state` folder
+  /// beside it, and waits for both modules.
+  static HostWindow openWithoutEngine(Path site, StudioPreferences preferences) throws Exception {
+    var window = new HostWindow(site, preferences, Theme.DARK, WorkspaceEngine.none());
+    window.awaitModules();
+    return window;
+  }
+
+  private void awaitModules() throws Exception {
+    view.extensionSession().ready().get(60, TimeUnit.SECONDS);
+    await(() -> view.extensionSession().loadedModules().size() == 2, "both modules");
   }
 
   private static void copy(Path source, Path destination) throws IOException {
