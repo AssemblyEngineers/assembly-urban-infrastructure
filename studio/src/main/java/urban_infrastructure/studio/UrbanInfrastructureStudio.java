@@ -96,15 +96,16 @@ public final class UrbanInfrastructureStudio implements StudioModule {
 
   /// The items that draw nothing: Studio's two kit commands, which take no structure, and solves.
   private List<Contributions.Action> actions() {
+    // Studio sets an id that ends in `.section` apart, with the commands that cut a view.
     return List.of(
         host(
-            "kit",
+            "new-kit",
             "New kit",
             "Create a kit for structures to draw their blocks from.",
             "block-pack",
             "kit.new"),
         host(
-            "section",
+            "new-section",
             "New section",
             "Add a section to the open kit.",
             "section",
