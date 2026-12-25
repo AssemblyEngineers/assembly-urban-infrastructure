@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
@@ -68,8 +69,9 @@ final class BridgeSite {
   /// The solved files that the bridge has, by member.
   final Map<String, ByteBuffer> files = new HashMap<>();
 
-  /// The blocks that the Engine says a removal of these cells would leave on nothing.
-  Function<List<Position>, List<Position>> stranded = _ -> List.of();
+  /// The blocks that the Engine says the cells taken and the blocks put would leave on nothing.
+  BiFunction<List<Position>, Map<Position, BlockState>, List<Position>> stranded =
+      (_, _) -> List.of();
 
   /// The bridge's own store, by file name.
   final Map<String, ByteBuffer> stores = new HashMap<>();
@@ -226,7 +228,8 @@ final class BridgeSite {
               case "bounds" -> bounds;
               case "stranded" ->
                   stranded.apply(
-                      ((List<?>) arguments[0]).stream().map(Position.class::cast).toList());
+                      ((List<?>) arguments[0]).stream().map(Position.class::cast).toList(),
+                      arguments.length > 1 ? states(arguments[1]) : Map.of());
               case "storeFile" ->
                   java.util.Optional.ofNullable(stores.get(((StoreName) arguments[0]).filename()))
                       .map(ByteBuffer::duplicate);
@@ -238,6 +241,11 @@ final class BridgeSite {
               case "lower" -> relaid.apply(lower(forms(arguments[0])));
               default -> throw new AssertionError(name);
             });
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<Position, BlockState> states(Object argument) {
+    return (Map<Position, BlockState>) argument;
   }
 
   @SuppressWarnings("unchecked")

@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import earthworks.authoring.Formation;
 import java.nio.ByteBuffer;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -217,7 +218,8 @@ final class BridgeRecordTest {
     var high = new Position(12, 90, 0);
     site.blocks.put(low, "minecraft:moss_carpet");
     site.blocks.put(high, "minecraft:moss_carpet");
-    site.stranded = gone -> gone.contains(low) && !gone.contains(high) ? List.of(high) : List.of();
+    site.stranded =
+        (gone, _) -> gone.contains(low) && !gone.contains(high) ? List.of(high) : List.of();
 
     Solved solved = site.accept(site.solved());
 
@@ -233,7 +235,7 @@ final class BridgeRecordTest {
     var sign = new Position(12, 90, 0);
     site.blocks.put(low, "minecraft:moss_carpet");
     site.blocks.put(sign, "minecraft:oak_sign");
-    site.stranded = gone -> gone.contains(low) ? List.of(sign) : List.of();
+    site.stranded = (gone, _) -> gone.contains(low) ? List.of(sign) : List.of();
 
     Stopped stopped = site.stopped();
 
@@ -292,6 +294,36 @@ final class BridgeRecordTest {
         assertEquals("minecraft:air", site.block(x, y, 0), "trunk at " + x + ", " + y);
       }
     }
+  }
+
+  @Test
+  void owesTheCellsOfATreeThatItDoesNotGiveBack() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    var taken = new Position(12, 64, 0);
+    for (long y = 41; y <= 66; y++) {
+      site.blocks.put(new Position(12, y, 0), "minecraft:oak_log");
+    }
+    site.blocks.put(new Position(12, 67, 0), "minecraft:oak_leaves");
+    built(site);
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+
+    Solved moved = site.accept(site.solved());
+
+    // An earthwork that felled the same tree puts back a cell that is owed, and leaves one that is
+    // given back to the bridge.
+    Formation.Claim claim =
+        claims(site).stream()
+            .filter(one -> one.x() == taken.x() && one.z() == taken.z())
+            .filter(one -> one.fromY() <= taken.y() && taken.y() <= one.toY())
+            .findFirst()
+            .orElseThrow();
+    assertEquals(Formation.Holding.OWED, claim.holding());
+    assertEquals("minecraft:oak_log", claim.original().block());
+    assertTrue(expecting(moved).stream().anyMatch(cell -> cell.at().equals(taken)));
+  }
+
+  private static List<Formation.Claim> claims(BridgeSite site) {
+    return Formation.decode(site.solved().others().getFirst().data()).claims();
   }
 
   @Test
@@ -393,7 +425,8 @@ final class BridgeRecordTest {
     BridgeSite site = built(BridgeSite.straight("std_piers", 40));
     site.blocks.put(on, block);
     var under = new Position(on.x(), on.y() - 1, on.z());
-    site.stranded = gone -> gone.contains(under) && !gone.contains(on) ? List.of(on) : List.of();
+    site.stranded =
+        (gone, _) -> gone.contains(under) && !gone.contains(on) ? List.of(on) : List.of();
     site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
     return site;
   }
@@ -419,6 +452,151 @@ final class BridgeRecordTest {
         "The bridge arch cannot give back its ground: the minecraft:torch at [20, 65, 0] would be"
             + " left on nothing.",
         stopped.summary());
+  }
+
+  @Test
+  void keepsWhatADeckThatStaysWillHold() {
+    var torch = new Position(20, 65, 0);
+    var under = new Position(20, 64, 0);
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40));
+    site.blocks.put(torch, "minecraft:torch");
+    // Held only by a plan that puts a block under it, as the Engine sees supports that change.
+    site.stranded = (_, put) -> put.containsKey(under) ? List.of() : List.of(torch);
+    site.bridge.put("type", "std_bents");
+
+    Solved changed = site.accept(site.solved());
+
+    assertTrue(expecting(changed).stream().noneMatch(cell -> cell.at().equals(torch)));
+  }
+
+  @Test
+  void clearsWhatRestsOnWhatItClears() {
+    var snow = new Position(20, 65, 0);
+    var far = new Position(20, 90, 0);
+    BridgeSite site = movedFromUnder("minecraft:snow", snow);
+    // Far over the box that the bridge declares, and reported once the snow is taken.
+    site.blocks.put(far, "minecraft:moss_carpet");
+    var under = new Position(20, 64, 0);
+    site.stranded =
+        (gone, _) ->
+            gone.contains(snow) ? List.of(far) : gone.contains(under) ? List.of(snow) : List.of();
+
+    Solved moved = site.accept(site.solved());
+
+    assertEquals(
+        Set.of(snow, far),
+        expecting(moved).stream()
+            .filter(cell -> cell.at().x() == 20 && cell.at().y() > 64 && cell.at().z() == 0)
+            .map(SolvedCell::at)
+            .collect(Collectors.toSet()));
+  }
+
+  @Test
+  void leavesItsOwnCellsToItsOwnPlan() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    var laid = new Position(20, 64, 20);
+    var given = new Position(20, 64, 0);
+    // Ground where the deck goes, which the bridge gives back when it moves.
+    site.blocks.put(given, "minecraft:stone");
+    built(site);
+    site.stranded = (gone, _) -> gone.isEmpty() ? List.of() : List.of(laid, given);
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+
+    Solved moved = site.accept(site.solved());
+
+    assertTrue(expecting(moved).stream().noneMatch(cell -> cell.at().equals(laid)));
+    assertTrue(
+        expecting(moved).stream().anyMatch(cell -> cell.at().equals(given) && cell.part() != null));
+  }
+
+  @Test
+  void takesNothingFromACarriedDeck() {
+    BridgeSite site = built(carrying());
+    var deck = new Position(20, 64, 0);
+    site.stranded = (gone, _) -> List.of(deck);
+    site.bridge.put("type", "std_bents");
+
+    Solved changed = site.accept(site.solved());
+
+    assertTrue(expecting(changed).stream().noneMatch(cell -> cell.at().equals(deck)));
+  }
+
+  @Test
+  void countsLogsThatNoGrownLeafTouchesAsBuiltWhereItWouldLeaveThemOnNothing() {
+    BridgeSite site = movedFromUnder("minecraft:oak_log", new Position(20, 65, 0));
+
+    Stopped stopped = site.stopped();
+
+    assertEquals(
+        "The bridge arch cannot give back its ground: the minecraft:oak_log at [20, 65, 0] would be"
+            + " left on nothing.",
+        stopped.summary());
+  }
+
+  @Test
+  void clearsATreeThatGrewOnItsDeckWhenItMovesAway() {
+    var log = new Position(20, 65, 0);
+    BridgeSite site = movedFromUnder("minecraft:oak_log", log);
+    site.blocks.put(new Position(20, 66, 0), "minecraft:oak_leaves");
+
+    Solved moved = site.accept(site.solved());
+
+    assertTrue(
+        expecting(moved).stream().anyMatch(cell -> cell.at().equals(log) && cell.part() == null));
+  }
+
+  /// A bridge all of logs that fells an oak where it builds, built and solved over itself.
+  private static BridgeSite ofLogsOverAnOak() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.relaid = BridgeRecordTest::ofLogs;
+    for (long x = 12; x <= 28; x += 4) {
+      trunk(site, x, 0, 41, 66);
+      site.blocks.put(new Position(x, 67, 0), "minecraft:oak_leaves");
+    }
+    built(site);
+    return site;
+  }
+
+  @Test
+  void knowsTheLogsOfItsKitWhereItFelledLogsOfTheirKind() {
+    BridgeSite site = ofLogsOverAnOak();
+
+    Solved again = site.accept(site.solved());
+
+    assertEquals(List.of(), expecting(again));
+  }
+
+  @Test
+  void takesTheLogsOfItsKitFromTheTrunksThatItFelledOnceItMovesAway() {
+    BridgeSite site = ofLogsOverAnOak();
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+
+    site.build(site.accept(site.solved()));
+
+    for (long x = 12; x <= 28; x += 4) {
+      for (long y = 41; y <= 66; y++) {
+        assertEquals("minecraft:air", site.block(x, y, 0), "log at " + x + ", " + y);
+      }
+    }
+  }
+
+  @Test
+  void takesItsOwnLogFromAFelledTrunkThoughTheTrunkLayAnotherWay() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.relaid = BridgeRecordTest::ofLogs;
+    trunk(site, 14, 0, 41, 66);
+    // The trunk's log stands, and the kit's has no axis, so the history would give the trunk's
+    // back.
+    site.plants.put(
+        new Position(14, 64, 0), new BlockState("minecraft:oak_log", Map.of("axis", "y")));
+    site.blocks.put(new Position(14, 67, 0), "minecraft:oak_leaves");
+    built(site);
+    assertEquals("minecraft:oak_log", site.block(14, 64, 0));
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+
+    site.build(site.accept(site.solved()));
+
+    assertEquals("minecraft:air", site.block(14, 64, 0));
   }
 
   /// A trunk of logs in one column, from `bottom` to `top`.
@@ -460,6 +638,20 @@ final class BridgeRecordTest {
     assertTrue(
         solution.summary().contains(" Fells 2 trees, at [12, 41, 0], [28, 41, 0]."),
         solution.summary());
+  }
+
+  @Test
+  void namesEightTreesAndCountsTheRest() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    for (long x = 11; x <= 29; x += 2) {
+      trunk(site, x, 0, 41, 66);
+      site.blocks.put(new Position(x, 67, 0), "minecraft:oak_leaves");
+    }
+
+    Solution solution = site.solved();
+
+    assertTrue(solution.summary().contains(" Fells 10 trees, at [11, 41, 0]"), solution.summary());
+    assertTrue(solution.summary().contains("[25, 41, 0] and 2 more."), solution.summary());
   }
 
   @Test
