@@ -32,15 +32,22 @@ final class TypePictures implements Registration {
     read = context.background().submit(() -> draw(files), this::publish, _ -> {});
   }
 
-  private static Map<String, Contributions.Picture> draw(SiteFiles files) throws Exception {
+  /// The picture of every type, or null when the site's files can't be listed or read. Studio tells
+  /// the person of every background task that throws, and this one runs at each design change, also
+  /// while files are being written, so it throws nothing and the last pictures stand.
+  private static Map<String, Contributions.Picture> draw(SiteFiles files) {
     var pictures = new LinkedHashMap<String, Contributions.Picture>();
-    for (String file : DesignFiles.list(files)) {
-      draw(files.readDesignText(file), pictures);
-    }
-    for (String folder : LockedLibraries.folders(files).values()) {
-      for (String file : libraryDesigns(files, folder)) {
-        draw(files.readText(file), pictures);
+    try {
+      for (String file : DesignFiles.list(files)) {
+        draw(files.readDesignText(file), pictures);
       }
+      for (String folder : LockedLibraries.folders(files).values()) {
+        for (String file : libraryDesigns(files, folder)) {
+          draw(files.readText(file), pictures);
+        }
+      }
+    } catch (Exception unread) {
+      return null;
     }
     return pictures;
   }
@@ -63,7 +70,7 @@ final class TypePictures implements Registration {
   }
 
   private void publish(Map<String, Contributions.Picture> next) {
-    if (next.equals(drawn)) return;
+    if (next == null || next.equals(drawn)) return;
     drawn = next;
     Registration previous = registered;
     registered = context.pictures(provider(next));

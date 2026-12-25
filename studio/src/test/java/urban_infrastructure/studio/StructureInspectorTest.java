@@ -8,6 +8,7 @@ import java.awt.Component;
 import java.awt.Container;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -21,13 +22,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
+import org.assemblyengine.studio.api.Background;
 import org.assemblyengine.studio.api.Contributions;
+import org.assemblyengine.studio.api.SiteFiles;
 import org.assemblyengine.studio.api.StudioContext;
 import org.assemblyengine.studio.api.Workspace;
 import org.assemblyengine.studio.testkit.FakeStudioContext;
@@ -101,6 +106,8 @@ final class StructureInspectorTest {
 
   private final UrbanInfrastructureStudio module = new UrbanInfrastructureStudio();
   private final Map<String, JComponent> sections = new LinkedHashMap<>();
+  private final List<Exception> thrownInBackground = new CopyOnWriteArrayList<>();
+  private volatile boolean unlistable;
 
   private static String builtInTypes() {
     try {
@@ -136,11 +143,54 @@ final class StructureInspectorTest {
             new Class<?>[] {StudioContext.class},
             (_, method, args) -> {
               Object result = method.invoke(context, args);
+              if (method.getName().equals("background")) return recording((Background) result);
+              if (method.getName().equals("siteFiles")) return failing((SiteFiles) result);
               if (method.getName().equals("inspector")) {
                 var section = (Contributions.InspectorSection) args[0];
                 sections.put(section.id(), section.content().get());
               }
               return result;
+            });
+  }
+
+  /// Studio's background tasks with what they throw kept, since Studio tells the person of each.
+  private Background recording(Background background) {
+    return (Background)
+        Proxy.newProxyInstance(
+            Background.class.getClassLoader(),
+            new Class<?>[] {Background.class},
+            (_, method, args) -> {
+              if (args != null && args[0] instanceof Callable<?> work) {
+                args[0] =
+                    (Callable<Object>)
+                        () -> {
+                          try {
+                            return work.call();
+                          } catch (Exception thrown) {
+                            thrownInBackground.add(thrown);
+                            throw thrown;
+                          }
+                        };
+              }
+              return method.invoke(background, args);
+            });
+  }
+
+  /// The site's files, of which none can be listed once a test says so.
+  private SiteFiles failing(SiteFiles files) {
+    return (SiteFiles)
+        Proxy.newProxyInstance(
+            SiteFiles.class.getClassLoader(),
+            new Class<?>[] {SiteFiles.class},
+            (_, method, args) -> {
+              if (unlistable && method.getName().equals("list")) {
+                throw new IOException("Bad file descriptor");
+              }
+              try {
+                return method.invoke(files, args);
+              } catch (InvocationTargetException thrown) {
+                throw thrown.getCause();
+              }
             });
   }
 
@@ -536,6 +586,37 @@ final class StructureInspectorTest {
     settle();
 
     assertTrue(onUi(() -> context.picture("fresh")).isPresent());
+  }
+
+  @Test
+  void throwsNothingForAKitThatCannotBeRead() throws Exception {
+    var element =
+        new Workspace.Element(
+            "arch", Optional.of(FILE), Map.of("solved", Workspace.SolveState.CURRENT));
+
+    for (String named : List.of("kits/gone.aekit", "unlocked:" + KIT)) {
+      onUi(() -> {
+        context.setDataFile("arch", "kit", named);
+        context.select(new Workspace.Selected(List.of()));
+        context.select(new Workspace.Selected(List.of(element)));
+      });
+      settle();
+
+      assertEquals("Supports at stations 16, 20 and 31.", shown("structure-facts").getLast());
+    }
+
+    assertEquals(List.of(), thrownInBackground);
+  }
+
+  @Test
+  void keepsThePicturesWhenTheSitesFilesCannotBeListed() throws Exception {
+    unlistable = true;
+
+    onUi(() -> context.setDesignBuffer(FILE, DESIGN + "# Changed.\n"));
+    settle();
+
+    assertTrue(onUi(() -> context.picture("beam")).isPresent());
+    assertEquals(List.of(), thrownInBackground);
   }
 
   /// The section by itself, in place of the module's, so that a test says what it is told.

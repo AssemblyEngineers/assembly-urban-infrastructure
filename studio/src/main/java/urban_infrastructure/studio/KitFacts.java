@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import org.assemblyengine.studio.api.SiteFiles;
 
 /// What the Inspector reads of the kit that a structure uses now.
@@ -15,10 +16,16 @@ record KitFacts(String digest, List<String> sections) {
   /// The most that is read of a kit's file.
   private static final int MAX_BYTES = 8 << 20;
 
-  /// The kit that a design names, such as `kits/stone.aekit` or `library:kits/stone.aekit`.
-  static KitFacts read(SiteFiles files, String named) throws Exception {
-    String file = LockedLibraries.dataFile(files, named).orElseThrow();
-    return of(files.readBytes(file, MAX_BYTES));
+  /// The kit that a design names, such as `kits/stone.aekit` or `library:kits/stone.aekit`, or null
+  /// when it can't be read. A design may name a kit that isn't there yet, and Studio tells the
+  /// person of every background task that throws, so this throws nothing.
+  static KitFacts read(SiteFiles files, String named) {
+    try {
+      Optional<String> file = LockedLibraries.dataFile(files, named);
+      return file.isPresent() ? of(files.readBytes(file.get(), MAX_BYTES)) : null;
+    } catch (Exception unread) {
+      return null;
+    }
   }
 
   static KitFacts of(byte[] bytes) {
