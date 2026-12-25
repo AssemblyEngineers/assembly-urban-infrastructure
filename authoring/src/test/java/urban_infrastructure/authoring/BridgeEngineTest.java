@@ -141,21 +141,28 @@ final class BridgeEngineTest {
     var fence = new BlockState("minecraft:oak_fence", Map.of("waterlogged", "true"));
     BlockState stone = block("minecraft:stone");
 
-    // In turn: water and seagrass under stone, water that a waterlogged wall keeps, a waterlogged
-    // fence under stone, stone under water, water cleared to air, which no element owns, and air
+    // In turn: water and seagrass under stone, water that a waterlogged wall keeps, two waterlogged
+    // fences under stone, stone under water, water cleared to air, which no element owns, and air
     // under stone.
     Facet replaced =
         cells(
-            water, block("minecraft:seagrass"), water, fence, stone, water, block("minecraft:air"));
-    Facet planned = cells(stone, stone, wall, stone, water, null, stone);
+            water,
+            block("minecraft:seagrass"),
+            water,
+            fence,
+            fence,
+            stone,
+            water,
+            block("minecraft:air"));
+    Facet planned = cells(stone, stone, wall, stone, stone, water, null, stone);
     var report =
         (Report.Obj)
             registered(ReportDeclaration.class)
                 .contributor()
                 .contribute(river.problem().element(), planned, replaced);
 
-    assertEquals(new Report.Int(4), report.members().get("water_replaced"));
-    assertEquals(new Report.Int(6), report.members().get("blocks_removed"));
+    assertEquals(new Report.Int(5), report.members().get("water_replaced"));
+    assertEquals(new Report.Int(7), report.members().get("blocks_removed"));
   }
 
   @Test
