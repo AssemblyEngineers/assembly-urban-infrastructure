@@ -257,18 +257,20 @@ final class BridgeRecord {
   /// says, which may have followed the water in an earlier solve. A plant is not followed while its
   /// cell is dry, so that it comes back.
   private void follow(Position at) {
-    String first = history.originalBlock(at);
-    if (!givesWay(first)) {
-      return;
-    }
     BlockState bare = filled.get(at);
     if (bare != null) {
       // Water that flows is not there to give back.
-      followed.put(at, bare.property("level", "0").equals("0") ? WATER : AIR);
+      if (givesWay(history.originalBlock(at))) {
+        followed.put(at, bare.property("level", "0").equals("0") ? WATER : AIR);
+      }
       return;
     }
     Optional<BlockState> there = BridgeCheck.block(problem.world(), at);
-    if (there.isEmpty() || fluid(there.get().block()) || there.get().block().equals(first)) {
+    if (there.isEmpty() || fluid(there.get().block())) {
+      return;
+    }
+    String first = history.originalBlock(at);
+    if (!givesWay(first) || there.get().block().equals(first)) {
       return;
     }
     BlockState claimed = originals.get(at);
