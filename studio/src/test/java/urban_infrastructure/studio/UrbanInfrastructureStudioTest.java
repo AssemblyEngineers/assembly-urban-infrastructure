@@ -120,9 +120,8 @@ class UrbanInfrastructureStudioTest {
 
     assertEquals("Urban Infrastructure", group.title());
     assertEquals(
-        List.of("bridge", "bridge-on-road", "new-kit", "new-section", "solve", "solve-stale"),
-        group.actionIds());
-    assertEquals(List.of("bridge", "bridge-on-road"), List.copyOf(tools.keySet()));
+        List.of("bridge", "new-kit", "new-section", "solve", "solve-stale"), group.actionIds());
+    assertEquals(List.of("bridge"), List.copyOf(tools.keySet()));
     assertEquals(
         List.of("new-kit", "new-section", "solve", "solve-stale"),
         onUi(() -> context.actions().stream().map(Contributions.Action::id).toList()));
@@ -130,48 +129,37 @@ class UrbanInfrastructureStudioTest {
 
   @Test
   void drawsWithAWorkerToolUnderTheSameActionAndEditsTheDesign() {
-    var path = tools.get("bridge");
-    var road = tools.get("bridge-on-road");
+    var bridge = tools.get("bridge");
 
-    assertEquals("Bridge", path.title());
-    assertEquals("Bridge on a road", road.title());
-    assertEquals(
-        List.of("bridge", "bridge", "bridge_on_road", "bridge-on-road"),
-        List.of(path.workerToolId(), path.actionId(), road.workerToolId(), road.actionId()));
-    assertTrue(path.editsDesign() && road.editsDesign());
+    assertEquals("Bridge", bridge.title());
+    assertEquals(List.of("bridge", "bridge"), List.of(bridge.workerToolId(), bridge.actionId()));
+    assertTrue(bridge.editsDesign());
+  }
+
+  /// A saved bridge keeps its form, which the authoring tool holds, so Studio is never told to keep
+  /// the item from one.
+  @Test
+  void offersTheBridgeToolWhateverIsSelected() throws Exception {
+    for (var names :
+        List.of(
+            new String[] {"arch"},
+            new String[] {"over"},
+            new String[] {"main_street"},
+            new String[] {"arch", "over"},
+            new String[] {})) {
+      select(names);
+
+      assertEquals(Optional.empty(), toolReason("bridge"), String.join(" ", names));
+    }
   }
 
   @Test
-  void leavesEachFormOfBridgeToTheToolThatDrawsIt() throws Exception {
-    select("arch");
-    var onPath = List.of(toolReason("bridge"), toolReason("bridge-on-road"));
-    select("over");
-    var onRoad = List.of(toolReason("bridge"), toolReason("bridge-on-road"));
-
-    assertEquals(
-        List.of(
-            Optional.empty(),
-            Optional.of(
-                "arch has a path of its own. Use Bridge, or clear the selection to start a new"
-                    + " bridge.")),
-        onPath);
-    assertEquals(
-        List.of(
-            Optional.of(
-                "over carries main_street. Use Bridge on a road, or clear the selection to start a"
-                    + " new bridge."),
-            Optional.empty()),
-        onRoad);
-  }
-
-  @Test
-  void startsANewBridgeFromAnythingElse() throws Exception {
+  void offersNoSolveForAnythingButOneStructure() throws Exception {
     for (var names :
         List.of(new String[] {"main_street"}, new String[] {"arch", "over"}, new String[] {})) {
       select("over");
       select(names);
 
-      assertEquals(Optional.empty(), toolReason("bridge"), String.join(" ", names));
       assertEquals(Optional.of("Select a structure to solve."), reason("solve"));
     }
   }
@@ -182,12 +170,10 @@ class UrbanInfrastructureStudioTest {
         context.select(
             new Workspace.Selected(List.of(new Workspace.Element("arch", Optional.of(FILE))))));
 
-    var waiting = Optional.of("Reading the selected element.");
-    assertEquals(waiting, toolReason("bridge"));
-    assertEquals(waiting, reason("solve"));
+    assertEquals(Optional.of("Reading the selected element."), reason("solve"));
     int refreshes = onUi(context::actionAvailabilityRefreshes);
     settle();
-    assertEquals(Optional.empty(), toolReason("bridge"));
+    assertEquals(Optional.empty(), reason("solve"));
     assertTrue(onUi(context::actionAvailabilityRefreshes) > refreshes);
   }
 
@@ -198,23 +184,23 @@ class UrbanInfrastructureStudioTest {
     onUi(() ->
         context.select(
             new Workspace.Selected(List.of(new Workspace.Element("over", Optional.of(FILE))))));
-    var waiting = toolReason("bridge-on-road");
+    var waiting = reason("solve");
     settle();
 
     assertEquals(Optional.of("Reading the selected element."), waiting);
-    assertEquals(Optional.empty(), toolReason("bridge-on-road"));
+    assertEquals(Optional.empty(), reason("solve"));
   }
 
   @Test
-  void readsTheSelectedBridgeAgainWhenTheDesignChanges() throws Exception {
+  void readsTheSelectedElementAgainWhenTheDesignChanges() throws Exception {
     select("arch");
 
-    onUi(() -> context.setDesignBuffer(FILE, DESIGN.replace("path = [[", "carries = x #")));
-    var stale = toolReason("bridge");
+    onUi(() -> context.setDesignBuffer(FILE, DESIGN.replace("bridge arch", "road arch")));
+    var stale = reason("solve");
     settle();
 
     assertEquals(Optional.empty(), stale);
-    assertTrue(toolReason("bridge").orElseThrow().startsWith("arch carries x. "));
+    assertEquals(Optional.of("Select a structure to solve."), reason("solve"));
   }
 
   @Test
