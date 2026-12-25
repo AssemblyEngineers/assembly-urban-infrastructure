@@ -481,6 +481,8 @@ final class BridgeRulesTest {
     whole.bridge.put("path", List.of(new Position(0, 64, 0), new Position(40, 64, 20)));
     BridgeSite gapped = BridgeSite.straight("std_piers", 40);
     gapped.bridge.put("path", List.of(new Position(0, 64, 0), new Position(40, 64, 20)));
+    whole.bridge.put("width", 5L);
+    gapped.bridge.put("width", 5L);
     gapped.bridge.put("gaps", List.of(Map.of("from", 10L, "to", 12L)));
     List<Position> stations = whole.design().line().stations();
 
@@ -490,11 +492,14 @@ final class BridgeRulesTest {
     for (long x = -3; x <= 43; x++) {
       for (long z = -5; z <= 25; z++) {
         boolean gap = stationBeside(stations, x, z) >= 10 && stationBeside(stations, x, z) <= 12;
-        String expected = gap ? "minecraft:air" : whole.block(x, 64, z);
-        assertEquals(
-            expected.equals("minecraft:air"),
-            gapped.block(x, 64, z).equals("minecraft:air"),
-            x + " " + z);
+        // The deck and the parapet on it.
+        for (long y = 64; y <= 65; y++) {
+          String expected = gap ? "minecraft:air" : whole.block(x, y, z);
+          assertEquals(
+              expected.equals("minecraft:air"),
+              gapped.block(x, y, z).equals("minecraft:air"),
+              x + " " + y + " " + z);
+        }
       }
     }
   }
@@ -520,21 +525,21 @@ final class BridgeRulesTest {
 
   @Test
   void needsNoSupportWhereItIsWantedOnGroundWhateverBarsItThere() {
-    // The deck lies on a ridge and the legs stand beside it in water, too close under the cap.
+    // The deck lies on a ridge three stations long, with water too close under a cap on both sides.
     BridgeSite site = BridgeSite.straight("std_bents", 40);
     site.bridge.put("in_water", 1);
-    site.ground = (_, z) -> Math.abs(z) <= 1 ? 63 : 40;
-    for (long x = -5; x <= 45; x++) {
-      for (long z = -8; z <= 8; z++) {
-        if (Math.abs(z) > 1) {
-          for (long y = 41; y <= 60; y++) {
-            site.blocks.put(new Position(x, y, z), "minecraft:water");
-          }
+    site.ground = (x, _) -> x >= 13 && x <= 15 ? 63 : 40;
+    for (long x = 7; x <= 21; x++) {
+      for (long z = -10; z <= 10; z++) {
+        for (long y = 41; y <= 57 && (x < 13 || x > 15); y++) {
+          site.blocks.put(new Position(x, y, z), "minecraft:water");
         }
       }
     }
 
-    site.solved();
+    String summary = site.solved().summary();
+
+    assertTrue(summary.contains("is left out"), summary);
   }
 
   /// A bridge on a copy of the type on piers that has these members too.
