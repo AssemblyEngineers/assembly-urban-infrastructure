@@ -43,6 +43,20 @@ class UrbanInfrastructureHostTest {
   private static final String PATH_1 = "path = [[2, -46, 25], [29, -46, 25]]";
   private static final String PATH_2 = "path = [[2, -46, 27], [29, -46, 27]]";
 
+  /// The cells of stations 1 and 26 of the site's road, as the tools write an end.
+  private static final String AT_1 = "from_at = [3, -46, 16]";
+
+  private static final String AT_26 = "to_at = [28, -46, 16]";
+
+  /// The cells of stations 5 and 20.
+  private static final String AT_5 = "from_at = [7, -46, 16]";
+
+  private static final String AT_20 = "to_at = [22, -46, 16]";
+
+  private static final String PICK_FIRST =
+      "An end of this stretch is a position, which the tool takes from the road's line. Pick the"
+          + " road first.";
+
   /// Why the bridge tool refuses a road, in the words it gives Studio.
   private static final String OWN_LINE_REFUSED =
       "A bridge with a path, width, section or radius of its own cannot carry a road.";
@@ -149,9 +163,36 @@ class UrbanInfrastructureHostTest {
       pickRoad(window);
       window.typeRange("1", "26");
       window.run("tools.commit");
-      window.awaitDesign("post.ae", "bridge bridge_1 {", "carries = road", "from = 1", "to = 26");
+      window.awaitDesign("post.ae", "bridge bridge_1 {", "carries = road", AT_1, AT_26);
 
       solveAndAccept(window, "bridge_1");
+    }
+  }
+
+  @Test
+  void keepsASavedStretchInPositionsAndTakesItFromThePickedRoad() throws Exception {
+    try (var window = HostWindow.open(temporary)) {
+      TOOLBAR.start(window, "bridge", "Bridge");
+      opened(window);
+      pickRoad(window);
+      window.typeRange("1", "26");
+      window.run("tools.commit");
+      window.awaitDesign("post.ae", "bridge bridge_1 {", "carries = road", AT_1, AT_26);
+      var placed = edt(() -> window.design("post.ae"));
+
+      reopen(window, "bridge_1", "bridge");
+      window.typeRange("5", "20");
+      window.await(() -> window.said(PICK_FIRST), "the stations refused");
+      window.run("tools.commit");
+      window.awaitDesign("post.ae", placed);
+
+      reopen(window, "bridge_1", "bridge");
+      pickRoad(window);
+      window.typeRange("5", "20");
+      window.run("tools.commit");
+      window.awaitDesign("post.ae", AT_5, AT_20);
+      var moved = edt(() -> window.design("post.ae"));
+      assertFalse(moved.contains("from =") || moved.contains("to ="), moved);
     }
   }
 
@@ -260,7 +301,7 @@ class UrbanInfrastructureHostTest {
       pick(window, "road", "road");
       window.typeRange("5", "20");
       window.run("tools.commit");
-      window.awaitDesign("post.ae", "carries = road", "from = 5", "to = 20", "every = 8");
+      window.awaitDesign("post.ae", "carries = road", AT_5, AT_20, "every = 8");
 
       solveAndAccept(window, "fixtures_1");
     }
@@ -330,7 +371,7 @@ class UrbanInfrastructureHostTest {
       window.run("tools.draw-remove");
       window.run("tools.draw-remove");
       window.run("tools.commit");
-      window.awaitDesign("post.ae", "bridge bridge_1 {", "carries = road", "from = 1", "to = 26");
+      window.awaitDesign("post.ae", "bridge bridge_1 {", "carries = road", AT_1, AT_26);
       assertFalse(edt(() -> window.design("post.ae")).contains("path"));
     }
   }
