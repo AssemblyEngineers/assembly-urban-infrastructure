@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-from fixture_parallel import name_of, on_private_site, run_checks
+from fixture_parallel import name_of, on_private_site, part_of, run_checks
 
 
 def says(text):
@@ -83,6 +83,22 @@ class RunChecksTest(unittest.TestCase):
         self.assertEqual("of_a_site", name_of(functools.partial(on_private_site(of_a_site), 1, 2)))
         case = on_private_site(functools.partial(of_a_case, "steep"))
         self.assertEqual("of_a_case [steep]", name_of(functools.partial(case, 1, 2)))
+
+
+class PartOfTest(unittest.TestCase):
+    def test_the_parts_hold_every_check_once(self):
+        checks = range(11)
+        for count in (1, 2, 3, 12):
+            parts = [part_of(checks, f"{number}/{count}") for number in range(1, count + 1)]
+            self.assertEqual(sorted(checks), sorted(check for part in parts for check in part))
+
+    def test_without_a_part_every_check_runs(self):
+        self.assertEqual([0, 1, 2], part_of(range(3), None))
+
+    def test_a_part_out_of_range_stops(self):
+        for part in ("0/2", "3/2"):
+            with self.assertRaises(ValueError):
+                part_of(range(3), part)
 
 
 if __name__ == "__main__":
