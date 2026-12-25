@@ -46,6 +46,13 @@ class SelectedStructureTest {
   }
 
   @Test
+  void findsNoStructureInsideAnotherBlock() {
+    var nested = "site s { bridge arch { width = 3 } } bridge arch { width = 5 }";
+
+    assertEquals(Optional.of(Map.of("width", "5")), members(nested, "arch"));
+  }
+
+  @Test
   void readsBrokenTextAsFarAsItGoes() {
     var open = members("bridge arch { carries = road from = \"unfinished", "arch");
 
