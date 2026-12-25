@@ -6,3 +6,12 @@ bridge arch {
   in_water = yes
   kit = "kits/wall_piers.aekit"
 }
+
+# The same over a bed that is uneven and soft in part, where a wall that goes down through sand
+# would be filled from the water beside it, and beside a trunk that the bridge clears.
+bridge soft {
+  path = [[1, -46, 24], [30, -46, 24]]
+  width = 5
+  in_water = yes
+  kit = "kits/wall_piers.aekit"
+}

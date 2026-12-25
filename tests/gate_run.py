@@ -150,7 +150,7 @@ def judge(case, water, changes, check):
             f"The plan writes {count} water or lava cells, and the case allows none",
         ))
     if case.water_displaced is not None:
-        found.extend(judge_displaced(case.water_displaced, water))
+        found.extend(judge_displaced(case.water_displaced, case.water_filled, water))
     refused = [one for one in changes if "allowed" not in one]
     if refused:
         found.append(("other_change", f"{len(refused)} blocks changed without the plan"))
@@ -162,18 +162,20 @@ def judge(case, water, changes, check):
     return found
 
 
-def judge_displaced(expected, water):
-    """How the cells that lost their water differ from those a case says, as `(kind, message)`
-    pairs. `water` is given both lists."""
+def judge_displaced(expected, filled, water):
+    """How the cells that lost their water and those that came to hold it differ from those a case
+    says, as `(kind, message)` pairs. `water` is given both lists."""
     water["displaced"], water["gained"] = water_moves(water)
     lost = {tuple(at) for at in water["displaced"]}
-    if lost == set(expected) and not water["gained"]:
+    gained = {tuple(at) for at in water["gained"]}
+    if lost == set(expected) and gained == set(filled):
         return []
     return [(
         "displaced_water",
         f"{len(set(expected) - lost)} cells of water the case replaces still hold it, "
-        f"{len(lost - set(expected))} other cells lost theirs and "
-        f"{len(water['gained'])} cells came to hold water",
+        f"{len(lost - set(expected))} other cells lost theirs, "
+        f"{len(set(filled) - gained)} cells the case fills are dry and "
+        f"{len(gained - set(filled))} other cells came to hold water",
     )]
 
 
