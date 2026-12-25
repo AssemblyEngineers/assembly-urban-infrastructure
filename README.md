@@ -797,6 +797,13 @@ make the next. Elsewhere a block is written dry, so a cell where the water flowe
 source that would pour where no water was. A cleared cell with only one source beside it is left
 empty, and water flows into it.
 
+A block of the bridge's own that has been wetted or dried since counts as unchanged, as after a
+canal is filled or a river drained. The next solve writes it by the water around it. Where the cell
+held water or air before the bridge, it is from then on taken to have held what the block's
+waterlogging says, a source where it is waterlogged and else air, and that is what comes back when
+the bridge moves away. Only a block that can be waterlogged says this. A full block, such as a
+footing, gives back what was there when it was built, also water in a river that has since drained.
+
 Where the bridge already stands, the solver takes what was there from its record. A cell that the
 record keeps no state for held no source. The Engine writes every block that holds water after the
 rest, so no water flows while a plan is applied. The solver reads the water that is there when it

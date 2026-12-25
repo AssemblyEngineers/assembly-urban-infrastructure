@@ -175,6 +175,16 @@ final class BridgeSite {
     }
   }
 
+  /// Puts a block in a cell of the world as it now is, as the game or a player does.
+  void put(Position at, BlockState state) {
+    built.put(at, state);
+  }
+
+  /// The block in a cell of the world as it now is.
+  BlockState now(Position at) {
+    return state(at);
+  }
+
   /// Forgets what a plan wrote in a cell, as when somebody breaks it and puts another there.
   void demolish(Position at) {
     built.remove(at);

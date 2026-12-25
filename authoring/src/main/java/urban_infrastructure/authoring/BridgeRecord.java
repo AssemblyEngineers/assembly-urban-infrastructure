@@ -2,10 +2,15 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.Formation;
 import earthworks.authoring.GroundHistory;
+import earthworks.authoring.Refusal;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,8 +32,18 @@ import urban_infrastructure.StructureMembers;
 ///
 /// Every read of the solver goes through [#before], so a bridge that is built solves to the same
 /// layout as before it was, and a pier may stand where its own old pier stands.
+///
+/// A block of the bridge's own that has been wetted or dried since counts as unchanged. Where the
+/// cell held water or air before the bridge, it is remembered from then on as what its waterlogging
+/// says is there now: a water source, or air.
 final class BridgeRecord {
   private static final String FILE = "ground.aeground";
+
+  private static final String WATERLOGGED = "waterlogged";
+
+  private static final BlockState AIR = new BlockState("minecraft:air", Map.of());
+
+  private static final BlockState WATER = new BlockState("minecraft:water", Map.of("level", "0"));
 
   private final Problem problem;
   private final boolean damaged;
@@ -48,12 +63,23 @@ final class BridgeRecord {
   /// The cells that this solve leaves empty though their block is still owed to them.
   private final Map<Position, BlockState> owed = new HashMap<>();
 
+  /// The captured block at each cell of the bridge's own that was wetted or dried. The history is
+  /// shown the block it recorded there.
+  private final Map<Position, BlockState> rewatered;
+
+  /// The water or air that a cell is now remembered to have held before the bridge, where the
+  /// history's own record still says otherwise.
+  private final Map<Position, BlockState> followed = new HashMap<>();
+
   private BridgeRecord(Problem problem, boolean damaged, List<String> replaceable) {
     this.problem = problem;
     this.damaged = damaged;
     this.replaceable = replaceable;
-    history = load(problem);
     Set<Position> written = claimed(problem);
+    GroundHistory read = load(problem);
+    rewatered = rewatered(read);
+    history = rewatered.isEmpty() ? read : load(new Reread(problem, turned(rewatered)));
+    originals.keySet().forEach(this::follow);
     boolean built =
         written.stream().anyMatch(this::changed) && written.stream().noneMatch(this::stillAir);
     standing = built ? written : Set.of();
@@ -78,6 +104,81 @@ final class BridgeRecord {
     return damaged
         ? GroundHistory.openWithoutDigestCheck(of, solved, store, replaceable)
         : GroundHistory.open(of, solved, store, replaceable);
+  }
+
+  /// The claimed cells whose block the history takes for changed as it stands, and would not with
+  /// its waterlogging turned over.
+  private Map<Position, BlockState> rewatered(GroundHistory read) {
+    var doubtful = new LinkedHashMap<Position, BlockState>();
+    for (Position at : originals.keySet()) {
+      BridgeCheck.block(problem.world(), at)
+          .filter(there -> !there.property(WATERLOGGED, "").isEmpty() && !accounts(read, at, there))
+          .ifPresent(there -> doubtful.put(at, there));
+    }
+    if (!doubtful.isEmpty()) {
+      GroundHistory other = load(new Reread(problem, turned(doubtful)));
+      doubtful.entrySet().removeIf(cell -> !accounts(other, cell.getKey(), cell.getValue()));
+    }
+    return doubtful;
+  }
+
+  /// Whether a history still tracks a cell that holds a block, and finds nothing changed there.
+  private static boolean accounts(GroundHistory history, Position at, BlockState there) {
+    try {
+      // A cell that the history has let go reads as its own first block.
+      if (history.originalBlock(at).equals(there.block())) {
+        return false;
+      }
+      history.verifyPredecessor(at);
+      return true;
+    } catch (Refusal changed) {
+      return false;
+    }
+  }
+
+  /// Each block with its waterlogging turned over.
+  private static Map<Position, BlockState> turned(Map<Position, BlockState> blocks) {
+    var turned = new HashMap<Position, BlockState>();
+    blocks.forEach((at, state) -> {
+      var properties = new HashMap<>(state.properties());
+      properties.put(WATERLOGGED, Boolean.toString(!waterlogged(state)));
+      turned.put(at, new BlockState(state.block(), properties));
+    });
+    return turned;
+  }
+
+  private static boolean waterlogged(BlockState state) {
+    return state.property(WATERLOGGED, "false").equals("true");
+  }
+
+  /// Settles what a claimed cell that held water or air before the bridge is remembered to have
+  /// held: what its waterlogging now says where it was wetted or dried, and otherwise what the last
+  /// formation says, which may have followed the water in an earlier solve.
+  private void follow(Position at) {
+    Optional<BlockState> there = BridgeCheck.block(problem.world(), at);
+    if (there.isEmpty() || fluid(there.get().block())) {
+      return;
+    }
+    String first = history.originalBlock(at);
+    if (!fluid(first)) {
+      return;
+    }
+    BlockState claimed = originals.get(at);
+    if (rewatered.containsKey(at)) {
+      followed.put(at, waterlogged(there.get()) ? WATER : AIR);
+    } else if (fluid(claimed.block()) && !claimed.block().equals(first)) {
+      followed.put(at, claimed);
+    }
+  }
+
+  private static boolean fluid(String block) {
+    return SupportBlocks.AIR.contains(block) || block.equals(WATER.block());
+  }
+
+  /// The name of the block that was at a cell before the bridge.
+  private String first(Position at) {
+    BlockState now = followed.get(at);
+    return now == null ? history.originalBlock(at) : now.block();
   }
 
   /// Reads the claims of the last solve's formation: keeps the block that each claimed cell had
@@ -124,14 +225,16 @@ final class BridgeRecord {
   /// captured one everywhere else. A recorded block has its states where the last formation claims
   /// its cell, and is its name alone where not.
   SnapshotWorld before() {
-    return new Before(problem.world(), history, problem.bounds(), originals);
+    return new Before(problem.world(), history, problem.bounds(), originals, followed);
   }
 
   /// The states of the block that was at a cell before the bridge, empty where only its name is
   /// known.
   Optional<BlockState> original(Position at) {
-    return Optional.ofNullable(originals.get(at))
-        .filter(state -> state.block().equals(history.originalBlock(at)));
+    return Optional.ofNullable(followed.get(at))
+        .or(() ->
+            Optional.ofNullable(originals.get(at))
+                .filter(state -> state.block().equals(history.originalBlock(at))));
   }
 
   /// Whether the block at a captured cell is the bridge's: one that was not there before the
@@ -171,7 +274,7 @@ final class BridgeRecord {
         problem
             .world()
             .block(Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z()));
-    return !now.equals(history.originalBlock(at));
+    return !now.equals(first(at));
   }
 
   /// Records a block that the bridge writes.
@@ -196,18 +299,64 @@ final class BridgeRecord {
   ///
   /// @throws earthworks.authoring.Refusal when a cell to give back changed since the last solve
   GroundHistory.Changes finish() {
-    return history.finish();
+    GroundHistory.Changes changes = history.finish();
+    return new GroundHistory.Changes(
+        changes.restorations().stream()
+            .map(back ->
+                new GroundHistory.Restoration(
+                    back.cell(),
+                    captured(back.cell(), back.predecessor()),
+                    followed.getOrDefault(back.cell(), back.original())))
+            .toList(),
+        changes.sourceGuards().stream()
+            .map(guard ->
+                new GroundHistory.SourceGuard(
+                    guard.cell(), captured(guard.cell(), guard.predecessor())))
+            .toList());
+  }
+
+  /// The captured block at a cell, where the history was shown another.
+  private BlockState captured(Position at, BlockState seen) {
+    return rewatered.getOrDefault(at, seen);
   }
 
   /// Claims every cell the record holds, for an earthwork that fits the bridge.
   void claim(Formation.Builder formation) {
-    history.addClaimsTo(formation);
+    if (followed.isEmpty()) {
+      history.addClaimsTo(formation);
+    } else {
+      claimAsFollowed(formation);
+    }
     // Owing a cell counts over giving it back, so an earthwork that saved the block puts it back
     // itself instead of leaving it to the bridge.
     owed.forEach((at, original) -> {
       int y = Math.toIntExact(at.y());
       formation.owe(Math.toIntExact(at.x()), Math.toIntExact(at.z()), y, y, original);
     });
+  }
+
+  /// Claims the history's cells with the followed water and air in place of its own. A formation
+  /// takes one original for a cell, so the history's claims are gathered and then declared again.
+  private void claimAsFollowed(Formation.Builder formation) {
+    var gathered = Formation.builder();
+    history.addClaimsTo(gathered);
+    var bytes = new ByteArrayOutputStream();
+    try {
+      gathered.writeTo(bytes);
+    } catch (IOException impossible) {
+      throw new UncheckedIOException(impossible);
+    }
+    for (Formation.Claim claim : Formation.decode(ByteBuffer.wrap(bytes.toByteArray())).claims()) {
+      for (int y = claim.fromY(); y <= claim.toY(); y++) {
+        BlockState original =
+            followed.getOrDefault(new Position(claim.x(), y, claim.z()), claim.original());
+        switch (claim.holding()) {
+          case HELD -> formation.hold(claim.x(), claim.z(), y, y, original);
+          case GIVING_BACK -> formation.giveBack(claim.x(), claim.z(), y, y, original);
+          case OWED -> formation.owe(claim.x(), claim.z(), y, y, original);
+        }
+      }
+    }
   }
 
   /// The store file that goes with a solved file.
@@ -217,7 +366,11 @@ final class BridgeRecord {
 
   /// The world of [#before].
   private record Before(
-      SnapshotWorld now, GroundHistory history, Box site, Map<Position, BlockState> originals)
+      SnapshotWorld now,
+      GroundHistory history,
+      Box site,
+      Map<Position, BlockState> originals,
+      Map<Position, BlockState> followed)
       implements SnapshotWorld {
     @Override
     public String block(int x, int y, int z) {
@@ -232,6 +385,10 @@ final class BridgeRecord {
         return captured;
       }
       var at = new Position(x, y, z);
+      BlockState water = followed.get(at);
+      if (water != null) {
+        return water;
+      }
       String original = history.originalBlock(at);
       if (original.equals(captured.block())) {
         return captured;
