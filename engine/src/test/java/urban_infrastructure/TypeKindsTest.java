@@ -37,6 +37,7 @@ final class TypeKindsTest {
     assertKind(kind, "bridge_type", table("Bridge types"));
     assertFields(kind, "supports", table("Supports"));
     assertFields(kind, "guides", table("Guides"), "deck", "soffit");
+    assertFields(kind, "braces", table("Braces"));
     assertSharedRecords(kind);
   }
 
@@ -48,6 +49,7 @@ final class TypeKindsTest {
     assertFields(kind, "courses", table("Courses"));
     assertFields(kind, "supports", without(table("Supports"), "cap", "cap_deep", "cap_out"));
     assertFields(kind, "guides", without(table("Guides"), "over"), "top", "foot");
+    assertFields(kind, "braces", without(table("Braces"), "clear_over_deck"));
     assertSharedRecords(kind);
   }
 
@@ -58,6 +60,7 @@ final class TypeKindsTest {
     assertKind(kind, "tunnel_type", table("Tunnel types"));
     assertFields(kind, "lining", table("Lining"));
     assertFields(kind, "guides", without(table("Guides"), "over"), "floor", "crown");
+    assertFields(kind, "braces", without(table("Braces"), "clear_over_deck"));
     assertSharedRecords(kind);
   }
 
@@ -93,7 +96,6 @@ final class TypeKindsTest {
 
   private static void assertSharedRecords(ElementKind kind) throws IOException {
     assertFields(kind, "sections", table("Sections"));
-    assertFields(kind, "braces", table("Braces"));
     assertFields(kind, "slots", table("Slots"));
   }
 

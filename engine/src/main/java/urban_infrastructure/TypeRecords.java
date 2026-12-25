@@ -162,7 +162,27 @@ final class TypeRecords {
   ///
   /// @param ends what a brace can run between in this kind, [#GUIDE_OR_SUPPORT] or [#GUIDE]
   static Declaration braces(Name group, String ends) {
-    List<Declaration> fields = joined(List.of(braceEnds(ends), bracePlaces(ends)));
+    return braces(group, ends, List.of());
+  }
+
+  /// The braces of a bridge, which can be held to pass high over the deck.
+  static Declaration bridgeBraces(Name group) {
+    Declaration clear =
+        integer(
+            "clear_over_deck",
+            facts(
+                    "Clear over the deck",
+                    "Leaves out a line that would leave fewer clear blocks than this above the deck."
+                        + " Lines under the deck are laid. Left out, every line is laid.")
+                .unit(BLOCKS),
+            1,
+            MAX_UP);
+    return braces(group, GUIDE_OR_SUPPORT, List.of(clear));
+  }
+
+  /// @param only the fields that come after the shared ones in one kind alone
+  private static Declaration braces(Name group, String ends, List<Declaration> only) {
+    List<Declaration> fields = joined(List.of(braceEnds(ends), bracePlaces(ends), only));
     return records(
         "braces",
         "Brace",

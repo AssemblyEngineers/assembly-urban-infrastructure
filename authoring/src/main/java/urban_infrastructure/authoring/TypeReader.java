@@ -49,7 +49,7 @@ final class TypeReader {
             supports,
             guides,
             sections(type),
-            braces(type),
+            braces(type, kind),
             slots(type),
             maxSpan,
             abutment,
@@ -210,16 +210,16 @@ final class TypeReader {
     return sections;
   }
 
-  private static List<TypeSpec.Bracing> braces(TypeFields type) {
+  private static List<TypeSpec.Bracing> braces(TypeFields type, StructureType.Kind kind) {
     var braces = new ArrayList<TypeSpec.Bracing>();
     int count = type.count("braces");
     for (int i = 0; i < count; i++) {
-      braces.add(brace(type.record("braces", i)));
+      braces.add(brace(type.record("braces", i), kind == StructureType.Kind.BRIDGE));
     }
     return braces;
   }
 
-  private static TypeSpec.Bracing brace(TypeFields fields) {
+  private static TypeSpec.Bracing brace(TypeFields fields, boolean bridge) {
     long every = fields.integer("every", 0, 1, SPACING);
     Ratio at = fields.number("at", 0, 1);
     if (every > 0 && at != null) {
@@ -246,7 +246,8 @@ final class TypeReader {
         fields.number("step", -ACROSS, ACROSS, Ratio.ZERO),
         at,
         fields.number("reach", -1, 1, Ratio.ZERO),
-        TypeSpec.Where.values()[fields.choice("where", 0)]);
+        TypeSpec.Where.values()[fields.choice("where", 0)],
+        bridge ? fields.integer("clear_over_deck", 1, UP) : OptionalLong.empty());
   }
 
   private static List<TypeSpec.Row> slots(TypeFields type) {

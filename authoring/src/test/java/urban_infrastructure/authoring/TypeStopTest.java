@@ -112,6 +112,12 @@ final class TypeStopTest {
                 field("guides", 0, "share")),
             bridge("max_span = 0", "max_span is 0, outside 1 to 4096", member("max_span")),
             bridge(
+                "guides = [{ name = a side = both }]"
+                    + " braces = [{ brace = x from = a to = a to_side = opposite every = 4"
+                    + " clear_over_deck = 0 }]",
+                "record 1 of braces: clear_over_deck is 0, outside 1 to 384",
+                field("braces", 0, "clear_over_deck")),
+            bridge(
                 "supports = [{ part = p every = 6 at = 1/2 }]",
                 "record 1 of supports: a support has exactly one of every and at",
                 field("supports", 0, "at")),

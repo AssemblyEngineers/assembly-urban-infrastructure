@@ -445,6 +445,33 @@ final class SupportRowsTest {
             .orElseThrow());
   }
 
+  /// A beam 3 blocks over the deck, whose line is at 64.
+  @Test
+  void aBeamThatIsNotLaidIsNotTheHighestBlockOfItsColumns() {
+    String beam =
+        """
+        bridge_type beamed {
+          abutment = stone
+          guides = [{ name = a side = both up = 3 }]
+          braces = [{ brace = x from = a to = a to_side = opposite every = 4 %s }]
+        }
+        """;
+
+    for (var expected : Map.of("", 67L, "clear_over_deck = 4", 64L).entrySet()) {
+      var types = TypeText.read(beam.formatted(expected.getKey()));
+      SupportRows rows =
+          SupportRows.of(type(types, "beamed"), request(32, DECKS.getFirst(), Ground.level(FLOOR)));
+
+      long highest =
+          rows.highest().entrySet().stream()
+              .filter(column -> column.getKey().z() == 0)
+              .mapToLong(Map.Entry::getValue)
+              .max()
+              .orElseThrow();
+      assertEquals(expected.getValue(), highest, expected.getKey());
+    }
+  }
+
   private static long lowestAt(Map<Position, Long> columns, int z) {
     return columns.entrySet().stream()
         .filter(column -> column.getKey().z() == z)

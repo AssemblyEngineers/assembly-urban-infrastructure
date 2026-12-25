@@ -366,6 +366,7 @@ diagonals, rafters, stays, crossbeams and the solid spandrel of a stone arch are
 | `at` | Number, 0 to 1 | | Lays it once, at this fraction |
 | `reach` | Number, -1 to 1 | 0 | How much of the length along it ends |
 | `where` | `any`, `above`, `below` | `any` | Lays it only where `from` is above or below `to` |
+| `clear_over_deck` | Integer, 1 to 384 | Every line is laid | The clear blocks a line has to leave above a bridge's deck, see below |
 
 The kit's brace entry has four blocks, and the Engine picks one by the slope of each line: flat,
 gentle, diagonal or steep. A type does not name them.
@@ -395,6 +396,13 @@ side may stand over the outermost column and no further in, its joints too, or t
 `roadway_is_clear`. Higher than that it may pass over the road, as a stay of a fan can. This shows on
 bends, since a brace runs straight between its ends and so cuts the inside of a bend. A greater
 `across` moves it out, as the chords of `std_truss` stand at `across = 2`.
+
+Only a bridge type has `clear_over_deck`, for a line that would cross the road. A line is not laid
+where a block of it or of its joints would stand above the top of the deck in its column with fewer
+clear blocks than that between them. This holds on level, climbing and bent lines alike, and whatever
+a site sets. The other lines of the record are laid. A block in the deck or under it does not count,
+so the member does nothing for a line that runs under the deck. A record without it has every line
+laid, however low.
 
 Beside the deck of a host, an end whose block is in a column of blocks that the deck stands in,
 whether at the deck's height or over or under it, moves outward from the line a block at a time

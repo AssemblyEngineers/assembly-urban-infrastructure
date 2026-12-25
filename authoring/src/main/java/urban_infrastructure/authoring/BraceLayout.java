@@ -33,6 +33,9 @@ import urban_infrastructure.SolvedCell;
 /// A record that names a joint gives its braces the Engine's joints. Their blocks are worked out
 /// here by the Engine's rule, so that every check sees them, and a line saved block by block saves
 /// them.
+///
+/// A line of a record that sets `clear_over_deck` is left out where it would leave less room than
+/// that above a bridge's deck.
 final class BraceLayout {
   private final Frame frame;
   private final List<GuideRun> guides;
@@ -56,6 +59,9 @@ final class BraceLayout {
 
   /// The highest run of each column that a line ends on, as it was when first asked for.
   private final Map<Stationed, Columns.Span> highest = new HashMap<>();
+
+  /// The top of the deck in each column that has one, once [#hangsLow] asks for it.
+  private Map<Position, Long> deckTops;
 
   private int names;
 
@@ -333,8 +339,9 @@ final class BraceLayout {
     if (from.isEmpty() || to.isEmpty() || !kept(record.where(), from.get(), to.get())) {
       return Optional.empty();
     }
-    return Optional.of(
-        segment(block(from.get().across(), from.get()), block(to.get().across(), to.get())));
+    Position first = block(from.get().across(), from.get());
+    Position last = block(to.get().across(), to.get());
+    return hangsLow(record, first, last) ? Optional.empty() : Optional.of(segment(first, last));
   }
 
   // The stations of the lines
@@ -536,6 +543,9 @@ final class BraceLayout {
 
     BraceLine.End first = end(fromColumn, from.get(), start);
     BraceLine.End second = end(toColumn, to.get(), end);
+    if (hangsLow(record, first.at(), second.at())) {
+      return Optional.empty();
+    }
     boolean cut = cut(row, first.at(), second.at());
     if (closing.isPresent()) {
       requireJoints(row, first.at(), second.at());
@@ -560,6 +570,49 @@ final class BraceLayout {
         column.across(),
         laid.across(),
         laid.across() != point.across());
+  }
+
+  // Lines that would hang low over the deck
+
+  /// Whether a line would leave fewer clear blocks above a bridge's deck than its record asks: a
+  /// block of it or of its joints stands above the top of the deck in its column with less room
+  /// between them. What is in the deck or under it is not above it.
+  private boolean hangsLow(TypeSpec.Bracing record, Position from, Position to) {
+    if (record.clearOverDeck().isEmpty()) {
+      return false;
+    }
+    long clear = record.clearOverDeck().getAsLong();
+    var blocks = new ArrayList<>(segment(from, to));
+    if (record.joint().isPresent()) {
+      blocks.addAll(joints(from, to));
+    }
+    if (deckTops == null) {
+      deckTops = deckTops();
+    }
+    return blocks.stream()
+        .anyMatch(at -> {
+          Long top = deckTops.get(new Position(at.x(), 0, at.z()));
+          return top != null && at.y() > top && at.y() - top <= clear;
+        });
+  }
+
+  /// The top of the deck in each column that it covers, by the column at height 0: a host's deck as
+  /// it is, or the bridge's own at the height of the line at each station.
+  private Map<Position, Long> deckTops() {
+    var tops = new HashMap<Position, Long>();
+    if (frame.request.deck() instanceof TypeDeck.Carried) {
+      frame.hostDeck.forEach(at -> tops.merge(new Position(at.x(), 0, at.z()), at.y(), Math::max));
+      return tops;
+    }
+    for (long across = frame.left; across <= frame.right; across++) {
+      for (int station = frame.first; station <= frame.last(); station++) {
+        long top = frame.world(frame.line(station));
+        for (Position at : frame.walk.stretch(across, station)) {
+          tops.merge(new Position(at.x(), 0, at.z()), top, Math::max);
+        }
+      }
+    }
+    return tops;
   }
 
   // Ends beside a host's deck
