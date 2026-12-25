@@ -101,8 +101,8 @@ final class TypeSolver implements Solver {
             layout.cells(),
             layout.carried());
     int stations = line.last() - line.first() + 1;
-    return new Solution(
-        StructureMembers.SOLVED.name(), file, stations + " stations, " + read(type), List.of());
+    String summary = stations + " stations, " + read(type) + line.positionsTold(structure);
+    return new Solution(StructureMembers.SOLVED.name(), file, summary, List.of());
   }
 
   /// What a kind reads of the type beside its layout.

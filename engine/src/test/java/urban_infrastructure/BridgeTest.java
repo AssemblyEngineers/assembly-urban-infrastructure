@@ -82,6 +82,8 @@ final class BridgeTest {
             "carries",
             "from",
             "to",
+            "from_at",
+            "to_at",
             "max_grade",
             "keep",
             "type",

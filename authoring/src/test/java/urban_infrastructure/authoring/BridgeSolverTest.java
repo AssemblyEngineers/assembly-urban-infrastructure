@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
@@ -26,6 +27,7 @@ import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -1135,6 +1137,50 @@ final class BridgeSolverTest {
         stopped.stops().stream()
             .map(stop -> stop.subject().orElseThrow().member().text())
             .toList());
+  }
+
+  @Test
+  void pointsAtThePositionsOfAStretchThatHasNothingToBridge() {
+    BridgeSite site = carrying(List.of(new Position(0, 64, 0), new Position(40, 64, 0)), 5, 2, 9);
+    site.bridge.remove("from");
+    site.bridge.put("from_at", List.of(2L, 64L, 0L));
+    site.ground = (_, _) -> 63;
+    site.rock = "minecraft:dirt";
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(
+        stopped.summary().endsWith("Set from_at and to around a span of it."), stopped.summary());
+    assertEquals(
+        List.of("from_at", "to"),
+        stopped.stops().stream()
+            .map(stop -> stop.subject().orElseThrow().member().text())
+            .toList());
+  }
+
+  @Test
+  void savesAndReportsTheStationsThatItsPositionsResolvedTo() throws LoweringRefusal {
+    List<Position> line = List.of(new Position(0, 64, 0), new Position(40, 64, 0));
+    BridgeSite stations = carrying(line, 5, 2, 30);
+    stations.valley(40);
+    BridgeSite positions = carrying(line, 5, 2, 30);
+    positions.valley(40);
+    positions.bridge.remove("from");
+    positions.bridge.remove("to");
+    positions.bridge.put("from_at", List.of(2L, 70L, 4L));
+    positions.bridge.put("to_at", List.of(30L, 64L, 0L));
+
+    Solution solution = positions.solved();
+    Solved solved = positions.accept(solution);
+
+    assertTrue(
+        solution.summary().contains(" Stations from positions: from_at 2, to_at 30. Checked: "),
+        solution.summary());
+    assertEquals(2, solved.line().first());
+    assertEquals(30, solved.line().last());
+    Solution written = stations.solved();
+    assertEquals(stations.accept(written).cells(), solved.cells());
+    assertFalse(written.summary().contains("positions"), written.summary());
   }
 
   @Test

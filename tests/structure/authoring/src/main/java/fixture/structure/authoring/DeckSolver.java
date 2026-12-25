@@ -184,7 +184,12 @@ final class DeckSolver implements Solver {
             layout.carried());
     int stations = line.last() - line.first() + 1;
     String summary =
-        stations + " stations of deck. Checked: " + String.join(", ", report.ran()) + ".";
+        stations
+            + " stations of deck."
+            + line.positionsTold(structure)
+            + " Checked: "
+            + String.join(", ", report.ran())
+            + ".";
     return new Solution(
         StructureMembers.SOLVED.name(),
         file,

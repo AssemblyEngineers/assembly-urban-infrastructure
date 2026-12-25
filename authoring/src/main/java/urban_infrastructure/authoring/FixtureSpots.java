@@ -31,6 +31,7 @@ import urban_infrastructure.Bridge;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.HostSlots;
 import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SolvedSlotPoint;
 import urban_infrastructure.SolvedSupport;
 import urban_infrastructure.StructureMembers;
@@ -66,6 +67,8 @@ record FixtureSpots(
   private static final Name CARRIES = StructureMembers.CARRIES.name();
   private static final Name FROM = StructureMembers.FROM.name();
   private static final Name TO = StructureMembers.TO.name();
+  private static final Name FROM_AT = StructureMembers.FROM_AT.name();
+  private static final Name TO_AT = StructureMembers.TO_AT.name();
   private static final Name SOLVED = StructureMembers.SOLVED.name();
   private static final Name SLOT = Fixtures.SLOT.name();
   private static final Name EVERY = Fixtures.EVERY.name();
@@ -85,6 +88,9 @@ record FixtureSpots(
 
   /// A slot of the host that the element's `slot` names.
   private record Row(int slot, int side) {}
+
+  /// The first and the last station of the stretch of a slot's line.
+  private record Ends(int first, int last) {}
 
   static FixtureSpots read(Problem problem) {
     Element element = problem.element();
@@ -322,21 +328,15 @@ record FixtureSpots(
     List<Row> rows = rows(problem, host, slots);
     var line = slots.line();
 
-    int end = line.stations() - 1;
-    int from = station(problem, FROM, 0, host, end);
-    int to = station(problem, TO, end, host, end);
-    if (from >= to) {
-      throw refusal(
-          problem,
-          element.has(FROM) ? FROM : TO,
-          "needs a from below its to, not " + from + " and " + to + ".");
-    }
-    long every = spacing(problem, slots, rows);
-
     var corners = new ArrayList<Position>();
     for (Anchor anchor : line.sweep().path()) {
       corners.add(((Anchor.At) anchor).position());
     }
+    Ends ends = ends(problem, host, corners, line);
+    int from = ends.first();
+    int to = ends.last();
+    long every = spacing(problem, slots, rows);
+
     // Only the line's own cells are asked of this walk, which takes no lowering.
     Walk walk = walk(problem, corners, line.sweep().radii(), from, to, problem::lower);
     var spots = new ArrayList<Spot>();
@@ -384,6 +384,39 @@ record FixtureSpots(
         Set.copyOf(slots.cleared()),
         Set.of(),
         new StopSubject(element.name(), SLOT));
+  }
+
+  /// The stretch of a slot's line, from the stations or the positions that the element gives. The
+  /// saved line lies at the one height of its sweep, so that is the height a tie between two
+  /// stations is judged by, and a tie goes to the lower station.
+  private static Ends ends(Problem problem, Name host, List<Position> corners, SolvedLine line) {
+    Element element = problem.element();
+    StretchEnds.requireOneWayEach(problem);
+    List<Position> cells =
+        StretchEnds.givesPosition(element)
+            ? new Path(corners, line.sweep().radii(), Path.Laying.WALKED)
+                .cells(0).stream().map(Path.Cell::at).toList()
+            : List.of();
+
+    int end = line.stations() - 1;
+    int from =
+        element.has(FROM_AT)
+            ? StretchEnds.station(problem, FROM_AT, host, cells)
+            : station(problem, FROM, 0, host, end);
+    int to =
+        element.has(TO_AT)
+            ? StretchEnds.station(problem, TO_AT, host, cells)
+            : station(problem, TO, end, host, end);
+    if (from < to) {
+      return new Ends(from, to);
+    }
+    if (StretchEnds.givesPosition(element)) {
+      throw StretchEnds.unordered(problem, host, from, to, problem.bounds());
+    }
+    throw refusal(
+        problem,
+        element.has(FROM) ? FROM : TO,
+        "needs a from below its to, not " + from + " and " + to + ".");
   }
 
   /// Refuses what has no meaning beside `slot`, so that nothing written is dropped without a word.

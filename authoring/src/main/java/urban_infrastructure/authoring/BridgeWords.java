@@ -181,6 +181,7 @@ final class BridgeWords {
       tell(text, design, placed, legs.subList(from, i));
     }
     tellFelled(text, trees);
+    text.append(design.line().positionsTold(design.problem().element()));
     return text.append(" Checked: ").append(String.join(", ", report.ran())).append('.').toString();
   }
 

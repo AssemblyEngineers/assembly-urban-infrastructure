@@ -57,6 +57,14 @@ public final class StructureMembers {
   /// The last station of the stretch of a carried line.
   public static final Member TO = Member.optional(new Name("to"), Member.Type.INTEGER);
 
+  /// The first end of the stretch of a carried line as a position `[x, y, z]`, in place of [#FROM].
+  /// The Engine has no member type for one position, so it is a list of three integers, and the
+  /// solver refuses any other count.
+  public static final Member FROM_AT = Member.optional(new Name("from_at"), Member.Type.INTEGERS);
+
+  /// The last end of the stretch as a position, in place of [#TO], written as [#FROM_AT].
+  public static final Member TO_AT = Member.optional(new Name("to_at"), Member.Type.INTEGERS);
+
   /// The steepest a run of the line may be, 1/6 when the design leaves it out.
   public static final Member MAX_GRADE = Member.optional(new Name("max_grade"), Member.Type.NUMBER);
 
@@ -198,6 +206,18 @@ public final class StructureMembers {
                 "Last station",
                 "The last station of the stretch, counted from the start of the line of carries."
                     + " Left out, it is the last one.")));
+    declarations.add(
+        FROM_AT.withPresentation(
+            position(
+                "First position",
+                "A position [x, y, z] in place of from: the stretch starts at the station of the"
+                    + " line of carries nearest to it. Give from or from_at, not both.")));
+    declarations.add(
+        TO_AT.withPresentation(
+            position(
+                "Last position",
+                "A position [x, y, z] in place of to: the stretch ends at the station of the line of"
+                    + " carries nearest to it. Give to or to_at, not both.")));
   }
 
   /// The members that say what the structure may not do.
@@ -246,6 +266,10 @@ public final class StructureMembers {
         .minimum(0)
         .maximum(Solved.MAX_STATIONS - 1)
         .build();
+  }
+
+  private static MemberPresentation position(String label, String description) {
+    return facts(label, description).unit("blocks").build();
   }
 
   static MemberPresentation.Builder facts(String label, String description) {

@@ -183,6 +183,46 @@ final class FixtureSlotTest {
   }
 
   @Test
+  void positionsChooseTheStretchOfASlotsLineAsStationsDo() {
+    var site = lamps(wall(List.of()), "rail");
+    // Neither position is at the height of the host, and neither is on its line.
+    site.lamps.put("from_at", List.of(6L, 99L, 3L));
+    site.lamps.put("to_at", List.of(20L, 0L, -16L));
+
+    Solution solution = site.solved();
+
+    assertEquals(
+        List.of(8L, 12L, 16L, 20L),
+        FixtureSite.set(site.read(solution), Fixtures.PART_TAG).stream().map(Position::x).toList());
+    assertTrue(
+        solution.summary().contains(" Stations from positions: from_at 6, to_at 20."),
+        solution.summary());
+  }
+
+  @Test
+  void aPositionAtASlotStopsAtItsMember() {
+    var far = lamps(wall(List.of()), "rail");
+    far.lamps.put("to_at", List.of(20L, 40L, 17L));
+    Stopped stopped = far.stopped();
+    assertEquals("to_at", member(stopped));
+    assertTrue(stopped.summary().contains("is 17 blocks from arch"), stopped.summary());
+
+    var both = lamps(wall(List.of()), "rail");
+    both.lamps.put("from", 6L);
+    both.lamps.put("from_at", List.of(6L, 40L, 0L));
+    assertEquals("from_at", member(both.stopped()));
+
+    var reversed = lamps(wall(List.of()), "rail");
+    reversed.lamps.put("from_at", List.of(20L, 40L, 0L));
+    reversed.lamps.put("to", 6L);
+    Stopped crossed = reversed.stopped();
+    assertEquals("from_at", member(crossed));
+    assertTrue(
+        crossed.summary().contains("from_at resolves to station 20 and to is station 6."),
+        crossed.summary());
+  }
+
+  @Test
   void aSlotThatTheHostLacksStopsWithTheSlotsItHas() {
     Stopped stopped = lamps(bridge().solved().data(), "rail").stopped();
 

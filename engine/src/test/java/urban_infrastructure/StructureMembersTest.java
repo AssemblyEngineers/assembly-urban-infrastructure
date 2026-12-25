@@ -38,6 +38,8 @@ final class StructureMembersTest {
             "carries",
             "from",
             "to",
+            "from_at",
+            "to_at",
             "max_grade",
             "keep",
             "type",
@@ -55,6 +57,8 @@ final class StructureMembersTest {
             Member.Type.ELEMENT,
             Member.Type.INTEGER,
             Member.Type.INTEGER,
+            Member.Type.INTEGERS,
+            Member.Type.INTEGERS,
             Member.Type.NUMBER,
             Member.Type.RECORDS,
             Member.Type.ELEMENT,
@@ -62,10 +66,10 @@ final class StructureMembersTest {
             Member.Type.NAME,
             Member.Type.DATA_FILE),
         members.stream().map(Member::type).toList());
-    assertEquals(Member.DataFileKind.KIT, members.get(8).dataFileKind());
-    assertEquals(Member.DataFileKind.SOLVED, members.get(10).dataFileKind());
-    assertEquals(Member.LocalNames.Use.OPEN, members.get(9).names().orElseThrow().use());
-    assertEquals(List.of(new Member(new Name("box"), Member.Type.BOX)), members.get(6).fields());
+    assertEquals(Member.DataFileKind.KIT, members.get(10).dataFileKind());
+    assertEquals(Member.DataFileKind.SOLVED, members.get(12).dataFileKind());
+    assertEquals(Member.LocalNames.Use.OPEN, members.get(11).names().orElseThrow().use());
+    assertEquals(List.of(new Member(new Name("box"), Member.Type.BOX)), members.get(8).fields());
     assertEquals(new Read.OfDigest(new Name("carries")), StructureMembers.CARRIED);
     assertEquals(new Read.OfDigest(new Name("type")), StructureMembers.TYPED);
   }
@@ -92,6 +96,8 @@ final class StructureMembersTest {
     assertEquals(
         List.of("stations", "0", "1048575"),
         List.of(unit("to"), bound("to", true), bound("to", false)));
+    assertEquals(List.of("blocks", "blocks"), List.of(unit("from_at"), unit("to_at")));
+    assertEquals(Optional.empty(), facts("from_at").minimum());
     assertEquals(
         Optional.of(new MemberPresentation.NumberValue(new Rational(1, 6))),
         facts("max_grade").defaultValue());

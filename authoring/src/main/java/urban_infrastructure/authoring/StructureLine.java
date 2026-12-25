@@ -67,6 +67,8 @@ public record StructureLine(
   private static final Name CARRIES = StructureMembers.CARRIES.name();
   private static final Name FROM = StructureMembers.FROM.name();
   private static final Name TO = StructureMembers.TO.name();
+  private static final Name FROM_AT = StructureMembers.FROM_AT.name();
+  private static final Name TO_AT = StructureMembers.TO_AT.name();
 
   /// The steps to the four columns that share a side with a column.
   private static final List<Position> SIDES =
@@ -134,8 +136,11 @@ public record StructureLine(
       String cause = "A structure on its own path covers all of it";
       requireAbsent(problem, FROM, "path", cause);
       requireAbsent(problem, TO, "path", cause);
+      requireAbsent(problem, FROM_AT, "path", cause);
+      requireAbsent(problem, TO_AT, "path", cause);
     } else {
       requireAbsent(problem, RADIUS, "carries", "A carried line has the radii of its host");
+      StretchEnds.requireOneWayEach(problem);
     }
   }
 
@@ -469,14 +474,23 @@ public record StructureLine(
 
     List<Position> stations = road.stations();
     int end = stations.size() - 1;
-    int from = station(structure, FROM, 0, host, stations);
-    int to = station(structure, TO, end, host, stations);
+    int from =
+        structure.has(FROM_AT)
+            ? StretchEnds.station(problem, FROM_AT, host, stations)
+            : station(structure, FROM, 0, host, stations);
+    int to =
+        structure.has(TO_AT)
+            ? StretchEnds.station(problem, TO_AT, host, stations)
+            : station(structure, TO, end, host, stations);
     if (from < to) {
       return new Stretch(road.laid(), from, to);
     }
 
     String name = structure.name().text();
-    Box between = around(stations.subList(to, from + 1));
+    Box between = around(stations.subList(Math.min(from, to), Math.max(from, to) + 1));
+    if (StretchEnds.givesPosition(structure)) {
+      throw StretchEnds.unordered(problem, host, from, to, between);
+    }
     if (from > to) {
       throw new Refusal(
               "The from of "
@@ -590,6 +604,16 @@ public record StructureLine(
       return "1 in " + run.divide(rise);
     }
     return rise + " in " + run;
+  }
+
+  /// What a solver's summary says of the ends of the stretch that the design gives as positions, in
+  /// `from_at` and `to_at`: a sentence with a space before it that names the station each resolved
+  /// to, or nothing when neither end is a position. A solver adds it to its summary, so that a
+  /// review shows which stations were built.
+  ///
+  /// @param structure the element the line was read for
+  public String positionsTold(Element structure) {
+    return StretchEnds.told(structure, first, last);
   }
 
   /// Refuses a deck with a step of two blocks or more between two columns that share a side. The

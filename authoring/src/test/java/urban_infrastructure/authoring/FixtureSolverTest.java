@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.LongStream;
+import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Name;
@@ -813,6 +814,28 @@ final class FixtureSolverTest {
     stopsAt("part", "part", "gate");
     stopsAt("link", "link", "rope");
     stopsAt("from", "from", 1L);
+  }
+
+  @Test
+  void positionsChooseTheStretchOfACarriedRoad() {
+    var site = FixtureSite.carrying("road");
+    site.lamps.put("side", Fixtures.SIDE_LEFT);
+    site.lamps.put("offset", 4L);
+    site.lamps.put("every", 8L);
+    site.lamps.put("from_at", List.of(7L, 40L, 0L));
+    site.lamps.put("to_at", List.of(25L, 40L, 0L));
+
+    Solution solution = site.solved();
+
+    assertEquals(
+        List.of(8L, 16L, 24L),
+        FixtureSite.set(site.read(solution), Fixtures.PART_TAG).stream()
+            .map(Position::x)
+            .sorted()
+            .toList());
+    assertTrue(
+        solution.summary().contains(" Stations from positions: from_at 7, to_at 25."),
+        solution.summary());
   }
 
   @Test

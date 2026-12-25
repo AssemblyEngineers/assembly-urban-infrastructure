@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweringRefused;
@@ -22,6 +23,7 @@ import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
@@ -151,6 +153,8 @@ final class BridgeSolver implements Solver {
     }
     Element structure = design.problem().element();
     StructureLine line = design.line();
+    Name first = written(structure, StructureMembers.FROM, StructureMembers.FROM_AT);
+    Name last = written(structure, StructureMembers.TO, StructureMembers.TO_AT);
     String reason =
         "The bridge "
             + structure.name().text()
@@ -160,14 +164,24 @@ final class BridgeSolver implements Solver {
             + line.first()
             + " to station "
             + line.last()
-            + ". Set from and to around a span of it.";
+            + ". Set "
+            + first.text()
+            + " and "
+            + last.text()
+            + " around a span of it.";
     Box box = BridgeDesign.around(line.stations().subList(line.first(), line.last() + 1));
     List<Stop> stops =
-        List.of(StructureMembers.FROM, StructureMembers.TO).stream()
-            .map(member -> new StopSubject(structure.name(), member.name()))
+        Stream.of(first, last)
+            .map(member -> new StopSubject(structure.name(), member))
             .map(subject -> new Stop(reason, box, Optional.of(subject)))
             .toList();
     return Optional.of(new Stopped(reason, stops));
+  }
+
+  /// The member that gives an end of the stretch: the position where the design writes one, and the
+  /// station otherwise.
+  private static Name written(Element structure, Member station, Member position) {
+    return structure.has(position.name()) ? position.name() : station.name();
   }
 
   private static boolean grounded(BridgeDesign design, Position at) {

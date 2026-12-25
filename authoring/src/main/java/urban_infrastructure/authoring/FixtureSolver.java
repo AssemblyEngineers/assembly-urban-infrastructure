@@ -153,7 +153,7 @@ final class FixtureSolver implements Solver {
     return new Solution(
         StructureMembers.SOLVED.name(),
         file,
-        summary(layout, report),
+        summary(element, layout, report),
         List.of(),
         List.of(record.encode(file)),
         List.of(),
@@ -447,7 +447,7 @@ final class FixtureSolver implements Solver {
         new int[] {(int) heights.getMin(), (int) heights.getMax()});
   }
 
-  private static String summary(Layout layout, CheckReport report) {
+  private static String summary(Element element, Layout layout, CheckReport report) {
     long placed = layout.places().stream().filter(place -> place.skip().isEmpty()).count();
     var text = new StringBuilder();
     text.append(placed)
@@ -463,6 +463,7 @@ final class FixtureSolver implements Solver {
         text,
         " Runs left out: ",
         layout.runs().stream().flatMap(run -> run.skip().stream()).toList());
+    text.append(StretchEnds.told(element, layout.spots().first(), layout.spots().last()));
     text.append(" Checked: ").append(String.join(", ", report.ran())).append('.');
     return text.toString();
   }
