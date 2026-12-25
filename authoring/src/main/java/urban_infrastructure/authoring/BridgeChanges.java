@@ -34,7 +34,8 @@ import urban_infrastructure.StructureMembers;
 /// @param cells the cells to clear and to give back, ordered by x, then z, then y
 /// @param cleared the cells that the plan clears of trees and plants, and of what would be left on
 ///   nothing
-/// @param flooded the cells where water takes the place of half a plant
+/// @param flooded the cells where water takes the place of half a plant, and those that the plan
+///   would empty and the game would fill
 /// @param trees the lowest log of each tree that is felled
 record BridgeChanges(
     List<SolvedCell> cells, Set<Position> cleared, Set<Position> flooded, List<Position> trees) {
@@ -49,8 +50,10 @@ record BridgeChanges(
 
   /// Plans the clearing, and tells the record every cell that this solve writes.
   ///
+  /// @param water the cells that the plan would empty and has to write as water
   /// @throws earthworks.authoring.Refusal when a tree cannot be taken or a cell may not be changed
-  static BridgeChanges of(BridgeDesign design, BridgeRecord record, Lowered lowered) {
+  static BridgeChanges of(
+      BridgeDesign design, BridgeRecord record, Lowered lowered, Set<Position> water) {
     var set = new TreeMap<Position, BlockState>(ORDER);
     lowered
         .cells()
@@ -91,8 +94,9 @@ record BridgeChanges(
     room.stream()
         .filter(at -> !set.containsKey(at) && !cells.containsKey(at))
         .filter(at -> hidVegetation(design, record, at))
-        .forEach(at -> emptied.put(at, AIR));
-    halves.forEach(at -> emptied.put(at, TwoBlockPlants.holdsWater(design, at) ? WATER : AIR));
+        .forEach(at -> emptied.put(at, water.contains(at) ? WATER : AIR));
+    halves.forEach(at ->
+        emptied.put(at, water.contains(at) || TwoBlockPlants.holdsWater(design, at) ? WATER : AIR));
     emptied.forEach(record::write);
 
     GroundHistory.Changes changes = record.finish();
@@ -100,10 +104,9 @@ record BridgeChanges(
     for (GroundHistory.SourceGuard guard : changes.sourceGuards()) {
       BlockState left = emptied.get(guard.cell());
       if (left != null && !alreadyThere(left, guard.predecessor())) {
-        Part water =
-            air(left) ? null : Part.earth(Bridge.GROUND, "ground", left, Firmness.YIELDING);
-        cells.put(guard.cell(), new SolvedCell(guard.cell(), guard.predecessor(), water));
-        if (water != null) {
+        Part filling = air(left) ? null : ground(left);
+        cells.put(guard.cell(), new SolvedCell(guard.cell(), guard.predecessor(), filling));
+        if (filling != null) {
           flooded.add(guard.cell());
         }
       }
@@ -112,7 +115,25 @@ record BridgeChanges(
     giveBack(record, cells, changes.restorations());
     takeItsOwnLogs(design, record, cells, set.keySet());
     takeWhatIsLeftOnNothing(design, record, cells, cleared, set);
+    flood(cells, flooded, water);
     return new BridgeChanges(List.copyOf(cells.values()), cleared, flooded, trees);
+  }
+
+  /// Writes water in the cells that the plan would empty and the game would fill, so that it does
+  /// not have to.
+  private static void flood(
+      Map<Position, SolvedCell> cells, Set<Position> flooded, Set<Position> water) {
+    cells.replaceAll((at, cell) -> {
+      if (cell.part() != null || !water.contains(at)) {
+        return cell;
+      }
+      flooded.add(at);
+      return new SolvedCell(at, cell.expected(), ground(WATER));
+    });
+  }
+
+  private static Part ground(BlockState state) {
+    return Part.earth(Bridge.GROUND, "ground", state, Firmness.YIELDING);
   }
 
   /// Adds what the plan does to each cell whose ground the record gives back.
@@ -132,11 +153,8 @@ record BridgeChanges(
       if (felled) {
         record.owe(back.cell(), back.original());
       }
-      Part ground =
-          air(back.original()) || felled
-              ? null
-              : Part.earth(Bridge.GROUND, "ground", back.original(), Firmness.YIELDING);
-      cells.put(back.cell(), new SolvedCell(back.cell(), back.predecessor(), ground));
+      Part given = air(back.original()) || felled ? null : ground(back.original());
+      cells.put(back.cell(), new SolvedCell(back.cell(), back.predecessor(), given));
     }
   }
 

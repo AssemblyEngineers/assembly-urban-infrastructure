@@ -417,6 +417,27 @@ final class BridgeSolverTest {
     assertEquals(stations.stream().sorted().toList(), stations);
   }
 
+  @Test
+  void stopsADeckThatTheWaterBesideItWouldFill() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (x, _) -> x <= 4 ? 63 : 40;
+    site.bridge.put("in_water", 1);
+    site.defaults.put("test:deck", Map.of("waterlogged", "false"));
+    // Water against two sides of the deck's first corner, which holds none itself.
+    site.blocks.put(new Position(-1, 64, -1), "minecraft:water");
+    site.blocks.put(new Position(0, 64, -2), "minecraft:water");
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(
+        stopped
+            .summary()
+            .startsWith(
+                "The bridge arch would take water at [0, 64, -1] from the water beside it."),
+        stopped.summary());
+    assertEquals("path", member(stopped));
+  }
+
   private static String wetStop(int station) {
     return "The bridge arch has no layout: at station "
         + station

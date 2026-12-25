@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -144,12 +145,29 @@ final class BridgeWaterTest {
     Position at = foot(wideWater());
     var above = new Position(at.x(), at.y() + 1, at.z());
     BridgeSite site = wideWater();
-    site.plants.put(at, water(3));
-    site.plants.put(above, water(8));
+    // A stream, so that no two sources stand beside any cell of it.
+    for (long x = 5; x <= 35; x++) {
+      for (long z = -6; z <= 6; z++) {
+        for (long y = at.y(); y <= above.y(); y++) {
+          site.plants.put(new Position(x, y, z), water(y == at.y() ? 3 : 8));
+        }
+      }
+    }
 
     Solved solved = solve(site);
 
     assertTrue(cells(site, solved, PIER, "false").containsAll(Set.of(at, above)));
+  }
+
+  @Test
+  void fillsAColumnThatStandsInFlowingWaterBetweenTwoSources() {
+    Position at = foot(wideWater());
+    BridgeSite site = wideWater();
+    site.plants.put(at, water(3));
+
+    Solved solved = solve(site);
+
+    assertTrue(cells(site, solved, PIER, "true").contains(at));
   }
 
   @Test
@@ -177,7 +195,7 @@ final class BridgeWaterTest {
   }
 
   @Test
-  void keepsAWaterloggedColumnWetWhereTheRecordKnowsOnlyThatItWasWater() {
+  void keepsAColumnWetWhereItStoodInWaterBeforeAndStillDoes() {
     BridgeSite site = wideWater();
     Solved solved = solve(site);
     Set<Position> wet = cells(site, solved, PIER, "true");
@@ -189,5 +207,73 @@ final class BridgeWaterTest {
     assertEquals(
         List.of(), cells(site, moved, PIER, "false").stream().filter(wet::contains).toList());
     assertFalse(cells(site, moved, PIER, "true").isEmpty());
+  }
+
+  @Test
+  void writesAColumnWaterloggedWhereItStandsInSandUnderTheWater() {
+    Position at = foot(wideWater());
+    var above = new Position(at.x(), at.y() + 1, at.z());
+    BridgeSite site = wideWater();
+    // Sand holds no water, and the game would fill a wall in its place from the pool around it.
+    site.blocks.put(at, "minecraft:sand");
+    site.blocks.put(above, "minecraft:sand");
+
+    Solved solved = solve(site);
+
+    assertTrue(cells(site, solved, PIER, "true").containsAll(Set.of(at, above)));
+  }
+
+  @Test
+  void leavesAColumnDryWhereTheRecordedWaterWasFlowing() {
+    Position at = foot(wideWater());
+    var above = new Position(at.x(), at.y() + 1, at.z());
+    BridgeSite site = wideWater();
+    for (long x = 5; x <= 35; x++) {
+      for (long z = -6; z <= 6; z++) {
+        for (long y = 36; y <= SURFACE; y++) {
+          site.plants.put(new Position(x, y, z), water(y == SURFACE ? 8 : 3));
+        }
+      }
+    }
+    // Full blocks first, so that the finished bridge holds no water where it stood in the stream.
+    site.defaults.remove(PIER);
+    site.build(solve(site));
+    site.defaults.put(PIER, Map.of("waterlogged", "false"));
+
+    Solved moved = solve(site);
+
+    assertTrue(cells(site, moved, PIER, "false").containsAll(Set.of(at, above)));
+    assertEquals(Set.of(), cells(site, moved, PIER, "true"));
+  }
+
+  @Test
+  void writesTheCellOfATrunkThatItClearsInAPoolAsWater() {
+    Position at = foot(wideWater());
+    // Between two piers and up through the room over the deck, which is at 64.
+    var trunk = new Position(at.x() + 4, at.y(), at.z());
+    BridgeSite site = wideWater();
+    for (long y = 36; y <= 70; y++) {
+      site.blocks.put(new Position(trunk.x(), y, trunk.z()), "minecraft:oak_log");
+    }
+    site.blocks.put(new Position(trunk.x(), 71, trunk.z()), "minecraft:oak_leaves");
+
+    Solved solved = solve(site);
+
+    var written =
+        solved.cells().stream()
+            .filter(cell -> cell.expected() != null && cell.part() != null)
+            .filter(cell -> cell.expected().block().equals("minecraft:oak_log"))
+            .filter(cell -> cell.part().content().block().equals("minecraft:water"))
+            .map(SolvedCell::at)
+            .collect(Collectors.toSet());
+    var under = new HashSet<Position>();
+    for (long y = 36; y <= SURFACE; y++) {
+      var cell = new Position(trunk.x(), y, trunk.z());
+      if (solved.cells().stream().anyMatch(it -> it.at().equals(cell) && it.expected() != null)) {
+        under.add(cell);
+      }
+    }
+    assertEquals(5, under.size());
+    assertEquals(under, written);
   }
 }

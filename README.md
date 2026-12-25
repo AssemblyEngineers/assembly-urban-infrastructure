@@ -328,7 +328,7 @@ kinds it applies to. A later kind adds its rows to the table, or its name to the
 | `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that only gives back the structure's own block may be in a box or a roadway. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Bridge |
 | `inside_declared_box` | Every cell that is set or cleared is inside the declared box, but for a cell that only gives back the structure's own block | Bridge |
 | `removals_allowed` | Only air, water, natural blocks and the structure's own cells are cleared | Bridge |
-| `water_unchanged` | No water is cleared but the structure's own, and no cell puts water where there is none or makes a source of flowing water. Only a column of a support or an abutment may take the place of water, so a guide, a brace or a cap there fails even where it is waterlogged. A column keeps a source when its block can be waterlogged | Bridge |
+| `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. No other block puts water where there is none or makes a source of flowing water. Only a column of a support or an abutment may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged | Bridge |
 
 A report sees only what these rows ask. The deck row does not see a notch in one side of a deck, or
 a lane that is missing beside the line. A stretch that passes over itself at another height fails it,
@@ -779,16 +779,26 @@ what the check holds it to, a bridge stops on:
   carry the road
 * water in a cell of anything but a leg, a footing or an abutment, and in those too unless
   `in_water = yes`
+* a cell of anything but those that the game would fill from the water beside it
 
 ### Supports in water
 
 With `in_water = yes`, legs, footings and abutments may stand in water, and a support goes down
 through it to bear on the bed as it does on land. Its cells take the place of water one for one.
-The bridge clears no water, so nothing drains and no cell beside a support is left empty. A block
-that can be waterlogged, such as a wall or a slab that is not double, is written waterlogged where
-its cell held a source, a water plant or a waterlogged block, so that the surface stays whole. It
-is written dry where the water was flowing or falling, because a waterlogged block there would be a
-source that pours where no water was. The Engine writes every block that holds water after the
+
+No cell that the bridge sets or clears gains a source by the game's own rule once the plan is
+applied. A block that can be waterlogged, such as a wall or a slab that is not double, is written
+waterlogged where its cell held a source, a water plant or a waterlogged block, so that the surface
+stays whole. It is also written waterlogged where the game would make a source of the cell: two of
+its four sides have a source that the faces between let in, and the block below is solid or a
+source. A wall that goes down through sand under the water is such a cell. A cell that the bridge
+clears is written as water by the same rule, as where a trunk stood in a pool. One such cell can
+make the next. Elsewhere a block is written dry, so a cell where the water flowed or fell gets no
+source that would pour where no water was. A cleared cell with only one source beside it is left
+empty, and water flows into it.
+
+Where the bridge already stands, the solver takes what was there from its record. A cell that the
+record keeps no state for held no source. The Engine writes every block that holds water after the
 rest, so no water flows while a plan is applied. The solver reads the water that is there when it
 runs, so a bridge solved before the water it will stand in is placed gets dry blocks.
 
@@ -863,8 +873,8 @@ The lowerer lays out nothing. It reads the two saved files and refuses with `mis
 `stale_solution`. `ae plan` reports for each bridge the supports placed, moved and left out, the
 blocks other than air that it takes away and, as `water_replaced`, the cells of water that hold
 none after the plan, in `reports/urban_infrastructure.bridge.json`. A waterlogged block keeps its
-water, so its cell is not one of them. A plan of a bridge that is already built writes nothing and
-reports 0.
+water, so its cell is not one of them. A plan of a bridge that is already built changes nothing
+for it and writes no report file.
 
 One tool, `bridge`, draws the path of a bridge as points at the height of the deck, or picks a road
 for it to carry and takes its stations. It gives a new bridge on a path `width = 5`, and none to one

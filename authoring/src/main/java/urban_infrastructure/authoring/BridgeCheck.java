@@ -195,11 +195,13 @@ final class BridgeCheck {
     return body(part, PartClasses.ABUTMENT);
   }
 
-  /// Refuses a set cell that holds water that its part may not displace. The check refuses the
+  /// Refuses a set cell that holds water that its part may not displace, or that the game would
+  /// fill with water from beside it where its part may not stand in water. The check refuses the
   /// other blocks that a bridge may not replace.
   ///
+  /// @param strays the cells that the game would fill where no leg, footing or abutment stands
   /// @throws Refusal at the first such cell in order of x, then z, then y
-  static void requireReplaceable(BridgeDesign design, Lowered lowered) {
+  static void requireReplaceable(BridgeDesign design, Lowered lowered, Set<Position> strays) {
     List<Position> set =
         lowered.cells().entrySet().stream()
             .filter(cell -> cell.getValue().part().isPresent())
@@ -226,6 +228,16 @@ final class BridgeCheck {
         throw new Refusal(reason, new Box(at, at))
             .at(design.inWater() ? design.line().source() : allow);
       }
+      if (strays.contains(at)) {
+        String reason =
+            "The bridge "
+                + name
+                + " would take water at "
+                + told(at)
+                + " from the water beside it. Only its legs, footings and abutments may stand in"
+                + " water. Raise or move the line.";
+        throw new Refusal(reason, new Box(at, at)).at(design.line().source());
+      }
     }
   }
 
@@ -235,7 +247,7 @@ final class BridgeCheck {
   }
 
   /// Whether a part is of the column or footing of a support, or of an abutment.
-  private static boolean column(Part part) {
+  static boolean column(Part part) {
     return supportColumn(part) || abutment(part);
   }
 

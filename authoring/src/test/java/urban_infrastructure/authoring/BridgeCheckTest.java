@@ -18,7 +18,7 @@ import urban_infrastructure.authoring.check.CheckRequest;
 final class BridgeCheckTest {
   private static CheckRequest request(BridgeDesign design, TypeLayout layout, Lowered lowered) {
     BridgeRecord record = BridgeRecord.open(design.problem());
-    BridgeChanges changes = BridgeChanges.of(design, record, lowered);
+    BridgeChanges changes = BridgeChanges.of(design, record, lowered, Set.of());
     return BridgeCheck.request(design, record, layout, lowered, changes);
   }
 
