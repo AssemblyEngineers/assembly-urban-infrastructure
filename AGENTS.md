@@ -19,7 +19,8 @@ practical. These rules apply to tests and fixture components as well as producti
 
 * Keep the three production parts in their own Gradle projects. The engine uses the
   extension API, authoring also sees the authoring API and Earthworks' authoring API, and
-  Studio depends only on the Studio API. Put each project's tests in its `src/test/java`.
+  Studio's main code depends only on the Studio API, and its tests may also see authoring. Put each
+  project's tests in its `src/test/java`.
 * Use Java 25. Name each imported type explicitly. Keep declarations and statements on their
   own lines, and choose names that explain what the values mean in the structure model.
 * Organize a method into visible phases separated by blank lines. Extract a helper for a
