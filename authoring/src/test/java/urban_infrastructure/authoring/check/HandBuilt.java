@@ -72,7 +72,7 @@ final class HandBuilt {
   private boolean floating;
   private CheckMembers.Bearing abutments = CheckMembers.Bearing.ROCK;
   private long maxStep = 1;
-  private final List<Set<Position>> stretches = new ArrayList<>();
+  private final Set<Position> gaps = new HashSet<>();
   private Box declared = box(-1, -5, -2, 11, 20, 4);
   private long bottom = -64;
 
@@ -203,15 +203,10 @@ final class HandBuilt {
     return this;
   }
 
-  /// Says that the deck has two stretches along z 1, from and to two places of x each.
-  HandBuilt stretches(long from, long to, long next, long last) {
-    stretches.add(line(from, to));
-    stretches.add(line(next, last));
+  /// Says that a gap takes a column, so no deck may be in it.
+  HandBuilt gap(long x, long z) {
+    gaps.add(new Position(x, 0, z));
     return this;
-  }
-
-  private static Set<Position> line(long from, long to) {
-    return Set.copyOf(cellsOf(box(from, 10, 1, to, 10, 1)));
   }
 
   /// Leaves a block out of the snapshot.
@@ -353,12 +348,14 @@ final class HandBuilt {
             stretch,
             own,
             beside,
-            flooded),
+            flooded,
+            Set.of(),
+            gaps),
         new CheckMembers(
             guides,
             braces,
             supports,
-            new CheckMembers.Asked(clearOverDeck, floating, abutments, maxStep, stretches)));
+            new CheckMembers.Asked(clearOverDeck, floating, abutments, maxStep)));
   }
 
   private static final Set<String> ROCK = Set.of("minecraft:stone");

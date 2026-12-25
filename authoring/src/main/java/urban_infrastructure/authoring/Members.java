@@ -41,30 +41,7 @@ final class Members {
         frame.spec.clearOverDeck(),
         frame.spec.floating(),
         CheckMembers.Bearing.valueOf(frame.spec.abutmentBearing().name()),
-        frame.request.choices().maxStep(),
-        stretches());
-  }
-
-  /// The station columns of each stretch of deck between gaps, none where the deck has no gap.
-  private List<Set<Position>> stretches() {
-    if (frame.request.choices().gaps().isEmpty()) {
-      return List.of();
-    }
-    List<Position> stations = frame.request.line().stations();
-    var stretches = new ArrayList<Set<Position>>();
-    Set<Position> stretch = null;
-    for (int station = frame.first; station <= frame.last(); station++) {
-      if (frame.inGap(station)) {
-        stretch = null;
-        continue;
-      }
-      if (stretch == null) {
-        stretch = new LinkedHashSet<>();
-        stretches.add(stretch);
-      }
-      stretch.add(stations.get(station));
-    }
-    return stretches;
+        frame.request.choices().maxStep());
   }
 
   private List<CheckMembers.Guide> guides() {

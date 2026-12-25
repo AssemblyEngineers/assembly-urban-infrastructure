@@ -44,6 +44,12 @@ final class Frame {
   /// The blocks that are not the structure's to set: a host's deck and a tunnel's clear space.
   final Set<Position> reserved = new HashSet<>();
 
+  /// A bridge's own deck as drawn without its gaps, null where it has none.
+  Columns wholeDeck;
+
+  /// The offsets at which a bridge's own deck has a surface.
+  final Set<Long> surfaced = new HashSet<>();
+
   /// The blocks of a host's deck, which are among [#reserved].
   final Set<Position> hostDeck = new HashSet<>();
 
@@ -56,6 +62,12 @@ final class Frame {
   final Map<Position, Long> deckFloors = new HashMap<>();
 
   private final Box site;
+
+  /// The station of each column, and whether each column asked about so far has no deck, once
+  /// [#gapped] asks.
+  private Abreast abreast;
+
+  private final Map<Position, Boolean> gappedColumns = new HashMap<>();
 
   /// The sections of the kit as built so far, and the line's runs and the headings of its stations,
   /// once a section asks for them.
@@ -101,10 +113,35 @@ final class Frame {
     return first + length;
   }
 
+  /// How far to either side of the line a bridge's own deck has a surface in every column, -1 where
+  /// it has none on the line.
+  long surfaceReach() {
+    long reach = -1;
+    while (surfaced.contains(reach + 1) && surfaced.contains(-reach - 1)) {
+      reach++;
+    }
+    return reach;
+  }
+
   /// Whether a bridge builds no deck at a line station.
   boolean inGap(int station) {
     return request.choices().gaps().stream()
         .anyMatch(gap -> station >= gap.from() && station <= gap.to());
+  }
+
+  /// Whether a bridge builds no deck in the column of a block. Each column belongs to one station,
+  /// as [Abreast] says, so a gap takes the columns of its stations and no others, with its ends
+  /// square to the line.
+  boolean gapped(Position block) {
+    if (request.choices().gaps().isEmpty()) {
+      return false;
+    }
+    if (abreast == null) {
+      StructureLine line = request.line();
+      abreast = new Abreast(line.corners(), line.radii(), line.stations(), first, last());
+    }
+    return gappedColumns.computeIfAbsent(
+        new Position(block.x(), 0, block.z()), column -> inGap(abreast.station(column)));
   }
 
   /// The height of the line at a line station, which is the surface of a deck there.

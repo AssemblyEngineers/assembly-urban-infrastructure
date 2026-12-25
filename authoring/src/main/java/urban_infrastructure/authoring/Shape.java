@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiPredicate;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -26,6 +27,12 @@ final class Shape {
         .computeIfAbsent(across, _ -> new TreeMap<>())
         .computeIfAbsent(station, _ -> new ArrayList<>())
         .add(new Run(Math.toIntExact(bottom), Math.toIntExact(top), part));
+  }
+
+  /// Leaves out the cells of the stations of an offset that `kept` refuses.
+  void keep(BiPredicate<Long, Integer> kept) {
+    columns.forEach(
+        (across, stations) -> stations.keySet().removeIf(station -> !kept.test(across, station)));
   }
 
   /// Adds the blocks of every cell, over the stations they are drawn at.

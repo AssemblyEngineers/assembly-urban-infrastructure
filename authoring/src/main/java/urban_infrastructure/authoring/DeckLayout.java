@@ -55,13 +55,19 @@ final class DeckLayout {
         frame.left = Math.min(frame.left, section.across());
         frame.right = Math.max(frame.right, section.across());
         drop = Math.min(drop, section.up());
-        // A gap has the deck's width and depth about it, and none of its blocks.
-        if (!frame.inGap(s)) {
-          add(shape, section, s);
-        }
+        add(shape, section, s);
       }
     }
     shape.join();
+    // A gap has the deck's width and depth about it, and none of its blocks. The deck is drawn as
+    // without one, and a cell whose blocks are all in a gap goes here. One with some of its blocks
+    // in a gap stays until the layout is done, and then DeckGaps cuts it.
+    if (!frame.request.choices().gaps().isEmpty()) {
+      frame.wholeDeck = new Columns();
+      shape.claim(frame.wholeDeck, PartClasses.DECK, null, 0);
+      shape.keep((across, station) ->
+          frame.walk.stretch(across, station).stream().anyMatch(at -> !frame.gapped(at)));
+    }
     shape.claim(frame.columns, PartClasses.DECK, null, 0);
   }
 
@@ -73,13 +79,16 @@ final class DeckLayout {
     long across = section.across();
     // An offset that cannot be laid past a bend is left to the lowering, whose stop names the deck.
     if (frame.walk.fitsAt(across)) {
-      frame.walk.stretch(across, station).forEach(at -> floor(at, line + section.up()));
+      frame.walk.stretch(across, station).stream()
+          .filter(at -> !frame.gapped(at))
+          .forEach(at -> floor(at, line + section.up()));
     }
     if (section.up() < 0) {
       Part under = frame.part(PartClasses.Kind.STRUCTURE, PartClasses.DECK, state);
       shape.add(across, station, line + section.up(), line + Math.min(section.toUp(), -1), under);
     }
     if (section.up() <= 0 && section.toUp() >= 0) {
+      frame.surfaced.add(across);
       Part surface = frame.part(PartClasses.Kind.DECK_SURFACE, PartClasses.DECK, state);
       shape.add(across, station, line, line, surface);
     }

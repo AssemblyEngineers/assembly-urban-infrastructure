@@ -55,6 +55,7 @@ public final class TypeLayout {
   private final List<Placement> supports;
   private final CheckMembers members;
   private final List<Position> grounded;
+  private final long surfaceReach;
 
   private TypeLayout(
       SolvedLine line,
@@ -65,7 +66,8 @@ public final class TypeLayout {
       List<SolvedCell> joins,
       List<Box> carried,
       SupportLayout supports,
-      CheckMembers members) {
+      CheckMembers members,
+      long surfaceReach) {
     this.line = line;
     this.cells = List.copyOf(cells);
     this.deckTags = Set.copyOf(deckTags);
@@ -76,6 +78,7 @@ public final class TypeLayout {
     this.carried = List.copyOf(carried);
     this.supports = supports == null ? List.of() : List.copyOf(supports.placements());
     this.members = members;
+    this.surfaceReach = surfaceReach;
     this.grounded = supports == null ? List.of() : List.copyOf(supports.grounded());
   }
 
@@ -115,6 +118,12 @@ public final class TypeLayout {
   /// What the layout built and joined, for a `CheckRequest`. Only a bridge has any.
   public CheckMembers members() {
     return members;
+  }
+
+  /// How far to either side of the line a bridge's own deck has a surface in every column, -1 where
+  /// it has none on the line.
+  long surfaceReach() {
+    return surfaceReach;
   }
 
   /// Where the ground stands for a column of a support, at the height that the column would reach.
@@ -226,31 +235,29 @@ public final class TypeLayout {
       List<Position> clear,
       Map<GuideRun, Set<Position>> drawn) {
     frame.reserved.addAll(clear);
-    // What the columns lower to before anything is given up, which only a bend can make less of.
-    Form.Sweep whole =
-        frame.reserved.isEmpty() ? null : Emitter.sweep(frame, frame.columns, List.of(), List.of());
+    Form.Sweep whole = beforeGivingUp(frame);
     var spare = new Spare(frame);
     release(frame, spare);
+    List<SolvedCell> besideGaps = DeckGaps.cut(frame, spare);
 
     var braces = new BraceLayout(frame, guides, legs);
     braces.lay();
     var slots = new SlotLayout(frame, guides, legs);
     slots.lay();
     SolvedLine line = emit(frame, slots, braces, supports);
-    boolean own =
-        frame.spec.kind() == StructureType.Kind.BRIDGE
-            && frame.request.deck() instanceof TypeDeck.Own;
-    String tag = PartClasses.tag(PartClasses.DECK);
-    Set<String> deck = own ? Set.of(tag, Emitter.odd(tag)) : Set.of();
-    var cells = new ArrayList<>(spare.cells(braces.cells()));
+    Set<String> deck = deckTags(frame);
+    var cells = new ArrayList<>(besideGaps);
+    addLineCells(cells, spare.cells(braces.cells()));
     List<SolvedCell> joins = List.of();
     var closing = new Closing(frame, braces.cells(), braces.joints(), cells);
     boolean lowered =
-        !frame.reserved.isEmpty() && closing.fills(line.sweep(), spare.isEmpty() ? null : whole);
+        (!frame.reserved.isEmpty() || !spare.isEmpty() || !besideGaps.isEmpty())
+            && closing.fills(line.sweep(), spare.isEmpty() ? null : whole);
     if (lowered && tunnel != null) {
       closing.clearSpace(clear, tunnel);
     }
-    // Only beside a host's deck or a clear space is anything saved that a joint could take.
+    // Only beside a host's deck, a clear space or the rim of a gap is anything saved that a joint
+    // could take.
     if (braces.yieldJoints(closing::swept, cells)) {
       line = emit(frame, slots, braces, supports);
     }
@@ -267,7 +274,32 @@ public final class TypeLayout {
             ? Members.of(frame, drawn, supports, braces)
             : CheckMembers.none();
     return new TypeLayout(
-        line, cells, deck, clear, braces, joins, carriedBoxes(frame), supports, members);
+        line,
+        cells,
+        deck,
+        clear,
+        braces,
+        joins,
+        carriedBoxes(frame),
+        supports,
+        members,
+        frame.surfaceReach());
+  }
+
+  /// What the columns lower to before anything is given up, which only a bend can make less of, or
+  /// null where nothing is given up.
+  private static Form.Sweep beforeGivingUp(Frame frame) {
+    boolean givesUp = !frame.reserved.isEmpty() || !frame.request.choices().gaps().isEmpty();
+    return givesUp ? Emitter.sweep(frame, frame.columns, List.of(), List.of()) : null;
+  }
+
+  /// The tags of the cells of a deck that the bridge builds itself, none for any other.
+  private static Set<String> deckTags(Frame frame) {
+    boolean own =
+        frame.spec.kind() == StructureType.Kind.BRIDGE
+            && frame.request.deck() instanceof TypeDeck.Own;
+    String tag = PartClasses.tag(PartClasses.DECK);
+    return own ? Set.of(tag, Emitter.odd(tag)) : Set.of();
   }
 
   /// The boxes of the host's deck along the stretch, none where no deck is carried.
@@ -311,8 +343,8 @@ public final class TypeLayout {
         closing::unlined);
   }
 
-  /// Adds the blocks of the saved lines. A block given up by a stretch of a higher rank than a
-  /// brace is among the cells already, and keeps it.
+  /// Adds the blocks of the saved lines, or others, where no cell is yet. A block given up by a
+  /// stretch of a higher rank than a brace is among the cells already, and keeps it.
   private static void addLineCells(List<SolvedCell> cells, List<SolvedCell> saved) {
     Set<Position> taken = new HashSet<>();
     cells.forEach(cell -> taken.add(cell.at()));

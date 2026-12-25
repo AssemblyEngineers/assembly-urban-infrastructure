@@ -47,7 +47,7 @@ import urban_infrastructure.authoring.KeepOut;
 ///   stay that element's, and a column, a cap and the floating search go through them as through
 ///   the structure's own
 /// @param carriedStretch those of `carried` along the structure's own stretch, or none.
-///   `deck_is_continuous` reads them, and only they are tried for lying on natural bearing, so that
+///   `deck_is_continuous` reads them, and only they are tried for lying on natural ground, so that
 ///   the ground under the rest of the carried deck is not read. A stretch that passes over itself
 ///   at another height fails `deck_is_continuous`, which reads the highest block of a column
 /// @param own the cells the structure has recorded as its own, which it may replace and remove
@@ -57,6 +57,8 @@ import urban_infrastructure.authoring.KeepOut;
 /// @param flooded those of `removed` that the plan leaves water in, in place of half a plant
 /// @param left the cells whose water is not the plan's doing: parts of fixtures that keep the water
 ///   they stand with, and cells the game fills once they are cleared. None of them is a new source
+/// @param gapColumns the columns that a gap of a bridge takes, where no deck may be, none for a
+///   structure without gaps. Only the x and z of each say which column it is
 public record CheckRequest(
     CheckKind kind,
     KeepOut keepOut,
@@ -72,7 +74,44 @@ public record CheckRequest(
     Set<Position> own,
     Set<Position> cleared,
     Set<Position> flooded,
-    Set<Position> left) {
+    Set<Position> left,
+    Set<Position> gapColumns) {
+  /// A request of a structure without gaps.
+  public CheckRequest(
+      CheckKind kind,
+      KeepOut keepOut,
+      Map<Position, LoweredCell> cells,
+      Set<Position> removed,
+      Box declared,
+      CheckWorld world,
+      List<CheckClearance> roads,
+      List<CheckClearance> water,
+      Set<Position> deckColumns,
+      Set<Position> carried,
+      Set<Position> carriedStretch,
+      Set<Position> own,
+      Set<Position> cleared,
+      Set<Position> flooded,
+      Set<Position> left) {
+    this(
+        kind,
+        keepOut,
+        cells,
+        removed,
+        declared,
+        world,
+        roads,
+        water,
+        deckColumns,
+        carried,
+        carriedStretch,
+        own,
+        cleared,
+        flooded,
+        left,
+        Set.of());
+  }
+
   /// A request whose every source is the plan's doing.
   public CheckRequest(
       CheckKind kind,
@@ -134,5 +173,6 @@ public record CheckRequest(
     cleared = Set.copyOf(cleared);
     flooded = Set.copyOf(flooded);
     left = Set.copyOf(left);
+    gapColumns = Set.copyOf(gapColumns);
   }
 }

@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
@@ -19,6 +21,7 @@ import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedCell;
@@ -65,6 +68,7 @@ final class BridgeCheck {
     Stream.concat(lowered.cells().keySet().stream(), removed.stream())
         .filter(at -> block(design, at).isPresent() && record.owns(at))
         .forEach(own::add);
+    DeckColumns deck = deckColumns(design, layout.surfaceReach(), lowered);
     return new CheckRequest(
         CheckKind.BRIDGE,
         design.keepOut(),
@@ -74,26 +78,64 @@ final class BridgeCheck {
         world,
         roads,
         List.of(new CheckClearance(water(design, lowered), design.clearOverWater())),
-        deckColumns(design),
+        deck.covered(),
         design.carried(),
         design.stretch(),
         own,
         changes.cleared(),
-        changes.flooded());
+        changes.flooded(),
+        Set.of(),
+        deck.open());
   }
 
-  /// The station columns that the deck has to cover: those of the stretch that are in no gap.
-  private static Set<Position> deckColumns(BridgeDesign design) {
+  /// The columns that the deck has to cover, and those that no deck may be in.
+  private record DeckColumns(Set<Position> covered, Set<Position> open) {}
+
+  /// A deck without a gap has to cover the column of every station of the stretch. With gaps, every
+  /// column of the line's band belongs to a station, as [Abreast] says, and is judged by it: a deck
+  /// has to be there, or in a gap may not be. What the layout left out is not read here, so that
+  /// this can find it wrong.
+  ///
+  /// @param reach how far to either side of the line the deck has a surface in every column
+  private static DeckColumns deckColumns(BridgeDesign design, long reach, Lowered lowered) {
     StructureLine line = design.line();
-    var columns = new HashSet<Position>();
-    for (int station = line.first(); station <= line.last(); station++) {
-      int at = station;
-      if (design.request().choices().gaps().stream()
-          .noneMatch(gap -> at >= gap.from() && at <= gap.to())) {
-        columns.add(line.stations().get(station));
+    var stations = line.stations().subList(line.first(), line.last() + 1);
+    List<TypeRequest.Gap> gaps = design.request().choices().gaps();
+    if (gaps.isEmpty()) {
+      return new DeckColumns(Set.copyOf(stations), Set.of());
+    }
+
+    var abreast =
+        new Abreast(line.corners(), line.radii(), line.stations(), line.first(), line.last());
+    Predicate<Position> gapped =
+        column -> {
+          int station = abreast.station(column);
+          return gaps.stream().anyMatch(gap -> station >= gap.from() && station <= gap.to());
+        };
+    var covered = new HashSet<Position>(stations);
+    if (reach >= 0) {
+      for (Path.BandCell cell : line.line().cells(2 * reach + 1)) {
+        Position at = cell.at();
+        int station = abreast.station(at);
+        covered.add(new Position(at.x(), line.stations().get(station).y(), at.z()));
       }
     }
-    return columns;
+    covered.removeIf(gapped);
+    var open =
+        lowered.cells().entrySet().stream()
+            .filter(cell -> cell.getValue().part().filter(BridgeCheck::deck).isPresent())
+            .map(cell -> new Position(cell.getKey().x(), 0, cell.getKey().z()))
+            .collect(Collectors.toCollection(HashSet::new));
+    line.line()
+        .cells(2 * (reach + 1) + 1)
+        .forEach(cell -> open.add(new Position(cell.at().x(), 0, cell.at().z())));
+    open.removeIf(gapped.negate());
+    return new DeckColumns(covered, open);
+  }
+
+  /// Whether a part is of a deck.
+  private static boolean deck(Part part) {
+    return part.tag().replaceAll("x$", "").equals(PartClasses.tag(PartClasses.DECK));
   }
 
   /// The surface of any water within the clear height under the deck and what hangs from it, as the

@@ -50,21 +50,13 @@ public record CheckMembers(
   /// @param floating whether cells need no path to the ground
   /// @param abutments what the abutments stand on
   /// @param maxStep the largest step between two columns of the deck that share a side
-  /// @param stretches the station columns of each stretch of deck between gaps, none for a deck
-  ///   without a gap
-  public record Asked(
-      long clearOverDeck,
-      boolean floating,
-      Bearing abutments,
-      long maxStep,
-      List<Set<Position>> stretches) {
+  public record Asked(long clearOverDeck, boolean floating, Bearing abutments, long maxStep) {
     /// What holds where nothing is written.
-    public static final Asked DEFAULT = new Asked(4, false, Bearing.ROCK, 1, List.of());
+    public static final Asked DEFAULT = new Asked(4, false, Bearing.ROCK, 1);
 
-    /// Copies the stretches.
+    /// Refuses a record without a bearing.
     public Asked {
       Objects.requireNonNull(abutments, "an abutment stands on something");
-      stretches = stretches.stream().map(Set::copyOf).toList();
     }
   }
 

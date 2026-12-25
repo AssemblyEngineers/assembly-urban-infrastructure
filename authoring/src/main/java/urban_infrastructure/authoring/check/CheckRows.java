@@ -63,8 +63,9 @@ final class CheckRows {
               CheckJoined::overlapping),
           new CheckRow(
               "deck_is_continuous",
-              "The deck covers every station that is not in a gap, in one piece between gaps, with no"
-                  + " hole and no step larger than max_step.",
+              "The deck covers every column of a station that is not in a gap and none of one that"
+                  + " is, is in one piece where it has no gap, and has no hole and no step larger"
+                  + " than max_step.",
               BRIDGES,
               CheckDeck::broken),
           new CheckRow(

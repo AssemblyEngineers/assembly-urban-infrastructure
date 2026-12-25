@@ -609,12 +609,11 @@ final class BraceLayout {
     }
     for (long across = frame.left; across <= frame.right; across++) {
       for (int station = frame.first; station <= frame.last(); station++) {
-        if (frame.inGap(station)) {
-          continue;
-        }
         long top = frame.world(frame.line(station));
         for (Position at : frame.walk.stretch(across, station)) {
-          tops.merge(new Position(at.x(), 0, at.z()), top, Math::max);
+          if (!frame.gapped(at)) {
+            tops.merge(new Position(at.x(), 0, at.z()), top, Math::max);
+          }
         }
       }
     }

@@ -2,6 +2,7 @@ package urban_infrastructure.authoring.check;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.check.HandBuilt.BEAM;
 import static urban_infrastructure.authoring.check.HandBuilt.DECK;
 import static urban_infrastructure.authoring.check.HandBuilt.assertOnly;
@@ -71,31 +72,24 @@ final class CheckDeckTest {
 
   @Test
   void aGapTheDesignAsksForLeavesTwoPiecesOfDeck() {
-    HandBuilt broken = gapped(HandBuilt.bridge());
+    HandBuilt broken = gapped(HandBuilt.bridge(), false);
     assertEquals(List.of(DECK_ROW), List.copyOf(failed(broken.check()).keySet()));
 
-    assertSound(gapped(HandBuilt.bridge()).stretches(0, 2, 6, 10));
+    assertSound(gapped(HandBuilt.bridge(), true));
   }
 
   @Test
-  void aBreakThatNoGapAsksForStillBreaksTheDeck() {
-    HandBuilt bridge = gapped(HandBuilt.bridge()).stretches(0, 2, 6, 10);
-    bridge.without(8, 10, 0).without(8, 10, 1).without(8, 10, 2);
+  void noDeckStandsInAColumnThatAGapTakes() {
+    HandBuilt bridge = gapped(HandBuilt.bridge(), true).set(4, 10, 1, DECK);
 
-    // The stretch from 6 to 10 keeps its larger piece, the two columns past the break, and
-    // station 8 has no deck.
-    var broken = failed(bridge.check()).get(DECK_ROW);
+    assertEquals(List.of(at(4, 10, 1)), failed(bridge.check()).get(DECK_ROW));
+  }
 
-    assertEquals(
-        Set.of(
-            at(8, 10, 1),
-            at(9, 10, 0),
-            at(9, 10, 1),
-            at(9, 10, 2),
-            at(10, 10, 0),
-            at(10, 10, 1),
-            at(10, 10, 2)),
-        Set.copyOf(broken));
+  @Test
+  void aColumnOutsideAGapStillHasToHaveADeck() {
+    HandBuilt bridge = gapped(HandBuilt.bridge(), true).without(8, 10, 1).covers(8, 10, 1);
+
+    assertTrue(failed(bridge.check()).get(DECK_ROW).contains(at(8, 10, 1)));
   }
 
   @Test
@@ -114,10 +108,15 @@ final class CheckDeckTest {
   }
 
   /// The bridge with no deck at x 3, 4 and 5, which its stations there do not ask for.
-  private static HandBuilt gapped(HandBuilt bridge) {
+  ///
+  /// @param told whether the check is told that a gap takes those columns
+  private static HandBuilt gapped(HandBuilt bridge, boolean told) {
     for (long x = 3; x <= 5; x++) {
       for (long z = 0; z <= 2; z++) {
         bridge.without(x, 10, z);
+        if (told) {
+          bridge.gap(x, z);
+        }
       }
       bridge.covers(x, 10, 1, false);
     }

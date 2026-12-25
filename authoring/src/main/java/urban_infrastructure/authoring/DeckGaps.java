@@ -1,0 +1,111 @@
+package urban_infrastructure.authoring;
+
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SolvedCell;
+
+/// Cuts the gaps out of a bridge's own deck. The Engine lays a section over its whole stretch and
+/// fills holes between sections side by side, so leaving stretches out of the sweep loses blocks
+/// beside a gap too. Every block of the deck outside a gap is one that the deck drawn without gaps
+/// has, as the Engine lowers it: what the cut sweep no longer sets is saved one by one. Which of
+/// two sections has a block they share stays the Engine's to say, by the keys of the sweep.
+final class DeckGaps {
+  private static final Comparator<Position> ORDER =
+      Comparator.comparingLong(Position::x)
+          .thenComparingLong(Position::z)
+          .thenComparingLong(Position::y);
+
+  private final Frame frame;
+
+  private DeckGaps(Frame frame) {
+    this.frame = frame;
+  }
+
+  /// Gives up every run of the sweep that reaches into a gap or would set a block of the deck as
+  /// the deck without gaps does not.
+  ///
+  /// @param spare takes what parts other than the deck gave up
+  /// @return the cells of the deck to save, none for a bridge without gaps
+  static List<SolvedCell> cut(Frame frame, Spare spare) {
+    if (frame.wholeDeck == null) {
+      return List.of();
+    }
+    var gaps = new DeckGaps(frame);
+    gaps.release(spare);
+    return gaps.patch(spare);
+  }
+
+  private void release(Spare spare) {
+    for (long across : frame.columns.offsets()) {
+      for (int station = frame.first; station <= frame.last(); station++) {
+        if (frame.walk.stretch(across, station).stream().anyMatch(frame::gapped)) {
+          int at = station;
+          // The deck's cells are not kept aside: those outside a gap are found again in the patch.
+          frame.columns.release(
+              across,
+              station,
+              height -> frame.columns.rank(across, at, height) == PartClasses.DECK);
+        }
+      }
+    }
+  }
+
+  /// The blocks of the deck outside every gap that the sweep does not set as a deck. A run that
+  /// reaches one of them would set it too, so it is given up, which can add more.
+  private List<SolvedCell> patch(Spare spare) {
+    var drawn = new TreeMap<Position, LoweredCell>(ORDER);
+    drawn.putAll(lower(frame.wholeDeck));
+    drawn.keySet().removeIf(frame::gapped);
+    while (true) {
+      Map<Position, LoweredCell> swept = lower(frame.columns);
+      var missing = new TreeMap<Position, LoweredCell>(drawn);
+      missing.keySet().removeIf(at -> swept.containsKey(at) && deck(swept.get(at)));
+      if (!releaseAt(missing.keySet(), spare)) {
+        return missing.entrySet().stream()
+            .map(cell -> new SolvedCell(cell.getKey(), null, cell.getValue().part().orElseThrow()))
+            .toList();
+      }
+    }
+  }
+
+  /// Whether a cell is one of a deck, at a station with an even number or an odd one.
+  static boolean deck(LoweredCell cell) {
+    String tag = PartClasses.tag(PartClasses.DECK);
+    return cell.part()
+        .filter(part -> part.tag().equals(tag) || part.tag().equals(Emitter.odd(tag)))
+        .isPresent();
+  }
+
+  /// Gives up the cells of the runs that reach a block, and says whether there were any.
+  private boolean releaseAt(Set<Position> blocks, Spare spare) {
+    var released = new HashSet<Position>();
+    for (long across : frame.columns.offsets()) {
+      for (int station = frame.first; station <= frame.last(); station++) {
+        int at = station;
+        List<Columns.Span> given =
+            frame.columns.release(
+                across,
+                station,
+                height -> frame.blocks(across, at, height).stream().anyMatch(blocks::contains));
+        given.forEach(run -> released.addAll(frame.blocks(across, at, run.bottom())));
+        spare.add(
+            across, station, given.stream().filter(run -> run.rank() != PartClasses.DECK).toList());
+      }
+    }
+    return !released.isEmpty();
+  }
+
+  private Map<Position, LoweredCell> lower(Columns columns) {
+    var sweep = Emitter.sweep(frame, columns, List.of(), List.of());
+    return frame.request.lower().apply(List.of(sweep)) instanceof Lowered lowered
+        ? lowered.cells()
+        : Map.of();
+  }
+}

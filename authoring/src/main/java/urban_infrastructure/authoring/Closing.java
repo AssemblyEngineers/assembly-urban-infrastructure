@@ -89,6 +89,7 @@ final class Closing {
     // A joint gives way to them, so it does not count as built here.
     lower(whole).entrySet().stream()
         .filter(cell -> !lined(cell.getKey()) && !frame.reserved.contains(cell.getKey()))
+        .filter(cell -> !(DeckGaps.deck(cell.getValue()) && frame.gapped(cell.getKey())))
         .sorted(Map.Entry.comparingByKey(ORDER))
         .forEach(cell -> add(cell.getKey(), cell.getValue().part().orElseThrow()));
     return !after.isEmpty();

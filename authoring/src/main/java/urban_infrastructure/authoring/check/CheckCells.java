@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Part;
@@ -25,6 +26,8 @@ final class CheckCells {
   static final int ABUTMENT = 500;
 
   private static final int FIRST_SUPPORT = 600;
+
+  private static final int DECK = 900;
 
   /// The same for a brace: the rank of the first record of braces, the rank below which no brace
   /// is, and that of the first record's joint. A later record ranks one lower, its joint too.
@@ -161,6 +164,16 @@ final class CheckCells {
     return part.role().spatialClass() == SpatialClass.BODY && tag.matches()
         ? Optional.of(tag)
         : Optional.empty();
+  }
+
+  /// The set cells of the structure's own deck, of whatever class they are.
+  Stream<Position> deckParts() {
+    return set.entrySet().stream()
+        .filter(cell -> {
+          Matcher tag = TAG.matcher(cell.getValue().part().orElseThrow().tag());
+          return tag.matches() && Integer.parseInt(tag.group(1)) == DECK;
+        })
+        .map(Map.Entry::getKey);
   }
 
   static boolean abutment(int rank) {

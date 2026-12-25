@@ -259,12 +259,22 @@ final class SupportRows {
     return lowest;
   }
 
-  private Map<Position, Long> hanging() {
-    var lowest = new HashMap<Position, Long>();
+  /// The bottom of the deck, the bridge's own or a carried one, in each of its columns.
+  private void underDeck(Map<Position, Long> lowest) {
     if (!(frame.request.deck() instanceof TypeDeck.Carried(long width, long deep))) {
+      TypeSpec.Ends ends = frame.spec.abutments();
       for (int station = frame.first; station <= frame.last(); station++) {
-        for (long across = frame.left; across <= frame.right && !frame.inGap(station); across++) {
-          hangs(lowest, across, station, deck.soffit(station));
+        // An abutment stands whole under a gap over its end, and needs its ground there as
+        // without one.
+        boolean abutted =
+            station == frame.first && ends.atStart() || station == frame.last() && ends.atEnd();
+        for (long across = frame.left; across <= frame.right; across++) {
+          for (Position at : frame.walk.stretch(across, station)) {
+            if (abutted || !frame.gapped(at)) {
+              lowest.merge(
+                  new Position(at.x(), 0, at.z()), frame.world(deck.soffit(station)), Math::min);
+            }
+          }
         }
       }
     } else {
@@ -279,11 +289,19 @@ final class SupportRows {
         }
       }
     }
+  }
+
+  private Map<Position, Long> hanging() {
+    var lowest = new HashMap<Position, Long>();
+    underDeck(lowest);
     for (long across : frame.columns.offsets()) {
       for (int station = frame.first; station <= frame.last(); station++) {
         List<Columns.Span> spans = frame.columns.at(across, station);
         if (!spans.isEmpty()) {
-          hangs(lowest, across, station, spans.getFirst().bottom());
+          Columns.Span low = spans.getFirst();
+          for (Position at : built(across, station, low)) {
+            lowest.merge(new Position(at.x(), 0, at.z()), frame.world(low.bottom()), Math::min);
+          }
         }
       }
     }
@@ -302,7 +320,9 @@ final class SupportRows {
       for (int station = frame.first; station <= frame.last(); station++) {
         Optional<Columns.Span> top = frame.columns.highest(across, station);
         if (top.isPresent()) {
-          rises(highest, across, station, top.get().top());
+          for (Position at : built(across, station, top.get())) {
+            highest.merge(new Position(at.x(), 0, at.z()), frame.world(top.get().top()), Math::max);
+          }
         }
       }
     }
@@ -336,10 +356,12 @@ final class SupportRows {
     }
   }
 
-  private void rises(Map<Position, Long> highest, long across, int station, long height) {
-    for (Position at : frame.walk.stretch(across, station)) {
-      highest.merge(new Position(at.x(), 0, at.z()), frame.world(height), Math::max);
-    }
+  /// The blocks of a cell that a run of it is built in: a deck's run has none in a gap.
+  private List<Position> built(long across, int station, Columns.Span run) {
+    List<Position> stretch = frame.walk.stretch(across, station);
+    return run.rank() == PartClasses.DECK
+        ? stretch.stream().filter(at -> !frame.gapped(at)).toList()
+        : stretch;
   }
 
   private Supports.Row row(TypeSpec.Support support) {
