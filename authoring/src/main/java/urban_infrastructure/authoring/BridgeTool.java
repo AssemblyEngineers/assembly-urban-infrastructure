@@ -229,7 +229,7 @@ final class BridgeTool implements Tool {
     @Override
     public State range(Name range, Rational from, Rational to) {
       boolean onRoad = carried || !road.isEmpty();
-      if (drawn || !onRoad || !range.equals(STATIONS) || !span(from, to)) {
+      if (!onRoad || !range.equals(STATIONS) || !span(from, to)) {
         throw new ToolInputRefused();
       }
       stretch =
