@@ -340,6 +340,41 @@ def follow_a_road_over_gentle_banks(ae, site):
         assert not again, again[:4]
 
 
+def follow_a_moved_host(ae, site):
+    """Lamps at the places of a bridge's slot wait for a bridge that moved, stay stale once it is
+    solved alone, and are solved after it."""
+    fixture_bridge.prepare(site, fixture_bridge.own("arch", 16))
+    (site / "lamps.ae").write_text(
+        "fixtures lamps {\n  carries = arch\n  slot = parapet\n  part = lamp_single\n"
+        "  every = 8\n}\n"
+    )
+    inputs = fixture_bridge.selectors(site)
+    designs = {
+        "arch": ("bridge.ae", fixture_bridge.BRIDGE_FILES),
+        "lamps": ("lamps.ae", STRUCTURE_FILES),
+    }
+
+    def settle_both():
+        results = solve_stale(ae, site, inputs)
+        assert list(results) == ["arch", "lamps"], list(results)
+        for name, result in results.items():
+            assert result["outcome"] == "done", (name, result)
+            design, members = designs[name]
+            accept_solution(site, result, name, members, design)
+        assert solve_stale(ae, site, inputs) == {}
+
+    settle_both()
+    edit(site / "bridge.ae", "[2, -46, 16], [29, -46, 16]", "[2, -46, 14], [29, -46, 14]")
+    assert refused(ae, site, inputs) == [("AE3003", "lamps"), ("AE3005", "arch")]
+    one = ("arch", "--component", "urban_infrastructure", "--solver", "bridge")
+    result = run(ae, site, "solve", *one, *inputs)[-1]["result"]
+    accept_solution(site, result, "arch", fixture_bridge.BRIDGE_FILES, "bridge.ae")
+    assert refused(ae, site, inputs) == [("AE3005", "lamps")]
+    assert list(solve_stale(ae, site, inputs)) == ["lamps"]
+    edit(site / "bridge.ae", "[2, -46, 14], [29, -46, 14]", "[2, -46, 16], [29, -46, 16]")
+    settle_both()
+
+
 def refuse_a_cycle(ae, site, inputs):
     """A structure that names an earthwork that fits it has no order with it. The run stops before
     any job, the stale road's too, names both, and leaves the solved files as they are."""
@@ -385,6 +420,7 @@ STALENESS_CHECKS = tuple(
             follow_a_built_bridge,
             shorten_a_built_bridge,
             follow_a_road_over_gentle_banks,
+            follow_a_moved_host,
         ),
     )
 )

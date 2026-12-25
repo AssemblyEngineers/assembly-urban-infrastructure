@@ -1,0 +1,425 @@
+package urban_infrastructure.authoring;
+
+import earthworks.authoring.NaturalGround;
+import earthworks.authoring.Refusal;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.assemblyengine.authoring.api.Job;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.authoring.api.LoweringRefused;
+import org.assemblyengine.authoring.api.Outcome;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.SolvedMember;
+import org.assemblyengine.authoring.api.Solver;
+import org.assemblyengine.authoring.api.Stop;
+import org.assemblyengine.authoring.api.StopSubject;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.kit.Kit;
+import org.assemblyengine.extension.api.lowering.Anchor;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Key;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.lowering.Place;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Path;
+import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.Bridge;
+import urban_infrastructure.Fixtures;
+import urban_infrastructure.SolvedCell;
+import urban_infrastructure.SolvedLine;
+import urban_infrastructure.SolvedSupport;
+import urban_infrastructure.StructureMembers;
+import urban_infrastructure.authoring.check.CheckClearance;
+import urban_infrastructure.authoring.check.CheckKind;
+import urban_infrastructure.authoring.check.CheckReport;
+import urban_infrastructure.authoring.check.CheckRequest;
+import urban_infrastructure.authoring.check.CheckWorld;
+import urban_infrastructure.authoring.check.StructureCheck;
+
+/// Places the parts of a `fixtures` element. A spot that cannot take its part is skipped and saved
+/// with its reason, and a member that cannot be read stops the solve.
+///
+/// [FixtureSpots] says where parts are wanted, [FixturePlacement] stands them, [FixtureRuns] joins
+/// them, [BridgeWater] says which of their blocks hold water, [FixtureChanges] plans what else
+/// changes, and the independent [check][StructureCheck] looks at the finished cells. The ground
+/// history is that of every structure, so parts that move give back what they covered.
+final class FixtureSolver implements Solver {
+  private static final int REVISION = 1;
+
+  @Override
+  public Outcome solve(Problem problem, Job job) {
+    try {
+      return solve(problem);
+    } catch (Refusal refused) {
+      return refused.stopped();
+    } catch (SolvedWriter.TooLarge | SolvedWriter.Unlayable unwritable) {
+      boolean carries = problem.element().has(StructureMembers.CARRIES.name());
+      Name line = (carries ? StructureMembers.CARRIES : StructureMembers.PATH).name();
+      return stopped(problem, unwritable.getMessage(), line);
+    }
+  }
+
+  /// What a solve has placed.
+  record Layout(
+      FixtureSpots spots,
+      List<FixturePlacement.Place> places,
+      List<FixtureRuns.Run> runs,
+      Map<Position, Part> set) {}
+
+  private static Outcome solve(Problem problem) {
+    BridgeRecord record = BridgeRecord.ofFixtures(problem);
+    SnapshotWorld before = record.before();
+    FixtureSpots spots = FixtureSpots.read(problem);
+    Element element = problem.element();
+    Kit kit = element.kitOrDefault(StructureMembers.KIT);
+    FixturePart part = FixturePart.read(problem, kit);
+    Optional<Part> link = link(problem, kit);
+
+    NaturalGround ground = NaturalGround.read(problem);
+    var world =
+        new FixtureWorld(
+            record.beforeItsWater(),
+            ground,
+            spots.host(),
+            spots.cleared(),
+            taken -> stranded(problem, record, before, taken));
+    FixtureLimits limits = FixtureLimits.read(problem, spots.roadway());
+    Layout layout = layout(spots, part, link, world, limits);
+
+    Planned planned = planned(problem, layout, world, record, before);
+    FixtureChanges changes = planned.changes();
+    var cells = new ArrayList<SolvedCell>(planned.laid());
+    cells.addAll(changes.cells());
+
+    Map<Position, LoweredCell> lowered = checked(layout, planned.lowered());
+    Set<Position> removed = changes.removed();
+    var own = new HashSet<Position>();
+    Stream.concat(lowered.keySet().stream(), removed.stream())
+        .filter(at -> record.owns(at) || record.wetted(at))
+        .forEach(own::add);
+    List<CheckClearance> roads =
+        spots.roadway().isEmpty()
+            ? List.of()
+            : List.of(new CheckClearance(spots.roadway(), limits.clear()));
+    CheckReport report =
+        StructureCheck.run(
+            new CheckRequest(
+                CheckKind.FIXTURES,
+                limits.keepOut(),
+                lowered,
+                removed,
+                declared(problem, layout),
+                new CheckWorld(
+                    before,
+                    FixtureWorld.replaceable(ground),
+                    FixtureWorld.solid(ground),
+                    BridgeSolver.WORLD_BOTTOM),
+                roads,
+                List.of(),
+                Set.of(),
+                spots.host().keySet(),
+                Set.of(),
+                own,
+                changes.cleared(),
+                changes.flooded()));
+    Optional<Stopped> failed = report.stopped();
+    if (failed.isPresent()) {
+      return failed.get();
+    }
+
+    ByteBuffer formation = FixtureFormation.of(layout, world, record, problem.bounds().max().y());
+    ByteBuffer file =
+        SolvedWriter.write(
+            REVISION, Fixtures.inputs(element), formation, line(problem, layout), cells, List.of());
+    return new Solution(
+        StructureMembers.SOLVED.name(),
+        file,
+        summary(layout, report),
+        List.of(),
+        List.of(record.encode(file)),
+        List.of(),
+        List.of(new SolvedMember(Bridge.FORMATION.name(), formation)));
+  }
+
+  /// The cells of the parts and the runs as the plan leaves them, and what it changes beside them.
+  ///
+  /// @param laid the cells as the solved file saves them
+  /// @param lowered what the Engine lowers them to
+  private record Planned(List<SolvedCell> laid, Lowered lowered, FixtureChanges changes) {}
+
+  /// Waterlogs the blocks where the game would, as a bridge's are.
+  private static Planned planned(
+      Problem problem,
+      Layout layout,
+      FixtureWorld world,
+      BridgeRecord record,
+      SnapshotWorld before) {
+    var dry =
+        layout.set().entrySet().stream()
+            .map(cell -> new SolvedCell(cell.getKey(), null, cell.getValue()))
+            .toList();
+    Lowered lowered = lower(problem, dry);
+    // Which cells the plan empties does not depend on where its water is, and it has to be known
+    // for that. A record of its own takes what this finds.
+    FixtureChanges emptied =
+        FixtureChanges.of(world, BridgeRecord.ofFixtures(problem), states(lowered), Set.of());
+    BridgeWater.Water water =
+        BridgeWater.of(at -> BridgeCheck.block(before, at), record, lowered, emptied.cells());
+    List<SolvedCell> laid = BridgeWater.with(dry, water.wet());
+    if (!water.wet().isEmpty()) {
+      lowered = lower(problem, laid);
+    }
+    FixtureChanges changes = FixtureChanges.of(world, record, states(lowered), water.flooded());
+    return new Planned(laid, lowered, changes);
+  }
+
+  /// The Engine's own lowering gives each block the states that the plan will write.
+  private static Lowered lower(Problem problem, List<SolvedCell> cells) {
+    if (cells.isEmpty()) {
+      return new Lowered(Map.of(), Map.of());
+    }
+    Map<Position, Part> parts =
+        cells.stream().collect(Collectors.toMap(SolvedCell::at, SolvedCell::part));
+    var lowering = problem.lower(List.of(new Form.Cells(parts)));
+    if (lowering instanceof LoweringRefused refused) {
+      String reason =
+          "The fixtures "
+              + problem.element().name().text()
+              + " cannot be planned: "
+              + String.join(", ", refused.causes())
+              + ".";
+      throw new Refusal(reason, problem.bounds());
+    }
+    return (Lowered) lowering;
+  }
+
+  private static Map<Position, BlockState> states(Lowered lowered) {
+    var states = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);
+    lowered.cells().forEach((at, cell) -> states.put(at, cell.state()));
+    return states;
+  }
+
+  /// The blocks of the runs, or none when the element has no `link`.
+  private static Optional<Part> link(Problem problem, Kit kit) {
+    Element element = problem.element();
+    Name member = Fixtures.LINK.name();
+    if (!element.has(member)) {
+      return Optional.empty();
+    }
+    Name role = element.name(member);
+    if (!kit.hasRole(role)) {
+      String reason =
+          "The kit "
+              + kit.name().text()
+              + " has no role "
+              + role.text()
+              + ", which the link of "
+              + element.name().text()
+              + " names.";
+      throw new Refusal(reason, problem.bounds()).at(new StopSubject(element.name(), member));
+    }
+    return Optional.of(Part.of(Bridge.FIXTURE, Fixtures.LINK_TAG, kit.role(role)));
+  }
+
+  private static Layout layout(
+      FixtureSpots spots,
+      FixturePart part,
+      Optional<Part> link,
+      FixtureWorld world,
+      FixtureLimits limits) {
+    List<FixturePlacement.Place> places = FixturePlacement.place(spots, part, world, limits);
+    var set = new TreeMap<Position, Part>(FixtureChanges.ORDER);
+    places.forEach(place -> set.putAll(place.cells()));
+    List<FixtureRuns.Run> runs = List.of();
+    if (link.isPresent()) {
+      runs = FixtureRuns.join(places, world, limits, Set.copyOf(set.keySet()));
+      for (FixtureRuns.Run run : runs) {
+        run.cells().forEach(at -> set.put(at, link.get()));
+      }
+    }
+    return new Layout(spots, places, runs, set);
+  }
+
+  /// The cells as the check reads them. A part's tag ends in its number, and a run's lists the
+  /// numbers of the two parts of each run through the cell, which the saved tags do not say.
+  private static Map<Position, LoweredCell> checked(Layout layout, Lowered planned) {
+    var tags = new TreeMap<Position, String>(FixtureChanges.ORDER);
+    List<FixturePlacement.Place> places = layout.places();
+    for (int i = 0; i < places.size(); i++) {
+      String tag = Fixtures.PART_TAG + "/" + i;
+      places.get(i).cells().keySet().forEach(at -> tags.put(at, tag));
+    }
+    for (FixtureRuns.Run run : layout.runs()) {
+      String joins = places.indexOf(run.from()) + ":" + places.indexOf(run.to());
+      run.cells()
+          .forEach(
+              at -> tags.merge(at, Fixtures.LINK_TAG + "/" + joins, (of, _) -> of + "," + joins));
+    }
+    var checked = new TreeMap<Position, LoweredCell>(FixtureChanges.ORDER);
+    layout
+        .set()
+        .forEach((at, block) -> {
+          BlockState state = planned.cells().get(at).state();
+          var named =
+              new Part(block.role(), tags.get(at), state, block.firmness(), block.payload());
+          checked.put(at, new LoweredCell(state, Optional.of(named)));
+        });
+    return checked;
+  }
+
+  /// What would be left with nothing to hold it were the blocks in some cells gone: what the Engine
+  /// would leave floating, and the blocks that need one of those cells next to them. Only a cell
+  /// that still holds what it held before the element is taken anew, and what the element itself
+  /// put there is held by nothing, since it goes or stays with this solve.
+  private static List<Position> stranded(
+      Problem problem, BridgeRecord record, SnapshotWorld before, Set<Position> taken) {
+    List<Position> gone =
+        taken.stream()
+            .filter(at -> anew(problem, before, at))
+            .sorted(FixtureChanges.ORDER)
+            .toList();
+    if (gone.isEmpty()) {
+      return List.of();
+    }
+    return Stream.concat(problem.stranded(gone).stream(), HeldBlocks.on(before, gone).stream())
+        .filter(at -> !record.owns(at))
+        .toList();
+  }
+
+  private static boolean anew(Problem problem, SnapshotWorld before, Position at) {
+    Optional<BlockState> held = BridgeCheck.block(before, at);
+    return held.filter(there -> !SupportBlocks.AIR.contains(there.block())).isPresent()
+        && held.equals(BridgeCheck.block(problem.world(), at));
+  }
+
+  /// The box that the element declares: its places, widened by how far its part reaches and as high
+  /// as the part stands over a raised place. It comes from the places and the part, not from the
+  /// cells laid.
+  private static Box declared(Problem problem, Layout layout) {
+    long reach = 1;
+    long down = 4;
+    long up = 4;
+    for (FixturePlacement.Place place : layout.places()) {
+      Position spot = place.spot().at();
+      for (Position at : place.cells().keySet()) {
+        reach = Math.max(reach, Math.abs(at.x() - spot.x()));
+        reach = Math.max(reach, Math.abs(at.z() - spot.z()));
+        down = Math.max(down, spot.y() - at.y() + 4);
+        up = Math.max(up, at.y() - spot.y() + 1);
+      }
+    }
+    var corners = new ArrayList<Position>();
+    for (FixtureSpots.Spot spot : layout.spots().spots()) {
+      Position at = spot.at();
+      corners.add(new Position(at.x() - reach, at.y() - down, at.z() - reach));
+      corners.add(new Position(at.x() + reach, at.y() + up, at.z() + reach));
+    }
+    return BridgeDesign.around(corners);
+  }
+
+  /// The line as a solved file holds it, with a record for each place and each run left out. It has
+  /// no section, since a lowerer of fixtures sets only their cells.
+  private static SolvedLine line(Problem problem, Layout layout) {
+    FixtureSpots spots = layout.spots();
+    Element element = problem.element();
+    var records = new ArrayList<SolvedSupport>();
+    String part = element.name(Fixtures.PART.name()).text();
+    for (FixturePlacement.Place place : layout.places()) {
+      records.add(record(part, place));
+    }
+    for (FixtureRuns.Run run : layout.runs()) {
+      if (run.skip().isPresent()) {
+        records.add(
+            SolvedSupport.skipped(
+                Fixtures.RUN_ENTRY,
+                element.name(Fixtures.LINK.name()).text(),
+                run.from().spot().station(),
+                run.from().spot().side(),
+                run.skip().get().token()));
+      }
+    }
+
+    var path = spots.corners().stream().<Anchor>map(Anchor.At::new).toList();
+    var keys = new ArrayList<Key>();
+    keys.add(new Key(new Place.Station(0), List.of()));
+    if (spots.last() < spots.stations() - 1) {
+      keys.add(new Key(new Place.Station(spots.last() + 1), List.of()));
+    }
+    var sweep =
+        new Form.Sweep(
+            path, spots.radii(), Path.Laying.WALKED, List.of(), List.of(), keys, List.of());
+    return new SolvedLine(spots.stations(), spots.first(), spots.last(), sweep, List.of(), records);
+  }
+
+  private static SolvedSupport record(String part, FixturePlacement.Place place) {
+    FixtureSpots.Spot spot = place.spot();
+    if (place.skip().isPresent()) {
+      return SolvedSupport.skipped(
+          Fixtures.PART_ENTRY, part, spot.station(), spot.side(), place.skip().get().token());
+    }
+    var heights = place.cells().keySet().stream().mapToLong(Position::y).summaryStatistics();
+    return SolvedSupport.standing(
+        Fixtures.PART_ENTRY,
+        part,
+        spot.station(),
+        spot.side(),
+        "",
+        new int[] {spot.station(), spot.station()},
+        new int[] {spot.across(), spot.across()},
+        new int[] {(int) heights.getMin(), (int) heights.getMax()});
+  }
+
+  private static String summary(Layout layout, CheckReport report) {
+    long placed = layout.places().stream().filter(place -> place.skip().isEmpty()).count();
+    var text = new StringBuilder();
+    text.append(placed)
+        .append(" of ")
+        .append(layout.places().size())
+        .append(layout.places().size() == 1 ? " place takes" : " places take")
+        .append(" a part.");
+    count(
+        text,
+        " Skipped: ",
+        layout.places().stream().flatMap(place -> place.skip().stream()).toList());
+    count(
+        text,
+        " Runs left out: ",
+        layout.runs().stream().flatMap(run -> run.skip().stream()).toList());
+    text.append(" Checked: ").append(String.join(", ", report.ran())).append('.');
+    return text.toString();
+  }
+
+  private static void count(StringBuilder text, String label, List<FixtureSkip> skips) {
+    if (skips.isEmpty()) {
+      return;
+    }
+    var counts =
+        skips.stream()
+            .collect(Collectors.groupingBy(skip -> skip, TreeMap::new, Collectors.counting()));
+    text.append(label)
+        .append(
+            counts.entrySet().stream()
+                .map(entry -> entry.getKey().token() + " " + entry.getValue())
+                .collect(Collectors.joining(", ")))
+        .append('.');
+  }
+
+  private static Stopped stopped(Problem problem, String reason, Name member) {
+    var subject = new StopSubject(problem.element().name(), member);
+    return new Stopped(reason, List.of(new Stop(reason, problem.bounds(), subject)));
+  }
+}

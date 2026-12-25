@@ -194,7 +194,7 @@ public final class Bridge {
     return Solved.read(file, ROLES, inputs(structure), formation(structure));
   }
 
-  private static ByteBuffer formation(Element structure) throws LoweringRefusal {
+  static ByteBuffer formation(Element structure) throws LoweringRefusal {
     try {
       return structure.dataFile(FORMATION.name());
     } catch (IllegalStateException unsolved) {

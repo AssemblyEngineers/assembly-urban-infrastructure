@@ -67,6 +67,15 @@ public final class StructureForms {
   /// @param sweep the structure's one walked sweep
   /// @param cells the solved file's cells, each block once
   public static List<Form> forms(Form.Sweep sweep, List<SolvedCell> cells) {
+    var forms = new ArrayList<Form>();
+    forms.add(sweep);
+    add(forms, cells);
+    return forms;
+  }
+
+  /// Adds the forms of the cells set one by one: those of a structure beside its sweep, and all of
+  /// an element that has no sweep, such as `fixtures`.
+  static void add(List<Form> forms, List<SolvedCell> cells) {
     var parts = new ArrayList<SolvedCell>();
     var exact = new ArrayList<Form>();
     for (SolvedCell cell : cells) {
@@ -79,15 +88,12 @@ public final class StructureForms {
         exact.add(new Form.GuardedSolid(box(cell), cell.part(), List.of(expected.block())));
       }
     }
-    var forms = new ArrayList<Form>();
-    forms.add(sweep);
     if (parts.size() > 0) {
       forms.add(cells(parts));
     }
     for (Form form : exact) {
       forms.add(form);
     }
-    return forms;
   }
 
   private static Box box(SolvedCell cell) {
@@ -97,7 +103,7 @@ public final class StructureForms {
   /// One form for all the cells. The entries are handed over in an array since that is the factory
   /// of a map that a lowerer is allowed, and the form sorts them.
   @SuppressWarnings({"unchecked", "rawtypes"})
-  private static Form cells(ArrayList<SolvedCell> cells) {
+  static Form cells(ArrayList<SolvedCell> cells) {
     Map.Entry<Position, Part>[] entries = new Map.Entry[cells.size()];
     for (int i = 0; i < entries.length; i++) {
       SolvedCell cell = cells.get(i);

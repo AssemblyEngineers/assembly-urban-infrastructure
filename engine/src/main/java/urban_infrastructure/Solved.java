@@ -124,15 +124,31 @@ public final class Solved {
     var solved = new Solved(new Wire(bytes, MAX_BYTES));
     solved.place(roles);
     solved.readHeader(inputs, formation);
-    solved.readTables();
-    if (solved.wire.choice("line flag", 1) == 1) solved.line = solved.readLine();
-    solved.readCells();
-    solved.readCarried(inputs);
-    solved.wire.finish();
-    solved.names.finish();
-    solved.palette.finish();
-    solved.parts.finish();
+    solved.readBody(carries(inputs));
     return solved;
+  }
+
+  /// Reads a solved file without asking what it was made from, for what another element reads of
+  /// it: only its own element knows its inputs. See [HostSlots].
+  static Solved open(ByteBuffer bytes, List<Role> roles) throws LoweringRefusal {
+    var solved = new Solved(new Wire(bytes, MAX_BYTES));
+    solved.place(roles);
+    solved.readBody(solved.passHeader());
+    return solved;
+  }
+
+  /// Reads everything after the header.
+  ///
+  /// @param carries whether an input of the file is the element that `carries` names
+  private void readBody(boolean carries) throws LoweringRefusal {
+    readTables();
+    if (wire.choice("line flag", 1) == 1) line = readLine();
+    readCells();
+    readCarried(carries);
+    wire.finish();
+    names.finish();
+    palette.finish();
+    parts.finish();
   }
 
   /// @return the revision of the solver that wrote the file, which decides nothing
@@ -193,6 +209,29 @@ public final class Solved {
     if (!readInputs(inputs)) fresh = false;
     if (!readFormation(formation)) fresh = false;
     if (!fresh) throw Wire.stale();
+  }
+
+  /// Passes the header, and says whether an input is the element that `carries` names.
+  private boolean passHeader() throws LoweringRefusal {
+    if (wire.word("magic") != MAGIC) throw Wire.stale();
+    if (wire.octet("version") != VERSION) throw Wire.stale();
+    revision = wire.word("solver revision", 1, Wire.MAX_WORD);
+    wire.name("kind");
+    wire.passDigest("own digest");
+
+    boolean carries = false;
+    int count = wire.count("inputs", INPUT_BYTES);
+    for (int i = 0; i < count; i++) {
+      String member = wire.name("input member");
+      wire.word("input index", 0, Wire.MAX_WORD);
+      wire.passDigest("input digest");
+      if (member.equals(StructureMembers.CARRIES.name().text())) carries = true;
+    }
+    if (wire.choice("formation flag", 1) == 1) {
+      wire.word("formation length", 0, Wire.MAX_WORD);
+      wire.word("formation checksum");
+    }
+    return carries;
   }
 
   private boolean readInputs(SolvedInputs inputs) throws LoweringRefusal {
@@ -539,9 +578,9 @@ public final class Solved {
 
   // The carried boxes
 
-  private void readCarried(SolvedInputs inputs) throws LoweringRefusal {
+  private void readCarried(boolean carries) throws LoweringRefusal {
     int count = wire.count("carried boxes", BOX_BYTES);
-    if (count > 0 && !carries(inputs)) {
+    if (count > 0 && !carries) {
       throw wire.broken("it has carried boxes and no carried element");
     }
 

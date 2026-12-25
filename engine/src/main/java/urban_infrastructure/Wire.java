@@ -131,6 +131,12 @@ final class Wire {
     return same;
   }
 
+  /// Passes a digest that nothing is compared with.
+  void passDigest(String what) throws LoweringRefusal {
+    if (end - cursor < DIGEST_BYTES) throw truncated(what);
+    cursor += DIGEST_BYTES;
+  }
+
   /// A text of 1 to 255 characters of the token alphabet, with its length in one byte before it.
   String token(String what) throws LoweringRefusal {
     int length = octet(what);

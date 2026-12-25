@@ -13,6 +13,8 @@ from fixture_long_spans import LONG_SPAN_CHECKS
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import AIR, planned_cells
 from fixture_carried import CARRIED_CHECKS
+from fixture_fixtures import FIXTURE_CHECKS
+from fixture_fixtures_earthwork import FIXTURE_EARTHWORK_CHECKS
 from fixture_java import light_runtime
 from fixture_kits import KIT_CHECKS, no_kit_block_falls
 from fixture_library import LIBRARY_CHECKS, check_the_library_alone
@@ -270,6 +272,8 @@ def verify(runtime, target, component, earthworks, forbidden):
         *KIT_CHECKS,
         *BRIDGE_CHECKS,
         *VIADUCT_CHECKS,
+        *FIXTURE_CHECKS,
+        *FIXTURE_EARTHWORK_CHECKS,
         *CARRIED_CHECKS,
         *LIBRARY_CHECKS,
         verify_solve_and_plan,

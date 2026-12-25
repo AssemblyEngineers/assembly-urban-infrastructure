@@ -136,7 +136,7 @@ def selectors(site, standing=None):
     registries = site / ".ae/registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
     listed["blocks"] |= shipped_kits.registry()
-    for name in ("seagrass", "oak_log", "oak_leaves", "torch"):
+    for name in ("seagrass", "oak_log", "oak_leaves", "torch", "rail"):
         listed["blocks"].setdefault("minecraft:" + name, family(False))
     for name, states in TREE_STATES.items():
         listed["blocks"]["minecraft:" + name] = family(False) | {"states": states}

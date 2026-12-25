@@ -329,7 +329,7 @@ kinds it applies to. A later kind adds its rows to the table, or its name to the
 | `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that only gives back the structure's own block may be in a box or a roadway. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Bridge |
 | `inside_declared_box` | Every cell that is set or cleared is inside the declared box, but for a cell that only gives back the structure's own block | Bridge |
 | `removals_allowed` | Only air, water, natural blocks and the structure's own cells are cleared | Bridge |
-| `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. A source that forms so may not have air, flowing water or a block that water washes away beside or under it, unless a face between them holds the water back. No other block puts water where there is none or makes a source of flowing water. Only a column of a support or an abutment may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged | Bridge |
+| `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. A source that forms so may not have air, flowing water or a block that water washes away beside or under it, unless a face between them holds the water back. No other block puts water where there is none or makes a source of flowing water. Of a bridge, only a column of a support or an abutment may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged. A block of fixtures that can be waterlogged may stand where water would form, and may hold the water of its own cell | Bridge |
 
 A report sees only what these rows ask. The deck row does not see a notch in one side of a deck, or
 a lane that is missing beside the line. A stretch that passes over itself at another height fails it,
@@ -964,6 +964,212 @@ A plan is only made of the elements in the design, so deleting a built bridge le
 take one away, roll back the plans that built it, or move it elsewhere first, which gives back the
 ground where it stood.
 
+## Fixtures
+
+A `fixtures` element stands one part of a kit, such as a lamp, a pylon or a bollard, again and
+again: along a path of its own, along the line of the element it carries, or at the places of a slot
+of a structure. It is a solved element with a solver of its own and not a part kind of the Engine,
+so the Engine reserves no `slot` on it.
+
+```
+fixtures lamps {
+  carries = arch
+  slot = parapet
+  part = lamp_single
+  every = 8
+}
+```
+
+### Members
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `path`, `radius` | Positions, integers | A line of its own, as [for a structure](#a-structures-line-and-stretch) |
+| `max_grade` | Integer | The steepest climb of that line, as for a structure |
+| `carries` | Element | The element whose line or slot the parts follow |
+| `from`, `to` | Integers | The stretch, in stations of the host's line. Left out, it is the whole line |
+| `slot` | Name | A slot of the structure in `carries`. It is refused beside `path`, `radius`, `max_grade`, `side` and `offset` |
+| `kit` | Data file | The kit that has the part. Left out, it is the shipped plain stone |
+| `part` | Name | The part to place, one of the kit's `part` entries |
+| `every` | Integer | The stations from one part to the next, counted from the start of the line. Left out, it is 24 along a line and every place of a slot. With `slot` it has to be a multiple of the slot's own `every` |
+| `side` | Word | `left`, `right`, `both` or `center`, the default, seen along the line |
+| `offset` | Integer | How many blocks beside the line the parts stand, 0 or more. It is refused with `center`, and `both` needs 1 or more |
+| `link` | Name | A role of the kit for a run of blocks between neighboring parts, such as a wire. Left out, there is none |
+| `keep` | Boxes | Boxes that no part and no run enters |
+| `solved` | Data file | What the solver saved. The solver writes it |
+| `formation` | Data file | What an earthwork that lists the fixtures in `fits` reads. The solver writes it |
+
+Following a line with `side` and `offset` takes a host with the [members of a host](#members-of-a-host),
+such as a road. A bridge has no line of its own to give, so follow its slots, or a `path`.
+
+### Where parts stand
+
+Along a line, a part stands on each station that `every` divides, one block over the height of the
+line and `offset` blocks to the side. Its forward is the way the line runs there, so a part's arm
+along its `right` reaches across the line. On a diagonal the line is walked one side at a time, so
+the parts there face one of two ways. A place beside the line that lies outside the site
+is skipped like any other that cannot be used. So is a place on a bend too tight for the offset,
+where no line can be laid past it, and the places away from the bend stand.
+
+At a slot, a part stands in each place that `every` divides, facing the way the slot faces there,
+and moves with the structure. Where the structure's own block fills the place, the part stands in the
+first free block over it, at most 3 up. A slot with `side = both` gives the two slots `_left` and
+`_right`, and `slot` without either uses both.
+
+A solve sees what is built and the structure in `carries`, built or not. A part planned together with
+a road, a bridge or other fixtures that are not built yet does not see them, and the plan gives no
+finding for a cell that two elements want: one of them takes it. So build the other element first:
+leave the parts out of the design until it is built, then add them and solve, and they skip the
+places it takes. Two fixtures elements that come near each other are built the same way, one after
+the other. If one plan has already built both, roll it back, put `data/` back as it was before they
+were solved, and build them one at a time.
+
+As for a bridge, a block that somebody changes in a cell of a part or a run, once a solve of it has
+been accepted, stops the next solve with `This block changed since the Saved solution was accepted`,
+which names the block and the cell. A `keep` box or another spacing does not lift it. Put the block
+back as it was, or roll back the plan that built over it.
+
+Water is not such a change. A part or a run that has been waterlogged or dried counts as unchanged,
+and so does its cell where water stands now, as after a post is broken in a flooded ditch, and the
+next plan puts the part back. A broken part that stood in air is put back too. One that stood in the
+place of ground and was broken dry stops the solve until that ground is back in its cell.
+
+The water around parts is planned by the [rule for supports](#supports-in-water). A block that can
+be waterlogged, such as a fence or bars, is written waterlogged where the game would make a source
+of its cell, as for a post sunk into a causeway with water on both sides, and a cell that a plan
+empties is written as water where the game would fill it. A part around which water has since risen
+stays where it is, and one that was waterlogged leaves its water behind when it is taken away. A new
+part still takes no place that holds water.
+
+A structure does not know what stands on it. Once parts are built on a bridge, the solve of a bridge
+that has moved stops, since it would leave them on nothing. Take the parts away first: give the
+fixtures a `keep` box over all of them, solve, accept and apply the plan, then move the bridge, take
+the box out and solve again. Before the parts are built, one `ae solve --stale` moves both.
+
+A cell that the structure's plan clears is the structure's too, such as where a bridge cuts back a
+tree over its deck. A part that would use it is skipped until the structure is built and solved
+again.
+
+A part may take the place of air, of natural ground and of plants, and of nothing else. Its lowest
+blocks each have to stand on a block that carries them, of the host or of the world. These carry:
+
+* natural ground and bedrock;
+* full blocks that people build with, such as stone, bricks, concrete, terracotta, wool, planks,
+  logs, glass, sea lanterns and blocks of metal;
+* a slab unless it is a bottom slab, and stairs that are upside down, which have full tops;
+* walls, fences, glass panes and iron bars, as parapets are made of.
+
+No other block carries, so a part is not stood on a torch, a lantern, a door, a flower pot or a
+block that the list does not cover. The check row asks by block id alone, and the solver also by the
+top of a slab or stairs.
+
+A part that takes a block of the ground asks what stood or hung on it. A plant that would be left
+with nothing to hold it is cleared. Any other block there, such as a torch, a rail or a ladder, keeps
+its ground, and the place is skipped. Two things count: what the Engine's `stranded` says would be
+left floating, and the blocks that need that block next to them, whatever else they touch. Those are
+told by their ids: what stands on it, such as a rail, a carpet or wheat, what hangs under it, such as
+a lantern or hanging roots, and what is fixed to its side, such as a wall torch, a ladder or a vine.
+A block that the element built itself, such as a post of the line before it moved, counts as
+nothing.
+
+A place that cannot take its part is skipped. No other part moves for it. The solved file holds the
+reason, and the review counts them. A plant that would go with the part is held to the same boxes,
+protections and roadway as the part is.
+
+| Reason | Why the place is skipped |
+| --- | --- |
+| `tight_bend` | The line cannot be laid at the offset there, past a bend that is too tight for it |
+| `outside_site` | A block of the part would lie outside the site |
+| `keep_box` | It would lie in a `keep` box |
+| `protected` | It would lie in a protection |
+| `in_roadway` | It would lie on the road the line is carried by, or in the clear height over it |
+| `no_room` | The host fills the slot's place and the 3 blocks over it |
+| `in_water` | It would stand in water, or on it |
+| `overlaps_built` | It would replace a built block, or use a cell that the host sets or clears |
+| `in_tree` | It would replace a log or leaves of a tree |
+| `holds_block` | It would take a block that another, which is no plant but a vine, stands on or hangs from |
+| `overlaps_part` | It would overlap a part placed before it |
+| `no_bearing` | A foot of it would stand on nothing that can carry it |
+| `meets_block` | For a run only: it would meet a block or a part |
+| `no_gap` | For a run only: the two tops are side by side at two heights, with no column between them |
+
+The roadway is known only for a line that is carried by a road. A `path` and a slot are not checked
+against any road.
+
+### Earthworks over parts
+
+The solve saves a formation beside the solved file, as a bridge does. It claims the cells of the
+parts and runs, so that an earthwork surveys them as what was there before, and it holds the natural
+ground under each part's foot. So an earthwork that lists the fixtures in `fits` is solved again over
+what stands, keeps the ground under them and plans nothing new. Solve the fixtures before the
+earthwork that lists them.
+
+A foot is not held where the earthwork would have to dig to hold it: where natural ground stands
+over it in a cell that no part takes, as under the roof of a cave, and where a part is dug into a
+bank that stands higher than the foot beside it. Nothing then stops an earthwork that levels ground
+below that foot.
+
+An earthwork has to list each element that stands in its areas. Parts on a bridge stand on the
+bridge's blocks, so both are listed, as in `fits = [arch, lamps]`. An earthwork that fits only the
+bridge stops at the lamps in its areas with a built block that it does not know.
+
+A part on a built block holds no ground, since the element that owns the block answers for what is
+under it. A road or another structure of natural blocks, such as stone or dirt, cannot be told from
+the ground. An earthwork that fits both such a road and parts that stand on it stops, since a height
+`conflicts with ground already fixed`. Keep the parts off the road with a `keep` box over it. Parts
+that follow the road with `carries` are beside it and need none.
+
+### Runs
+
+With `link`, a run of the named role joins each part to the next one on its side, from the highest
+block of one to the highest block of the other. It sags one block for every 16 stations between
+them, at most 3. Where the sagging run would meet something, the straight one is laid, and where that
+does too, the run is left out with its reason. There is no run across a skipped place. A run passes
+through air only, so it clears the ground.
+
+Low parts lose most of their runs on a slope: a run from one top to the next enters the ground that
+rises between them, so chains between bollards are left out where the line climbs, while parts 3
+blocks high or more keep their runs on gentle and steep slopes alike.
+
+### The slot points of another host
+
+A slot's places are saved in the solved file of the structure that has the slot. So a structure of
+another extension needs a data file member named `solved` for its parts to stand at its slots, one
+that holds a file in [this format](docs/formats.md), written with `SolvedWriter`. A `slot` that
+names a host without such a member, or a name that the file does not have, stops the solve, which
+says which slots there are. A host without the file, a road for example, can still be followed with
+`side` and `offset`, for which it declares what any [host](#members-of-a-host) declares.
+
+`HostSlots.read` in the Engine part reads such a file without knowing what it was made from. It gives
+the slots with their places, each a station, a position and the way the structure faces there, and
+the forms that set the host's blocks. Whatever reads a host this way declares a `Read.OfDigest` of it
+and saves the digest, so it is stale once the host's file changes.
+
+### What the solve saves
+
+The solved file holds the blocks of the parts and runs, the plants that are cleared and the ground
+given back where a part no longer stands. The lowerer lays those blocks, reads no kit and refuses with
+`stale_solution` when the element, the host or the kit changed. The solver keeps the ground it covered
+in `data/stores/urban_infrastructure/<name>/ground.aeground`, as a bridge does, so a part that moves
+gives its ground back, and [after a rollback](#accepting-and-building) both files are put back.
+
+The places are the file's [support records](docs/formats.md), with entry 0, the kit's part as their
+name, the station and the side. A run that was left out has entry 1, the role of `link` and the
+station of its first part. `ae plan` reports the parts placed and skipped and the runs left out, in
+`reports/urban_infrastructure.fixtures.json`.
+
+The finished blocks go through the [check](#check), with two rows of their own: every part stands on a
+solid block, and every run meets a part at both of its ends. No part takes a block of the host.
+
+A solve over a host that is already built reads the blocks standing there as built. Where the host
+has moved since, a place over its old blocks is skipped until the new host is built and the fixtures
+are solved again.
+
+[`tests/fixture_fixtures.py`](tests/fixture_fixtures.py) places pylons, bollards and lamps,
+[`tests/fixture_fixtures_earthwork.py`](tests/fixture_fixtures_earthwork.py) solves earthworks over
+them once they are built, and [`tests/fixture_staleness.py`](tests/fixture_staleness.py) checks that
+moving a bridge solves its lamps again.
+
 ## In Studio
 
 The Studio module adds one toolbar group, and each item is also an action in the command palette.
@@ -971,8 +1177,9 @@ The Studio module adds one toolbar group, and each item is also an action in the
 | Item | What it does |
 | --- | --- |
 | Bridge | Draws the path of a bridge, or picks a road for it to carry and the stations it spans |
+| Fixtures | Draws a line for [fixtures](#fixtures), or picks a bridge or a road to put them on, and the stations they span |
 | New kit, New section | Runs Studio's command. New section needs an open kit |
-| Solve | Solves the selected structure |
+| Solve | Solves the selected structure or fixtures |
 | Solve stale | Runs Studio's solve of everything out of date |
 
 A new bridge takes either form. Placing points gives it a `path`. Picking a road gives it
@@ -990,6 +1197,28 @@ form, delete the bridge and place a new one.
 A saved bridge that has no line yet takes no road when it has a `width`, a `section` or a `radius`,
 and no path when it has `from` or `to`. No bridge takes a road that it `crosses`. Studio words these
 refusals itself.
+
+New fixtures take one of three forms, one at a time, refused as a bridge's are. Pick elements has a
+selection for a `structure`, which is a bridge, and one for a `road`.
+
+| What you do | What is written |
+| --- | --- |
+| Place points | `path` |
+| Pick a bridge | `carries`, `slot = parapet` and `every = 8` |
+| Pick a road | `carries`, `side = both`, `offset = 4` and `every = 8` |
+
+Typed stations give a picked bridge or road `from` and `to`. New fixtures also get
+`part = lamp_single`, which both shipped kits have, so that they can be solved at once. An offset of
+4 is the first column beside a road 7 blocks wide, so the lamps stand beside such a road or a
+narrower one. On a wider road the places are skipped as `in_roadway`, and the review says so. On a
+picked bridge or road they get `every = 8`. Left out beside a road it is 24, and a short stretch of
+stations might hold no part at all. Change any of these in the Inspector or the text. A `std_truss`
+bridge has a `chord` slot and no `parapet`, so write `slot = chord` there, as the solve says when it
+names the slots the bridge has. Solve a bridge before the fixtures at its slot.
+
+Saved fixtures keep their form, and the tool does not change a `part`, `slot`, `side` or `offset`
+that they write, or give them an `every`. With a `path` they take a new path, at a slot another
+bridge, and beside a road another road. Their `from` and `to` stay when they move.
 
 [`StructureTool`](studio/src/main/java/urban_infrastructure/studio/StructureTool.java) holds the
 table of tools. A kind of structure has a row for its tool, and a test fails when the Engine part
@@ -1040,9 +1269,10 @@ in a checkout named `assembly-urban-infrastructure` beside its own, or in the di
 `AE_URBAN_INFRASTRUCTURE_FIXTURE` names. The runs here set that variable to this checkout's site,
 and the discovery test copies it with the same helper.
 
-`studioHostTest` runs every host test. Besides the two above, those place bridges from the toolbar
-and from the keyboard, open them again and solve one of each form. It needs a Studio that lets a
-tool with a pick be finished without its drawing, as the pinned one does.
+`studioHostTest` runs every host test. Besides the two above, those place bridges and fixtures from
+the toolbar and from the keyboard, open them again, and solve a bridge of each form, lamps on a
+bridge and lamps on a short stretch of a road. It needs a Studio that lets a tool with a pick be
+finished without its drawing, as the pinned one does.
 
 ```sh
 ./gradlew :studio:studioHostTest -PstudioCheckout=../assembly-studio
@@ -1108,8 +1338,9 @@ earthwork is stale. So before changing a built site of this shape, roll back the
 answers from before the build are then current again, and nothing solves until something changes.
 Where answers were accepted over the built site, all three solve again, in order.
 
-A road and a bridge claim the cells they fill, so an earthwork that lists both in `fits` is solved
-again over them as built, and nothing needs rolling back. A change of the bridge then gives back the
+A road, a bridge and fixtures claim the cells they fill, so an earthwork that lists each of them
+that stands in its areas in `fits` is solved again over them as built, and nothing needs rolling
+back. A change of the bridge then gives back the
 ground it leaves in the same plan, and the road, which keeps the ground it found, judges its
 stations as before. The test structure claims no cell.
 

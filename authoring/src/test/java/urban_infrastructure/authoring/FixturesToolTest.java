@@ -1,0 +1,418 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
+import org.assemblyengine.authoring.api.AuthoringRegistry;
+import org.assemblyengine.authoring.api.Edit;
+import org.assemblyengine.authoring.api.OverlayLine;
+import org.assemblyengine.authoring.api.OverlayStyle;
+import org.assemblyengine.authoring.api.Pick;
+import org.assemblyengine.authoring.api.SequenceGesture;
+import org.assemblyengine.authoring.api.SequenceInput;
+import org.assemblyengine.authoring.api.Session;
+import org.assemblyengine.authoring.api.ToolDeclaration;
+import org.assemblyengine.authoring.api.ToolInputRefused;
+import org.assemblyengine.authoring.api.ToolRange;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+
+final class FixturesToolTest {
+  private static final List<Position> PATH =
+      List.of(new Position(0, 64, 0), new Position(20, 66, 0), new Position(20, 66, 12));
+  private static final String DRAWN = "path = [[0,64,0],[20,66,0],[20,66,12]]";
+  private static final String NEW_PART = "part = lamp_single";
+  private static final String NEW_EVERY = "every = 8";
+
+  /// The words of `side`, by the value the Engine gives each.
+  private static final int LEFT = 0;
+
+  private static final int BOTH = 2;
+  private static final int CENTER = 3;
+
+  private static ToolDeclaration declared() {
+    var tools = new ArrayList<ToolDeclaration>();
+    FixturesTool.register(
+        (AuthoringRegistry)
+            Proxy.newProxyInstance(
+                AuthoringRegistry.class.getClassLoader(),
+                new Class<?>[] {AuthoringRegistry.class},
+                (_, _, arguments) -> {
+                  tools.add((ToolDeclaration) arguments[0]);
+                  return null;
+                }));
+    assertEquals(1, tools.size());
+    return tools.getFirst();
+  }
+
+  /// A session on an element that writes these members. As the Engine's element does, it refuses to
+  /// be asked whether it has a required one, which of this kind is `part`.
+  private static Session begin(Map<String, Object> members) {
+    return declared()
+        .tool()
+        .begin(
+            (Element)
+                Proxy.newProxyInstance(
+                    Element.class.getClassLoader(),
+                    new Class<?>[] {Element.class},
+                    (_, method, arguments) -> {
+                      var name = ((Name) arguments[0]).text();
+                      if (!method.getName().equals("has")) return members.get(name);
+                      if (name.equals("part")) throw new IllegalArgumentException(name);
+                      return members.containsKey(name);
+                    }));
+  }
+
+  /// A session on an element that the design does not have yet.
+  private static Session onNewElement() {
+    return declared().tool().scratch(new Name("fixtures"), new Name("lamps"));
+  }
+
+  private static List<String> draw(Session session, List<Position> points) {
+    session.gesture(new SequenceInput(points));
+    return written(session);
+  }
+
+  private static void pickStructure(Session session, String... elements) {
+    pick(session, "structure", elements);
+  }
+
+  private static void pickRoad(Session session, String... elements) {
+    pick(session, "road", elements);
+  }
+
+  private static void pick(Session session, String pick, String... elements) {
+    session.pick(new Name(pick), List.of(elements).stream().map(Name::new).toList());
+  }
+
+  private static void range(Session session, long from, long to) {
+    session.range(new Name("stations"), new Rational(from, 1), new Rational(to, 1));
+  }
+
+  private static List<String> written(Session session) {
+    return session.commit().edits().stream()
+        .map((Edit edit) -> edit.member().text() + " = " + edit.text())
+        .toList();
+  }
+
+  private static void assertRefused(Session session, Runnable input) {
+    var before = written(session);
+
+    assertThrows(ToolInputRefused.class, input::run);
+    assertEquals(before, written(session));
+  }
+
+  @Test
+  void takesADrawnPathAPickedStructureOrAPickedRoadAndStations() {
+    ToolDeclaration tool = declared();
+
+    assertEquals(List.of(new Name("fixtures")), tool.kinds());
+    assertEquals(new SequenceGesture(2, 1024, false), tool.gesture().orElseThrow());
+    assertEquals(
+        List.of(
+            new Pick(new Name("structure"), List.of(new Name("bridge")), 0, 1),
+            new Pick(new Name("road"), List.of(new Name("road")), 0, 1)),
+        tool.picks());
+    assertEquals(List.of(new ToolRange(new Name("stations"))), tool.ranges());
+  }
+
+  @Test
+  void writesThePathAndAPartForANewElement() {
+    assertEquals(List.of(DRAWN, NEW_PART), draw(onNewElement(), PATH));
+  }
+
+  @Test
+  void showsTheDrawnLine() {
+    var shown = onNewElement().gesture(new SequenceInput(PATH)).overlay();
+
+    assertEquals(List.of(new OverlayLine(PATH, OverlayStyle.PROPOSED)), shown);
+  }
+
+  @Test
+  void putsANewElementAtTheParapetOfAPickedStructure() {
+    Session session = onNewElement();
+
+    pickStructure(session, "arch");
+
+    assertEquals(
+        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART), written(session));
+  }
+
+  @Test
+  void putsANewElementBesideBothSidesOfAPickedRoad() {
+    Session session = onNewElement();
+
+    pickRoad(session, "main_street");
+
+    assertEquals(
+        List.of("carries = main_street", "side = both", "offset = 4", NEW_EVERY, NEW_PART),
+        written(session));
+  }
+
+  @Test
+  void narrowsAPickedStructureOrRoadToStations() {
+    Session structure = onNewElement();
+    Session road = onNewElement();
+    pickStructure(structure, "arch");
+    pickRoad(road, "main_street");
+
+    range(structure, 4, 40);
+    range(road, 0, 1_048_575);
+
+    assertEquals(
+        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART, "from = 4", "to = 40"),
+        written(structure));
+    assertEquals(
+        List.of(
+            "carries = main_street",
+            "side = both",
+            "offset = 4",
+            NEW_EVERY,
+            NEW_PART,
+            "from = 0",
+            "to = 1048575"),
+        written(road));
+  }
+
+  @Test
+  void takesNothingElseBesideAPickedStructure() {
+    Session session = onNewElement();
+    pickStructure(session, "arch");
+
+    assertRefused(session, () -> pickRoad(session, "main_street"));
+    assertRefused(session, () -> draw(session, PATH));
+    pickRoad(session);
+    assertEquals(
+        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART), written(session));
+  }
+
+  @Test
+  void takesNothingElseBesideAPickedRoad() {
+    Session session = onNewElement();
+    pickRoad(session, "main_street");
+
+    assertRefused(session, () -> pickStructure(session, "arch"));
+    assertRefused(session, () -> draw(session, PATH));
+    pickStructure(session);
+    assertEquals(5, written(session).size());
+  }
+
+  @Test
+  void takesNoPickAndNoStationsBesideADrawnPath() {
+    Session session = onNewElement();
+    draw(session, PATH);
+
+    assertRefused(session, () -> pickStructure(session, "arch"));
+    assertRefused(session, () -> pickRoad(session, "main_street"));
+    assertRefused(session, () -> pickRoad(session));
+    assertRefused(session, () -> range(session, 1, 2));
+  }
+
+  @Test
+  void keepsTheStationsWhileNothingIsPicked() {
+    Session session = onNewElement();
+    pickRoad(session, "main_street");
+    range(session, 1, 2);
+
+    pickRoad(session);
+    var cleared = written(session);
+
+    assertEquals(List.of(), cleared);
+    assertRefused(session, () -> range(session, 1, 2));
+    pickStructure(session, "arch");
+    assertEquals(
+        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART, "from = 1", "to = 2"),
+        written(session));
+    pickStructure(session);
+    assertEquals(List.of(DRAWN, NEW_PART), draw(session, PATH));
+  }
+
+  @Test
+  void refusesStationsThatAreNoStretch() {
+    Session session = onNewElement();
+    assertRefused(session, () -> range(session, 1, 2));
+    pickRoad(session, "main_street");
+    var stations = new Name("stations");
+    var half = new Rational(5, 2);
+
+    assertRefused(session, () -> range(session, -1, 2));
+    assertRefused(session, () -> range(session, 2, 2));
+    assertRefused(session, () -> range(session, 3, 2));
+    assertRefused(session, () -> range(session, 0, 1_048_576));
+    assertRefused(session, () -> session.range(stations, half, new Rational(9, 1)));
+    assertRefused(session, () -> session.range(stations, new Rational(1, 1), half));
+    assertRefused(
+        session, () -> session.range(new Name("every"), new Rational(1, 1), new Rational(2, 1)));
+  }
+
+  @Test
+  void refusesThePickOfSomethingElse() {
+    Session session = onNewElement();
+
+    assertRefused(session, () -> pick(session, "host", "arch"));
+    assertRefused(session, () -> pickStructure(session, "arch", "over"));
+    assertRefused(session, () -> pickRoad(session, "a", "b"));
+  }
+
+  @Test
+  void refusesAPathThatCannotBeOne() {
+    Session session = onNewElement();
+    var twice = List.of(new Position(0, 64, 0), new Position(0, 70, 0));
+    var tooMany = IntStream.range(0, 1025).mapToObj(x -> new Position(x, 64, 0)).toList();
+    Session rounded = begin(Map.of("radius", List.of(0L, 4L)));
+
+    assertRefused(session, () -> draw(session, PATH.subList(0, 1)));
+    assertRefused(session, () -> draw(session, twice));
+    assertRefused(session, () -> draw(session, tooMany));
+    assertRefused(rounded, () -> draw(rounded, PATH));
+    assertEquals(List.of(DRAWN), draw(begin(Map.of("radius", List.of(4L))), PATH));
+  }
+
+  @Test
+  void movesASavedElementAtASlotToAnotherStructure() {
+    var members = Map.<String, Object>of("carries", "arch", "slot", "deck", "part", "bollard");
+    Session session = begin(members);
+
+    assertRefused(session, () -> pickRoad(session, "main_street"));
+    assertRefused(session, () -> draw(session, PATH));
+    assertRefused(session, () -> pickStructure(session));
+    assertRefused(session, () -> pickRoad(session));
+    pickStructure(session, "over");
+    range(session, 3, 9);
+
+    assertEquals(List.of("carries = over", "from = 3", "to = 9"), written(session));
+  }
+
+  @Test
+  void movesASavedElementOnARoadToAnotherRoadAndAddsNoSideOrOffset() {
+    for (var members :
+        List.of(
+            Map.<String, Object>of("carries", "road", "part", "bollard"),
+            Map.<String, Object>of(
+                "carries", "road", "part", "bollard", "side", BOTH, "offset", 5L))) {
+      Session session = begin(members);
+
+      assertRefused(session, () -> pickStructure(session, "arch"));
+      assertRefused(session, () -> draw(session, PATH));
+      assertRefused(session, () -> pickRoad(session));
+      pickRoad(session, "other_street");
+
+      assertEquals(List.of("carries = other_street"), written(session));
+    }
+  }
+
+  @Test
+  void redrawsASavedPathAndTakesNothingElse() {
+    Session session =
+        begin(Map.of("path", List.of(), "part", "bollard", "side", LEFT, "offset", 2L));
+
+    assertRefused(session, () -> pickStructure(session, "arch"));
+    assertRefused(session, () -> pickRoad(session, "main_street"));
+    assertRefused(session, () -> pickRoad(session));
+    assertRefused(session, () -> range(session, 1, 2));
+
+    assertEquals(List.of(DRAWN), draw(session, PATH));
+  }
+
+  @Test
+  void givesNoPartToASavedElementWhichHasToNameItsOwn() {
+    Session session = begin(Map.of());
+
+    pickStructure(session, "over");
+
+    assertEquals(List.of("carries = over", "slot = parapet"), written(session));
+  }
+
+  @Test
+  void putsASavedElementWithNoLineAtNoSlotBesideWhatASlotDoesNotAllow() {
+    for (var written :
+        List.of(
+            Map.<String, Object>of("side", LEFT),
+            Map.<String, Object>of("offset", 2L),
+            Map.<String, Object>of("radius", List.of()),
+            Map.<String, Object>of("max_grade", new Rational(1, 6)))) {
+      Session session = begin(written);
+
+      assertRefused(session, () -> pickStructure(session, "arch"));
+    }
+  }
+
+  @Test
+  void putsASavedElementWithNoLineBesideNoRoadThatItsSlotOrRadiiDoNotAllow() {
+    for (var written :
+        List.of(
+            Map.<String, Object>of("slot", "parapet"),
+            Map.<String, Object>of("radius", List.of()))) {
+      Session session = begin(written);
+
+      assertRefused(session, () -> pickRoad(session, "main_street"));
+    }
+  }
+
+  @Test
+  void givesASavedElementWithNoLineNoPathBesideItsSlotOrStations() {
+    for (var written :
+        List.of(
+            Map.<String, Object>of("slot", "parapet"),
+            Map.<String, Object>of("from", 4L),
+            Map.<String, Object>of("to", 9L))) {
+      Session session = begin(written);
+
+      assertRefused(session, () -> draw(session, PATH));
+    }
+    var onItsPath = Map.<String, Object>of("path", List.of(), "from", 4L, "part", "bollard");
+    assertEquals(List.of(DRAWN), draw(begin(onItsPath), PATH));
+  }
+
+  @Test
+  void keepsTheSideAndOffsetThatASavedElementWithNoLineWrites() {
+    assertEquals(
+        List.of("carries = road", "offset = 4"), onRoad(Map.of("side", LEFT, "part", "bollard")));
+    assertEquals(List.of("carries = road"), onRoad(Map.of("side", CENTER, "part", "bollard")));
+    assertEquals(
+        List.of("carries = road"), onRoad(Map.of("side", LEFT, "offset", 2L, "part", "bollard")));
+    assertEquals(
+        List.of("carries = road", "side = both"), onRoad(Map.of("offset", 2L, "part", "bollard")));
+  }
+
+  private static List<String> onRoad(Map<String, Object> members) {
+    Session session = begin(members);
+    pickRoad(session, "road");
+    return written(session);
+  }
+
+  @Test
+  void refusesAFormThatLeavesSideAndOffsetAsTheSolverRefusesThem() {
+    for (var written :
+        List.of(
+            Map.<String, Object>of("side", BOTH, "offset", 0L),
+            Map.<String, Object>of("side", CENTER, "offset", 3L))) {
+      Session session = begin(written);
+
+      assertRefused(session, () -> pickRoad(session, "road"));
+      assertRefused(session, () -> draw(session, PATH));
+    }
+    Session zero = begin(Map.of("offset", 0L));
+    assertRefused(zero, () -> pickRoad(zero, "road"));
+    Session carried = begin(Map.of("carries", "road", "side", BOTH));
+    assertRefused(carried, () -> pickRoad(carried, "other_street"));
+  }
+
+  @Test
+  void dropsTheDrawingWhenItIsCancelled() {
+    Session session = onNewElement();
+    session.gesture(new SequenceInput(PATH));
+
+    session.cancel();
+
+    assertEquals(List.of(), session.commit().edits());
+  }
+}

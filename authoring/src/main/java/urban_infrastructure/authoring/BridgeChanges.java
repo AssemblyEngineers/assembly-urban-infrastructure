@@ -125,8 +125,7 @@ record BridgeChanges(
 
   /// Writes water in the cells that the plan would empty and the game would fill, so that it does
   /// not have to.
-  private static void flood(
-      Map<Position, SolvedCell> cells, Set<Position> flooded, Set<Position> water) {
+  static void flood(Map<Position, SolvedCell> cells, Set<Position> flooded, Set<Position> water) {
     cells.replaceAll((at, cell) -> {
       if (cell.part() != null || !water.contains(at)) {
         return cell;

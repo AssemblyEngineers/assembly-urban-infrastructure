@@ -1,0 +1,141 @@
+package urban_infrastructure.authoring;
+
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.Position;
+
+/// Stands the part at each spot that can take it. A spot that cannot keeps its reason, and no other
+/// spot moves for it.
+final class FixturePlacement {
+  /// How far above a slot's point a part may stand, where the host's blocks fill the point.
+  private static final int RAISE = 3;
+
+  private final FixtureWorld world;
+  private final FixtureLimits limits;
+  private final Set<Position> taken = new HashSet<>();
+
+  private FixturePlacement(FixtureWorld world, FixtureLimits limits) {
+    this.world = world;
+    this.limits = limits;
+  }
+
+  /// One spot and what stands there.
+  ///
+  /// @param cells the part's blocks where they go, none for a skipped spot
+  /// @param skip why the spot was skipped, empty when a part stands there
+  record Place(FixtureSpots.Spot spot, Map<Position, Part> cells, Optional<FixtureSkip> skip) {}
+
+  /// The places of the spots, in their order. Of two parts that would overlap, the first stands.
+  static List<Place> place(
+      FixtureSpots spots, FixturePart part, FixtureWorld world, FixtureLimits limits) {
+    var placement = new FixturePlacement(world, limits);
+    var places = new ArrayList<Place>();
+    for (FixtureSpots.Spot spot : spots.spots()) {
+      places.add(placement.place(spot, part.facing(spot.facing()), spots.atSlot()));
+    }
+    return places;
+  }
+
+  private Place place(FixtureSpots.Spot spot, Map<Position, Part> offsets, boolean atSlot) {
+    if (spot.unlaid()) {
+      return skipped(spot, FixtureSkip.TIGHT_BEND);
+    }
+    Position origin = spot.at();
+    if (atSlot && world.host().containsKey(origin)) {
+      Optional<Position> above = above(origin);
+      if (above.isEmpty()) {
+        return skipped(spot, FixtureSkip.NO_ROOM);
+      }
+      origin = above.get();
+    }
+
+    var cells = new LinkedHashMap<Position, Part>();
+    for (var offset : offsets.entrySet()) {
+      Position by = offset.getKey();
+      cells.put(
+          new Position(origin.x() + by.x(), origin.y() + by.y(), origin.z() + by.z()),
+          offset.getValue());
+    }
+    Optional<FixtureSkip> skip = unfit(cells.keySet());
+    if (skip.isPresent()) {
+      return skipped(spot, skip.get());
+    }
+    taken.addAll(cells.keySet());
+    return new Place(spot, cells, Optional.empty());
+  }
+
+  private static Place skipped(FixtureSpots.Spot spot, FixtureSkip skip) {
+    return new Place(spot, Map.of(), Optional.of(skip));
+  }
+
+  /// The first cell over a point that is free, at most [#RAISE] up. A cell that the host empties
+  /// ends the way up, since nothing stands on it.
+  private Optional<Position> above(Position point) {
+    for (int up = 1; up <= RAISE; up++) {
+      var at = new Position(point.x(), point.y() + up, point.z());
+      FixtureWorld.Holds holds = world.holds(at);
+      if (world.cleared().contains(at)
+          || holds == FixtureWorld.Holds.AIR
+          || holds == FixtureWorld.Holds.PLANT
+          || holds == FixtureWorld.Holds.GROUND) {
+        return Optional.of(at);
+      }
+    }
+    return Optional.empty();
+  }
+
+  /// Why a part cannot stand in these cells, or nothing when it can.
+  private Optional<FixtureSkip> unfit(Set<Position> cells) {
+    var reasons = EnumSet.noneOf(FixtureSkip.class);
+    long lowest = cells.stream().mapToLong(Position::y).min().orElseThrow();
+    for (Position at : cells) {
+      limits.kept(at).ifPresent(reasons::add);
+      into(at).ifPresent(reasons::add);
+      if (at.y() == lowest) {
+        on(new Position(at.x(), at.y() - 1, at.z())).ifPresent(reasons::add);
+      }
+    }
+    if (strands(cells)) {
+      reasons.add(FixtureSkip.HOLDS_BLOCK);
+    }
+    // A plant that goes with the part is a cell of the plan too.
+    FixtureChanges.uprooted(world, cells)
+        .keySet()
+        .forEach(at -> limits.kept(at).ifPresent(reasons::add));
+    return reasons.stream().findFirst();
+  }
+
+  /// Whether taking these cells, with those of the parts before, would leave a block that is no
+  /// plant with nothing to hold it. What the earlier parts leave so has been judged with them.
+  private boolean strands(Set<Position> cells) {
+    var all = new HashSet<>(taken);
+    all.addAll(cells);
+    return world.stranded().apply(all).stream()
+        .anyMatch(at -> world.holds(at) != FixtureWorld.Holds.PLANT);
+  }
+
+  private Optional<FixtureSkip> into(Position at) {
+    return switch (world.holds(at)) {
+      case WATER -> Optional.of(FixtureSkip.IN_WATER);
+      case BUILT -> Optional.of(FixtureSkip.OVERLAPS_BUILT);
+      case TREE -> Optional.of(FixtureSkip.IN_TREE);
+      case AIR, PLANT, GROUND ->
+          taken.contains(at) ? Optional.of(FixtureSkip.OVERLAPS_PART) : Optional.empty();
+    };
+  }
+
+  /// Why the cell under a foot cannot carry it.
+  private Optional<FixtureSkip> on(Position under) {
+    if (world.holds(under) == FixtureWorld.Holds.WATER) {
+      return Optional.of(FixtureSkip.IN_WATER);
+    }
+    return world.bears(under) ? Optional.empty() : Optional.of(FixtureSkip.NO_BEARING);
+  }
+}

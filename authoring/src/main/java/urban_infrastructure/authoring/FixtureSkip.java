@@ -1,0 +1,32 @@
+package urban_infrastructure.authoring;
+
+import java.util.Locale;
+
+/// Why a place gets no part, or a run is left out. Where several hold, the first here is given. The
+/// token is what the solved file saves.
+enum FixtureSkip {
+  /// The line of the offset cannot be laid at the station, past a bend that is too tight for it.
+  TIGHT_BEND,
+  OUTSIDE_SITE,
+  KEEP_BOX,
+  PROTECTED,
+  IN_ROADWAY,
+  /// The host's blocks fill the place and the three cells over it.
+  NO_ROOM,
+  IN_WATER,
+  OVERLAPS_BUILT,
+  IN_TREE,
+  /// A block that is no plant stands on, hangs from or is held by what the part would take.
+  HOLDS_BLOCK,
+  OVERLAPS_PART,
+  NO_BEARING,
+  /// A run would pass through something.
+  MEETS_BLOCK,
+  /// The tops that a run would join are side by side at two heights, with no column between them
+  /// for it.
+  NO_GAP;
+
+  String token() {
+    return name().toLowerCase(Locale.ROOT);
+  }
+}

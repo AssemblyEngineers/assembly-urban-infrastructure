@@ -140,10 +140,12 @@ final class CheckBlocks {
   }
 
   /// Whether setting a cell changes its water in a way that is not a column displacing it, or
-  /// leaves water to form there. Only a column may stand where water was or forms, so a guide, a
-  /// brace or a cap there fails even where its block is waterlogged. A block that can be
-  /// waterlogged is waterlogged exactly where it keeps a source or one would form. Any other block
-  /// that holds water may not take a dry cell, nor make a source of flowing water.
+  /// leaves water to form there. Of a bridge, only a column may stand where water was or forms, so
+  /// a guide, a brace or a cap there fails even where its block is waterlogged. A block of fixtures
+  /// that can be waterlogged may stand where water forms, and where its own cell holds water. A
+  /// block that can be waterlogged is waterlogged exactly where it keeps a source or one would
+  /// form. Any other block that holds water may not take a dry cell, nor make a source of flowing
+  /// water.
   private static boolean changesWater(
       CheckCells cells, Set<Position> formed, Position at, BlockState was, BlockState is) {
     boolean forms = formed.contains(at);
@@ -151,7 +153,7 @@ final class CheckBlocks {
       return false;
     }
     boolean column = cells.support(at).filter(of -> !of.cap()).isPresent();
-    if ((forms || holdsWater(was)) && !column) {
+    if ((forms || holdsWater(was)) && !column && !wettable(cells, at, was, is)) {
       return true;
     }
     if (CheckWater.canHold(is)) {
@@ -161,6 +163,12 @@ final class CheckBlocks {
       return !holdsWater(was) || flowing(was);
     }
     return false;
+  }
+
+  private static boolean wettable(CheckCells cells, Position at, BlockState was, BlockState is) {
+    return cells.request().kind() == CheckKind.FIXTURES
+        && CheckWater.canHold(is)
+        && (!holdsWater(was) || cells.request().own().contains(at));
   }
 
   private static boolean flowing(BlockState state) {

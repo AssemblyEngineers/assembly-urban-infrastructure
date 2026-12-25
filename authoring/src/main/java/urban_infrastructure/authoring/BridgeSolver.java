@@ -102,7 +102,8 @@ final class BridgeSolver implements Solver {
     // Which cells the plan empties does not depend on where its water is, and it has to be known
     // for that. A record of its own takes what this finds.
     BridgeChanges dry = BridgeChanges.of(design, BridgeRecord.open(problem), lowered, Set.of());
-    BridgeWater.Water water = BridgeWater.of(design, record, lowered, dry);
+    BridgeWater.Water water =
+        BridgeWater.of(at -> BridgeCheck.block(design, at), record, lowered, dry.cells());
     List<SolvedCell> laid = BridgeWater.with(layout.cells(), water.wet());
     if (!water.wet().isEmpty()) {
       // The same forms with these cells on top, which lower as the ones without them did.

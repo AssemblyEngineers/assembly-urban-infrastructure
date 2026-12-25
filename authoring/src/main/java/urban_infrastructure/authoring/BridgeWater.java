@@ -19,7 +19,7 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
 
-/// The water of a bridge's cells, so that the plan leaves none to move.
+/// The water of the cells of a bridge or of fixtures, so that the plan leaves none to move.
 ///
 /// A block that can be waterlogged is written waterlogged where the cell held a water source, so
 /// that the surface of the water stays whole, and where the game would make a source there once the
@@ -32,7 +32,7 @@ import urban_infrastructure.SolvedCell;
 /// A source that the plan makes where there was none may have no way out, since it could pour out
 /// of the pool it was taken from.
 ///
-/// Only the blocks of supports and abutments may stand in water, which
+/// Of a bridge, only the blocks of supports and abutments may stand in water, which
 /// [BridgeCheck#requireReplaceable] holds.
 final class BridgeWater {
   private static final String WATERLOGGED = "waterlogged";
@@ -117,14 +117,18 @@ final class BridgeWater {
 
   /// The water of a plan.
   ///
+  /// @param before the blocks of the world as it was before the element
   /// @param lowered what the layout's forms lower to
   /// @param changes what the plan changes beside those cells, with every block of a part dry
   static Water of(
-      BridgeDesign design, BridgeRecord record, Lowered lowered, BridgeChanges changes) {
+      Function<Position, Optional<BlockState>> before,
+      BridgeRecord record,
+      Lowered lowered,
+      List<SolvedCell> changes) {
     // What each cell of the plan holds after it, but for the water still to be found.
     var planned = new HashMap<Position, BlockState>();
     var open = new TreeSet<Position>(ORDER);
-    for (SolvedCell cell : changes.cells()) {
+    for (SolvedCell cell : changes) {
       if (cell.part() == null) {
         planned.put(cell.at(), AIR);
         open.add(cell.at());
@@ -144,7 +148,7 @@ final class BridgeWater {
           planned.put(at, cell.state());
           open.remove(at);
           if (takesWater(cell.state())) {
-            if (heldSource(design, record, at)) {
+            if (heldSource(before, record, at)) {
               wet.add(at);
               planned.put(at, filled(cell.state()));
             } else {
@@ -154,7 +158,7 @@ final class BridgeWater {
         });
 
     Function<Position, Optional<BlockState>> after =
-        at -> Optional.ofNullable(planned.get(at)).or(() -> BridgeCheck.block(design, at));
+        at -> Optional.ofNullable(planned.get(at)).or(() -> before.apply(at));
     Set<Position> filled = fill(planned, open, after);
 
     var flooded = new HashSet<Position>();
@@ -288,10 +292,10 @@ final class BridgeWater {
   ///
   /// Where the bridge stands, the record says what was there, and a cell that it knows only the
   /// name of counts as none.
-  private static boolean heldSource(BridgeDesign design, BridgeRecord record, Position at) {
-    Optional<BlockState> before =
-        record.owns(at) ? record.original(at) : BridgeCheck.block(design, at);
-    return before.filter(BridgeWater::source).isPresent();
+  private static boolean heldSource(
+      Function<Position, Optional<BlockState>> before, BridgeRecord record, Position at) {
+    Optional<BlockState> held = record.owns(at) ? record.original(at) : before.apply(at);
+    return held.filter(BridgeWater::source).isPresent();
   }
 
   /// Whether a block is a source of water: water at level 0, a plant or a column that is always

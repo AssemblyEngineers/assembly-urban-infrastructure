@@ -367,7 +367,7 @@ record BridgeDesign(
   }
 
   /// A clear height of the site. The Engine takes the declared range as a hint only.
-  private static long clearance(Problem problem, String setting) {
+  static long clearance(Problem problem, String setting) {
     long blocks = problem.element().setting(new Name(setting)).integerOrDefault();
     if (blocks < LEAST_CLEAR || blocks > MOST_CLEAR) {
       String reason =

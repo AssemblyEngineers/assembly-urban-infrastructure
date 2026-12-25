@@ -1,0 +1,434 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.IntStream;
+import java.util.stream.LongStream;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.lowering.Anchor;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Key;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.lowering.Place;
+import org.assemblyengine.extension.api.lowering.Section;
+import org.assemblyengine.extension.api.lowering.Slot;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Path;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.extension.api.space.Side;
+import org.junit.jupiter.api.Test;
+import urban_infrastructure.Bridge;
+import urban_infrastructure.Fixtures;
+import urban_infrastructure.HostSlots;
+import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedCell;
+import urban_infrastructure.SolvedInputs;
+import urban_infrastructure.SolvedLine;
+import urban_infrastructure.SolvedSlotPoint;
+import urban_infrastructure.SolvedSupport;
+
+/// Parts at the places of a slot: what is read of the host, where the parts stand and what is
+/// refused.
+final class FixtureSlotTest {
+  /// The spacing of the slot of [#wall].
+  private static final int EVERY = 4;
+
+  @Test
+  void theSlotsOfABridgeAreReadFromItsSolvedFile() throws LoweringRefusal {
+    HostSlots slots = HostSlots.read(bridge().solved().data());
+
+    assertEquals(
+        List.of("parapet_left", "parapet_right"),
+        slots.slots().stream().map(slot -> slot.name().text()).sorted().toList());
+    assertEquals(41, slots.points(0).size());
+    assertTrue(slots.forms().getFirst() instanceof Form.Sweep);
+  }
+
+  @Test
+  void aPartStandsOverEachPlaceOfASlotOnBothItsSides() throws LoweringRefusal {
+    ByteBuffer arch = bridge().solved().data();
+    HostSlots slots = HostSlots.read(arch.duplicate());
+    var site = lamps(arch, "parapet");
+    site.lamps.put("every", 8L);
+
+    var solution = site.solved();
+    List<Position> set = FixtureSite.set(site.read(solution), Fixtures.PART_TAG);
+
+    var expected = new ArrayList<String>();
+    for (int slot = 0; slot < 2; slot++) {
+      for (SolvedSlotPoint point : slots.points(slot)) {
+        if (point.station() % 8 == 0) {
+          expected.add(point.at().x() + " " + point.at().z());
+        }
+      }
+    }
+    assertEquals(
+        expected.stream().sorted().toList(),
+        set.stream().map(at -> at.x() + " " + at.z()).sorted().toList());
+    // The kit of this bridge draws no parapet, so each place is free and its part stands in it.
+    for (Position at : set) {
+      assertEquals(point(slots, at).y(), at.y(), at.toString());
+    }
+    assertTrue(solution.summary().startsWith("12 of 12 places take a part."), solution.summary());
+  }
+
+  @Test
+  void aSlotNamedWithItsSideIsThatSideAlone() {
+    var site = lamps(bridge().solved().data(), "parapet_left");
+
+    List<Position> set = FixtureSite.set(site.solvedFile(), Fixtures.PART_TAG);
+
+    assertEquals(41, set.size());
+    assertEquals(1, set.stream().map(Position::z).distinct().count());
+  }
+
+  @Test
+  void theStretchChoosesAmongThePlacesOfASlot() {
+    var site = lamps(wall(List.of()), "rail");
+    site.lamps.put("from", 6L);
+    site.lamps.put("to", 20L);
+
+    assertEquals(
+        List.of(8L, 12L, 16L, 20L),
+        FixtureSite.set(site.solvedFile(), Fixtures.PART_TAG).stream().map(Position::x).toList());
+  }
+
+  @Test
+  void everyChoosesAmongThePlacesAndIsAMultipleOfTheSlotsSpacing() {
+    var site = lamps(wall(List.of()), "rail");
+    site.lamps.put("every", 12L);
+    assertEquals(
+        List.of(0L, 12L, 24L),
+        FixtureSite.set(site.solvedFile(), Fixtures.PART_TAG).stream().map(Position::x).toList());
+
+    site.lamps.put("every", 6L);
+    Stopped stopped = site.stopped();
+
+    assertEquals("every", member(stopped));
+    assertTrue(stopped.summary().contains("a multiple of 4"), stopped.summary());
+  }
+
+  @Test
+  void aPartRisesToTheFirstFreeCellOverTheHostAndIsSkippedPastThree() {
+    var over = new ArrayList<Position>();
+    // Over the point at 4, one block more of the host than the point itself. Over the one at 8,
+    // three more, and at 12 two more.
+    over.add(at(4, 42, 0));
+    LongStream.rangeClosed(42, 44).forEach(y -> over.add(at(8, y, 0)));
+    LongStream.rangeClosed(42, 43).forEach(y -> over.add(at(12, y, 0)));
+    var site = lamps(wall(over), "rail");
+    site.lamps.put("to", 12L);
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(
+        List.of(at(0, 42, 0), at(4, 43, 0), at(12, 44, 0)),
+        FixtureSite.set(solved, Fixtures.PART_TAG));
+    assertEquals(List.of("8 0 no_room"), FixtureSite.skips(solved, Fixtures.PART_ENTRY));
+  }
+
+  @Test
+  void aPartKeepsOutOfACellThatTheHostClears() {
+    // Right over the wall at 4, and higher up at 8, where the mast would pass through.
+    var cleared = List.of(at(4, 42, 0), at(8, 44, 0));
+    var site = lamps(wall(List.of(), 0, cleared), "rail");
+    site.lamps.put("part", "mast");
+    cleared.forEach(at -> site.blocks.put(at, "minecraft:oak_leaves"));
+    site.lamps.put("to", 8L);
+
+    Solved solved = site.solvedFile();
+
+    assertTrue(
+        FixtureSite.set(solved, Fixtures.PART_TAG).stream().allMatch(at -> at.x() == 0),
+        solved.cells().toString());
+    assertEquals(
+        List.of("4 0 overlaps_built", "8 0 overlaps_built"),
+        FixtureSite.skips(solved, Fixtures.PART_ENTRY));
+  }
+
+  @Test
+  void aCellThatTheHostClearsCarriesNoPart() {
+    var under = at(4, 40, -1);
+    var wall =
+        wall(List.of(), "minecraft:stone_bricks", 0, List.of(under), List.of("rail", "rail_left"));
+    var site = lamps(wall, "rail_left");
+    site.blocks.put(under, "minecraft:oak_log");
+    site.lamps.put("to", 8L);
+
+    assertEquals(
+        List.of("4 1 no_bearing"), FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
+  @Test
+  void aStretchThatIsNotOneOfTheHostsLineStops() {
+    var empty = lamps(wall(List.of()), "rail");
+    empty.lamps.put("from", 8L);
+    empty.lamps.put("to", 8L);
+    assertEquals("from", member(empty.stopped()));
+
+    var past = lamps(wall(List.of()), "rail");
+    past.lamps.put("to", 25L);
+    assertEquals("to", member(past.stopped()));
+  }
+
+  @Test
+  void aSlotThatTheHostLacksStopsWithTheSlotsItHas() {
+    Stopped stopped = lamps(bridge().solved().data(), "rail").stopped();
+
+    assertEquals("slot", member(stopped));
+    assertTrue(
+        stopped.summary().contains("Its slots are parapet_left, parapet_right."),
+        stopped.summary());
+  }
+
+  @Test
+  void aHostWithoutASolvedFileOfSlotsIsRefused() {
+    Stopped road = lamps(null, "parapet", "road").stopped();
+    assertEquals("slot", member(road));
+    assertTrue(road.summary().contains("road, which has no slots"), road.summary());
+
+    Stopped unsolved = lamps(null, "parapet").stopped();
+    assertEquals("carries", member(unsolved));
+    assertTrue(unsolved.summary().contains("arch, which is not solved"), unsolved.summary());
+  }
+
+  @Test
+  void whatWouldSayWhereAPlaceIsIsRefusedBesideASlot() {
+    for (var given :
+        List.of(
+            List.of("side", Fixtures.SIDE_LEFT),
+            List.of("offset", 1L),
+            List.of("radius", List.of()),
+            List.of("max_grade", 1L))) {
+      var site = lamps(wall(List.of()), "rail");
+      site.lamps.put((String) given.get(0), given.get(1));
+
+      assertEquals(given.get(0), member(site.stopped()));
+    }
+
+    var own = lamps(wall(List.of()), "rail");
+    own.lamps.put("path", List.of(at(0, 40, 0), at(8, 40, 0)));
+    assertEquals("slot", member(own.stopped()));
+
+    var alone = FixtureSite.path(8);
+    alone.lamps.put("slot", "rail");
+    assertEquals("slot", member(alone.stopped()));
+  }
+
+  @Test
+  void aBlockOfTheHostThatNothingNamesCarriesNoPart() {
+    List<Position> over = List.of(at(4, 42, 0), at(8, 42, 0));
+    var lantern = lamps(wall(over, "minecraft:lantern", 0, List.of()), "rail");
+    var fence = lamps(wall(over, "minecraft:oak_fence", 0, List.of()), "rail");
+
+    assertEquals(
+        List.of("4 0 no_bearing", "8 0 no_bearing"),
+        FixtureSite.skips(lantern.solvedFile(), Fixtures.PART_ENTRY));
+    assertEquals(List.of(), FixtureSite.skips(fence.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
+  @Test
+  void aSlotOfTheNameComesBeforeTheTwoSidesOfIt() {
+    var both =
+        wall(List.of(), "minecraft:stone_bricks", 0, List.of(), List.of("rail", "rail_left"));
+
+    List<Position> set = FixtureSite.set(lamps(both, "rail").solvedFile(), Fixtures.PART_TAG);
+
+    assertTrue(!set.isEmpty() && set.stream().allMatch(at -> at.z() == 0), set.toString());
+  }
+
+  @Test
+  void thePlacesAreSavedWithTheirColumnsBesideTheLine() throws LoweringRefusal {
+    var site = lamps(bridge().solved().data(), "parapet");
+    site.lamps.put("every", 8L);
+
+    List<SolvedSupport> saved = site.solvedFile().line().supports();
+
+    assertEquals(
+        List.of(SolvedSupport.LEFT, SolvedSupport.RIGHT),
+        saved.stream().limit(2).map(SolvedSupport::side).toList());
+    for (SolvedSupport place : saved) {
+      assertEquals(place.side() == SolvedSupport.LEFT, place.left() < 0, place.planned() + "");
+    }
+  }
+
+  @Test
+  void airThatTheHostSetsLeavesThePlaceFree() {
+    var site = lamps(wall(List.of(at(4, 42, 0)), "minecraft:air", 0, List.of()), "rail");
+
+    List<Position> set = FixtureSite.set(site.solvedFile(), Fixtures.PART_TAG);
+
+    assertTrue(set.contains(at(4, 42, 0)), set.toString());
+  }
+
+  @Test
+  void groundIsNotGivenBackWhereTheHostNowBuilds() {
+    var site = lamps(wall(List.of()), "rail");
+    site.build(site.solved());
+
+    site.arch =
+        wall(
+            LongStream.iterate(0, x -> x <= 24, x -> x + EVERY)
+                .mapToObj(x -> at(x, 42, 0))
+                .toList());
+    site.hosted = "raised";
+    var cells = site.solvedFile().cells();
+
+    assertTrue(cells.stream().noneMatch(cell -> cell.at().y() == 42), cells.toString());
+    assertTrue(cells.stream().anyMatch(cell -> cell.at().y() == 43), cells.toString());
+  }
+
+  @Test
+  void aColumnOfAPlantEndsUnderTheHost() {
+    var site = lamps(wall(List.of(at(0, 44, 0))), "rail");
+    var cane = new BlockState("minecraft:sugar_cane", java.util.Map.of());
+    for (long y = 42; y <= 44; y++) {
+      site.states.put(at(0, y, 0), cane);
+    }
+
+    var removed =
+        site.solvedFile().cells().stream()
+            .filter(cell -> cell.part() == null)
+            .map(SolvedCell::at)
+            .toList();
+
+    assertEquals(List.of(at(0, 43, 0)), removed);
+  }
+
+  @Test
+  void aSolutionIsStaleOnceTheHostChanges() {
+    var site = lamps(wall(List.of()), "rail");
+    Solution solution = site.solved();
+    site.read(solution);
+
+    site.hosted = "moved";
+
+    var refused = assertThrows(AssertionError.class, () -> site.read(solution));
+    assertEquals("stale_solution", refused.getCause().getMessage());
+  }
+
+  @Test
+  void partsFollowTheSlotOfAHostThatMoved() {
+    var site = lamps(wall(List.of()), "rail");
+    site.build(site.solved());
+
+    site.arch = wall(List.of(), 5);
+    site.hosted = "moved";
+    Solved moved = site.build(site.solved());
+
+    assertTrue(
+        FixtureSite.set(moved, Fixtures.PART_TAG).stream().allMatch(at -> at.z() == 5),
+        moved.cells().toString());
+    assertEquals("minecraft:air", site.block(at(0, 42, 0)));
+  }
+
+  /// A std_piers bridge of 40 stations past its first over a valley.
+  private static BridgeSite bridge() {
+    return BridgeSite.straight("std_piers", 40).valley(40);
+  }
+
+  static FixtureSite lamps(ByteBuffer arch, String slot) {
+    return lamps(arch, slot, "arch");
+  }
+
+  private static FixtureSite lamps(ByteBuffer arch, String slot, String host) {
+    var site = FixtureSite.carrying(host);
+    site.arch = arch;
+    site.lamps.put("slot", slot);
+    return site;
+  }
+
+  private static Position point(HostSlots slots, Position part) {
+    for (int slot = 0; slot < slots.slots().size(); slot++) {
+      for (SolvedSlotPoint point : slots.points(slot)) {
+        if (point.at().x() == part.x() && point.at().z() == part.z()) {
+          return point.at();
+        }
+      }
+    }
+    throw new AssertionError("no place under " + part);
+  }
+
+  static ByteBuffer wall(List<Position> more) {
+    return wall(more, 0);
+  }
+
+  private static ByteBuffer wall(List<Position> more, long z) {
+    return wall(more, z, List.of());
+  }
+
+  /// The solved file of a host that another component could write: a wall 2 high along 24 stations,
+  /// a slot `rail` on top of it at every fourth, the cells of `more`, and the blocks of stone
+  /// bricks that it takes away.
+  private static ByteBuffer wall(List<Position> more, long z, List<Position> cleared) {
+    return wall(more, "minecraft:stone_bricks", z, cleared);
+  }
+
+  private static ByteBuffer wall(List<Position> more, String of, long z, List<Position> cleared) {
+    return wall(more, of, z, cleared, List.of("rail"));
+  }
+
+  /// @param slots the names of the slots, the first on the wall and each other one block farther to
+  ///   its left
+  private static ByteBuffer wall(
+      List<Position> more, String of, long z, List<Position> cleared, List<String> slots) {
+    var added = Part.of(Bridge.BODY, "wall", new BlockState(of, java.util.Map.of()));
+    var stone =
+        Part.of(Bridge.BODY, "wall", new BlockState("minecraft:stone_bricks", java.util.Map.of()));
+    var name = new Name("wall");
+    var sweep =
+        new Form.Sweep(
+            List.of(new Anchor.At(at(0, 40, z)), new Anchor.At(at(24, 40, z))),
+            List.of(0L, 0L),
+            Path.Laying.WALKED,
+            List.of(),
+            IntStream.range(0, slots.size())
+                .mapToObj(i -> new Slot(new Name(slots.get(i)), -i, 1, EVERY, Optional.of(name)))
+                .toList(),
+            List.of(
+                new Key(
+                    new Place.Station(0), List.of(new Section(0, 1, 1, stone, Optional.of(name))))),
+            List.of());
+    var rows = new ArrayList<List<SolvedSlotPoint>>();
+    for (int i = 0; i < slots.size(); i++) {
+      var points = new ArrayList<SolvedSlotPoint>();
+      for (int station = 0; station <= 24; station += EVERY) {
+        points.add(new SolvedSlotPoint(station, at(station, 41, z - i), Side.EAST));
+      }
+      rows.add(points);
+    }
+    var line = new SolvedLine(25, 0, 24, sweep, List.copyOf(rows), List.of());
+    var cells = new ArrayList<SolvedCell>();
+    more.forEach(at -> cells.add(new SolvedCell(at, null, added)));
+    cleared.forEach(at -> cells.add(new SolvedCell(at, stone.content(), null)));
+    var inputs = new SolvedInputs(new Name("wall_of_another"), digest("wall"));
+    return SolvedWriter.write(1, inputs, null, line, cells);
+  }
+
+  private static ByteBuffer digest(String of) {
+    try {
+      return ByteBuffer.wrap(MessageDigest.getInstance("SHA-256").digest(of.getBytes()));
+    } catch (NoSuchAlgorithmException missing) {
+      throw new AssertionError(missing);
+    }
+  }
+
+  private static String member(Stopped stopped) {
+    return stopped.stops().getFirst().subject().orElseThrow().member().text();
+  }
+
+  private static Position at(long x, long y, long z) {
+    return new Position(x, y, z);
+  }
+}

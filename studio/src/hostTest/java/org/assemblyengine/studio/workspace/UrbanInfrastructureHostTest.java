@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 import javax.swing.AbstractButton;
+import javax.swing.JComboBox;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import org.assemblyengine.studio.extensions.ExtensionSession.LoadedModule;
@@ -23,14 +24,15 @@ import org.junit.jupiter.api.io.TempDir;
 
 /// The built component jar in Studio's workspace, beside the Earthworks it requires.
 ///
-/// The Bridge tool takes a path or a road, so these need a Studio that finishes a tool by its pick,
-/// without a drawing.
+/// The Bridge and Fixtures tools take a path or a picked element, so these need a Studio that
+/// finishes a tool by its pick, without a drawing.
 @Timeout(240)
 class UrbanInfrastructureHostTest {
   /// The module's items in toolbar order, each with what the palette calls it.
   private static final List<Item> ITEMS =
       List.of(
           new Item("bridge", "Bridge"),
+          new Item("fixtures", "Fixtures"),
           new Item("new-kit", "New kit"),
           new Item("new-section", "New section"),
           new Item("solve", "Solve"),
@@ -146,7 +148,7 @@ class UrbanInfrastructureHostTest {
       window.run("tools.commit");
       window.awaitDesign("post.ae", "bridge bridge_1 {", "carries = road", "from = 1", "to = 26");
 
-      solveAndAccept(window);
+      solveAndAccept(window, "bridge_1");
     }
   }
 
@@ -159,12 +161,111 @@ class UrbanInfrastructureHostTest {
       window.run("tools.commit");
       window.awaitDesign("post.ae", "bridge bridge_1 {", PATH_1);
 
-      solveAndAccept(window);
+      solveAndAccept(window, "bridge_1");
     }
   }
 
-  private static void solveAndAccept(HostWindow window) throws Exception {
-    var solved = window.site.resolve("data/solved/bridge_1.solved");
+  @Test
+  void placesFixturesByAPathFromThePaletteAndTheKeyboard() throws Exception {
+    try (var window = HostWindow.open(temporary)) {
+      PALETTE.start(window, "fixtures", "Fixtures");
+      opened(window);
+      draw(window, 25);
+      window.run("tools.commit");
+
+      window.awaitDesign("post.ae", "fixtures fixtures_1 {", PATH_1, "part = lamp_single");
+      var written = edt(() -> window.design("post.ae"));
+      assertFalse(written.contains("carries") || written.contains("offset"), written);
+    }
+  }
+
+  @Test
+  void placesFixturesByAPathFromTheToolbar() throws Exception {
+    try (var window = HostWindow.open(temporary)) {
+      TOOLBAR.start(window, "fixtures", "Fixtures");
+      opened(window);
+      draw(window, 25);
+      window.run("tools.commit");
+
+      window.awaitDesign("post.ae", "fixtures fixtures_1 {", PATH_1, "part = lamp_single");
+    }
+  }
+
+  @Test
+  void keepsSavedFixturesBesideTheirPickedRoad() throws Exception {
+    try (var window = HostWindow.open(temporary)) {
+      TOOLBAR.start(window, "fixtures", "Fixtures");
+      opened(window);
+      pick(window, "road", "road");
+      window.run("tools.commit");
+      window.awaitDesign(
+          "post.ae",
+          "carries = road",
+          "side = both",
+          "offset = 4",
+          "every = 8",
+          "part = lamp_single");
+      var placed = edt(() -> window.design("post.ae"));
+      assertFalse(placed.contains("path") || placed.contains("slot"), placed);
+
+      reopen(window, "fixtures_1", "fixtures");
+      window.run("tools.commit");
+      window.awaitDesign("post.ae", placed);
+
+      reopen(window, "fixtures_1", "fixtures");
+      draw(window, 27);
+      finishInVain(window);
+      window.run("tools.cancel");
+      window.await(() -> window.view.toolsForTest().session().tool() == null, "the tool gone");
+      assertEquals(placed, edt(() -> window.design("post.ae")));
+    }
+  }
+
+  @Test
+  void solvesLampsOnAPickedBridgeThroughThePreviewAndTheReview() throws Exception {
+    try (var window = HostWindow.open(temporary)) {
+      TOOLBAR.start(window, "bridge", "Bridge");
+      opened(window);
+      draw(window, 25);
+      window.run("tools.commit");
+      window.awaitDesign("post.ae", "bridge bridge_1 {", PATH_1);
+      solveAndAccept(window, "bridge_1");
+
+      TOOLBAR.start(window, "fixtures", "Fixtures");
+      opened(window);
+      pick(window, "structure", "bridge_1");
+      window.run("tools.commit");
+      window.awaitDesign(
+          "post.ae",
+          "fixtures fixtures_1 {",
+          "carries = bridge_1",
+          "slot = parapet",
+          "every = 8",
+          "part = lamp_single");
+
+      solveAndAccept(window, "fixtures_1");
+    }
+  }
+
+  /// No station from 5 to 20 is a multiple of the spacing that a road gives by default, so this
+  /// solves by the spacing that the tool writes.
+  @Test
+  void solvesLampsOnAShortStretchOfAPickedRoad() throws Exception {
+    try (var window = HostWindow.open(temporary)) {
+      TOOLBAR.start(window, "fixtures", "Fixtures");
+      opened(window);
+      pick(window, "road", "road");
+      window.typeRange("5", "20");
+      window.run("tools.commit");
+      window.awaitDesign("post.ae", "carries = road", "from = 5", "to = 20", "every = 8");
+
+      solveAndAccept(window, "fixtures_1");
+    }
+  }
+
+  /// Solves the selected element, by way of a preview that is cancelled first.
+  private static void solveAndAccept(HostWindow window, String element) throws Exception {
+    var solved = window.site.resolve("data/solved/" + element + ".solved");
     PALETTE.start(window, "solve", "Solve");
     cancel(window, startOfPreview(window));
     TOOLBAR.start(window, "solve", "Solve");
@@ -175,6 +276,8 @@ class UrbanInfrastructureHostTest {
 
     window.await(() -> Files.exists(solved), "the accepted solution");
     window.await(() -> window.reason(action("solve")) == null, "Solve to be offered again");
+    // Until the editor has read what the accept wrote, Studio starts no tool and says nothing.
+    window.await(() -> !window.view.editorPanel().isBusy(), "the editor");
   }
 
   @Test
@@ -234,11 +337,11 @@ class UrbanInfrastructureHostTest {
       window.awaitDesign("post.ae", "bridge bridge_1 {", PATH_1);
       var placed = edt(() -> window.design("post.ae"));
 
-      reopen(window);
+      reopen(window, "bridge_1", "bridge");
       window.run("tools.commit");
       window.awaitDesign("post.ae", placed);
 
-      reopen(window);
+      reopen(window, "bridge_1", "bridge");
       pickRoad(window);
       window.await(() -> window.said(PICK_REFUSED), "the road refused");
       window.run("tools.cancel");
@@ -247,7 +350,7 @@ class UrbanInfrastructureHostTest {
       window.run("tools.commit");
       window.awaitDesign("post.ae", placed);
 
-      reopen(window);
+      reopen(window, "bridge_1", "bridge");
       draw(window, 27);
       window.run("tools.commit");
       window.awaitDesign("post.ae", "bridge bridge_1 {", PATH_2);
@@ -265,12 +368,12 @@ class UrbanInfrastructureHostTest {
       window.awaitDesign("post.ae", "bridge bridge_1 {", "carries = road");
       var placed = edt(() -> window.design("post.ae"));
 
-      reopen(window);
+      reopen(window, "bridge_1", "bridge");
       window.run("tools.commit");
       window.awaitDesign("post.ae", placed);
 
       // An untouched selection, previewed: refused, so the bridge stays as it was opened.
-      reopen(window);
+      reopen(window, "bridge_1", "bridge");
       window.run("tools.pick");
       window.run("tools.pick");
       window.await(() -> window.said(PICK_REFUSED), "the empty pick refused");
@@ -278,13 +381,13 @@ class UrbanInfrastructureHostTest {
       window.run("tools.commit");
       window.awaitDesign("post.ae", placed);
 
-      reopen(window);
+      reopen(window, "bridge_1", "bridge");
       window.typeRange("1", "26");
       window.run("tools.commit");
       window.awaitDesign("post.ae", "carries = road", "from = 1", "to = 26");
       var stationed = edt(() -> window.design("post.ae"));
 
-      reopen(window);
+      reopen(window, "bridge_1", "bridge");
       draw(window, 27);
       finishInVain(window);
       window.run("tools.cancel");
@@ -297,11 +400,11 @@ class UrbanInfrastructureHostTest {
     window.await(() -> window.view.toolsForTest().session().tool() != null, "the drawing tool");
   }
 
-  /// Starts Bridge on the saved bridge, which opens it.
-  private static void reopen(HostWindow window) throws Exception {
+  /// Starts the tool of the saved element `element`, which opens it.
+  private static void reopen(HostWindow window, String element, String id) throws Exception {
     window.await(() -> window.view.toolsForTest().session().tool() == null, "the tool closed");
-    onEdt(() -> window.view.selectElementForTest("bridge_1"));
-    window.press("bridge");
+    onEdt(() -> window.view.selectElementForTest(element));
+    window.press(id);
     opened(window);
   }
 
@@ -313,6 +416,23 @@ class UrbanInfrastructureHostTest {
   private static void pickRoad(HostWindow window) throws Exception {
     window.run("tools.pick");
     onEdt(() -> window.view.selectElementForTest("road"));
+    window.run("tools.pick-selected");
+    window.run("tools.pick");
+  }
+
+  /// Picks one element with the pick `pick` of a tool that has two, which Studio's list of picks
+  /// selects.
+  private static void pick(HostWindow window, String pick, String element) throws Exception {
+    window.run("tools.pick");
+    onEdt(() -> {
+      HostWindow.all(
+              window.view,
+              JComboBox.class,
+              box -> "Element selection".equals(box.getAccessibleContext().getAccessibleName()))
+          .getFirst()
+          .setSelectedItem(pick);
+      window.view.selectElementForTest(element);
+    });
     window.run("tools.pick-selected");
     window.run("tools.pick");
   }

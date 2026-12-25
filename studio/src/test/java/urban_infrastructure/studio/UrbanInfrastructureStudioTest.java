@@ -40,6 +40,11 @@ class UrbanInfrastructureStudioTest {
       road main_street {
         line = [[0, 64, 8], [20, 64, 8]]
       }
+      fixtures lamps {
+        carries = arch
+        slot = parapet
+        part = lamp_single
+      }
       """;
 
   private final FakeStudioContext context = new FakeStudioContext("dark", Map.of(FILE, DESIGN));
@@ -120,8 +125,9 @@ class UrbanInfrastructureStudioTest {
 
     assertEquals("Urban Infrastructure", group.title());
     assertEquals(
-        List.of("bridge", "new-kit", "new-section", "solve", "solve-stale"), group.actionIds());
-    assertEquals(List.of("bridge"), List.copyOf(tools.keySet()));
+        List.of("bridge", "fixtures", "new-kit", "new-section", "solve", "solve-stale"),
+        group.actionIds());
+    assertEquals(List.of("bridge", "fixtures"), List.copyOf(tools.keySet()));
     assertEquals(
         List.of("new-kit", "new-section", "solve", "solve-stale"),
         onUi(() -> context.actions().stream().map(Contributions.Action::id).toList()));
@@ -129,17 +135,19 @@ class UrbanInfrastructureStudioTest {
 
   @Test
   void drawsWithAWorkerToolUnderTheSameActionAndEditsTheDesign() {
-    var bridge = tools.get("bridge");
+    for (var id : List.of("bridge", "fixtures")) {
+      var tool = tools.get(id);
 
-    assertEquals("Bridge", bridge.title());
-    assertEquals(List.of("bridge", "bridge"), List.of(bridge.workerToolId(), bridge.actionId()));
-    assertTrue(bridge.editsDesign());
+      assertEquals(List.of(id, id), List.of(tool.workerToolId(), tool.actionId()));
+      assertTrue(tool.editsDesign());
+    }
+    assertEquals("Fixtures", tools.get("fixtures").title());
   }
 
-  /// A saved bridge keeps its form, which the authoring tool holds, so Studio is never told to keep
-  /// the item from one.
+  /// A saved element keeps its form, which the authoring tool holds, so Studio is never told to
+  /// keep an item from one.
   @Test
-  void offersTheBridgeToolWhateverIsSelected() throws Exception {
+  void offersEachToolWhateverIsSelected() throws Exception {
     for (var names :
         List.of(
             new String[] {"arch"},
@@ -150,6 +158,7 @@ class UrbanInfrastructureStudioTest {
       select(names);
 
       assertEquals(Optional.empty(), toolReason("bridge"), String.join(" ", names));
+      assertEquals(Optional.empty(), toolReason("fixtures"), String.join(" ", names));
     }
   }
 
@@ -254,6 +263,15 @@ class UrbanInfrastructureStudioTest {
     assertTrue(context.outstandingRegistrations().contains("job bridge"));
     assertEquals(Optional.of("Wait for the current solve to finish."), reason("solve"));
     assertTrue(onUi(context::actionAvailabilityRefreshes) > refreshes);
+  }
+
+  @Test
+  void solvesSelectedFixtures() throws Exception {
+    select("lamps");
+
+    onUi(() -> context.runAction("solve"));
+
+    assertTrue(context.outstandingRegistrations().contains("job fixtures"));
   }
 
   @Test

@@ -1,0 +1,95 @@
+package urban_infrastructure;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.lowering.Slot;
+import org.assemblyengine.extension.api.space.Position;
+
+/// What an element reads of its host's solved file to stand something at the places of a slot: the
+/// line, the slots with their places, and the cells of the host.
+///
+/// It does not ask what the file was made from, which only the host knows. An element that reads a
+/// host declares a `Read.OfDigest` of it, saves that digest, and so is stale once the host's file
+/// changes. The host has a member named `solved` that holds such a file:
+///
+/// ```java
+/// HostSlots slots = HostSlots.read(problem.named(host).dataFile(new Name("solved")));
+/// for (int i = 0; i < slots.slots().size(); i++) {
+///   for (SolvedSlotPoint point : slots.points(i)) { ... }
+/// }
+/// var cells = problem.lower(slots.forms());
+/// ```
+///
+/// The parts of the file get this extension's role of their class.
+public final class HostSlots {
+  private final SolvedLine line;
+  private final List<SolvedCell> cells;
+
+  private HostSlots(SolvedLine line, List<SolvedCell> cells) {
+    this.line = line;
+    this.cells = cells;
+  }
+
+  /// Reads a host's solved file.
+  ///
+  /// @param file the host's data file, as the Engine gives it
+  /// @throws LoweringRefusal with the reason `stale_solution` when the bytes are not those of a
+  ///   file of this version, and with a sentence when such a file breaks the format
+  public static HostSlots read(ByteBuffer file) throws LoweringRefusal {
+    Solved solved = Solved.open(file, Bridge.ROLES);
+    return new HostSlots(solved.line(), solved.cells());
+  }
+
+  /// @return the host's line and what is laid along it, or null for a host without one, which has
+  ///   no slot
+  public SolvedLine line() {
+    return line;
+  }
+
+  /// @return the slots, each with its name and its spacing, in the order of the file
+  public List<Slot> slots() {
+    if (line == null) {
+      return new ArrayList<Slot>();
+    }
+    return line.sweep().slots();
+  }
+
+  /// @param slot the place of a slot in [#slots]
+  /// @return the places of the slot, along the line
+  public List<SolvedSlotPoint> points(int slot) {
+    return line.points(slot);
+  }
+
+  /// @return the forms that set the host's cells, for `Problem.lower`. A block that the host writes
+  ///   only over another one is among them as a plain cell, since a solver's lowering sees no world
+  public List<Form> forms() {
+    var forms = new ArrayList<Form>();
+    if (line != null) {
+      forms.add(line.sweep());
+    }
+    var parts = new ArrayList<SolvedCell>();
+    for (SolvedCell cell : cells) {
+      if (cell.part() != null) {
+        parts.add(cell);
+      }
+    }
+    if (parts.size() > 0) {
+      forms.add(StructureForms.cells(parts));
+    }
+    return forms;
+  }
+
+  /// @return the cells that the host's plan empties, which its forms do not show
+  public List<Position> cleared() {
+    var cleared = new ArrayList<Position>();
+    for (SolvedCell cell : cells) {
+      if (cell.part() == null) {
+        cleared.add(cell.at());
+      }
+    }
+    return cleared;
+  }
+}

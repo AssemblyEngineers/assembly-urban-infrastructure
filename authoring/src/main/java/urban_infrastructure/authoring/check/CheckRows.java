@@ -8,6 +8,10 @@ import java.util.Set;
 final class CheckRows {
   private static final Set<CheckKind> BRIDGES = Set.of(CheckKind.BRIDGE);
 
+  private static final Set<CheckKind> FIXTURES = Set.of(CheckKind.FIXTURES);
+
+  private static final Set<CheckKind> ALL = Set.of(CheckKind.BRIDGE, CheckKind.FIXTURES);
+
   static final List<CheckRow> TABLE =
       List.of(
           new CheckRow(
@@ -60,30 +64,40 @@ final class CheckRows {
           new CheckRow(
               "clearance_below",
               "Nothing stands in the clear height over a road or water below.",
-              BRIDGES,
+              ALL,
               CheckBlocks::inClearance),
           new CheckRow(
               "cells_allowed",
               "No cell is in a keep box, a protection, a roadway or the carried deck, takes a block"
                   + " the structure may not replace or is one the snapshot lacks.",
-              BRIDGES,
+              ALL,
               CheckBlocks::forbidden),
           new CheckRow(
               "inside_declared_box",
               "Every cell is inside the box the solver declared.",
-              BRIDGES,
+              ALL,
               CheckBlocks::outsideBox),
           new CheckRow(
               "removals_allowed",
               "Only natural blocks and the structure's own cells are removed.",
-              BRIDGES,
+              ALL,
               CheckBlocks::removedOthers),
           new CheckRow(
               "water_unchanged",
               "No water changes, by the plan or by itself after it, but where a column of a support or an"
-                  + " abutment stands.",
-              BRIDGES,
-              CheckBlocks::changedWater));
+                  + " abutment stands, or a block of fixtures holds it.",
+              ALL,
+              CheckBlocks::changedWater),
+          new CheckRow(
+              "parts_stand",
+              "Every part stands on a solid cell.",
+              FIXTURES,
+              CheckFixtures::unsupported),
+          new CheckRow(
+              "links_meet_parts",
+              "Every run meets a part at both of its ends.",
+              FIXTURES,
+              CheckFixtures::loose));
 
   private CheckRows() {}
 }

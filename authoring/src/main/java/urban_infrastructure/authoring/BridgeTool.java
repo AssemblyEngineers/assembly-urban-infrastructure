@@ -3,7 +3,6 @@ package urban_infrastructure.authoring;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.Edit;
@@ -25,9 +24,7 @@ import org.assemblyengine.authoring.api.ToolRange;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
-import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
-import urban_infrastructure.Solved;
 import urban_infrastructure.StructureMembers;
 
 /// Places a bridge in one of two forms. Drawing places a path of its own, as points in order, each
@@ -92,14 +89,13 @@ final class BridgeTool implements Tool {
           IntStream.range(0, element.has(crosses) ? element.count(crosses) : 0)
               .mapToObj(i -> element.element(crosses, i))
               .toList();
-      Name radius = StructureMembers.RADIUS.name();
       return new Saved(
           unsized,
           drawn,
           element.has(StructureMembers.CARRIES.name()),
           station && !drawn,
           crossed,
-          element.has(radius) ? element.integers(radius).size() : -1);
+          PlacingInputs.radii(element));
     }
 
     /// Whether `carries` can stand beside what is written: it allows no path, width, section or
@@ -128,16 +124,10 @@ final class BridgeTool implements Tool {
           || saved.stationed()
           || !road.isEmpty()
           || !(input instanceof SequenceInput(var points))
-          || !drawable(points)) {
+          || !PlacingInputs.drawable(points, saved.radii())) {
         throw new ToolInputRefused();
       }
-      path =
-          List.of(
-              new Edit(
-                  StructureMembers.PATH.name(),
-                  points.stream()
-                      .map(at -> "[" + at.x() + "," + at.y() + "," + at.z() + "]")
-                      .collect(Collectors.joining(",", "[", "]"))));
+      path = List.of(PlacingInputs.path(points));
       return propose(List.of(new OverlayLine(points, OverlayStyle.PROPOSED)));
     }
 
@@ -165,13 +155,10 @@ final class BridgeTool implements Tool {
 
     @Override
     public State range(Name range, Rational from, Rational to) {
-      if (!onRoad() || !range.equals(STATIONS) || !span(from, to)) {
+      if (!onRoad() || !range.equals(STATIONS)) {
         throw new ToolInputRefused();
       }
-      stretch =
-          List.of(
-              new Edit(StructureMembers.FROM.name(), Long.toString(from.numerator())),
-              new Edit(StructureMembers.TO.name(), Long.toString(to.numerator())));
+      stretch = PlacingInputs.stretch(from, to);
       return propose(List.of());
     }
 
@@ -192,32 +179,6 @@ final class BridgeTool implements Tool {
 
     private boolean onRoad() {
       return saved.carried() || !road.isEmpty();
-    }
-
-    /// Whether the points can be a path: at least two, no two in a row in one column, and as many
-    /// inner corners as the design has radii for.
-    private boolean drawable(List<Position> points) {
-      if (points.size() < 2
-          || points.size() > LaidLine.MAX_CORNERS
-          || saved.radii() >= 0 && saved.radii() != points.size() - 2) {
-        return false;
-      }
-      for (int i = 1; i < points.size(); i++) {
-        if (points.get(i).x() == points.get(i - 1).x()
-            && points.get(i).z() == points.get(i - 1).z()) {
-          return false;
-        }
-      }
-      return true;
-    }
-
-    /// Whether the two are whole stations of a line, the first below the last.
-    private static boolean span(Rational from, Rational to) {
-      return from.denominator() == 1
-          && to.denominator() == 1
-          && from.numerator() >= 0
-          && from.numerator() < to.numerator()
-          && to.numerator() < Solved.MAX_STATIONS;
     }
 
     @Override

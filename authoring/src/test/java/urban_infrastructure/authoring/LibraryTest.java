@@ -12,7 +12,6 @@ import java.util.List;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.authoring.api.ToolDeclaration;
-import org.assemblyengine.extension.api.Name;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.authoring.check.StructureCheck;
 
@@ -38,7 +37,7 @@ final class LibraryTest {
   }
 
   @Test
-  void offersTheSolverAndTheToolOfABridge() {
+  void offersTheSolversAndToolsOfABridgeAndOfFixtures() {
     var offered = new ArrayList<Object>();
     new Library()
         .register(
@@ -51,11 +50,18 @@ final class LibraryTest {
                       return null;
                     }));
 
-    var solver = (SolverDeclaration) offered.getFirst();
-    var tool = (ToolDeclaration) offered.getLast();
-
-    assertEquals(2, offered.size());
-    assertEquals(List.of(new Name("bridge")), solver.kinds());
-    assertEquals(List.of(new Name("bridge")), tool.kinds());
+    assertEquals(
+        List.of("bridge", "fixtures"),
+        offered.stream()
+            .filter(SolverDeclaration.class::isInstance)
+            .map(each -> ((SolverDeclaration) each).kinds().getFirst().text())
+            .toList());
+    assertEquals(
+        List.of("bridge", "fixtures"),
+        offered.stream()
+            .filter(ToolDeclaration.class::isInstance)
+            .map(each -> ((ToolDeclaration) each).kinds().getFirst().text())
+            .toList());
+    assertEquals(4, offered.size());
   }
 }

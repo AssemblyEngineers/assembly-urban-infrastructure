@@ -1,0 +1,402 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.LongStream;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+import urban_infrastructure.Fixtures;
+import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedCell;
+
+/// Water that comes to stand in and around the blocks of fixtures: poured, broken into or there
+/// where a part is sunk into the ground beside it.
+final class FixtureWaterTest {
+  private static final BlockState AIR = new BlockState("minecraft:air", Map.of());
+
+  private static final BlockState WATER = new BlockState("minecraft:water", Map.of("level", "0"));
+
+  /// The stations of the bollards of [#row].
+  private static final long[] POSTS = {0, 6, 12};
+
+  /// Bollards at stations 0, 6 and 12 of a path on the rock, built.
+  private static FixtureSite row() {
+    FixtureSite site = FixtureSite.path(12);
+    site.lamps.put("every", 6L);
+    site.build(site.solved());
+    return site;
+  }
+
+  private static List<Position> cells(long height, long z) {
+    return LongStream.of(POSTS).mapToObj(x -> new Position(x, height, z)).toList();
+  }
+
+  private static void waterlog(FixtureSite site, Position at, boolean wet) {
+    BlockState now = site.state(at);
+    var properties = new HashMap<>(now.properties());
+    properties.put("waterlogged", Boolean.toString(wet));
+    site.put(at, new BlockState(now.block(), properties));
+  }
+
+  /// Water on the rock all round the line, or the same taken away again.
+  private static void pond(FixtureSite site, boolean full) {
+    for (long x = -3; x <= 15; x++) {
+      for (long z = -3; z <= 3; z++) {
+        var at = new Position(x, 41, z);
+        BlockState now = site.state(at);
+        if (now.block().equals(full ? "minecraft:air" : "minecraft:water")) {
+          site.put(at, full ? WATER : AIR);
+        } else if (now.properties().containsKey("waterlogged")) {
+          waterlog(site, at, full);
+        }
+      }
+    }
+  }
+
+  /// The block that the plan of a solve writes at a cell, as `name` or `name wet`, or null where
+  /// the solve has nothing there.
+  private static String written(Solved solved, Position at) {
+    return solved.cells().stream()
+        .filter(cell -> cell.at().equals(at))
+        .findFirst()
+        .map(FixtureWaterTest::named)
+        .orElse(null);
+  }
+
+  private static String named(SolvedCell cell) {
+    if (cell.part() == null) {
+      return "air";
+    }
+    BlockState state = cell.part().content();
+    String name = state.block().substring("minecraft:".length());
+    return state.property("waterlogged", "false").equals("true") ? name + " wet" : name;
+  }
+
+  private static void assertWritten(Solved solved, List<Position> cells, String block) {
+    cells.forEach(at -> assertEquals(block, written(solved, at), at.toString()));
+  }
+
+  /// Solves, builds and solves once more, which has to leave the same parts.
+  private static Solved settle(FixtureSite site) {
+    Solved solved = site.build(site.solved());
+    site.build(site.solved());
+    return solved;
+  }
+
+  /// Moves the line out of the water, where its parts stand dry, and checks what each old cell is
+  /// given.
+  private static void moveAway(FixtureSite site, long height, String given) {
+    site.lamps.put("path", List.of(new Position(0, 40, 10), new Position(12L, 40, 10)));
+    Solved moved = settle(site);
+    assertWritten(moved, cells(height, 0), given);
+    assertWritten(moved, cells(41, 10), "oak_fence");
+  }
+
+  /// Takes every part away with a keep box, and checks what each cell is given.
+  private static Solved empty(FixtureSite site, long height, String given) {
+    Box kept = new Box(new Position(-1, height, -1), new Position(13, height, 1));
+    site.lamps.put("keep", List.of(kept));
+    Solved emptied = settle(site);
+    assertWritten(emptied, cells(height, 0), given);
+    return emptied;
+  }
+
+  @Test
+  void keepsAPostThatHasBeenWaterloggedAndGivesItsWaterBack() {
+    FixtureSite site = row();
+    var wet = new Position(6, 41, 0);
+    waterlog(site, wet, true);
+
+    Solved again = settle(site);
+
+    assertEquals("oak_fence wet", written(again, wet));
+    assertEquals("oak_fence", written(again, new Position(0, 41, 0)));
+    site.lamps.put("path", List.of(new Position(0, 40, 10), new Position(12L, 40, 10)));
+    Solved moved = settle(site);
+    assertEquals("water", written(moved, wet));
+    assertEquals("air", written(moved, new Position(0, 41, 0)));
+  }
+
+  @Test
+  void keepsItsPostsInAPondThatRisesAndFallsAroundThem() {
+    FixtureSite site = row();
+    pond(site, true);
+    assertWritten(settle(site), cells(41, 0), "oak_fence wet");
+
+    pond(site, false);
+    assertWritten(settle(site), cells(41, 0), "oak_fence");
+    pond(site, true);
+    assertWritten(settle(site), cells(41, 0), "oak_fence wet");
+    moveAway(site, 41, "water");
+  }
+
+  @Test
+  void driesAPostThatIsDriedAfterOneSolveWroteItWet() {
+    FixtureSite site = row();
+    pond(site, true);
+    site.build(site.solved());
+    pond(site, false);
+
+    Solved dried = site.build(site.solved());
+
+    assertWritten(dried, cells(41, 0), "oak_fence");
+    site.lamps.put("path", List.of(new Position(0, 40, 10), new Position(12L, 40, 10)));
+    assertWritten(settle(site), cells(41, 0), "air");
+  }
+
+  @Test
+  void putsBackAPostBrokenInCaveAirWhoseCellFilled() {
+    FixtureSite site = FixtureSite.path(12);
+    site.lamps.put("every", 6L);
+    var broken = new Position(6, 41, 0);
+    site.put(broken, new BlockState("minecraft:cave_air", Map.of()));
+    site.build(site.solved());
+    site.put(broken, WATER);
+
+    assertEquals("oak_fence wet", written(settle(site), broken));
+  }
+
+  @Test
+  void givesBackNoSourceWhereTheWaterThatTookABrokenPostsCellFlows() {
+    FixtureSite site = row();
+    var broken = new Position(6, 41, 0);
+    site.put(broken, new BlockState("minecraft:water", Map.of("level", "3")));
+    site.lamps.put("path", List.of(new Position(0, 40, 10), new Position(12L, 40, 10)));
+
+    Solved moved = settle(site);
+
+    assertEquals(null, written(moved, broken));
+  }
+
+  @Test
+  void putsBackAPostDryInTheFlowingWaterThatTookItsCell() {
+    FixtureSite site = row();
+    var broken = new Position(6, 41, 0);
+    site.put(broken, new BlockState("minecraft:water", Map.of("level", "3")));
+
+    assertEquals("oak_fence", written(settle(site), broken));
+  }
+
+  @Test
+  void givesBackTheOneSourceThatABrokenPostWasPutBackInto() {
+    FixtureSite site = row();
+    var broken = new Position(6, 41, 0);
+    site.put(broken, WATER);
+    assertEquals("oak_fence wet", written(settle(site), broken));
+
+    site.lamps.put("path", List.of(new Position(0, 40, 10), new Position(12L, 40, 10)));
+
+    assertEquals("water", written(settle(site), broken));
+  }
+
+  @Test
+  void driesAPostThatOnlyItsOwnSolveWettedOnceTheWaterHasGone() {
+    FixtureSite site = row();
+    var post = new Position(6, 41, 0);
+    // Water on every side, since a wet post would pour into any air beside it.
+    var sides =
+        List.of(
+            new Position(6, 41, -1),
+            new Position(6, 41, 1),
+            new Position(5, 41, 0),
+            new Position(7, 41, 0));
+    sides.forEach(at -> site.put(at, WATER));
+    assertEquals("oak_fence wet", written(settle(site), post));
+
+    sides.forEach(at -> site.put(at, AIR));
+
+    assertEquals("oak_fence", written(settle(site), post));
+  }
+
+  @Test
+  void keepsTheOldPostsOfALineThatIsMovedBackBeforeThePlanThoughWaterHasRisen() {
+    FixtureSite site = row();
+    site.lamps.put("path", List.of(new Position(0, 40, 10), new Position(12L, 40, 10)));
+    site.accept(site.solved());
+    pond(site, true);
+    site.lamps.put("path", List.of(new Position(0, 40, 0), new Position(12L, 40, 0)));
+
+    Solved back = site.build(site.solved());
+
+    assertWritten(back, cells(41, 0), "oak_fence wet");
+  }
+
+  @Test
+  void takesNoCellThatThePlanHasEmptiedAndWaterHasFilledSince() {
+    FixtureSite site = row();
+    site.lamps.put("path", List.of(new Position(0, 40, 10), new Position(12L, 40, 10)));
+    site.build(site.solved());
+    pond(site, true);
+    site.lamps.put("path", List.of(new Position(0, 40, 0), new Position(12L, 40, 0)));
+
+    Solved back = site.solvedFile();
+
+    assertEquals(3, FixtureSite.skips(back, Fixtures.PART_ENTRY).size());
+  }
+
+  @Test
+  void takesNoCellThatItHasGivenBackToTheWater() {
+    FixtureSite site = row();
+    pond(site, true);
+    settle(site);
+    moveAway(site, 41, "water");
+    site.lamps.put("path", List.of(new Position(0, 40, 0), new Position(12L, 40, 0)));
+
+    Solved back = site.solvedFile();
+
+    assertEquals(3, FixtureSite.skips(back, Fixtures.PART_ENTRY).size());
+  }
+
+  @Test
+  void movesAndEmptiesADryLineThatWaterHasRisenAround() {
+    for (boolean moved : new boolean[] {true, false}) {
+      FixtureSite site = row();
+      // Placed beside the posts and between them, the water has not got into their blocks.
+      for (long x = -3; x <= 15; x++) {
+        for (long z = -1; z <= 1; z++) {
+          var at = new Position(x, 41, z);
+          if (site.block(at).equals("minecraft:air")) {
+            site.put(at, WATER);
+          }
+        }
+      }
+      if (moved) {
+        moveAway(site, 41, "water");
+      } else {
+        empty(site, 41, "water");
+      }
+    }
+  }
+
+  /// A causeway one block wide with water on both sides, and posts sunk one deep into it.
+  private static FixtureSite causeway() {
+    FixtureSite site = FixtureSite.path(12);
+    site.lamps.put("path", List.of(new Position(0, 39, 0), new Position(12L, 39, 0)));
+    site.lamps.put("every", 6L);
+    // The second row of rock is where the line moves to.
+    site.ground = (_, z) -> z == 0 || z == 10 ? 40 : 39;
+    for (long x = -3; x <= 15; x++) {
+      for (long z = -2; z <= 2; z++) {
+        if (z != 0) {
+          site.put(new Position(x, 40, z), WATER);
+        }
+      }
+    }
+    return site;
+  }
+
+  @Test
+  void waterlogsAPostSunkBetweenTwoWaters() {
+    FixtureSite site = causeway();
+
+    Solved solved = settle(site);
+
+    assertWritten(solved, cells(40, 0), "oak_fence wet");
+    moveAway(site, 40, "stone");
+  }
+
+  @Test
+  void putsBackASunkPostThatWasBrokenAndWhoseCellFilled() {
+    FixtureSite site = causeway();
+    site.build(site.solved());
+    var broken = new Position(6, 40, 0);
+    site.put(broken, WATER);
+
+    Solved again = settle(site);
+
+    assertWritten(again, cells(40, 0), "oak_fence wet");
+    site.put(broken, WATER);
+    Solved emptied = empty(site, 40, "stone");
+    // The plan finds the water that is there, not the ground that it gives back.
+    assertTrue(
+        emptied.cells().stream()
+            .anyMatch(cell -> cell.at().equals(broken) && cell.expected().equals(WATER)));
+  }
+
+  @Test
+  void putsBackAPostSunkIntoGroundThatHasStates() {
+    FixtureSite site = causeway();
+    var broken = new Position(6, 40, 0);
+    site.put(broken, new BlockState("minecraft:deepslate", Map.of("axis", "x")));
+    site.build(site.solved());
+    site.put(broken, WATER);
+
+    assertWritten(settle(site), cells(40, 0), "oak_fence wet");
+  }
+
+  @Test
+  void stillGivesBackTheGroundOfABrokenSunkPostWhenSolvedAgainBeforeThePlan() {
+    FixtureSite site = causeway();
+    site.build(site.solved());
+    var broken = new Position(6, 40, 0);
+    site.put(broken, WATER);
+    site.lamps.put("keep", List.of(new Box(new Position(-1, 40, -1), new Position(13, 40, 1))));
+    site.accept(site.solved());
+
+    Solved again = site.build(site.solved());
+
+    assertWritten(again, cells(40, 0), "stone");
+    assertEquals("minecraft:stone", site.block(broken));
+    site.solved();
+  }
+
+  @Test
+  void putsBackAPostThatStoodInTheDryAndWhoseCellFilled() {
+    FixtureSite site = row();
+    pond(site, true);
+    site.build(site.solved());
+    var broken = new Position(6, 41, 0);
+    site.put(broken, WATER);
+
+    Solved again = settle(site);
+
+    assertWritten(again, cells(41, 0), "oak_fence wet");
+    site.put(broken, WATER);
+    site.lamps.put("path", List.of(new Position(0, 40, 10), new Position(12L, 40, 10)));
+    Solved moved = settle(site);
+    assertEquals(null, written(moved, broken));
+    assertWritten(moved, List.of(new Position(0, 41, 0), new Position(12, 41, 0)), "water");
+  }
+
+  @Test
+  void stillStopsAtAPartThatChangedInMoreThanItsWater() {
+    for (BlockState other :
+        List.of(
+            new BlockState("minecraft:stone", Map.of()),
+            new BlockState("minecraft:oak_stairs", Map.of("waterlogged", "true")),
+            new BlockState("minecraft:lava", Map.of("level", "0")))) {
+      FixtureSite site = row();
+      site.put(new Position(6, 41, 0), other);
+
+      String reason = site.stopped().summary();
+
+      assertTrue(reason.contains("changed since"), reason);
+    }
+  }
+
+  @Test
+  void waterlogsARunBetweenTwoWatersAndLeavesANewPartOutOfTheWater() {
+    FixtureSite site = FixtureSite.path(12);
+    site.lamps.put("every", 6L);
+    site.lamps.put("link", "cable");
+    // Water stands on the rock over the line's last station, and on both sides of station 3.
+    site.put(new Position(12, 41, 0), WATER);
+    site.put(new Position(3, 41, -1), WATER);
+    site.put(new Position(3, 41, 1), WATER);
+
+    Solved solved = settle(site);
+
+    assertEquals("iron_bars wet", written(solved, new Position(3, 41, 0)));
+    assertEquals("iron_bars", written(solved, new Position(2, 41, 0)));
+    assertEquals(null, written(solved, new Position(12, 41, 0)));
+    assertEquals(
+        List.of("12 0 " + FixtureSkip.IN_WATER.token()),
+        FixtureSite.skips(solved, Fixtures.PART_ENTRY));
+  }
+}

@@ -1,0 +1,320 @@
+package urban_infrastructure.authoring;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import org.assemblyengine.authoring.api.AuthoringRegistry;
+import org.assemblyengine.authoring.api.Edit;
+import org.assemblyengine.authoring.api.GestureInput;
+import org.assemblyengine.authoring.api.OverlayLine;
+import org.assemblyengine.authoring.api.OverlayMark;
+import org.assemblyengine.authoring.api.OverlayStyle;
+import org.assemblyengine.authoring.api.Pick;
+import org.assemblyengine.authoring.api.Point;
+import org.assemblyengine.authoring.api.Proposal;
+import org.assemblyengine.authoring.api.SequenceGesture;
+import org.assemblyengine.authoring.api.SequenceInput;
+import org.assemblyengine.authoring.api.Session;
+import org.assemblyengine.authoring.api.State;
+import org.assemblyengine.authoring.api.Tool;
+import org.assemblyengine.authoring.api.ToolDeclaration;
+import org.assemblyengine.authoring.api.ToolInputRefused;
+import org.assemblyengine.authoring.api.ToolRange;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
+import urban_infrastructure.Bridge;
+import urban_infrastructure.Fixtures;
+import urban_infrastructure.StructureMembers;
+
+/// Places fixtures in one of three forms. Drawing places a path of their own, as points in order,
+/// each at the height of the line there. Picking a structure puts the parts at its parapet slot.
+/// Picking a road puts them beside it, on both sides. The range narrows what was picked to a
+/// stretch. A new element takes any of the three, and is given a part and, on what was picked, a
+/// spacing. A saved one keeps its form and what it writes.
+final class FixturesTool implements Tool {
+  /// A part that both shipped kits have, so that a new element can be solved at once.
+  private static final Name NEW_PART = new Name("lamp_single");
+
+  private static final Name NEW_SLOT = new Name("parapet");
+  private static final Name NEW_SIDE = new Name("both");
+
+  /// The first column beside a road 7 blocks wide, which is two lanes of 3 and the line between
+  /// them, so that a lamp stands beside such a road or a narrower one and not on it. A wider road
+  /// has its places skipped as `in_roadway`.
+  private static final long NEW_OFFSET = 4;
+
+  /// The spacing on a picked structure or road. Left out beside a road it is 24 blocks, and a short
+  /// stretch of stations may then hold no part at all.
+  private static final long NEW_EVERY = 8;
+
+  private static final Name NAME = new Name("fixtures");
+  private static final Name STRUCTURE = new Name("structure");
+  private static final Name ROAD = new Name("road");
+  private static final Name STATIONS = new Name("stations");
+
+  static void register(AuthoringRegistry registry) {
+    registry.tool(
+        new ToolDeclaration(
+            NAME,
+            List.of(Fixtures.KIND),
+            List.of(),
+            new FixturesTool(),
+            List.of(
+                new Pick(STRUCTURE, List.of(Bridge.KIND), 0, 1),
+                new Pick(ROAD, List.of(ROAD), 0, 1)),
+            List.of(new ToolRange(STATIONS)),
+            Optional.of(new SequenceGesture(2, LaidLine.MAX_CORNERS, false))));
+  }
+
+  @Override
+  public Session scratch(Name kind, Name element) {
+    return new Placing(Saved.NOTHING);
+  }
+
+  @Override
+  public Session begin(Element element) {
+    return new Placing(Saved.of(element));
+  }
+
+  /// What the design already writes of an element, none of which the tool can take away.
+  ///
+  /// @param parted whether it names its part, as every saved element does. The member is required,
+  ///   so the element refuses to be asked for it
+  /// @param drawn whether it has a path of its own
+  /// @param carried whether it names what it carries
+  /// @param slotted whether it names a slot
+  /// @param stationed whether it has a station and no path, so that only a host fits it
+  /// @param side the side it writes, when it writes one
+  /// @param offset the offset it writes, when it writes one
+  /// @param radii how many radii it writes, or -1 when it writes none
+  /// @param graded whether it writes a steepest grade
+  private record Saved(
+      boolean parted,
+      boolean drawn,
+      boolean carried,
+      boolean slotted,
+      boolean stationed,
+      OptionalInt side,
+      OptionalLong offset,
+      int radii,
+      boolean graded) {
+    static final Saved NOTHING =
+        new Saved(
+            false,
+            false,
+            false,
+            false,
+            false,
+            OptionalInt.empty(),
+            OptionalLong.empty(),
+            -1,
+            false);
+
+    static Saved of(Element element) {
+      boolean drawn = element.has(StructureMembers.PATH.name());
+      boolean station =
+          element.has(StructureMembers.FROM.name()) || element.has(StructureMembers.TO.name());
+      Name side = Fixtures.SIDE.name();
+      Name offset = Fixtures.OFFSET.name();
+      return new Saved(
+          true,
+          drawn,
+          element.has(StructureMembers.CARRIES.name()),
+          element.has(Fixtures.SLOT.name()),
+          station && !drawn,
+          element.has(side) ? OptionalInt.of(element.choice(side)) : OptionalInt.empty(),
+          element.has(offset) ? OptionalLong.of(element.integer(offset)) : OptionalLong.empty(),
+          PlacingInputs.radii(element),
+          element.has(StructureMembers.MAX_GRADE.name()));
+    }
+
+    /// Whether it can be given a path, which stands beside no `carries`, `slot` or station.
+    boolean takesPath() {
+      return !carried && !slotted && !stationed && fits(side, offset);
+    }
+
+    /// Whether it can be put at a slot, which allows no side, offset, radius or steepest grade
+    /// beside it. One that follows the line of what it carries keeps that form. This and
+    /// [#takesRoad] are not asked of one with a path, which takes no pick at all.
+    boolean takesStructure() {
+      return (slotted || !carried) && side.isEmpty() && offset.isEmpty() && radii < 0 && !graded;
+    }
+
+    /// Whether it can be put beside a road, which has no slot.
+    boolean takesRoad() {
+      return !slotted && radii < 0 && fits(sideBesideRoad(), offsetBesideRoad());
+    }
+
+    /// The side it has beside a road: the one it writes, and both for one that had no line and
+    /// writes none.
+    OptionalInt sideBesideRoad() {
+      return carried || side.isPresent() ? side : OptionalInt.of(Fixtures.SIDE_BOTH);
+    }
+
+    /// The offset it has beside a road: the one it writes, and the new one for one that had no
+    /// line, writes none and does not stand on the line.
+    OptionalLong offsetBesideRoad() {
+      boolean onLine = sideBesideRoad().orElse(Fixtures.SIDE_CENTER) == Fixtures.SIDE_CENTER;
+      return carried || onLine || offset.isPresent() ? offset : OptionalLong.of(NEW_OFFSET);
+    }
+
+    /// Whether the solver takes the two together: no offset for parts on the line, and 1 or more
+    /// for both sides of it.
+    private static boolean fits(OptionalInt side, OptionalLong offset) {
+      int word = side.orElse(Fixtures.SIDE_CENTER);
+      if (word == Fixtures.SIDE_CENTER) {
+        return offset.isEmpty();
+      }
+      return word != Fixtures.SIDE_BOTH || offset.orElse(0) > 0;
+    }
+  }
+
+  /// One placing of an element, which holds the proposal so far. It has no points to drag.
+  private static final class Placing implements Session {
+    private final Saved saved;
+
+    private List<Edit> path = List.of();
+
+    /// The picked structure and the picked road, each of no element or one, never both of one.
+    private List<Name> structure = List.of();
+
+    private List<Name> road = List.of();
+    private List<Edit> stretch = List.of();
+    private State preview = new State(List.of(), new Proposal(List.of()));
+
+    Placing(Saved saved) {
+      this.saved = saved;
+    }
+
+    @Override
+    public State gesture(GestureInput input) {
+      if (!saved.takesPath()
+          || !structure.isEmpty()
+          || !road.isEmpty()
+          || !(input instanceof SequenceInput(var points))
+          || !PlacingInputs.drawable(points, saved.radii())) {
+        throw new ToolInputRefused();
+      }
+      path = List.of(PlacingInputs.path(points));
+      return propose(List.of(new OverlayLine(points, OverlayStyle.PROPOSED)));
+    }
+
+    /// An empty selection takes away what that pick held. A saved element that carries something
+    /// refuses it, so that previewing an untouched selection leaves it as it was opened.
+    @Override
+    public State pick(Name pick, List<Name> elements) {
+      boolean ofStructure = pick.equals(STRUCTURE);
+      if (!ofStructure && !pick.equals(ROAD)
+          || saved.drawn()
+          || !path.isEmpty()
+          || elements.size() > 1
+          || saved.carried() && elements.isEmpty()
+          || !elements.isEmpty() && !takes(ofStructure)) {
+        throw new ToolInputRefused();
+      }
+      if (ofStructure) {
+        structure = List.copyOf(elements);
+      } else {
+        road = List.copyOf(elements);
+      }
+      return propose(List.of());
+    }
+
+    /// Whether an element of one pick can be picked: the saved element allows that form, and the
+    /// other pick holds nothing.
+    private boolean takes(boolean ofStructure) {
+      return ofStructure
+          ? saved.takesStructure() && road.isEmpty()
+          : saved.takesRoad() && structure.isEmpty();
+    }
+
+    @Override
+    public State range(Name range, Rational from, Rational to) {
+      if (!hosted() || !range.equals(STATIONS)) {
+        throw new ToolInputRefused();
+      }
+      stretch = PlacingInputs.stretch(from, to);
+      return propose(List.of());
+    }
+
+    private boolean hosted() {
+      return saved.carried() || !structure.isEmpty() || !road.isEmpty();
+    }
+
+    /// Proposes the members that place the element, and for a new one a part and, on what was
+    /// picked, a spacing. What the design writes already is left as it is.
+    private State propose(List<OverlayMark> marks) {
+      var edits = new ArrayList<Edit>(path);
+      if (!structure.isEmpty()) {
+        edits.add(Edit.word(StructureMembers.CARRIES.name(), structure.getFirst()));
+        if (!saved.slotted()) {
+          edits.add(Edit.word(Fixtures.SLOT.name(), NEW_SLOT));
+        }
+      }
+      if (!road.isEmpty()) {
+        addRoad(edits);
+      }
+      if (!edits.isEmpty() && !saved.parted()) {
+        if (hosted()) {
+          edits.add(new Edit(Fixtures.EVERY.name(), Long.toString(NEW_EVERY)));
+        }
+        edits.add(Edit.word(Fixtures.PART.name(), NEW_PART));
+      }
+      // Studio holds typed stations for the whole session and goes on showing them, so they are
+      // kept while nothing is picked and written once there is a host again.
+      if (hosted()) {
+        edits.addAll(stretch);
+      }
+      preview = new State(List.of(), new Proposal(edits), marks);
+      return preview;
+    }
+
+    /// The picked road, and the side and offset of an element that takes its first line from it.
+    private void addRoad(List<Edit> edits) {
+      edits.add(Edit.word(StructureMembers.CARRIES.name(), road.getFirst()));
+      if (saved.carried()) {
+        return;
+      }
+      if (saved.side().isEmpty()) {
+        edits.add(Edit.word(Fixtures.SIDE.name(), NEW_SIDE));
+      }
+      OptionalLong offset = saved.offsetBesideRoad();
+      if (saved.offset().isEmpty() && offset.isPresent()) {
+        edits.add(new Edit(Fixtures.OFFSET.name(), Long.toString(offset.getAsLong())));
+      }
+    }
+
+    @Override
+    public State state() {
+      return preview;
+    }
+
+    @Override
+    public Proposal commit() {
+      return preview.proposal();
+    }
+
+    @Override
+    public void cancel() {
+      preview = new State(List.of(), new Proposal(List.of()));
+    }
+
+    @Override
+    public State move(Name handle, int index, Point to) {
+      throw new ToolInputRefused();
+    }
+
+    @Override
+    public State insert(Name handle, int index, Point at) {
+      throw new ToolInputRefused();
+    }
+
+    @Override
+    public State remove(Name handle, int index) {
+      throw new ToolInputRefused();
+    }
+  }
+}

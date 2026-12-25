@@ -23,5 +23,13 @@ record StructureTool(
                   + " bridge keeps the form it has.",
               "elevation",
               "bridge",
-              "bridge"));
+              "bridge"),
+          new StructureTool(
+              "fixtures",
+              "Fixtures",
+              "Draw a line for lamps and other parts, or pick a bridge or a road to put them on."
+                  + " Saved fixtures keep the form they have.",
+              "grid",
+              "fixtures",
+              "fixtures"));
 }

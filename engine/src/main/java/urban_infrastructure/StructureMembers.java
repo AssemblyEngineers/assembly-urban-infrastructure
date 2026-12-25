@@ -162,7 +162,7 @@ public final class StructureMembers {
   }
 
   /// The members that say which line the structure follows.
-  private static void addLine(List<Declaration> declarations) {
+  static void addLine(List<Declaration> declarations) {
     declarations.add(
         PATH.withPresentation(
             facts(
@@ -201,7 +201,7 @@ public final class StructureMembers {
   }
 
   /// The members that say what the structure may not do.
-  private static void addLimits(List<Declaration> declarations) {
+  static void addLimits(List<Declaration> declarations) {
     declarations.add(
         MAX_GRADE.withPresentation(
             facts(
@@ -226,14 +226,18 @@ public final class StructureMembers {
             facts("Type", "The structure type that says what the structure is made like.")
                 .defaultElement(new Name(defaultType))
                 .build()));
+    addKit(declarations, defaultKit);
+    declarations.add(
+        SECTION.withPresentation(
+            facts("Kit section", "The section of the kit that draws the cross-section.").build()));
+  }
+
+  static void addKit(List<Declaration> declarations, String defaultKit) {
     declarations.add(
         KIT.withPresentation(
             facts("Kit", "The kit that gives the structure its blocks.")
                 .defaultDataFile(defaultKit)
                 .build()));
-    declarations.add(
-        SECTION.withPresentation(
-            facts("Kit section", "The section of the kit that draws the cross-section.").build()));
   }
 
   private static MemberPresentation station(String label, String description) {
@@ -244,7 +248,7 @@ public final class StructureMembers {
         .build();
   }
 
-  private static MemberPresentation.Builder facts(String label, String description) {
+  static MemberPresentation.Builder facts(String label, String description) {
     return MemberPresentation.builder().label(label).description(description);
   }
 }
