@@ -2,7 +2,6 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -439,23 +438,36 @@ final class TunnelLayout {
   }
 
   /// The columns of a drawn portal to found, with the part of each: those of its lowest filled row
-  /// that stand outside the lining. There are none when that row is over the clear space and a
-  /// column of it stands on the lining or a rib, or is level with them, since they carry it then.
+  /// that stand outside the lining. When that row is over the clear space, a run of columns side by
+  /// side of which one stands on the lining or a rib, or is level with them, has none: they carry
+  /// the run.
   private SortedMap<Long, Part> feet(List<Section> grid, int station, long row) {
-    var feet = new TreeMap<Long, Part>();
+    var filled = new TreeMap<Long, Part>();
     for (Section cell : grid) {
-      if (cell.up() != row || Closing.air(cell.part())) {
-        continue;
-      }
-      long at = frame.line(station) + row;
-      boolean held = lined(cell.across(), station, at);
-      if (row > height && (held || lined(cell.across(), station, at - 1))) {
-        return Collections.emptySortedMap();
-      }
-      if (!held) {
-        feet.put(cell.across(), cell.part());
+      if (cell.up() == row && !Closing.air(cell.part())) {
+        filled.put(cell.across(), cell.part());
       }
     }
+    long at = frame.line(station) + row;
+    var feet = new TreeMap<Long, Part>();
+    var run = new TreeMap<Long, Part>();
+    boolean carried = false;
+    for (var column : filled.entrySet()) {
+      long across = column.getKey();
+      if (!run.isEmpty() && across != run.lastKey() + 1) {
+        if (!carried) {
+          feet.putAll(run);
+        }
+        run.clear();
+        carried = false;
+      }
+      run.put(across, column.getValue());
+      carried |= row > height && (lined(across, station, at) || lined(across, station, at - 1));
+    }
+    if (!carried) {
+      feet.putAll(run);
+    }
+    feet.keySet().removeIf(across -> lined(across, station, at));
     return feet;
   }
 

@@ -55,7 +55,8 @@ final class TypeSite {
           "fascia",
           "pair",
           "sunk",
-          "apron");
+          "apron",
+          "split");
 
   private TypeSite() {}
 
@@ -310,7 +311,7 @@ final class TypeSite {
   /// to pier.
   private static List<Section> portal(Name name, KitPainter painter) {
     var block = painter.paint(name, block(name)).orElseThrow();
-    if (List.of("cornice", "fascia", "pair", "sunk", "apron").contains(name.text())) {
+    if (List.of("cornice", "fascia", "pair", "sunk", "apron", "split").contains(name.text())) {
       return smallPortal(name, painter, block);
     }
     if (name.text().equals("gable")) {
@@ -342,19 +343,37 @@ final class TypeSite {
     return arch;
   }
 
-  /// `cornice` is a row over the roof that reaches 4 to each side. `fascia` is level with the roof,
-  /// with blocks over the line and 4 to each side. `apron` is a row level with the floor that
-  /// reaches 4 to each side. `pair` has jambs two blocks wide, those on the right of `head`. `sunk`
-  /// has a jamb 3 to each side with air under it, one block on the left and two on the right.
+  /// A lining round a bore 3 wide and 3 high, its roof reaching `roof` to each side.
+  private static List<Section> bore(long roof, Part block) {
+    var bore = new ArrayList<Section>(List.of(cell(-2, 1, 3, block), cell(2, 1, 3, block)));
+    for (long across = -2; across <= 2; across++) {
+      bore.add(cell(across, 0, 0, block));
+    }
+    for (long across = -roof; across <= roof; across++) {
+      bore.add(cell(across, 4, 4, block));
+    }
+    return bore;
+  }
+
+  /// `cornice` is a row over the roof that reaches 4 to each side. `fascia` is a row level with the
+  /// roof from 3 to 5 right of the line. `apron` is a row level with the floor that reaches 4 to
+  /// each side. `split` is a row over the roof with a gap, two blocks wide beyond it. `pair` has
+  /// jambs two blocks wide, those on the right of `head`. `sunk` has a jamb 3 to each side with air
+  /// under it, one block on the left and two on the right.
   private static List<Section> smallPortal(Name name, KitPainter painter, Part block) {
     if (name.text().equals("cornice")) {
       return run(-4, 4, 5, block);
     }
     if (name.text().equals("fascia")) {
-      return List.of(cell(-4, 4, 4, block), cell(0, 4, 4, block), cell(4, 4, 4, block));
+      return run(3, 5, 4, block);
     }
     if (name.text().equals("apron")) {
       return run(-4, 4, 0, block);
+    }
+    if (name.text().equals("split")) {
+      var split = run(-3, 1, 5, block);
+      split.addAll(run(4, 5, 5, block));
+      return split;
     }
     if (name.text().equals("pair")) {
       var head = painter.paint(new Name("head"), block(new Name("head"))).orElseThrow();
@@ -377,9 +396,10 @@ final class TypeSite {
 
   /// A deck section `deck_<width>`, one row of blocks centered on the `at` cell. `full_<width>`
   /// adds a parapet on each edge and a girder under the middle. `hand` has a block on the `at` cell
-  /// and two on one another to its right, `ring` goes round a bore 3 wide and 3 high, `lopsided`
-  /// has a wall 3 to the left and 2 to the right and `far` is a block 5000 above the `at` cell.
-  /// `room` is air 5 wide and 5 high, from the `at` cell up.
+  /// and two on one another to its right, `ring` goes round a bore 3 wide and 3 high and `eaves`
+  /// the same with a roof a block wider, `lopsided` has a wall 3 to the left and 2 to the right and
+  /// `far` is a block 5000 above the `at` cell. `room` is air 5 wide and 5 high, from the `at` cell
+  /// up.
   private static List<Section> section(Name name, KitPainter painter) {
     var block = painter.paint(name, block(name)).orElseThrow();
     if (name.text().equals("room")) {
@@ -404,13 +424,8 @@ final class TypeSite {
     if (PORTALS.contains(name.text())) {
       return portal(name, painter);
     }
-    if (name.text().equals("ring")) {
-      var ring = new ArrayList<Section>(List.of(cell(-2, 1, 3, block), cell(2, 1, 3, block)));
-      for (long across = -2; across <= 2; across++) {
-        ring.add(cell(across, 0, 0, block));
-        ring.add(cell(across, 4, 4, block));
-      }
-      return ring;
+    if (name.text().equals("ring") || name.text().equals("eaves")) {
+      return bore(name.text().equals("eaves") ? 3 : 2, block);
     }
     int width = Integer.parseInt(name.text().substring(name.text().lastIndexOf('_') + 1));
     var cells = new ArrayList<Section>();

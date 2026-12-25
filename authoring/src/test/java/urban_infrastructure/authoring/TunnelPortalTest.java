@@ -11,8 +11,10 @@ import static urban_infrastructure.authoring.TypeCells.LINE;
 import earthworks.authoring.Refusal;
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.stream.LongStream;
+import org.assemblyengine.extension.api.Name;
 import org.junit.jupiter.api.Test;
 
 /// The cells that a portal drawn from a section of the kit gives, and those of the single blocks
@@ -80,11 +82,24 @@ final class TunnelPortalTest {
 
   @Test
   void aCorniceLevelWithTheRoofIsCarriedByTheLining() {
-    TypeCells cells = tunnel("portal_section = fascia", bearingLeftOfColumn(-100));
+    TypeCells cells =
+        TypeCells.of(
+            TUNNEL,
+            BORE + "portal_section = fascia",
+            16,
+            TypeDeck.none(),
+            bearingLeftOfColumn(-100),
+            new TypeRequest.Choices(
+                OptionalLong.empty(),
+                Optional.empty(),
+                OptionalLong.empty(),
+                OptionalLong.empty(),
+                OptionalLong.empty(),
+                Optional.of(new Name("eaves"))));
 
+    assertEquals("4 eaves", cells.column(0, 3));
     assertEquals("4 fascia", cells.column(0, 4));
-    assertEquals("4 fascia", cells.column(0, -4));
-    assertEquals("0 one, 4 one", cells.column(0, 0));
+    assertEquals("4 fascia", cells.column(0, 5));
   }
 
   @Test
@@ -94,6 +109,15 @@ final class TunnelPortalTest {
     assertEquals("-9..0 apron", cells.column(0, 3));
     assertEquals("-9..0 apron", cells.column(0, -4));
     assertEquals("0 one, 4 one", cells.column(0, 0));
+  }
+
+  @Test
+  void aPieceOfAPortalThatNothingCarriesIsFounded() {
+    TypeCells cells = tunnel("portal_section = split");
+
+    assertEquals("5 split", cells.column(0, -3));
+    assertEquals("-9..5 split", cells.column(0, 4));
+    assertEquals("-9..5 split", cells.column(0, 5));
   }
 
   @Test
