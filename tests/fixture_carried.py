@@ -284,10 +284,15 @@ def build_and_solve_the_road(ae, site, inputs, directory):
     of the built world."""
     placed = {tuple(cell["at"]): cell["to"] for cell in planned_cells(directory)}
     built = with_hand_built(site, inputs, placed)
-    by_name = ("road", "--component", "roadfixture", "--solver", "formation")
-    result = run(ae, site, "solve", *by_name, *built)[-1]["result"]
-    accept_solution(site, result, "road", ROAD_FILES, "road.ae")
+    solve_the_road(ae, site, built)
     return built
+
+
+def solve_the_road(ae, site, inputs):
+    """Solve the road by name and accept the result."""
+    by_name = ("road", "--component", "roadfixture", "--solver", "formation")
+    result = run(ae, site, "solve", *by_name, *inputs)[-1]["result"]
+    accept_solution(site, result, "road", ROAD_FILES, "road.ae")
 
 
 def solve_the_road_over_the_standing_bridge(ae, site):
@@ -302,14 +307,18 @@ def solve_the_road_over_the_standing_bridge(ae, site):
 
 
 def solve_the_road_over_abutments_in_its_ground(ae, site):
-    """An abutment that replaces the ground under a station leaves that station off the ground.
-    The structure claims it already, so nothing is uncarried. The test structure's abutments go down
-    to the floor of the site, so the road gains a span at each end."""
+    """A road keeps the ground it found under a station, also where an abutment replaces it. Once
+    it forgets, that station is off the ground, and the structure claims it already, so nothing is
+    uncarried. The test structure's abutments go down to the floor of the site, so the road gains a
+    span at each end."""
     declare(site, bridge=BRIDGE)
     inputs = selectors(site)
     _, directory = settle(ae, site, inputs)
     before = solved_payload(site, "road", "solved")
     built = build_and_solve_the_road(ae, site, inputs, directory)
+    assert solved_payload(site, "road", "solved") == before
+    (site / "data/stores/roadfixture/road/stations.tops").unlink()
+    solve_the_road(ae, site, built)
     assert solved_payload(site, "road", "solved") != before
     solve(ae, site, built)
     event = run(ae, site, "plan", *built)[-1]
