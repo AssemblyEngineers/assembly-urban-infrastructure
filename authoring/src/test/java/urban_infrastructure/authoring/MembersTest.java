@@ -354,6 +354,10 @@ final class MembersTest {
     // Each cable, then each stay at the start, each at the end and each girder. The stays come down
     // onto the girders, and the anchorages hold those.
     assertEquals(List.of(3, 3, 0, 0, 1, 1, 2, 2), meets(hung));
+    // A cable carries on into the stay at each end of it, and a stay into its cable alone.
+    assertEquals(
+        List.of(2, 2, 1, 1, 1, 1, 0, 0),
+        hung.guides().stream().map(guide -> guide.partners().size()).toList());
   }
 
   @Test

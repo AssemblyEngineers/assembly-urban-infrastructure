@@ -363,6 +363,26 @@ final class CheckJoinedTest {
           at(4, 10, 4));
     }
 
+    // A block of the guide that is missing neither touches the run nor holds it.
+    Set<Position> gappedAtTheRun = Set.of(at(3, 10, 4), at(5, 10, 4));
+    Set<Position> gappedAtTheTower = Set.of(at(5, 10, 4), at(6, 10, 4));
+    assertEquals(
+        List.of(at(4, 10, 4)),
+        HandBuilt.failed(
+                stayed()
+                    .set(3, 10, 4, BEAM)
+                    .joined(CABLE, List.of(TOWER), List.of(gappedAtTheRun))
+                    .check())
+            .get("guides_are_continuous"));
+    assertEquals(
+        List.of(at(4, 10, 4)),
+        HandBuilt.failed(
+                stayed()
+                    .set(6, 10, 4, BEAM)
+                    .joined(CABLE, List.of(TOWER), List.of(gappedAtTheTower))
+                    .check())
+            .get("guides_are_continuous"));
+
     // Where the block of the stay that stands against both is missing, the two do not touch.
     assertEquals(
         List.of(at(4, 10, 4)),

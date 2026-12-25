@@ -35,6 +35,21 @@ final class BankAndSlantTest {
     solves("std_suspension", List.of(from, to), width, banks(from, to, bank, rock));
   }
 
+  /// The same where the bridge carries a road, which lies on rock a block under its surface.
+  @ParameterizedTest
+  @CsvSource({"54, 34, 5, 12", "54, 34, 9, 12", "87, 51, 7, 30"})
+  void aCarriedSlantSolvesBetweenBanksABlockUnderItsDeck(long x, long z, long width, long bank) {
+    Position from = at(14, 14);
+    Position to = at(x, z);
+    BridgeSite site = site("std_suspension", List.of(from, to), width);
+    site.road.put("line", site.bridge.remove("path"));
+    site.road.put("width", site.bridge.remove("width"));
+    site.bridge.put("carries", "road");
+    site.ground = banks(from, to, bank, 63);
+
+    assertInstanceOf(Solution.class, told(site));
+  }
+
   @ParameterizedTest
   @CsvSource({"64", "65", "66", "67", "68"})
   void aSuspensionBridgeSolvesWhereTheRockAtItsEndsStandsOverTheDeck(long rock) {
