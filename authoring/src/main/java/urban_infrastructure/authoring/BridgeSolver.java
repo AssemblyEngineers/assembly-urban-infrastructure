@@ -113,9 +113,8 @@ final class BridgeSolver implements Solver {
     if (failed.isPresent()) {
       return failed.get();
     }
-    BridgeCheck.requireReplaceable(design, lowered);
     ByteBuffer formation = BridgeFormation.of(design, lowered, layout.grounded(), record);
-    var cells = new ArrayList<SolvedCell>(layout.cells());
+    var cells = new ArrayList<SolvedCell>(laid);
     cells.addAll(changes.cells());
     ByteBuffer file =
         SolvedWriter.write(
