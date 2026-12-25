@@ -44,7 +44,8 @@ final class TypeSite {
           SolvedExample.ROLES.get(1),
           SolvedExample.ROLES.get(2),
           SolvedExample.ROLES.get(4));
-  private static final List<String> PORTALS = List.of("gable", "inlay", "vent", "window");
+  private static final List<String> PORTALS =
+      List.of("gable", "inlay", "vent", "hood", "side_arch");
 
   private TypeSite() {}
 
@@ -288,36 +289,51 @@ final class TypeSite {
     return List.of(cell(0, 0, 0, part));
   }
 
-  /// Four portals for a bore 3 wide and 3 high in one layer of lining. `gable` has a jamb 3 to each
-  /// side, a block in each wall, a row over the roof with a pinnacle on it and a block under the
-  /// floor. `inlay` has one block, in the left wall. `vent` is air 3 to the right. `window` has two
-  /// blocks 3 to the right with an opening between them, the upper one of `head`.
+  /// Five portals for a bore 3 wide and 3 high in one layer of lining. `gable` has a jamb 3 to each
+  /// side down to a row under the floor, a block in that row under the line, a block in each wall,
+  /// a row over the roof and a pinnacle on it. `inlay` has a block in the left wall, which is its
+  /// lowest, a pinnacle and a block 4 to the right. `vent` has a block 4 to the right, air beside
+  /// it and air under that. `hood` has jambs 3 to each side and a row on them that reaches 5 to
+  /// each side. `side_arch` has jambs 3 to each side, a pier 6 to the right and a lintel from jamb
+  /// to pier.
   private static List<Section> portal(Name name, KitPainter painter) {
     var block = painter.paint(name, block(name)).orElseThrow();
     if (name.text().equals("gable")) {
-      var gable =
-          new ArrayList<Section>(
-              List.of(
-                  cell(-3, 1, 3, block),
-                  cell(3, 1, 3, block),
-                  cell(-2, 2, 2, block),
-                  cell(2, 2, 2, block),
-                  cell(0, -1, -1, block),
-                  cell(0, 6, 6, block)));
-      for (long across = -2; across <= 2; across++) {
-        gable.add(cell(across, 5, 5, block));
-      }
+      var gable = run(-2, 2, 5, block);
+      gable.addAll(
+          List.of(
+              cell(-3, -1, 3, block),
+              cell(3, -1, 3, block),
+              cell(-2, 2, 2, block),
+              cell(2, 2, 2, block),
+              cell(0, -1, -1, block),
+              cell(0, 6, 6, block)));
       return gable;
     }
     if (name.text().equals("inlay")) {
-      return List.of(cell(-2, 1, 3, block));
+      return List.of(cell(-2, 1, 3, block), cell(0, 6, 6, block), cell(4, 3, 3, block));
     }
     if (name.text().equals("vent")) {
       var air = painter.paint(name, new BlockState("minecraft:air", Map.of())).orElseThrow();
-      return List.of(cell(3, 1, 3, air));
+      return List.of(cell(3, -2, -2, air), cell(3, 1, 1, air), cell(4, 1, 1, block));
     }
-    var head = painter.paint(new Name("head"), block(new Name("head"))).orElseThrow();
-    return List.of(cell(3, 3, 3, head), cell(3, 1, 1, block));
+    if (name.text().equals("hood")) {
+      var hood = run(-5, 5, 5, block);
+      hood.addAll(List.of(cell(-3, 0, 4, block), cell(3, 0, 4, block)));
+      return hood;
+    }
+    var arch = run(3, 6, 4, block);
+    arch.addAll(List.of(cell(-3, 0, 3, block), cell(3, 0, 3, block), cell(6, 0, 3, block)));
+    return arch;
+  }
+
+  /// One block at a height in each column from `first` to `last`.
+  private static ArrayList<Section> run(long first, long last, long up, Part part) {
+    var run = new ArrayList<Section>();
+    for (long across = first; across <= last; across++) {
+      run.add(cell(across, up, up, part));
+    }
+    return run;
   }
 
   /// A deck section `deck_<width>`, one row of blocks centered on the `at` cell. `full_<width>`

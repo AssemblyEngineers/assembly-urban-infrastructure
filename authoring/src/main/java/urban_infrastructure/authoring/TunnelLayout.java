@@ -7,8 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.TreeMap;
-import java.util.TreeSet;
-import java.util.stream.LongStream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Part;
@@ -407,42 +405,44 @@ final class TunnelLayout {
     }
   }
 
-  /// The drawn portal at one station. A column of it with a block that the lining does not hold
-  /// stands outside the lining, so it goes on down from its lowest block to bearing, in the part of
-  /// that block, as a headwall's columns do. A block of air holds nothing up and is not founded.
+  /// The drawn portal at one station. Its feet are the blocks of its lowest filled row that stand
+  /// outside the lining: each of their columns goes on down to bearing in the part of that block,
+  /// as a headwall's columns do. A column that starts higher stays as drawn. Air fills no row.
   private void drawnPortal(Name name, int station) {
     List<Section> grid =
         frame.drawn(name, station, PartClasses.PORTAL, "portal_section", -1, "portal_section");
-    var lowest = new TreeMap<Long, Section>();
-    var outside = new TreeSet<Long>();
+    long row = Long.MAX_VALUE;
     for (Section cell : grid) {
       if (overClear(cell)) {
         throw taken(name, "portal_section");
       }
       if (!Closing.air(cell.part())) {
-        lowest.merge(cell.across(), cell, (one, other) -> one.up() <= other.up() ? one : other);
-        if (!held(station, cell)) {
-          outside.add(cell.across());
-        }
+        row = Math.min(row, cell.up());
+      }
+    }
+    var feet = new TreeMap<Long, Part>();
+    for (Section cell : grid) {
+      if (cell.up() == row
+          && !Closing.air(cell.part())
+          && !lined(cell.across(), station, frame.line(station) + row)) {
+        feet.put(cell.across(), cell.part());
       }
     }
 
     for (Section cell : grid) {
       column(station, cell.across(), cell.up(), cell.toUp(), cell.part(), PartClasses.PORTAL);
     }
-    for (long across : outside) {
-      Section foot = lowest.get(across);
-      long from = frame.line(station) + foot.up();
-      long bottom = founded(across, station, from, "the portal");
-      face(across, station, bottom, from - 1, foot.part());
+    for (var foot : feet.entrySet()) {
+      long from = frame.line(station) + row;
+      long bottom = founded(foot.getKey(), station, from, "the portal");
+      face(foot.getKey(), station, bottom, from - 1, foot.getValue());
     }
   }
 
-  /// Whether the columns already hold every block of a run of cells at a station.
-  private boolean held(int station, Section cell) {
-    long line = frame.line(station);
-    return LongStream.rangeClosed(line + cell.up(), line + cell.toUp())
-        .allMatch(at -> frame.columns.holds(cell.across(), station, at));
+  /// Whether the lining or a rib holds the block of a column at a height.
+  private boolean lined(long across, int station, long height) {
+    int rank = frame.columns.rank(across, station, height);
+    return rank > PartClasses.PORTAL && rank <= PartClasses.RIB;
   }
 
   /// The lowest height of a column that goes down to bearing: `bottom`, or the block above the

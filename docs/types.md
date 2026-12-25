@@ -830,11 +830,14 @@ a section of the kit, and gives no `portal`, `portal_form`, `portal_up` or `port
   the solve stops and names `portal_section`.
 * Portals come last in [which cell wins](#which-cell-wins), so where the section reaches a block of
   the lining, of a rib or of `sections`, that block stays.
-* What stands outside the lining is founded, and met by an earthwork, by the same rule as a headwall.
-  A column of the section with a block that the lining does not hold goes down from its lowest block
-  to [bearing](#words), in the role of that block. So a drawn portal cannot overhang the ground, and
-  an opening under the lowest block of a column is filled, while one above it stays open. A block of
-  air is not founded. Ground that bears nothing under such a column stops the solve.
+* What stands outside the lining is met by an earthwork by the same rule as a headwall.
+* The feet of a portal are what its section draws in its lowest filled row. Each column with a block
+  in that row outside the lining goes down from it to [bearing](#words), in the role of that block,
+  as a headwall's columns do. Draw a wall down to that row where it should reach the ground.
+* A column whose lowest block is higher stays as drawn, open underneath, so a hood, a cornice or a
+  side arch hangs as it is written. A portal with no block in its lowest filled row outside the
+  lining is not founded at all. A block of air is not founded and fills no row. Ground that bears
+  nothing under a founded column stops the solve.
 * A section of a kit is one grid across the line with no depth, so there is nothing to mirror front
   to back. Both mouths get the same grid, its right to the right of the line, with its blocks turned
   to the way the line runs there. A block with a front faces the same way along the line at both
@@ -889,8 +892,8 @@ the field and the value:
 * a guide or a part further than 4096 blocks from its line
 * an offset at which the line cannot be laid past a bend, or at which it leaves the site. A
   structure needs up to two blocks of room to the edge of the site past its ends
-* nothing bearing under any column of an abutment, or under a column of a wall, a headwall or a
-  drawn portal
+* nothing bearing under any column of an abutment, under a column of a wall or a headwall, or
+  under a foot of a drawn portal
 * a wall that would set no block, the ground standing at or above its top along the whole line
 * a bend beside which the Engine would fill a block of a host's deck or of the clear space, between
   two columns of the structure. Give the bend a radius or the structure another width

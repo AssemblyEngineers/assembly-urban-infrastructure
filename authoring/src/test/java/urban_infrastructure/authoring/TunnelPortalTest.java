@@ -53,54 +53,86 @@ final class TunnelPortalTest {
   }
 
   @Test
-  void aColumnOfADrawnPortalOutsideTheLiningGoesDownToBearing() {
+  void aColumnOfADrawnPortalWithABlockInItsLowestRowGoesDownToBearing() {
     TypeCells cells = tunnel("portal_section = gable");
 
     assertEquals("-9..3 gable", cells.column(0, 3));
     assertEquals("-9..3 gable", cells.column(0, -3));
     // Under the floor, then through the lining and the clear space to the row over the roof.
     assertEquals("-9..-1 gable, 0 one, 4 one, 5..6 gable", cells.column(0, 0));
-    assertEquals("-9..-1 gable, 0 one, 4 one, 5 gable", cells.column(0, 1));
-    assertEquals("-9..-1 gable, 0..4 one, 5 gable", cells.column(0, 2));
+    assertEquals("0 one, 4 one, 5 gable", cells.column(0, 1));
+    assertEquals("0..4 one, 5 gable", cells.column(0, 2));
     assertEquals("0 one, 4 one", cells.column(8, 0));
   }
 
   @Test
-  void aColumnOfADrawnPortalThatTheLiningHoldsIsNotFounded() {
-    TypeCells cells = tunnel("portal_section = inlay");
+  void aHoodOverhangsTheFeetOfADrawnPortal() {
+    TypeCells cells = tunnel("portal_section = hood");
+
+    assertEquals("-9..5 hood", cells.column(0, 3));
+    assertEquals("5 hood", cells.column(0, 4));
+    assertEquals("5 hood", cells.column(0, -5));
+  }
+
+  @Test
+  void aSideOpeningOfADrawnPortalStaysOpenDownToTheGround() {
+    TypeCells cells = tunnel("portal_section = side_arch");
+
+    assertEquals("-9..4 side_arch", cells.column(0, 6));
+    assertEquals("4 side_arch", cells.column(0, 5));
+    assertEquals("4 side_arch", cells.column(0, 4));
+    assertEquals("-9..4 side_arch", cells.column(0, 3));
+  }
+
+  @Test
+  void theFeetOfADrawnPortalOnSlopingGroundEachGoDownToTheirOwnBearing() {
+    var slope = new TypeCells.Uneven((_, z) -> LINE - 8 - z, LINE - 6, 0, false);
+
+    TypeCells cells = tunnel("portal_section = side_arch", slope);
+
+    assertEquals("-4..3 side_arch", cells.column(0, -3));
+    assertEquals("-10..4 side_arch", cells.column(0, 3));
+    assertEquals("4 side_arch", cells.column(0, 4));
+    assertEquals("-13..4 side_arch", cells.column(0, 6));
+  }
+
+  @Test
+  void aDrawnPortalWithNoBlockOutsideTheLiningInItsLowestRowIsNotFounded() {
+    TypeCells cells = tunnel("portal_section = inlay", bearingLeftOfColumn(-100));
 
     assertEquals("0..4 one", cells.column(0, -2));
+    assertEquals("0 one, 4 one, 6 inlay", cells.column(0, 0));
+    assertEquals("3 inlay", cells.column(0, 4));
   }
 
   @Test
-  void aBlockOfAirInADrawnPortalIsNotFounded() {
+  void aFootThatARibHoldsIsNotFounded() {
+    TypeCells cells = tunnel("portal_section = inlay rib = two rib_every = 16");
+
+    assertEquals("0..4 two", cells.column(0, -2));
+  }
+
+  @Test
+  void airInADrawnPortalFillsNoRowAndIsNotFounded() {
     TypeCells cells = tunnel("portal_section = vent");
 
-    assertEquals("1..3 air", cells.column(0, 3));
+    assertEquals("-2 air, 1 air", cells.column(0, 3));
+    assertEquals("-9..1 vent", cells.column(0, 4));
   }
 
   @Test
-  void aDrawnPortalIsFoundedFromItsLowestBlockAndKeepsAnOpeningAboveIt() {
-    TypeCells cells = tunnel("portal_section = window");
+  void aFootThatABuiltGuideTakesIsStillFounded() {
+    TypeCells cells =
+        tunnel("portal_section = gable guides = [ { name = g across = 3 up = -2 part = lamp } ]");
 
-    assertEquals("-9..1 window, 3 head", cells.column(0, 3));
-  }
-
-  @Test
-  void eachColumnOfADrawnPortalHasItsOwnBearing() {
-    var uneven = new TypeCells.Uneven((_, z) -> z > 0 ? LINE - 12 : LINE - 6, LINE - 6, 0, false);
-
-    TypeCells cells = tunnel("portal_section = gable", uneven);
-
-    assertEquals("-11..3 gable", cells.column(0, 3));
-    assertEquals("-5..3 gable", cells.column(0, -3));
+    assertEquals("-9..-2 gable, -1 lamp, 0..3 gable", cells.column(0, 3));
   }
 
   @Test
   void aDrawnPortalKeepsItsOwnLowestBlockOnGroundAboveIt() {
     TypeCells cells = tunnel("portal_section = gable", Ground.level(LINE + 2));
 
-    assertEquals("1..3 gable", cells.column(0, 3));
+    assertEquals("-1..3 gable", cells.column(0, 3));
     assertEquals("-1 gable, 0 one, 4 one, 5..6 gable", cells.column(0, 0));
   }
 

@@ -20,23 +20,24 @@ LINE = type_cases.BED + 3
 FIRST, LAST = 8, 24
 GABLED_Z, LIT_Z = 8, 28
 
-# A stepped gable with three pinnacles, which is none of the three forms. It is 9 wide and 10 high,
-# its floor row on the line, round a bore 5 wide and 5 high in one layer of lining.
+# A stepped gable with three pinnacles and a hood, which is none of the three forms. It is 11 wide
+# and 10 high, its floor row on the line, round a bore 5 wide and 5 high in one layer of lining. The
+# hood reaches a block past the feet on each side.
 GABLE = """
 section gable {
   bay = 1
-  at = [4, 9]
+  at = [5, 9]
   rows = [
-    "k...k...k",
-    "kk.kkk.kk",
-    "kkkkkkkkk",
-    "kk.....kk",
-    "kk.....kk",
-    "kk.....kk",
-    "kk.....kk",
-    "kk.....kk",
-    "kk.....kk",
-    "kk.....kk"
+    ".k...k...k.",
+    ".kk.kkk.kk.",
+    "kkkkkkkkkkk",
+    ".kk.....kk.",
+    ".kk.....kk.",
+    ".kk.....kk.",
+    ".kk.....kk.",
+    ".kk.....kk.",
+    ".kk.....kk.",
+    ".kk.....kk."
   ]
 }
 """
@@ -96,7 +97,8 @@ def prepare(site):
 
 
 def check_gable(cells):
-    """The gable stands over the first and last two stations, and is founded beside the lining."""
+    """The gable stands over the first and last two stations, is founded beside the lining, and its
+    hood overhangs."""
     mouths = {FIRST, FIRST + 1, LAST - 1, LAST}
     for across in (-4, 0, 4):
         pinnacles = {x for x, y, z in cells if (y, z) == (LINE + 9, GABLED_Z + across)}
@@ -104,6 +106,9 @@ def check_gable(cells):
     for x in mouths:
         for y in range(type_cases.BED + 1, LINE + 10):
             assert cells[x, y, GABLED_Z - 4] == "body minecraft:smooth_stone", (x, y)
+    for across in (-5, 5):
+        hood = {(x, y) for x, y, z in cells if z == GABLED_Z + across}
+        assert hood == {(x, LINE + 7) for x in mouths}, (across, sorted(hood))
     middle = [y for x, y, z in cells if (x, z) == (16, GABLED_Z - 3)]
     assert sorted(middle) == list(range(LINE, LINE + 7)), sorted(middle)
 
