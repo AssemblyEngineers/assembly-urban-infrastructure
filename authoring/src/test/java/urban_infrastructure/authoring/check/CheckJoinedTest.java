@@ -461,4 +461,39 @@ final class CheckJoinedTest {
         at(3, 5, 1));
     assertSound(HandBuilt.bridge().support(Set.of(), List.of(at(3, 5, 1)), 3, false, false));
   }
+
+  @Test
+  void aSupportThatEndsInTheAirIsAskedForNoBearing() {
+    assertSound(
+        HandBuilt.bridge()
+            .leg(Set.of(), List.of(at(3, 5, 1)), 3, true, "pier", CheckMembers.Bearing.NONE));
+  }
+
+  @Test
+  void twoFixedSupportsOfOnePartMergeAndTwoOfDifferentPartsDoNot() {
+    Set<Position> one = Set.of(at(5, 1, 0));
+    CheckMembers.Bearing rock = CheckMembers.Bearing.ROCK;
+
+    assertSound(
+        HandBuilt.bridge()
+            .leg(one, List.of(), 4, true, "tower", rock)
+            .leg(one, List.of(), 6, true, "tower", rock));
+    assertOnly(
+        HandBuilt.bridge()
+            .leg(one, List.of(), 4, true, "tower", rock)
+            .leg(one, List.of(), 6, true, "anchorage", rock)
+            .check(),
+        "fixed_supports_are_apart",
+        at(5, 1, 0));
+  }
+
+  @Test
+  void aCarriedDeckThatLiesOnSoilHoldsWhatIsJoinedToIt() {
+    HandBuilt lying = HandBuilt.nothing().set(3, 11, 1, BEAM).carries(3, 10, 1).covers(3, 10, 1);
+    HandBuilt hanging = HandBuilt.nothing().set(3, 11, 1, BEAM).carries(3, 10, 1).covers(3, 10, 1);
+    lying.world(3, 9, 1, "minecraft:dirt");
+
+    assertFalse(HandBuilt.failed(lying.check()).containsKey("nothing_floats"));
+    assertTrue(HandBuilt.failed(hanging.check()).containsKey("nothing_floats"));
+  }
 }

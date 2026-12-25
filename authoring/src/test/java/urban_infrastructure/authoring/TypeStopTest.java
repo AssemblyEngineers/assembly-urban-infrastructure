@@ -118,6 +118,18 @@ final class TypeStopTest {
                 "record 1 of braces: clear_over_deck is -1, outside 0 to 384",
                 field("braces", 0, "clear_over_deck")),
             bridge(
+                "supports = [{ part = p every = 6 down = 3 }]",
+                "record 1 of supports: down is written, which belongs only with bearing = none",
+                field("supports", 0, "down")),
+            bridge(
+                "supports = [{ part = p every = 6 bearing = none }]",
+                "record 1 of supports: bearing = none needs down, how far a leg reaches",
+                field("supports", 0, "down")),
+            bridge(
+                "abutments = none abutment = p",
+                "abutment is written, which belongs only with a type that has abutments",
+                member("abutment")),
+            bridge(
                 "supports = [{ part = p every = 6 at = 1/2 }]",
                 "record 1 of supports: a support has exactly one of every and at",
                 field("supports", 0, "at")),

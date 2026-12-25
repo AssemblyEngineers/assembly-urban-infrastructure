@@ -3,13 +3,16 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import earthworks.authoring.Formation;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.LongStream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
@@ -196,6 +199,136 @@ final class BridgeRulesTest {
       assertTrue(
           solution.summary().startsWith("Nothing to bridge"), type + ": " + solution.summary());
     }
+  }
+
+  @Test
+  void countsNoSpanOverAnOpenEnd() {
+    // The boxes leave out the pier nearest each end, so that 15 stations hang past the last one.
+    var keep =
+        List.of(
+            new Box(new Position(-4, 45, -4), new Position(13, 50, 4)),
+            new Box(new Position(27, 45, -4), new Position(44, 50, 4)));
+    BridgeSite open = own("abutments = none max_span = 8", 40);
+    open.bridge.put("keep", keep);
+    BridgeSite held = own("max_span = 8", 40);
+    held.bridge.put("keep", keep);
+
+    // With one end open the two halves of a layout differ, and are searched in another way.
+    BridgeSite oneEnd = own("abutments = start max_span = 8", 40);
+    oneEnd.bridge.put("keep", List.of(keep.getLast()));
+
+    open.solved();
+    oneEnd.solved();
+
+    assertEquals("max_span", member(held.stopped()));
+  }
+
+  @Test
+  void holdsNoGroundForAnEndThatIsOpen() {
+    BridgeSite open = own("abutments = none", 40);
+    BridgeSite both = own("", 40);
+
+    assertEquals(List.of(), ends(both.solved(), 1000));
+    assertEquals(List.of(0, 40), ends(both.solved(), 0));
+    assertEquals(List.of(), ends(open.solved(), 0));
+  }
+
+  @Test
+  void laysNoAbutmentAtAnOpenEndOverGroundThatOffersOne() {
+    BridgeSite site = own("abutments = end", 40);
+    BridgeDesign design = site.design();
+
+    TypeLayout layout = TypeLayout.lay(design.type(), design.over(Ground.level(40)));
+    var lowered = (Lowered) design.problem().lower(layout.forms());
+
+    assertTrue(!lowered.cells().containsKey(new Position(0, 50, 0)));
+    assertTrue(lowered.cells().containsKey(new Position(40, 50, 0)));
+  }
+
+  @Test
+  void tiesNoLineToADeckThatAGapTakesAway() {
+    String beams =
+        """
+        bridge_type beams {
+          supports = [
+            { name = post part = pier every = 10 side = both across = 2 long = 1 wide = 1 rise = 3 }
+          ]
+          braces = [
+            { brace = crossbeam from = post to = post to_side = opposite clear_over_deck = 4 }
+          ]
+        }
+        """;
+    BridgeSite whole = BridgeSite.straight("beams", 40);
+    whole.types = whole.types + beams;
+    BridgeSite gapped = BridgeSite.straight("beams", 40);
+    gapped.types = gapped.types + beams;
+    gapped.bridge.put("gaps", List.of(Map.of("from", 5L, "to", 35L)));
+
+    assertEquals(0, braces(whole));
+    assertTrue(braces(gapped) > 0);
+  }
+
+  @Test
+  void asksForNoRoomOverARoadThatPassesThroughAGap() {
+    BridgeSite whole = overRoad(List.of(new Position(11, 60, -30), new Position(11, 60, 30)));
+    BridgeSite gapped = overRoad(List.of(new Position(11, 60, -30), new Position(11, 60, 30)));
+    gapped.bridge.put("gaps", List.of(Map.of("from", 9L, "to", 13L)));
+
+    whole.stopped();
+    gapped.solved();
+  }
+
+  @Test
+  void saysHowMuchIsClearAtTheLowestPlaceAndHowMuchIsNeeded() {
+    BridgeSite site = overRoad(List.of(new Position(20, 57, -3), new Position(20, 63, 3)));
+
+    assertEquals(
+        "The bridge arch has no layout: at station 20, the bridge leaves 2 blocks clear over road,"
+            + " which needs 4.",
+        site.stopped().summary());
+  }
+
+  @Test
+  void leavesAKeepBoxUnderALegThatEndsInTheAir() {
+    BridgeSite site = own("", 40);
+    site.types =
+        site.types.replace("part = pier every", "bearing = none down = 5 part = pier every");
+    site.bridge.put("keep", List.of(new Box(new Position(4, 45, -4), new Position(36, 50, 4))));
+
+    built(site, site.solved());
+
+    assertTrue(
+        LongStream.rangeClosed(4, 36).anyMatch(x -> !site.block(x, 59, 0).equals("minecraft:air")),
+        "the piers were left out");
+  }
+
+  /// A bridge on piers over a road one block wide, which it crosses.
+  private static BridgeSite overRoad(List<Position> road) {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.road.put("line", road);
+    site.road.put("width", 1L);
+    Position from = road.getFirst();
+    for (long z = -30; z <= 30 && from.y() == road.getLast().y(); z++) {
+      site.blocks.put(new Position(from.x(), from.y(), z), "minecraft:gray_concrete");
+    }
+    site.bridge.put("crosses", List.of("road"));
+    return site;
+  }
+
+  private static int braces(BridgeSite site) {
+    BridgeDesign design = site.design();
+    return TypeLayout.lay(design.type(), design.over(Ground.level(40))).members().braces().size();
+  }
+
+  /// The ends of the line, 0 and 40, at which the formation holds the column on its center line at
+  /// the block under the deck, or those of another column.
+  private static List<Integer> ends(Solution solution, int beyond) {
+    return Formation.decode(solution.others().getFirst().data()).rows().stream()
+        .filter(row -> row.z() == 0 && row.topY() == 63)
+        .map(row -> row.x() - beyond)
+        .filter(x -> x == 0 || x == 40)
+        .sorted()
+        .toList();
   }
 
   /// A bridge on a copy of the type on piers that has these members too.
