@@ -7,6 +7,7 @@ road, which the reviews say. The site is twice as long as the fixture site, so t
 added before the bridge, and a gorge crosses it where the road does.
 """
 
+import functools
 import json
 
 from fixture_acceptance import STRUCTURE_FILES, accept_solution
@@ -60,6 +61,25 @@ LAMPS = f"""fixtures lamps {{
   to_at = [47, {DECK}, 8]
 }}
 """
+# A new bridge and new fixtures on a picked road, with the members that the Bridge and Fixtures
+# tools write for stations pointed at on it. Each position is the cell of its station: 10 and 24 for
+# the bridge, and 24 and 34 for the lamps, past the gorge.
+TOOL_BRIDGE = f"""bridge arch {{
+  carries = road
+  {ENDS[0]}
+  {ENDS[1]}
+}}
+"""
+TOOL_LAMPS = f"""fixtures lamps {{
+  carries = road
+  side = both
+  offset = 4
+  every = 8
+  part = lamp_single
+  from_at = [50, {DECK}, 6]
+  to_at = [60, {DECK}, 6]
+}}
+"""
 DESIGNS = {
     "road": ("road.ae", ROAD_FILES),
     "arch": ("bridge.ae", BRIDGE_FILES),
@@ -67,14 +87,14 @@ DESIGNS = {
 }
 
 
-def gorge(x, y, z):
-    top = FLOOR if x in GORGE else TOP
+def gorge(x, y, z, ground=TOP):
+    top = FLOOR if x in GORGE else ground
     if y <= top - SOIL_DEPTH:
         return "stone"
     return "dirt" if y <= top else "air"
 
 
-def long_site(site):
+def long_site(site, ground=TOP):
     """Widen the site to the gorge's length and give the inputs of its world."""
     edit(site / "site.ae", "max = [31, 8, 31]", "max = [63, 8, 31]")
     registry, snapshot = world(site)
@@ -84,7 +104,8 @@ def long_site(site):
     captured = json.loads((site / ".ae/snapshots" / (snapshot + ".json")).read_bytes())
     captured["box"] = {"cx": 0, "cz": 0, "count_x": CHUNKS[0], "count_z": CHUNKS[1]}
     captured["chunks"] = [
-        chunk(x, z, {}, block_at=gorge) for z in range(CHUNKS[1]) for x in range(CHUNKS[0])
+        chunk(x, z, {}, block_at=functools.partial(gorge, ground=ground))
+        for z in range(CHUNKS[1]) for x in range(CHUNKS[0])
     ]
     return (
         "--registry",
@@ -155,6 +176,33 @@ def a_road_that_changes_before_a_bridge(ae, site):
     assert result["report"]["summary"].startswith(reason), result["report"]["summary"]
 
 
+def what_the_tools_write_over_a_road_that_changes(ae, site):
+    """A bridge as the Bridge tool writes it plans the same cells over a road that changes before
+    it, and lamps as the Fixtures tool writes them stay between their ends. The lamps may move
+    within their stretch, since `every` counts from the start of the line."""
+    declare(site, road=ROAD, bridge=TOOL_BRIDGE, lamps=TOOL_LAMPS)
+    # Lamps beside a road stand on the ground, which here is level with the road.
+    inputs = long_site(site, ground=DECK)
+
+    def planned(first, lamps_first):
+        summaries = solve_all(ae, site, inputs)
+        if first is not None:
+            told(summaries["arch"], first, first + 14)
+            told(summaries["lamps"], lamps_first, lamps_first + 10)
+        lamps = planned_of(ae, site, inputs, "lamps")
+        columns = {(x, z) for x, _, z in lamps}
+        assert columns, "no lamp was planned"
+        assert all(x in range(50, 61) and z in (2, 10) for x, z in columns), sorted(columns)
+        return planned_of(ae, site, inputs, "arch")
+
+    bridge = planned(10, 24)
+    columns = {x for x, _, _ in bridge}
+    assert (min(columns), max(columns)) == (36, 50), sorted(columns)
+    for changed, first, lamps_first in ((LONGER, 30, 44), (SHORTER, 4, 18), (BENT, None, None)):
+        (site / "road.ae").write_text(changed)
+        assert planned(first, lamps_first) == bridge, changed
+
+
 def a_road_that_grows_before_a_built_bridge(ae, site):
     """Over a built bridge, 20 blocks more of road before it leave nothing of the bridge to
     change."""
@@ -201,6 +249,7 @@ ENDS_CHECKS = tuple(
         on_private_site,
         (
             a_road_that_changes_before_a_bridge,
+            what_the_tools_write_over_a_road_that_changes,
             a_road_that_grows_before_a_built_bridge,
             a_tunnel_over_a_shorter_road,
         ),
