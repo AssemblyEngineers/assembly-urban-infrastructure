@@ -267,6 +267,18 @@ final class BridgeRecordTest {
     assertEquals("minecraft:air", site.block(12, 64, 1));
   }
 
+  /// Two trunks that go up through the deck of a built bridge, which then moves away.
+  private static BridgeSite movedOffTwoTrunks() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    for (long x = 12; x <= 16; x += 4) {
+      trunk(site, x, 0, 41, 66);
+      site.blocks.put(new Position(x, 67, 0), "minecraft:oak_leaves");
+    }
+    built(site);
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+    return site;
+  }
+
   @Test
   void givesBackNothingOfATreeThatItFelledWhereItBuilt() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
@@ -366,10 +378,14 @@ final class BridgeRecordTest {
 
   /// A kit every block of which is a log.
   private static Lowering ofLogs(Lowering lowering) {
+    return of(lowering, new BlockState("minecraft:oak_log", Map.of()));
+  }
+
+  /// A kit every block of which is the given one.
+  private static Lowering of(Lowering lowering, BlockState block) {
     var lowered = (Lowered) lowering;
     var cells = new LinkedHashMap<Position, LoweredCell>();
-    var log = new BlockState("minecraft:oak_log", Map.of());
-    lowered.cells().forEach((at, cell) -> cells.put(at, new LoweredCell(log, cell.part())));
+    lowered.cells().forEach((at, cell) -> cells.put(at, new LoweredCell(block, cell.part())));
     return new Lowered(cells, lowered.slots());
   }
 
@@ -492,21 +508,81 @@ final class BridgeRecordTest {
   }
 
   @Test
-  void leavesItsOwnCellsToItsOwnPlan() {
-    BridgeSite site = BridgeSite.straight("std_piers", 40);
+  void leavesTheCellsOfItsPartsToTheCheck() {
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40));
     var laid = new Position(20, 64, 20);
-    var given = new Position(20, 64, 0);
-    // Ground where the deck goes, which the bridge gives back when it moves.
-    site.blocks.put(given, "minecraft:stone");
-    built(site);
-    site.stranded = (gone, _) -> gone.isEmpty() ? List.of() : List.of(laid, given);
+    site.stranded = (gone, _) -> gone.isEmpty() ? List.of() : List.of(laid);
     site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
 
     Solved moved = site.accept(site.solved());
 
     assertTrue(expecting(moved).stream().noneMatch(cell -> cell.at().equals(laid)));
+  }
+
+  @Test
+  void keepsAwayAndOwesTheGroundThatCouldNotStandOnceGivenBack() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    var snow = new Position(20, 64, 0);
+    site.blocks.put(snow, "minecraft:snow");
+    built(site);
+    site.stranded = (_, put) -> put.containsKey(snow) ? List.of(snow) : List.of();
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+
+    Solved moved = site.accept(site.solved());
+
     assertTrue(
-        expecting(moved).stream().anyMatch(cell -> cell.at().equals(given) && cell.part() != null));
+        expecting(moved).stream().anyMatch(cell -> cell.at().equals(snow) && cell.part() == null));
+    assertTrue(
+        claims(site).stream()
+            .anyMatch(claim ->
+                claim.x() == snow.x()
+                    && claim.z() == snow.z()
+                    && claim.holding() == Formation.Holding.OWED));
+  }
+
+  @Test
+  void keepsWhatGroundGivenBackWillHold() {
+    var under = new Position(20, 64, 0);
+    var torch = new Position(20, 65, 0);
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.blocks.put(under, "minecraft:stone");
+    built(site);
+    site.blocks.put(torch, "minecraft:torch");
+    site.stranded = (_, put) -> put.containsKey(under) ? List.of() : List.of(torch);
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+
+    Solved moved = site.accept(site.solved());
+
+    assertTrue(expecting(moved).stream().noneMatch(cell -> cell.at().equals(torch)));
+  }
+
+  @Test
+  void leavesGroundOfItsKitsKindWhereItMovesAway() {
+    var ground = new Position(20, 64, 0);
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    var stone = new BlockState("minecraft:stone", Map.of());
+    site.relaid = lowering -> of(lowering, stone);
+    site.blocks.put(ground, "minecraft:stone");
+    built(site);
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+
+    Solved moved = site.accept(site.solved());
+
+    assertTrue(expecting(moved).stream().noneMatch(cell -> cell.at().equals(ground)));
+  }
+
+  @Test
+  void leavesTheLogsThatAnEarthworkPutBackWhereTheyWereOwed() {
+    BridgeSite site = movedOffTwoTrunks();
+    site.build(site.accept(site.solved()));
+    for (long y = 41; y <= 66; y++) {
+      site.blocks.put(new Position(12, y, 0), "minecraft:oak_log");
+      site.demolish(new Position(12, y, 0));
+    }
+
+    Solved again = site.accept(site.solved());
+
+    assertEquals(List.of(), expecting(again).stream().filter(cell -> cell.at().z() == 0).toList());
   }
 
   @Test

@@ -804,6 +804,7 @@ A felled tree, a plant cleared from the room over the deck and a cut leaf do not
 the bridge later moves, and neither does a log or leaf of that tree in a cell where the bridge
 built. An earthwork that felled the same tree puts all of it back, those cells with the rest. A
 plant that the bridge itself covered does come back, but for a vine, which counts as part of a
+tree. Nor does anything come back that could not stand, such as snow from the crown of a felled
 tree. Of a plant of two blocks that it covers one half of, it takes the other too, and leaves water
 there where the plant stood in water. Snow or another natural block that the plan would leave on
 nothing is cleared. Only what the bridge set counts as its own, so a tree or a plant that has come
