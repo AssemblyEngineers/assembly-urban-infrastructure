@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -27,6 +28,9 @@ import urban_infrastructure.SolvedCell;
 /// source, and one such cell can make the next. Where the water was flowing and no source would
 /// form, a block is written dry, since a waterlogged block there would be a source that pours where
 /// no water was.
+///
+/// A source that the plan makes where there was none may have no way out, since it could pour out
+/// of the pool it was taken from.
 ///
 /// Only the blocks of supports and abutments may stand in water, which
 /// [BridgeCheck#requireReplaceable] holds.
@@ -52,6 +56,22 @@ final class BridgeWater {
       Comparator.comparingLong(Position::y)
           .thenComparingLong(Position::x)
           .thenComparingLong(Position::z);
+
+  /// The blocks beside air and flowing water that water runs into and washes away, as the game has
+  /// it.
+  private static final Pattern WASHED =
+      Pattern.compile(
+          "minecraft:(lava|vine|.*(_button|_carpet|_sapling|_tulip)|(brown|red)_mushroom"
+              + "|flower_pot|potted_.*|(soul_|redstone_)?(wall_)?torch|(soul_)?fire"
+              + "|(creeper|dragon|piglin|player|zombie)(_wall)?_head|(wither_)?skeleton(_wall)?_skull"
+              + "|(attached_)?(melon|pumpkin)_stem|(warped|crimson)_(fungus|roots)"
+              + "|(twisting|weeping|cave)_vines(_plant)?|chorus_(flower|plant)|tripwire(_hook)?"
+              + "|torchflower(_crop)?|pitcher_(crop|plant)|(large_)?fern|(tall_|short_)?grass"
+              + "|(flowering_)?azalea|(powder_)?snow|allium|azure_bluet|beetroots|blue_orchid"
+              + "|carrots|cobweb|cocoa|comparator|cornflower|dandelion|dead_bush|end_rod|frogspawn"
+              + "|lever|lilac|lily_of_the_valley|lily_pad|nether_sprouts|nether_wart|oxeye_daisy"
+              + "|peony|pink_petals|poppy|potatoes|redstone_wire|repeater|rose_bush|spore_blossom"
+              + "|sunflower|sweet_berry_bush|wheat|wither_rose)");
 
   /// The sides of a cell that water comes in from, clockwise from the north.
   private enum Side {
@@ -83,7 +103,15 @@ final class BridgeWater {
   ///   Such a cell wins over the sweep's, which has the same part but for the property
   /// @param flooded the cells that the plan would empty and has to write as water
   /// @param strays the cells that the game would fill where no leg, footing or abutment stands
-  record Water(List<SolvedCell> wet, Set<Position> flooded, Set<Position> strays) {}
+  /// @param spill the first new source that could pour out, if any could
+  record Water(
+      List<SolvedCell> wet, Set<Position> flooded, Set<Position> strays, Optional<Spill> spill) {}
+
+  /// A cell that the plan makes a source of, and one beside or under it that the water could run
+  /// into.
+  ///
+  /// @param part whether the source is in a block that the bridge sets, and not in a cell it clears
+  record Spill(Position at, Position into, boolean part) {}
 
   private BridgeWater() {}
 
@@ -144,7 +172,64 @@ final class BridgeWater {
     }
     List<SolvedCell> cells =
         wet.stream().map(at -> new SolvedCell(at, null, waterlogged(parts.get(at)))).toList();
-    return new Water(cells, flooded, strays);
+    // The fill takes no cell that held a source before the bridge, so each of these is a new one.
+    Optional<Spill> spill =
+        filled.stream()
+            .sorted(ORDER)
+            .flatMap(at ->
+                wayOut(at, planned.get(at), after)
+                    .map(into -> new Spill(at, into, parts.containsKey(at)))
+                    .stream())
+            .findFirst();
+    return new Water(cells, flooded, strays, spill);
+  }
+
+  /// The first cell that a source could pour into: one beside it or under it that holds air,
+  /// flowing water or something that water washes away, with no face between them to hold the water
+  /// back.
+  static Optional<Position> wayOut(
+      Position at, BlockState source, Function<Position, Optional<BlockState>> after) {
+    for (Side side : Side.values()) {
+      Position beside = side.of(at);
+      if (after.apply(beside).filter(BridgeWater::washes).isPresent()
+          && covered(source, side) != WHOLE) {
+        return Optional.of(beside);
+      }
+    }
+    var below = new Position(at.x(), at.y() - 1, at.z());
+    return after
+        .apply(below)
+        .filter(there -> washes(there) && !closedBelow(source))
+        .map(_ -> below);
+  }
+
+  /// Whether water gets into the cell of a block: it is air, water that flows, or washed away. None
+  /// of these holds water back with a face of its own.
+  private static boolean washes(BlockState state) {
+    if (state.block().equals("minecraft:water")) {
+      return !source(state);
+    }
+    return air(state) || WASHED.matcher(state.block()).matches();
+  }
+
+  /// Whether a block that can be waterlogged closes its whole underside.
+  private static boolean closedBelow(BlockState state) {
+    String block = state.block();
+    if (block.endsWith("_slab")) {
+      return !state.property("type", "bottom").equals("top");
+    }
+    if (block.endsWith("_stairs")) {
+      return state.property("half", "bottom").equals("bottom");
+    }
+    if (block.endsWith("_trapdoor")) {
+      return state.property("half", "bottom").equals("bottom")
+          && state.property("open", "false").equals("false");
+    }
+    return VanillaTraits.leaves().contains(block)
+        || block.equals("minecraft:mangrove_roots")
+        || block.endsWith("sculk_sensor")
+        || block.equals("minecraft:sculk_shrieker")
+        || block.endsWith("campfire");
   }
 
   /// Fills each open cell that the game would make a source of, until no more would be, and gives

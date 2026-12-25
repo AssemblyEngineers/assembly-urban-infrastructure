@@ -105,9 +105,11 @@ final class CheckBlocks {
   /// The cells where water changes that no column of a support or an abutment displaces, or where
   /// it would change by itself once the plan is applied. A cleared cell may hold no water that is
   /// not the structure's own, unless the plan leaves water there, and it may not be left empty
-  /// where [CheckWater] has water form. [#changesWater] judges the set cells.
+  /// where [CheckWater] has water form. [#changesWater] judges the set cells. A source that forms
+  /// with a way out changes the water around it as well.
   static List<Position> changedWater(CheckCells cells) {
-    Set<Position> formed = CheckWater.formed(cells);
+    CheckWater.Formed water = CheckWater.formed(cells);
+    Set<Position> formed = water.cells();
     var changed = new ArrayList<Position>();
     for (Position at : cells.removed()) {
       boolean wrong;
@@ -133,6 +135,7 @@ final class CheckBlocks {
             changed.add(at);
           }
         });
+    water.pouring().stream().filter(at -> !changed.contains(at)).forEach(changed::add);
     return changed;
   }
 

@@ -4,6 +4,7 @@ import static urban_infrastructure.authoring.check.CheckCells.air;
 import static urban_infrastructure.authoring.check.CheckCells.holdsWater;
 
 import java.util.ArrayDeque;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -36,6 +37,20 @@ final class CheckWater {
               + "|small_dripleaf|snow|spore_blossom|sugar_cane|sunflower|sweet_berry_bush"
               + "|tall_grass|torchflower|torch|vine|water)");
 
+  /// The blocks that water runs into and washes away, beside air and flowing water.
+  private static final Pattern WASHED =
+      Pattern.compile(
+          "minecraft:(.*_(button|carpet|sapling|tulip|head|skull)(?<!piston_head)"
+              + "|potted_.*|flower_pot|.*torch|(soul_)?fire|lava|.*_vines(_plant)?|vine"
+              + "|(brown|red)_mushroom|(warped|crimson)_(fungus|roots)|.*(melon|pumpkin)_stem"
+              + "|allium|azalea|flowering_azalea|azure_bluet|beetroots|blue_orchid|carrots"
+              + "|chorus_flower|chorus_plant|cobweb|cocoa|comparator|cornflower|dandelion"
+              + "|dead_bush|end_rod|fern|large_fern|grass|short_grass|tall_grass|frogspawn|lever"
+              + "|lilac|lily_of_the_valley|lily_pad|nether_sprouts|nether_wart|oxeye_daisy|peony"
+              + "|pink_petals|pitcher_crop|pitcher_plant|poppy|potatoes|powder_snow|redstone_wire"
+              + "|repeater|rose_bush|snow|spore_blossom|sunflower|sweet_berry_bush|torchflower"
+              + "|torchflower_crop|tripwire|tripwire_hook|wheat|wither_rose)");
+
   private static final Map<String, String> OPPOSITE =
       Map.of("north", "south", "south", "north", "east", "west", "west", "east");
 
@@ -45,9 +60,13 @@ final class CheckWater {
 
   private CheckWater() {}
 
-  /// The cells that the plan sets a block in that can be waterlogged, and those it clears, that the
-  /// game makes a source of. Those that had a source before and keep it are not among them.
-  static Set<Position> formed(CheckCells cells) {
+  /// @param cells the cells that the plan sets a block in that can be waterlogged, and those it
+  ///   clears, that the game makes a source of. Those that had a source before and keep it are not
+  ///   among them
+  /// @param pouring those of them whose water could run out
+  record Formed(Set<Position> cells, List<Position> pouring) {}
+
+  static Formed formed(CheckCells cells) {
     var after = new HashMap<Position, BlockState>();
     var open = new HashSet<Position>();
     cells
@@ -89,7 +108,57 @@ final class CheckWater {
           .filter(beside -> open.contains(beside) && !formed.contains(beside))
           .forEach(next::add);
     }
-    return formed;
+    List<Position> pouring =
+        formed.stream()
+            .filter(at -> pours(cells, after, at))
+            .sorted(
+                Comparator.comparingLong(Position::y)
+                    .thenComparingLong(Position::x)
+                    .thenComparingLong(Position::z))
+            .toList();
+    return new Formed(formed, pouring);
+  }
+
+  /// Whether the water of a source could run into a cell beside it or under it.
+  private static boolean pours(CheckCells cells, Map<Position, BlockState> after, Position at) {
+    BlockState source = after.get(at);
+    return CheckCells.beside(at).stream()
+            .anyMatch(next ->
+                after(cells, after, next)
+                    .filter(there -> washes(there) && passes(source, at, there, next))
+                    .isPresent())
+        || !closesUnder(source)
+            && after(cells, after, CheckCells.up(at, -1)).filter(CheckWater::washes).isPresent();
+  }
+
+  private static boolean washes(BlockState state) {
+    if (state.block().equals("minecraft:water")) {
+      return !source(state);
+    }
+    return air(state) || WASHED.matcher(state.block()).matches();
+  }
+
+  /// Whether a block that can be waterlogged closes all of its underside.
+  private static boolean closesUnder(BlockState state) {
+    String block = state.block();
+    boolean low = state.property("half", "bottom").equals("bottom");
+    if (block.endsWith("_slab")) {
+      return !state.property("type", "bottom").equals("top");
+    }
+    if (block.endsWith("_stairs")) {
+      return low;
+    }
+    if (block.endsWith("_trapdoor")) {
+      return low && !state.property("open", "false").equals("true");
+    }
+    // The rest close it whichever way they stand, as leaves close every side.
+    return block.endsWith("campfire") || block.endsWith("sculk_sensor") || wholeUnder(block);
+  }
+
+  private static boolean wholeUnder(String block) {
+    return LEAVES.matcher(block).matches()
+        || block.equals("minecraft:mangrove_roots")
+        || block.equals("minecraft:sculk_shrieker");
   }
 
   /// Whether a cell held a source before the plan and holds one after it by the block that the plan

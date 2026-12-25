@@ -278,6 +278,66 @@ final class BridgeWaterTest {
     assertEquals(under, written);
   }
 
+  private static Position west(Position at) {
+    return new Position(at.x() - 1, at.y(), at.z());
+  }
+
+  /// The pool with a cell of a pier's foot that held no water, so that the plan makes a source
+  /// there, and with a block beside it.
+  private static BridgeSite filledFoot(Position at, BlockState beside) {
+    BridgeSite site = wideWater();
+    site.blocks.put(at, "minecraft:sand");
+    site.plants.put(west(at), beside);
+    return site;
+  }
+
+  private static String pours(Position at, String clears, Position into, String advice) {
+    return "The bridge arch would make a water source at "
+        + BridgeCheck.told(at)
+        + clears
+        + " that could pour out into "
+        + BridgeCheck.told(into)
+        + ". Move the bridge or the support"
+        + advice;
+  }
+
+  @Test
+  void stopsWhereASourceThatItMakesCouldPourOut() {
+    Position at = foot(wideWater());
+    for (BlockState beside :
+        List.of(
+            new BlockState("minecraft:air", Map.of()),
+            water(5),
+            new BlockState("minecraft:short_grass", Map.of()))) {
+      BridgeSite site = filledFoot(at, beside);
+
+      assertEquals(
+          pours(at, "", west(at), ", or use a kit whose supports are full blocks."),
+          site.stopped().summary(),
+          beside.block());
+    }
+    solve(filledFoot(at, new BlockState("minecraft:dirt", Map.of())));
+    BridgeSite full = filledFoot(at, new BlockState("minecraft:air", Map.of()));
+    full.defaults.remove(PIER);
+    solve(full);
+  }
+
+  @Test
+  void stopsWhereWaterThatTakesTheCellOfATrunkCouldPourOut() {
+    Position foot = foot(wideWater());
+    // The lowest water between two piers, on the rock of the bed.
+    var at = new Position(foot.x() + 4, 36, foot.z());
+    BridgeSite site = wideWater();
+    // Up through the room over the deck, so that the whole trunk goes.
+    for (long y = at.y(); y <= 70; y++) {
+      site.blocks.put(new Position(at.x(), y, at.z()), "minecraft:oak_log");
+    }
+    site.blocks.put(new Position(at.x(), 71, at.z()), "minecraft:oak_leaves");
+    site.blocks.put(west(at), "minecraft:air");
+
+    assertEquals(pours(at, ", where it clears a block,", west(at), "."), site.stopped().summary());
+  }
+
   /// The wide water with none in it: a dry canal.
   private static BridgeSite canal() {
     BridgeSite site = wideWater();
