@@ -431,6 +431,147 @@ final class StructureInspectorTest {
         whole.get(1));
     assertEquals(11, whole.size(), whole.toString());
     assertEquals("[Show fewer]", whole.get(8));
+
+    select("arch", Workspace.SolveState.CURRENT);
+    select("lamps", Workspace.SolveState.CURRENT);
+
+    assertEquals(folded, shown("structure-facts"), "selected again, it is folded");
+  }
+
+  @Test
+  void tellsOfOnePlaceInTheSingular() throws Exception {
+    lamps(List.of(new SolvedFiles.Spot(0, 0, null)));
+
+    assertEquals("1 of 1 place takes a part.", shown("structure-facts").get(1));
+  }
+
+  @Test
+  void readsTheKitAgainWhenASolveLands() throws Exception {
+    select("arch", Workspace.SolveState.CURRENT);
+    String longer = KIT_TEXT + "section deck_9 { rows = [\"dd\"] }\n";
+    context.setBinaryFile(KIT_FILE, longer.getBytes(StandardCharsets.UTF_8));
+
+    select("arch", Workspace.SolveState.CURRENT);
+
+    assertEquals(
+        "Sections in its kit: deck_5, deck_7 and deck_9.", shown("structure-facts").getLast());
+  }
+
+  @Test
+  void showsNoFindingsOnceTheSolvedFileIsGone() throws Exception {
+    select("arch", Workspace.SolveState.CURRENT);
+
+    select("arch", Workspace.SolveState.ABSENT);
+
+    assertEquals(
+        List.of("Not solved yet.", "[Solve]", "Sections in its kit: deck_5 and deck_7."),
+        shown("structure-facts"));
+  }
+
+  @Test
+  void showsNothingOfASolveOfAStructureOtherThanTheSelectedOne() throws Exception {
+    var inspector = alone();
+
+    onUi(() -> {
+      inspector.follow(bridge("other", Optional.empty()));
+      inspector.solved(standing("arch"));
+    });
+
+    assertEquals(List.of("Solved, and up to date."), shown("structure-facts"));
+    onUi(inspector::close);
+  }
+
+  @Test
+  void saysThatNoSupportWasMovedOrLeftOut() throws Exception {
+    var inspector = alone();
+
+    onUi(() -> {
+      inspector.follow(bridge("arch", Optional.empty()));
+      inspector.solved(standing("arch"));
+    });
+
+    assertEquals(
+        List.of(
+            "Solved, and up to date.",
+            "No support was moved or left out.",
+            "A support at station 12."),
+        shown("structure-facts"));
+    onUi(inspector::close);
+  }
+
+  @Test
+  void listsNoSectionsOfAKitThatIsNoLongerTheSelectedOne() throws Exception {
+    var inspector = alone();
+    onUi(() -> inspector.follow(bridge("arch", Optional.of(KIT))));
+    settle();
+    assertEquals("Sections in its kit: deck_5 and deck_7.", shown("structure-facts").getLast());
+
+    // Neither new kit has been read yet.
+    onUi(() -> inspector.follow(bridge("arch", Optional.of("stone:" + KIT))));
+    assertEquals(List.of("Solved, and up to date."), shown("structure-facts"));
+    settle();
+    onUi(() -> inspector.follow(bridge("other", Optional.of("stone:" + KIT))));
+
+    assertEquals(List.of("Solved, and up to date."), shown("structure-facts"));
+    onUi(inspector::close);
+  }
+
+  @Test
+  void takesTheColorsOfANewTheme() throws Exception {
+    select("arch", Workspace.SolveState.CURRENT);
+
+    onUi(() -> context.useTheme("light"));
+    onUi(() -> {});
+
+    assertEquals(
+        onUi(() -> context.tokens().color("text-secondary")),
+        onUi(() -> texts(sections.get("structure-facts")).getFirst().getForeground()));
+  }
+
+  @Test
+  void drawsTheTypesAgainAfterTheDesignChanges() throws Exception {
+    String more = DESIGN + "bridge_type fresh { supports = [{ part = pier at = 0 }] }\n";
+
+    onUi(() -> context.setDesignBuffer(FILE, more));
+    settle();
+
+    assertTrue(onUi(() -> context.picture("fresh")).isPresent());
+  }
+
+  /// The section by itself, in place of the module's, so that a test says what it is told.
+  private StructureInspector alone() throws Exception {
+    onUi(module::close);
+    var solve =
+        new Contributions.Action(
+            "solve",
+            "Solve",
+            "Solve it.",
+            Optional.empty(),
+            Optional.empty(),
+            Optional::empty,
+            () -> {});
+    return onUi(() -> new StructureInspector(mounting(), solve, _ -> {}));
+  }
+
+  private static StructureInspector.Selected bridge(String name, Optional<String> kit) {
+    return new StructureInspector.Selected(
+        name, "bridge", Optional.empty(), Workspace.SolveState.CURRENT, kit);
+  }
+
+  /// What was read of a solve in which the one support stands where it was wanted.
+  private static SolvedFacts standing(String element) {
+    var mark = new Drawing.Mark(12, 12, 12, 0, 0, 0, "", 50, 63);
+    var drawing = new Drawing(0, List.of(), Map.of(), List.of(mark), List.of(), List.of());
+    return new SolvedFacts(element, drawing, new SolvedRecords(Optional.empty(), Optional.empty()));
+  }
+
+  private static List<JTextArea> texts(Container root) {
+    var found = new ArrayList<JTextArea>();
+    for (Component child : root.getComponents()) {
+      if (child instanceof JTextArea text) found.add(text);
+      else if (child instanceof Container container) found.addAll(texts(container));
+    }
+    return found;
   }
 
   private void lamps(List<SolvedFiles.Spot> spots) throws Exception {

@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import org.assemblyengine.studio.api.Contributions.Picture;
 import org.assemblyengine.studio.api.Contributions.Picture.Point;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,25 @@ final class TypePictureTest {
     // Two abutments, the piers at 32 and 64, and the deck.
     assertEquals(5, picture.strokes().stream().filter(Picture.Stroke::filled).count());
     assertEquals(96, picture.width());
+  }
+
+  @Test
+  void standsAnAbutmentOnlyWhereTheTypeHasOne() {
+    // The left edge of each filled block: the abutments, then the deck.
+    Function<String, List<Double>> edges =
+        ends ->
+            picture("guides = [{ name = rib part = rib }] abutments = " + ends)
+                .orElseThrow()
+                .strokes()
+                .stream()
+                .filter(Picture.Stroke::filled)
+                .map(stroke -> stroke.points().getFirst().x())
+                .toList();
+
+    assertEquals(List.of(0.0, 93.0, 0.0), edges.apply("both"));
+    assertEquals(List.of(0.0, 0.0), edges.apply("start"));
+    assertEquals(List.of(93.0, 0.0), edges.apply("end"));
+    assertEquals(List.of(0.0), edges.apply("none"));
   }
 
   @Test

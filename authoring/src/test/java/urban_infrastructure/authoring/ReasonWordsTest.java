@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.util.List;
@@ -25,5 +26,12 @@ final class ReasonWordsTest {
     for (FixtureSkip skip : FixtureSkip.values()) {
       assertNotEquals(skip.token(), ReasonWords.place(skip.token()), skip.token());
     }
+  }
+
+  /// `docs/formats.md` asks that a reason of a later solver is shown as it is.
+  @Test
+  void tellsAReasonWithoutWordsAsItIs() {
+    assertEquals("later_reason", ReasonWords.support("later_reason"));
+    assertEquals("later_reason", ReasonWords.place("later_reason"));
   }
 }
