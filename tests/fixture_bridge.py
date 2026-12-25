@@ -244,9 +244,10 @@ def own_paths(runtime, target):
         inputs = selectors(site)
         designs = {name: ("bridge.ae", BRIDGE_FILES) for name in ("piers", "bents", "beam")}
         summaries = solve_and_accept(ae, site, inputs, designs)
+        # The piers and the bents start and end a station onto the terraces, which bear them there.
         assert summaries == {
-            "piers": "3 spans, the longest 8 stations." + CHECKED,
-            "bents": "2 spans, the longest 12 stations." + CHECKED,
+            "piers": "3 spans, the longest 7 stations." + CHECKED,
+            "bents": "2 spans, the longest 11 stations." + CHECKED,
             "beam": "1 span of 11 stations." + CHECKED,
         }, summaries
 
@@ -382,7 +383,7 @@ def a_changed_span(runtime, target):
         inputs = selectors(site)
         designs = {"arch": ("bridge.ae", BRIDGE_FILES)}
         before = solve_and_accept(ae, site, inputs, designs)["arch"]
-        assert before == "3 spans, the longest 8 stations." + CHECKED, before
+        assert before == "3 spans, the longest 7 stations." + CHECKED, before
         first, _ = planned(ae, site, inputs)
 
         (site / "bridge.ae").write_text(own("arch", 16, keep, "span = 13"))
@@ -391,7 +392,7 @@ def a_changed_span(runtime, target):
         assert found == [("AE3005", "stale", "arch")], event["findings"]
         after = solve_and_accept(ae, site, inputs, designs)["arch"]
         moved = " The support wanted at station 13 stands at station 11: a keep box is in the way."
-        assert after == "2 spans, the longest 14 stations." + moved + CHECKED, after
+        assert after == "2 spans, the longest 13 stations." + moved + CHECKED, after
 
         second, reports = planned(ae, site, inputs)
         assert first["arch"] != second["arch"]
@@ -827,7 +828,7 @@ def open_ends_and_legs_in_the_air(runtime, target):
         prepare(
             site,
             OWN_TYPES
-            + own("open", 13, "type = open_ends")
+            + own("open", 13, "type = open_ends", first=5, last=26)
             + own("stilts", 19, "type = stilted"),
         )
         inputs = selectors(site)
@@ -837,10 +838,10 @@ def open_ends_and_legs_in_the_air(runtime, target):
         assert "over the open end." in summaries["open"], summaries
 
         cells, _ = planned(ae, site, inputs)
-        assert_deck(cells["open"], 13)
+        assert_deck(cells["open"], 13, first=5, last=26)
         assert_deck(cells["stilts"], 19)
         # No wall stands under the ends of the open deck.
-        assert not [at for at in cells["open"] if at[0] in (2, 29) and at[1] < DECK]
+        assert not [at for at in cells["open"] if at[0] in (5, 26) and at[1] < DECK]
         # A leg of the stilts reaches 4 blocks down from under the deck and no further.
         legs = [at for at in cells["stilts"] if 4 < at[0] < 27 and at[1] < DECK]
         assert legs and min(y for _, y, _ in legs) == DECK - 4, sorted(legs)[:8]
