@@ -224,7 +224,7 @@ tasks.register('planTest', Exec) {
 
 tasks.register('writeTypeGoldens', Exec) {
     group = 'build'
-    description = 'Writes the golden results of the built-in types and the gate case that places them.'
+    description = 'Writes the golden results of the types and long spans, and the gate case of the types.'
     dependsOn 'fixtureSite'
     commandLine python + ['tests/type_goldens.py', 'write', runtime]
     argumentProviders.add({

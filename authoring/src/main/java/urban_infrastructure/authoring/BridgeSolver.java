@@ -61,16 +61,16 @@ final class BridgeSolver implements Solver {
   private static Outcome solve(BridgeDesign design, BridgeRecord record) {
     Problem problem = design.problem();
     StructureLine line = design.line();
-    line.requireSteps(design.asked().left(), design.asked().right());
 
     Optional<Stopped> grounded = onGround(design);
     if (grounded.isPresent()) {
       return grounded.get();
     }
     Supports.Question question = question(design);
-    Supports.Answer answer = Supports.place(question);
+    var placement = new SupportPlacement(question);
+    Supports.Answer answer = placement.answer();
     if (answer instanceof Supports.Answer.Refused refused) {
-      return BridgeWords.refused(design, refused.rejections());
+      return BridgeWords.refused(design, refused.rejections(), placement.widest());
     }
     var placed = (Supports.Answer.Placed) answer;
     TypeLayout layout =
@@ -98,13 +98,14 @@ final class BridgeSolver implements Solver {
     BridgeCheck.requireAbutmentsOffRoads(design, lowered);
     BridgeChanges changes = BridgeChanges.of(design, record, lowered);
     CheckReport report =
-        StructureCheck.run(BridgeCheck.request(design, record, layout, lowered, changes));
+        StructureCheck.run(
+            BridgeCheck.request(design, record, layout, lowered, changes), layout.members());
     Optional<Stopped> failed = report.stopped();
     if (failed.isPresent()) {
       return failed.get();
     }
     BridgeCheck.requireReplaceable(design, lowered);
-    ByteBuffer formation = BridgeFormation.of(design, lowered, record);
+    ByteBuffer formation = BridgeFormation.of(design, lowered, layout.grounded(), record);
     var cells = new ArrayList<SolvedCell>(layout.cells());
     cells.addAll(changes.cells());
     ByteBuffer file =

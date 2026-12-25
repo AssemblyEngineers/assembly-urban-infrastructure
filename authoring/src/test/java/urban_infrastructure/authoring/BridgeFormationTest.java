@@ -2,10 +2,14 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -25,7 +29,7 @@ final class BridgeFormationTest {
     assertEquals("formation", member.member().text());
     var rows = new TreeMap<Integer, List<Formation.Row>>();
     for (Formation.Row row : Formation.decode(member.data()).rows()) {
-      rows.computeIfAbsent(row.x(), _ -> new java.util.ArrayList<>()).add(row);
+      rows.computeIfAbsent(row.x(), _ -> new ArrayList<>()).add(row);
     }
     return rows;
   }
@@ -216,6 +220,153 @@ final class BridgeFormationTest {
     assertEquals(
         List.of("-1 at 41 clear 22", "0 at 41 clear 22", "1 at 41 clear 22", "2 at 41 clear 22"),
         heights(rows.get(1)));
+  }
+
+  /// A bridge of a type with no braces, which the stand-in Engine lays whole, over rock at 40
+  /// unless the test raises it. The deck is at 64 and its abutments hold the rows from -1 to 1.
+  private static BridgeSite over(String type, long length, String supports) {
+    BridgeSite site = BridgeSite.straight(type, length);
+    site.types +=
+        """
+        bridge_type %s {
+          guides = [{ name = edge side = both }]
+          supports = [%s]
+        }
+        """
+            .formatted(type, supports);
+    return site;
+  }
+
+  private static List<String> held(int height, int clear, int... across) {
+    return Arrays.stream(across).mapToObj(z -> z + " at " + height + " clear " + clear).toList();
+  }
+
+  @Test
+  void holdsTheRockThatTakesAWholeSupportAtAFixedPlace() {
+    BridgeSite site =
+        over(
+            "low",
+            40,
+            """
+            { part = bearing at = 0 side = both across = 2 footing = footing },
+            { part = bearing at = 1 side = both across = 2 footing = footing }
+            """);
+    site.ground = (x, _) -> x <= 8 || x >= 32 ? 63 : 40;
+
+    Solution solution = site.solved();
+
+    assertTrue(solution.summary().contains("the ground takes every leg"), solution.summary());
+    var rows = rows(solution);
+    assertEquals("[0, 1, 2, 38, 39, 40]", rows.keySet().toString());
+    assertEquals(held(63, 0, -4, -3, -2, -1, 1, 2, 3, 4), heights(rows.get(1)));
+    assertEquals(heights(rows.get(1)), heights(rows.get(39)));
+  }
+
+  @Test
+  void holdsTheRockThatTakesOneLegOfASupport() {
+    BridgeSite site =
+        over("one", 24, "{ part = pier at = 1/2 side = both across = 2 footing = footing }");
+    site.ground = (_, z) -> z > 0 ? 63 : 40;
+
+    var rows = rows(site.solved());
+
+    var expected = new ArrayList<>(held(40, 23, -4, -3, -2, -1));
+    expected.addAll(held(63, 0, 1, 2, 3, 4));
+    assertEquals(expected, heights(rows.get(11)));
+  }
+
+  @Test
+  void holdsTheRockThatTakesTheEndOfACap() {
+    BridgeSite site =
+        over("capped", 24, "{ part = pier at = 1/2 side = both cap = cap cap_out = 8 }");
+    site.ground = (_, z) -> z >= 7 ? 63 : 40;
+
+    var rows = rows(site.solved());
+
+    assertTrue(heights(rows.get(11)).containsAll(held(63, 0, 7, 8, 9)), rows.get(11).toString());
+    assertTrue(across(rows.get(11)).stream().noneMatch(z -> z > 2 && z < 7), rows.toString());
+  }
+
+  /// The rock takes the right leg whole and stands over the soffit. The column of its footing that
+  /// is under the deck has no row, as none there has, and those beside the deck are held at the top
+  /// of the rock and not at the deck's height.
+  @Test
+  void holdsTheTopOfAHillThatTakesALegButAsksNothingUnderTheDeck() {
+    BridgeSite site =
+        over("one", 24, "{ part = pier at = 1/2 side = both across = 2 footing = footing }");
+    site.ground = (_, z) -> z > 0 ? 70 : 40;
+
+    var rows = rows(site.solved());
+
+    var expected = new ArrayList<>(held(40, 23, -4, -3, -2, -1));
+    expected.addAll(held(70, 0, 2, 3, 4));
+    assertEquals(expected, heights(rows.get(11)));
+  }
+
+  /// A search from the deck's height would hold the ground under what the rock carries, and an
+  /// earthwork would cut the rest away.
+  @Test
+  void holdsTheRockThatTakesATowerAtTheTopOfTheRockOverTheDeck() {
+    BridgeSite site = over("mast", 40, "{ part = pier at = 1/2 side = both across = 2 rise = 6 }");
+    site.ground = (x, _) -> x >= 16 && x <= 24 ? 75 : 40;
+
+    var rows = rows(site.solved());
+
+    assertTrue(
+        heights(rows.get(20)).containsAll(held(75, 0, -3, -2, 2, 3)), rows.get(20).toString());
+  }
+
+  /// The shelf has air under it, at the deck's height too, so only the height that the tower
+  /// reaches tells that the ground takes it there.
+  @Test
+  void holdsTheTopOfAShelfOfRockThatTakesATower() {
+    BridgeSite site = over("mast", 40, "{ part = pier at = 1/2 side = both across = 2 rise = 6 }");
+    for (long x = 16; x <= 24; x++) {
+      for (long z = -3; z <= 3; z++) {
+        for (long y = 68; y <= 75; y++) {
+          if (Math.abs(z) >= 2) {
+            site.blocks.put(new Position(x, y, z), "minecraft:stone");
+          }
+        }
+      }
+    }
+    site.ground = (_, _) -> 40;
+
+    var rows = rows(site.solved());
+
+    assertTrue(
+        heights(rows.get(20)).containsAll(held(75, 0, -3, -2, 2, 3)), rows.get(20).toString());
+  }
+
+  /// A guide beside the deck in the column of a tower, as the fan has one under its own, does not
+  /// make that column one under the deck.
+  @Test
+  void holdsTheRockThatTakesATowerInTheColumnOfAGuide() {
+    BridgeSite site = BridgeSite.straight("guided", 40);
+    site.types +=
+        """
+        bridge_type guided {
+          guides = [{ name = edge side = both }, { name = lip side = both across = 1 part = beam }]
+          supports = [{ part = pier at = 1/2 side = both across = 2 rise = 6 }]
+        }
+        """;
+    site.ground = (x, _) -> x >= 16 && x <= 24 ? 75 : 40;
+
+    var rows = rows(site.solved());
+
+    assertTrue(
+        heights(rows.get(20)).containsAll(held(75, 0, -3, -2, 2, 3)), rows.get(20).toString());
+  }
+
+  /// The box that the bridge declares ends at 78, and what the ground does over it is not read.
+  @Test
+  void asksNothingOfATowerInRockThatReachesTheTopOfTheDeclaredBox() {
+    BridgeSite site = over("mast", 40, "{ part = pier at = 1/2 side = both across = 2 rise = 6 }");
+    site.ground = (x, _) -> x >= 16 && x <= 24 ? 90 : 40;
+
+    var rows = rows(site.solved());
+
+    assertNull(rows.get(20), () -> rows.toString());
   }
 
   private static List<Integer> across(List<Formation.Row> rows) {

@@ -55,9 +55,9 @@ final class SupportJudge {
   /// The blocks of one station's stretch on one offset.
   ///
   /// @param low the lowest bearing among them, empty when one has none
-  /// @param high the highest
+  /// @param below the highest bearing under the top of the legs, or the lowest long where none is
   private record Stretch(
-      long across, int station, List<Position> blocks, OptionalLong low, long high) {}
+      long across, int station, List<Position> blocks, OptionalLong low, long below) {}
 
   private final Supports.Question question;
   private final SupportColumns columns;
@@ -93,7 +93,9 @@ final class SupportJudge {
   }
 
   /// One leg: the height of its lowest level block, or empty when the ground takes it or a column
-  /// has no bearing.
+  /// has no bearing. The ground takes a leg when it reaches the leg's top under all of its own
+  /// columns. Where it does so only here and there, as under the ring of a footing, the leg is
+  /// built down to the rest of its bearing, and level at the highest of that.
   private OptionalLong leg(Trial trial, Supports.Across leg) {
     Supports.Row row = trial.row;
     long out = row.footingOut();
@@ -106,23 +108,29 @@ final class SupportJudge {
       }
     }
     boolean bears = stretches.stream().allMatch(stretch -> stretch.low().isPresent());
-    long highest = stretches.stream().mapToLong(Stretch::high).max().orElseThrow();
-    // A leg whose top is not above its bearing sets nothing.
-    if (bears && trial.top <= highest) {
+    boolean taken =
+        stretches.stream()
+            .filter(stretch -> stem(trial, leg, stretch))
+            .allMatch(stretch -> stretch.low().orElse(Long.MIN_VALUE) >= trial.top);
+    if (bears && taken) {
       return OptionalLong.empty();
     }
+    long highest = stretches.stream().mapToLong(Stretch::below).max().orElseThrow();
     long footingTop =
         highest == Long.MIN_VALUE ? trial.top : Math.min(highest + row.footingDeep(), trial.top);
 
     for (Stretch stretch : stretches) {
-      boolean stem =
-          stretch.across() >= leg.from()
-              && stretch.across() <= leg.to()
-              && stretch.station() >= trial.from
-              && stretch.station() <= trial.to();
-      fill(trial, stretch, stem ? trial.top : footingTop, bears);
+      fill(trial, stretch, stem(trial, leg, stretch) ? trial.top : footingTop, bears);
     }
     return bears ? OptionalLong.of(highest + 1) : OptionalLong.empty();
+  }
+
+  /// Whether a stretch is of the column of a leg, not of the footing alone.
+  private static boolean stem(Trial trial, Supports.Across leg, Stretch stretch) {
+    return stretch.across() >= leg.from()
+        && stretch.across() <= leg.to()
+        && stretch.station() >= trial.from
+        && stretch.station() <= trial.to();
   }
 
   /// What one stretch of a leg sets, from the bearing of its station to `top`, and what bars it. A
@@ -280,10 +288,13 @@ final class SupportJudge {
 
   /// Refuses a cap with a piece that nothing holds. A piece is held by a leg under it or by the
   /// structure on it. Where the ground takes every leg, each piece has to lie on rock under the
-  /// structure, or the support is none.
+  /// structure, or the support is none. With no cap either, a repeated support is none, so that it
+  /// stands elsewhere, and one at a fixed place is held by the ground.
   private void held(Trial trial, boolean standing) {
     if (!standing && trial.cap.isEmpty()) {
-      trial.fault("on_ground");
+      if (!(trial.row.spacing() instanceof Supports.At)) {
+        trial.fault("on_ground");
+      }
       return;
     }
     var seen = new HashSet<Position>();
@@ -382,7 +393,7 @@ final class SupportJudge {
     Stretch stretch(long across, int station) {
       List<Position> blocks = question.walk().stretch(across, question.first() + station);
       long lowest = Long.MAX_VALUE;
-      long highest = Long.MIN_VALUE;
+      long below = Long.MIN_VALUE;
       boolean bears = true;
       for (Position block : blocks) {
         footprint.add(column(block));
@@ -394,10 +405,12 @@ final class SupportJudge {
         }
         bearings.put(column(block), found.getAsLong());
         lowest = Math.min(lowest, found.getAsLong());
-        highest = Math.max(highest, found.getAsLong());
+        if (found.getAsLong() < top) {
+          below = Math.max(below, found.getAsLong());
+        }
       }
       return new Stretch(
-          across, station, blocks, bears ? OptionalLong.of(lowest) : OptionalLong.empty(), highest);
+          across, station, blocks, bears ? OptionalLong.of(lowest) : OptionalLong.empty(), below);
     }
 
     void bar(String reason, Optional<Name> name) {

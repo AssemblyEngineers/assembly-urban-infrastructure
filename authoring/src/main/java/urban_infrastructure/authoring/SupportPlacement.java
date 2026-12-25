@@ -39,12 +39,19 @@ final class SupportPlacement {
   private final SupportJudge judge;
   private final List<Supports.Rejection> rejections = new ArrayList<>();
   private final Map<Position, Long> bearings = new TreeMap<>();
+  private OptionalLong widest = OptionalLong.empty();
 
   SupportPlacement(Supports.Question question) {
     this.question = question;
     this.length = question.last() - question.first();
     this.columns = new SupportColumns(question.world());
     this.judge = new SupportJudge(question, columns);
+  }
+
+  /// The length in stations of the span that was too long, once [#answer] has refused a layout for
+  /// `max_span`.
+  OptionalLong widest() {
+    return widest;
   }
 
   Supports.Answer answer() {
@@ -515,6 +522,7 @@ final class SupportPlacement {
     // the supports only cannot close them all at once, the widest gap of the layout with the
     // shortest longest span stands for them.
     long[] gap = outOfReach(rows).orElseGet(() -> widestOfShortest(rows, loose.get()));
+    widest = OptionalLong.of(gap[1] - gap[0] + 1);
     reject("max_span", structure((int) gap[0], (int) gap[1]), (int) gap[0], Optional.empty());
   }
 

@@ -91,9 +91,14 @@ final class RandomLineTest {
     EngineSite.lay(piers, BRIDGE, line, TypeDeck.carried(5, 1), Ground.level(70));
   }
 
-  /// Why a type stops on a line beside a host's deck, or nothing when it lays out.
+  /// Why a type stops on a line beside a host's deck, or nothing when it lays out. The fan is drawn
+  /// one block in from where the fixture has it, so that its hangers start over the deck's edge.
   private static Optional<String> stop(String name, StructureLine line) {
-    String source = EngineSite.builtIn(name).replaceAll("max_span = \\d+", "max_span = 4096");
+    String source =
+        EngineSite.builtIn(name)
+            .replaceAll("max_span = \\d+", "max_span = 4096")
+            .replace("side = both across = 2 part = beam", "side = both across = 1 part = beam")
+            .replace("side = both across = 3 rise", "side = both across = 2 rise");
     try {
       EngineSite.lay(source, BRIDGE, line, TypeDeck.carried(5, 1), Ground.level(70));
     } catch (Refusal refused) {

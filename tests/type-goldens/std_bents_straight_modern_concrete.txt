@@ -1,5 +1,5 @@
 std_bents_straight_modern_concrete
-solve: 32 stations of deck. Checked: supports_reach_bearing, nothing_floats, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+solve: 32 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
 slot parapet_left: across 0, up 1, every 1
   6,-52,4 e  7,-52,4 e  8,-52,4 e  9,-52,4 e  10,-52,4 e  11,-52,4 e
   12,-52,4 e  13,-52,4 e  14,-52,4 e  15,-52,4 e  16,-52,4 e  17,-52,4 e

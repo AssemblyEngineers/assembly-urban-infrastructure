@@ -24,7 +24,7 @@ import urban_infrastructure.StructureMembers;
 /// What a bridge's design asks for, read and checked before anything is laid.
 ///
 /// @param line the line and the stretch the bridge covers
-/// @param type its type, one of those the solver builds
+/// @param type its type
 /// @param request the request for the type, over a ground that is not read. [#over] gives the one
 ///   to lay
 /// @param asked what the supports are asked for
@@ -38,11 +38,11 @@ import urban_infrastructure.StructureMembers;
 /// @param stretch those of `carried` along the bridge's own stations
 /// @param ground which blocks are natural ground
 /// @param declared the box that the bridge declares: the columns of its stretch, widened by how far
-///   its deck, supports and footings reach, and inside a sharp bend as far as those lie from the
-///   stretch, from the bottom of the world to the top of its deck with the headroom that its
-///   formation keeps clear, within the site. Every block that the solve reads and every cell that
-///   it sets is in it. It comes from the line and the type and not from the cells laid, so that the
-///   check can find a layout wrong
+///   its deck, guides, braces, supports and footings reach, and inside a sharp bend as far as those
+///   lie from the stretch, from the bottom of the world to the top of the highest of these with the
+///   headroom that its formation keeps clear, within the site. Every block that the solve reads and
+///   every cell that it sets is in it. It comes from the line and the type and not from the cells
+///   laid, so that the check can find a layout wrong
 /// @param world the world as it was before the bridge, which every read of the ground goes to
 record BridgeDesign(
     Problem problem,
@@ -60,9 +60,6 @@ record BridgeDesign(
     NaturalGround ground,
     Box declared,
     SnapshotWorld world) {
-  /// The types this solver builds.
-  private static final List<String> TYPES = List.of("std_piers", "std_bents", "std_beam");
-
   private static final Name HOST_WIDTH = new Name("width");
 
   /// The least and the most that a clear height of the site may be.
@@ -77,7 +74,7 @@ record BridgeDesign(
     Element structure = problem.element();
     StructureLine line = StructureLine.read(problem);
     requireLength(structure, line);
-    Name typeName = typeName(structure, line);
+    Name typeName = structure.elementOrDefault(StructureMembers.TYPE);
     Kit kit = structure.kitOrDefault(StructureMembers.KIT);
     Optional<String> kitPath =
         structure.has(StructureMembers.KIT.name())
@@ -141,9 +138,12 @@ record BridgeDesign(
     }
     Box stretch = around(columns);
     Box site = problem.bounds();
-    long top =
-        asked.highest().values().stream().mapToLong(Long::longValue).max().orElse(stretch.max().y())
-            + BridgeFormation.HEADROOM;
+    long drawn =
+        asked.highest().values().stream()
+            .mapToLong(Long::longValue)
+            .max()
+            .orElse(stretch.max().y());
+    long top = Math.max(drawn, asked.unlaidTop()) + BridgeFormation.HEADROOM;
     var min =
         new Position(
             Math.max(site.min().x(), stretch.min().x()),
@@ -209,22 +209,6 @@ record BridgeDesign(
               + " least one station between them.";
       throw new Refusal(reason, around(line.stations())).at(line.source());
     }
-  }
-
-  private static Name typeName(Element structure, StructureLine line) {
-    Name name = structure.elementOrDefault(StructureMembers.TYPE);
-    if (!TYPES.contains(name.text())) {
-      throw refuse(
-          structure,
-          line,
-          StructureMembers.TYPE,
-          "The type "
-              + name.text()
-              + " of "
-              + structure.name().text()
-              + " is not one a bridge is built from yet. Use std_piers, std_bents or std_beam.");
-    }
-    return name;
   }
 
   private static TypeDeck hostDeck(

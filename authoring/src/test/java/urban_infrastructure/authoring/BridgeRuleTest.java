@@ -265,6 +265,21 @@ final class BridgeRuleTest {
   }
 
   @Test
+  void aFootingDoesNotRiseOverTheTopOfItsLeg() {
+    // Beside the deck, with bearing one block under the leg's top at one column of the ring.
+    var ground = new TypeCells.Uneven((x, _) -> x == 7 ? LINE - 2 : LINE - 10, LINE - 10, 0, false);
+    TypeCells cells =
+        bridge(
+            "supports = [ { part = pier at = 1/2 long = 1 side = both across = 4"
+                + " footing = footing footing_deep = 3 } ]",
+            16,
+            ground);
+
+    assertEquals("-9..-1 footing", cells.column(8, 4));
+    assertEquals("-1 footing", cells.column(7, 4));
+  }
+
+  @Test
   void aLegWhoseTopIsNotAboveItsBearingSetsNothing() {
     var high = new TypeCells.Uneven((_, _) -> LINE - 1, LINE - 1, 0, false);
 

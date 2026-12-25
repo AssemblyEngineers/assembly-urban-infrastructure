@@ -1,0 +1,246 @@
+package urban_infrastructure.authoring.check;
+
+import static urban_infrastructure.authoring.check.CheckCells.faces;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Predicate;
+import org.assemblyengine.extension.api.space.Position;
+
+/// The rows about the members that a layout says it joined. They judge the finished cells: a block
+/// is there when the structure sets it or it is a block of the carried deck.
+final class CheckJoined {
+  /// The blocks that a site keeps clear over a road where it sets no `clear_over_road`. The check
+  /// names no class of a layout, so a test holds this to the setting's default.
+  static final long CLEAR_OVER_ROAD = 4;
+
+  private CheckJoined() {}
+
+  /// The fixed supports that are on no bearing. One with blocks has all of them there and each of
+  /// its columns reaches bearing. One without rests on rock at the height of its top, under all of
+  /// its columns.
+  static Set<Position> unfounded(CheckCells cells) {
+    var unfounded = new TreeSet<Position>();
+    for (CheckMembers.Support support : cells.members().supports()) {
+      if (!support.fixed()) {
+        continue;
+      }
+      if (support.cells().isEmpty()) {
+        if (support.heads().isEmpty()) {
+          unfounded.add(support.at());
+        }
+        // Rock that the structure sets a cell in still holds what is over it.
+        support.heads().stream()
+            .filter(at -> !CheckSupports.deep(cells, at))
+            .forEach(unfounded::add);
+        continue;
+      }
+      for (Position at : support.cells()) {
+        if (!cells.whole(at)
+            || !support.cells().contains(CheckCells.up(at, -1))
+                && !CheckSupports.grounded(cells, at)) {
+          unfounded.add(at);
+        }
+      }
+    }
+    return unfounded;
+  }
+
+  /// The built guides that are broken: the blocks that are missing, those of every piece of a run
+  /// but its largest, and those of each thing that a run does not reach.
+  static Set<Position> brokenGuides(CheckCells cells) {
+    var broken = new TreeSet<Position>();
+    var heads = new HashSet<Position>();
+    cells.members().supports().forEach(support -> heads.addAll(support.heads()));
+    // What is met is a block that is there, or the rock that stands for a column of a support.
+    Predicate<Position> met =
+        at -> cells.whole(at) || heads.contains(at) && CheckSupports.deep(cells, at);
+    for (CheckMembers.Guide guide : cells.members().guides()) {
+      var there = new HashSet<Position>();
+      for (Position at : guide.cells()) {
+        if (cells.whole(at)) {
+          there.add(at);
+        } else {
+          broken.add(at);
+        }
+      }
+      broken.addAll(loosePieces(there));
+      for (Set<Position> thing : guide.meets()) {
+        if (thing.stream().noneMatch(at -> met.test(at) && touches(there, at))) {
+          broken.addAll(thing);
+        }
+      }
+    }
+    return broken;
+  }
+
+  /// The brace lines that are not whole or do not reach both the things they join: the blocks that
+  /// are missing and each end that reaches nothing. A line between two guides that are not built,
+  /// as a beam under a deck is, has no thing at either end and only has to touch something.
+  static Set<Position> brokenBraces(CheckCells cells) {
+    var broken = new TreeSet<Position>();
+    for (CheckMembers.Brace brace : cells.members().braces()) {
+      brace.blocks().stream().filter(at -> !cells.whole(at)).forEach(broken::add);
+      var own = new HashSet<>(brace.blocks());
+      Position first = brace.blocks().getFirst();
+      Position last = brace.blocks().getLast();
+      if (brace.first().isEmpty() && brace.last().isEmpty()) {
+        if (brace.blocks().stream().noneMatch(at -> reaches(cells, own, at, Set.of()))) {
+          broken.addAll(brace.blocks());
+        }
+        continue;
+      }
+      if (!reaches(cells, own, first, brace.first())) {
+        broken.add(first);
+      }
+      if (!reaches(cells, own, last, brace.last())) {
+        broken.add(last);
+      }
+    }
+    return broken;
+  }
+
+  /// The blocks of the guides, braces and supports beside the deck that stand over it, where what
+  /// runs on the deck goes. The outermost columns of the deck do not count: on a bend the column
+  /// beside the deck and the one at its edge are at places the same block. A brace or its joint is
+  /// in the way only where something uses the roadway, up to the height that a site keeps clear
+  /// over a road where it sets none. A stay or a hanger may pass higher. A guide or a support may
+  /// not stand over the deck at any height.
+  static Set<Position> overDeck(CheckCells cells) {
+    var tops = new HashMap<Position, Long>();
+    for (Position at : cells.deck()) {
+      tops.merge(column(at), at.y(), Math::max);
+    }
+    var over = new TreeSet<Position>();
+    for (CheckMembers.Guide guide : cells.members().guides()) {
+      if (guide.beside()) {
+        over(tops, guide.cells(), Long.MAX_VALUE, cells.set()::containsKey, over);
+      }
+    }
+    for (CheckMembers.Brace brace : cells.members().braces()) {
+      if (brace.beside()) {
+        over(tops, brace.blocks(), CLEAR_OVER_ROAD, cells::braced, over);
+        over(tops, brace.joints(), CLEAR_OVER_ROAD, cells::braced, over);
+      }
+    }
+    for (CheckMembers.Support support : cells.members().supports()) {
+      if (support.beside()) {
+        // Where the ground took a footing, what is set in its place is not the support's.
+        over(tops, support.cells(), Long.MAX_VALUE, at -> cells.support(at).isPresent(), over);
+      }
+    }
+    return over;
+  }
+
+  /// Adds what stands over an inner column of the deck, at most `height` blocks above its top.
+  private static void over(
+      Map<Position, Long> tops,
+      Collection<Position> of,
+      long height,
+      Predicate<Position> own,
+      Set<Position> over) {
+    for (Position at : of) {
+      Position column = column(at);
+      Long top = tops.get(column);
+      if (top != null
+          && at.y() > top
+          && at.y() - top <= height
+          && own.test(at)
+          && inside(tops, column)) {
+        over.add(at);
+      }
+    }
+  }
+
+  /// Whether the deck goes on to every side of a column of it.
+  private static boolean inside(Map<Position, Long> tops, Position column) {
+    return faces(column).stream().filter(next -> next.y() == 0).allMatch(tops::containsKey);
+  }
+
+  /// The blocks that the columns of two fixed supports both take although there is a station of the
+  /// line between them, as the inner legs of a sharp bend can. Footings may meet, and so may two
+  /// supports at neighboring stations, which stand against each other on a straight line too.
+  static Set<Position> overlapping(CheckCells cells) {
+    var taken = new HashMap<Position, List<CheckMembers.Support>>();
+    var shared = new TreeSet<Position>();
+    for (CheckMembers.Support support : cells.members().supports()) {
+      for (Position at : support.fixed() ? support.column() : Set.<Position>of()) {
+        List<CheckMembers.Support> others = taken.computeIfAbsent(at, _ -> new ArrayList<>(1));
+        if (others.stream().anyMatch(other -> apart(other, support))) {
+          shared.add(at);
+        }
+        others.add(support);
+      }
+    }
+    return shared;
+  }
+
+  /// Whether there is a station that neither support covers between the two.
+  private static boolean apart(CheckMembers.Support one, CheckMembers.Support other) {
+    return one.lastStation() + 1 < other.firstStation()
+        || other.lastStation() + 1 < one.firstStation();
+  }
+
+  private static boolean reaches(
+      CheckCells cells, Set<Position> line, Position end, Set<Position> thing) {
+    if (thing.contains(end)) {
+      return true;
+    }
+    return meeting(end).stream()
+        .anyMatch(next ->
+            cells.whole(next) && (thing.isEmpty() ? !line.contains(next) : thing.contains(next)));
+  }
+
+  /// The blocks that share a face with one, and those at its corners on the same level, which is
+  /// how the columns of a line on a slant meet.
+  private static List<Position> meeting(Position at) {
+    var meeting = new ArrayList<>(faces(at));
+    for (int x = -1; x <= 1; x += 2) {
+      for (int z = -1; z <= 1; z += 2) {
+        meeting.add(new Position(at.x() + x, at.y(), at.z() + z));
+      }
+    }
+    return meeting;
+  }
+
+  private static boolean touches(Set<Position> cells, Position at) {
+    return cells.contains(at) || faces(at).stream().anyMatch(cells::contains);
+  }
+
+  private static List<Position> loosePieces(Set<Position> cells) {
+    var pieces = new ArrayList<List<Position>>();
+    var seen = new HashSet<Position>();
+    for (Position start : new TreeSet<>(cells)) {
+      if (!seen.add(start)) {
+        continue;
+      }
+      var piece = new ArrayList<Position>(List.of(start));
+      for (int i = 0; i < piece.size(); i++) {
+        for (Position next : faces(piece.get(i))) {
+          if (cells.contains(next) && seen.add(next)) {
+            piece.add(next);
+          }
+        }
+      }
+      pieces.add(piece);
+    }
+    if (pieces.size() < 2) {
+      return List.of();
+    }
+    List<Position> largest =
+        pieces.stream()
+            .max((one, other) -> Integer.compare(one.size(), other.size()))
+            .orElseThrow();
+    return pieces.stream().filter(piece -> piece != largest).flatMap(List::stream).toList();
+  }
+
+  private static Position column(Position at) {
+    return new Position(at.x(), 0, at.z());
+  }
+}

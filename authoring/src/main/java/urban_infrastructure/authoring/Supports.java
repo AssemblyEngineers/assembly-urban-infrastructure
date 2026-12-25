@@ -20,6 +20,11 @@ import org.assemblyengine.extension.api.space.Position;
 /// layout. It never gets part of an answer. The library builds nothing: [#ground] hands the answer
 /// to [TypeLayout], which lays it.
 ///
+/// The ground takes a leg where it reaches the leg's top under all of the leg's own columns. Rock
+/// that only the ring of a footing touches does not count, and a leg over a drop is built down to
+/// its bearing. A support at a fixed place whose legs are all taken stands there, held by the
+/// ground, and sets no block.
+///
 /// Every station here counts from the start of the line, as in a saved solution, and every height
 /// is a world height.
 ///
@@ -77,7 +82,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// | `protected` | A box the site protects |
 /// | `built` | Something built that `crosses` names |
 /// | `no_bearing` | A column with nothing that bears under it |
-/// | `on_ground` | The ground takes every leg, and no cap rests on rock under the structure |
+/// | `on_ground` | The ground takes every leg of a repeated support, or a cap over them is unheld |
 /// | `loose_cap` | A part of the cap that nothing would hold |
 /// | `unnamed` | A block that is neither known natural ground nor named in `crosses` |
 /// | `spacing` | Moved to keep `least` or to mirror the others, or no layout keeps `least` |
@@ -417,8 +422,8 @@ public final class Supports {
   ///   the two differ by 1 where a support an even number long moves past the middle. To name both
   ///   places of a move, give `wanted` and `wanted` plus `move`
   /// @param footings for each leg of its row, the height of its lowest level block, which is
-  ///   directly above the highest bearing under it, or empty for a leg that the ground takes. None
-  ///   for a support that is left out
+  ///   directly above the highest bearing under it that is below its top, or empty for a leg that
+  ///   the ground takes. None for a support that is left out
   /// @param reason why it moved or was left out, one of the reason words, empty when neither
   /// @param crossed the named thing behind the reason
   /// @param leftOut whether it is left out

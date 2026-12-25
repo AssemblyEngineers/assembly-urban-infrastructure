@@ -9,7 +9,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
@@ -111,14 +113,110 @@ final class BridgeSolverTest {
   }
 
   @Test
-  void stopsATypeItDoesNotBuildAndNamesTheThree() {
-    Stopped stopped = BridgeSite.straight("std_arch", 40).stopped();
+  void stopsATypeThatIsNoBridgeType() {
+    for (String type : List.of("std_retaining", "std_bored")) {
+      Stopped stopped = BridgeSite.straight(type, 40).stopped();
+
+      assertEquals(
+          "The element " + type + ", named as a type, is not a bridge_type.", stopped.summary());
+      assertEquals("type", stopped.stops().getFirst().subject().orElseThrow().member().text());
+    }
+  }
+
+  @Test
+  void stopsADeckTooWideForABendAtTheCornerAndThePathForEveryType() {
+    // A turn back with legs as far apart as the deck is wide less one, and a sharp turn back on
+    // which the guides that stand beside the deck cannot be laid either.
+    var turns =
+        Map.of(
+            List.of(
+                new Position(0, 64, 0),
+                new Position(20, 64, 0),
+                new Position(20, 64, 6),
+                new Position(0, 64, 6)),
+            List.of(3L, 3L),
+            List.of(new Position(0, 64, 0), new Position(27, 64, 0), new Position(-5, 64, 5)),
+            List.of(2L));
+    for (String type :
+        List.of("std_piers", "std_bents", "std_beam", "std_arch", "std_truss", "std_suspension")) {
+      turns.forEach((path, radius) -> {
+        BridgeSite site = BridgeSite.straight(type, 40).valley(40);
+        site.bridge.put("path", path);
+        site.bridge.put("radius", radius);
+        site.bridge.put("width", 7L);
+
+        Stopped stopped = site.stopped();
+
+        assertTrue(
+            stopped
+                .summary()
+                .startsWith("A deck from -3 to 3 across cannot be laid along the line of arch at "),
+            type + ": " + stopped.summary());
+        assertTrue(stopped.summary().contains("corner"), stopped.summary());
+        assertEquals("path", stopped.stops().getFirst().subject().orElseThrow().member().text());
+      });
+    }
+  }
+
+  @Test
+  void declaresABoxWithRoomOverALegThatStandsOverEverythingElse() {
+    BridgeSite site = BridgeSite.straight("masted", 40);
+    site.types =
+        TypeSources.library()
+            + "\nbridge_type masted { supports = [{ part = pier at = 1/2 side = both across = 2"
+            + " rise = 20 }] }\n";
 
     assertEquals(
-        "The type std_arch of arch is not one a bridge is built from yet. Use std_piers, std_bents"
-            + " or std_beam.",
+        64 + 20 + 8,
+        BridgeDesign.read(site.problem(), site.problem().world()).declared().max().y());
+  }
+
+  @Test
+  void saysHowLongTheSpanIsThatIsOverMaxSpan() {
+    Stopped stopped = BridgeSite.straight("std_beam", 40).valley(40).stopped();
+
+    assertTrue(
+        stopped.summary().endsWith("of the type std_beam: one span would be 29 stations."),
         stopped.summary());
-    assertEquals("type", stopped.stops().getFirst().subject().orElseThrow().member().text());
+  }
+
+  @Test
+  void stopsASupportAtAFixedPlaceWhoseGuideDoesNotRunThere() {
+    BridgeSite site = BridgeSite.straight("std_suspension", 64).valley(64);
+    site.types = site.types.replace("at = 0 to = stay_start", "at = 0 to = cable");
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(
+        stopped.summary().endsWith("it holds up cable, which does not run at station 2."),
+        stopped.summary());
+  }
+
+  /// A beam bridge with hangers under its beam that end in the air.
+  private static final String DANGLING =
+      """
+      bridge_type dangling {
+        guides = [
+          { name = edge side = both },
+          { name = beam base = soffit up = -1 wide = 2 deep = 2 part = beam },
+          { name = air base = soffit up = -6 }
+        ]
+        supports = [
+          { part = bearing at = 0 to = beam footing = footing },
+          { part = bearing at = 1 to = beam footing = footing }
+        ]
+        braces = [ { brace = hanger from = beam to = air every = 8 } ]
+      }
+      """;
+
+  @Test
+  void stopsWhatTheLayoutJoinedAndTheCellsDoNotHold() {
+    BridgeSite site = BridgeSite.straight("dangling", 14);
+    site.types = site.types + DANGLING;
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(stopped.summary().contains("braces_reach_both_ends"), stopped.summary());
   }
 
   @Test
@@ -447,7 +545,9 @@ final class BridgeSolverTest {
         List.of("in_water", "keep", "built", "unnamed", "max_span", "protected", "spacing")) {
       Stopped stopped =
           BridgeWords.refused(
-              design, List.of(new Supports.Rejection(word, box, 7, Optional.of(new Name("lane")))));
+              design,
+              List.of(new Supports.Rejection(word, box, 7, Optional.of(new Name("lane")))),
+              OptionalLong.empty());
       Stop stop = stopped.stops().getFirst();
 
       assertTrue(stop.reason().startsWith("The bridge arch has no layout: at station 7, "), word);
@@ -706,9 +806,14 @@ final class BridgeSolverTest {
 
   @Test
   void countsTheSpanOfOneStationBetweenTwoBearingsThatMovedTogether() {
-    // Banks up to station 1 and from station 9 of 10, so both bearings move toward each other.
+    // Boxes beside the deck at both ends of 10, which a footing would reach, so both bearings move
+    // toward each other.
     BridgeSite site = BridgeSite.straight("std_beam", 10);
-    site.ground = (x, _) -> x <= 1 || x >= 9 ? 63 : 40;
+    site.bridge.put(
+        "keep",
+        List.of(
+            new Box(new Position(0, 0, 2), new Position(1, 63, 2)),
+            new Box(new Position(9, 0, 2), new Position(10, 63, 2))));
 
     String summary = site.solved().summary();
 
@@ -746,9 +851,11 @@ final class BridgeSolverTest {
     assertEquals(
         supports + " The support wanted at station 26 rests on rock, which takes every leg.",
         layout(overARidge(-9, 9).solved()));
+    // The left leg stands over -1 and 0 and its footing over -2 too.
     assertEquals(
         supports + " The left leg wanted at station 26 is left out: the ground takes it.",
-        layout(overARidge(-9, -2).solved()));
+        layout(overARidge(-9, 0).solved()));
+    assertEquals(supports, layout(overARidge(-9, -2).solved()));
 
     BridgeSite kept = overARidge(-9, 9);
     kept.bridge.put("keep", List.of(new Box(new Position(26, 0, -9), new Position(27, 63, 9))));
@@ -756,6 +863,26 @@ final class BridgeSolverTest {
         "3 spans, the longest 14 stations. The support wanted at station 26 stands at station 24:"
             + " a keep box is in the way. It rests on rock, which takes every leg.",
         layout(kept.solved()));
+  }
+
+  @Test
+  void buildsALegDownWhereRockTouchesOnlyTheRingOfItsFooting() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    // Rock up to the soffit at station 8, beside the pier of stations 9 and 10.
+    site.ground = (x, _) -> x == 8 ? 63 : 40;
+
+    assertEquals("5 spans, the longest 7 stations.", layout(site.solved()));
+  }
+
+  @Test
+  void holdsASupportAtAFixedPlaceByTheGroundOfALevelRim() {
+    BridgeSite site = BridgeSite.straight("std_beam", 14);
+    site.ground = (x, _) -> x <= 3 || x >= 11 ? 63 : 40;
+
+    assertEquals(
+        "1 span of 11 stations. The support wanted at station 1 is left out: the ground takes every"
+            + " leg. The support wanted at station 13 is left out: the ground takes every leg.",
+        layout(site.solved()));
   }
 
   @Test

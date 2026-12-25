@@ -14,7 +14,7 @@ same code as a built-in one.
 
 The Engine knows the three kinds, so a design can hold types and `ae plan` checks the names in them.
 The authoring part [reads a type and lays it out](../README.md#laying-out-a-structure-type), and the
-kind [`bridge`](../README.md#bridges) builds `std_piers`, `std_bents` and `std_beam`.
+kind [`bridge`](../README.md#bridges) builds from any bridge type.
 
 ## Words
 
@@ -229,10 +229,16 @@ two columns beside the deck are `across = 2` with `wide = 2`. With `across = 1` 
 stand in the edge of the deck.
 
 The foot of a support is level, and each leg of a support with `side = both` has a level foot of its
-own. The lowest block, or the footing's, is directly above the highest bearing under it, and the
-cells between it and lower bearing are filled with the same role. The footing is directly under the
-column. A support has no cell above its top, so a leg whose top is not above its bearing sets
-nothing: what it would hold up rests on the ground there.
+own. The lowest block, or the footing's, is directly above the highest bearing under it that is below
+the leg's top, and the cells between it and lower bearing are filled with the same role. The footing
+is directly under the column. A support has no cell above its top, so nothing is set in a column
+where the ground reaches that height. A leg sets nothing at all where it does so under every one of
+its own columns: what the leg would hold up rests on the ground there. Rock that only the footing's
+ring touches does not count, and a leg over a drop is built down to its bearing.
+
+A support with `at` whose legs all set nothing in this way, and whose cap, if it has one, is held,
+stays at its place, held by the ground. It counts as placed, and the review lists it as left out. A
+repeated support that the ground takes moves to another station instead.
 
 A cap runs across the whole deck, under the soffit. A support with `to` or a rise takes no cap.
 
@@ -382,6 +388,12 @@ A brace between two guides that both have `side = both` is laid on each side. Wi
 `side = both`. A brace with one end on such a guide and the other on a guide with another `side` is
 laid from both.
 
+Within 4 blocks above a bridge's deck, a brace whose two ends are on things beside the deck on one
+side may stand over the outermost column and no further in, its joints too, or the solve stops at
+`roadway_is_clear`. Higher than that it may pass over the road, as a stay of a fan can. This shows on
+bends, since a brace runs straight between its ends and so cuts the inside of a bend. A greater
+`across` moves it out, as the chords of `std_truss` stand at `across = 2`.
+
 Beside the deck of a host, an end whose block is in a column of blocks that the deck stands in,
 whether at the deck's height or over or under it, moves outward from the line a block at a time
 until it is clear, at most two blocks. An end at the center stays. When both ends of a line are in
@@ -401,7 +413,9 @@ be placed from, the Engine cannot lay the line as a brace, so the solver saves i
 [one by one](formats.md#cells). They are the blocks of the brace it would have been: the end stands
 where it would have stood had the deck taken nothing, the blocks are turned the same way, and where
 another part reaches one of them the same [part has it](#which-cell-wins). Only that line is saved.
-An end at a guide that builds nothing there to begin with still stops the solve.
+Where there was none to begin with, at a station where bearing rock reaches the line, as where a
+carried road runs into a hillside, the rock carries the deck and the line is left out. Elsewhere an
+end at a guide that builds nothing there stops the solve.
 
 Beside the deck of a host an end can also be left holding on to nothing, where it reaches the deck
 along an edge only or where moving it off the deck took it away from what it was placed on. An end
@@ -469,12 +483,12 @@ of a host no joint stands in a block of the deck. A line with a joint that would
 or one that is saved [one by one](formats.md#cells), is saved block by block, joints and all. A
 joint that would take a block of a tunnel's clear space stops the solve.
 
-A joint stands where the Engine puts it, also when that is over the road. On a slanted road the webs
-of a truss and the hangers of a fan, joints included, can stand above the deck's outermost column,
-as low as one or two blocks over it, and a rail placed there conflicts (`AE3004`). On a straight
-road a rail, or anything else that stands on the road, one column in from the edge does not meet
-them. On a bend it can, since a stay runs straight and cuts the inside of the bend. Where the road
-needs that column, make the deck a column wider on each side and leave the rail where it was. A
+A joint stands where the Engine puts it, also when that is over the road. On a slanted road a brace
+that runs close beside the deck, joints included, can stand above the deck's outermost column, as low
+as one or two blocks over it, and a rail placed there conflicts (`AE3004`). A rail, or anything else
+that stands on the road, one column in from the edge does not meet them, on a bend either: within 4
+blocks of the deck a solve with a stay that far in stops at `roadway_is_clear`. Where the road needs
+the outermost column, make the deck a column wider on each side and leave the rail where it was. A
 wider deck alone does not help, since the structure moves out with it.
 
 Leave `joint` out where no line of the record slopes or runs across the grid, as with a hanger or a
@@ -800,7 +814,7 @@ the field and the value:
 * a brace with no `every` or `at` and no support at either end
 * two sections or slots with one name, once `_left` and `_right` are added
 * a brace line with no built section at its station to be placed from, a host's deck having taken
-  none, or one that would take a cell of a tunnel's clear space, or of a host's deck with an end
+  none and no rock reaching the line, or one that would take a cell of a tunnel's clear space, or of a host's deck with an end
   that is not clear of the deck
 * a support longer than the structure, or a drawn section or a rib longer than it
 * a tunnel with a path of its own and no `clear_width`
@@ -878,9 +892,14 @@ Every built-in type is written in this contract, with nothing added. They are in
 [`library/tunnels.ae`](../library/tunnels.ae), which make up [the library](../README.md#the-library)
 together with the kits. [Copy one](../README.md#copy-a-type), rename it and change it.
 
-The [`bridge`](../README.md#bridges) kind takes only the shipped `std_piers`, `std_bents` and
-`std_beam` for now, and there is no wall or tunnel kind yet. So no structure can name a copy today:
-the Engine loads and checks it, and nothing is solved from it.
+The [`bridge`](../README.md#bridges) kind builds from every bridge type, a copy included. There is
+no wall or tunnel kind yet, so nothing is solved from a copy of one of those: the Engine loads and
+checks it.
+
+A bridge on a line with bends is built as on a straight one and [passes the same
+check](../README.md#arch-truss-and-suspension-bridges) or stops with what does not hold. A guide
+that goes along the whole structure follows the line round each bend, and a brace runs straight
+between its two ends.
 
 | Bridge | Wall | Tunnel |
 | --- | --- | --- |

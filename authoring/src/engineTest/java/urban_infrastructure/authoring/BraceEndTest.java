@@ -9,8 +9,10 @@ import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
 import earthworks.authoring.Refusal;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -26,8 +28,13 @@ import urban_infrastructure.SolvedCell;
 /// Where the braces of the built-in bridges end beside a carried deck, over the Engine's lowering.
 /// Each type should lay out on straight slants, on bends and on climbing hosts, with both ends of
 /// every line sharing a face with a block of the structure or of the host's deck, and with every
-/// block of the structure joined to the deck through faces.
+/// block of the structure joined through faces to the deck, since the Engine lets nothing float. On
+/// a slant a patch of a footing can share no face with the rest, which the Engine holds as long as
+/// it rests on natural ground.
 final class BraceEndTest {
+  /// The highest block of natural ground, which is level.
+  private static final long GROUND = 70;
+
   private static final List<String> TYPES =
       List.of(
           "std_piers",
@@ -135,7 +142,7 @@ final class BraceEndTest {
   }
 
   /// What became of a type on a line: why it stopped, or the ends of its braces that share a face
-  /// with nothing and the blocks that no run of faces leads to from the host's deck.
+  /// with nothing and the blocks that are apart from the host's deck.
   record Tried(
       Optional<String> stop, List<Position> loose, Set<Position> apart, Set<Position> host) {}
 
@@ -146,19 +153,47 @@ final class BraceEndTest {
   private static Tried triedSource(String source, StructureLine line) {
     TypeLayout layout;
     try {
-      layout = EngineSite.lay(source, BRIDGE, line, TypeDeck.carried(5, 1), Ground.level(70));
+      layout = EngineSite.lay(source, BRIDGE, line, TypeDeck.carried(5, 1), Ground.level(GROUND));
     } catch (Refusal refused) {
       return new Tried(Optional.of(refused.getMessage()), List.of(), Set.of(), Set.of());
     }
     Set<Position> host = EngineSite.hostDeck(line, 5, 1);
-    Set<Position> all = EngineSite.lowered(layout.forms()).cells().keySet();
-    return new Tried(Optional.empty(), loose(layout, host), apart(all, host), host);
+    var cells = EngineSite.lowered(layout.forms()).cells();
+    Set<Position> footing =
+        cells.entrySet().stream()
+            .filter(cell -> cell.getValue().state().block().equals("test:footing"))
+            .map(Map.Entry::getKey)
+            .collect(Collectors.toSet());
+    return new Tried(
+        Optional.empty(), loose(layout, host), apart(cells.keySet(), footing, host), host);
   }
 
-  /// The blocks of a structure that no run of blocks sharing faces leads to from the host's deck.
-  private static Set<Position> apart(Set<Position> structure, Set<Position> host) {
+  /// The blocks of a structure that no run of blocks sharing faces leads to from the host's deck,
+  /// but for footing that a run of footing joins to a block of it on natural ground.
+  private static Set<Position> apart(
+      Set<Position> structure, Set<Position> footing, Set<Position> host) {
     var left = new HashSet<>(structure);
-    var reached = new ArrayDeque<>(host);
+    reach(left, host);
+    var resting = new ArrayList<Position>();
+    for (Position block : left) {
+      var under = new Position(block.x(), block.y() - 1, block.z());
+      if (footing.contains(block) && under.y() <= GROUND && !structure.contains(under)) {
+        resting.add(block);
+      }
+    }
+    var unheld = new HashSet<>(left);
+    unheld.retainAll(footing);
+    var held = new HashSet<>(unheld);
+    reach(unheld, resting);
+    held.removeAll(unheld);
+    left.removeAll(held);
+    return left;
+  }
+
+  /// Takes from `left` the blocks of it that runs of faces lead to from any of `from`.
+  private static void reach(Set<Position> left, Collection<Position> from) {
+    var reached = new ArrayDeque<>(from);
+    left.removeAll(from);
     while (!reached.isEmpty()) {
       for (Position next : EngineSite.beside(reached.pop())) {
         if (left.remove(next)) {
@@ -166,7 +201,6 @@ final class BraceEndTest {
         }
       }
     }
-    return left;
   }
 
   /// The blocks of the two ends of every line that the braces of a sweep lay, read through slots,

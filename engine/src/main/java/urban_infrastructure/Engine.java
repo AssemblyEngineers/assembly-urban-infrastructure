@@ -14,6 +14,9 @@ import org.assemblyengine.extension.api.SettingsDeclaration;
 /// The entry the Engine loads for Urban Infrastructure. It registers the site settings, the kinds
 /// of structure type and the kind `bridge`.
 public final class Engine implements Component {
+  /// The blocks that stay clear over a road where a site sets no `clear_over_road`.
+  public static final long CLEAR_OVER_ROAD = 4;
+
   private static final Name CLEARANCES = new Name("clearances");
 
   @Override
@@ -34,7 +37,7 @@ public final class Engine implements Component {
                 "clear_over_road",
                 "Clearance over roads",
                 "Set how many blocks stay clear over a road, across its full width.",
-                4),
+                CLEAR_OVER_ROAD),
             clearance(
                 "clear_over_water",
                 "Clearance over water",

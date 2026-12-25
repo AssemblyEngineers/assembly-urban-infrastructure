@@ -1,0 +1,344 @@
+package urban_infrastructure.authoring.check;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static urban_infrastructure.authoring.check.HandBuilt.BEAM;
+import static urban_infrastructure.authoring.check.HandBuilt.assertOnly;
+import static urban_infrastructure.authoring.check.HandBuilt.assertSound;
+import static urban_infrastructure.authoring.check.HandBuilt.at;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.LongStream;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+import urban_infrastructure.Engine;
+
+/// The rows about members, each on the sound bridge with one thing about a member made wrong.
+///
+/// The bridge's deck is at height 10 over z 0 to 2, on abutments at x 0 and 10 and a pier at x 5
+/// whose legs at z 0 and 2 end at height 7 under a cap.
+final class CheckJoinedTest {
+  /// A rib beside the deck, on the side of z 3, from one abutment to the other.
+  private static final List<Position> RIB =
+      LongStream.rangeClosed(0, 10).mapToObj(x -> at(x, 10, 3)).toList();
+
+  private static final Set<Position> ENDS = Set.of(at(0, 10, 2), at(10, 10, 2));
+
+  /// A post under the deck beside the pier, from its left leg to the deck.
+  private static final List<Position> POST = List.of(at(4, 7, 0), at(4, 8, 0), at(4, 9, 0));
+
+  private static final Set<Position> LEG =
+      IntStream.rangeClosed(1, 7).mapToObj(y -> at(5, y, 0)).collect(Collectors.toSet());
+
+  private static HandBuilt ribbed() {
+    HandBuilt bridge = HandBuilt.bridge();
+    RIB.forEach(at -> bridge.set(at.x(), at.y(), at.z(), BEAM));
+    return bridge.guide(
+        Set.copyOf(RIB), true, List.of(Set.of(at(0, 10, 2)), Set.of(at(10, 10, 2))));
+  }
+
+  private static HandBuilt posted() {
+    HandBuilt bridge = HandBuilt.bridge();
+    POST.forEach(at -> bridge.set(at.x(), at.y(), at.z(), BEAM));
+    return bridge.brace(POST, LEG, Set.of());
+  }
+
+  @Test
+  void aBridgeWithItsMembersWholePassesEveryRow() {
+    assertSound(ribbed());
+    assertSound(posted());
+    assertSound(HandBuilt.bridge().support(LEG, List.of(), 5, true, false));
+    assertSound(HandBuilt.bridge().support(Set.of(), List.of(at(3, 0, 1)), 3, true, false));
+  }
+
+  @Test
+  void aFixedSupportWithABlockOutBreaksOnlyItsBearing() {
+    var told = new HashSet<Position>(LEG);
+    told.add(at(5, 1, 1));
+
+    assertOnly(
+        HandBuilt.bridge().support(told, List.of(), 5, true, false).check(),
+        "fixed_supports_on_bearing",
+        at(5, 1, 1));
+  }
+
+  @Test
+  void aGuideThatMeetsWhatItJoinsOnlyAtACornerBreaksOnlyTheGuides() {
+    HandBuilt bridge =
+        ribbed().set(11, 10, 4, BEAM).guide(Set.copyOf(RIB), true, List.of(Set.of(at(11, 10, 4))));
+
+    assertEquals(
+        List.of(at(11, 10, 4)), HandBuilt.failed(bridge.check()).get("guides_are_continuous"));
+  }
+
+  @Test
+  void piecesOfAGuideThatMeetOnlyAtACornerBreakOnlyTheGuides() {
+    var bent = new HashSet<Position>(RIB);
+    bent.add(at(11, 10, 4));
+    HandBuilt bridge =
+        ribbed().set(11, 10, 4, BEAM).guide(bent, true, List.of()).set(10, 10, 4, BEAM);
+
+    assertEquals(
+        List.of(at(11, 10, 4)), HandBuilt.failed(bridge.check()).get("guides_are_continuous"));
+  }
+
+  @Test
+  void aGuideAtTheHeightOfTheDeckDoesNotStandOverIt() {
+    assertSound(HandBuilt.bridge().guide(Set.of(at(2, 10, 1)), true, List.of()));
+  }
+
+  @Test
+  void aGuideWithABlockOutBreaksOnlyTheGuides() {
+    CheckReport report = ribbed().without(7, 10, 3).check();
+
+    assertOnly(
+        report, "guides_are_continuous", at(7, 10, 3), at(8, 10, 3), at(9, 10, 3), at(10, 10, 3));
+  }
+
+  @Test
+  void aGuideThatStopsShortOfWhatItJoinsBreaksOnlyTheGuides() {
+    HandBuilt bridge = ribbed().guide(Set.copyOf(RIB), true, List.of(Set.of(at(5, 5, 0))));
+
+    assertOnly(bridge.check(), "guides_are_continuous", at(5, 5, 0));
+  }
+
+  @Test
+  void aBraceWithABlockOutBreaksOnlyTheBraces() {
+    assertOnly(posted().without(4, 7, 0).check(), "braces_reach_both_ends", at(4, 7, 0));
+  }
+
+  @Test
+  void aBraceThatDoesNotReachWhatItStandsOnBreaksOnlyTheBraces() {
+    HandBuilt bridge = HandBuilt.bridge().set(4, 8, 0, BEAM).set(4, 9, 0, BEAM);
+
+    CheckReport report = bridge.brace(POST.subList(1, 3), LEG, Set.of()).check();
+
+    assertOnly(report, "braces_reach_both_ends", at(4, 8, 0));
+  }
+
+  @Test
+  void aBraceThatDoesNotReachTheDeckBreaksOnlyTheBraces() {
+    HandBuilt bridge = HandBuilt.bridge().set(4, 7, 0, BEAM).set(4, 8, 0, BEAM);
+
+    CheckReport report = bridge.brace(POST.subList(0, 2), LEG, Set.of(at(4, 10, 0))).check();
+
+    assertOnly(report, "braces_reach_both_ends", at(4, 8, 0));
+  }
+
+  @Test
+  void aBraceReachesABlockAtItsCornerOnTheSameLevelAsOnASlant() {
+    // The deck ends at x 10 and z 2, so the first post is at its corner and the second a block off.
+    for (int x : new int[] {11, 12}) {
+      List<Position> post = List.of(at(x, 9, 3), at(x, 10, 3));
+      HandBuilt bridge = HandBuilt.bridge().set(x, 9, 3, BEAM).set(x, 10, 3, BEAM);
+
+      CheckReport report = bridge.brace(post, Set.of(at(x, 9, 3)), Set.of()).check();
+
+      assertEquals(x == 12, HandBuilt.failed(report).containsKey("braces_reach_both_ends"));
+    }
+  }
+
+  @Test
+  void aBeamBetweenTwoLinesThatAreNotBuiltOnlyHasToTouchSomething() {
+    List<Position> beam = List.of(at(2, 9, 0), at(2, 9, 2));
+    HandBuilt bridge = HandBuilt.bridge().set(2, 9, 0, BEAM).set(2, 9, 2, BEAM);
+
+    assertEquals(Map.of(), HandBuilt.failed(bridge.brace(beam, Set.of(), Set.of()).check()));
+  }
+
+  @Test
+  void aGuideOrSupportBesideTheDeckThatStandsOverItBreaksOnlyTheRoadway() {
+    Set<Position> block = Set.of(at(2, 11, 1));
+
+    assertOnly(
+        HandBuilt.bridge().set(2, 11, 1, BEAM).guide(block, true, List.of()).check(),
+        "roadway_is_clear",
+        at(2, 11, 1));
+    CheckReport report =
+        HandBuilt.bridge()
+            .set(2, 11, 1, HandBuilt.PIER)
+            .support(block, List.of(), 2, false, true)
+            .check();
+    assertEquals(List.of(at(2, 11, 1)), HandBuilt.failed(report).get("roadway_is_clear"));
+  }
+
+  @Test
+  void aBraceBesideTheDeckThatStandsOverItOrItsJointBreaksOnlyTheRoadway() {
+    var brace = HandBuilt.part("t400");
+    var joint = HandBuilt.part("t999");
+    List<Position> line = List.of(at(2, 11, 1), at(3, 12, 1));
+    Set<Position> joints = Set.of(at(3, 11, 1));
+    HandBuilt bridge =
+        HandBuilt.bridge().set(2, 11, 1, brace).set(3, 12, 1, brace).set(3, 11, 1, joint);
+
+    CheckReport report = bridge.brace(line, Set.of(), Set.of(), joints, true).check();
+
+    assertEquals(
+        List.of(at(2, 11, 1), at(3, 11, 1), at(3, 12, 1)),
+        HandBuilt.failed(report).get("roadway_is_clear"));
+    String told = report.stopped().orElseThrow().summary();
+    assertTrue(told.contains("A gentler bend, or guides further out (across)"), told);
+  }
+
+  @Test
+  void theHeightABraceMustPassOverIsTheDefaultClearanceOverARoad() {
+    assertEquals(Engine.CLEAR_OVER_ROAD, CheckJoined.CLEAR_OVER_ROAD);
+  }
+
+  /// The deck is at 10, and a site keeps 4 blocks clear over a road where it sets no height.
+  @Test
+  void aBraceIsInTheWayUpToTheClearanceOverARoadAndAGuideOrASupportAtAnyHeight() {
+    var brace = HandBuilt.part("t400");
+    // A later record of braces ranks under the first, and so does its joint.
+    var later = HandBuilt.part("t395");
+    var joint = HandBuilt.part("t994");
+    HandBuilt bridge =
+        HandBuilt.bridge()
+            .set(2, 14, 1, brace)
+            .set(3, 15, 1, brace)
+            .set(9, 11, 1, later)
+            .brace(List.of(at(9, 11, 1)), Set.of(), Set.of(), Set.of(), true)
+            .set(4, 14, 1, joint)
+            .set(5, 15, 1, joint)
+            .set(7, 18, 1, BEAM)
+            .set(8, 18, 1, HandBuilt.PIER)
+            .support(Set.of(at(8, 18, 1)), List.of(), 8, false, true)
+            .brace(
+                List.of(at(2, 14, 1), at(3, 15, 1)),
+                Set.of(),
+                Set.of(),
+                Set.of(at(4, 14, 1), at(5, 15, 1)),
+                true)
+            .guide(Set.of(at(7, 18, 1)), true, List.of());
+
+    assertEquals(
+        Set.of(at(2, 14, 1), at(4, 14, 1), at(7, 18, 1), at(8, 18, 1), at(9, 11, 1)),
+        Set.copyOf(HandBuilt.failed(bridge.check()).get("roadway_is_clear")));
+  }
+
+  @Test
+  void theClearanceUnderABraceCountsFromTheTopOfTheDeckInEachColumn() {
+    var brace = HandBuilt.part("t400");
+    List<Position> line = List.of(at(2, 14, 1), at(2, 15, 1), at(3, 16, 1), at(3, 17, 1));
+    HandBuilt bridge = HandBuilt.bridge().set(3, 11, 1, 3, 12, 1, HandBuilt.DECK);
+    line.forEach(block -> bridge.set(block.x(), block.y(), block.z(), brace));
+
+    CheckReport report = bridge.brace(line, Set.of(), Set.of(), Set.of(), true).check();
+
+    assertEquals(
+        Set.of(at(2, 14, 1), at(3, 16, 1)),
+        Set.copyOf(HandBuilt.failed(report).get("roadway_is_clear")));
+  }
+
+  @Test
+  void aBraceAcrossTheDeckOrAParapetInItsPlaceDoesNotBreakTheRoadway() {
+    List<Position> line = List.of(at(2, 11, 1));
+
+    CheckReport across =
+        HandBuilt.bridge()
+            .set(2, 11, 1, HandBuilt.part("t400"))
+            .brace(line, Set.of(), Set.of(), Set.of(), false)
+            .check();
+    assertEquals(null, HandBuilt.failed(across).get("roadway_is_clear"));
+    CheckReport parapet =
+        HandBuilt.bridge()
+            .set(2, 11, 1, HandBuilt.edge())
+            .brace(line, Set.of(), Set.of(), Set.of(), true)
+            .check();
+    assertEquals(null, HandBuilt.failed(parapet).get("roadway_is_clear"));
+    // A chord that the line runs through is judged as the guide it is, not as the brace.
+    CheckReport chord =
+        HandBuilt.bridge()
+            .set(2, 11, 1, HandBuilt.part("t100"))
+            .brace(line, Set.of(), Set.of(), Set.of(), true)
+            .check();
+    assertEquals(null, HandBuilt.failed(chord).get("roadway_is_clear"));
+  }
+
+  @Test
+  void aParapetWhereTheGroundTookAFootingIsNotTheSupports() {
+    Set<Position> footing = Set.of(at(2, 11, 1));
+
+    assertSound(
+        HandBuilt.bridge()
+            .set(2, 11, 1, HandBuilt.edge())
+            .support(footing, List.of(), 2, false, true));
+  }
+
+  @Test
+  void whatStandsAtTheEdgeOfTheDeckOrIsNotBesideItDoesNotBreakTheRoadway() {
+    assertSound(
+        HandBuilt.bridge().set(2, 11, 0, BEAM).guide(Set.of(at(2, 11, 0)), true, List.of()));
+    assertSound(
+        HandBuilt.bridge().set(2, 11, 1, BEAM).guide(Set.of(at(2, 11, 1)), false, List.of()));
+  }
+
+  @Test
+  void twoFixedSupportsOfTwoStationsInOneBlockBreakOnlyTheirDistance() {
+    Set<Position> one = Set.of(at(5, 1, 0));
+
+    CheckReport report =
+        HandBuilt.bridge()
+            .support(one, List.of(), 4, true, false)
+            .support(one, List.of(), 6, true, false)
+            .check();
+
+    assertOnly(report, "fixed_supports_are_apart", at(5, 1, 0));
+    assertSound(
+        HandBuilt.bridge()
+            .support(one, List.of(), 5, true, false)
+            .support(one, List.of(), 5, true, false));
+    // At neighboring stations, as an anchorage and the tower beside it on a short stretch.
+    assertSound(
+        HandBuilt.bridge()
+            .support(one, List.of(), 5, true, false)
+            .support(one, List.of(), 6, true, false));
+  }
+
+  @Test
+  void theRockThatStandsForAColumnOfASupportHoldsWhatLiesOnIt() {
+    Set<Position> end = Set.of(at(2, 1, 1));
+    List<Set<Position>> onRock = List.of(Set.of(at(2, 0, 1)));
+    HandBuilt loose = HandBuilt.bridge().set(2, 1, 1, BEAM).guide(end, true, onRock);
+
+    assertEquals(
+        Set.of("nothing_floats", "guides_are_continuous"),
+        HandBuilt.failed(loose.check()).keySet());
+    assertSound(loose.support(Set.of(), List.of(at(2, 0, 1)), 2, true, false));
+
+    // A place with no rock holds nothing.
+    HandBuilt over =
+        HandBuilt.bridge()
+            .set(2, 6, 1, BEAM)
+            .guide(Set.of(at(2, 6, 1)), true, List.of(Set.of(at(2, 5, 1))))
+            .support(Set.of(), List.of(at(2, 5, 1)), 2, false, false);
+    assertEquals(
+        Set.of("nothing_floats", "guides_are_continuous"), HandBuilt.failed(over.check()).keySet());
+  }
+
+  @Test
+  void aFixedSupportThatRestsOnNothingBreaksOnlyItsBearing() {
+    assertOnly(
+        HandBuilt.bridge().support(Set.of(), List.of(at(3, 5, 1)), 3, true, false).check(),
+        "fixed_supports_on_bearing",
+        at(3, 5, 1));
+    // One that was left out is named by its place.
+    assertOnly(
+        HandBuilt.bridge().support(Set.of(), List.of(), 3, true, false).check(),
+        "fixed_supports_on_bearing",
+        at(3, 10, 1));
+    // Rock under one column of a leg does not hold the others.
+    assertOnly(
+        HandBuilt.bridge()
+            .support(Set.of(), List.of(at(3, 0, 1), at(3, 5, 1)), 3, true, false)
+            .check(),
+        "fixed_supports_on_bearing",
+        at(3, 5, 1));
+    assertSound(HandBuilt.bridge().support(Set.of(), List.of(at(3, 5, 1)), 3, false, false));
+  }
+}

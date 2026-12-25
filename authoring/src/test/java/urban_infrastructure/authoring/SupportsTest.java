@@ -544,6 +544,18 @@ class SupportsTest {
   }
 
   @Test
+  void levelsAFootingBelowTheRockThatReachesOverTheTopOfItsLeg() {
+    // A rib of rock between the legs, under the rings of their footings and higher than their tops.
+    var ground = SupportTerrain.flat(54).fill(0, 60, 52, 63, 0, 0, "stone");
+
+    var placed = SupportAsk.straight(60, ground).bents().placed();
+
+    for (Supports.Place support : placed.places()) {
+      assertEquals(List.of(OptionalLong.of(52), OptionalLong.of(52)), support.footings());
+    }
+  }
+
+  @Test
   void keepsABentWhoseCapRestsOnTheRockThatTakesItsLegs() {
     var ground = SupportTerrain.flat(54).fill(23, 26, 52, 61, -8, 8, "stone");
 
