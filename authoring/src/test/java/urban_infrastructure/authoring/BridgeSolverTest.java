@@ -1159,6 +1159,25 @@ final class BridgeSolverTest {
   }
 
   @Test
+  void pointsAtTheLastEndOfAStretchWithNothingToBridgeAsItIsWritten() {
+    BridgeSite site = carrying(List.of(new Position(0, 64, 0), new Position(40, 64, 0)), 5, 2, 9);
+    site.bridge.remove("to");
+    site.bridge.put("to_at", List.of(9L, 64L, 0L));
+    site.ground = (_, _) -> 63;
+    site.rock = "minecraft:dirt";
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(
+        stopped.summary().endsWith("Set from and to_at around a span of it."), stopped.summary());
+    assertEquals(
+        List.of("from", "to_at"),
+        stopped.stops().stream()
+            .map(stop -> stop.subject().orElseThrow().member().text())
+            .toList());
+  }
+
+  @Test
   void savesAndReportsTheStationsThatItsPositionsResolvedTo() throws LoweringRefusal {
     List<Position> line = List.of(new Position(0, 64, 0), new Position(40, 64, 0));
     BridgeSite stations = carrying(line, 5, 2, 30);

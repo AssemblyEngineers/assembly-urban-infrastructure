@@ -199,6 +199,23 @@ final class FixtureSlotTest {
         solution.summary());
   }
 
+  /// The line turns south at x 16 with a radius of 8. The last position, inside the turn, is
+  /// nearest to the arc. Against the sharp corner it would be at station 10, as near as to the
+  /// other leg.
+  @Test
+  void positionsAreResolvedAlongTheRoundedCornerOfASlotsLine() {
+    var corners = List.of(at(0, 40, 0), at(16, 40, 0), at(16, 40, 16));
+    var site = lamps(wall(corners, List.of(0L, 8L, 0L)), "rail");
+    site.lamps.put("from_at", List.of(2L, 40L, 0L));
+    site.lamps.put("to_at", List.of(10L, 40L, 6L));
+
+    Solution solution = site.solved();
+
+    assertTrue(
+        solution.summary().contains(" Stations from positions: from_at 2, to_at 15."),
+        solution.summary());
+  }
+
   @Test
   void aPositionAtASlotStopsAtItsMember() {
     var far = lamps(wall(List.of()), "rail");
@@ -419,18 +436,35 @@ final class FixtureSlotTest {
     return wall(more, of, z, cleared, List.of("rail"));
   }
 
+  /// The wall along other corners, with these radii at them.
+  private static ByteBuffer wall(List<Position> corners, List<Long> radii) {
+    return wall(List.of(), "minecraft:stone_bricks", corners, radii, List.of(), List.of("rail"));
+  }
+
+  private static ByteBuffer wall(
+      List<Position> more, String of, long z, List<Position> cleared, List<String> slots) {
+    var corners = List.of(at(0, 40, z), at(24, 40, z));
+    return wall(more, of, corners, List.of(0L, 0L), cleared, slots);
+  }
+
   /// @param slots the names of the slots, the first on the wall and each other one block farther to
   ///   its left
   private static ByteBuffer wall(
-      List<Position> more, String of, long z, List<Position> cleared, List<String> slots) {
+      List<Position> more,
+      String of,
+      List<Position> corners,
+      List<Long> radii,
+      List<Position> cleared,
+      List<String> slots) {
+    var cellsOfLine = new Path(corners, radii, Path.Laying.WALKED).cells(0);
     var added = Part.of(Bridge.BODY, "wall", new BlockState(of, java.util.Map.of()));
     var stone =
         Part.of(Bridge.BODY, "wall", new BlockState("minecraft:stone_bricks", java.util.Map.of()));
     var name = new Name("wall");
     var sweep =
         new Form.Sweep(
-            List.of(new Anchor.At(at(0, 40, z)), new Anchor.At(at(24, 40, z))),
-            List.of(0L, 0L),
+            corners.stream().<Anchor>map(Anchor.At::new).toList(),
+            radii,
             Path.Laying.WALKED,
             List.of(),
             IntStream.range(0, slots.size())
@@ -443,12 +477,14 @@ final class FixtureSlotTest {
     var rows = new ArrayList<List<SolvedSlotPoint>>();
     for (int i = 0; i < slots.size(); i++) {
       var points = new ArrayList<SolvedSlotPoint>();
-      for (int station = 0; station <= 24; station += EVERY) {
-        points.add(new SolvedSlotPoint(station, at(station, 41, z - i), Side.EAST));
+      for (int station = 0; station < cellsOfLine.size(); station += EVERY) {
+        Position cell = cellsOfLine.get(station).at();
+        points.add(new SolvedSlotPoint(station, at(cell.x(), 41, cell.z() - i), Side.EAST));
       }
       rows.add(points);
     }
-    var line = new SolvedLine(25, 0, 24, sweep, List.copyOf(rows), List.of());
+    int stations = cellsOfLine.size();
+    var line = new SolvedLine(stations, 0, stations - 1, sweep, List.copyOf(rows), List.of());
     var cells = new ArrayList<SolvedCell>();
     more.forEach(at -> cells.add(new SolvedCell(at, null, added)));
     cleared.forEach(at -> cells.add(new SolvedCell(at, stone.content(), null)));
