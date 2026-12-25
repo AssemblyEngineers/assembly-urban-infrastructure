@@ -120,7 +120,11 @@ final class BridgeSolver implements Solver {
     if (failed.isPresent()) {
       return failed.get();
     }
-    ByteBuffer formation = BridgeFormation.of(design, lowered, layout.grounded(), record);
+    var held = new HashSet<>(question.grounded());
+    held.addAll(placed.rested());
+    ByteBuffer formation =
+        BridgeFormation.of(
+            design, lowered, layout.grounded(), borne(design, question, held), record);
     var cells = new ArrayList<SolvedCell>(laid);
     cells.addAll(changes.cells());
     ByteBuffer file =
@@ -173,6 +177,25 @@ final class BridgeSolver implements Solver {
       }
     }
     return lying;
+  }
+
+  /// The columns in which the ground holds the deck: those of the deck that rest on it, at each
+  /// station the ground holds. A column of a gap is none.
+  private static Set<Position> borne(
+      BridgeDesign design, Supports.Question question, Set<Integer> held) {
+    SupportRows asked = design.asked();
+    var borne = new HashSet<Position>();
+    for (int station : held) {
+      for (long across = asked.left(); across <= asked.right(); across++) {
+        for (Position at : question.walk().stretch(across, question.first() + station)) {
+          var column = new Position(at.x(), 0, at.z());
+          if (question.resting().contains(column) && !asked.gapped(at)) {
+            borne.add(column);
+          }
+        }
+      }
+    }
+    return borne;
   }
 
   private static boolean grounded(BridgeDesign design, Position at) {

@@ -299,9 +299,28 @@ final class BridgeFormationTest {
 
     assertTrue(solution.summary().contains("the ground takes every leg"), solution.summary());
     var rows = rows(solution);
-    assertEquals("[0, 1, 2, 38, 39, 40]", rows.keySet().toString());
-    assertEquals(held(63, 0, -4, -3, -2, -1, 1, 2, 3, 4), heights(rows.get(1)));
+    // The deck lies on the banks, and rests in every column of it there.
+    assertEquals(
+        "[0, 1, 2, 3, 4, 5, 6, 7, 8, 32, 33, 34, 35, 36, 37, 38, 39, 40]",
+        rows.keySet().toString());
+    assertEquals(held(63, 0, -4, -3, -2, -1, 0, 1, 2, 3, 4), heights(rows.get(1)));
     assertEquals(heights(rows.get(1)), heights(rows.get(39)));
+    assertEquals(held(63, 0, -1, 0, 1), heights(rows.get(5)));
+  }
+
+  @Test
+  void holdsTheGroundThatTheDeckLiesOnWhereNothingStandsOnIt() {
+    BridgeSite piers = BridgeSite.straight("std_piers", 40);
+    piers.ground = (x, _) -> x >= 14 && x <= 36 ? 63 : 40;
+    BridgeSite bare = over("slab", 40, "");
+    bare.types = bare.types.replace("bridge_type slab {", "bridge_type slab {\n  abutments = none");
+    bare.ground = piers.ground;
+
+    for (BridgeSite site : List.of(piers, bare)) {
+      assertEquals(held(63, 0, -1, 0, 1), heights(rows(site.solved()).get(20)));
+    }
+    piers.bridge.put("gaps", List.of(Map.of("from", 19L, "to", 21L)));
+    assertNull(rows(piers.solved()).get(20));
   }
 
   @Test

@@ -22,7 +22,8 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
 /// The ground a bridge asks of an earthwork that fits it: a row for each column where it meets the
-/// ground, none under a span, and a claim on every cell that the bridge fills.
+/// ground, none under a span, and a claim on every cell that the bridge fills. Where the ground
+/// holds the deck itself, each column in which the deck rests on it has a row too.
 ///
 /// The columns of each abutment are held at the block under the deck's soffit, with the deck and
 /// [#HEADROOM] blocks over it clear, so that the ground beside an end comes up to the deck and no
@@ -65,13 +66,18 @@ final class BridgeFormation {
 
   /// @param grounded where the ground stands for a column of a support, at the height that the
   ///   column would reach
+  /// @param borne the columns in which the ground holds the deck itself
   static ByteBuffer of(
-      BridgeDesign design, Lowered lowered, List<Position> grounded, BridgeRecord record) {
+      BridgeDesign design,
+      Lowered lowered,
+      List<Position> grounded,
+      Set<Position> borne,
+      BridgeRecord record) {
     var rows = new TreeMap<Position, Held>(ORDER);
     Supports.Walked walk =
         Supports.walked(design.line(), design.problem()::lower, design.request().roles());
     Set<Position> abutments = abutments(design, walk, rows);
-    supports(design, lowered, grounded, rows);
+    supports(design, lowered, grounded, borne, rows);
 
     var formation = Formation.builder();
     rows.forEach((column, held) ->
@@ -162,11 +168,16 @@ final class BridgeFormation {
         });
   }
 
-  /// The columns that legs and footings stand in and those that the ground takes, at their highest
-  /// rock or soil. A leg that ends in the air stands on nothing, so its column asks for no ground.
-  /// A column that the carried element holds is left to it, which holds it at its own height.
+  /// The columns that legs and footings stand in, those that the ground takes and those in which
+  /// the deck rests on it, at their highest rock or soil. A leg that ends in the air stands on
+  /// nothing, so its column asks for no ground. A column that the carried element holds is left to
+  /// it, which holds it at its own height.
   private static void supports(
-      BridgeDesign design, Lowered lowered, List<Position> grounded, Map<Position, Held> rows) {
+      BridgeDesign design,
+      Lowered lowered,
+      List<Position> grounded,
+      Set<Position> borne,
+      Map<Position, Held> rows) {
     // The lowest height that the search for the ground of each column may start at.
     var from = new TreeMap<Position, Long>(ORDER);
     Set<String> hanging = hanging(design);
@@ -179,6 +190,8 @@ final class BridgeFormation {
         from.putIfAbsent(column(cell.getKey()), Long.MIN_VALUE);
       }
     }
+    // What the deck rests on has to stay, also where nothing of the bridge is under it.
+    borne.forEach(column -> from.putIfAbsent(column, Long.MIN_VALUE));
     // Where the ground takes a tower that rises over the deck, what holds it is up there.
     grounded.forEach(top -> from.merge(column(top), top.y(), Math::max));
 

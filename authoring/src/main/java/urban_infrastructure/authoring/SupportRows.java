@@ -276,6 +276,11 @@ final class SupportRows {
     return ungapped;
   }
 
+  /// Whether a gap takes the deck away in the column of a block.
+  boolean gapped(Position at) {
+    return frame.gapped(at);
+  }
+
   /// The bottom of the deck, the bridge's own or a carried one, in each of its columns.
   private void underDeck(Map<Position, Long> lowest) {
     if (!(frame.request.deck() instanceof TypeDeck.Carried(long width, long deep))) {
