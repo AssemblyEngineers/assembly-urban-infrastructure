@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -275,6 +276,103 @@ final class BridgeWaterTest {
     }
     assertEquals(5, under.size());
     assertEquals(under, written);
+  }
+
+  /// The wide water with none in it: a dry canal.
+  private static BridgeSite canal() {
+    BridgeSite site = wideWater();
+    site.blocks.clear();
+    return site;
+  }
+
+  /// Fills the water's place up to the surface, or dries it, as the game and a sponge would: its
+  /// empty cells, and the blocks there that can be waterlogged.
+  private static void rewater(BridgeSite site, boolean wet) {
+    for (long x = 5; x <= 35; x++) {
+      for (long y = 36; y <= SURFACE; y++) {
+        for (long z = -6; z <= 6; z++) {
+          var at = new Position(x, y, z);
+          BlockState now = site.now(at);
+          if (now.block().equals(wet ? "minecraft:air" : "minecraft:water")) {
+            site.put(at, wet ? water(0) : new BlockState("minecraft:air", Map.of()));
+          } else if (now.properties().containsKey("waterlogged")) {
+            var properties = new HashMap<>(now.properties());
+            properties.put("waterlogged", Boolean.toString(wet));
+            site.put(at, new BlockState(now.block(), properties));
+          }
+        }
+      }
+    }
+  }
+
+  /// What a solve leaves in the cells under the surface where it takes a wall away.
+  private static Set<String> givenBack(Solved solved) {
+    return solved.cells().stream()
+        .filter(cell -> cell.expected() != null && cell.expected().block().equals(PIER))
+        .filter(cell -> cell.at().y() <= SURFACE)
+        .map(cell -> cell.part() == null ? "minecraft:air" : cell.part().content().block())
+        .collect(Collectors.toSet());
+  }
+
+  private static void moveAway(BridgeSite site) {
+    site.bridge.put("path", List.of(new Position(0, 64, 30), new Position(40, 64, 30)));
+  }
+
+  @Test
+  void solvesABridgeAgainOnceItsWaterHasChangedAndGivesBackWhatIsThereNow() {
+    for (boolean filled : new boolean[] {true, false}) {
+      for (String change : List.of("moved at once", "same design", "other span")) {
+        String run = (filled ? "filled, " : "drained, ") + change;
+        BridgeSite site = filled ? canal() : wideWater();
+        site.build(solve(site));
+        rewater(site, filled);
+        if (change.equals("other span")) {
+          site.bridge.put("span", 13L);
+        }
+        Set<String> now = Set.of(filled ? "minecraft:water" : "minecraft:air");
+
+        if (!change.equals("moved at once")) {
+          Solved again = solve(site);
+          Set<Position> under = under(cells(site, again, PIER, filled ? "false" : "true"), SURFACE);
+          assertEquals(Set.of(), under, run);
+          if (change.equals("other span")) {
+            assertEquals(now, givenBack(again), run);
+          }
+          site.build(again);
+          // The history still says what stood there first, and the formation what does now.
+          site.build(solve(site));
+        }
+        moveAway(site);
+        Solved moved = solve(site);
+
+        assertEquals(now, givenBack(moved), run);
+        site.build(moved);
+        solve(site);
+      }
+    }
+  }
+
+  @Test
+  void givesBackGroundThatWasNeitherWaterNorAirWhateverItsWaterDoes() {
+    Position at = foot(wideWater());
+    BridgeSite site = wideWater();
+    site.blocks.put(at, "minecraft:sand");
+    site.build(solve(site));
+    rewater(site, false);
+    site.build(solve(site));
+    moveAway(site);
+
+    Solved moved = solve(site);
+
+    assertEquals(
+        "minecraft:sand",
+        moved.cells().stream()
+            .filter(cell -> cell.at().equals(at))
+            .findFirst()
+            .orElseThrow()
+            .part()
+            .content()
+            .block());
   }
 
   @Test
