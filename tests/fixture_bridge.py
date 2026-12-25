@@ -799,18 +799,19 @@ def piers_in_wide_water(runtime, target):
         assert not gained, sorted(gained)[:8]
 
 
-def verify_bridges(runtime, target):
-    own_paths(runtime, target)
-    piers_in_wide_water(runtime, target)
-    carrying_a_road(runtime, target)
-    crossing_a_road(runtime, target)
-    earthworks_at_the_abutments(runtime, target)
-    a_changed_span(runtime, target)
-    a_moved_pier(runtime, target)
-    a_moved_arch_and_a_moved_suspension_bridge(runtime, target)
-    a_built_block_in_the_way(runtime, target)
-    earthworks_beside_a_hill(runtime, target)
-    changes_under_a_climbing_road(runtime, target)
-    changes_under_torches(runtime, target)
-    a_tree_an_earthwork_felled_too(runtime, target)
-    print("solved and planned bridges of five types, over a road and between earthworks")
+# Each has sites of its own, so they can run side by side.
+BRIDGE_CHECKS = (
+    own_paths,
+    piers_in_wide_water,
+    carrying_a_road,
+    crossing_a_road,
+    earthworks_at_the_abutments,
+    a_changed_span,
+    a_moved_pier,
+    a_moved_arch_and_a_moved_suspension_bridge,
+    a_built_block_in_the_way,
+    earthworks_beside_a_hill,
+    changes_under_a_climbing_road,
+    changes_under_torches,
+    a_tree_an_earthwork_felled_too,
+)

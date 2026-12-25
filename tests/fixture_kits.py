@@ -6,6 +6,7 @@ to work out how the walls, panes and fences among them connect. Last, test struc
 built-in bridge type with each kit.
 """
 
+import functools
 import json
 import re
 import shutil
@@ -15,7 +16,7 @@ import zipfile
 from fixture_acceptance import STRUCTURE_FILES, accept_solution
 from fixture_ae import run, solve_stale
 from fixture_capture import GROUND_Y, MIN_Y, PLANE, RISE, planned_cells, save_capture, world
-from fixture_publication import private_site
+from fixture_parallel import on_private_site
 from fixture_road import ROAD_FILES
 from fixture_runtime import ROOT, validate_runtime
 import shipped_kits
@@ -555,28 +556,41 @@ def plan_what_carries_a_slanted_road(ae, site, inputs, name):
     assert_plan(ae, site, inputs)
 
 
-def verify_shipped_kits(runtime, target):
+def leave_no_design(site):
+    for name in ("post.ae", "road.ae", "structure.ae"):
+        (site / name).unlink()
+
+
+def plan_what_a_kit_draws(ae, site):
+    leave_no_design(site)
+    inputs = inputs_with_the_kit_blocks(site)
+    assert_nothing_natural(site)
+    assert_canonical(ae, site)
+    plan_a_structure_of_each_kit(ae, site, inputs)
+    plan_every_section_and_part(ae, site, inputs)
+    plan_lamps_among_hand_built_blocks(ae, site, inputs)
+    plan_parts_on_a_parapet(ae, site, inputs)
+    plan_a_wall_beside_a_slab_or_stair(ae, site, inputs)
+    refuse_what_a_wall_cannot_stand_by(ae, site, inputs)
+
+
+def solve_every_bridge_type(ae, site):
+    leave_no_design(site)
+    solve_every_bridge_type_with_each_kit(ae, site, inputs_with_the_kit_blocks(site))
+
+
+def carry_a_slanted_road(name, ae, site):
+    leave_no_design(site)
+    plan_what_carries_a_slanted_road(ae, site, inputs_with_the_kit_blocks(site), name)
+
+
+def no_kit_block_falls(runtime, target):
     assert_nothing_falls(validate_runtime(runtime))
-    ae = runtime / "ae"
-    with private_site(target) as site:
-        for name in ("post.ae", "road.ae", "structure.ae"):
-            (site / name).unlink()
-        inputs = inputs_with_the_kit_blocks(site)
-        assert_nothing_natural(site)
-        assert_canonical(ae, site)
-        plan_a_structure_of_each_kit(ae, site, inputs)
-        plan_every_section_and_part(ae, site, inputs)
-        plan_lamps_among_hand_built_blocks(ae, site, inputs)
-        plan_parts_on_a_parapet(ae, site, inputs)
-        plan_a_wall_beside_a_slab_or_stair(ae, site, inputs)
-        refuse_what_a_wall_cannot_stand_by(ae, site, inputs)
-    with private_site(target) as site:
-        for name in ("post.ae", "road.ae", "structure.ae"):
-            (site / name).unlink()
-        solve_every_bridge_type_with_each_kit(ae, site, inputs_with_the_kit_blocks(site))
-    for case in carrying_cases():
-        with private_site(target) as site:
-            for name in ("post.ae", "road.ae", "structure.ae"):
-                (site / name).unlink()
-            plan_what_carries_a_slanted_road(ae, site, inputs_with_the_kit_blocks(site), case)
-    print("planned the shipped kits and solved every built-in bridge type with each")
+
+
+KIT_CHECKS = (
+    no_kit_block_falls,
+    on_private_site(plan_what_a_kit_draws),
+    on_private_site(solve_every_bridge_type),
+    *(on_private_site(functools.partial(carry_a_slanted_road, name)) for name in carrying_cases()),
+)

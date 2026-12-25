@@ -214,6 +214,9 @@ tasks.register('planTest', Exec) {
     dependsOn 'fixtureSite', ':postEngine:forbiddenPostJar'
     inputs.files(configurations.earthworksComponent)
     commandLine python + ['tests/fixture.py', 'verify', runtime]
+    // The checks run side by side, three for every four tasks Gradle may run: the `ae` that each one
+    // waits for keeps more than one processor busy.
+    environment 'AE_PLAN_WORKERS', Math.max(1, gradle.startParameter.maxWorkerCount.intdiv(4) * 3)
     argumentProviders.add({
         [fixtureDirectory.get().asFile.absolutePath,
          componentJar.get().asFile.absolutePath,

@@ -6,7 +6,12 @@ import subprocess
 from fixture_capture import world
 
 
-def run(ae, site, *args, expect=0, timeout=120):
+# Ends a command that hangs. The checks run side by side, on GitHub with four cores between them, so
+# this is far more than one takes when nothing else runs.
+TIMEOUT = 600
+
+
+def run(ae, site, *args, expect=0, timeout=TIMEOUT):
     result = subprocess.run(
         [str(ae), "--json", *args],
         cwd=site,
@@ -29,7 +34,7 @@ def selectors(site):
     return ("--registry", registry, "--snapshot", snapshot)
 
 
-def solve_stale(ae, site, inputs, timeout=120):
+def solve_stale(ae, site, inputs, timeout=TIMEOUT):
     """Solve every pending element, and give each result by element name in the order they ran."""
     events = run(ae, site, "solve", "--stale", *inputs, timeout=timeout)
     assert events[-1]["event"] == "finished", events[-1]

@@ -12,7 +12,7 @@ from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import AIR, planned_cells
 from fixture_kits import with_hand_built
-from fixture_publication import private_site
+from fixture_parallel import on_private_site
 from fixture_road import ROAD_FILES, formation_rows
 from fixture_runtime import ROOT
 from fixture_structure import MOVED_ROAD_LINE, ROAD_LINE, edit
@@ -358,25 +358,33 @@ def refuse_a_cycle(ae, site, inputs):
     assert [saved(site, name) for name in ALL] == before
 
 
-def verify_staleness(runtime, target):
-    ae = runtime / "ae"
-    with private_site(target) as site:
-        declare(site)
-        follow_a_build(ae, site, selectors(site))
+def follow_a_build_of_the_site(ae, site):
+    declare(site)
+    follow_a_build(ae, site, selectors(site))
 
-    with private_site(target) as site:
-        declare(site)
-        inputs = selectors(site)
-        settle(ae, site, inputs, ALL)
-        check_formation(site)
-        follow_the_structure(ae, site, inputs)
-        follow_the_earthwork(ae, site, inputs)
-        follow_a_road_solved_alone(ae, site, inputs)
-        follow_the_road(ae, site, inputs)
-        follow_the_site(ae, site, inputs)
-        refuse_a_cycle(ae, site, inputs)
 
-    for follow in (follow_a_built_bridge, shorten_a_built_bridge, follow_a_road_over_gentle_banks):
-        with private_site(target) as site:
-            follow(ae, site)
-    print("solved a road, a structure and an earthwork in order")
+def follow_edits_in_order(ae, site):
+    declare(site)
+    inputs = selectors(site)
+    settle(ae, site, inputs, ALL)
+    check_formation(site)
+    follow_the_structure(ae, site, inputs)
+    follow_the_earthwork(ae, site, inputs)
+    follow_a_road_solved_alone(ae, site, inputs)
+    follow_the_road(ae, site, inputs)
+    follow_the_site(ae, site, inputs)
+    refuse_a_cycle(ae, site, inputs)
+
+
+STALENESS_CHECKS = tuple(
+    map(
+        on_private_site,
+        (
+            follow_a_build_of_the_site,
+            follow_edits_in_order,
+            follow_a_built_bridge,
+            shorten_a_built_bridge,
+            follow_a_road_over_gentle_banks,
+        ),
+    )
+)

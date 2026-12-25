@@ -335,10 +335,9 @@ def assert_edits_make_stale(ae, site, found, inputs, scratch):
         assert names == expected, (path, sorted(names ^ expected))
 
 
-def verify_types(runtime, target):
+def solve_every_type(runtime, target):
     """Every built-in type on a straight and a curved line with each shipped kit: the designs and
-    the golden results are current, a plan repeats and an edit reaches what uses it."""
-    validate_runtime(runtime)
+    the golden results are current, and an edit reaches what uses it."""
     ae = runtime / "ae"
     assert_designs()
     found = type_cases.cases()
@@ -347,8 +346,15 @@ def verify_types(runtime, target):
         inputs = prepare(site, found)
         assert_goldens(results(ae, site, found, inputs))
         assert_edits_make_stale(ae, site, found, inputs, site.parent)
-    assert_repeats(ae, target)
     print(f"solved and planned the built-in types: {len(found)} golden results")
+
+
+def plan_every_type_again(runtime, target):
+    """A plan repeats."""
+    assert_repeats(runtime / "ae", target)
+
+
+TYPE_CHECKS = (solve_every_type, plan_every_type_again)
 
 
 def write(runtime, target):

@@ -12,7 +12,7 @@ from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import planned_cells
 from fixture_kits import inputs_with_the_kit_blocks, with_hand_built
-from fixture_publication import private_site
+from fixture_parallel import on_private_site
 from fixture_road import ROAD_FILES, formation_rows
 from fixture_structure import edit
 
@@ -364,30 +364,32 @@ def split_a_slant_and_a_curve(ae, site):
     assert cells_of(event) == HIGH_END, event
 
 
-def verify_carried(runtime, target):
-    ae = runtime / "ae"
-    cases = (
-        delete_the_bridge,
-        shorten_the_bridge,
-        repoint_the_bridge,
-        point_the_bridge_at_the_spur,
-        double_the_bridge,
-        double_the_bridge_in_one_file,
-        interleave_two_bridges,
-        solve_the_road_over_the_standing_bridge,
-        solve_the_road_over_abutments_in_its_ground,
-        split_a_slant_and_a_curve,
+def carry_with_a_wall(ae, site):
+    # The crest follows the ground beside the wall, which is kept well under the deck here, so that
+    # the two set no cell twice.
+    carry_with_walls_and_tunnels(ae, site, "test_wall", "type = std_headwall", "ground = -60")
+
+
+def carry_with_a_tunnel(ae, site):
+    carry_with_walls_and_tunnels(ae, site, "test_tunnel", "type = std_bored")
+
+
+CARRIED_CHECKS = tuple(
+    map(
+        on_private_site,
+        (
+            delete_the_bridge,
+            shorten_the_bridge,
+            repoint_the_bridge,
+            point_the_bridge_at_the_spur,
+            double_the_bridge,
+            double_the_bridge_in_one_file,
+            interleave_two_bridges,
+            solve_the_road_over_the_standing_bridge,
+            solve_the_road_over_abutments_in_its_ground,
+            split_a_slant_and_a_curve,
+            carry_with_a_wall,
+            carry_with_a_tunnel,
+        ),
     )
-    for case in cases:
-        with private_site(target) as site:
-            case(ae, site)
-    carriers = (
-        # The crest follows the ground beside the wall, which is kept well under the deck here, so
-        # that the two set no cell twice.
-        ("test_wall", "type = std_headwall", "ground = -60"),
-        ("test_tunnel", "type = std_bored"),
-    )
-    for kind, *members in carriers:
-        with private_site(target) as site:
-            carry_with_walls_and_tunnels(ae, site, kind, *members)
-    print("carried a road, and found the stretches that nothing carries")
+)

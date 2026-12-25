@@ -209,8 +209,4 @@ def check_a_copied_type(runtime, target):
         assert max(y for _, y, _ in changed["far"]) > max(y for _, y, _ in original["far"])
 
 
-def verify_library(runtime, target, component, earthworks):
-    check_the_library_alone(runtime, component, earthworks)
-    check_a_new_bridge(runtime, target)
-    check_a_copied_type(runtime, target)
-    print("checked the built-in types of the library")
+LIBRARY_CHECKS = (check_a_new_bridge, check_a_copied_type)
