@@ -62,14 +62,6 @@ record BridgeChanges(
     List<VegetationClearing.Clear> clears =
         BridgeClearing.clears(design, record, room, set.keySet());
     List<Position> trees = BridgeClearing.felled(design, record, clears);
-    // Nothing of a tree that the plan clears is what was there before the bridge.
-    record.fell(
-        clears.stream()
-            .filter(clear -> SupportBlocks.tree(clear.predecessor()))
-            .map(VegetationClearing.Clear::cell)
-            .filter(at -> set.containsKey(at) && !record.owns(at))
-            .collect(Collectors.toSet()));
-
     set.forEach((at, state) -> {
       // What may not be replaced is left out, for the check to refuse in its own words.
       if (replaceable(design, at)) {
@@ -117,8 +109,13 @@ record BridgeChanges(
     }
     requireOwnBlocksOffTheCarriedDeck(design, changes.restorations());
     for (GroundHistory.Restoration back : changes.restorations()) {
+      // Nothing of a tree comes back where the bridge built on it. Where an accepted solve was
+      // never built, the tree still stands there and is left.
+      boolean felled =
+          SupportBlocks.tree(back.original())
+              && !back.predecessor().block().equals(back.original().block());
       Part ground =
-          air(back.original())
+          air(back.original()) || felled
               ? null
               : Part.earth(Bridge.GROUND, "ground", back.original(), Firmness.YIELDING);
       cells.put(back.cell(), new SolvedCell(back.cell(), back.predecessor(), ground));
