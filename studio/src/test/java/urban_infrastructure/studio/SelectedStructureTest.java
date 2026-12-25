@@ -1,7 +1,10 @@
 package urban_infrastructure.studio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -21,7 +24,12 @@ class SelectedStructureTest {
       """;
 
   private static Optional<String> kind(String text, String name) {
-    return SelectedStructure.find(text, name, KINDS).map(SelectedStructure::kind);
+    return Optional.ofNullable(SelectedStructure.find(text, name, KINDS).structure())
+        .map(SelectedStructure::kind);
+  }
+
+  private static boolean read(String text, String name) {
+    return SelectedStructure.find(text, name, KINDS).read();
   }
 
   @Test
@@ -59,5 +67,29 @@ class SelectedStructureTest {
   @Test
   void readsBrokenTextAsFarAsItGoes() {
     assertEquals(Optional.of("bridge"), kind("bridge arch { carries = \"unfinished", "arch"));
+  }
+
+  @Test
+  void saysWhenBrokenTextKeepsItFromTheElement() {
+    for (var above :
+        List.of(
+            "post extra { size = 3; }",
+            "Post extra { }",
+            "post extra { size = ",
+            "post extra { note = \"unfinished",
+            "}",
+            "\uFEFF")) {
+      var text = above + "\nbridge arch { width = 5 }\n";
+
+      assertEquals(Optional.empty(), kind(text, "arch"), above);
+      assertFalse(read(text, "arch"), above);
+    }
+  }
+
+  @Test
+  void countsAnElementThatIsNoStructureAsRead() {
+    assertTrue(read(TEXT, "main_street"));
+    assertTrue(read(TEXT + "# a last comment", "main_street"));
+    assertTrue(read("road main_street { }\nPost extra { }", "main_street"));
   }
 }
