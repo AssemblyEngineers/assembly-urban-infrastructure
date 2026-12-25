@@ -1,0 +1,32 @@
+// Publish what another extension builds against, into build/api-repository:
+//
+//   ./gradlew publishAllPublicationsToStagingRepository
+//
+// A folder is the only repository here. The version is the build's, so a release passes its own with
+// -Pversion.
+apply plugin: 'maven-publish'
+
+group = 'org.assemblyengine'
+version = rootProject.version
+
+publishing {
+    publications.withType(MavenPublication).configureEach {
+        pom {
+            // The publication names its artifact after this block runs.
+            name = providers.provider { artifactId }
+            url = "https://github.com/AssemblyEngineers/${rootProject.name}"
+            licenses {
+                license {
+                    name = 'Apache License, Version 2.0'
+                    url = 'https://www.apache.org/licenses/LICENSE-2.0'
+                }
+            }
+        }
+    }
+    repositories {
+        maven {
+            name = 'staging'
+            url = rootProject.layout.buildDirectory.dir('api-repository')
+        }
+    }
+}

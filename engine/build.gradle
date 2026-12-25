@@ -28,3 +28,15 @@ tasks.test {
         rootProject.reassembledComponentJar.get().asFile.absolutePath
     systemProperty 'urban_infrastructure.extensionApi', rootProject.extensionApi.tokenize(':').last()
 }
+
+// The component jar is what an engine part compiles against and what a site installs.
+apply from: rootProject.file('gradle/api-publication.gradle')
+publishing {
+    publications {
+        component(MavenPublication) {
+            artifactId = 'urban-infrastructure'
+            artifact(tasks.named('urbanInfrastructureJar'))
+            pom { description = 'Urban Infrastructure component jar for an Assembly Engine site.' }
+        }
+    }
+}
