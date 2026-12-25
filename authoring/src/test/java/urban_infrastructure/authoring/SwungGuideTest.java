@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Solution;
@@ -216,6 +218,84 @@ final class SwungGuideTest {
     climbing.bridge.put("path", List.of(new Position(0, 64, 0), new Position(40, 70, 0)));
     climbing.types = site.types;
     climbing.solved();
+  }
+
+  /// Arch ribs beside a deck 7 wide that lean in over it and step across on the way, with the
+  /// type's abutment members and the supports' bearing as given.
+  private static BridgeSite ribs(String abutments, String bearing) {
+    var site = BridgeSite.straight("t", 40);
+    site.bridge.put("width", 7L);
+    site.types =
+        """
+        bridge_type t {
+          %s
+          max_span = 96
+          guides = [{ name = arch side = both across = 1 join = smooth part = rib }]
+          points = [
+            { guide = arch at = 0 },
+            { guide = arch at = 1/4 up = 11 across = -1 },
+            { guide = arch at = 1/2 up = 15 across = -3 },
+            { guide = arch at = 3/4 up = 11 across = -1 },
+            { guide = arch at = 1 }
+          ]
+          supports = [
+            { part = bearing at = 0 to = arch side = both across = 1 long = 1 wide = 1 %s },
+            { part = bearing at = 1 to = arch side = both across = 1 long = 1 wide = 1 %s }
+          ]
+        }
+        """
+            .formatted(abutments, bearing, bearing);
+    return site;
+  }
+
+  /// The blocks that a site's bridge sets above its deck.
+  private static Set<Position> overTheDeck(BridgeSite site) {
+    site.build(site.accept(site.solved()));
+    return site.changes().keySet().stream().filter(at -> at.y() > 64).collect(Collectors.toSet());
+  }
+
+  @Test
+  void laysAGuideAcrossAGapAsOverAWholeDeck() {
+    BridgeSite gapped = ribs("abutment = abutment", "");
+    gapped.bridge.put("gaps", List.of(Map.of("from", 8L, "to", 12L)));
+
+    Set<Position> across = overTheDeck(gapped);
+
+    assertEquals(overTheDeck(ribs("abutment = abutment", "")), across);
+    assertTrue(across.stream().anyMatch(at -> at.x() == 10), across.toString());
+    assertTrue(
+        gapped.changes().keySet().stream()
+            .noneMatch(at -> at.x() == 10 && at.y() == 64 && at.z() == 0));
+  }
+
+  @Test
+  void laysAGuideOverOpenEndsOfAFloatingBridge() {
+    BridgeSite floating = ribs("abutments = none floating = yes", "bearing = none down = 3");
+
+    Set<Position> open = overTheDeck(floating);
+
+    assertEquals(overTheDeck(ribs("abutment = abutment", "")), open);
+  }
+
+  @Test
+  void hangsALegThatEndsInTheAirUnderTheGuideWhereItHasMovedAcross() {
+    BridgeSite site = site(OUT, "", 0);
+    site.types =
+        site.types.replace("part = m at = 1/2", "part = m at = 1/2 bearing = none down = 5");
+
+    site.build(site.accept(site.solved()));
+
+    // The rib is at height 60, 9 out on each side at station 40, and the leg of 5 is under it.
+    Set<Position> hung =
+        site.changes().keySet().stream()
+            .filter(at -> at.x() == 40 && at.y() < 60)
+            .collect(Collectors.toSet());
+    var expected = new HashSet<Position>();
+    for (long y = 55; y < 60; y++) {
+      expected.add(new Position(40, y, -9));
+      expected.add(new Position(40, y, 9));
+    }
+    assertEquals(expected, hung);
   }
 
   /// Keeps the ground under both legs of a pier at station 40 and an offset.

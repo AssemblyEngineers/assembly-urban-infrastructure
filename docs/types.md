@@ -479,6 +479,12 @@ the high station, where the fill stays above the road, and a solve stops where n
 take it. A guide that would take a cell of a tunnel's clear space stops the solve as any guide
 does.
 
+Points say where a guide is, and what the deck and the supports of a bridge do stays as it is for
+any guide. Across a [gap](../README.md#bridges) a guide is laid as over a whole deck, its joins
+included, and there is no deck there to keep clear. At an open end it runs to its last point. A
+support with `bearing = none` whose `to` names it hangs from where the guide holds it, and moves
+across with it. Neither `floating` nor the request's `max_step` moves a guide.
+
 ### Sections
 
 A record here draws a section of the kit along a guide, or one block of a role. Use a section for a
