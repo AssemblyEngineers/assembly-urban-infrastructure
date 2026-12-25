@@ -20,6 +20,9 @@ import urban_infrastructure.SolvedSupport;
 final class DrawingWriter {
   private static final int NONE = -1;
 
+  /// The most characters that a string of the table has.
+  private static final int LONGEST = 255;
+
   private static final Comparator<SolvedDrawing.Mark> MARK_ORDER =
       Comparator.comparing(SolvedDrawing.Mark::kind)
           .thenComparingInt(SolvedDrawing.Mark::station)
@@ -93,7 +96,12 @@ final class DrawingWriter {
     var data = new DataOutputStream(lists);
     tracks(data, drawing);
     marks(data, kept(drawing.marks(), MARKS_KEPT, Solved.MAX_MARKS, MARK_ORDER));
-    bands(data, kept(drawing.bands(), BANDS_KEPT, Solved.MAX_BANDS, BAND_ORDER));
+    // A name may be longer than a string of the table, and a cut one would name something else.
+    var named =
+        drawing.bands().stream()
+            .filter(band -> band.name().map(name -> name.text().length()).orElse(0) <= LONGEST)
+            .toList();
+    bands(data, kept(named, BANDS_KEPT, Solved.MAX_BANDS, BAND_ORDER));
     var held =
         drawing.lines().stream()
             .filter(line -> line.positions().size() <= Solved.MAX_POSITIONS)
@@ -209,11 +217,13 @@ final class DrawingWriter {
   }
 
   private static void token(DataOutputStream data, String text) throws IOException {
-    if (!text.matches("[a-z0-9_:./-]{1,255}")) {
+    if (!text.matches("[a-z0-9_:./-]{1," + LONGEST + "}")) {
       throw new IllegalArgumentException(
           "This cannot be saved: \""
               + text
-              + "\" is not 1 to 255 characters from a to z, 0 to 9 and _ : . / -.");
+              + "\" is not 1 to "
+              + LONGEST
+              + " characters from a to z, 0 to 9 and _ : . / -.");
     }
     data.writeByte(text.length());
     data.writeBytes(text);

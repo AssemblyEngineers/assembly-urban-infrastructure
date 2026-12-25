@@ -99,8 +99,8 @@ A solution over the limit of the file, of a table or of the line stops the solve
 says so and what to split. The drawing never stops a solve. Where a list of it would pass its limit,
 the writer leaves entries out: of the bands it keeps those with the least room to spare, of the marks
 first the supports that were moved or left out, and of the tracks and lines the first in their order.
-A line with more positions than a line holds is left out. A drawing that would take the file past its
-limit is left out whole. A section takes 20 bytes and a cell 20, so a file has room for about
+A line with more positions than a line holds is left out, and so is a band whose road has a name of
+more than 255 characters. A drawing that would take the file past its limit is left out whole. A section takes 20 bytes and a cell 20, so a file has room for about
 800,000 of them together. A carried box takes 24, and the list has no limit but the file's. The
 reader refuses a larger file without reading it.
 
@@ -415,12 +415,14 @@ Both stations are stations of the structure.
 #### Bands
 
 The kinds are `road`, a roadway of an element that `crosses` names, and `water`. A road or water that
-the structure passes twice has a band for each time. A time is a group of the columns that have it
-below: two columns are of one group when they touch, at a side or a corner, and their stations are no
-further apart than the deck is wide. The band runs from the least to the greatest station of its
-group, so two bands can share stations. A station in a gap has no band over it: a column that
-belongs to such a station counts for none, and what is below on the two sides of a gap is never one
-group.
+the structure passes twice has a band for each time. The columns that have it below are grouped first:
+two columns are of one group when they touch, at a side or a corner, and their stations are no
+further apart than the deck is wide. Groups of one road or of the water whose stations overlap or
+follow on each other are one time, so a road between two crossbeams has one band. The band runs from
+the first station of its groups to the last and gives the least room among them. Groups with a
+station between them stay apart. A station in a gap has no band over it: a column that belongs to
+such a station counts for none, and what is below on the two sides of a gap is never one group or one
+time.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -428,7 +430,7 @@ group.
 | first station, last station | 2 integers | The stations it lies under, both of the structure |
 | surface | integer | The world height of its surface block, in the column where the clear height is least, and of two columns with as little, the higher one |
 | clear height asked | integer | `clear_over_road` or `clear_over_water` when the structure was solved |
-| clear height found | integer | The least number of blocks that are clear over a surface in one column. Over a road it is up to the lowest block of the structure, whatever that block is part of. Over water it is up to the lowest block of the deck or of what hangs from it, or to the end of a support that ends in the air. Other supports, caps and abutments do not count. Both are what the check of the clear height holds the structure to |
+| clear height found | integer | The least number of blocks that are clear over a surface in one column. Over a road it is up to the lowest block of the structure, whatever that block is part of, or of the deck that it carries. Over water it is up to the lowest block of the deck or of what hangs from it, or to the end of a support that ends in the air. Other supports, caps and abutments do not count. Both are what the check of the clear height holds the structure to |
 
 Studio draws a band as short when the height found is below the one asked. It takes the one asked
 from the design as it is now where the design writes it, and from here where not.

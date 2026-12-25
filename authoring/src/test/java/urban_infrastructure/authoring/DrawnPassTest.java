@@ -38,6 +38,16 @@ final class DrawnPassTest {
     assertEquals(2, of(below(0, 0, 0, 2)).size());
   }
 
+  @Test
+  void joinsGroupsWhoseStationsOverlapOrFollowOnEachOther() {
+    // Stations 5, 0 to 4 and 1 to 2 in the order of their columns, none of which touch.
+    var below = below(-9, 5, 0, 0, 0, 1, 0, 2, 0, 3, 0, 4, 5, 1, 5, 2);
+    below.put(new Position(5, 0, 2), new StructureDrawing.Crossing(39, 3));
+
+    assertEquals(
+        List.of(new StructureDrawing.Pass(0, 5, new StructureDrawing.Crossing(39, 3))), of(below));
+  }
+
   /// Two legs of a path that come near each other.
   @Test
   void keepsApartColumnsThatTouchFurtherAlongThanTheDeckIsWide() {

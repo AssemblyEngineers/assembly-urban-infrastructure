@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.IntFunction;
@@ -208,15 +209,17 @@ final class StructureDrawing {
     }
   }
 
-  /// The clear heights over roads, in each column that has a block of the structure over one, which
-  /// is up to the lowest such block, as the check of the clear height counts it. A road at the
-  /// height of the line or over it passes the structure another way.
+  /// The clear heights over roads, in each column that has a block of the structure or of the deck
+  /// it carries over one, which is up to the lowest such block, as the check of the clear height
+  /// counts it. A road at the height of the line or over it passes the structure another way.
   ///
   /// @param asked the clear height that the solve asked for over a road
+  /// @param carried the blocks of the deck that the structure carries along its stretch, none where
+  ///   it has its own
   /// @param width how many blocks the structure's deck is wide
   List<SolvedDrawing.Band> roads(
-      List<Supports.Below> roads, long asked, Lowered lowered, long width) {
-    Map<Position, TreeSet<Long>> blocks = blocks(lowered);
+      List<Supports.Below> roads, long asked, Lowered lowered, Set<Position> carried, long width) {
+    Map<Position, TreeSet<Long>> blocks = blocks(lowered, carried);
     var bands = new ArrayList<SolvedDrawing.Band>();
     for (Supports.Below road : roads) {
       var under = new TreeMap<Position, Crossing>(COLUMN_ORDER);
@@ -233,18 +236,24 @@ final class StructureDrawing {
     return bands;
   }
 
-  /// The heights of the blocks that the structure sets, by the column at height 0.
-  private static Map<Position, TreeSet<Long>> blocks(Lowered lowered) {
+  /// The heights of the blocks that the structure sets and of those of the carried deck, by the
+  /// column at height 0.
+  private static Map<Position, TreeSet<Long>> blocks(Lowered lowered, Set<Position> carried) {
     var blocks = new HashMap<Position, TreeSet<Long>>();
     lowered
         .cells()
         .forEach((at, cell) -> {
           if (cell.part().isPresent()) {
-            var column = new Position(at.x(), 0, at.z());
-            blocks.computeIfAbsent(column, _ -> new TreeSet<>()).add(at.y());
+            add(blocks, at);
           }
         });
+    carried.forEach(at -> add(blocks, at));
     return blocks;
+  }
+
+  private static void add(Map<Position, TreeSet<Long>> blocks, Position at) {
+    var column = new Position(at.x(), 0, at.z());
+    blocks.computeIfAbsent(column, _ -> new TreeSet<>()).add(at.y());
   }
 
   /// The clear heights over the water that shows under the structure.
@@ -323,8 +332,10 @@ final class StructureDrawing {
   record Pass(int first, int last, Crossing least) {}
 
   /// The passes of a thing under the structure, from the columns that have it below. Two columns
-  /// are of one pass when they touch, at a side or a corner, and their stations are no further
+  /// are of one group when they touch, at a side or a corner, and their stations are no further
   /// apart than the deck is wide, so that two legs of a path that come near each other stay apart.
+  /// Groups whose stations overlap or follow on each other are one pass: a thing between two
+  /// crossbeams has columns on both sides that do not touch.
   static List<Pass> passes(
       Map<Position, Crossing> below, ToIntFunction<Position> station, long width) {
     var left = new TreeMap<Position, Crossing>(COLUMN_ORDER);
@@ -350,7 +361,25 @@ final class StructureDrawing {
       }
       passes.add(new Pass(first, last, least));
     }
-    return passes;
+    return joined(passes);
+  }
+
+  private static List<Pass> joined(List<Pass> groups) {
+    var joined = new ArrayList<Pass>();
+    for (Pass group : groups.stream().sorted(Comparator.comparingInt(Pass::first)).toList()) {
+      Pass before = joined.isEmpty() ? null : joined.getLast();
+      if (before != null && group.first() <= before.last() + 1) {
+        joined.set(
+            joined.size() - 1,
+            new Pass(
+                before.first(),
+                Math.max(before.last(), group.last()),
+                before.least().tighter(group.least())));
+      } else {
+        joined.add(group);
+      }
+    }
+    return joined;
   }
 
   /// The eight columns that touch one.

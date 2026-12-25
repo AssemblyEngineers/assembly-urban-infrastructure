@@ -69,6 +69,29 @@ final class BridgeDrawingTest {
     }
   }
 
+  /// A bridge that carries a road 5 wide on a straight line at height 64 toward +x.
+  private static BridgeSite carrying(String type, long length) {
+    BridgeSite site = BridgeSite.straight(type, length);
+    site.road.put("line", site.bridge.remove("path"));
+    site.road.put("width", 5L);
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+    return site;
+  }
+
+  /// The second road, which the bridge crosses at right angles.
+  private static void crossedByLane(BridgeSite site, long x, long y, long width) {
+    site.lane.put("line", List.of(new Position(x, y, -30), new Position(x, y, 30)));
+    site.lane.put("width", width);
+    site.bridge.put("crosses", List.of(site.laneName));
+  }
+
+  /// A band over the second road, where 4 blocks were asked for.
+  private static SolvedDrawing.Band lane(int first, int last, long surface, long found) {
+    return new SolvedDrawing.Band(
+        "road", Optional.of(new Name("lane")), first, last, surface, 4, found);
+  }
+
   private static SolvedDrawing drawn(BridgeSite site) {
     return DrawnSolve.of(site.solved().data());
   }
@@ -158,6 +181,21 @@ final class BridgeDrawingTest {
             new SolvedDrawing.Line(
                 "face", List.of(new Position(40, 64, -1), new Position(40, 64, 2)))),
         drawn(crossing()).lines());
+  }
+
+  /// The abutments of a bridge along z face south at its start and north at its end.
+  @Test
+  void facesTheSouthSideOfABlockAtOneEndAndTheNorthSideAtTheOther() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(0, 64, 40)));
+
+    assertEquals(
+        List.of(
+            new SolvedDrawing.Line(
+                "face", List.of(new Position(-1, 64, 1), new Position(2, 64, 1))),
+            new SolvedDrawing.Line(
+                "face", List.of(new Position(-1, 64, 40), new Position(2, 64, 40)))),
+        drawn(site).lines());
   }
 
   @Test
@@ -297,6 +335,78 @@ final class BridgeDrawingTest {
     site.bridge.put("crosses", List.of("road"));
 
     assertEquals(List.of(), bands(drawn(site), "road"));
+  }
+
+  /// The deck of a carried road belongs to the road, and there is as much room under it as under a
+  /// deck of the bridge's own.
+  @ParameterizedTest
+  @ValueSource(longs = {5, 8, 14})
+  void givesTheClearHeightUnderACarriedDeckAsUnderItsOwn(long under) {
+    var expected = List.of(lane(23, 27, 64 - under, under - 1));
+    BridgeSite own = BridgeSite.straight("std_piers", 60);
+    own.bridge.put("width", 5L);
+    BridgeSite carried = carrying("std_piers", 60);
+
+    for (BridgeSite site : List.of(own, carried)) {
+      crossedByLane(site, 25, 64 - under, 5);
+      assertEquals(expected, bands(drawn(site), "road"));
+    }
+  }
+
+  @Test
+  void givesNoClearHeightUnderTheCarriedDeckPastTheStructuresStretch() {
+    BridgeSite site = carrying("std_piers", 60);
+    site.bridge.put("from", 0L);
+    site.bridge.put("to", 30L);
+    crossedByLane(site, 45, 56, 5);
+
+    assertEquals(List.of(), bands(drawn(site), "road"));
+  }
+
+  /// The table of strings takes 255 characters, and the Engine's names have no limit.
+  @ParameterizedTest
+  @ValueSource(ints = {255, 256})
+  void leavesOutTheBandOfARoadWhoseNameTheFileCannotHold(int length) {
+    BridgeSite site = BridgeSite.straight("std_piers", 60);
+    site.laneName = "a".repeat(length);
+    crossedByLane(site, 25, 56, 5);
+
+    List<SolvedDrawing.Band> roads = bands(drawn(site), "road");
+
+    assertEquals(
+        length == 255 ? List.of(site.laneName) : List.of(),
+        roads.stream().map(band -> band.name().orElseThrow().text()).toList());
+  }
+
+  /// A road over the deck that the chords of the bridge pass over in turn. The check holds the
+  /// chords to the clear height over it, and it is not below the bridge.
+  @Test
+  void leavesOutARoadBetweenTheDeckAndAChordOverIt() {
+    BridgeSite site = BridgeSite.straight("high", 40);
+    site.types =
+        site.types
+            + "bridge_type high { abutments = none floating = yes guides = ["
+            + "{ name = edge side = both },"
+            + "{ name = chord side = both across = 1 up = 8 part = chord } ] }\n";
+    crossedByLane(site, 24, 67, 3);
+
+    assertEquals(List.of(), bands(drawn(site), "road"));
+  }
+
+  /// Inside the corner two columns of water touch, at stations 18 and 23.
+  @Test
+  void joinsTouchingColumnsAsManyStationsApartAsTheDeckIsWide() {
+    BridgeSite site = BridgeSite.straight("std_piers", 20);
+    site.bridge.put(
+        "path", List.of(new Position(0, 64, 0), new Position(20, 64, 0), new Position(20, 64, 20)));
+    site.bridge.put("width", 5L);
+    site.blocks.put(new Position(18, 41, 2), "minecraft:water");
+    site.blocks.put(new Position(18, 41, 3), "minecraft:water");
+
+    List<SolvedDrawing.Band> water = bands(drawn(site), "water");
+
+    assertEquals(List.of(18), water.stream().map(SolvedDrawing.Band::first).toList());
+    assertEquals(List.of(23), water.stream().map(SolvedDrawing.Band::last).toList());
   }
 
   /// A support two stations long is moved past the middle of the bridge, from either side.
@@ -523,6 +633,18 @@ final class BridgeDrawingTest {
             .filter(mark -> mark.station() > 10 && mark.station() < 30)
             .allMatch(mark -> mark.outcome() == SolvedSupport.SKIPPED),
         drawing.marks().toString());
+  }
+
+  @Test
+  void takesTheLinesHeightForTheGroundThatRisesOverTheDeck() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (x, _) -> x >= 10 && x <= 30 ? 66 : 40;
+
+    SolvedDrawing drawing = drawn(site);
+
+    for (int station = 10; station <= 30; station++) {
+      assertEquals(OptionalLong.of(64), height(drawing, "ground", station), "" + station);
+    }
   }
 
   @Test

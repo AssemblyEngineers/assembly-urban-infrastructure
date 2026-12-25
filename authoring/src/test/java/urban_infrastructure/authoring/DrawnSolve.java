@@ -31,7 +31,7 @@ final class DrawnSolve {
 
   private SolvedDrawing read() {
     for (int i = data.getInt(); i > 0; i--) {
-      var text = new byte[data.get()];
+      var text = new byte[data.get() & 255];
       data.get(text);
       strings.add(new String(text, StandardCharsets.US_ASCII));
     }

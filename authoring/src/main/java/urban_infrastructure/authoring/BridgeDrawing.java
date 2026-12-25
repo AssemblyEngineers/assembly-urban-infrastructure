@@ -50,7 +50,12 @@ final class BridgeDrawing {
     long width = design.asked().right() - design.asked().left() + 1;
     var bands =
         new ArrayList<SolvedDrawing.Band>(
-            drawn.roads(design.crossed(), design.clearOverRoad(), lowered, width));
+            drawn.roads(
+                design.crossed(),
+                design.clearOverRoad(),
+                lowered,
+                design.carried().stretch(),
+                width));
     bands.addAll(
         drawn.water(BridgeCheck.overWater(design, lowered), design.clearOverWater(), width));
     return drawn.drawing(tracks, marks, bands, faces(design));

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.assemblyengine.engine.plan.lower.EngineLowering;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
@@ -47,6 +48,34 @@ final class DrawnBandTest {
     road(site, 3, new Position(-40, 50, 0), new Position(30, 50, 70));
 
     assertEquals(1, bands(site, "road").size());
+  }
+
+  /// The trusses stand a column outside the deck, and only the crossbeams fill that column, so a
+  /// road between two of them has columns under the two trusses and the deck that do not touch.
+  @Test
+  void givesOneBandToARoadThatPassesBetweenTwoCrossbeams() {
+    BridgeSite site = bridge("std_truss", 5, new Position(0, 64, 0), new Position(60, 64, 0));
+    road(site, 3, new Position(27, 45, -30), new Position(27, 45, 30));
+
+    assertEquals(List.of(lane(26, 28, 45, 18)), bands(site, "road"));
+  }
+
+  /// A short road along the arch, under crossbeams over the deck and between those under it.
+  @Test
+  void countsTheCarriedDeckWhereItIsLowerThanTheBracingOverIt() {
+    BridgeSite site = bridge("std_arch", 5, new Position(0, 64, 0), new Position(60, 64, 0));
+    site.road.put("line", site.bridge.remove("path"));
+    site.road.put("width", site.bridge.remove("width"));
+    site.bridge.put("carries", "road");
+    road(site, 3, new Position(29, 50, 0), new Position(30, 50, 0));
+
+    assertEquals(List.of(lane(29, 30, 50, 13)), bands(site, "road"));
+  }
+
+  /// A band over the road that the bridge crosses, where 4 blocks were asked for.
+  private static SolvedDrawing.Band lane(int first, int last, long surface, long found) {
+    return new SolvedDrawing.Band(
+        "road", Optional.of(new Name("lane")), first, last, surface, 4, found);
   }
 
   private static BridgeSite bridge(String type, long width, Position... path) {

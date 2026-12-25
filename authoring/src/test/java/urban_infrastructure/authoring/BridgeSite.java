@@ -49,8 +49,10 @@ final class BridgeSite {
 
   final Map<String, Object> road = new HashMap<>();
 
-  /// A second element like the road, called `lane`.
+  /// A second element like the road, called `lane` unless a test calls it something else.
   final Map<String, Object> lane = new HashMap<>();
+
+  String laneName = "lane";
 
   /// How the forms of a solve become cells. The stand-in lays level straight lines only.
   Function<List<Form>, Lowering> engine = BridgeSite::lower;
@@ -232,7 +234,7 @@ final class BridgeSite {
     Map<String, Element> named = TypeText.read(types);
     Element structure = element("arch", bridge, files);
     Element host = element("road", road, roadFiles);
-    Element other = element("lane", lane, Map.of());
+    Element other = element(laneName, lane, Map.of());
     Setting none = setting(null);
     return proxy(
         Problem.class,
@@ -243,8 +245,7 @@ final class BridgeSite {
                 String wanted = ((Name) arguments[0]).text();
                 yield switch (wanted) {
                   case "road" -> host;
-                  case "lane" -> other;
-                  default -> named.get(wanted);
+                  default -> wanted.equals(laneName) ? other : named.get(wanted);
                 };
               }
               case "bounds" -> bounds;
