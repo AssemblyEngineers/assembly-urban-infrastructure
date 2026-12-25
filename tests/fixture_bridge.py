@@ -188,11 +188,16 @@ def planned(ae, site, inputs):
 
 def assert_report(found, cells, placed, moved=0, skipped=0):
     removed = sum(1 for was, _ in cells.values() if was != "minecraft:air")
+    # Every block of these bridges is a full one in the river's cells, or one the registry gives no
+    # state to waterlog, so each water cell they write loses its water.
+    wet = {"minecraft:water", "minecraft:seagrass"}
+    water = sum(1 for was, to in cells.values() if was in wet and to not in wet)
     expected = {
         "blocks_removed": removed,
         "supports_moved": moved,
         "supports_placed": placed,
         "supports_skipped": skipped,
+        "water_replaced": water,
     }
     assert found == expected, (found, expected)
 

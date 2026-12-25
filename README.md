@@ -852,8 +852,11 @@ so that an earthwork that lists the bridge in `fits` can be solved again once th
 Such an earthwork is solved after it.
 
 The lowerer lays out nothing. It reads the two saved files and refuses with `missing_solution` or
-`stale_solution`. `ae plan` reports for each bridge the supports placed, moved and left out, and the
-blocks other than air that it takes away, in `reports/urban_infrastructure.bridge.json`.
+`stale_solution`. `ae plan` reports for each bridge the supports placed, moved and left out, the
+blocks other than air that it takes away and, as `water_replaced`, the cells of water that hold
+none after the plan, in `reports/urban_infrastructure.bridge.json`. A waterlogged block keeps its
+water, so its cell is not one of them. A plan of a bridge that is already built writes nothing and
+reports 0.
 
 One tool, `bridge`, draws the path of a bridge as points at the height of the deck, or picks a road
 for it to carry and takes its stations. It gives a new bridge on a path `width = 5`, and none to one
