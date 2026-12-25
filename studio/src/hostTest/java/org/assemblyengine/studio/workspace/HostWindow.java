@@ -248,6 +248,11 @@ final class HostWindow implements AutoCloseable {
     return !all(view, JTextComponent.class, shown -> shown.getText().contains(words)).isEmpty();
   }
 
+  /// Whether the drawing tools last said this. On the event thread.
+  boolean said(String words) {
+    return words.equals(view.toolsForTest().session().message());
+  }
+
   /// The design text as Studio holds it, saved or not.
   String design(String file) {
     return view.editorPanel().openDesignText(Path.of(file)).orElse("");
