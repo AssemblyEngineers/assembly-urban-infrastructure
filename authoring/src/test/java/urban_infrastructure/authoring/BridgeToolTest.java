@@ -285,6 +285,17 @@ final class BridgeToolTest {
   }
 
   @Test
+  void refusesARoadForASavedBridgeThatHasRadiiAndNoLine() {
+    for (var radii : List.of(List.<Long>of(), List.of(4L))) {
+      Session session = begin(Map.of("radius", radii));
+
+      assertThrows(ToolInputRefused.class, () -> pick(session, "road"));
+      assertThrows(ToolInputRefused.class, () -> clearPick(session));
+      assertEquals(2, draw(session, PATH.subList(0, radii.size() + 2)).size());
+    }
+  }
+
+  @Test
   void refusesAPathForASavedBridgeThatHasAStationAndNoLine() {
     for (var members :
         List.of(Map.<String, Object>of("from", 4L), Map.<String, Object>of("to", 9L))) {
