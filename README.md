@@ -933,8 +933,8 @@ publishes a kind with no row.
 
 The checks in Studio itself are not part of `check`, since the component builds without a Studio
 checkout. To run them, run `./gradlew :installDist` in a Studio checkout, then name it here. It has
-to be a Studio that lets a tool with a pick be finished without its drawing. The `studioInstaller`
-revision in [`gradle/engine-runtime.json`](gradle/engine-runtime.json) is older than that.
+to be a Studio that lets a tool with a pick be finished without its drawing, as the
+`studioInstaller` revision in [`gradle/engine-runtime.json`](gradle/engine-runtime.json) does.
 
 ```sh
 ./gradlew studioHostTest -PstudioCheckout=../assembly-studio
