@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -10,13 +11,16 @@ import java.util.Map;
 import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.Edit;
+import org.assemblyengine.authoring.api.Pick;
 import org.assemblyengine.authoring.api.SequenceGesture;
 import org.assemblyengine.authoring.api.SequenceInput;
 import org.assemblyengine.authoring.api.Session;
 import org.assemblyengine.authoring.api.ToolDeclaration;
 import org.assemblyengine.authoring.api.ToolInputRefused;
+import org.assemblyengine.authoring.api.ToolRange;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
@@ -25,6 +29,10 @@ final class BridgeToolTest {
       List.of(new Position(0, 64, 0), new Position(20, 66, 0), new Position(20, 66, 12));
 
   private static ToolDeclaration declared() {
+    return declared("bridge");
+  }
+
+  private static ToolDeclaration declared(String name) {
     var tools = new ArrayList<ToolDeclaration>();
     BridgeTool.register(
         (AuthoringRegistry)
@@ -35,12 +43,19 @@ final class BridgeToolTest {
                   tools.add((ToolDeclaration) arguments[0]);
                   return null;
                 }));
-    return tools.getFirst();
+    return tools.stream()
+        .filter(tool -> tool.name().equals(new Name(name)))
+        .findFirst()
+        .orElseThrow();
   }
 
   /// A session on a bridge that writes these members.
   private static Session begin(Map<String, Object> members) {
-    return declared()
+    return begin("bridge", members);
+  }
+
+  private static Session begin(String tool, Map<String, Object> members) {
+    return declared(tool)
         .tool()
         .begin(
             (Element)
@@ -55,6 +70,23 @@ final class BridgeToolTest {
 
   private static List<String> draw(Session session, List<Position> points) {
     session.gesture(new SequenceInput(points));
+    return written(session);
+  }
+
+  /// A session of the road tool on a bridge that the design does not have yet.
+  private static Session onNewBridge() {
+    return declared("bridge_on_road").tool().scratch(new Name("bridge"), new Name("arch"));
+  }
+
+  private static void pick(Session session, String road) {
+    session.pick(new Name("road"), List.of(new Name(road)));
+  }
+
+  private static void range(Session session, long from, long to) {
+    session.range(new Name("stations"), new Rational(from, 1), new Rational(to, 1));
+  }
+
+  private static List<String> written(Session session) {
     return session.commit().edits().stream()
         .map((Edit edit) -> edit.member().text() + " = " + edit.text())
         .toList();
@@ -107,5 +139,83 @@ final class BridgeToolTest {
     session.cancel();
 
     assertEquals(List.of(), session.commit().edits());
+  }
+
+  @Test
+  void picksOneRoadAndSetsStationsForABridge() {
+    ToolDeclaration tool = declared("bridge_on_road");
+
+    assertEquals(List.of(new Name("bridge")), tool.kinds());
+    assertEquals(
+        List.of(new Pick(new Name("road"), List.of(new Name("road")), 1, 1)), tool.picks());
+    assertEquals(List.of(new ToolRange(new Name("stations"))), tool.ranges());
+    assertTrue(tool.gesture().isEmpty());
+  }
+
+  @Test
+  void writesTheRoadAndAWidthForANewBridgeAndThenItsStations() {
+    Session session = onNewBridge();
+
+    pick(session, "main_street");
+    var picked = written(session);
+    range(session, 4, 40);
+
+    assertEquals(List.of("carries = main_street", "width = 5"), picked);
+    assertEquals(
+        List.of("carries = main_street", "from = 4", "to = 40", "width = 5"), written(session));
+  }
+
+  @Test
+  void movesABridgeThatIsOnARoad() {
+    var members = Map.<String, Object>of("carries", "road", "width", 7L);
+    Session stations = begin("bridge_on_road", members);
+    Session road = begin("bridge_on_road", members);
+
+    range(stations, 0, 1_048_575);
+    pick(road, "other_street");
+
+    assertEquals(List.of("from = 0", "to = 1048575"), written(stations));
+    assertEquals(List.of("carries = other_street"), written(road));
+  }
+
+  @Test
+  void refusesStationsThatAreNoStretchOfARoad() {
+    Session session = onNewBridge();
+    assertThrows(ToolInputRefused.class, () -> range(session, 1, 2));
+    pick(session, "road");
+
+    assertThrows(ToolInputRefused.class, () -> range(session, -1, 2));
+    assertThrows(ToolInputRefused.class, () -> range(session, 2, 2));
+    assertThrows(ToolInputRefused.class, () -> range(session, 3, 2));
+    assertThrows(ToolInputRefused.class, () -> range(session, 0, 1_048_576));
+    var stations = new Name("stations");
+    var half = new Rational(5, 2);
+    assertThrows(ToolInputRefused.class, () -> session.range(stations, half, new Rational(9, 1)));
+    assertThrows(ToolInputRefused.class, () -> session.range(stations, new Rational(1, 1), half));
+    assertThrows(
+        ToolInputRefused.class,
+        () -> session.range(new Name("width"), new Rational(1, 1), new Rational(2, 1)));
+    assertEquals(List.of("carries = road", "width = 5"), written(session));
+  }
+
+  @Test
+  void refusesThePickOfSomethingElse() {
+    Session session = onNewBridge();
+
+    assertThrows(
+        ToolInputRefused.class, () -> session.pick(new Name("host"), List.of(new Name("road"))));
+    assertThrows(
+        ToolInputRefused.class,
+        () -> session.pick(new Name("road"), List.of(new Name("a"), new Name("b"))));
+    assertEquals(List.of(), written(session));
+  }
+
+  @Test
+  void refusesARoadForABridgeWithAPathOfItsOwn() {
+    Session session = begin("bridge_on_road", Map.of("path", List.of(), "width", 5L));
+
+    assertThrows(ToolInputRefused.class, () -> pick(session, "road"));
+    assertThrows(ToolInputRefused.class, () -> range(session, 1, 2));
+    assertEquals(List.of(), written(session));
   }
 }
