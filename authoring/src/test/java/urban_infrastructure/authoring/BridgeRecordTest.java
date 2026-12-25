@@ -586,6 +586,21 @@ final class BridgeRecordTest {
   }
 
   @Test
+  void takesNoTreeForItsOwnWhereALaterSolveWasNeverBuilt() {
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40).valley(40));
+    // Beside the deck that is built, under the one that is only solved.
+    trunk(site, 20, 4, 41, 66);
+    site.blocks.put(new Position(20, 67, 4), "minecraft:oak_leaves");
+    site.bridge.put("path", List.of(new Position(0, 64, 3), new Position(40, 64, 3)));
+    site.accept(site.solved());
+    site.bridge.put("path", List.of(new Position(0, 64, 4), new Position(40, 64, 4)));
+
+    Solution again = site.solved();
+
+    assertTrue(again.summary().contains(" Fells 1 tree, at [20, 41, 4]."), again.summary());
+  }
+
+  @Test
   void takesNothingFromACarriedDeck() {
     BridgeSite site = built(carrying());
     var deck = new Position(20, 64, 0);
@@ -647,7 +662,18 @@ final class BridgeRecordTest {
     BridgeSite site = ofLogsOverAnOak();
     site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
 
-    site.build(site.accept(site.solved()));
+    Solution moved = site.solved();
+    // The deck's log in a trunk is owed, so an earthwork that felled the oak puts it back.
+    assertTrue(
+        Formation.decode(moved.others().getFirst().data()).claims().stream()
+            .anyMatch(claim ->
+                claim.x() == 12
+                    && claim.z() == 0
+                    && claim.fromY() <= 64
+                    && 64 <= claim.toY()
+                    && claim.holding() == Formation.Holding.OWED));
+
+    site.build(site.accept(moved));
 
     for (long x = 12; x <= 28; x += 4) {
       for (long y = 41; y <= 66; y++) {
