@@ -239,12 +239,25 @@ final class CheckFixturesTest {
         sentence.endsWith(" A source at [0, 1, 0] could pour out into [0, 1, 1]."), sentence);
   }
 
+  @Test
+  void aCellThatIsLeftAsItStandsIsNoSourceForTheCellsBesideIt() {
+    water.addAll(List.of(at(-1, 1, 0), at(0, 1, -1), at(1, 1, -1)));
+    fence(at(0, 1, 0), "false");
+    fence(at(1, 1, 0), "false");
+
+    assertEquals(List.of(), check(Set.of(), Set.of(at(0, 1, 0))).failures());
+  }
+
   private void fence(Position at, String waterlogged) {
     var fence = new BlockState("minecraft:oak_fence", Map.of("waterlogged", waterlogged));
     cells.put(at, new LoweredCell(fence, Optional.of(Part.of(Bridge.FIXTURE, PART, fence))));
   }
 
   private CheckReport check(Set<Position> host) {
+    return check(host, Set.of());
+  }
+
+  private CheckReport check(Set<Position> host, Set<Position> left) {
     return StructureCheck.run(
         new CheckRequest(
             CheckKind.FIXTURES,
@@ -260,7 +273,8 @@ final class CheckFixturesTest {
             Set.of(),
             own,
             Set.of(),
-            Set.of()));
+            Set.of(),
+            left));
   }
 
   private SnapshotWorld world() {
