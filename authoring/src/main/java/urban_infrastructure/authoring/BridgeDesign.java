@@ -19,7 +19,6 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.Box;
-import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.StructureMembers;
@@ -61,14 +60,11 @@ record BridgeDesign(
     long clearOverRoad,
     long clearOverWater,
     List<Supports.Below> crossed,
-    Set<Position> carried,
-    Set<Position> stretch,
+    CarriedDeck.Cells carried,
     Set<Position> hostSet,
     NaturalGround ground,
     Box declared,
     SnapshotWorld world) {
-  private static final Name HOST_WIDTH = new Name("width");
-
   /// The largest `max_step` that a bridge may write.
   private static final long MOST_STEP = 384;
 
@@ -84,13 +80,10 @@ record BridgeDesign(
     Optional<String> kitPath =
         structure.has(StructureMembers.KIT.name())
             ? Optional.empty()
-            : Optional.of(Bridge.DEFAULT_KIT);
-    Set<Position> carried = new HashSet<>();
-    Set<Position> stretch = new HashSet<>();
-    TypeDeck deck =
-        structure.has(StructureMembers.CARRIES.name())
-            ? hostDeck(problem, line, carried, stretch)
-            : ownDeck(structure, line, kit, kitPath);
+            : Optional.of(StructureMembers.DEFAULT_KIT);
+    boolean carries = structure.has(StructureMembers.CARRIES.name());
+    TypeDeck deck = carries ? hostDeck(problem, line) : ownDeck(structure, line, kit, kitPath);
+    CarriedDeck.Cells carried = carries ? CarriedDeck.cells(problem, line) : CarriedDeck.Cells.NONE;
 
     StructureType type = StructureType.read(problem, typeName, StructureType.Kind.BRIDGE);
     KeepOut keepOut = KeepOut.read(problem);
@@ -122,8 +115,7 @@ record BridgeDesign(
         StructureCrossings.read(
             problem, Bridge.CROSSES, line, " A bridge keeps clear of water without naming it."),
         carried,
-        stretch,
-        hostSet(problem, carried),
+        hostSet(problem, carried.whole()),
         NaturalGround.read(problem),
         declared(problem, line, asked),
         world);
@@ -149,7 +141,7 @@ record BridgeDesign(
     }
     Element host = problem.named(structure.element(carries));
     try {
-      return Optional.of(Formation.decode(host.dataFile(Bridge.FORMATION.name())));
+      return Optional.of(Formation.decode(host.dataFile(StructureMembers.FORMATION.name())));
     } catch (IllegalArgumentException | IllegalStateException none) {
       // The element's kind declares no formation, or nothing is saved for it.
       return Optional.empty();
@@ -247,8 +239,7 @@ record BridgeDesign(
     }
   }
 
-  private static TypeDeck hostDeck(
-      Problem problem, StructureLine line, Set<Position> carried, Set<Position> stretch) {
+  private static TypeDeck hostDeck(Problem problem, StructureLine line) {
     Element structure = problem.element();
     for (Member member : List.of(Bridge.WIDTH, StructureMembers.SECTION, Bridge.GAPS)) {
       if (structure.has(member.name())) {
@@ -267,7 +258,7 @@ record BridgeDesign(
     }
 
     Name hostName = structure.element(StructureMembers.CARRIES.name());
-    long width = problem.named(hostName).integer(HOST_WIDTH);
+    long width = CarriedDeck.width(problem, hostName);
     if (width > Bridge.WIDEST) {
       throw refuse(
           structure,
@@ -282,13 +273,6 @@ record BridgeDesign(
               + ".");
     }
 
-    // The line was read from the host, which refuses a host whose deck cannot be laid.
-    List<Position> stations = line.stations();
-    List<Path.BandCell> band = line.line().cells(width);
-    carried.addAll(CarriedDeck.surface(stations, band, 0, stations.size() - 1));
-    // A column that the line passes over twice keeps the deck at both heights.
-    carried.addAll(HostLine.crossings(LaidLine.of(line.corners(), line.radii()), width));
-    stretch.addAll(CarriedDeck.surface(stations, band, line.first(), line.last()));
     return TypeDeck.carried(width, 1);
   }
 

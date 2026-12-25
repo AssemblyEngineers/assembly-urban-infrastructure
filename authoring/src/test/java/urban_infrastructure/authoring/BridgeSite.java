@@ -36,6 +36,7 @@ import urban_infrastructure.Bridge;
 import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureForms;
+import urban_infrastructure.StructureRoles;
 
 /// A site with one bridge called `arch`, a road called `road` and the built-in types, for solving
 /// the bridge whole. The world is rock under a height that a test gives, and a block it names
@@ -145,7 +146,8 @@ final class BridgeSite {
     Solved solved;
     try {
       solved =
-          Solved.read(solution.data(), Bridge.ROLES, Bridge.inputs(problem().element()), formation);
+          Solved.read(
+              solution.data(), StructureRoles.ALL, Bridge.inputs(problem().element()), formation);
     } catch (LoweringRefusal refused) {
       throw new AssertionError(refused);
     }

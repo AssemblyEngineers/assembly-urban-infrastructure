@@ -211,6 +211,54 @@ final class BridgeRecordTest {
   }
 
   @Test
+  void leavesTheLogsItBuiltWhereTheyComeToBeInTheDeckItCarries() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
+    site.relaid = BridgeRecordTest::ofLogs;
+    // Trunks in every column of the deck at x 12, which the bridge builds over with its own logs.
+    for (long z = -1; z <= 1; z++) {
+      trunk(site, 12, z, 41, 66);
+      site.blocks.put(new Position(12, 67, z), "minecraft:oak_leaves");
+    }
+    built(site);
+    // Then it carries a road that crosses its old line in those columns.
+    site.road.put("line", List.of(new Position(12, 64, -20), new Position(12, 64, 20)));
+    site.road.put("width", 1L);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+
+    Solved solved = site.accept(site.solved());
+
+    assertEquals(
+        List.of(),
+        expecting(solved).stream()
+            .map(SolvedCell::at)
+            .filter(at -> at.x() == 12 && at.y() == 64 && Math.abs(at.z()) <= 1)
+            .toList());
+  }
+
+  @Test
+  void takesNoHalfOfATallPlantFromTheDeckItCarries() {
+    BridgeSite bare = carrying();
+    Set<Position> set = set(bare.accept(bare.solved()));
+    // A cell that the bridge sets directly under a block of the carried deck.
+    Position low =
+        set.stream()
+            .filter(at -> at.y() == 63 && Math.abs(at.z()) <= 2)
+            .min(java.util.Comparator.comparingLong(Position::x).thenComparingLong(Position::z))
+            .orElseThrow();
+    var high = new Position(low.x(), 64, low.z());
+    BridgeSite site = carrying();
+    site.plants.put(low, new BlockState("minecraft:tall_grass", Map.of("half", "lower")));
+    site.plants.put(high, new BlockState("minecraft:tall_grass", Map.of("half", "upper")));
+
+    // The half in the deck is the host's, so the bridge stops rather than take it.
+    assertEquals(
+        "The structure would leave half of minecraft:tall_grass. Cover both of its blocks or neither.",
+        site.stopped().summary());
+  }
+
+  @Test
   void clearsThePlantsThatARemovalLeavesOnNothing() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
     // A plant in the room over the deck, and one out of it that stands on the first.

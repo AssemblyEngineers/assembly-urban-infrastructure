@@ -192,7 +192,7 @@ final class BridgeWords {
     List<int[]> held = held(design, layout, lying, placed.rested());
     // Only a carried stretch can have nothing to bridge: a path of its own is the bridge's to
     // build.
-    if (!design.stretch().isEmpty()
+    if (!design.carried().stretch().isEmpty()
         && lying.size() == design.line().last() - design.line().first() + 1) {
       nothingToBridge(text, design);
     } else {

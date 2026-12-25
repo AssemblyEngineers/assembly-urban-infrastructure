@@ -1,6 +1,5 @@
 package urban_infrastructure.authoring;
 
-import earthworks.authoring.Formation;
 import earthworks.authoring.NaturalGround;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -110,22 +109,23 @@ final class BridgeStructure extends StructureDesign {
   }
 
   @Override
-  protected CheckKind check() {
+  String spillAdvice(boolean part) {
+    return "Move the bridge or the support"
+        + (part ? ", or use a kit whose supports are full blocks." : ".");
+  }
+
+  @Override
+  CheckKind check() {
     return CheckKind.BRIDGE;
   }
 
   @Override
-  protected Set<Position> carried() {
+  CarriedDeck.Cells carriedDeck(Problem problem) {
     return design.carried();
   }
 
   @Override
-  Set<Position> carriedStretch() {
-    return design.stretch();
-  }
-
-  @Override
-  protected List<CheckClearance> roads() {
+  List<CheckClearance> roads() {
     var roads = new ArrayList<CheckClearance>();
     for (Supports.Below road : design.crossed()) {
       roads.add(new CheckClearance(Set.copyOf(road.cells()), design.clearOverRoad()));
@@ -226,7 +226,7 @@ final class BridgeStructure extends StructureDesign {
   }
 
   @Override
-  protected void claim(Formation.Builder formation, TypeLayout layout, Lowered lowered) {
+  protected void claim(StructureFormation formation, TypeLayout layout, Lowered lowered) {
     var held = new HashSet<>(question.grounded());
     held.addAll(((Supports.Answer.Placed) answer).rested());
     BridgeFormation.claim(

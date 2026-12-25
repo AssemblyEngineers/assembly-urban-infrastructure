@@ -38,7 +38,7 @@ final class TwoBlockPlants {
     var halves = new HashSet<Position>();
     for (Position at : set) {
       for (Position other : partners(context, at)) {
-        if (!set.contains(other) && !context.design().carried().contains(other)) {
+        if (!set.contains(other) && !context.carried().contains(other)) {
           halves.add(other);
         }
       }

@@ -1,0 +1,49 @@
+package urban_infrastructure.authoring;
+
+import earthworks.authoring.Formation;
+
+/// What the kind of a structure asks of an earthwork that fits it, as [StructureDesign#claim]
+/// writes it into the structure's formation. Each call asks something of the earthwork's ground,
+/// and none changes what the structure sets.
+///
+/// No call claims a cell. The solve itself claims every cell that the structure holds or gives
+/// back. A claim on any other cell would have a later solve take what stands there for the
+/// structure's own and remove it.
+///
+/// A column is pinned at one height. Two calls that ask one column for two heights, two clearances
+/// or two openings are a mistake in the kind and throw `IllegalArgumentException`.
+public final class StructureFormation {
+  private final Formation.Builder formation;
+
+  StructureFormation(Formation.Builder formation) {
+    this.formation = formation;
+  }
+
+  /// Pins the ground of a column at `topY` and asks for the `clearAbove` blocks over it to be
+  /// clear. An earthwork that fits the structure brings its ground to that height there.
+  ///
+  /// @param clearAbove 0 or more
+  public StructureFormation column(int x, int z, int topY, int clearAbove) {
+    formation.column(x, z, topY, clearAbove);
+    return this;
+  }
+
+  /// Pins the ground of a column at `topY` and cuts it off from the column beside it on `side`, so
+  /// that the earthwork may end in a step there, as against the face of a wall. It asks for no
+  /// clear room over the column.
+  public StructureFormation face(int x, int z, int topY, Formation.Side side) {
+    formation.face(x, z, topY, side);
+    return this;
+  }
+
+  /// Asks for the cells `fromY` through `toY` of a column to stay clear under its pinned ground, as
+  /// for the bore of a tunnel. The earthwork fills around them and never into them. The column also
+  /// needs [#column] or [#face], before or after.
+  ///
+  /// @param fromY below `toY`
+  /// @param toY below the height the column is pinned at
+  public StructureFormation opening(int x, int z, int fromY, int toY) {
+    formation.opening(x, z, fromY, toY);
+    return this;
+  }
+}

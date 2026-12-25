@@ -2,11 +2,16 @@ package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.StructureMembers;
 
 /// The boxes in which a structure holds up the deck of the element it carries. The README's "What a
 /// carried kind declares" states the rule that the host's spans and these boxes share.
@@ -19,6 +24,8 @@ import org.assemblyengine.extension.api.space.Position;
 /// Where the line passes over itself, a column has this one height and no other, so the deck of the
 /// other pass is in no box.
 final class CarriedDeck {
+  private static final Name WIDTH = new Name("width");
+
   private static final Comparator<Position> ALONG_X =
       Comparator.comparingLong(Position::y)
           .thenComparingLong(Position::z)
@@ -31,6 +38,34 @@ final class CarriedDeck {
           .thenComparingLong(box -> box.min().z());
 
   private CarriedDeck() {}
+
+  /// The surface blocks of the deck that a structure carries, which stay its host's.
+  ///
+  /// @param whole those of the host's whole line, with both heights where it passes over itself
+  /// @param stretch those along the structure's own stretch, which are among `whole`
+  record Cells(Set<Position> whole, Set<Position> stretch) {
+    static final Cells NONE = new Cells(Set.of(), Set.of());
+  }
+
+  /// How many blocks wide the deck of a host is. Only for a host whose line has been read, which
+  /// refuses one without a width.
+  static long width(Problem problem, Name host) {
+    return problem.named(host).integer(WIDTH);
+  }
+
+  /// The deck of the element that a structure carries.
+  ///
+  /// @param line the line of a structure with `carries`, as read from its host
+  static Cells cells(Problem problem, StructureLine line) {
+    long width = width(problem, problem.element().element(StructureMembers.CARRIES.name()));
+    List<Position> stations = line.stations();
+    List<Path.BandCell> band = line.line().cells(width);
+    var whole = new HashSet<Position>(surface(stations, band, 0, stations.size() - 1));
+    // A column that the line passes over twice keeps the deck at both heights.
+    whole.addAll(HostLine.crossings(LaidLine.of(line.corners(), line.radii()), width));
+    var stretch = new HashSet<Position>(surface(stations, band, line.first(), line.last()));
+    return new Cells(whole, stretch);
+  }
 
   /// @param line the host's whole line and the stretch of it that the structure covers
   /// @param band the columns under the deck of the whole line

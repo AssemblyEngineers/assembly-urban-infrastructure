@@ -36,6 +36,20 @@ def block_at(x, y, z):
     return "air"
 
 
+# A road on the slope, and a wall that carries it.
+ROAD = """road road {
+  line = [[6, -56, 12], [20, -56, 12]]
+  width = 3
+  kit = "kits/road.aekit"
+}
+"""
+CARRYING = """test_wall dyke {
+  carries = road
+  terrain = real
+}
+"""
+# The cells of the road's deck.
+ROAD_DECK = {(x, -56, z) for x in range(6, 21) for z in range(11, 14)}
 # On the low ground, clear of where the wall goes.
 TREE = tree(8, 20, height(8, 20), 6)
 
@@ -159,4 +173,22 @@ def a_wall_on_real_ground(runtime, target):
         assert alone.now() == with_wall, differences(alone.now(), with_wall)
 
 
-WALL_CHECKS = (a_wall_on_real_ground,)
+def a_wall_leaves_the_deck_it_carries(runtime, target):
+    """The cells of a carried deck are the host's. The test wall lays into them and says nothing of
+    them, so the solve stops at the check's row on the cells a structure may take."""
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        world = Walled(ae, site)
+        (site / "road.ae").write_text(ROAD)
+        (site / "bridge.ae").write_text(CARRYING)
+        event = run(ae, site, "solve", "--stale", *world.inputs, expect=1)[-1]
+        dyke = event["result"]
+        assert dyke["outcome"] == "stopped" and dyke["files"] == [], event
+        reason = dyke["report"]["summary"]
+        assert reason.startswith("The finished cells of dyke fail the check cells_allowed. "), reason
+        (stop,) = dyke["report"]["stops"]
+        box = stop["box"]
+        assert tuple(box["min"]) in ROAD_DECK and tuple(box["max"]) in ROAD_DECK, stop
+
+
+WALL_CHECKS = (a_wall_on_real_ground, a_wall_leaves_the_deck_it_carries)

@@ -42,6 +42,7 @@ final class BridgeCheck {
           }
         });
     design
+        .carried()
         .stretch()
         .forEach(at -> bottoms.merge(new Position(at.x(), 0, at.z()), at.y(), Math::min));
     var surfaces = new HashSet<Position>();

@@ -1,6 +1,5 @@
 package urban_infrastructure;
 
-import java.util.ArrayList;
 import java.util.List;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
@@ -35,7 +34,7 @@ public final class StructureRoles {
   public static final Role GROUND = role("ground", SpatialClass.EARTH);
 
   /// The roles a solved file of this component's kinds places its parts in.
-  public static final List<Role> ALL = all();
+  public static final List<Role> ALL = List.of(BODY, SURFACE, EDGE, OVERLAY, FIXTURE, GROUND);
 
   private StructureRoles() {}
 
@@ -54,16 +53,5 @@ public final class StructureRoles {
 
   private static void declare(Registry registry, String name, Role role) {
     registry.role(new RoleDeclaration(new Name(name), role.spatialClass(), Scope.UNSCOPED));
-  }
-
-  private static List<Role> all() {
-    List<Role> roles = new ArrayList<Role>();
-    roles.add(BODY);
-    roles.add(SURFACE);
-    roles.add(EDGE);
-    roles.add(OVERLAY);
-    roles.add(FIXTURE);
-    roles.add(GROUND);
-    return roles;
   }
 }

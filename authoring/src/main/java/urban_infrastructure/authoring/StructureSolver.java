@@ -53,6 +53,9 @@ import urban_infrastructure.authoring.check.StructureCheck;
 /// given back. The independent [check][StructureCheck] then looks at the finished cells. Only a
 /// structure that passes is written, with its formation.
 ///
+/// Where the element carries another, the solve itself works out that element's deck and keeps the
+/// structure off it, so that no kind can leave it out.
+///
 /// A kind solved here declares [StructureMembers#FORMATION] beside [StructureMembers#members], and
 /// its lowerer reads its solved file with that formation. The solve puts ground back where the
 /// structure built before, so the lowerer's roles for `Solved.read` include one of class `EARTH`.
@@ -74,7 +77,11 @@ public final class StructureSolver implements Solver {
     try {
       StructureRecord record = StructureRecord.open(problem);
       SnapshotWorld before = record.before();
-      StructureDesign design = read.apply(problem, before);
+      StructureDesign design =
+          given(read.apply(problem, before), "the function that reads the design");
+      // Nothing but a reason asks these two, so a solve that passes would never come to them.
+      given(design.word(), "StructureDesign.word()");
+      given(design.line(), "StructureDesign.line()");
       var context = new StructureContext(problem, before, NaturalGround.read(problem), design);
       return solve(context, record);
     } catch (Refusal refused) {
@@ -87,6 +94,11 @@ public final class StructureSolver implements Solver {
     }
   }
 
+  /// What a kind's design answered. A null deeper in would not say which method gave it.
+  private static <T> T given(T answer, String asked) {
+    return Objects.requireNonNull(answer, () -> asked + " gave null");
+  }
+
   /// Lays the design out and holds what the Engine lowers it to, then finishes it.
   private static Outcome solve(StructureContext context, StructureRecord record) {
     Problem problem = context.problem();
@@ -95,7 +107,7 @@ public final class StructureSolver implements Solver {
     if (unlaid.isPresent()) {
       return unlaid.get();
     }
-    TypeLayout layout = design.lay();
+    TypeLayout layout = given(design.lay(), "StructureDesign.lay()");
 
     // The Engine's own lowering gives the cells the plan will have, curves and climbs included.
     var lowering = problem.lower(layout.forms());
@@ -107,7 +119,8 @@ public final class StructureSolver implements Solver {
     }
     var lowered = (Lowered) lowering;
     design.requireLaid(layout, lowered);
-    Optional<Refusal> met = design.keepOut().met(lowered.cells().keySet());
+    KeepOut keepOut = given(design.keepOut(), "StructureDesign.keepOut()");
+    Optional<Refusal> met = keepOut.met(lowered.cells().keySet());
     if (met.isPresent()) {
       return met.get().stopped();
     }
@@ -149,12 +162,17 @@ public final class StructureSolver implements Solver {
     cells.addAll(changes.cells());
     ByteBuffer file =
         SolvedWriter.write(
-            REVISION, design.inputs(), formation, layout.line(), cells, layout.carried());
+            REVISION,
+            given(design.inputs(), "StructureDesign.inputs()"),
+            formation,
+            layout.line(),
+            cells,
+            layout.carried());
     // Positions are of every carried structure, so the solve names their stations for each kind.
     String summary =
-        design.summary(layout, changes.trees())
+        given(design.summary(layout, changes.trees()), "StructureDesign.summary()")
             + design.line().positionsTold(problem.element())
-            + design.checked(report);
+            + given(design.checked(report), "StructureDesign.checked()");
     return solution(summary, file, formation, record.encode(file));
   }
 
@@ -189,13 +207,13 @@ public final class StructureSolver implements Solver {
         design.keepOut(),
         lowered.cells(),
         removed,
-        design.declared(),
+        given(design.declared(), "StructureDesign.declared()"),
         world,
         design.roads(),
         design.water(lowered),
         deck.covered(),
-        design.carried(),
-        design.carriedStretch(),
+        context.carried(),
+        context.deck().stretch(),
         own,
         changes.cleared(),
         changes.flooded(),
@@ -207,7 +225,7 @@ public final class StructureSolver implements Solver {
   private static ByteBuffer formation(
       StructureDesign design, StructureRecord record, TypeLayout layout, Lowered lowered) {
     var formation = Formation.builder();
-    design.claim(formation, layout, lowered);
+    design.claim(new StructureFormation(formation), layout, lowered);
     record.claim(formation);
     var payload = new ByteArrayOutputStream();
     try {

@@ -308,8 +308,13 @@ public final class Solved {
   private void readPart() throws LoweringRefusal {
     int code = wire.choice("spatial class", CLASSES - 1);
     Role role = roles[code];
+    // The file is whole, and solving again would write the same, so this does not say to delete it.
     if (role == null) {
-      throw wire.broken("it has a part of class " + code + ", which this kind never uses");
+      throw new LoweringRefusal(
+          "The Saved solution has a part of class "
+              + code
+              + ", and this kind owns no role of that class. Its component has to give Solved.read"
+              + " one.");
     }
     String tag = wire.token("tag");
     int state = palette.index("block of a part");

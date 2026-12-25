@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.NaturalGround;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -13,8 +14,24 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param before the world as it was before the structure, which every read of the ground goes to
 /// @param ground which blocks are natural ground
 /// @param design what the structure's kind gives
+/// @param deck the deck of the element the structure carries, worked out once for the solve
 record StructureContext(
-    Problem problem, SnapshotWorld before, NaturalGround ground, StructureDesign design) {
+    Problem problem,
+    SnapshotWorld before,
+    NaturalGround ground,
+    StructureDesign design,
+    CarriedDeck.Cells deck) {
+  /// @throws earthworks.authoring.Refusal when the carried deck cannot be worked out
+  StructureContext(
+      Problem problem, SnapshotWorld before, NaturalGround ground, StructureDesign design) {
+    this(problem, before, ground, design, design.carriedDeck(problem));
+  }
+
+  /// The blocks of the whole carried deck, which the structure leaves alone.
+  Set<Position> carried() {
+    return deck.whole();
+  }
+
   /// The block that was at a cell before the structure, empty when the snapshot does not hold it.
   Optional<BlockState> block(Position at) {
     return StructureBlocks.block(before, at);

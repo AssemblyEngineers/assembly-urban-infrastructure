@@ -126,7 +126,7 @@ final class BridgeTest {
             Bridge.OVERLAY,
             Bridge.FIXTURE,
             Bridge.GROUND),
-        Bridge.ROLES);
+        StructureRoles.ALL);
   }
 
   @Test

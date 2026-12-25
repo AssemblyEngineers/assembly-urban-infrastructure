@@ -667,7 +667,10 @@ final class SolvedFormatTest {
                     SolvedExample.inputs(),
                     SolvedExample.formation()));
 
-    assertTrue(refusal.getMessage().contains("a part of class 4, which this kind never uses"));
+    assertEquals(
+        "The Saved solution has a part of class 4, and this kind owns no role of that class. Its"
+            + " component has to give Solved.read one.",
+        refusal.getMessage());
   }
 
   /// A refusal takes 200 characters and fails on more, and a token has up to 255.
@@ -922,8 +925,7 @@ final class SolvedFormatTest {
   }
 
   /// A line with one column of a beam at some stations and nothing at the others.
-  private static SolvedLine beamed(
-      List<Position> corners, long radius, int first, int last, long across) {
+  static SolvedLine beamed(List<Position> corners, long radius, int first, int last, long across) {
     List<Long> radii = new ArrayList<>(Collections.nCopies(corners.size(), radius));
     radii.set(0, 0L);
     radii.set(corners.size() - 1, 0L);
@@ -1072,7 +1074,7 @@ final class SolvedFormatTest {
     assertTrue(refused.getMessage().contains("a digest has 32 bytes, not 31"));
   }
 
-  private static ByteBuffer writeParts(int count) {
+  static ByteBuffer writeParts(int count) {
     var cells = new ArrayList<SolvedCell>();
     for (int i = 0; i < count; i++) {
       var part = Part.of(SolvedExample.ROLES.get(0), "b" + i, SolvedExample.STONE);

@@ -70,7 +70,7 @@ final class BridgeFormation {
       Lowered lowered,
       List<Position> grounded,
       Set<Position> borne,
-      Formation.Builder formation) {
+      StructureFormation formation) {
     var rows = new TreeMap<Position, Held>(ORDER);
     Supports.Walked walk =
         Supports.walked(design.line(), design.problem()::lower, design.request().roles());
@@ -129,7 +129,7 @@ final class BridgeFormation {
       Supports.Walked walk,
       Set<Position> abutments,
       Map<Position, Held> rows,
-      Formation.Builder formation) {
+      StructureFormation formation) {
     StructureLine line = design.line();
     var past = new HashSet<Position>();
     // Two stations from each end, since a diagonal line's next column is not always one over.

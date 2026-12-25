@@ -138,11 +138,12 @@ lowerer both call it, so they cannot disagree about which inputs count or in wha
 | A formation file that is not the one of this solve, or is missing, or is there when none belongs | `stale_solution` |
 | Bytes that are no file of this version: another magic or version, a wrong checksum, or a file over the limit | `stale_solution` |
 | A file with the right checksum that breaks this document | `Saved solution is damaged`, with the field and the byte, and that the file has to be deleted |
+| A whole file with a part of a class for which the reading kind gives no role | A sentence with the number of the class. The file is not the fault: the component has to own such a role |
 
 The Engine runs no solver, on any element of the site, while a lowerer refuses in words of its own.
-Only `stale_solution` lets a solve run and replace the file. The last row is the exception on
-purpose: a merge or a cut gives a wrong checksum, so only a defect in a component can write such a
-file, and a silent solve would hide it.
+Only `stale_solution` lets a solve run and replace the file. The last two rows are the exceptions
+on purpose: a merge or a cut gives a wrong checksum, so only a defect in a component leads to them,
+and a silent solve would hide it.
 
 The checksum is compared first and the inputs next. Everything after them is checked before any of it
 is used. A reader never fails in another way: an exception in a lowerer would stop the plan of the

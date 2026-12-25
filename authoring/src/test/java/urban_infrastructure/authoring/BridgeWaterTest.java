@@ -30,7 +30,7 @@ final class BridgeWaterTest {
   private static final String PIER = "test:pier";
   private static final String FOOTING = "test:footing";
 
-  private static BridgeSite wideWater() {
+  static BridgeSite wideWater() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);
     site.ground = (x, _) -> x <= 4 || x >= 36 ? 63 : 35;
     for (long x = 5; x <= 35; x++) {
@@ -74,7 +74,7 @@ final class BridgeWaterTest {
   }
 
   /// The lowest cell of a column block of the piers, which the footing is under.
-  private static Position foot(BridgeSite site) {
+  static Position foot(BridgeSite site) {
     return cells(site, solve(wideWater()), PIER, "true").stream()
         .min(
             Comparator.comparingLong(Position::y)
@@ -284,7 +284,7 @@ final class BridgeWaterTest {
 
   /// The pool with a cell of a pier's foot that held no water, so that the plan makes a source
   /// there, and with a block beside it.
-  private static BridgeSite filledFoot(Position at, BlockState beside) {
+  static BridgeSite filledFoot(Position at, BlockState beside) {
     BridgeSite site = wideWater();
     site.blocks.put(at, "minecraft:sand");
     site.plants.put(west(at), beside);

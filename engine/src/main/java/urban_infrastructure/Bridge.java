@@ -58,16 +58,9 @@ public final class Bridge {
   /// The largest step between two columns of the deck that share a side, 1 when left out.
   public static final Member MAX_STEP = Member.optional(new Name("max_step"), Member.Type.INTEGER);
 
-  /// The ground the bridge asks of an earthwork that fits it, in Earthworks' format. The solve that
-  /// writes `solved` writes it too.
-  public static final Member FORMATION = StructureMembers.FORMATION;
-
   /// The widest deck a bridge takes, its own or a host's. The check of a deck for steps costs the
   /// cube of its width.
   public static final int WIDEST = 33;
-
-  /// The kit of a bridge that names none.
-  public static final String DEFAULT_KIT = StructureMembers.DEFAULT_KIT;
 
   /// What carries: piers, bents, legs, footings, caps, beams and every other part that holds.
   public static final Role BODY = StructureRoles.BODY;
@@ -87,9 +80,6 @@ public final class Bridge {
   /// Ground that the bridge puts back where it took it before. It is the only `EARTH` of a bridge
   /// and it yields, so an earthwork's own ground wins where the two differ.
   public static final Role GROUND = StructureRoles.GROUND;
-
-  /// The roles a solved file of this kind places its parts in, one for each class.
-  public static final List<Role> ROLES = StructureRoles.ALL;
 
   private static final Name REPORT = new Name("bridge");
 
@@ -117,14 +107,14 @@ public final class Bridge {
 
   private static ElementKind kind() {
     List<Declaration> declarations =
-        StructureMembers.declarations(DEFAULT_KIT, StructureMembers.BRIDGE_TYPE);
+        StructureMembers.declarations(StructureMembers.DEFAULT_KIT, StructureMembers.BRIDGE_TYPE);
     addOwn(declarations);
     List<Read> reads = new ArrayList<Read>();
     reads.add(StructureMembers.CARRIED);
     reads.add(StructureMembers.TYPED);
     reads.add(new Read.OfDigest(CROSSES.name()));
     List<Member> members = StructureMembers.members(declarations);
-    members.add(FORMATION);
+    members.add(StructureMembers.FORMATION);
     ElementKind kind = new ElementKind(KIND, members, new ArrayList<Member>(), reads, new Lay());
     return kind.withPresentation(
         new MemberPresentation.Kind(declarations, new ArrayList<MemberPresentation.Group>()));
@@ -210,7 +200,8 @@ public final class Bridge {
   /// reads it here.
   private static Solved solved(Element structure) throws LoweringRefusal {
     ByteBuffer file = StructureMembers.solvedFile(structure);
-    return Solved.read(file, ROLES, inputs(structure), StructureMembers.formationFile(structure));
+    ByteBuffer formation = StructureMembers.formationFile(structure);
+    return Solved.read(file, StructureRoles.ALL, inputs(structure), formation);
   }
 
   private static final class Lay implements Lowerer {

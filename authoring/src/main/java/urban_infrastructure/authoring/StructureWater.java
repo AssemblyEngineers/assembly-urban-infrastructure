@@ -206,10 +206,8 @@ final class StructureWater {
             + (spill.part() ? "" : ", where it clears a block,")
             + " that could pour out into "
             + StructureBlocks.told(spill.into())
-            + ". Move the "
-            + context.design().word()
-            + " or the support"
-            + (spill.part() ? ", or use a kit whose supports are full blocks." : ".");
+            + ". "
+            + context.design().spillAdvice(spill.part());
     throw new Refusal(reason, new Box(spill.at(), spill.at())).at(context.design().line().source());
   }
 

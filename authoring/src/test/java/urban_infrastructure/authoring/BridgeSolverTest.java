@@ -35,13 +35,14 @@ import urban_infrastructure.Bridge;
 import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureForms;
+import urban_infrastructure.StructureRoles;
 
 final class BridgeSolverTest {
   private static Solved read(BridgeSite site, Solution solution) {
     try {
       return Solved.read(
           solution.data(),
-          Bridge.ROLES,
+          StructureRoles.ALL,
           Bridge.inputs(site.problem().element()),
           solution.others().getFirst().data());
     } catch (org.assemblyengine.extension.api.lowering.LoweringRefusal refused) {

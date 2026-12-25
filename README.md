@@ -219,7 +219,7 @@ The [test structure](#the-test-structure) has a solver of its own that calls the
 | Package | What to call |
 | --- | --- |
 | `urban_infrastructure` | `StructureMembers` for the members, their reads and the solved file's inputs, `Solved` for what the solver saved and `StructureForms` for the forms of a type's layout |
-| `urban_infrastructure.authoring` | `StructureSolver` and `StructureDesign` to [solve a kind](#solving-a-kind-of-structure), `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type), and `Supports` for [where a support can stand](#where-a-support-can-stand) |
+| `urban_infrastructure.authoring` | `StructureSolver`, `StructureDesign` and `StructureFormation` to [solve a kind](#solving-a-kind-of-structure), `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type), and `Supports` for [where a support can stand](#where-a-support-can-stand) |
 | `urban_infrastructure.authoring.check` | `StructureCheck`, the [check](#check) of a solved structure's finished cells |
 
 `StructureLine.read`, `requireSteps` and `requireDeckSteps` throw Earthworks' `Refusal`,
@@ -261,10 +261,20 @@ registry.solver(
 | `line`, `keepOut`, `declared` | The line, the boxes the structure may not touch and the box it stays inside |
 | `lay` | The type laid out over the ground |
 | `summary`, `checked` | What the kind says for review, before and after those stations. `checked` says nothing unless the kind lists the rows that ran |
-| `check` | Whose rows the check runs. The default, `CheckKind.STRUCTURE`, runs those that hold for every structure |
 | `require` | Refusals of the kind's own, after the keep boxes |
-| `claim` | What the kind asks of an earthwork that fits it, beside the claim on every cell it holds |
-| `carried`, `roads` | The deck of the carried element, and the roadways below |
+| `claim` | What the kind asks of an earthwork that fits it, through a `StructureFormation` |
+
+The check of a kind of another component runs the rows that hold for
+[every structure](#check). No method of the kind picks them.
+
+Where the element has `carries`, the solve itself reads the host's line and keeps the surface of
+its whole deck out of the structure: no cell there is set, cleared or given back, and a layout that
+would set one stops at `cells_allowed`. A host that the solve cannot read stops it with the reason.
+A kind lays its type around that deck by giving `TypeDeck.carried` the host's width.
+
+`claim` pins columns with `column`, cuts one off from its neighbor with `face` and keeps a band
+under one clear with `opening`. It cannot claim cells: the solve claims every cell that the
+structure holds or gives back.
 
 The kind declares `StructureMembers.FORMATION` beside the members that `StructureMembers.members`
 gives. Its lowerer reads the solved file with `Solved.read`, giving it
@@ -274,8 +284,8 @@ a component lower roles of its own only, so a kind of another component declares
 of this component reads with `StructureRoles.ALL`. Two solved files need authoring API 0.2.6, and
 the formation needs `earthworks`.
 
-Another component cannot yet say which cells of a carried deck to leave alone, give a water
-clearance or a clearing room over the structure, or stop with several causes at once. Only a bridge
+Another component cannot yet name the roadways or waters below the structure, give a clearing
+room over it, run rows of its own in the check or stop with several causes at once. Only a bridge
 does those.
 
 ### Where a support can stand

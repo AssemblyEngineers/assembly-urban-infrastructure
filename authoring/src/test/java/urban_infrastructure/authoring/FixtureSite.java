@@ -35,11 +35,11 @@ import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
-import urban_infrastructure.Bridge;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedSupport;
+import urban_infrastructure.StructureRoles;
 
 /// A site with one `fixtures` element called `lamps`, a road called `road` and a structure called
 /// `arch`, whose solved file a test gives. The world is rock up to height 40 and a block a test
@@ -160,7 +160,10 @@ final class FixtureSite {
   Solved read(Solution solution) {
     try {
       return Solved.read(
-          solution.data(), Bridge.ROLES, Fixtures.inputs(problem().element()), formation(solution));
+          solution.data(),
+          StructureRoles.ALL,
+          Fixtures.inputs(problem().element()),
+          formation(solution));
     } catch (LoweringRefusal refused) {
       throw new AssertionError(refused);
     }

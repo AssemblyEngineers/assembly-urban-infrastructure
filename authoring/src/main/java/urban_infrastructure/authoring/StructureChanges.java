@@ -78,7 +78,7 @@ record StructureChanges(
     for (VegetationClearing.Clear clear : clears) {
       Position at = clear.cell();
       // A block of the carried deck is the host's, which builds over what stands there.
-      if (set.containsKey(at) || context.design().carried().contains(at)) {
+      if (set.containsKey(at) || context.carried().contains(at)) {
         continue;
       }
       cells.put(at, new SolvedCell(at, clear.predecessor(), null));
@@ -171,7 +171,7 @@ record StructureChanges(
       Map<Position, SolvedCell> cells,
       Set<Position> set) {
     for (Position at : record.leftOfItsOwn(set)) {
-      if (cells.containsKey(at) || context.design().carried().contains(at)) {
+      if (cells.containsKey(at) || context.carried().contains(at)) {
         continue;
       }
       BlockState log =
@@ -194,8 +194,7 @@ record StructureChanges(
       StructureContext context, List<GroundHistory.Restoration> restorations) {
     Optional<Position> own =
         restorations.stream()
-            .filter(back ->
-                !air(back.predecessor()) && context.design().carried().contains(back.cell()))
+            .filter(back -> !air(back.predecessor()) && context.carried().contains(back.cell()))
             .map(GroundHistory.Restoration::cell)
             .findFirst();
     if (own.isEmpty()) {
@@ -241,7 +240,7 @@ record StructureChanges(
     while (!gone.isEmpty()) {
       List<Position> left =
           context.problem().stranded(gone, put).stream()
-              .filter(at -> !set.containsKey(at) && !context.design().carried().contains(at))
+              .filter(at -> !set.containsKey(at) && !context.carried().contains(at))
               // A cell that already goes is not taken twice.
               .filter(at -> !cells.containsKey(at) || cells.get(at).part() != null)
               .sorted(ORDER)
