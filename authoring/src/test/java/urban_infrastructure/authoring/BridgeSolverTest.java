@@ -309,6 +309,23 @@ final class BridgeSolverTest {
         layout(boxed.solved()));
   }
 
+  @Test
+  void namesThePierInWaterBeforeTheSpanThatItsLossLeavesTooLong() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.types =
+        TypeSources.library()
+            .replace("bridge_type std_piers {", "bridge_type std_piers {\n  max_span = 16");
+    site.ground = (_, _) -> 40;
+    flood(site, 3, 37);
+
+    Stopped stopped = site.stopped();
+
+    assertEquals(2, stopped.stops().size());
+    assertEquals(wetStop(9), stopped.summary());
+    String span = stopped.stops().getLast().reason();
+    assertTrue(span.contains("within max_span, 16"), span);
+  }
+
   private static String wetStop(int station) {
     return "The bridge arch has no layout: at station "
         + station
