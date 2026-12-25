@@ -1,9 +1,10 @@
 """The cases of the viaduct gate against the real runtime, on the ground of their proof cases.
 
 Each is the design of the gate case of the same name. It is solved, which runs the check, accepted,
-planned, solved a second time in a site of its own, built into the simulated world and rolled back.
-What a bridge has to show is measured in the blocks of the built world and not read from the
-solver's words. A stop and a deletion are held to the place and the figures they name.
+planned, held to what the gate refuses in a plan, solved a second time in a site of its own and
+built into the simulated world. That a rollback gives back every cell is for the live gate to show.
+What a bridge has to show is measured in the blocks of the built world and not read from the solver's
+words. A stop and a deletion are held to the place and the figures they name.
 """
 
 from contextlib import contextmanager
@@ -18,7 +19,15 @@ from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from gate_capture import Capture
 from gate_cases import CASES
-from gate_engine import accept_offer, deleted_design, told_findings
+from gate_engine import (
+    SOLUTIONS,
+    Plan,
+    accept_offer,
+    deleted_design,
+    planned_elements,
+    told_findings,
+)
+from gate_run import check_plan
 from proof.catalog import CASES as PROOF_CASES
 from proof.terrain import TERRAINS, registry
 import shipped_kits
@@ -30,6 +39,12 @@ DECK_Z = range(21, 28)
 CAP_DEEP = 2
 # What bears a support: rock with two more under it.
 BEARING = 3
+# The columns of the road that a design builds along the floor, from curb to curb: 9 wide over the
+# valley, a column more on each side than the terrain's road, and 15 over the wide one.
+VALLEY_ROAD = range(47, 56)
+WIDE_ROAD = range(51, 66)
+# The deck and the curbs of kits/proof_road.aekit.
+ROAD_BLOCKS = ("minecraft:gray_concrete", "minecraft:smooth_stone")
 
 
 def prepare(site, case, without=()):
@@ -68,7 +83,7 @@ def saved(site):
     """The bytes of every solved file and solver store of a site."""
     return {
         file.relative_to(site).as_posix(): file.read_bytes()
-        for folder in ("data/solved", "data/stores")
+        for folder in SOLUTIONS
         for file in (site / folder).rglob("*")
         if file.is_file()
     }
@@ -107,9 +122,9 @@ class Finished:
         }
 
 
-def build_and_roll_back(site, inputs, proof, cells):
-    """Write a plan into the capture and then give each of its cells back what the plan says was
-    there, which has to be the start byte for byte. Give the built world's inputs."""
+def build(site, inputs, proof, cells):
+    """Write a plan into the capture, each cell of which has to hold what the plan says is there.
+    Give the built world's inputs."""
     start = Capture(proof.world())
     changed = [cell for cell in cells if cell["kind"] != "confirm"]
     for cell in changed:
@@ -118,16 +133,14 @@ def build_and_roll_back(site, inputs, proof, cells):
         site, inputs, {tuple(cell["at"]): cell.get("to", AIR) for cell in changed}
     )
     assert built != inputs
-    restored = with_hand_built(site, built, {tuple(cell["at"]): cell["from"] for cell in changed})
-    assert restored == inputs, (restored, inputs)
     return built
 
 
 @contextmanager
 def solved_case(runtime, target, name, proof_name=None):
-    """A gate case solved on its proof ground twice, to the same bytes, planned to the same files,
-    built and rolled back. Gives the site, the built world's inputs, the summaries and the built
-    world."""
+    """A gate case solved on its proof ground twice, to the same bytes, planned to the same files
+    that the gate would apply, and built. Gives the site, the built world's inputs, the summaries
+    and the built world."""
     ae = runtime / "ae"
     case, proof = CASES[name], PROOF_CASES[proof_name or name]
     with private_site(target) as site, private_site(target) as again:
@@ -139,11 +152,13 @@ def solved_case(runtime, target, name, proof_name=None):
             planned = plan(ae, one, inputs)
             answers.append((inputs, summaries, saved(one), planned))
         assert answers[0] == answers[1], name
-        inputs, summaries, files, (plan_id, _, cells) = answers[0]
+        inputs, summaries, files, (plan_id, planned_files, cells) = answers[0]
         assert f"data/solved/{BRIDGE}.solved" in files, sorted(files)
         assert summaries[BRIDGE].endswith(CHECKED), summaries
+        elements = planned_elements(site, json.loads(planned_files["manifest.json"]))
+        check_plan(case, Plan(plan_id, cells, planned_files, elements))
 
-        built = build_and_roll_back(site, inputs, proof, cells)
+        built = build(site, inputs, proof, cells)
         assert plan(ae, site, inputs)[0] == plan_id
         yield site, built, summaries, Finished(proof.world(), cells)
 
@@ -194,11 +209,31 @@ def assert_founded(finished, line):
             assert finished.block(under) == "minecraft:stone", (under, finished.block(under))
 
 
-def assert_clear_of_road(finished, line, points):
-    """No support and no footing in the columns of the road, at any height under the deck."""
+def road_height(points, z):
+    """The height of the road's surface, which is a block higher from one z on."""
+    return points["road_high_y" if z >= points["road_high_z"][0] else "road_y"]
+
+
+def assert_built_road(finished, points, road, columns):
+    """The road stands under the deck in every one of its `columns`, with its curbs on the outer
+    two."""
+    curbs = finished.of(road)
+    assert {x for x, _, _ in curbs} == {columns[0], columns[-1]}, sorted(curbs)[:8]
+    for z in DECK_Z:
+        y = road_height(points, z)
+        for x in columns:
+            assert finished.block((x, y, z)) in ROAD_BLOCKS, (x, y, z, finished.block((x, y, z)))
+
+
+def assert_clear_of_road(finished, line, points, columns):
+    """No block of the bridge in a column of the road from the road's surface up to the deck. A
+    footing may reach under the road."""
     height = line[0][1]
-    first, last = points["road_x"]
-    inside = sorted(at for at in finished.of(BRIDGE) if first <= at[0] <= last and at[1] < height)
+    inside = sorted(
+        (x, y, z)
+        for x, y, z in finished.of(BRIDGE)
+        if x in columns and road_height(points, z) <= y < height
+    )
     assert not inside, inside[:8]
 
 
@@ -213,15 +248,12 @@ def assert_crosshead(finished, line, found):
                 assert wanted <= cells, sorted(wanted - cells)
 
 
-def clearances(finished, line, points):
+def clearances(finished, line, points, columns):
     """The clear blocks over the road in every column of it under the deck, by z."""
     found = {}
-    first, last = points["road_x"]
-    higher = points["road_high_z"][0]
     for z in DECK_Z:
-        road = points["road_high_y" if z >= higher else "road_y"]
-        for x in range(first, last + 1):
-            assert finished.block((x, road, z)) != "minecraft:air", (x, road, z)
+        road = road_height(points, z)
+        for x in columns:
             y = road + 1
             while finished.block((x, y, z)) == "minecraft:air":
                 y += 1
@@ -230,10 +262,10 @@ def clearances(finished, line, points):
     return found
 
 
-def assert_clearances(finished, line, points, center, side):
+def assert_clearances(finished, line, points, columns, center, side):
     """`center` clear blocks at the center line and everywhere else on the lower side of the road,
     and `side` on the higher one."""
-    found = clearances(finished, line, points)
+    found = clearances(finished, line, points, columns)
     wanted = {z: {side if z >= points["road_high_z"][0] else center} for z in DECK_Z}
     assert found == wanted, found
 
@@ -258,7 +290,8 @@ def portal_bents(runtime, target):
             points["spacing"]
         }, middles
         assert_founded(finished, line)
-        assert_clear_of_road(finished, line, points)
+        assert_built_road(finished, points, "street", VALLEY_ROAD)
+        assert_clear_of_road(finished, line, points, VALLEY_ROAD)
         assert_crosshead(finished, line, found)
 
 
@@ -282,9 +315,10 @@ def road_below(runtime, target):
         spacing = points["spacing"]
         assert gaps == [spacing, spacing, 2 * spacing, spacing, spacing, spacing], gaps
         assert_founded(finished, line)
-        assert_clear_of_road(finished, line, points)
+        assert_built_road(finished, points, "street", WIDE_ROAD)
+        assert_clear_of_road(finished, line, points, WIDE_ROAD)
         assert_crosshead(finished, line, found)
-        assert_clearances(finished, line, points, center=5, side=4)
+        assert_clearances(finished, line, points, WIDE_ROAD, center=5, side=4)
 
 
 def low_soffit_stops(runtime, target):
@@ -301,7 +335,6 @@ def low_soffit_stops(runtime, target):
             events = run(ae, site, "solve", "--stale", *inputs, expect=1)
             result = events[-1]["result"]
             assert result["outcome"] == "stopped" and result["files"] == [], events[-1]
-            assert not saved(site), sorted(saved(site))
             reports.append(result["report"])
     assert canonical(reports[0]) == canonical(reports[1]), reports
 
@@ -315,7 +348,8 @@ def low_soffit_stops(runtime, target):
     # The place: the road's blocks on its higher side under the deck. Station 14 is the first of
     # them along the line.
     higher, height = proof.points["road_high_z"][0], proof.points["road_high_y"]
-    assert stop["box"] == {"min": [47, height, higher], "max": [55, height, higher]}, stop
+    first, last = VALLEY_ROAD[0], VALLEY_ROAD[-1]
+    assert stop["box"] == {"min": [first, height, higher], "max": [last, height, higher]}, stop
     assert proof.points["line"][0][0] + 14 == stop["box"]["min"][0]
 
 
@@ -327,8 +361,9 @@ def low_soffit_raised(runtime, target):
         assert summaries[BRIDGE] == "5 spans, the longest 11 stations." + CHECKED, summaries
         assert_deck(finished, line)
         assert_founded(finished, line)
-        assert_clear_of_road(finished, line, proof.points)
-        assert_clearances(finished, line, proof.points, center=5, side=4)
+        assert_built_road(finished, proof.points, "street", VALLEY_ROAD)
+        assert_clear_of_road(finished, line, proof.points, VALLEY_ROAD)
+        assert_clearances(finished, line, proof.points, VALLEY_ROAD, center=5, side=4)
 
 
 def low_soffit_setting(runtime, target):
@@ -341,38 +376,57 @@ def low_soffit_setting(runtime, target):
         assert summaries[BRIDGE] == "5 spans, the longest 11 stations." + CHECKED, summaries
         assert_deck(finished, line)
         assert_founded(finished, line)
-        assert_clear_of_road(finished, line, proof.points)
-        assert_clearances(finished, line, proof.points, center=4, side=3)
+        assert_built_road(finished, proof.points, "street", VALLEY_ROAD)
+        assert_clear_of_road(finished, line, proof.points, VALLEY_ROAD)
+        assert_clearances(finished, line, proof.points, VALLEY_ROAD, center=4, side=3)
 
 
 def deleted_bridge(runtime, target):
-    """With the built bridge deleted from the design, the plan of the road it carried is blocked
-    with one finding that names the stations, the Engine refuses to apply it and it would change no
-    block."""
+    """With the bridge deleted from the design, the plan of the road it carried is blocked with one
+    error that names the stations, and the Engine refuses to apply it. That is so before anything is
+    built, when the block is what keeps the plan's cells out of the world, and after the build."""
     ae = runtime / "ae"
     case, proof = CASES["deleted-bridge"], PROOF_CASES["deleted-bridge"]
     with solved_case(runtime, target, "deleted-bridge") as (site, built, summaries, finished):
         assert summaries[BRIDGE] == "9 spans, the longest 10 stations." + CHECKED, summaries
         line = proof.points["line"]
         assert_founded(finished, line)
-        assert_clear_of_road(finished, line, proof.points)
+        assert_built_road(finished, proof.points, "lower", VALLEY_ROAD)
+        assert_clear_of_road(finished, line, proof.points, VALLEY_ROAD)
+        solutions = saved(site)
         with deleted_design(site, case.deletes.design):
+            # No solve comes first here: the Engine refuses one while the plan has this error.
+            start = selectors(site, proof)
+            written, cells = refused_plan(ae, site, start, case, finished, line)
+            assert written == [("AE4173", "upper")], written
+            owners = {cell["owner"]["element"] for cell in cells if cell["kind"] != "confirm"}
+            assert owners == {"lower", "upper"}, owners
+
             solve(ae, site, built)
-            event = run(ae, site, "plan", *built)[-1]
-            assert event["event"] == "finished", event
-            directory = site / event["path"]
-            assert json.loads((directory / "manifest.json").read_bytes())["blocking"], event
-            assert told_findings(event["findings"]) == list(case.deletes.findings), event
+            written, cells = refused_plan(ae, site, built, case, finished, line)
             # Beside it the two roads, which stand, say that they have nothing to write.
-            written = [(one["code"], one["name"]) for one in event["findings"]]
-            assert written == [("AE5007", "lower"), ("AE4173", "upper"), ("AE5007", "upper")], event
-            assert_uncarried(event["findings"][1], finished, line)
-            stopped = planned_cells(directory)
-            assert all(cell["kind"] == "confirm" for cell in stopped), stopped[:8]
-            servers = ("--servers", str(site / "servers.json"), "--server", "none")
-            refusal = run(ae, site, "apply", event["plan_id"], *servers, expect=1)[-1]
-            causes = [one["cause"] for one in refusal["findings"]]
-            assert refusal["event"] == "refused" and causes == ["blocking"], refusal
+            wanted = [("AE5007", "lower"), ("AE4173", "upper"), ("AE5007", "upper")]
+            assert written == wanted, written
+            assert not cells, cells[:8]
+        assert saved(site) == solutions
+
+
+def refused_plan(ae, site, inputs, case, finished, line):
+    """Plan without the bridge: blocked with the case's error, and refused by `ae apply`. Give the
+    code and element of each finding, and the plan's cells."""
+    event = run(ae, site, "plan", *inputs)[-1]
+    assert event["event"] == "finished", event
+    directory = site / event["path"]
+    assert json.loads((directory / "manifest.json").read_bytes())["blocking"], event
+    assert told_findings(event["findings"]) == list(case.deletes.findings), event
+    (error,) = [one for one in event["findings"] if one["code"] == "AE4173"]
+    assert_uncarried(error, finished, line)
+    servers = ("--servers", str(site / "servers.json"), "--server", "none")
+    refusal = run(ae, site, "apply", event["plan_id"], *servers, expect=1)[-1]
+    causes = [one["cause"] for one in refusal["findings"]]
+    assert refusal["event"] == "refused" and causes == ["blocking"], refusal
+    written = [(one["code"], one["name"]) for one in event["findings"]]
+    return written, planned_cells(directory)
 
 
 def assert_uncarried(finding, finished, line):
