@@ -917,6 +917,23 @@ final class BridgeSolverTest {
             6,
             21);
     sites.add(bent);
+    // Over sand in water, where a column in the sand is asked what stands beside it, on a straight
+    // line and a slanted one.
+    for (long toZ : new long[] {0, 17}) {
+      BridgeSite wading = BridgeSite.straight("std_piers", 40);
+      wading.bridge.put("path", List.of(new Position(0, 64, 0), new Position(40, 64, toZ)));
+      wading.bridge.put("in_water", 1);
+      wading.ground = (x, _) -> x <= 4 || x >= 36 ? 63 : 35;
+      wading.defaults.put("test:pier", Map.of("waterlogged", "false"));
+      for (long x = 5; x <= 35; x++) {
+        for (long y = 36; y <= 40; y++) {
+          for (long z = -8; z <= 25; z++) {
+            wading.blocks.put(new Position(x, y, z), y < 38 ? "minecraft:sand" : "minecraft:water");
+          }
+        }
+      }
+      sites.add(wading);
+    }
 
     for (BridgeSite site : sites) {
       Box declared = assertReadsOnlyInItsBox(site);
