@@ -428,7 +428,7 @@ final class FixtureSlotTest {
   /// The solved file of a host that another component could write: a wall 2 high along 24 stations,
   /// a slot `rail` on top of it at every fourth, the cells of `more`, and the blocks of stone
   /// bricks that it takes away.
-  private static ByteBuffer wall(List<Position> more, long z, List<Position> cleared) {
+  static ByteBuffer wall(List<Position> more, long z, List<Position> cleared) {
     return wall(more, "minecraft:stone_bricks", z, cleared);
   }
 

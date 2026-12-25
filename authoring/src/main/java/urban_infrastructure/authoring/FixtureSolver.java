@@ -4,7 +4,6 @@ import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -105,7 +104,8 @@ final class FixtureSolver implements Solver {
     Watered watered = watered(problem, laying, world, record, before);
     Layout layout = watered.layout();
     FixtureChanges changes =
-        FixtureChanges.of(world, record, states(watered.lowered()), watered.water().flooded());
+        FixtureChanges.of(
+            problem, world, record, states(watered.lowered()), watered.water().flooded());
     var cells = new ArrayList<SolvedCell>(watered.laid());
     cells.addAll(changes.cells());
 
@@ -147,10 +147,9 @@ final class FixtureSolver implements Solver {
       return failed.get();
     }
 
-    List<Position> unsupported = unsupported(problem, changes, watered.lowered());
     String summary =
         summary(element, layout, report)
-            + StructureBlocks.unsupported(problem.world(), unsupported);
+            + StructureBlocks.unsupported(problem.world(), changes.unsupported());
 
     ByteBuffer formation = FixtureFormation.of(layout, world, record, problem.bounds().max().y());
     ByteBuffer file =
@@ -164,29 +163,6 @@ final class FixtureSolver implements Solver {
         List.of(record.encode(file)),
         List.of(),
         List.of(new SolvedMember(StructureMembers.FORMATION.name(), formation)));
-  }
-
-  /// The blocks that are not the element's own and that the plan would leave on nothing once it
-  /// takes its blocks away, such as a torch on a lamp that moves. They stay, and the plan judges
-  /// them.
-  private static List<Position> unsupported(
-      Problem problem, FixtureChanges changes, Lowered lowered) {
-    var put = new HashMap<Position, BlockState>(states(lowered));
-    var gone = new ArrayList<Position>();
-    for (SolvedCell cell : changes.cells()) {
-      if (cell.part() == null) {
-        gone.add(cell.at());
-      } else {
-        put.put(cell.at(), cell.part().content());
-      }
-    }
-    if (gone.isEmpty()) {
-      return List.of();
-    }
-    return problem.stranded(gone, put).stream()
-        .filter(at -> !put.containsKey(at))
-        .sorted(FixtureChanges.ORDER)
-        .toList();
   }
 
   /// The spots that have been found to pour water out.
@@ -229,7 +205,8 @@ final class FixtureSolver implements Solver {
       // Which cells the plan empties does not depend on where its water is, and it has to be
       // known for that. A record of its own takes what this finds.
       FixtureChanges emptied =
-          FixtureChanges.of(world, StructureRecord.ofFixtures(problem), states(lowered), Set.of());
+          FixtureChanges.of(
+              problem, world, StructureRecord.ofFixtures(problem), states(lowered), Set.of());
       StructureWater.Water water =
           StructureWater.of(
               at -> StructureBlocks.block(before, at),

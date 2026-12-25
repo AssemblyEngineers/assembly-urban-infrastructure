@@ -38,8 +38,8 @@ import urban_infrastructure.StructureRoles;
 /// @param flooded the cells where water takes the place of half a plant, and those that the plan
 ///   would empty and the game would fill
 /// @param trees the lowest log of each tree that is felled
-/// @param unsupported the blocks that are not the structure's and that the plan would leave on
-///   nothing, ordered as the cells are. They stay, and the plan judges them
+/// @param unsupported the blocks that are not the structure's and that would lose what holds them,
+///   the first of them by x, then z, then y in front. They stay, and the plan judges them
 record StructureChanges(
     List<SolvedCell> cells,
     Set<Position> cleared,
@@ -121,7 +121,8 @@ record StructureChanges(
     requireOwnBlocksOffTheCarriedDeck(context, changes.restorations());
     giveBack(record, cells, changes.restorations());
     takeItsOwnLogs(context, record, cells, set.keySet());
-    List<Position> unsupported = takeWhatIsLeftOnNothing(context, record, cells, cleared, set);
+    List<Position> unsupported =
+        takeWhatIsLeftOnNothing(context, record, cells, cleared, set, water);
     flood(cells, flooded, water);
     return new StructureChanges(List.copyOf(cells.values()), cleared, flooded, trees, unsupported);
   }
@@ -222,23 +223,24 @@ record StructureChanges(
   }
 
   /// Sees to what the plan would leave on nothing, with all that it puts in place: the structure's
-  /// parts and the ground given back. Ground that could not stand, such as snow from the crown of a
-  /// felled tree, stays away and is still owed. What else is there goes with its support where it
-  /// is a plant or a natural block. Logs that no grown leaf touches count as built. The cells of a
-  /// carried deck are the host's.
+  /// parts, the ground given back and the water. Ground that could not stand, such as snow from the
+  /// crown of a felled tree, stays away and is still owed. What else is left goes with its support
+  /// where all of its [piece][LeftOnNothing] is plants and natural blocks. Logs that no grown leaf
+  /// touches count as built. The cells of a carried deck are the host's.
   ///
-  /// A block that somebody built, such as a torch or a lamp, stays. It may be one that goes with
-  /// another element's solve, which the structure cannot tell, so the plan judges it.
+  /// A piece that holds a block somebody built, such as a torch or a lamp, stays whole. The block
+  /// may be one that goes with another element's solve, which the structure cannot tell, so the
+  /// plan judges it.
   ///
-  /// @return the cells of those blocks
+  /// @return the cells of the pieces that stay
   private static List<Position> takeWhatIsLeftOnNothing(
       StructureContext context,
       StructureRecord record,
       Map<Position, SolvedCell> cells,
       Set<Position> cleared,
-      Map<Position, BlockState> set) {
+      Map<Position, BlockState> set,
+      Set<Position> water) {
     var gone = new ArrayList<Position>();
-    var built = new TreeSet<Position>(ORDER);
     var put = new HashMap<Position, BlockState>(set);
     cells.forEach((at, cell) -> {
       if (cell.part() == null) {
@@ -247,36 +249,30 @@ record StructureChanges(
         put.put(at, cell.part().content());
       }
     });
-    while (!gone.isEmpty()) {
-      List<Position> left =
-          context.problem().stranded(gone, put).stream()
-              .filter(at -> !set.containsKey(at) && !context.carried().contains(at))
-              // A cell that already goes is not taken twice.
-              .filter(at -> !cells.containsKey(at) || cells.get(at).part() != null)
-              .filter(at -> !built.contains(at))
-              .sorted(ORDER)
-              .toList();
-      if (left.isEmpty()) {
-        break;
-      }
-      for (Position at : left) {
-        SolvedCell back = cells.get(at);
-        if (back != null) {
-          record.owe(at, put.remove(at));
-          cells.put(at, new SolvedCell(at, back.expected(), null));
-        } else {
-          Optional<BlockState> going = goingWithItsSupport(context, record, at);
-          if (going.isEmpty()) {
-            built.add(at);
-            continue;
-          }
-          cells.put(at, new SolvedCell(at, going.get(), null));
-          cleared.add(at);
-        }
-        gone.add(at);
+    List<LeftOnNothing.Piece> pieces =
+        LeftOnNothing.pieces(
+            context.problem(),
+            gone,
+            put,
+            water,
+            at -> !set.containsKey(at) && !context.carried().contains(at),
+            at -> LeftOnNothing.writeOff(record, cells, at),
+            at -> goingWithItsSupport(context, record, at));
+
+    var staying = new ArrayList<Position>();
+    for (LeftOnNothing.Piece piece : pieces) {
+      if (piece.stays()) {
+        staying.addAll(piece.cells());
+      } else {
+        piece
+            .natural()
+            .forEach((at, there) -> {
+              cells.put(at, new SolvedCell(at, there, null));
+              cleared.add(at);
+            });
       }
     }
-    return List.copyOf(built);
+    return staying;
   }
 
   /// The block at a cell that the plan leaves on nothing, to take with it, or none where somebody

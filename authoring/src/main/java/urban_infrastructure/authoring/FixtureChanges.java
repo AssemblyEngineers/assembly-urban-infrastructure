@@ -1,13 +1,18 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.GroundHistory;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.lowering.Firmness;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -16,12 +21,20 @@ import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureRoles;
 
 /// What fixtures change beside setting their cells: the plants that would be left in pieces or on
-/// nothing, and the ground given back where the element stood before and no longer does.
+/// nothing, the ground given back where the element stood before and no longer does, and the
+/// natural blocks that rested on what goes.
 ///
 /// @param cells the cells to clear and to give back, ordered by x, then z, then y
-/// @param cleared the cells that the plan clears of plants
+/// @param cleared the cells that the plan clears of plants and natural blocks
 /// @param flooded the cells that the plan would empty and the game would fill
-record FixtureChanges(List<SolvedCell> cells, Set<Position> cleared, Set<Position> flooded) {
+/// @param unsupported the blocks that are not the element's and that would lose what holds them as
+///   its parts go, the first of them by x, then z, then y in front. They stay, and the plan judges
+///   them
+record FixtureChanges(
+    List<SolvedCell> cells,
+    Set<Position> cleared,
+    Set<Position> flooded,
+    List<Position> unsupported) {
   static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
           .thenComparingLong(Position::z)
@@ -35,6 +48,7 @@ record FixtureChanges(List<SolvedCell> cells, Set<Position> cleared, Set<Positio
   /// @param water the cells that the plan would empty and has to write as water
   /// @throws earthworks.authoring.Refusal when a cell may not be changed
   static FixtureChanges of(
+      Problem problem,
       FixtureWorld world,
       StructureRecord record,
       Map<Position, BlockState> set,
@@ -73,9 +87,80 @@ record FixtureChanges(List<SolvedCell> cells, Set<Position> cleared, Set<Positio
       cells.put(back.cell(), new SolvedCell(back.cell(), back.predecessor(), ground));
     }
     leaveOutDrownedPlants(cells, water);
+    List<Position> unsupported =
+        takeWhatRestsOnWhatGoes(problem, world, record, cells, cleared, set, water);
     var flooded = new HashSet<Position>();
     StructureChanges.flood(cells, flooded, water);
-    return new FixtureChanges(List.copyOf(cells.values()), cleared, flooded);
+    return new FixtureChanges(List.copyOf(cells.values()), cleared, flooded, unsupported);
+  }
+
+  /// Takes the natural blocks that rest on what the element takes away and on nothing else, such as
+  /// snow on a lamp that moves, by the rule of a structure's [pieces][LeftOnNothing]. The host's
+  /// blocks stand, and what the host empties is its own to see to, so only a piece that touches a
+  /// cell that the element empties is its concern.
+  ///
+  /// @return the cells of the pieces that stay
+  private static List<Position> takeWhatRestsOnWhatGoes(
+      Problem problem,
+      FixtureWorld world,
+      StructureRecord record,
+      Map<Position, SolvedCell> cells,
+      Set<Position> cleared,
+      Map<Position, BlockState> set,
+      Set<Position> water) {
+    var going = new LinkedHashSet<Position>();
+    var put = new HashMap<Position, BlockState>(world.host());
+    put.putAll(set);
+    cells.forEach((at, cell) -> {
+      if (cell.part() == null) {
+        going.add(at);
+      } else {
+        put.put(at, cell.part().content());
+      }
+    });
+    // Without a query the answer does not depend on what the host empties.
+    if (going.isEmpty()) {
+      return List.of();
+    }
+
+    var gone = new ArrayList<Position>(going);
+    gone.addAll(world.cleared());
+    List<LeftOnNothing.Piece> pieces =
+        LeftOnNothing.pieces(
+            problem,
+            gone,
+            put,
+            water,
+            at -> !set.containsKey(at) && !world.host().containsKey(at),
+            at -> LeftOnNothing.writeOff(record, cells, at),
+            at -> goingWithItsSupport(problem, world, at));
+
+    var staying = new ArrayList<Position>();
+    for (LeftOnNothing.Piece piece : pieces) {
+      if (!piece.touches(going)) {
+        continue;
+      }
+      if (piece.stays()) {
+        staying.addAll(piece.cells());
+      } else {
+        piece
+            .natural()
+            .forEach((at, there) -> {
+              cells.put(at, new SolvedCell(at, there, null));
+              cleared.add(at);
+            });
+      }
+    }
+    return staying;
+  }
+
+  /// The block at a cell that the plan leaves on nothing, to take with it, or none where it is not
+  /// one that fixtures may take.
+  private static Optional<BlockState> goingWithItsSupport(
+      Problem problem, FixtureWorld world, Position at) {
+    BlockState there = StructureBlocks.block(problem.world(), at).orElseThrow();
+    boolean natural = FixtureWorld.replaceable(world.ground()).test(there.block());
+    return natural ? Optional.of(there) : Optional.empty();
   }
 
   /// The cells that the plan changes, as water finds them: a plant that it would wash away keeps it

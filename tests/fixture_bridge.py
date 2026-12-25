@@ -630,8 +630,8 @@ def changes_under_torches(runtime, target):
         (site / "bridge.ae").write_text(own("arch", 26, "type = std_bents", height=height))
         summary = solve_and_accept(ae, site, inputs, designs)["arch"]
         said = (
-            " 3 blocks that are not its own would be left on nothing, the first the minecraft:torch"
-            f" at [12, {height + 1}, 16]. The plan judges them."
+            " 3 blocks that are not its own would lose what holds them here, the first the"
+            f" minecraft:torch at [12, {height + 1}, 16]. The plan judges them."
         )
         assert summary.endswith(said), summary
         event = run(ae, site, "plan", *inputs)[-1]

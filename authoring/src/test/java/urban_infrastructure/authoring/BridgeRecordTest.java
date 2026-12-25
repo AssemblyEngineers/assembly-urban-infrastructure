@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -503,7 +504,7 @@ final class BridgeRecordTest {
 
     Solution solution = site.solved();
 
-    assertFalse(solution.summary().contains("left on nothing"), solution.summary());
+    assertFalse(solution.summary().contains("what holds"), solution.summary());
     Solved moved = site.accept(solution);
     assertTrue(
         expecting(moved).stream().anyMatch(cell -> cell.at().equals(snow) && cell.part() == null));
@@ -520,7 +521,7 @@ final class BridgeRecordTest {
         moved
             .summary()
             .endsWith(
-                " 1 block that is not its own would be left on nothing, the minecraft:torch at"
+                " 1 block that is not its own would lose what holds it here, the minecraft:torch at"
                     + " [20, 65, 0]. The plan judges it."),
         moved.summary());
     assertTrue(site.accept(moved).cells().stream().noneMatch(cell -> cell.at().equals(torch)));
@@ -539,13 +540,13 @@ final class BridgeRecordTest {
 
     assertTrue(
         summary.endsWith(
-            " 2 blocks that are not its own would be left on nothing, the first the"
+            " 2 blocks that are not its own would lose what holds them here, the first the"
                 + " minecraft:oak_fence at [10, 70, 1]. The plan judges them."),
         summary);
   }
 
   @Test
-  void takesTheSnowThatRestsOnABuiltBlockAndLeavesThatBlock() {
+  void keepsTheNaturalBlocksThatHangTogetherWithABuiltBlock() {
     var fence = new Position(20, 65, 0);
     var snow = new Position(20, 66, 0);
     BridgeSite site = movedFromUnder("minecraft:oak_fence", fence);
@@ -555,10 +556,122 @@ final class BridgeRecordTest {
 
     Solution moved = site.solved();
 
-    assertTrue(moved.summary().contains(" 1 block that is not its own "), moved.summary());
+    assertTrue(
+        moved
+            .summary()
+            .endsWith(
+                " 2 blocks that are not its own would lose what holds them here, the first the"
+                    + " minecraft:oak_fence at [20, 65, 0]. The plan judges them."),
+        moved.summary());
     List<SolvedCell> cells = expecting(site.accept(moved));
-    assertTrue(cells.stream().anyMatch(cell -> cell.at().equals(snow) && cell.part() == null));
-    assertTrue(cells.stream().noneMatch(cell -> cell.at().equals(fence)));
+    assertTrue(cells.stream().noneMatch(cell -> cell.at().equals(fence) || cell.at().equals(snow)));
+  }
+
+  @Test
+  void takesNoBlockBeforeItKnowsWhatElseHangsTogetherWithIt() {
+    var dirt = new Position(20, 65, 0);
+    var fence = new Position(20, 66, 0);
+    BridgeSite site = movedFromUnder("minecraft:dirt", dirt);
+    site.blocks.put(fence, "minecraft:oak_fence");
+    var under = new Position(20, 64, 0);
+    // The fence is found only once the dirt under it has been.
+    site.stranded =
+        (gone, _) ->
+            gone.contains(dirt) ? List.of(fence) : gone.contains(under) ? List.of(dirt) : List.of();
+
+    Solved moved = site.accept(site.solved());
+
+    assertTrue(expecting(moved).stream().noneMatch(cell -> cell.at().equals(dirt)));
+  }
+
+  @Test
+  void goesOnAskingAfterItFindsABuiltBlock() {
+    var torch = new Position(10, 70, 0);
+    var snow = new Position(20, 65, 0);
+    var moss = new Position(30, 70, 0);
+    BridgeSite site = movedFromUnder("minecraft:snow", snow);
+    site.blocks.put(torch, "minecraft:torch");
+    site.blocks.put(moss, "minecraft:moss_carpet");
+    var under = new Position(20, 64, 0);
+    site.stranded =
+        (gone, _) ->
+            gone.contains(snow)
+                ? List.of(torch, moss)
+                : gone.contains(under) ? List.of(torch, snow) : List.of();
+
+    Solved moved = site.accept(site.solved());
+
+    assertTrue(expecting(moved).stream().anyMatch(cell -> cell.at().equals(moss)));
+  }
+
+  @Test
+  void joinsBlocksByTheirFacesAlone() {
+    var torch = new Position(20, 65, 0);
+    var across = new Position(21, 66, 0);
+    BridgeSite site = movedFromUnder("minecraft:torch", torch);
+    site.blocks.put(across, "minecraft:snow");
+    var under = new Position(20, 64, 0);
+    site.stranded = (gone, _) -> gone.contains(under) ? List.of(torch, across) : List.of();
+
+    Solution moved = site.solved();
+
+    assertTrue(moved.summary().contains(" 1 block that is not its own "), moved.summary());
+    assertTrue(expecting(site.accept(moved)).stream().anyMatch(cell -> cell.at().equals(across)));
+  }
+
+  @Test
+  void asksWithTheWaterThatTakesTheCellsItEmpties() {
+    BridgeSite site = built(overWater("std_piers"));
+    var asked = new ArrayList<Map<Position, BlockState>>();
+    site.stranded =
+        (_, put) -> {
+          asked.add(put);
+          return List.of();
+        };
+    site.bridge.put("span", 13L);
+
+    Solved moved = site.accept(site.solved());
+
+    List<Position> flooded =
+        expecting(moved).stream()
+            .filter(cell -> cell.part() != null)
+            .filter(cell -> cell.part().content().block().equals("minecraft:water"))
+            .map(SolvedCell::at)
+            .toList();
+    assertFalse(flooded.isEmpty());
+    Map<Position, BlockState> last = asked.getLast();
+    assertTrue(
+        flooded.stream()
+            .allMatch(at -> last.containsKey(at) && last.get(at).block().equals("minecraft:water")),
+        flooded.toString());
+  }
+
+  /// A bridge built in water, with a span that moves its piers, so that the next plan gives back
+  /// what the old ones took.
+  private static BridgeSite movedPiersInWater() {
+    BridgeSite site = built(overWater("std_piers"));
+    site.bridge.put("span", 13L);
+    return site;
+  }
+
+  @Test
+  void keepsWhatTheGroundThatItGivesBackWillHold() {
+    var torch = new Position(20, 90, 0);
+    // A first site finds a cell that the move gives a block back in.
+    BridgeSite first = movedPiersInWater();
+    Position back =
+        expecting(first.accept(first.solved())).stream()
+            .filter(cell -> cell.part() != null)
+            .findFirst()
+            .orElseThrow()
+            .at();
+    BridgeSite site = movedPiersInWater();
+    site.blocks.put(torch, "minecraft:torch");
+    site.stranded = (_, put) -> put.containsKey(back) ? List.of() : List.of(torch);
+
+    String summary = site.solved().summary();
+
+    assertFalse(summary.contains("what holds"), summary);
   }
 
   @Test

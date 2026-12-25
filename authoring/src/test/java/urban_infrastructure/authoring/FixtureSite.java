@@ -93,8 +93,11 @@ final class FixtureSite {
   final Map<Position, String> blocks = new HashMap<>();
   final Map<Position, BlockState> states = new HashMap<>();
 
-  /// Blocks that only one other block holds, each with the cell of that block.
-  final Map<Position, Position> hung = new HashMap<>();
+  /// Blocks that only other blocks hold, each with the cells of those blocks.
+  final Map<Position, List<Position>> hung = new HashMap<>();
+
+  /// What each question of what a plan would leave on nothing put in place.
+  final List<Map<Position, BlockState>> queries = new ArrayList<>();
 
   final List<Box> protections = new ArrayList<>();
 
@@ -277,7 +280,10 @@ final class FixtureSite {
               case "protections" -> protections;
               case "setting" -> none;
               case "world" -> snapshot();
-              case "stranded" -> stranded((List<?>) arguments[0]);
+              case "stranded" ->
+                  arguments.length > 1
+                      ? stranded((List<?>) arguments[0], replacements(arguments[1]))
+                      : stranded((List<?>) arguments[0], Map.of());
               case "storeFile" ->
                   Optional.ofNullable(stores.get(((StoreName) arguments[0]).filename()))
                       .map(ByteBuffer::duplicate);
@@ -288,9 +294,24 @@ final class FixtureSite {
             });
   }
 
-  private List<Position> stranded(List<?> gone) {
+  @SuppressWarnings("unchecked")
+  private Map<Position, BlockState> replacements(Object argument) {
+    var put = (Map<Position, BlockState>) argument;
+    queries.add(put);
+    return put;
+  }
+
+  /// A block is left on nothing where something that held it is taken and no other cell that holds
+  /// it keeps a block, the old one or one that is put there.
+  private List<Position> stranded(List<?> gone, Map<Position, BlockState> put) {
     return hung.entrySet().stream()
-        .filter(block -> gone.contains(block.getValue()) && !gone.contains(block.getKey()))
+        .filter(block -> block.getValue().stream().anyMatch(gone::contains))
+        .filter(block ->
+            block.getValue().stream()
+                .noneMatch(at ->
+                    put.containsKey(at)
+                        || !gone.contains(at) && !block(at).equals("minecraft:air")))
+        .filter(block -> !gone.contains(block.getKey()))
         .map(Map.Entry::getKey)
         .toList();
   }

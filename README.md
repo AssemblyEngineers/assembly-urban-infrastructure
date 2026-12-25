@@ -431,13 +431,16 @@ solver's concern. A solve stops for three reasons only:
 3. The result does not match the design: the type says a hanger reaches the deck, and it ends a
    block short.
 
-A block that is not the element's own, and that a solve would leave on nothing by taking a block
+A block that is not the element's own, and that would lose what holds it where a solve takes a block
 away, such as a torch on a deck or a lamp on its parapet, stops no solve. It stays, the review says
-how many there are and names the first, and the plan judges them by the Engine's rules: it cannot be
-applied where one would be left floating (`AE4090`), and it is refused where one that falls, such as
-an anvil, would be left over a cell that is emptied (`AE4162`). Natural ground and plants are taken
-with what holds them. Felling a tree is stricter: a solve stops where that would leave on nothing
-anything but plants, leaves and vines.
+how many blocks lose what holds them there and names the first, and the plan judges them by the
+Engine's rules: it cannot be applied where one would be left floating (`AE4090`), and it is refused
+where one that falls, such as an anvil, would be left over a cell that is emptied (`AE4162`).
+Natural ground, plants and snow that hang on what a solve takes away go with it, for a structure and
+for fixtures, as snow on a lamp does when the lamp moves. A structure takes leaves, vines and a log
+that grown leaves touch in the same way, and fixtures leave those. Where such blocks touch a block
+that somebody built, face to face, they all stay, as soil does under a torch. Felling a tree is
+stricter: a solve stops where that would leave on nothing anything but plants, leaves and vines.
 
 A rule that is none of these is a default of a type or a setting that a person can change, or it is
 not there. Each later kind of structure follows this, and a new stop or row joins the tables here with
@@ -1250,17 +1253,20 @@ would be a new source with a way out is left out as `would_pour`, and the rest o
 A part that stands already keeps the water it stands with, whatever has been dug beside it since.
 
 A structure does not know what stands on it. When a bridge with parts built on it moves, one
-`ae solve --stale` solves both: the bridge's review counts the parts that it would leave on nothing,
-the fixtures' solve takes them from their old places, and one plan moves both. Accept the two
-together. With only the bridge accepted, the parts that still stand make `ae plan` and `ae solve`
-refuse with `AE4090`; put `data/` back as it was before the solve, and solve again with `--stale`.
+`ae solve --stale` solves both: the bridge's review counts the blocks of the parts that would lose
+what holds them, the fixtures' solve takes the parts from their old places with the snow and the
+plants that rest on them, and one plan moves both. Accept the two together. With only the bridge
+accepted, the parts that still stand make `ae plan` and `ae solve` refuse with `AE4090`; put `data/`
+back as it was before the solve, and solve again with `--stale`.
 
 Two kinds of move need more than that. A structure never replaces a block that is not its own, so a
 move that puts one of its blocks where a part stands, as a raised deck does, stops the structure's
-solve at `cells_allowed`. Such a move takes two plans: one that takes the parts away with a `keep`
-box over them, and one that moves the structure and places them again. Where a new place lies over a
-block that is still built, as under a lowered deck, the part is skipped as `overlaps_built` until the
-plan has been applied and the fixtures are solved again.
+solve at `cells_allowed`. A move that puts a support there can stop it sooner, with no layout,
+because the part is `neither known natural ground nor named in crosses`. Such a move takes two
+plans: one that takes the parts away with a `keep` box over them, and one that moves the structure
+and places them again. Where a new place lies over a block that is still built, as under a lowered
+deck, the part is skipped as `overlaps_built` until the plan has been applied and the fixtures are
+solved again.
 
 A block that somebody put on a part, such as a torch on a lamp, is counted in the fixtures' review
 in the same way when the part goes, and the plan judges it.

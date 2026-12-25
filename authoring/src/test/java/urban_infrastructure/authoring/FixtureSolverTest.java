@@ -8,6 +8,7 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.LongStream;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -446,7 +447,7 @@ final class FixtureSolverTest {
     var site = FixtureSite.path(48);
     site.blocks.put(at(24, 41, 0), "minecraft:dirt");
     site.blocks.put(at(24, 42, 0), "minecraft:" + block);
-    site.hung.put(at(24, 42, 0), at(24, 41, 0));
+    site.hung.put(at(24, 42, 0), List.of(at(24, 41, 0)));
     return site;
   }
 
@@ -500,7 +501,7 @@ final class FixtureSolverTest {
     // One block down, each bollard takes the ground that its old post stands on.
     site.lamps.put("path", List.of(at(0, 39, 0), at(48, 39, 0)));
     for (long x = 0; x <= 48; x += 24) {
-      site.hung.put(at(x, 41, 0), at(x, 40, 0));
+      site.hung.put(at(x, 41, 0), List.of(at(x, 40, 0)));
     }
 
     assertEquals(List.of(), FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY));
@@ -513,7 +514,7 @@ final class FixtureSolverTest {
     site.lamps.put("path", List.of(at(0, 40, 0), at(48, 42, 0)));
     var built = site.build(site.solved());
     for (Position post : FixtureSite.set(built, Fixtures.PART_TAG)) {
-      site.hung.put(post, at(post.x(), post.y() - 1, post.z()));
+      site.hung.put(post, List.of(at(post.x(), post.y() - 1, post.z())));
     }
     site.lamps.put("path", List.of(at(0, 39, 0), at(48, 41, 0)));
     site.lamps.put("part", "mast");
@@ -527,7 +528,7 @@ final class FixtureSolverTest {
     site.blocks.put(at(24, 41, 0), "minecraft:stone");
     site.blocks.put(at(24, 39, 0), "minecraft:hanging_roots");
     site.blocks.put(at(24, 40, 0), "minecraft:stone");
-    site.hung.put(at(24, 39, 0), at(24, 41, 0));
+    site.hung.put(at(24, 39, 0), List.of(at(24, 41, 0)));
 
     Solved solved = site.solvedFile();
 
@@ -541,7 +542,7 @@ final class FixtureSolverTest {
     site.blocks.put(at(24, 41, 0), "minecraft:dirt");
     site.build(site.solved());
     site.blocks.put(at(24, 42, 0), "minecraft:torch");
-    site.hung.put(at(24, 42, 0), at(24, 41, 0));
+    site.hung.put(at(24, 42, 0), List.of(at(24, 41, 0)));
 
     assertEquals(List.of(), FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY));
   }
@@ -552,10 +553,19 @@ final class FixtureSolverTest {
     site.build(site.solved());
     for (long x : posts) {
       site.put(at(x, 42, 0), new BlockState(block, Map.of()));
-      site.hung.put(at(x, 42, 0), at(x, 41, 0));
+      site.hung.put(at(x, 42, 0), List.of(at(x, 41, 0)));
     }
     site.lamps.put("path", List.of(at(0, 40, 10), at(48, 40, 10)));
     return site;
+  }
+
+  /// The block that a solved file puts at a cell, or `none` where it clears the cell, or nothing
+  /// where it has no cell there.
+  private static Optional<String> writes(Solved solved, Position at) {
+    return solved.cells().stream()
+        .filter(cell -> cell.at().equals(at))
+        .findFirst()
+        .map(cell -> cell.part() == null ? "none" : cell.part().content().block());
   }
 
   @Test
@@ -568,35 +578,182 @@ final class FixtureSolverTest {
         moved
             .summary()
             .endsWith(
-                " 1 block that is not its own would be left on nothing, the minecraft:torch at"
+                " 1 block that is not its own would lose what holds it here, the minecraft:torch at"
                     + " [24, 42, 0]. The plan judges it."),
         moved.summary());
-    List<SolvedCell> cells = site.read(moved).cells();
-    assertTrue(cells.stream().noneMatch(cell -> cell.at().equals(at(24, 42, 0))));
-    assertTrue(cells.stream().anyMatch(cell -> cell.at().equals(at(24, 41, 0))));
+    Solved solved = site.read(moved);
+    assertEquals(Optional.empty(), writes(solved, at(24, 42, 0)));
+    assertEquals(Optional.of("none"), writes(solved, at(24, 41, 0)));
   }
 
   @Test
-  void theFirstBlockAlongXIsNamedAndSnowOnAPartIsCountedToo() {
-    FixtureSite site = movedFromUnder("minecraft:snow", 48, 0);
+  void theFirstBlockAlongXIsNamed() {
+    FixtureSite site = movedFromUnder("minecraft:torch", 48, 0);
 
     String summary = site.solved().summary();
 
     assertTrue(
         summary.endsWith(
-            " 2 blocks that are not its own would be left on nothing, the first the minecraft:snow"
-                + " at [0, 42, 0]. The plan judges them."),
+            " 2 blocks that are not its own would lose what holds them here, the first the"
+                + " minecraft:torch at [0, 42, 0]. The plan judges them."),
         summary);
   }
 
   @Test
-  void nothingIsSaidOfABlockOnAPartThatStays() {
-    FixtureSite site = movedFromUnder("minecraft:torch", 24);
-    site.lamps.put("path", List.of(at(0, 40, 0), at(48, 40, 0)));
+  void snowThatRestsOnAPartThatMovesAwayGoesWithIt() {
+    FixtureSite site = movedFromUnder("minecraft:snow", 24);
+
+    Solution moved = site.solved();
+
+    assertFalse(moved.summary().contains("what holds"), moved.summary());
+    assertEquals(Optional.of("none"), writes(site.read(moved), at(24, 42, 0)));
+  }
+
+  @Test
+  void naturalBlocksThatHangTogetherWithABuiltOneStayWithIt() {
+    FixtureSite site = movedFromUnder("minecraft:dirt", 24);
+    // Held by the dirt alone, so it is found only once the dirt has been.
+    site.put(at(24, 43, 0), new BlockState("minecraft:torch", Map.of()));
+    site.hung.put(at(24, 43, 0), List.of(at(24, 42, 0)));
+
+    Solution moved = site.solved();
+
+    assertTrue(moved.summary().contains(" 2 blocks that are not its own "), moved.summary());
+    Solved solved = site.read(moved);
+    assertEquals(Optional.empty(), writes(solved, at(24, 42, 0)));
+    assertEquals(Optional.empty(), writes(solved, at(24, 43, 0)));
+  }
+
+  @Test
+  void aBlockThatNoPartThatGoesTouchesIsLeftToWhoeverTakesItsSupport() {
+    FixtureSite site = movedFromUnder("minecraft:snow", 24);
+    site.put(at(24, 50, 0), new BlockState("minecraft:snow", Map.of()));
+    site.hung.put(at(24, 50, 0), List.of(at(24, 41, 0)));
+
+    Solved solved = site.read(site.solved());
+
+    assertEquals(Optional.empty(), writes(solved, at(24, 50, 0)));
+  }
+
+  @Test
+  void aCellOfItsOwnNewPartIsNeverCounted() {
+    FixtureSite site = movedFromUnder("minecraft:torch");
+    site.lamps.put("path", List.of(at(0, 40, 1), at(48, 40, 1)));
+    site.hung.put(at(0, 41, 1), List.of(at(24, 41, 0)));
 
     String summary = site.solved().summary();
 
-    assertFalse(summary.contains("left on nothing"), summary);
+    assertFalse(summary.contains("what holds"), summary);
+  }
+
+  @Test
+  void aBlockThatItsNewPartWillHoldIsNotCounted() {
+    FixtureSite site = movedFromUnder("minecraft:torch", 24);
+    site.hung.put(at(24, 42, 0), List.of(at(24, 41, 0), at(24, 41, 1)));
+    site.lamps.put("path", List.of(at(0, 40, 1), at(48, 40, 1)));
+
+    String summary = site.solved().summary();
+
+    assertFalse(summary.contains("what holds"), summary);
+  }
+
+  /// Lamps on the rail of a wall that is built, with a torch on the first of them, and the wall
+  /// then written one block aside, taking some cells away.
+  private static FixtureSite movedWithItsWall(Position... cleared) {
+    FixtureSite site = FixtureSlotTest.lamps(FixtureSlotTest.wall(List.of()), "rail");
+    site.build(site.solved());
+    site.put(at(0, 43, 0), new BlockState("minecraft:torch", Map.of()));
+    site.arch = FixtureSlotTest.wall(List.of(), 1, List.of(cleared));
+    return site;
+  }
+
+  @Test
+  void aBlockThatTheHostsNewBlockWillHoldIsNotCounted() {
+    FixtureSite site = movedWithItsWall();
+    site.hung.put(at(0, 43, 0), List.of(at(0, 42, 0), at(0, 41, 1)));
+
+    String summary = site.solved().summary();
+
+    assertFalse(summary.contains("what holds"), summary);
+  }
+
+  @Test
+  void theHostsOwnBlocksAreNotTheFixturesToCount() {
+    FixtureSite site = movedWithItsWall();
+    // A host that another component writes may leave its own block on nothing.
+    site.hung.put(at(0, 41, 1), List.of(at(0, 42, 0)));
+
+    String summary = site.solved().summary();
+
+    assertFalse(summary.contains("what holds"), summary);
+  }
+
+  @Test
+  void aBlockThatTheHostTakesTheOtherSupportOfIsCounted() {
+    Position other = at(1, 43, 0);
+    FixtureSite site = movedWithItsWall(other);
+    site.put(other, new BlockState("minecraft:dirt", Map.of()));
+    site.hung.put(at(0, 43, 0), List.of(at(0, 42, 0), other));
+
+    String summary = site.solved().summary();
+
+    assertTrue(summary.contains(" 1 block that is not its own "), summary);
+  }
+
+  @Test
+  void theWaterThatAPartLeavesHoldsWhatStoodOnIt() {
+    FixtureSite site = movedFromUnder("minecraft:torch", 24);
+    String post = site.block(at(24, 41, 0));
+    site.put(at(24, 41, 0), new BlockState(post, Map.of("waterlogged", "true")));
+
+    Solution moved = site.solved();
+
+    assertFalse(moved.summary().contains("what holds"), moved.summary());
+    assertEquals(Optional.of("minecraft:water"), writes(site.read(moved), at(24, 41, 0)));
+  }
+
+  @Test
+  void groundGivenBackThatCannotStandStaysAway() {
+    var site = FixtureSite.path(48);
+    site.states.put(at(0, 41, 0), plant("minecraft:tall_grass", "lower"));
+    site.states.put(at(0, 42, 0), plant("minecraft:tall_grass", "upper"));
+    site.build(site.solved());
+    site.lamps.put("path", List.of(at(0, 40, 10), at(48, 40, 10)));
+    // The grass would come back over a post that goes.
+    site.hung.put(at(0, 41, 0), List.of(at(48, 41, 0)));
+    site.hung.put(at(0, 42, 0), List.of(at(48, 41, 0)));
+
+    Solution moved = site.solved();
+
+    assertFalse(moved.summary().contains("what holds"), moved.summary());
+    Solved solved = site.read(moved);
+    assertEquals(Optional.of("none"), writes(solved, at(0, 41, 0)));
+  }
+
+  @Test
+  void theGroundThatIsGivenBackHoldsWhatStandsOnIt() {
+    var site = FixtureSite.path(48);
+    site.states.put(at(0, 41, 0), plant("minecraft:tall_grass", "lower"));
+    site.states.put(at(0, 42, 0), plant("minecraft:tall_grass", "upper"));
+    site.build(site.solved());
+    site.lamps.put("path", List.of(at(0, 40, 10), at(48, 40, 10)));
+    site.put(at(0, 41, 1), new BlockState("minecraft:torch", Map.of()));
+    site.hung.put(at(0, 41, 1), List.of(at(0, 41, 0)));
+
+    String summary = site.solved().summary();
+
+    assertFalse(summary.contains("what holds"), summary);
+  }
+
+  @Test
+  void nothingIsAskedOfWhatIsLeftWhereNoPartGoes() {
+    FixtureSite site = movedFromUnder("minecraft:torch", 24);
+    site.lamps.put("path", List.of(at(0, 40, 0), at(48, 40, 0)));
+    site.queries.clear();
+
+    site.solved();
+
+    assertEquals(List.of(), site.queries);
   }
 
   @Test

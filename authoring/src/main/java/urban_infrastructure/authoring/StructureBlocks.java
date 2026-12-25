@@ -56,8 +56,9 @@ final class StructureBlocks {
     return new Box(min, max);
   }
 
-  /// What a summary adds where the plan of a solve would leave blocks on nothing that are not the
-  /// element's own: how many there are and where the first one is. Empty where there is none.
+  /// What a summary adds where blocks that are not the element's own would lose what holds them in
+  /// the plan of a solve: how many there are and where the first one is. Empty where there is none.
+  /// A solve cannot tell what other elements will hold, so it says no more.
   ///
   /// @param cells the cells of those blocks, in the order that says which is first
   static String unsupported(SnapshotWorld world, List<Position> cells) {
@@ -67,13 +68,13 @@ final class StructureBlocks {
     Position at = cells.getFirst();
     String first = block(world, at).orElseThrow().block() + " at " + told(at);
     if (cells.size() == 1) {
-      return " 1 block that is not its own would be left on nothing, the "
+      return " 1 block that is not its own would lose what holds it here, the "
           + first
           + ". The plan judges it.";
     }
     return " "
         + cells.size()
-        + " blocks that are not its own would be left on nothing, the first the "
+        + " blocks that are not its own would lose what holds them here, the first the "
         + first
         + ". The plan judges them.";
   }

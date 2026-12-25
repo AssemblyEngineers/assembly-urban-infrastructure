@@ -329,16 +329,42 @@ def lamps_built_on_a_bridge(ae, site, inputs=None):
     return cells["lamps"], build(ae, site, inputs)
 
 
-# What a solve says of more than one block that it would leave on nothing.
-LEFT = " blocks that are not its own would be left on nothing"
+# What a solve says of more than one block that would lose what holds it.
+LEFT = " blocks that are not its own would lose what holds them here"
 
 
 def left_on_nothing(count, block, at):
-    """What a solve says of the blocks that are not its own and that it would leave on nothing."""
+    """What a solve says of the blocks that are not its own and that would lose what holds them."""
     where = f"the minecraft:{block} at {list(at)}. The plan judges "
     if count == 1:
-        return f" 1 block that is not its own would be left on nothing, {where}it."
+        return f" 1 block that is not its own would lose what holds it here, {where}it."
     return f" {count}{LEFT}, the first {where}them."
+
+
+SNOW = {"block": "minecraft:snow", "properties": {"layers": "1"}}
+
+
+def plain(block):
+    return {"block": f"minecraft:{block}", "properties": {}}
+
+
+def with_snow(site, inputs):
+    """The inputs with a registry that lists snow, in its layers, and a poppy."""
+    registry, snapshot = inputs[1], inputs[3]
+    registries = site / ".ae/registry"
+    listed = json.loads((registries / (registry + ".json")).read_bytes())
+    layers = {"default": {"layers": "1"}, "properties": {"layers": [str(n) for n in range(1, 9)]}}
+    listed["blocks"]["minecraft:snow"] = family(False) | {"states": layers}
+    listed["blocks"].setdefault("minecraft:poppy", family(False))
+    return ("--registry", save_capture(registries, listed), "--snapshot", snapshot)
+
+
+def snow_on(cells):
+    """Snow on the highest of some cells in each column."""
+    tops = {}
+    for x, y, z in cells:
+        tops[x, z] = max(y, tops.get((x, z), y))
+    return {(x, y + 1, z): SNOW for (x, z), y in tops.items()}
 
 
 def blocked(ae, site, inputs):
@@ -357,21 +383,25 @@ def blocked(ae, site, inputs):
 
 
 def moving_a_built_bridge(runtime, target):
-    """A bridge with lamps built on it moves with one edit, one stale solve and one plan. Its solve
-    leaves the lamps to their own solve, which takes them from the old places. What stands then is
-    what a bridge built at the new place alone would have, and the move back gives what stood
-    first."""
+    """A bridge with snow on the lamps built on it moves with one edit, one stale solve and one
+    plan. Its solve leaves the lamps to their own solve, which takes them from the old places with
+    the snow. What stands then is what a bridge built at the new place alone would have, and the
+    move back gives what stood first."""
     ae = runtime / "ae"
     with private_site(target) as site:
         lamps, first = lamps_built_on_a_bridge(ae, site)
         stood = cells_of_capture(site, first[3])
+        snow = snow_on(lamps)
+        snowed = with_hand_built(site, with_snow(site, first), snow)
 
         (site / "bridge.ae").write_text(fixture_bridge.own("arch", 14))
-        summaries = fixture_bridge.solve_and_accept(ae, site, first, LAMPS_ON_ARCH)
-        said = left_on_nothing(len(lamps), "dark_oak_fence", (2, DECK + 2, 14))
+        summaries = fixture_bridge.solve_and_accept(ae, site, snowed, LAMPS_ON_ARCH)
+        # The snow over the lamps at z 14 is over the new deck, where the bridge clears it anyway.
+        # The snow over the lamps at z 18 hangs on them alone, and is counted with them.
+        said = left_on_nothing(len(lamps) + len(snow) // 2, "dark_oak_fence", (2, DECK + 2, 14))
         assert summaries["arch"].endswith(said), summaries
         assert summaries["lamps"] == "8 of 8 places take a part." + CHECKED, summaries
-        moved = build(ae, site, first)
+        moved = build(ae, site, snowed)
         now = cells_of_capture(site, moved[3])
 
         with private_site(target) as alone:
@@ -386,6 +416,167 @@ def moving_a_built_bridge(runtime, target):
         fixture_bridge.solve_and_accept(ae, site, moved, LAMPS_ON_ARCH)
         back = cells_of_capture(site, build(ae, site, moved)[3])
         assert back == stood, differences(back, stood)
+
+
+def raising_a_built_bridge(runtime, target):
+    """A deck raised by one would take the cells where its lamps stand, which stops the bridge's
+    solve. A keep box takes the lamps away first. The bridge then rises and they are placed on it
+    again, and what stands is what a bridge built that high alone would have."""
+    ae = runtime / "ae"
+    keep = "keep = [{ box = { min = [0, -64, 0] max = [31, 8, 31] } }]"
+    raised = fixture_bridge.own("arch", 16, height=DECK + 1)
+    with private_site(target) as site:
+        _, built = lamps_built_on_a_bridge(ae, site)
+
+        (site / "bridge.ae").write_text(raised)
+        event = run(ae, site, "solve", "--stale", *built, expect=1)[-1]
+        summary = event["result"]["report"]["summary"]
+        assert "cells_allowed" in summary, summary
+
+        (site / "bridge.ae").write_text(fixture_bridge.own("arch", 16))
+        (site / "lamps.ae").write_text(fixtures("lamps", *LAMPS, keep))
+        summaries = fixture_bridge.solve_and_accept(ae, site, built, LAMPS_ON_ARCH)
+        assert summaries["lamps"].startswith("0 of 8 places take a part."), summaries
+        cleared = build(ae, site, built)
+
+        (site / "bridge.ae").write_text(raised)
+        (site / "lamps.ae").write_text(fixtures("lamps", *LAMPS))
+        summaries = fixture_bridge.solve_and_accept(ae, site, cleared, LAMPS_ON_ARCH)
+        assert summaries["lamps"] == "8 of 8 places take a part." + CHECKED, summaries
+        now = cells_of_capture(site, build(ae, site, cleared)[3])
+
+        with private_site(target) as alone:
+            fixture_bridge.prepare(alone, raised)
+            (alone / "lamps.ae").write_text(fixtures("lamps", *LAMPS))
+            fresh = fixture_bridge.selectors(alone)
+            fixture_bridge.solve_and_accept(ae, alone, fresh, LAMPS_ON_ARCH)
+            there = cells_of_capture(alone, build(ae, alone, fresh)[3])
+        assert now == there, differences(now, there)
+
+
+def a_shelf_between_lamps_that_move(runtime, target):
+    """Planks that somebody put between two lamps carry dirt and a flower. The bridge moves so that
+    new lamps come to hold them. Nothing of the shelf goes, the natural blocks neither, since they
+    hang together with the planks."""
+    ae = runtime / "ae"
+    shelf = {
+        (10, DECK + 2, 17): plain("oak_planks"),
+        (10, DECK + 2, 16): plain("oak_planks"),
+        (10, DECK + 3, 16): plain("dirt"),
+        (10, DECK + 4, 16): plain("poppy"),
+    }
+    with private_site(target) as site:
+        _, built = lamps_built_on_a_bridge(ae, site)
+        stocked = with_hand_built(site, with_snow(site, built), shelf)
+
+        (site / "bridge.ae").write_text(fixture_bridge.own("arch", 13))
+        fixture_bridge.solve_and_accept(ae, site, stocked, LAMPS_ON_ARCH)
+        now = cells_of_capture(site, build(ae, site, stocked)[3])
+        assert {at: now[at] for at in shelf} == shelf, {at: now[at] for at in shelf}
+
+
+def a_plank_that_the_raised_deck_will_hold(runtime, target):
+    """A plank against a lamp stands where the deck comes to be a block higher and a block over.
+    The lamps say nothing of it: the host's new block holds it in the plan."""
+    ae = runtime / "ae"
+    plank = {(10, DECK + 2, 17): plain("oak_planks")}
+    with private_site(target) as site:
+        _, built = lamps_built_on_a_bridge(ae, site)
+        stocked = with_hand_built(site, built, plank)
+
+        (site / "bridge.ae").write_text(fixture_bridge.own("arch", 17, height=DECK + 1))
+        summaries = fixture_bridge.solve_and_accept(ae, site, stocked, LAMPS_ON_ARCH)
+        assert "what holds" not in summaries["lamps"], summaries
+        now = cells_of_capture(site, build(ae, site, stocked)[3])
+        assert now[10, DECK + 2, 17] == plain("oak_planks"), now[10, DECK + 2, 17]
+
+
+def a_shed_at_the_end_of_a_bridge_that_moves(runtime, target):
+    """A shed of planks, dirt and grass stands on the end of a deck. When the bridge moves, the plan
+    names all of it, the natural blocks too. With a floor under it that another element keeps, the
+    same solve leaves it standing: the count was no claim that it would float."""
+    ae = runtime / "ae"
+    shed = {
+        (2, DECK + 1, 16): plain("oak_planks"),
+        (3, DECK + 1, 16): plain("oak_planks"),
+        (2, DECK + 2, 16): plain("dirt"),
+        (2, DECK + 3, 16): plain("poppy"),
+        (3, DECK + 2, 16): plain("grass_block"),
+    }
+    floor = (
+        "cells floor {\n"
+        f"  box = {{ min = [2, {DECK}, 16] max = [3, {DECK}, 16] }}\n"
+        '  block = "minecraft:stone_bricks"\n'
+        "}\n"
+    )
+    bridge = {"arch": LAMPS_ON_ARCH["arch"]}
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, fixture_bridge.own("arch", 16))
+        inputs = with_snow(site, fixture_bridge.selectors(site))
+        fixture_bridge.solve_and_accept(ae, site, inputs, bridge)
+        stocked = with_hand_built(site, build(ae, site, inputs), shed)
+
+        (site / "bridge.ae").write_text(fixture_bridge.own("arch", 26))
+        summary = fixture_bridge.solve_and_accept(ae, site, stocked, bridge)["arch"]
+        assert summary.endswith(left_on_nothing(5, "oak_planks", (2, DECK + 1, 16))), summary
+        found = blocked(ae, site, stocked)
+        assert found == {("AE4090", "arch"): sorted(shed)}, found
+
+        (site / "floor.ae").write_text(floor)
+        now = cells_of_capture(
+            site, build(ae, site, stocked, allowed=("nothing_written",))[3]
+        )
+        assert {at: now[at] for at in shed} == shed, {at: now[at] for at in shed}
+
+
+def a_bridge_moved_in_water_that_has_risen(runtime, target):
+    """Water has risen to a deck with a player's blocks on it. The bridge moves, and the plan writes
+    water where the deck was, which holds them: the solve says nothing of them."""
+    ae = runtime / "ae"
+    mine = {
+        (12, DECK + 1, 16): plain("oak_planks"),
+        (12, DECK + 2, 16): plain("dirt"),
+        (15, DECK + 1, 16): plain("torch"),
+    }
+    bridge = {"arch": LAMPS_ON_ARCH["arch"]}
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, fixture_bridge.own("arch", 16, "in_water = yes"))
+        (site / "settings.ae").write_text(
+            "settings urban_infrastructure {\n  clear_over_road = 4\n  clear_over_water = 0\n}\n"
+        )
+        inputs = fixture_bridge.selectors(site)
+        fixture_bridge.solve_and_accept(ae, site, inputs, bridge)
+        built = build(ae, site, inputs)
+        risen = {
+            at: WATER
+            for at, content in cells_of_capture(site, built[3]).items()
+            if content == AIR and at[1] <= DECK
+        }
+        stocked = with_hand_built(site, built, risen | mine)
+
+        moved = fixture_bridge.own("arch", 26, "in_water = yes", height=DECK + 2)
+        (site / "bridge.ae").write_text(moved)
+        summary = fixture_bridge.solve_and_accept(ae, site, stocked, bridge)["arch"]
+        assert "what holds" not in summary, summary
+        now = cells_of_capture(site, build(ae, site, stocked)[3])
+        assert {at: now[at] for at in mine} == mine, {at: now[at] for at in mine}
+        assert now[12, DECK, 16] == WATER, now[12, DECK, 16]
+
+
+def snow_on_bollards_that_move(runtime, target):
+    """Snow that rests on posts along a path goes with them when the line moves."""
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, bollard_row(TOP, 3))
+        world = Built(ae, site, BOLLARDS)
+        world.build()
+        world.inputs = with_snow(site, world.inputs)
+        snow = snow_on((3, TOP + 1, z) for z in ROW)
+        world.put(snow)
+
+        (site / "bridge.ae").write_text(bollard_row(TOP, 8))
+        placed = world.build()
+        assert {at: placed.get(at) for at in snow} == dict.fromkeys(snow, AIR), placed
 
 
 def a_bridge_moved_from_under_a_players_blocks(runtime, target):
@@ -435,14 +626,16 @@ def a_bridge_moved_from_under_a_players_blocks(runtime, target):
 
 def blocks_on_built_lamps(runtime, target):
     """A torch on a lamp stops no solve of the lamps. Where the lamp goes, the plan cannot be
-    applied and names the torch. Without it, the lamps thin out and their element can be deleted as
-    ever, and a bridge that then moves from under what is left of them is stopped by the plan."""
+    applied and names the torch, while snow on the lamp beside it goes with that lamp. Without the
+    torch, the lamps thin out and their element can be deleted as ever, and a bridge that then moves
+    from under what is left of them is stopped by the plan."""
     ae = runtime / "ae"
     with private_site(target) as site:
         lamps, built = lamps_built_on_a_bridge(ae, site)
         top = max(y for x, y, z in lamps if (x, z) == (10, 14))
-        torch = {(10, top + 1, 14): {"block": "minecraft:torch", "properties": {}}}
-        lit = with_hand_built(site, built, torch)
+        torch = {(10, top + 1, 14): plain("torch")}
+        snow = (10, top + 1, 18)
+        lit = with_hand_built(site, with_snow(site, built), torch | {snow: SNOW})
 
         (site / "lamps.ae").write_text(fixtures("lamps", *LAMPS[:-1], "every = 16"))
         summary = fixture_bridge.solve_and_accept(ae, site, lit, LAMPS_ON_ARCH)["lamps"]
@@ -453,6 +646,7 @@ def blocks_on_built_lamps(runtime, target):
         unlit = with_hand_built(site, lit, {at: AIR for at in torch})
         fixture_bridge.solve_and_accept(ae, site, unlit, LAMPS_ON_ARCH)
         thinned = build(ae, site, unlit)
+        assert cells_of_capture(site, thinned[3])[snow] == AIR
 
         (site / "lamps.ae").unlink()
         (site / "data/solved/lamps.solved").unlink()
@@ -771,7 +965,13 @@ FIXTURE_CHECKS = (
     lamps_under_a_crown,
     two_sets_on_one_parapet,
     moving_a_built_bridge,
+    raising_a_built_bridge,
     a_bridge_moved_from_under_a_players_blocks,
+    a_shelf_between_lamps_that_move,
+    a_plank_that_the_raised_deck_will_hold,
+    a_shed_at_the_end_of_a_bridge_that_moves,
+    a_bridge_moved_in_water_that_has_risen,
+    snow_on_bollards_that_move,
     blocks_on_built_lamps,
     a_carried_road_and_lamps_on_a_widened_bridge,
     lamps_on_a_moved_wall,
