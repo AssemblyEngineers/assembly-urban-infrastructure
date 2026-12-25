@@ -157,7 +157,7 @@ builds of one revision give the same bytes.
 The tests hold `component.json` to the pinned API levels and the entry classes, check the
 contents of the component jar and that packing the same parts twice gives the same bytes, and
 run the Studio module in the published testkit's context, with its `StudioModuleChecks` and
-`TokenLint`.
+`TokenLint`. [Testing the Studio module](#testing-the-studio-module) lists its other tests.
 
 ### Build from a local Maven repository
 
@@ -995,19 +995,58 @@ refusals itself.
 table of tools. A kind of structure has a row for its tool, and a test fails when the Engine part
 publishes a kind with no row.
 
-The checks in Studio itself are not part of `check`, since the component builds without a Studio
-checkout. To run them, run `./gradlew :installDist` in a Studio checkout, then name it here. It has
-to be a Studio that lets a tool with a pick be finished without its drawing, as the
-`studioInstaller` revision in [`gradle/engine-runtime.json`](gradle/engine-runtime.json) does.
+### Testing the Studio module
+
+The module has three layers of tests.
+
+| Layer | Command | What it needs |
+| --- | --- | --- |
+| Headless | `./gradlew :studio:check` | What the build needs, without Studio, the Engine runtime or a display |
+| Screenshots | `./gradlew :studio:studioScreenshots` | An installed Studio and the [Engine runtime](#provision-the-engine-runtime) |
+| Discovery | `./gradlew :studio:studioDiscoveryTest` | Studio installed at the pin and the Engine runtime |
+
+The headless tests are in `studio/src/test`, and `check` and CI run them. They start the module in
+the testkit's context and hold its contributions, its actions and its clean close. `TokenLint`
+reads the Java sources, and `ResourceColorsTest` reads the resources, so that neither writes a color
+out. A case for an overlay or a profile reads a solved file that is checked in, and `tasks.test` in
+[`studio/build.gradle`](studio/build.gradle) lists that file as an input.
+
+The other two are in `studio/src/hostTest` and run by hand, since CI has no Studio. They open
+Studio's workspace off screen and show no window. Name the Studio checkout with
+`-PstudioCheckout=<path>`, or keep it beside this one as `../assembly-studio`, and run
+`./gradlew :installDist` in it first. The clone that
+[provisioning](#provision-the-engine-runtime) leaves in `build/integration/assembly-studio` is at
+the pin, which is `studioInstaller` in [`gradle/engine-runtime.json`](gradle/engine-runtime.json).
+A run that lacks what it needs of Studio is skipped and says why. The build still passes, so read
+the output before you count a run as done.
 
 ```sh
-./gradlew studioHostTest -PstudioCheckout=../assembly-studio
+./gradlew :studio:studioScreenshots -PstudioCheckout=../assembly-studio
+./gradlew :studio:studioDiscoveryTest -PstudioCheckout=../assembly-studio
 ```
 
-They open Studio's workspace without a window on a site made from the fixture, with the pinned
-Engine, load the built jar beside Earthworks, place bridges from the toolbar and from the keyboard,
-open them again, solve one of each form, and write pictures of the toolbar in the three themes to
-`studio/build/screenshots`.
+Run the screenshots and attach the pictures to a change that alters anything the module shows: a
+toolbar item, its title or icon, a pane, an inspector section, an overlay layer or a profile. They
+are written in dark, light and high contrast to `studio/build/screenshots`, which each run empties
+first. A new picture is a case in a class whose name ends in `ScreenshotTest`. It opens
+`HostWindow` in each theme and writes through `Screenshots`.
+
+Run the discovery test after a change to [`component.json`](component.json), to what goes into the
+component jar, to the module's entry class, to what the fixture site installs or to a Studio pin. It
+builds the jar and checks that Studio finds the module in it and loads it after Earthworks.
+
+The fixture site under `build/fixture` is the one Studio's own tests load. Studio's helper finds it
+in a checkout named `assembly-urban-infrastructure` beside its own, or in the directory that
+`AE_URBAN_INFRASTRUCTURE_FIXTURE` names. The runs here set that variable to this checkout's site,
+and the discovery test copies it with the same helper.
+
+`studioHostTest` runs every host test. Besides the two above, those place bridges from the toolbar
+and from the keyboard, open them again and solve one of each form. It needs a Studio that lets a
+tool with a pick be finished without its drawing, as the pinned one does.
+
+```sh
+./gradlew :studio:studioHostTest -PstudioCheckout=../assembly-studio
+```
 
 ## How staleness flows
 
@@ -1416,6 +1455,7 @@ changes.
 | `AE_REAL_TERRAIN_CACHE` | `proofTest` | Folder of the [real cuts](tests/proof/README.md#real-cuts), as `-PrealTerrainCache` gives it |
 | `AE_REAL_TERRAIN` | `proofTest` | `absent` skips the real cuts, as `-PrealTerrain=absent` does |
 | `AE_STUDIO_RUNTIMES` | The Studio installer, when provisioning | Directory to install runtimes in, as `-PengineRuntimes` gives it. When it is set, set `AE_RUNTIME` too |
+| `AE_URBAN_INFRASTRUCTURE_FIXTURE` | Studio's tests, and the [host tests here](#testing-the-studio-module) | Directory of a built fixture site of this repository. The host tests here set it to `build/fixture` |
 | `ORG_GRADLE_PROJECT_githubPackagesUsername` | Gradle | GitHub username for the package repositories, instead of the user property |
 | `ORG_GRADLE_PROJECT_githubPackagesPassword` | Gradle | Token with read access to the packages, instead of the user property |
 

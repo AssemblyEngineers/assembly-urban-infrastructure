@@ -25,11 +25,16 @@ tasks.test {
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(file('src/main/java')).withPropertyName('studioSources')
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // ResourceColorsTest reads the resources as they are checked in.
+    inputs.dir(file('src/main/resources')).withPropertyName('studioResources')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // Checks against the real Studio host, from an installed Studio build. They are not part of `check`,
 // since the component builds without one. `studioCheckout` names the checkout that ran
-// `./gradlew :installDist`.
+// `./gradlew :installDist`. A run that lacks what it needs of Studio is skipped and says why.
+def studioPin = new groovy.json.JsonSlurper()
+    .parse(rootProject.file('gradle/engine-runtime.json')).studioInstaller
 def studioCheckout = rootProject.file(
     providers.gradleProperty('studioCheckout').getOrElse('../assembly-studio'))
 def hostLib = new File(studioCheckout, 'build/install/assembly-studio/lib')
@@ -40,8 +45,21 @@ def hostLibraries = fileTree(hostLib) {
     exclude 'assembly-studio.jar', 'app.jar', 'studio-api*.jar'
 }
 
+// Studio's own helper for a copy of this repository's fixture site with both modules, which is in
+// its test sources and so not in the installed build.
+def helperSources = new File(studioCheckout, 'app/src/test/java')
+def helperClasses = ['FixtureSite', 'TestEngine', 'UrbanInfrastructureSite'].collect { name ->
+    "org/assemblyengine/studio/${name}.java".toString()
+}
+def studioFixtureSources = tasks.register('studioFixtureSources', Sync) {
+    from(helperSources) { include helperClasses }
+    into layout.buildDirectory.dir('studio-fixture')
+}
+
 sourceSets {
-    hostTest
+    hostTest {
+        java.srcDir studioFixtureSources
+    }
 }
 // The host loads the module from the installed component jar, so this set has none of its classes.
 dependencies {
@@ -53,13 +71,41 @@ dependencies {
     hostTestRuntimeOnly hostApplication, hostLibraries
 }
 
-tasks.named('compileHostTestJava') {
-    doFirst {
-        def missing = hostApplication.files.find { !it.isFile() }
-        if (missing != null) {
-            throw new GradleException("Missing ${missing}. Run ./gradlew :installDist in Studio.")
-        }
+// What Studio lacks to be compiled against and opened, as sentences. Empty when nothing does.
+def missingStudio = {
+    def needed = hostApplication.files + helperClasses.collect { new File(helperSources, it) }
+    def missing = needed.find { !it.isFile() }
+    if (missing == null) {
+        return []
     }
+    def absent = studioCheckout.isDirectory() ? "${missing} is missing."
+        : "There is no Studio checkout at ${studioCheckout}."
+    return ["${absent} Check out Studio at ${studioPin}, run ./gradlew :installDist there and" +
+        " name it with -PstudioCheckout=<path>."]
+}
+// Why the checkout is not the pinned Studio, as sentences. Empty when it is, or when there is none.
+def offPin = {
+    if (!studioCheckout.isDirectory()) {
+        return []
+    }
+    def head = providers.exec {
+        commandLine 'git', '-C', studioCheckout.absolutePath, 'rev-parse', 'HEAD'
+        ignoreExitValue = true
+    }.standardOutput.asText.get().trim()
+    return head == studioPin ? []
+        : ["${studioCheckout} is at ${head ?: 'no Git revision'}, not at the pin ${studioPin}."]
+}
+// Skips the task while something is lacking, and says what at the level a plain run shows.
+def skipWithout = { Task task, Closure lacking ->
+    task.onlyIf('Studio has what the task needs') {
+        def reasons = lacking()
+        reasons.each { reason -> task.logger.lifecycle("Skipping ${task.path}. ${reason}") }
+        reasons.isEmpty()
+    }
+}
+
+tasks.named('compileHostTestJava') {
+    skipWithout(it, missingStudio)
 }
 
 def hostSite = layout.buildDirectory.dir('host-site')
@@ -73,17 +119,45 @@ tasks.register('studioHostSite', Exec) {
         hostSite.get().asFile.absolutePath
 }
 
+// The three runs take their classes from the one hostTest set. Each paints off screen.
+def screenshots = layout.buildDirectory.dir('screenshots')
+def againstStudio = { Test task ->
+    task.group = 'verification'
+    task.dependsOn 'studioHostSite'
+    task.useJUnitPlatform()
+    task.testClassesDirs = sourceSets.hostTest.output.classesDirs
+    task.classpath = sourceSets.hostTest.runtimeClasspath
+    task.javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+    task.systemProperty 'java.awt.headless', 'true'
+    task.systemProperty 'java.io.tmpdir', task.temporaryDir.absolutePath
+    task.systemProperty 'urban_infrastructure.site', hostSite.get().asFile.absolutePath
+    task.systemProperty 'urban_infrastructure.ae', "${rootProject.runtimeDirectory}/ae"
+    task.systemProperty 'urban_infrastructure.jar',
+        rootProject.componentJar.get().asFile.absolutePath
+    task.systemProperty 'urban_infrastructure.screenshots', screenshots.get().asFile.absolutePath
+    // Studio's helper reads the fixture site from here, and from a sibling checkout without it.
+    task.environment 'AE_URBAN_INFRASTRUCTURE_FIXTURE',
+        rootProject.layout.buildDirectory.dir('fixture').get().asFile.absolutePath
+    task.outputs.upToDateWhen { false }
+}
 tasks.register('studioHostTest', Test) {
-    group = 'verification'
-    description = 'Loads the built component in the Studio host, offline and without a window.'
-    dependsOn 'studioHostSite'
-    useJUnitPlatform()
-    testClassesDirs = sourceSets.hostTest.output.classesDirs
-    classpath = sourceSets.hostTest.runtimeClasspath
-    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
-    systemProperty 'java.awt.headless', 'true'
-    systemProperty 'java.io.tmpdir', temporaryDir.absolutePath
-    systemProperty 'urban_infrastructure.site', hostSite.get().asFile.absolutePath
-    systemProperty 'urban_infrastructure.ae', "${rootProject.runtimeDirectory}/ae"
-    outputs.upToDateWhen { false }
+    againstStudio(it)
+    description = 'Runs every host test in the Studio host, offline and without a window.'
+    skipWithout(it, missingStudio)
+}
+tasks.register('studioScreenshots', Test) {
+    againstStudio(it)
+    description = 'Writes the pictures of the module in each theme to studio/build/screenshots.'
+    filter { includeTestsMatching '*ScreenshotTest' }
+    skipWithout(it, missingStudio)
+    // The folder holds the pictures of one run, so that none attached from it is an old one.
+    doFirst { screenshots.get().asFile.deleteDir() }
+}
+tasks.register('studioDiscoveryTest', Test) {
+    againstStudio(it)
+    description = 'Checks that the pinned Studio finds the built component beside Earthworks.'
+    filter { includeTestsMatching '*DiscoveryTest' }
+    skipWithout(it) { missingStudio() + offPin() }
 }
