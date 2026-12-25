@@ -91,10 +91,11 @@ Both define the same names, so a design goes from one to the other by changing `
 The Engine holds a block only through its faces, and the blocks of a sloped line meet along edges
 and at corners. A brace record of a type closes them with `joint`, which names a brace of the kit
 for the blocks that go in between, as [joints](docs/types.md#joints) says. The webs of `std_truss`
-and the crossbeams of `std_truss` and `std_arch` do. A joined web has a block under each step, and a
-joined crossbeam under a road on a slant is a staircase in plan. A kit of your own for these two
-types needs `web_joint` and `crossbeam_joint`. In a type of your own, leave `joint` out where no
-line of the record slopes or runs across the grid, as with an upright hanger.
+and the crossbeams of `std_truss`, `std_arch` and `std_suspension` do. A joined web has a block under
+each step, and a joined crossbeam across a road on a slant is a staircase in plan. A kit of your own
+needs `crossbeam_joint` for these three types, and `web_joint` for `std_truss`. In a type of your
+own, leave `joint` out where no line of the record slopes or runs across the grid, as with an upright
+hanger.
 
 A [bridge](#bridges) that names no kit is built of plain stone.
 
@@ -344,8 +345,8 @@ needs a snapshot of everything the structure touches and of the blocks under wha
 
 The check's time grows in proportion to the cells. Its budget is one second for a bridge of 1,200
 stations, which `CheckedLayoutTest` holds it to. With piers such a bridge has about 46,000 cells and takes
-about 60 ms, twice that on its first run. The longest bridge of the test structure, 41 stations of
-`std_suspension` with about 4,700 cells, takes 30 ms on its first run and about 10 ms after that.
+about 60 ms, twice that on its first run. A `std_suspension` of 41 stations, with about 15,000
+cells, takes about 90 ms on its first run and 20 to 40 ms after that.
 These were timed over a snapshot held in memory, so they leave out what the Engine takes to record
 each block that is read.
 
@@ -838,18 +839,29 @@ ends, it stays at its place and the ground holds it. A line whose span is longer
 numbers, at the member `max_span` of the type.
 
 A line with bends is built like a straight one and passes the same check, or stops. This was tried
-with the three types on lines 16 to 112 blocks long, with one right-angle bend, two bends and a turn
-back, with bends of radius 3 and more and decks 1 to 9 wide. What stopped:
+with `std_truss` on lines 16 to 112 blocks long and the other two on lines up to 88, with one
+right-angle bend, two bends and a turn back, with bends of radius 3 and more and decks 1 to 9 wide.
+What stopped:
 
-* the two towers of a suspension bridge a few dozen blocks long on a bend, where the inner legs
-  would take one block
-* a turn back whose legs are nearer to each other than the bridge is wide
+* two supports that would take one block on a bend: the two towers of a suspension bridge up to
+  about 60 blocks long, and the springings of an arch up to about 24. On the tightest of these a
+  tower also stands over the road beyond the bend
+* a turn back whose legs are near each other, such as 16 blocks apart under a deck 9 wide, where
+  what stands beside the line cannot be laid past the bends
 * a copy of a type whose hangers lean, on some bends, where their blocks join nothing
 
-A straight line on a slant can stop too: a short suspension bridge, up to 30 stations, where the
-anchorage and the tower of one bank take a block together, which a longer bridge avoids. So can a
-bridge that carries a deck which climbs on a slant, where a hanger or a post does not reach what it
-is on.
+A straight line can stop too. A suspension bridge needs 10 stations, since an anchorage is 10 long,
+and an arch 6. On a slant, two supports of one side can take a block together: a suspension bridge
+stopped there at some lengths up to 57 stations, and an arch up to 12, which a longer bridge avoids.
+So can a bridge that carries a deck which climbs on a slant, where a hanger or a post does not reach
+what it is on.
+
+`std_arch` and `std_suspension` are drawn for long spans and are heavy on short ones. Up to about 50
+stations each anchorage of a suspension bridge reaches its tower, so no side span shows. The beams
+between the ribs of an arch have the height of the rib at the quarters, so the shorter the bridge,
+the lower they cross the road. They leave 4 blocks clear over the deck at 38 stations, 2 at 25 and
+none at 13. No row of the check sees this, since a beam from one side to the other is not beside the
+deck. Under 38 stations, use another type, or a copy without the two braces from `crown`.
 
 On a bend a cable can share a column with the edge of the deck, since both round to the same
 blocks, and the diagonals of a truss and their joints can stand over the outer columns. The check
@@ -858,8 +870,8 @@ solve at `roadway_is_clear`, and so does a brace from such things that does it w
 the deck. A gentler bend, or guides further out (`across`), keeps it off. Higher than that a brace
 may pass over the road, as a stay of a fan can. A truss with its chords one block from the deck
 stops on many bends, so `std_truss` has them two out, which leaves a slot one block wide open
-between each parapet and its truss. The towers of a suspension bridge stand close beside the deck,
-so on a tight bend the two legs of one tower look close together.
+between each parapet and its truss. The towers of a suspension bridge stand out beside its girders,
+so on a bend the inner leg of one reaches well toward the middle of the turn.
 
 Water needs no entry in `crosses`: the bridge finds it under the deck and holds
 `clear_over_water` above it. Roadways are read from the elements `crosses` names, and anything built
@@ -1156,7 +1168,9 @@ the bridge that carries it, the road's span over the gorge blocks the plan.
 `std_suspension` and a copy of `std_arch` with its rib at another height over wide water, checks how
 each stands and compares their blocks with [`tests/long-span-goldens`](tests/long-span-goldens/),
 which `./gradlew writeTypeGoldens` writes again too. It also solves a truss longer than its
-`max_span` and expects the stop.
+`max_span` and expects the stop. Last it plans `std_arch` and `std_suspension`, much longer and 9
+wide, on flat ground round a sweep, an S-curve and a turn back, on a diagonal and up a climb, and
+expects every support to stand and no finding.
 
 The site also has the library's types and [three more](fixture/types.ae), which together use every
 form that the contract names, and planning reports nothing about them. In a copy, `planTest` misspells the name of a guide and that of a
