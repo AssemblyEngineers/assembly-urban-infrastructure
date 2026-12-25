@@ -1194,9 +1194,14 @@ The Studio module adds one toolbar group, and each item is also an action in the
 | --- | --- |
 | Bridge | Draws the path of a bridge, or picks a road for it to carry and the stations it spans |
 | Fixtures | Draws a line for [fixtures](#fixtures), or picks a bridge or a road to put them on, and the stations they span |
-| New kit, New section | Runs Studio's command. New section needs an open kit |
+| Kit | Opens the kit of the selected bridge or fixtures. With neither selected, it runs Studio's New kit |
+| Section | Adds a section to the kit of the selected bridge or fixtures. With neither selected, to the open kit |
 | Solve | Solves the selected structure or fixtures |
 | Solve stale | Runs Studio's solve of everything out of date |
+
+Kit and Section act on the kit the element uses, whether its design names it or it is the default.
+A kit of a locked library, as the shipped kits are, opens read-only, and Section says why it can't
+add to one. Studio's own New kit still makes a kit while an element is selected.
 
 A new bridge takes either form. Placing points gives it a `path`. Picking a road gives it
 `carries`, and two stations give it `from` and `to`. Studio does not finish a new bridge with

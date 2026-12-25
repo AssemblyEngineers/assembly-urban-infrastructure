@@ -15,14 +15,18 @@ import org.assemblyengine.studio.api.StudioModule;
 import org.assemblyengine.studio.api.Viewport;
 import org.assemblyengine.studio.api.Workspace;
 
-/// The entry Studio loads for each open site. It offers the drawing tools of the structures, new
-/// kits and sections, and solves. Only the host accepts edits to the site.
+/// The entry Studio loads for each open site. It offers the drawing tools of the structures, kits
+/// and sections, and solves. Only the host accepts edits to the site.
 public final class UrbanInfrastructureStudio implements StudioModule {
   private static final Set<String> KINDS =
       StructureTool.ALL.stream().map(StructureTool::kind).collect(Collectors.toUnmodifiableSet());
 
   private static final String BROKEN_TEXT = "Fix the design text above this element first.";
   private static final String UNREAD_FILE = "The design file of this element could not be read.";
+  private static final String READING = "Reading the selected element.";
+
+  /// The member of every kind here that names its kit.
+  private static final String KIT = "kit";
 
   /// What this module has registered, the latest first, which is the order it is released in.
   private final Deque<Registration> registrations = new ArrayDeque<>();
@@ -35,6 +39,9 @@ public final class UrbanInfrastructureStudio implements StudioModule {
 
   /// Whether the first read of a newly selected element is still out.
   private boolean reading;
+
+  /// The name of the element whose last read landed, or null when no element is selected.
+  private String landed;
 
   /// Why the selected element's block could not be read, or null.
   private String unread;
@@ -93,21 +100,23 @@ public final class UrbanInfrastructureStudio implements StudioModule {
         true);
   }
 
-  /// The items that draw nothing: Studio's two kit commands, which take no structure, and solves.
+  /// The items that draw nothing: kits, sections and solves.
   private List<Contributions.Action> actions() {
     // Studio sets an id that ends in `.section` apart, with the commands that cut a view.
     return List.of(
-        host(
+        kit(
             "new-kit",
-            "New kit",
-            "Create a kit for structures to draw their blocks from.",
+            "Kit",
+            "Open the kit of the selected structure. With none selected, create a kit.",
             "block-pack",
+            "kit.open",
             "kit.new"),
-        host(
+        kit(
             "new-section",
-            "New section",
-            "Add a section to the open kit.",
+            "Section",
+            "Add a section to the selected structure's kit. With none selected, to the open kit.",
             "section",
+            "kit.new-section",
             "kit.new-section"),
         action(
             "solve",
@@ -125,15 +134,51 @@ public final class UrbanInfrastructureStudio implements StudioModule {
             () -> context.jobs().solveOutOfDate()));
   }
 
-  private Contributions.Action host(
-      String id, String title, String description, String icon, String hostAction) {
+  /// An item that runs one of Studio's kit commands: `onSelected` on the kit of the selected
+  /// structure, or `otherwise` when no structure is selected.
+  private Contributions.Action kit(
+      String id,
+      String title,
+      String description,
+      String icon,
+      String onSelected,
+      String otherwise) {
     return action(
         id,
         title,
         description,
         icon,
-        () -> context.hostActionUnavailableReason(hostAction),
-        () -> context.runHostAction(hostAction));
+        () -> kitUnavailable(onSelected, otherwise),
+        () -> runKit(onSelected, otherwise));
+  }
+
+  private Optional<String> kitUnavailable(String onSelected, String otherwise) {
+    if (reading) {
+      return Optional.of(READING);
+    }
+    if (unread != null) {
+      return Optional.of(unread);
+    }
+    if (selected == null) {
+      return context.hostActionUnavailableReason(otherwise);
+    }
+    var kit = selectedKit();
+    if (kit.isEmpty()) {
+      return Optional.of("Studio can't say which kit " + selected.name() + " uses.");
+    }
+    return context.hostActionUnavailableReason(onSelected, kit.get());
+  }
+
+  private void runKit(String onSelected, String otherwise) {
+    if (selected == null) {
+      context.runHostAction(otherwise);
+    } else {
+      selectedKit().ifPresent(kit -> context.runHostAction(onSelected, kit));
+    }
+  }
+
+  private Optional<String> selectedKit() {
+    return context.selection().dataFile(selected.name(), KIT);
   }
 
   private static Contributions.Action action(
@@ -152,7 +197,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
       return Optional.of("Wait for the current solve to finish.");
     }
     if (reading) {
-      return Optional.of("Reading the selected element.");
+      return Optional.of(READING);
     }
     if (unread != null) {
       return Optional.of(unread);
@@ -168,14 +213,14 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     var element = elements.size() == 1 ? elements.getFirst() : null;
     var file = element == null ? Optional.<String>empty() : element.file();
     if (file.isEmpty()) {
-      show(null, null);
+      show(null, null, null);
       return;
     }
     String name = element.id();
     if (selected != null && !selected.name().equals(name)) {
       selected = null;
     }
-    reading = selected == null;
+    reading = !name.equals(landed);
     context.refreshActionAvailability();
     var files = context.siteFiles();
     read =
@@ -183,11 +228,12 @@ public final class UrbanInfrastructureStudio implements StudioModule {
             .background()
             .submit(
                 () -> SelectedStructure.find(files.readDesignText(file.get()), name, KINDS),
-                found -> show(found.structure(), found.read() ? null : BROKEN_TEXT),
-                failure -> show(null, UNREAD_FILE));
+                found -> show(name, found.structure(), found.read() ? null : BROKEN_TEXT),
+                failure -> show(name, null, UNREAD_FILE));
   }
 
-  private void show(SelectedStructure structure, String problem) {
+  private void show(String name, SelectedStructure structure, String problem) {
+    landed = name;
     selected = structure;
     unread = problem;
     reading = false;
@@ -203,6 +249,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     }
     selected = null;
     reading = false;
+    landed = null;
     unread = null;
   }
 }

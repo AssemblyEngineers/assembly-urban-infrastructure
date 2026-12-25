@@ -33,8 +33,8 @@ class UrbanInfrastructureHostTest {
       List.of(
           new Item("bridge", "Bridge"),
           new Item("fixtures", "Fixtures"),
-          new Item("new-kit", "New kit"),
-          new Item("new-section", "New section"),
+          new Item("new-kit", "Kit"),
+          new Item("new-section", "Section"),
           new Item("solve", "Solve"),
           new Item("solve-stale", "Solve stale"));
 
@@ -477,6 +477,45 @@ class UrbanInfrastructureHostTest {
         .findFirst();
   }
 
+  /// Two bridges, one that names a kit of the site and one on the default kit, which is in the
+  /// component's locked library.
+  private static final String BRIDGES =
+      """
+      bridge site_kit {
+        path = [[2, -46, 25], [29, -46, 25]]
+        width = 5
+        kit = "kits/road.aekit"
+      }
+
+      bridge library_kit {
+        path = [[2, -46, 27], [29, -46, 27]]
+        width = 5
+      }
+      """;
+
+  @Test
+  void opensAndExtendsTheKitOfTheSelectedBridge() throws Exception {
+    var site = Files.createDirectories(temporary.resolve("site"));
+    Files.writeString(site.resolve("kit_bridges.ae"), BRIDGES);
+    try (var window = HostWindow.open(temporary)) {
+      onEdt(() -> window.view.selectElementForTest("site_kit"));
+      window.press("new-kit");
+      window.await(() -> window.shows("Space paints"), "the site kit");
+      assertEquals(List.of(), window.dialogs);
+      window.press("new-section");
+      window.await(() -> window.dialogs.size() == 1, "the new section dialog");
+      window.dismiss();
+
+      onEdt(() -> window.view.selectElementForTest("library_kit"));
+      var locked =
+          "This kit is in the locked library urban_infrastructure, so Studio opens it read-only.";
+      window.await(() -> locked.equals(window.reason(action("new-section"))), "Section held back");
+      window.choose("Kit", action("new-kit"));
+      window.await(() -> window.shows(locked), "the library kit, read-only");
+      assertEquals(1, window.dialogs.size());
+    }
+  }
+
   @Test
   void startsStudiosNewKitAndNewSection() throws Exception {
     try (var window = HostWindow.open(temporary)) {
@@ -484,7 +523,7 @@ class UrbanInfrastructureHostTest {
       window.press("new-kit");
       window.await(() -> window.dialogs.size() == 1, "the new kit dialog");
       window.dismiss();
-      window.choose("New kit", action("new-kit"));
+      window.choose("Kit", action("new-kit"));
       window.await(() -> window.dialogs.size() == 2, "the dialog from the palette");
       window.dismiss();
 
@@ -493,7 +532,7 @@ class UrbanInfrastructureHostTest {
       window.press("new-section");
       window.await(() -> window.dialogs.size() == 3, "the new section dialog");
       window.dismiss();
-      window.choose("New section", action("new-section"));
+      window.choose("Section", action("new-section"));
       window.await(() -> window.dialogs.size() == 4, "the dialog from the palette");
     }
   }

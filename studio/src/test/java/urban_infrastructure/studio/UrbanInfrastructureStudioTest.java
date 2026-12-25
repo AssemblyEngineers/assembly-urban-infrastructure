@@ -286,6 +286,68 @@ class UrbanInfrastructureStudioTest {
   }
 
   @Test
+  void opensTheKitOfTheSelectedStructureAndAddsASectionToIt() throws Exception {
+    for (var name : List.of("arch", "lamps")) {
+      select(name);
+      onUi(() -> context.setDataFile(name, "kit", "kits/" + name + ".aekit"));
+      onUi(() -> context.runAction("new-kit"));
+      onUi(() -> context.runAction("new-section"));
+    }
+
+    assertEquals(
+        List.of(
+            new FakeStudioContext.KitAction("kit.open", "kits/arch.aekit"),
+            new FakeStudioContext.KitAction("kit.new-section", "kits/arch.aekit"),
+            new FakeStudioContext.KitAction("kit.open", "kits/lamps.aekit"),
+            new FakeStudioContext.KitAction("kit.new-section", "kits/lamps.aekit")),
+        context.kitActionRuns());
+    assertEquals(List.of(), context.hostActionRuns());
+  }
+
+  @Test
+  void saysWhyStudioCannotActOnTheKitOfTheSelectedStructure() throws Exception {
+    var kit = "urban_infrastructure:kits/plain_stone.aekit";
+    var locked = "A kit of a locked library cannot be given a section.";
+    select("over");
+    var unknown = reason("new-kit");
+
+    onUi(() -> context.setDataFile("over", "kit", kit));
+    onUi(() -> context.kitActionReason("kit.new-section", kit, locked));
+    onUi(() -> context.hostActionReason("kit.new-section", "Open a kit first."));
+
+    assertEquals(Optional.of("Studio can't say which kit over uses."), unknown);
+    assertEquals(Optional.empty(), reason("new-kit"));
+    assertEquals(Optional.of(locked), reason("new-section"));
+  }
+
+  @Test
+  void asksStudioForANewKitWhenNoStructureIsSelected() throws Exception {
+    select("main_street");
+    onUi(() -> context.setDataFile("main_street", "kit", "kits/road.aekit"));
+
+    onUi(() -> context.runAction("new-kit"));
+
+    assertEquals(List.of("kit.new"), context.hostActionRuns());
+    assertEquals(List.of(), context.kitActionRuns());
+  }
+
+  @Test
+  void holdsTheKitItemsBackWhileItCannotTellWhatIsSelected() throws Exception {
+    onUi(() ->
+        context.select(
+            new Workspace.Selected(List.of(new Workspace.Element("arch", Optional.of(FILE))))));
+    var reading = reason("new-kit");
+    settle();
+    onUi(() -> context.setDesignBuffer(FILE, "post extra { size = 3; }\n" + DESIGN));
+    onUi(() -> context.select(new Workspace.Selected(List.of())));
+    select("arch");
+
+    assertEquals(Optional.of("Reading the selected element."), reading);
+    assertEquals(
+        Optional.of("Fix the design text above this element first."), reason("new-section"));
+  }
+
+  @Test
   void startsStudiosRunOfEverythingOutOfDate() throws Exception {
     assertEquals(Optional.empty(), reason("solve-stale"));
 
