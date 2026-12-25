@@ -233,9 +233,6 @@ public final class TypeLayout {
 
     var braces = new BraceLayout(frame, guides, legs);
     braces.lay();
-    if (tunnel != null) {
-      releaseLamps(frame, braces.cells(), spare);
-    }
     var slots = new SlotLayout(frame, guides, legs);
     slots.lay();
     SolvedLine line = emit(frame, slots, braces, supports);
@@ -350,22 +347,6 @@ public final class TypeLayout {
     if (toDeck) {
       int top = given.stream().mapToInt(Columns.Span::top).max().orElseThrow();
       frame.columns.yielded(across, station, top);
-    }
-  }
-
-  /// A brace comes before a lamp, and the Engine would not say so, since a lamp is of a class above
-  /// the brace's.
-  private static void releaseLamps(Frame frame, Set<Position> braced, Spare spare) {
-    for (int station = frame.first; station <= frame.last(); station++) {
-      int at = station;
-      List<Columns.Span> given =
-          frame.columns.release(
-              0,
-              station,
-              height ->
-                  frame.columns.rank(0, at, height) == PartClasses.LAMP
-                      && frame.blocks(0, at, height).stream().anyMatch(braced::contains));
-      spare.add(0, station, given);
     }
   }
 }

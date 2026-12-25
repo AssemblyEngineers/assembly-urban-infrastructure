@@ -44,6 +44,7 @@ final class TypeSite {
           SolvedExample.ROLES.get(1),
           SolvedExample.ROLES.get(2),
           SolvedExample.ROLES.get(4));
+  private static final List<String> PORTALS = List.of("gable", "inlay", "vent", "window");
 
   private TypeSite() {}
 
@@ -287,6 +288,38 @@ final class TypeSite {
     return List.of(cell(0, 0, 0, part));
   }
 
+  /// Four portals for a bore 3 wide and 3 high in one layer of lining. `gable` has a jamb 3 to each
+  /// side, a block in each wall, a row over the roof with a pinnacle on it and a block under the
+  /// floor. `inlay` has one block, in the left wall. `vent` is air 3 to the right. `window` has two
+  /// blocks 3 to the right with an opening between them, the upper one of `head`.
+  private static List<Section> portal(Name name, KitPainter painter) {
+    var block = painter.paint(name, block(name)).orElseThrow();
+    if (name.text().equals("gable")) {
+      var gable =
+          new ArrayList<Section>(
+              List.of(
+                  cell(-3, 1, 3, block),
+                  cell(3, 1, 3, block),
+                  cell(-2, 2, 2, block),
+                  cell(2, 2, 2, block),
+                  cell(0, -1, -1, block),
+                  cell(0, 6, 6, block)));
+      for (long across = -2; across <= 2; across++) {
+        gable.add(cell(across, 5, 5, block));
+      }
+      return gable;
+    }
+    if (name.text().equals("inlay")) {
+      return List.of(cell(-2, 1, 3, block));
+    }
+    if (name.text().equals("vent")) {
+      var air = painter.paint(name, new BlockState("minecraft:air", Map.of())).orElseThrow();
+      return List.of(cell(3, 1, 3, air));
+    }
+    var head = painter.paint(new Name("head"), block(new Name("head"))).orElseThrow();
+    return List.of(cell(3, 3, 3, head), cell(3, 1, 1, block));
+  }
+
   /// A deck section `deck_<width>`, one row of blocks centered on the `at` cell. `full_<width>`
   /// adds a parapet on each edge and a girder under the middle. `hand` has a block on the `at` cell
   /// and two on one another to its right, `ring` goes round a bore 3 wide and 3 high, `lopsided`
@@ -312,6 +345,9 @@ final class TypeSite {
       // The two under the floor stand closer than the walls and say no width.
       return List.of(
           cell(-1, 0, 0, block), cell(1, 0, 0, block), cell(-3, 1, 3, block), cell(2, 1, 3, block));
+    }
+    if (PORTALS.contains(name.text())) {
+      return portal(name, painter);
     }
     if (name.text().equals("ring")) {
       var ring = new ArrayList<Section>(List.of(cell(-2, 1, 3, block), cell(2, 1, 3, block)));

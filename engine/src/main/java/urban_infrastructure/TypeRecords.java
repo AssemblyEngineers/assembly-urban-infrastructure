@@ -128,12 +128,21 @@ final class TypeRecords {
     return guides(choice("base", base, "floor", "crown"), List.of(), group);
   }
 
-  /// Kit sections drawn along guides.
+  /// Kit sections, or single blocks, drawn along guides.
   static Declaration sections(Name group) {
     var fields = new ArrayList<Declaration>();
     fields.add(
-        required(kitSection("section", facts("Section", "The section of the kit to draw."))));
-    fields.add(follows("The guide that the section's at cell lies on."));
+        kitSection(
+            "section",
+            facts("Section", "The section of the kit to draw. Give section or part, not both.")));
+    fields.add(
+        role(
+            "part",
+            facts(
+                "Part",
+                "The role of one block to draw, such as a light. Give section or part, not"
+                    + " both.")));
+    fields.add(follows("The guide that the section's at cell, or the block, lies on."));
     fields.add(across("across", "Across", "Moves it across, outward for a guide on a side."));
     fields.add(up("up", "Up", "Moves it up."));
     fields.add(
@@ -154,7 +163,7 @@ final class TypeRecords {
     return records(
         "sections",
         "Section",
-        facts("Sections", "Kit sections drawn along guides.").group(group),
+        facts("Sections", "Kit sections and single blocks drawn along guides.").group(group),
         fields);
   }
 

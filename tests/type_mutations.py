@@ -42,7 +42,7 @@ WORDS = {
     "brace": {"hanger": "post", "post": "hanger", "web": "crossbeam", "crossbeam": "web"},
     "joint": {"crossbeam_joint": "web_joint", "web_joint": "crossbeam_joint"},
 }
-ROLES = ("part", "footing", "cap", "coping", "abutment", "rib", "lamp", "portal")
+ROLES = ("part", "footing", "cap", "coping", "abutment", "rib", "portal")
 SPARE_ROLE = "gate"
 REFERENCES = ("to", "from", "follows")
 

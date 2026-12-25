@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.StructureType.Kind.TUNNEL;
 import static urban_infrastructure.authoring.StructureType.Kind.WALL;
 import static urban_infrastructure.authoring.TypeCells.BED;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
 /// The cells that each rule of a wall type and a tunnel type in `docs/types.md` gives.
@@ -162,10 +164,14 @@ final class WallAndTunnelRuleTest {
     assertEquals(9 * 17, cells.layout.clear().size());
   }
 
+  /// A light in the roof, every 8 stations.
+  private static final String ROOF_LIGHT =
+      " guides = [ { name = roof base = crown up = 1 } ]"
+          + " sections = [ { part = lamp follows = roof every = 8 } ]";
+
   @Test
-  void aRibTakesThePlaceOfTheFirstLayerAndALampThatOfTheRib() {
-    TypeCells cells =
-        tunnel("lining = [ { part = one } ] rib = rib rib_every = 8 lamp = lamp lamp_every = 8");
+  void aRibTakesThePlaceOfTheFirstLayerAndALightThatOfTheRib() {
+    TypeCells cells = tunnel("lining = [ { part = one } ] rib = rib rib_every = 8" + ROOF_LIGHT);
 
     assertEquals(List.of(0L, 8L, 16L), cells.stations(16, 2, 2, "rib"));
     assertEquals("0 rib, 4 lamp", cells.column(8, 0));
@@ -174,14 +180,20 @@ final class WallAndTunnelRuleTest {
   }
 
   @Test
-  void aBraceTakesACellBeforeALamp() {
+  void aBlockOfSectionsTakesACellBeforeABrace() {
     TypeCells cells =
         tunnel(
-            "lining = [ { part = one } ] lamp = lamp lamp_every = 8"
-                + " guides = [ { name = g across = 3 base = crown up = 1 part = g } ]"
+            "lining = [ { part = one } ]"
+                + " guides = [ { name = g across = 3 base = crown up = 1 part = g },"
+                + " { name = roof base = crown up = 1 } ]"
+                + " sections = [ { part = lamp follows = roof every = 8 } ]"
                 + " braces = [ { brace = tie from = g to = g to_across = -6 every = 8 } ]");
 
-    assertEquals("0 one, 4 tie", cells.column(8, 0));
+    var light = new Position(8, LINE + 4, 0);
+    assertTrue(
+        cells.layout.braceLines().stream().anyMatch(line -> line.blocks().contains(light)),
+        "the brace runs through the light");
+    assertEquals("0 one, 4 lamp", cells.column(8, 0));
   }
 
   private static TypeCells portals(String form) {

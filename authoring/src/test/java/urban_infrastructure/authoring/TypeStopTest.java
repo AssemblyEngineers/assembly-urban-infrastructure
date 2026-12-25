@@ -258,14 +258,42 @@ final class TypeStopTest {
                 "rib_long is 6, which is not less than rib_every, 6",
                 member("rib_long")),
             tunnel(
-                LINED + "lamp_every = 4",
-                "lamp_every is written, which belongs only with lamp",
-                member("lamp_every")),
-            tunnel(
                 LINED + "portal_form = flush portal_up = 1",
                 "portal_up is written, which belongs only with a headwall or a collar",
-                member("portal_up")))
+                member("portal_up")),
+            bridge(
+                "sections = [{ follows = a }]",
+                "record 1 of sections: a record of sections has exactly one of section and part",
+                field("sections", 0, "part")),
+            wall(
+                "sections = [{ section = s part = p follows = a }]",
+                "record 1 of sections: a record of sections has exactly one of section and part",
+                field("sections", 0, "part")),
+            tunnel(
+                LINED + "portal_long = 2",
+                "portal_long is written, which belongs only with portal_section",
+                member("portal_long")),
+            tunnel(
+                LINED + "portal_section = gable portal_long = 0",
+                "portal_long is 0, outside 1 to 64",
+                member("portal_long")),
+            tunnel(
+                LINED + "portal_section = gable portal_long = 65",
+                "portal_long is 65, outside 1 to 64",
+                member("portal_long")),
+            beside("portal = p", "portal"),
+            beside("portal_form = headwall", "portal_form"),
+            beside("portal_up = 2", "portal_up"),
+            beside("portal_out = 3", "portal_out"))
         .map(Arguments::of);
+  }
+
+  /// A member of a portal's forms written beside `portal_section`.
+  private static Case beside(String written, String member) {
+    return tunnel(
+        LINED + "portal_section = gable " + written,
+        member + " is written, and portal_section draws the portal instead",
+        member(member));
   }
 
   private static Case unwidened(String members, String cause, StopSubject subject) {
@@ -423,6 +451,24 @@ final class TypeStopTest {
         .map(Arguments::of);
   }
 
+  /// What a single block of `sections` and a drawn portal find wrong once they are laid.
+  static Stream<Arguments> blocksAndPortalsLaid() {
+    return Stream.of(
+            tunnel(
+                LINED + "guides = [{ name = a up = 2 }] sections = [{ part = p follows = a }]",
+                "record 1 of sections: it would take a cell of the clear space at station 0",
+                field("sections", 0, "part")),
+            tunnel(
+                LINED + "portal_section = hand",
+                "section hand of the kit does not leave the clear space empty",
+                member("portal_section")),
+            tunnel(
+                LINED + "portal_section = gable portal_long = 26",
+                "a portal is longer than the tunnel, 26 stations",
+                member("portal_long")))
+        .map(Arguments::of);
+  }
+
   @ParameterizedTest
   @MethodSource({
     "values",
@@ -431,6 +477,7 @@ final class TypeStopTest {
     "counts",
     "layouts",
     "tunnelsLaid",
+    "blocksAndPortalsLaid",
     "bridgesLaid"
   })
   void stopsWithTheTypeRecordFieldAndValue(Case stop) {
@@ -498,6 +545,39 @@ final class TypeStopTest {
         "The kit test (the file that kit of arch names) has no section gone, which the deck is"
             + " drawn from.",
         refusal.getMessage());
+  }
+
+  /// A drawn portal is the whole of a portal, so neither a portal's role nor, where the lining is
+  /// drawn too, a layer's is asked of the kit.
+  @Test
+  void aDrawnPortalAsksTheKitForNoRole() {
+    Case own =
+        unwidened(
+            LINED + "clear_width = 3 clear_height = 3 portal_section = gable",
+            "",
+            member("lining"));
+    Case without =
+        new Case(
+            own.kind(),
+            own.members(),
+            own.deck(),
+            TypeSite.kit("stone"),
+            own.cause(),
+            own.subject());
+
+    lay(without, TypeSite.straight(LENGTH), drawn("ring"));
+  }
+
+  @Test
+  void aPortalSectionThatCannotBeTurnedStops() {
+    assertStops(
+        tunnel(
+            LINED + "portal_section = stuck",
+            "section stuck of the kit cannot be drawn: cannot turn to west the block test:rail",
+            member("portal_section")),
+        TypeSite.line(
+            List.of(new Position(LENGTH, 64, 0), new Position(0, 64, 0)), List.of(0L, 0L)),
+        TypeRequest.Choices.none());
   }
 
   @Test

@@ -164,8 +164,16 @@ final class KitNameTest {
             1,
             "part"),
         asks(kind, LINED + "rib = hoop", "role", "hoop", "rib"),
-        asks(kind, LINED + "lamp = bulb", "role", "bulb", "lamp"),
+        asks(
+            kind,
+            guided + "sections = [{ part = bulb follows = a }]",
+            "role",
+            "bulb",
+            "sections",
+            0,
+            "part"),
         asks(kind, LINED + "portal = arch", "role", "arch", "portal"),
+        asks(kind, LINED + "portal_section = gone", "section", "gone", "portal_section"),
         // Without a portal of its own it takes the first layer's, also where the lining is drawn.
         drawn("ring", asks(kind, LINED, "role", "stone", "portal")),
         drawn("gone", asks(kind, LINED, "section", "gone", "lining")),

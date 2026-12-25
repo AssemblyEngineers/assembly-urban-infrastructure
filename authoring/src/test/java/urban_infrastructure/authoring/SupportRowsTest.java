@@ -210,6 +210,25 @@ final class SupportRowsTest {
   }
 
   @Test
+  void aSingleBlockOverTheSpansCountsInTheReachAndTheTop() {
+    Map<String, Element> types =
+        TypeText.read(
+            """
+            bridge_type lit {
+              guides = [{ name = a side = both across = 1 over = span up_middle = 14 }]
+              supports = [{ part = pier every = 8 }]
+              sections = [{ part = lamp follows = a across = 4 up = 2 }]
+            }
+            """);
+    TypeRequest request = request(64, DECKS.getFirst(), Ground.level(FLOOR));
+
+    SupportRows asked = SupportRows.of(type(types, "lit"), request);
+
+    assertEquals(7, asked.reach());
+    assertEquals(80, asked.unlaidTop());
+  }
+
+  @Test
   void nothingThatFollowsTheSupportsIsAboveTheTopItGivesForThem() {
     Map<String, Element> types =
         TypeText.read(

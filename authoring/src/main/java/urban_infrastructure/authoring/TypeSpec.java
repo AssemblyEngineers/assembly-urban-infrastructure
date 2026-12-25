@@ -96,10 +96,19 @@ record TypeSpec(
       long wide,
       long deep) {}
 
-  /// A record of `sections`.
+  /// A record of `sections`, which has one of a section and a part.
   ///
+  /// @param section the kit section it draws, or empty
+  /// @param part the role of the one block it draws, or empty
   /// @param every the spacing, 0 for every station
-  record Drawn(Name section, Name follows, long across, long up, long every, long thick) {}
+  record Drawn(
+      Optional<Name> section,
+      Optional<Name> part,
+      Name follows,
+      long across,
+      long up,
+      long every,
+      long thick) {}
 
   /// When a brace is laid, by the heights of its ends.
   enum Where {
@@ -185,6 +194,9 @@ record TypeSpec(
   }
 
   /// What only a tunnel type says.
+  ///
+  /// @param portalSection the kit section that draws each portal, or empty for one of a form
+  /// @param portalLong how many stations a drawn portal covers at each mouth
   record Tunnel(
       String method,
       OptionalLong clearWidth,
@@ -194,12 +206,12 @@ record TypeSpec(
       Optional<Name> rib,
       long ribEvery,
       long ribLong,
-      Optional<Name> lamp,
-      long lampEvery,
       Optional<Name> portal,
       Portal portalForm,
       long portalUp,
-      long portalOut) {
+      long portalOut,
+      Optional<Name> portalSection,
+      long portalLong) {
     Tunnel {
       lining = List.copyOf(lining);
     }

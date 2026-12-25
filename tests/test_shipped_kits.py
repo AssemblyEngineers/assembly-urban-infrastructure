@@ -8,7 +8,7 @@ from proof import terrain
 import shipped_kits
 
 # The fields of a type that name something in the kit, as `docs/types.md` marks them.
-ROLE_FIELDS = ("part", "footing", "cap", "coping", "rib", "lamp", "portal", "abutment")
+ROLE_FIELDS = ("part", "footing", "cap", "coping", "rib", "portal", "abutment")
 
 # What the kits hold beyond the names the built-in types use.
 OWN_NAMES = {

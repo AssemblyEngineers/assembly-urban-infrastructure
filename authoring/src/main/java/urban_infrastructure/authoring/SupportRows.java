@@ -171,9 +171,7 @@ final class SupportRows {
   }
 
   private List<Section> grid(TypeSpec.Drawn record) {
-    int row = frame.spec.sections().indexOf(record);
-    return frame.drawn(
-        record.section(), frame.first, PartClasses.SECTION - row, "sections", row, "section");
+    return SectionLayout.grid(frame, record, frame.spec.sections().indexOf(record), frame.first);
   }
 
   /// A world height that nothing laid once the supports are placed is above: a leg, a guide over

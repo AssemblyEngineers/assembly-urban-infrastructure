@@ -1,18 +1,23 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.Refusal;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.LongStream;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
-/// A tunnel's clear space, its lining, ribs, lamps and portals. A clear space sits on the line: its
-/// floor is the block above the line's height, which is where a deck's surface is.
+/// A tunnel's clear space, its lining, ribs and portals. A clear space sits on the line: its floor
+/// is the block above the line's height, which is where a deck's surface is.
 final class TunnelLayout {
   private final Frame frame;
   private final TypeSpec.Tunnel tunnel;
@@ -122,8 +127,9 @@ final class TunnelLayout {
             ? section(frame.request.choices().lining().get())
             : layers();
     ribs();
-    lamps();
-    if (tunnel.portalForm() != TypeSpec.Portal.FLUSH) {
+    if (tunnel.portalSection().isPresent()) {
+      drawnPortals(tunnel.portalSection().get());
+    } else if (tunnel.portalForm() != TypeSpec.Portal.FLUSH) {
       Part part =
           frame.structural(
               tunnel.portal().orElse(tunnel.lining().getFirst().part()),
@@ -269,7 +275,7 @@ final class TunnelLayout {
   }
 
   /// Draws the lining from a section of the kit, whose `at` cell is on the line.
-  private Around section(org.assemblyengine.extension.api.Name name) {
+  private Around section(Name name) {
     int rank = PartClasses.LINING;
     List<Section> grid = lining(name, frame.first);
     long left = frame.left;
@@ -281,18 +287,9 @@ final class TunnelLayout {
       right = Math.max(right, cell.across());
       bottom = Math.min(bottom, cell.up());
       top = Math.max(top, cell.toUp());
-      boolean inside =
-          cell.across() >= frame.left
-              && cell.across() <= frame.right
-              && cell.toUp() >= 1
-              && cell.up() <= height;
-      if (inside) {
+      if (overClear(cell)) {
         requireHolds(name, grid);
-        throw frame.stop(
-            "lining",
-            -1,
-            "lining",
-            "section " + name.text() + " of the kit does not leave the clear space empty");
+        throw taken(name, "lining");
       }
     }
     // The cells stand where the first station has them, and their blocks turn with the line.
@@ -304,14 +301,14 @@ final class TunnelLayout {
     return new Around(left, right, bottom, top);
   }
 
-  private List<Section> lining(org.assemblyengine.extension.api.Name name, int station) {
+  private List<Section> lining(Name name, int station) {
     return frame.drawn(name, station, PartClasses.LINING, "lining", -1, "lining");
   }
 
   /// Stops a drawn lining that has, in a row of the clear height, a block on each side with less
   /// between the two than the deck it carries. A row with a block at the middle is a roof or a
   /// floor and says no width.
-  private void requireHolds(org.assemblyengine.extension.api.Name name, List<Section> grid) {
+  private void requireHolds(Name name, List<Section> grid) {
     if (!(frame.request.deck() instanceof TypeDeck.Carried carried)) {
       return;
     }
@@ -375,20 +372,6 @@ final class TunnelLayout {
     }
   }
 
-  private void lamps() {
-    if (tunnel.lamp().isEmpty()) {
-      return;
-    }
-    Part part =
-        frame.part(
-            PartClasses.Kind.LAMP,
-            PartClasses.LAMP,
-            frame.role(tunnel.lamp().get(), "lamp", -1, "lamp"));
-    for (long k : Places.even(frame.length, tunnel.lampEvery(), 1)) {
-      column(frame.first + (int) k, 0, height + 1, height + 1, part, PartClasses.LAMP);
-    }
-  }
-
   /// A headwall or a collar across the mouth, everywhere but the clear space and the lining. A
   /// headwall goes down to bearing and a collar stops at the underside of the lining.
   private void portal(int station, Around outer, Part part) {
@@ -399,20 +382,107 @@ final class TunnelLayout {
         across++) {
       long bottom = line + outer.bottom();
       if (tunnel.portalForm() == TypeSpec.Portal.HEADWALL) {
-        for (Position at : frame.walk.stretch(across, station)) {
-          OptionalLong found = frame.request.ground().bearing(at.x(), at.z());
-          if (found.isEmpty()) {
-            throw frame.ground("the headwall", station);
-          }
-          bottom = Math.min(bottom, found.getAsLong() - frame.base + 1);
-        }
+        bottom = founded(across, station, bottom, "the headwall");
       }
-      for (long at = bottom; at <= top; at++) {
-        if (!clear(across, station, at)) {
-          int height = Math.toIntExact(at);
-          frame.columns.claim(across, station, height, height, part, PartClasses.PORTAL, null);
+      face(across, station, bottom, top, part);
+    }
+  }
+
+  /// Draws each portal from a section of the kit, over the first and the last `portal_long`
+  /// stations. A mouth is drawn as the section has it, with no mirroring, since a section of a kit
+  /// is one grid across the line.
+  private void drawnPortals(Name name) {
+    long thick = tunnel.portalLong();
+    if (thick > frame.length + 1) {
+      throw frame.stop(
+          "portal_long",
+          -1,
+          "portal_long",
+          "a portal is longer than the tunnel, " + thick + " stations");
+    }
+    for (int station = frame.first; station <= frame.last(); station++) {
+      if (station - frame.first < thick || frame.last() - station < thick) {
+        drawnPortal(name, station);
+      }
+    }
+  }
+
+  /// The drawn portal at one station. A column of it with a block that the lining does not hold
+  /// stands outside the lining, so it goes on down from its lowest block to bearing, in the part of
+  /// that block, as a headwall's columns do. A block of air holds nothing up and is not founded.
+  private void drawnPortal(Name name, int station) {
+    List<Section> grid =
+        frame.drawn(name, station, PartClasses.PORTAL, "portal_section", -1, "portal_section");
+    var lowest = new TreeMap<Long, Section>();
+    var outside = new TreeSet<Long>();
+    for (Section cell : grid) {
+      if (overClear(cell)) {
+        throw taken(name, "portal_section");
+      }
+      if (!Closing.air(cell.part())) {
+        lowest.merge(cell.across(), cell, (one, other) -> one.up() <= other.up() ? one : other);
+        if (!held(station, cell)) {
+          outside.add(cell.across());
         }
       }
     }
+
+    for (Section cell : grid) {
+      column(station, cell.across(), cell.up(), cell.toUp(), cell.part(), PartClasses.PORTAL);
+    }
+    for (long across : outside) {
+      Section foot = lowest.get(across);
+      long from = frame.line(station) + foot.up();
+      long bottom = founded(across, station, from, "the portal");
+      face(across, station, bottom, from - 1, foot.part());
+    }
+  }
+
+  /// Whether the columns already hold every block of a run of cells at a station.
+  private boolean held(int station, Section cell) {
+    long line = frame.line(station);
+    return LongStream.rangeClosed(line + cell.up(), line + cell.toUp())
+        .allMatch(at -> frame.columns.holds(cell.across(), station, at));
+  }
+
+  /// The lowest height of a column that goes down to bearing: `bottom`, or the block above the
+  /// lowest bearing under the column's stretch when that is further down.
+  private long founded(long across, int station, long bottom, String what) {
+    long lowest = bottom;
+    for (Position at : frame.walk.stretch(across, station)) {
+      OptionalLong found = frame.request.ground().bearing(at.x(), at.z());
+      if (found.isEmpty()) {
+        throw frame.ground(what, station);
+      }
+      lowest = Math.min(lowest, found.getAsLong() - frame.base + 1);
+    }
+    return lowest;
+  }
+
+  /// Gives a portal the cells of a column between two heights that are not of the clear space.
+  private void face(long across, int station, long bottom, long top, Part part) {
+    for (long at = bottom; at <= top; at++) {
+      if (!clear(across, station, at)) {
+        int cell = Math.toIntExact(at);
+        frame.columns.claim(across, station, cell, cell, part, PartClasses.PORTAL, null);
+      }
+    }
+  }
+
+  /// Whether a run of a drawn section reaches into the clear space of its station.
+  private boolean overClear(Section cell) {
+    return cell.across() >= frame.left
+        && cell.across() <= frame.right
+        && cell.toUp() >= 1
+        && cell.up() <= height;
+  }
+
+  /// The stop for a section of the kit that fills a cell of the clear space.
+  private Refusal taken(Name name, String member) {
+    return frame.stop(
+        member,
+        -1,
+        member,
+        "section " + name.text() + " of the kit does not leave the clear space empty");
   }
 }

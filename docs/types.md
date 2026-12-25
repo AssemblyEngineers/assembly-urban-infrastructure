@@ -322,17 +322,24 @@ one of them. An aqueduct is a rib with `over = span`.
 
 ### Sections
 
-A record here draws a section of the kit along a guide. Use it for a member with more than one block
-in its cross-section, such as a box chord.
+A record here draws a section of the kit along a guide, or one block of a role. Use a section for a
+member with more than one block in its cross-section, such as a box chord, and `part` for a single
+block, such as a light.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `section` | Section, kit | Required | The section to draw |
-| `follows` | Name, refers to `guide` | Required | The guide that its `at` cell lies on |
+| `section` | Section, kit | None | The section to draw |
+| `part` | Role, kit | None | The role of one block to draw in place of a section |
+| `follows` | Name, refers to `guide` | Required | The guide that its `at` cell, or the block, lies on |
 | `across` | Integer, -64 to 64 | 0 | Moves it across, outward for a guide on a side |
 | `up` | Integer, -384 to 384 | 0 | Moves it up |
 | `every` | Integer, 1 to 4096 | At every station | Draws it only at a spacing |
 | `long` | Integer, 1 to 64 | 1 | How many stations each one covers when it has `every` |
+
+A record has exactly one of `section` and `part`. One with `part` sets one block at each station it
+is drawn at, at the guide's height there, moved by `across` and `up`. That block is a fixture, as a
+light is. It is not [joined on a climb](#heights), so where the guide changes height the blocks of
+two stations do not share a face. A member that has to be unbroken is a guide with a `part`.
 
 With `every`, it is drawn at the places that [even spacing](#spacing) gives. A guide with
 `side = both` gets the section as it is drawn on the right and mirrored left to right on the left.
@@ -507,7 +514,7 @@ grid wherever the road does, so the crossbeams of the shipped types name a joint
 
 #### Spacing
 
-Supports, sections, braces, ribs and lamps that repeat stand at places along a stretch, numbered
+Supports, sections, braces and ribs that repeat stand at places along a stretch, numbered
 from 0 at its first station. For a brace that is the stretch where both its guides run, or each span
 for guides with `over = span`. For the others it is the structure.
 
@@ -717,8 +724,8 @@ tunnel_type brick_bore {
   ]
   rib = rib
   rib_every = 6
-  lamp = lamp
-  lamp_every = 8
+  guides = [{ name = roof base = crown up = 1 }]
+  sections = [{ part = lamp follows = roof every = 8 }]
   portal = portal
   portal_form = headwall
   portal_up = 2
@@ -727,7 +734,7 @@ tunnel_type brick_bore {
 ```
 
 This is a bore 7 blocks high and as wide as what it carries. It has walls one layer thick and a roof
-and floor of two, with a rib every 6 blocks and a lamp set into the roof every 8.
+and floor of two, with a rib every 6 blocks and a light set into the roof every 8.
 
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -739,12 +746,12 @@ and floor of two, with a rib every 6 blocks and a lamp set into the roof every 8
 | `rib` | Role, kit | No ribs | A ring that takes the place of the first layer on each side |
 | `rib_every` | Integer, 2 to 4096 | 6 | The spacing of the ribs |
 | `rib_long` | Integer, 1 to 64 | 1 | How many stations a rib covers. It is less than `rib_every` |
-| `lamp` | Role, kit | No lamps | A light set flush in the roof, directly over the line |
-| `lamp_every` | Integer, 1 to 4096 | 8 | The spacing of the lamps |
-| `portal` | Role, kit | The `part` of the first lining layer | What each portal is built of |
+| `portal` | Role, kit | The `part` of the first lining layer | What a portal of a form is built of |
 | `portal_form` | `headwall`, `collar`, `flush` | `headwall` | The shape of a portal |
 | `portal_up` | Integer, 0 to 64 | 2 | How far a headwall or a collar stands above the roof |
 | `portal_out` | Integer, 0 to 64 | 3 | How far it reaches past the lining on each side |
+| `portal_section` | Section, kit | None | A section that draws each portal, in place of the four members above |
+| `portal_long` | Integer, 1 to 64 | 1 | How many stations a portal of `portal_section` covers at each mouth |
 | `guides`, `sections`, `braces`, `slots` | Records | None | As for a bridge, with the differences below |
 
 A tunnel can give `min_cover` itself, and its own value wins. Neither may be below 2, since
@@ -782,8 +789,29 @@ A tunnel whose `section` names a section of the kit draws its lining from that i
 type's `lining` is not used. The section's empty cells have to hold the clear width and height,
 and so the deck of anything the tunnel carries.
 
-Ribs and lamps are spaced [evenly](#spacing) from one portal to the other. A rib never takes clear
-space. Where a rib and a lamp meet, the lamp stays.
+Ribs are spaced [evenly](#spacing) from one portal to the other. A rib never takes clear space.
+Where a rib and a block of `sections` meet, that block stays.
+
+### Lights
+
+A light of one block is a record of [`sections`](#sections) with `part`, on a guide that stands where
+the light goes. One in the roof follows a guide with `base = crown` and `up = 1`, as in the example
+above. This type has a light in each wall instead:
+
+```text
+tunnel_type wall_lit {
+  lining = [{ part = lining }]
+  guides = [{ name = light side = both across = 1 up = 3 }]
+  sections = [{ part = lamp follows = light every = 8 }]
+}
+```
+
+`across = 1` on a side is the column just outside the clear space, which the first layer of the
+lining takes, so each light sits flush in a wall, three blocks above the lowest clear cell.
+
+A light of several blocks, such as one on a bracket, is a section of the kit that the record names in
+`section`, placed so that it stays out of the clear space. A light that something else places is a
+[slot](#slots) instead, which a `fixtures` element uses.
 
 ### Portals
 
@@ -792,14 +820,35 @@ the earthwork outside. A `collar` is a ring around the mouth one block longer th
 tunnel that comes out of a cliff. `flush` ends the lining at the ground and builds nothing more. The
 solver finds where a portal stands, so a type cannot say.
 
+These three are short ways to write common portals. A type with `portal_section` draws any other from
+a section of the kit, and gives no `portal`, `portal_form`, `portal_up` or `portal_out`.
+
+* The section is drawn at each mouth, over the first and the last `portal_long` stations of the
+  structure, with its `at` cell on the line, as a lining's `section` has it. A `portal_long` of more
+  stations than the structure has stops the solve.
+* It may reach outside the lining on every side. Its cells over the clear space have to be empty, or
+  the solve stops and names `portal_section`.
+* Portals come last in [which cell wins](#which-cell-wins), so where the section reaches a block of
+  the lining, of a rib or of `sections`, that block stays.
+* What stands outside the lining is founded, and met by an earthwork, by the same rule as a headwall.
+  A column of the section with a block that the lining does not hold goes down from its lowest block
+  to [bearing](#words), in the role of that block. So a drawn portal cannot overhang the ground, and
+  an opening under the lowest block of a column is filled, while one above it stays open. A block of
+  air is not founded. Ground that bears nothing under such a column stops the solve.
+* A section of a kit is one grid across the line with no depth, so there is nothing to mirror front
+  to back. Both mouths get the same grid, its right to the right of the line, with its blocks turned
+  to the way the line runs there. A block with a front faces the same way along the line at both
+  mouths, so it faces out of one and into the other, and a grid with a left and a right hand looks
+  reversed at one mouth when both are seen from outside.
+
 ### What differs from a bridge
 
 * A guide's `base` is `floor` or `crown`.
 * A type has no `supports` and no `max_span`, and a guide has no `over`. A tunnel is held by the
   ground around it.
 * The clear space comes first in [which cell wins](#which-cell-wins). A guide, section or brace that
-  would take a clear cell stops the solve and names the record. After the braces come the lamps, the
-  ribs, the lining and the portals.
+  would take a clear cell stops the solve and names the record. After the braces come the ribs, the
+  lining and the portals.
 
 ## The structure and its type
 
@@ -826,12 +875,12 @@ the field and the value:
 * a brace line with no built section at its station to be placed from, a host's deck having taken
   none and no rock reaching the line, or one that would take a cell of a tunnel's clear space, or of a host's deck with an end
   that is not clear of the deck
-* a support longer than the structure, or a drawn section or a rib longer than it
+* a support longer than the structure, or a drawn section, a rib or a portal longer than it
 * a tunnel with a path of its own and no `clear_width`
 * a tunnel that carries something, with a `clear_width` or a kit section whose inside leaves part of
   the deck out on either side
-* a kit section for a tunnel's lining that does not leave the clear space empty, or lining layers
-  that do not cover all four sides
+* a kit section for a tunnel's lining or portal that does not leave the clear space empty, or
+  lining layers that do not cover all four sides
 * a slot whose places are not at one distance from the cells they can be placed from, which the
   Engine's one slot cannot say. This happens when the slot stands `across` or `up` from a guide, or
   follows one that is not built, and the column it has to be placed from does not run level with
@@ -840,7 +889,8 @@ the field and the value:
 * a guide or a part further than 4096 blocks from its line
 * an offset at which the line cannot be laid past a bend, or at which it leaves the site. A
   structure needs up to two blocks of room to the edge of the site past its ends
-* nothing bearing under any column of an abutment, or under a column of a wall or a headwall
+* nothing bearing under any column of an abutment, or under a column of a wall, a headwall or a
+  drawn portal
 * a wall that would set no block, the ground standing at or above its top along the whole line
 * a bend beside which the Engine would fill a block of a host's deck or of the clear space, between
   two columns of the structure. Give the bend a radius or the structure another width
@@ -871,9 +921,10 @@ reads.
 | A guide that is not built | Nothing. What uses it is placed from the built column on the same line when there is one, else from the nearest one inside that, else from the nearest outside. Inside and outside are both on the same side of the line, and the center counts as inside of either side, so nothing is placed from a column across the line. At `center` the nearest on the right comes before one as near on the left. The cell this gives is the guide's place there. An end of a brace or a slot that is moved across is placed in the same way. The solver names the columns it places things from |
 | A support | Sections with the heights of its columns, in keys at the first station it covers and the one after its last. Its cap is a section of the same keys. Its footing has keys of its own, `footing_out` stations wider each way |
 | A kit section | A `Section` for each run of one role in each of its columns, at the stations it is drawn at |
+| A record of `sections` with `part` | A `Section` one block high, at the stations it is drawn at |
 | A brace | One `Brace` for each run of lines whose stations are evenly spaced and whose ends are the same distance from the sections they are placed from, with the four parts of the kit's brace entry, and the four of its `joint` entry when it names one. `step` and `start` are in stations there. A line whose column a host's deck took, that passes through the deck, or one of whose joints would take a block of the deck or one that is saved one by one, is no `Brace` but cells |
 | A slot | One `Slot`, or two for `side = both`, with `follows` the name of the section |
-| Courses, coping, abutments, lining, ribs, lamps and portals | Sections, as for a support |
+| Courses, coping, abutments, lining, ribs and portals | Sections, as for a support |
 | The clear space of a tunnel | Removals of the natural blocks in it, which the solved file records as intact ground |
 | The deck of a carried element | A `Form.Carrier` for each box of its columns along the structure's stretch, which sets no block |
 

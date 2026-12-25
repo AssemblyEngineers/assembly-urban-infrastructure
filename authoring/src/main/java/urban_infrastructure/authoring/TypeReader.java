@@ -198,9 +198,15 @@ final class TypeReader {
       TypeFields fields = type.record("sections", i);
       long every = fields.integer("every", 0, 1, SPACING);
       fields.only("long", every > 0, "every");
+      Optional<Name> section = fields.name("section");
+      Optional<Name> part = fields.name("part");
+      if (section.isPresent() == part.isPresent()) {
+        throw fields.stop("part", "a record of sections has exactly one of section and part");
+      }
       sections.add(
           new TypeSpec.Drawn(
-              fields.required("section"),
+              section,
+              part,
               fields.required("follows"),
               fields.integer("across", 0, -ACROSS, ACROSS),
               fields.integer("up", 0, -UP, UP),
@@ -338,8 +344,11 @@ final class TypeReader {
       throw type.stop(
           "rib_long", "rib_long is " + ribLong + ", which is not less than rib_every, " + ribEvery);
     }
-    Optional<Name> lamp = type.name("lamp");
-    type.only("lamp_every", lamp.isPresent(), "lamp");
+    Optional<Name> portalSection = type.name("portal_section");
+    type.only("portal_long", portalSection.isPresent(), "portal_section");
+    if (portalSection.isPresent()) {
+      requireNoPortalForm(type);
+    }
 
     int form = type.choice("portal_form", 0);
     TypeSpec.Portal portal = TypeSpec.Portal.values()[form];
@@ -358,12 +367,21 @@ final class TypeReader {
         rib,
         ribEvery,
         ribLong,
-        lamp,
-        type.integer("lamp_every", 8, 1, SPACING),
         type.name("portal"),
         portal,
         type.integer("portal_up", 2, 0, 64),
-        type.integer("portal_out", 3, 0, 64));
+        type.integer("portal_out", 3, 0, 64),
+        portalSection,
+        type.integer("portal_long", 1, 1, 64));
+  }
+
+  /// A drawn portal is the whole of a portal, so nothing that shapes one of the forms goes with it.
+  private static void requireNoPortalForm(TypeFields type) {
+    for (String field : List.of("portal", "portal_form", "portal_up", "portal_out")) {
+      if (type.has(field)) {
+        throw type.stop(field, field + " is written, and portal_section draws the portal instead");
+      }
+    }
   }
 
   // Rules between records

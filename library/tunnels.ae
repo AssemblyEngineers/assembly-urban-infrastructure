@@ -21,11 +21,13 @@ tunnel_type std_bored {
   ]
   rib = tunnel_rib
   rib_every = 6
-  lamp = lamp_light
-  lamp_every = 8
   portal = portal
   guides = [
-    { name = wall side = both across = 1 up = 4 }
+    { name = wall side = both across = 1 up = 4 },
+    { name = roof base = crown up = 1 }
+  ]
+  sections = [
+    { part = lamp_light follows = roof every = 8 }
   ]
   slots = [
     { name = wall follows = wall across = -1 }
@@ -44,11 +46,13 @@ tunnel_type std_covered {
   ]
   rib = tunnel_rib
   rib_every = 6
-  lamp = lamp_light
-  lamp_every = 8
   portal = portal
   guides = [
-    { name = wall side = both across = 1 up = 4 }
+    { name = wall side = both across = 1 up = 4 },
+    { name = roof base = crown up = 1 }
+  ]
+  sections = [
+    { part = lamp_light follows = roof every = 8 }
   ]
   slots = [
     { name = wall follows = wall across = -1 }

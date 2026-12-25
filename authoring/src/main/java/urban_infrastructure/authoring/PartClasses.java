@@ -17,7 +17,6 @@ final class PartClasses {
   static final int SUPPORT = 600;
   static final int ABUTMENT = 500;
   static final int BRACE = 400;
-  static final int LAMP = 300;
   static final int RIB = 290;
   static final int LINING = 280;
   static final int PORTAL = 200;
@@ -39,8 +38,8 @@ final class PartClasses {
     /// supports, abutments, braces, walls with their courses, coping and footing, linings, ribs and
     /// portals.
     STRUCTURE,
-    /// A light set in a roof.
-    LAMP
+    /// The one block that a record of `sections` draws by its role, such as a light.
+    FIXTURE
   }
 
   static Role role(TypeRoles roles, Kind kind) {
@@ -48,7 +47,7 @@ final class PartClasses {
       case DECK_SURFACE -> roles.surface();
       case DECK_EDGE -> roles.edge();
       case STRUCTURE -> roles.body();
-      case LAMP -> roles.fixture();
+      case FIXTURE -> roles.fixture();
     };
   }
 

@@ -4,6 +4,7 @@ import static urban_infrastructure.TypeMember.choice;
 import static urban_infrastructure.TypeMember.facts;
 import static urban_infrastructure.TypeMember.integer;
 import static urban_infrastructure.TypeMember.joined;
+import static urban_infrastructure.TypeMember.kitSection;
 import static urban_infrastructure.TypeMember.number;
 import static urban_infrastructure.TypeMember.records;
 import static urban_infrastructure.TypeMember.required;
@@ -113,7 +114,7 @@ final class TypeKinds {
         declarations,
         List.of(
             new Group(BORE, "Bore"),
-            new Group(LINING, "Lining, ribs and lamps"),
+            new Group(LINING, "Lining and ribs"),
             new Group(PORTALS, "Portals"),
             new Group(SHAPE, "Added shape")));
   }
@@ -370,20 +371,6 @@ final class TypeKinds {
                 .group(LINING),
             1,
             64));
-    declarations.add(
-        role(
-            "lamp",
-            facts("Lamps", "The role of a light set in the roof. Left out, no lamps.")
-                .group(LINING)));
-    declarations.add(
-        integer(
-            "lamp_every",
-            facts("Lamp spacing", "The spacing of the lamps.")
-                .unit(STATIONS)
-                .defaultValue(8)
-                .group(LINING),
-            1,
-            4096));
     return declarations;
   }
 
@@ -411,8 +398,8 @@ final class TypeKinds {
             "portal",
             facts(
                     "Portal",
-                    "The role each portal is built of. Left out, it is the part of the first lining"
-                        + " layer.")
+                    "The role each portal of a form is built of. Left out, it is the part of the"
+                        + " first lining layer.")
                 .group(PORTALS)));
     declarations.add(
         choice(
@@ -443,6 +430,23 @@ final class TypeKinds {
                 .defaultValue(3)
                 .group(PORTALS),
             0,
+            64));
+    declarations.add(
+        kitSection(
+            "portal_section",
+            facts(
+                    "Portal section",
+                    "A section of the kit that draws each portal, in place of the role, the form and"
+                        + " the sizes above.")
+                .group(PORTALS)));
+    declarations.add(
+        integer(
+            "portal_long",
+            facts("Portal length", "How many stations a portal section covers at each mouth.")
+                .unit(STATIONS)
+                .defaultValue(1)
+                .group(PORTALS),
+            1,
             64));
     return declarations;
   }

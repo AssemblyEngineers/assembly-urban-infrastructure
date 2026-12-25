@@ -3,8 +3,9 @@ package urban_infrastructure.authoring;
 import java.util.ArrayList;
 import java.util.List;
 import org.assemblyengine.extension.api.lowering.Section;
+import org.assemblyengine.extension.api.space.BlockState;
 
-/// The kit sections that a type draws along its guides.
+/// What the records of `sections` draw along the guides of a type: kit sections and single blocks.
 final class SectionLayout {
   private final Frame frame;
   private final List<GuideRun> runs;
@@ -48,14 +49,30 @@ final class SectionLayout {
         for (int s = run.from(); s <= run.to(); s++) {
           if (drawn[s - frame.first]) {
             long height = run.height(s) + record.up();
-            List<Section> grid = frame.drawn(record.section(), s, rank, "sections", row, "section");
+            List<Section> grid = grid(frame, record, row, s);
             add(shape, grid, at, mirror, s, height, row);
           }
         }
       }
-      shape.join();
+      // A single block is one block at each station, so only a drawn section has climbs to join.
+      if (record.section().isPresent()) {
+        shape.join();
+      }
       shape.claim(frame.columns, rank, null, 0);
     }
+  }
+
+  /// What a record draws at a station, from its `at` cell: the section of the kit it names, or one
+  /// block of the role it names, which is a fixture as a light is.
+  ///
+  /// @param row the record's place in `sections`, which ranks its cells
+  static List<Section> grid(Frame frame, TypeSpec.Drawn record, int row, int station) {
+    int rank = PartClasses.SECTION - row;
+    if (record.section().isPresent()) {
+      return frame.drawn(record.section().get(), station, rank, "sections", row, "section");
+    }
+    BlockState block = frame.role(record.part().orElseThrow(), "sections", row, "part");
+    return List.of(new Section(0, 0, frame.part(PartClasses.Kind.FIXTURE, rank, block)));
   }
 
   private void add(
@@ -66,10 +83,11 @@ final class SectionLayout {
       long top = height + cell.toUp();
       for (long h = bottom; h <= top; h++) {
         if (clear.at(across, station, h)) {
+          String field = frame.spec.sections().get(row).section().isPresent() ? "section" : "part";
           throw frame.stop(
               "sections",
               row,
-              "section",
+              field,
               "it would take a cell of the clear space at station " + station);
         }
       }

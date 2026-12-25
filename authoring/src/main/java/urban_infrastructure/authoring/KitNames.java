@@ -47,8 +47,8 @@ final class KitNames {
     supports();
   }
 
-  /// A tunnel that draws its lining from a section of the kit does not use the layers of its type,
-  /// and a `flush` portal builds nothing.
+  /// A tunnel that draws its lining from a section of the kit does not use the layers of its type.
+  /// A drawn portal asks for no role, and a `flush` portal builds nothing.
   private void tunnel() {
     TypeSpec.Tunnel tunnel = spec.tunnel();
     guides();
@@ -59,8 +59,9 @@ final class KitNames {
         .ifPresentOrElse(
             section -> frame.requireSection(section, "lining", -1, "lining"), this::layers);
     tunnel.rib().ifPresent(name -> role(name, "rib", -1, "rib"));
-    tunnel.lamp().ifPresent(name -> role(name, "lamp", -1, "lamp"));
-    if (tunnel.portalForm() != TypeSpec.Portal.FLUSH) {
+    if (tunnel.portalSection().isPresent()) {
+      frame.requireSection(tunnel.portalSection().get(), "portal_section", -1, "portal_section");
+    } else if (tunnel.portalForm() != TypeSpec.Portal.FLUSH) {
       role(tunnel.portal().orElse(tunnel.lining().getFirst().part()), "portal", -1, "portal");
     }
     sections();
@@ -81,7 +82,10 @@ final class KitNames {
 
   private void sections() {
     for (int i = 0; i < spec.sections().size(); i++) {
-      frame.requireSection(spec.sections().get(i).section(), "sections", i, "section");
+      TypeSpec.Drawn record = spec.sections().get(i);
+      int row = i;
+      record.section().ifPresent(name -> frame.requireSection(name, "sections", row, "section"));
+      record.part().ifPresent(name -> role(name, "sections", row, "part"));
     }
   }
 

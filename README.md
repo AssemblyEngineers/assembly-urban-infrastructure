@@ -273,8 +273,8 @@ that reads its saved file itself, as one with a formation such as a bridge does,
 `StructureForms.forms(structure, solved)`, which gives the same.
 
 The classes that the layout gives its parts are these. A deck is `surface` at the line's height,
-`edge` above it and `body` below it. A lamp is `fixture`. Everything else is `body`. Nothing is
-`overlay` or `earth`.
+`edge` above it and `body` below it. The block of a `sections` record with `part`, such as a
+tunnel's light, is `fixture`. Everything else is `body`. Nothing is `overlay` or `earth`.
 
 A structure carries or crosses an element of another component, such as a road, which is its
 host. What reads a host is `HostLine` in `urban_infrastructure.authoring`, which reads its line,
