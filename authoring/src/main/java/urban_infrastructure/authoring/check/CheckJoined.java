@@ -137,8 +137,9 @@ final class CheckJoined {
     var over = new TreeSet<Position>();
     for (CheckMembers.Guide guide : cells.members().guides()) {
       if (guide.beside()) {
+        Map<Position, Long> floors = floors(guide);
         Predicate<Position> own =
-            at -> cells.set().containsKey(at) && !guide.overDeck().contains(at);
+            at -> cells.set().containsKey(at) && at.y() < floors.getOrDefault(at, Long.MAX_VALUE);
         over(tops, guide.cells(), clear, own, over);
       }
     }
@@ -156,6 +157,18 @@ final class CheckJoined {
       }
     }
     return over;
+  }
+
+  /// For each block of a guide that may stand over the deck although the guide is beside it, the
+  /// height it may stand over it from: that of the guide where it is over the deck, so that nothing
+  /// which joins it to the places beside comes down into what runs on the deck.
+  private static Map<Position, Long> floors(CheckMembers.Guide guide) {
+    var floors = new HashMap<Position, Long>();
+    for (CheckMembers.Crossing crossing : guide.crossings()) {
+      long floor = crossing.stands().stream().mapToLong(Position::y).min().orElse(Long.MAX_VALUE);
+      crossing.cells().forEach(at -> floors.merge(at, floor, Math::min));
+    }
+    return floors;
   }
 
   /// Adds what stands over an inner column of the deck, at most `height` blocks above its top.

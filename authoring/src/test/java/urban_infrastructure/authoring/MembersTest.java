@@ -418,19 +418,80 @@ final class MembersTest {
     assertFalse(besideTheDeck(-1));
   }
 
+  /// The blocks of a guide that may stand over the deck, as the check reads where it crosses it.
+  private static Set<Position> over(CheckMembers.Guide guide) {
+    var over = new HashSet<Position>();
+    for (CheckMembers.Crossing crossing : guide.crossings()) {
+      long floor = crossing.stands().stream().mapToLong(Position::y).min().orElseThrow();
+      crossing.cells().stream().filter(at -> at.y() >= floor).forEach(over::add);
+    }
+    return over;
+  }
+
   @Test
   void aGuideThatIsBesideTheDeckInPartMayStandOverItInTheRest() {
     // Its points move it out from station 4 on. The deck's right edge is at z 2.
-    Set<Position> over = swung(1).overDeck();
+    Set<Position> over = over(swung(1));
 
     // Stations 0 to 3 are over the deck, and station 4 joins them in the column of the edge.
     assertEquals(List.of(0L, 1L, 2L, 3L, 4L), along(over));
     assertTrue(over.stream().allMatch(at -> at.z() == 2), over.toString());
     assertTrue(swung(1).cells().stream().anyMatch(at -> at.x() > 4 && at.z() == 3));
     // Moved out by 2, the join between its two places beside the deck may not stand over it.
-    assertTrue(swung(2).overDeck().stream().allMatch(at -> at.z() == 2));
-    assertEquals(Set.of(), swung(0).overDeck());
-    assertEquals(Set.of(), members("std_arch").guides().getFirst().overDeck());
+    assertTrue(over(swung(2)).stream().allMatch(at -> at.z() == 2));
+    assertEquals(Set.of(), over(swung(0)));
+    assertEquals(Set.of(), over(members("std_arch").guides().getFirst()));
+  }
+
+  /// The blocks of a guide at the left of a deck 5 wide that steps at station 8 from beside it, a
+  /// height over the deck's surface, to a column over the deck and some blocks higher.
+  private static Set<Position> stepped(long up, long across, long rise) {
+    var types =
+        TypeText.read(
+            "bridge_type t { abutment = stone guides = [{ name = g side = left across = 1 up = "
+                + up
+                + " join = steps part = parapet }] points = [{ guide = g at = 0 },"
+                + " { guide = g at = 1/2 up = "
+                + rise
+                + " across = "
+                + across
+                + " }] }");
+    return lay(types, "t", 16, Ground.level(DECK - 10)).members().guides().getFirst().cells();
+  }
+
+  /// Whether the station before the step takes the columns in, not the station after it out.
+  private static boolean filledBeforeTheStep(Set<Position> cells) {
+    return cells.stream().noneMatch(at -> at.x() == 8 && at.z() == -3);
+  }
+
+  @Test
+  void fillsAStepAtTheOuterStationUnlessThatPutsABlockInTheRoad() {
+    // Into the column at the edge of the deck, which is not the road.
+    assertTrue(filledBeforeTheStep(stepped(1, -1, 3)));
+    // At the height of the deck's surface, which is not the road either.
+    assertTrue(filledBeforeTheStep(stepped(0, -2, 1)));
+    // 4 over the surface, the top of the clear height.
+    assertFalse(filledBeforeTheStep(stepped(4, -2, 3)));
+    // To the middle column, 1 higher: the fill over the road is no lower than the guide there.
+    assertFalse(filledBeforeTheStep(stepped(1, -3, 1)));
+  }
+
+  @Test
+  void countsAFillBetweenTwoStationsOverTheDeckFromTheLowerOfTheirLowestBlocks() {
+    // A guide 2 deep that steps at station 8 from the column at the edge of the deck to the one
+    // inside it, 1 higher. The station before the step takes the columns in, over the road. It is
+    // beside the deck at its end.
+    var types =
+        TypeText.read(
+            "bridge_type t { abutment = stone guides = [{ name = g side = left up = 2 deep = 2"
+                + " join = steps part = parapet }] points = [{ guide = g at = 0 },"
+                + " { guide = g at = 1/2 up = 1 across = -1 }, { guide = g at = 1 across = 1 }] }");
+
+    CheckMembers.Guide guide =
+        lay(types, "t", 16, Ground.level(DECK - 10)).members().guides().getFirst();
+
+    // The check counts from the lowest block of the guide too.
+    assertTrue(over(guide).contains(new Position(7, DECK + 1, -1)), guide.cells().toString());
   }
 
   @Test

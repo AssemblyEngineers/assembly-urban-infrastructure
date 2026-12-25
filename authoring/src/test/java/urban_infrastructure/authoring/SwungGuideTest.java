@@ -181,6 +181,43 @@ final class SwungGuideTest {
     site.solved();
   }
 
+  /// A rib that steps from 1 up beside a deck 7 wide to 12 up over it. A join at the low station
+  /// would stand in the road, so the high one takes the columns out to it.
+  @Test
+  void fillsAStepBesideTheDeckAtTheStationThatKeepsTheRoadFree() {
+    var site = BridgeSite.straight("t", 40);
+    site.bridge.put("width", 7L);
+    site.types =
+        """
+        bridge_type t {
+          abutment = abutment
+          max_span = 96
+          guides = [{ name = g side = both across = 1 up = 1 join = steps part = rib }]
+          points = [{ guide = g at = 0 }, { guide = g at = 1/4 up = 11 across = -3 },
+            { guide = g at = 3/4 }]
+          supports = [
+            { part = p at = 0 to = g side = both across = 1 long = 1 wide = 1 },
+            { part = q at = 1 to = g side = both across = 1 long = 1 wide = 1 }
+          ]
+        }
+        """;
+
+    Solution solution = site.solved();
+
+    site.build(site.accept(solution));
+    List<Position> inTheRoad =
+        site.changes().keySet().stream()
+            .filter(at -> Math.abs(at.z()) <= 2 && at.y() > 64 && at.y() <= 68)
+            .toList();
+    assertEquals(List.of(), inTheRoad);
+    // The road is counted from the deck, which at the far step is higher than at the start.
+    var climbing = BridgeSite.straight("t", 40);
+    climbing.bridge.putAll(site.bridge);
+    climbing.bridge.put("path", List.of(new Position(0, 64, 0), new Position(40, 70, 0)));
+    climbing.types = site.types;
+    climbing.solved();
+  }
+
   /// Keeps the ground under both legs of a pier at station 40 and an offset.
   private static BridgeSite boxed(BridgeSite site, long across) {
     var boxes = new ArrayList<Object>((List<?>) site.bridge.get("keep"));

@@ -446,8 +446,9 @@ stations, the one farther out, at the center the one farther right, also takes t
 the innermost one of the other, as the higher one [fills a climb](#heights). Where its columns
 overlap nothing may need adding. On a bend or a slant the cells of two neighboring columns can meet
 only corner to corner at those stations, and then the stations beside them take both columns too,
-until they meet face to face. Where this would take a cell of a tunnel's clear space, the station
-nearer in takes the columns out to the farther one instead, with the stations beside it as before.
+until they meet face to face. Where this would take a cell of a tunnel's clear space, or one over
+the deck [that no join may take](#points), the station nearer in takes the columns out to the
+farther one instead, with the stations beside it as before.
 A drawn [section](#sections) moves with the guide and is not filled
 across in this way, so a section one block wide breaks where its guide moves.
 
@@ -468,9 +469,12 @@ Whether a guide is beside the deck, for [braces](#braces) and for the
 station of that end, and for a support under it, where it stands. Where the points have the guide
 over the deck it is as a guide written there, and where they have it beside the deck no part of it
 may stand over the deck. So a guide can start beside the road and lean in over it, as an arch rib
-does. The blocks that join two stations may stand over the deck where the guide at either of the
-two is over it. A guide that would take a cell of a tunnel's clear space stops the solve as any
-guide does.
+does. A block that joins two stations, the ones that fill a climb among them, may stand over the
+deck where the guide at one of the two is over it, and then no lower than the lowest block of the
+guide at that station. So a step from a low place beside the road to a high one over it is filled at
+the high station, where the fill stays above the road, and a solve stops where neither station can
+take it. A guide that would take a cell of a tunnel's clear space stops the solve as any guide
+does.
 
 ### Sections
 

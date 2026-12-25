@@ -2,16 +2,17 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.IntToLongFunction;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Solved;
+import urban_infrastructure.authoring.check.CheckMembers;
 
 /// Works out each guide's height along its stretch, and draws the ones that are built.
 final class GuideLayout {
@@ -26,27 +27,27 @@ final class GuideLayout {
   /// One built run as it is drawn.
   ///
   /// @param cells its blocks
-  /// @param overDeck those of them that may stand over the deck although it is beside the deck at
-  ///   some station: the ones where it is over the deck, and the ones that join it to there. None
-  ///   for a run that is beside the deck at no station
-  record Built(Set<Position> cells, Set<Position> overDeck) {}
+  /// @param crossings the stations where it is over the deck, none for a run that is beside the
+  ///   deck at no station
+  record Built(Set<Position> cells, List<CheckMembers.Crossing> crossings) {}
 
   /// The columns of a run, at each of its stations.
   ///
   /// @param own those that the guide stands in
   /// @param all those, with the ones that join it where it changes across
-  /// @param joined the columns of a join with a station where it is over the deck, or null
+  /// @param reached for each station where the run is over the deck, by its place in `own`, the
+  ///   first and last place of the stations that a crossing there takes in: itself, and those that
+  ///   a join with it runs over
   private record Stations(
-      List<Supports.Across> own, List<Supports.Across> all, List<Supports.Across> joined) {
-    /// Whether what a run has in a column at a station may stand over the deck.
-    boolean overDeck(GuideRun run, long across, int station) {
+      List<Supports.Across> own, List<Supports.Across> all, Map<Integer, int[]> reached) {
+    /// Whether a crossing takes in what a run has in a column at a station. The columns that the
+    /// guide itself stands in where it is beside the deck are none of it.
+    boolean crosses(GuideRun run, int[] ends, long across, int station) {
       int i = station - run.from();
-      Supports.Across join = joined.get(i);
-      return !run.beside(station) || holds(join, across) && !holds(own.get(i), across);
-    }
-
-    private static boolean holds(Supports.Across columns, long across) {
-      return columns != null && across >= columns.from() && across <= columns.to();
+      Supports.Across mine = own.get(i);
+      return i >= ends[0]
+          && i <= ends[1]
+          && (!run.beside(station) || across < mine.from() || across > mine.to());
     }
   }
 
@@ -325,18 +326,39 @@ final class GuideLayout {
       shape.claim(frame.columns, rank, Frame.sided(guide.name(), guide.side(), sign), run::across);
       var blocks = new LinkedHashSet<Position>();
       shape.blocks(frame, blocks);
-      var overDeck = new LinkedHashSet<Position>();
-      if (run.everBeside()) {
-        shape.blocks(frame, (across, s) -> stations.overDeck(run, across, s), overDeck);
-      }
-      drawn.put(run, new Built(blocks, overDeck));
+      drawn.put(
+          run,
+          new Built(blocks, run.everBeside() ? crossings(guide, run, stations, shape) : List.of()));
     }
+  }
+
+  /// The places where a run that is beside the deck somewhere is over it.
+  private List<CheckMembers.Crossing> crossings(
+      TypeSpec.Guide guide, GuideRun run, Stations stations, Shape shape) {
+    var crossings = new ArrayList<CheckMembers.Crossing>();
+    stations
+        .reached()
+        .forEach((i, ends) -> {
+          int station = run.from() + i;
+          Supports.Across own = stations.own().get(i);
+          var stands = new LinkedHashSet<Position>();
+          for (long across = own.from(); across <= own.to(); across++) {
+            for (long down = 0; down < guide.deep(); down++) {
+              stands.addAll(frame.blocks(across, station, run.height(station) - down));
+            }
+          }
+          var cells = new LinkedHashSet<Position>();
+          shape.blocks(frame, (across, s) -> stations.crosses(run, ends, across, s), cells);
+          crossings.add(new CheckMembers.Crossing(stands, cells));
+        });
+    return crossings;
   }
 
   /// The columns of a run at each of its stations. Where it changes across from one station to the
   /// next, the one farther out, to the right at the center, also takes the columns back to the
   /// innermost one of the other, so that the two share a face. Where that would take a cell of a
-  /// tunnel's clear space, the other takes them out to the first instead.
+  /// tunnel's clear space, or one in the way over the deck, the other takes them out to the first
+  /// instead.
   private Stations stations(TypeSpec.Guide guide, GuideRun run) {
     List<Supports.Across> own = new ArrayList<>();
     for (int s = run.from(); s <= run.to(); s++) {
@@ -345,7 +367,12 @@ final class GuideLayout {
     }
 
     var filled = new ArrayList<>(own);
-    var joined = new ArrayList<Supports.Across>(Collections.nCopies(own.size(), null));
+    var reached = new TreeMap<Integer, int[]>();
+    for (int i = 0; i < own.size(); i++) {
+      if (!run.beside(run.from() + i)) {
+        reached.put(i, new int[] {i, i});
+      }
+    }
     for (int i = 0; i < own.size(); i++) {
       for (int next : new int[] {i - 1, i + 1}) {
         if (next < 0 || next >= own.size() || run.shifts()[next] >= run.shifts()[i]) {
@@ -356,39 +383,70 @@ final class GuideLayout {
             run.sign() < 0
                 ? new Supports.Across(far.from(), Math.max(far.to(), own.get(next).to()))
                 : new Supports.Across(Math.min(far.from(), own.get(next).from()), far.to());
-        var reached = new ArrayList<>(filled);
-        int[] held = reachBack(reached, run, back, i, next - i);
-        if (takesClear(run, guide.deep(), filled, reached)) {
+        Taken taken = taken(guide, run, i, next);
+        var outward = new ArrayList<>(filled);
+        int[] held = reachBack(outward, run, back, i, next - i);
+        if (takes(run, guide.deep(), filled, outward, taken)) {
           var inward = new ArrayList<>(filled);
           int[] other = reachBack(inward, run, back, next, i - next);
-          if (!takesClear(run, guide.deep(), filled, inward)) {
-            reached = inward;
+          if (!takes(run, guide.deep(), filled, inward, taken)) {
+            outward = inward;
             held = other;
           }
         }
-        filled = reached;
-        if (!run.beside(run.from() + next)) {
-          for (int at = held[0]; at <= held[1]; at++) {
-            joined.set(at, hull(joined.get(at), back));
+        filled = outward;
+        for (int over : new int[] {i, next}) {
+          int[] ends = reached.get(over);
+          if (ends != null) {
+            ends[0] = Math.min(ends[0], held[0]);
+            ends[1] = Math.max(ends[1], held[1]);
           }
         }
       }
     }
-    return new Stations(own, filled, joined);
+    return new Stations(own, filled, reached);
   }
 
-  /// The columns from the leftmost to the rightmost of two, the first of which may be null.
+  /// Says whether a cell is one that a fill should not take.
+  private interface Taken {
+    boolean at(long across, int station, long height);
+  }
+
+  /// The cells that a fill between two places of a run should not take: those of a tunnel's clear
+  /// space, and those over the deck that are lower than the guide is at the one of the two where it
+  /// is over the deck.
+  private Taken taken(TypeSpec.Guide guide, GuideRun run, int one, int other) {
+    long floor = Long.MAX_VALUE;
+    for (int i : new int[] {one, other}) {
+      if (!run.beside(run.from() + i)) {
+        floor = Math.min(floor, run.height(run.from() + i) - guide.deep() + 1);
+      }
+    }
+    long lowest = floor;
+    return (across, station, height) ->
+        clear.at(across, station, height)
+            || frame.spec.kind() == StructureType.Kind.BRIDGE
+                && across > frame.left
+                && across < frame.right
+                && height > frame.line(station)
+                && height <= frame.line(station) + frame.spec.clearOverDeck()
+                && height < lowest;
+  }
+
+  /// The columns from the leftmost to the rightmost of two.
   private static Supports.Across hull(Supports.Across one, Supports.Across other) {
-    return one == null
-        ? other
-        : new Supports.Across(Math.min(one.from(), other.from()), Math.max(one.to(), other.to()));
+    return new Supports.Across(Math.min(one.from(), other.from()), Math.max(one.to(), other.to()));
   }
 
-  /// Whether a fill takes a cell of the clear space: one of a column that `after` gives a station
+  /// Whether a fill takes a cell that it should not: one of a column that `after` gives a station
   /// and `before` does not, at the station's height, or one that joins it to the stations beside it
   /// where the guide climbs there.
-  private boolean takesClear(
-      GuideRun run, long deep, List<Supports.Across> before, List<Supports.Across> after) {
+  private boolean takes(
+      GuideRun run,
+      long deep,
+      List<Supports.Across> before,
+      List<Supports.Across> after,
+      Taken taken) {
     for (int i = 0; i < after.size(); i++) {
       Supports.Across had = before.get(i);
       for (long across = after.get(i).from(); across <= after.get(i).to(); across++) {
@@ -397,7 +455,9 @@ final class GuideLayout {
         }
         for (int j = Math.max(0, i - 1); j <= Math.min(after.size() - 1, i + 1); j++) {
           Supports.Across beside = after.get(j);
-          if (across >= beside.from() && across <= beside.to() && joins(run, deep, across, i, j)) {
+          if (across >= beside.from()
+              && across <= beside.to()
+              && joins(run, deep, across, i, j, taken)) {
             return true;
           }
         }
@@ -406,15 +466,15 @@ final class GuideLayout {
     return false;
   }
 
-  /// Whether a column takes a cell of the clear space at the higher of two places of a run, from
-  /// the lowest cell of the lower one up to its own top: its own cells and the ones that join its
-  /// climb. The two are neighbors, or one place.
-  private boolean joins(GuideRun run, long deep, long across, int one, int other) {
+  /// Whether a column takes a cell that a fill should not at the higher of two places of a run,
+  /// from the lowest cell of the lower one up to its own top: its own cells and the ones that join
+  /// its climb. The two are neighbors, or one place.
+  private boolean joins(GuideRun run, long deep, long across, int one, int other, Taken taken) {
     int higher = run.height(run.from() + one) >= run.height(run.from() + other) ? one : other;
     int lower = higher == one ? other : one;
     long bottom = run.height(run.from() + lower) - deep + 1;
     for (long height = bottom; height <= run.height(run.from() + higher); height++) {
-      if (clear.at(across, run.from() + higher, height)) {
+      if (taken.at(across, run.from() + higher, height)) {
         return true;
       }
     }

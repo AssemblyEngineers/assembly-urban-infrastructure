@@ -450,6 +450,22 @@ final class GuideRuleTest {
   // Walls and tunnels
 
   @Test
+  void aWallsGuideIsFilledAtTheOuterStationThoughItComesLowOverTheTop() {
+    // Steps at station 4 from beside the wall, 1 over its top, to its middle column, 4 over. A wall
+    // carries no road.
+    TypeCells cells =
+        TypeCells.of(
+            WALL,
+            "part = wall thick = 5 returns = 0 top = line"
+                + " guides = [ { name = g side = left across = 1 up = 1 join = steps part = g } ]"
+                + points("g", "at = 0", "at = 1/2 up = 3 across = -3"),
+            8);
+
+    assertEquals("-9..0 wall, 1 g", cells.column(3, -3));
+    assertEquals("", cells.column(4, -5));
+  }
+
+  @Test
   void aWallsGuideChangesAcrossToo() {
     TypeCells cells =
         TypeCells.of(

@@ -168,17 +168,23 @@ final class CheckJoinedTest {
   }
 
   @Test
-  void aGuideThatCrossesTheDeckBreaksTheRoadwayOnlyWhereItIsBesideIt() {
-    Set<Position> blocks = Set.of(at(2, 11, 1), at(3, 11, 1));
+  void aGuideThatCrossesTheDeckBreaksTheRoadwayOnlyWhereItIsBesideItOrComesDownLower() {
+    // It stands over the deck 2 and 3 up at one station and 3 up at another. A block that joins the
+    // first to what is beside comes down to 1 up.
+    var low =
+        new CheckMembers.Crossing(
+            Set.of(at(2, 12, 1), at(2, 13, 1)),
+            Set.of(at(2, 12, 1), at(2, 13, 1), at(3, 12, 1), at(3, 11, 1)));
+    var high = new CheckMembers.Crossing(Set.of(at(3, 13, 1)), Set.of(at(3, 13, 1), at(3, 12, 1)));
+    Set<Position> blocks =
+        Set.of(at(2, 12, 1), at(2, 13, 1), at(3, 11, 1), at(3, 12, 1), at(3, 13, 1), at(4, 12, 1));
+    HandBuilt bridge = HandBuilt.bridge();
+    blocks.forEach(block -> bridge.set(block.x(), block.y(), block.z(), BEAM));
 
-    CheckReport report =
-        HandBuilt.bridge()
-            .set(2, 11, 1, BEAM)
-            .set(3, 11, 1, BEAM)
-            .crossing(blocks, Set.of(at(2, 11, 1)))
-            .check();
+    CheckReport report = bridge.crossing(blocks, low, high).check();
 
-    assertEquals(List.of(at(3, 11, 1)), HandBuilt.failed(report).get("roadway_is_clear"));
+    assertEquals(
+        List.of(at(3, 11, 1), at(4, 12, 1)), HandBuilt.failed(report).get("roadway_is_clear"));
   }
 
   @Test
