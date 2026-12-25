@@ -476,7 +476,7 @@ def stop_for_what_the_check_finds(ae, site):
 # A road with one corner, and a suspension bridge on a stretch of it that starts and ends beside the
 # corner.
 BENT_ROAD = """
-test_road road {
+road road {
   line = [[4, -60, 10], [25, -60, 4], [21, -60, 28]]
   radius = [6]
   width = 5

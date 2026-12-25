@@ -50,7 +50,7 @@ public final class Engine implements Component {
     declare(registry, "edge", EDGE);
     registry.elementKind(
         new ElementKind(
-            new Name("test_road"),
+            new Name("road"),
             List.of(
                 new Member(LINE, Member.Type.POSITIONS),
                 Member.optional(RADIUS, Member.Type.INTEGERS),

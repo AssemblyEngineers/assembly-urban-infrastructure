@@ -515,7 +515,7 @@ describe. A road component does five things:
 ### The stand-in road
 
 No road component exists yet, so the tests use their own, [`tests/road`](tests/road/), with the
-component id `roadfixture` and one kind, `test_road`. It is installed only in the offline
+component id `roadfixture` and one kind, `road`. It is installed only in the offline
 fixture site and is never published.
 
 It keeps `line`, `radius`, `width`, `kit` and two solved members that one solve gives. The

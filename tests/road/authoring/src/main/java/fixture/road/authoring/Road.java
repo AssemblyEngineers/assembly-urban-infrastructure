@@ -12,7 +12,6 @@ public final class Road implements Authoring {
   @Override
   public void register(AuthoringRegistry registry) {
     registry.solver(
-        new SolverDeclaration(
-            new Name("formation"), List.of(new Name("test_road")), new RoadSolver()));
+        new SolverDeclaration(new Name("formation"), List.of(new Name("road")), new RoadSolver()));
   }
 }

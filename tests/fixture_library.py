@@ -25,7 +25,7 @@ KIT = "urban_infrastructure:kits/plain_stone.aekit"
 # block of the site, -64, for the ground under them.
 BED = -64
 # A level road well over the ground, so that what carries it has legs to show.
-HIGH_ROAD = """test_road road {
+HIGH_ROAD = """road road {
   line = [[3, -52, 13], [28, -52, 13]]
   radius = []
   width = 5
