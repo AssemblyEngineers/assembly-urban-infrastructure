@@ -98,6 +98,24 @@ final class CheckHoldTest {
   }
 
   @Test
+  void aLegThatTookTheBlockOfTheFirmGroundThatEndedItIsNotCutShort() {
+    // The ground was one block thick, and the leg or a guide stands where it was.
+    HandBuilt leg = HandBuilt.bridge();
+    leg.hanging(Set.of(at(2, 7, 1), at(2, 8, 1)), 2, 4)
+        .set(2, 7, 1, 2, 8, 1, HandBuilt.part("t599"))
+        .world(2, 7, 1, "minecraft:dirt");
+    HandBuilt guide = HandBuilt.bridge();
+    guide
+        .hanging(Set.of(at(2, 8, 1)), 2, 4)
+        .set(2, 8, 1, HandBuilt.part("t599"))
+        .set(2, 7, 1, HandBuilt.BEAM)
+        .world(2, 7, 1, "minecraft:dirt");
+
+    assertSound(leg);
+    assertSound(guide);
+  }
+
+  @Test
   void aLegThatEndsInTheAirKeepsTheClearHeightOverWaterInTheCheckToo() {
     HandBuilt bridge = HandBuilt.bridge();
     bridge.hanging(Set.of(at(2, 8, 1)), 2, 8).set(2, 8, 1, HandBuilt.part("t599"));

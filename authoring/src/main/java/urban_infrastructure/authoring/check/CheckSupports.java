@@ -61,7 +61,8 @@ final class CheckSupports {
   }
 
   /// The lowest cells of the columns of legs that end in the air higher than they reach, with no
-  /// firm ground to end them.
+  /// firm ground to end them. A leg goes down as far as the lowest ground under one station of it
+  /// lets it, so a column that ends level with one that stands on ground is ended by it too.
   private static List<Position> cutShort(CheckCells cells) {
     var cut = new ArrayList<Position>();
     for (CheckMembers.Support support : cells.members().supports()) {
@@ -75,17 +76,34 @@ final class CheckSupports {
             at,
             (one, other) -> one.y() <= other.y() ? one : other);
       }
+      var standing = new HashSet<Long>();
+      var hanging = new ArrayList<Position>();
       for (Position end : ends.values()) {
-        Position at = end;
-        while (at.y() > support.foot().getAsLong() && cells.whole(up(at, -1))) {
-          at = up(at, -1);
-        }
-        if (at.y() > support.foot().getAsLong() && !grounded(cells, at, Bearing.GROUND)) {
-          cut.add(end);
+        if (endsOnGround(cells, end, support.foot().getAsLong())) {
+          standing.add(end.y());
+        } else {
+          hanging.add(end);
         }
       }
+      hanging.stream().filter(end -> !standing.contains(end.y())).forEach(cut::add);
     }
     return cut;
+  }
+
+  /// Whether a column that ends in the air reaches its foot, or firm ground first: it stands on the
+  /// ground, or it or what of the whole is under it has taken the ground's place.
+  private static boolean endsOnGround(CheckCells cells, Position end, long foot) {
+    Position at = end;
+    while (at.y() > foot) {
+      if (bears(cells, at, Bearing.GROUND)) {
+        return true;
+      }
+      if (!cells.whole(up(at, -1))) {
+        return grounded(cells, at, Bearing.GROUND);
+      }
+      at = up(at, -1);
+    }
+    return true;
   }
 
   /// What the columns of each rank stand on: those of each entry of the type's supports, and of the
