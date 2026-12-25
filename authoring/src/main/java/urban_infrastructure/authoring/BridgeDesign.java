@@ -1,11 +1,9 @@
 package urban_infrastructure.authoring;
 
-import earthworks.authoring.Formation;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.BitSet;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -115,7 +113,7 @@ record BridgeDesign(
         StructureCrossings.read(
             problem, Bridge.CROSSES, line, " A bridge keeps clear of water without naming it."),
         carried,
-        hostSet(problem, carried.whole()),
+        HostBlocks.held(problem, carried.whole()),
         NaturalGround.read(problem),
         declared(problem, line, asked),
         world);
@@ -129,41 +127,6 @@ record BridgeDesign(
         && StructureBlocks.block(world, at)
             .filter(state -> !SupportWorld.naturalBlocks(ground).test(state.block()))
             .isPresent();
-  }
-
-  /// The formation of the element that the bridge carries. None where the bridge carries nothing,
-  /// or the element keeps no formation.
-  static Optional<Formation.Decoded> hostFormation(Problem problem) {
-    Element structure = problem.element();
-    Name carries = StructureMembers.CARRIES.name();
-    if (!structure.has(carries)) {
-      return Optional.empty();
-    }
-    Element host = problem.named(structure.element(carries));
-    try {
-      return Optional.of(Formation.decode(host.dataFile(StructureMembers.FORMATION.name())));
-    } catch (IllegalArgumentException | IllegalStateException none) {
-      // The element's kind declares no formation, or nothing is saved for it.
-      return Optional.empty();
-    }
-  }
-
-  private static Set<Position> hostSet(Problem problem, Set<Position> carried) {
-    var set = new HashSet<Position>();
-    List<Formation.Claim> claims =
-        hostFormation(problem).map(Formation.Decoded::claims).orElse(List.of());
-    for (Formation.Claim claim : claims) {
-      if (claim.holding() != Formation.Holding.HELD) {
-        continue;
-      }
-      for (long y = claim.fromY(); y <= claim.toY(); y++) {
-        var at = new Position(claim.x(), y, claim.z());
-        if (carried.contains(at)) {
-          set.add(at);
-        }
-      }
-    }
-    return set;
   }
 
   private static Box declared(Problem problem, StructureLine line, SupportRows asked) {

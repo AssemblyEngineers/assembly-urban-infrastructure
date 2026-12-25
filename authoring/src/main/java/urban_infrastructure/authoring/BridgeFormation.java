@@ -253,7 +253,7 @@ final class BridgeFormation {
   /// nothing, or an element that keeps no formation, holds none.
   private static Set<Position> hosted(BridgeDesign design) {
     var hosted = new HashSet<Position>();
-    BridgeDesign.hostFormation(design.problem())
+    HostBlocks.formation(design.problem())
         .ifPresent(saved -> {
           for (Formation.Row row : saved.rows()) {
             hosted.add(new Position(row.x(), 0, row.z()));
