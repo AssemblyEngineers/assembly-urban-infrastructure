@@ -271,6 +271,9 @@ The check of a kind of another component runs the rows that hold for
 Where the element has `carries`, the solve itself reads the host's line and keeps the surface of
 its whole deck out of the structure: no cell there is set, cleared or given back, and a layout that
 would set one stops at `cells_allowed`. A host that the solve cannot read stops it with the reason.
+In the world that a kind reads the ground from, each cell of that deck that the host
+[claims to hold](#what-a-carried-kind-declares) is the host's block and no ground, whether the host
+is built there yet or not.
 A kind gives `TypeDeck.carried` the host's width, and the solved file then holds the boxes in
 which the structure holds the host up. A bridge type and a tunnel type also lay their blocks around
 the deck with it. A wall type does not read it for its blocks, so a wall kind lowers its own top
@@ -649,11 +652,16 @@ describe. A road component does five things:
   road cannot have recorded as air. The stand-in road stops there, and the road has to be raised
   or lowered.
 
-A bridge that carries the road reads its claims too. The footing of a support beside the road can
-reach under the deck's outer columns, and up to the deck where the ground is close under it. The
-bridge takes a block of the deck for the road's own, and not for something built in its way, only
-where the road claims to hold the cell. The stand-in road claims no cell where somebody had built,
-so their block stays in the way.
+Every kind of structure that carries the road reads its claims too. A cell of the carried deck
+that the road claims to hold reads as the road's block and as no ground, whatever stands there:
+rock that the road has yet to cut, the deck it has laid, or a deck of stone. So neither a support
+nor the structure's formation takes it for ground, and a structure solved before its road is built
+solves the same once the road stands. The footing of a support beside the road can reach under the
+deck's outer columns, and up to the deck where the ground is close under it, and the road's own
+block there is nothing built in its way. Of a cell that the road does not claim to hold, the world
+decides. The stand-in road claims no cell where somebody had built, so their block stays in the
+way. What the road asks an earthwork to fill or cut beside its deck is not read ahead: a structure
+sees it once the earthwork has been applied.
 
 ### The stand-in road
 
