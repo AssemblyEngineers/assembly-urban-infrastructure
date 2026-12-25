@@ -35,6 +35,7 @@ class SiteTest(unittest.TestCase):
 
     def test_lists_the_elements_of_the_designs_and_nothing_nested_in_them(self):
         (self.root / "site.ae").write_text('site s {\n  bounds = { min = [0] }\n}\n')
+        (self.root / "settings.ae").write_text("settings fixture {\n  depth = 3\n}\n")
         (self.root / "grade.ae").write_text(GRADE)
         (self.root / "post.ae").write_text("fixture_post post {\n  height = 2\n}\n")
 

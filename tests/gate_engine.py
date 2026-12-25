@@ -33,6 +33,8 @@ SOLVERS = {
     "earthwork": ("earthworks", "earthwork", "solved"),
     "fixture_post": ("postfixture", "column", "column"),
 }
+# The blocks of a design file that declare no element.
+NO_ELEMENTS = frozenset({"site", "settings"})
 # A string or a comment, whose braces mean nothing, and then what opens or closes a block.
 UNREAD = re.compile(r'"(?:\\.|[^"\\])*"|#[^\n]*')
 BLOCKS = re.compile(r"\b([a-z_][a-z0-9_]*)\s+([a-z_][a-z0-9_]*)\s*\{|([{}])")
@@ -90,7 +92,7 @@ def declared_elements(site):
             if match[3] == "}":
                 depth -= 1
                 continue
-            if depth == 0 and match[1] not in (None, "site"):
+            if depth == 0 and match[1] is not None and match[1] not in NO_ELEMENTS:
                 found.append((match[1], match[2]))
             depth += 1
     return found
