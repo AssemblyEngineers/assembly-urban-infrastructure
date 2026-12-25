@@ -37,6 +37,7 @@ import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /// Bridges that carry a road, mostly on a slant, solved again once they and the road are built. The
 /// road's deck is at height 64, on rock a block under it for a number of stations at each end, over
@@ -96,10 +97,11 @@ final class CarriedSlantTest {
   }
 
   /// The curb is the road's by the columns of its line alone, and not by anything it says it holds.
-  @Test
-  void aBlockOfTheDeckStopsTheSolveWhereTheRoadOnlyGivesTheCellBack() {
+  @ParameterizedTest
+  @EnumSource(names = {"GIVING_BACK", "OWED"})
+  void aBlockOfTheDeckStopsTheSolveWhereTheRoadNoLongerHoldsTheCell(Formation.Holding holding) {
     var site = new Carried("std_suspension", FROM, TO, 5);
-    site.claim(Formation.Holding.GIVING_BACK);
+    site.claim(holding);
     site.road.forEach(site::put);
 
     assertStopsAt(site, "minecraft:smooth_stone at [13, 64, 18]");
@@ -120,6 +122,18 @@ final class CarriedSlantTest {
     above.forEach(at -> site.put(at, "minecraft:stone_bricks"));
 
     assertStopsAt(site, "minecraft:stone_bricks at [18, 65, 15]");
+  }
+
+  /// A road may claim the course under its deck with the deck, in one run of a column.
+  @Test
+  void aDeckAtTheTopOfALongerClaimIsTheRoads() {
+    var site = new Carried("std_suspension", FROM, TO, 5);
+    site.claim(Formation.Holding.HELD, 1);
+    Solution first = site.solved();
+
+    site.build(first);
+
+    assertEquals(first.data(), site.solved().data());
   }
 
   /// A block of somebody's in each anchorage, so that the box around them takes in the curb.
@@ -245,16 +259,21 @@ final class CarriedSlantTest {
 
     /// Writes the road's formation, which claims every cell of its deck.
     void claim(Formation.Holding holding) {
+      claim(holding, 0);
+    }
+
+    /// @param under how many cells under the deck each claim takes in
+    void claim(Formation.Holding holding, int under) {
       var formation = Formation.builder();
       var air = new BlockState("minecraft:air", Map.of());
       for (Position at : road.keySet()) {
         int x = Math.toIntExact(at.x());
         int y = Math.toIntExact(at.y());
         int z = Math.toIntExact(at.z());
-        if (holding == Formation.Holding.HELD) {
-          formation.hold(x, z, y, y, air);
-        } else {
-          formation.giveBack(x, z, y, y, air);
+        switch (holding) {
+          case HELD -> formation.hold(x, z, y - under, y, air);
+          case GIVING_BACK -> formation.giveBack(x, z, y - under, y, air);
+          case OWED -> formation.owe(x, z, y - under, y, air);
         }
       }
       var bytes = new ByteArrayOutputStream();
