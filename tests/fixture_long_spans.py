@@ -9,7 +9,8 @@ types. `./gradlew writeTypeGoldens` writes them again.
 
 The arch and suspension types are large, so they are also solved and planned on flat ground, much
 longer than the above, round a sweep, an S-curve and a turn back, on a diagonal and up a climb.
-These have no golden results.
+These have no golden results. A suspension bridge that carries the stand-in road on a slant is built
+into the capture and solved again.
 """
 
 from dataclasses import dataclass
@@ -19,9 +20,11 @@ import re
 from fixture_acceptance import accept_solution
 from fixture_ae import run, solve_stale
 from fixture_bridge import BRIDGE_FILES, CHECKED, bridge, chunk, solve_and_accept
-from fixture_capture import GROUND_Y, family, planned_cells, save_capture, world
+from fixture_capture import AIR, GROUND_Y, family, planned_cells, save_capture, world
+from fixture_kits import with_hand_built
 from fixture_parallel import on_private_site
 from fixture_publication import private_site
+from fixture_road import ROAD_FILES
 from fixture_runtime import ROOT
 from gate_capture import STONE, flat_capture
 import shipped_kits
@@ -385,6 +388,75 @@ def beside_a_bearing_in_rock_on_sites(runtime, target):
     beside_a_bearing_in_rock(runtime / "ae", target)
 
 
+def slant_block_at(x, y, z):
+    """Rock a block under the road from [14, 16] to [81, 49] for 30 of its stations at each end, and
+    at -50 between."""
+    along = ((x - 14) * 67 + (z - 16) * 33) / (67 * 67 + 33 * 33) * 67
+    return "stone" if y <= (-21 if along < 30 or along > 37 else -50) else "air"
+
+
+def plan_into_the_world(ae, site, inputs):
+    """Plan, and write the plan into the capture. Give how many cells it had and the inputs of the
+    world with them."""
+    event = run(ae, site, "plan", *inputs)[-1]
+    assert event["event"] == "finished", event
+    # A plan with nothing to do says of each element that it wrote nothing.
+    assert {one["code"] for one in event["findings"]} <= {"AE5007"}, event
+    placed = {
+        tuple(cell["at"]): cell.get("to", AIR) for cell in planned_cells(site / event["path"])
+    }
+    return len(placed), with_hand_built(site, inputs, placed)
+
+
+def over_a_slanted_road(ae, site):
+    """A suspension bridge's footings reach under the outer columns of the road's deck, and with
+    rock a block under it, up to the deck. Once both are built, the bridge solves again to what
+    stands, also after it moves along the road. Taken away, it leaves the road uncarried and nothing
+    to plan."""
+    road = (
+        "road road {\n  line = [[14, -20, 16], [81, -20, 49]]\n"
+        '  radius = []\n  width = 5\n  kit = "kits/road.aekit"\n}\n'
+    )
+    members = ("carries = road", "type = std_suspension")
+    designs = {"road": ("road.ae", ROAD_FILES), "arch": ("bridge.ae", BRIDGE_FILES)}
+    site_text = SITE.replace(BOUNDS, "min = [0, -64, 0] max = [95, 20, 63]").replace(
+        '"urban_infrastructure"]', '"urban_infrastructure", "roadfixture"]'
+    )
+    prepare(site, {"road.ae": road, "bridge.ae": bridge("arch", members)}, site_text)
+    inputs = selectors(site, slant_block_at)
+
+    def solve_again():
+        said = solve_stale(ae, site, inputs)
+        assert "arch" in said, said
+        for name, result in said.items():
+            assert result["outcome"] == "done", (name, result)
+            design_file, files = designs[name]
+            accept_solution(site, result, name, files, design_file)
+
+    solve_and_accept(ae, site, inputs, designs)
+    count, inputs = plan_into_the_world(ae, site, inputs)
+    assert count, "nothing was built"
+    solve_again()
+    count, inputs = plan_into_the_world(ae, site, inputs)
+    assert count == 0, count
+
+    (site / "bridge.ae").write_text(bridge("arch", (*members, "from = 6", "to = 61")))
+    solve_again()
+    count, inputs = plan_into_the_world(ae, site, inputs)
+    assert count, "the bridge did not move"
+    solve_again()
+    count, inputs = plan_into_the_world(ae, site, inputs)
+    assert count == 0, count
+
+    for file in [site / "bridge.ae", *(site / "data/solved").glob("arch.*")]:
+        file.unlink()
+    event = run(ae, site, "plan", *inputs)[-1]
+    assert event["event"] == "finished", event
+    found = {(one["code"], one["name"]) for one in event["findings"]}
+    assert found - {("AE5007", "road")} == {("AE4173", "road")}, event
+    assert planned_cells(site / event["path"]) == [], event
+
+
 def assert_goldens(produced):
     stored = {path.stem: path.read_text() for path in GOLDENS.glob("*.txt")}
     assert stored.keys() == produced.keys(), (sorted(stored), sorted(produced))
@@ -413,5 +485,6 @@ LONG_SPAN_CHECKS = (
     on_private_site(solve_each_long_span),
     on_private_site(too_long),
     on_private_site(large_spans),
+    on_private_site(over_a_slanted_road),
     beside_a_bearing_in_rock_on_sites,
 )

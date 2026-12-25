@@ -1460,7 +1460,8 @@ each stands and compares their blocks with [`tests/long-span-goldens`](tests/lon
 which `./gradlew writeTypeGoldens` writes again too. It also solves a truss longer than its
 `max_span` and expects the stop. Last it plans `std_arch` and `std_suspension`, much longer and 9
 wide, on flat ground round a sweep, an S-curve and a turn back, on a diagonal and up a climb, and
-expects every support to stand and no finding.
+expects every support to stand and no finding. A `std_suspension` that carries the stand-in road on
+a slant is built, solved again with nothing left to plan, moved along the road and taken away.
 
 The site also has the library's types and [three more](fixture/types.ae), which together use every
 form that the contract names, and planning reports nothing about them. In a copy, `planTest` misspells the name of a guide and that of a
