@@ -136,8 +136,8 @@ final class RoadSolver implements Solver {
 
   /// Claims the deck's cells in the formation. A road that is built keeps them as its own, and the
   /// history says what each held before the road, which a claim has to name. Where the deck covers
-  /// one half of a plant of two blocks, the other is claimed too and added to `cleared`, since a
-  /// history takes both halves or neither.
+  /// the lower half of a plant of two blocks, the upper is claimed too and added to `cleared`,
+  /// since a history takes both halves or neither.
   private static GroundHistory claim(
       Problem problem, Design design, Formation.Builder formation, List<Position> cleared) {
     Element road = problem.element();
@@ -161,16 +161,15 @@ final class RoadSolver implements Solver {
             return;
           }
           history.write(at, cell.getValue().state());
-          // The history names a block without its properties, so the other half of a plant is the
-          // neighbor above or below of the same name.
-          if (SolvedFrom.TALL.contains(original)) {
-            for (long dy : new long[] {-1, 1}) {
-              var other = new Position(at.x(), at.y() + dy, at.z());
-              if (!cells.containsKey(other) && history.originalBlock(other).equals(original)) {
-                history.write(other, AIR);
-                cleared.add(other);
-              }
-            }
+          // The history names a block without its properties, so the upper half of a plant is the
+          // neighbor above of the same name. A half under the deck is in the ground that an
+          // earthwork fills, so the road takes none there and the history refuses the plant.
+          var above = new Position(at.x(), at.y() + 1, at.z());
+          if (SolvedFrom.TALL.contains(original)
+              && !cells.containsKey(above)
+              && history.originalBlock(above).equals(original)) {
+            history.write(above, AIR);
+            cleared.add(above);
           }
         });
     if (!history.finish().restorations().isEmpty()) {

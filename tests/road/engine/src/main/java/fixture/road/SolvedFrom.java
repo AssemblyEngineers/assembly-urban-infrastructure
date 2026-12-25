@@ -16,9 +16,9 @@ import org.assemblyengine.extension.api.space.Position;
 ///
 /// After the digests comes the number of stretches, and for each its first and last station, the
 /// number of its boxes and, for each box, x, y and z of its lowest cell and then of its highest.
-/// Then comes the number of cells to clear and x, y and z of each: the other halves of plants that
-/// the deck covers one half of. Every number is a signed integer of four bytes, the highest byte
-/// first.
+/// Then comes the number of cells to clear and x, y and z of each: the upper halves of plants that
+/// the deck covers the lower half of. Every number is a signed integer of four bytes, the highest
+/// byte first.
 public final class SolvedFrom {
   /// The version of the file. A file of another version is solved again.
   public static final byte VERSION = 3;

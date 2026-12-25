@@ -493,9 +493,12 @@ describe. A road component does five things:
   which would make a hanging station stand, and the abutment of a bridge that carries it takes the
   ground there, which would make a standing one hang. Judged from the world alone, the fill creeps
   on until no earthwork can be solved, and a carried bridge cannot be made shorter in one plan.
-* Where its deck covers one half of a plant of two blocks, it takes the other half too. It hands
-  `GroundHistory` the list of those plants as blocks it may replace, writes air in the other half
-  and clears that cell in its plan, since a history refuses to take half of a plant.
+* Where its deck covers the lower half of a plant of two blocks, it takes the upper half too. It
+  hands `GroundHistory` the list of those plants as blocks it may replace, writes air in the upper
+  half and clears that cell in its plan, since a history refuses to take half of a plant. Where the
+  deck covers the upper half, the lower one is in the ground that an earthwork fills, which the
+  road cannot have recorded as air. The stand-in road stops there, and the road has to be raised
+  or lowered.
 
 ### The stand-in road
 
