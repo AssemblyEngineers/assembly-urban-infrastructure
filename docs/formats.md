@@ -418,7 +418,9 @@ The kinds are `road`, a roadway of an element that `crosses` names, and `water`.
 the structure passes twice has a band for each time. A time is a group of the columns that have it
 below: two columns are of one group when they touch, at a side or a corner, and their stations are no
 further apart than the deck is wide. The band runs from the least to the greatest station of its
-group, so two bands can share stations.
+group, so two bands can share stations. A station in a gap has no band over it: a column that
+belongs to such a station counts for none, and what is below on the two sides of a gap is never one
+group.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -426,7 +428,7 @@ group, so two bands can share stations.
 | first station, last station | 2 integers | The stations it lies under, both of the structure |
 | surface | integer | The world height of its surface block, in the column where the clear height is least, and of two columns with as little, the higher one |
 | clear height asked | integer | `clear_over_road` or `clear_over_water` when the structure was solved |
-| clear height found | integer | The least number of blocks that are clear over a surface in one column. Over a road it is up to the lowest block of the structure, whatever that block is part of. Over water it is up to the lowest block of the deck or of what hangs from it, and supports, caps and abutments do not count. Both are what the check of the clear height holds the structure to |
+| clear height found | integer | The least number of blocks that are clear over a surface in one column. Over a road it is up to the lowest block of the structure, whatever that block is part of. Over water it is up to the lowest block of the deck or of what hangs from it, or to the end of a support that ends in the air. Other supports, caps and abutments do not count. Both are what the check of the clear height holds the structure to |
 
 Studio draws a band as short when the height found is below the one asked. It takes the one asked
 from the design as it is now where the design writes it, and from here where not.

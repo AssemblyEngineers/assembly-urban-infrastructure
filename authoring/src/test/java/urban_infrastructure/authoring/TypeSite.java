@@ -394,12 +394,17 @@ final class TypeSite {
     return run;
   }
 
-  /// A deck section `deck_<width>`, one row of blocks centered on the `at` cell. `full_<width>`
-  /// adds a parapet on each edge and a girder under the middle. `hand` has a block on the `at` cell
-  /// and two on one another to its right, `ring` goes round a bore 3 wide and 3 high and `eaves`
-  /// the same with a roof a block wider, `lopsided` has a wall 3 to the left and 2 to the right and
-  /// `far` is a block 5000 above the `at` cell. `room` is air 5 wide and 5 high, from the `at` cell
-  /// up.
+  /// The height of the row of a deck section: 1 under the `at` cell for a deep one.
+  private static long lowest(Name name) {
+    return name.text().startsWith("deep_") ? -1 : 0;
+  }
+
+  /// A deck section `deck_<width>`, one row of blocks centered on the `at` cell. `deep_<width>` is
+  /// two rows, from the block under it. `full_<width>` adds a parapet on each edge and a girder
+  /// under the middle. `hand` has a block on the `at` cell and two on one another to its right,
+  /// `ring` goes round a bore 3 wide and 3 high and `eaves` the same with a roof a block wider,
+  /// `lopsided` has a wall 3 to the left and 2 to the right and `far` is a block 5000 above the
+  /// `at` cell. `room` is air 5 wide and 5 high, from the `at` cell up.
   private static List<Section> section(Name name, KitPainter painter) {
     var block = painter.paint(name, block(name)).orElseThrow();
     if (name.text().equals("room")) {
@@ -431,7 +436,7 @@ final class TypeSite {
     var cells = new ArrayList<Section>();
     for (long across = -(width / 2); across <= width / 2; across++) {
       var part = painter.paint(new Name("deck"), block(new Name("deck"))).orElseThrow();
-      cells.add(new Section(across, 0, 0, part, Optional.empty()));
+      cells.add(new Section(across, lowest(name), 0, part, Optional.empty()));
       if (name.text().startsWith("full_") && Math.abs(across) == width / 2) {
         cells.add(
             cell(

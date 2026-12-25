@@ -263,6 +263,7 @@ registry.solver(
 | `summary`, `checked` | What the kind says for review, before and after those stations. `checked` says nothing unless the kind lists the rows that ran |
 | `require` | Refusals of the kind's own, after the keep boxes |
 | `claim` | What the kind asks of an earthwork that fits it, through a `StructureFormation` |
+| `drawing` | What Studio draws of the solved structure, as a `SolvedDrawing`. Left out, nothing |
 
 The check of a kind of another component runs the rows that hold for
 [every structure](#check). No method of the kind picks them.

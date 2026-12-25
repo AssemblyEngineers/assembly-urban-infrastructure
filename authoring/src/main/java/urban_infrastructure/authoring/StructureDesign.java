@@ -73,6 +73,12 @@ public abstract class StructureDesign {
   /// claim on every cell that the structure holds or gives back.
   protected void claim(StructureFormation formation, TypeLayout layout, Lowered lowered) {}
 
+  /// What Studio draws of the structure, asked of a solve that passed. The solved file carries it
+  /// and nothing is built from it. [SolvedDrawing#NONE] draws nothing.
+  protected SolvedDrawing drawing(TypeLayout layout, Lowered lowered) {
+    return SolvedDrawing.NONE;
+  }
+
   // The rest no kind of another component can say yet.
 
   /// Whose rows the check runs. The others ask for what only a kind of this component can give.

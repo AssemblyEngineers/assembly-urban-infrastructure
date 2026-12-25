@@ -58,6 +58,10 @@ final class BridgeFormation {
   /// A row: the height of the block to hold, and how many above it stay clear.
   private record Held(long top, long clear) {}
 
+  /// A side of a column of an abutment that faces a column of the deck past it, which the earthwork
+  /// beside the bridge slopes away from, at the height of the block it holds there.
+  record Face(int x, int z, int top, Formation.Side side) {}
+
   private BridgeFormation() {}
 
   /// Adds the rows and the faces of a bridge to a formation.
@@ -83,7 +87,18 @@ final class BridgeFormation {
             Math.toIntExact(column.z()),
             Math.toIntExact(held.top()),
             Math.toIntExact(held.clear())));
-    faces(design, walk, abutments, rows, formation);
+    for (Face face : faces(design, walk, abutments, rows)) {
+      formation.face(face.x(), face.z(), face.top(), face.side());
+    }
+  }
+
+  /// The faces that [#claim] asks for at the ends with an abutment, which Studio draws.
+  static List<Face> faces(BridgeDesign design) {
+    var rows = new TreeMap<Position, Held>(ORDER);
+    Supports.Walked walk =
+        Supports.walked(design.line(), design.problem()::lower, design.request().roles());
+    Set<Position> abutments = abutments(design, walk, rows);
+    return faces(design, walk, abutments, rows);
   }
 
   /// Adds the rows of the ends that have an abutment and returns their columns.
@@ -124,12 +139,11 @@ final class BridgeFormation {
     return columns;
   }
 
-  private static void faces(
+  private static List<Face> faces(
       BridgeDesign design,
       Supports.Walked walk,
       Set<Position> abutments,
-      Map<Position, Held> rows,
-      StructureFormation formation) {
+      Map<Position, Held> rows) {
     StructureLine line = design.line();
     var past = new HashSet<Position>();
     // Two stations from each end, since a diagonal line's next column is not always one over.
@@ -141,20 +155,23 @@ final class BridgeFormation {
       }
     }
     past.removeAll(abutments);
+    var faces = new ArrayList<Face>();
     abutments.stream()
         .sorted(ORDER)
         .forEach(column -> {
           for (int side = 0; side < SIDES.size(); side++) {
             Position step = NEIGHBORS.get(side);
             if (past.contains(new Position(column.x() + step.x(), 0, column.z() + step.z()))) {
-              formation.face(
-                  Math.toIntExact(column.x()),
-                  Math.toIntExact(column.z()),
-                  Math.toIntExact(rows.get(column).top()),
-                  SIDES.get(side));
+              faces.add(
+                  new Face(
+                      Math.toIntExact(column.x()),
+                      Math.toIntExact(column.z()),
+                      Math.toIntExact(rows.get(column).top()),
+                      SIDES.get(side)));
             }
           }
         });
+    return faces;
   }
 
   /// The columns that legs and footings stand in, those that the ground takes and those in which

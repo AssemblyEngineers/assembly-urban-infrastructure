@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -33,6 +34,17 @@ final class BridgeCheck {
   /// cells of the plan and the carried deck have them. What the solver asked of [Supports] is not
   /// read here, so that this can find it wrong.
   static Set<Position> water(BridgeDesign design, Lowered lowered) {
+    var surfaces = new HashSet<Position>();
+    for (Position under : overWater(design, lowered)) {
+      surfaceUnder(design, under, under.y()).ifPresent(surfaces::add);
+    }
+    return surfaces;
+  }
+
+  /// The blocks that water is looked for under: in each column the lowest block of the deck or of
+  /// what hangs from it, and the end of a column of a support that stands in no water, which may be
+  /// where no deck is over it. A column can be given twice.
+  static List<Position> overWater(BridgeDesign design, Lowered lowered) {
     var bottoms = new HashMap<Position, Long>();
     lowered
         .cells()
@@ -45,10 +57,6 @@ final class BridgeCheck {
         .carried()
         .stretch()
         .forEach(at -> bottoms.merge(new Position(at.x(), 0, at.z()), at.y(), Math::min));
-    var surfaces = new HashSet<Position>();
-    bottoms.forEach(
-        (column, lowest) -> surfaceUnder(design, column, lowest).ifPresent(surfaces::add));
-    // A column of a support that ends in the air may stand where no deck is over it.
     var legs = new HashMap<Position, Long>();
     lowered
         .cells()
@@ -57,13 +65,15 @@ final class BridgeCheck {
             legs.merge(new Position(at.x(), 0, at.z()), at.y(), Math::min);
           }
         });
+    var under = new ArrayList<Position>();
+    bottoms.forEach((column, lowest) -> under.add(new Position(column.x(), lowest, column.z())));
     legs.forEach((column, lowest) -> {
       var end = new Position(column.x(), lowest, column.z());
       if (block(design, end).filter(SupportBlocks::holdsWater).isEmpty()) {
-        surfaceUnder(design, column, lowest).ifPresent(surfaces::add);
+        under.add(end);
       }
     });
-    return surfaces;
+    return under;
   }
 
   /// The water under a height of a column with only air between, within the clear height and the

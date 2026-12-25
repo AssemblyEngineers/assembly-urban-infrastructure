@@ -370,11 +370,11 @@ final class BridgeWords {
   }
 
   /// The station that a support stands at.
-  private static int station(Supports.Place place) {
+  static int station(Supports.Place place) {
     return place.wanted() + place.move();
   }
 
-  private static Supports.Place place(Supports.Answer.Placed placed, SolvedSupport leg) {
+  static Supports.Place place(Supports.Answer.Placed placed, SolvedSupport leg) {
     return placed.places().stream()
         .filter(place -> place.row() == leg.entry() && place.wanted() == leg.planned())
         .findFirst()

@@ -237,6 +237,11 @@ final class BridgeStructure extends StructureDesign {
   }
 
   @Override
+  protected SolvedDrawing drawing(TypeLayout layout, Lowered lowered) {
+    return BridgeDrawing.of(design, placed, layout, lowered);
+  }
+
+  @Override
   protected String summary(TypeLayout layout, List<Position> felled) {
     return BridgeWords.summary(
         design,
