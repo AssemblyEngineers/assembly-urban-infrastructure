@@ -619,16 +619,36 @@ final class BridgeRecordTest {
     assertTrue(expecting(site.accept(moved)).stream().anyMatch(cell -> cell.at().equals(across)));
   }
 
+  /// A bridge on piers that was built dry, with water that has since risen round them, and a span
+  /// that moves the piers.
+  private static BridgeSite movedInRisenWater() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (x, _) -> x <= 4 || x >= 36 ? 63 : 35;
+    site.bridge.put("in_water", 1);
+    built(site);
+    for (long x = 5; x <= 35; x++) {
+      for (long y = 36; y <= 40; y++) {
+        for (long z = -6; z <= 6; z++) {
+          var at = new Position(x, y, z);
+          if (!site.changes().containsKey(at)) {
+            site.blocks.put(at, "minecraft:water");
+          }
+        }
+      }
+    }
+    site.bridge.put("span", 13L);
+    return site;
+  }
+
   @Test
   void asksWithTheWaterThatTakesTheCellsItEmpties() {
-    BridgeSite site = built(overWater("std_piers"));
+    BridgeSite site = movedInRisenWater();
     var asked = new ArrayList<Map<Position, BlockState>>();
     site.stranded =
         (_, put) -> {
           asked.add(put);
           return List.of();
         };
-    site.bridge.put("span", 13L);
 
     Solved moved = site.accept(site.solved());
 
@@ -636,6 +656,7 @@ final class BridgeRecordTest {
         expecting(moved).stream()
             .filter(cell -> cell.part() != null)
             .filter(cell -> cell.part().content().block().equals("minecraft:water"))
+            .filter(cell -> !cell.expected().block().equals("minecraft:water"))
             .map(SolvedCell::at)
             .toList();
     assertFalse(flooded.isEmpty());
@@ -646,12 +667,87 @@ final class BridgeRecordTest {
         flooded.toString());
   }
 
+  @Test
+  void theWaterThatTakesANaturalBlocksCellHoldsWhatRestedOnIt() {
+    var dirt = new Position(20, 38, 5);
+    var torch = new Position(20, 90, 0);
+    BridgeSite site = movedInRisenWater();
+    site.blocks.put(dirt, "minecraft:dirt");
+    site.blocks.put(torch, "minecraft:torch");
+    site.stranded =
+        (gone, put) ->
+            !gone.contains(dirt)
+                ? List.of(dirt)
+                : put.containsKey(dirt) ? List.of() : List.of(torch);
+
+    String summary = site.solved().summary();
+
+    assertFalse(summary.contains("what holds"), summary);
+  }
+
+  @Test
+  void neverCountsABlockThatItSetsItself() {
+    BridgeSite bare = BridgeSite.straight("std_piers", 40);
+    Position own = set(bare.accept(bare.solved())).iterator().next();
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    var under = new Position(20, 40, 20);
+    site.blocks.put(under, "minecraft:short_grass");
+    site.stranded = (_, _) -> List.of(own);
+    // A first build empties nothing but where the old line stood.
+    built(site);
+    site.bridge.put("span", 13L);
+
+    String summary = site.solved().summary();
+
+    assertFalse(summary.contains("what holds"), summary);
+  }
+
+  @Test
+  void neverCountsABlockOfTheDeckItCarries() {
+    var deck = new Position(11, 64, 0);
+    BridgeSite site = carrying();
+    built(site);
+    site.bridge.put("span", 13L);
+    site.stranded = (_, _) -> List.of(deck);
+
+    String summary = site.solved().summary();
+
+    assertFalse(summary.contains("what holds"), summary);
+  }
+
   /// A bridge built in water, with a span that moves its piers, so that the next plan gives back
   /// what the old ones took.
   private static BridgeSite movedPiersInWater() {
     BridgeSite site = built(overWater("std_piers"));
     site.bridge.put("span", 13L);
     return site;
+  }
+
+  @Test
+  void seesToWhatRestedOnGroundThatStaysAway() {
+    var torch = new Position(20, 90, 0);
+    BridgeSite bare = BridgeSite.straight("std_piers", 40);
+    // A plant in a cell that the bridge takes, which the move gives back.
+    Position back =
+        set(bare.accept(bare.solved())).stream()
+            .filter(at -> at.x() == 20 && at.y() == 64 && at.z() == 0)
+            .findFirst()
+            .orElseThrow();
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.plants.put(back, new BlockState("minecraft:short_grass", Map.of()));
+    built(site);
+    site.blocks.put(torch, "minecraft:torch");
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+    // The plant cannot stand where it comes back, and the torch stood on it.
+    site.stranded =
+        (gone, put) ->
+            !gone.contains(back)
+                ? List.of(back)
+                : put.containsKey(back) ? List.of() : List.of(torch);
+
+    String summary = site.solved().summary();
+
+    assertTrue(summary.contains(" 1 block that is not its own "), summary);
   }
 
   @Test
