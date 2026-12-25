@@ -100,6 +100,11 @@ public final class Bridge {
     return inputs;
   }
 
+  /// The members of the kind `bridge` as it declares them, its two solved files included.
+  public static List<Member> members() {
+    return kind().members();
+  }
+
   static void register(Registry registry) {
     registry.elementKind(kind());
     registry.report(new ReportDeclaration(KIND, REPORT, new Counts()));

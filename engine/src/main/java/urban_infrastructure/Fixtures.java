@@ -93,6 +93,11 @@ public final class Fixtures {
     return inputs.with(kit, fixtures.dataFileDigest(kit));
   }
 
+  /// The members of the kind `fixtures` as it declares them, its two solved files included.
+  public static List<Member> members() {
+    return kind().members();
+  }
+
   static void register(Registry registry) {
     registry.elementKind(kind());
     registry.report(new ReportDeclaration(KIND, REPORT, new Counts()));

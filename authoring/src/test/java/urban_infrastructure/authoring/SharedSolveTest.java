@@ -52,7 +52,7 @@ final class SharedSolveTest {
 
   /// What lists the kinds one by one, and the fixtures tool, whose picks are of a bridge's slots.
   private static final Set<String> LISTS =
-      Set.of("CheckKind", "Engine", "FixturesTool", "Library", "StructureMembers");
+      Set.of("CheckKind", "Engine", "FixturesTool", "Library", "StructureEdit", "StructureMembers");
 
   @Test
   void onlyTheseFilesMentionABridge() throws IOException {
