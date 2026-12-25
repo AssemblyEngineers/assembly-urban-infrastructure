@@ -2,8 +2,10 @@ package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Section;
-import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Position;
 
 /// What the records of `sections` draw along the guides of a type: kit sections and single blocks.
 final class SectionLayout {
@@ -11,10 +13,14 @@ final class SectionLayout {
   private final List<GuideRun> runs;
   private final GuideLayout.Clear clear;
 
-  SectionLayout(Frame frame, List<GuideRun> runs, GuideLayout.Clear clear) {
+  /// The blocks of a tunnel's clear space, empty for a bridge and a wall.
+  private final Set<Position> space;
+
+  SectionLayout(Frame frame, List<GuideRun> runs, GuideLayout.Clear clear, Set<Position> space) {
     this.frame = frame;
     this.runs = runs;
     this.clear = clear;
+    this.space = space;
   }
 
   void lay() {
@@ -63,7 +69,7 @@ final class SectionLayout {
   }
 
   /// What a record draws at a station, from its `at` cell: the section of the kit it names, or one
-  /// block of the role it names, which is a fixture as a light is.
+  /// block of the role it names, which is of the class of a section of one block.
   ///
   /// @param row the record's place in `sections`, which ranks its cells
   static List<Section> grid(Frame frame, TypeSpec.Drawn record, int row, int station) {
@@ -71,8 +77,8 @@ final class SectionLayout {
     if (record.section().isPresent()) {
       return frame.drawn(record.section().get(), station, rank, "sections", row, "section");
     }
-    BlockState block = frame.role(record.part().orElseThrow(), "sections", row, "part");
-    return List.of(new Section(0, 0, frame.part(PartClasses.Kind.FIXTURE, rank, block)));
+    Name part = record.part().orElseThrow();
+    return List.of(new Section(0, 0, frame.structural(part, rank, "sections", row, "part")));
   }
 
   private void add(
@@ -91,8 +97,53 @@ final class SectionLayout {
               "it would take a cell of the clear space at station " + station);
         }
       }
-      shape.add(across, station, bottom, top, cell.part());
+      if (frame.spec.sections().get(row).part().isPresent()
+          && meetsSpace(across, station, bottom)) {
+        beside(across, station, bottom, new Spare.Held(PartClasses.SECTION - row, at, cell.part()));
+      } else {
+        shape.add(across, station, bottom, top, cell.part());
+      }
     }
+  }
+
+  /// Whether a block of a column's stretch is one of a tunnel's clear space by way of this or
+  /// another station or offset, as happens on slants and bends.
+  private boolean meetsSpace(long across, int station, long height) {
+    return !space.isEmpty()
+        && frame.blocks(across, station, height).stream().anyMatch(space::contains);
+  }
+
+  /// Sets a single block one by one where the sweep would lose it to the clear space: in the blocks
+  /// of its stretch that are free, or where none is, in the first free block outward from the line.
+  /// Outward is straight across from the line's heading for a block beside the clear space, so that
+  /// it stands face to face with it, and up or down for one over or under it.
+  private void beside(long across, int station, long height, Spare.Held light) {
+    List<Position> own = frame.blocks(across, station, height);
+    List<Position> free = own.stream().filter(block -> !space.contains(block)).toList();
+    if (free.isEmpty()) {
+      free = own.stream().map(block -> outward(block, across, station, height)).toList();
+    }
+    free.forEach(block -> frame.loose.merge(block, light, Spare::winner));
+  }
+
+  private Position outward(Position from, long across, int station, long height) {
+    long dx = 0;
+    long dy = 0;
+    long dz = 0;
+    if (across < frame.left || across > frame.right) {
+      int sign = across < frame.left ? -1 : 1;
+      Position cell = frame.walk.cell(across, station);
+      Position next = frame.walk.beside(across, sign, station);
+      dx = next.x() - cell.x();
+      dz = next.z() - cell.z();
+    } else {
+      dy = height > frame.line(station) ? 1 : -1;
+    }
+    Position block = from;
+    while (space.contains(block)) {
+      block = new Position(block.x() + dx, block.y() + dy, block.z() + dz);
+    }
+    return block;
   }
 
   /// Which structure stations the record draws at.

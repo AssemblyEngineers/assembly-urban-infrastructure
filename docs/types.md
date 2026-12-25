@@ -337,8 +337,9 @@ block, such as a light.
 | `long` | Integer, 1 to 64 | 1 | How many stations each one covers when it has `every` |
 
 A record has exactly one of `section` and `part`. One with `part` sets one block at each station it
-is drawn at, at the guide's height there, moved by `across` and `up`. That block is a fixture, as a
-light is. It is not [joined on a climb](#heights), so where the guide changes height the blocks of
+is drawn at, at the guide's height there, moved by `across` and `up`. It is as a section of one
+block is, so [which cell wins](#which-cell-wins) holds for it. It is not
+[joined on a climb](#heights), so where the guide changes height the blocks of
 two stations do not share a face. A member that has to be unbroken is a guide with a `part`.
 
 With `every`, it is drawn at the places that [even spacing](#spacing) gives. A guide with
@@ -808,6 +809,13 @@ tunnel_type wall_lit {
 
 `across = 1` on a side is the column just outside the clear space, which the first layer of the
 lining takes, so each light sits flush in a wall, three blocks above the lowest clear cell.
+
+On a slant or a bend two offsets can share a block, so the block of a `part` record can be one that
+the clear space has too, by way of a neighboring station or offset. Such a block keeps whatever of
+its station's stretch is free. Where none of it is, it takes the next free block outward from the
+line: further across for one beside the clear space, higher or lower for one over or under it. So a
+light stays flush in the wall, and none is lost to the clear space. A kit section is a drawing and
+does not move: on a slant or a bend, its blocks that fall in the clear space are left out.
 
 A light of several blocks, such as one on a bracket, is a section of the kit that the record names in
 `section`, placed so that it stays out of the clear space. A light that something else places is a

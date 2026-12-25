@@ -37,9 +37,7 @@ final class PartClasses {
     /// Everything that carries or encloses: the deck below its surface, guides, kit sections,
     /// supports, abutments, braces, walls with their courses, coping and footing, linings, ribs and
     /// portals.
-    STRUCTURE,
-    /// The one block that a record of `sections` draws by its role, such as a light.
-    FIXTURE
+    STRUCTURE
   }
 
   static Role role(TypeRoles roles, Kind kind) {
@@ -47,7 +45,6 @@ final class PartClasses {
       case DECK_SURFACE -> roles.surface();
       case DECK_EDGE -> roles.edge();
       case STRUCTURE -> roles.body();
-      case FIXTURE -> roles.fixture();
     };
   }
 

@@ -14,14 +14,15 @@ import urban_infrastructure.SolvedCell;
 /// whole stretch, so one whose stretch reaches a block that is not the structure's to set is left
 /// out of the sweep, and the other blocks of the stretch are saved one by one.
 final class Spare {
-  /// A block that a stretch given up would have set.
-  private record Held(int rank, long across, Part part) {}
+  /// A block that a stretch given up would have set, or one that is set by itself.
+  record Held(int rank, long across, Part part) {}
 
   private final Frame frame;
   private final Map<Position, Held> held = new LinkedHashMap<>();
 
   Spare(Frame frame) {
     this.frame = frame;
+    held.putAll(frame.loose);
   }
 
   /// Keeps the blocks of what a station's column of an offset gave up. Where two reach one block
@@ -31,18 +32,20 @@ final class Spare {
       for (int height = span.bottom(); height <= span.top(); height++) {
         var mine = new Held(span.rank(), across, span.part());
         for (Position at : frame.blocks(across, station, height)) {
-          held.merge(at, mine, (old, now) -> wins(now, old) ? now : old);
+          held.merge(at, mine, Spare::winner);
         }
       }
     }
   }
 
-  private static boolean wins(Held one, Held other) {
-    if (one.rank() != other.rank()) {
-      return one.rank() > other.rank();
+  /// The one of two that has a block both reach.
+  static Held winner(Held old, Held now) {
+    if (old.rank() != now.rank()) {
+      return old.rank() > now.rank() ? old : now;
     }
-    long near = Math.abs(one.across()) - Math.abs(other.across());
-    return near != 0 ? near < 0 : one.across() > other.across();
+    long near = Math.abs(now.across()) - Math.abs(old.across());
+    boolean later = near != 0 ? near < 0 : now.across() > old.across();
+    return later ? now : old;
   }
 
   /// Whether nothing was given up.

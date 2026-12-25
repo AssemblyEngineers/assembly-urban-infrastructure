@@ -14,7 +14,7 @@ import org.assemblyengine.extension.api.SpatialClass;
 /// @param body piers, footings, caps, ribs, braces, linings and walls
 /// @param surface the top of a deck the structure builds itself
 /// @param edge what stands on that deck: its parapets and curbs
-/// @param fixture the single blocks that records of `sections` draw by their role, such as lights
+/// @param fixture a role of class fixture, which no part of a layout takes
 public record TypeRoles(Role body, Role surface, Role edge, Role fixture) {
   /// Checks that each role is of the class of its place.
   public TypeRoles {

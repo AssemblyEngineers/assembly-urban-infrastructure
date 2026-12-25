@@ -119,7 +119,7 @@ def check_lights(cells):
         lit = {
             x
             for (x, y, z), block in cells.items()
-            if (y, z) == (LINE + 4, LIT_Z + across) and block == "lamp minecraft:glowstone"
+            if (y, z) == (LINE + 4, LIT_Z + across) and block == "body minecraft:glowstone"
         }
         assert lit == {FIRST, FIRST + 8, LAST}, (across, sorted(lit))
         assert cells[FIRST + 1, LINE + 4, LIT_Z + across] == "body minecraft:stone_bricks"

@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.Refusal;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -59,6 +60,10 @@ final class Frame {
   /// The sections of the kit as built so far, and the line's runs and the headings of its stations,
   /// once a section asks for them.
   private final Map<Built, List<Section>> sections = new HashMap<>();
+
+  /// The single blocks of `sections` that are set one by one beside a tunnel's clear space. The
+  /// sweep gives their blocks up to them where it holds them at a lower rank.
+  final Map<Position, Spare.Held> loose = new LinkedHashMap<>();
 
   private LaidLine laid;
   private List<Side> headings;

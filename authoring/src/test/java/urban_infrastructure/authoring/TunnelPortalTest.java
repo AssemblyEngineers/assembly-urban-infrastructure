@@ -234,7 +234,7 @@ final class TunnelPortalTest {
 
     assertEquals(List.of(0L, 8L, 16L), cells.stations(16, 3, 2, "lamp"));
     assertEquals(List.of(0L, 8L, 16L), cells.stations(16, 3, -2, "lamp"));
-    assertEquals("FIXTURE test:lamp", cells.cell(8, 3, 2));
+    assertEquals("BODY test:lamp", cells.cell(8, 3, 2));
     assertEquals("0..2 one, 3 lamp, 4 one", cells.column(8, -2));
     assertEquals("0..4 one", cells.column(7, 2));
   }
@@ -267,7 +267,7 @@ final class TunnelPortalTest {
   }
 
   @Test
-  void aWallDrawsASingleBlockAsAFixture() {
+  void aWallDrawsASingleBlock() {
     TypeCells cells =
         TypeCells.of(
             WALL,
@@ -275,7 +275,7 @@ final class TunnelPortalTest {
                 + " sections = [ { part = lamp follows = g across = 1 every = 8 } ]",
             16);
 
-    assertEquals("FIXTURE test:lamp", cells.cell(8, 4, 1));
+    assertEquals("BODY test:lamp", cells.cell(8, 4, 1));
     assertEquals(List.of(0L, 8L, 16L), cells.stations(16, 4, 1, "lamp"));
   }
 

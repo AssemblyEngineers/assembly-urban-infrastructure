@@ -179,11 +179,11 @@ public final class TypeLayout {
     SupportPlaces places = SupportPlaces.of(frame);
     var layout = new GuideLayout(frame, frame::line, deck::soffit, (_, _, _) -> false);
     var guides = layout.lay(places.spans(), places.moved());
-    new SectionLayout(frame, guides, (_, _, _) -> false).lay();
+    new SectionLayout(frame, guides, (_, _, _) -> false, Set.of()).lay();
     var supports = new SupportLayout(frame, places, guides, deck::soffit);
     supports.lay();
     new AbutmentLayout(frame, deck::soffit).lay(places.all());
-    return finish(frame, guides, supports.legs(), supports, null, layout.drawn());
+    return finish(frame, guides, supports.legs(), supports, null, List.of(), layout.drawn());
   }
 
   private static TypeLayout wall(Frame frame) {
@@ -194,14 +194,14 @@ public final class TypeLayout {
         new GuideLayout(frame, top, wall::foot, (_, _, _) -> false)
             .lay(places.spans(), places.moved());
     wall.build();
-    new SectionLayout(frame, guides, (_, _, _) -> false).lay();
+    new SectionLayout(frame, guides, (_, _, _) -> false, Set.of()).lay();
     var supports = new SupportLayout(frame, places, guides, top);
     supports.lay();
     // Braces and slots are placed from built columns, so a wall without one has no block.
     if (frame.columns.offsets().isEmpty()) {
       throw frame.buried();
     }
-    return finish(frame, guides, supports.legs(), supports, null, Map.of());
+    return finish(frame, guides, supports.legs(), supports, null, List.of(), Map.of());
   }
 
   private static TypeLayout tunnel(Frame frame) {
@@ -210,8 +210,9 @@ public final class TypeLayout {
         new GuideLayout(frame, tunnel::floor, tunnel::crown, tunnel::clear)
             .lay(List.of(), Map.of());
     tunnel.build();
-    new SectionLayout(frame, guides, tunnel::clear).lay();
-    return finish(frame, guides, List.of(), null, tunnel, Map.of());
+    List<Position> clear = tunnel.space();
+    new SectionLayout(frame, guides, tunnel::clear, Set.copyOf(clear)).lay();
+    return finish(frame, guides, List.of(), null, tunnel, clear, Map.of());
   }
 
   /// What follows once everything built from stations is in place: the cells of others are given
@@ -222,8 +223,8 @@ public final class TypeLayout {
       List<Leg> legs,
       SupportLayout supports,
       TunnelLayout tunnel,
+      List<Position> clear,
       Map<GuideRun, Set<Position>> drawn) {
-    List<Position> clear = tunnel == null ? List.of() : tunnel.space();
     frame.reserved.addAll(clear);
     // What the columns lower to before anything is given up, which only a bend can make less of.
     Form.Sweep whole =
@@ -326,15 +327,21 @@ public final class TypeLayout {
       for (int station = frame.first; station <= frame.last(); station++) {
         int at = station;
         List<Columns.Span> given =
-            frame.columns.release(
-                across,
-                station,
-                height ->
-                    frame.blocks(across, at, height).stream().anyMatch(frame.reserved::contains));
+            frame.columns.release(across, station, height -> givenUp(frame, across, at, height));
         spare.add(across, station, given);
         yielded(frame, across, station, given);
       }
     }
+  }
+
+  /// Whether a stretch reaches a block that is not the structure's to set, or one that a single
+  /// block of a higher rank is set in by itself.
+  private static boolean givenUp(Frame frame, long across, int station, int height) {
+    int rank = frame.columns.rank(across, station, height);
+    return frame.blocks(across, station, height).stream()
+        .anyMatch(block ->
+            frame.reserved.contains(block)
+                || frame.loose.containsKey(block) && frame.loose.get(block).rank() > rank);
   }
 
   /// Tells the columns what a host's deck took, so that a brace can still be placed where it was.

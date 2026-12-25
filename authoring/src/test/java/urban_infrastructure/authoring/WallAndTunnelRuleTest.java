@@ -176,7 +176,7 @@ final class WallAndTunnelRuleTest {
     assertEquals(List.of(0L, 8L, 16L), cells.stations(16, 2, 2, "rib"));
     assertEquals("0 rib, 4 lamp", cells.column(8, 0));
     assertEquals("0 one, 4 one", cells.column(7, 0));
-    assertEquals("FIXTURE test:lamp", cells.cell(8, 4, 0));
+    assertEquals("BODY test:lamp", cells.cell(8, 4, 0));
   }
 
   @Test

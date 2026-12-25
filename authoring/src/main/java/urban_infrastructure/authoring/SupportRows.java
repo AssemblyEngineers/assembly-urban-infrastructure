@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.IntToLongFunction;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
@@ -49,7 +50,7 @@ final class SupportRows {
     for (int i = 0; i < frame.spec.guides().size(); i++) {
       built.addAll(guides.runs(i, Map.of()));
     }
-    new SectionLayout(frame, built, (_, _, _) -> false).lay();
+    new SectionLayout(frame, built, (_, _, _) -> false, Set.of()).lay();
   }
 
   /// Lays the deck of a request, which the rows are measured from.
