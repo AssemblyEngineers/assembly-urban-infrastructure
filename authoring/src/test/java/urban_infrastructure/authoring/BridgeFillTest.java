@@ -7,9 +7,12 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.extension.api.lowering.Firmness;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import urban_infrastructure.Bridge;
 
 /// Which cells of a plan the game would make a source of, in rows of cells over rock.
 final class BridgeFillTest {
@@ -128,5 +131,19 @@ final class BridgeFillTest {
     open(1, 0, new BlockState("minecraft:oak_stairs", stairs));
 
     assertEquals(Set.of(at(1, 0)), filled());
+  }
+
+  @Test
+  void keepsWhatElseTheKitSaysOfABlockThatItWaterlogs() {
+    var said = new HashMap<>(Map.of("facing", "east", "waterlogged", "false"));
+    Part dry =
+        Part.earth(Bridge.GROUND, "ground", new BlockState("test:pier", said), Firmness.YIELDING);
+
+    Part wet = BridgeWater.waterlogged(dry);
+
+    said.put("waterlogged", "true");
+    assertEquals(new BlockState("test:pier", said), wet.content());
+    assertEquals(dry.role(), wet.role());
+    assertEquals(dry.tag(), wet.tag());
   }
 }
