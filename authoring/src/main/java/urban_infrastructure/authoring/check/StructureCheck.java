@@ -35,7 +35,7 @@ public final class StructureCheck {
     var cells = new CheckCells(request, members);
     var ran = new ArrayList<String>();
     var failures = new ArrayList<CheckFailure>();
-    for (CheckRow row : CheckRows.TABLE) {
+    for (CheckRow row : BridgeRows.TABLE) {
       if (!row.kinds().contains(request.kind())) {
         continue;
       }
@@ -46,7 +46,7 @@ public final class StructureCheck {
         String sentence =
             row.sentence()
                 + (found.isEmpty() ? "" : " " + found)
-                + CheckRows.spills(row, cells, failing);
+                + BridgeRows.spills(row, cells, failing);
         failures.add(new CheckFailure(row.name(), sentence, failing));
       }
     }

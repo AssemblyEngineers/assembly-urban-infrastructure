@@ -7,7 +7,7 @@ import org.assemblyengine.extension.api.space.Position;
 
 /// The table of rows, in the order a report lists them. A later slice adds its rows here, and the
 /// runner stays as it is.
-final class CheckRows {
+final class BridgeRows {
   private static final Set<CheckKind> BRIDGES = Set.of(CheckKind.BRIDGE);
 
   private static final Set<CheckKind> FIXTURES = Set.of(CheckKind.FIXTURES);
@@ -107,7 +107,7 @@ final class CheckRows {
               FIXTURES,
               CheckFixtures::loose));
 
-  private CheckRows() {}
+  private BridgeRows() {}
 
   /// Where the first source that fails `water_unchanged` in fixtures could run to, in words. A
   /// bridge says so itself before it is checked.
