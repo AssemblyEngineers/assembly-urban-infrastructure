@@ -30,10 +30,11 @@ final class BridgeWords {
   ///
   /// @param widest the length of the span that was too long, where the reason is `max_span`
   static Stopped refused(
-      BridgeDesign design, List<Supports.Rejection> rejections, OptionalLong widest) {
+      BridgeDesign design, List<SupportPlacement.Stopping> stoppings, OptionalLong widest) {
     String name = design.problem().element().name().text();
     var stops = new ArrayList<Stop>();
-    for (Supports.Rejection rejection : rejections) {
+    for (SupportPlacement.Stopping stopping : stoppings) {
+      Supports.Rejection rejection = stopping.rejection();
       String reason =
           "The bridge "
               + name
@@ -46,13 +47,31 @@ final class BridgeWords {
                   ? ": one span would be " + widest.getAsLong() + " stations"
                   : "")
               + "."
-              + (rejection.reason().equals("in_water")
-                  ? " Set in_water = yes, or give a type or path that needs no support there."
-                  : "");
+              + advice(design, rejection.reason(), stopping.still());
       Optional<StopSubject> subject = subject(design, rejection.reason());
       stops.add(new Stop(reason, rejection.box(), subject));
     }
     return new Stopped(stops.getFirst().reason(), stops);
+  }
+
+  /// What to do about water. A bridge that could still not stand with `in_water` says so here, so
+  /// that nobody sets it only to meet the next stop.
+  private static String advice(BridgeDesign design, String word, String still) {
+    String elsewhere = " or give a type or path that needs no support there.";
+    if (word.equals("over_water")) {
+      return " Raise the line," + elsewhere;
+    }
+    if (!word.equals("in_water")) {
+      return "";
+    }
+    if (still.isEmpty()) {
+      return " Set in_water = yes," + elsewhere;
+    }
+    return " With in_water = yes it still could not stand, as "
+        + why(design, still, Optional.empty())
+        + ". Set in_water = yes and "
+        + (still.equals("over_water") ? "raise the line," : "see to that as well,")
+        + elsewhere;
   }
 
   /// The words for something built that `crosses` does not name, with the first such block and its

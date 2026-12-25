@@ -747,7 +747,7 @@ are carried.
 The solver places the supports with [`Supports`](#where-a-support-can-stand), lays the type over the
 ground they found, and runs the [check](#check) on the cells the Engine gives. A support that
 cannot stand where the type wants it is moved or left out, and the review says which and why, after
-the number of spans and the longest one. One that only water would leave out
+the number of spans and the longest one. One that water keeps out
 [stops the solve](#supports-in-water) instead. A support whose cap rests on rock that takes every
 leg stands, and counts as placed. So does one at a fixed place, such as a springing or a bearing,
 whose legs are all in the ground: it stays there, and the review lists it as left out. A bridge with
@@ -794,10 +794,13 @@ runs, so a bridge solved before the water it will stand in is placed gets dry bl
 
 Without `in_water = yes`, a support that would stand in water stops the solve, and so does an
 abutment. A repeated support first tries the other stations in its reach, and one that finds a dry
-place there moves to it, which the review says. The solve stops only for one that would be left out
-and that `in_water = yes` would let stand. It names the first such support along the line, its box
-and `in_water`: set it to `yes`, or give a type or a path that needs no support there. A support
-that a road or a `keep` box would leave out even with `in_water = yes` is left out as before.
+place there moves to it, which the review says. A support that water keeps out is named for water,
+with its box and `in_water`, whatever else is wrong at a station in its reach. Where `in_water =
+yes` would only lead to another stop, such as a cap too low over water, the words say that too. A
+cap that would be too low over water while the legs stand on land says to raise the line. The stops
+run from the start of the line. Of the repeated supports that would be left out, only the first is
+named. A support that a road or a `keep` box would leave out even with `in_water = yes` is left out
+as before.
 
 ### Arch, truss and suspension bridges
 
