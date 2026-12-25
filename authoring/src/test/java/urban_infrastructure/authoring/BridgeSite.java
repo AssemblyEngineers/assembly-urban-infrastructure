@@ -69,6 +69,10 @@ final class BridgeSite {
   /// The blocks that accepted plans have written, with their states.
   private final Map<Position, BlockState> built = new HashMap<>();
 
+  /// The properties that the Engine's lowering gives a block beyond what the kit says, by id. A
+  /// part of such a block lowers to it, where the others lower to a stand-in.
+  final Map<String, Map<String, String>> defaults = new HashMap<>();
+
   /// The sections and roles that the kit is without.
   String[] lacking = {};
 
@@ -156,7 +160,7 @@ final class BridgeSite {
   /// Writes into the world what the plan of an accepted solve writes.
   void build(Solved solved) {
     var laid = solved.cells().stream().filter(cell -> cell.expected() == null).toList();
-    var lowered = (Lowered) relaid.apply(lower(StructureForms.forms(solved.line().sweep(), laid)));
+    var lowered = (Lowered) asLowered(StructureForms.forms(solved.line().sweep(), laid));
     lowered
         .cells()
         .forEach((at, cell) -> cell.part().ifPresent(part -> built.put(at, cell.state())));
@@ -244,7 +248,7 @@ final class BridgeSite {
               case "protections" -> protections;
               case "setting" -> none;
               case "world" -> snapshot();
-              case "lower" -> relaid.apply(engine.apply(forms(arguments[0])));
+              case "lower" -> asLowered(forms(arguments[0]));
               default -> throw new AssertionError(name);
             });
   }
@@ -277,6 +281,27 @@ final class BridgeSite {
             default -> throw new AssertionError(name);
           };
         });
+  }
+
+  /// What this site's lowering gives for forms.
+  Lowering asLowered(List<Form> forms) {
+    Lowering lowering = engine.apply(forms);
+    if (lowering instanceof Lowered lowered) {
+      var cells = new LinkedHashMap<Position, LoweredCell>(lowered.cells());
+      cells.replaceAll((_, cell) -> withDefaults(cell));
+      lowering = new Lowered(cells, lowered.slots());
+    }
+    return relaid.apply(lowering);
+  }
+
+  private LoweredCell withDefaults(LoweredCell cell) {
+    BlockState content = cell.part().map(part -> part.content()).orElse(null);
+    if (content == null || !defaults.containsKey(content.block())) {
+      return cell;
+    }
+    var properties = new HashMap<String, String>(defaults.get(content.block()));
+    properties.putAll(content.properties());
+    return new LoweredCell(new BlockState(content.block(), properties), cell.part());
   }
 
   /// The cells of the sweep's sections and of the cells beside it, and the points of its slots.

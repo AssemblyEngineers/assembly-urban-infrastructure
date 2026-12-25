@@ -24,6 +24,7 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedCell;
+import urban_infrastructure.StructureForms;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.authoring.check.CheckReport;
 import urban_infrastructure.authoring.check.StructureCheck;
@@ -89,6 +90,12 @@ final class BridgeSolver implements Solver {
       return new Stopped(reason, List.of(stop));
     }
     var lowered = (Lowered) lowering;
+    List<SolvedCell> wet = BridgeWater.waterlogged(design, record, lowered);
+    List<SolvedCell> laid = BridgeWater.with(layout.cells(), wet);
+    if (!wet.isEmpty()) {
+      // The same forms with these cells on top, which lower as the ones without them did.
+      lowered = (Lowered) problem.lower(StructureForms.forms(layout.line().sweep(), laid));
+    }
     line.requireDeckSteps(layout.deck(lowered));
     Optional<Refusal> met = design.keepOut().met(lowered.cells().keySet());
     if (met.isPresent()) {
@@ -97,6 +104,8 @@ final class BridgeSolver implements Solver {
 
     BridgeCheck.requireAbutmentsOffRoads(design, lowered);
     BridgeChanges changes = BridgeChanges.of(design, record, lowered);
+    // Before the check, which finds the same cells and does not say what to change.
+    BridgeCheck.requireReplaceable(design, lowered);
     CheckReport report =
         StructureCheck.run(
             BridgeCheck.request(design, record, layout, lowered, changes), layout.members());

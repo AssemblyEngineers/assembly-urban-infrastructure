@@ -235,7 +235,7 @@ final class BridgeCheck {
   }
 
   /// Whether a part is of the column or footing of a support, or of an abutment.
-  private static boolean column(Part part) {
+  static boolean column(Part part) {
     return supportColumn(part) || abutment(part);
   }
 

@@ -1,0 +1,177 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedCell;
+import urban_infrastructure.StructureForms;
+
+/// The piers of a bridge in wide water, whose column block can be waterlogged and whose footing is
+/// a full block.
+final class BridgeWaterTest {
+  /// The highest water, over a flat bed of rock at 35.
+  private static final long SURFACE = 40;
+
+  private static final String PIER = "test:pier";
+  private static final String FOOTING = "test:footing";
+
+  private static BridgeSite wideWater() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (x, _) -> x <= 4 || x >= 36 ? 63 : 35;
+    for (long x = 5; x <= 35; x++) {
+      for (long y = 36; y <= SURFACE; y++) {
+        for (long z = -6; z <= 6; z++) {
+          site.blocks.put(new Position(x, y, z), "minecraft:water");
+        }
+      }
+    }
+    site.bridge.put("in_water", 1);
+    site.defaults.put(PIER, Map.of("waterlogged", "false"));
+    return site;
+  }
+
+  private static BlockState water(int level) {
+    return new BlockState("minecraft:water", Map.of("level", Integer.toString(level)));
+  }
+
+  /// The cells of one block in the finished bridge whose part says this of `waterlogged`, where a
+  /// part that says nothing is dry.
+  private static Set<Position> cells(
+      BridgeSite site, Solved solved, String block, String waterlogged) {
+    var parts = solved.cells().stream().filter(cell -> cell.expected() == null).toList();
+    var lowered = (Lowered) site.asLowered(StructureForms.forms(solved.line().sweep(), parts));
+    return lowered.cells().entrySet().stream()
+        .filter(cell -> {
+          BlockState content = cell.getValue().part().orElseThrow().content();
+          return content.block().equals(block)
+              && content.property("waterlogged", "false").equals(waterlogged);
+        })
+        .map(Map.Entry::getKey)
+        .collect(Collectors.toSet());
+  }
+
+  private static Set<Position> under(Set<Position> cells, long height) {
+    return cells.stream().filter(at -> at.y() <= height).collect(Collectors.toSet());
+  }
+
+  private static Solved solve(BridgeSite site) {
+    return site.accept(site.solved());
+  }
+
+  /// The lowest cell of a column block of the piers, which the footing is under.
+  private static Position foot(BridgeSite site) {
+    return cells(site, solve(wideWater()), PIER, "true").stream()
+        .min(
+            Comparator.comparingLong(Position::y)
+                .thenComparingLong(Position::x)
+                .thenComparingLong(Position::z))
+        .orElseThrow();
+  }
+
+  @Test
+  void writesAColumnThatStandsInWaterWaterloggedUpToTheSurface() {
+    BridgeSite site = wideWater();
+
+    Solved solved = solve(site);
+
+    Set<Position> wet = cells(site, solved, PIER, "true");
+    Set<Position> dry = cells(site, solved, PIER, "false");
+    assertFalse(wet.isEmpty());
+    assertEquals(wet, under(wet, SURFACE));
+    assertEquals(Set.of(), under(dry, SURFACE));
+    assertFalse(dry.isEmpty());
+    assertEquals(Set.of(), cells(site, solved, FOOTING, "true"));
+    assertEquals(
+        wet,
+        solved.cells().stream()
+            .filter(cell -> cell.part().content().property("waterlogged", "").equals("true"))
+            .map(SolvedCell::at)
+            .collect(Collectors.toSet()));
+  }
+
+  @Test
+  void keepsTheWaterOfASourceThatSaysItsLevelAndOfAWaterPlant() {
+    Position at = foot(wideWater());
+    var above = new Position(at.x(), at.y() + 1, at.z());
+    BridgeSite site = wideWater();
+    site.plants.put(at, new BlockState("minecraft:seagrass", Map.of()));
+    site.plants.put(above, water(0));
+
+    Set<Position> wet = cells(site, solve(site), PIER, "true");
+
+    assertTrue(wet.containsAll(Set.of(at, above)), wet.toString());
+  }
+
+  @Test
+  void keepsTheWaterOfAWaterloggedPlant() {
+    Position at = foot(wideWater());
+    BridgeSite site = wideWater();
+    site.plants.put(at, new BlockState("minecraft:big_dripleaf", Map.of("waterlogged", "true")));
+
+    assertTrue(cells(site, solve(site), PIER, "true").contains(at));
+  }
+
+  @Test
+  void writesAColumnDryWhereTheWaterWasFlowingOrFalling() {
+    Position at = foot(wideWater());
+    var above = new Position(at.x(), at.y() + 1, at.z());
+    BridgeSite site = wideWater();
+    site.plants.put(at, water(3));
+    site.plants.put(above, water(8));
+
+    Solved solved = solve(site);
+
+    assertTrue(cells(site, solved, PIER, "false").containsAll(Set.of(at, above)));
+  }
+
+  @Test
+  void writesADoubleSlabAsItIsSinceItFillsItsCell() {
+    BridgeSite site = wideWater();
+    site.defaults.put(PIER, Map.of("waterlogged", "false", "type", "double"));
+
+    Solved solved = solve(site);
+
+    assertEquals(Set.of(), cells(site, solved, PIER, "true"));
+  }
+
+  @Test
+  void solvesToTheSameFileOnceItStandsInStillAndFlowingWater() {
+    Position at = foot(wideWater());
+    BridgeSite site = wideWater();
+    site.plants.put(at, water(3));
+    Solution first = site.solved();
+    site.build(site.accept(first));
+
+    Solution again = site.solved();
+
+    assertEquals(first.data(), again.data());
+    assertEquals(first.summary(), again.summary());
+  }
+
+  @Test
+  void keepsAWaterloggedColumnWetWhereTheRecordKnowsOnlyThatItWasWater() {
+    BridgeSite site = wideWater();
+    Solved solved = solve(site);
+    Set<Position> wet = cells(site, solved, PIER, "true");
+    site.build(solved);
+    site.bridge.put("span", 13L);
+
+    Solved moved = solve(site);
+
+    assertEquals(
+        List.of(), cells(site, moved, PIER, "false").stream().filter(wet::contains).toList());
+    assertFalse(cells(site, moved, PIER, "true").isEmpty());
+  }
+}

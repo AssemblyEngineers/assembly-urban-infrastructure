@@ -779,6 +779,21 @@ what the check holds it to, a bridge stops on:
 * water in a cell of anything but a leg, a footing or an abutment, and in those too unless
   `in_water = yes`
 
+### Supports in water
+
+With `in_water = yes`, legs, footings and abutments may stand in water, and a support goes down
+through it to bear on the bed as it does on land. Its cells take the place of water one for one.
+The bridge clears no water, so nothing drains and no cell beside a support is left empty. A block
+that can be waterlogged, such as a wall or a slab that is not double, is written waterlogged where
+its cell held a source, a water plant or a waterlogged block, so that the surface stays whole. It
+is written dry where the water was flowing or falling, because a waterlogged block there would be a
+source that pours where no water was. The Engine writes every block that holds water after the
+rest, so no water flows while a plan is applied.
+
+Without `in_water = yes`, a support that the design places with `at` and that would stand in water
+stops the solve, and so does an abutment. A repeated support is moved or left out, and the review
+says so.
+
 ### Arch, truss and suspension bridges
 
 `std_arch`, `std_truss` and `std_suspension` take the same path through the solver as a type on
