@@ -917,6 +917,11 @@ fixed at the ends, and `std_piers` is a viaduct because its supports repeat. `st
 `std_covered` differ only in `method`, which only a tunnel's solver reads, so along one line they
 set the same cells.
 
+`std_arch` has a guide, `crown`, that builds nothing and carries the beams from one rib to the
+other. It has the rib's height at the quarters, so a copy that changes the height of the rib changes
+`crown` with it. `std_arch` and `std_suspension` are [drawn for long
+spans](../README.md#arch-truss-and-suspension-bridges).
+
 The names begin with `std_` because the elements of a library share one set of names with the site
 that adds it. A site element with one of these names is `AE2005` `duplicate_name` at both.
 
