@@ -127,21 +127,27 @@ final class CheckBlocks {
   }
 
   /// Whether setting a cell changes its water in a way that is not a column displacing it. A block
-  /// that holds water may not take a dry cell, nor make a source of flowing water. A block that
-  /// holds none may take a cell of water only as part of a column, and not where it could have kept
-  /// a source: that would leave a hole in the water.
+  /// that holds water may not take a dry cell, nor make a source of flowing water. Only a column
+  /// may take a cell of water, so a guide, a brace or a cap there fails even where its block is
+  /// waterlogged. A column that holds no water may not take a cell where it could have kept a
+  /// source: that would leave a hole in the water.
   private static boolean changesWater(
       CheckCells cells, Position at, BlockState was, BlockState is) {
-    if (holdsWater(is)) {
-      return !holdsWater(was) || flowing(was);
-    }
-    if (!holdsWater(was)) {
+    if (is.equals(was)) {
       return false;
     }
-    boolean column = cells.support(at).filter(of -> !of.cap()).isPresent();
+    if (!holdsWater(was)) {
+      return holdsWater(is);
+    }
+    if (cells.support(at).filter(of -> !of.cap()).isEmpty()) {
+      return true;
+    }
+    if (holdsWater(is)) {
+      return flowing(was);
+    }
     // The record gives only the name of a block where the structure stands, so whether the water
     // there was a source is not known.
-    return !column || takesWater(is) && !flowing(was) && !cells.request().own().contains(at);
+    return takesWater(is) && !flowing(was) && !cells.request().own().contains(at);
   }
 
   private static boolean flowing(BlockState state) {

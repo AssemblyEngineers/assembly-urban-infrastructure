@@ -328,7 +328,7 @@ kinds it applies to. A later kind adds its rows to the table, or its name to the
 | `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that only gives back the structure's own block may be in a box or a roadway. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Bridge |
 | `inside_declared_box` | Every cell that is set or cleared is inside the declared box, but for a cell that only gives back the structure's own block | Bridge |
 | `removals_allowed` | Only air, water, natural blocks and the structure's own cells are cleared | Bridge |
-| `water_unchanged` | No water is cleared but the structure's own, and no cell puts water where there is none or makes a source of flowing water. A column of a support or an abutment may take the place of water, and keeps a source when its block can be waterlogged | Bridge |
+| `water_unchanged` | No water is cleared but the structure's own, and no cell puts water where there is none or makes a source of flowing water. Only a column of a support or an abutment may take the place of water, so a guide, a brace or a cap there fails even where it is waterlogged. A column keeps a source when its block can be waterlogged | Bridge |
 
 A report sees only what these rows ask. The deck row does not see a notch in one side of a deck, or
 a lane that is missing beside the line. A stretch that passes over itself at another height fails it,
