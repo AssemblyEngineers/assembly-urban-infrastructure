@@ -1,0 +1,8 @@
+# The low deck of the proof case, which leaves 3 clear blocks at the higher side of the road.
+# settings.ae asks for no more.
+bridge viaduct {
+  path = [[33, 5, 24], [94, 5, 24]]
+  width = 7
+  type = std_bents
+  crosses = [street]
+}

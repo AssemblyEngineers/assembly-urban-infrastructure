@@ -3,6 +3,7 @@
 `ae apply` and `ae rollback` are the only commands here that change a block.
 """
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 import json
 import os
@@ -10,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from urllib.parse import unquote, urlsplit
 
@@ -23,6 +25,9 @@ SERVER_NAME = "gate"
 COMMAND_TIMEOUT_SECONDS = 1800
 FETCH_TIMEOUT_SECONDS = 900
 BUILD_TIMEOUT_SECONDS = 3600
+# The codes with which a plan says that an element has nothing to write, as one that is already
+# built does. They are no errors.
+NOTHING_WRITTEN = frozenset({"AE5007", "AE5008"})
 # The element kinds that have a solver: its component, its name and the member it saves.
 SOLVERS = {
     "earthwork": ("earthworks", "earthwork", "solved"),
@@ -43,6 +48,16 @@ class Plan:
     cells: list
     files: dict
     elements: list
+
+
+@dataclass(frozen=True)
+class Stopped:
+    """A plan that was written and may not be applied, with what it found and would change."""
+
+    id: str
+    blocking: bool
+    findings: list
+    cells: list
 
 
 def build_fixture(log, root=ROOT):
@@ -113,9 +128,55 @@ def prepare_site(
     return components
 
 
+def told_findings(findings):
+    """The `(code, element, message)` of each finding of a plan, but for those that only say that
+    an element has nothing to write."""
+    return [
+        (one["code"], one.get("name"), one["message"])
+        for one in findings
+        if one["code"] not in NOTHING_WRITTEN
+    ]
+
+
 def file_name(uri):
     """The name of the file a URI of an offer gives."""
     return Path(unquote(urlsplit(uri).path)).name
+
+
+def accept_offer(site, result):
+    """Accept what one solve offers: its solved file, and the store files beside it."""
+    if result["outcome"] != "done":
+        raise GateFailure(f"A solve did not finish: {json.dumps(result['report'])}")
+    offered = [
+        change
+        for change in result["edit"]["documentChanges"]
+        if change["kind"] == "solvedFile"
+    ]
+    names = [file_name(change["newUri"]).split(".") for change in offered]
+    members = tuple(member for _, member in names)
+    # Several elements can share a design file, and the offer says which declares this one.
+    design = file_name(offered[0]["designUri"])
+    accept_solution(site, result, names[0][0], members, design)
+
+
+@contextmanager
+def deleted_design(site, design):
+    """The site without one design file and without the solved files of the elements that it alone
+    declares, which the Engine refuses for no element. All of them come back."""
+    declared = {name for _, name in declared_elements(site)}
+    with tempfile.TemporaryDirectory(dir=site.parent) as folder:
+        aside = Path(folder)
+        moved = [site / design]
+        moved[0].rename(aside / design)
+        try:
+            for name in sorted(declared - {name for _, name in declared_elements(site)}):
+                for solved in sorted((site / "data/solved").glob(name + ".*")):
+                    solved.rename(aside / solved.name)
+                    moved.append(solved)
+            yield
+        finally:
+            for path in moved:
+                (aside / path.name).rename(path)
 
 
 class Session:
@@ -239,19 +300,20 @@ class Session:
                 self.accept(self.finished("solve", name, *chosen, *inputs)["result"])
 
     def accept(self, result):
-        """Accept what one solve offers: its solved file, and the store files beside it."""
-        if result["outcome"] != "done":
-            raise GateFailure(f"A solve did not finish: {json.dumps(result['report'])}")
-        offered = [
-            change
-            for change in result["edit"]["documentChanges"]
-            if change["kind"] == "solvedFile"
-        ]
-        names = [file_name(change["newUri"]).split(".") for change in offered]
-        members = tuple(member for _, member in names)
-        # Several elements can share a design file, and the offer says which declares this one.
-        design = file_name(offered[0]["designUri"])
-        accept_solution(self.site, result, names[0][0], members, design)
+        accept_offer(self.site, result)
+
+    def stopped_plan(self, snapshot):
+        """Solve and plan against a named capture, for a plan that may be blocked."""
+        inputs = self.selectors(snapshot)
+        self.solve(inputs)
+        event = self.run("plan", *inputs)
+        if event["event"] != "finished":
+            raise GateFailure(f"ae plan did not finish: {json.dumps(event)}")
+        directory = self.site / event["path"]
+        manifest = json.loads((directory / "manifest.json").read_bytes())
+        return Stopped(
+            event["plan_id"], manifest["blocking"], event["findings"], planned_cells(directory)
+        )
 
     def apply(self, plan_id):
         return self.run("apply", plan_id, *self.target)

@@ -1,0 +1,22 @@
+# The stand-in road as wide as the roads of the proof terrain: 9 for the valley and 15 for the wide
+# road.
+kit proof_road {
+  version = 1
+  roles = {
+    deck = "minecraft:gray_concrete"
+    curb = "minecraft:smooth_stone"
+  }
+  legend = { d = deck c = curb }
+}
+
+section deck_9 {
+  bay = 1
+  at = [4, 0]
+  rows = ["cdddddddc"]
+}
+
+section deck_15 {
+  bay = 1
+  at = [7, 0]
+  rows = ["cdddddddddddddc"]
+}

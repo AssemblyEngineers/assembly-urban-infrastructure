@@ -1,0 +1,4 @@
+# A site that asks for less room over its roads than the default of 4.
+settings urban_infrastructure {
+  clear_over_road = 3
+}

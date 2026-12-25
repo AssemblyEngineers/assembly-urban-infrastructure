@@ -19,12 +19,14 @@ from unittest.mock import call, patch
 from fixture_capture import AIR
 import gate
 from gate_capture import DIRT, SAND, SOURCE, STONE, Capture, block_state, flat_capture
-from gate_cases import CASES, LEAK, Camera, Case, captured, require_margin
-from gate_engine import GateFailure, Plan, Session
+from gate_cases import CASES, LEAK, Camera, Case, Deletion, captured, require_margin
+from gate_engine import GateFailure, Plan, Session, Stopped
 from gate_evidence import REDACTED, RESULT, new_run_directory, write_result
 from gate_rules import Refused
 import gate_run
 from gate_sandbox import Sandbox, write_private
+from gate_save import world_archive
+from proof.catalog import CASES as PROOF_CASES
 
 AT = (7, -60, 7)
 BESIDE = (8, -60, 7)
@@ -44,6 +46,13 @@ def world_with(fills):
 @lru_cache(maxsize=None)
 def capture_with(fills):
     return Capture(world_with(fills))
+
+
+UNCARRIED = ("AE4173", "upper", "No element carries this span of upper: stations 1 to 3")
+
+
+def finding(one):
+    return dict(zip(("code", "name", "message"), one))
 
 
 def written(at=AT, state=STONE, element="post"):
@@ -70,6 +79,12 @@ class FakeRun:
         self.waiting = {}
         self.answers = {}
         self.fails = {}
+        # The site of a case that deletes a design, and what its files were at the second plan.
+        self.site = None
+        self.planned_over = None
+        self.stopped = Stopped("p-2", True, [finding(UNCARRIED)], [])
+        # What changes once the second plan is made, and once somebody tries to apply it.
+        self.after_stop = {}
 
     def call(self, *name):
         self.calls.append(" ".join(map(str, name)))
@@ -132,8 +147,21 @@ class FakeRun:
         self.call("plan", snapshot)
         return Plan("p-1", self.cells, {}, self.elements)
 
+    def stopped_plan(self, snapshot):
+        self.call("stopped_plan", snapshot)
+        self.planned_over = sorted(
+            path.relative_to(self.site).as_posix()
+            for path in self.site.rglob("*")
+            if path.is_file()
+        )
+        return self.stopped
+
     def apply(self, plan_id):
         self.call("apply", plan_id)
+        if plan_id == "p-2":
+            self.physics.update(self.after_stop)
+            refused = {"event": "refused", "findings": [{"cause": "blocking"}]}
+            return self.answers.get("stopped_apply", refused)
         answer = self.answers.get("apply", {"event": "finished", "receipt_id": "r-1"})
         if answer["event"] == "finished":
             self.applied = {
@@ -241,6 +269,79 @@ class RunTest(unittest.TestCase):
             self.run_.calls,
         )
         self.assertEqual("the server's log", (self.path.parent / "server.log").read_text())
+
+    def delete(self, **changes):
+        """A run of a case that deletes its bridge's design after the apply."""
+        site = self.root / "deletion-site"
+        solved = site / "data/solved"
+        solved.mkdir(parents=True, exist_ok=True)
+        (site / "road.ae").write_text("road upper {\n}\n")
+        (site / "bridge.ae").write_text("bridge arch {\n}\n")
+        for name in ("upper.solved", "arch.solved"):
+            (solved / name).write_text(name)
+        self.run_.site = site
+        deletion = Deletion("bridge.ae", (UNCARRIED,))
+        designs = (site / "road.ae", site / "bridge.ae")
+        return self.go(designs=designs, deletes=deletion, **changes)
+
+    def test_a_deletion_is_planned_and_refused_between_the_check_and_the_rollback(self):
+        result = self.delete()
+
+        self.assertEqual([], result["failures"])
+        calls = self.run_.calls
+        self.assertEqual(
+            [
+                "capture after", "check after", "stopped_plan after", "require_own", "apply p-2",
+                "capture stopped", "require_own", "rollback r-1",
+            ],
+            calls[calls.index("capture after") : calls.index("rollback r-1") + 1],
+        )
+        self.assertEqual(["data/solved/upper.solved", "road.ae"], self.run_.planned_over)
+        self.assertTrue((self.run_.site / "data/solved/arch.solved").is_file())
+        self.assertTrue((self.run_.site / "bridge.ae").is_file())
+        self.assertEqual([finding(UNCARRIED)], result["stopped"]["findings"])
+        self.assertEqual(0, result["stopped_changes"]["count"])
+
+    def test_a_deletion_fails_unless_the_plan_is_blocked_with_the_named_findings(self):
+        other = ("AE4173", "upper", "No element carries this span of upper: stations 1 to 4")
+        for stopped, message in (
+            (Stopped("p-2", False, [finding(UNCARRIED)], []), "was not blocked"),
+            (Stopped("p-2", True, [finding(other)], []), "stations 1 to 4"),
+            (Stopped("p-2", True, [finding(UNCARRIED), finding(other)], []), "stations 1 to 4"),
+        ):
+            with self.subTest(message=message):
+                self.setUp()
+                self.run_.stopped = stopped
+
+                self.assert_failed(self.delete(), message)
+
+    def test_a_deletion_passes_over_a_finding_of_an_element_with_nothing_to_write(self):
+        nothing = ("AE5007", "upper", "upper wrote nothing: nothing_written.")
+        self.run_.stopped = Stopped("p-2", True, [finding(nothing), finding(UNCARRIED)], [])
+
+        self.assertEqual([], self.delete()["failures"])
+
+    def test_a_deletion_fails_when_the_engine_does_not_refuse_the_blocked_plan(self):
+        for answer in (
+            {"event": "finished", "receipt_id": "r-2"},
+            {"event": "refused", "findings": [{"cause": "expectation_failed"}]},
+        ):
+            with self.subTest(answer=answer["event"]):
+                self.setUp()
+                self.run_.answers["stopped_apply"] = answer
+
+                self.assert_failed(self.delete(), "ae apply did not refuse the blocked plan")
+
+    def test_a_deletion_fails_when_a_cell_changes_while_the_plan_is_stopped(self):
+        self.run_.after_stop = {FAR: STONE}
+
+        self.assert_failed(self.delete(), "1 cells changed while the plan was stopped")
+
+    def test_a_case_cannot_delete_a_design_it_has_not_or_expect_nothing_of_it(self):
+        with self.assertRaisesRegex(ValueError, "does not have"):
+            self.case(deletes=Deletion("bridge.ae", (UNCARRIED,)))
+        with self.assertRaisesRegex(ValueError, "expects nothing"):
+            self.case(designs=(Path("bridge.ae"),), deletes=Deletion("bridge.ae", ()))
 
     def test_water_that_moves_during_the_wait_fails(self):
         self.run_.waiting = {BESIDE: FLOWING}
@@ -864,6 +965,24 @@ class CaseTest(unittest.TestCase):
                 self.assertTrue(all(design.is_file() for design in case.designs))
                 self.assertTrue(case.cameras and case.wait_ticks > 0)
         self.assertEqual(LEAK, CASES["bank-leak"].expect)
+
+    def test_each_viaduct_case_stands_on_the_ground_and_in_the_box_of_its_proof_case(self):
+        for name, proof in (
+            ("portal-bents", "portal-bents"),
+            ("road-below", "road-below"),
+            ("low-soffit", "low-soffit"),
+            ("low-soffit-setting", "low-soffit"),
+            ("deleted-bridge", "deleted-bridge"),
+        ):
+            with self.subTest(case=name):
+                case, ground = CASES[name], PROOF_CASES[proof]
+                low, high = (", ".join(map(str, corner)) for corner in ground.box)
+                (site,) = [design for design in case.designs if design.name == "site.ae"]
+
+                self.assertEqual(ground.box, case.box)
+                self.assertEqual(ground.world(), case.world())
+                self.assertIn(f"bounds = {{ min = [{low}] max = [{high}] }}", site.read_text())
+                self.assertTrue(world_archive(case.world()))
 
     def test_the_pool_of_the_piers_holds_water_where_their_footings_go(self):
         case = CASES["piers-in-water"]

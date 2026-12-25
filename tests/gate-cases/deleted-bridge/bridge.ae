@@ -1,0 +1,6 @@
+# The bridge under the upper road. It builds no deck of its own.
+bridge viaduct {
+  carries = upper
+  type = std_bents
+  crosses = [lower]
+}

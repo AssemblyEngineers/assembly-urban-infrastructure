@@ -24,7 +24,14 @@ from gate_diff import (
     water_diff,
     water_moves,
 )
-from gate_engine import GateFailure, Session, build_fixture, prepare_site
+from gate_engine import (
+    GateFailure,
+    Session,
+    build_fixture,
+    deleted_design,
+    prepare_site,
+    told_findings,
+)
 from gate_evidence import new_run_directory, timestamp, write_result
 from gate_mod import git, sync_mod
 from gate_rules import LOOPBACK
@@ -243,6 +250,42 @@ def apply_and_compare(session, sandbox, case, before, plan, planned, result, int
     result["check"] = session.check(answer["receipt_id"], "after")
     for kind, message in judge(case, result["water"], changes, result["check"]):
         find(result, kind, message)
+    if case.deletes:
+        delete_and_plan(session, sandbox, case.deletes, after, result, interruptions)
+
+
+def delete_and_plan(session, sandbox, deletion, after, result, interruptions):
+    """Take a design out of the site with its plan still built, plan what is left and try to apply
+    it. The plan has to be blocked with the findings the case names, the apply has to be refused and
+    the world has to be as `after` saw it."""
+    with deleted_design(session.site, deletion.design):
+        stopped = session.stopped_plan("after")
+    found = told_findings(stopped.findings)
+    result["stopped"] = {
+        "blocking": stopped.blocking,
+        "findings": stopped.findings,
+        "cells": stopped.cells,
+    }
+    if not stopped.blocking or found != list(deletion.findings):
+        find(
+            result,
+            "stop",
+            f"Without {deletion.design} the plan was {'' if stopped.blocking else 'not '}blocked "
+            f"and found {found}",
+        )
+
+    answer = apply(session, sandbox, stopped, result, "stopped_apply", interruptions)
+    causes = [one.get("cause") for one in answer.get("findings", ())]
+    if answer["event"] != "refused" or "blocking" not in causes:
+        find(
+            result,
+            "stop",
+            f"ae apply did not refuse the blocked plan: {answer['event']} with {causes}",
+        )
+    changed = differences(after, session.capture("stopped"))
+    result["stopped_changes"] = listed(changed)
+    if changed:
+        find(result, "stop", f"{len(changed)} cells changed while the plan was stopped")
 
 
 def restore(session, sandbox, case, before, planned, result):

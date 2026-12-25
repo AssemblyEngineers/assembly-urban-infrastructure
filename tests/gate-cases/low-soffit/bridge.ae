@@ -1,0 +1,8 @@
+# The line of the proof case one block higher, which gives the higher side of the road its 4 clear
+# blocks.
+bridge viaduct {
+  path = [[33, 6, 24], [94, 6, 24]]
+  width = 7
+  type = std_bents
+  crosses = [street]
+}

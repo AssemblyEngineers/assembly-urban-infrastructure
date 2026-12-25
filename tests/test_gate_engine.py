@@ -9,7 +9,14 @@ from unittest.mock import patch
 from fixture_runtime import sha
 from gate_capture import flat_capture
 import gate_engine
-from gate_engine import GateFailure, Session, build_fixture, declared_elements, prepare_site
+from gate_engine import (
+    GateFailure,
+    Session,
+    build_fixture,
+    declared_elements,
+    deleted_design,
+    prepare_site,
+)
 from fixture_publication import OWNERSHIP_MARKER
 
 GRADE = """# A comment about a block { that is not one.
@@ -34,6 +41,34 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(
             [("earthwork", "grade"), ("fixture_post", "post")], declared_elements(self.root)
         )
+
+    def test_deletes_a_design_with_the_solved_files_of_its_elements_alone_and_puts_them_back(self):
+        (self.root / "road.ae").write_text("road lower {\n}\nroad upper {\n}\n")
+        (self.root / "bridge.ae").write_text("bridge arch {\n}\n")
+        solved = self.root / "data/solved"
+        solved.mkdir(parents=True)
+        for name in ("lower.solved", "upper.solved", "arch.solved", "arch.formation"):
+            (solved / name).write_text(name)
+
+        def files():
+            return sorted(
+                path.relative_to(self.root).as_posix()
+                for path in self.root.rglob("*")
+                if path.is_file()
+            )
+
+        before = files()
+
+        with self.assertRaises(KeyError), deleted_design(self.root, "bridge.ae"):
+            self.assertEqual(
+                ["road"], [design.stem for design in self.root.glob("*.ae") if design.is_file()]
+            )
+            self.assertEqual(
+                ["lower.solved", "upper.solved"], sorted(path.name for path in solved.iterdir())
+            )
+            raise KeyError("a step failed")
+
+        self.assertEqual(before, files())
 
     def test_refuses_a_fixture_site_installed_from_another_jar(self):
         fixture = self.root / "fixture"

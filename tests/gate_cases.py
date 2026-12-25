@@ -8,6 +8,7 @@ from typing import Callable
 from fixture_capture import AIR, GROUND_Y, SOIL_DEPTH
 from fixture_runtime import ROOT
 from gate_capture import DIRT, SAND, SOURCE, STONE, block_state, flat_capture
+from proof.catalog import CASES as PROOF_CASES
 import type_cases
 
 DESIGNS = ROOT / "tests/gate-cases"
@@ -32,6 +33,18 @@ class Camera:
 
 
 @dataclass(frozen=True)
+class Deletion:
+    """A design file that a run takes out of the site once the plan is applied, without rolling it
+    back. The next plan has to be blocked with exactly `findings`, each a `(code, element,
+    message)`, beside those that only say that an element has nothing to write. `ae apply` has to
+    refuse it and no cell may change.
+    """
+
+    design: str
+    findings: tuple
+
+
+@dataclass(frozen=True)
 class Case:
     """One gate.
 
@@ -51,6 +64,8 @@ class Case:
     `water_displaced` lists the cells that held water before the apply and hold none after it. A
     case that gives it fails when other cells do so, or when the cells that come to hold water are
     not those `water_filled` lists.
+
+    `deletes` is a `Deletion` that the run makes between the apply and the rollback.
     """
 
     name: str
@@ -65,6 +80,7 @@ class Case:
     allowed_changes: tuple = ()
     water_displaced: tuple = None
     water_filled: tuple = ()
+    deletes: Deletion = None
 
     def __post_init__(self):
         if self.expect not in (PASS, LEAK):
@@ -73,6 +89,16 @@ class Case:
             raise ValueError(f"Case {self.name} waits fewer than {MIN_WAIT_TICKS} ticks")
         if not all(reason.strip() for _, reason in self.allowed_changes):
             raise ValueError(f"Case {self.name} allows a change without a reason")
+        if self.deletes:
+            if not self.deletes.findings:
+                raise ValueError(f"Case {self.name} deletes a design and expects nothing of it")
+            if self.deletes.design not in {design.name for design in self.designs}:
+                raise ValueError(f"Case {self.name} deletes a design it does not have")
+
+
+def proof_world(name):
+    """The ground of the proof case of that name, which a case of the gate then stands on."""
+    return lambda: PROOF_CASES[name].world()
 
 
 def captured(path):
@@ -273,7 +299,79 @@ PIERS_IN_WATER = Case(
     ),
 )
 
+
+def viaduct(name, cameras, designs=("site.ae", "road.ae", "bridge.ae"), ground=None, **changes):
+    """A case of the viaduct gate: a bridge over the roads of a proof case's ground, whose box is
+    that of the proof case. `ground` names the proof case where the gate case has another name."""
+    proof = PROOF_CASES[ground or name]
+    return Case(
+        name=name,
+        designs=tuple(DESIGNS / name / design for design in designs),
+        world=proof_world(proof.name),
+        box=proof.box,
+        water_diff_must_be_empty=True,
+        wait_ticks=200,
+        cameras=cameras,
+        **changes,
+    )
+
+
+# The bridge of each of these stands on the bents of std_bents over the roads that `planTest` holds
+# it clear of, measured in the planned cells of the same ground and designs.
+PORTAL_BENTS = viaduct(
+    "portal-bents",
+    (
+        Camera("the bents beside the road", (51, 5, 4), 0.0, -15.0),
+        Camera("the viaduct from above", (64, 34, -4), 0.0, 35.0),
+    ),
+)
+
+# The bent that would stand in the road is left out, so the span over it is twice the others.
+ROAD_BELOW = viaduct(
+    "road-below",
+    (
+        Camera("the long span over the road", (58, 12, 2), 0.0, -5.0),
+        Camera("the road under the deck", (58, 10, 8), 0.0, -15.0),
+    ),
+)
+
+# The two things that put right the low soffit of the proof case, whose stop `planTest` holds: the
+# line one block higher, and a site that asks for a block less over its roads.
+LOW_SOFFIT = viaduct(
+    "low-soffit",
+    (Camera("the raised deck over the road", (51, 3, 12), 0.0, -10.0),),
+)
+LOW_SOFFIT_SETTING = viaduct(
+    "low-soffit-setting",
+    (Camera("the low deck over the road", (51, 3, 12), 0.0, -5.0),),
+    designs=("site.ae", "settings.ae", "road.ae", "bridge.ae"),
+    ground="low-soffit",
+)
+
+# A road carried over the valley on a bridge. The run takes the bridge out of the design once it is
+# built, and the road's plan then stops and leaves the world alone.
+DELETED_BRIDGE = viaduct(
+    "deleted-bridge",
+    (Camera("the upper road on its bents", (64, 10, -6), 0.0, 0.0),),
+    deletes=Deletion(
+        "bridge.ae",
+        (("AE4173", "upper", "No element carries this span of upper: stations 10 to 97"),),
+    ),
+)
+
 CASES = {
     case.name: case
-    for case in (POST, PAD_POST, BANK_LEAK, CAPPED_WALLS, TYPES, PIERS_IN_WATER)
+    for case in (
+        POST,
+        PAD_POST,
+        BANK_LEAK,
+        CAPPED_WALLS,
+        TYPES,
+        PIERS_IN_WATER,
+        PORTAL_BENTS,
+        ROAD_BELOW,
+        LOW_SOFFIT,
+        LOW_SOFFIT_SETTING,
+        DELETED_BRIDGE,
+    )
 }

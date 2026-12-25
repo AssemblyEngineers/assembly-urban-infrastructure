@@ -1,0 +1,8 @@
+# A viaduct on portal bents, two legs under a crosshead, over the road and the river of the valley.
+# The shipped type std_bents puts a bent every 12 stations.
+bridge viaduct {
+  path = [[10, 14, 24], [117, 14, 24]]
+  width = 7
+  type = std_bents
+  crosses = [street]
+}
