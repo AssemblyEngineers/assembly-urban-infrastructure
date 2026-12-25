@@ -374,7 +374,7 @@ public final class Supports {
   /// @param world the blocks around it
   /// @param grounded the stations, counted from `first`, at which the deck lies directly on natural
   ///   ground. The ground bears it there as a support does: `max_span` counts it as one, and a
-  ///   support that the ground takes under it is left out
+  ///   repeated support wanted there that cannot stand is left out
   public record Question(
       Walked walk,
       int first,

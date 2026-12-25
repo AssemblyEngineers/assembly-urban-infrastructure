@@ -332,7 +332,7 @@ final class BridgeRulesTest {
   @Test
   void saysThatTheBridgeWouldTakeABlockRatherThanThatItLeavesNoRoom() {
     BridgeSite site = overRoad(List.of(new Position(20, 64, -30), new Position(20, 64, 30)));
-    site.bridge.put("clear_over_road", 0L);
+    site.settings.put("clear_over_road", 0L);
 
     String summary = site.stopped().summary();
 
@@ -409,6 +409,9 @@ final class BridgeRulesTest {
   void buildsAnAbutmentWholeUnderAGapOverItsEnd() {
     BridgeSite whole = BridgeSite.straight("std_beam", 16);
     BridgeSite gapped = BridgeSite.straight("std_beam", 16);
+    // The deck is wider than the beam under it, which would give its own columns a bearing.
+    whole.bridge.put("width", 9L);
+    gapped.bridge.put("width", 9L);
     gapped.bridge.put("gaps", List.of(Map.of("from", 0L, "to", 1L)));
 
     built(whole, whole.solved());
@@ -444,7 +447,7 @@ final class BridgeRulesTest {
     BridgeSite site =
         overRoad(List.of(new Position(16, foot - 1, -30), new Position(16, foot - 1, 30)));
     site.types = hanging(5).types;
-    site.bridge.put("clear_over_road", 0L);
+    site.settings.put("clear_over_road", 0L);
 
     built(site, site.solved());
 
@@ -470,6 +473,68 @@ final class BridgeRulesTest {
     TypeLayout layout = TypeLayout.lay(design.type(), design.over(Ground.level(40)));
 
     assertEquals(2, layout.members().asked().maxStep());
+  }
+
+  @Test
+  void cutsTheDeckOfASlantByTheStationsOfAGap() {
+    BridgeSite whole = BridgeSite.straight("std_piers", 40);
+    whole.bridge.put("path", List.of(new Position(0, 64, 0), new Position(40, 64, 20)));
+    BridgeSite gapped = BridgeSite.straight("std_piers", 40);
+    gapped.bridge.put("path", List.of(new Position(0, 64, 0), new Position(40, 64, 20)));
+    gapped.bridge.put("gaps", List.of(Map.of("from", 10L, "to", 12L)));
+    List<Position> stations = whole.design().line().stations();
+
+    built(whole, whole.solved());
+    built(gapped, gapped.solved());
+
+    for (long x = -3; x <= 43; x++) {
+      for (long z = -5; z <= 25; z++) {
+        boolean gap = stationBeside(stations, x, z) >= 10 && stationBeside(stations, x, z) <= 12;
+        String expected = gap ? "minecraft:air" : whole.block(x, 64, z);
+        assertEquals(
+            expected.equals("minecraft:air"),
+            gapped.block(x, 64, z).equals("minecraft:air"),
+            x + " " + z);
+      }
+    }
+  }
+
+  /// The station of the line to (40, 20) that a column is abreast of: the one whose cell it holds,
+  /// or else the nearest along the line, the earlier of two.
+  private static int stationBeside(List<Position> stations, long x, long z) {
+    int beside = 0;
+    long nearest = Long.MAX_VALUE;
+    for (int k = 0; k < stations.size(); k++) {
+      Position station = stations.get(k);
+      if (station.x() == x && station.z() == z) {
+        return k;
+      }
+      long along = Math.abs(2 * (station.x() - x) + (station.z() - z));
+      if (along < nearest) {
+        nearest = along;
+        beside = k;
+      }
+    }
+    return beside;
+  }
+
+  @Test
+  void needsNoSupportWhereItIsWantedOnGroundWhateverBarsItThere() {
+    // The deck lies on a ridge and the legs stand beside it in water, too close under the cap.
+    BridgeSite site = BridgeSite.straight("std_bents", 40);
+    site.bridge.put("in_water", 1);
+    site.ground = (_, z) -> Math.abs(z) <= 1 ? 63 : 40;
+    for (long x = -5; x <= 45; x++) {
+      for (long z = -8; z <= 8; z++) {
+        if (Math.abs(z) > 1) {
+          for (long y = 41; y <= 60; y++) {
+            site.blocks.put(new Position(x, y, z), "minecraft:water");
+          }
+        }
+      }
+    }
+
+    site.solved();
   }
 
   /// A bridge on a copy of the type on piers that has these members too.
@@ -504,7 +569,9 @@ final class BridgeRulesTest {
     thin.bridge.put("keep", keep);
     thin.ground = (x, _) -> x >= 10 && x <= 11 ? 63 : 40;
 
-    lies.solved();
+    String summary = lies.solved().summary();
+
+    assertTrue(summary.startsWith("4 spans, the longest 6 stations. "), summary);
     assertEquals("max_span", member(thin.stopped()));
   }
 

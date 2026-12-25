@@ -98,6 +98,17 @@ final class CheckHoldTest {
   }
 
   @Test
+  void aLegThatEndsInTheAirKeepsTheClearHeightOverWaterInTheCheckToo() {
+    HandBuilt bridge = HandBuilt.bridge();
+    bridge.hanging(Set.of(at(2, 8, 1)), 2, 8).set(2, 8, 1, HandBuilt.part("t599"));
+    for (long z = 0; z <= 2; z++) {
+      bridge.world(2, 6, z, "minecraft:water");
+    }
+
+    assertOnly(bridge.water(HandBuilt.surface(2, 6), 2).check(), "clearance_below", at(2, 8, 1));
+  }
+
+  @Test
   void aCapThatReachesPastItsLegsAndAFootingAreSound() {
     // The footing is wider than the leg, the cap reaches two columns out past one, and a brace
     // hangs under the cap between the legs.

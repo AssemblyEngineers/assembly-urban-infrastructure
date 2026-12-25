@@ -367,9 +367,9 @@ final class SupportPlacement {
     return refused ? Optional.empty() : Optional.of(wanted);
   }
 
-  /// Whether a support with no free place is a fault. A fixed one is, and a repeated one where
-  /// something that would fail bars it, unless the ground takes it at every such place where the
-  /// deck lies on the ground, where it needs no support.
+  /// Whether a support with no free place is a fault. A fixed one always is. A repeated one is
+  /// where something that would fail bars it, unless it is wanted where the deck lies on the ground
+  /// and so is not needed, or all that bars it is that the ground takes it where the deck lies.
   private boolean refuses(
       Supports.Row support, int wanted, TreeMap<Integer, SupportJudge.Barred> faults) {
     if (support.spacing() instanceof Supports.At) {

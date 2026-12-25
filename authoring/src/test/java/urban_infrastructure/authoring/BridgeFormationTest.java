@@ -190,6 +190,22 @@ final class BridgeFormationTest {
   }
 
   @Test
+  void asksNothingOfGroundThatTakesOneOfTheLegsThatEndInTheAir() {
+    BridgeSite site = BridgeSite.straight("std_bents", 40);
+    site.types =
+        site.types
+            .replace(
+                "bridge_type std_bents {",
+                "bridge_type std_bents {\n  abutments = none floating = yes")
+            .replace("part = leg every", "bearing = none down = 4 part = leg every");
+    site.ground = (_, z) -> z <= -1 ? 63 : 40;
+
+    var formation = Formation.decode(site.solved().others().getFirst().data());
+
+    assertEquals(List.of(), formation.rows());
+  }
+
+  @Test
   void holdsTheGroundUnderACarriedDeckButInTheColumnsThatItsElementHolds() {
     BridgeSite site = BridgeSite.straight("std_bents", 40).valley(40);
     site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
