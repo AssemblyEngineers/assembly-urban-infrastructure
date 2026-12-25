@@ -14,7 +14,14 @@ from fixture_acceptance import STRUCTURE_FILES, accept_solution
 from fixture_ae import run, solve_stale
 from fixture_bridge import BRIDGE_FILES, DECK, FLOOR, TOP, chunk, settle_and_build
 from fixture_capture import SOIL_DEPTH, planned_cells, save_capture, world
-from fixture_carried import STRAIGHT_ROAD, declare, plan, settle, structure
+from fixture_carried import (
+    STRAIGHT_ROAD,
+    declare,
+    plan,
+    settle,
+    straighten_the_road,
+    structure,
+)
 from fixture_kits import inputs_with_the_kit_blocks
 from fixture_parallel import on_private_site
 from fixture_road import ROAD_FILES
@@ -84,6 +91,7 @@ DESIGNS = {
     "road": ("road.ae", ROAD_FILES),
     "arch": ("bridge.ae", BRIDGE_FILES),
     "lamps": ("lamps.ae", ("solved", "formation")),
+    "viaduct": ("carrier.ae", STRUCTURE_FILES),
 }
 
 
@@ -244,6 +252,31 @@ def a_tunnel_over_a_shorter_road(ae, site):
     assert tunnel() == before
 
 
+def a_wall_over_a_shorter_road(ae, site):
+    """A wall takes its ends as positions through the shared solve, which says the station that each
+    resolved to. Over a shorter road it plans the same cells."""
+    # The crest follows the ground beside the wall, which is kept well under the deck here.
+    wall = (
+        "type = std_headwall",
+        "ground = -60",
+        "from_at = [22, -57, 16]",
+        "to_at = [28, -57, 16]",
+    )
+    declare(site, carrier=structure("viaduct", *wall, kind="test_wall"))
+    inputs = straighten_the_road(site)
+
+    def walled(first):
+        summary = solve_all(ae, site, inputs)["viaduct"]
+        assert summary.startswith("7 stations, "), summary
+        told(summary, first, first + 6)
+        return planned_of(ae, site, inputs, "viaduct")
+
+    before = walled(11)
+    assert {x for x, _, _ in before} == set(range(22, 29)), sorted({x for x, _, _ in before})
+    edit(site / "road.ae", "[[11, -57, 16]", "[[17, -57, 16]")
+    assert walled(5) == before
+
+
 ENDS_CHECKS = tuple(
     map(
         on_private_site,
@@ -252,6 +285,7 @@ ENDS_CHECKS = tuple(
             what_the_tools_write_over_a_road_that_changes,
             a_road_that_grows_before_a_built_bridge,
             a_tunnel_over_a_shorter_road,
+            a_wall_over_a_shorter_road,
         ),
     )
 )
