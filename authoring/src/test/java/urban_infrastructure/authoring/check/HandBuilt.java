@@ -306,6 +306,27 @@ final class HandBuilt {
     return this;
   }
 
+  /// Says that a leg of the second entry that ends in the air was built, which reaches down to a
+  /// height.
+  HandBuilt hanging(Set<Position> blocks, int station, long foot) {
+    Position at = new Position(station, 10, 1);
+    supports.add(
+        new CheckMembers.Support(
+            blocks,
+            blocks,
+            List.of(),
+            at,
+            station,
+            station,
+            false,
+            false,
+            "",
+            1,
+            CheckMembers.Bearing.NONE,
+            OptionalLong.of(foot)));
+    return this;
+  }
+
   /// Says that a leg of a support was built, or left out where it has neither blocks nor heads.
   HandBuilt support(
       Set<Position> blocks, List<Position> heads, int station, boolean fixed, boolean beside) {

@@ -154,21 +154,38 @@ final class BridgeCheck {
         .stretch()
         .forEach(at -> bottoms.merge(new Position(at.x(), 0, at.z()), at.y(), Math::min));
     var surfaces = new HashSet<Position>();
-    long bottom = design.declared().min().y();
-    bottoms.forEach((column, lowest) -> {
-      long down = Math.max(bottom, lowest - design.clearOverWater());
-      for (long y = lowest - 1; y >= down; y--) {
-        var at = new Position(column.x(), y, column.z());
-        Optional<BlockState> block = block(design, at);
-        if (block.isEmpty() || !SupportBlocks.AIR.contains(block.get().block())) {
-          if (block.filter(SupportBlocks::holdsWater).isPresent()) {
-            surfaces.add(at);
+    bottoms.forEach(
+        (column, lowest) -> surfaceUnder(design, column, lowest).ifPresent(surfaces::add));
+    // A column of a support that ends in the air may stand where no deck is over it.
+    var legs = new HashMap<Position, Long>();
+    lowered
+        .cells()
+        .forEach((at, cell) -> {
+          if (cell.part().filter(BridgeCheck::supportColumn).isPresent()) {
+            legs.merge(new Position(at.x(), 0, at.z()), at.y(), Math::min);
           }
-          break;
-        }
+        });
+    legs.forEach((column, lowest) -> {
+      var end = new Position(column.x(), lowest, column.z());
+      if (block(design, end).filter(SupportBlocks::holdsWater).isEmpty()) {
+        surfaceUnder(design, column, lowest).ifPresent(surfaces::add);
       }
     });
     return surfaces;
+  }
+
+  /// The water under a height of a column with only air between, within the clear height.
+  private static Optional<Position> surfaceUnder(
+      BridgeDesign design, Position column, long lowest) {
+    long down = Math.max(design.declared().min().y(), lowest - design.clearOverWater());
+    for (long y = lowest - 1; y >= down; y--) {
+      var at = new Position(column.x(), y, column.z());
+      Optional<BlockState> block = block(design, at);
+      if (block.isEmpty() || !SupportBlocks.AIR.contains(block.get().block())) {
+        return block.filter(SupportBlocks::holdsWater).map(_ -> at);
+      }
+    }
+    return Optional.empty();
   }
 
   /// Whether a part holds the deck up rather than hanging from it: a support, its cap or an

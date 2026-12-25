@@ -14,6 +14,8 @@ import java.util.Map;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -161,14 +163,19 @@ final class BridgeFormation {
   }
 
   /// The columns that legs and footings stand in and those that the ground takes, at their highest
-  /// rock or soil. A column that the carried element holds is left to it, which holds it at its own
-  /// height.
+  /// rock or soil. A leg that ends in the air stands on nothing, so its column asks for no ground.
+  /// A column that the carried element holds is left to it, which holds it at its own height.
   private static void supports(
       BridgeDesign design, Lowered lowered, List<Position> grounded, Map<Position, Held> rows) {
     // The lowest height that the search for the ground of each column may start at.
     var from = new TreeMap<Position, Long>(ORDER);
+    Set<String> hanging = hanging(design);
     for (Map.Entry<Position, LoweredCell> cell : lowered.cells().entrySet()) {
-      if (cell.getValue().part().filter(BridgeCheck::supportColumn).isPresent()) {
+      if (cell.getValue()
+          .part()
+          .filter(BridgeCheck::supportColumn)
+          .filter(part -> !hanging.contains(part.tag().replaceFirst("x$", "")))
+          .isPresent()) {
         from.putIfAbsent(column(cell.getKey()), Long.MIN_VALUE);
       }
     }
@@ -191,6 +198,15 @@ final class BridgeFormation {
           .ifPresent(
               height -> rows.put(column, new Held(height, Math.max(0, soffit - 1 - height))));
     });
+  }
+
+  /// The tags of the columns of the supports that end in the air.
+  private static Set<String> hanging(BridgeDesign design) {
+    List<TypeSpec.Support> supports = design.type().spec().supports();
+    return IntStream.range(0, supports.size())
+        .filter(entry -> supports.get(entry).bearing() == Supports.Bearing.NONE)
+        .mapToObj(entry -> PartClasses.tag(PartClasses.SUPPORT - entry))
+        .collect(Collectors.toSet());
   }
 
   /// The height to hold a column of a support at, or nothing where it has no row. The search starts

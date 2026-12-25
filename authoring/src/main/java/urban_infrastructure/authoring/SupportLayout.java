@@ -68,7 +68,7 @@ final class SupportLayout {
       if (place.leftOut()) {
         for (int sign : Frame.signs(support.side())) {
           skip(place, sign, place.reason());
-          tell(place, sign, Set.of(), Set.of(), List.of());
+          tell(place, sign, Set.of(), Set.of(), List.of(), OptionalLong.empty());
         }
       } else {
         build(place, support);
@@ -171,8 +171,15 @@ final class SupportLayout {
   }
 
   /// Tells the check of one leg.
+  ///
+  /// @param foot the height a leg that ends in the air reaches down to, or empty
   private void tell(
-      Placement place, int sign, Set<Position> blocks, Set<Position> stems, List<Position> heads) {
+      Placement place,
+      int sign,
+      Set<Position> blocks,
+      Set<Position> stems,
+      List<Position> heads,
+      OptionalLong foot) {
     TypeSpec.Support support = frame.spec.supports().get(place.entry());
     Position at = frame.request.line().stations().get(frame.first + place.planned());
     CheckMembers.Bearing bearing = CheckMembers.Bearing.valueOf(support.bearing().name());
@@ -189,7 +196,8 @@ final class SupportLayout {
             beside,
             support.part().text(),
             place.entry(),
-            bearing));
+            bearing,
+            foot));
   }
 
   /// The heights that what a support sets stands on, under the blocks of one column at one station,
@@ -263,7 +271,11 @@ final class SupportLayout {
     }
     blocks.addAll(stems);
     legs.add(new Leg(place, sign, frame.outward(sign, support.across()), top, blocks, inRock));
-    tell(place, sign, blocks, stems, inRock);
+    OptionalLong foot =
+        support.bearing() == Supports.Bearing.NONE
+            ? OptionalLong.of(frame.world(top - support.down() + 1))
+            : OptionalLong.empty();
+    tell(place, sign, blocks, stems, inRock, foot);
     stand(place, support, sign, columns, lowest, top);
   }
 
@@ -300,7 +312,7 @@ final class SupportLayout {
         heads.addAll(frame.blocks(across, frame.first + k, top));
       }
     }
-    tell(place, sign, Set.of(), Set.of(), heads);
+    tell(place, sign, Set.of(), Set.of(), heads, OptionalLong.empty());
   }
 
   /// Notes the columns of a rectangle where the ground reaches `top`, so that nothing of a support
@@ -317,7 +329,10 @@ final class SupportLayout {
       for (long k = from; k <= to; k++) {
         int station = frame.first + (int) k;
         long[] found = bearing(support, offset, station, floor);
-        if (found.length != 0 && lowest(found) >= top) {
+        // A leg that ends in the air asks no earthwork to keep the ground that takes it.
+        if (found.length != 0
+            && lowest(found) >= top
+            && support.bearing() != Supports.Bearing.NONE) {
           grounded.addAll(frame.blocks(offset, station, top));
         }
       }

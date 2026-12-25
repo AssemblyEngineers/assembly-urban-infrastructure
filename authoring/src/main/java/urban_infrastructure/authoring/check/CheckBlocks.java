@@ -19,18 +19,62 @@ final class CheckBlocks {
 
   /// The set cells in the clear height over a roadway or a water. The columns of supports and
   /// abutments stand in water, which a structure that may not have them there has to see to when it
-  /// places them. Their caps do not.
+  /// places them. Their caps do not, and nor does a column of a support with `bearing = none` that
+  /// ends in the air over water.
   static List<Position> inClearance(CheckCells cells) {
     var inside = new ArrayList<Position>();
     for (CheckClearance road : cells.request().roads()) {
       inside.addAll(above(cells, road));
     }
+    var hanging = new HashSet<Integer>();
+    cells.members().supports().stream()
+        .filter(support -> support.bearing() == CheckMembers.Bearing.NONE)
+        .forEach(support -> hanging.add(CheckCells.rank(support.entry())));
     for (CheckClearance water : cells.request().water()) {
-      above(cells, water).stream()
-          .filter(at -> cells.support(at).filter(of -> !of.cap()).isEmpty())
-          .forEach(inside::add);
+      for (Position surface : water.cells()) {
+        for (long height = 1; height <= water.clear(); height++) {
+          Position at = CheckCells.up(surface, height);
+          boolean entersWater =
+              column(cells, at)
+                  && !(hanging.contains(cells.support(at).orElseThrow().rank())
+                      && endsAbove(cells, at, surface));
+          if (cells.set().containsKey(at) && !entersWater) {
+            inside.add(at);
+          }
+        }
+      }
     }
     return inside;
+  }
+
+  private static boolean column(CheckCells cells, Position at) {
+    return cells.support(at).filter(of -> !of.cap()).isPresent();
+  }
+
+  /// Whether the column of a support that a cell is of ends in the air over a water surface: down
+  /// from the cell its blocks stop above the surface and out of any water, with only air between.
+  private static boolean endsAbove(CheckCells cells, Position at, Position surface) {
+    long y = at.y();
+    while (y > surface.y() && column(cells, CheckCells.up(surface, y - surface.y()))) {
+      y--;
+    }
+    if (cells
+        .block(CheckCells.up(surface, y + 1 - surface.y()))
+        .filter(CheckCells::holdsWater)
+        .isPresent()) {
+      return false;
+    }
+    for (; y > surface.y(); y--) {
+      Position between = CheckCells.up(surface, y - surface.y());
+      boolean empty =
+          !cells.set().containsKey(between)
+              && (cells.removed().contains(between)
+                  || cells.block(between).filter(CheckCells::air).isPresent());
+      if (!empty) {
+        return false;
+      }
+    }
+    return !column(cells, surface);
   }
 
   /// What is left and what is needed at the place where [#inClearance] finds the fewest blocks

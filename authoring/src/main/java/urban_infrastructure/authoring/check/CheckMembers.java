@@ -136,6 +136,8 @@ public record CheckMembers(
   ///   merge where they meet
   /// @param entry the place of its record in the type's supports, from 0
   /// @param bearing what it stands on
+  /// @param foot the height that its column reaches down to where no ground ends it sooner, for a
+  ///   leg that ends in the air, or empty
   public record Support(
       Set<Position> cells,
       Set<Position> column,
@@ -147,7 +149,8 @@ public record CheckMembers(
       boolean beside,
       String part,
       int entry,
-      Bearing bearing) {
+      Bearing bearing,
+      OptionalLong foot) {
     /// Copies the collections.
     public Support {
       cells = Set.copyOf(cells);
@@ -155,6 +158,35 @@ public record CheckMembers(
       heads = List.copyOf(heads);
       Objects.requireNonNull(part, "a part may be empty, not null");
       Objects.requireNonNull(bearing, "a support stands on something");
+      Objects.requireNonNull(foot, "a foot may be empty, not null");
+    }
+
+    /// A support that does not end in the air.
+    public Support(
+        Set<Position> cells,
+        Set<Position> column,
+        List<Position> heads,
+        Position at,
+        int firstStation,
+        int lastStation,
+        boolean fixed,
+        boolean beside,
+        String part,
+        int entry,
+        Bearing bearing) {
+      this(
+          cells,
+          column,
+          heads,
+          at,
+          firstStation,
+          lastStation,
+          fixed,
+          beside,
+          part,
+          entry,
+          bearing,
+          OptionalLong.empty());
     }
 
     /// A leg on rock, of a part that is not said.

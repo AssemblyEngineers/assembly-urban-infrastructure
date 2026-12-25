@@ -205,6 +205,9 @@ final class SupportJudge {
     if ((cap || !inWater) && within(read.water(), waterFrom, top)) {
       water(trial, cap, Optional.empty());
     }
+    if (!cap) {
+      endsOverWater(trial, block, bottom, top, read);
+    }
 
     List<Named> there = named.getOrDefault(column(block), List.of());
     for (long y : read.built()) {
@@ -219,6 +222,18 @@ final class SupportJudge {
     read.trees().stream()
         .filter(y -> y >= bottom && y <= top)
         .forEach(y -> trial.trees.add(new Position(block.x(), y, block.z())));
+  }
+
+  /// A leg that ends in the air keeps the clear height over water, as it does over a road. One that
+  /// goes into the water is held only to `in_water`.
+  private void endsOverWater(
+      Trial trial, Position block, long bottom, long top, SupportColumns.Column read) {
+    if (trial.row.bearing() == Supports.Bearing.NONE
+        && bottom == trial.top - trial.row.down() + 1
+        && !within(read.water(), bottom, top)
+        && firm.overWater(new Position(block.x(), bottom, block.z()), question.clearOverWater())) {
+      trial.bar("over_water", Optional.empty());
+    }
   }
 
   /// The boxes and the named things that bar the blocks of one column, which need no read of it.

@@ -56,7 +56,36 @@ final class CheckSupports {
                 cap,
                 columns.getOrDefault(rank, Set.of()),
                 bearings.getOrDefault(rank, Bearing.ROCK))));
+    unsupported.addAll(cutShort(cells));
     return unsupported;
+  }
+
+  /// The lowest cells of the columns of legs that end in the air higher than they reach, with no
+  /// firm ground to end them.
+  private static List<Position> cutShort(CheckCells cells) {
+    var cut = new ArrayList<Position>();
+    for (CheckMembers.Support support : cells.members().supports()) {
+      if (support.foot().isEmpty()) {
+        continue;
+      }
+      var ends = new HashMap<Position, Position>();
+      for (Position at : support.column()) {
+        ends.merge(
+            new Position(at.x(), 0, at.z()),
+            at,
+            (one, other) -> one.y() <= other.y() ? one : other);
+      }
+      for (Position end : ends.values()) {
+        Position at = end;
+        while (at.y() > support.foot().getAsLong() && cells.whole(up(at, -1))) {
+          at = up(at, -1);
+        }
+        if (at.y() > support.foot().getAsLong() && !grounded(cells, at, Bearing.GROUND)) {
+          cut.add(end);
+        }
+      }
+    }
+    return cut;
   }
 
   /// What the columns of each rank stand on: those of each entry of the type's supports, and of the

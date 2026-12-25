@@ -21,7 +21,8 @@ final class CheckRows {
           new CheckRow(
               "supports_reach_bearing",
               "Every column of a support that stands on the ground and every abutment reaches its"
-                  + " bearing with no gap under it, and every cap is held.",
+                  + " bearing with no gap under it, every cap is held, and a leg that ends in the"
+                  + " air reaches as far down as its support says.",
               BRIDGES,
               CheckSupports::unsupported),
           new CheckRow(

@@ -164,6 +164,32 @@ final class BridgeFormationTest {
   }
 
   @Test
+  void claimsALegThatEndsInTheAirAndAsksNothingUnderIt() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.types =
+        site.types
+            .replace(
+                "bridge_type std_piers {",
+                "bridge_type std_piers {\n  abutments = none floating = yes")
+            .replace("part = pier every", "bearing = none down = 4 part = pier every");
+    site.ground = (_, _) -> 40;
+    Solution solution = site.solved();
+    Solved solved = site.accept(solution);
+    site.build(solved);
+
+    var formation = Formation.decode(solution.others().getFirst().data());
+    var claimed =
+        formation.claims().stream()
+            .flatMap(claim ->
+                IntStream.rangeClosed(claim.fromY(), claim.toY())
+                    .mapToObj(y -> new Position(claim.x(), y, claim.z())))
+            .collect(Collectors.toSet());
+
+    assertEquals(List.of(), formation.rows());
+    assertEquals(site.changes().keySet(), claimed);
+  }
+
+  @Test
   void holdsTheGroundUnderACarriedDeckButInTheColumnsThatItsElementHolds() {
     BridgeSite site = BridgeSite.straight("std_bents", 40).valley(40);
     site.road.put("line", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));

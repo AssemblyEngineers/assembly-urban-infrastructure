@@ -11,6 +11,8 @@ import static urban_infrastructure.authoring.check.HandBuilt.failed;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
 /// What holds a structure up: the columns of its supports and abutments, its caps, and what joins
@@ -70,6 +72,29 @@ final class CheckHoldTest {
   @Test
   void aPartOfAnotherClassIsNoSupportWhateverItsTag() {
     assertSound(HandBuilt.bridge().set(2, 11, 1, BEAM).set(2, 12, 1, HandBuilt.edge()));
+  }
+
+  @Test
+  void aLegThatEndsInTheAirReachesAsFarDownAsItsSupportSays() {
+    Set<Position> leg = Set.of(at(2, 6, 1), at(2, 7, 1), at(2, 8, 1));
+    HandBuilt whole = HandBuilt.bridge().hanging(leg, 2, 6);
+    HandBuilt cut = HandBuilt.bridge().hanging(leg, 2, 4);
+    for (Position block : leg) {
+      whole.set(block.x(), block.y(), block.z(), HandBuilt.part("t599"));
+      cut.set(block.x(), block.y(), block.z(), HandBuilt.part("t599"));
+    }
+
+    assertSound(whole);
+    assertOnly(cut.check(), SUPPORTS, at(2, 6, 1));
+  }
+
+  @Test
+  void aLegThatEndsInTheAirMayEndSoonerOnFirmGround() {
+    HandBuilt bridge = HandBuilt.bridge();
+    bridge.hanging(Set.of(at(2, 8, 1)), 2, 3).set(2, 8, 1, HandBuilt.part("t599"));
+    bridge.world(2, 7, 1, "minecraft:dirt");
+
+    assertSound(bridge);
   }
 
   @Test

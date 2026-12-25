@@ -127,7 +127,7 @@ final class BridgeWords {
     return switch (word) {
       case "over_road" -> named + " is in the way, with the clear height over it";
       // Said of a support that is left out, and of a bridge that may stand in water and is refused.
-      case "over_water" -> "a cap would be too low over water";
+      case "over_water" -> lowOverWater(design) + " would be too low over water";
       case "in_water" -> "a support would stand in water, and in_water is not yes";
       case "keep" -> "a keep box is in the way";
       case "protected" -> "a box the site protects is in the way";
@@ -151,6 +151,18 @@ final class BridgeWords {
       case "uncaptured" -> "the site ends before any rock bears the bridge";
       default -> word;
     };
+  }
+
+  /// What of a type's supports can be too low over water: a cap, a leg that ends in the air or
+  /// either.
+  private static String lowOverWater(BridgeDesign design) {
+    List<TypeSpec.Support> supports = design.type().spec().supports();
+    if (supports.stream().noneMatch(support -> support.bearing() == Supports.Bearing.NONE)) {
+      return "a cap";
+    }
+    return supports.stream().anyMatch(support -> support.cap().isPresent())
+        ? "a cap or a leg that ends in the air"
+        : "a leg that ends in the air";
   }
 
   /// The member to change for a reason, where one is.
