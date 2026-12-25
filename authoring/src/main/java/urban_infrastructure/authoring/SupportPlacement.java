@@ -10,8 +10,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.LongStream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -72,6 +75,11 @@ final class SupportPlacement {
   private Stopping leftOut;
 
   private final List<Supports.Rejection> rejections = new ArrayList<>();
+
+  /// The stations of the places where the ground holds the deck in place of a support that is left
+  /// out.
+  private final BitSet rested = new BitSet();
+
   private final Map<Position, Long> bearings = new TreeMap<>();
   private OptionalLong widest = OptionalLong.empty();
 
@@ -349,6 +357,7 @@ final class SupportPlacement {
 
     var wanted = new Wanted(row, from, here, free);
     boolean refused = free.isEmpty() && refuses(support, from, faults);
+    markRested(support, free.isEmpty() && !refused, first, last);
     int told = stops.size();
     if (refused) {
       refuse(wanted, support, faults);
@@ -367,6 +376,15 @@ final class SupportPlacement {
     return refused ? Optional.empty() : Optional.of(wanted);
   }
 
+  /// Marks where the ground holds the deck in the place of a support that is left out.
+  private void markRested(Supports.Row support, boolean omitted, int first, int last) {
+    if (omitted) {
+      IntStream.rangeClosed(first, last)
+          .filter(place -> rests(place, support))
+          .forEach(place -> rested.set(place, place + support.thick()));
+    }
+  }
+
   /// Whether a support with no free place is a fault. A fixed one always is. A repeated one is
   /// where something that would fail bars it, unless it is wanted where the deck lies on the ground
   /// and so is not needed, or all that bars it is that the ground takes it where the deck lies.
@@ -382,9 +400,24 @@ final class SupportPlacement {
                 at -> at.getValue().reason().equals("on_ground") && lies(at.getKey(), support));
   }
 
-  /// Whether the deck lies on ground at every station of a support that stands at a place.
+  /// Whether the ground holds the deck where a support would stand at a place: the deck lies on it
+  /// at every station of the support, or it is under every column of the support's own legs.
   private boolean lies(int from, Supports.Row support) {
-    return IntStream.range(from, from + support.thick()).allMatch(question.grounded()::contains);
+    return IntStream.range(from, from + support.thick()).allMatch(question.grounded()::contains)
+        || rests(from, support);
+  }
+
+  /// Whether natural ground is directly under the deck in every column of a support's legs, however
+  /// wide the deck is beside them.
+  private boolean rests(int from, Supports.Row support) {
+    return !support.legs().isEmpty()
+        && support.legs().stream()
+            .flatMapToLong(leg -> LongStream.rangeClosed(leg.from(), leg.to()))
+            .allMatch(across ->
+                IntStream.range(from, from + support.thick())
+                    .mapToObj(k -> question.walk().stretch(across, question.first() + k))
+                    .flatMap(List::stream)
+                    .allMatch(at -> question.resting().contains(SupportJudge.column(at))));
   }
 
   /// A support that water keeps out, so that `in_water` would let it stand, or would have the
@@ -468,7 +501,8 @@ final class SupportPlacement {
         (support.bearing() == Supports.Bearing.ROCK ? rock : ground).putAll(stands.bearings());
       }
     }
-    return new Supports.Answer.Placed(places, longestSpan(held), rock, ground);
+    Set<Integer> freed = rested.stream().boxed().collect(Collectors.toSet());
+    return new Supports.Answer.Placed(places, longestSpan(held), rock, ground, freed);
   }
 
   private Supports.Place leftOut(Wanted wanted, Supports.Row support) {
@@ -594,9 +628,9 @@ final class SupportPlacement {
         lies());
   }
 
-  /// The stations at which the deck lies on ground, from the structure's first.
+  /// The stations at which the ground holds the deck, from the structure's first.
   private BitSet lies() {
-    var lies = new BitSet();
+    var lies = (BitSet) rested.clone();
     question.grounded().forEach(lies::set);
     return lies;
   }

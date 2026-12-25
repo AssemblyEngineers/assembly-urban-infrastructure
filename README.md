@@ -859,9 +859,13 @@ written.
 
 [Why a solve stops](#why-a-solve-stops) gives the reason for each stop. A station where natural
 ground lies directly under every column of the deck is held by the ground. `max_span` counts it as it
-counts a support, and a repeated support wanted there is left out where it cannot stand. A bridge on
-its own path and a carried road are treated alike. Where this holds at every station of a carried
-stretch there is nothing to bridge, and the review says so.
+counts a support, and a repeated support wanted there is left out where it cannot stand. The deck is
+taken as drawn without its gaps, so this goes for a gap over ground at the deck's height too. A
+repeated support is left out in the same way, and `max_span` counts its place, where the ground lies
+directly under the deck in every column of the support's own legs, however far the deck reaches past
+that ground. A bridge on its own path and a carried road are treated alike. Where the whole deck
+lies on the ground at every station of a carried stretch there is nothing to bridge, and the review
+says so.
 
 A deck with `gaps` is not drawn there. Each column of the deck belongs to one station: the earliest
 station whose own cell it holds, or else the station nearest, along the line, to the closest point of

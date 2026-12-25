@@ -1275,13 +1275,6 @@ final class BridgeSolverTest {
         spanned.summary());
     assertEquals("span", spanned.stops().getFirst().subject().orElseThrow().member().text());
 
-    // Ground under the legs that does not reach across the deck takes them and holds no deck.
-    BridgeSite pier = BridgeSite.straight("std_piers", 40);
-    pier.bridge.put("width", 5L);
-    pier.ground = (_, z) -> Math.abs(z) <= 1 ? 63 : 40;
-    assertTrue(
-        pier.stopped().summary().endsWith("the ground takes every leg."), pier.stopped().summary());
-
     assertEquals("1 span of 1 station.", layout(BridgeSite.straight("std_beam", 4).solved()));
   }
 

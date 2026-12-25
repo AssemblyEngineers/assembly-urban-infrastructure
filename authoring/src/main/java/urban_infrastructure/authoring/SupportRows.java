@@ -259,6 +259,23 @@ final class SupportRows {
     return lowest;
   }
 
+  /// [#lowest] with a bridge's own deck drawn without its gaps, which is what says where the deck
+  /// lies on the ground.
+  Map<Position, Long> ungapped() {
+    var ungapped = new HashMap<>(lowest());
+    if (!frame.request.choices().gaps().isEmpty()) {
+      for (int station = frame.first; station <= frame.last(); station++) {
+        for (long across = frame.left; across <= frame.right; across++) {
+          for (Position at : frame.walk.stretch(across, station)) {
+            ungapped.merge(
+                new Position(at.x(), 0, at.z()), frame.world(deck.soffit(station)), Math::min);
+          }
+        }
+      }
+    }
+    return ungapped;
+  }
+
   /// The bottom of the deck, the bridge's own or a carried one, in each of its columns.
   private void underDeck(Map<Position, Long> lowest) {
     if (!(frame.request.deck() instanceof TypeDeck.Carried(long width, long deep))) {

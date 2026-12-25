@@ -4,15 +4,18 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Set;
 import org.assemblyengine.extension.api.space.Position;
 
 /// The ground of [Supports#ground].
 ///
 /// @param stands what each support does, by its row and the station of its wanted middle
+/// @param rested as in [Supports.Answer.Placed]
 record AnsweredGround(
     Map<List<Integer>, Ground.Stand> stands,
     Map<Position, Long> bearings,
     Map<Position, Long> firm,
+    Set<Integer> rested,
     Supports.Question question,
     SupportColumns columns)
     implements Ground {
@@ -29,6 +32,7 @@ record AnsweredGround(
         Map.copyOf(stands),
         answer.bearings(),
         answer.ground(),
+        answer.rested(),
         question,
         new SupportColumns(question.world(), true));
   }
@@ -64,7 +68,8 @@ record AnsweredGround(
 
   @Override
   public boolean liesUnder(int station) {
-    return question.grounded().contains(station - question.first());
+    int counted = station - question.first();
+    return question.grounded().contains(counted) || rested.contains(counted);
   }
 
   /// A bridge asks for no surface, so this is the bearing.

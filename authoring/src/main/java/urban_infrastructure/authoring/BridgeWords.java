@@ -195,7 +195,7 @@ final class BridgeWords {
       Set<Integer> lying,
       CheckReport report) {
     var text = new StringBuilder();
-    List<int[]> held = held(design, layout, lying);
+    List<int[]> held = held(design, layout, lying, placed.rested());
     // Only a carried stretch can have nothing to bridge: a path of its own is the bridge's to
     // build.
     if (!design.stretch().isEmpty()
@@ -290,7 +290,8 @@ final class BridgeWords {
   }
 
   /// The first and last station of the stretch that each abutment and standing support covers.
-  private static List<int[]> held(BridgeDesign design, TypeLayout layout, Set<Integer> lying) {
+  private static List<int[]> held(
+      BridgeDesign design, TypeLayout layout, Set<Integer> lying, Set<Integer> rested) {
     TypeSpec.Ends ends = design.type().spec().abutments();
     int length = design.line().last() - design.line().first();
     var held = new ArrayList<int[]>();
@@ -306,6 +307,7 @@ final class BridgeWords {
       }
     }
     lying.forEach(station -> held.add(new int[] {station, station}));
+    rested.forEach(station -> held.add(new int[] {station, station}));
     held.sort(Comparator.comparingInt(stations -> stations[0]));
     return held;
   }

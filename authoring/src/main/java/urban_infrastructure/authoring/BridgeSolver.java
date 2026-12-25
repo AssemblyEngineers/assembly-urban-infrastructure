@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Lowered;
@@ -137,9 +138,27 @@ final class BridgeSolver implements Solver {
         record.encode(file));
   }
 
-  /// The stations, counted from the first, at which the deck lies directly on natural ground: under
-  /// every one of its columns, below the lowest block of it and of what hangs from it.
-  private static Set<Integer> lying(BridgeDesign design, Supports.Walked walk) {
+  /// The columns, at height 0, in which natural ground is directly under the lowest block of the
+  /// deck and of what hangs from it. A gap changes nothing here, since the ground is where it is
+  /// with the deck or without.
+  private static Set<Position> resting(BridgeDesign design, Map<Position, Long> ungapped) {
+    return ungapped.entrySet().stream()
+        .filter(column ->
+            grounded(
+                design,
+                new Position(column.getKey().x(), column.getValue() - 1, column.getKey().z())))
+        .map(Map.Entry::getKey)
+        .collect(Collectors.toSet());
+  }
+
+  /// The stations, counted from the first, at which the deck lies directly on natural ground: every
+  /// one of its columns rests on it. The walk of a carried stretch reaches past its ends, where it
+  /// has no deck to hold.
+  private static Set<Integer> lying(
+      BridgeDesign design,
+      Supports.Walked walk,
+      Map<Position, Long> ungapped,
+      Set<Position> resting) {
     StructureLine line = design.line();
     SupportRows asked = design.asked();
     var lying = new HashSet<Integer>();
@@ -148,21 +167,12 @@ final class BridgeSolver implements Solver {
       if (LongStream.rangeClosed(asked.left(), asked.right())
           .boxed()
           .flatMap(across -> walk.stretch(across, at).stream())
-          .allMatch(column -> lies(design, column))) {
+          .map(column -> new Position(column.x(), 0, column.z()))
+          .allMatch(column -> resting.contains(column) || !ungapped.containsKey(column))) {
         lying.add(station - line.first());
       }
     }
     return lying;
-  }
-
-  /// Whether natural ground is directly under a column of a station's cells. The walk of a carried
-  /// stretch reaches past its ends, where it has no deck to hold, and a column of the bridge's own
-  /// deck that has none is a gap's.
-  private static boolean lies(BridgeDesign design, Position column) {
-    Long bottom = design.asked().lowest().get(new Position(column.x(), 0, column.z()));
-    return bottom == null
-        ? !design.stretch().isEmpty()
-        : grounded(design, new Position(column.x(), bottom - 1, column.z()));
   }
 
   private static boolean grounded(BridgeDesign design, Position at) {
@@ -175,6 +185,8 @@ final class BridgeSolver implements Solver {
     StructureLine line = design.line();
     SupportRows asked = design.asked();
     Supports.Walked walk = Supports.walked(line, design.problem()::lower, design.request().roles());
+    Map<Position, Long> ungapped = asked.ungapped();
+    Set<Position> resting = resting(design, ungapped);
     return new Supports.Question(
         walk,
         line.first(),
@@ -194,7 +206,8 @@ final class BridgeSolver implements Solver {
         // The world is that before the bridge, so nothing in it is the bridge's own. What the
         // carried element has built of its deck is the site's too, and in no support's way.
         SupportWorld.of(design.world(), design.ground(), design::builtByHost, WORLD_BOTTOM),
-        lying(design, walk));
+        lying(design, walk, ungapped, resting),
+        resting);
   }
 
   /// One answer: the solved file, the formation beside it and the store that is bound to the file.

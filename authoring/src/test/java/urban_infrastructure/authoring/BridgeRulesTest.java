@@ -580,6 +580,64 @@ final class BridgeRulesTest {
     assertEquals("max_span", member(thin.stopped()));
   }
 
+  @Test
+  void needsNoSupportInAGapOverGroundAtTheDecksHeight() {
+    BridgeSite site = own("", 39);
+    site.bridge.put("width", 5L);
+    site.ground = (x, _) -> x >= 10 && x <= 30 ? 63 : 40;
+    site.bridge.put("gaps", List.of(Map.of("from", 12L, "to", 28L)));
+
+    String summary = built(site, site.solved()).summary();
+
+    assertTrue(summary.contains("the ground takes every leg"), summary);
+  }
+
+  @Test
+  void countsNoStationOfAGapOverAGorgeAsHeld() {
+    BridgeSite site = own("max_span = 8", 40);
+    site.bridge.put("keep", List.of(new Box(new Position(9, 45, -4), new Position(31, 58, 4))));
+    site.bridge.put("gaps", List.of(Map.of("from", 9L, "to", 31L)));
+
+    assertEquals("max_span", member(site.stopped()));
+  }
+
+  @Test
+  void needsNoSupportWhereTheGroundTakesItsLegsThoughTheDeckReachesPastIt() {
+    // Ground under the middle of the deck only, and a bank that runs out from under it on a slant.
+    BridgeSite middle = own("max_span = 8", 40);
+    middle.bridge.put("width", 5L);
+    middle.ground = (_, z) -> Math.abs(z) <= 1 ? 63 : 40;
+    BridgeSite slant = own("", 49);
+    slant.bridge.put("width", 9L);
+    slant.ground = (x, z) -> x + 2 * z <= 15 ? 63 : 40;
+
+    for (BridgeSite site : List.of(middle, slant)) {
+      String summary = built(site, site.solved()).summary();
+      assertTrue(summary.contains("the ground takes every leg"), summary);
+    }
+  }
+
+  @Test
+  void oneLyingPlaceInReachDoesNotExcuseASupportWantedElsewhere() {
+    // A ridge two stations long past where the support is wanted, with water too close under a
+    // cap wherever the ground does not stand.
+    BridgeSite site = BridgeSite.straight("std_bents", 40);
+    site.bridge.put("in_water", 1);
+    site.bridge.put("width", 5L);
+    site.ground = (x, _) -> x >= 17 && x <= 18 ? 63 : 40;
+    for (long x = 7; x <= 21; x++) {
+      for (long z = -10; z <= 10; z++) {
+        for (long y = 41; y <= 57 && (x < 17 || x > 18); y++) {
+          site.blocks.put(new Position(x, y, z), "minecraft:water");
+        }
+      }
+    }
+
+    String summary = site.stopped().summary();
+
+    assertTrue(summary.contains("a cap would be too low over water"), summary);
+  }
+
   /// A bridge on a copy of the type on piers whose legs end in the air, so many blocks down.
   private static BridgeSite hanging(long down) {
     BridgeSite site = own("", 40);

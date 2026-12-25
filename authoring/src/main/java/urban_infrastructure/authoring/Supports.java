@@ -375,6 +375,9 @@ public final class Supports {
   /// @param grounded the stations, counted from `first`, at which the deck lies directly on natural
   ///   ground. The ground bears it there as a support does: `max_span` counts it as one, and a
   ///   repeated support wanted there that cannot stand is left out
+  /// @param resting the columns, at height 0, in which natural ground is directly under the lowest
+  ///   block of the deck and of what hangs from it. A repeated support whose own legs all stand in
+  ///   such columns counts as on the ground there too
   public record Question(
       Walked walk,
       int first,
@@ -392,7 +395,8 @@ public final class Supports {
       List<Below> below,
       KeepOut keepOut,
       SupportWorld world,
-      Set<Integer> grounded) {
+      Set<Integer> grounded,
+      Set<Position> resting) {
     /// Checks the values and copies the collections.
     public Question {
       Objects.requireNonNull(walk, "a question needs the walked line");
@@ -416,6 +420,7 @@ public final class Supports {
       Objects.requireNonNull(keepOut, "a question needs the boxes to keep off");
       Objects.requireNonNull(world, "a question needs the world");
       grounded = Set.copyOf(grounded);
+      resting = Set.copyOf(resting);
     }
 
     /// A question of a structure that does not lie on the ground.
@@ -453,6 +458,7 @@ public final class Supports {
           below,
           keepOut,
           world,
+          Set.of(),
           Set.of());
     }
   }
@@ -467,17 +473,22 @@ public final class Supports {
     ///   structure, a support or a cap, by the column at height 0
     /// @param ground the height of the highest firm ground in each column of a support that does
     ///   not ask for rock, and has some within its reach
+    /// @param rested the stations, counted from the first, of the places where a repeated support
+    ///   that is left out would have the ground under every column of its legs, which holds the
+    ///   deck there in its place
     record Placed(
         List<Place> places,
         long longestSpan,
         Map<Position, Long> bearings,
-        Map<Position, Long> ground)
+        Map<Position, Long> ground,
+        Set<Integer> rested)
         implements Answer {
       /// Copies the collections.
       public Placed {
         places = List.copyOf(places);
         bearings = Map.copyOf(bearings);
         ground = Map.copyOf(ground);
+        rested = Set.copyOf(rested);
       }
     }
 
