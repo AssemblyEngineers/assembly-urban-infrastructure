@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.VanillaTraits;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -20,9 +21,11 @@ import urban_infrastructure.SolvedCell;
 /// the blocks that touch by their faces.
 ///
 /// The Engine is asked again for as long as more goes, and only then are the pieces made, so that
-/// no block is taken before it is known what it hangs together with. A piece that holds a block
-/// somebody built stays whole, its natural blocks too, since a solve cannot tell what else will
-/// hold it, and the plan judges it. A piece of natural blocks only goes.
+/// no block is taken before it is known what it hangs together with. A piece of natural blocks only
+/// goes. A piece that holds a block somebody built stays, its other natural blocks too, since a
+/// solve cannot tell what else will hold it, and the plan judges it. Snow and plants are the
+/// exception: one goes with the block under it, whatever it touches at its side, which never held
+/// it.
 final class LeftOnNothing {
   private static final BlockState WATER = new BlockState("minecraft:water", Map.of("level", "0"));
 
@@ -40,11 +43,11 @@ final class LeftOnNothing {
   /// Blocks left on nothing that touch.
   ///
   /// @param cells the cells of its blocks, the first of them by x, then z, then y in front
-  /// @param natural the blocks of it that can go with their support, by their cells
-  record Piece(List<Position> cells, Map<Position, BlockState> natural) {
-    /// Whether it holds a block that is not natural, which keeps the whole of it.
-    boolean stays() {
-      return natural.size() < cells.size();
+  /// @param taken the blocks of it that go with their support, by their cells
+  record Piece(List<Position> cells, Map<Position, BlockState> taken) {
+    /// The cells of the blocks of it that stay.
+    List<Position> kept() {
+      return cells.stream().filter(at -> !taken.containsKey(at)).toList();
     }
 
     /// Whether a block of it has a face on one of some cells.
@@ -100,7 +103,7 @@ final class LeftOnNothing {
         more = true;
       }
     }
-    return joined(found);
+    return joined(found, removed, put);
   }
 
   /// Takes the block at a cell off the plan where the plan would give it back as ground, which the
@@ -115,7 +118,10 @@ final class LeftOnNothing {
     return true;
   }
 
-  private static List<Piece> joined(TreeMap<Position, Optional<BlockState>> found) {
+  private static List<Piece> joined(
+      TreeMap<Position, Optional<BlockState>> found,
+      Set<Position> removed,
+      Map<Position, BlockState> put) {
     var pieces = new ArrayList<Piece>();
     var seen = new HashSet<Position>();
     for (Position first : found.keySet()) {
@@ -134,9 +140,32 @@ final class LeftOnNothing {
           }
         }
       }
-      pieces.add(new Piece(cells, natural));
+      boolean built = natural.size() < cells.size();
+      pieces.add(new Piece(cells, built ? unheld(natural, found, removed, put) : natural));
     }
     return pieces;
+  }
+
+  /// The snow and plants among some natural blocks of a piece whose block underneath goes: one that
+  /// the plan takes or replaces, or one of these. They are gone through from the lowest of each
+  /// column up.
+  private static Map<Position, BlockState> unheld(
+      TreeMap<Position, BlockState> natural,
+      Map<Position, Optional<BlockState>> found,
+      Set<Position> removed,
+      Map<Position, BlockState> put) {
+    var unheld = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);
+    natural.forEach((at, block) -> {
+      var under = new Position(at.x(), at.y() - 1, at.z());
+      boolean goes =
+          found.containsKey(under)
+              ? unheld.containsKey(under)
+              : removed.contains(under) || put.containsKey(under);
+      if (goes && VanillaTraits.foliage().contains(block.block())) {
+        unheld.put(at, block);
+      }
+    });
+    return unheld;
   }
 
   private static Position beside(Position at, Position side) {

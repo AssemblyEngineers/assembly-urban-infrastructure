@@ -71,7 +71,7 @@ final class StructureClearing {
       }
       cells.addAll(bare);
       for (Position at : left) {
-        take(context, cells, at);
+        take(context, cells, gone, at);
       }
     }
   }
@@ -221,7 +221,10 @@ final class StructureClearing {
 
   /// Adds a plant, or a leaf or vine, that a removal leaves on nothing. Taking one of those fells
   /// no tree, and nothing else can be taken so.
-  private static void take(StructureContext context, Set<Position> cells, Position at) {
+  ///
+  /// @param gone the cells that the clearing empties
+  private static void take(
+      StructureContext context, Set<Position> cells, List<Position> gone, Position at) {
     String block = block(context, at);
     boolean loose =
         VanillaTraits.foliage().contains(block)
@@ -232,12 +235,23 @@ final class StructureClearing {
     }
     String reason =
         context.subject()
-            + " cannot clear its trees: the "
+            + " cannot clear its "
+            + (heldByTree(context, gone, at) ? "trees" : "plants or snow")
+            + ": the "
             + block
             + " at "
             + StructureBlocks.told(at)
             + " would be left on nothing.";
     throw new Refusal(reason, new Box(at, at)).at(context.design().line().source());
+  }
+
+  /// Whether it is the trees among the cells emptied that would leave a block on nothing.
+  private static boolean heldByTree(StructureContext context, List<Position> gone, Position at) {
+    List<Position> trees =
+        gone.stream()
+            .filter(cell -> context.captured(cell).filter(SupportBlocks::tree).isPresent())
+            .toList();
+    return !trees.isEmpty() && context.problem().stranded(trees).contains(at);
   }
 
   private static boolean wood(String block) {

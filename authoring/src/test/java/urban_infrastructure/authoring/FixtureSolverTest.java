@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -622,6 +623,126 @@ final class FixtureSolverTest {
     Solved solved = site.read(moved);
     assertEquals(Optional.empty(), writes(solved, at(24, 42, 0)));
     assertEquals(Optional.empty(), writes(solved, at(24, 43, 0)));
+  }
+
+  @Test
+  void snowOnAPartThatGoesGoesThoughABuiltBlockStandsBesideIt() {
+    FixtureSite site = movedFromUnder("minecraft:snow", 24);
+    site.put(at(23, 42, 0), new BlockState("minecraft:torch", Map.of()));
+    site.hung.put(at(23, 42, 0), List.of(at(24, 41, 0)));
+
+    Solution moved = site.solved();
+
+    assertTrue(moved.summary().contains(" 1 block that is not its own "), moved.summary());
+    Solved solved = site.read(moved);
+    assertEquals(Optional.of("none"), writes(solved, at(24, 42, 0)));
+    assertEquals(Optional.empty(), writes(solved, at(23, 42, 0)));
+  }
+
+  @Test
+  void aPlantWhoseSoilStaysStaysWithIt() {
+    FixtureSite site = movedFromUnder("minecraft:dirt", 24);
+    site.put(at(24, 43, 0), new BlockState("minecraft:poppy", Map.of()));
+    site.hung.put(at(24, 43, 0), List.of(at(24, 42, 0)));
+    site.put(at(23, 42, 0), new BlockState("minecraft:torch", Map.of()));
+    site.hung.put(at(23, 42, 0), List.of(at(24, 41, 0)));
+
+    Solution moved = site.solved();
+
+    assertTrue(moved.summary().contains(" 3 blocks that are not its own "), moved.summary());
+    assertEquals(Optional.empty(), writes(site.read(moved), at(24, 43, 0)));
+  }
+
+  @Test
+  void theFirstBlockThatStaysIsNamedWhereSnowOfAnEarlierPieceGoes() {
+    FixtureSite site = movedFromUnder("minecraft:snow", 24);
+    // The snow on the post at x 24 has a torch beside it at x 25, and another torch stands apart.
+    for (Position at : List.of(at(25, 42, 0), at(24, 41, 1))) {
+      site.put(at, new BlockState("minecraft:torch", Map.of()));
+      site.hung.put(at, List.of(at(24, 41, 0)));
+    }
+
+    String summary = site.solved().summary();
+
+    assertTrue(summary.contains(" the first the minecraft:torch at [24, 41, 1]."), summary);
+  }
+
+  @Test
+  void aRowOfSnowGoesThoughOnlyItsFarEndTouchesThePart() {
+    FixtureSite site = movedFromUnder("minecraft:snow", 24);
+    site.put(at(23, 42, 0), new BlockState("minecraft:snow", Map.of()));
+    site.hung.put(at(23, 42, 0), List.of(at(24, 41, 0)));
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(Optional.of("none"), writes(solved, at(23, 42, 0)));
+  }
+
+  @Test
+  void leavesAndVinesOnAPartThatMovesAwayAreNotTaken() {
+    FixtureSite site = movedFromUnder("minecraft:oak_leaves", 24);
+    site.put(at(0, 42, 0), new BlockState("minecraft:vine", Map.of()));
+    site.hung.put(at(0, 42, 0), List.of(at(0, 41, 0)));
+
+    Solution moved = site.solved();
+
+    assertTrue(moved.summary().contains(" 2 blocks that are not its own "), moved.summary());
+    Solved solved = site.read(moved);
+    assertEquals(Optional.empty(), writes(solved, at(24, 42, 0)));
+    assertEquals(Optional.empty(), writes(solved, at(0, 42, 0)));
+  }
+
+  @Test
+  void snowGoesWhereAPlantComesBackUnderIt() {
+    var site = FixtureSite.path(48);
+    site.blocks.put(at(24, 41, 0), "minecraft:short_grass");
+    site.build(site.solved());
+    site.lamps.put("path", List.of(at(0, 40, 10), at(48, 40, 10)));
+    site.put(at(24, 42, 0), new BlockState("minecraft:snow", Map.of()));
+    site.put(at(23, 42, 0), new BlockState("minecraft:torch", Map.of()));
+    // The fake takes any block that is put as one that holds, so both hang on another post.
+    site.hung.put(at(24, 42, 0), List.of(at(48, 41, 0)));
+    site.hung.put(at(23, 42, 0), List.of(at(48, 41, 0)));
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(Optional.of("minecraft:short_grass"), writes(solved, at(24, 41, 0)));
+    assertEquals(Optional.of("none"), writes(solved, at(24, 42, 0)));
+  }
+
+  @Test
+  void snowBesideAPartThatStoodOnSnowGoesWhereNeitherCanStand() {
+    var site = FixtureSite.path(48);
+    site.blocks.put(at(24, 41, 0), "minecraft:snow");
+    site.build(site.solved());
+    site.lamps.put("path", List.of(at(0, 40, 10), at(48, 40, 10)));
+    site.put(at(23, 41, 0), new BlockState("minecraft:snow", Map.of()));
+    site.hung.put(at(23, 41, 0), List.of(at(48, 41, 0)));
+    site.hung.put(at(24, 41, 0), List.of(at(48, 41, 0)));
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(Optional.of("none"), writes(solved, at(24, 41, 0)));
+    assertEquals(Optional.of("none"), writes(solved, at(23, 41, 0)));
+  }
+
+  @Test
+  void snowUnderEveryPartStaysAwayWhereTheHostTakesWhatHeldIt() {
+    FixtureSite site = FixtureSlotTest.lamps(FixtureSlotTest.wall(List.of()), "rail");
+    var coping = new ArrayList<Position>();
+    for (long x = 0; x <= 24; x += 4) {
+      coping.add(at(x, 41, 0));
+      site.put(at(x, 42, 0), new BlockState("minecraft:snow", Map.of()));
+    }
+    site.build(site.solved());
+    site.arch = FixtureSlotTest.wall(List.of(), 1, coping);
+    for (Position at : coping) {
+      site.hung.put(at(at.x(), 42, 0), List.of(at));
+    }
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(Optional.of("none"), writes(solved, at(0, 42, 0)));
   }
 
   @Test

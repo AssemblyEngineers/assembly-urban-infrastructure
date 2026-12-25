@@ -348,15 +348,28 @@ def plain(block):
     return {"block": f"minecraft:{block}", "properties": {}}
 
 
-def with_snow(site, inputs):
-    """The inputs with a registry that lists snow, in its layers, and a poppy."""
+def with_snow(site, inputs, held=False):
+    """The inputs with a registry that lists snow, in its layers, and a poppy. Snow that is `held`
+    needs the block under it, as in the game."""
     registry, snapshot = inputs[1], inputs[3]
     registries = site / ".ae/registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
     layers = {"default": {"layers": "1"}, "properties": {"layers": [str(n) for n in range(1, 9)]}}
-    listed["blocks"]["minecraft:snow"] = family(False) | {"states": layers}
+    snow = family(False) | {"states": layers}
+    if held:
+        snow["traits"]["support"] = [{"direction": "down", "when": {}}]
+    listed["blocks"]["minecraft:snow"] = snow
     listed["blocks"].setdefault("minecraft:poppy", family(False))
     return ("--registry", save_capture(registries, listed), "--snapshot", snapshot)
+
+
+def in_the_air(world, snow):
+    """The cells of some snow where it is still there with air under it."""
+    return sorted(
+        (x, y, z)
+        for x, y, z in snow
+        if world[x, y, z]["block"] == SNOW["block"] and world[x, y - 1, z] == AIR
+    )
 
 
 def snow_on(cells):
@@ -731,6 +744,65 @@ def lamps_on_a_moved_wall(runtime, target):
         assert now == there, differences(now, there)
 
 
+def snow_between_two_sets_on_a_moved_bridge(runtime, target):
+    """Snow on a truss's chords, between the lamps of one set and the posts of another, goes with
+    the chords in one stale solve and one plan, though each set takes the other's parts for blocks
+    that somebody built."""
+    ae = runtime / "ae"
+    on_chords = ("carries = arch", "slot = chord", "every = 6")
+    sets = fixtures("lamps", *on_chords, "part = lamp_single", "to = 13")
+    sets += fixtures("posts", *on_chords, "part = bollard", "from = 14")
+    designs = LAMPS_ON_ARCH | {"posts": ("lamps.ae", STRUCTURE_FILES)}
+    truss = "type = std_truss"
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, fixture_bridge.own("arch", 16, truss))
+        (site / "lamps.ae").write_text(sets)
+        inputs = fixture_bridge.selectors(site)
+        fixture_bridge.solve_and_accept(ae, site, inputs, designs)
+        cells, _ = planned(ae, site, inputs)
+        first = build(ae, site, inputs)
+        parts = set(cells["lamps"]) | set(cells["posts"])
+        chords = max(y for _, y, _ in cells["arch"])
+        snow = {at: SNOW for at in snow_on(cells["arch"]) if at[1] == chords + 1 and at not in parts}
+        snowed = with_hand_built(site, with_snow(site, first, held=True), snow)
+
+        (site / "bridge.ae").write_text(fixture_bridge.own("arch", 24, truss))
+        fixture_bridge.solve_and_accept(ae, site, snowed, designs)
+        now = cells_of_capture(site, build(ae, site, snowed)[3])
+        assert not in_the_air(now, snow), in_the_air(now, snow)
+
+
+def snow_on_a_moved_wall_under_two_sets(runtime, target):
+    """Snow that lay on a wall's coping before two sets of fixtures were built on it goes when the
+    wall moves, between the sets and under their parts, in one stale solve and one plan."""
+    ae = runtime / "ae"
+    designs = {name: (f"{name}.ae", STRUCTURE_FILES) for name in ("dyke", "lamps")}
+    designs["posts"] = ("lamps.ae", STRUCTURE_FILES)
+    on_coping = ("carries = dyke", "slot = coping", "every = 6")
+    sets = fixtures("lamps", *on_coping, "part = lamp_single", "to = 5")
+    sets += fixtures("posts", *on_coping, "part = bollard", "from = 6")
+    with private_site(target) as site:
+        world = Walled(ae, site)
+        world.inputs = with_snow(site, world.inputs, held=True)
+        (site / "dyke.ae").write_text(wall(12))
+        fixture_bridge.solve_and_accept(ae, site, world.inputs, {"dyke": designs["dyke"]})
+        walled = build(ae, site, world.inputs)
+        stood = cells_of_capture(site, walled[3])
+        # On the coping alone: the test wall gives ground back beside itself whatever lies on it.
+        snow = snow_on(
+            at for at, content in stood.items() if at[2] == 12 and content != world.start[at]
+        )
+        snowed = with_hand_built(site, walled, snow)
+        (site / "lamps.ae").write_text(sets)
+        fixture_bridge.solve_and_accept(ae, site, snowed, designs)
+        built = build(ae, site, snowed, allowed=("nothing_written",))
+
+        (site / "dyke.ae").write_text(wall(14))
+        fixture_bridge.solve_and_accept(ae, site, built, designs)
+        now = cells_of_capture(site, build(ae, site, built)[3])
+        assert not in_the_air(now, snow), in_the_air(now, snow)
+
+
 def waterlogged(content, wet=True):
     properties = content["properties"] | {"waterlogged": "true" if wet else "false"}
     return {"block": content["block"], "properties": properties}
@@ -975,6 +1047,8 @@ FIXTURE_CHECKS = (
     blocks_on_built_lamps,
     a_carried_road_and_lamps_on_a_widened_bridge,
     lamps_on_a_moved_wall,
+    snow_between_two_sets_on_a_moved_bridge,
+    snow_on_a_moved_wall_under_two_sets,
     a_wet_bollard,
     a_wet_lamp_on_a_parapet,
     water_that_rises_and_falls,

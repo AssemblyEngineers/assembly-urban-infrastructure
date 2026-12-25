@@ -290,9 +290,28 @@ final class BridgeRecordTest {
     Stopped stopped = site.stopped();
 
     assertEquals(
-        "The bridge arch cannot clear its trees: the minecraft:oak_sign at [12, 90, 0] would be left"
-            + " on nothing.",
+        "The bridge arch cannot clear its plants or snow: the minecraft:oak_sign at [12, 90, 0]"
+            + " would be left on nothing.",
         stopped.summary());
+  }
+
+  @Test
+  void namesTheTreesWhereCuttingOneWouldLeaveABlockOnNothing() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    var low = new Position(12, 72, 0);
+    var sign = new Position(12, 90, 0);
+    // A leaf in the room over the deck, on a branch whose trunk is beside it.
+    site.blocks.put(new Position(12, 72, 3), "minecraft:oak_log");
+    for (long z = 1; z <= 2; z++) {
+      site.blocks.put(new Position(12, 72, z), "minecraft:oak_leaves");
+    }
+    site.blocks.put(low, "minecraft:oak_leaves");
+    site.blocks.put(sign, "minecraft:oak_sign");
+    site.stranded = (gone, _) -> gone.contains(low) ? List.of(sign) : List.of();
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(stopped.summary().contains(" cannot clear its trees: "), stopped.summary());
   }
 
   @Test
@@ -565,6 +584,39 @@ final class BridgeRecordTest {
         moved.summary());
     List<SolvedCell> cells = expecting(site.accept(moved));
     assertTrue(cells.stream().noneMatch(cell -> cell.at().equals(fence) || cell.at().equals(snow)));
+  }
+
+  @Test
+  void takesSnowOffADeckThatGoesThoughABuiltBlockStandsBesideIt() {
+    var torch = new Position(20, 65, 0);
+    var snow = new Position(21, 65, 0);
+    BridgeSite site = movedFromUnder("minecraft:torch", torch);
+    site.blocks.put(snow, "minecraft:snow");
+    var under = new Position(20, 64, 0);
+    site.stranded = (gone, _) -> gone.contains(under) ? List.of(torch, snow) : List.of();
+
+    Solution moved = site.solved();
+
+    assertTrue(moved.summary().contains(" 1 block that is not its own "), moved.summary());
+    List<SolvedCell> cells = expecting(site.accept(moved));
+    assertTrue(cells.stream().anyMatch(cell -> cell.at().equals(snow)));
+    assertTrue(cells.stream().noneMatch(cell -> cell.at().equals(torch)));
+  }
+
+  @Test
+  void namesTheFirstBlockThatStaysWhereSnowOfAnEarlierPieceGoes() {
+    var snow = new Position(20, 65, 0);
+    var beside = new Position(21, 65, 0);
+    var apart = new Position(20, 65, 2);
+    BridgeSite site = movedFromUnder("minecraft:snow", snow);
+    site.blocks.put(beside, "minecraft:torch");
+    site.blocks.put(apart, "minecraft:torch");
+    var under = new Position(20, 64, 0);
+    site.stranded = (gone, _) -> gone.contains(under) ? List.of(snow, beside, apart) : List.of();
+
+    String summary = site.solved().summary();
+
+    assertTrue(summary.contains(" the first the minecraft:torch at [20, 65, 2]."), summary);
   }
 
   @Test

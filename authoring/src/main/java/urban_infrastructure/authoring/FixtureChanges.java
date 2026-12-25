@@ -97,9 +97,9 @@ record FixtureChanges(
   /// Takes the natural blocks that rest on what the element takes away and on nothing else, such as
   /// snow on a lamp that moves, by the rule of a structure's [pieces][LeftOnNothing]. The host's
   /// blocks stand, and what the host empties is its own to see to, so only a piece that touches a
-  /// cell that the element empties is its concern.
+  /// cell that the element gives up is its concern.
   ///
-  /// @return the cells of the pieces that stay
+  /// @return the cells of the blocks that stay
   private static List<Position> takeWhatRestsOnWhatGoes(
       Problem problem,
       FixtureWorld world,
@@ -118,8 +118,8 @@ record FixtureChanges(
         put.put(at, cell.part().content());
       }
     });
-    // Without a query the answer does not depend on what the host empties.
-    if (going.isEmpty()) {
+    // An element that changes no cell has no piece of its own, so nothing is asked.
+    if (cells.isEmpty()) {
       return List.of();
     }
 
@@ -134,23 +134,23 @@ record FixtureChanges(
             at -> !set.containsKey(at) && !world.host().containsKey(at),
             at -> LeftOnNothing.writeOff(record, cells, at),
             at -> goingWithItsSupport(problem, world, at));
+    // A cell that gets ground back is given up too, whether or not that ground can stay there.
+    going.addAll(cells.keySet());
 
     var staying = new ArrayList<Position>();
     for (LeftOnNothing.Piece piece : pieces) {
       if (!piece.touches(going)) {
         continue;
       }
-      if (piece.stays()) {
-        staying.addAll(piece.cells());
-      } else {
-        piece
-            .natural()
-            .forEach((at, there) -> {
-              cells.put(at, new SolvedCell(at, there, null));
-              cleared.add(at);
-            });
-      }
+      piece
+          .taken()
+          .forEach((at, there) -> {
+            cells.put(at, new SolvedCell(at, there, null));
+            cleared.add(at);
+          });
+      staying.addAll(piece.kept());
     }
+    staying.sort(ORDER);
     return staying;
   }
 

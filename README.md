@@ -438,9 +438,12 @@ Engine's rules: it cannot be applied where one would be left floating (`AE4090`)
 where one that falls, such as an anvil, would be left over a cell that is emptied (`AE4162`).
 Natural ground, plants and snow that hang on what a solve takes away go with it, for a structure and
 for fixtures, as snow on a lamp does when the lamp moves. A structure takes leaves, vines and a log
-that grown leaves touch in the same way, and fixtures leave those. Where such blocks touch a block
-that somebody built, face to face, they all stay, as soil does under a torch. Felling a tree is
-stricter: a solve stops where that would leave on nothing anything but plants, leaves and vines.
+that grown leaves touch in the same way, and fixtures leave those. Where rock, soil, leaves or logs
+touch a block that somebody built, face to face, they all stay with what stands on them, as soil does
+under a torch. Snow and a plant that stand on what the solve takes away go even so, since a block
+beside them never held them.
+Clearing a structure's way is stricter: a solve stops where taking a tree, a plant or snow out of it
+would leave on nothing anything but plants, leaves and vines, such as planks on snow on a deck.
 
 A rule that is none of these is a default of a type or a setting that a person can change, or it is
 not there. Each later kind of structure follows this, and a new stop or row joins the tables here with

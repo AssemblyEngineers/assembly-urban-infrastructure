@@ -225,14 +225,14 @@ record StructureChanges(
   /// Sees to what the plan would leave on nothing, with all that it puts in place: the structure's
   /// parts, the ground given back and the water. Ground that could not stand, such as snow from the
   /// crown of a felled tree, stays away and is still owed. What else is left goes with its support
-  /// where all of its [piece][LeftOnNothing] is plants and natural blocks. Logs that no grown leaf
-  /// touches count as built. The cells of a carried deck are the host's.
+  /// by the rule of its [piece][LeftOnNothing]. Logs that no grown leaf touches count as built. The
+  /// cells of a carried deck are the host's.
   ///
-  /// A piece that holds a block somebody built, such as a torch or a lamp, stays whole. The block
-  /// may be one that goes with another element's solve, which the structure cannot tell, so the
-  /// plan judges it.
+  /// A block somebody built, such as a torch or a lamp, stays, and so does the rest of its piece
+  /// but for snow and plants that lose the block under them. It may be one that goes with another
+  /// element's solve, which the structure cannot tell, so the plan judges it.
   ///
-  /// @return the cells of the pieces that stay
+  /// @return the cells of the blocks that stay
   private static List<Position> takeWhatIsLeftOnNothing(
       StructureContext context,
       StructureRecord record,
@@ -261,17 +261,15 @@ record StructureChanges(
 
     var staying = new ArrayList<Position>();
     for (LeftOnNothing.Piece piece : pieces) {
-      if (piece.stays()) {
-        staying.addAll(piece.cells());
-      } else {
-        piece
-            .natural()
-            .forEach((at, there) -> {
-              cells.put(at, new SolvedCell(at, there, null));
-              cleared.add(at);
-            });
-      }
+      piece
+          .taken()
+          .forEach((at, there) -> {
+            cells.put(at, new SolvedCell(at, there, null));
+            cleared.add(at);
+          });
+      staying.addAll(piece.kept());
     }
+    staying.sort(ORDER);
     return staying;
   }
 
