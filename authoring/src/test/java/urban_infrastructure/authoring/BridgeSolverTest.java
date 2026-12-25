@@ -438,6 +438,23 @@ final class BridgeSolverTest {
     assertEquals("path", member(stopped));
   }
 
+  @Test
+  void countsTheStationOfAPierInWaterFromTheStartOfTheCarriedLine() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (_, _) -> 40;
+    flood(site, 3, 37);
+    // The stretch starts 20 stations along the road that it carries.
+    site.road.put("line", List.of(new Position(-20, 64, 0), new Position(60, 64, 0)));
+    site.road.put("width", 3L);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+    site.bridge.put("from", 20L);
+    site.bridge.put("to", 60L);
+
+    assertEquals(wetStop(29), site.stopped().summary());
+  }
+
   private static String wetStop(int station) {
     return "The bridge arch has no layout: at station "
         + station

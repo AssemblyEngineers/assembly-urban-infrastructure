@@ -301,7 +301,8 @@ final class BridgeWater {
     return new BlockState(state.block(), properties);
   }
 
-  private static Part waterlogged(Part part) {
+  /// The part with its block waterlogged, and everything else that the kit says of it.
+  static Part waterlogged(Part part) {
     return new Part(
         part.role(), part.tag(), filled(part.content()), part.firmness(), part.payload());
   }
