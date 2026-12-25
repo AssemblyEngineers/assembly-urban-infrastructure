@@ -179,14 +179,15 @@ def large_spans(ae, site):
 
     results = solve_stale(ae, site, inputs, timeout=LARGE_TIMEOUT)
     assert sorted(results) == sorted(course.name for course in COURSES), sorted(results)
-    for course in COURSES:
-        result = results[course.name]
-        assert result["outcome"] == "done", (course.name, result)
+    types = {course.name: course.type for course in COURSES}
+    # In the order the jobs ran, which is the order the bridges' store takes their files.
+    for name, result in results.items():
+        assert result["outcome"] == "done", (name, result)
         # A support that was left out would follow the spans in the summary.
-        spans = {"std_arch": "1 span of", "std_suspension": "3 spans, the longest"}[course.type]
+        spans = {"std_arch": "1 span of", "std_suspension": "3 spans, the longest"}[types[name]]
         said = result["report"]["summary"]
-        assert re.fullmatch(rf"{spans} \d+ stations\.{re.escape(CHECKED)}", said), (course.name, said)
-        accept_solution(site, result, course.name, BRIDGE_FILES, "bridge.ae")
+        assert re.fullmatch(rf"{spans} \d+ stations\.{re.escape(CHECKED)}", said), (name, said)
+        accept_solution(site, result, name, BRIDGE_FILES, "bridge.ae")
 
     event = run(ae, site, "plan", *inputs, timeout=LARGE_TIMEOUT)[-1]
     assert event["event"] == "finished" and event["findings"] == [], event
