@@ -8,6 +8,7 @@ import java.util.OptionalInt;
 import java.util.function.BiFunction;
 import org.assemblyengine.studio.api.Viewport;
 import org.assemblyengine.studio.api.Workspace.Point;
+import urban_infrastructure.words.ReasonWords;
 
 /// The layers drawn over a structure, each switched in Studio's key. A kind of structure that draws
 /// something more adds a row to [#ALL].
@@ -146,7 +147,7 @@ final class StructureLayers {
           default -> "";
         };
     String at = "station " + mark.station() + side;
-    String reason = mark.reason().replace('_', ' ');
+    String reason = ReasonWords.support(mark.reason());
     if (mark.skipped()) {
       return "Show the support left out at " + at + ": " + reason;
     }

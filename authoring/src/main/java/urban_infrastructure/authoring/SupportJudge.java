@@ -23,12 +23,11 @@ final class SupportJudge {
   /// The reasons that a repeated support can be left out for, the one to report first. Water over
   /// which a cap is too low is one of them only without `in_water`: with it the water bars nothing,
   /// and the cap is at fault.
-  private static final List<String> BARS =
+  static final List<String> BARS =
       List.of("keep", "protected", "over_road", "built", "in_water", "over_water");
 
   /// The reasons that refuse a question where no place is free, the one to report first.
-  private static final List<String> FAULTS =
-      List.of("no_bearing", "over_water", "loose_cap", "on_ground");
+  static final List<String> FAULTS = List.of("no_bearing", "over_water", "loose_cap", "on_ground");
 
   /// What a place comes to.
   sealed interface Verdict {}

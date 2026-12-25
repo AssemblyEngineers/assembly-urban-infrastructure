@@ -14,6 +14,11 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// The words for a reason, which the authoring part says in its review. They are compiled into both
+// jars, since neither part's loader reaches the other's classes.
+def words = rootProject.file('authoring/src/words/java')
+sourceSets.main.java.srcDir words
+
 tasks.jar { archiveFileName = 'studio.jar' }
 
 tasks.test {

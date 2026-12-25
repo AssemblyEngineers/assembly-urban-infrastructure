@@ -213,9 +213,11 @@ final class StructureDrawingTest {
         items(overlay("clearance")).stream().map(Viewport.Pickable::description).toList());
     assertEquals(
         List.of(
-            "Show the support left out at station 9: keep",
-            "Support at station 16, moved from station 17: spacing",
-            "Support at station 20, moved from station 23: over road",
+            "Show the support left out at station 9: a keep box is in the way",
+            "Support at station 16, moved from station 17: no layout keeps the least distance"
+                + " between supports",
+            "Support at station 20, moved from station 23: a road is in the way, with the clear"
+                + " height over it",
             "Support at station 31"),
         items(overlay("supports")).stream().map(Viewport.Pickable::description).toList());
     assertEquals(
@@ -398,7 +400,9 @@ final class StructureDrawingTest {
     select("arch", Workspace.SolveState.CURRENT);
     Workspace.CameraPlace before = onUi(() -> context.camera().current());
 
-    onUi(() -> context.pickOverlayItem("supports", "Show the support left out at station 9: keep"));
+    onUi(() ->
+        context.pickOverlayItem(
+            "supports", "Show the support left out at station 9: a keep box is in the way"));
 
     Workspace.CameraPlace after = onUi(() -> context.camera().current());
     assertEquals(9.5, after.target().x());

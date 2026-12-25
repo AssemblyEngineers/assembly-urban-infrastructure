@@ -1,5 +1,9 @@
 // Tests that lay a type out over the Engine's own lowering, which only the pinned runtime has.
-sourceSets { engineTest }
+// The words for a reason, which the Studio part compiles into its jar as well.
+sourceSets {
+    main.java.srcDir 'src/words/java'
+    engineTest
+}
 configurations {
     engineTestImplementation.extendsFrom testImplementation
     engineTestRuntimeOnly.extendsFrom testRuntimeOnly

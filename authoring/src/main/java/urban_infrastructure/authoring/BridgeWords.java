@@ -17,6 +17,7 @@ import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedSupport;
 import urban_infrastructure.StructureMembers;
+import urban_infrastructure.words.ReasonWords;
 
 /// What a builder reads of a bridge's solve: why there is no layout, or the summary for review.
 final class BridgeWords {
@@ -120,37 +121,21 @@ final class BridgeWords {
     return Optional.empty();
   }
 
+  /// The words for a reason, with what this bridge knows of it filled in.
   private static String why(BridgeDesign design, String word, Optional<Name> crossed) {
-    String named = crossed.map(Name::text).orElse("a road");
     return switch (word) {
-      case "over_road" -> named + " is in the way, with the clear height over it";
+      case "over_road" -> ReasonWords.overRoad(crossed.map(Name::text).orElse("a road"));
       // Said of a support that is left out, and of a bridge that may stand in water and is refused.
-      case "over_water" -> lowOverWater(design) + " would be too low over water";
-      case "in_water" -> "a support would stand in water, and in_water is not yes";
-      case "keep" -> "a keep box is in the way";
-      case "protected" -> "a box the site protects is in the way";
-      case "built" -> crossed.map(Name::text).orElse("something built") + " is in the way";
-      case "no_bearing" -> "nothing under a support bears it";
-      // A guide that changes across takes a support with it as the others move.
-      case "unsettled" ->
-          "a support finds no place that lasts as the guide above it moves with the other supports";
+      case "over_water" -> ReasonWords.overWater(lowOverWater(design));
+      case "built" -> ReasonWords.built(crossed.map(Name::text).orElse("something built"));
       case "on_ground" ->
-          design.type().spec().supports().stream().anyMatch(support -> support.cap().isPresent())
-              ? "the ground takes every leg and no cap rests on rock"
-              : "the ground takes every leg";
-      case "loose_cap" -> "part of a cap would be held by nothing";
-      // Also a natural block that the tables do not know, such as ice.
-      case "unnamed" -> "a block there is neither known natural ground nor named in crosses";
-      case "spacing" -> "no layout keeps the least distance between supports";
+          ReasonWords.onGround(
+              design.type().spec().supports().stream()
+                  .anyMatch(support -> support.cap().isPresent()));
       case "max_span" ->
-          "no layout keeps every span within max_span, "
-              + design.type().spec().maxSpan().orElseThrow()
-              + ", of the type "
-              + design.type().name().text();
-      case "long" -> "a support is longer than the bridge";
-      // A column is read downward, so this is mostly the bottom of the site.
-      case "uncaptured" -> "the site ends before any rock bears the bridge";
-      default -> word;
+          ReasonWords.maxSpan(
+              design.type().spec().maxSpan().orElseThrow(), design.type().name().text());
+      default -> ReasonWords.support(word);
     };
   }
 
