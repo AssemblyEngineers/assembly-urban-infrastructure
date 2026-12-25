@@ -183,6 +183,23 @@ final class CheckWaterTest {
   }
 
   @Test
+  void aNewSourceMayStandBesideAirWhereItClosesTheSideToIt() {
+    for (ShapedSides.Shaped shaped : ShapedSides.all()) {
+      Part part = Part.of(HandBuilt.ABUTMENT.role(), HandBuilt.ABUTMENT.tag(), shaped.wet());
+
+      CheckReport report = corner(part).check();
+
+      // A side that the block closes is no way for a source to come in by.
+      if (shaped.sides().get(1) != 15 && shaped.sides().get(3) != 15) {
+        assertEquals(
+            shaped.sides().get(0) != 15,
+            failed(report).getOrDefault("water_unchanged", List.of()).contains(at(0, 1, 0)),
+            shaped.dry().toString());
+      }
+    }
+  }
+
+  @Test
   void aNewSourceMayNotStandOverWhatWaterRunsIntoUnlessItClosesItsUnderside() {
     for (ShapedSides.Shaped shaped : ShapedSides.all()) {
       Part part = Part.of(HandBuilt.ABUTMENT.role(), HandBuilt.ABUTMENT.tag(), shaped.wet());

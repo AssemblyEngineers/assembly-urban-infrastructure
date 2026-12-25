@@ -374,6 +374,14 @@ final class BridgeWaterTest {
         .collect(Collectors.toSet());
   }
 
+  /// The cells that a solve expects another block in than the world holds.
+  private static List<Position> mistaken(BridgeSite site, Solved solved) {
+    return solved.cells().stream()
+        .filter(cell -> cell.expected() != null && !cell.expected().equals(site.now(cell.at())))
+        .map(SolvedCell::at)
+        .toList();
+  }
+
   private static void moveAway(BridgeSite site) {
     site.bridge.put("path", List.of(new Position(0, 64, 30), new Position(40, 64, 30)));
   }
@@ -405,6 +413,7 @@ final class BridgeWaterTest {
         moveAway(site);
         Solved moved = solve(site);
 
+        assertEquals(List.of(), mistaken(site, moved), run);
         assertEquals(now, givenBack(moved), run);
         // Once more before the plan is applied, with the bridge still where it stood.
         moved = solve(site);
@@ -413,6 +422,33 @@ final class BridgeWaterTest {
         solve(site);
       }
     }
+  }
+
+  @Test
+  void keepsTheWaterThatSomebodyPoursIntoAWallAndGivesItBack() {
+    // A dry canal, so that nothing but the wall itself holds water.
+    Position at = foot(wideWater());
+    BridgeSite site = canal();
+    site.build(solve(site));
+    var properties = new HashMap<>(site.now(at).properties());
+    properties.put("waterlogged", "true");
+    site.put(at, new BlockState(PIER, properties));
+
+    Solved again = solve(site);
+    assertTrue(cells(site, again, PIER, "true").contains(at));
+    site.build(again);
+    moveAway(site);
+    Solved moved = solve(site);
+
+    assertEquals(
+        "minecraft:water",
+        moved.cells().stream()
+            .filter(cell -> cell.at().equals(at))
+            .findFirst()
+            .orElseThrow()
+            .part()
+            .content()
+            .block());
   }
 
   @Test
