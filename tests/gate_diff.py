@@ -234,6 +234,17 @@ def water_diff(before, after, planned, connected=()):
     return result
 
 
+def water_moves(water):
+    """From the lists of a water diff, the cells that held water or lava before and hold none
+    after, and those that hold it only after, each sorted."""
+    lost, gained = set(), set()
+    for one in water["planned"] + water["unplanned"]:
+        before = holds_fluid(canonical(one["before"]))
+        if before != holds_fluid(canonical(one["after"])):
+            (lost if before else gained).add(tuple(one["at"]))
+    return sorted(map(list, lost)), sorted(map(list, gained))
+
+
 def other_changes(before, after, planned, connected=()):
     """The unplanned changes among cells that hold no water or lava."""
     changes = []

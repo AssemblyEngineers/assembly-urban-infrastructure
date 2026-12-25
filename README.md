@@ -1251,6 +1251,7 @@ python3 -E -B tests/gate.py run post
 | `capped-walls` | Applies walls under fences, panes and iron bars, with some beside or below blocks that only the world holds, and rolls them back | Passes with an empty water diff |
 | `bank-leak` | Clears one cell of a bank that holds water | Passes when water runs out and the Engine refuses the rollback |
 | `types` | Applies the 52 structures of [the golden results](#the-golden-results-of-the-built-in-types), side by side on flat ground, and rolls them back | Passes with an empty water diff |
+| `piers-in-water` | Applies a bridge whose piers of walls stand on full footings in a pool, and rolls it back | Passes when the footings' cells alone lose their water, no water moves and the rollback gives back every cell |
 
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
 ticks run with no player online, so run it after changing the harness. Its rollback is refused
@@ -1306,6 +1307,9 @@ Captures are compared whole, not only inside the case's box. The result lists:
 - `water.unplanned`: the water and lava cells that changed without the plan.
 - `water.unmoved`: the water in waterlogged blocks and water plants the plan wrote that still has a
   side it should flow out of.
+- `water.displaced` and `water.gained`: for a case that names the water it replaces, the cells
+  that held water or lava before the apply and hold none after it, and those that hold it only
+  after.
 - `other_changes`: every other block that changed without the plan.
 - `connection_updates`: blocks beside a planned cell that only changed how they connect, such as a
   fence, wall, pane or stair shape.
@@ -1347,7 +1351,8 @@ the wait in ticks (60 or more) and the camera spots. It can also name `allowed_c
 whose blocks may change without the plan, each with a reason. After the rollback that covers only a
 cell the plan does not write and that holds and held no water or lava. A case can also name
 `writes_nothing`, the elements that are meant to hold no planned cell, and `expect=LEAK` for a
-control. `captured(path)` starts from a snapshot that
+control. `water_displaced` lists the cells that must lose their water, and then no other cell may
+lose or gain any. `captured(path)` starts from a snapshot that
 `ae fetch snapshot` stored. The box must lie at least one chunk inside the capture. A new kind of
 element with a solver needs a line in `SOLVERS` in [`tests/gate_engine.py`](tests/gate_engine.py). The save writer places blocks and
 biomes of the overworld, and refuses a capture that holds a block entity. A capture holds no

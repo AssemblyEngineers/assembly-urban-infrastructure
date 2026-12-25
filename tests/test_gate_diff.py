@@ -14,6 +14,7 @@ from gate_diff import (
     planned_contents,
     unmoved_fluid,
     water_diff,
+    water_moves,
 )
 
 FLOWING = block_state("minecraft:water", level="1")
@@ -134,6 +135,23 @@ class WaterDiffTest(unittest.TestCase):
 def fence(**sides):
     closed = dict.fromkeys(("north", "east", "south", "west"), "false")
     return block_state("minecraft:oak_fence", **{**closed, "waterlogged": "true", **sides})
+
+
+class WaterMovesTest(unittest.TestCase):
+    def test_lists_the_cells_that_lost_water_and_gained_it_and_not_those_that_kept_it(self):
+        lost, kept, gained, spread = (1, -60, 1), (2, -60, 1), (3, -60, 1), (4, -60, 1)
+        wall = block_state("minecraft:stone_brick_wall", waterlogged="true")
+        before = capture((lost, SOURCE), (kept, SOURCE))
+        after = capture((lost, STONE), (kept, wall), (gained, SOURCE), (spread, FLOWING))
+        planned = planned_contents([
+            write(lost, SOURCE, STONE),
+            write(kept, SOURCE, wall),
+            write(gained, AIR, SOURCE),
+        ])
+
+        moved = water_moves(water_diff(before, after, planned))
+
+        self.assertEqual(([list(lost)], [list(gained), list(spread)]), moved)
 
 
 class ConnectionTest(unittest.TestCase):
