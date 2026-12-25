@@ -161,25 +161,35 @@ final class CheckWater {
   private static boolean closes(BlockState state, String side, String quarter) {
     String block = state.block();
     boolean lower = quarter.startsWith("lower");
-    if (LEAVES.matcher(block).matches() || block.equals("minecraft:mangrove_roots")) {
-      return true;
-    }
-    if (block.endsWith("sculk_sensor") || block.equals("minecraft:sculk_shrieker")) {
-      return lower;
-    }
-    if (block.equals("minecraft:ladder")
-        || block.endsWith("_trapdoor") && state.property("open", "false").equals("true")) {
-      // Each stands against the side it faces away from.
-      return side.equals(OPPOSITE.get(state.property("facing", "north")));
-    }
     if (block.endsWith("_slab")) {
       String type = state.property("type", "bottom");
       return type.equals("double") || type.equals(lower ? "bottom" : "top");
     }
-    if (!block.endsWith("_stairs")) {
-      return false;
+    if (block.endsWith("_stairs")) {
+      return stairCloses(state, side, quarter);
     }
-    if (lower == state.property("half", "bottom").equals("bottom")) {
+    if (block.endsWith("sculk_sensor") || block.equals("minecraft:sculk_shrieker")) {
+      return lower;
+    }
+    return wholeSide(state, side);
+  }
+
+  /// Whether a block's face on a side closes all of it, of those that close a side whole or not at
+  /// all.
+  private static boolean wholeSide(BlockState state, String side) {
+    String block = state.block();
+    if (LEAVES.matcher(block).matches() || block.equals("minecraft:mangrove_roots")) {
+      return true;
+    }
+    boolean door =
+        block.equals("minecraft:ladder")
+            || block.endsWith("_trapdoor") && state.property("open", "false").equals("true");
+    // Each stands against the side it faces away from.
+    return door && side.equals(OPPOSITE.get(state.property("facing", "north")));
+  }
+
+  private static boolean stairCloses(BlockState state, String side, String quarter) {
+    if (quarter.startsWith("lower") == state.property("half", "bottom").equals("bottom")) {
       return true;
     }
 
@@ -187,7 +197,9 @@ final class CheckWater {
     // at an inner one.
     boolean eastWest = side.equals("east") || side.equals("west");
     String part =
-        quarter.endsWith("first") ? eastWest ? "north" : "west" : eastWest ? "south" : "east";
+        quarter.endsWith("first")
+            ? eastWest ? "north" : "west"
+            : eastWest ? "south" : "east";
     String facing = state.property("facing", "north");
     String shape = state.property("shape", "straight");
     List<String> around = List.of("north", "east", "south", "west");

@@ -95,8 +95,7 @@ record BridgeChanges(
         .filter(at -> !set.containsKey(at) && !cells.containsKey(at))
         .filter(at -> hidVegetation(design, record, at))
         .forEach(at -> emptied.put(at, water.contains(at) ? WATER : AIR));
-    halves.forEach(at ->
-        emptied.put(at, water.contains(at) || TwoBlockPlants.holdsWater(design, at) ? WATER : AIR));
+    halves.forEach(at -> emptied.put(at, wet(design, water, at) ? WATER : AIR));
     emptied.forEach(record::write);
 
     GroundHistory.Changes changes = record.finish();
@@ -117,6 +116,11 @@ record BridgeChanges(
     takeWhatIsLeftOnNothing(design, record, cells, cleared, set);
     flood(cells, flooded, water);
     return new BridgeChanges(List.copyOf(cells.values()), cleared, flooded, trees);
+  }
+
+  /// Whether water takes the place of half a plant: it stood in water, or the game would fill it.
+  private static boolean wet(BridgeDesign design, Set<Position> water, Position at) {
+    return water.contains(at) || TwoBlockPlants.holdsWater(design, at);
   }
 
   /// Writes water in the cells that the plan would empty and the game would fill, so that it does
