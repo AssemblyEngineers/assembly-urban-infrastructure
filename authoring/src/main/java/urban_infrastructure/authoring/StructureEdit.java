@@ -20,7 +20,7 @@ import urban_infrastructure.StructureMembers;
 /// or refuses it with the rest of the road's answer. Nothing here writes a file or changes the
 /// design: the caller puts the edit in its own `Solution`.
 ///
-/// A road that carries itself over a gap, from station 12 to station 40:
+/// A road that carries itself over a gap, between two places on its own line:
 ///
 /// ```java
 /// DesignEdit.NewElement bridge =
@@ -29,8 +29,8 @@ import urban_infrastructure.StructureMembers;
 ///         new Name("gorge_crossing"),
 ///         List.of(
 ///             Edit.word(StructureMembers.CARRIES.name(), problem.element().name()),
-///             new Edit(StructureMembers.FROM.name(), "12"),
-///             new Edit(StructureMembers.TO.name(), "40")));
+///             new Edit(StructureMembers.FROM_AT.name(), "[12, 64, 8]"),
+///             new Edit(StructureMembers.TO_AT.name(), "[40, 64, 8]")));
 /// ```
 ///
 /// Only what the caller gives is written, so every other member has the kind's default. The edit is
@@ -48,8 +48,9 @@ import urban_infrastructure.StructureMembers;
 /// * The solver's component requires `urban_infrastructure`, and the site's `uses` lists it.
 /// * Where the site already has an element of this name and kind, the edit does nothing, whatever
 ///   its members are. So a second solve proposes nothing, and a road can add a bridge but cannot
-///   change it later. A person changes it in the design, or deletes it so that the next solve
-///   proposes it again.
+///   change it later. A person changes it in the design. Give the ends as places, `from_at` and
+///   `to_at`, since the stations `from` and `to` count from the start of the road, and the element
+///   would move along the road when that start does.
 /// * Where the name belongs to anything else, the Engine refuses the whole solution, as it does for
 ///   a value that does not bind.
 /// * The new structure is not solved yet. Once the solution is accepted, `ae solve --stale` solves

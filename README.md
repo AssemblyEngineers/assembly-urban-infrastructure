@@ -282,23 +282,38 @@ A solver of any kind can call three libraries, so a road solver can use them on 
 [`tests/lane`](tests/lane/) is a component built against the two packages above, with
 `requires: ["urban_infrastructure"]` and nothing else. Its kind `lane` is a level road with the
 [members of a host](#members-of-a-host). Its solver finds the stations with no ground under the
-deck, tries a bridge of the lane's type over them and proposes it. Below, `LINE`, `OVER`, `KIT` and
-`SOLVED` are the names of the lane's members.
+deck, tries a bridge of the lane's type over them and proposes it. Below, `LINE`, `OVER` and
+`SOLVED` are the names of the lane's members, and `BRIDGE_KIT` is its declaration of `bridge_kit`.
 
 ```java
 // The lane's line from the station before the gap to the station after it. It has a radius for
 // each of its two corners, and neither end of a line has one.
 var radii = List.of(0L, 0L);
 var walked = new earthworks.authoring.Line(corners, radii);
+// The line is laid in plan, so each station gets the lane's height.
+var stations =
+    walked.stations().stream()
+        .map(Path.Cell::at)
+        .map(at -> new Position(at.x(), corners.getFirst().y(), at.z()))
+        .toList();
 var line =
     new StructureLine(
         corners,
         radii,
         walked,
-        walked.stations().stream().map(Path.Cell::at).toList(),
+        stations,
         first - 1,
         last + 1,
         new StopSubject(lane.name(), LINE, OptionalInt.empty(), Optional.empty()));
+
+// The ground as the trial sees it. Every block that is not natural counts as the site's own, so
+// nothing built is in the trial's way.
+NaturalGround ground = NaturalGround.read(problem);
+Predicate<String> natural = SupportWorld.naturalBlocks(ground);
+Predicate<Position> built =
+    at ->
+        !natural.test(
+            problem.world().blockState((int) at.x(), (int) at.y(), (int) at.z()).block());
 
 // Whether the supports can stand. `bent` is one row of legs under a cap every 12 stations, and
 // `columns` holds the deck's height in each column under it.
@@ -309,20 +324,24 @@ var question =
         walk, line.first(), line.last(), List.of(bent),
         OptionalLong.empty(), OptionalLong.empty(), 1, 1, columns, columns, 4, 2, false, List.of(),
         KeepOut.read(problem),
-        SupportWorld.of(problem.world(), NaturalGround.read(problem), own -> false, -64));
+        SupportWorld.of(problem.world(), ground, built, -64));
 
 if (!(Supports.place(question) instanceof Supports.Answer.Placed placed)) {
   return stopped; // A stop for each of the answer's rejections.
 }
 
-// Whether the type lays out on them. A type that cannot throws a Refusal.
+// Whether the type lays out on them, in the blocks the bridge will have. A type that cannot throws
+// a Refusal.
 TypeLayout.lay(
     StructureType.read(problem, lane.element(OVER), StructureType.Kind.BRIDGE),
     new TypeRequest(
-            line, problem::lower, lane.kit(KIT), Supports.ground(question, placed), roles,
-            TypeDeck.carried(width, 1), TypeRequest.Choices.none())
+            line, problem::lower, lane.kitOrDefault(BRIDGE_KIT), Supports.ground(question, placed),
+            roles, TypeDeck.carried(width, 1), TypeRequest.Choices.none())
         .keeping(KeepOut.read(problem)));
 
+// The ends as places, so that the bridge stays where it is when the start of the lane moves.
+Position from = line.stations().get(first - 1);
+Position to = line.stations().get(last + 1);
 DesignEdit.NewElement bridge =
     StructureEdit.of(
         StructureEdit.Kind.BRIDGE,
@@ -330,14 +349,38 @@ DesignEdit.NewElement bridge =
         List.of(
             Edit.word(StructureMembers.CARRIES.name(), lane.name()),
             Edit.word(StructureMembers.TYPE.name(), lane.element(OVER)),
-            new Edit(StructureMembers.FROM.name(), Integer.toString(first - 1)),
-            new Edit(StructureMembers.TO.name(), Integer.toString(last + 1))));
+            new Edit(
+                StructureMembers.FROM_AT.name(),
+                "[" + from.x() + ", " + from.y() + ", " + from.z() + "]"),
+            new Edit(
+                StructureMembers.TO_AT.name(),
+                "[" + to.x() + ", " + to.y() + ", " + to.z() + "]")));
 return new Solution(SOLVED, data, summary, List.of(), List.of(), List.of(bridge));
 ```
 
 The lane's solved file says which stations stand on nothing, and its lowerer returns a `Form.Span`
 for them, as [a carried kind does](#what-a-carried-kind-declares). Accepting the solution writes
 the bridge into the design. `ae solve --stale` then solves the bridge, and the plan has no finding.
+The lane also keeps in its store what it found under each column, as
+[a road has to](#what-a-carried-kind-declares), so the ground that an abutment takes does not make
+a station hang.
+
+The trial only says whether a type fits the ground here, so it counts no built block as in the way.
+Once anything of the road or its bridge is built, those blocks stand where the trial's supports
+would, and a road can't tell the bridge's blocks from anybody else's. A solver that knows that the
+design has the bridge already makes no trial at all. The lane can't tell, since a solver reads only
+the elements that its target names, so it tries each time.
+
+That is safe because the trial builds nothing. The solve of the bridge itself judges every built
+block, a person accepts its answer, and the Engine changes no element that the design has. The
+cost is that a road can propose a bridge that somebody's building then stops, and the bridge stays
+pending with that reason until the person clears the way or changes it.
+
+The trial and the proposal have to mean the same kit. A solver can't read the path of a kit member,
+so it could not write a kit of its own into the proposal. The lane therefore writes none, and tries
+the type in the kit a bridge gets when it names none: no design writes `bridge_kit`, its default is
+`StructureMembers.DEFAULT_KIT`, and the lane stops when one is written. A person who wants another
+kit names it on the bridge.
 
 The libraries leave two things to the caller. No public method reads a host's `line`, `radius` and
 `width` as a `StructureLine`: a solver builds one for its own road, as above, and one whose road
@@ -356,9 +399,11 @@ of `path` and `carries`. It reads no value and nothing of the site.
 
 The edit is part of the caller's solution, so a person accepts or refuses it with the rest. The
 Engine leaves an element of that name and kind as it is, whatever its members are. So a second solve
-proposes nothing, and a road can add a bridge but cannot change it later. The new element is pending
-until `ae solve --stale` solves it. The solver's component has to require `urban_infrastructure`,
-and the site's `uses` has to list it.
+proposes nothing, and a road can add a bridge but cannot change it later: a person changes it in the
+design. A road therefore gives the ends of a bridge as [places](#ends-given-as-positions),
+`from_at` and `to_at`, since stations move when the start of the road does. The new element is
+pending until `ae solve --stale` solves it. The solver's component has to require
+`urban_infrastructure`, and the site's `uses` has to list it.
 
 ### Slots
 

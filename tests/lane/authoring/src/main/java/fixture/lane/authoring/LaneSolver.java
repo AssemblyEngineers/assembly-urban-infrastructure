@@ -19,6 +19,8 @@ import org.assemblyengine.authoring.api.Solver;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.authoring.api.StoreFile;
+import org.assemblyengine.authoring.api.StoreName;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Path;
@@ -42,6 +44,12 @@ final class LaneSolver implements Solver {
 
   private static Outcome solve(Problem problem) {
     Element lane = problem.element();
+    if (lane.has(Engine.BRIDGE_KIT.name())) {
+      return stopped(
+          problem,
+          "A solver can't read the path of a kit member, so a lane can't hand bridge_kit to its "
+              + "bridge. Leave it out, and name a kit on the bridge.");
+    }
     List<Position> corners = lane.positions(Engine.LINE.name());
     long width = lane.integer(Engine.WIDTH.name());
     if (!straightEast(corners) || width < 5 || width % 2 == 0) {
@@ -50,7 +58,7 @@ final class LaneSolver implements Solver {
 
     List<Integer> hanging = hanging(problem, corners);
     if (hanging.isEmpty()) {
-      return solved(problem, -1, -1, "The ground carries the whole lane.", List.of());
+      return solved(problem, corners, -1, -1, "The ground carries the whole lane.", List.of());
     }
     int first = hanging.getFirst();
     int last = hanging.getLast();
@@ -66,6 +74,10 @@ final class LaneSolver implements Solver {
       return unfit.get();
     }
     var name = new Name(lane.name().text() + "_bridge");
+    // Places, not stations: the Engine leaves a bridge it has as it is, and stations would move
+    // along the lane when its start does.
+    Position from = stretch.stations().get(first - 1);
+    Position to = stretch.stations().get(last + 1);
     DesignEdit.NewElement bridge =
         StructureEdit.of(
             StructureEdit.Kind.BRIDGE,
@@ -73,11 +85,14 @@ final class LaneSolver implements Solver {
             List.of(
                 Edit.word(StructureMembers.CARRIES.name(), lane.name()),
                 Edit.word(StructureMembers.TYPE.name(), lane.element(Engine.OVER.name())),
-                new Edit(StructureMembers.FROM.name(), Integer.toString(first - 1)),
-                new Edit(StructureMembers.TO.name(), Integer.toString(last + 1))));
-    String summary =
-        "Stations " + first + " to " + last + " need " + name.text() + ", which is proposed.";
-    return solved(problem, first, last, summary, List.of(bridge));
+                new Edit(StructureMembers.FROM_AT.name(), written(from)),
+                new Edit(StructureMembers.TO_AT.name(), written(to))));
+    String summary = "Stations " + first + " to " + last + " need the bridge " + name.text() + ".";
+    return solved(problem, corners, first, last, summary, List.of(bridge));
+  }
+
+  private static String written(Position at) {
+    return "[" + at.x() + ", " + at.y() + ", " + at.z() + "]";
   }
 
   private static boolean straightEast(List<Position> corners) {
@@ -89,18 +104,27 @@ final class LaneSolver implements Solver {
     return start.y() == end.y() && start.z() == end.z() && end.x() > start.x();
   }
 
-  /// The stations of the line with no rock or soil directly under the deck.
+  /// The stations of the line with no rock or soil directly under the deck. For a column that the
+  /// lane held at its last accepted solve it takes what it found then, since an abutment of its
+  /// bridge takes ground that the lane stood on.
   private static List<Integer> hanging(Problem problem, List<Position> corners) {
     NaturalGround ground = NaturalGround.read(problem);
+    Optional<Found> held = Found.of(problem, corners.get(0));
     Position start = corners.get(0);
     var hanging = new ArrayList<Integer>();
     for (long x = start.x(); x <= corners.get(1).x(); x++) {
-      var under =
-          problem
-              .world()
-              .blockState(
-                  Math.toIntExact(x), Math.toIntExact(start.y() - 1), Math.toIntExact(start.z()));
-      if (ground.kindOf(under) == NaturalGround.Kind.NONE) {
+      boolean hangs;
+      if (held.isPresent() && held.get().holds(x)) {
+        hangs = held.get().hung(x);
+      } else {
+        var under =
+            problem
+                .world()
+                .blockState(
+                    Math.toIntExact(x), Math.toIntExact(start.y() - 1), Math.toIntExact(start.z()));
+        hangs = ground.kindOf(under) == NaturalGround.Kind.NONE;
+      }
+      if (hangs) {
         hanging.add(Math.toIntExact(x - start.x()));
       }
     }
@@ -113,7 +137,13 @@ final class LaneSolver implements Solver {
     // One radius for each corner. The two ends of a line have none.
     List<Long> radii = List.of(0L, 0L);
     var walked = new Line(corners, radii);
-    List<Position> stations = walked.stations().stream().map(Path.Cell::at).toList();
+    // The line is laid in plan, so each station gets the lane's height.
+    long height = corners.getFirst().y();
+    List<Position> stations =
+        walked.stations().stream()
+            .map(Path.Cell::at)
+            .map(at -> new Position(at.x(), height, at.z()))
+            .toList();
     var source =
         new StopSubject(
             problem.element().name(), Engine.LINE.name(), OptionalInt.empty(), Optional.empty());
@@ -124,12 +154,67 @@ final class LaneSolver implements Solver {
     return new Stopped(reason, List.of(new Stop(reason, problem.bounds())));
   }
 
-  /// The solved file that [fixture.lane.Engine]'s lowerer reads, with the edits beside it.
+  /// The solved file that [fixture.lane.Engine]'s lowerer reads, what the lane found under its line
+  /// for its next solve, and the edits.
   private static Solution solved(
-      Problem problem, int first, int last, String summary, List<DesignEdit> edits) {
+      Problem problem,
+      List<Position> corners,
+      int first,
+      int last,
+      String summary,
+      List<DesignEdit> edits) {
     ByteBuffer digest = problem.element().digest();
     var data = ByteBuffer.allocate(1 + digest.remaining() + 8);
     data.put((byte) 1).put(digest).putInt(first).putInt(last).flip();
-    return new Solution(Engine.SOLVED.name(), data, summary, List.of(), List.of(), edits);
+    long start = corners.get(0).x();
+    Found found =
+        new Found(
+            corners.get(0),
+            corners.get(1).x(),
+            // Nothing hangs: a range that holds no column.
+            first < 0 ? 1 : start + first,
+            first < 0 ? 0 : start + last);
+    return new Solution(
+        Engine.SOLVED.name(),
+        data,
+        summary,
+        List.of(),
+        List.of(found.file(problem.element().name())),
+        edits);
+  }
+
+  /// The line the lane had at a solve and the columns of it that hung, kept in the lane's store.
+  private record Found(Position start, long end, long firstHanging, long lastHanging) {
+    private static StoreName name(Name lane) {
+      return new StoreName(Optional.of(lane), "stations.found");
+    }
+
+    /// What the last accepted solve found, if the lane still runs where it did.
+    static Optional<Found> of(Problem problem, Position start) {
+      return problem
+          .storeFile(name(problem.element().name()))
+          .map(file -> {
+            var from = new Position(file.getInt(), file.getInt(), file.getInt());
+            return new Found(from, file.getInt(), file.getInt(), file.getInt());
+          })
+          .filter(found -> found.start.y() == start.y() && found.start.z() == start.z());
+    }
+
+    boolean holds(long x) {
+      return x >= start.x() && x <= end;
+    }
+
+    boolean hung(long x) {
+      return x >= firstHanging && x <= lastHanging;
+    }
+
+    StoreFile file(Name lane) {
+      var bytes = ByteBuffer.allocate(6 * Integer.BYTES);
+      for (long value :
+          new long[] {start.x(), start.y(), start.z(), end, firstHanging, lastHanging}) {
+        bytes.putInt(Math.toIntExact(value));
+      }
+      return new StoreFile(name(lane), bytes.flip());
+    }
   }
 }

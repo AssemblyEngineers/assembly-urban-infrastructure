@@ -4,6 +4,7 @@ import java.util.List;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.Role;
@@ -29,8 +30,9 @@ public final class Engine implements Component {
   /// The `bridge_type` of the bridge the lane asks for.
   public static final Member OVER = new Member(new Name("over"), Member.Type.ELEMENT);
 
-  /// The kit the lane tries the bridge's type out with.
-  public static final Member KIT = Member.kitFile(StructureMembers.KIT.name());
+  /// No design writes this. Its default is the kit of a bridge that names none, so the solver tries
+  /// the type out in the blocks that the proposed bridge will have.
+  public static final Member BRIDGE_KIT = Member.optional(Member.kitFile(new Name("bridge_kit")));
 
   /// The file the solver saves its answer in.
   public static final Member SOLVED = Member.solvedDataFile(new Name("solved"));
@@ -58,11 +60,21 @@ public final class Engine implements Component {
     declare(registry, "fixture", FIXTURE);
     registry.elementKind(
         new ElementKind(
-            KIND,
-            List.of(LINE, RADIUS, WIDTH, OVER, KIT, StructureMembers.KEEP, SOLVED),
-            List.of(),
-            List.of(new Read.OfDigest(OVER.name())),
-            new Deck()));
+                KIND,
+                List.of(LINE, RADIUS, WIDTH, OVER, BRIDGE_KIT, StructureMembers.KEEP, SOLVED),
+                List.of(),
+                List.of(new Read.OfDigest(OVER.name())),
+                new Deck())
+            .withPresentation(
+                new MemberPresentation.Kind(
+                    List.of(
+                        BRIDGE_KIT.withPresentation(
+                            MemberPresentation.builder()
+                                .label("Bridge kit")
+                                .description("Left out: the kit the proposed bridge will have.")
+                                .defaultDataFile(StructureMembers.DEFAULT_KIT)
+                                .build())),
+                    List.of())));
   }
 
   private static Role role(String name, SpatialClass spatial) {

@@ -7,9 +7,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.authoring.KeepOut;
 import urban_infrastructure.authoring.StructureLine;
@@ -43,7 +45,7 @@ final class Crossing {
             new TypeRequest(
                     line,
                     problem::lower,
-                    problem.element().kit(Engine.KIT.name()),
+                    problem.element().kitOrDefault(Engine.BRIDGE_KIT),
                     Supports.ground(question, placed),
                     roles,
                     TypeDeck.carried(width, 1),
@@ -93,7 +95,25 @@ final class Crossing {
         false,
         List.of(),
         KeepOut.read(problem),
-        SupportWorld.of(problem.world(), NaturalGround.read(problem), own -> false, -64));
+        world(problem));
+  }
+
+  /// The ground as the trial sees it. The trial only asks whether a type fits the ground here, so
+  /// it takes every block that is not natural for the site's own, and nothing built is in its way.
+  /// The solve of the bridge itself judges what somebody built.
+  private static SupportWorld world(Problem problem) {
+    NaturalGround ground = NaturalGround.read(problem);
+    Predicate<String> natural = SupportWorld.naturalBlocks(ground);
+    Predicate<Position> built =
+        at -> {
+          BlockState state =
+              problem
+                  .world()
+                  .blockState(
+                      Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z()));
+          return !natural.test(state.block());
+        };
+    return SupportWorld.of(problem.world(), ground, built, -64);
   }
 
   private static Stopped stopped(Supports.Answer.Refused refused) {
