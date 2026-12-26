@@ -173,7 +173,8 @@ class InspectorHostTest {
       DrawnSite.solve(window);
       DrawnSite.select(window, "posts");
       InspectorSections.await(window, FACTS, UP_TO_DATE);
-      InspectorSections.await(window, FACTS, "Carries lane");
+      // Until the solved file is read, the section says "Carries lane." without the stations.
+      InspectorSections.await(window, FACTS, "Carries lane from station");
 
       var shown = InspectorSections.shown(window, FACTS);
       assertTrue(shown.stream().anyMatch(line -> line.contains("keep box")), shown.toString());
