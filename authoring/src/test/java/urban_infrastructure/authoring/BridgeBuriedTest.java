@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Comparator;
-import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Solution;
@@ -139,22 +138,44 @@ final class BridgeBuriedTest {
   /// way: it stands in the column all the same.
   @Test
   void stopsAFootingThatStandsOverWhatIsBuried() {
-    BridgeSite site = onePier(ONE_PIER);
-    BridgeSite bare = onePier(ONE_PIER);
-    for (BridgeSite each : List.of(site, bare)) {
-      each.ground = (_, _) -> 30;
-      for (long x = -4; x <= 44; x++) {
-        for (long y = 31; y <= 40; y++) {
-          for (long z = -4; z <= 4; z++) {
-            each.blocks.put(new Position(x, y, z), "minecraft:dirt");
-          }
-        }
-      }
-    }
-    Position ring = footingAlone(bare);
+    BridgeSite site = onDirt();
+    Position ring = footingAlone(onDirt());
     cellar(site, ring.x(), 37, ring.z());
 
     assertStopsAt(site, "[" + ring.x() + ", 37, " + ring.z() + "]");
+  }
+
+  @Test
+  void saysThatAPierKeptOutByWaterWouldStillStandOverWhatIsBuried() {
+    BridgeSite site = onDirt();
+    Position ring = footingAlone(onDirt());
+    cellar(site, ring.x(), 37, ring.z());
+    for (long x = 10; x <= 30; x++) {
+      for (long z = -4; z <= 4; z++) {
+        site.blocks.put(new Position(x, 40, z), "minecraft:water");
+      }
+    }
+
+    String summary = site.stopped().summary();
+
+    assertTrue(
+        summary.contains(
+            "With in_water = yes it still could not stand, as a block there is neither known natural"),
+        summary);
+  }
+
+  /// One pier over rock to height 30 with dirt on it to 40.
+  private static BridgeSite onDirt() {
+    BridgeSite site = onePier(ONE_PIER);
+    site.ground = (_, _) -> 30;
+    for (long x = -4; x <= 44; x++) {
+      for (long y = 31; y <= 40; y++) {
+        for (long z = -4; z <= 4; z++) {
+          site.blocks.put(new Position(x, y, z), "minecraft:dirt");
+        }
+      }
+    }
+    return site;
   }
 
   /// A column that only the footing of the one pier stands in, beside the columns of the pier.
