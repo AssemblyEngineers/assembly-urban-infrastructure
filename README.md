@@ -1597,7 +1597,8 @@ again.
 A part may take the place of air, of natural ground and of plants, and of nothing else. Its lowest
 blocks each have to stand on a block that carries them, of the host or of the world. Every block
 carries, one of a kind that the extension does not know too, such as a barrel or a mod's crate.
-These carry no part:
+A block that is waterlogged carries as a dry one does, and only a part that would itself stand in
+water, or on open water, is skipped as `in_water`. These carry no part:
 
 * air, water and lava;
 * plants, snow layers, leaves and vines, but not logs;

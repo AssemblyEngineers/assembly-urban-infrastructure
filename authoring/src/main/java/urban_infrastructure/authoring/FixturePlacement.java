@@ -149,7 +149,8 @@ final class FixturePlacement {
 
   /// Why the cell under a foot cannot carry it.
   private Optional<FixtureSkip> on(Position under, BlockState foot) {
-    if (world.holds(under) == FixtureWorld.Holds.WATER) {
+    // Water itself. A block that is waterlogged is judged by its top, as a dry one is.
+    if (world.water(under)) {
       return Optional.of(FixtureSkip.IN_WATER);
     }
     return world.bears(under, foot) ? Optional.empty() : Optional.of(FixtureSkip.NO_BEARING);

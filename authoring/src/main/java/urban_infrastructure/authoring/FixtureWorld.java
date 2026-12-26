@@ -65,6 +65,12 @@ record FixtureWorld(
     return kind == NaturalGround.Kind.VEGETATION ? Holds.TREE : Holds.BUILT;
   }
 
+  /// Whether a cell is water itself, not a block that only holds it.
+  boolean water(Position at) {
+    return holds(at) == Holds.WATER
+        && block(at).filter(there -> SupportBlocks.WATER.contains(there.block())).isPresent();
+  }
+
   /// The block at a cell before the fixtures, empty when the snapshot does not hold it.
   Optional<BlockState> block(Position at) {
     return StructureBlocks.block(before, at);

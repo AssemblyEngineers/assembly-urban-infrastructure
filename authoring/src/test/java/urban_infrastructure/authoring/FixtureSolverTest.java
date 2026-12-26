@@ -119,6 +119,21 @@ final class FixtureSolverTest {
   }
 
   @Test
+  void aBlockThatIsWaterloggedCarriesAsADryOneDoes() {
+    var wet = Map.of("waterlogged", "true");
+    var slab = Map.of("waterlogged", "true", "type", "top");
+    var stairs = Map.of("waterlogged", "true", "half", "top");
+    var low = Map.of("waterlogged", "true", "type", "bottom");
+
+    assertEquals(List.of(), skipsOn("stone_slab", slab));
+    assertEquals(List.of(), skipsOn("oak_stairs", stairs));
+    assertEquals(List.of(), skipsOn("chest", wet));
+    assertEquals(List.of("24 0 no_bearing"), skipsOn("stone_slab", low));
+    assertEquals(List.of("24 0 in_water"), skipsOn("water", Map.of()));
+    assertEquals(List.of("24 0 in_water"), skipsOn("seagrass", Map.of()));
+  }
+
+  @Test
   void aPlaceWhoseUprootedPlantIsKeptIsSkippedAndTheRestStand() {
     var site = FixtureSite.path(48);
     site.states.put(at(24, 41, 0), plant("minecraft:tall_grass", "lower"));
