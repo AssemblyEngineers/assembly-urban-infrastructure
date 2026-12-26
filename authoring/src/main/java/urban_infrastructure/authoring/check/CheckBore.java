@@ -115,12 +115,14 @@ public record CheckBore(
   ///
   /// @param wall what a headwall is held to as a wall is, its one station being the portal's, empty
   ///   for another portal
+  /// @param cover the cells that a headwall or a collar has to fill, none for another portal
   /// @param mouth the cells of the clear space at the portal and one step out of it, none of which
   ///   the portal may take
-  public record Portal(Optional<CheckMembers.Wall> wall, Set<Position> mouth) {
-    /// Copies the set, in order.
+  public record Portal(Optional<CheckMembers.Wall> wall, Set<Position> cover, Set<Position> mouth) {
+    /// Copies the sets, in order.
     public Portal {
       Objects.requireNonNull(wall, "a portal has a wall or none");
+      cover = Collections.unmodifiableSet(new LinkedHashSet<>(cover));
       mouth = Collections.unmodifiableSet(new LinkedHashSet<>(mouth));
     }
   }

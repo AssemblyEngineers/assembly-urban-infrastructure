@@ -33,7 +33,6 @@ import urban_infrastructure.StructureRoles;
 import urban_infrastructure.Tunnel;
 import urban_infrastructure.authoring.check.CheckBore;
 import urban_infrastructure.authoring.check.CheckKind;
-import urban_infrastructure.authoring.check.CheckMembers;
 
 /// What a tunnel gives the shared solve of [StructureSolver]: a bore of its type, lined as
 /// `docs/types.md` says, along its line.
@@ -419,26 +418,23 @@ final class TunnelStructure extends StructureDesign {
             cover.columns().stream().map(TunnelStructure::covered).toList(),
             new CheckBore.Road(line.stations(), line.first(), line.last(), Closing.reach(width)),
             uncovered,
-            layout.mouths().stream().map(this::portal).toList()));
+            portals(layout)));
   }
 
-  /// What the check is told of a portal: a headwall's columns as a wall of one station, and the
-  /// cells of the mouth.
-  private CheckBore.Portal portal(TunnelMouth mouth) {
-    Optional<CheckMembers.Wall> wall =
-        mouth.wall().isEmpty()
-            ? Optional.empty()
-            : Optional.of(
-                new CheckMembers.Wall(
-                    List.of(
-                        new CheckMembers.Station(mouth.wall(), mouth.top(), Set.of(), Map.of())),
-                    List.of(),
-                    CheckMembers.Bearing.ROCK,
-                    COURSES,
-                    1,
-                    false,
-                    0));
-    return new CheckBore.Portal(wall, mouth.mouth());
+  /// What the check is told of the portals.
+  private List<CheckBore.Portal> portals(TypeLayout layout) {
+    if (layout.mouths().isEmpty()) {
+      return List.of();
+    }
+    var taken = new LinkedHashSet<Position>();
+    layout.clear().forEach(at -> taken.add(new Position(at.x(), 0, at.z())));
+    carried.whole().forEach(at -> taken.add(new Position(at.x(), 0, at.z())));
+    Supports.Walked walk = Supports.walked(line, problem::lower, request.roles());
+    TypeSpec.Tunnel tunnel = type.spec().tunnel();
+    long width = TunnelPortals.width(request, tunnel);
+    return layout.mouths().stream()
+        .map(mouth -> TunnelPortalCover.of(mouth, tunnel, line, walk, taken, width))
+        .toList();
   }
 
   private static CheckBore.Covered covered(TunnelCover.Column column) {

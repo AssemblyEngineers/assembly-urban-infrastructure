@@ -14,9 +14,6 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param portalLeft the lowest offset that the portal reaches
 /// @param portalRight the highest offset that the portal reaches
 /// @param roof the height of the highest block of the lining, from the line's
-/// @param top the world height of the highest block of the portal
-/// @param wall the columns of a headwall that are founded as a wall's are, at height 0, none for
-///   another portal
 /// @param mouth the cells of the clear space at the station and a block out of it, none of which
 ///   the portal may take
 record TunnelMouth(
@@ -27,11 +24,8 @@ record TunnelMouth(
     long portalLeft,
     long portalRight,
     long roof,
-    long top,
-    Set<Position> wall,
     Set<Position> mouth) {
   TunnelMouth {
-    wall = Collections.unmodifiableSet(new LinkedHashSet<>(wall));
     mouth = Collections.unmodifiableSet(new LinkedHashSet<>(mouth));
   }
 }

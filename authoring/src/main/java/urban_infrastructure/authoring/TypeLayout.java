@@ -511,7 +511,7 @@ public final class TypeLayout {
         frame.surfaceReach(),
         stepPart(frame),
         unstepped,
-        tunnel == null ? List.of() : tunnel.mouths(clear));
+        tunnel == null ? List.of() : tunnel.mouths());
   }
 
   /// The block of a bridge under the steps of a carried deck: that of the first support with a cap,

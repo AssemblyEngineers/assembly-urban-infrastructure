@@ -69,8 +69,9 @@ final class TunnelRows {
               TunnelRows::fallen),
           new CheckRow(
               "portal_walls",
-              "A headwall is whole from its top to its lowest block, has three courses or more and"
-                  + " stands on rock, as a wall does.",
+              "A headwall and a collar cover the mouth as their type says, portal_out past the lining"
+                  + " and portal_up over it. A headwall also has three courses or more and stands on"
+                  + " rock, as a wall does.",
               TunnelRows::headwalls),
           new CheckRow(
               "mouth_open",
@@ -267,10 +268,18 @@ final class TunnelRows {
     return nearest;
   }
 
-  /// The cells of a headwall that the rows of a wall fail.
+  /// The cells that a portal has to fill and does not, and those of a headwall that the rows of a
+  /// wall fail.
   private static List<Position> headwalls(CheckCells cells) {
     var failing = new LinkedHashSet<Position>();
+    Set<Position> clear = clear(cells);
+    Set<Position> road = pastTheEnds(cells);
     for (CheckBore.Portal portal : bore(cells).portals()) {
+      portal.cover().stream()
+          .filter(at -> !clear.contains(at) && !road.contains(at))
+          .filter(at -> !cells.request().carried().contains(at))
+          .filter(at -> !cells.set().containsKey(at) || air(cells.set().get(at).state()))
+          .forEach(failing::add);
       CheckMembers.Wall wall = portal.wall().orElse(null);
       if (wall == null) {
         continue;

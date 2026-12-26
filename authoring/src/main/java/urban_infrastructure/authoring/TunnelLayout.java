@@ -4,7 +4,6 @@ import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -187,36 +186,10 @@ final class TunnelLayout {
     }
   }
 
-  /// The portals that were built, for the check and for what the tunnel asks of an earthwork. The
-  /// columns of a headwall are those that are founded as a wall's are: outside the clear width, and
-  /// not given up to the road past an end.
-  ///
-  /// @param clear the clear space
-  List<TunnelMouth> mouths(List<Position> clear) {
-    if (built.isEmpty()) {
-      return List.of();
-    }
-    var taken = new HashSet<Position>();
-    clear.forEach(at -> taken.add(new Position(at.x(), 0, at.z())));
-    frame.reserved.forEach(at -> taken.add(new Position(at.x(), 0, at.z())));
-    boolean headwall =
-        tunnel.portalSection().isEmpty() && tunnel.portalForm() == TypeSpec.Portal.HEADWALL;
+  /// The portals that were built, for the check and for what the tunnel asks of an earthwork.
+  List<TunnelMouth> mouths() {
     var mouths = new ArrayList<TunnelMouth>();
     for (Built portal : built) {
-      var columns = new LinkedHashSet<Position>();
-      if (headwall) {
-        for (long at = portal.across().left(); at <= portal.across().right(); at++) {
-          if (at >= frame.left && at <= frame.right) {
-            continue;
-          }
-          for (Position block : frame.walk.stretch(at, portal.station())) {
-            var column = new Position(block.x(), 0, block.z());
-            if (!taken.contains(column)) {
-              columns.add(column);
-            }
-          }
-        }
-      }
       // The way out of the station, a block along x, z or both.
       Position out = TunnelPortals.out(frame.request.line(), portal.station(), portal.sign());
       var mouth = new LinkedHashSet<Position>();
@@ -238,8 +211,6 @@ final class TunnelLayout {
               portal.across().left(),
               portal.across().right(),
               portal.inside().top(),
-              frame.world(frame.line(portal.station()) + portal.top()),
-              columns,
               mouth));
     }
     return mouths;

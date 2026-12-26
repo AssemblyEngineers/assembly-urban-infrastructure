@@ -577,7 +577,13 @@ final class TunnelRowsTest {
             1,
             false,
             0);
-    portals.add(new CheckBore.Portal(Optional.of(wall), mouth));
+    var cover = new LinkedHashSet<Position>();
+    for (long z : new long[] {-3, 3}) {
+      for (long y = 13; y <= 14; y++) {
+        cover.add(at(0, y, z));
+      }
+    }
+    portals.add(new CheckBore.Portal(Optional.of(wall), cover, mouth));
     return this;
   }
 
@@ -610,6 +616,14 @@ final class TunnelRowsTest {
     test.world.put(at(0, 7, -3), state("minecraft:oak_planks"));
 
     assertOnly(test.check(), "portal_walls", at(0, 8, -3));
+  }
+
+  @Test
+  void aCellThatAPortalHasToFillAndDoesNotFailsPortalWalls() {
+    TunnelRowsTest test = tunnel().headwall();
+    test.lining.remove(at(0, 14, 3));
+
+    assertOnly(test.check(), "portal_walls", at(0, 14, 3));
   }
 
   @Test
