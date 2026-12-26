@@ -2035,7 +2035,9 @@ A solve stops for these, and names the block or the stations:
 * a cave or other void longer than the type's [`max_void`](docs/types.md#tunnel-types) stations, 32
   by default. A shorter one is lined straight through as a tube that stands by itself, and nothing
   around it is filled. A covered station does not count, since its box stands by itself. The review
-  names the covered stations that have nothing under them
+  names the covered stations that have nothing under them. A line that no longer reaches the cover,
+  as after a move, can stop this way too, and a larger `max_void` does not help it: lower the line or
+  move it into the hill
 * water or lava that would run into the finished tunnel, such as at a mouth. Water that the bore
   passes through is lined out, and a liquid that only stands against the lining stays. Lava in the way
   of the lining or the clear space stops the solve, since a structure may not replace it
@@ -2064,55 +2066,76 @@ nothing for `flush`. [Types](docs/types.md#portals) says where a portal stands a
 of. The review names the station of the line at each portal and how many stations are left to the
 approach. A bored line may run well past the hill at both ends: what it leaves out there is the cut.
 
+Here a tunnel goes through a ridge that rises 16 blocks over its floor, with one earthwork over the
+whole of it:
+
 ```text
 tunnel tube {
-  path = [[4, -56, 24], [123, -56, 24]]
+  path = [[4, -56, 48], [123, -56, 48]]
   clear_width = 5
 }
 
-earthwork west {
-  areas = [{ box = { min = [0, -62, 0] max = [63, -12, 47] } }]
-  cut_slope = 1
-  fill_slope = 1
-  fits = [tube]
-}
-
-earthwork east {
-  areas = [{ box = { min = [64, -62, 0] max = [127, -12, 47] } }]
-  cut_slope = 1
-  fill_slope = 1
+earthwork hill {
+  areas = [{ box = { min = [0, -62, 0] max = [127, -12, 95] } }]
   fits = [tube]
 }
 ```
+
+Use one Area over the whole hill. The ground along the edge of an Area keeps its height, so where two
+Areas meet inside a hill, the rows beside the boundary often cannot be met and the earthwork stops.
+
+The Area also has to be wide. The portal stands where the hill covers the bore, so for this tunnel the
+cutting before it is about 11 blocks deep, and at the default `cut_slope` of 1/3 it takes three columns
+for each block of depth to climb back. The line above has 48 columns on each side. With 24 the
+earthwork stops with "The slopes cannot meet here"; a steeper `cut_slope`, such as 1, needs less
+room.
 
 The tunnel's `formation` asks an earthwork that lists it in `fits` for:
 
 * The ground over each portal and behind it as it is, as wide as the portal, so that nothing there is
   cut. On a slant, that takes in the columns behind each step of the headwall.
 * The floor level over the approach, and two stations past a portal where no station was left out. It
-  is the line for a path of its own and a block under the deck for a carried road. The faces are on
-  the sides of the tunnel and of the held ground, and the earthwork's slopes widen the cutting from
-  there.
-* At a covered end, the earthwork fills behind the portal and keeps the mouth open. The tunnel asks
-  only where the ground is at the floor or higher.
+  is the line for a path of its own and a block under the deck for a carried road. The earthwork cuts
+  down to it, or fills up to it where the ground lies lower, so a line that runs out over a valley
+  gets an embankment. The faces are on the sides of the tunnel and of the held ground, and the
+  earthwork's slopes widen the cutting or the embankment from there.
+* At a covered end, the earthwork fills behind the portal. The floor level before it keeps that fill
+  out of the mouth.
 
-The station of each portal does not move when the tunnel is built or when the approach is cut: it is
-read from the ground as it was before the tunnel, in the columns that the tunnel holds.
+A tunnel that leaves out an approach of its own choice still answers for a road that asks to be
+carried over it.
+
+While the design stays as it is, building the tunnel and cutting its approach do not move a portal:
+its station is read from the ground as it was before the tunnel, in the columns that the tunnel
+holds. Another earthwork that fills the approach moves it out.
 
 What the Areas have to hold:
 
-* The cutting. An outer column of an Area keeps its height, so between the approach and the edge of
-  the Area there must be room for the cut to climb back to the ground: a difference of `h` blocks at
-  `cut_slope` `s` takes `h / s` columns. Without it, the earthwork stops with "The slopes cannot
-  meet here".
-* A boundary between two Areas goes where the hill stays as it is, between the portals and past the
-  ground they hold, or the rows beside it cannot be met.
+* The cutting and the embankment. An outer column of an Area keeps its height, so between the
+  approach and the edge of the Area there must be room to climb back to the ground: a difference of
+  `h` blocks at a slope of `s` takes `h / s` columns. Without it, the earthwork stops with "The
+  slopes cannot meet here".
+* Where a hill is too long for one Area, a boundary between two goes where the hill stays as it is,
+  between the portals and past the ground they hold.
 * A cliff that stays needs `cut_slope` and `fill_slope` of at least its height, such as 32. Where the
   ground before it is already at the floor, leave the earthwork out.
 
-A tunnel that is moved a little, onto its own cutting, is solved with that cutting in the ground,
-since the earthwork gives it back only when the move is built. Its portals can then stand further in,
-or the earthwork stops with "The slopes cannot meet here". Move the line clear of the old cutting.
+An earthwork gives back the ground of a tunnel's last cutting or fill only when the change is built,
+so a solve cannot read the hill that stood there. Where the design has changed and the tunnel would
+read such ground, the solve stops and names a block of it. Move the line clear of that ground, solve
+and build, then move it to where it should be, solve and build. Another kit does not stop it, and nor
+does raising the line of a bored tunnel. The stop goes by who wrote the ground, which a site knows
+once `ae apply` has built it.
+
+Three other cases to know:
+
+* A tunnel that comes out into a cave asks for its approach from the top down and digs a shaft there.
+  An earthwork Area that ends before the cave leaves it as it is.
+* Two `std_bored` tunnels with a clear width of 5 need their lines 13 blocks apart, or their
+  headwalls set one cell. A type with a smaller `portal_out`, or a `flush` portal, lets them stand
+  closer.
+* With `flush`, an earthwork that cuts down to a mouth can leave the lining bare for some stations. A
+  headwall, which is wider than the lining, keeps ground behind it.
 
 ### Covered tunnels
 
