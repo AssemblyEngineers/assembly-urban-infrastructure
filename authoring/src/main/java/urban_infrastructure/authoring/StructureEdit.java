@@ -55,6 +55,8 @@ import urban_infrastructure.Wall;
 ///   would move along the road when that start does.
 /// * Where the name belongs to anything else, the Engine refuses the whole solution, as it does for
 ///   a value that does not bind.
+/// * Two edits of one solution that add an element of the same name fail the solve: the Engine says
+///   that a solution edits the name twice. Give each new element a name of its own.
 /// * The new structure is not solved yet. Once the solution is accepted, `ae solve --stale` solves
 ///   it.
 public final class StructureEdit {

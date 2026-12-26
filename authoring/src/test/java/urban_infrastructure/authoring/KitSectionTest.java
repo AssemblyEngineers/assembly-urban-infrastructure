@@ -179,6 +179,32 @@ final class KitSectionTest {
   }
 
   @Test
+  void aKitOfAHostsLineIsToldWithItsPathWhereTheSolverGivesOne() {
+    var source = new StopSubject(new Name("road"), new Name("line"));
+    var types = TypeText.read("bridge_type t { " + GUIDED + " }");
+    var type =
+        StructureType.read(TypeSite.problem(types), new Name("t"), StructureType.Kind.BRIDGE);
+    var lacking =
+        new TypeRequest(
+            from(source),
+            TypeSite.engine(),
+            TypeSite.kit("absent"),
+            Ground.level(40),
+            TypeSite.ROLES,
+            TypeDeck.section(new Name("absent")),
+            TypeRequest.Choices.none(),
+            Optional.of("roads:kits/road.aekit"));
+
+    Refusal refusal = assertThrows(Refusal.class, () -> TypeLayout.lay(type, lacking));
+
+    assertTrue(
+        refusal
+            .getMessage()
+            .startsWith("The kit test (roads:kits/road.aekit) has no section absent,"),
+        refusal.getMessage());
+  }
+
+  @Test
   void aDeckSectionAlongACarriedLineStopsAtTheStructuresKit() {
     var source = new StopSubject(ARCH, new Name("carries"));
 
