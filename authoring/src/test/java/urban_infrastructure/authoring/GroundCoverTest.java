@@ -9,13 +9,18 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.lowering.Firmness;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.SolvedCell;
+import urban_infrastructure.StructureRoles;
 
 /// Which snow and plants a plan takes with the blocks it takes or replaces.
 final class GroundCoverTest {
@@ -42,11 +47,13 @@ final class GroundCoverTest {
 
   private final Set<Position> flooded = new HashSet<>();
 
+  private final Set<Position> uncaptured = new HashSet<>();
+
   /// The cells whose whole state was read, which the solve records.
   private final List<Position> recorded = new ArrayList<>();
 
   private Set<Position> taken() {
-    return GroundCover.of(snapshot(), SITE, after, _ -> true).keySet();
+    return GroundCover.of(snapshot(), SITE, after, _ -> true, _ -> false, _ -> false).keySet();
   }
 
   @Test
@@ -294,10 +301,107 @@ final class GroundCoverTest {
   }
 
   @Test
+  void takesWhatGrowsByItself() {
+    for (String growth :
+        List.of(
+            "crimson_fungus",
+            "crimson_roots",
+            "frogspawn",
+            "nether_sprouts",
+            "warped_fungus",
+            "warped_roots",
+            "wither_rose")) {
+      world.put(ON, block(growth));
+
+      assertEquals(Set.of(ON), taken(), growth);
+    }
+  }
+
+  @Test
+  void takesAPropaguleThatStandsOnABlockThatGoesOrHangsUnderOne() {
+    world.put(ON, block("mangrove_propagule", "hanging", "false"));
+    world.put(UNDER, block("mangrove_propagule", "hanging", "true"));
+
+    assertEquals(Set.of(ON, UNDER), taken());
+  }
+
+  @Test
+  void keepsAPropaguleThatHangsOverABlockThatGoesAndOneThatStandsUnderIt() {
+    world.put(ON, block("mangrove_propagule", "hanging", "true"));
+    world.put(UNDER, block("mangrove_propagule", "hanging", "false"));
+
+    assertEquals(Set.of(), taken());
+  }
+
+  @Test
+  void takesASculkVeinByItsFaces() {
+    var north = new Position(-1, 10, -1);
+    world.put(ON, block("sculk_vein", "down", "true"));
+    world.put(WEST, block("sculk_vein", "east", "true", "north", "true"));
+    world.put(north, block("stone"));
+
+    assertEquals(Set.of(ON), taken());
+  }
+
+  @Test
+  void takesACoverOffTheElementsOwnBlockThoughItIsInAKeepBox() {
+    world.put(ON, block("cactus"));
+    var over = new Position(0, 12, 0);
+    world.put(over, block("cactus"));
+
+    Map<Position, SolvedCell> cells =
+        applied(boxed(List.of(new Box(ON, over)), List.of()), _ -> true);
+
+    assertEquals(Set.of(GROUND, ON, over), cells.keySet());
+  }
+
+  @Test
+  void leavesCoverInAKeepBoxBesideACellThatIsOnlyWritten() {
+    world.put(ON, block("snow"));
+
+    Map<Position, SolvedCell> cells =
+        applied(boxed(List.of(new Box(ON, ON)), List.of()), _ -> false);
+
+    assertEquals(Set.of(GROUND), cells.keySet());
+  }
+
+  @Test
+  void leavesCoverInAProtectionThoughTheElementsOwnBlockGoes() {
+    world.put(ON, block("snow"));
+
+    Map<Position, SolvedCell> cells =
+        applied(boxed(List.of(), List.of(new Box(ON, ON))), _ -> true);
+
+    assertEquals(Set.of(GROUND), cells.keySet());
+  }
+
+  @Test
+  void leavesTheGroundThatIsGivenBackWhereAPlantStands() {
+    world.put(ON, block("short_grass"));
+    Part dirt = Part.earth(StructureRoles.GROUND, "ground", DIRT, Firmness.YIELDING);
+    var cells = new HashMap<>(Map.of(GROUND, new SolvedCell(GROUND, world.get(GROUND), null)));
+    cells.put(ON, new SolvedCell(ON, world.get(ON), dirt));
+
+    take(cells, Map.of(), Set.of(), boxed(List.of(), List.of()), _ -> false);
+
+    assertEquals(dirt, cells.get(ON).part());
+  }
+
+  @Test
+  void keepsAVineThatMayHaveABlockInACellThatWasNotCaptured() {
+    var north = new Position(-1, 10, -1);
+    world.put(WEST, block("vine", "east", "true", "north", "true"));
+    uncaptured.add(north);
+
+    assertEquals(Set.of(), taken());
+  }
+
+  @Test
   void leavesWhatSomebodyElseSeesTo() {
     world.put(ON, block("snow"));
 
-    var cover = GroundCover.of(snapshot(), SITE, after, at -> !at.equals(ON));
+    var cover =
+        GroundCover.of(snapshot(), SITE, after, at -> !at.equals(ON), _ -> false, _ -> false);
 
     assertEquals(Set.of(), cover.keySet());
   }
@@ -327,6 +431,22 @@ final class GroundCoverTest {
   /// The cells of a plan that empties the ground, once the plants on what it writes are taken.
   private Map<Position, SolvedCell> applied(Map<Position, BlockState> set, Set<Position> water) {
     var cells = new HashMap<>(Map.of(GROUND, new SolvedCell(GROUND, world.get(GROUND), null)));
+    take(cells, set, water, boxed(List.of(), List.of()), _ -> false);
+    return cells;
+  }
+
+  private Map<Position, SolvedCell> applied(KeepOut keepOut, Predicate<Position> own) {
+    var cells = new HashMap<>(Map.of(GROUND, new SolvedCell(GROUND, world.get(GROUND), null)));
+    take(cells, Map.of(), Set.of(), keepOut, own);
+    return cells;
+  }
+
+  private void take(
+      Map<Position, SolvedCell> cells,
+      Map<Position, BlockState> set,
+      Set<Position> water,
+      KeepOut keepOut,
+      Predicate<Position> own) {
     Problem problem =
         (Problem)
             Proxy.newProxyInstance(
@@ -338,8 +458,11 @@ final class GroundCoverTest {
                       case "bounds" -> SITE;
                       default -> throw new AssertionError(method.getName());
                     });
-    GroundCover.take(problem, set, cells, water, _ -> false, cleared, flooded);
-    return cells;
+    GroundCover.take(problem, set, cells, water, _ -> false, keepOut, own, cleared, flooded);
+  }
+
+  private static KeepOut boxed(List<Box> keep, List<Box> protections) {
+    return new KeepOut(new Name("test"), keep, protections);
   }
 
   private static BlockState block(String id, String... properties) {
@@ -359,6 +482,9 @@ final class GroundCoverTest {
               var at =
                   new Position(
                       (Integer) arguments[0], (Integer) arguments[1], (Integer) arguments[2]);
+              if (uncaptured.contains(at)) {
+                throw new IllegalStateException("not captured");
+              }
               BlockState state = world.getOrDefault(at, AIR);
               return switch (method.getName()) {
                 case "block" -> state.block();

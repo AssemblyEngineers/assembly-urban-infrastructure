@@ -6,7 +6,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
-import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
@@ -52,10 +51,14 @@ public record KeepOut(Name structure, List<Box> keep, List<Box> protections) {
     return new KeepOut(structure.name(), keep, problem.protections());
   }
 
-  /// Whether a cell is in a box that the structure may not touch.
-  boolean covers(Position at) {
-    return Stream.concat(keep.stream(), protections.stream())
-        .anyMatch(box -> HostLine.contains(box, at));
+  /// Whether a cell is in a keep box.
+  boolean keeps(Position at) {
+    return keep.stream().anyMatch(box -> HostLine.contains(box, at));
+  }
+
+  /// Whether a cell is in a box that the site protects.
+  boolean protects(Position at) {
+    return protections.stream().anyMatch(box -> HostLine.contains(box, at));
   }
 
   /// The stop for cells that meet a box the structure may not touch. It is for the first such box:

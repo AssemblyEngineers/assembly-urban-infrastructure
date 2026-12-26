@@ -50,7 +50,9 @@ import urban_infrastructure.authoring.KeepOut;
 ///   `deck_is_continuous` reads them, and only they are tried for lying on natural ground, so that
 ///   the ground under the rest of the carried deck is not read. A stretch that passes over itself
 ///   at another height fails `deck_is_continuous`, which reads the highest block of a column
-/// @param own the cells the structure has recorded as its own, which it may replace and remove
+/// @param own the cells the structure has recorded as its own, which it may replace and remove. The
+///   solvers here count with them the snow and plants that go with what a plan writes, which it
+///   removes as it does its own
 /// @param cleared those of `removed` that the plan clears beside the structure: trees, plants and
 ///   what would be left on nothing. Each may lie outside the declared box, since a tree is felled
 ///   whole

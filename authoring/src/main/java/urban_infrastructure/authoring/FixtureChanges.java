@@ -30,11 +30,13 @@ import urban_infrastructure.StructureRoles;
 /// @param unsupported the blocks that are not the element's and that would lose what holds them as
 ///   its parts go, the first of them by x, then z, then y in front. They stay, and the plan judges
 ///   them
+/// @param cover the cells of the [snow and plants][GroundCover] that go with what the plan writes
 record FixtureChanges(
     List<SolvedCell> cells,
     Set<Position> cleared,
     Set<Position> flooded,
-    List<Position> unsupported) {
+    List<Position> unsupported,
+    Set<Position> cover) {
   static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
           .thenComparingLong(Position::z)
@@ -90,12 +92,14 @@ record FixtureChanges(
     var flooded = new HashSet<Position>();
     // Plants go before the Engine is asked, so that it sees them gone, and again after for those on
     // what rested on them.
-    takeCover(problem, world, cells, cleared, flooded, set, water);
+    var cover = new HashSet<Position>();
+    takeCover(problem, world, record, cells, cover, flooded, set, water);
     List<Position> unsupported =
         takeWhatRestsOnWhatGoes(problem, world, record, cells, cleared, set, water);
-    takeCover(problem, world, cells, cleared, flooded, set, water);
+    takeCover(problem, world, record, cells, cover, flooded, set, water);
+    cleared.addAll(cover);
     StructureChanges.flood(cells, flooded, water);
-    return new FixtureChanges(List.copyOf(cells.values()), cleared, flooded, unsupported);
+    return new FixtureChanges(List.copyOf(cells.values()), cleared, flooded, unsupported, cover);
   }
 
   /// Takes the [plants][GroundCover] on what the element takes or replaces, but for those in the
@@ -103,19 +107,21 @@ record FixtureChanges(
   private static void takeCover(
       Problem problem,
       FixtureWorld world,
+      StructureRecord record,
       Map<Position, SolvedCell> cells,
-      Set<Position> cleared,
+      Set<Position> cover,
       Set<Position> flooded,
       Map<Position, BlockState> set,
       Set<Position> water) {
-    KeepOut keepOut = KeepOut.read(problem);
     GroundCover.take(
         problem,
         set,
         cells,
         water,
-        at -> world.host().containsKey(at) || world.cleared().contains(at) || keepOut.covers(at),
-        cleared,
+        at -> world.host().containsKey(at) || world.cleared().contains(at),
+        KeepOut.read(problem),
+        record::owns,
+        cover,
         flooded);
   }
 

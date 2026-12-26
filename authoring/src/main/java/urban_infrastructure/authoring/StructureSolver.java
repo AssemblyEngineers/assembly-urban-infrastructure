@@ -204,6 +204,7 @@ public final class StructureSolver implements Solver {
     Stream.concat(lowered.cells().keySet().stream(), removed.stream())
         .filter(at -> context.block(at).isPresent() && record.owns(at))
         .forEach(own::add);
+    own.addAll(changes.cover());
     StructureDesign.DeckColumns deck = design.deckColumns(layout, lowered);
     return new CheckRequest(
         design.check(),

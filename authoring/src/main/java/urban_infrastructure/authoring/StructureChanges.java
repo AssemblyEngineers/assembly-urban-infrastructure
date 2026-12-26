@@ -41,12 +41,14 @@ import urban_infrastructure.StructureRoles;
 /// @param trees the lowest log of each tree that is felled
 /// @param unsupported the blocks that are not the structure's and that would lose what holds them,
 ///   the first of them by x, then z, then y in front. They stay, and the plan judges them
+/// @param cover the cells of the [snow and plants][GroundCover] that go with what the plan writes
 record StructureChanges(
     List<SolvedCell> cells,
     Set<Position> cleared,
     Set<Position> flooded,
     List<Position> trees,
-    List<Position> unsupported) {
+    List<Position> unsupported,
+    Set<Position> cover) {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
           .thenComparingLong(Position::z)
@@ -127,31 +129,36 @@ record StructureChanges(
     takeItsOwnLogs(context, record, cells, set.keySet());
     // Plants go before the Engine is asked, so that it sees them gone, and again after for those on
     // what rested on nothing.
-    takeCover(context, cells, cleared, flooded, set, water);
+    var cover = new TreeSet<Position>(ORDER);
+    takeCover(context, record, cells, cover, flooded, set, water);
     List<Position> unsupported =
         takeWhatIsLeftOnNothing(context, record, cells, cleared, set, water);
-    takeCover(context, cells, cleared, flooded, set, water);
+    takeCover(context, record, cells, cover, flooded, set, water);
+    cleared.addAll(cover);
     flood(cells, flooded, water);
-    return new StructureChanges(List.copyOf(cells.values()), cleared, flooded, trees, unsupported);
+    return new StructureChanges(
+        List.copyOf(cells.values()), cleared, flooded, trees, unsupported, cover);
   }
 
   /// Takes the [plants][GroundCover] on what the plan takes or replaces, but for those on the
   /// carried deck and in the boxes that the structure may not touch.
   private static void takeCover(
       StructureContext context,
+      StructureRecord record,
       Map<Position, SolvedCell> cells,
-      Set<Position> cleared,
+      Set<Position> cover,
       Set<Position> flooded,
       Map<Position, BlockState> set,
       Set<Position> water) {
-    KeepOut keepOut = context.design().keepOut();
     GroundCover.take(
         context.problem(),
         set,
         cells,
         water,
-        at -> context.carried().contains(at) || keepOut.covers(at),
-        cleared,
+        context.carried()::contains,
+        context.design().keepOut(),
+        record::owns,
+        cover,
         flooded);
   }
 
@@ -310,7 +317,7 @@ record StructureChanges(
   }
 
   /// Whether a cell is captured and holds air or water. The solve does not record the read.
-  private static boolean empty(SnapshotWorld world, Position at) {
+  static boolean empty(SnapshotWorld world, Position at) {
     try {
       String block =
           world.block(Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z()));

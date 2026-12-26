@@ -116,6 +116,7 @@ final class FixtureSolver implements Solver {
     Stream.concat(lowered.keySet().stream(), removed.stream())
         .filter(at -> record.owns(at) || record.wetted(at))
         .forEach(own::add);
+    own.addAll(changes.cover());
     List<CheckClearance> roads =
         spots.roadway().isEmpty()
             ? List.of()

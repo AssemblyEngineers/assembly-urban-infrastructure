@@ -766,14 +766,96 @@ final class FixtureSolverTest {
   }
 
   @Test
-  void aPlantInAKeepBoxOverAPartThatMovesAwayStays() {
+  void snowInAKeepBoxOverAPartThatMovesAwayGoesWithIt() {
     FixtureSite site = movedFromUnder("minecraft:snow", 24);
     site.hung.clear();
     site.lamps.put("keep", List.of(new Box(at(24, 42, 0), at(24, 42, 0))));
 
     Solved solved = site.read(site.solved());
 
+    assertEquals(Optional.of("none"), writes(solved, at(24, 42, 0)));
+  }
+
+  @Test
+  void aKeepBoxOverPartsTakesThemWithTheSnowThatLiesOnThemBesideABank() {
+    FixtureSite site = FixtureSite.path(48);
+    site.build(site.solved());
+    site.put(at(24, 42, 0), new BlockState("minecraft:snow", Map.of()));
+    site.put(at(24, 42, 1), new BlockState("minecraft:dirt", Map.of()));
+    site.lamps.put("keep", List.of(new Box(at(0, 41, 0), at(48, 42, 0))));
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(Optional.of("none"), writes(solved, at(24, 41, 0)));
+    assertEquals(Optional.of("none"), writes(solved, at(24, 42, 0)));
+  }
+
+  @Test
+  void snowInAProtectionOverAPartThatMovesAwayStays() {
+    FixtureSite site = movedFromUnder("minecraft:snow", 24);
+    site.hung.clear();
+    site.protections.add(new Box(at(24, 42, 0), at(24, 42, 0)));
+
+    Solved solved = site.read(site.solved());
+
     assertEquals(Optional.empty(), writes(solved, at(24, 42, 0)));
+  }
+
+  @Test
+  void aVineOnAPartThatMovesAwayGoesThoughItTouchesAnotherBlock() {
+    FixtureSite site = FixtureSite.path(48);
+    site.build(site.solved());
+    var vine = at(24, 41, 1);
+    site.put(vine, new BlockState("minecraft:vine", Map.of("north", "true")));
+    site.put(at(24, 41, 2), new BlockState("minecraft:bricks", Map.of()));
+    site.lamps.put("path", List.of(at(0, 40, 10), at(48, 40, 10)));
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(Optional.of("none"), writes(solved, vine));
+  }
+
+  @Test
+  void seagrassAndKelpOverAPartThatMovesAwayGoAndLeaveTheirWater() {
+    FixtureSite site = FixtureSite.path(48);
+    site.build(site.solved());
+    var water = new BlockState("minecraft:water", Map.of("level", "0"));
+    for (long x : new long[] {0, 24}) {
+      for (long y = 41; y <= 43; y++) {
+        for (long z : new long[] {-1, 1}) {
+          site.put(at(x, y, z), water);
+        }
+        site.put(at(x - 1, y, 0), water);
+        site.put(at(x + 1, y, 0), water);
+      }
+    }
+    site.put(at(0, 42, 0), new BlockState("minecraft:seagrass", Map.of()));
+    site.put(at(0, 43, 0), water);
+    site.put(at(24, 42, 0), new BlockState("minecraft:kelp_plant", Map.of()));
+    site.put(at(24, 43, 0), new BlockState("minecraft:kelp", Map.of("age", "25")));
+    site.lamps.put("path", List.of(at(0, 40, 10), at(48, 40, 10)));
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(Optional.of("minecraft:water"), writes(solved, at(0, 42, 0)));
+    assertEquals(Optional.of("minecraft:water"), writes(solved, at(24, 42, 0)));
+    assertEquals(Optional.of("minecraft:water"), writes(solved, at(24, 43, 0)));
+  }
+
+  @Test
+  void seagrassOverAPartThatIsSunkInTheGroundGoesWhereTheGroundWas() {
+    FixtureSite site = FixtureSite.path(48);
+    site.lamps.put("path", List.of(at(0, 39, 0), at(48, 39, 0)));
+    var seagrass = at(24, 41, 0);
+    var water = new BlockState("minecraft:water", Map.of("level", "0"));
+    for (Position beside : List.of(at(23, 41, 0), at(25, 41, 0), at(24, 41, 1), at(24, 41, -1))) {
+      site.put(beside, water);
+    }
+    site.put(seagrass, new BlockState("minecraft:seagrass", Map.of()));
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(Optional.of("minecraft:water"), writes(solved, seagrass));
   }
 
   @Test

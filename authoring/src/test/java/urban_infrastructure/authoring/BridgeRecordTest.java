@@ -704,7 +704,7 @@ final class BridgeRecordTest {
   }
 
   @Test
-  void leavesAPlantInAKeepBoxOrAProtectionOverItsDeckWhenItMoves() {
+  void takesSnowInAKeepBoxOffTheDeckThatMovesButNoneInAProtection() {
     var kept = new Position(20, 65, 0);
     var protect = new Position(24, 65, 0);
     BridgeSite site = movedUnheard("minecraft:snow", kept);
@@ -714,8 +714,25 @@ final class BridgeRecordTest {
 
     Solved moved = site.accept(site.solved());
 
-    assertEquals(List.of(), at(moved, kept));
+    assertEquals(1, at(moved, kept).size());
     assertEquals(List.of(), at(moved, protect));
+  }
+
+  @Test
+  void takesWhatGrewByItselfOnTheDeckThatMoves() {
+    var rose = new Position(20, 65, 0);
+    BridgeSite site = movedUnheard("minecraft:wither_rose", rose);
+
+    Solved moved = site.accept(site.solved());
+
+    assertEquals(1, at(moved, rose).size());
+  }
+
+  @Test
+  void countsNoBlockInACellOfACarriedDeckThatWasNotCaptured() {
+    var outside = new Position(BridgeSite.BOUNDS.max().x() + 1, 64, 0);
+
+    assertFalse(StructureChanges.empty(carrying().problem().world(), outside));
   }
 
   @Test

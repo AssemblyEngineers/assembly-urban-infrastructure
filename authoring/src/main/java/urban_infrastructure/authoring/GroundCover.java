@@ -23,11 +23,12 @@ import urban_infrastructure.StructureRoles;
 ///
 /// The Engine refuses a plan that writes a cell which holds up a block the plan does not write,
 /// whatever it writes there, ground that would carry the block included, and a solver cannot ask
-/// which blocks lean where. So the plants of Earthworks' natural ground are told here. Each leans
-/// on the block under it, or on the block over it where it hangs. It goes when that block is taken
-/// or replaced, and so does what leaned on it in turn. Glow lichen on one face leans on that face,
-/// and so does a vine whose one face is up. A vine on a side, or lichen on several faces, goes only
-/// when no face of it has a block left, nor a vine over it that holds it.
+/// which blocks lean where. So the plants of Earthworks' natural ground, and what else grows by
+/// itself, are told here. Each leans on the block under it, or on the block over it where it hangs.
+/// It goes when that block is taken or replaced, and so does what leaned on it in turn. Glow lichen
+/// or a sculk vein on one face leans on that face, and so does a vine whose one face is up. A vine
+/// on a side, or lichen or a vein on several faces, goes only when no face of it has a block left,
+/// nor a vine over it that holds it.
 ///
 /// Nothing is asked of the Engine about them, and of a cell that holds none of them this reads no
 /// more than the block's name, which the solve does not record. So it gives a solve no reason to be
@@ -37,7 +38,24 @@ final class GroundCover {
 
   private static final String VINE = "minecraft:vine";
 
-  private static final String LICHEN = "minecraft:glow_lichen";
+  /// The blocks that lie on faces as a vine does, but never hang from one another.
+  private static final Set<String> FLAT = Set.of("minecraft:glow_lichen", "minecraft:sculk_vein");
+
+  /// It hangs from the leaves over it or stands on the block under it, as its state says.
+  private static final String PROPAGULE = "minecraft:mangrove_propagule";
+
+  /// What else grows or spawns by itself in a vanilla world, is nobody's building material and
+  /// leans on the block under it, beside Earthworks' foliage. Pointed dripstone, amethyst buds and
+  /// the torchflower and pitcher crops are left out, since people place them.
+  private static final Set<String> GROWTH =
+      Set.of(
+          "minecraft:crimson_fungus",
+          "minecraft:crimson_roots",
+          "minecraft:frogspawn",
+          "minecraft:nether_sprouts",
+          "minecraft:warped_fungus",
+          "minecraft:warped_roots",
+          "minecraft:wither_rose");
 
   private static final Position DOWN = new Position(0, -1, 0);
 
@@ -76,13 +94,17 @@ final class GroundCover {
   }
 
   /// Takes the snow and plants that would be left without the block they lean on. Water is left
-  /// where one of them held it.
+  /// where one of them held it. One in a protection stays. One in a keep box goes only where what
+  /// it leans on is a block of the element's own that the plan takes away, or cover that goes with
+  /// such a block, since a box over parts is how they are taken away.
   ///
   /// @param set the blocks that the plan sets
   /// @param cells what else the plan does to its cells, which gets the plants
   /// @param water the cells that hold water once the plan has taken their block
   /// @param others whether a cell's block is somebody else's to see to, as a carried deck is
-  /// @param cleared gets the cells of the plants
+  /// @param keepOut the boxes that the element may not touch
+  /// @param own whether the block at a cell that the plan writes is the element's own
+  /// @param covered gets the cells of the plants
   /// @param flooded gets those of them that are left with water
   static void take(
       Problem problem,
@@ -90,7 +112,9 @@ final class GroundCover {
       Map<Position, SolvedCell> cells,
       Set<Position> water,
       Predicate<Position> others,
-      Set<Position> cleared,
+      KeepOut keepOut,
+      Predicate<Position> own,
+      Set<Position> covered,
       Set<Position> flooded) {
     var after = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);
     after.putAll(set);
@@ -99,8 +123,10 @@ final class GroundCover {
       after.put(at, cell.part() == null ? empty : cell.part().content());
     });
 
-    Predicate<Position> judged = others.negate().and(at -> !set.containsKey(at));
-    of(problem.world(), problem.bounds(), after, judged)
+    Predicate<Position> judged =
+        others.negate().and(at -> !set.containsKey(at) && !keepOut.protects(at));
+    Predicate<Position> takenAway = at -> !set.containsKey(at) && own.test(at);
+    of(problem.world(), problem.bounds(), after, judged, keepOut::keeps, takenAway)
         .forEach((at, there) -> {
           Part filling =
               SupportBlocks.holdsWater(there)
@@ -108,7 +134,7 @@ final class GroundCover {
                       StructureRoles.GROUND, "ground", LeftOnNothing.WATER, Firmness.YIELDING)
                   : null;
           cells.put(at, new SolvedCell(at, there, filling));
-          cleared.add(at);
+          covered.add(at);
           if (filling != null) {
             flooded.add(at);
           }
@@ -120,16 +146,29 @@ final class GroundCover {
   /// @param site the box the plan may write in
   /// @param after the block the plan puts in each cell it writes, air where it empties one
   /// @param judged whether a cell's block is one to take
+  /// @param kept whether a cell is in a keep box
+  /// @param takenAway whether the plan takes the element's own block from a cell it writes
   static SortedMap<Position, BlockState> of(
-      SnapshotWorld world, Box site, Map<Position, BlockState> after, Predicate<Position> judged) {
+      SnapshotWorld world,
+      Box site,
+      Map<Position, BlockState> after,
+      Predicate<Position> judged,
+      Predicate<Position> kept,
+      Predicate<Position> takenAway) {
     var cover = new GroundCover(world, after);
-    cover.gather(site, judged);
+    // What leans on a block of the element's own that goes comes first: a keep box does not hold
+    // it.
+    cover.gather(site, after.keySet().stream().filter(takenAway).toList(), judged);
+    cover.gather(
+        site,
+        after.keySet().stream().filter(takenAway.negate()).toList(),
+        judged.and(kept.negate()));
     return cover.taken;
   }
 
-  /// Goes from each cell the plan writes to what leans on it, and on from what that takes.
-  private void gather(Box site, Predicate<Position> judged) {
-    var changed = new ArrayList<>(after.keySet());
+  /// Goes from each of some cells the plan writes to what leans on it, and on from what that takes.
+  private void gather(Box site, List<Position> written, Predicate<Position> judged) {
+    var changed = new ArrayList<>(written);
     for (int next = 0; next < changed.size(); next++) {
       Position support = changed.get(next);
       for (Position side : LeftOnNothing.SIDES) {
@@ -158,23 +197,31 @@ final class GroundCover {
 
   /// Whether a block of this name can lean that way, as far as its name says.
   private static boolean mayLean(String block, Position toSupport) {
-    if (block.equals(VINE) || block.equals(LICHEN)) {
+    if (block.equals(VINE) || FLAT.contains(block)) {
       return true;
     }
     if (HANGING.contains(block)) {
       return toSupport.equals(UP);
     }
+    if (block.equals(PROPAGULE)) {
+      return toSupport.equals(UP) || toSupport.equals(DOWN);
+    }
     return toSupport.equals(DOWN)
-        && (VanillaTraits.foliage().contains(block) || WATER_PLANTS.contains(block));
+        && (VanillaTraits.foliage().contains(block)
+            || WATER_PLANTS.contains(block)
+            || GROWTH.contains(block));
   }
 
   private boolean loses(Position at, BlockState plant, Position support, Position toSupport) {
     String block = plant.block();
-    if (!block.equals(VINE) && !block.equals(LICHEN)) {
+    if (block.equals(PROPAGULE)) {
+      return toSupport.equals(plant.property("hanging", "false").equals("true") ? UP : DOWN);
+    }
+    if (!block.equals(VINE) && !FLAT.contains(block)) {
       return true;
     }
     List<Position> faces = faces(plant);
-    boolean onOneFace = faces.size() == 1 && (block.equals(LICHEN) || faces.getFirst().equals(UP));
+    boolean onOneFace = faces.size() == 1 && (FLAT.contains(block) || faces.getFirst().equals(UP));
     if (onOneFace) {
       return faces.getFirst().equals(toSupport);
     }
