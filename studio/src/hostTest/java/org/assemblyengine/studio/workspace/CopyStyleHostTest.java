@@ -1,7 +1,7 @@
 package org.assemblyengine.studio.workspace;
 
-import static org.assemblyengine.studio.workspace.CopyStyleSteps.BENTS;
 import static org.assemblyengine.studio.workspace.CopyStyleSteps.MODDED;
+import static org.assemblyengine.studio.workspace.CopyStyleSteps.ON_DECK;
 import static org.assemblyengine.studio.workspace.CopyStyleSteps.named;
 import static org.assemblyengine.studio.workspace.CopyStyleSteps.text;
 import static org.assemblyengine.studio.workspace.HostWindow.edt;
@@ -49,7 +49,7 @@ class CopyStyleHostTest {
       assertEquals("style_1", edt(() -> CopyStyleSteps.nameField(question).getText()));
 
       CopyStyleSteps.press(window, question, "Copy style");
-      CopyStyleSteps.draw(window, BENTS);
+      CopyStyleSteps.draw(window, ON_DECK);
       window.await(() -> window.reason("proposal.accept") == null, "the review");
       CopyStyleSteps.openKit(window);
       var kit = edt(() -> text(window.view));
@@ -63,7 +63,7 @@ class CopyStyleHostTest {
 
       var again = CopyStyleSteps.ask(window);
       CopyStyleSteps.press(window, again, "Copy style");
-      CopyStyleSteps.draw(window, BENTS);
+      CopyStyleSteps.draw(window, ON_DECK);
       window.await(() -> window.reason("proposal.accept") == null, "the second review");
       window.run("proposal.accept");
       window.await(() -> Files.exists(window.site.resolve(KIT)), "the kit");

@@ -32,6 +32,9 @@ final class CopyStyleSteps {
   /// around the bents that are built by hand.
   static final Box BENTS = new Box("4, 2, 12", 69, 9, 16);
 
+  /// The same from two clicks on the deck: a box that ends 4 blocks under it, above the ground.
+  static final Box ON_DECK = new Box("4, 12, 12", 69, 9, 6);
+
   /// The box around the deck with the modded parapet.
   static final Box MODDED = new Box("6, 0, 13", 36, 7, 13);
 
