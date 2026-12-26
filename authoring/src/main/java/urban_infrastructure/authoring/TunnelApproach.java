@@ -1,0 +1,236 @@
+package urban_infrastructure.authoring;
+
+import earthworks.authoring.Formation;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.extension.api.space.Path;
+import org.assemblyengine.extension.api.space.Position;
+
+/// The ground that a tunnel asks of an earthwork at its portals. The approach, outside a portal, is
+/// cut to the level of the tunnel's floor, as wide as the portal, with a face toward the tunnel.
+/// The ground over the portal and behind it is held as it is, so that the slopes of that cut do not
+/// take the cover off the tunnel.
+///
+/// The floor level is that of the block under the clear space. Under a carried road it is the block
+/// directly under the deck, which the road asks for too.
+final class TunnelApproach {
+  private static final Comparator<Position> ORDER =
+      Comparator.comparingLong(Position::x).thenComparingLong(Position::z);
+
+  private static final List<Position> NEIGHBORS =
+      List.of(
+          new Position(-1, 0, 0),
+          new Position(1, 0, 0),
+          new Position(0, 0, -1),
+          new Position(0, 0, 1));
+
+  private static final Formation.Side[] SIDES = {
+    Formation.Side.WEST, Formation.Side.EAST, Formation.Side.NORTH, Formation.Side.SOUTH
+  };
+
+  /// How many stations past a portal have the floor asked for, where the line goes on or not.
+  private static final int PAST = 2;
+
+  /// One column that is asked for: the height of its ground and the sides it is cut off on.
+  private record Pin(long top, EnumSet<Formation.Side> faces) {}
+
+  /// What is looked at to find the columns.
+  ///
+  /// @param written the line with the stretch that the design gives
+  /// @param built the same line with the stretch that is built
+  /// @param own the columns of the tunnel, portals included, at height 0
+  /// @param covered the columns that a covered stretch asks for
+  /// @param planned the surface blocks of each roadway that the tunnel passes under
+  /// @param cover which stations are covered
+  /// @param ground the ground as it was before the tunnel
+  /// @param carried whether a road is carried, whose deck is at the height of the line
+  /// @param deck the height of the road's deck in each column, by the column at height 0
+  record Site(
+      StructureLine written,
+      StructureLine built,
+      Set<Position> own,
+      Set<Position> covered,
+      Set<Position> planned,
+      TunnelCover cover,
+      Ground ground,
+      boolean carried,
+      Map<Position, Long> deck,
+      long minCover) {
+    /// The height of the highest natural rock or soil of a column.
+    long surface(Position column) {
+      return ground.surface(column.x(), column.z());
+    }
+
+    /// The height of the floor in a column of a station.
+    long floor(Position column, long line) {
+      return carried ? deck.getOrDefault(column, line) - 1 : line;
+    }
+  }
+
+  private final Map<Position, Pin> pins = new TreeMap<>(ORDER);
+
+  private TunnelApproach() {}
+
+  /// What the portals of a tunnel ask.
+  static TunnelApproach of(Site site, List<TunnelMouth> mouths) {
+    var approach = new TunnelApproach();
+    mouths.forEach(mouth -> approach.hold(site, mouth));
+    var held = new TreeSet<Position>(ORDER);
+    held.addAll(approach.pins.keySet());
+    mouths.forEach(mouth -> approach.cut(site, mouth, held));
+    return approach;
+  }
+
+  /// Holds the ground over the portal as it is, and over the tunnel behind it as far as the slopes
+  /// of the cut could take its cover.
+  private void hold(Site site, TunnelMouth mouth) {
+    StructureLine built = site.built();
+    int reach = Math.toIntExact(3 * (mouth.roof() + site.minCover()));
+    int inward = Math.clamp(mouth.station() - mouth.sign() * reach, built.first(), built.last());
+    var columns = new TreeMap<Position, Long>(ORDER);
+    add(
+        columns,
+        built,
+        half(mouth.portalLeft(), mouth.portalRight()),
+        mouth.station(),
+        mouth.station());
+    // Behind a bored portal the hill is kept across the whole portal, so that no slot opens beside
+    // it. A covered portal gets its hill from the earthwork, which fills beside the box.
+    boolean fills = site.cover().covered(mouth.station() - site.built().first());
+    add(
+        columns,
+        built,
+        fills ? half(mouth.left(), mouth.right()) : half(mouth.portalLeft(), mouth.portalRight()),
+        inward,
+        mouth.station());
+    columns.forEach((column, line) -> {
+      long surface = site.surface(column);
+      boolean under =
+          site.covered().contains(column)
+              || site.planned().stream()
+                  .anyMatch(at -> at.x() == column.x() && at.z() == column.z());
+      if (!under && surface >= site.floor(column, line)) {
+        pins.put(column, new Pin(surface, allFaces()));
+      }
+    });
+  }
+
+  /// Asks for the floor level outside a portal: over the stations that were left out, and a little
+  /// way past the portal where nothing was.
+  private void cut(Site site, TunnelMouth mouth, Set<Position> held) {
+    StructureLine written = site.written();
+    int station = mouth.station();
+    int stations = written.stations().size();
+    // The far end of the stations left out, or a little way past the portal.
+    int left = mouth.sign() < 0 ? written.first() : written.last();
+    int past = station + mouth.sign() * PAST;
+    int end = mouth.sign() < 0 ? Math.min(left, past) : Math.max(left, past);
+    end = Math.clamp(end, 0, stations - 1);
+    long wide = half(mouth.portalLeft(), mouth.portalRight());
+
+    var columns = new TreeMap<Position, Long>(ORDER);
+    int from = station + mouth.sign();
+    if (from >= 0 && from < stations) {
+      add(columns, written, wide, from, end);
+    }
+    int beyond = PAST - Math.abs(end - station);
+    if (beyond > 0) {
+      extend(columns, written, wide, end, mouth.sign(), beyond);
+    }
+    boolean fills = site.cover().covered(station - site.built().first());
+    columns.forEach((column, line) -> {
+      if (site.own().contains(column) || held.contains(column) || site.covered().contains(column)) {
+        return;
+      }
+      long floor = site.floor(column, line);
+      // Ground at the floor is pinned too, since it is what an earthwork leaves where it has cut,
+      // and the next solve has to ask for the same. A covered portal is filled behind, and its pins
+      // keep that fill out of the mouth: they are cut off on every side, so that the fill may end
+      // in a step beside them.
+      if (site.surface(column) >= floor - (fills ? 1 : 0)) {
+        pins.put(column, new Pin(floor, fills ? allFaces() : faces(site, held, column)));
+      }
+    });
+  }
+
+  private static EnumSet<Formation.Side> allFaces() {
+    return EnumSet.allOf(Formation.Side.class);
+  }
+
+  /// The sides of a column that the tunnel or ground that is held for it is on.
+  private static EnumSet<Formation.Side> faces(Site site, Set<Position> held, Position column) {
+    var faces = EnumSet.noneOf(Formation.Side.class);
+    for (int side = 0; side < SIDES.length; side++) {
+      Position step = NEIGHBORS.get(side);
+      var next = new Position(column.x() + step.x(), 0, column.z() + step.z());
+      if (site.own().contains(next) || held.contains(next)) {
+        faces.add(SIDES[side]);
+      }
+    }
+    return faces;
+  }
+
+  /// How far to each side of the line two offsets reach.
+  private static long half(long left, long right) {
+    return Math.max(-left, right);
+  }
+
+  /// Adds the columns within `wide` of the line whose nearest station is between two, each with
+  /// that station's height.
+  private static void add(
+      Map<Position, Long> columns, StructureLine line, long wide, int one, int other) {
+    List<Path.BandCell> band = line.line().cells(2 * wide + 1);
+    int first = Math.min(one, other);
+    int last = Math.max(one, other);
+    for (Position at : CarriedDeck.surface(line.stations(), band, first, last)) {
+      columns.put(new Position(at.x(), 0, at.z()), at.y());
+    }
+  }
+
+  /// Adds the columns past the last station of the line, the way the line leaves it.
+  private static void extend(
+      Map<Position, Long> columns,
+      StructureLine line,
+      long wide,
+      int station,
+      int sign,
+      int blocks) {
+    Position end = line.stations().get(station);
+    Position out = TunnelPortals.out(line, station, sign);
+    long length = out.x() * out.x() + out.z() * out.z();
+    long reach = 2 * (wide + blocks);
+    var found = new TreeMap<Position, Long>(ORDER);
+    for (long dx = -reach; dx <= reach; dx++) {
+      for (long dz = -reach; dz <= reach; dz++) {
+        long along = dx * out.x() + dz * out.z();
+        long across = dz * out.x() - dx * out.z();
+        if (along > 0
+            && along * along <= blocks * blocks * length
+            && across * across * 4 <= (2 * wide + 1) * (2 * wide + 1) * length) {
+          found.put(new Position(end.x() + dx, 0, end.z() + dz), end.y());
+        }
+      }
+    }
+    found.forEach(columns::putIfAbsent);
+  }
+
+  /// Asks the earthwork for each column.
+  void claim(StructureFormation formation) {
+    pins.forEach((column, pin) -> {
+      int x = Math.toIntExact(column.x());
+      int z = Math.toIntExact(column.z());
+      int top = Math.toIntExact(pin.top());
+      if (pin.faces().isEmpty()) {
+        formation.column(x, z, top, 0);
+      }
+      for (Formation.Side side : pin.faces()) {
+        formation.face(x, z, top, side);
+      }
+    });
+  }
+}

@@ -66,7 +66,16 @@ final class TunnelRows {
           new CheckRow(
               "falling_blocks_stay",
               "No block that falls is left with nothing under it.",
-              TunnelRows::fallen));
+              TunnelRows::fallen),
+          new CheckRow(
+              "portal_walls",
+              "A headwall is whole from its top to its lowest block, has three courses or more and"
+                  + " stands on rock, as a wall does.",
+              TunnelRows::headwalls),
+          new CheckRow(
+              "mouth_open",
+              "Each portal leaves the mouth as wide and as high as the clear space.",
+              TunnelRows::narrowed));
 
   private TunnelRows() {}
 
@@ -258,16 +267,50 @@ final class TunnelRows {
     return nearest;
   }
 
-  /// The cells on top of the tunnel in the columns where too little ground is over them.
+  /// The cells of a headwall that the rows of a wall fail.
+  private static List<Position> headwalls(CheckCells cells) {
+    var failing = new LinkedHashSet<Position>();
+    for (CheckBore.Portal portal : bore(cells).portals()) {
+      CheckMembers.Wall wall = portal.wall().orElse(null);
+      if (wall == null) {
+        continue;
+      }
+      var standing = new HashSet<Position>();
+      wall.stations().forEach(station -> standing.addAll(station.columns()));
+      var columns =
+          WallRows.columns(
+              cells,
+              at ->
+                  standing.contains(new Position(at.x(), 0, at.z()))
+                      && !air(cells.set().get(at).state()));
+      failing.addAll(WallRows.broken(wall, columns));
+      failing.addAll(WallRows.shallow(wall, columns));
+      failing.addAll(WallRows.unfounded(cells, wall, columns));
+    }
+    return List.copyOf(failing);
+  }
+
+  /// The blocks of a portal that stand in the mouth.
+  private static List<Position> narrowed(CheckCells cells) {
+    return bore(cells).portals().stream()
+        .flatMap(portal -> portal.mouth().stream())
+        .filter(at -> cells.portal(at) && !air(cells.set().get(at).state()))
+        .toList();
+  }
+
+  /// The cells on top of the tunnel in the columns where too little ground is over them. A portal
+  /// is no part of what the ground covers.
   private static List<Position> thin(CheckCells cells) {
     var tops = new HashMap<Position, Long>();
     var touched = new HashSet<>(cells.set().keySet());
+    touched.removeIf(cells::portal);
     touched.addAll(clear(cells));
     for (Position at : touched) {
       tops.merge(new Position(at.x(), 0, at.z()), at.y(), Math::max);
     }
     Map<Position, CheckBore.Covered> asks = asks(cells);
     var thin = new ArrayList<Position>();
+    tops.keySet().removeAll(bore(cells).uncovered());
     tops.forEach((column, top) -> {
       CheckBore.Covered ask = asks.get(column);
       // What stands over a bored column is enough, over a dry cave too.

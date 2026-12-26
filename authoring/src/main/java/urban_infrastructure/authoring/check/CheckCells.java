@@ -33,6 +33,9 @@ final class CheckCells {
   /// The rank of a wall's own body, which a deck's parts have too, in another class.
   private static final int WALL = 900;
 
+  /// The rank of a tunnel's portal, below its lining and ribs.
+  private static final int PORTAL = 200;
+
   /// The same for a brace: the rank of the first record of braces, the rank below which no brace
   /// is, and that of the first record's joint. A later record ranks one lower, its joint too.
   private static final int FIRST_BRACE = 400;
@@ -160,6 +163,12 @@ final class CheckCells {
     return tag(at)
         .map(tag -> OptionalInt.of(Integer.parseInt(tag.group(1))))
         .orElse(OptionalInt.empty());
+  }
+
+  /// Whether the cell set at a place is one of a tunnel's portal.
+  boolean portal(Position at) {
+    OptionalInt rank = rank(at);
+    return rank.isPresent() && rank.getAsInt() == PORTAL;
   }
 
   /// Whether the cell set at a place is one of a brace or of a joint.

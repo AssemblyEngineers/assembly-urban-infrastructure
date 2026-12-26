@@ -83,6 +83,9 @@ public final class StructureSolver implements Solver {
       given(design.word(), "StructureDesign.word()");
       given(design.line(), "StructureDesign.line()");
       var context = new StructureContext(problem, before, NaturalGround.read(problem), design);
+      if (design.prepare(context)) {
+        context = new StructureContext(problem, before, context.ground(), design);
+      }
       if (!design.replaces().isEmpty() || design.runsWater()) {
         record = record(problem, design);
       }
@@ -205,7 +208,7 @@ public final class StructureSolver implements Solver {
     // Positions are of every carried structure, so the solve names their stations for each kind.
     String summary =
         given(design.summary(layout, changes.trees()), "StructureDesign.summary()")
-            + design.line().positionsTold(problem.element())
+            + given(design.positionsTold(problem.element()), "StructureDesign.positionsTold()")
             + given(design.checked(report), "StructureDesign.checked()")
             + StructureBlocks.unsupported(problem.world(), changes.unsupported());
     return solution(summary, file, formation, record.encode(file));

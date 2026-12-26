@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -23,6 +24,9 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param covered the columns of the covered stations, and those of bored ones that ask for the
 ///   ground of a road over them
 /// @param road the line that the tunnel is on, whose carried deck past an end is the road's
+/// @param uncovered the columns, at height 0, that ask for no cover, those of a collar that stands
+///   out of the ground
+/// @param portals the portals of the tunnel, none for one with flush ends
 public record CheckBore(
     List<Column> columns,
     long height,
@@ -31,7 +35,9 @@ public record CheckBore(
     long minCover,
     Set<Position> planned,
     List<Covered> covered,
-    Road road) {
+    Road road,
+    Set<Position> uncovered,
+    List<Portal> portals) {
   /// What grows in a cave, fills less than its cell and holds up no ground.
   private static final Pattern GROWTH =
       Pattern.compile(
@@ -53,9 +59,24 @@ public record CheckBore(
     planned = Collections.unmodifiableSet(new LinkedHashSet<>(planned));
     covered = List.copyOf(covered);
     Objects.requireNonNull(road, "a tunnel is on a line");
+    uncovered = Collections.unmodifiableSet(new LinkedHashSet<>(uncovered));
+    portals = List.copyOf(portals);
     if (height < 1) {
       throw new IllegalArgumentException("a clear space is a block high or more, not " + height);
     }
+  }
+
+  /// A tunnel with flush ends.
+  public CheckBore(
+      List<Column> columns,
+      long height,
+      List<Mouth> mouths,
+      long reach,
+      long minCover,
+      Set<Position> planned,
+      List<Covered> covered,
+      Road road) {
+    this(columns, height, mouths, reach, minCover, planned, covered, road, Set.of(), List.of());
   }
 
   /// A tunnel that asks for no cover and whose line has nothing past its ends.
@@ -88,6 +109,20 @@ public record CheckBore(
         && (CheckCells.air(state)
             || CheckCells.plant(state)
             || GROWTH.matcher(state.block()).matches());
+  }
+
+  /// One portal of a tunnel.
+  ///
+  /// @param wall what a headwall is held to as a wall is, its one station being the portal's, empty
+  ///   for another portal
+  /// @param mouth the cells of the clear space at the portal and one step out of it, none of which
+  ///   the portal may take
+  public record Portal(Optional<CheckMembers.Wall> wall, Set<Position> mouth) {
+    /// Copies the set, in order.
+    public Portal {
+      Objects.requireNonNull(wall, "a portal has a wall or none");
+      mouth = Collections.unmodifiableSet(new LinkedHashSet<>(mouth));
+    }
   }
 
   /// One column that asks something of an earthwork or is judged as one that could: every column of

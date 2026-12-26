@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -87,6 +88,20 @@ public abstract class StructureDesign {
   }
 
   // The rest no kind of another component can say yet.
+
+  /// What the kind finds out about the ground before anything is laid, where that changes what it
+  /// covers. The solve asks once, and a kind that answers true has its deck worked out again.
+  ///
+  /// @throws earthworks.authoring.Refusal when it cannot be found out
+  boolean prepare(StructureContext context) {
+    return false;
+  }
+
+  /// The sentence that names the stations of ends that the design gives as positions, as
+  /// [StructureLine#positionsTold] words it, empty where neither is.
+  String positionsTold(Element structure) {
+    return line().positionsTold(structure);
+  }
 
   /// The ids of blocks that a structure of this kind takes as it takes natural ground, beyond what
   /// Earthworks and the site's `extra_natural` list. They do not bear a support.

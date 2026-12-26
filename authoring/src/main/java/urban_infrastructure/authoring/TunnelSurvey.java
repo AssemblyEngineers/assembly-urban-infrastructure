@@ -35,10 +35,18 @@ final class TunnelSurvey {
   private final StructureRecord record;
   private final StructureLine line;
 
-  /// The cells that the tunnel sets or keeps empty, without the carried deck.
+  /// The cells that the tunnel sets or keeps empty, its portals among them, without the carried
+  /// deck.
+  private final List<Position> all;
+
+  /// Those of [#all] that are of the tunnel itself and not of a portal, which the ground over it
+  /// and the voids are read from.
   private final List<Position> cells;
 
-  /// The lowest and the highest of them in each column, by the column at height 0.
+  /// The highest cell of [#all] in each column, by the column at height 0.
+  private final Map<Position, Long> highest = new TreeMap<>(ORDER);
+
+  /// The lowest and the highest of [#cells] in each column, by the column at height 0.
   private final Map<Position, long[]> columns = new TreeMap<>(ORDER);
 
   /// The heights of the clear cells of each column, from the lowest.
@@ -65,10 +73,23 @@ final class TunnelSurvey {
       List<Supports.Below> roads,
       List<Position> bore,
       Lowered lowered) {
+    this(context, context.design().line(), record, roads, bore, lowered);
+  }
+
+  /// As [#TunnelSurvey], along a line that the design does not have yet.
+  ///
+  /// @param record the tunnel's history, or null for one that is asked about its cover alone
+  TunnelSurvey(
+      StructureContext context,
+      StructureLine line,
+      StructureRecord record,
+      List<Supports.Below> roads,
+      List<Position> bore,
+      Lowered lowered) {
     this.context = context;
     this.record = record;
-    this.line = context.design().line();
-    this.cells =
+    this.line = line;
+    this.all =
         Stream.concat(
                 lowered.cells().entrySet().stream()
                     .filter(cell -> cell.getValue().part().isPresent())
@@ -77,6 +98,16 @@ final class TunnelSurvey {
             .filter(at -> !context.carried().contains(at))
             .sorted(ORDER.thenComparingLong(Position::y))
             .toList();
+    this.cells =
+        all.stream()
+            .filter(at -> {
+              var cell = lowered.cells().get(at);
+              return cell == null || !TunnelPortals.portal(cell);
+            })
+            .toList();
+    for (Position at : all) {
+      highest.merge(column(at), at.y(), Math::max);
+    }
     for (Position at : cells) {
       columns.merge(
           column(at),
@@ -101,6 +132,11 @@ final class TunnelSurvey {
   /// The lowest and the highest cell of the tunnel in each column, by the column at height 0.
   Map<Position, long[]> columns() {
     return columns;
+  }
+
+  /// The columns of the tunnel and of its portals, at height 0.
+  Set<Position> reached() {
+    return highest.keySet();
   }
 
   /// The heights of the clear cells of a column, from the lowest, none where it has none.
@@ -197,8 +233,8 @@ final class TunnelSurvey {
   void requireClear(String subject) {
     for (Supports.Below road : roads) {
       for (Position at : road.cells()) {
-        long[] tunnel = columns.get(column(at));
-        if (tunnel != null && at.y() <= tunnel[1]) {
+        Long tunnel = highest.get(column(at));
+        if (tunnel != null && at.y() <= tunnel) {
           throw refuse(
               subject
                   + " would not pass under "
@@ -211,7 +247,7 @@ final class TunnelSurvey {
         }
       }
     }
-    for (Position at : cells) {
+    for (Position at : all) {
       Optional<BlockState> there = context.block(at);
       if (there.filter(state -> built(at, state)).isPresent()) {
         String block = there.orElseThrow().block();

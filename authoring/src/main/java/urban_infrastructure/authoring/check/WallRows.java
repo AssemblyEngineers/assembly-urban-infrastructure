@@ -59,12 +59,13 @@ final class WallRows {
   private WallRows() {}
 
   private static List<Position> broken(CheckCells cells) {
-    var failing = new ArrayList<Position>();
     CheckMembers.Wall wall = cells.members().wall().orElse(null);
-    if (wall == null) {
-      return failing;
-    }
-    Map<Position, NavigableSet<Long>> columns = filled(cells);
+    return wall == null ? List.of() : broken(wall, filled(cells));
+  }
+
+  /// As `wall_unbroken` asks, of a wall whose cells are given by column.
+  static List<Position> broken(CheckMembers.Wall wall, Map<Position, NavigableSet<Long>> columns) {
+    var failing = new ArrayList<Position>();
     List<CheckMembers.Station> stations = wall.stations();
     for (int k = 0; k < stations.size(); k++) {
       for (Position column : stations.get(k).columns()) {
@@ -88,12 +89,13 @@ final class WallRows {
   }
 
   private static List<Position> shallow(CheckCells cells) {
-    var failing = new ArrayList<Position>();
     CheckMembers.Wall wall = cells.members().wall().orElse(null);
-    if (wall == null) {
-      return failing;
-    }
-    Map<Position, NavigableSet<Long>> columns = filled(cells);
+    return wall == null ? List.of() : shallow(wall, filled(cells));
+  }
+
+  /// As `wall_courses` asks, of a wall whose cells are given by column.
+  static List<Position> shallow(CheckMembers.Wall wall, Map<Position, NavigableSet<Long>> columns) {
+    var failing = new ArrayList<Position>();
     for (CheckMembers.Station station : wall.stations()) {
       for (Position column : station.columns()) {
         NavigableSet<Long> heights = columns.get(column);
@@ -153,13 +155,15 @@ final class WallRows {
   }
 
   private static List<Position> unfounded(CheckCells cells) {
-    var failing = new ArrayList<Position>();
     CheckMembers.Wall wall = cells.members().wall().orElse(null);
-    if (wall == null) {
-      return failing;
-    }
+    return wall == null ? List.of() : unfounded(cells, wall, columns(cells));
+  }
+
+  /// As `footing_on_bearing` asks, of a wall whose cells are given by column.
+  static List<Position> unfounded(
+      CheckCells cells, CheckMembers.Wall wall, Map<Position, NavigableSet<Long>> columns) {
+    var failing = new ArrayList<Position>();
     Bearing bearing = wall.bearing();
-    Map<Position, NavigableSet<Long>> columns = columns(cells);
     for (Position lowest : bottoms(wall, columns)) {
       boolean stands =
           bearing == Bearing.NONE
@@ -264,8 +268,7 @@ final class WallRows {
     return columns(cells, at -> cells.wall(at) || cells.support(at).isPresent());
   }
 
-  private static Map<Position, NavigableSet<Long>> columns(
-      CheckCells cells, Predicate<Position> counted) {
+  static Map<Position, NavigableSet<Long>> columns(CheckCells cells, Predicate<Position> counted) {
     var columns = new HashMap<Position, NavigableSet<Long>>();
     for (Position at : cells.set().keySet()) {
       if (counted.test(at)) {

@@ -1,8 +1,11 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
@@ -22,20 +25,36 @@ final class TunnelLayout {
   private final TypeSpec.Tunnel tunnel;
   private final long height;
   private final long deep;
+  private final TunnelEnds ends;
+
+  /// The portals that were built, in the order of their ends.
+  private final List<Built> built = new ArrayList<>();
+
+  /// A portal as it was built at one end, with offsets from the line and heights from the line's.
+  ///
+  /// @param station the station of the line it stands at
+  /// @param sign -1 at the near end and 1 at the far one
+  /// @param inside the outermost offsets of the lining
+  /// @param across the outermost offsets of the portal
+  /// @param top the height of its highest block
+  private record Built(int station, int sign, Around inside, Around across, long top) {}
 
   /// A rectangle of a cross-section, with heights from the line's.
   private record Around(long left, long right, long bottom, long top) {}
 
-  private TunnelLayout(Frame frame, long height, long deep) {
+  private TunnelLayout(Frame frame, long height, long deep, TunnelEnds ends) {
     this.frame = frame;
     this.tunnel = frame.spec.tunnel();
     this.height = height;
     this.deep = deep;
+    this.ends = ends;
   }
 
   /// Sets the outermost columns of the structure to those of the clear space, which holds the whole
   /// of a carried deck.
-  static TunnelLayout of(Frame frame) {
+  ///
+  /// @param ends the ends that get the type's portal
+  static TunnelLayout of(Frame frame, TunnelEnds ends) {
     TypeSpec.Tunnel tunnel = frame.spec.tunnel();
     long deep = 0;
     OptionalLong width = tunnel.clearWidth();
@@ -63,7 +82,7 @@ final class TunnelLayout {
               + " of the deck it carries. Widen it, or leave clear_width out so that it takes the"
               + " deck's width");
     }
-    return new TunnelLayout(frame, tunnel.clearHeight(), deep);
+    return new TunnelLayout(frame, tunnel.clearHeight(), deep, ends);
   }
 
   /// Whether a deck of an odd width, centered on the line, sticks out of a space on either side.
@@ -126,8 +145,11 @@ final class TunnelLayout {
             ? section(frame.request.choices().lining().get())
             : layers();
     ribs();
+    if (!ends.near() && !ends.far()) {
+      return;
+    }
     if (tunnel.portalSection().isPresent()) {
-      drawnPortals(tunnel.portalSection().get());
+      drawnPortals(tunnel.portalSection().get(), outer);
     } else if (tunnel.portalForm() != TypeSpec.Portal.FLUSH) {
       Part part =
           frame.structural(
@@ -136,9 +158,79 @@ final class TunnelLayout {
               "portal",
               -1,
               "portal");
-      portal(frame.first, outer, part);
-      portal(frame.last(), outer, part);
+      var across =
+          new Around(
+              outer.left() - tunnel.portalOut(),
+              outer.right() + tunnel.portalOut(),
+              outer.bottom(),
+              outer.top() + tunnel.portalUp());
+      if (ends.near()) {
+        portal(frame.first, outer, across, part);
+        built.add(new Built(frame.first, -1, outer, across, across.top()));
+      }
+      if (ends.far()) {
+        portal(frame.last(), outer, across, part);
+        built.add(new Built(frame.last(), 1, outer, across, across.top()));
+      }
     }
+  }
+
+  /// The portals that were built, for the check and for what the tunnel asks of an earthwork. The
+  /// columns of a headwall are those that are founded as a wall's are: outside the clear width, and
+  /// not given up to the road past an end.
+  ///
+  /// @param clear the clear space
+  List<TunnelMouth> mouths(List<Position> clear) {
+    if (built.isEmpty()) {
+      return List.of();
+    }
+    var taken = new HashSet<Position>();
+    clear.forEach(at -> taken.add(new Position(at.x(), 0, at.z())));
+    frame.reserved.forEach(at -> taken.add(new Position(at.x(), 0, at.z())));
+    boolean headwall =
+        tunnel.portalSection().isEmpty() && tunnel.portalForm() == TypeSpec.Portal.HEADWALL;
+    var mouths = new ArrayList<TunnelMouth>();
+    for (Built portal : built) {
+      var columns = new LinkedHashSet<Position>();
+      if (headwall) {
+        for (long at = portal.across().left(); at <= portal.across().right(); at++) {
+          if (at >= frame.left && at <= frame.right) {
+            continue;
+          }
+          for (Position block : frame.walk.stretch(at, portal.station())) {
+            var column = new Position(block.x(), 0, block.z());
+            if (!taken.contains(column)) {
+              columns.add(column);
+            }
+          }
+        }
+      }
+      // The way out of the station, a block along x, z or both.
+      Position out = TunnelPortals.out(frame.request.line(), portal.station(), portal.sign());
+      var mouth = new LinkedHashSet<Position>();
+      for (long at = frame.left; at <= frame.right; at++) {
+        for (Position block : frame.walk.stretch(at, portal.station())) {
+          for (long up = floor(portal.station()); up <= crown(portal.station()); up++) {
+            long y = frame.world(up);
+            mouth.add(new Position(block.x(), y, block.z()));
+            mouth.add(new Position(block.x() + out.x(), y, block.z() + out.z()));
+          }
+        }
+      }
+      mouths.add(
+          new TunnelMouth(
+              portal.station(),
+              portal.sign(),
+              portal.inside().left(),
+              portal.inside().right(),
+              portal.across().left(),
+              portal.across().right(),
+              portal.inside().top(),
+              frame.world(frame.line(portal.station()) + portal.top()),
+              columns,
+              mouth));
+    }
+    return mouths;
   }
 
   private Around layers() {
@@ -373,12 +465,10 @@ final class TunnelLayout {
 
   /// A headwall or a collar across the mouth, everywhere but the clear space and the lining. A
   /// headwall goes down to bearing and a collar stops at the underside of the lining.
-  private void portal(int station, Around outer, Part part) {
+  private void portal(int station, Around outer, Around portal, Part part) {
     long line = frame.line(station);
-    long top = line + outer.top() + tunnel.portalUp();
-    for (long across = outer.left() - tunnel.portalOut();
-        across <= outer.right() + tunnel.portalOut();
-        across++) {
+    long top = line + portal.top();
+    for (long across = portal.left(); across <= portal.right(); across++) {
       long bottom = line + outer.bottom();
       if (tunnel.portalForm() == TypeSpec.Portal.HEADWALL) {
         bottom = founded(across, station, bottom, "the headwall");
@@ -390,7 +480,7 @@ final class TunnelLayout {
   /// Draws each portal from a section of the kit, over the first and the last `portal_long`
   /// stations. A mouth is drawn as the section has it, with no mirroring, since a section of a kit
   /// is one grid across the line.
-  private void drawnPortals(Name name) {
+  private void drawnPortals(Name name, Around outer) {
     long thick = tunnel.portalLong();
     if (thick > frame.length + 1) {
       throw frame.stop(
@@ -400,10 +490,32 @@ final class TunnelLayout {
           "a portal is longer than the tunnel, " + thick + " stations");
     }
     for (int station = frame.first; station <= frame.last(); station++) {
-      if (station - frame.first < thick || frame.last() - station < thick) {
+      boolean near = ends.near() && station - frame.first < thick;
+      boolean far = ends.far() && frame.last() - station < thick;
+      if (near || far) {
         drawnPortal(name, station);
       }
     }
+    if (ends.near()) {
+      built.add(drawn(name, frame.first, -1, outer));
+    }
+    if (ends.far()) {
+      built.add(drawn(name, frame.last(), 1, outer));
+    }
+  }
+
+  /// How far a drawn portal reaches at its end station.
+  private Built drawn(Name name, int station, int sign, Around outer) {
+    long left = outer.left();
+    long right = outer.right();
+    long top = outer.top();
+    for (Section cell :
+        frame.drawn(name, station, PartClasses.PORTAL, "portal_section", -1, "portal_section")) {
+      left = Math.min(left, cell.across());
+      right = Math.max(right, cell.across());
+      top = Math.max(top, cell.toUp());
+    }
+    return new Built(station, sign, outer, new Around(left, right, outer.bottom(), top), top);
   }
 
   /// The drawn portal at one station. Its feet are founded before it is drawn, so that they take
@@ -487,12 +599,16 @@ final class TunnelLayout {
     return rank > PartClasses.PORTAL && rank <= PartClasses.RIB;
   }
 
-  /// The lowest height of a column that goes down to bearing: `bottom`, or the block above the
-  /// lowest bearing under the column's stretch when that is further down.
+  /// The lowest height of a column that goes down to bearing, as a wall's does: `bottom`, or the
+  /// block above the lowest bearing under it in the column's stretch when that is further down.
   private long founded(long across, int station, long bottom, String what) {
     long lowest = bottom;
     for (Position at : frame.walk.stretch(across, station)) {
-      OptionalLong found = frame.request.ground().bearing(at.x(), at.z());
+      OptionalLong found =
+          frame
+              .request
+              .ground()
+              .bearing(at.x(), at.z(), Supports.Bearing.ROCK, frame.world(bottom) - 1);
       if (found.isEmpty()) {
         throw frame.ground(what, station);
       }

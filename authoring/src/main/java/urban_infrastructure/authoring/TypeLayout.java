@@ -75,6 +75,9 @@ public final class TypeLayout {
   /// The block that each step block of the bridge's own deck stands in place of.
   private final Map<Position, BlockState> unstepped;
 
+  /// The portals of a tunnel.
+  private final List<TunnelMouth> mouths;
+
   private TypeLayout(
       SolvedLine line,
       List<SolvedCell> cells,
@@ -89,7 +92,8 @@ public final class TypeLayout {
       WallLayout wall,
       long surfaceReach,
       Part steps,
-      Map<Position, BlockState> unstepped) {
+      Map<Position, BlockState> unstepped,
+      List<TunnelMouth> mouths) {
     this.line = line;
     this.cells = List.copyOf(cells);
     this.deckTags = Collections.unmodifiableSet(new TreeSet<>(deckTags));
@@ -108,6 +112,7 @@ public final class TypeLayout {
     this.surfaceReach = surfaceReach;
     this.steps = steps;
     this.unstepped = unstepped;
+    this.mouths = List.copyOf(mouths);
     this.grounded = supports == null ? List.of() : List.copyOf(supports.grounded());
   }
 
@@ -136,6 +141,7 @@ public final class TypeLayout {
     this.surfaceReach = 0;
     this.steps = null;
     this.unstepped = Map.of();
+    this.mouths = List.of();
   }
 
   private TypeLayout(TypeLayout from, List<SolvedCell> cells) {
@@ -158,6 +164,7 @@ public final class TypeLayout {
     this.surfaceReach = from.surfaceReach;
     this.steps = from.steps;
     this.unstepped = from.unstepped;
+    this.mouths = from.mouths;
   }
 
   /// The block that each step block of the bridge's own deck stands in place of.
@@ -189,13 +196,23 @@ public final class TypeLayout {
   ///   nothing to be placed from, ground that bears nothing where the structure has to stand, and
   ///   the other stops that `docs/types.md` lists
   public static TypeLayout lay(StructureType type, TypeRequest request) {
+    return lay(type, request, TunnelEnds.BOTH);
+  }
+
+  /// As [#lay(StructureType, TypeRequest)], with the ends of a tunnel that get its portal.
+  static TypeLayout lay(StructureType type, TypeRequest request, TunnelEnds ends) {
     var frame = new Frame(type.spec(), request);
     KitNames.require(frame);
     return switch (type.kind()) {
       case BRIDGE -> bridge(frame);
       case WALL -> wall(frame);
-      case TUNNEL -> tunnel(frame);
+      case TUNNEL -> tunnel(frame, ends);
     };
+  }
+
+  /// The portals of a tunnel, none for any other structure.
+  List<TunnelMouth> mouths() {
+    return mouths;
   }
 
   /// The line, with its one sweep, the points of its slots and what became of its supports.
@@ -345,8 +362,8 @@ public final class TypeLayout {
     return finish(frame, guides, supports.legs(), supports, wall, null, List.of(), Map.of());
   }
 
-  private static TypeLayout tunnel(Frame frame) {
-    TunnelLayout tunnel = TunnelLayout.of(frame);
+  private static TypeLayout tunnel(Frame frame, TunnelEnds ends) {
+    TunnelLayout tunnel = TunnelLayout.of(frame, ends);
     var guides =
         new GuideLayout(frame, tunnel::floor, tunnel::crown, tunnel::clear)
             .lay(List.of(), Map.of());
@@ -493,7 +510,8 @@ public final class TypeLayout {
         wall,
         frame.surfaceReach(),
         stepPart(frame),
-        unstepped);
+        unstepped,
+        tunnel == null ? List.of() : tunnel.mouths(clear));
   }
 
   /// The block of a bridge under the steps of a carried deck: that of the first support with a cap,

@@ -277,11 +277,31 @@ record TypeSpec(
       lining = List.copyOf(lining);
     }
 
-    /// The same without portals, and with another clear width where one is given.
-    Tunnel flush(OptionalLong width) {
+    /// The same with another clear width where one is given.
+    Tunnel wide(OptionalLong width) {
       return new Tunnel(
           method,
           width.isPresent() ? width : clearWidth,
+          clearHeight,
+          minCover,
+          lining,
+          rib,
+          ribEvery,
+          ribLong,
+          portal,
+          portalForm,
+          portalUp,
+          portalOut,
+          portalSection,
+          portalLong,
+          maxVoid);
+    }
+
+    /// The same without portals.
+    Tunnel flush() {
+      return new Tunnel(
+          method,
+          clearWidth,
           clearHeight,
           minCover,
           lining,
@@ -295,6 +315,16 @@ record TypeSpec(
           Optional.empty(),
           portalLong,
           maxVoid);
+    }
+
+    /// Whether the type builds anything at an end beside the lining.
+    boolean portals() {
+      return portalSection.isPresent() || portalForm != Portal.FLUSH;
+    }
+
+    /// Whether the portal is a collar, which stands a block out of the ground.
+    boolean collar() {
+      return portalSection.isEmpty() && portalForm == Portal.COLLAR;
     }
   }
 

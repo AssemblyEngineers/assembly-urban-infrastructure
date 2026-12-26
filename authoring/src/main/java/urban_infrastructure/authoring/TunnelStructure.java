@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.Formation;
+import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
 import java.util.ArrayList;
@@ -31,6 +33,7 @@ import urban_infrastructure.StructureRoles;
 import urban_infrastructure.Tunnel;
 import urban_infrastructure.authoring.check.CheckBore;
 import urban_infrastructure.authoring.check.CheckKind;
+import urban_infrastructure.authoring.check.CheckMembers;
 
 /// What a tunnel gives the shared solve of [StructureSolver]: a bore of its type, lined as
 /// `docs/types.md` says, along its line.
@@ -39,6 +42,9 @@ final class TunnelStructure extends StructureDesign {
   private static final long WIDEST = 65;
 
   private static final long MOST_COVER = 384;
+
+  /// The fewest courses of a headwall, as of a wall that does not say.
+  private static final long COURSES = 3;
 
   private static final Comparator<Position> COLUMNS =
       Comparator.comparingLong(Position::x).thenComparingLong(Position::z);
@@ -84,11 +90,27 @@ final class TunnelStructure extends StructureDesign {
           .toList();
 
   private final Problem problem;
-  private final StructureLine line;
+  private final StructureLine written;
   private final StructureType type;
-  private final TypeRequest request;
   private final KeepOut keepOut;
-  private final CarriedDeck.Cells carried;
+
+  /// The line with the stretch that is built, which [#prepare] finds.
+  private StructureLine line;
+
+  private TypeRequest request;
+  private CarriedDeck.Cells carried;
+
+  /// The stations that are built and the ends that get a portal.
+  private TunnelPortals.Stretch stretch;
+
+  /// The layout, once it is laid.
+  private TypeLayout layout;
+
+  /// What the portals ask of an earthwork, once the site is looked at.
+  private TunnelApproach approach;
+
+  /// The columns of the collar stations, which ask for no cover.
+  private Set<Position> uncovered = Set.of();
 
   private final List<Supports.Below> crossed;
 
@@ -123,7 +145,9 @@ final class TunnelStructure extends StructureDesign {
     this.asked = TunnelCover.before(problem.element());
     this.crossed = crossed;
     this.minCover = minCover;
+    this.written = line;
     this.line = line;
+    this.stretch = TunnelPortals.Stretch.written(line);
     this.type = type;
     this.request = request;
     this.keepOut = keepOut;
@@ -167,8 +191,16 @@ final class TunnelStructure extends StructureDesign {
                 line,
                 problem::lower,
                 kit,
-                // A tunnel has no supports and no founded portal, so no ground is read for it.
-                Ground.level(problem.bounds().min().y()),
+                // A tunnel has no supports, and a headwall is founded as a wall is.
+                new WallTerrain(
+                    SupportWorld.of(
+                        before,
+                        NaturalGround.read(problem),
+                        _ -> false,
+                        StructureBlocks.WORLD_BOTTOM),
+                    NaturalGround.read(problem),
+                    problem.bounds(),
+                    0),
                 new TypeRoles(
                     StructureRoles.BODY,
                     StructureRoles.SURFACE,
@@ -254,6 +286,27 @@ final class TunnelStructure extends StructureDesign {
     return line;
   }
 
+  /// Ends given as positions are told as the design's, before the approach is left out.
+  @Override
+  String positionsTold(Element structure) {
+    return written.positionsTold(structure);
+  }
+
+  /// Leaves the approach of a bored end out of the tunnel, and finds the ends that get a portal.
+  @Override
+  boolean prepare(StructureContext context) {
+    stretch = TunnelPortals.of(context, written, request, type, minCover, crossed);
+    if (stretch.first() == written.first() && stretch.last() == written.last()) {
+      return false;
+    }
+    line = TunnelPortals.along(written, stretch.first(), stretch.last());
+    request = request.along(line);
+    if (problem.element().has(StructureMembers.CARRIES.name())) {
+      carried = CarriedDeck.cells(problem, line);
+    }
+    return true;
+  }
+
   @Override
   protected KeepOut keepOut() {
     return keepOut;
@@ -276,25 +329,28 @@ final class TunnelStructure extends StructureDesign {
       beside = Math.max(beside, Math.abs(record.across()));
     }
     // What a section of the kit draws past the clear space is within this.
-    long reach = width / 2 + tunnel.lining().size() + beside + 32;
-    Box stretch = StructureBlocks.around(line.stations().subList(line.first(), line.last() + 1));
+    long reach = width / 2 + tunnel.lining().size() + beside + tunnel.portalOut() + 32;
+    Box built = StructureBlocks.around(line.stations().subList(line.first(), line.last() + 1));
     Box site = problem.bounds();
+    // A headwall goes down to whatever bears.
+    boolean founded = !stretch.ends().equals(TunnelEnds.NEITHER);
     var min =
         new Position(
-            Math.max(site.min().x(), stretch.min().x() - reach),
-            Math.max(site.min().y(), stretch.min().y() - reach),
-            Math.max(site.min().z(), stretch.min().z() - reach));
+            Math.max(site.min().x(), built.min().x() - reach),
+            founded ? site.min().y() : Math.max(site.min().y(), built.min().y() - reach),
+            Math.max(site.min().z(), built.min().z() - reach));
     var max =
         new Position(
-            Math.min(site.max().x(), stretch.max().x() + reach),
-            Math.min(site.max().y(), stretch.max().y() + tunnel.clearHeight() + reach),
-            Math.min(site.max().z(), stretch.max().z() + reach));
+            Math.min(site.max().x(), built.max().x() + reach),
+            Math.min(
+                site.max().y(), built.max().y() + tunnel.clearHeight() + tunnel.portalUp() + reach),
+            Math.min(site.max().z(), built.max().z() + reach));
     return new Box(min, max);
   }
 
   @Override
   protected TypeLayout lay() {
-    TypeLayout layout = TypeLayout.lay(type, request);
+    layout = TypeLayout.lay(type, request, stretch.ends());
     bore = layout.clear();
     return layout;
   }
@@ -361,7 +417,28 @@ final class TunnelStructure extends StructureDesign {
             minCover,
             planned,
             cover.columns().stream().map(TunnelStructure::covered).toList(),
-            new CheckBore.Road(line.stations(), line.first(), line.last(), Closing.reach(width))));
+            new CheckBore.Road(line.stations(), line.first(), line.last(), Closing.reach(width)),
+            uncovered,
+            layout.mouths().stream().map(this::portal).toList()));
+  }
+
+  /// What the check is told of a portal: a headwall's columns as a wall of one station, and the
+  /// cells of the mouth.
+  private CheckBore.Portal portal(TunnelMouth mouth) {
+    Optional<CheckMembers.Wall> wall =
+        mouth.wall().isEmpty()
+            ? Optional.empty()
+            : Optional.of(
+                new CheckMembers.Wall(
+                    List.of(
+                        new CheckMembers.Station(mouth.wall(), mouth.top(), Set.of(), Map.of())),
+                    List.of(),
+                    CheckMembers.Bearing.ROCK,
+                    COURSES,
+                    1,
+                    false,
+                    0));
+    return new CheckBore.Portal(wall, mouth.mouth());
   }
 
   private static CheckBore.Covered covered(TunnelCover.Column column) {
@@ -456,18 +533,68 @@ final class TunnelStructure extends StructureDesign {
     survey.onGround(StructureCrossings.onGround(problem, crossed));
     survey.requireClear(context.subject());
     TunnelProfile natural = survey.profile(minCover);
-    cover = TunnelCover.of(survey, natural, type.method(), minCover, asked);
+    for (int station = 0; station < natural.cover().length; station++) {
+      if (stretch.collar(station)) {
+        natural.cover()[station] = TunnelProfile.NONE;
+      }
+    }
+    cover = TunnelCover.of(survey, natural, type.method(), minCover, asked(layout));
     survey.requireShortVoids(
-        context.subject(), type.spec().tunnel().maxVoid(), type.name().text(), cover::covered);
+        context.subject(),
+        type.spec().tunnel().maxVoid(),
+        type.name().text(),
+        station -> cover.covered(station) || stretch.collar(station));
     unfounded = survey.unfounded(cover::covered);
     profile = cover.after(natural);
     requireCover(context);
     cover.require(context.subject(), survey, line);
+    uncovered =
+        survey.reached().stream()
+            .filter(column -> stretch.collar(survey.stationFromFirst(column)))
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+    approach = TunnelApproach.of(site(context, survey), layout.mouths());
+  }
+
+  /// What the last solve asked, without the ground that was held at the portals where a type is
+  /// `either`, which would read as covered columns. Those are cut off on every side, and every
+  /// covered station has a column that is not.
+  private TunnelCover.Asked asked(TypeLayout laid) {
+    if (!type.method().equals("either") || laid.mouths().isEmpty()) {
+      return asked;
+    }
+    int all = (1 << Formation.Side.values().length) - 1;
+    var rows = new HashMap<>(asked.rows());
+    rows.values().removeIf(row -> row.faceMask() == all);
+    return new TunnelCover.Asked(rows, asked.openings());
+  }
+
+  private TunnelApproach.Site site(StructureContext context, TunnelSurvey survey) {
+    boolean carries = problem.element().has(StructureMembers.CARRIES.name());
+    var deck = new HashMap<Position, Long>();
+    for (Position at : context.carried()) {
+      deck.merge(new Position(at.x(), 0, at.z()), at.y(), Math::max);
+    }
+    return new TunnelApproach.Site(
+        written,
+        line,
+        survey.reached(),
+        cover.columns().stream()
+            .map(TunnelCover.Column::at)
+            .collect(Collectors.toCollection(LinkedHashSet::new)),
+        crossed.stream()
+            .flatMap(road -> road.cells().stream())
+            .collect(Collectors.toCollection(LinkedHashSet::new)),
+        cover,
+        request.ground(),
+        carries,
+        deck,
+        minCover);
   }
 
   @Override
   protected void claim(StructureFormation formation, TypeLayout layout, Lowered lowered) {
     cover.claim(formation);
+    approach.claim(formation);
   }
 
   /// The plants of which a covered column sets one half.
@@ -526,9 +653,37 @@ final class TunnelStructure extends StructureDesign {
         + "."
         + (felled.isEmpty() ? "" : " Trees felled: " + felled.size() + ".")
         + (cover.any() ? covering() : "")
+        + portalsTold()
         + " Cover by station: "
         + profile.told()
         + ".";
+  }
+
+  /// The station of the line at each end, and how many stations past it are left to the approach.
+  private String portalsTold() {
+    return endTold("near", line.first(), line.first() - written.first(), stretch.ends().near())
+        + endTold("far", line.last(), written.last() - line.last(), stretch.ends().far());
+  }
+
+  private String endTold(String end, int station, int left, boolean portal) {
+    String after =
+        left > 0
+            ? ", with " + left + (left == 1 ? " station" : " stations") + " left to the approach"
+            : "";
+    if (portal) {
+      return " The " + end + " portal stands at station " + station + " of the line" + after + ".";
+    }
+    if (!type.spec().tunnel().portals()) {
+      return left > 0
+          ? " The " + end + " mouth is at station " + station + " of the line" + after + "."
+          : "";
+    }
+    return " The "
+        + end
+        + " end, at station "
+        + station
+        + " of the line, faces ground and gets no"
+        + " portal.";
   }
 
   private String opening() {
