@@ -414,7 +414,8 @@ final class FixtureSolverTest {
     over.states.put(at(24, 127, 0), new BlockState("minecraft:barrel", Map.of()));
     var column = FixtureSite.path(48);
     column.lamps.put("path", List.of(at(0, 126, 0), at(48, 126, 0)));
-    column.states.put(at(24, 126, 0), new BlockState("minecraft:barrel", Map.of()));
+    column.replaceable.add("garden:reeds");
+    column.states.put(at(24, 126, 0), new BlockState("garden:reeds", Map.of()));
     column.states.put(at(24, 127, 0), new BlockState("minecraft:stone", Map.of()));
 
     over.solved();
