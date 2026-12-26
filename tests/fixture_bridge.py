@@ -528,6 +528,35 @@ def a_moved_arch_and_a_moved_suspension_bridge(runtime, target):
         assert set(left) <= cut and set(left.values()) <= {"minecraft:air"}, (kind, left)
 
 
+def over_a_hill(x, y, z):
+    """Rims at both ends of the gorge and a hill between them, with no river."""
+    top = TOP if x <= 3 or x >= 28 else TOP - 7 if 13 <= x <= 18 else FLOOR
+    if y <= top - SOIL_DEPTH:
+        return "stone"
+    return "dirt" if y <= top else "air"
+
+
+def arches_solved_again_save_the_same_bytes(runtime, target):
+    """The JDK orders its immutable sets and maps anew at every start. A solve that reads the world
+    in such an order saves other reads, and so other files, from one start to the next. Every solve
+    here is a start of its own, and these two arches differed at nearly every one."""
+    ae = runtime / "ae"
+    design = own("arch", 9, "type = std_arch") + own("far", 16, "type = std_arch")
+    designs = {name: ("bridge.ae", BRIDGE_FILES) for name in ("arch", "far")}
+    saved = []
+    for _ in range(3):
+        with private_site(target) as site:
+            prepare(site, design)
+            solve_and_accept(ae, site, selectors(site, None, over_a_hill), designs)
+            files = sorted(path for path in (site / "data").rglob("*") if path.is_file())
+            saved.append({path.relative_to(site).as_posix(): path.read_bytes() for path in files})
+    assert "data/solved/far.solved" in saved[0], sorted(saved[0])
+    for other in saved[1:]:
+        names = saved[0].keys() | other.keys()
+        differing = sorted(name for name in names if saved[0].get(name) != other.get(name))
+        assert not differing, differing
+
+
 def a_built_block_in_the_way(runtime, target):
     """A block that somebody built in a footing's cell stops the solve, which names the cell, and
     one that changes a cell of a solved bridge stops the plan."""
@@ -1182,6 +1211,7 @@ BRIDGE_CHECKS = (
     changes_under_torches,
     a_tree_an_earthwork_felled_too,
     a_tree_only_the_bridge_felled,
+    arches_solved_again_save_the_same_bytes,
     open_ends_and_legs_in_the_air,
     a_low_beam_and_a_gap,
     nothing_to_bridge,
