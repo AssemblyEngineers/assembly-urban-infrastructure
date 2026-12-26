@@ -84,7 +84,8 @@ public final class CopyStyle {
       return stopped(
           "The box holds what looks like a "
               + word
-              + ". Copy style copies only bridges so far. If it is a bridge, say kind = bridge.",
+              + ". Copy style copies only bridges so far. If you meant a bridge, draw the box around"
+              + " it alone, with its deck and its supports.",
           problem);
     }
     Runnable watch = watch(job, problem.boxes().getFirst());

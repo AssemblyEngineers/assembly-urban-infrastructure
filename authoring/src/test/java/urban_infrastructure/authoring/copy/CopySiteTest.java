@@ -313,6 +313,31 @@ class CopySiteTest {
   }
 
   @Test
+  void theAdviceForABridgeTakenForAWallFindsTheBridge() {
+    // An embankment of 400 blocks leads to a bridge of 41, which is too little of it to count.
+    var site = new SurveySite().fill(box(0, -8, -8, 440, 0, 8), "stone");
+    site.fill(box(0, 1, -2, 399, 7, 2), "stone_bricks");
+    site.fill(box(0, 8, -2, 440, 8, 2), "smooth_stone");
+    for (int x : new int[] {409, 419, 429}) {
+      site.fill(box(x, 1, -1, x + 1, 7, 0), "stone_bricks");
+    }
+    site.bounded(box(-32, -64, -32, 479, 64, 31)).surveyed(box(0, -8, -8, 440, 16, 8));
+
+    var stopped = (Stopped) site.survey();
+
+    assertTrue(stopped.summary().contains("looks like a wall"), stopped.summary());
+    assertTrue(
+        stopped
+            .summary()
+            .endsWith(
+                "If you meant a bridge, draw the box around it alone, with its deck and its"
+                    + " supports."),
+        stopped.summary());
+    site.surveyed(box(400, -8, -8, 440, 16, 8));
+    assertTrue(site.survey() instanceof SurveyProposal, summary(site));
+  }
+
+  @Test
   void aStopThatAPersonCannotActOnSaysWhatToDo() {
     var site = bridge(ground(), 8, 7, 32).fill(box(17, 1, -5, 23, 1, 5), "gray_concrete");
     site.surveyed(box(0, -4, -5, 40, 14, 5));
