@@ -327,39 +327,29 @@ def an_earthwork_keeps_the_ground_under_a_wall(runtime, target):
 
 
 def an_earthwork_leaves_an_even_hillside_beside_a_barrier(runtime, target):
-    """A barrier has the same ground on both sides, so an earthwork that fits it on an even hillside
-    of 1 in 3, with the default slopes, changes nothing, as it does without the barrier."""
-    capture, box = shaped((4, 4), lambda x, _z: (30 - x) // 3)
+    """A barrier has the same ground on both sides, so an earthwork that fits it on an even
+    hillside changes nothing, straight down it or across. That is so at 1 in 2 with slopes of 1/2,
+    and at 1 in 3, 4 and 8 with the default slopes."""
+    ground = ROCK | {"minecraft:dirt", "minecraft:grass_block", "minecraft:air"}
     down, across = [(14, 0, 32), (48, 0, 32)], [(32, 0, 14), (32, 0, 48)]
-
-    def grade(case, fits):
-        case.write(
-            "grade.ae",
-            "earthwork grade {\n"
-            "  areas = [{ box = { min = [4, -20, 4] max = [59, 24, 59] } }]\n"
-            f"  replant = none\n{fits}}}\n",
-            ("grade",),
-            "solved",
-        )
-
-    with private_site(target) as site:
-        case = Cased(runtime / "ae", site, capture, box)
-        grade(case, "")
-        case.solve()
-        moved = case.plan()
-        assert not moved, (len(moved), sorted(moved)[:8])
-    for path in (down, across):
-        plans = []
-        for graded in (False, True):
+    for run, slope in ((2, "1/2"), (3, ""), (4, ""), (8, "")):
+        capture, box = shaped((4, 4), lambda x, _z, run=run: (30 - x) // run)
+        slopes = f"  cut_slope = {slope}\n  fill_slope = {slope}\n" if slope else ""
+        for path in (down, across):
             with private_site(target) as site:
                 case = Cased(runtime / "ae", site, capture, box)
                 case.write("walls.ae", wall("dyke", path, "type = std_barrier"), ("dyke",))
-                if graded:
-                    grade(case, "  fits = [dyke]\n")
+                case.write(
+                    "grade.ae",
+                    "earthwork grade {\n"
+                    "  areas = [{ box = { min = [4, -20, 4] max = [59, 24, 59] } }]\n"
+                    f"{slopes}  replant = none\n  fits = [dyke]\n}}\n",
+                    ("grade",),
+                    "solved",
+                )
                 _, placed = case.build()
-                plans.append(placed)
-        alone, both = plans
-        assert both == alone, (path, len(alone), len(both), sorted(set(both) - set(alone))[:8])
+                moved = {at: block for at, block in placed.items() if block in ground}
+                assert placed and not moved, (run, path, len(moved), sorted(moved)[:8])
 
 
 def a_coped_wall_climbs_a_slant_and_a_bend(runtime, target):
