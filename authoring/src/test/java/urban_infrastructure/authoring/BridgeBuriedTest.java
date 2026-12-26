@@ -55,6 +55,13 @@ final class BridgeBuriedTest {
         guides = [{ name = rib over = span up = -12 up_middle = -2 deep = 3 part = rib }]
         supports = [{ part = pier every = 14 long = 3 footing = footing }]
       }
+      bridge_type wide_cap {
+        supports = [{ part = leg at = 1/2 within = 0 side = both across = 4 cap = cap cap_deep = 2 footing = footing }]
+      }
+      bridge_type beside_rib {
+        guides = [{ name = rib side = both across = 3 over = span up = -12 up_middle = -2 deep = 3 part = rib }]
+        supports = [{ part = pier every = 14 long = 3 footing = footing }]
+      }
       bridge_type open_ended {
         abutments = start
         supports = [{ part = pier every = 16 footing = footing }]
@@ -371,6 +378,47 @@ final class BridgeBuriedTest {
     cellar(site, 4, low - 2, 0);
 
     assertEquals(soiled("ribbed", 42, 5, 30, 62).solved().summary(), site.solved().summary());
+  }
+
+  @Test
+  void letsAPierStandOverABuriedRoadThatCrossesNames() {
+    BridgeSite site = soiled("soiled", 40, 5, 28, 40);
+    fill(site, 17, 23, 32, 32, -14, 14, "minecraft:gray_concrete");
+    site.road.put("line", List.of(new Position(20, 32, -14), new Position(20, 32, 14)));
+    site.road.put("width", 7L);
+    site.bridge.put("crosses", List.of("road"));
+
+    site.solved();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"wide_cap", "beside_rib"})
+  void passesOverWhatStandsInTheOpenBesideTheDeckAndStopsWhereItWouldTakeIt(String type) {
+    BridgeSite bare = soiled(type, 42, 5, 30, 40);
+    Position low = lowestBesideTheDeck(bare, type.equals("wide_cap") ? 20 : 4);
+    BridgeSite under = soiled(type, 42, 5, 30, 40);
+    cellar(under, low.x(), 41, low.z());
+    BridgeSite taken = soiled(type, 42, 5, 30, 40);
+    cellar(taken, low.x(), low.y(), low.z());
+
+    under.solved();
+    assertStopsAt(taken, "[" + low.x() + ", " + low.y() + ", " + low.z() + "]");
+  }
+
+  /// The lowest block that a built bridge sets at a station beside its deck, in a column that no
+  /// leg goes down in.
+  private static Position lowestBesideTheDeck(BridgeSite site, long x) {
+    site.build(site.accept(site.solved()));
+    return site.changes().keySet().stream()
+        .filter(at -> at.x() == x && Math.abs(at.z()) > 2)
+        .collect(
+            Collectors.toMap(
+                Position::z, at -> at, (one, other) -> one.y() < other.y() ? one : other))
+        .values()
+        .stream()
+        .filter(at -> at.y() > 45)
+        .min(Comparator.comparingLong(Position::y).thenComparingLong(Position::z))
+        .orElseThrow();
   }
 
   @Test
