@@ -1,0 +1,7 @@
+earthwork grade {
+  areas = [{ box = { min = [24, -20, 20] max = [79, 12, 44] } }]
+  cut_slope = 1
+  fill_slope = 1
+  replant = none
+  fits = [step, head_water, tail_water]
+}

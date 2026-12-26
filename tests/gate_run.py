@@ -150,6 +150,16 @@ def judge(case, water, changes, check):
             f"{len(water['unmoved'])} waterlogged or water plant cells the plan wrote have a side "
             "open and have not moved yet",
         ))
+    if case.water_within is not None:
+        low, high = case.water_within
+        outside = [
+            one
+            for one in water["unplanned"]
+            if not all(low[axis] <= one["at"][axis] <= high[axis] for axis in range(3))
+        ]
+        if outside:
+            message = f"{len(outside)} water cells outside the box changed without the plan"
+            found.append(("water_outside", message))
     if case.water_diff_must_be_empty and water["planned"]:
         count = len(water["planned"])
         found.append((

@@ -1848,6 +1848,87 @@ The review gives the level the wall holds, and how many cells held flowing water
 Deleting a wall that holds water from the design leaves its blocks standing, so they go on holding
 the water. When you move such a wall, move the edge of its lake with it.
 
+## Locks
+
+The kind `lock` builds a chamber with a gate at each end that steps a canal down from one flat water
+to a lower one. Its gates do not move. Working gates are for another extension to add.
+
+```
+lock step {
+  path = [[24, 0, 16], [34, 0, 16]]
+  upper = head_water
+  lower = tail_water
+}
+earthwork grade {
+  areas = [{ box = { min = [0, -20, 0] max = [63, 12, 31] } }]
+  cut_slope = 1
+  fill_slope = 1
+  fits = [step, head_water, tail_water]
+}
+```
+
+Here `head_water` and `tail_water` are water bodies that end a block before each point. One stale
+run solves the lock and then the earthwork, before anything is built.
+
+| Member | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `path` | Two positions | Required | A point at the upper water and one at the lower, the gates standing on them |
+| `upper`, `lower` | A `water_body` | The world's water | The water at each end |
+| `clear_width` | Integer, 1 to 64 | The type's, 5 | The blocks of water between the walls |
+| `chamber` | `lower`, `upper` | `lower` | The level the chamber holds |
+| `gates` | `solid`, `none` | `solid` | Whether the lock has gates of its own |
+| `type` | A `lock_type` | `std_lock` | [Its sizes](docs/types.md#lock-types) |
+| `kit`, `section` | As other structures | `plain_stone`, `lock` | Its blocks |
+
+The path is straight, along an axis or on a slant, where the chamber steps to one side as it goes and
+the gates stay square to the longer direction. A path with a bend stops. It may be drawn from either
+end, since the upper end is the one with the higher water. The height of a point only picks the water
+where one lies above another.
+
+With `upper` or `lower` the level, bed and width of that water are read from the design, so the lock
+solves before the body is dug. The body has to reach the column just past the point, on the side away
+from the chamber. Without them the water in the world there counts. No water at an end, or the same
+level at both, stops the solve.
+
+The walls stand from below the lower bed, down to bearing as a wall's footing does, to the type's
+`margin` over the upper level. The clear width need not be the canal's: head walls run out from each
+gate as far as it takes to tie the water of that side into the ground, and a sill under each gate
+goes up to the bed of its side. The chamber's floor is at the lower bed, and the lock writes its
+water, all sources.
+
+A head wall ties into ground that stands as high as the water beside it, or stops the solve. A water
+that stands higher than the land around the lock needs its banks built first.
+
+The walls, sills and gates seal in the formation, so an earthwork that lists the lock and both bodies
+in `fits` takes them as the banks between the two waters. The check reads `chamber_closed`,
+`upper_gate_seals`, `lower_gate_seals`, `waters_apart` and `water_as_stated`.
+
+### Gate slots
+
+The lock has two [slots](#slots), `upper_gate` and `lower_gate`, with a place in each column of the
+opening, over the sill, facing along the path. A part of another kind that fills the opening from its
+place takes the cells that the lock's gate or water has there, since its role is of a higher class.
+
+With `gates = none` the lock leaves its own gates out, so that an extension, for a mod such as Create,
+can bind working ones to the slots. With nothing bound, both openings are open: the upper water runs
+into the chamber and out into the lower water. The lock still solves, and its summary and the plan
+report say so and name the empty slots. The two gate rows are skipped. The earthwork takes the
+openings as spills.
+
+Where an opening goes below the surface of the lower water, the lock writes water there, since the
+game would make sources of those cells, and a rollback would leave them behind. The cells above are
+left empty. Water that flows in the lock's cells once it is built stops no later solve.
+
+Whether a bound part closes a gate is not the lock's to judge. The Engine also gives the lock no way
+to read which slot a part names, so the warning comes only where nothing at all is bound to the lock.
+With anything bound, the summary names what is bound and says that a slot no part fills is open. A
+solid lock does not become stale when a part is added. An open one does, since its warning asks what
+is bound.
+
+Once a part's blocks stand in a gate, the lock solves over them for as long as something is bound to
+it. Taking such a part out of the design leaves its blocks standing, and the lock then stops at them
+as at anybody's block: roll back the plan that placed them first.
+
 ## Tunnels
 
 A `tunnel` is a lined passage under a line. It is bored through rock with the ground above left
@@ -3076,6 +3157,8 @@ python3 -E -B tests/gate.py run post
 | `types` | Applies the 52 structures of [the golden results](#the-golden-results-of-the-built-in-types), side by side on flat ground, and rolls them back | Passes with an empty water diff |
 | `piers-in-water` | Applies two bridges whose piers of walls stand on full footings, one in a pool over bare rock and one over a bed soft with sand, beside a trunk in the water, and rolls them back | Passes when the footings' cells alone lose their water, only the named walls and trunk cells come to hold it, no water moves and the rollback gives back every cell |
 | `dammed-valley` | Applies a dam across a valley and the lake behind it, over a pool that the dam takes, and rolls them back | Passes when the pool's cells alone lose their water, only the lake's cells come to hold it, no water moves and the rollback gives back every cell |
+| `lock` | Applies a lock and the two channels it stands between, waits 12000 ticks and rolls them back | Passes when only the channels and the chamber come to hold water, no water moves and the rollback gives back every cell |
+| `open-lock` | The same lock with `gates = none` and nothing bound, so the upper water runs into the chamber | Passes when water runs, none of it changes outside the lock between its walls and the Engine refuses the rollback |
 | `portal-bents` | Applies a viaduct on portal bents over the road and river of a valley, and rolls it back | Passes with an empty water diff |
 | `road-below` | Applies a viaduct that leaves out the bent that would stand in a wide road, and rolls it back | Passes with an empty water diff |
 | `low-soffit`, `low-soffit-setting` | Applies a low viaduct over a road that the line one block higher, or a site that asks for 3 clear blocks, lets through, and rolls it back | Passes with an empty water diff |

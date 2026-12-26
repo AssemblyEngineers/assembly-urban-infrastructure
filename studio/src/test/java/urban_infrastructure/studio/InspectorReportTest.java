@@ -49,6 +49,28 @@ final class InspectorReportTest {
   }
 
   @Test
+  void tellsWhetherALockHasGatesOfItsOwn() {
+    var open =
+        InspectorReport.of(
+            new InspectorReport.Subject(
+                "lock",
+                Optional.empty(),
+                true,
+                Workspace.SolveState.CURRENT,
+                null,
+                null,
+                Optional.of("none")));
+    var solid = of("lock", Optional.empty(), Workspace.SolveState.CURRENT, null);
+
+    assertEquals(
+        List.of(
+            "The lock has no gates of its own. The upper water runs toward the lower unless parts"
+                + " in its gate slots close them."),
+        sentences(open.findings()));
+    assertEquals(List.of("A solid gate at each end."), sentences(solid.result()));
+  }
+
+  @Test
   void tellsBothLegsOfASupportInOneSentenceWhereTheyFaredAlike() {
     var report =
         report(

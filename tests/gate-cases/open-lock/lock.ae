@@ -1,0 +1,20 @@
+water_body head_water {
+  shape = channel
+  width = 3
+  points = [[32, 0, 32], [47, 0, 32]]
+  level = 0
+  depth = 2
+}
+water_body tail_water {
+  shape = channel
+  width = 3
+  points = [[59, 0, 32], [72, 0, 32]]
+  level = -6
+  depth = 2
+}
+lock step {
+  path = [[48, 0, 32], [58, 0, 32]]
+  upper = head_water
+  lower = tail_water
+  gates = none
+}

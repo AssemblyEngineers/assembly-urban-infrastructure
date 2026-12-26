@@ -75,6 +75,9 @@ class Case:
     not those `water_filled` lists.
 
     `deletes` is a `Deletion` that the run makes between the apply and the rollback.
+
+    `water_within`, with `expect = LEAK`, is the inclusive box that the water may run in: a water
+    cell that changed outside it without the plan fails the case.
     """
 
     name: str
@@ -90,6 +93,7 @@ class Case:
     water_displaced: tuple = None
     water_filled: tuple = ()
     deletes: Deletion = None
+    water_within: tuple = None
 
     def __post_init__(self):
         if self.expect not in (PASS, LEAK):
@@ -368,6 +372,55 @@ DAMMED_VALLEY = Case(
 )
 
 
+def lock_world():
+    """Flat ground that steps down six blocks to the east of x 48, over rock."""
+    land = Land(6, 4)
+    land.ground(lambda x, _z: max(-6, min(0, 48 - x)))
+    return land.snapshot()
+
+
+def lock_case(name, cameras, **changes):
+    """A case of the lock gate: two channels six blocks apart in level with a lock between them,
+    and the earthwork that digs them, in one plan."""
+    return Case(
+        name=name,
+        designs=tuple(DESIGNS / name / design for design in ("site.ae", "lock.ae", "ground.ae")),
+        world=lock_world,
+        box=((16, -24, 16), (79, 16, 47)),
+        water_diff_must_be_empty=False,
+        wait_ticks=12000,
+        # The earthwork digs and fills the two channels, so they have no cell of their own.
+        writes_nothing=("head_water", "tail_water"),
+        cameras=cameras,
+        **changes,
+    )
+
+
+LOCK_CAMERAS = (
+    Camera("the upper gate from the upper channel", (38, 6, 32), -90.0, 30.0),
+    Camera("the lower gate from the lower channel", (68, 0, 32), 90.0, 10.0),
+    Camera("the chamber from above", (53, 16, 24), 0.0, 60.0),
+)
+# No water may move in ten minutes of game time, and only the channels and the chamber come to hold
+# water. The chamber holds the lower level.
+LOCK = lock_case(
+    "lock",
+    LOCK_CAMERAS,
+    water_displaced=(),
+    water_filled=(
+        *((x, y, z) for x in range(32, 48) for y in (-1, 0) for z in range(31, 34)),
+        *((x, y, z) for x in range(49, 58) for y in (-7, -6) for z in range(30, 35)),
+        *((x, y, z) for x in range(59, 73) for y in (-7, -6) for z in range(31, 34)),
+    ),
+)
+# The same lock without gates. The upper water runs through the upper opening into the chamber, so
+# the run has water that the plan does not write and is refused its rollback. None of it may leave
+# the lock between its walls.
+OPEN_LOCK = lock_case(
+    "open-lock", LOCK_CAMERAS, expect=LEAK, water_within=((48, -8, 30), (58, 0, 34))
+)
+
+
 def viaduct(name, cameras, designs=("site.ae", "road.ae", "bridge.ae"), ground=None, **changes):
     """A case of the viaduct gate: a bridge over the roads of a proof case's ground, whose box is
     that of the proof case. `ground` names the proof case where the gate case has another name."""
@@ -502,6 +555,8 @@ CASES = {
         TYPES,
         PIERS_IN_WATER,
         DAMMED_VALLEY,
+        LOCK,
+        OPEN_LOCK,
         PORTAL_BENTS,
         ROAD_BELOW,
         LOW_SOFFIT,
