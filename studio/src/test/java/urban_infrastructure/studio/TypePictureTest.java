@@ -146,6 +146,58 @@ final class TypePictureTest {
     }
   }
 
+  /// The line of a guide through points at 0, 1/4, 1/2, 3/4 and 1, as `docs/types.md` draws it.
+  private static List<Point> pointed(String join) {
+    Picture picture =
+        picture(
+                "guides = [{ name = rib up = -2 part = rib join = "
+                    + join
+                    + " }] points = [{ guide = rib at = 0 }, { guide = rib at = 1/4 up = 8 },"
+                    + " { guide = rib at = 1/2 up = 8 }, { guide = rib at = 3/4 up = 2 },"
+                    + " { guide = rib at = 1 up = 6 }]")
+            .orElseThrow();
+    return lines(picture).getFirst();
+  }
+
+  /// The height over the first point of a line, at the last place that it has at a station.
+  private static double rise(List<Point> line, double station) {
+    double height = line.stream().filter(point -> point.x() == station).toList().getLast().y();
+    return height - line.getFirst().y();
+  }
+
+  @Test
+  void drawsAGuideThroughItsPointsAsItsJoinSays() {
+    // Halfway from the first point to the second, and at the second.
+    assertEquals(4, rise(pointed("straight"), 12), 1e-9);
+    assertEquals(8, rise(pointed("straight"), 24), 1e-9);
+    assertEquals(0, rise(pointed("steps"), 12), 1e-9);
+    assertEquals(8, rise(pointed("steps"), 24), 1e-9);
+    // Its slope at the second point is that from the first to the third, 8 over half the length,
+    // and at the first that of the first piece.
+    assertEquals(4.5, rise(pointed("smooth"), 12), 1e-9);
+    assertEquals(8, rise(pointed("smooth"), 24), 1e-9);
+    // A step stands upright.
+    assertEquals(
+        List.of(0.0, 8.0),
+        pointed("steps").stream()
+            .filter(point -> point.x() == 24)
+            .map(point -> point.y() - pointed("steps").getFirst().y())
+            .toList());
+  }
+
+  @Test
+  void holdsAGuideLevelBeforeItsFirstPointAndAfterItsLast() {
+    Picture picture =
+        picture(
+                "guides = [{ name = rib part = rib }] points = [{ guide = rib at = 1/4 up = 4 },"
+                    + " { guide = rib at = 3/4 up = 10 }]")
+            .orElseThrow();
+
+    var line = lines(picture).getFirst();
+    assertEquals(line.getFirst().y(), rise(line, 24) + line.getFirst().y(), 1e-9);
+    assertEquals(6, rise(line, 96), 1e-9);
+  }
+
   @Test
   void repeatsAGuideOverEachSpan() {
     Picture picture =

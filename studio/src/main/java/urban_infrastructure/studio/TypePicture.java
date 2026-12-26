@@ -5,6 +5,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeSet;
+import java.util.function.DoubleUnaryOperator;
 import java.util.function.ToDoubleFunction;
 import org.assemblyengine.studio.api.Contributions.Picture;
 import org.assemblyengine.studio.api.Contributions.Picture.Point;
@@ -44,13 +46,18 @@ final class TypePicture {
     }
   }
 
-  /// One run of a guide: the parabola through its two ends and its middle.
-  private record Curve(double from, double to, double start, double middle, double end) {
+  /// One run of a guide, from a station to another.
+  ///
+  /// @param shape the height a share of the way along, from 0 to 1
+  /// @param corners the stations of the guide's points, where its line may turn or jump
+  private record Curve(double from, double to, DoubleUnaryOperator shape, List<Double> corners) {
     double height(double station) {
-      double t = to > from ? (station - from) / (to - from) : 0;
-      return start + (4 * middle - 3 * start - end) * t + 2 * (start + end - 2 * middle) * t * t;
+      return shape.applyAsDouble(to > from ? (station - from) / (to - from) : 0);
     }
   }
+
+  /// A point that a guide goes through, a share of the way along and at a height.
+  private record Through(double at, double height) {}
 
   private final DesignText.Fields type;
   private final Map<String, Guide> guides = new HashMap<>();
@@ -144,11 +151,18 @@ final class TypePicture {
   }
 
   /// The guide over one stretch, of which its fractions and shares are.
-  private static Curve curve(DesignText.Fields guide, double first, double last) {
+  private Curve curve(DesignText.Fields guide, double first, double last) {
     double length = last - first;
+    double from = first + number(guide, "from", 0) * length;
+    double to = first + number(guide, "to", 1) * length;
     double base = guide.word("base").filter("soffit"::equals).isPresent() ? SOFFIT : 0;
     double up = number(guide, "up", 0);
     double share = number(guide, "share", 0);
+    List<Through> points = points(guide, base + up + share * length, length);
+    if (!points.isEmpty()) {
+      var corners = points.stream().map(point -> from + point.at() * (to - from)).toList();
+      return new Curve(from, to, through(points, guide.word("join").orElse("straight")), corners);
+    }
     double start = base + up + share * length;
     double end = base + number(guide, "up_end", up) + number(guide, "share_end", share) * length;
     double bulge = number(guide, "share_middle", 0) * length;
@@ -156,12 +170,58 @@ final class TypePicture {
         guide.word("up_middle").isPresent()
             ? base + number(guide, "up_middle", 0) + bulge
             : (start + end) / 2 + bulge;
-    return new Curve(
-        first + number(guide, "from", 0) * length,
-        first + number(guide, "to", 1) * length,
-        start,
-        middle,
-        end);
+    // The parabola through the two ends and the middle.
+    DoubleUnaryOperator shape =
+        t -> start + (4 * middle - 3 * start - end) * t + 2 * (start + end - 2 * middle) * t * t;
+    return new Curve(from, to, shape, List.of());
+  }
+
+  /// The points of a guide, in the order that it passes them, none for a guide without.
+  ///
+  /// @param raised what the guide's own height adds to that of each
+  private List<Through> points(DesignText.Fields guide, double raised, double length) {
+    String name = guide.word("name").orElseThrow();
+    var points = new ArrayList<Through>();
+    for (DesignText.Fields point : type.records("points")) {
+      if (!point.word("guide").filter(name::equals).isPresent()) continue;
+      double at = number(point, "at", 0);
+      if (!points.isEmpty() && at <= points.getLast().at()) {
+        throw new IllegalArgumentException("the points of a guide are in order");
+      }
+      double height = raised + number(point, "up", 0) + number(point, "share", 0) * length;
+      points.add(new Through(at, height));
+    }
+    return points;
+  }
+
+  /// The height along a guide through points, level before the first and after the last.
+  private static DoubleUnaryOperator through(List<Through> points, String join) {
+    return t -> {
+      int next = 0;
+      while (next < points.size() && points.get(next).at() <= t + 1e-9) next++;
+      if (next == 0) return points.getFirst().height();
+      Through before = points.get(next - 1);
+      if (next == points.size() || join.equals("steps")) return before.height();
+      Through after = points.get(next);
+      double wide = after.at() - before.at();
+      double u = (t - before.at()) / wide;
+      if (!join.equals("smooth")) return before.height() + (after.height() - before.height()) * u;
+      // A cubic in Hermite form.
+      double first = slope(points, next - 1) * wide;
+      double last = slope(points, next) * wide;
+      return (2 * u * u * u - 3 * u * u + 1) * before.height()
+          + (u * u * u - 2 * u * u + u) * first
+          + (-2 * u * u * u + 3 * u * u) * after.height()
+          + (u * u * u - u * u) * last;
+    };
+  }
+
+  /// The slope of a smooth guide at a point: that between its two neighbors, and at an end that of
+  /// the first or last piece.
+  private static double slope(List<Through> points, int at) {
+    Through before = points.get(Math.max(0, at - 1));
+    Through after = points.get(Math.min(points.size() - 1, at + 1));
+    return (after.height() - before.height()) / (after.at() - before.at());
   }
 
   /// The guides that are built, as themselves or by a section that follows them.
@@ -173,16 +233,29 @@ final class TypePicture {
     for (DesignText.Fields guide : type.records("guides")) {
       String name = guide.word("name").orElseThrow();
       if (guide.word("part").isEmpty() && !followed.contains(name)) continue;
+      boolean stepped = guide.word("join").filter("steps"::equals).isPresent();
       for (Curve curve : guides.get(name).curves()) {
-        var points = new ArrayList<Point>();
-        int steps = Math.max(1, (int) Math.ceil(curve.to() - curve.from()));
-        for (int i = 0; i <= steps; i++) {
-          double station = curve.from() + (curve.to() - curve.from()) * i / steps;
-          points.add(new Point(station, curve.height(station)));
-        }
-        lines.add(new Stroke(points, false, DRAWN));
+        lines.add(new Stroke(traced(curve, stepped), false, DRAWN));
       }
     }
+  }
+
+  /// The line of a run, a point for each station of it and for each of the guide's points.
+  private static List<Point> traced(Curve curve, boolean stepped) {
+    var stations = new TreeSet<Double>(curve.corners());
+    int steps = Math.max(1, (int) Math.ceil(curve.to() - curve.from()));
+    for (int i = 0; i <= steps; i++) {
+      stations.add(curve.from() + (curve.to() - curve.from()) * i / steps);
+    }
+    var traced = new ArrayList<Point>();
+    for (double station : stations) {
+      // A step holds its height up to the point that ends it, where the line stands upright.
+      if (stepped && curve.corners().contains(station) && !traced.isEmpty()) {
+        traced.add(new Point(station, traced.getLast().y()));
+      }
+      traced.add(new Point(station, curve.height(station)));
+    }
+    return traced;
   }
 
   // Braces
