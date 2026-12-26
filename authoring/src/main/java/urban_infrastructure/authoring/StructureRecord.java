@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -54,6 +55,10 @@ import urban_infrastructure.StructureRoles;
 /// still counts is written again, as one is whose ground water had taken. One that the history has
 /// dropped, as after an ordinary restoration, is written again only where the world shows that the
 /// plan was not applied.
+///
+/// A solve that takes such a dropped cell for itself records the water that stands there. A block
+/// that the last solve set into water, over ground that the history counts, is taken as not yet
+/// built while the water stands.
 final class StructureRecord {
   private static final String FILE = "ground.aeground";
 
@@ -89,6 +94,13 @@ final class StructureRecord {
   /// The water at each cell of the element's own where it took the place of a block, which the
   /// history is shown the first block of.
   private final Map<Position, BlockState> filled = new HashMap<>();
+
+  /// The blocks that the history is shown in place of the captured ones. The history reads this as
+  /// it goes, so a cell that is taken out reads as captured from then on.
+  private final Map<Position, BlockState> shown;
+
+  /// The cells of [#filled] whose ground only the claim remembers.
+  private final Set<Position> recalled = new HashSet<>();
 
   /// The block at each cell that this solve lets go, though the history's record still holds it.
   /// The history is shown the first block there, and so releases the cell.
@@ -127,9 +139,9 @@ final class StructureRecord {
             .orElse(Set.of());
     GroundHistory read = history(problem, replaceable);
     rewatered = rewatered(read);
-    Map<Position, BlockState> shown = turned(rewatered);
-    showFirst(read, last.map(HostSlots::cells).orElse(List.of()), shown);
-    showAirWhereFilledOver(read, written, shown);
+    shown = turned(rewatered);
+    showFirst(read, last.map(HostSlots::cells).orElse(List.of()));
+    showAirWhereFilledOver(read, written);
     history = shown.isEmpty() ? read : history(new Reread(problem, shown), replaceable);
     letGo.forEach((at, there) -> {
       originals.remove(at);
@@ -242,11 +254,11 @@ final class StructureRecord {
   }
 
   /// Has the history shown its first block at each claimed cell that water has taken, or that is
-  /// let go. Water takes a cell of fixtures, and a cell of any element that the last solve gave
-  /// ground back in.
-  private void showFirst(
-      GroundHistory read, List<SolvedCell> last, Map<Position, BlockState> shown) {
+  /// let go. Water takes a cell of fixtures, one that the last solve set a block into water at, and
+  /// one that it gave ground back in where its plan was not applied.
+  private void showFirst(GroundHistory read, List<SolvedCell> last) {
     Set<Position> gaveBack = gaveBack(last);
+    Set<Position> intoWater = setIntoWater(last);
     Plan plan = shownOf(last);
     for (Position at : originals.keySet()) {
       Optional<BlockState> there = StructureBlocks.block(problem.world(), at);
@@ -255,22 +267,21 @@ final class StructureRecord {
       }
       boolean back = gaveBack.contains(at);
       if (back && plan == Plan.APPLIED) {
-        String first = read.originalBlock(at);
-        if (!first.equals(there.get().block())) {
-          letGo.put(at, there.get());
-          shown.put(at, asFirst(read, at, first));
-        }
+        release(read, at, there.get());
         continue;
       }
 
-      if (!there.get().block().equals(WATER.block()) || !(fixtures || back)) {
+      boolean unbuilt = back && plan == Plan.NOT_APPLIED;
+      boolean taken = fixtures || unbuilt || intoWater.contains(at);
+      if (!taken || !there.get().block().equals(WATER.block())) {
         continue;
       }
       // No part of fixtures is put into water, so water is never the first block of its cell.
       String first = read.originalBlock(at);
-      if (back && plan == Plan.NOT_APPLIED && first.equals(WATER.block())) {
+      if (unbuilt && first.equals(WATER.block())) {
         // The history no longer counts the cell, and only the claim remembers its ground.
         first = originals.get(at).block();
+        recalled.add(at);
       }
       if (!first.equals(WATER.block()) && (fixtures || !StructureWater.washesAway(first))) {
         filled.put(at, there.get());
@@ -279,10 +290,34 @@ final class StructureRecord {
     }
   }
 
+  /// Lets a cell go where another block stands in it than the one that it first held.
+  private void release(GroundHistory read, Position at, BlockState there) {
+    String first = read.originalBlock(at);
+    if (!first.equals(there.block())) {
+      letGo.put(at, there);
+      shown.put(at, asFirst(read, at, first));
+    }
+  }
+
   /// The cells where a solved file gives ground back. A cell that it fills with water is none.
   private static Set<Position> gaveBack(List<SolvedCell> last) {
     return last.stream()
-        .filter(cell -> cell.part() != null && cell.part().role().equals(StructureRoles.GROUND))
+        .filter(StructureRecord::givesGround)
+        .map(SolvedCell::at)
+        .collect(Collectors.toSet());
+  }
+
+  private static boolean givesGround(SolvedCell cell) {
+    return cell.part() != null
+        && cell.part().role().equals(StructureRoles.GROUND)
+        && !fluid(cell.part().content().block());
+  }
+
+  /// The cells where a solved file sets a block into water, ground among them.
+  private static Set<Position> setIntoWater(List<SolvedCell> last) {
+    return last.stream()
+        .filter(cell -> cell.part() != null && cell.expected() != null)
+        .filter(cell -> cell.expected().block().equals(WATER.block()))
         .filter(cell -> !fluid(cell.part().content().block()))
         .map(SolvedCell::at)
         .collect(Collectors.toSet());
@@ -295,40 +330,82 @@ final class StructureRecord {
     UNKNOWN
   }
 
-  /// What the world shows of the plan of a solved file. A plan is applied whole. It was not where a
-  /// cell that it takes a block from still holds that block, and else it was where such a cell
-  /// shows the result. Where neither is so, it was not if a new part is missing: its cell is air or
-  /// holds what was there before the element. Air and water may be what somebody did to a cell
-  /// since, so neither counts as a block still held. A plant or snow goes by itself, so its going
-  /// does not show the result.
+  /// What one cell shows of a plan.
+  private enum Sign {
+    /// A block that the plan takes still stands.
+    HELD,
+    /// Such a block has given way to the result.
+    GONE,
+    /// That result is ground of the plan.
+    GROUND,
+    /// A new part stands.
+    PLACED,
+    /// A new part's cell is air or holds what was there before the element.
+    MISSING
+  }
+
+  /// What the world shows of the plan of a solved file. A plan is applied whole, or in part, as `ae
+  /// plan --stage` builds it. A block that it takes and that still stands shows that it is not
+  /// applied, unless ground of the plan or a new part of it shows too: then it may be built in
+  /// part, and nothing is known. With no such block it is applied where a block that it takes has
+  /// given way to the result, and a new part stands or none is missing. Else it is not applied
+  /// where a new part is missing.
   private Plan shownOf(List<SolvedCell> last) {
-    boolean result = false;
-    boolean missing = false;
+    var signs = EnumSet.noneOf(Sign.class);
     for (SolvedCell cell : last) {
-      Optional<BlockState> there = StructureBlocks.block(problem.world(), cell.at());
-      if (there.isEmpty()) {
-        continue;
-      }
-      String planned = cell.part() == null ? AIR.block() : cell.part().content().block();
-      String now = there.get().block();
-      BlockState expected = cell.expected();
-      if (expected == null) {
-        BlockState first = originals.get(cell.at());
-        boolean bare = now.equals(AIR.block()) || first != null && first.block().equals(now);
-        missing |= bare && !planned.equals(now);
-      } else if (!planned.equals(expected.block())) {
-        if (now.equals(planned)) {
-          String was = expected.block();
-          result |= !StructureWater.washesAway(was) && !TwoBlockPlants.DRY.contains(was);
-        } else if (now.equals(expected.block()) && !fluid(now)) {
-          return Plan.NOT_APPLIED;
-        }
-      }
+      StructureBlocks.block(problem.world(), cell.at())
+          .ifPresent(there -> addSigns(cell, there.block(), signs));
     }
-    if (result) {
+    boolean placed = signs.contains(Sign.PLACED);
+    if (signs.contains(Sign.HELD)) {
+      return placed || signs.contains(Sign.GROUND) ? Plan.UNKNOWN : Plan.NOT_APPLIED;
+    }
+    boolean missing = signs.contains(Sign.MISSING);
+    if (signs.contains(Sign.GONE) && (placed || !missing)) {
       return Plan.APPLIED;
     }
     return missing ? Plan.NOT_APPLIED : Plan.UNKNOWN;
+  }
+
+  /// Adds what a cell that holds a block shows. Air and water may be what somebody did to the cell
+  /// since, so neither counts as a block still held. A plant or snow comes and goes by itself, so
+  /// it shows nothing either way.
+  private void addSigns(SolvedCell cell, String now, Set<Sign> signs) {
+    String planned = cell.part() == null ? AIR.block() : cell.part().content().block();
+    BlockState expected = cell.expected();
+    if (expected == null) {
+      addPartSigns(originals.get(cell.at()), planned, now, signs);
+    } else if (!planned.equals(expected.block())) {
+      if (now.equals(planned)) {
+        if (!byItself(expected.block()) && !byItself(planned)) {
+          signs.add(Sign.GONE);
+          if (givesGround(cell)) {
+            signs.add(Sign.GROUND);
+          }
+        }
+      } else if (now.equals(expected.block()) && !fluid(now) && !byItself(now)) {
+        signs.add(Sign.HELD);
+      }
+    }
+  }
+
+  /// Adds what the cell of a new part shows.
+  ///
+  /// @param first what was there before the element, or null where no claim says
+  private static void addPartSigns(BlockState first, String planned, String now, Set<Sign> signs) {
+    boolean asBefore = first != null && first.block().equals(now);
+    if (!planned.equals(now)) {
+      if (asBefore || now.equals(AIR.block())) {
+        signs.add(Sign.MISSING);
+      }
+    } else if (!asBefore) {
+      signs.add(Sign.PLACED);
+    }
+  }
+
+  /// Whether a block comes and goes by itself, as a plant or snow does.
+  private static boolean byItself(String block) {
+    return StructureWater.washesAway(block) || TwoBlockPlants.DRY.contains(block);
   }
 
   /// The first block of a claimed cell with its states, as the last formation claims it where that
@@ -462,8 +539,7 @@ final class StructureRecord {
   /// Has the history shown the air that it left in a given up upper half that something fills now,
   /// such as the ground of an earthwork. It then lets the cell go as half of a plant that it owes,
   /// and leaves what is there alone, where it would otherwise stop at a changed block.
-  private void showAirWhereFilledOver(
-      GroundHistory read, Set<Position> written, Map<Position, BlockState> shown) {
+  private void showAirWhereFilledOver(GroundHistory read, Set<Position> written) {
     written.stream()
         .filter(at -> givenUp(read, at) && givenUp(read, new Position(at.x(), at.y() - 1, at.z())))
         .filter(at -> now(at).filter(there -> !there.block().equals(AIR.block())).isPresent())
@@ -531,7 +607,7 @@ final class StructureRecord {
   /// the captured one everywhere else. A recorded block has its states where the last formation
   /// claims its cell, and is its name alone where not.
   SnapshotWorld before() {
-    return new Before(problem.world(), history, problem.bounds(), originals, followed);
+    return new Before(problem.world(), history, problem.bounds(), originals, followed, recalled);
   }
 
   /// [#before] without the water that has come to stand at a cell of the element's own that was air
@@ -548,7 +624,7 @@ final class StructureRecord {
             others.put(at, AIR);
           }
         });
-    return new Before(problem.world(), history, problem.bounds(), originals, others);
+    return new Before(problem.world(), history, problem.bounds(), originals, others, recalled);
   }
 
   /// Whether water has come to a cell of the element's that was air or a plant before it: into a
@@ -623,6 +699,11 @@ final class StructureRecord {
   /// @throws earthworks.authoring.Refusal when the cell may not be written
   void write(Position at, BlockState state) {
     set.add(at);
+    // Shown the ground, the history would take the water still here at the next solve for a change.
+    if (recalled.contains(at)) {
+      shown.remove(at);
+      filled.remove(at);
+    }
     history.write(at, state);
     if (felled(at, new BlockState(first(at), Map.of()))) {
       felledUnder.add(at);
@@ -743,7 +824,8 @@ final class StructureRecord {
       GroundHistory history,
       Box site,
       Map<Position, BlockState> originals,
-      Map<Position, BlockState> followed)
+      Map<Position, BlockState> followed,
+      Set<Position> recalled)
       implements SnapshotWorld {
     @Override
     public String block(int x, int y, int z) {
@@ -758,6 +840,10 @@ final class StructureRecord {
         return captured;
       }
       var at = new Position(x, y, z);
+      // Only the history is shown the ground of these, so that a layout reads what stands there.
+      if (recalled.contains(at)) {
+        return captured;
+      }
       BlockState water = followed.get(at);
       if (water != null) {
         return water;

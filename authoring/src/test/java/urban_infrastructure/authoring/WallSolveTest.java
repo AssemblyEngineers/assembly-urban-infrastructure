@@ -930,6 +930,23 @@ final class WallSolveTest {
     assertTrue(!givenGround(accepted(site)).contains(footing), "the channel stays");
   }
 
+  /// A line moved away and back before any plan is built, over a cell that water has taken. The
+  /// wall sets its own block there again, and no later solve takes the water for a change.
+  @Test
+  void solvesAgainAndAgainOverWaterThatTookItsCellBeforeAMoveBack() {
+    BridgeSite site = wall("std_retaining", 44);
+    site.build(accepted(site));
+    site.bridge.put("path", List.of(new Position(0, 44, 20), new Position(16, 44, 20)));
+    site.put(
+        givenGround(accepted(site)).getFirst(),
+        new BlockState("minecraft:water", Map.of("level", "0")));
+    site.bridge.put("path", List.of(new Position(0, 44, 0), new Position(16, 44, 0)));
+
+    for (int solve = 0; solve < 3; solve++) {
+      accepted(site);
+    }
+  }
+
   /// Solves the wall and takes the answer, with no plan written.
   private static Solved accepted(BridgeSite site) {
     Solution solution = solved(site);

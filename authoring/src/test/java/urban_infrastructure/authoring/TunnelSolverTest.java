@@ -113,6 +113,50 @@ final class TunnelSolverTest {
     assertTrue(!givesRock(accept(site, solved(site)), old), "the channel stays");
   }
 
+  /// A line moved away and back before any plan is built, over a cell that water has taken. The
+  /// tunnel sets its own block there again, and no later solve takes the water for a change.
+  @Test
+  void solvesAgainAndAgainOverWaterThatTookItsCellBeforeAMoveBack() {
+    BridgeSite site = tunnel();
+    site.build(accept(site, solved(site)));
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(END, 64, 20)));
+    Position old =
+        accept(site, solved(site)).cells().stream()
+            .filter(cell -> givesRock(cell) && cell.expected() != null)
+            .filter(cell -> !cell.expected().block().equals("minecraft:air"))
+            .findFirst()
+            .orElseThrow()
+            .at();
+    site.put(old, new BlockState("minecraft:water", Map.of("level", "0")));
+    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(END, 64, 0)));
+
+    for (int solve = 0; solve < 3; solve++) {
+      accept(site, solved(site));
+    }
+  }
+
+  /// The layout reads the water that stands in a cell, though the history is shown its ground, so
+  /// the tunnel counts no cover where water has taken the ground over it.
+  @Test
+  void countsNoCoverWhereWaterHasTakenTheGroundOverItsLining() {
+    BridgeSite site = tunnel();
+    site.bridge.put("clear_width", 3L);
+    site.ground = (_, _) -> 84;
+    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(10, 64, 0)));
+    site.build(accept(site, solved(site)));
+    site.bridge.put("path", List.of(new Position(0, 62, 0), new Position(10, 62, 0)));
+    var water = new BlockState("minecraft:water", Map.of("level", "0"));
+    accept(site, solved(site)).cells().stream()
+        .filter(cell -> givesRock(cell) && cell.expected() != null && cell.at().y() == 73)
+        .forEach(cell -> site.put(cell.at(), water));
+
+    assertStops(site, "of ground over its lining", "path");
+  }
+
+  private static boolean givesRock(SolvedCell cell) {
+    return cell.part() != null && cell.part().content().block().equals("minecraft:stone");
+  }
+
   private static boolean givesRock(Solved solved, Position at) {
     return solved.cells().stream()
         .anyMatch(cell ->

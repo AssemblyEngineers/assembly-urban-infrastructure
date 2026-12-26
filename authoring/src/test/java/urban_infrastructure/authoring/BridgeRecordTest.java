@@ -26,6 +26,7 @@ import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
+import urban_infrastructure.StructureRoles;
 
 /// A bridge that is built: what it solves to over itself and what it gives back.
 final class BridgeRecordTest {
@@ -206,6 +207,125 @@ final class BridgeRecordTest {
     Solved again = site.accept(site.solved());
 
     assertTrue(expecting(again).stream().noneMatch(cell -> cell.at().equals(plant)));
+  }
+
+  private static final BlockState WATER = new BlockState("minecraft:water", Map.of("level", "0"));
+
+  /// A bridge on ground that rises to its deck at both ends.
+  private static BridgeSite flush() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (x, _) -> Math.max(40, Math.max(64 - Math.max(0, x), 64 - Math.max(0, 40 - x)));
+    return site;
+  }
+
+  private static void move(BridgeSite site, long z) {
+    site.bridge.put("path", List.of(new Position(0, 64, z), new Position(40, 64, z)));
+  }
+
+  /// Where a solve gives ground back.
+  private static List<Position> ground(Solved solved) {
+    return expecting(solved).stream()
+        .filter(cell -> cell.part() != null && cell.part().role().equals(StructureRoles.GROUND))
+        .map(SolvedCell::at)
+        .toList();
+  }
+
+  private static boolean writes(Solved solved, Position at) {
+    return expecting(solved).stream().anyMatch(cell -> cell.at().equals(at));
+  }
+
+  /// Snow that falls again where a plan took it is no sign that the plan was not built.
+  @Test
+  void leavesAChannelAfterSnowHasFallenAgainWhereItsPlanTookIt() {
+    var snow = new BlockState("minecraft:snow", Map.of("layers", "1"));
+    for (boolean taken : new boolean[] {false, true}) {
+      BridgeSite site = flush();
+      for (long x = -6; x <= 46; x++) {
+        for (long z = -6; z <= 26; z++) {
+          site.plants.put(new Position(x, site.ground.applyAsLong(x, z) + 1, z), snow);
+        }
+      }
+      built(site);
+      move(site, 20);
+      Solved moved = site.accept(site.solved());
+      Position channel = ground(moved).getFirst();
+      if (taken) {
+        // Water takes the cell before the plan is built, so the history counts its ground.
+        site.put(channel, WATER);
+        moved = site.accept(site.solved());
+      }
+      site.build(moved);
+      expecting(moved).stream()
+          .filter(cell -> cell.part() == null && cell.expected().block().equals(snow.block()))
+          .forEach(cell -> site.put(cell.at(), snow));
+      site.put(channel, WATER);
+
+      assertFalse(writes(site.accept(site.solved()), channel), "taken " + taken);
+    }
+  }
+
+  @Test
+  void leavesAChannelInTheBuiltPartOfAPlanThatIsBuiltInPart() {
+    BridgeSite site = built(flush());
+    move(site, 20);
+    Solved moved = site.accept(site.solved());
+    for (SolvedCell cell : expecting(moved)) {
+      if (cell.at().x() < 20) {
+        site.put(
+            cell.at(),
+            cell.part() == null
+                ? new BlockState("minecraft:air", Map.of())
+                : cell.part().content());
+      }
+    }
+    Position channel = ground(moved).stream().filter(at -> at.x() < 20).findFirst().orElseThrow();
+    site.put(channel, WATER);
+
+    assertFalse(writes(site.accept(site.solved()), channel));
+  }
+
+  @Test
+  void stillWritesGroundThatWaterTookWhereItsPlanIsBuiltInPart() {
+    BridgeSite site = built(flush());
+    move(site, 20);
+    List<Position> back = ground(site.accept(site.solved()));
+    Position channel = back.getFirst();
+    site.put(channel, WATER);
+    Solved rewritten = site.accept(site.solved());
+    assertTrue(writes(rewritten, channel));
+    SolvedCell other =
+        expecting(rewritten).stream()
+            .filter(cell -> back.contains(cell.at()) && !cell.at().equals(channel))
+            .findFirst()
+            .orElseThrow();
+    site.put(other.at(), other.part().content());
+
+    assertTrue(writes(site.accept(site.solved()), channel));
+  }
+
+  @Test
+  void givesBackGroundThatFlowingWaterTookBeforeThePlanWasBuilt() {
+    BridgeSite site = built(flush());
+    move(site, 20);
+    Position channel = ground(site.accept(site.solved())).getFirst();
+    site.put(channel, new BlockState("minecraft:water", Map.of("level", "3")));
+
+    assertTrue(writes(site.accept(site.solved()), channel));
+  }
+
+  /// The solver reads the water that stands in a cell, though the history is shown its ground, so a
+  /// line that comes back before any plan is built is judged at its first solve.
+  @Test
+  void stopsAtOnceWhereItComesBackOverWaterThatItMayNotDisplace() {
+    BridgeSite site = built(flush());
+    move(site, 20);
+    Position channel = ground(site.accept(site.solved())).getFirst();
+    site.put(channel, WATER);
+    move(site, 0);
+
+    String reason = site.stopped().summary();
+
+    assertTrue(reason.contains("would displace water"), reason);
   }
 
   @Test

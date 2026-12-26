@@ -456,16 +456,71 @@ final class FixtureWaterTest {
   }
 
   @Test
-  void keepsItsClaimWhileAnOldPostStillStandsThoughAnotherLooksDone() {
+  void takesAPlanThatShowsGroundAndAnOldPostForOneBuiltInPart() {
     FixtureSite site = causeway();
     site.build(site.solved());
     moveToTheSecondRow(site);
     site.accept(site.solved());
     site.put(MIDDLE, WATER);
-    // Ground put by hand where one post stood is not the plan's: the post at station 12 stands.
+    // Ground where one post stood, while the post at station 12 still stands.
     site.put(new Position(0, 40, 0), new BlockState("minecraft:stone", Map.of()));
 
+    assertEquals(null, written(site.solvedFile(), MIDDLE));
+  }
+
+  @Test
+  void takesAPlanThatShowsANewPostAndAnOldOneForOneBuiltInPart() {
+    FixtureSite site = causeway();
+    site.build(site.solved());
+    moveToTheSecondRow(site);
+    site.accept(site.solved());
+    site.put(MIDDLE, WATER);
+    // The first new post stands, while the old ones still do.
+    site.put(
+        new Position(0, 41, 10),
+        new BlockState("minecraft:oak_fence", Map.of("waterlogged", "false")));
+
+    assertEquals(null, written(site.solvedFile(), MIDDLE));
+  }
+
+  /// Old posts that somebody clears away before the plan is built leave the ground as owed as it
+  /// was, since no new post stands yet.
+  @Test
+  void givesBackItsGroundAfterTheOldPostsAreClearedByHandBeforeThePlanIsBuilt() {
+    FixtureSite site = causeway();
+    site.lamps.put("part", "mast");
+    List<Position> old = FixtureSite.set(site.build(site.solved()), Fixtures.PART_TAG);
+    site.put(MIDDLE, WATER);
+    moveToTheSecondRow(site);
+    site.accept(site.solved());
+    old.stream().filter(at -> !at.equals(MIDDLE)).forEach(at -> site.put(at, AIR));
+
     assertEquals("stone", written(site.solvedFile(), MIDDLE));
+  }
+
+  @Test
+  void leavesAChannelWhereOneOfTheNewPostsHasBeenBrokenSince() {
+    FixtureSite site = givenBackAndBuilt(false);
+    site.put(new Position(6, 41, 10), AIR);
+    site.put(MIDDLE, WATER);
+
+    assertEquals(null, written(site.solvedFile(), MIDDLE));
+  }
+
+  /// Ground that water took before the plan was built is one that the history counts, so letting
+  /// its cell go has to show the history the block with its states.
+  @Test
+  void letsGoOfGroundWithStatesThatWaterTookBeforeThePlan() {
+    FixtureSite site = causeway();
+    site.put(MIDDLE, new BlockState("minecraft:deepslate", Map.of("axis", "x")));
+    site.build(site.solved());
+    moveToTheSecondRow(site);
+    site.accept(site.solved());
+    site.put(MIDDLE, WATER);
+    site.build(site.solved());
+    site.put(MIDDLE, WATER);
+
+    assertEquals(null, written(settle(site), MIDDLE));
   }
 
   /// A small dripleaf stands in water and is no plant that water washes away, but it goes by itself

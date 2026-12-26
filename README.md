@@ -1536,16 +1536,33 @@ which names the block and the cell. Keep the store with the solved file: a solve
 of the two stops. So does a solve after a change of the site's height.
 
 Ground that a solve gives back, under a bridge, a wall, a tunnel or fixtures, is let go once the
-world shows that the plan was applied, and a channel dug there or a block put there then stays. A plan
-shows as applied where elsewhere a block that it took away, or put ground over, has given way to that
-result and none of those blocks still stands, and as not applied where one still stands or the place of
-one of its new parts is empty or holds what was there before. Where the world shows neither, water
-brings the ground back into the next plan only in a cell whose ground water had taken before, and stays
-in any other. So the ground stays away where a plan that only took parts away was never built and
-somebody broke by hand every part that it took. Two limits, after a plan was built: a block that the
-plan took, standing there again, such as a post's own block put back or rock in a new bore, reads as a
-plan that was not applied, and so does a new post broken by hand where no block shows the result. The
-next plan then writes ground into a channel dug where this plan gave ground back.
+world shows that the plan was applied, and a channel dug there or a block put there then stays. A
+plan shows as applied where a block that it took away, or put ground over, has given way to that
+result, none of those blocks still stands, and one of its new parts stands or none is missing. A new
+part is missing where its place is empty or holds what was there before. A plan shows as not applied
+where one of the blocks that it takes still stands and none of its ground or new parts is there, or
+where a new part is missing and it does not show as applied. A plan that is built in part, as
+`ae plan --stage` builds one, shows both, and then counts as neither. Snow and plants come and go by
+themselves, so they show nothing either way.
+
+Ground is written back into a cell that has emptied only where water has filled it, so a hole that is
+left dry stays, also where the plan was not applied. Where the world shows neither, water brings the
+ground back into the next plan only in a cell whose ground water had taken before, and stays in any
+other. So the ground stays away where a plan that only took parts away was never built and somebody
+broke by hand every part that it took. It can also go the other way. A plan that was built reads as
+not applied where every one of its new parts has been broken, or where a block that it took stands
+there again and none of its ground or new parts does. That plan and every one after it, until one is
+built, then writes ground into a channel dug where ground was given back. And a new part that stands
+is by itself no result: where water had filled a sunk post's cell before its line moved and no other
+block shows the result, as with a single bollard, a channel dug in that cell is written over at every
+solve.
+
+Ground that a solve has written into water counts from then on as what the cell is to hold. If the
+water then drains or freezes, or you put another block there, before the plan is built, the next
+solve stops and names the block and the cell. Put there the block that it names as expected, or
+water, and it solves. It counts too where the line moves back over the cell before any plan is built
+and sets a block of its own there: the first solve goes through, and the one after it stops on the
+water. Put there the block that it names, and it solves.
 
 A rollback gives back blocks and not files. After you roll a plan back, put these back as they
 were before the solve that the plan built, or the next solve takes the bridge to stand where it no
