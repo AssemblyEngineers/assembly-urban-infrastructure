@@ -94,6 +94,34 @@ final class TunnelSolverTest {
   }
 
   @Test
+  void aMovedTunnelWritesItsRockBackIntoWaterOnlyWhileItsPlanIsNotBuilt() {
+    BridgeSite site = tunnel();
+    site.build(accept(site, solved(site)));
+    // A bore that is empty already has no cell, so nothing of it reads as a plan's result.
+    assertEquals(List.of(), accept(site, solved(site)).cells());
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(END, 64, 20)));
+    accept(site, solved(site));
+    var old = new Position(20, 65, 0);
+    var water = new BlockState("minecraft:water", Map.of("level", "0"));
+    site.put(old, water);
+
+    Solved unbuilt = accept(site, solved(site));
+
+    assertTrue(givesRock(unbuilt, old), "the new bore is still rock");
+    site.build(unbuilt);
+    site.put(old, water);
+    assertTrue(!givesRock(accept(site, solved(site)), old), "the channel stays");
+  }
+
+  private static boolean givesRock(Solved solved, Position at) {
+    return solved.cells().stream()
+        .anyMatch(cell ->
+            cell.at().equals(at)
+                && cell.part() != null
+                && cell.part().content().block().equals("minecraft:stone"));
+  }
+
+  @Test
   void aPathOfItsOwnNeedsAClearWidth() {
     BridgeSite site = tunnel();
     site.bridge.remove("clear_width");

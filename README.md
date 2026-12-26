@@ -1529,6 +1529,18 @@ takes nothing else. A block that somebody changed in a cell of the bridge stops 
 which names the block and the cell. Keep the store with the solved file: a solve that finds only one
 of the two stops. So does a solve after a change of the site's height.
 
+Ground that a solve gives back, under a bridge, a wall, a tunnel or fixtures, is let go once the
+world shows that the plan was applied, and a channel dug there or a block put there then stays. A plan
+shows as applied where elsewhere a block that it took away, or put ground over, has given way to that
+result and none of those blocks still stands, and as not applied where one still stands or the place of
+one of its new parts is empty or holds what was there before. Where the world shows neither, water
+brings the ground back into the next plan only in a cell whose ground water had taken before, and stays
+in any other. So the ground stays away where a plan that only took parts away was never built and
+somebody broke by hand every part that it took. Two limits, after a plan was built: a block that the
+plan took, standing there again, such as a post's own block put back or rock in a new bore, reads as a
+plan that was not applied, and so does a new post broken by hand where no block shows the result. The
+next plan then writes ground into a channel dug where this plan gave ground back.
+
 A rollback gives back blocks and not files. After you roll a plan back, put these back as they
 were before the solve that the plan built, or the next solve takes the bridge to stand where it no
 longer does:

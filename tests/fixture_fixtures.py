@@ -863,14 +863,18 @@ class Built:
         one = (name, "--component", "urban_infrastructure", "--solver", kind)
         return run(self.ae, self.site, "solve", *one, *self.inputs, expect=expect)[-1]["result"]
 
-    def build(self, *expected):
-        """Solve, plan and write the plan into the capture. Give what it writes. The one finding a
-        plan may have, beside those of the causes expected, is that an element had nothing left to
-        write."""
+    def accept(self):
+        """Solve each element and save its solution, with no plan applied."""
         for name, (design, members) in self.designs.items():
             result = self.solve(name)
             assert result["outcome"] == "done", (name, result)
             accept_solution(self.site, result, name, members, design)
+
+    def build(self, *expected):
+        """Solve, plan and write the plan into the capture. Give what it writes. The one finding a
+        plan may have, beside those of the causes expected, is that an element had nothing left to
+        write."""
+        self.accept()
         event = run(self.ae, self.site, "plan", *self.inputs)[-1]
         assert event["event"] == "finished", event
         causes = {found["cause"] for found in event["findings"]}
@@ -1029,6 +1033,51 @@ def posts_sunk_in_a_causeway(runtime, target):
         placed = world.build()
         assert [placed[at]["block"] for at in posts] == ["minecraft:dirt"] * 3, placed
         world.build()
+
+
+def a_channel_dug_where_ground_was_given_back(runtime, target):
+    """A post sunk in a causeway is broken, its cell fills, and a line that moves away gives the
+    ground back. A channel that somebody digs there afterwards stays, with a keep box over the old
+    row and without one."""
+    ae = runtime / "ae"
+    trench = {(x, TOP, z): "water" for x in (2, 4) for z in range(22, 31)}
+    posts = [(3, TOP, z) for z in ROW]
+    broken = posts[1]
+    for keep in ((), (keep_the_row(3, TOP),)):
+        with private_site(target) as site:
+            fixture_bridge.prepare(site, bollard_row(TOP - 1, 3))
+            world = Built(ae, site, BOLLARDS, trench)
+            world.build()
+            world.put({broken: WATER})
+            (site / "bridge.ae").write_text(bollard_row(TOP - 1, 8, *keep))
+            placed = world.build()
+            assert [placed[at]["block"] for at in posts] == ["minecraft:dirt"] * 3, placed
+
+            world.put({broken: WATER})
+            for _ in range(2):
+                placed = world.build()
+                assert broken not in placed and world.now[broken] == WATER, (keep, placed)
+
+
+def ground_that_no_plan_gave_back(runtime, target):
+    """A line of sunk posts moves away and is solved but not built. A post that is broken then, so
+    that its cell fills, leaves ground that is still owed, and the next plan gives it back."""
+    ae = runtime / "ae"
+    trench = {(x, TOP, z): "water" for x in (2, 4) for z in range(22, 31)}
+    posts = [(3, TOP, z) for z in ROW]
+    broken = posts[1]
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, bollard_row(TOP - 1, 3))
+        world = Built(ae, site, BOLLARDS, trench)
+        world.build()
+        (site / "bridge.ae").write_text(bollard_row(TOP - 1, 8))
+        world.accept()
+
+        world.put({broken: WATER})
+        world.accept()
+        placed = world.build()
+        assert [placed.get(at, AIR)["block"] for at in posts] == ["minecraft:dirt"] * 3, placed
+        assert world.build() == {}
 
 
 def lamps_give_way_to_bollards_in_tall_grass(runtime, target):
@@ -1684,6 +1733,8 @@ FIXTURE_CHECKS = (
     water_that_rises_and_falls,
     moving_and_emptying_a_dry_line_in_new_water,
     posts_sunk_in_a_causeway,
+    a_channel_dug_where_ground_was_given_back,
+    ground_that_no_plan_gave_back,
     lamps_give_way_to_bollards_in_tall_grass,
     lamps_on_a_street,
     parts_of_another_kit_on_a_street,

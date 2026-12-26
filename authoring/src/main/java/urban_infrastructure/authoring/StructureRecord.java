@@ -32,7 +32,9 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.HostSlots;
+import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureMembers;
+import urban_infrastructure.StructureRoles;
 
 /// The ground that a structure or fixtures have built over, kept in this component's store with
 /// Earthworks' `GroundHistory`, and the world as it was before them.
@@ -46,6 +48,12 @@ import urban_infrastructure.StructureMembers;
 /// cell of its own that bare water has taken, as where a post was broken and its cell filled. To it
 /// a plant that water washes away is as air once water has come to the cell, and is the plant while
 /// the cell is dry.
+///
+/// A cell that the last solve gave ground back in is let go once the world shows that its plan was
+/// applied, whatever stands there. Short of that, where water stands in it, one that the history
+/// still counts is written again, as one is whose ground water had taken. One that the history has
+/// dropped, as after an ordinary restoration, is written again only where the world shows that the
+/// plan was not applied.
 final class StructureRecord {
   private static final String FILE = "ground.aeground";
 
@@ -82,6 +90,10 @@ final class StructureRecord {
   /// history is shown the first block of.
   private final Map<Position, BlockState> filled = new HashMap<>();
 
+  /// The block at each cell that this solve lets go, though the history's record still holds it.
+  /// The history is shown the first block there, and so releases the cell.
+  private final Map<Position, BlockState> letGo = new HashMap<>();
+
   /// The cells that the last solve of fixtures wrote waterlogged, empty where its solved file does
   /// not read.
   private final Optional<Set<Position>> writtenWet;
@@ -105,19 +117,25 @@ final class StructureRecord {
     this.replaceable = replaceable;
     this.fixtures = fixtures;
     Set<Position> written = claimed(problem);
-    Optional<Map<Position, Part>> last = fixtures ? lastCells(problem) : Optional.empty();
-    writtenWet = last.map(cells -> where(cells, part -> waterlogged(part.content())));
+    Optional<HostSlots> last = lastSolved(problem);
+    Optional<Map<Position, Part>> lastParts =
+        fixtures ? last.map(StructureRecord::parts) : Optional.empty();
+    writtenWet = lastParts.map(cells -> where(cells, part -> waterlogged(part.content())));
     partCells =
-        last.map(cells -> where(cells, part -> part.tag().equals(Fixtures.PART_TAG)))
+        lastParts
+            .map(cells -> where(cells, part -> part.tag().equals(Fixtures.PART_TAG)))
             .orElse(Set.of());
     GroundHistory read = history(problem, replaceable);
     rewatered = rewatered(read);
     Map<Position, BlockState> shown = turned(rewatered);
-    if (fixtures) {
-      showFirstWhereFilled(read, shown);
-    }
+    showFirst(read, last.map(HostSlots::cells).orElse(List.of()), shown);
     showAirWhereFilledOver(read, written, shown);
     history = shown.isEmpty() ? read : history(new Reread(problem, shown), replaceable);
+    letGo.forEach((at, there) -> {
+      originals.remove(at);
+      written.remove(at);
+      followed.put(at, there);
+    });
     originals.keySet().forEach(this::follow);
     originals.keySet().stream()
         .filter(at -> givenUp(history, at))
@@ -191,26 +209,29 @@ final class StructureRecord {
     return doubtful;
   }
 
-  /// What the last solved file of fixtures sets, by cell, empty where it does not read.
-  private static Optional<Map<Position, Part>> lastCells(Problem problem) {
+  /// The last solved file, empty where there is none that reads.
+  private static Optional<HostSlots> lastSolved(Problem problem) {
     Element element = problem.element();
     var member = StructureMembers.SOLVED.name();
     if (!element.has(member) || !whole(element.dataFile(member))) {
       return Optional.empty();
     }
-    HostSlots last;
     try {
-      last = HostSlots.read(element.dataFile(member));
+      return Optional.of(HostSlots.read(element.dataFile(member)));
     } catch (LoweringRefusal unreadable) {
       return Optional.empty();
     }
+  }
+
+  /// What a solved file sets, by cell.
+  private static Map<Position, Part> parts(HostSlots last) {
     var set = new HashMap<Position, Part>();
     for (Form form : last.forms()) {
       if (form instanceof Form.Cells cells) {
         set.putAll(cells.parts());
       }
     }
-    return Optional.of(set);
+    return set;
   }
 
   private static Set<Position> where(Map<Position, Part> cells, Predicate<Part> is) {
@@ -220,22 +241,94 @@ final class StructureRecord {
         .collect(Collectors.toSet());
   }
 
-  /// Has the history shown its first block at each claimed cell that water has taken.
-  private void showFirstWhereFilled(GroundHistory read, Map<Position, BlockState> shown) {
+  /// Has the history shown its first block at each claimed cell that water has taken, or that is
+  /// let go. Water takes a cell of fixtures, and a cell of any element that the last solve gave
+  /// ground back in.
+  private void showFirst(
+      GroundHistory read, List<SolvedCell> last, Map<Position, BlockState> shown) {
+    Set<Position> gaveBack = gaveBack(last);
+    Plan plan = shownOf(last);
     for (Position at : originals.keySet()) {
-      Optional<BlockState> there =
-          StructureBlocks.block(problem.world(), at)
-              .filter(block -> block.block().equals(WATER.block()));
+      Optional<BlockState> there = StructureBlocks.block(problem.world(), at);
       if (there.isEmpty()) {
+        continue;
+      }
+      boolean back = gaveBack.contains(at);
+      if (back && plan == Plan.APPLIED) {
+        String first = read.originalBlock(at);
+        if (!first.equals(there.get().block())) {
+          letGo.put(at, there.get());
+          shown.put(at, asFirst(read, at, first));
+        }
+        continue;
+      }
+
+      if (!there.get().block().equals(WATER.block()) || !(fixtures || back)) {
         continue;
       }
       // No part of fixtures is put into water, so water is never the first block of its cell.
       String first = read.originalBlock(at);
-      if (!first.equals(WATER.block())) {
+      if (back && plan == Plan.NOT_APPLIED && first.equals(WATER.block())) {
+        // The history no longer counts the cell, and only the claim remembers its ground.
+        first = originals.get(at).block();
+      }
+      if (!first.equals(WATER.block()) && (fixtures || !StructureWater.washesAway(first))) {
         filled.put(at, there.get());
         shown.put(at, asFirst(read, at, first));
       }
     }
+  }
+
+  /// The cells where a solved file gives ground back. A cell that it fills with water is none.
+  private static Set<Position> gaveBack(List<SolvedCell> last) {
+    return last.stream()
+        .filter(cell -> cell.part() != null && cell.part().role().equals(StructureRoles.GROUND))
+        .filter(cell -> !fluid(cell.part().content().block()))
+        .map(SolvedCell::at)
+        .collect(Collectors.toSet());
+  }
+
+  /// What the world shows of the last solve's plan.
+  private enum Plan {
+    APPLIED,
+    NOT_APPLIED,
+    UNKNOWN
+  }
+
+  /// What the world shows of the plan of a solved file. A plan is applied whole. It was not where a
+  /// cell that it takes a block from still holds that block, and else it was where such a cell
+  /// shows the result. Where neither is so, it was not if a new part is missing: its cell is air or
+  /// holds what was there before the element. Air and water may be what somebody did to a cell
+  /// since, so neither counts as a block still held. A plant or snow goes by itself, so its going
+  /// does not show the result.
+  private Plan shownOf(List<SolvedCell> last) {
+    boolean result = false;
+    boolean missing = false;
+    for (SolvedCell cell : last) {
+      Optional<BlockState> there = StructureBlocks.block(problem.world(), cell.at());
+      if (there.isEmpty()) {
+        continue;
+      }
+      String planned = cell.part() == null ? AIR.block() : cell.part().content().block();
+      String now = there.get().block();
+      BlockState expected = cell.expected();
+      if (expected == null) {
+        BlockState first = originals.get(cell.at());
+        boolean bare = now.equals(AIR.block()) || first != null && first.block().equals(now);
+        missing |= bare && !planned.equals(now);
+      } else if (!planned.equals(expected.block())) {
+        if (now.equals(planned)) {
+          String was = expected.block();
+          result |= !StructureWater.washesAway(was) && !TwoBlockPlants.DRY.contains(was);
+        } else if (now.equals(expected.block()) && !fluid(now)) {
+          return Plan.NOT_APPLIED;
+        }
+      }
+    }
+    if (result) {
+      return Plan.APPLIED;
+    }
+    return missing ? Plan.NOT_APPLIED : Plan.UNKNOWN;
   }
 
   /// The first block of a claimed cell with its states, as the last formation claims it where that
@@ -460,9 +553,9 @@ final class StructureRecord {
 
   /// Whether water has come to a cell of the element's that was air or a plant before it: into a
   /// block that still stands there, though a solve may have given it back since, or into the place
-  /// of one that was broken.
+  /// of one that was broken. A cell that is let go is no longer the element's.
   boolean wetted(Position at) {
-    return WATER.equals(followed.get(at));
+    return originals.containsKey(at) && WATER.equals(followed.get(at));
   }
 
   /// The block that stands at a cell now, empty when the snapshot does not hold it.
@@ -584,7 +677,7 @@ final class StructureRecord {
 
   /// The captured block at a cell, where the history was shown another.
   private BlockState captured(Position at, BlockState seen) {
-    return filled.getOrDefault(at, rewatered.getOrDefault(at, seen));
+    return letGo.getOrDefault(at, filled.getOrDefault(at, rewatered.getOrDefault(at, seen)));
   }
 
   /// Claims every cell the record holds, for an earthwork that fits the element.

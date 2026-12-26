@@ -172,6 +172,42 @@ final class BridgeRecordTest {
     assertEquals(null, site.changes().get(pier));
   }
 
+  /// A block of the bridge is broken, and its cell fills, before the plan that moves the bridge is
+  /// built. The ground there is still owed, until a plan has given it back.
+  @Test
+  void givesBackGroundThatWaterTookBeforeThePlanWasBuilt() {
+    var water = new BlockState("minecraft:water", Map.of("level", "0"));
+    var ground = new Position(20, 64, 0);
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.blocks.put(ground, "minecraft:dirt");
+    built(site);
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+    site.accept(site.solved());
+    site.put(ground, water);
+
+    site.build(site.accept(site.solved()));
+
+    assertEquals("minecraft:dirt", site.now(ground).block());
+    site.put(ground, water);
+    assertTrue(
+        expecting(site.accept(site.solved())).stream().noneMatch(cell -> cell.at().equals(ground)));
+  }
+
+  @Test
+  void writesNoPlantIntoWaterThatTookItsCellBeforeThePlan() {
+    var plant = new Position(20, 64, 0);
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.blocks.put(plant, "minecraft:poppy");
+    built(site);
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+    site.accept(site.solved());
+    site.put(plant, new BlockState("minecraft:water", Map.of("level", "0")));
+
+    Solved again = site.accept(site.solved());
+
+    assertTrue(expecting(again).stream().noneMatch(cell -> cell.at().equals(plant)));
+  }
+
   @Test
   void solvesAgainAfterItsSolvedFileIsDamaged() {
     BridgeSite site = built(BridgeSite.straight("std_piers", 40).valley(40));
