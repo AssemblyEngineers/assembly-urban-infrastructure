@@ -124,7 +124,7 @@ Start with Git, a Java 25 JDK and Python 3.10 or newer as `python3`. The build u
 | Package repository | Modules |
 | --- | --- |
 | Assembly Engine | `extension-api:0.5.25`, `authoring-api:0.2.11` |
-| Assembly Studio | `studio-api:2.1.0`, `studio-testkit:2.1.0` (tests only) |
+| Assembly Studio | `studio-api:2.2.0`, `studio-testkit:2.2.0` (tests only) |
 | Earthworks | `earthworks-authoring:0.1.4`, `earthworks:0.1.4` (the component jar, for the offline site) |
 
 The Earthworks version is written once, in
