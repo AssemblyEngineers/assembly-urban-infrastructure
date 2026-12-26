@@ -121,10 +121,34 @@ record StructureChanges(
     requireOwnBlocksOffTheCarriedDeck(context, changes.restorations());
     giveBack(record, cells, changes.restorations());
     takeItsOwnLogs(context, record, cells, set.keySet());
+    // Plants go before the Engine is asked, so that it sees them gone, and again after for those on
+    // what rested on nothing.
+    takeCover(context, cells, cleared, flooded, set, water);
     List<Position> unsupported =
         takeWhatIsLeftOnNothing(context, record, cells, cleared, set, water);
+    takeCover(context, cells, cleared, flooded, set, water);
     flood(cells, flooded, water);
     return new StructureChanges(List.copyOf(cells.values()), cleared, flooded, trees, unsupported);
+  }
+
+  /// Takes the [plants][GroundCover] on what the plan takes or replaces, but for those on the
+  /// carried deck and in the boxes that the structure may not touch.
+  private static void takeCover(
+      StructureContext context,
+      Map<Position, SolvedCell> cells,
+      Set<Position> cleared,
+      Set<Position> flooded,
+      Map<Position, BlockState> set,
+      Set<Position> water) {
+    KeepOut keepOut = context.design().keepOut();
+    GroundCover.take(
+        context.problem(),
+        set,
+        cells,
+        water,
+        at -> context.carried().contains(at) || keepOut.covers(at),
+        cleared,
+        flooded);
   }
 
   /// Whether water takes the place of half a plant: it stood in water, or the game would fill it.

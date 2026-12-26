@@ -721,6 +721,83 @@ final class FixtureSolverTest {
   }
 
   @Test
+  void snowOnAPartThatMovesAwayGoesThoughTheEngineReportsNone() {
+    FixtureSite site = movedFromUnder("minecraft:snow", 24);
+    site.hung.clear();
+
+    Solved solved = site.read(site.solved());
+
+    assertEquals(Optional.of("none"), writes(solved, at(24, 42, 0)));
+  }
+
+  @Test
+  void snowOnAPartGoesThoughItLiesInACellThatTheHostClears() {
+    Position over = at(0, 43, 0);
+    FixtureSite site = movedWithItsWall(over);
+    site.put(over, new BlockState("minecraft:snow", Map.of()));
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(Optional.of("none"), writes(solved, over));
+  }
+
+  @Test
+  void snowOnAPartWhereTheHostLaysItsBlockIsTheHostsToSeeTo() {
+    Position over = at(0, 43, 0);
+    FixtureSite site = movedWithItsWall();
+    site.put(over, new BlockState("minecraft:snow", Map.of()));
+    site.arch = FixtureSlotTest.wall(List.of(over), 1, List.of());
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(Optional.empty(), writes(solved, over));
+  }
+
+  @Test
+  void theEngineIsAskedWithTheSnowOfAPartGone() {
+    FixtureSite site = movedFromUnder("minecraft:snow", 24);
+    site.hung.clear();
+    site.put(at(24, 43, 0), new BlockState("minecraft:torch", Map.of()));
+    site.hung.put(at(24, 43, 0), List.of(at(24, 42, 0)));
+
+    String summary = site.solved().summary();
+
+    assertTrue(summary.contains(" 1 block that is not its own "), summary);
+  }
+
+  @Test
+  void aPlantInAKeepBoxOverAPartThatMovesAwayStays() {
+    FixtureSite site = movedFromUnder("minecraft:snow", 24);
+    site.hung.clear();
+    site.lamps.put("keep", List.of(new Box(at(24, 42, 0), at(24, 42, 0))));
+
+    Solved solved = site.read(site.solved());
+
+    assertEquals(Optional.empty(), writes(solved, at(24, 42, 0)));
+  }
+
+  @Test
+  void plantsOnGroundThatRestsOnWhatGoesGoWithThem() {
+    FixtureSite site = movedFromUnder("minecraft:dirt", 24);
+    site.put(at(24, 43, 0), new BlockState("minecraft:snow", Map.of()));
+
+    Solved solved = site.read(site.solved());
+
+    assertEquals(Optional.of("none"), writes(solved, at(24, 43, 0)));
+  }
+
+  @Test
+  void snowOnACellThatOnlyTheHostTakesIsTheHostsToSeeTo() {
+    Position other = at(1, 43, 0);
+    FixtureSite site = movedWithItsWall(other);
+    site.put(at(1, 44, 0), new BlockState("minecraft:snow", Map.of()));
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(Optional.empty(), writes(solved, at(1, 44, 0)));
+  }
+
+  @Test
   void snowThatRestsOnAPartThatMovesAwayGoesWithIt() {
     FixtureSite site = movedFromUnder("minecraft:snow", 24);
 

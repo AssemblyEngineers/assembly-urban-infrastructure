@@ -25,11 +25,12 @@ import urban_infrastructure.SolvedCell;
 /// goes. A piece that holds a block somebody built stays, its other natural blocks too, since a
 /// solve cannot tell what else will hold it, and the plan judges it. Snow and plants are the
 /// exception: one goes with the block under it, whatever it touches at its side, which never held
-/// it. What only such snow or plants joined to a built block goes too.
+/// it. What only such snow or plants joined to a built block goes too. Plants on a cell that the
+/// plan itself writes are taken before any of this, by [GroundCover].
 final class LeftOnNothing {
-  private static final BlockState WATER = new BlockState("minecraft:water", Map.of("level", "0"));
+  static final BlockState WATER = new BlockState("minecraft:water", Map.of("level", "0"));
 
-  private static final List<Position> SIDES =
+  static final List<Position> SIDES =
       List.of(
           new Position(-1, 0, 0),
           new Position(1, 0, 0),
@@ -186,7 +187,7 @@ final class LeftOnNothing {
     return unheld;
   }
 
-  private static Position beside(Position at, Position side) {
+  static Position beside(Position at, Position side) {
     return new Position(at.x() + side.x(), at.y() + side.y(), at.z() + side.z());
   }
 }

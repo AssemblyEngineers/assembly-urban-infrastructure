@@ -677,8 +677,16 @@ Natural ground, plants and snow that hang on what a solve takes away go with it,
 for fixtures, as snow on a lamp does when the lamp moves. A structure takes leaves, vines and a log
 that grown leaves touch in the same way, and fixtures leave those. Where rock, soil, leaves or logs
 touch a block that somebody built, face to face, they all stay with what stands on them, as soil does
-under a torch. Snow and a plant that stand on what the solve takes away go even so, since a block
-beside them never held them.
+under a torch.
+
+Snow and the plants of natural ground go with the block they lean on, whatever stands beside them:
+those on a block that the plan takes or replaces, those that hang under it, vines and glow lichen on
+its side once no other face holds them, and what grew on these in turn, such as the rest of a cactus.
+They go even where the plan puts ground back that would carry them, since the Engine refuses a plan
+that writes the block under a plant and leaves the plant (`AE5004`). Where one of them held water, as
+kelp does, the water stays. Those in a `keep` box or a protection are left for the plan to judge.
+Snow that falls or a plant that comes up after a solve may not make the solve stale. Where the plan
+then finds `AE5004`, solve the element again by name.
 Clearing a structure's way is stricter: a solve stops where taking a tree, a plant or snow out of it
 would leave on nothing anything but plants, leaves and vines, such as planks on snow on a deck.
 

@@ -308,7 +308,7 @@ final class BridgeWaterTest {
         List.of(
             new BlockState("minecraft:air", Map.of()),
             water(5),
-            new BlockState("minecraft:short_grass", Map.of()))) {
+            new BlockState("minecraft:vine", Map.of()))) {
       BridgeSite site = filledFoot(at, beside);
 
       assertEquals(

@@ -87,11 +87,36 @@ record FixtureChanges(
       cells.put(back.cell(), new SolvedCell(back.cell(), back.predecessor(), ground));
     }
     leaveOutDrownedPlants(cells, water);
+    var flooded = new HashSet<Position>();
+    // Plants go before the Engine is asked, so that it sees them gone, and again after for those on
+    // what rested on them.
+    takeCover(problem, world, cells, cleared, flooded, set, water);
     List<Position> unsupported =
         takeWhatRestsOnWhatGoes(problem, world, record, cells, cleared, set, water);
-    var flooded = new HashSet<Position>();
+    takeCover(problem, world, cells, cleared, flooded, set, water);
     StructureChanges.flood(cells, flooded, water);
     return new FixtureChanges(List.copyOf(cells.values()), cleared, flooded, unsupported);
+  }
+
+  /// Takes the [plants][GroundCover] on what the element takes or replaces, but for those in the
+  /// boxes that it may not touch. A block where the host is to lay its own is the host's to see to.
+  private static void takeCover(
+      Problem problem,
+      FixtureWorld world,
+      Map<Position, SolvedCell> cells,
+      Set<Position> cleared,
+      Set<Position> flooded,
+      Map<Position, BlockState> set,
+      Set<Position> water) {
+    KeepOut keepOut = KeepOut.read(problem);
+    GroundCover.take(
+        problem,
+        set,
+        cells,
+        water,
+        at -> world.host().containsKey(at) || keepOut.covers(at),
+        cleared,
+        flooded);
   }
 
   /// Takes the natural blocks that rest on what the element takes away and on nothing else, such as

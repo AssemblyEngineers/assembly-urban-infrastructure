@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import earthworks.authoring.Formation;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -210,6 +211,21 @@ final class BridgeRecordTest {
     assertEquals(
         List.of(),
         expecting(solved).stream().map(SolvedCell::at).filter(at -> at.y() >= 64).toList());
+  }
+
+  @Test
+  void leavesAPlantThatTheCarriedDeckLaysOverWhatItBuilds() {
+    BridgeSite site = carrying();
+    var deck = new HashSet<Position>();
+    for (long x = 0; x <= 40; x++) {
+      var at = new Position(x, 64, 0);
+      site.blocks.put(at, "minecraft:moss_carpet");
+      deck.add(at);
+    }
+
+    Solved solved = site.accept(site.solved());
+
+    assertTrue(expecting(solved).stream().noneMatch(cell -> deck.contains(cell.at())));
   }
 
   @Test
@@ -574,6 +590,107 @@ final class BridgeRecordTest {
     Solved moved = site.accept(solution);
     assertTrue(
         expecting(moved).stream().anyMatch(cell -> cell.at().equals(snow) && cell.part() == null));
+  }
+
+  /// A bridge that is built, with blocks over its deck, moved away from them, where the Engine
+  /// reports nothing as left on nothing.
+  private static BridgeSite movedUnheard(String block, Position on) {
+    BridgeSite site = movedFromUnder(block, on);
+    site.stranded = (_, _) -> List.of();
+    return site;
+  }
+
+  private static List<SolvedCell> at(Solved solved, Position cell) {
+    return solved.cells().stream().filter(it -> it.at().equals(cell)).toList();
+  }
+
+  @Test
+  void takesTheSnowOffADeckThatMovesThoughTheEngineReportsNoneOfIt() {
+    var snow = new Position(20, 65, 0);
+    BridgeSite site = movedUnheard("minecraft:snow", snow);
+
+    Solved moved = site.accept(site.solved());
+
+    assertTrue(at(moved, snow).stream().allMatch(cell -> cell.part() == null));
+    assertEquals(1, at(moved, snow).size());
+  }
+
+  @Test
+  void keepsTheSnowOnABridgeThatStaysWhereItIs() {
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40));
+    // On a footing, out of the room that the bridge clears over its deck.
+    Position footing =
+        site.changes().keySet().stream()
+            .filter(cell -> cell.y() <= 41)
+            .filter(
+                cell -> !site.changes().containsKey(new Position(cell.x(), cell.y() + 1, cell.z())))
+            .min(FixtureChanges.ORDER)
+            .orElseThrow();
+    var snow = new Position(footing.x(), footing.y() + 1, footing.z());
+    site.blocks.put(snow, "minecraft:snow");
+
+    Solved again = site.accept(site.solved());
+
+    assertEquals(List.of(), at(again, snow));
+  }
+
+  @Test
+  void tellsTheEngineThatThePlantsAreGone() {
+    var snow = new Position(20, 65, 0);
+    BridgeSite site = movedUnheard("minecraft:snow", snow);
+    var asked = new ArrayList<List<Position>>();
+    site.stranded =
+        (gone, _) -> {
+          asked.add(gone);
+          return List.of();
+        };
+
+    site.solved();
+
+    assertTrue(asked.stream().anyMatch(gone -> gone.contains(snow)));
+  }
+
+  @Test
+  void leavesWaterWhereAPlantThatStoodInItGoesWithItsBlock() {
+    var grass = new Position(20, 65, 0);
+    BridgeSite site = movedUnheard("minecraft:seagrass", grass);
+
+    Solved moved = site.accept(site.solved());
+
+    assertEquals(
+        List.of("minecraft:water"),
+        at(moved, grass).stream().map(cell -> cell.part().content().block()).toList());
+  }
+
+  @Test
+  void leavesAPlantInAKeepBoxOrAProtectionOverItsDeckWhenItMoves() {
+    var kept = new Position(20, 65, 0);
+    var protect = new Position(24, 65, 0);
+    BridgeSite site = movedUnheard("minecraft:snow", kept);
+    site.blocks.put(protect, "minecraft:snow");
+    site.bridge.put("keep", List.of(new Box(kept, kept)));
+    site.protections.add(new Box(protect, protect));
+
+    Solved moved = site.accept(site.solved());
+
+    assertEquals(List.of(), at(moved, kept));
+    assertEquals(List.of(), at(moved, protect));
+  }
+
+  @Test
+  void takesThePlantsOnGroundThatRestsOnNothing() {
+    var dirt = new Position(20, 65, 0);
+    var snow = new Position(20, 66, 0);
+    BridgeSite site = movedFromUnder("minecraft:dirt", dirt);
+    site.blocks.put(snow, "minecraft:snow");
+    var under = new Position(20, 64, 0);
+    // The snow touches something that stands, so the Engine does not report it.
+    site.stranded =
+        (gone, _) -> gone.contains(under) && !gone.contains(dirt) ? List.of(dirt) : List.of();
+
+    Solved moved = site.accept(site.solved());
+
+    assertEquals(1, at(moved, snow).size());
   }
 
   @Test

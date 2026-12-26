@@ -348,18 +348,17 @@ def plain(block):
     return {"block": f"minecraft:{block}", "properties": {}}
 
 
-def with_snow(site, inputs, held=False):
-    """The inputs with a registry that lists snow, in its layers, and a poppy. Snow that is `held`
-    needs the block under it, as in the game."""
+def with_snow(site, inputs):
+    """The inputs with a registry that lists snow, in its layers, and a poppy, each of which needs
+    the block under it, as in the game."""
     registry, snapshot = inputs[1], inputs[3]
     registries = site / ".ae/registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
     layers = {"default": {"layers": "1"}, "properties": {"layers": [str(n) for n in range(1, 9)]}}
-    snow = family(False) | {"states": layers}
-    if held:
-        snow["traits"]["support"] = [{"direction": "down", "when": {}}]
-    listed["blocks"]["minecraft:snow"] = snow
+    listed["blocks"]["minecraft:snow"] = family(False) | {"states": layers}
     listed["blocks"].setdefault("minecraft:poppy", family(False))
+    for plant in ("minecraft:snow", "minecraft:poppy"):
+        listed["blocks"][plant]["traits"]["support"] = [{"direction": "down", "when": {}}]
     return ("--registry", save_capture(registries, listed), "--snapshot", snapshot)
 
 
@@ -764,7 +763,7 @@ def snow_between_two_sets_on_a_moved_bridge(runtime, target):
         parts = set(cells["lamps"]) | set(cells["posts"])
         chords = max(y for _, y, _ in cells["arch"])
         snow = {at: SNOW for at in snow_on(cells["arch"]) if at[1] == chords + 1 and at not in parts}
-        snowed = with_hand_built(site, with_snow(site, first, held=True), snow)
+        snowed = with_hand_built(site, with_snow(site, first), snow)
 
         (site / "bridge.ae").write_text(fixture_bridge.own("arch", 24, truss))
         fixture_bridge.solve_and_accept(ae, site, snowed, designs)
@@ -783,7 +782,7 @@ def snow_on_a_moved_wall_under_two_sets(runtime, target):
     sets += fixtures("posts", *on_coping, "part = bollard", "from = 6")
     with private_site(target) as site:
         world = Walled(ae, site)
-        world.inputs = with_snow(site, world.inputs, held=True)
+        world.inputs = with_snow(site, world.inputs)
         (site / "dyke.ae").write_text(wall(12))
         fixture_bridge.solve_and_accept(ae, site, world.inputs, {"dyke": designs["dyke"]})
         walled = build(ae, site, world.inputs)
@@ -1132,6 +1131,84 @@ def bollards_stay_on_blocks_that_nothing_holds_up(runtime, target):
 
 
 # Each has a site of its own, so they can run side by side.
+def unsupported_cover(world):
+    """The snow and poppies of a capture that have air under them."""
+    cover = (SNOW["block"], "minecraft:poppy")
+    return sorted(
+        (x, y, z)
+        for (x, y, z), content in world.items()
+        if content["block"] in cover and world.get((x, y - 1, z)) == AIR
+    )
+
+
+def a_truss_under_snow_moves_and_moves_back(runtime, target):
+    """Snow lies on the top of everything, the truss and its lamps among it, and poppies grow on the
+    ground about them. The truss moves with one plan that can be applied, and moves back with
+    another. What still has its block stays."""
+    ae = runtime / "ae"
+    on_chords = ("carries = arch", "slot = chord", "every = 6", "part = lamp_single")
+    truss = "type = std_truss"
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, fixture_bridge.own("arch", 16, truss))
+        (site / "lamps.ae").write_text(fixtures("lamps", *on_chords))
+        inputs = fixture_bridge.selectors(site)
+        fixture_bridge.solve_and_accept(ae, site, inputs, LAMPS_ON_ARCH)
+        first = build(ae, site, inputs)
+
+        stood = cells_of_capture(site, first[3])
+        tops = {}
+        for (x, y, z), content in stood.items():
+            if content != AIR and 8 <= z <= 32:
+                tops[x, z] = max(y, tops.get((x, z), y))
+        cover = {}
+        for (x, z), y in tops.items():
+            if stood[x, y, z]["block"] != "minecraft:water":
+                on_ground = stood[x, y, z]["block"] == "minecraft:dirt"
+                cover[x, y + 1, z] = plain("poppy") if on_ground and (x + z) % 2 else SNOW
+        snowed = with_hand_built(site, with_snow(site, first), cover)
+        clear = {at: cover[at] for at in cover if at[2] == 8}
+        assert clear
+
+        (site / "bridge.ae").write_text(fixture_bridge.own("arch", 24, truss))
+        fixture_bridge.solve_and_accept(ae, site, snowed, LAMPS_ON_ARCH)
+        moved = build(ae, site, snowed)
+        now = cells_of_capture(site, moved[3])
+        assert not unsupported_cover(now), unsupported_cover(now)
+        assert {at: now[at] for at in clear} == clear
+
+        (site / "bridge.ae").write_text(fixture_bridge.own("arch", 16, truss))
+        fixture_bridge.solve_and_accept(ae, site, moved, LAMPS_ON_ARCH)
+        now = cells_of_capture(site, build(ae, site, moved)[3])
+        assert not unsupported_cover(now), unsupported_cover(now)
+        assert {at: now[at] for at in clear} == clear
+
+
+def snowed_lamps_are_thinned_and_deleted(runtime, target):
+    """Snow lies on every lamp of a bridge. The snow of the lamps that go when they thin out goes
+    with them, and the element can then be deleted with snow on the lamps that are left."""
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        lamps, built = lamps_built_on_a_bridge(ae, site)
+        snow = snow_on(lamps)
+        snowed = with_hand_built(site, with_snow(site, built), snow)
+
+        (site / "lamps.ae").write_text(fixtures("lamps", *LAMPS[:-1], "every = 16"))
+        fixture_bridge.solve_and_accept(ae, site, snowed, LAMPS_ON_ARCH)
+        thinned = build(ae, site, snowed)
+        now = cells_of_capture(site, thinned[3])
+        assert not unsupported_cover(now), unsupported_cover(now)
+        assert [at for at in snow if now[at] == AIR], "no lamp with snow on it went"
+
+        (site / "lamps.ae").unlink()
+        (site / "data/solved/lamps.solved").unlink()
+        (site / "data/solved/lamps.formation").unlink()
+        shutil.rmtree(site / "data/stores/urban_infrastructure/lamps")
+        bridge = {"arch": LAMPS_ON_ARCH["arch"]}
+        fixture_bridge.solve_and_accept(ae, site, thinned, bridge)
+        now = cells_of_capture(site, build(ae, site, thinned, allowed=("nothing_written",))[3])
+        assert not unsupported_cover(now), unsupported_cover(now)
+
+
 FIXTURE_CHECKS = (
     pylons_along_a_path,
     bollards_beside_a_road,
@@ -1157,6 +1234,8 @@ FIXTURE_CHECKS = (
     lamps_on_a_moved_wall,
     snow_between_two_sets_on_a_moved_bridge,
     snow_on_a_moved_wall_under_two_sets,
+    a_truss_under_snow_moves_and_moves_back,
+    snowed_lamps_are_thinned_and_deleted,
     a_wet_bollard,
     a_wet_lamp_on_a_parapet,
     water_that_rises_and_falls,
