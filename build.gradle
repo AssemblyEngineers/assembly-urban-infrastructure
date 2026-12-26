@@ -171,10 +171,15 @@ tasks.register('validateRuntimePin', Exec) {
     description = 'Checks the runtime pin and that it names the Earthworks version compiled against.'
     commandLine python + 'tests/fixture_runtime.py'
     // Read from what the authoring module declares, so a version written there is caught.
+    // The published POM takes its version from compileOnlyApi. Two versions make one argument,
+    // which matches no pin.
     argumentProviders.add({
-        project(':authoring').configurations.compileOnly.dependencies
+        def authoring = project(':authoring').configurations
+        [(authoring.compileOnly.dependencies + authoring.compileOnlyApi.dependencies)
             .findAll { it.name == 'earthworks-authoring' }
             .collect { "${it.group}:${it.name}:${it.version}".toString() }
+            .unique()
+            .join(' and ')]
     } as CommandLineArgumentProvider)
 }
 tasks.register('fixtureTests', Exec) {
