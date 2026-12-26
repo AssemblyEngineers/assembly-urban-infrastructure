@@ -16,6 +16,7 @@ from fixture_capture import AIR, planned_cells
 from fixture_carried import CARRIED_CHECKS
 from fixture_dependents import DEPENDENT_CHECKS
 from fixture_ends import ENDS_CHECKS
+from fixture_everything import EVERYTHING_CHECKS
 from fixture_fixtures import FIXTURE_CHECKS
 from fixture_fixtures_earthwork import FIXTURE_EARTHWORK_CHECKS
 from fixture_guides import GUIDE_CHECKS
@@ -297,6 +298,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *LIBRARY_CHECKS,
         *DEPENDENT_CHECKS,
         *UNPLANNED_CHECKS,
+        *EVERYTHING_CHECKS,
         verify_solve_and_plan,
         verify_type_names,
         verify_earthwork_follows_road,

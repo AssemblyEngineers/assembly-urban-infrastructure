@@ -1,0 +1,179 @@
+"""Every kind on one site, on the ground of the proof case `everything-together`.
+
+The designs are the files of `tests/proof/everything`, one for each kind. One `ae solve --stale`
+solves them, and their plan is built into the capture and solved and planned once more. What the
+kinds have to leave each other is read from the built blocks, not from the solvers' words.
+"""
+
+import re
+import shutil
+
+from fixture_acceptance import solved_payload
+from fixture_ae import run, solve_stale
+from fixture_capture import planned_cells
+from fixture_publication import private_site
+from fixture_road import formation_rows
+from fixture_runtime import ROOT
+from fixture_viaduct import ROAD_BLOCKS, Finished, build, plan, saved, selectors, solve
+from gate_engine import declared_elements
+from proof.catalog import CASES
+
+PROOF = CASES["everything-together"]
+DESIGNS = ROOT / "tests/proof/everything"
+ROAD, EARTHWORK = "street", "grade"
+# A block of a design file, and the names that its `carries`, `crosses` and `fits` read.
+ELEMENT = re.compile(r"^\w+ (\w+) \{\n(.*?)^\}", re.MULTILINE | re.DOTALL)
+READS = re.compile(r"^  (?:carries|crosses|fits) = (\[[^\]]*\]|\w+)", re.MULTILINE)
+
+# The road as road.ae draws it, 9 wide, and the blocks over it that stay free in the open and in
+# the tunnel.
+LINE_Y, LINE_Z = PROOF.points["road"][0][1:]
+ROAD_X = range(28, PROOF.points["road"][1][0] + 1)
+ROAD_Z = range(LINE_Z - 4, LINE_Z + 5)
+TUNNEL_X = range(PROOF.points["tunnel"][0][0], PROOF.points["tunnel"][1][0] + 1)
+CLEAR_OVER_ROAD, CLEAR_IN_TUNNEL = 4, 7
+# How many lamps each element stands, and what under them: a structure, or else the ground.
+LAMPS = {"deck_lamps": (8, "crossing"), "street_lamps": (4, None)}
+# The bank that the earthwork raises between the wall's returns, up to the wall's top.
+BANK = {(x, 16, z) for x in range(38, 63) for z in range(20, 23)}
+AIR = "minecraft:air"
+
+
+def prepare(site):
+    """Put the designs of the site in place of those of the fixture, and give the plan's inputs."""
+    for design in site.glob("*.ae"):
+        if design.is_file():
+            design.unlink()
+    for design in DESIGNS.glob("*.ae"):
+        shutil.copyfile(design, site / design.name)
+    return selectors(site, PROOF)
+
+
+def read_by_each(site):
+    """The elements that each element of the site reads, by its name."""
+    declared = {name for _, name in declared_elements(site)}
+    text = "".join(design.read_text() for design in sorted(DESIGNS.glob("*.ae")))
+    return {
+        name: {read for found in READS.findall(body) for read in re.findall(r"\w+", found)}
+        for name, body in ELEMENT.findall(text)
+        if name in declared
+    }
+
+
+def assert_built_after_what_it_reads(order, reads):
+    assert sorted(order) == sorted(reads), (order, sorted(reads))
+    early = [
+        (name, read)
+        for name, read_names in reads.items()
+        for read in read_names
+        if order.index(read) > order.index(name)
+    ]
+    assert not early, (early, order)
+    # An element left out of `fits` would be a built block that the earthwork does not know.
+    assert reads[EARTHWORK] == set(reads) - {EARTHWORK}, reads[EARTHWORK]
+
+
+def solve_again_what_the_build_changed(ae, site, inputs):
+    """The build leaves elements stale and nothing else pending. Solve them."""
+    event = run(ae, site, "plan", *inputs, expect=1)[-1]
+    assert event["event"] == "refused" and event["reason"] == "needs_solve", event
+    causes = {(finding["code"], finding["cause"]) for finding in event["findings"]}
+    assert causes <= {("AE3005", "stale"), ("AE3003", "dependency")}, event["findings"]
+    pending = {finding["name"] for finding in event["findings"]}
+    assert set(solve(ae, site, inputs)) == pending, pending
+
+
+def assert_plan_writes_nothing(ae, site, inputs):
+    event = run(ae, site, "plan", *inputs)[-1]
+    assert event["event"] == "finished", event
+    for finding in event["findings"]:
+        # The earthwork leaves the wall's footing where it would lay rock under its fill.
+        left = (finding["code"], finding.get("name")) == ("AE5008", EARTHWORK)
+        assert finding["code"] == "AE5007" or left, event["findings"]
+    cells = planned_cells(site / event["path"])
+    assert not cells, cells[:8]
+
+
+def assert_free(finished, columns, high):
+    """The road is unbroken and nothing stands in the `high` cells over it."""
+    for x in columns:
+        for z in ROAD_Z:
+            assert finished.block((x, LINE_Y, z)) in ROAD_BLOCKS, ("no road", x, z)
+            for y in range(LINE_Y + 1, LINE_Y + high + 1):
+                assert finished.block((x, y, z)) == AIR, ((x, y, z), finished.block((x, y, z)))
+
+
+def assert_formations_clear(finished, site, elements):
+    """What a formation asks to have cleared holds no block, but for the element's own and the
+    road's deck."""
+    for name in elements:
+        own = finished.of(name) | finished.of(ROAD)
+        for x, z, top, clear, _ in formation_rows(solved_payload(site, name, "formation")):
+            for at in ((x, y, z) for y in range(top + 1, top + clear + 1)):
+                assert at in own or finished.block(at) == AIR, (name, at, finished.block(at))
+
+
+def joined(cells):
+    """The cells in groups that hold together by their faces."""
+    left, groups = set(cells), []
+    while left:
+        todo = [left.pop()]
+        group = set(todo)
+        while todo:
+            x, y, z = todo.pop()
+            for at in ((x + 1, y, z), (x - 1, y, z), (x, y + 1, z),
+                       (x, y - 1, z), (x, y, z + 1), (x, y, z - 1)):
+                if at in left:
+                    left.remove(at)
+                    group.add(at)
+                    todo.append(at)
+        groups.append(group)
+    return groups
+
+
+def assert_lamps_stand(finished):
+    for name, (count, under) in LAMPS.items():
+        lamps = joined(finished.of(name))
+        assert len(lamps) == count, (name, len(lamps))
+        for lamp in lamps:
+            foot = min(lamp, key=lambda at: at[1])
+            below = (foot[0], foot[1] - 1, foot[2])
+            assert finished.block(below) != AIR, (name, foot)
+            assert under is None or below in finished.of(under), (name, foot)
+
+
+def everything_on_one_site(runtime, target):
+    ae = runtime / "ae"
+    with private_site(target) as site, private_site(target) as again:
+        inputs = prepare(site)
+        reads = read_by_each(site)
+        summaries = solve(ae, site, inputs)
+        assert_built_after_what_it_reads(list(summaries), reads)
+
+        # The same start gives the same solved files and stores.
+        solve(ae, again, prepare(again))
+        first, second = saved(site), saved(again)
+        assert sorted(first) == sorted(second), sorted(set(first) ^ set(second))
+        differing = [file for file in first if first[file] != second[file]]
+        assert not differing, differing
+        assert not solve_stale(ae, site, inputs), "accepted answers are stale before the build"
+
+        # `plan` holds the plan to no finding at all.
+        _, _, cells = plan(ae, site, inputs)
+        owners = {cell["owner"]["element"] for cell in cells if cell["owner"]}
+        assert owners == set(reads), sorted(set(reads) ^ owners)
+
+        built = build(site, inputs, PROOF, cells)
+        solve_again_what_the_build_changed(ae, site, built)
+        assert_plan_writes_nothing(ae, site, built)
+
+        finished = Finished(PROOF.world(), cells)
+        assert_free(finished, ROAD_X, CLEAR_OVER_ROAD)
+        assert_free(finished, TUNNEL_X, CLEAR_IN_TUNNEL)
+        assert_formations_clear(finished, site, sorted(set(reads) - {EARTHWORK}))
+        assert_lamps_stand(finished)
+        assert BANK <= finished.of(EARTHWORK), sorted(BANK - finished.of(EARTHWORK))[:8]
+    print("solved, planned and built every kind on one site")
+
+
+EVERYTHING_CHECKS = (everything_on_one_site,)
