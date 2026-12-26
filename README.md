@@ -2142,7 +2142,7 @@ outward with a pier under its middle, each on a straight and a curved line. It c
 shows as examples of writing your own: a covered bridge, a walk with flying buttresses, a
 cable-stayed fan, a floating bridge and a broken one. It solves them on the ground of the proof case
 `unplanned-structures`, plans them together and measures in the planned blocks what makes each what
-it is. It also solves a rampart and a broken bridge 9 wide and a covered bridge at 45 degrees.
+it is. It also solves a rampart and a broken bridge 9 wide and covered bridges at 45 degrees and at 3 to 1.
 `fixtureTests` holds the types and the bridge that the page quotes to those files.
 
 The site also has the library's types and [three more](fixture/types.ae), which together use every

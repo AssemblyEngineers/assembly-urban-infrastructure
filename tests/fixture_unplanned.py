@@ -3,8 +3,8 @@
 Each file of `fixture/unplanned` holds a type and one bridge that uses it, written in the contract of
 `docs/types.md` alone. They stand on the ground of the proof case `unplanned-structures`. Each has to
 solve, pass the check and plan with no finding that blocks, and each is measured for what makes it
-what it is. Three of the types are solved a second time as someone who copies them might use them:
-wider, shorter or on a slant.
+what it is. Three of the types are solved again as someone who copies them might use them: wider,
+shorter or on a slant.
 """
 
 from fractions import Fraction
@@ -35,7 +35,8 @@ SITE = """site urban_infrastructure_unplanned {
 
 # The wall has to close at 19 stations, where one 7 long would leave a slit beside each abutment.
 # On the decks 9 wide the buttress has to meet the wall and the piers have to hold the ribs. The
-# covered bridge runs at 45 degrees, where its beams need their joints.
+# covered bridge runs on two slants: at 45 degrees its tie beams need their joints, and at 3 to 1
+# its gable boards do.
 COPIES = """bridge wide_rampart {
   path = [[60, 22, 28], [78, 22, 28]]
   width = 9
@@ -51,6 +52,13 @@ bridge wide_crossing {
 
 bridge slant_crossing {
   path = [[72, 12, 4], [85, 12, 17]]
+  width = 7
+  type = covered_rafters
+  kit = "kits/timber.aekit"
+}
+
+bridge shallow_crossing {
+  path = [[8, 12, 8], [26, 12, 14]]
   width = 7
   type = covered_rafters
   kit = "kits/timber.aekit"
@@ -355,7 +363,7 @@ def unplanned_structures(ae, site):
     inputs = selectors(site)
     results = solve_stale(ae, site, inputs)
     designs = {name: design for design, name, _ in STRUCTURES}
-    designs |= dict.fromkeys(("wide_rampart", "wide_crossing", "slant_crossing"), "copies.ae")
+    designs |= dict.fromkeys(("wide_rampart", "wide_crossing", "slant_crossing", "shallow_crossing"), "copies.ae")
     assert sorted(results) == sorted(designs), results
     # In the order the jobs ran, which is the order the bridges' store takes their files.
     for name, result in results.items():
@@ -376,7 +384,7 @@ def unplanned_structures(ae, site):
         measure(built(cells[name]))
     assert_wide_rampart(built(cells["wide_rampart"]))
     assert_wide_crossing(built(cells["wide_crossing"]))
-    print(f"solved and planned {len(STRUCTURES)} structures nobody planned for, and three copies")
+    print(f"solved and planned {len(STRUCTURES)} structures nobody planned for, and four copies")
 
 
 UNPLANNED_CHECKS = (on_private_site(unplanned_structures),)
