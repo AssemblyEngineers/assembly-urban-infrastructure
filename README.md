@@ -234,6 +234,12 @@ not `Refusal`s, so the solver catches both and returns a `Stopped` of its own wi
 The `write` that takes no carried boxes throws an `IllegalArgumentException` when the inputs hold
 `carries`.
 
+For the [lanes of a host](#members-of-a-host), `SolvedWriter.withLanes(line, columns)` gives a line
+with them, `SolvedLine.lanes()` and `HostSlots.lanes()` give them back, and a `SolvedLine`
+constructor takes them beside a list of slots. `SolvedLine.slots()` and `HostSlots.slots()` give
+every slot, those with no place left included, and `SolvedLine.sweep()` of a line that was read has
+only those that follow a section.
+
 `requireSteps` looks at the line before anything is laid. It cannot see what the Engine does with a
 sweep beside a slant or a sharp corner, so a solver also calls `requireDeckSteps` on the cells that
 `Problem.lower` gives for its deck. Before either, a solver that lays a deck of its own calls
@@ -895,6 +901,32 @@ corners that lie on stations is also laid by itself, so beside a sharp corner a 
 heights of both legs. A host does not lay the footprint: it lays its deck, which has one block in
 each of these columns. `Host.surface` gives the footprint and `Host.deck` the deck.
 
+A host whose width is more than its lanes, such as a street with sidewalks or a median, saves the
+lanes, so that [lamps and signs](#parts-that-face-the-road) know which columns to keep clear and
+which way to face. They go in its `solved` member, a data file in [this format](docs/formats.md), as
+for [its slot points](#the-slot-points-of-another-host). The lanes are world columns, each at the
+height of the block that traffic drives on:
+
+```java
+var line = new SolvedLine(stations, 0, stations - 1, sweep, points, List.of());
+ByteBuffer solved =
+    SolvedWriter.write(1, inputs, formation, SolvedWriter.withLanes(line, columns), cells);
+```
+
+`columns` is a `Set<Position>` of every column of the lanes, in any order, with one height for each.
+An empty set says that the host has no lanes, as of a towpath. A line that was not given any says
+nothing about them, and the whole `width` about its line is roadway, as of a host with no such file.
+
+A slot that has no place left, as of a road that a crossing took the whole width of, is a slot of the
+sweep that follows no section, `new Slot(name, across, up, every)`, with an empty list of points. It
+keeps its name, so `fixtures` says that it has no places. The line of such a road may have no key
+with sections, and the lowerer then lays nothing along it.
+
+Only what stands beside or over traffic reads the lanes. A bridge with the host in `crosses` keeps
+its whole width free, lanes or none, and `carries` takes the whole deck. A structure that carries an
+element, such as a bridge, saves no lanes of its own, so at its slots the carried deck counts whole,
+whatever lanes the road on it has.
+
 ### Declaring the reads
 
 The kind of the reading element names its host with a member of type `ELEMENT` or `ELEMENTS`
@@ -1029,6 +1061,12 @@ stretches that stand on nothing, with their boxes, and the cells to clear, as
 [`SolvedFrom`](tests/road/engine/src/main/java/fixture/road/SolvedFrom.java) lays them out. The
 lowerer returns a span for each box, as [above](#what-a-carried-kind-declares), and a removal for
 each cell.
+
+With the optional member `street = yes` the road is a street: it lays its deck cell by cell, so it
+also takes a climb on a slant, and saves in `solved`, in [this repository's
+format](docs/formats.md), those cells and as its lanes the columns of its surface. Its kit draws the
+walks and the median as edge. It returns no spans. With `street = taken` a crossing took the whole
+width: it lays no block, pins no ground, and saves no lane and a slot `lamps` with no place.
 
 It owns its deck, drawn from the kit's section `deck_` and the width, such as `deck_3`, so a
 structure that carries it builds only underneath. The deck is one walked sweep, except on a road
@@ -2291,19 +2329,22 @@ near it keeps the side it has.
 
 The roadway is that of the one element in `carries`:
 
+* of a host that saved [its lanes](#members-of-a-host), those columns and nothing else, at a slot of
+  it too, and none when it saved that it has none;
 * of a road, its width about its line;
 * at a slot of a structure that carries a road, that road's;
 * at a slot of a structure on a path of its own, the deck that can be reached from its line without
   crossing an edge.
 
-At a slot, the columns of the slot's own places are no roadway, so a part can stand at the edge of a
-deck with no wall. Its arm still has to pass over the clear height: a `lamp_single` of a shipped kit,
+Where the host saved no lanes, the columns of a slot's own places are no roadway at that slot, so a
+part can stand at the edge of a deck with no wall. Its arm still has to pass over the clear height: a `lamp_single` of a shipped kit,
 whose arm is 3 blocks over its foot, is skipped as `in_roadway` on such a deck.
 
 A side of a place has roadway where a straight line from the place, across the host's line, meets
 some within `road_within` blocks that is no more than as many blocks higher or lower than the place.
 Where the host's line is itself roadway, the side toward it has roadway at any distance and height,
-as for a place outside a corner. So a median gets two-armed lamps where roadway of the one host is
+as for a place outside a corner. The line of a host with lanes is roadway at a station whose column
+is a lane, so a line down a median is none. So a median gets two-armed lamps where roadway of the one host is
 within reach on both sides of it, and so does a place inside a bend or a hairpin that another leg is
 within reach of. Between two roads, or two bridges, each element of fixtures sees its own one. A
 `path` without `carries` has no roadway, so no part with a side stands beside it.
@@ -2355,12 +2396,13 @@ A slot's places are saved in the solved file of the structure that has the slot.
 another extension needs a data file member named `solved` for its parts to stand at its slots, one
 that holds a file in [this format](docs/formats.md), written with `SolvedWriter`. A `slot` that
 names a host without such a member, or a name that the file does not have, stops the solve, which
-says which slots there are. A host without the file, a road for example, can still be followed with
+says which slots there are. A slot that the file has with no place stops it too, and says that the
+slot has no places. A host without the file, a road for example, can still be followed with
 `side` and `offset`, for which it declares what any [host](#members-of-a-host) declares.
 
 `HostSlots.read` in the Engine part reads such a file without knowing what it was made from. It gives
-the slots with their places, each a station, a position and the way the structure faces there, and
-the forms that set the host's blocks. Whatever reads a host this way declares a `Read.OfDigest` of it
+the slots with their places, each a station, a position and the way the structure faces there, the
+[lanes](#members-of-a-host) and the forms that set the host's blocks. Whatever reads a host this way declares a `Read.OfDigest` of it
 and saves the digest, so it is stale once the host's file changes.
 
 ### What the solve saves
@@ -2670,6 +2712,10 @@ declares a read that this table does not list, or lacks one that it does.
 
 An edit of the road reaches a structure whose own kit and type did not change, since the digest of
 the carried element covers the road's files.
+
+A release can change the [solved file](docs/formats.md) itself. It is now of version 5, and a solved
+file of version 4 or earlier is stale, so `ae solve --stale` solves each such element again, the
+hosts of other extensions that write the format included.
 
 ### Accepting and building
 
