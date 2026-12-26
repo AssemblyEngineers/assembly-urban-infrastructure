@@ -14,6 +14,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.engine.plan.lower.EngineLowering;
@@ -715,6 +717,55 @@ final class LegLayoutTest {
     bridge.ground = (_, _) -> 48;
 
     bridge.solved();
+  }
+
+  /// Two towers beside a deck on a slant, turned, over flat stone to 40.
+  private static BridgeSite slanted() {
+    var bridge = BridgeSite.straight("towered", 40);
+    bridge.types +=
+        """
+        bridge_type towered {
+          supports = [ { part = pier at = 1/2 within = 0 side = both across = 3 wide = 2 long = 2 rise = 2 } ]
+        }
+        """;
+    bridge.bridge.put("path", List.of(new Position(-20, 64, -20), new Position(20, 64, 20)));
+    bridge.bounds = new Box(new Position(-48, 0, -48), new Position(47, 127, 47));
+    bridge.engine = forms -> EngineLowering.lower(bridge.bounds, forms);
+    return bridge;
+  }
+
+  @Test
+  void judgesATurnedLegByTheColumnsItIsBuiltIn() {
+    BridgeSite bare = slanted();
+    bare.build(bare.accept(bare.solved()));
+    Set<Position> columns =
+        bare.changes().keySet().stream()
+            .filter(at -> at.y() == 41 && Math.abs(at.x()) < 12 && Math.abs(at.z()) < 12)
+            .map(at -> new Position(at.x(), 0, at.z()))
+            .collect(Collectors.toCollection(TreeSet::new));
+    assertEquals(8, columns.size(), columns.toString());
+
+    var beside = new TreeSet<Position>();
+    for (Position column : columns) {
+      // Somebody's cellar under the leg is in its way, under its block of ground too.
+      BridgeSite over = slanted();
+      over.blocks.put(new Position(column.x(), 39, column.z()), "minecraft:cobblestone");
+      String stopped = over.stopped().summary();
+      assertTrue(
+          stopped.contains("the minecraft:cobblestone at [" + column.x() + ", 39, " + column.z()),
+          stopped);
+      beside.add(new Position(column.x() - 1, 0, column.z()));
+      beside.add(new Position(column.x() + 1, 0, column.z()));
+      beside.add(new Position(column.x(), 0, column.z() - 1));
+      beside.add(new Position(column.x(), 0, column.z() + 1));
+    }
+
+    beside.removeAll(columns);
+    BridgeSite clear = slanted();
+    beside.forEach(column ->
+        clear.blocks.put(new Position(column.x(), 39, column.z()), "minecraft:cobblestone"));
+    clear.build(clear.accept(clear.solved()));
+    assertEquals(bare.changes().keySet(), clear.changes().keySet());
   }
 
   @Test
