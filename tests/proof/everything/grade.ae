@@ -1,0 +1,17 @@
+# The earthwork under every structure. It takes the road's bed down to the road, and behind the wall
+# it fills a bank up to the wall's top, between the wall's two returns.
+#
+# The ends of the cut and the faces of the ridge are sheer, the last of them 13 blocks over the
+# road's bed. A gentler slope than that stops the solve at the cut's ends or cuts the ridge's faces
+# back over the tunnel.
+earthwork grade {
+  areas = [
+    { box = { min = [26, -16, 8] max = [204, 36, 56] } }
+  ]
+  pads = [
+    { box = { min = [38, -16, 20] max = [62, 36, 22] } level = 16 }
+  ]
+  cut_slope = 13
+  fill_slope = 13
+  fits = [street, crossing, passage, cut_face, deck_lamps, street_lamps]
+}

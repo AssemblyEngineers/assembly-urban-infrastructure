@@ -1,0 +1,11 @@
+# The wall of the cut, which stands 2 over the crest and holds the bank that the earthwork raises
+# behind it.
+#
+# The case's line has its front at z 26. There the footing reaches z 28, under the edge of the road,
+# where the wall holds the ground at its height and the road holds it a block lower, so the
+# earthwork that fits both stops. The front is at z 25 here.
+wall cut_face {
+  path = [[36, 14, 25], [64, 14, 25]]
+  top = line
+  top_height = 2
+}

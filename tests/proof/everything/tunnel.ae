@@ -1,0 +1,6 @@
+# The tunnel that carries the road through the ridge, between the case's two faces.
+tunnel passage {
+  carries = street
+  from_at = [120, 4, 32]
+  to_at = [184, 4, 32]
+}
