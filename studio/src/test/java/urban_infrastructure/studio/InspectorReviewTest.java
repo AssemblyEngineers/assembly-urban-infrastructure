@@ -154,6 +154,20 @@ final class InspectorReviewTest {
   }
 
   @Test
+  void tellsASupportOnItsCapAtTheLastStationAsTheReviewDoes() throws Exception {
+    for (UnevenBridges.Solve solve : UnevenBridges.atTheLastStation()) {
+      var said = review(solve.review());
+
+      assertEquals(
+          List.of("The support wanted at station 48 rests on rock, which takes every leg."),
+          said,
+          solve.name());
+      assertEquals(said, findings(report(solve)), solve.name());
+      assertTrue(facts(solve).drawing().marks().stream().noneMatch(Drawing.Mark::skipped));
+    }
+  }
+
+  @Test
   void tellsTwoSupportsWantedAtOneStationWhereEachStands() throws Exception {
     var solve = UnevenBridges.twoAtOneStation();
 

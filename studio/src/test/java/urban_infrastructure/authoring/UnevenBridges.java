@@ -99,6 +99,31 @@ public final class UnevenBridges {
     return site;
   }
 
+  /// Bents wanted at the last station, where a ridge of rock stands under their cap: one that a
+  /// start and a spacing count to there, and one that `at` stands there.
+  public static List<Solve> atTheLastStation() {
+    return List.of(
+        solve("counted to the last station", ended("every = 8 spacing = fixed")),
+        solve("at the last station", ended("at = 1")));
+  }
+
+  private static BridgeSite ended(String places) {
+    BridgeSite site = BridgeSite.straight("ended", 48);
+    site.types =
+        TypeSources.library()
+            + """
+            bridge_type ended {
+              guides = [{ name = edge side = both }]
+              supports = [
+                { part = leg %s long = 1 side = both cap = cap cap_deep = 2 footing = footing }
+              ]
+            }
+            """
+                .formatted(places);
+    site.ground = (x, _) -> x >= 41 ? 61 : 40;
+    return site;
+  }
+
   /// Two entries that want a support at one station, which a keep box moves to two others.
   public static Solve twoAtOneStation() {
     BridgeSite site = BridgeSite.straight("mine", 84);

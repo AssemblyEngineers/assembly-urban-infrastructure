@@ -120,7 +120,7 @@ record SolvedRecords(Optional<String> kit, Optional<Line> line) {
     data.getInt();
     int first = data.getInt();
     int last = data.getInt();
-    List<Cap> caps = keys(data, tables.tags());
+    List<Cap> caps = keys(data, tables.tags(), last);
     slots(data);
     braces(data);
     var supports = new ArrayList<Support>();
@@ -144,8 +144,8 @@ record SolvedRecords(Optional<String> kit, Optional<Line> line) {
   }
 
   /// Passes the keys, and gives where they have caps. The sections of a key lie from its station to
-  /// the next key's.
-  private static List<Cap> keys(ByteBuffer data, List<String> tags) {
+  /// the next key's, and those of the last key up to the structure's `last` station.
+  private static List<Cap> keys(ByteBuffer data, List<String> tags, int last) {
     var open = new HashMap<Integer, Cap>();
     var caps = new ArrayList<Cap>();
     for (int i = count(data); i > 0; i--) {
@@ -166,6 +166,8 @@ record SolvedRecords(Optional<String> kit, Optional<Line> line) {
       }
       here.forEach(entry -> open.putIfAbsent(entry, new Cap(entry, station, station)));
     }
+    // No later key ends a cap that runs to the last station.
+    open.forEach((entry, run) -> caps.add(new Cap(entry, run.first(), last)));
     caps.sort(Comparator.comparingInt(Cap::first));
     return List.copyOf(caps);
   }
