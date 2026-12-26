@@ -245,9 +245,9 @@ final class SupportJudge {
   /// What is built under one column of a support or of its cap and is in its way. The column is
   /// looked at here because it may be beside the deck, in a gap of it or over a road that `crosses`
   /// names, where the look under the deck says nothing. A leg or a footing stands in its column, so
-  /// nothing built may be anywhere under the deck there, whatever height its own blocks end at. A
-  /// cap may not take what covers a built block, nor go under it, and one over something that
-  /// `crosses` names passes over it as the deck does.
+  /// nothing built may be anywhere under the deck there, whatever height its own blocks end at.
+  /// Under a cap, natural ground has to lie between what is built and the cap's lowest block, and a
+  /// cap over something that `crosses` names passes over it as the deck does.
   private void underneath(Trial trial, Position block, long bottom, boolean cap) {
     Position column = column(block);
     List<Named> there = named.getOrDefault(column, List.of());
@@ -261,7 +261,7 @@ final class SupportJudge {
         downToRock(block.x(), block.z(), from).built().stream()
             .filter(y -> deck == null || y < deck)
             .toList();
-    for (long y : cap ? underground.bared(column, bottom, from, built) : built) {
+    for (long y : cap ? underground.uncovered(column, bottom, built) : built) {
       if (there.stream().noneMatch(one -> one.height() == y)) {
         trial.unnamed.add(new Position(block.x(), y, block.z()));
       }

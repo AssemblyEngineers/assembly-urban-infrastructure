@@ -64,28 +64,12 @@ final class SupportPlacement {
         return built;
       }
 
-      long cover = highest(column, low - 1, built.getLast());
+      long cover =
+          LongStream.iterate(low - 1, y -> y > built.getLast(), y -> y - 1)
+              .filter(y -> ground.test(new Position(column.x(), y, column.z())))
+              .findFirst()
+              .orElse(Long.MIN_VALUE);
       return built.stream().filter(y -> y > cover).toList();
-    }
-
-    /// Of those [#uncovered], the ones that natural ground lies over, below `from`: a structure
-    /// whose lowest block is at `low` takes what covers them, or goes under them.
-    List<Long> bared(Position column, long low, long from, List<Long> built) {
-      if (built.isEmpty()) {
-        return built;
-      }
-
-      long top = highest(column, from, built.getLast());
-      return uncovered(column, low, built).stream().filter(y -> y < top).toList();
-    }
-
-    /// The height of the highest natural ground in a column from `from` down to over `above`, or
-    /// the lowest long where there is none.
-    private long highest(Position column, long from, long above) {
-      return LongStream.iterate(from, y -> y > above, y -> y - 1)
-          .filter(y -> ground.test(new Position(column.x(), y, column.z())))
-          .findFirst()
-          .orElse(Long.MIN_VALUE);
     }
   }
 
