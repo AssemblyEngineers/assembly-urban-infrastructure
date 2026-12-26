@@ -1,0 +1,12 @@
+# The built-in lock type, in the contract of docs/types.md. A site names one in `type`, and a lock
+# that names none is a std_lock.
+#
+# The std_ prefix is there because library elements share the site's names. To change the type, copy
+# it into a design file of the site, give it another name and edit the copy.
+#
+# The default. A chamber 5 blocks clear between walls 2 thick that stand a block over the upper
+# water and go down to rock, with a gate one block thick at each end.
+lock_type std_lock {
+  clear_width = 5
+  gate_thick = 1
+}

@@ -36,11 +36,14 @@ kit modern_concrete {
     tunnel_rib = "minecraft:white_concrete"
     lamp_light = "minecraft:sea_lantern"
     portal = "minecraft:smooth_stone"
+    # Locks. Their walls and coping are those of walls, and their gates the gate above.
+    floor = "minecraft:gray_concrete"
+    sill = "minecraft:smooth_stone"
     # Street lamps and bollards.
     lamp_post = "minecraft:iron_bars"
     lamp_head = "minecraft:sea_lantern"
   }
-  legend = { d = deck c = curb p = parapet w = wall b = band k = coping n = plinth f = footing l = lining i = invert }
+  legend = { d = deck c = curb p = parapet w = wall b = band k = coping n = plinth f = footing l = lining i = invert o = floor s = sill g = gate }
 }
 
 # Hangs the deck of std_arch and std_suspension. A level one lies along the path, however it runs.
@@ -187,6 +190,19 @@ section conduit {
     "l...l",
     "l...l",
     "iiiii"
+  ]
+}
+
+# The blocks of a lock. A lock does not draw this as it stands: its walls are the wall beside the
+# middle with the coping over it, its floor is under the middle, and over the floor in the middle
+# are the sill and then the gate.
+section lock {
+  bay = 1
+  at = [1, 1]
+  rows = [
+    "kgk",
+    "wsw",
+    ".o."
   ]
 }
 

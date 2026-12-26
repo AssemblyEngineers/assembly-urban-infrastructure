@@ -12,10 +12,12 @@ ROLE_FIELDS = ("part", "footing", "cap", "coping", "rib", "portal", "abutment")
 
 # What the kits hold beyond the names the built-in types use.
 OWN_NAMES = {
-    "roles": {"deck", "parapet", "gate", "lamp_post", "lamp_head"},
+    "roles": {"deck", "parapet", "gate", "floor", "sill", "lamp_post", "lamp_head"},
     # Only the fan of the fixture slopes its hangers.
     "braces": {"hanger_joint"},
-    "sections": {"deck_5", "deck_7", "deck_9", "wall_face", "bore", "culvert", "conduit"},
+    "sections": {
+        "deck_5", "deck_7", "deck_9", "wall_face", "bore", "culvert", "conduit", "lock"
+    },
     "parts": {"lamp_single", "lamp_double", "bollard"},
 }
 
@@ -65,7 +67,7 @@ PASSAGES = {
 def built_in_names():
     """The names the built-in types give to things in a kit, read from the types themselves."""
     types = shipped_kits.built_in_types()
-    assert len(types) == 13, [name for name, _ in types]
+    assert len(types) == 14, [name for name, _ in types]
 
     def named(fields):
         pattern = rf"\b(?:{'|'.join(fields)})\s*=\s*([a-z]\w*)"
