@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -226,6 +228,45 @@ final class BridgeRecordTest {
     Solved solved = site.accept(site.solved());
 
     assertTrue(expecting(solved).stream().noneMatch(cell -> deck.contains(cell.at())));
+  }
+
+  /// Dirt beside the deck of a carried road touches nothing until the road is laid.
+  @Test
+  void leavesWhatWillTouchTheDeckThatItsHostIsStillToLay() throws IOException {
+    BridgeSite site = carrying();
+    var beside = new Position(20, 64, 3);
+    var deck = new Position(20, 64, 2);
+    site.blocks.put(beside, "minecraft:dirt");
+    // Trunks that the supports fell, so that the solve takes blocks and asks what is left.
+    for (long x = 8; x <= 32; x += 2) {
+      trunk(site, x, 0, 41, 50);
+      site.blocks.put(new Position(x, 51, 0), "minecraft:oak_leaves");
+    }
+    var counted = new ArrayList<Boolean>();
+    site.stranded =
+        (gone, put) -> {
+          counted.add(put.containsKey(deck));
+          boolean empty = !site.block(20, 64, 2).equals("minecraft:gray_concrete");
+          return !put.isEmpty() && !put.containsKey(deck) && empty ? List.of(beside) : List.of();
+        };
+    assertEquals(1, at(site.accept(site.solved()), beside).size(), "the road claims nothing yet");
+
+    var claims = Formation.builder();
+    claims.hold(20, 2, 64, 64, new BlockState("minecraft:air", Map.of()));
+    var bytes = new ByteArrayOutputStream();
+    claims.writeTo(bytes);
+    site.roadFiles.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+    Solved before = site.accept(site.solved());
+    site.blocks.put(deck, "minecraft:water");
+    Solved flooded = site.accept(site.solved());
+    site.put(deck, new BlockState("minecraft:gray_concrete", Map.of()));
+    counted.clear();
+    Solved after = site.accept(site.solved());
+
+    assertEquals(List.of(), at(before, beside));
+    assertEquals(List.of(), at(flooded, beside));
+    assertEquals(List.of(), at(after, beside));
+    assertFalse(counted.contains(true), "the road's own block stands for itself");
   }
 
   @Test

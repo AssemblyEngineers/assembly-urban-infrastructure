@@ -16,6 +16,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.lowering.Firmness;
@@ -52,6 +53,9 @@ record StructureChanges(
           .thenComparingLong(Position::y);
 
   private static final BlockState AIR = new BlockState("minecraft:air", Map.of());
+
+  /// What stands for a block that the host of a carried deck is still to lay: any whole block.
+  private static final BlockState LAID = new BlockState("minecraft:stone", Map.of());
 
   private static final BlockState WATER = new BlockState("minecraft:water", Map.of("level", "0"));
 
@@ -270,6 +274,7 @@ record StructureChanges(
         put.put(at, cell.part().content());
       }
     });
+    layTheHostsDeck(context, put);
     List<LeftOnNothing.Piece> pieces =
         LeftOnNothing.pieces(
             context.problem(),
@@ -292,6 +297,27 @@ record StructureChanges(
     }
     staying.sort(ORDER);
     return staying;
+  }
+
+  /// Counts each cell of the carried deck that its host holds as a block that stands, though the
+  /// host is not built yet, so that what will touch the deck is not taken for a block on nothing.
+  private static void layTheHostsDeck(StructureContext context, Map<Position, BlockState> put) {
+    for (Position at : HostBlocks.held(context.problem(), context.carried())) {
+      if (empty(context.problem().world(), at)) {
+        put.put(at, LAID);
+      }
+    }
+  }
+
+  /// Whether a cell is captured and holds air or water. The solve does not record the read.
+  private static boolean empty(SnapshotWorld world, Position at) {
+    try {
+      String block =
+          world.block(Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z()));
+      return SupportBlocks.AIR.contains(block) || block.equals(WATER.block());
+    } catch (IllegalStateException uncaptured) {
+      return false;
+    }
   }
 
   /// The block at a cell that the plan leaves on nothing, to take with it, or none where somebody
