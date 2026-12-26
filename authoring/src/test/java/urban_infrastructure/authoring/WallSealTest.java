@@ -746,6 +746,31 @@ final class WallSealTest {
   }
 
   @Test
+  void whatIsUnderAColumnIsTightDownToTheFootOfAFootingBesideIt() {
+    BridgeSite site =
+        typed("part = wall footing = footing footing_deep = 1 footing_out = 1 bearing = none");
+    site.ground = (_, z) -> z > 0 ? GROUND - 4 : GROUND;
+    accepted(site);
+    long foot = foot(site, 8, 0);
+    assertTrue(foot(site, 8, 1) < foot, foot + " " + foot(site, 8, 1));
+
+    // Two blocks under the wall, and as low as the footing beside it, which lies out past the wall.
+    site.blocks.put(new Position(8, foot - 2, 0), "minecraft:air");
+
+    String reason = stopped(site).reason();
+    assertTrue(reason.contains("pass under it at [8, " + (foot - 2) + ", 0]"), reason);
+  }
+
+  /// The height of the lowest block in a column that is no longer the ground of a built site.
+  private static long foot(BridgeSite site, long x, long z) {
+    long y = 0;
+    while (site.now(new Position(x, y, z)).block().equals(site.rock)) {
+      y++;
+    }
+    return y;
+  }
+
+  @Test
   void whatIsUnderTheWallHasToBeTight() {
     BridgeSite site = typed("part = wall least_courses = 3 bearing = none");
     site.ground = (_, _) -> GROUND;

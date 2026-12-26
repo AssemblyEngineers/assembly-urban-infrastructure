@@ -1648,8 +1648,8 @@ that level:
   block from outside the game that has a `waterlogged` property. A batter, a footing past the foot,
   a return and a coping are not part of it, and one of those blocks that can be waterlogged is written
   waterlogged where it stands in water.
-* What is under it, down to the lowest block of the column beside it, is a full block, or sand or
-  gravel that rests on something. The wall goes at least one block into the ground.
+* What is under it, down to the lowest block that the wall sets in a column beside it, is a full
+  block, or sand or gravel that rests on something. The wall goes at least one block into the ground.
 * Past each end, water cannot get behind the wall at or under the level. This is judged in the
   columns that the wall would take if its line went on four blocks: water that comes into them from
   the front is followed level and down, and must not reach the back. Natural ground stops it, and so

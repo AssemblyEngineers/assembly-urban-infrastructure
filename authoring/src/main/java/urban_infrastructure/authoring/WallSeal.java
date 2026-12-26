@@ -263,9 +263,7 @@ final class WallSeal {
       long bottom = lowest.get(column);
       long low = bottom - 1;
       for (Position side : beside(column)) {
-        if (layer.containsKey(side)) {
-          low = Math.min(low, lowest.get(side));
-        }
+        low = Math.min(low, lowest.getOrDefault(side, bottom));
       }
       for (long y = low; y < bottom && y <= level; y++) {
         var at = new Position(column.x(), y, column.z());
