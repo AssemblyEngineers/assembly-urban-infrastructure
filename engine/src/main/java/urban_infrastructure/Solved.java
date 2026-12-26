@@ -453,8 +453,8 @@ public final class Solved {
   /// Reads the slots and their places.
   ///
   /// @param slots every slot
-  /// @param placed those that follow a section, which the sweep lays. One that follows none has no
-  ///   place, and the Engine would give it one at every station
+  /// @param placed those that follow a section, which the sweep lays. One that follows none is left
+  ///   out, since the Engine would give it a place at every station
   private void readSlots(List<Slot> slots, List<Slot> placed, List<List<SolvedSlotPoint>> points)
       throws LoweringRefusal {
     int count = wire.count("slots", SLOT_BYTES);
@@ -470,18 +470,12 @@ public final class Solved {
       if (follows != NONE && !built[follows]) {
         throw wire.broken("no key has the section a slot follows");
       }
-      List<SolvedSlotPoint> places = readPoints(every);
-      if (follows == NONE) {
-        if (places.size() > 0) {
-          throw wire.broken("a slot that follows no section has points");
-        }
-        slots.add(new Slot(names.get(name), across, up, every, Optional.empty()));
-      } else {
-        var slot = new Slot(names.get(name), across, up, every, Optional.of(names.get(follows)));
-        slots.add(slot);
-        placed.add(slot);
-      }
-      points.add(places);
+      Optional<Name> followed =
+          follows == NONE ? Optional.empty() : Optional.of(names.get(follows));
+      var slot = new Slot(names.get(name), across, up, every, followed);
+      slots.add(slot);
+      if (follows != NONE) placed.add(slot);
+      points.add(readPoints(every));
     }
   }
 

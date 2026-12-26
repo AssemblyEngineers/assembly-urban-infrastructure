@@ -32,7 +32,8 @@ solved file by digest, so the two are accepted, restored and removed together.
 
 One format serves every kind of structure: `bridge`, `tunnel`, `wall`, `culvert`, `conduit`, `lock`,
 `weir` and `fixtures`. What differs between them is which sections are empty. So there is one reader,
-one writer and one set of examples.
+one writer and one set of examples. A host of another extension, such as a road, writes the name of
+its own element kind, and `HostSlots` reads a file of any kind.
 
 `SolvedWriter` in the authoring part writes it and `Solved` in the engine part reads it. The Studio
 part reads one section of it, the [drawing section](#drawing-section), and nothing else.
@@ -45,7 +46,7 @@ described here, and [the last section](#an-example-byte-by-byte) explains each o
 | 2 | Each [brace](#line) ends with a flag, and with the four parts of its joints when the flag is 1 | [`aeui-v2.hex`](../tests/formats/aeui-v2.hex) |
 | 3 | After the cells comes the list of [carried boxes](#carried-boxes) | [`aeui-v3.hex`](../tests/formats/aeui-v3.hex) |
 | 4 | Before the checksum come the [drawing section](#drawing-section) and its length | [`aeui-v4.hex`](../tests/formats/aeui-v4.hex) |
-| 5 | After the supports of a [line](#line) come its lanes, and a slot with no place may follow no section | [`aeui-v5.hex`](../tests/formats/aeui-v5.hex) |
+| 5 | After the supports of a [line](#line) come its lanes, and a slot may follow no section | [`aeui-v5.hex`](../tests/formats/aeui-v5.hex) |
 
 A reader reads version 5 alone. A file of an earlier version is solved again.
 
@@ -70,7 +71,9 @@ One solution has one encoding:
   points at.
 * Lists whose order means nothing are sorted, as said below.
 * A solver writes no key that changes nothing, such as a second one without sections before the
-  structure. The reader does not look for one.
+  structure. The reader does not look for one. The key at the station after a structure's last is
+  written even where no key has sections, though it changes nothing there, and the reader asks for
+  it.
 * Nothing in the file is a time, a path on disk or a version of anything but the format and the
   solver.
 
@@ -238,19 +241,23 @@ key at station 0. So a road that lost its whole width to a crossing still has it
 its lanes, and the lowerer lays nothing along it.
 
 A slot is five integers: its name, the column across, the height above, the spacing, and the section
-it follows. No two slots have one name, and one of the keys has the section. A slot that has no place
-left may follow none, with -1 for the section and an empty list of points. It keeps its name in the
-file, so a `fixtures` element can say that the slot has no places, where a name that the file lacks
-is a mistake in the design. The lowerer passes such a slot over, and one with points and no section
-breaks the format. Then comes a list of
-the slot's points along the line, each with its station, then x, z and y, as integers, and the way
-the line runs there as a byte: 0 north, 1 east, 2 south, 3 west. The points are those the Engine
-gives the slot: one at each station that the spacing divides and that has the section. A structure
-with a leg turned from its line is the exception. Its file has every place of the slot, and the
-Engine's slot, which stands one distance from the cells it follows, has those of them that it can
-give. The solver works them out and saves them so that a `fixtures` element can use them without laying the line
-again. The lowerer does not need them, and neither the writer nor the reader lays the line to check
-them.
+it follows, or -1. No two slots have one name. A slot names the section it follows whenever one of
+the keys has that section, and a section that it names is one that a key has. -1 says that no key has
+a section for the slot to follow: the host lays its blocks there cell by cell and works the places
+out itself, or the slot has no place left. Either way the slot keeps its name in the file and has a
+list of points, which is empty when it has no place left. So a `fixtures` element can say that the
+slot has no places, where a name that the file lacks is a mistake in the design. The lowerer passes
+a slot without a section over. The reader does not check that there was no section to name.
+
+Then comes a list of the slot's points along the line, each with its station, then x, z and y, as
+integers, and the way the line runs there as a byte: 0 north, 1 east, 2 south, 3 west. Each station
+is one that the spacing divides. The points of a slot that follows a section are those the Engine
+gives the slot, one at each such station that has the section. A structure with a leg turned from its
+line is the exception. Its file has every place of the slot, and the Engine's slot, which stands one
+distance from the cells it follows, has those of them that it can give. The points of a slot that
+follows none are the host's own. The solver saves them so that a `fixtures` element can use them
+without laying the line again. The lowerer does not need them, and neither the writer nor the reader
+lays the line to check them.
 
 A brace is an end, another end, three integers for the step, the spacing and the first station,
 the parts for a flat, a gentle, a diagonal and a steep line, and a flag for its joints. With the
@@ -294,7 +301,7 @@ clear and which way to face. The three cases differ:
 
 | Flag | List | Meaning |
 | --- | --- | --- |
-| 0 | None | The host says nothing, and its whole `width` about its line is roadway |
+| 0 | None | The host says nothing. Beside its line the whole `width` about it is roadway, and at its slots the deck that the file lays, or the carried boxes where it has any |
 | 1 | Empty | The host has no lanes, such as a towpath |
 | 1 | Not empty | These columns are the lanes, and no other column of the host is |
 
@@ -311,6 +318,9 @@ one twice beside a bend and on a slant, and a taper or a crossing takes single c
 sorted by z and then by the first x. No column is in two runs, and two runs of one row that touch have
 different heights, so one set of columns has one encoding. Each value has the range of its axis in the
 [limits](#limits), and the list has no limit but the file's.
+
+A column so has one height. A host that passes over itself at another height has two in a column and
+can't save its lanes, so it says nothing of them, with the flag 0, and its whole width is roadway.
 
 A column belongs to the station nearest to it in plan, the earlier one when two are as near, as for
 the [carried boxes](#carried-boxes). So the file names no station here, and neither a name nor a

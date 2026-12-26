@@ -13,9 +13,10 @@ import org.assemblyengine.extension.api.space.Box;
 /// would take other cells on its way than the host does. Every station here, in the sweep, the
 /// slots and the supports, counts from the start of the line.
 ///
-/// A slot that has no place left follows no section and has no points. It keeps its name in the
-/// file, and [#slots] has it, but [#sweep] of a line that was read does not: the Engine would give
-/// a slot that follows nothing a place at every station.
+/// A slot may follow no section: one of a host that lays its deck cell by cell, which works its
+/// places out itself, or one that has no place left. It keeps its name and its places in the file,
+/// and [#slots] has it, but [#sweep] of a line that was read does not: the Engine would give a slot
+/// that follows nothing a place at every station.
 ///
 /// @see Solved#line()
 public final class SolvedLine {
@@ -35,8 +36,8 @@ public final class SolvedLine {
   /// @param last the structure's last station
   /// @param sweep the form the lowerer returns: walked, between fixed positions at one height, with
   ///   keys at stations and no section before `first` or after `last`
-  /// @param points the places of each slot of the sweep, in the order of the slots. A slot that has
-  ///   no place left follows no section and has an empty list
+  /// @param points the places of each slot of the sweep, in the order of the slots, an empty list
+  ///   for one that has no place left
   /// @param supports the supports, in any order
   public SolvedLine(
       int stations,
@@ -52,7 +53,9 @@ public final class SolvedLine {
   /// has them.
   ///
   /// @param slots every slot of the structure, in the order of `points`. Those that follow a
-  ///   section are the slots of the sweep, in the same order
+  ///   section are the slots of the sweep that follow one, in the same order. The sweep has no slot
+  ///   that this list leaves out, or [the
+  ///   writer](../urban_infrastructure/authoring/SolvedWriter.html) refuses the line
   /// @param lanes the runs of the lanes, as [#lanes] gives them
   /// @see #SolvedLine(int, int, int, Form.Sweep, List, List)
   public SolvedLine(
@@ -120,9 +123,10 @@ public final class SolvedLine {
   /// The columns that traffic drives on, as runs of columns beside each other along x. A run is a
   /// box one row deep and one block high, at the height of the block that is driven on.
   ///
-  /// The three answers differ. No value says nothing about lanes, so the whole `width` about the
-  /// line is roadway. A value without runs says that there are no lanes, as on a towpath. Otherwise
-  /// the columns of the runs are the lanes, and no other column of the host is.
+  /// The three answers differ. No value says nothing about lanes: beside its line the whole `width`
+  /// about it is roadway, and at its slots the deck that the file lays, or the carried boxes where
+  /// it has any. A value without runs says that there are no lanes, as on a towpath. Otherwise the
+  /// columns of the runs are the lanes, and no other column of the host is.
   ///
   /// @return the runs in order of z and then of their first x, or no value
   public Optional<List<Box>> lanes() {

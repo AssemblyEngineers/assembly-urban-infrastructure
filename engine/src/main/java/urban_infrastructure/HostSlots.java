@@ -54,8 +54,8 @@ public final class HostSlots {
     return line;
   }
 
-  /// @return the slots, each with its name and its spacing, in the order of the file. One that has
-  ///   no place left follows no section and has no points
+  /// @return the slots, each with its name and its spacing, in the order of the file. One may
+  ///   follow no section, whether it has places or none left
   public List<Slot> slots() {
     if (line == null) {
       return new ArrayList<Slot>();
@@ -72,8 +72,9 @@ public final class HostSlots {
   /// The columns that traffic drives on, as the host saved them.
   ///
   /// @return the runs of [SolvedLine#lanes]: no value when the host says nothing about lanes, so
-  ///   its whole `width` is roadway, and no value for a host without a line; a value without runs
-  ///   when it has no lanes; else the lanes and nothing more
+  ///   beside its line the whole `width` is roadway and at its slots the deck of [#forms], or the
+  ///   boxes of [#carried]; no value for a host without a line; a value without runs when it has no
+  ///   lanes; else the lanes and nothing more
   public Optional<List<Box>> lanes() {
     if (line == null) {
       return Optional.empty();

@@ -541,7 +541,6 @@ final class SolvedFormatTest {
           slot 0                         | 3 |         0 | spacing of a slot
           slot 0                         | 3 |         3 | but every is 3
           slot 0                         | 4 |         2 | no key has the section a slot follows
-          slot 0                         | 4 |        -1 | a slot that follows no section has points
           slot 1                         | 4 |         2 | no key has the section a slot follows
           slot 1                         | 4 |        -2 | section a slot follows is -2
           station, x, z, y               | 0 |         0 | station of a point
@@ -1240,8 +1239,34 @@ final class SolvedFormatTest {
             line.supports(),
             line.lanes());
 
+    var bare =
+        new SolvedLine(
+            line.stations(),
+            line.first(),
+            line.last(),
+            line.sweep(),
+            List.of(),
+            List.of(),
+            line.supports(),
+            line.lanes());
+    var none =
+        new SolvedLine(
+            line.stations(),
+            line.first(),
+            line.last(),
+            line.sweep(),
+            List.of(line.slots().getFirst()),
+            List.of(line.points(0)),
+            line.supports(),
+            line.lanes());
+
     assertTrue(
         unwritable(other, List.of()).contains("the sweep has the slots that follow a section"));
+    assertTrue(
+        unwritable(bare, List.of()).contains("the sweep has the slots that follow a section"));
+    assertTrue(
+        unwritable(none, List.of())
+            .contains("the sweep has a slot that the line's slots leave out"));
   }
 
   private static SolvedLine laned(List<Box> runs) {
@@ -1345,10 +1370,34 @@ final class SolvedFormatTest {
             sweep.path(), sweep.radii(), walked, List.of(), loose, sweep.keys(), List.of());
     int stations = SolvedExample.curvedLine().stations();
     var noPoints = new SolvedLine(stations, 0, 1, slotted, List.of(), List.of());
-    var point = List.of(new SolvedSlotPoint(8, corner(8, 0), Side.EAST));
-    var placed = new SolvedLine(stations, 0, stations - 1, slotted, List.of(point), List.of());
     assertTrue(unwritable(noPoints, List.of()).contains("each slot has a list of points"));
-    assertTrue(unwritable(placed, List.of()).contains("a slot that follows no section has points"));
+  }
+
+  /// A host that lays its deck cell by cell has no section for a slot to follow, and saves places
+  /// that it worked out itself.
+  @Test
+  void aSlotThatFollowsNoSectionMayHavePoints() throws LoweringRefusal {
+    Form.Sweep sweep = SolvedExample.curvedLine().sweep();
+    var slot = new Slot(new Name("lamps"), 0, 1, 8);
+    var bare =
+        new Form.Sweep(
+            sweep.path(),
+            sweep.radii(),
+            sweep.laying(),
+            List.of(),
+            List.of(slot),
+            List.of(new Key(new Place.Station(0), List.of())),
+            List.of());
+    int stations = SolvedExample.curvedLine().stations();
+    var points = List.of(new SolvedSlotPoint(8, corner(8, 0), Side.EAST));
+    var line = new SolvedLine(stations, 0, stations - 1, bare, List.of(points), List.of());
+
+    ByteBuffer file = ByteBuffer.wrap(written(line));
+    SolvedLine read = Solved.read(file, SolvedExample.ROLES, SolvedExample.inputs(), null).line();
+
+    assertEquals(List.of(slot), read.slots());
+    assertEquals(List.of(), read.sweep().slots());
+    assertEquals(8, read.points(0).getFirst().station());
   }
 
   @Test

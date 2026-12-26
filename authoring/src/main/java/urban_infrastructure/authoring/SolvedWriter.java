@@ -128,7 +128,11 @@ public final class SolvedWriter {
   /// The line with the lanes of its host, to save with it: the columns that traffic drives on, each
   /// at the height of the block that is driven on. Any order gives the one encoding, since the
   /// columns are sorted here and merged into runs along x. A line that this is not called for says
-  /// nothing about lanes, and the whole `width` of its host is roadway.
+  /// nothing about lanes: beside its line the whole `width` of its host is roadway, and at its
+  /// slots the deck that the file lays, or the carried boxes where it has any.
+  ///
+  /// A column has one height, so a host that passes over itself at another height can't save its
+  /// lanes. It does not call this, and says nothing of them.
   ///
   /// @param line the line, whose lanes, if it has any, are replaced
   /// @param columns every column of the lanes, none for a host without lanes, such as a towpath
@@ -313,6 +317,9 @@ public final class SolvedWriter {
     require(
         following(sweep.slots()).equals(following(line.slots())),
         "the sweep has the slots that follow a section");
+    require(
+        line.slots().containsAll(sweep.slots()),
+        "the sweep has a slot that the line's slots leave out");
 
     List<Position> corners = corners(sweep);
     long height = corners.getFirst().y();
