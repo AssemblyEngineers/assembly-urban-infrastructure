@@ -282,8 +282,12 @@ A solver of any kind can call three libraries, so a road solver can use them on 
 [`tests/lane`](tests/lane/) is a component built against the two packages above, with
 `requires: ["urban_infrastructure"]` and nothing else. Its kind `lane` is a level road with the
 [members of a host](#members-of-a-host). Its solver finds the stations with no ground under the
-deck, tries a bridge of the lane's type over them and proposes it. Below, `LINE`, `OVER` and
-`SOLVED` are the names of the lane's members, and `BRIDGE_KIT` is its declaration of `bridge_kit`.
+deck, tries a bridge of the lane's type over them and proposes it. It lays only types with the
+support rows of `std_bents`: no method gives the rows of a type, so the lane writes those itself,
+and it stops for a type of another name. `Supports` answers for the rows it was asked about, and
+laying a type with other rows over that answer can end the solve with an exception. Below, `LINE`,
+`OVER` and `SOLVED` are the names of the lane's members, and `BRIDGE_KIT` is its declaration of
+`bridge_kit`.
 
 ```java
 // The lane's line from the station before the gap to the station after it. It has a radius for
@@ -305,6 +309,19 @@ var line =
         first - 1,
         last + 1,
         new StopSubject(lane.name(), LINE, OptionalInt.empty(), Optional.empty()));
+
+// The type the lane names. The library can't know which member of the lane named it, so a refusal
+// is given the member here.
+StructureType type;
+try {
+  type = StructureType.read(problem, lane.element(OVER), StructureType.Kind.BRIDGE);
+} catch (Refusal refused) {
+  throw refused.at(new StopSubject(lane.name(), OVER));
+}
+// The rows that `bent` holds are those of std_bents, and the lane knows no others.
+if (!type.name().equals(new Name("std_bents"))) {
+  return stopped; // At `over`.
+}
 
 // The ground as the trial sees it. Every block that is not natural counts as the site's own, so
 // nothing built is in the trial's way.
@@ -333,7 +350,7 @@ if (!(Supports.place(question) instanceof Supports.Answer.Placed placed)) {
 // Whether the type lays out on them, in the blocks the bridge will have. A type that cannot throws
 // a Refusal.
 TypeLayout.lay(
-    StructureType.read(problem, lane.element(OVER), StructureType.Kind.BRIDGE),
+    type,
     new TypeRequest(
             line, problem::lower, lane.kitOrDefault(BRIDGE_KIT), Supports.ground(question, placed),
             roles, TypeDeck.carried(width, 1), TypeRequest.Choices.none())

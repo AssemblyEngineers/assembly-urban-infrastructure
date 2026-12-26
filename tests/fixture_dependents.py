@@ -12,8 +12,8 @@ from urllib.parse import unquote, urlsplit
 
 from fixture_acceptance import accept_solution, digest
 from fixture_ae import run, solve_stale
-from fixture_bridge import BRIDGE_FILES, DECK, own, planned, selectors, solve_and_accept
-from fixture_capture import AIR, planned_cells
+from fixture_bridge import BRIDGE_FILES, DECK, ground, own, planned, selectors, solve_and_accept
+from fixture_capture import AIR, MIN_Y, family, planned_cells, save_capture
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 
@@ -169,6 +169,58 @@ def a_lane_that_proposes_its_bridge(runtime, target):
     print("proposed, solved, built and moved the bridge of a lane")
 
 
+def on_one_layer_of_bedrock(x, y, z):
+    """The ground of the gorge as a flat world holds it: soil down to one layer of bedrock."""
+    if y == MIN_Y:
+        return "bedrock"
+    return "dirt" if y <= ground(x, z) else "air"
+
+
+def with_bedrock(site, inputs):
+    """The inputs with a registry that lists bedrock too."""
+    registries = site / ".ae/registry"
+    listed = json.loads((registries / (inputs[1] + ".json")).read_bytes())
+    listed["blocks"]["minecraft:bedrock"] = family(True)
+    return (inputs[0], save_capture(registries, listed), *inputs[2:])
+
+
+def a_lane_over_soil_on_bedrock(runtime, target):
+    """Its trial looks for rock under a support, down past the lowest block of the world, where the
+    capture holds no cell to read."""
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        use(site, "lanefixture", LANE)
+        inputs = with_bedrock(site, selectors(site, block_at=on_one_layer_of_bedrock))
+        result = run(ae, site, "solve", *SOLVE_LANE, *inputs)[-1]["result"]
+        assert result["outcome"] == "done" and len(design_changes(result)) == 1, result
+        accept_with_edits(site, result, "causeway")
+        solve_and_accept(ae, site, inputs, {"causeway_bridge": ("design.ae", BRIDGE_FILES)})
+        planned(ae, site, inputs)
+    print("bridged a lane over soil on one layer of bedrock")
+
+
+def a_lane_that_stops_at_its_type(runtime, target):
+    """A type of another kind, or with rows that the lane does not have, stops it with a sentence
+    at the member that names the type."""
+    ae = runtime / "ae"
+    stops = {
+        "std_quay": "The element std_quay, named as a type, is not a bridge_type.",
+        "std_arch": "The lane knows the support rows of std_bents only, so it can't try a bridge"
+        " of std_arch. Set over to std_bents.",
+    }
+    with private_site(target) as site:
+        use(site, "lanefixture", LANE)
+        inputs = selectors(site)
+        for over, reason in stops.items():
+            (site / "design.ae").write_text(LANE.replace("over = std_bents", "over = " + over))
+            result = run(ae, site, "solve", *SOLVE_LANE, *inputs, expect=1)[-1]["result"]
+            assert result["outcome"] == "stopped", result
+            assert result["report"]["summary"] == reason, result["report"]
+            (stop,) = result["report"]["stops"]
+            assert stop["subject"] == {"element": "causeway", "member": "over"}, stop
+    print("stopped a lane at its type")
+
+
 def pennants_on_a_bridge(runtime, target):
     """A part kind of another component stands its part at each place of a bridge's slot."""
     ae = runtime / "ae"
@@ -191,4 +243,9 @@ def pennants_on_a_bridge(runtime, target):
     print("stood pennants on a bridge's slot")
 
 
-DEPENDENT_CHECKS = (a_lane_that_proposes_its_bridge, pennants_on_a_bridge)
+DEPENDENT_CHECKS = (
+    a_lane_that_proposes_its_bridge,
+    a_lane_over_soil_on_bedrock,
+    a_lane_that_stops_at_its_type,
+    pennants_on_a_bridge,
+)

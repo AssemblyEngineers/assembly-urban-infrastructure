@@ -1,6 +1,7 @@
 package fixture.lane.authoring;
 
 import earthworks.authoring.NaturalGround;
+import earthworks.authoring.Refusal;
 import fixture.lane.Engine;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -10,7 +11,10 @@ import java.util.OptionalLong;
 import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Stop;
+import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.authoring.KeepOut;
@@ -25,21 +29,25 @@ import urban_infrastructure.authoring.TypeRoles;
 
 /// Tries the bridge a lane is about to propose: whether its supports can stand, and whether its
 /// type lays out along the stretch. The rows are those of `std_bents`, a bent every 12 stations,
-/// which a caller writes itself since no library gives the rows of a type.
+/// which a caller writes itself since no library gives the rows of a type. So the lane takes no
+/// other type: laying one over the answer for these rows can end the solve with an exception.
 final class Crossing {
+  private static final Name ROWS_OF = new Name("std_bents");
+
   private Crossing() {}
 
   /// Empty when a bridge of the lane's type fits the stretch.
   static Optional<Stopped> fit(Problem problem, StructureLine line, long width) {
+    StructureType type = type(problem);
+    if (!type.name().equals(ROWS_OF)) {
+      return Optional.of(noRows(problem, type.name()));
+    }
     var roles = new TypeRoles(Engine.BODY, Engine.DECK, Engine.EDGE, Engine.FIXTURE);
     Supports.Walked walk = Supports.walked(line, problem::lower, roles);
     Supports.Question question = question(problem, line, walk, width);
     return switch (Supports.place(question)) {
       case Supports.Answer.Refused refused -> Optional.of(stopped(refused));
       case Supports.Answer.Placed placed -> {
-        StructureType type =
-            StructureType.read(
-                problem, problem.element().element(Engine.OVER.name()), StructureType.Kind.BRIDGE);
         TypeLayout.lay(
             type,
             new TypeRequest(
@@ -54,6 +62,31 @@ final class Crossing {
         yield Optional.empty();
       }
     };
+  }
+
+  /// The type the lane names. The library can't know which member of the lane named it, so a
+  /// refusal is given the member here.
+  private static StructureType type(Problem problem) {
+    Element lane = problem.element();
+    try {
+      return StructureType.read(
+          problem, lane.element(Engine.OVER.name()), StructureType.Kind.BRIDGE);
+    } catch (Refusal refused) {
+      throw refused.at(new StopSubject(lane.name(), Engine.OVER.name()));
+    }
+  }
+
+  private static Stopped noRows(Problem problem, Name type) {
+    String reason =
+        "The lane knows the support rows of "
+            + ROWS_OF.text()
+            + " only, so it can't try a bridge of "
+            + type.text()
+            + ". Set over to "
+            + ROWS_OF.text()
+            + ".";
+    var subject = new StopSubject(problem.element().name(), Engine.OVER.name());
+    return new Stopped(reason, List.of(new Stop(reason, problem.bounds(), subject)));
   }
 
   private static Supports.Question question(
