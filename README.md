@@ -1528,11 +1528,13 @@ that it is edited as text.
 The words for each reason are in
 [`ReasonWords`](authoring/src/words/java/urban_infrastructure/words/ReasonWords.java) and the
 sentences for a support in
-[`SupportWords`](authoring/src/words/java/urban_infrastructure/words/SupportWords.java). The build
-compiles both into the authoring and the Studio jars, so a bridge's review and the Inspector say the
-same of a support. Where the review names what is in the way, or the number and type of a
-`max_span`, the Inspector says `a road`, `something built` or `the type’s max_span`. The review of
-fixtures counts the reason tokens, and only the Inspector puts those into words.
+[`SupportWords`](authoring/src/words/java/urban_infrastructure/words/SupportWords.java). The rule for
+the middle station of a support, which those sentences name, is in
+[`SupportStations`](authoring/src/words/java/urban_infrastructure/words/SupportStations.java). The
+build compiles all three into the authoring and the Studio jars, so a bridge's review and the
+Inspector say the same of a support. Where the review names what is in the way, or the number and
+type of a `max_span`, the Inspector says `a road`, `something built` or `the type’s max_span`. The
+review of fixtures counts the reason tokens, and only the Inspector puts those into words.
 
 [`StructureTool`](studio/src/main/java/urban_infrastructure/studio/StructureTool.java) holds the
 table of tools. A kind of structure has a row for its tool, and a test fails when the Engine part

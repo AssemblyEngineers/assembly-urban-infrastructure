@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
+import urban_infrastructure.words.SupportStations;
 
 /// Where things stand along a stretch of stations, as the "Places along the line" and "Spacing" of
 /// `docs/types.md` give it. Stations here count from 0 at the start of the stretch.
@@ -50,18 +51,13 @@ final class Places {
     return Math.max(0, Math.min(first, length + 1 - thick));
   }
 
-  /// The middle station of a thing: of two, the one nearer the middle of the stretch, else the
-  /// earlier.
+  /// The middle station of a thing, which [SupportStations#middle] gives and Studio reads back.
   ///
   /// @param from its first station
   /// @param thick how many stations it covers
   /// @param length the number of the stretch's last station
   static int middle(int from, int thick, int length) {
-    int low = from + (thick - 1) / 2;
-    if (thick % 2 == 1) {
-      return low;
-    }
-    return Math.abs(2 * (low + 1) - length) < Math.abs(2 * low - length) ? low + 1 : low;
+    return SupportStations.middle(from, thick, length);
   }
 
   /// The station of one end of a stretch that lies at a fraction: the nearest, a half toward the

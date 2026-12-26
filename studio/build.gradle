@@ -16,8 +16,9 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-// The words for a reason, which the authoring part says in its review. They are compiled into both
-// jars, since neither part's loader reaches the other's classes.
+// The words for a support and its reasons, which the authoring part says in its review, and the rule
+// for its middle station. They are compiled into both jars, since neither part's loader reaches the
+// other's classes.
 def words = rootProject.file('authoring/src/words/java')
 sourceSets.main.java.srcDir words
 

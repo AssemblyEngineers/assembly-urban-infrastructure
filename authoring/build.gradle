@@ -1,5 +1,6 @@
 // Tests that lay a type out over the Engine's own lowering, which only the pinned runtime has.
-// The words for a reason, which the Studio part compiles into its jar as well.
+// The words for a support and its reasons, and the rule for its middle station, which the Studio part
+// compiles into its jar as well.
 sourceSets {
     main.java.srcDir 'src/words/java'
     engineTest

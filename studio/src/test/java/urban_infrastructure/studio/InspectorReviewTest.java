@@ -108,6 +108,33 @@ final class InspectorReviewTest {
   }
 
   @Test
+  void tellsASupportAtTheMiddleOfAnOddLengthWhereItStands() throws Exception {
+    for (UnevenBridges.Solve solve : UnevenBridges.oddMiddles()) {
+      var said = review(solve.review());
+
+      assertTrue(
+          said.stream().anyMatch(sentence -> sentence.contains("rests on rock")), said::toString);
+      assertEquals(said, findings(report(solve)), solve.name());
+      assertTrue(facts(solve).drawing().marks().stream().noneMatch(Drawing.Mark::moved));
+    }
+
+    // One that did move from there, either way, is still told as moved.
+    var stations = new ArrayList<String>();
+    for (UnevenBridges.Solve solve : UnevenBridges.movedFromAnOddMiddle()) {
+      var said = review(solve.review()).stream().map(InspectorReviewTest::known).toList();
+      assertEquals(said, findings(report(solve)), solve.name());
+      stations.addAll(said);
+    }
+    assertEquals(
+        List.of(
+            "The support wanted at station 11 stands at station 12. It rests on rock, which takes"
+                + " every leg.",
+            "The support wanted at station 11 stands at station 10. It rests on rock, which takes"
+                + " every leg."),
+        stations);
+  }
+
+  @Test
   void tellsTwoSupportsWantedAtOneStationWhereEachStands() throws Exception {
     var solve = UnevenBridges.twoAtOneStation();
 

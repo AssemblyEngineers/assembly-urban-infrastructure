@@ -37,6 +37,35 @@ public final class UnevenBridges {
     return solve("two caps on rock", site);
   }
 
+  /// Bents over lines of odd length with rock under the cap of the middle one, which two first
+  /// stations have as their middle.
+  public static List<Solve> oddMiddles() {
+    var found = new ArrayList<Solve>();
+    for (long length : new long[] {23, 25, 27, 29, 43, 51}) {
+      found.add(solve("length " + length, middle(length)));
+    }
+    return found;
+  }
+
+  /// The shortest of them with a keep box that moves the bent one station along, and one that moves
+  /// it one station back.
+  public static List<Solve> movedFromAnOddMiddle() {
+    var found = new ArrayList<Solve>();
+    for (long keep : new long[] {11, 12}) {
+      BridgeSite site = middle(23);
+      var box = new Box(new Position(keep, 0, -9), new Position(keep, 63, 9));
+      site.bridge.put("keep", List.of(box));
+      found.add(solve("length 23 keep " + keep, site));
+    }
+    return found;
+  }
+
+  private static BridgeSite middle(long length) {
+    BridgeSite site = BridgeSite.straight("std_bents", length);
+    site.ground = (x, _) -> Math.abs(2 * x - length) <= 7 ? 61 : valley(x, length);
+    return site;
+  }
+
   /// Two entries that want a support at one station, which a keep box moves to two others.
   public static Solve twoAtOneStation() {
     BridgeSite site = BridgeSite.straight("mine", 84);

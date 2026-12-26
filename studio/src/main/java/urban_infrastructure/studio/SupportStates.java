@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import urban_infrastructure.words.ReasonWords;
+import urban_infrastructure.words.SupportStations;
 import urban_infrastructure.words.SupportWords;
 
 /// Reads the legs and the cap of each support together, and gives each of its marks what the review
@@ -156,15 +157,9 @@ final class SupportStates {
             .orElse(0);
     thick = Math.max(thick, cap.last() - cap.first() + 1);
 
-    // The first station of a support whose middle is where it was wanted. That of one an even
-    // number long is the station of its two middle ones that is nearer to the middle of the line.
     int length = line.last() - line.first();
     int planned = support.planned() - line.first();
-    int low = planned;
-    if (thick % 2 == 0 && Math.abs(2 * planned - length) < Math.abs(2 * planned - 2 - length)) {
-      low--;
-    }
-    int from = line.first() + low - (thick - 1) / 2;
+    int from = line.first() + SupportStations.first(planned, thick, length);
     int before = Math.min(0, cap.first() - from);
     int after = Math.max(0, cap.last() - (from + thick - 1));
     return support.planned() + before + after;
