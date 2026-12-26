@@ -6,3 +6,27 @@ dependencies {
     compileOnly "org.assemblyengine:urban-infrastructure-authoring:${rootProject.version}"
     compileOnly project(':laneEngine')
 }
+
+// The README's example of a road, compiled word for word against the published jars, in a method
+// whose parameters are the names that the example leaves to its caller.
+def readmeSource = layout.buildDirectory.dir('readme-example')
+def writeReadmeExample = tasks.register('writeReadmeExample') {
+    def readme = rootProject.file('README.md')
+    def frame = file('readme-example.txt')
+    def written = readmeSource.map { it.file('readme/ReadmeExample.java') }
+    inputs.files(readme, frame)
+    outputs.file(written)
+    doLast {
+        def section = readme.getText('UTF-8').split('### A road that asks for its bridge', 2)[1]
+        def example = section.split('```java\n', 2)[1].split('```', 2)[0]
+        written.get().asFile.setText(
+            frame.getText('UTF-8').replace('// The example.\n', example), 'UTF-8')
+    }
+}
+def compileReadmeExample = tasks.register('compileReadmeExample', JavaCompile) {
+    source = readmeSource
+    dependsOn writeReadmeExample
+    classpath = sourceSets.main.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir('readme-classes')
+}
+tasks.named('check') { dependsOn compileReadmeExample }
