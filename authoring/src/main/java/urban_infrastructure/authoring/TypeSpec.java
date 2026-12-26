@@ -159,6 +159,8 @@ record TypeSpec(
   /// @param section the kit section it draws, or empty
   /// @param part the role of the one block it draws, or empty
   /// @param every the spacing, 0 for every station
+  /// @param fixed whether the places stand exactly `every` apart from `start`, not evenly
+  /// @param start the station of the first one's middle when `fixed`, 0 otherwise
   record Drawn(
       Optional<Name> section,
       Optional<Name> part,
@@ -166,6 +168,8 @@ record TypeSpec(
       long across,
       long up,
       long every,
+      boolean fixed,
+      long start,
       long thick) {}
 
   /// When a brace is laid, by the heights of its ends.

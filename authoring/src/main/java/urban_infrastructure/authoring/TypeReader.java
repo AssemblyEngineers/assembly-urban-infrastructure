@@ -222,6 +222,12 @@ final class TypeReader {
     }
     fields.only("least", every > 0, "every");
     fields.only("within", at != null, "at");
+    requireFixedStart(fields, every);
+  }
+
+  /// Refuses `spacing` and `start` where there is no spacing for them to lay out. A brace has its
+  /// own rule, since its `start` counts places with either spacing.
+  private static void requireFixedStart(TypeFields fields, long every) {
     fields.only("spacing", every > 0, "every");
     fields.only("start", every > 0, "every");
     fields.only("start", fields.choice("spacing", 0) == 1, "spacing = fixed");
@@ -335,6 +341,7 @@ final class TypeReader {
     for (int i = 0; i < count; i++) {
       TypeFields fields = type.record("sections", i);
       long every = fields.integer("every", 0, 1, SPACING);
+      requireFixedStart(fields, every);
       fields.only("long", every > 0, "every");
       Optional<Name> section = fields.name("section");
       Optional<Name> part = fields.name("part");
@@ -349,6 +356,8 @@ final class TypeReader {
               fields.integer("across", 0, -ACROSS, ACROSS),
               fields.integer("up", 0, -UP, UP),
               every,
+              fields.choice("spacing", 0) == 1,
+              fields.integer("start", 0, 0, SPACING),
               fields.integer("long", 1, 1, 64)));
     }
     return sections;

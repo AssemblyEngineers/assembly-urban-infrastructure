@@ -610,6 +610,8 @@ block, such as a light.
 | `across` | Integer, -64 to 64 | 0 | Moves it across, outward for a guide on a side |
 | `up` | Integer, -384 to 384 | 0 | Moves it up |
 | `every` | Integer, 1 to 4096 | At every station | Draws it only at a spacing |
+| `spacing` | `even`, `fixed` | `even` | How `every` is laid out |
+| `start` | Integer, 0 to 4096 | 0 | With `spacing = fixed`, the station of the first one's middle |
 | `long` | Integer, 1 to 64 | 1 | How many stations each one covers when it has `every` |
 
 A record has exactly one of `section` and `part`. One with `part` sets one block at each station it
@@ -618,8 +620,17 @@ block is, so [which cell wins](#which-cell-wins) holds for it. It is not
 [joined on a climb](#heights), so where the guide changes height the blocks of
 two stations do not share a face. A member that has to be unbroken is a guide with a `part`.
 
-With `every`, it is drawn at the places that [even spacing](#spacing) gives. A guide with
-`side = both` gets the section as it is drawn on the right and mirrored left to right on the left.
+With `every`, it is drawn at the places that [even spacing](#spacing) gives, one at each end of the
+structure included. `spacing` and `start` belong only with `every`, and `start` only with
+`spacing = fixed`. They mean what they mean for a [support](#supports): the middle of the first one
+is `start` stations from the first station of the structure and each next one is exactly `every`
+further, a place where the whole of its `long` stations would reach past either end has none, and of
+an even `long` the station at `start` is the earlier of the two middle ones. So a section with the
+`every`, `spacing`, `start` and `long` of a fixed support stands at the places that the type wants
+that support, on a line of any length. It does not follow a support that the solve moves, or a
+spacing that a bridge sets with its `span`.
+
+A guide with `side = both` gets the section as it is drawn on the right and mirrored left to right on the left.
 Only the grid is mirrored, not the states of its blocks. A section whose blocks have a left and a
 right hand needs two guides, one on each side, and a kit section for each.
 
@@ -817,8 +828,8 @@ With `spacing = fixed`, place `k` is at `k` times `every`, and the last place is
 in the stretch. The result is not symmetric.
 
 `start` leaves out that many places at each end with `even` spacing, and at the beginning only with
-`fixed`. That is for braces: a [support](#supports) has `start` only with `fixed`, and it is the
-station of the first one and not a number of places.
+`fixed`. That is for braces: a [support](#supports) and a [section](#sections) have `start` only with
+`fixed`, and it is the station of the first one's middle and not a number of places.
 
 `step` counts in bays and can be a fraction: `step = 1` ends at the next place and `step = 1/2`
 halfway to it. The place where a line ends is worked out exactly and then put on a station. An end

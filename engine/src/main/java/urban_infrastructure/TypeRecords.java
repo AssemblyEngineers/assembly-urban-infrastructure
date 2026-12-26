@@ -177,6 +177,8 @@ final class TypeRecords {
                 .unit(STATIONS),
             1,
             MAX_SPACING));
+    fields.add(spacing());
+    fields.add(firstStation());
     fields.add(
         integer(
             "long",
@@ -269,17 +271,7 @@ final class TypeRecords {
             1,
             MAX_SPACING));
     fields.add(spacing());
-    fields.add(
-        integer(
-            "start",
-            facts(
-                    "First station",
-                    "With spacing = fixed, the station of the first one's middle, counted from the"
-                        + " first station of the structure.")
-                .unit(STATIONS)
-                .defaultValue(0),
-            0,
-            MAX_SPACING));
+    fields.add(firstStation());
     fields.add(
         number(
             "at",
@@ -568,7 +560,21 @@ final class TypeRecords {
     return fields;
   }
 
-  /// How `every` is laid out, for supports and braces.
+  /// Where the first of a fixed spacing stands, for supports and sections.
+  private static Declaration firstStation() {
+    return integer(
+        "start",
+        facts(
+                "First station",
+                "With spacing = fixed, the station of the first one's middle, counted from the first"
+                    + " station of the structure.")
+            .unit(STATIONS)
+            .defaultValue(0),
+        0,
+        MAX_SPACING);
+  }
+
+  /// How `every` is laid out, for supports, sections and braces.
   private static Declaration spacing() {
     return choice(
         "spacing",
