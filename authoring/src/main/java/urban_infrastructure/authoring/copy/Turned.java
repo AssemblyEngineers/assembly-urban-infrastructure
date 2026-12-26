@@ -98,4 +98,15 @@ final class Turned {
     }
     return text.append(']').toString();
   }
+
+  /// A state of a line that runs eastward turned to run westward, or back.
+  static BlockState back(BlockState state) {
+    String facing = state.properties().get("facing");
+    if (!"east".equals(facing) && !"west".equals(facing)) {
+      return state;
+    }
+    var properties = new TreeMap<>(state.properties());
+    properties.put("facing", facing.equals("east") ? "west" : "east");
+    return new BlockState(state.block(), properties);
+  }
 }

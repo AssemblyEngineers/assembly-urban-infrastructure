@@ -283,6 +283,9 @@ final class Members {
 
   /// A member carried on into what stands on the ground, where its block goes on at its height.
   private Member extended(Lane lane, Member member) {
+    if (member.level()) {
+      return through(lane, member);
+    }
     int first = member.first();
     var top = new java.util.ArrayDeque<Integer>();
     for (int height : member.top()) {
@@ -307,6 +310,8 @@ final class Members {
     return new Member(member.state(), member.o(), 1, first, heights, member.deep());
   }
 
+  /// The height at which a member goes on in a station past what was read of it, or the least
+  /// integer where it does not.
   private int goesOn(Lane lane, int station, int height) {
     if (standsIn(lane, station, height)) {
       return height;
@@ -327,6 +332,36 @@ final class Members {
   private boolean standsIn(Lane lane, int station, int height) {
     Cell cell = grid.open(station, lane.o(), height);
     return cell != null && cell.grounded() && cell.block().equals(lane.block());
+  }
+
+  /// A level member carried on through what hides it, to where its block shows again.
+  private Member through(Lane lane, Member member) {
+    int height = member.topAt(member.first());
+    int first = member.first() - hidden(lane, member.first(), -1, height);
+    int last = member.last() + hidden(lane, member.last(), 1, height);
+    var top = new int[last - first + 1];
+    java.util.Arrays.fill(top, height);
+    return new Member(member.state(), member.o(), 1, first, top, member.deep());
+  }
+
+  /// How many stations past an end of a level member are filled at its height up to one where its
+  /// block shows again, or up to the end of the structure where that is near.
+  private int hidden(Lane lane, int end, int side, int height) {
+    int found = 0;
+    for (int step = 1; step <= MOST_HIDDEN + found; step++) {
+      int station = end + side * step;
+      if (station < 0 || station > grid.length()) {
+        return step - 1;
+      }
+      Cell cell = grid.get(station, lane.o(), height);
+      if (cell == null) {
+        break;
+      }
+      if (cell.block().equals(lane.block())) {
+        found = step;
+      }
+    }
+    return found;
   }
 
   /// Takes the blocks of a member.

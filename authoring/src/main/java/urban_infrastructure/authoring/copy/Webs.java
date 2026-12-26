@@ -175,11 +175,13 @@ final class Webs {
       held.put(states.getLast(), state);
     }
     line.blocks().forEach(grid::claim);
+    BlockState seen = held.get(Tally.most(states));
     braces.note(
         "web",
         line.ends(),
         line.over(),
-        held.get(Tally.most(states)),
+        // A kit writes a sloped block as it climbs eastward, and a line that falls turns it.
+        line.over() < 0 ? Turned.back(seen) : seen,
         line.station(),
         Band.of(line.rise(), line.over()),
         joints);
