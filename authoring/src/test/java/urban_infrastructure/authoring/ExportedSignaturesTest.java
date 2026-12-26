@@ -102,7 +102,8 @@ final class ExportedSignaturesTest {
   }
 
   private static void collect(
-      Path root, Set<String> exports, List<Class<?>> surface, Set<String> found) throws IOException {
+      Path root, Set<String> exports, List<Class<?>> surface, Set<String> found)
+      throws IOException {
     List<String> names;
     try (Stream<Path> files = Files.walk(root)) {
       names =
@@ -275,8 +276,7 @@ final class ExportedSignaturesTest {
       }
       String name = element.getName();
       boolean reached =
-          exports.contains(element.getPackageName())
-              || REACHED.stream().anyMatch(name::startsWith);
+          exports.contains(element.getPackageName()) || REACHED.stream().anyMatch(name::startsWith);
       if (!reached || !visible(element)) {
         leaks.add(at + " names " + name);
       }
