@@ -97,6 +97,18 @@ final class FixtureFootingTest {
   }
 
   @Test
+  void aShulkerBoxThatFacesUpCarriesNothing() {
+    for (String box : List.of("shulker_box", "light_blue_shulker_box")) {
+      BlockState up = block("minecraft:" + box, "facing", "up");
+      BlockState east = block("minecraft:" + box, "facing", "east");
+
+      assertEquals(false, FixtureFooting.carries(GROUND, up, POST), box);
+      assertEquals(true, FixtureFooting.carries(GROUND, east, POST), box);
+      assertCarries(false, POST, box);
+    }
+  }
+
+  @Test
   void aBottomSlabAndStairsThatStandUprightCarryNothing() {
     BlockState bottom = block("minecraft:stone_slab", "type", "bottom");
     BlockState upright = block("minecraft:oak_stairs", "half", "bottom");

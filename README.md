@@ -1607,7 +1607,8 @@ These carry no part:
 * a block that gives way: one that the Engine's registry has as replaceable, such as a mod's grass
   or fluid;
 * a bottom slab, and stairs that are not upside down;
-* farmland, which would turn to dirt, and a piston that faces up, which would push the part;
+* farmland, which would turn to dirt, a piston that faces up, which would push the part, and a
+  shulker box that faces up, which the part would keep shut;
 * a block that falls, such as concrete powder or an anvil. Gravel and sand are natural ground and
   carry.
 

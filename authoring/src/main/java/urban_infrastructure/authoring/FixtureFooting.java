@@ -51,6 +51,9 @@ final class FixtureFooting {
           "minecraft:((.*_)?concrete_powder|(chipped_|damaged_)?anvil|dragon_egg"
               + "|suspicious_(sand|gravel))");
 
+  /// The boxes whose lid a part over them would keep shut, where they face up.
+  private static final Pattern SHULKER_BOX = Pattern.compile("minecraft:(.*_)?shulker_box");
+
   /// The blocks that carry and have no full top, for a part whose foot needs one. Trapdoors and
   /// pistons are told by their states. A block that is not named is taken to have one.
   private static final Pattern NO_FULL_TOP =
@@ -67,12 +70,12 @@ final class FixtureFooting {
 
   /// Whether a part's lowest block, `foot`, can stand on a block: by its id as [#solid] has it, and
   /// by its state. A slab has a full top unless it is a bottom slab, and stairs do upside down. A
-  /// piston that faces up would push the part. A foot that needs the block under it, such as a
-  /// torch, stands only on a full top.
+  /// piston that faces up would push the part, and a shulker box that faces up would be kept shut.
+  /// A foot that needs the block under it, such as a torch, stands only on a full top.
   static boolean carries(NaturalGround ground, BlockState under, BlockState foot) {
     return solid(ground).test(under.block())
         && topped(under)
-        && !pushes(under)
+        && !inTheWay(under)
         && (!HeldBlocks.stands(foot) || fullTop(under));
   }
 
@@ -114,8 +117,12 @@ final class FixtureFooting {
     return !state.block().endsWith("_stairs") || !state.property("half", unsaid).equals("bottom");
   }
 
-  private static boolean pushes(BlockState state) {
+  private static boolean inTheWay(BlockState state) {
     String block = state.block();
+    if (SHULKER_BOX.matcher(block).matches()) {
+      // A box that does not say faces up.
+      return state.property("facing", "up").equals("up");
+    }
     boolean piston =
         block.equals("minecraft:piston")
             || block.equals("minecraft:sticky_piston")
