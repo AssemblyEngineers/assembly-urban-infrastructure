@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import earthworks.authoring.Refusal;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,9 +31,12 @@ import urban_infrastructure.SolvedSlotPoint;
 final class TypeLayoutTest {
   private static final long FLOOR = 40;
 
-  /// The built-in types and the three of the fixture, by name.
+  /// The built-in types and the three of the fixture, by name. The built-in types that lay a
+  /// structure out. A lock lays its own cells, and its tests solve `std_lock`.
   static Map<String, Element> builtIn() {
-    return TypeText.read(TypeSources.all());
+    var types = new LinkedHashMap<>(TypeText.read(TypeSources.all()));
+    types.remove("std_lock");
+    return types;
   }
 
   static StructureType.Kind kind(Element type) {

@@ -52,13 +52,13 @@ final class LibraryTest {
                     }));
 
     assertEquals(
-        List.of("bridge", "wall", "tunnel", "fixtures"),
+        List.of("bridge", "wall", "tunnel", "fixtures", "lock"),
         offered.stream()
             .filter(SolverDeclaration.class::isInstance)
             .map(each -> ((SolverDeclaration) each).kinds().getFirst().text())
             .toList());
     assertEquals(
-        List.of("bridge", "wall", "tunnel", "fixtures"),
+        List.of("bridge", "wall", "tunnel", "fixtures", "lock"),
         offered.stream()
             .filter(ToolDeclaration.class::isInstance)
             .map(each -> ((ToolDeclaration) each).kinds().getFirst().text())
@@ -69,6 +69,6 @@ final class LibraryTest {
             .filter(SurveyDeclaration.class::isInstance)
             .map(each -> ((SurveyDeclaration) each).name().text())
             .toList());
-    assertEquals(9, offered.size());
+    assertEquals(11, offered.size());
   }
 }

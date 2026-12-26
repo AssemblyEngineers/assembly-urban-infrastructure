@@ -20,10 +20,10 @@ A site writes `"urban_infrastructure:kits/modern_concrete.aekit"`.
 | ![smooth_stone_slab](kits/colors/smooth_stone_slab.svg) | `smooth_stone_slab` | `curb` |
 | ![gray_stained_glass_pane](kits/colors/gray_stained_glass_pane.svg) | `gray_stained_glass_pane` | `parapet` |
 | ![iron_block](kits/colors/iron_block.svg) | `iron_block` | `gate` |
-| ![gray_concrete](kits/colors/gray_concrete.svg) | `gray_concrete` | `footing`, `band`, `invert` |
+| ![gray_concrete](kits/colors/gray_concrete.svg) | `gray_concrete` | `footing`, `band`, `invert`, `floor` |
 | ![white_concrete](kits/colors/white_concrete.svg) | `white_concrete` | `cap`, `beam`, `rib`, `chord`, `tower`, `coping`, `tunnel_rib`, brace `crossbeam`, brace `crossbeam_joint` |
 | ![iron_bars](kits/colors/iron_bars.svg) | `iron_bars` | `cable`, `lamp_post` |
-| ![smooth_stone](kits/colors/smooth_stone.svg) | `smooth_stone` | `plinth`, `portal` |
+| ![smooth_stone](kits/colors/smooth_stone.svg) | `smooth_stone` | `plinth`, `portal`, `sill` |
 | ![sea_lantern](kits/colors/sea_lantern.svg) | `sea_lantern` | `lamp_light`, `lamp_head` |
 | ![chain](kits/colors/chain.svg) | `chain` | brace `hanger`, brace `hanger_joint` |
 | ![andesite_slab](kits/colors/andesite_slab.svg) | `andesite_slab` | brace `post`, brace `web` |
@@ -74,6 +74,12 @@ A site writes `"urban_infrastructure:kits/modern_concrete.aekit"`.
 5 wide and 5 high, with a bay of 1. A buried passage 3 wide and 3 high, its lowest clear cell on the line.
 
 ![conduit of modern_concrete](kits/modern_concrete/conduit.svg)
+
+#### `lock`
+
+3 wide and 3 high, with a bay of 1. The blocks of a lock. A lock does not draw this as it stands: its walls are the wall beside the middle with the coping over it, its floor is under the middle, and over the floor in the middle are the sill and then the gate.
+
+![lock of modern_concrete](kits/modern_concrete/lock.svg)
 
 ### Braces
 
@@ -153,8 +159,8 @@ A site writes `"urban_infrastructure:kits/plain_stone.aekit"`.
 | ![polished_andesite_slab](kits/colors/polished_andesite_slab.svg) | `polished_andesite_slab` | `curb`, brace `crossbeam` |
 | ![stone_brick_wall](kits/colors/stone_brick_wall.svg) | `stone_brick_wall` | `parapet`, brace `post` |
 | ![dark_oak_planks](kits/colors/dark_oak_planks.svg) | `dark_oak_planks` | `gate`, `chord` |
-| ![cobblestone](kits/colors/cobblestone.svg) | `cobblestone` | `footing`, `invert` |
-| ![polished_andesite](kits/colors/polished_andesite.svg) | `polished_andesite` | `cap`, `beam`, `anchorage`, `band`, `tunnel_rib`, brace `crossbeam`, brace `crossbeam_joint` |
+| ![cobblestone](kits/colors/cobblestone.svg) | `cobblestone` | `footing`, `invert`, `floor` |
+| ![polished_andesite](kits/colors/polished_andesite.svg) | `polished_andesite` | `cap`, `beam`, `anchorage`, `band`, `tunnel_rib`, `sill`, brace `crossbeam`, brace `crossbeam_joint` |
 | ![smooth_stone](kits/colors/smooth_stone.svg) | `smooth_stone` | `rib`, `plinth`, `coping`, `portal` |
 | ![iron_bars](kits/colors/iron_bars.svg) | `iron_bars` | `cable`, brace `hanger`, brace `hanger_joint` |
 | ![glowstone](kits/colors/glowstone.svg) | `glowstone` | `lamp_light` |
@@ -211,6 +217,12 @@ A site writes `"urban_infrastructure:kits/plain_stone.aekit"`.
 5 wide and 5 high, with a bay of 1. A buried passage 3 wide and 3 high, its lowest clear cell on the line.
 
 ![conduit of plain_stone](kits/plain_stone/conduit.svg)
+
+#### `lock`
+
+3 wide and 3 high, with a bay of 1. The blocks of a lock. A lock does not draw this as it stands: its walls are the wall beside the middle with the coping over it, its floor is under the middle, and over the floor in the middle are the sill and then the gate.
+
+![lock of plain_stone](kits/plain_stone/lock.svg)
 
 ### Braces
 
