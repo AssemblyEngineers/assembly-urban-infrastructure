@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -427,6 +428,21 @@ final class FixtureSolverTest {
     site.replaceable.add("garden:reeds");
 
     assertEquals(List.of(), skipsUnder(site, "garden:reeds"));
+  }
+
+  @Test
+  void aSavedFileThatIsDamagedSaysNothingOfWhereAPartStands() {
+    var site = FixtureSite.path(48);
+    site.states.put(at(24, 40, 0), new BlockState("minecraft:barrel", Map.of()));
+    site.build(site.solved());
+    site.replaceable.add("garden:reeds");
+    // The checksum at the file's end no longer fits, and all before it still reads.
+    ByteBuffer saved = site.files.get("solved");
+    var damaged = ByteBuffer.allocate(saved.remaining()).put(saved.duplicate()).flip();
+    damaged.put(damaged.limit() - 1, (byte) (damaged.get(damaged.limit() - 1) + 1));
+    site.files.put("solved", damaged);
+
+    assertEquals(List.of("24 0 no_bearing"), skipsUnder(site, "garden:reeds"));
   }
 
   @Test

@@ -1292,6 +1292,118 @@ def parts_of_another_kit_on_a_street(runtime, target):
         assert edge not in {z for _, _, z in cells["arms"]}
 
 
+def parts_without_blocks_on_a_street(runtime, target):
+    """A part with no cells leaves its place out, whether it is the element's own part or the one
+    that another gives way to."""
+    ae = runtime / "ae"
+    (_, _, median) = STREET.points["median"][0]
+    road = sum(STREET.points["near_roadway_z"]) // 2
+    members = ("carries = road", 'kit = "kits/signs.aekit"', "faces = road", "every = 8", "to = 48")
+    sides = ("side = both", f"offset = {median - road}")
+    design = fixtures("named", *members, *sides, "part = nothing")
+    design += fixtures("arms", *members, *sides, "part = arms")
+    kit = SIGN_KIT.replace("part arms {\n", "part arms {\n  else = nothing\n")
+
+    with private_site(target) as site:
+        inputs = on_the_street(site, design)
+        (site / "data/kits/signs.aekit").write_text(kit + "\npart nothing {\n  cells = []\n}\n")
+        designs = {
+            "road": ("road.ae", ROAD_FILES),
+            "named": ("bridge.ae", STRUCTURE_FILES),
+            "arms": ("bridge.ae", STRUCTURE_FILES),
+        }
+        summaries = fixture_bridge.solve_and_accept(ae, site, inputs, designs)
+        none = "0 of 14 places take a part. Skipped: no_blocks 14."
+        assert summaries["named"] == none + CHECKED, summaries
+        half = "7 of 14 places take a part. Skipped: no_blocks 7."
+        assert summaries["arms"] == half + CHECKED, summaries
+
+
+def lamps_on_a_bent_road(runtime, target):
+    """A road with one right-angle bend, drawn from either end. Every lamp's arm reaches to the road
+    beside it, though on the inside of the bend the other leg lies across the line too."""
+    ae = runtime / "ae"
+    ground = STREET.points["median"][0][1]
+    head = shipped_kits.block_of(shipped_kits.read("plain_stone").roles["lamp_head"])[0]
+    members = ("carries = road", "part = lamp_single", "faces = road", "every = 8")
+    design = fixtures("lamps", *members, "side = both", "offset = 5")
+    designs = {"road": ("road.ae", ROAD_FILES), "lamps": ("bridge.ae", STRUCTURE_FILES)}
+    corners = [(6, 6), (24, 24), (6, 42)]
+
+    for drawn in (corners, corners[::-1]):
+        with private_site(target) as site:
+            inputs = on_the_street(site, design)
+            line = ", ".join(f"[{x}, {ground}, {z}]" for x, z in drawn)
+            (site / "road.ae").write_text(
+                f"road road {{\n  line = [{line}]\n  radius = [6]\n  width = 7\n"
+                '  kit = "kits/street_road.aekit"\n}\n'
+            )
+            summaries = fixture_bridge.solve_and_accept(ae, site, inputs, designs)
+            skipped = "17 of 18 places take a part. Skipped: in_roadway 1."
+            assert summaries["lamps"] == skipped + CHECKED, (drawn, summaries)
+            cells, _ = planned(ae, site, inputs)
+
+        paved = columns(cells["road"])
+        posts = {(x, z) for x, y, z in cells["lamps"] if y == ground + 1}
+        heads = [(x, z) for (x, y, z), block in cells["lamps"].items() if block == head]
+        assert len(heads) == len(posts) == 17, (drawn, sorted(posts), sorted(heads))
+
+        def off(x, z):
+            return min((x - a) ** 2 + (z - b) ** 2 for a, b in paved)
+
+        for x, z in heads:
+            beside = ((x - 1, z), (x + 1, z), (x, z - 1), (x, z + 1))
+            [post] = [at for at in beside if at in posts]
+            assert off(x, z) <= off(*post), (drawn, (x, z), post)
+
+
+def lamps_on_decks_with_no_wall_at_the_edge(runtime, target):
+    """A kit can draw a deck with nothing over it, or a walkway outside its walls. At the parapet
+    slot of either, a lamp's arm reaches in from the edge. On the flat deck the shipped lamp's arm
+    hangs in the clear height, so it takes a lamp one block taller."""
+    ae = runtime / "ae"
+    kit = (ROOT / "library/data/kits/plain_stone.aekit").read_text()
+    kit = kit.replace("kit plain_stone {", "kit bare {")
+    start = kit.index("section deck_7 {")
+    end = kit.index("\n}\n", start) + 3
+    posts = "".join(f"    {{ at = [0, {up}, 0] role = lamp_post }},\n" for up in range(5))
+    tall = (
+        f"\npart tall_lamp {{\n  cells = [\n{posts}"
+        "    { at = [0, 4, 1] role = lamp_post },\n"
+        "    { at = [0, 5, 1] role = lamp_head }\n  ]\n}\n"
+    )
+    head = shipped_kits.block_of(shipped_kits.read("plain_stone").roles["lamp_head"])[0]
+    z = 41
+    bridge = fixture_bridge.bridge(
+        "arch",
+        (f"path = [[4, 8, {z}], [44, 8, {z}]]", "width = 7", 'kit = "kits/bare.aekit"'),
+    )
+    flat = 'at = [3, 0]\n  rows = ["ddddddd"]'
+    walkway = 'at = [3, 1]\n  rows = [".p...p.", "ddddddd"]'
+    members = ("carries = arch", "slot = parapet", "faces = road", "every = 8")
+    members += ('kit = "kits/bare.aekit"',)
+
+    for rows, part, said, heads_at in (
+        (flat, "lamp_single", "0 of 12 places take a part. Skipped: in_roadway 12.", []),
+        (flat, "tall_lamp", "12 of 12 places take a part.", [-2, 2] * 6),
+        (walkway, "lamp_single", "12 of 12 places take a part.", [-2, 2] * 6),
+    ):
+        with private_site(target) as site:
+            inputs = on_the_street(site, bridge)
+            (site / "road.ae").unlink()
+            drawn = f"section deck_7 {{\n  bay = 1\n  {rows}\n}}\n"
+            (site / "data/kits/bare.aekit").write_text(kit[:start] + drawn + kit[end:] + tall)
+            (site / "lamps.ae").write_text(fixtures("lamps", *members, f"part = {part}"))
+            summaries = fixture_bridge.solve_and_accept(ae, site, inputs, LAMPS_ON_ARCH)
+            assert summaries["lamps"] == said + CHECKED, (part, rows, summaries)
+            if not heads_at:
+                continue
+            cells, _ = planned(ae, site, inputs)
+
+        heads = sorted(at[2] - z for at, block in cells["lamps"].items() if block == head)
+        assert heads == sorted(heads_at), (part, rows, heads)
+
+
 def lamps_on_a_climbing_curve(runtime, target):
     """The bridge of the proof case `climbing-curve` with two-armed lamps at its parapet slots. With
     a road on one side of each, every one gives way to the lamp with one head, which stands on the
@@ -1546,5 +1658,8 @@ FIXTURE_CHECKS = (
     lamps_give_way_to_bollards_in_tall_grass,
     lamps_on_a_street,
     parts_of_another_kit_on_a_street,
+    parts_without_blocks_on_a_street,
+    lamps_on_a_bent_road,
+    lamps_on_decks_with_no_wall_at_the_edge,
     lamps_on_a_climbing_curve,
 )
