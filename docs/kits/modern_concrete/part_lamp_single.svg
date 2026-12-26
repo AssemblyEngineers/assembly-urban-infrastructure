@@ -1,6 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="52" height="148" viewBox="0 0 52 148">
+<svg xmlns="http://www.w3.org/2000/svg" width="84" height="180" viewBox="0 0 84 180">
 <title>modern_concrete part_lamp_single</title>
 <g stroke-width="1" stroke-linejoin="round">
+<polygon fill="#9fb4c4" stroke="#5f6c75" points="23,171 27,171 27,139 23,139"/>
+<polygon fill="#b4c4d0" stroke="#6c757c" points="23,139 27,139 29,137 25,137"/>
+<polygon fill="#778793" stroke="#475158" points="27,171 29,169 29,137 27,139"/>
 <polygon fill="#9fb4c4" stroke="#5f6c75" points="23,139 27,139 27,107 23,107"/>
 <polygon fill="#b4c4d0" stroke="#6c757c" points="23,107 27,107 29,105 25,105"/>
 <polygon fill="#778793" stroke="#475158" points="27,139 29,137 29,105 27,107"/>
@@ -10,8 +13,41 @@
 <polygon fill="#9fb4c4" stroke="#5f6c75" points="23,75 27,75 27,43 23,43"/>
 <polygon fill="#b4c4d0" stroke="#6c757c" points="23,43 27,43 29,41 25,41"/>
 <polygon fill="#778793" stroke="#475158" points="27,75 29,73 29,41 27,43"/>
-<polygon fill="#a9e0d4" stroke="#65867f" points="2,50 34,50 34,18 2,18"/>
-<polygon fill="#bbe6dd" stroke="#708a84" points="2,18 34,18 50,2 18,2"/>
-<polygon fill="#7ea89f" stroke="#4b645f" points="34,50 50,34 50,2 34,18"/>
+<polygon fill="#9fb4c4" stroke="#5f6c75" points="27,71 33,71 33,67 27,67"/>
+<polygon fill="#b4c4d0" stroke="#6c757c" points="27,67 33,67 35,65 29,65"/>
+<polygon fill="#778793" stroke="#475158" points="33,71 35,69 35,65 33,67"/>
+<polygon fill="#9fb4c4" stroke="#5f6c75" points="27,51 33,51 33,47 27,47"/>
+<polygon fill="#b4c4d0" stroke="#6c757c" points="27,47 33,47 35,45 29,45"/>
+<polygon fill="#778793" stroke="#475158" points="33,51 35,49 35,45 33,47"/>
+<polygon fill="#9fb4c4" stroke="#5f6c75" points="33,75 37,75 37,43 33,43"/>
+<polygon fill="#b4c4d0" stroke="#6c757c" points="33,43 37,43 39,41 35,41"/>
+<polygon fill="#778793" stroke="#475158" points="37,75 39,73 39,41 37,43"/>
+<polygon fill="#9fb4c4" stroke="#5f6c75" points="37,71 41,71 41,67 37,67"/>
+<polygon fill="#b4c4d0" stroke="#6c757c" points="37,67 41,67 43,65 39,65"/>
+<polygon fill="#778793" stroke="#475158" points="41,71 43,69 43,65 41,67"/>
+<polygon fill="#9fb4c4" stroke="#5f6c75" points="37,51 41,51 41,47 37,47"/>
+<polygon fill="#b4c4d0" stroke="#6c757c" points="37,47 41,47 43,45 39,45"/>
+<polygon fill="#778793" stroke="#475158" points="41,51 43,49 43,45 41,47"/>
+<polygon fill="#9fb4c4" stroke="#5f6c75" points="41,71 45,71 45,67 41,67"/>
+<polygon fill="#b4c4d0" stroke="#6c757c" points="41,67 45,67 47,65 43,65"/>
+<polygon fill="#778793" stroke="#475158" points="45,71 47,69 47,65 45,67"/>
+<polygon fill="#9fb4c4" stroke="#5f6c75" points="41,51 45,51 45,47 41,47"/>
+<polygon fill="#b4c4d0" stroke="#6c757c" points="41,47 45,47 47,45 43,45"/>
+<polygon fill="#778793" stroke="#475158" points="45,51 47,49 47,45 45,47"/>
+<polygon fill="#9fb4c4" stroke="#5f6c75" points="45,75 49,75 49,43 45,43"/>
+<polygon fill="#b4c4d0" stroke="#6c757c" points="45,43 49,43 51,41 47,41"/>
+<polygon fill="#778793" stroke="#475158" points="49,75 51,73 51,41 49,43"/>
+<polygon fill="#9fb4c4" stroke="#5f6c75" points="49,71 55,71 55,67 49,67"/>
+<polygon fill="#b4c4d0" stroke="#6c757c" points="49,67 55,67 57,65 51,65"/>
+<polygon fill="#778793" stroke="#475158" points="55,71 57,69 57,65 55,67"/>
+<polygon fill="#9fb4c4" stroke="#5f6c75" points="49,51 55,51 55,47 49,47"/>
+<polygon fill="#b4c4d0" stroke="#6c757c" points="49,47 55,47 57,45 51,45"/>
+<polygon fill="#778793" stroke="#475158" points="55,51 57,49 57,45 55,47"/>
+<polygon fill="#9fb4c4" stroke="#5f6c75" points="55,75 59,75 59,43 55,43"/>
+<polygon fill="#b4c4d0" stroke="#6c757c" points="55,43 59,43 61,41 57,41"/>
+<polygon fill="#778793" stroke="#475158" points="59,75 61,73 61,41 59,43"/>
+<polygon fill="#a9e0d4" stroke="#65867f" points="34,50 66,50 66,18 34,18"/>
+<polygon fill="#bbe6dd" stroke="#708a84" points="34,18 66,18 82,2 50,2"/>
+<polygon fill="#7ea89f" stroke="#4b645f" points="66,50 82,34 82,2 66,18"/>
 </g>
 </svg>

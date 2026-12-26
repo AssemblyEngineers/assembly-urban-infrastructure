@@ -1,0 +1,283 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeSet;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.lowering.Anchor;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Key;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.lowering.Place;
+import org.assemblyengine.extension.api.lowering.Section;
+import org.assemblyengine.extension.api.lowering.Slot;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Path;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.extension.api.space.Side;
+import org.junit.jupiter.api.Test;
+import urban_infrastructure.Bridge;
+import urban_infrastructure.Fixtures;
+import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedCell;
+import urban_infrastructure.SolvedInputs;
+import urban_infrastructure.SolvedLine;
+import urban_infrastructure.SolvedSlotPoint;
+import urban_infrastructure.SolvedSupport;
+
+/// Parts that face the road, beside a road and at the slot of a structure. A sign reaches to its
+/// right, arms to both sides with the sign as their `else`, and a bollard to neither.
+final class FixtureRoadFacingTest {
+  /// Where the top of each part of the test kit lies over its foot.
+  private static final int TOP = 4;
+
+  private static final int LENGTH = 24;
+
+  @Test
+  void armsStandBetweenTwoRoadwaysAndGiveWayToTheSignAtAnOuterEdge() {
+    var site = street("arms", "both", 8);
+
+    Solved solved = site.solvedFile();
+
+    // Outside the first roadway, at z -8, the board reaches to +z and in the median both do.
+    assertEquals(List.of(-7L), boards(solved, -8));
+    assertEquals(List.of(7L, 9L), boards(solved, 8));
+    assertEquals(List.of("sign", "arms"), parts(solved).subList(0, 2));
+  }
+
+  @Test
+  void aSignIsTurnedToTheRoadFromEitherSideOfIt() {
+    // Left of the line its own right is the road's side. At z 24, past both roadways, it is not.
+    assertEquals(List.of(-7L), boards(street("sign", "left", 8).solvedFile(), -8));
+    assertEquals(List.of(23L), boards(street("sign", "right", 24).solvedFile(), 24));
+  }
+
+  @Test
+  void aSignInAMedianKeepsTheSideItHasToday() {
+    assertEquals(List.of(9L), boards(street("sign", "right", 8).solvedFile(), 8));
+  }
+
+  @Test
+  void aTwoSidedPartWithNoElseIsSkippedWhereOnlyOneSideHasARoad() {
+    var site = street("pylon", "both", 8);
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(
+        List.of("0 1 no_roadway_there", "8 1 no_roadway_there", "16 1 no_roadway_there"),
+        FixtureSite.skips(solved, Fixtures.PART_ENTRY));
+    assertEquals(
+        List.of(8L),
+        FixtureSite.set(solved, Fixtures.PART_TAG).stream()
+            .filter(at -> at.y() == 41)
+            .map(Position::z)
+            .distinct()
+            .toList());
+  }
+
+  @Test
+  void anElseThatLeadsInACircleEndsAsASkip() {
+    var site = street("seesaw", "left", 8);
+
+    assertEquals(
+        List.of("0 1 no_roadway_there", "8 1 no_roadway_there", "16 1 no_roadway_there"),
+        FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
+  @Test
+  void aBollardStandsWithNoRoadAndASignDoesNot() {
+    var bollard = FixtureSite.path(8);
+    bollard.lamps.put("faces", Fixtures.FACES_ROAD);
+    var sign = FixtureSite.path(8);
+    sign.lamps.put("faces", Fixtures.FACES_ROAD);
+    sign.lamps.put("part", "sign");
+
+    assertEquals(List.of(), FixtureSite.skips(bollard.solvedFile(), Fixtures.PART_ENTRY));
+    assertEquals(
+        List.of("0 0 no_roadway_there"), FixtureSite.skips(sign.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
+  @Test
+  void withoutFacesOrWithFacesLineThePartsFaceTheWayTheLineRuns() {
+    var left = street("arms", "left", 8);
+    left.lamps.remove("faces");
+    var line = street("sign", "right", 24);
+    line.lamps.put("faces", Fixtures.FACES_LINE);
+
+    assertEquals(List.of(-9L, -7L), boards(left.solvedFile(), -8));
+    assertEquals(List.of(25L), boards(line.solvedFile(), 24));
+  }
+
+  @Test
+  void aSlotOfAStructureOnItsOwnPathFacesTheDeckBetweenItsEdges() {
+    var site = parapets(structure(Optional.empty()), "arms");
+
+    Solved solved = site.solvedFile();
+
+    // The parapets stand at z -2 and 2, so each side gives way to a sign turned inward.
+    assertEquals(List.of(-1L), boards(solved, -2));
+    assertEquals(List.of(1L), boards(solved, 2));
+  }
+
+  @Test
+  void atAStepTheDeckUnderAParapetIsNoRoadway() {
+    // Past each parapet its column goes on a step lower, with two blocks of deck under the wall.
+    var site = parapets(structure(Optional.empty(), 3), "arms");
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(List.of(-1L), boards(solved, -2));
+    assertEquals(List.of(1L), boards(solved, 2));
+  }
+
+  @Test
+  void aSlotOfAStructureThatCarriesARoadFacesThatRoadAndNotItsOwnBlocks() {
+    var road = new Box(new Position(0, 40, 6), new Position(LENGTH, 40, 8));
+    var site = parapets(structure(Optional.of(road)), "sign");
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(List.of(-1L), boards(solved, -2));
+    assertEquals(List.of(3L), boards(solved, 2));
+  }
+
+  @Test
+  void aPlaceOverTheDeckIsInTheRoadwayOfAPartThatFacesTheRoad() {
+    var facing = parapets(structure(Optional.empty()), "bollard");
+    facing.lamps.put("slot", "middle");
+    var line = parapets(structure(Optional.empty()), "bollard");
+    line.lamps.put("slot", "middle");
+    line.lamps.remove("faces");
+
+    assertEquals(
+        List.of("0 0 in_roadway", "8 0 in_roadway", "16 0 in_roadway", "24 0 in_roadway"),
+        FixtureSite.skips(facing.solvedFile(), Fixtures.PART_ENTRY));
+    assertEquals(List.of(), FixtureSite.skips(line.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
+  /// A road 5 wide that runs east along z 0 and back along z 16, so it has a roadway on each side
+  /// of z 8, with parts every 8 stations of the first leg.
+  private static FixtureSite street(String part, String side, long offset) {
+    var site = FixtureSite.carrying("road");
+    site.road.put(
+        "line",
+        List.of(
+            new Position(0, 40, 0),
+            new Position(48, 40, 0),
+            new Position(48, 40, 16),
+            new Position(0, 40, 16)));
+    site.lamps.put("part", part);
+    site.lamps.put("faces", Fixtures.FACES_ROAD);
+    site.lamps.put("side", Map.of("left", 0, "right", 1, "both", Fixtures.SIDE_BOTH).get(side));
+    site.lamps.put("offset", offset);
+    site.lamps.put("every", 8L);
+    site.lamps.put("to", 16L);
+    return site;
+  }
+
+  private static FixtureSite parapets(ByteBuffer arch, String part) {
+    var site = FixtureSite.carrying("arch");
+    site.arch = arch;
+    site.lamps.put("slot", "parapet");
+    site.lamps.put("part", part);
+    site.lamps.put("faces", Fixtures.FACES_ROAD);
+    site.lamps.put("every", 8L);
+    return site;
+  }
+
+  /// The solved file of a structure along +x: a deck at z -1 to 1, a curb and a parapet on it at z
+  /// -2 and 2, with a slot `parapet` in each parapet and a slot `middle` over the deck.
+  ///
+  /// @param carried the box of the road it carries
+  private static ByteBuffer structure(Optional<Box> carried) {
+    return structure(carried, 0);
+  }
+
+  /// @param step how far from the line on each side a parapet's step stands, two blocks of deck
+  ///   with a wall on them, or 0 for none
+  private static ByteBuffer structure(Optional<Box> carried, long step) {
+    var corners = List.of(new Position(0, 40, 0), new Position(LENGTH, 40, 0));
+    var name = new Name("deck");
+    var stone = new BlockState("minecraft:stone_bricks", Map.of());
+    var surface = Part.of(Bridge.SURFACE, "deck", stone);
+    var edge = Part.of(Bridge.EDGE, "deck", stone);
+    var slots =
+        List.of("middle", "parapet_left", "parapet_right").stream()
+            .map(slot -> new Slot(new Name(slot), 0, 1, 8, Optional.of(name)))
+            .toList();
+    var sweep =
+        new Form.Sweep(
+            corners.stream().<Anchor>map(Anchor.At::new).toList(),
+            List.of(0L, 0L),
+            Path.Laying.WALKED,
+            List.of(),
+            slots,
+            List.of(
+                new Key(
+                    new Place.Station(0),
+                    List.of(new Section(0, 0, 0, surface, Optional.of(name))))),
+            List.of());
+
+    var cells = new ArrayList<SolvedCell>();
+    var points = new ArrayList<List<SolvedSlotPoint>>();
+    for (long z : new long[] {0, -2, 2}) {
+      var row = new ArrayList<SolvedSlotPoint>();
+      for (int x = 0; x <= LENGTH; x += 8) {
+        row.add(new SolvedSlotPoint(x, new Position(x, 41, z), Side.EAST));
+      }
+      points.add(row);
+    }
+    for (long x = 0; x <= LENGTH; x++) {
+      for (long z = -2; z <= 2; z++) {
+        if (z != 0) {
+          cells.add(new SolvedCell(new Position(x, 40, z), null, surface));
+        }
+      }
+      cells.add(new SolvedCell(new Position(x, 41, -2), null, edge));
+      cells.add(new SolvedCell(new Position(x, 41, 2), null, edge));
+      for (long z : step == 0 ? new long[0] : new long[] {-step, step}) {
+        cells.add(new SolvedCell(new Position(x, 38, z), null, surface));
+        cells.add(new SolvedCell(new Position(x, 39, z), null, surface));
+        cells.add(new SolvedCell(new Position(x, 40, z), null, edge));
+      }
+    }
+
+    var line = new SolvedLine(LENGTH + 1, 0, LENGTH, sweep, points, List.of());
+    var inputs = new SolvedInputs(new Name("bridge_of_another"), digest("deck"));
+    carried.ifPresent(box -> inputs.with(new Name("carries"), digest("road")));
+    return SolvedWriter.write(1, inputs, null, line, cells, carried.stream().toList());
+  }
+
+  private static ByteBuffer digest(String of) {
+    try {
+      var sha = MessageDigest.getInstance("SHA-256");
+      return ByteBuffer.wrap(sha.digest(of.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException missing) {
+      throw new AssertionError(missing);
+    }
+  }
+
+  /// The z of each block that reaches from a post at a z, at its top.
+  private static List<Long> boards(Solved solved, long post) {
+    var found = new TreeSet<Long>();
+    for (Position at : FixtureSite.set(solved, Fixtures.PART_TAG)) {
+      if (at.y() > 40 + TOP && Math.abs(at.z() - post) == 1) {
+        found.add(at.z());
+      }
+    }
+    return List.copyOf(found);
+  }
+
+  private static List<String> parts(Solved solved) {
+    return solved.line().supports().stream().map(SolvedSupport::part).toList();
+  }
+}

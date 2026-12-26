@@ -11,6 +11,9 @@ enum FixtureSkip {
   KEEP_BOX,
   PROTECTED,
   IN_ROADWAY,
+  /// With `faces = road`, no part of the element's chain fits the sides of the place that have
+  /// roadway.
+  NO_ROADWAY_THERE,
   /// The host's blocks fill the place and the three cells over it.
   NO_ROOM,
   IN_WATER,

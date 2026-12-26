@@ -34,42 +34,48 @@ final class FixturePlacement {
 
   /// One spot and what stands there.
   ///
+  /// @param part the name of the part that stands there, or of the element's for a skipped spot
   /// @param cells the part's blocks where they go, none for a skipped spot
   /// @param skip why the spot was skipped, empty when a part stands there
-  record Place(FixtureSpots.Spot spot, Map<Position, Part> cells, Optional<FixtureSkip> skip) {}
+  record Place(
+      FixtureSpots.Spot spot, String part, Map<Position, Part> cells, Optional<FixtureSkip> skip) {}
 
   /// The places of the spots, in their order. Of two parts that would overlap, the first stands.
   ///
   /// @param pouring the spots to leave out, as their parts would pour water out
   static List<Place> place(
       FixtureSpots spots,
-      FixturePart part,
+      FixtureParts parts,
       FixtureWorld world,
       FixtureLimits limits,
       Set<FixtureSpots.Spot> pouring) {
     var placement = new FixturePlacement(world, limits, pouring);
     var places = new ArrayList<Place>();
     for (FixtureSpots.Spot spot : spots.spots()) {
-      places.add(placement.place(spot, part.facing(spot.facing()), spots.atSlot()));
+      places.add(placement.place(spot, parts, spots.atSlot()));
     }
     return places;
   }
 
-  private Place place(FixtureSpots.Spot spot, Map<Position, Part> offsets, boolean atSlot) {
+  private Place place(FixtureSpots.Spot spot, FixtureParts parts, boolean atSlot) {
     if (spot.unlaid()) {
-      return skipped(spot, FixtureSkip.TIGHT_BEND);
+      return skipped(spot, parts, FixtureSkip.TIGHT_BEND);
     }
     Position origin = spot.at();
     if (atSlot && world.host().containsKey(origin)) {
       Optional<Position> above = above(origin);
       if (above.isEmpty()) {
-        return skipped(spot, FixtureSkip.NO_ROOM);
+        return skipped(spot, parts, FixtureSkip.NO_ROOM);
       }
       origin = above.get();
     }
 
+    Optional<FixtureParts.Stand> stand = parts.at(spot);
+    if (stand.isEmpty()) {
+      return skipped(spot, parts, FixtureSkip.NO_ROADWAY_THERE);
+    }
     var cells = new LinkedHashMap<Position, Part>();
-    for (var offset : offsets.entrySet()) {
+    for (var offset : stand.get().cells().entrySet()) {
       Position by = offset.getKey();
       cells.put(
           new Position(origin.x() + by.x(), origin.y() + by.y(), origin.z() + by.z()),
@@ -79,14 +85,14 @@ final class FixturePlacement {
         unfit(cells)
             .or(() -> Optional.of(FixtureSkip.WOULD_POUR).filter(_ -> pouring.contains(spot)));
     if (skip.isPresent()) {
-      return skipped(spot, skip.get());
+      return skipped(spot, parts, skip.get());
     }
     taken.addAll(cells.keySet());
-    return new Place(spot, cells, Optional.empty());
+    return new Place(spot, stand.get().part(), cells, Optional.empty());
   }
 
-  private static Place skipped(FixtureSpots.Spot spot, FixtureSkip skip) {
-    return new Place(spot, Map.of(), Optional.of(skip));
+  private static Place skipped(FixtureSpots.Spot spot, FixtureParts parts, FixtureSkip skip) {
+    return new Place(spot, parts.named(), Map.of(), Optional.of(skip));
   }
 
   /// The first cell over a point that is free, at most [#RAISE] up. A cell that the host empties

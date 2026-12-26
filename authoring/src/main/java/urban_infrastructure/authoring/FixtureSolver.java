@@ -89,7 +89,7 @@ final class FixtureSolver implements Solver {
     FixtureSpots spots = FixtureSpots.read(problem);
     Element element = problem.element();
     Kit kit = element.kitOrDefault(StructureMembers.KIT);
-    FixturePart part = FixturePart.read(problem, kit);
+    FixtureParts parts = FixtureParts.read(problem, kit, spots);
     Optional<Part> link = link(problem, kit);
 
     NaturalGround ground = NaturalGround.read(problem);
@@ -102,7 +102,8 @@ final class FixtureSolver implements Solver {
             taken -> stranded(problem, record, before, taken),
             under -> givesWay(problem, record, before, under));
     FixtureLimits limits = FixtureLimits.read(problem, spots.roadway());
-    Function<Pouring, Layout> laying = pouring -> layout(spots, part, link, world, limits, pouring);
+    Function<Pouring, Layout> laying =
+        pouring -> layout(spots, parts, link, world, limits, pouring);
 
     Watered watered = watered(problem, laying, world, record, before);
     Layout layout = watered.layout();
@@ -309,13 +310,13 @@ final class FixtureSolver implements Solver {
 
   private static Layout layout(
       FixtureSpots spots,
-      FixturePart part,
+      FixtureParts parts,
       Optional<Part> link,
       FixtureWorld world,
       FixtureLimits limits,
       Pouring pouring) {
     List<FixturePlacement.Place> places =
-        FixturePlacement.place(spots, part, world, limits, pouring.parts());
+        FixturePlacement.place(spots, parts, world, limits, pouring.parts());
     var set = new TreeMap<Position, Part>(FixtureChanges.ORDER);
     places.forEach(place -> set.putAll(place.cells()));
     List<FixtureRuns.Run> runs = List.of();
@@ -449,9 +450,8 @@ final class FixtureSolver implements Solver {
     FixtureSpots spots = layout.spots();
     Element element = problem.element();
     var records = new ArrayList<SolvedSupport>();
-    String part = element.name(Fixtures.PART.name()).text();
     for (FixturePlacement.Place place : layout.places()) {
-      records.add(record(part, place));
+      records.add(record(place));
     }
     for (FixtureRuns.Run run : layout.runs()) {
       if (run.skip().isPresent()) {
@@ -477,8 +477,9 @@ final class FixtureSolver implements Solver {
     return new SolvedLine(spots.stations(), spots.first(), spots.last(), sweep, List.of(), records);
   }
 
-  private static SolvedSupport record(String part, FixturePlacement.Place place) {
+  private static SolvedSupport record(FixturePlacement.Place place) {
     FixtureSpots.Spot spot = place.spot();
+    String part = place.part();
     if (place.skip().isPresent()) {
       return SolvedSupport.skipped(
           Fixtures.PART_ENTRY, part, spot.station(), spot.side(), place.skip().get().token());

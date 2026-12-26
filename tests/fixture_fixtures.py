@@ -6,6 +6,7 @@ import re
 import shutil
 
 import fixture_bridge
+import fixture_viaduct
 from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import run
 from fixture_capture import AIR, family, planned_cells, save_capture
@@ -14,6 +15,8 @@ from fixture_publication import private_site
 from fixture_road import ROAD_FILES
 from fixture_runtime import ROOT
 from fixture_wall import Walled, cells_of_capture, differences, wall
+from proof.catalog import CASES as PROOF_CASES
+import shipped_kits
 
 # How the review of solved fixtures ends: the rows of the check that ran.
 CHECKED = (
@@ -222,6 +225,10 @@ def lamps_in_a_parapet(runtime, target):
     def lamp_columns(z):
         return sorted((x, z + side) for x in (2, 10, 18, 26) for side in (-2, 2))
 
+    def with_arms(z):
+        # Without `faces`, the arm of each lamp is to the right of the line, which runs east.
+        return sorted((x, z + side) for x, z in lamp_columns(z) for side in (0, 1))
+
     with private_site(target) as site:
         fixture_bridge.prepare(site, fixture_bridge.own("arch", 16))
         (site / "lamps.ae").write_text(lamps)
@@ -236,7 +243,7 @@ def lamps_in_a_parapet(runtime, target):
         cells, report = planned(ae, site, inputs)
         assert report["lamps"] == {"parts_placed": 8, "parts_skipped": 0, "runs_left_out": 0}, report
         found = cells["lamps"]
-        assert columns(found) == lamp_columns(16), columns(found)
+        assert columns(found) == with_arms(16), columns(found)
         # Each lamp starts on the block over its parapet.
         for x, z in lamp_columns(16):
             lowest = min(y for one, y, other in found if (one, other) == (x, z))
@@ -246,7 +253,7 @@ def lamps_in_a_parapet(runtime, target):
         summaries = fixture_bridge.solve_and_accept(ae, site, inputs, designs)
         assert summaries["lamps"] == "8 of 8 places take a part." + CHECKED, summaries
         cells, _ = planned(ae, site, inputs)
-        assert columns(cells["lamps"]) == lamp_columns(14), columns(cells["lamps"])
+        assert columns(cells["lamps"]) == with_arms(14), columns(cells["lamps"])
 
 
 def lamps_under_a_crown(runtime, target):
@@ -403,13 +410,13 @@ def moving_a_built_bridge(runtime, target):
     with private_site(target) as site:
         lamps, first = lamps_built_on_a_bridge(ae, site)
         stood = cells_of_capture(site, first[3])
-        snow = snow_on(lamps)
+        snow = snow_on((x, y, z) for x, y, z in lamps if y == DECK + 6)
         snowed = with_hand_built(site, with_snow(site, first), snow)
 
         (site / "bridge.ae").write_text(fixture_bridge.own("arch", 14))
         summaries = fixture_bridge.solve_and_accept(ae, site, snowed, LAMPS_ON_ARCH)
-        # The snow over the lamps at z 14 is over the new deck, where the bridge clears it anyway.
-        # The snow over the lamps at z 18 hangs on them alone, and is counted with them.
+        # The snow over the heads at z 15 is over the new deck, where the bridge clears it anyway.
+        # The snow over the heads at z 19 hangs on the lamps alone, and is counted with them.
         said = left_on_nothing(len(lamps) + len(snow) // 2, "dark_oak_fence", (2, DECK + 2, 14))
         assert summaries["arch"].endswith(said), summaries
         assert summaries["lamps"] == "8 of 8 places take a part." + CHECKED, summaries
@@ -708,7 +715,7 @@ def a_carried_road_and_lamps_on_a_widened_bridge(runtime, target):
         road = {at: content for at, content in stood.items() if at[1] == DECK and 14 <= at[2] <= 18}
         assert all(now[at] == content for at, content in road.items()), differences(now, stood)
         posts = [at for at, content in now.items() if content["block"] == BOLLARD]
-        assert {z for _, _, z in posts} == {11, 21}, sorted(posts)
+        assert {z for _, _, z in posts} == {11, 12, 21, 22}, sorted(posts)
 
         (site / "bridge.ae").write_text(narrow)
         fixture_bridge.solve_and_accept(ae, site, moved, LAMPS_ON_ARCH)
@@ -1130,6 +1137,216 @@ def bollards_stay_on_blocks_that_nothing_holds_up(runtime, target):
         assert world.build("built_in_air") == {}
 
 
+# The stand-in road of the proof terrain `street`, 7 wide: out along one carriageway and back along
+# the other, so that one element of fixtures has roadway on both sides of the median.
+STREET = PROOF_CASES["lamps"]
+STREET_ROAD_KIT = """kit street_road {
+  version = 1
+  roles = {
+    deck = "minecraft:gray_concrete"
+    curb = "minecraft:smooth_stone"
+  }
+  legend = { d = deck c = curb }
+}
+
+section deck_7 {
+  bay = 1
+  at = [3, 0]
+  rows = ["cdddddc"]
+}
+"""
+# A sign, whose board is to one side, and a part with a board to each side and no `else`.
+SIGN_KIT = """kit signs {
+  version = 1
+  roles = {
+    post = "minecraft:dark_oak_fence"
+    board = "minecraft:stone_bricks"
+  }
+  legend = { p = post b = board }
+}
+
+part sign {
+  cells = [
+    { at = [0, 0, 0] role = post },
+    { at = [0, 1, 0] role = post },
+    { at = [0, 1, 1] role = board }
+  ]
+}
+
+part arms {
+  cells = [
+    { at = [0, 0, 0] role = post },
+    { at = [0, 1, -1] role = board },
+    { at = [0, 1, 0] role = post },
+    { at = [0, 1, 1] role = board }
+  ]
+}
+"""
+# The stations of the lamps along the first leg of that road, which are their x.
+ALONG = range(0, 49, 8)
+
+
+def on_the_street(site, design):
+    """The site over the ground of the proof case `lamps`, with the road and a design of fixtures
+    beside it. Give the inputs."""
+    fixture_bridge.prepare(site, design)
+    declared = site / "site.ae"
+    narrow = fixture_bridge.CLIMB_BOUNDS[0]
+    assert narrow in declared.read_text()
+    (x, y, z) = STREET.box[1]
+    declared.write_text(declared.read_text().replace(narrow, f"max = [{x}, {y}, {z}]"))
+
+    (start, y, _), (end, _, _) = STREET.points["median"]
+    near, far = (sum(STREET.points[name]) // 2 for name in ("near_roadway_z", "far_roadway_z"))
+    corners = ((start, near), (end - 3, near), (end - 3, far), (start, far))
+    line = ", ".join(f"[{x}, {y}, {z}]" for x, z in corners)
+    (site / "data/kits/street_road.aekit").write_text(STREET_ROAD_KIT)
+    (site / "road.ae").write_text(
+        f"road road {{\n  line = [{line}]\n  radius = [0, 0]\n  width = 7\n"
+        '  kit = "kits/street_road.aekit"\n}\n'
+    )
+    return fixture_viaduct.selectors(site, STREET)
+
+
+def solved_again_over_what_stands(ae, site, inputs, designs, summaries):
+    """Build the plan and solve again: the same answer, so that the next plan has no cell."""
+    built = build(ae, site, inputs)
+    assert fixture_bridge.solve_and_accept(ae, site, built, designs) == summaries
+    event = run(ae, site, "plan", *built)[-1]
+    assert event["event"] == "finished", event
+    assert {found["cause"] for found in event["findings"]} <= {"nothing_written", "sets_no_cells"}
+    left = planned_cells(site / event["path"])
+    assert left == [], (len(left), left[:4])
+
+
+def lamps_on_a_street(runtime, target):
+    """The proof case `lamps`. The median gets lamps with two heads and each outer edge lamps with
+    one, whose arm reaches to the road. Built and solved again, they are the same."""
+    ae = runtime / "ae"
+    (_, ground, median) = STREET.points["median"][0]
+    edge = STREET.points["near_outer_edge"][0][2]
+    other = STREET.points["far_outer_edge"][0][2]
+    road = sum(STREET.points["near_roadway_z"]) // 2
+    members = ("carries = road", "part = lamp_double", "faces = road", "every = 8", "to = 48")
+    design = fixtures("lamps", *members, "side = both", f"offset = {median - road}")
+    design += fixtures("far", *members, "side = right", f"offset = {other - road}")
+    kit = shipped_kits.read("plain_stone")
+    head = shipped_kits.block_of(kit.roles["lamp_head"])[0]
+
+    with private_site(target) as site:
+        inputs = on_the_street(site, design)
+        designs = {
+            "road": ("road.ae", ROAD_FILES),
+            "lamps": ("bridge.ae", STRUCTURE_FILES),
+            "far": ("bridge.ae", STRUCTURE_FILES),
+        }
+        summaries = fixture_bridge.solve_and_accept(ae, site, inputs, designs)
+        assert summaries["lamps"] == "14 of 14 places take a part." + CHECKED, summaries
+        assert summaries["far"] == "7 of 7 places take a part." + CHECKED, summaries
+
+        cells, _ = planned(ae, site, inputs)
+        for name, posts, heads in (
+            ("lamps", (edge, median), (edge + 1, median - 1, median + 1)),
+            ("far", (other,), (other - 1,)),
+        ):
+            found = cells[name]
+            feet = {(x, z) for x, y, z in found if y == ground + 1}
+            assert feet == {(x, z) for x in ALONG for z in posts}, (name, sorted(feet))
+            tops = {at for at, block in found.items() if block == head}
+            assert tops == {(x, ground + 5, z) for x in ALONG for z in heads}, (name, sorted(tops))
+
+        solved_again_over_what_stands(ae, site, inputs, designs, summaries)
+
+
+def parts_of_another_kit_on_a_street(runtime, target):
+    """The rules are of a part's blocks. A sign at the far edge is turned to the road, and a part
+    with a board to each side and no `else` stands in the median only."""
+    ae = runtime / "ae"
+    (_, ground, median) = STREET.points["median"][0]
+    edge = STREET.points["near_outer_edge"][0][2]
+    other = STREET.points["far_outer_edge"][0][2]
+    road = sum(STREET.points["near_roadway_z"]) // 2
+    members = ("carries = road", 'kit = "kits/signs.aekit"', "faces = road", "every = 8", "to = 48")
+    design = fixtures("signs", *members, "part = sign", "side = right", f"offset = {other - road}")
+    design += fixtures("arms", *members, "part = arms", "side = both", f"offset = {median - road}")
+
+    with private_site(target) as site:
+        inputs = on_the_street(site, design)
+        (site / "data/kits/signs.aekit").write_text(SIGN_KIT)
+        designs = {
+            "road": ("road.ae", ROAD_FILES),
+            "signs": ("bridge.ae", STRUCTURE_FILES),
+            "arms": ("bridge.ae", STRUCTURE_FILES),
+        }
+        summaries = fixture_bridge.solve_and_accept(ae, site, inputs, designs)
+        assert summaries["signs"] == "7 of 7 places take a part." + CHECKED, summaries
+        half = "7 of 14 places take a part. Skipped: no_roadway_there 7."
+        assert summaries["arms"] == half + CHECKED, summaries
+
+        cells, _ = planned(ae, site, inputs)
+        boards = {at for at, to in cells["signs"].items() if to == "minecraft:stone_bricks"}
+        assert boards == {(x, ground + 2, other - 1) for x in ALONG}, sorted(boards)
+        assert columns(cells["arms"]) == sorted(
+            (x, median + side) for x in ALONG for side in (-1, 0, 1)
+        ), columns(cells["arms"])
+        assert edge not in {z for _, _, z in cells["arms"]}
+
+
+def lamps_on_a_climbing_curve(runtime, target):
+    """The bridge of the proof case `climbing-curve` with two-armed lamps at its parapet slots. With
+    a road on one side of each, every one gives way to the lamp with one head, which stands on the
+    parapet over the deck and reaches over it."""
+    ae = runtime / "ae"
+    width = fixture_bridge.CLIMB.points["width"]
+    bridge = fixture_bridge.bridge(
+        "arch", (*fixture_bridge.climbing_line("path"), f"width = {width}")
+    )
+    lamps = fixtures(
+        "lamps", "carries = arch", "slot = parapet", "part = lamp_double", "faces = road", "every = 8"
+    )
+    kit = shipped_kits.read("plain_stone")
+    head, wall_block = (
+        shipped_kits.block_of(kit.roles[role])[0] for role in ("lamp_head", "parapet")
+    )
+
+    with private_site(target) as site:
+        fixture_bridge.climbing_site(site, bridge)
+        (site / "lamps.ae").write_text(lamps)
+        inputs = fixture_bridge.pool_selectors(site, fixture_bridge.CLIMB.world())
+        summaries = fixture_bridge.solve_and_accept(ae, site, inputs, LAMPS_ON_ARCH)
+        assert summaries["lamps"] == "30 of 30 places take a part." + CHECKED, summaries
+        cells, _ = planned(ae, site, inputs)
+
+        solved_again_over_what_stands(ae, site, inputs, LAMPS_ON_ARCH, summaries)
+
+    top = {}
+    for (x, y, z), block in cells["arch"].items():
+        if y > top.get((x, z), (y - 1, None))[0]:
+            top[x, z] = (y, block)
+    found = cells["lamps"]
+    heads = [at for at, block in found.items() if block == head]
+    assert len(heads) == 30, heads
+    for x, y, z in heads:
+        sides = [
+            (x - dx, z - dz, dx, dz)
+            for dx, dz in fixture_bridge.SIDES
+            if (x - dx, y - 1, z - dz) in found and (x - dx, y - 4, z - dz) in found
+        ]
+        assert len(sides) == 1, ((x, y, z), sides)
+        post_x, post_z, dx, dz = sides[0]
+        assert cells["arch"][post_x, y - 5, post_z] == wall_block, (x, y, z)
+
+        def deck_toward(sign):
+            """Whether there is deck with no wall on it within 4 blocks of the post that way."""
+            for far in range(1, 5):
+                column = (post_x + sign * far * dx, post_z + sign * far * dz)
+                if column in top and top[column][1] != wall_block:
+                    return True
+            return False
+
+        assert deck_toward(1) and not deck_toward(-1), ((x, y, z), (dx, dz))
+
+
 # Each has a site of its own, so they can run side by side.
 def unsupported_cover(world):
     """The snow and poppies of a capture that have air under them."""
@@ -1327,4 +1544,7 @@ FIXTURE_CHECKS = (
     moving_and_emptying_a_dry_line_in_new_water,
     posts_sunk_in_a_causeway,
     lamps_give_way_to_bollards_in_tall_grass,
+    lamps_on_a_street,
+    parts_of_another_kit_on_a_street,
+    lamps_on_a_climbing_curve,
 )

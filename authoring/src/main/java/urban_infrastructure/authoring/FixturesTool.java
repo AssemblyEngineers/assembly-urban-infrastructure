@@ -36,8 +36,9 @@ import urban_infrastructure.StructureMembers;
 /// Picking a road puts them beside it, on both sides. The range narrows what was picked to a
 /// stretch. Its stations can be pointed at on a picked road, and on a picked structure that has a
 /// path of its own. A new element takes any of the three, and is given a part and, on what was
-/// picked, a spacing. A saved one keeps its form and what it writes. [PlacingInputs.Forms] says
-/// whether the ends of a stretch are written as stations or as positions.
+/// picked, a spacing and the road to face. A saved one keeps its form and what it writes.
+/// [PlacingInputs.Forms] says whether the ends of a stretch are written as stations or as
+/// positions.
 final class FixturesTool implements Tool {
   /// A part that both shipped kits have, so that a new element can be solved at once.
   private static final Name NEW_PART = new Name("lamp_single");
@@ -45,10 +46,14 @@ final class FixturesTool implements Tool {
   private static final Name NEW_SLOT = new Name("parapet");
   private static final Name NEW_SIDE = new Name("both");
 
-  /// The first column beside a road 7 blocks wide, which is two lanes of 3 and the line between
-  /// them, so that a lamp stands beside such a road or a narrower one and not on it. A wider road
-  /// has its places skipped as `in_roadway`.
-  private static final long NEW_OFFSET = 4;
+  /// What new fixtures on a picked element face: [#NEW_PART] has an arm to one side, which is to
+  /// reach toward the roadway.
+  private static final Name NEW_FACES = new Name("road");
+
+  /// The first column from which the arm of a lamp stays off a road 7 blocks wide, which is two
+  /// lanes of 3 and the line between them. So a lamp stands beside such a road or a narrower one
+  /// and nothing of it over the road. A wider road has its places skipped as `in_roadway`.
+  private static final long NEW_OFFSET = 5;
 
   /// The spacing on a picked structure or road. Left out beside a road it is 24 blocks, and a short
   /// stretch of stations may then hold no part at all.
@@ -353,6 +358,9 @@ final class FixturesTool implements Tool {
           edits.add(new Edit(Fixtures.EVERY.name(), Long.toString(NEW_EVERY)));
         }
         edits.add(Edit.word(Fixtures.PART.name(), NEW_PART));
+        if (hosted()) {
+          edits.add(Edit.word(Fixtures.FACES.name(), NEW_FACES));
+        }
       }
       // Stations are kept while nothing is picked, and written once there is a host again. Those
       // given on a road are dropped when another road is picked.

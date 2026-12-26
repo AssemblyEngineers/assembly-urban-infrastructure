@@ -223,7 +223,7 @@ class ShippedKitsTest(unittest.TestCase):
                         elif level or band == "steep":
                             self.assertIn(state.get("axis"), (None, "y"))
 
-    def test_a_lamp_has_its_head_over_its_post_or_one_to_each_side_of_the_road(self):
+    def test_a_lamp_has_a_head_on_an_arm_to_one_side_or_one_to_each_side(self):
         for name, kit in self.kits.items():
             heads = {
                 part: sorted(
@@ -234,11 +234,15 @@ class ShippedKitsTest(unittest.TestCase):
                 for part, cells in kit.parts.items()
             }
             with self.subTest(kit=name):
-                self.assertEqual([(0, 0)], heads["lamp_single"])
+                self.assertEqual([(0, 1)], heads["lamp_single"])
                 (_, left), (_, right) = heads["lamp_double"]
                 self.assertEqual([(0, left), (0, right)], heads["lamp_double"])
                 self.assertLess(left, 0)
                 self.assertEqual(-left, right)
+                half = {
+                    at: role for at, role in kit.parts["lamp_double"].items() if at[2] >= 0
+                }
+                self.assertEqual(half, kit.parts["lamp_single"])
 
     def test_roles_whose_cells_meet_are_different_blocks(self):
         for name, kit in self.kits.items():

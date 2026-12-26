@@ -6,6 +6,7 @@ import java.util.List;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Slot;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
 /// What an element reads of its host's solved file to stand something at the places of a slot: the
@@ -27,10 +28,12 @@ import org.assemblyengine.extension.api.space.Position;
 public final class HostSlots {
   private final SolvedLine line;
   private final List<SolvedCell> cells;
+  private final List<Box> carried;
 
-  private HostSlots(SolvedLine line, List<SolvedCell> cells) {
+  private HostSlots(SolvedLine line, List<SolvedCell> cells, List<Box> carried) {
     this.line = line;
     this.cells = cells;
+    this.carried = carried;
   }
 
   /// Reads a host's solved file.
@@ -40,7 +43,7 @@ public final class HostSlots {
   ///   file of this version, and with a sentence when such a file breaks the format
   public static HostSlots read(ByteBuffer file) throws LoweringRefusal {
     Solved solved = Solved.open(file, StructureRoles.ALL);
-    return new HostSlots(solved.line(), solved.cells());
+    return new HostSlots(solved.line(), solved.cells(), solved.carried());
   }
 
   /// @return the host's line and what is laid along it, or null for a host without one, which has
@@ -80,6 +83,12 @@ public final class HostSlots {
       forms.add(StructureForms.cells(parts));
     }
     return forms;
+  }
+
+  /// @return the boxes in which the host holds up the element it carries, each a part of that
+  ///   element's deck with its surface on top. Empty for a host that carries nothing
+  public List<Box> carried() {
+    return carried;
   }
 
   /// @return the cells that the host's plan empties, which its forms do not show
