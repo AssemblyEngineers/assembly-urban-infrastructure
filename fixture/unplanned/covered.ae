@@ -1,0 +1,35 @@
+# A covered bridge: boarded sides outside the deck, posts up to a plate on each side, a ridge over
+# the middle and a pair of rafters from the plates to the ridge every 4 stations, each with a tie
+# beam and a king post. The kit's `roof` section lies along the ridge.
+bridge_type covered_rafters {
+  max_span = 32
+  abutment = pier
+  guides = [
+    { name = boards side = both across = 1 up = 2 deep = 3 part = boards },
+    { name = plate side = both across = 1 up = 5 part = frame },
+    { name = ridge up = 9 part = frame },
+    # A stringer under each side of the deck.
+    { name = stringer side = both across = -1 base = soffit up = -1 part = frame },
+    # Builds nothing. The king posts stand on it, level with the tie beams.
+    { name = middle up = 5 }
+  ]
+  sections = [
+    { section = roof follows = ridge },
+    # An `every` longer than any bridge leaves one bay, so the gable stands at the two ends.
+    { section = gable follows = ridge every = 4096 }
+  ]
+  braces = [
+    { brace = post from = boards to = plate every = 4 },
+    { brace = rafter joint = rafter_joint from = plate to = ridge every = 4 },
+    { brace = tie from = plate to = plate to_side = opposite every = 4 },
+    { brace = post from = middle to = ridge every = 4 }
+  ]
+}
+
+# Over the stream of the workshop ground, from bank to bank.
+bridge mill_crossing {
+  path = [[34, 7, 16], [61, 7, 16]]
+  width = 7
+  type = covered_rafters
+  kit = "kits/timber.aekit"
+}

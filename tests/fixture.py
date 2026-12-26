@@ -29,6 +29,7 @@ from fixture_runtime import ROOT, RuntimeRefused, sha, validate_runtime
 from fixture_staleness import STALENESS_CHECKS
 from fixture_structure import STRUCTURE_CHECKS
 from fixture_tunnels import verify_tunnel_types
+from fixture_unplanned import UNPLANNED_CHECKS
 from fixture_viaduct import VIADUCT_CHECKS
 from fixture_wall import WALL_CHECKS
 from type_goldens import TYPE_CHECKS
@@ -288,6 +289,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *WALL_CHECKS,
         *LIBRARY_CHECKS,
         *DEPENDENT_CHECKS,
+        *UNPLANNED_CHECKS,
         verify_solve_and_plan,
         verify_type_names,
         verify_earthwork_follows_road,

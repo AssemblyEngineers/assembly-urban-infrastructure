@@ -1,0 +1,91 @@
+# A covered bridge in timber: stone abutments, a plank deck, boarded sides, a frame of stripped
+# logs, rafters and a roof of stone shingles. The roof is drawn for a deck 7 wide whose walls stand
+# one column outside it.
+kit timber {
+  version = 1
+  roles = {
+    deck = "minecraft:spruce_planks"
+    pier = "minecraft:stone_bricks"
+    boards = "minecraft:dark_oak_planks"
+    frame = "minecraft:stripped_spruce_log[axis=x]"
+    ridge_cap = "minecraft:stone_brick_slab"
+    # The left slope climbs to the right of the line, which is south on a line heading east, and the
+    # right slope climbs back to the north.
+    left_shingle = "minecraft:stone_brick_stairs[facing=south]"
+    right_shingle = "minecraft:stone_brick_stairs[facing=north]"
+  }
+  legend = { b = boards d = deck k = ridge_cap l = left_shingle r = right_shingle }
+}
+
+# The posts between the boards and the plate.
+brace post {
+  flat = "minecraft:spruce_planks"
+  gentle = "minecraft:spruce_slab"
+  diagonal = "minecraft:spruce_stairs[facing=east]"
+  steep = "minecraft:stripped_spruce_log"
+}
+
+brace rafter {
+  flat = "minecraft:spruce_planks"
+  gentle = "minecraft:spruce_slab"
+  diagonal = "minecraft:spruce_stairs[facing=east]"
+  steep = "minecraft:stripped_spruce_log"
+}
+
+# Fills the step under each stair of a rafter.
+brace rafter_joint {
+  flat = "minecraft:spruce_planks"
+  gentle = "minecraft:spruce_planks"
+  diagonal = "minecraft:spruce_planks"
+  steep = "minecraft:spruce_planks"
+}
+
+# The beam across from plate to plate.
+brace tie {
+  flat = "minecraft:stripped_spruce_log[axis=x]"
+  gentle = "minecraft:spruce_planks"
+  diagonal = "minecraft:spruce_planks"
+  steep = "minecraft:stripped_spruce_log"
+}
+
+# The boarding of the gable at each end.
+brace gable {
+  flat = "minecraft:dark_oak_planks"
+  gentle = "minecraft:dark_oak_planks"
+  diagonal = "minecraft:dark_oak_planks"
+  steep = "minecraft:dark_oak_planks"
+}
+
+section deck_7 {
+  bay = 1
+  at = [3, 0]
+  rows = [
+    "ddddddd"
+  ]
+}
+
+# The roof of a deck 7 wide, 11 wide with its eaves. The `at` cell is the ridge beam.
+section roof {
+  bay = 1
+  at = [5, 1]
+  rows = [
+    ".....k.....",
+    "....l.r....",
+    "...l...r...",
+    "..l.....r..",
+    ".l.......r.",
+    "l.........r"
+  ]
+}
+
+# The boards under the two top rafters of a gable. The `at` cell is the ridge beam.
+section gable {
+  bay = 1
+  at = [3, 0]
+  rows = [
+    ".......",
+    "...b...",
+    "..bbb..",
+    ".bbbbb."
+  ]
+}
