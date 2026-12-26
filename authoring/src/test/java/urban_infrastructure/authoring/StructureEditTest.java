@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import org.assemblyengine.authoring.api.DesignEdit;
 import org.assemblyengine.authoring.api.Edit;
@@ -41,6 +42,58 @@ final class StructureEditTest {
     assertEquals(new Name("fixtures"), made.kind());
     assertEquals(
         List.of(new Edit(new Name("path"), "[[1, -40, 2], [20, -40, 2]]"), PART), made.members());
+  }
+
+  @Test
+  void writesAWallThatCarriesAndTheMembersOfItsOwnKind() {
+    List<Edit> members = List.of(CARRIES, new Edit(new Name("faces"), "back"));
+
+    DesignEdit.NewElement made = StructureEdit.of(StructureEdit.Kind.WALL, NAME, members);
+
+    assertEquals(new Name("wall"), made.kind());
+    assertEquals(members, made.members());
+  }
+
+  @Test
+  void writesATunnelOnAPathOfItsOwn() {
+    List<Edit> members = List.of(new Edit(new Name("clear_width"), "5"));
+
+    DesignEdit.NewElement made = StructureEdit.of(StructureEdit.Kind.TUNNEL, NAME, PATH, members);
+
+    assertEquals(new Name("tunnel"), made.kind());
+    assertEquals(
+        List.of(new Edit(new Name("path"), "[[1, -40, 2], [20, -40, 2]]"), members.getFirst()),
+        made.members());
+  }
+
+  /// Each kind of structure reads its line with `StructureLine.read`, which takes one of the two.
+  @Test
+  void holdsAWallAndATunnelToOneLine() {
+    for (var kind : List.of(StructureEdit.Kind.WALL, StructureEdit.Kind.TUNNEL)) {
+      String described = "The " + kind.name().toLowerCase(Locale.ROOT) + " gorge_crossing ";
+      assertRefused(
+          described + "has no line. Give it a path, or name in carries the element it follows.",
+          kind,
+          List.of());
+      IllegalArgumentException both =
+          assertThrows(
+              IllegalArgumentException.class,
+              () -> StructureEdit.of(kind, NAME, PATH, List.of(CARRIES)));
+      assertEquals(
+          described + "gives both a path and carries. Give one of them.", both.getMessage());
+    }
+  }
+
+  @Test
+  void refusesAMemberOfAnotherKindOfStructure() {
+    assertRefused(
+        "The wall gorge_crossing gives clear_width, and a wall element has no such member.",
+        StructureEdit.Kind.WALL,
+        List.of(CARRIES, new Edit(new Name("clear_width"), "5")));
+    assertRefused(
+        "The tunnel gorge_crossing gives faces, and a tunnel element has no such member.",
+        StructureEdit.Kind.TUNNEL,
+        List.of(CARRIES, new Edit(new Name("faces"), "back")));
   }
 
   @Test

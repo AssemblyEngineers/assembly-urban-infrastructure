@@ -14,6 +14,8 @@ import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.StructureMembers;
+import urban_infrastructure.Tunnel;
+import urban_infrastructure.Wall;
 
 /// A new element of a kind of this component, as an edit that a solver of another component
 /// proposes beside its solved file. A road that needs a bridge proposes one, and a person accepts
@@ -65,6 +67,10 @@ public final class StructureEdit {
   public enum Kind {
     /// A `bridge`.
     BRIDGE(Bridge.KIND, Bridge.members()),
+    /// A `wall`.
+    WALL(Wall.KIND, Wall.members()),
+    /// A `tunnel`.
+    TUNNEL(Tunnel.KIND, Tunnel.members()),
     /// A `fixtures` element.
     FIXTURES(Fixtures.KIND, Fixtures.members());
 
