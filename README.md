@@ -915,12 +915,17 @@ ByteBuffer solved =
 
 `columns` is a `Set<Position>` of every column of the lanes, in any order, with one height for each.
 An empty set says that the host has no lanes, as of a towpath. A line that was not given any says
-nothing about them, and the whole `width` about its line is roadway, as of a host with no such file.
+nothing about them: beside its line the whole `width` about it is roadway, as of a host with no such
+file, and at its slots the deck that the file lays, or the carried boxes where it has any. A host
+that passes over itself at another height has two heights in a column. It can't save its lanes, and
+its whole width is then roadway.
 
-A slot that has no place left, as of a road that a crossing took the whole width of, is a slot of the
-sweep that follows no section, `new Slot(name, across, up, every)`, with an empty list of points. It
-keeps its name, so `fixtures` says that it has no places. The line of such a road may have no key
-with sections, and the lowerer then lays nothing along it.
+A slot follows a section of the sweep wherever a key has that section. A road that lays its deck cell
+by cell has none, so its slot is `new Slot(name, across, up, every)`, which follows no section, with
+the places that the road works out itself. A slot that has no place left, as of a road that a
+crossing took the whole width of, is such a slot with an empty list of points. It keeps its name, so
+`fixtures` says that it has no places. The line of such a road may have no key with sections, and the
+lowerer then lays nothing along it.
 
 Only what stands beside or over traffic reads the lanes. A bridge with the host in `crosses` keeps
 its whole width free, lanes or none, and `carries` takes the whole deck. A structure that carries an
@@ -1066,7 +1071,10 @@ With the optional member `street = yes` the road is a street: it lays its deck c
 also takes a climb on a slant, and saves in `solved`, in [this repository's
 format](docs/formats.md), those cells and as its lanes the columns of its surface. Its kit draws the
 walks and the median as edge. It returns no spans. With `street = taken` a crossing took the whole
-width: it lays no block, pins no ground, and saves no lane and a slot `lamps` with no place.
+width: it lays no block, pins no ground, and saves no lane and a slot `lamps` with no place. With
+`street = raised` its walks and median have a second block, and it saves the slots `lamps_left` and
+`lamps_right` along its walks, which follow no section. With `crossed = [first, last]` another road
+wins those stations, and a street lays nothing there.
 
 It owns its deck, drawn from the kit's section `deck_` and the width, such as `deck_3`, so a
 structure that carries it builds only underneath. The deck is one walked sweep, except on a road
@@ -2287,7 +2295,7 @@ protections and roadway as the part is.
 | `protected` | It would lie in a protection |
 | `in_roadway` | It would lie on the roadway, or in the clear height over it |
 | `no_roadway_there` | With `faces = road`, neither the part nor its `else` fits the sides of the place that have roadway |
-| `no_room` | The host fills the slot's place and the 3 blocks over it |
+| `no_room` | The host fills the place and the 3 blocks over it |
 | `no_blocks` | The part that stands there, named by `part` or by an `else`, has no blocks |
 | `in_water` | It would stand in water, or on it |
 | `would_pour` | A block of it would be a new source of water that could pour out |
@@ -2301,6 +2309,11 @@ protections and roadway as the part is.
 
 Along a line, the roadway is known only where the line is carried by a road, and a `path` is not
 checked against any road. A slot is checked against one only with `faces = road`.
+
+Where the host of a slot fills a place, the part stands on top of the host's blocks, up to 3 blocks
+higher. So does a part beside the line of a host that saved [its lanes](#members-of-a-host), such as
+on a raised walk or median. Where one place of such a row lies in a block of the host, every place of
+the row is judged with the host's blocks, whether or not they are built.
 
 ### Parts that face the road
 
@@ -2325,13 +2338,14 @@ an `else` can name one.
 
 With roadway on both sides, a part that reaches to one side turns toward the host's line, where that
 line is roadway and the place is not on it. Otherwise it turns to the nearer roadway, and with both as
-near it keeps the side it has.
+near it keeps the side it has. So a lamp with one arm in the middle of a median may turn either way,
+and drawing the line the other way can turn it around. Lamps with two arms are meant for a median.
 
 The roadway is that of the one element in `carries`:
 
 * of a host that saved [its lanes](#members-of-a-host), those columns and nothing else, at a slot of
   it too, and none when it saved that it has none;
-* of a road, its width about its line;
+* of a road that saved no lanes, its width about its line;
 * at a slot of a structure that carries a road, that road's;
 * at a slot of a structure on a path of its own, the deck that can be reached from its line without
   crossing an edge.
@@ -2376,7 +2390,9 @@ A part on a built block holds no ground, since the element that owns the block a
 under it. A road or another structure of natural blocks, such as stone or dirt, cannot be told from
 the ground. An earthwork that fits both such a road and parts that stand on it stops, since a height
 `conflicts with ground already fixed`. Keep the parts off the road with a `keep` box over it. Parts
-that follow the road with `carries` are beside it and need none.
+that follow the road with `carries` beside it need none. Parts on a walk or median of natural blocks
+stand on the road all the same, and an earthwork that fits both stops at them. Build such a walk of a
+block that is not natural ground, such as smooth stone, or keep the parts off it.
 
 ### Runs
 
@@ -2399,6 +2415,10 @@ names a host without such a member, or a name that the file does not have, stops
 says which slots there are. A slot that the file has with no place stops it too, and says that the
 slot has no places. A host without the file, a road for example, can still be followed with
 `side` and `offset`, for which it declares what any [host](#members-of-a-host) declares.
+
+Once a slot has no place left, the solve of a built row at it stops, so its parts stay. Take such a
+row out while the slot still has places: give the element a `keep` box over the whole row, solve,
+plan and apply, and then delete the element and its solved files.
 
 `HostSlots.read` in the Engine part reads such a file without knowing what it was made from. It gives
 the slots with their places, each a station, a position and the way the structure faces there, the
