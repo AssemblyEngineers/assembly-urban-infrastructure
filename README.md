@@ -2251,7 +2251,8 @@ python3 -E -B tests/gate.py run post
 The cases from `portal-bents` to `deleted-bridge` are the gate of the viaduct. Each stands on the
 ground of a [proof case](tests/proof/README.md#solved-cases), and `planTest` measures what their
 plans build. The last three and `piers-in-water` are the gate of the long spans, and `planTest`
-measures those three too.
+measures those three too: the arch's ribs, the web of the truss, the hangers and beams of each, and
+that both sides are alike.
 
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
 ticks run with no player online, so run it after changing the harness. Its rollback is refused

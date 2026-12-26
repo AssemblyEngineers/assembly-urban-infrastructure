@@ -19,7 +19,7 @@ from unittest.mock import call, patch
 from fixture_capture import AIR
 import gate
 from gate_capture import DIRT, SAND, SOURCE, STONE, Capture, block_state, flat_capture
-from gate_cases import CASES, LEAK, Camera, Case, Deletion, captured, require_margin
+from gate_cases import CASES, CHANNEL, LEAK, Camera, Case, Deletion, captured, require_margin
 from gate_engine import GateFailure, Plan, Session, Stopped
 from gate_evidence import REDACTED, RESULT, new_run_directory, write_result
 from gate_rules import Refused
@@ -1011,6 +1011,15 @@ class CaseTest(unittest.TestCase):
             self.assertEqual(SOURCE, strait.state((x, y, z)))
             if y == -16:
                 self.assertNotEqual(SOURCE, strait.state((x, y - 1, z)))
+
+    def test_the_truss_crosses_a_channel_full_of_water(self):
+        case = CASES["truss"]
+        channel = Capture(case.world())
+
+        for x in range(CHANNEL[0], CHANNEL[1] + 1):
+            for y in (-12, -1):
+                for z in (case.box[0][2], case.box[1][2]):
+                    self.assertEqual(SOURCE, channel.state((x, y, z)))
 
     def test_no_sand_of_the_soft_pool_has_room_to_fall_and_no_cell_it_fills_holds_water(self):
         case = CASES["piers-in-water"]
