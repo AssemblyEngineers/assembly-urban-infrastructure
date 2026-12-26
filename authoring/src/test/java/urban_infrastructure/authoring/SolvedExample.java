@@ -4,10 +4,12 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.RoleName;
@@ -33,11 +35,12 @@ import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SolvedSlotPoint;
 import urban_infrastructure.SolvedSupport;
 
-/// The solution in `tests/formats/aeui-v4.hex`: a bridge on the middle of a road that turns three
-/// times, with a pair of legs of which one was moved and one left out, a lamp slot, and a former
-/// pier's cells that are given back. It uses every section, every class and every facing of the
-/// format, and stands for no real design. Its drawing section has heights, supports, a road, water
-/// and faces that the structure above does not work out: it shows their layout and nothing else.
+/// The solution in `tests/formats/aeui-v5.hex`: a bridge on the middle of a road that turns three
+/// times, with a pair of legs of which one was moved and one left out, a lamp slot, a slot with no
+/// place left, lanes, and a former pier's cells that are given back. It uses every section, every
+/// class and every facing of the format, and stands for no real design: a bridge saves no lanes of
+/// its own. Its drawing section has heights, supports, a road, water and faces that the structure
+/// above does not work out: it shows their layout and nothing else.
 final class SolvedExample {
   static final int REVISION = 3;
 
@@ -95,6 +98,22 @@ final class SolvedExample {
     return ByteBuffer.wrap(new byte[] {'A', 'E', 'F', 'M', 1, 0, 0, 0, 0}).asReadOnlyBuffer();
   }
 
+  /// The lanes, in another order than the file has them: three runs, two of them in one row with a
+  /// gap.
+  static Set<Position> lanes() {
+    var lanes = new LinkedHashSet<Position>();
+    addRow(lanes, -19, 107, 111);
+    addRow(lanes, -21, 101, 111);
+    addRow(lanes, -19, 101, 105);
+    return lanes;
+  }
+
+  private static void addRow(Set<Position> columns, int z, int first, int last) {
+    for (int x = last; x >= first; x--) {
+      columns.add(at(x, z));
+    }
+  }
+
   /// The line of the road: 37 stations, of which the bridge covers those from 4 to 34.
   static SolvedLine line() {
     List<Anchor> path = path(at(100, -20), at(112, -20), at(112, -10), at(104, -10), at(104, -16));
@@ -104,7 +123,9 @@ final class SolvedExample {
             List.of(0L, 2L, 0L, 0L, 0L),
             Path.Laying.WALKED,
             List.of(),
-            List.of(new Slot(new Name("lamps"), 0, 1, 8, Optional.of(RAILING))),
+            List.of(
+                new Slot(new Name("lamps"), 0, 1, 8, Optional.of(RAILING)),
+                new Slot(new Name("signs"), 0, 1, 8)),
             keys(),
             List.of(
                 new Brace(
@@ -128,7 +149,8 @@ final class SolvedExample {
             new SolvedSlotPoint(16, new Position(114, 72, -16), Side.SOUTH),
             new SolvedSlotPoint(24, new Position(110, 72, -8), Side.WEST),
             new SolvedSlotPoint(32, new Position(102, 72, -12), Side.NORTH));
-    return new SolvedLine(37, 4, 34, sweep, List.of(points), supports());
+    var line = new SolvedLine(37, 4, 34, sweep, List.of(points, List.of()), supports());
+    return SolvedWriter.withLanes(line, lanes());
   }
 
   private static List<Key> keys() {

@@ -212,7 +212,7 @@ final class StructureInspectorTest {
 
   /// The example bridge as solved with a kit of this text.
   private static byte[] solved(String kit) {
-    byte[] payload = SolvedFiles.payload("aeui-v4-bridge");
+    byte[] payload = SolvedFiles.payload("aeui-v5-bridge");
     String hex = HexFormat.of().formatHex(payload);
     // The member `kit`, its index of 0 and its digest.
     int digest = hex.indexOf("036b697400000000") / 2 + 8;

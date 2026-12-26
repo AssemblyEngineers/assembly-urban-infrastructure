@@ -36,7 +36,7 @@ one writer and one set of examples.
 
 `SolvedWriter` in the authoring part writes it and `Solved` in the engine part reads it. The Studio
 part reads one section of it, the [drawing section](#drawing-section), and nothing else.
-[`tests/formats/aeui-v4.hex`](../tests/formats/aeui-v4.hex) is an example of version 4, the one
+[`tests/formats/aeui-v5.hex`](../tests/formats/aeui-v5.hex) is an example of version 5, the one
 described here, and [the last section](#an-example-byte-by-byte) explains each of its bytes.
 
 | Version | What changed | Example |
@@ -45,8 +45,9 @@ described here, and [the last section](#an-example-byte-by-byte) explains each o
 | 2 | Each [brace](#line) ends with a flag, and with the four parts of its joints when the flag is 1 | [`aeui-v2.hex`](../tests/formats/aeui-v2.hex) |
 | 3 | After the cells comes the list of [carried boxes](#carried-boxes) | [`aeui-v3.hex`](../tests/formats/aeui-v3.hex) |
 | 4 | Before the checksum come the [drawing section](#drawing-section) and its length | [`aeui-v4.hex`](../tests/formats/aeui-v4.hex) |
+| 5 | After the supports of a [line](#line) come its lanes, and a slot with no place may follow no section | [`aeui-v5.hex`](../tests/formats/aeui-v5.hex) |
 
-A reader reads version 4 alone. A file of an earlier version is solved again.
+A reader reads version 5 alone. A file of an earlier version is solved again.
 
 ### Encoding
 
@@ -101,8 +102,8 @@ the writer leaves entries out: of the bands it keeps those with the least room t
 first the supports that were moved or left out, and of the tracks and lines the first in their order.
 A line with more positions than a line holds is left out, and so is a band whose road has a name of
 more than 255 characters. A drawing that would take the file past its limit is left out whole. A section takes 20 bytes and a cell 20, so a file has room for about
-800,000 of them together. A carried box takes 24, and the list has no limit but the file's. The
-reader refuses a larger file without reading it.
+800,000 of them together. A carried box takes 24 and a run of a lane 16, and neither list has a
+limit but the file's. The reader refuses a larger file without reading it.
 
 The number of entries in a list is checked against the bytes that are left before any of them is
 read, so a damaged file cannot ask for more memory than its size accounts for.
@@ -232,9 +233,9 @@ sections says so:
 * Before it, there is one at station 0.
 * After it, there is one at the station after its last.
 
-A line may have no key with sections at all, only the one at station 0. So a road that lost its whole
-width to a crossing still has its line, its slots and its lanes, and the lowerer lays nothing along
-it.
+A line may have no key with sections at all. A structure that covers its whole line then has only the
+key at station 0. So a road that lost its whole width to a crossing still has its line, its slots and
+its lanes, and the lowerer lays nothing along it.
 
 A slot is five integers: its name, the column across, the height above, the spacing, and the section
 it follows. No two slots have one name, and one of the keys has the section. A slot that has no place
@@ -537,17 +538,18 @@ name.
 
 ## An example, byte by byte
 
-[`tests/formats/aeui-v4.hex`](../tests/formats/aeui-v4.hex) is a bridge under the middle of a road
+[`tests/formats/aeui-v5.hex`](../tests/formats/aeui-v5.hex) is a bridge under the middle of a road
 that turns three times. It covers stations 4 to 34 of the road's 37, and has two supports in their
-place, one moved and one left out on both sides, a slot, two braces of which the second has joints, a
+place, one moved and one left out on both sides, two slots of which the second has no place left, two
+braces of which the second has joints, three runs of lanes, two of them in one row with a gap, a
 formation, four cells and three carried boxes. It uses each spatial class and each facing. Its
 drawing has three tracks, a mark for each support, a road, water and two face lines. Its digests, its
-boxes and what it draws are not real ones.
+boxes, its lanes and what it draws are not real ones: a bridge saves no lanes of its own.
 The bytes are on the left, in order and complete.
 
 ```text
 41455549                                      magic, AEUI
-04                                            version: 4
+05                                            version: 5
 00000003                                      solver revision: 3
 06 627269646765                               kind: 6 characters, bridge
 1111111111111111111111111111111111111111111111111111111111111111  digest of the structure's own members
@@ -570,12 +572,13 @@ The bytes are on the left, in order and complete.
 01                                            formation, 1 for yes: 1
 00000009                                      its length: 9
 e7e0bf22                                      its CRC-32
-00000005                                      names: 5
+00000006                                      names: 6
 05 63686f7264                                 name 0: 5 characters, chord
 07 7261696c696e67                             name 1: 7 characters, railing
 05 6c616d7073                                 name 2: 5 characters, lamps
-04 70696572                                   name 3: 4 characters, pier
-05 746f776572                                 name 4: 5 characters, tower
+05 7369676e73                                 name 3: 5 characters, signs
+04 70696572                                   name 4: 4 characters, pier
+05 746f776572                                 name 5: 5 characters, tower
 00000006                                      block states: 6
 16 6d696e6563726166743a73746f6e655f627269636b73  block 0: 22 characters, minecraft:stone_bricks
 00000000                                      properties: 0
@@ -641,7 +644,7 @@ fffffffe 00000001 00000001 00000003 00000001  across, up, to up, part, name: -2,
 00000000 00000000 00000000 00000001 ffffffff  across, up, to up, part, name: 0, 0, 0, 1, -1
 00000023                                      key 3, station: 35
 00000000                                      sections: 0
-00000001                                      slots: 1
+00000002                                      slots: 2
 00000002 00000000 00000001 00000008 00000001  slot 0, name, across, up, every, follows: 2, 0, 1, 8, 1
 00000004                                      points: 4
 00000008 0000006c ffffffea 00000048           station, x, z, y: 8, 108, -22, 72
@@ -652,6 +655,8 @@ fffffffe 00000001 00000001 00000003 00000001  across, up, to up, part, name: -2,
 03                                            facing: 3, west
 00000020 00000066 fffffff4 00000048           station, x, z, y: 32, 102, -12, 72
 00                                            facing: 0, north
+00000003 00000000 00000001 00000008 ffffffff  slot 1, name, across, up, every, follows: 3, 0, 1, 8, -1
+00000000                                      points: 0
 00000002                                      braces: 2
 00000000 00000000 00000000                    from, name, across, up: 0, 0, 0
 00000001 00000000 ffffffff                    to, name, across, up: 1, 0, -1
@@ -665,27 +670,32 @@ fffffffd 00000004 00000007                    step, every, start: -3, 4, 7
 01                                            joints, 1 for yes: 1
 00000001 00000003 00000003 00000000           joints flat, gentle, diagonal, steep: 1, 3, 3, 0
 00000005                                      supports: 5
-00000000 00000003 0000000a                    support 0, entry, part, planned station: 0, 3, 10
+00000000 00000004 0000000a                    support 0, entry, part, planned station: 0, 4, 10
 01                                            side: 1, left
 00                                            outcome: 0, placed
 0000000a 0000000b fffffffd fffffffe 0000003c 00000043  stations from, to, columns from, to, base, top: 10, 11, -3, -2, 60, 67
-00000000 00000003 0000000a                    support 1, entry, part, planned station: 0, 3, 10
+00000000 00000004 0000000a                    support 1, entry, part, planned station: 0, 4, 10
 02                                            side: 2, right
 01                                            outcome: 1, moved
 0a 6e6f5f62656172696e67                       reason: 10 characters, no_bearing
 00000009 0000000a 00000002 00000003 0000003a 00000043  stations from, to, columns from, to, base, top: 9, 10, 2, 3, 58, 67
-00000000 00000003 00000016                    support 2, entry, part, planned station: 0, 3, 22
+00000000 00000004 00000016                    support 2, entry, part, planned station: 0, 4, 22
 01                                            side: 1, left
 02                                            outcome: 2, left out
 09 6f7665725f726f6164                         reason: 9 characters, over_road
-00000000 00000003 00000016                    support 3, entry, part, planned station: 0, 3, 22
+00000000 00000004 00000016                    support 3, entry, part, planned station: 0, 4, 22
 02                                            side: 2, right
 02                                            outcome: 2, left out
 09 6f7665725f726f6164                         reason: 9 characters, over_road
-00000001 00000004 00000006                    support 4, entry, part, planned station: 1, 4, 6
+00000001 00000005 00000006                    support 4, entry, part, planned station: 1, 5, 6
 00                                            side: 0, center
 00                                            outcome: 0, placed
 00000005 00000007 ffffffff 00000001 0000003b 0000005a  stations from, to, columns from, to, base, top: 5, 7, -1, 1, 59, 90
+01                                            lanes, 1 for yes: 1
+00000003                                      lanes: 3
+ffffffeb 00000065 0000006f 00000046           lane 0, z, first x, last x, y: -21, 101, 111, 70
+ffffffed 00000065 00000069 00000046           lane 1, z, first x, last x, y: -19, 101, 105, 70
+ffffffed 0000006b 0000006f 00000046           lane 2, z, first x, last x, y: -19, 107, 111, 70
 00000004                                      cells: 4
 00000065 ffffffe9 00000045 ffffffff 00000004  cell 0, x, z, y, expected, part: 101, -23, 69, -1, 4
 00000067 ffffffec 00000042 00000005 ffffffff  cell 1, x, z, y, expected, part: 103, -20, 66, 5, -1
@@ -794,5 +804,5 @@ ffffffff                                        name: none
 00000069 ffffffea 00000044                      x, z, y: 105, -22, 68
 00000069 ffffffef 00000044                      x, z, y: 105, -17, 68
 0000041f                                        length of the drawing section: 1055
-1e59e0ad                                        CRC-32 of everything above
+cb7ed553                                        CRC-32 of everything above
 ```

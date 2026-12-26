@@ -3,14 +3,16 @@ package urban_infrastructure;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
-/// What an element reads of its host's solved file to stand something at the places of a slot: the
-/// line, the slots with their places, and the cells of the host.
+/// What an element reads of its host's solved file to stand something at the places of a slot or
+/// beside the host's lanes: the line, the slots with their places, the lanes and the cells of the
+/// host.
 ///
 /// It does not ask what the file was made from, which only the host knows. An element that reads a
 /// host declares a `Read.OfDigest` of it, saves that digest, and so is stale once the host's file
@@ -52,18 +54,31 @@ public final class HostSlots {
     return line;
   }
 
-  /// @return the slots, each with its name and its spacing, in the order of the file
+  /// @return the slots, each with its name and its spacing, in the order of the file. One that has
+  ///   no place left follows no section and has no points
   public List<Slot> slots() {
     if (line == null) {
       return new ArrayList<Slot>();
     }
-    return line.sweep().slots();
+    return line.slots();
   }
 
   /// @param slot the place of a slot in [#slots]
   /// @return the places of the slot, along the line
   public List<SolvedSlotPoint> points(int slot) {
     return line.points(slot);
+  }
+
+  /// The columns that traffic drives on, as the host saved them.
+  ///
+  /// @return the runs of [SolvedLine#lanes]: no value when the host says nothing about lanes, so
+  ///   its whole `width` is roadway, and no value for a host without a line; a value without runs
+  ///   when it has no lanes; else the lanes and nothing more
+  public Optional<List<Box>> lanes() {
+    if (line == null) {
+      return Optional.empty();
+    }
+    return line.lanes();
   }
 
   /// @return the forms that set the host's cells, for `Problem.lower`. A block that the host writes

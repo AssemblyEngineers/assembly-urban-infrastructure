@@ -15,7 +15,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 /// Holds Studio's reader to the example of `docs/formats.md`.
 final class DrawingFileTest {
-  private static final byte[] EXAMPLE = SolvedFiles.payload("aeui-v4");
+  private static final byte[] EXAMPLE = SolvedFiles.payload("aeui-v5");
 
   private static final String DAMAGED = "This solve cannot be drawn: its solved file is damaged.";
 
@@ -128,14 +128,14 @@ final class DrawingFileTest {
   @Test
   void saysWhetherAnotherVersionIsOlderOrNewer() {
     byte[] older = EXAMPLE.clone();
-    older[4] = 3;
+    older[4] = 4;
     byte[] newer = EXAMPLE.clone();
-    newer[4] = 5;
+    newer[4] = 6;
     String old =
         "This solve cannot be drawn: its solved file is of an older version, so solve it again.";
 
     assertEquals(old, why(SolvedFiles.saved(SolvedFiles.sealed(older))));
-    assertEquals(old, why(SolvedFiles.saved(SolvedFiles.payload("aeui-v3"))));
+    assertEquals(old, why(SolvedFiles.saved(SolvedFiles.payload("aeui-v4"))));
     assertEquals(
         "This solve cannot be drawn: its solved file is of a newer version than this extension"
             + " reads.",

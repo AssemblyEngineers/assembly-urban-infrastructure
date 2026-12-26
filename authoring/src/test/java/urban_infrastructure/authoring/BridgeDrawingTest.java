@@ -28,7 +28,7 @@ import urban_infrastructure.SolvedSupport;
 /// What a solved bridge gives Studio to draw.
 final class BridgeDrawingTest {
   /// Studio's own tests draw this file.
-  private static final Path CROSSING = Path.of("tests/formats/aeui-v4-bridge.hex");
+  private static final Path CROSSING = Path.of("tests/formats/aeui-v5-bridge.hex");
 
   /// A bridge of 41 stations over a road and water on level ground. A keep box leaves the first
   /// pier out, and the road and the least distance between supports move the other two that they

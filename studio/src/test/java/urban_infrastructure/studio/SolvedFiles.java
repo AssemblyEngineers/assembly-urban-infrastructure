@@ -69,7 +69,7 @@ final class SolvedFiles {
       var bytes = new ByteArrayOutputStream();
       var data = new DataOutputStream(bytes);
       data.writeBytes("AEUI");
-      data.writeByte(4);
+      data.writeByte(5);
       data.writeInt(1);
       token(data, "fixtures");
       data.write(new byte[32]);
@@ -117,6 +117,8 @@ final class SolvedFiles {
         data.write(new byte[6 * Integer.BYTES]);
       }
     }
+    // Nothing said of lanes.
+    data.writeByte(0);
   }
 
   private static void token(DataOutputStream data, String text) throws IOException {

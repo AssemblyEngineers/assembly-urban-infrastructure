@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 final class SolvedRecordsTest {
   @Test
   void readsTheKitsDigestTheStationsAndTheSupports() throws DrawingFile.Unreadable {
-    var records = SolvedRecords.read(SolvedFiles.saved(SolvedFiles.payload("aeui-v4")));
+    var records = SolvedRecords.read(SolvedFiles.saved(SolvedFiles.payload("aeui-v5")));
 
     assertEquals(Optional.of("6".repeat(64)), records.kit());
     var line = records.line().orElseThrow();
@@ -26,7 +26,7 @@ final class SolvedRecordsTest {
 
   @Test
   void refusesAFileThatIsCutShort() {
-    byte[] payload = SolvedFiles.payload("aeui-v4");
+    byte[] payload = SolvedFiles.payload("aeui-v5");
     byte[] cut = java.util.Arrays.copyOf(payload, 260);
 
     assertThrows(

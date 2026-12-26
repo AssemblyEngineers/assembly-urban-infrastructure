@@ -18,7 +18,7 @@ import java.util.zip.CRC32;
 final class DrawingFile {
   private static final byte[] ENVELOPE = "AEJOBDAT".getBytes(StandardCharsets.US_ASCII);
   private static final int MAGIC = 0x41455549;
-  private static final int VERSION = 4;
+  private static final int VERSION = 5;
   private static final int UNKNOWN_HEIGHT = 0x80000000;
   private static final int NONE = -1;
 

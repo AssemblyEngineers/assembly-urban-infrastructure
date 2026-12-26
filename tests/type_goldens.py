@@ -117,10 +117,28 @@ class Bytes:
         return [read() for _ in range(self.integer())]
 
 
+def lanes(data):
+    """The columns of the lanes of a solved file that has no brace and no support, such as a
+    street's, each as `(x, y, z)`, or None where the file says nothing of lanes."""
+    file, _ = line_up_to_braces(data)
+    assert file.integer() == 0 and file.integer() == 0, "no brace and no support"
+    if not file.byte():
+        return None
+
+    runs = file.several(lambda: [file.integer() for _ in range(4)])
+    return [(x, y, z) for z, first, last, y in runs for x in range(first, last + 1)]
+
+
 def slots(data):
     """The slots of a solved file, each as `(name, across, up, every, places)`."""
+    _, found = line_up_to_braces(data)
+    return found
+
+
+def line_up_to_braces(data):
+    """Read a solved file up to the braces of its line. Give the reader there and the slots."""
     file = Bytes(data)
-    assert file.take(5) == b"AEUI\4", data[:5]
+    assert file.take(5) == b"AEUI\5", data[:5]
     file.integer()
     file.token()
     file.take(32)
@@ -150,7 +168,8 @@ def slots(data):
 
         return name, across, up, every, file.several(place)
 
-    return file.several(slot)
+    found = file.several(slot)
+    return file, found
 
 
 def block_name(cell):

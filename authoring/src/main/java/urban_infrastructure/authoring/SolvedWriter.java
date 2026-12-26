@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.zip.CRC32;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Role;
@@ -42,8 +43,8 @@ import urban_infrastructure.StructureMembers;
 /// describes. [Solved] reads it.
 ///
 /// One solution has one encoding. The tables hold each value once, in the order the file first uses
-/// it, and the supports and the cells are sorted, so the order a solver found those in leaves no
-/// trace.
+/// it, and the supports, the cells and the columns of the lanes are sorted, so the order a solver
+/// found those in leaves no trace.
 public final class SolvedWriter {
   private static final int NONE = -1;
 
@@ -64,6 +65,10 @@ public final class SolvedWriter {
       Comparator.comparingInt(SolvedSupport::entry)
           .thenComparingInt(SolvedSupport::planned)
           .thenComparingInt(SolvedSupport::side);
+
+  /// The order of the columns of the lanes: by row, then along it.
+  private static final Comparator<Position> LANE_ORDER =
+      Comparator.comparingLong(Position::z).thenComparingLong(Position::x);
 
   private final Map<Name, Integer> names = new LinkedHashMap<>();
   private final Map<BlockState, Integer> palette = new LinkedHashMap<>();
@@ -118,6 +123,43 @@ public final class SolvedWriter {
     public Position bend() {
       return bend;
     }
+  }
+
+  /// The line with the lanes of its host, to save with it: the columns that traffic drives on, each
+  /// at the height of the block that is driven on. Any order gives the one encoding, since the
+  /// columns are sorted here and merged into runs along x. A line that this is not called for says
+  /// nothing about lanes, and the whole `width` of its host is roadway.
+  ///
+  /// @param line the line, whose lanes, if it has any, are replaced
+  /// @param columns every column of the lanes, none for a host without lanes, such as a towpath
+  /// @throws IllegalArgumentException when a column is given at two heights
+  public static SolvedLine withLanes(SolvedLine line, Set<Position> columns) {
+    var runs = new ArrayList<Box>();
+    Position from = null;
+    Position to = null;
+    for (Position column : columns.stream().sorted(LANE_ORDER).toList()) {
+      require(
+          to == null || column.z() != to.z() || column.x() != to.x(),
+          "a column of the lanes has one height");
+      boolean follows =
+          to != null && column.z() == to.z() && column.x() == to.x() + 1 && column.y() == to.y();
+      if (!follows) {
+        if (from != null) runs.add(new Box(from, to));
+        from = column;
+      }
+      to = column;
+    }
+    if (from != null) runs.add(new Box(from, to));
+
+    return new SolvedLine(
+        line.stations(),
+        line.first(),
+        line.last(),
+        line.sweep(),
+        line.slots(),
+        line.pointLists(),
+        line.supports(),
+        Optional.of(List.copyOf(runs)));
   }
 
   /// Encodes the solution of a structure that carries nothing.
@@ -214,7 +256,7 @@ public final class SolvedWriter {
   private void collect(SolvedLine line, List<SolvedSupport> supports, List<SolvedCell> cells) {
     if (line != null) {
       requireWritable(line);
-      collect(line.sweep());
+      collect(line.sweep(), line.slots());
     }
     for (SolvedSupport support : supports) {
       add(names, new Name(support.part()));
@@ -240,14 +282,14 @@ public final class SolvedWriter {
     }
   }
 
-  private void collect(Form.Sweep sweep) {
+  private void collect(Form.Sweep sweep, List<Slot> slots) {
     for (Key key : sweep.keys()) {
       for (Section section : key.sections()) {
         add(section.part());
         section.name().ifPresent(name -> add(names, name));
       }
     }
-    for (Slot slot : sweep.slots()) {
+    for (Slot slot : slots) {
       add(names, slot.name());
       slot.follows().ifPresent(name -> add(names, name));
     }
@@ -267,7 +309,10 @@ public final class SolvedWriter {
     Form.Sweep sweep = line.sweep();
     require(sweep.laying() == Path.Laying.WALKED, "a line is walked");
     require(sweep.profile().isEmpty(), "a line has keys in place of a fixed profile");
-    require(sweep.slots().size() == line.pointLists().size(), "each slot has a list of points");
+    require(line.slots().size() == line.pointLists().size(), "each slot has a list of points");
+    require(
+        following(sweep.slots()).equals(following(line.slots())),
+        "the sweep has the slots that follow a section");
 
     List<Position> corners = corners(sweep);
     long height = corners.getFirst().y();
@@ -280,6 +325,10 @@ public final class SolvedWriter {
         stations == line.stations(),
         "the line has " + stations + " stations, not " + line.stations());
     requireLayable(sweep, corners, path);
+  }
+
+  private static List<Slot> following(List<Slot> slots) {
+    return slots.stream().filter(slot -> slot.follows().isPresent()).toList();
   }
 
   private static void requireShort(List<Position> corners) {
@@ -439,9 +488,10 @@ public final class SolvedWriter {
     data.writeInt(line.last());
 
     keys(sweep.keys());
-    slots(sweep.slots(), line.pointLists());
+    slots(line.slots(), line.pointLists());
     braces(sweep.braces());
     supports(supports);
+    lanes(line.lanes());
   }
 
   private void keys(List<Key> keys) throws IOException {
@@ -470,11 +520,7 @@ public final class SolvedWriter {
       integer(slot.across());
       integer(slot.up());
       integer(slot.every());
-      Name follows =
-          slot.follows()
-              .orElseThrow(() ->
-                  new IllegalArgumentException("This cannot be saved: a slot follows no section."));
-      data.writeInt(names.get(follows));
+      optionalName(slot.follows());
 
       data.writeInt(points.get(i).size());
       for (SolvedSlotPoint point : points.get(i)) {
@@ -536,6 +582,22 @@ public final class SolvedWriter {
         data.writeInt(support.base());
         data.writeInt(support.top());
       }
+    }
+  }
+
+  private void lanes(Optional<List<Box>> lanes) throws IOException {
+    data.writeByte(lanes.isPresent() ? 1 : 0);
+    if (lanes.isEmpty()) return;
+
+    data.writeInt(lanes.get().size());
+    for (Box run : lanes.get()) {
+      Position from = run.min();
+      Position to = run.max();
+      require(from.z() == to.z() && from.y() == to.y(), "a run of a lane is one row at one height");
+      integer(from.z());
+      integer(from.x());
+      integer(to.x());
+      integer(from.y());
     }
   }
 

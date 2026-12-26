@@ -18,10 +18,12 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.zip.CRC32;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
@@ -43,6 +45,7 @@ import org.assemblyengine.extension.api.space.Side;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import urban_infrastructure.HostSlots;
 import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedInputs;
@@ -185,7 +188,11 @@ final class SolvedFormatTest {
 
     SolvedLine line = solved.line();
     assertEquals(SolvedExample.REVISION, solved.revision());
-    assertEquals(SolvedExample.line().sweep(), line.sweep());
+    Form.Sweep written = SolvedExample.line().sweep();
+    assertEquals(written.path(), line.sweep().path());
+    assertEquals(written.radii(), line.sweep().radii());
+    assertEquals(written.keys(), line.sweep().keys());
+    assertEquals(written.braces(), line.sweep().braces());
     assertEquals(37, line.stations());
     assertEquals(4, line.first());
     assertEquals(34, line.last());
@@ -221,6 +228,19 @@ final class SolvedFormatTest {
     assertEquals(SolvedExample.GROUND, cells.get(3).part());
     assertEquals(SolvedExample.BRICKS, cells.get(3).expected());
     assertEquals(SolvedExample.carried(), solved.carried());
+
+    // The slot with no place left has its name, and the lowerer lays the other one alone.
+    assertEquals(written.slots(), line.slots());
+    assertEquals(List.of(written.slots().getFirst()), line.sweep().slots());
+    assertEquals(List.of(), line.points(1));
+    assertEquals(
+        Optional.of(
+            List.of(run(101, 111, 70, -21), run(101, 105, 70, -19), run(107, 111, 70, -19))),
+        line.lanes());
+  }
+
+  private static Box run(int first, int last, int y, int z) {
+    return new Box(new Position(first, y, z), new Position(last, y, z));
   }
 
   @Test
@@ -244,9 +264,13 @@ final class SolvedFormatTest {
   @Test
   void theOrderCellsSupportsAndBoxesWereFoundInLeavesNoTrace() {
     SolvedLine line = SolvedExample.line();
+    var lanes = new ArrayList<Position>(SolvedExample.lanes());
+    Collections.reverse(lanes);
     var backwards =
-        new SolvedLine(
-            37, 4, 34, line.sweep(), line.pointLists(), SolvedExample.supports().reversed());
+        SolvedWriter.withLanes(
+            new SolvedLine(
+                37, 4, 34, line.sweep(), line.pointLists(), SolvedExample.supports().reversed()),
+            new LinkedHashSet<>(lanes));
 
     ByteBuffer file =
         SolvedWriter.write(
@@ -313,10 +337,14 @@ final class SolvedFormatTest {
             new SolvedCell(new Position(far, 2047, -far), null, SolvedExample.BEAM));
     var whole = List.of(new Box(new Position(-far, -2048, -far), new Position(far, 2047, far)));
 
-    ByteBuffer file = SolvedWriter.write(1, SolvedExample.inputs(), null, line, cells, whole);
+    var lanes = Set.of(new Position(-far, -2048, -far), new Position(far, 2047, far));
+    SolvedLine laned = SolvedWriter.withLanes(line, lanes);
+
+    ByteBuffer file = SolvedWriter.write(1, SolvedExample.inputs(), null, laned, cells, whole);
 
     Solved solved = Solved.read(file, SolvedExample.ROLES, SolvedExample.inputs(), null);
     assertEquals(line.sweep(), solved.line().sweep());
+    assertEquals(laned.lanes(), solved.line().lanes());
     assertEquals(cells.get(1).at(), solved.cells().get(1).at());
     assertEquals(whole, solved.carried());
   }
@@ -513,6 +541,9 @@ final class SolvedFormatTest {
           slot 0                         | 3 |         0 | spacing of a slot
           slot 0                         | 3 |         3 | but every is 3
           slot 0                         | 4 |         2 | no key has the section a slot follows
+          slot 0                         | 4 |        -1 | a slot that follows no section has points
+          slot 1                         | 4 |         2 | no key has the section a slot follows
+          slot 1                         | 4 |        -2 | section a slot follows is -2
           station, x, z, y               | 0 |         0 | station of a point
           station, x, z, y               | 0 |        40 | station of a point
           station, x, z, y: 16           | 0 |         8 | station of a point
@@ -553,8 +584,21 @@ final class SolvedFormatTest {
           carried boxes                  | 0 |       100 | number of carried boxes is 100
           carried boxes                  | 0 |        -1 | number of carried boxes is -1
           carried boxes                  | 0 |         2 | has 1079 bytes and says 1055
-          support 4                      | 1 |         3 | nothing uses the name 4
+          support 4                      | 1 |         4 | nothing uses the name 5
           slot 0                         | 0 |         3 | before anything uses 2
+          lanes:                         | 0 |        -1 | number of lanes is -1
+          lanes:                         | 0 |    100000 | number of lanes is 100000
+          lane 0                         | 0 | -33554433 | z of a lane
+          lane 0                         | 1 | -33554433 | first x of a lane
+          lane 0                         | 2 |  33554433 | last x of a lane
+          lane 0                         | 3 |     -2049 | y of a lane
+          lane 0                         | 3 |      2048 | y of a lane
+          lane 0                         | 2 |       100 | a lane ends before it begins
+          lane 1                         | 0 |       -22 | a lane is out of order
+          lane 2                         | 1 |       100 | a lane is out of order
+          lane 2                         | 1 |       101 | two lanes share a column
+          lane 2                         | 1 |       105 | two lanes share a column
+          lane 2                         | 1 |       106 | two lanes that touch have one height
           """)
   void refusesAFieldThatBreaksItsRule(String row, int field, int value, String message) {
     String refusal = refusal(changed(row, field, value));
@@ -571,6 +615,7 @@ final class SolvedFormatTest {
             "formation, 1 for yes", 2,
             "part 0, spatial class", 6,
             "line, 1 for yes", 2,
+            "lanes, 1 for yes", 2,
             "facing: 1", 4,
             "side: 1", 3,
             "outcome", 3,
@@ -713,7 +758,7 @@ final class SolvedFormatTest {
     byte[] otherMagic = bytes(SolvedExample.write());
     otherMagic[3] = 'X';
     byte[] newer = bytes(SolvedExample.write());
-    newer[4] = 5;
+    newer[4] = 6;
     // Without a look at its size, this one would be refused for the data after its last cell.
     byte[] tooLarge = Arrays.copyOf(bytes(SolvedExample.write()), Solved.MAX_BYTES + 1);
 
@@ -1089,6 +1134,133 @@ final class SolvedFormatTest {
         .getMessage();
   }
 
+  // Slots with no place left, and lanes
+
+  /// A road that lost its whole width to a crossing lays nothing, and keeps its names.
+  @Test
+  void aLineMayHaveNoSectionAtAll() throws LoweringRefusal {
+    Form.Sweep curve = SolvedExample.curvedLine().sweep();
+    var lamps = new Slot(new Name("lamps"), 0, 1, 8);
+    var sweep =
+        new Form.Sweep(
+            curve.path(),
+            curve.radii(),
+            curve.laying(),
+            List.of(),
+            List.of(lamps),
+            List.of(new Key(new Place.Station(0), List.of())),
+            List.of());
+    int stations = SolvedExample.curvedLine().stations();
+    var line = new SolvedLine(stations, 0, stations - 1, sweep, List.of(List.of()), List.of());
+
+    byte[] file = written(SolvedWriter.withLanes(line, Set.of()));
+
+    HostSlots host = HostSlots.read(ByteBuffer.wrap(file).asReadOnlyBuffer());
+    assertEquals(List.of(lamps), host.slots());
+    assertEquals(List.of(), host.points(0));
+    assertEquals(Optional.of(List.of()), host.lanes());
+    Solved solved =
+        Solved.read(ByteBuffer.wrap(file), SolvedExample.ROLES, SolvedExample.inputs(), null);
+    assertEquals(List.of(), solved.line().sweep().slots());
+    assertEquals(List.of(), solved.line().sweep().keys().getFirst().sections());
+  }
+
+  @Test
+  void aLineSaysNothingOfLanesUnlessItIsGivenThem() throws LoweringRefusal {
+    SolvedLine line = SolvedExample.curvedLine();
+
+    byte[] silent = written(line);
+    byte[] none = written(SolvedWriter.withLanes(line, Set.of()));
+
+    assertEquals(Optional.empty(), HostSlots.read(ByteBuffer.wrap(silent)).lanes());
+    assertEquals(Optional.of(List.of()), HostSlots.read(ByteBuffer.wrap(none)).lanes());
+    // The flag and an empty list, which takes four bytes.
+    assertEquals(silent.length + 4, none.length);
+  }
+
+  @Test
+  void theColumnsOfTheLanesBecomeRunsAlongX() throws LoweringRefusal {
+    var columns = new LinkedHashSet<Position>();
+    for (int x : new int[] {3, 1, 2}) {
+      columns.add(new Position(x, 70, 0));
+    }
+    for (int x : new int[] {7, 5, 4}) {
+      columns.add(new Position(x, 71, 0));
+    }
+    columns.add(new Position(0, 70, -1));
+
+    byte[] file = written(SolvedWriter.withLanes(SolvedExample.curvedLine(), columns));
+
+    assertEquals(
+        Optional.of(
+            List.of(run(0, 0, 70, -1), run(1, 3, 70, 0), run(4, 5, 71, 0), run(7, 7, 71, 0))),
+        HostSlots.read(ByteBuffer.wrap(file)).lanes());
+  }
+
+  @Test
+  void refusesToWriteAColumnOfTheLanesAtTwoHeights() {
+    var columns = Set.of(new Position(1, 70, 2), new Position(1, 71, 2));
+
+    var refused =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> SolvedWriter.withLanes(SolvedExample.curvedLine(), columns));
+
+    assertEquals(
+        "This cannot be saved: a column of the lanes has one height.", refused.getMessage());
+  }
+
+  /// Runs that a caller makes itself are held to the rules of the format.
+  @Test
+  void refusesToWriteRunsOfLanesThatBreakTheFormat() {
+    var deep = new Box(new Position(1, 70, 0), new Position(2, 70, 1));
+    var tall = new Box(new Position(1, 70, 0), new Position(2, 71, 0));
+    var broken = new LinkedHashMap<String, List<Box>>();
+    broken.put("a run of a lane is one row at one height", List.of(deep));
+    broken.put("two lanes share a column", List.of(run(1, 4, 70, 0), run(4, 6, 70, 0)));
+    broken.put("a lane is out of order", List.of(run(1, 2, 70, 1), run(1, 2, 70, 0)));
+    broken.put("two lanes that touch have one height", List.of(run(1, 2, 70, 0), run(3, 4, 70, 0)));
+
+    broken.forEach(
+        (rule, runs) -> assertTrue(unwritable(laned(runs), List.of()).contains(rule), rule));
+    assertTrue(unwritable(laned(List.of(tall)), List.of()).contains("one row at one height"));
+  }
+
+  @Test
+  void refusesToWriteASweepWithOtherSlotsThanTheLine() {
+    SolvedLine line = SolvedExample.line();
+    var other =
+        new SolvedLine(
+            line.stations(),
+            line.first(),
+            line.last(),
+            line.sweep(),
+            List.of(line.slots().getLast()),
+            List.of(List.of()),
+            line.supports(),
+            line.lanes());
+
+    assertTrue(
+        unwritable(other, List.of()).contains("the sweep has the slots that follow a section"));
+  }
+
+  private static SolvedLine laned(List<Box> runs) {
+    SolvedLine line = SolvedExample.curvedLine();
+    return new SolvedLine(
+        line.stations(),
+        line.first(),
+        line.last(),
+        line.sweep(),
+        List.of(),
+        List.of(),
+        List.of(),
+        Optional.of(runs));
+  }
+
+  private static byte[] written(SolvedLine line) {
+    return bytes(SolvedWriter.write(1, SolvedExample.inputs(), null, line, List.of(), List.of()));
+  }
+
   // Solutions the format cannot hold
 
   private static String unwritable(SolvedLine line, List<SolvedCell> cells) {
@@ -1173,9 +1345,10 @@ final class SolvedFormatTest {
             sweep.path(), sweep.radii(), walked, List.of(), loose, sweep.keys(), List.of());
     int stations = SolvedExample.curvedLine().stations();
     var noPoints = new SolvedLine(stations, 0, 1, slotted, List.of(), List.of());
-    var follows = new SolvedLine(stations, 0, stations - 1, slotted, List.of(List.of()), List.of());
+    var point = List.of(new SolvedSlotPoint(8, corner(8, 0), Side.EAST));
+    var placed = new SolvedLine(stations, 0, stations - 1, slotted, List.of(point), List.of());
     assertTrue(unwritable(noPoints, List.of()).contains("each slot has a list of points"));
-    assertTrue(unwritable(follows, List.of()).contains("a slot follows no section"));
+    assertTrue(unwritable(placed, List.of()).contains("a slot that follows no section has points"));
   }
 
   @Test

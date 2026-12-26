@@ -134,7 +134,7 @@ final class StructureDrawingTest {
 
   @BeforeEach
   void start() throws Exception {
-    context.setBinaryFile(SOLVED, SolvedFiles.saved(SolvedFiles.payload("aeui-v4-bridge")));
+    context.setBinaryFile(SOLVED, SolvedFiles.saved(SolvedFiles.payload("aeui-v5-bridge")));
     onUi(() -> module.start(watched()));
     settle();
   }
@@ -191,7 +191,7 @@ final class StructureDrawingTest {
   }
 
   private static byte[] drawn() {
-    return SolvedFiles.payload("aeui-v4-bridge");
+    return SolvedFiles.payload("aeui-v5-bridge");
   }
 
   @AfterEach
@@ -365,7 +365,7 @@ final class StructureDrawingTest {
   @Test
   void marksNoStationOfAnotherStructureThanTheOnePicked() throws Exception {
     context.setBinaryFile(
-        "data/solved/ford.solved", SolvedFiles.saved(SolvedFiles.payload("aeui-v4-bridge")));
+        "data/solved/ford.solved", SolvedFiles.saved(SolvedFiles.payload("aeui-v5-bridge")));
     setBuffer(FILE, DESIGN + "bridge ford {\n  path = [[0, 64, 8], [40, 64, 8]]\n}\n");
     select("arch", Workspace.SolveState.CURRENT);
     onUi(() -> context.pickOverlayItem("supports", "Support at station 31"));
@@ -455,7 +455,7 @@ final class StructureDrawingTest {
   @Test
   void drawsNothingOfAnElementThatIsNoStructure() throws Exception {
     context.setBinaryFile(
-        "data/solved/road.solved", SolvedFiles.saved(SolvedFiles.payload("aeui-v4-bridge")));
+        "data/solved/road.solved", SolvedFiles.saved(SolvedFiles.payload("aeui-v5-bridge")));
 
     select("road", Workspace.SolveState.CURRENT);
 
@@ -464,7 +464,7 @@ final class StructureDrawingTest {
 
   @Test
   void drawsNothingOfADamagedFile() throws Exception {
-    byte[] payload = SolvedFiles.payload("aeui-v4-bridge");
+    byte[] payload = SolvedFiles.payload("aeui-v5-bridge");
     ByteBuffer.wrap(payload).putInt(payload.length - 4, 0);
     context.setBinaryFile(SOLVED, SolvedFiles.saved(payload));
 

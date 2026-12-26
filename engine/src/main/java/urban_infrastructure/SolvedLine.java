@@ -1,7 +1,10 @@
 package urban_infrastructure;
 
 import java.util.List;
+import java.util.Optional;
 import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Slot;
+import org.assemblyengine.extension.api.space.Box;
 
 /// The line of a structure and everything laid along it.
 ///
@@ -10,23 +13,30 @@ import org.assemblyengine.extension.api.lowering.Form;
 /// would take other cells on its way than the host does. Every station here, in the sweep, the
 /// slots and the supports, counts from the start of the line.
 ///
+/// A slot that has no place left follows no section and has no points. It keeps its name in the
+/// file, and [#slots] has it, but [#sweep] of a line that was read does not: the Engine would give
+/// a slot that follows nothing a place at every station.
+///
 /// @see Solved#line()
 public final class SolvedLine {
   private final int stations;
   private final int first;
   private final int last;
   private final Form.Sweep sweep;
+  private final List<Slot> slots;
   private final List<List<SolvedSlotPoint>> points;
   private final List<SolvedSupport> supports;
+  private final Optional<List<Box>> lanes;
 
-  /// Makes a line.
+  /// Makes a line whose slots are those of its sweep, and which says nothing about lanes.
   ///
   /// @param stations how many stations the line has
   /// @param first the structure's first station, 0 when the line is its own
   /// @param last the structure's last station
   /// @param sweep the form the lowerer returns: walked, between fixed positions at one height, with
   ///   keys at stations and no section before `first` or after `last`
-  /// @param points the places of each slot of the sweep, in the order of the slots
+  /// @param points the places of each slot of the sweep, in the order of the slots. A slot that has
+  ///   no place left follows no section and has an empty list
   /// @param supports the supports, in any order
   public SolvedLine(
       int stations,
@@ -35,12 +45,33 @@ public final class SolvedLine {
       Form.Sweep sweep,
       List<List<SolvedSlotPoint>> points,
       List<SolvedSupport> supports) {
+    this(stations, first, last, sweep, sweep.slots(), points, supports, Optional.empty());
+  }
+
+  /// Makes a line with every slot and the lanes given apart from the sweep, as a line that was read
+  /// has them.
+  ///
+  /// @param slots every slot of the structure, in the order of `points`. Those that follow a
+  ///   section are the slots of the sweep, in the same order
+  /// @param lanes the runs of the lanes, as [#lanes] gives them
+  /// @see #SolvedLine(int, int, int, Form.Sweep, List, List)
+  public SolvedLine(
+      int stations,
+      int first,
+      int last,
+      Form.Sweep sweep,
+      List<Slot> slots,
+      List<List<SolvedSlotPoint>> points,
+      List<SolvedSupport> supports,
+      Optional<List<Box>> lanes) {
     this.stations = stations;
     this.first = first;
     this.last = last;
     this.sweep = sweep;
+    this.slots = slots;
     this.points = points;
     this.supports = supports;
+    this.lanes = lanes;
   }
 
   /// @return how many stations the line has
@@ -58,17 +89,23 @@ public final class SolvedLine {
     return last;
   }
 
-  /// @return the form the lowerer returns
+  /// @return the form the lowerer returns. For a line that was read, its slots are those of
+  ///   [#slots] that follow a section
   public Form.Sweep sweep() {
     return sweep;
   }
 
-  /// @return the places of every slot, in the order of the sweep's slots
+  /// @return every slot of the structure, in the order of [#pointLists]
+  public List<Slot> slots() {
+    return slots;
+  }
+
+  /// @return the places of every slot, in the order of [#slots]
   public List<List<SolvedSlotPoint>> pointLists() {
     return points;
   }
 
-  /// @param slot the place of a slot in the sweep's list
+  /// @param slot the place of a slot in [#slots]
   /// @return the places of the slot, along the line
   public List<SolvedSlotPoint> points(int slot) {
     return points.get(slot);
@@ -78,5 +115,17 @@ public final class SolvedLine {
   ///   then their planned station, then their side
   public List<SolvedSupport> supports() {
     return supports;
+  }
+
+  /// The columns that traffic drives on, as runs of columns beside each other along x. A run is a
+  /// box one row deep and one block high, at the height of the block that is driven on.
+  ///
+  /// The three answers differ. No value says nothing about lanes, so the whole `width` about the
+  /// line is roadway. A value without runs says that there are no lanes, as on a towpath. Otherwise
+  /// the columns of the runs are the lanes, and no other column of the host is.
+  ///
+  /// @return the runs in order of z and then of their first x, or no value
+  public Optional<List<Box>> lanes() {
+    return lanes;
   }
 }

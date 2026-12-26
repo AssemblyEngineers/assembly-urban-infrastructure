@@ -35,7 +35,7 @@ public final class Solved {
   public static final int MAGIC = 0x41455549;
 
   /// The version this reader and the writer share.
-  public static final int VERSION = 4;
+  public static final int VERSION = 5;
 
   /// The largest file, 16 MiB.
   public static final int MAX_BYTES = 16_777_216;
@@ -102,6 +102,7 @@ public final class Solved {
   private static final int SUPPORT_BYTES = 16;
   private static final int CELL_BYTES = 20;
   private static final int BOX_BYTES = 24;
+  private static final int LANE_BYTES = 16;
 
   private final Wire wire;
   private final Role[] roles = new Role[CLASSES];
@@ -364,11 +365,13 @@ public final class Solved {
 
     List<Key> keys = readKeys(stations);
     var slots = new ArrayList<Slot>();
+    var placed = new ArrayList<Slot>();
     var points = new ArrayList<List<SolvedSlotPoint>>();
-    readSlots(slots, points);
+    readSlots(slots, placed, points);
     List<Brace> braces = readBraces();
-    var sweep = new Form.Sweep(path, radii, Path.Laying.WALKED, List.of(), slots, keys, braces);
-    return new SolvedLine(stations, first, last, sweep, points, readSupports());
+    var sweep = new Form.Sweep(path, radii, Path.Laying.WALKED, List.of(), placed, keys, braces);
+    List<SolvedSupport> supports = readSupports();
+    return new SolvedLine(stations, first, last, sweep, slots, points, supports, readLanes());
   }
 
   /// Reads the corners and their radii, and gives the length of the legs between them.
@@ -447,7 +450,12 @@ public final class Solved {
     return new Section(across, up, toUp, part, Optional.of(names.get(name)));
   }
 
-  private void readSlots(List<Slot> slots, List<List<SolvedSlotPoint>> points)
+  /// Reads the slots and their places.
+  ///
+  /// @param slots every slot
+  /// @param placed those that follow a section, which the sweep lays. One that follows none has no
+  ///   place, and the Engine would give it one at every station
+  private void readSlots(List<Slot> slots, List<Slot> placed, List<List<SolvedSlotPoint>> points)
       throws LoweringRefusal {
     int count = wire.count("slots", SLOT_BYTES);
     var taken = new boolean[names.size()];
@@ -458,9 +466,22 @@ public final class Solved {
       int across = offset("across of a slot");
       int up = offset("height of a slot");
       int every = wire.word("spacing of a slot", 1, MAX_STATIONS);
-      Name follows = section("section a slot follows");
-      slots.add(new Slot(names.get(name), across, up, every, Optional.of(follows)));
-      points.add(readPoints(every));
+      int follows = names.optionalIndex("section a slot follows");
+      if (follows != NONE && !built[follows]) {
+        throw wire.broken("no key has the section a slot follows");
+      }
+      List<SolvedSlotPoint> places = readPoints(every);
+      if (follows == NONE) {
+        if (places.size() > 0) {
+          throw wire.broken("a slot that follows no section has points");
+        }
+        slots.add(new Slot(names.get(name), across, up, every, Optional.empty()));
+      } else {
+        var slot = new Slot(names.get(name), across, up, every, Optional.of(names.get(follows)));
+        slots.add(slot);
+        placed.add(slot);
+      }
+      points.add(places);
     }
   }
 
@@ -567,6 +588,46 @@ public final class Solved {
     if (left.entry() != right.entry()) return left.entry() < right.entry();
     if (left.planned() != right.planned()) return left.planned() < right.planned();
     return left.side() < right.side();
+  }
+
+  // The lanes
+
+  /// Reads the flag and the runs of the lanes, which hold each column once and in one way: two runs
+  /// of a row that touch have different heights.
+  private Optional<List<Box>> readLanes() throws LoweringRefusal {
+    if (wire.choice("lane flag", 1) == 0) return Optional.empty();
+
+    int count = wire.count("lanes", LANE_BYTES);
+    var lanes = new ArrayList<Box>();
+    Box previous = null;
+    for (int i = 0; i < count; i++) {
+      int z = coordinate("z of a lane");
+      int from = coordinate("first x of a lane");
+      int to = coordinate("last x of a lane");
+      int y = wire.word("y of a lane", MIN_HEIGHT, MAX_HEIGHT);
+      if (to < from) throw wire.broken("a lane ends before it begins");
+
+      var lane = new Box(new Position(from, y, z), new Position(to, y, z));
+      if (previous != null) requireAfter(previous, lane);
+      previous = lane;
+      lanes.add(lane);
+    }
+    return Optional.of(lanes);
+  }
+
+  /// The order of the runs of lanes: by z, then by their first x, with no column in two.
+  private void requireAfter(Box previous, Box lane) throws LoweringRefusal {
+    long z = lane.min().z();
+    long before = previous.min().z();
+    if (z < before || z == before && lane.min().x() < previous.min().x()) {
+      throw wire.broken("a lane is out of order");
+    }
+    if (z != before) return;
+    if (lane.min().x() <= previous.max().x()) throw wire.broken("two lanes share a column");
+    boolean touch = lane.min().x() == previous.max().x() + 1;
+    if (touch && lane.min().y() == previous.min().y()) {
+      throw wire.broken("two lanes that touch have one height");
+    }
   }
 
   // The cells
