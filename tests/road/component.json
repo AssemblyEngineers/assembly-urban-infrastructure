@@ -3,6 +3,6 @@
   "api": "0.5.24",
   "entry": "fixture.road.Engine",
   "exports": [],
-  "requires": ["earthworks"],
+  "requires": ["earthworks", "urban_infrastructure"],
   "authoring": {"api": "0.2.7", "entry": "fixture.road.authoring.Road", "exports": []}
 }

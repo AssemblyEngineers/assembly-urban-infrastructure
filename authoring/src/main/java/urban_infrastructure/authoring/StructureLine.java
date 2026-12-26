@@ -8,10 +8,15 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
@@ -20,6 +25,7 @@ import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SteppedHeights;
 import urban_infrastructure.StructureMembers;
 
 /// The line a structure follows and the stretch of it the structure covers. The line is the
@@ -271,16 +277,15 @@ public record StructureLine(
                     "The path of " + name + " folds back on itself at corner " + (corner + 1) + ".",
                     around(corners.subList(corner - 1, corner + 1)))
                 .at(subject(structure, PATH, corner));
-        case CURVED_CLIMB ->
+        case CROWDED ->
             new Refusal(
                     "The path of "
                         + name
-                        + " both curves and climbs at corner "
+                        + " has two corners on one station, at two heights, at corner "
                         + (corner + 1)
-                        + ". Give the corner and the corners on either side of it one height, or"
-                        + " give it radius 0.",
-                    around(corners.subList(corner - 1, corner + 2)))
-                .at(subject(structure, RADIUS, corner - 1));
+                        + ". Move the corners apart or give them one height.",
+                    around(corners.subList(corner - 1, corner + 1)))
+                .at(subject(structure, PATH, corner));
       };
     }
   }
@@ -551,15 +556,19 @@ public record StructureLine(
   private static void requireGrades(
       Element structure, boolean own, Stretch stretch, Rational limit) {
     LaidLine laid = stretch.laid();
-    for (LaidLine.Run run : laid.runs()) {
+    for (LaidLine.Run run : laid.legs()) {
       int enters = Math.max(run.start(), stretch.first());
       int leaves = Math.min(run.end(), stretch.last());
       if (enters >= leaves) {
         continue;
       }
 
-      long climbed = laid.stations().get(run.end()).y() - laid.stations().get(run.start()).y();
-      BigInteger rise = BigInteger.valueOf(climbed).abs();
+      // The grade is that of the leg as drawn, wherever its steps are placed.
+      List<Position> corners = laid.corners();
+      BigInteger climbed =
+          BigInteger.valueOf(corners.get(run.corner()).y())
+              .subtract(BigInteger.valueOf(corners.get(run.corner() - 1).y()));
+      BigInteger rise = climbed.abs();
       BigInteger length = BigInteger.valueOf(run.end() - run.start());
       // Cross-multiplied, so the comparison is exact.
       BigInteger steepness = rise.multiply(BigInteger.valueOf(limit.denominator()));
@@ -586,7 +595,7 @@ public record StructureLine(
               : "the limit, which allows no climb";
       throw new Refusal(
               line
-                  + (climbed > 0 ? " climbs " : " falls ")
+                  + (climbed.signum() > 0 ? " climbs " : " falls ")
                   + grade(rise, length)
                   + " from station "
                   + enters
@@ -614,6 +623,179 @@ public record StructureLine(
   /// @param structure the element the line was read for
   public String positionsTold(Element structure) {
     return StretchEnds.told(structure, first, last);
+  }
+
+  /// This line with the heights of its stations placed so that a deck of its own climbs in steps of
+  /// one block, as [urban_infrastructure.SteppedHeights] places them. A kind with a deck of its own
+  /// asks for it before it lays anything, and measures every height from the line it gets. A road
+  /// places its own steps with the same rule, so a carried line has its host's heights already and
+  /// is given back as it is.
+  ///
+  /// The rule holds two sets of columns. Each column of the band takes the station nearest to it,
+  /// as [#requireSteps] reads it. Each column that the walked line of an offset passes takes a
+  /// station that covers it and has the height of its surface as the Engine lays the deck, which is
+  /// not the highest one where what the section draws above the surface takes a block of it. So the
+  /// deck is asked for as it is laid along each line that is tried. The line is also given back as
+  /// it is when it is level, when the grade as drawn keeps the step, when no heights keep it and
+  /// when the deck cannot be laid, so that [#requireSteps] and [#requireDeckSteps] stop there.
+  ///
+  /// @param left the lowest offset across the line, negative to its left
+  /// @param right the highest offset
+  /// @param most the largest step of the deck, 1 unless a kind's own `max_step` says more
+  /// @param walked the walked line, as [Supports#walked] gives it
+  /// @param surface the surface of the deck as `Problem.lower` gives it for the deck's own forms
+  ///   along a line with other heights, as [#requireDeckSteps] takes it. It throws
+  ///   `IllegalArgumentException` when the deck cannot be laid.
+  public StructureLine stepped(
+      long left,
+      long right,
+      long most,
+      Supports.Walked walked,
+      Function<StructureLine, ? extends Collection<Position>> surface) {
+    if (source.member().equals(CARRIES)) {
+      return this;
+    }
+    LaidLine laid = LaidLine.of(corners, radii).at(stations);
+    if (laid.level()) {
+      return this;
+    }
+
+    List<Position> placed;
+    try {
+      placed = placed(laid, left, right, most, walked, surface);
+    } catch (IllegalArgumentException | Refusal unlaid) {
+      return this;
+    }
+    return along(placed);
+  }
+
+  /// This line with other heights at its stations.
+  private StructureLine along(List<Position> heights) {
+    return new StructureLine(corners, radii, line, heights, first, last, source);
+  }
+
+  /// The stations with their steps placed under a deck of walked lines. Each column is held at the
+  /// height of its nearest station, as [#requireSteps] has it, and at that of the station that its
+  /// surface comes from. Which station that is can change as the steps are placed, so they are
+  /// placed again, under each answer so far, until the deck as laid has no step or the answer
+  /// stays.
+  private List<Position> placed(
+      LaidLine laid,
+      long left,
+      long right,
+      long most,
+      Supports.Walked walked,
+      Function<StructureLine, ? extends Collection<Position>> surface) {
+    List<Path.BandCell> band = line.path().band(left, right);
+    Map<Position, List<Integer>> passing = passing(band, left, right, walked);
+    var decks = new ArrayList<SteppedHeights.Deck>();
+    decks.add(SteppedHeights.Deck.nearest(stations, band));
+
+    Map<Position, Long> drawn = highest(surface.apply(this));
+    Map<Position, Integer> tops = tops(passing, stations, drawn);
+    while (true) {
+      decks.add(
+          new SteppedHeights.Deck(
+              List.copyOf(tops.keySet()),
+              tops.values().stream().mapToInt(Integer::intValue).toArray(),
+              right - left + 1));
+      List<Position> placed = laid.stepped(decks, most).stations();
+
+      Map<Position, Long> heights =
+          placed.equals(stations) ? drawn : highest(surface.apply(along(placed)));
+      if (heights.keySet().stream()
+          .allMatch(column -> stepBeside(column, heights, most).isEmpty())) {
+        return placed;
+      }
+      Map<Position, Integer> next = tops(passing, placed, heights);
+      if (next.equals(tops)) {
+        return placed;
+      }
+      tops = next;
+    }
+  }
+
+  /// The columns that a sweep of walked lines lays a deck on, each with the stations that it can
+  /// take its height from, in order. Those are the columns that the lines pass, and those that the
+  /// Engine fills between them beside a bend.
+  private Map<Position, List<Integer>> passing(
+      List<Path.BandCell> band, long left, long right, Supports.Walked walked) {
+    var passing = new LinkedHashMap<Position, List<Integer>>();
+    for (int station = first; station <= last; station++) {
+      for (long across = left; across <= right; across++) {
+        for (Position at : walked.stretch(across, station)) {
+          var column = new Position(at.x(), 0, at.z());
+          passing.computeIfAbsent(column, _ -> new ArrayList<>()).add(station);
+        }
+      }
+    }
+    addHoles(passing, band, left, right);
+    return passing;
+  }
+
+  /// Adds the columns that no walked line passes and the Engine fills all the same, which are those
+  /// of the deck's band that no offset of the line has a cell in. It takes them a group at a time,
+  /// and gives each column of a group the cells of every station that has a cell beside one of
+  /// them.
+  private void addHoles(
+      Map<Position, List<Integer>> passing, List<Path.BandCell> band, long left, long right) {
+    var walkedOver = new HashSet<Position>();
+    for (long across = left; across <= right; across++) {
+      for (Path.Cell cell : line.path().cells(across)) {
+        walkedOver.add(new Position(cell.at().x(), 0, cell.at().z()));
+      }
+    }
+    var holes = new LinkedHashSet<Position>();
+    for (Path.BandCell cell : band) {
+      var column = new Position(cell.at().x(), 0, cell.at().z());
+      if (!walkedOver.contains(column)) {
+        holes.add(column);
+      }
+    }
+    while (!holes.isEmpty()) {
+      var group = new ArrayList<Position>(List.of(holes.removeFirst()));
+      var beside = new TreeSet<Integer>();
+      for (int i = 0; i < group.size(); i++) {
+        for (Position side : SIDES) {
+          var next = new Position(group.get(i).x() + side.x(), 0, group.get(i).z() + side.z());
+          if (holes.remove(next)) {
+            group.add(next);
+          } else {
+            beside.addAll(passing.getOrDefault(next, List.of()));
+          }
+        }
+      }
+      if (!beside.isEmpty()) {
+        for (Position column : group) {
+          passing.put(column, List.copyOf(beside));
+        }
+      }
+    }
+  }
+
+  /// The station that each column's surface comes from: the first of those that pass it and lie at
+  /// the surface's height. A column with no surface, or with none at the height of a station that
+  /// passes it, is left out.
+  private static Map<Position, Integer> tops(
+      Map<Position, List<Integer>> passing, List<Position> heights, Map<Position, Long> surface) {
+    var tops = new LinkedHashMap<Position, Integer>();
+    passing.forEach((column, over) -> {
+      Long top = surface.get(column);
+      over.stream()
+          .filter(station -> top != null && heights.get(station).y() == top)
+          .findFirst()
+          .ifPresent(station -> tops.put(column, station));
+    });
+    return tops;
+  }
+
+  /// The height of the highest of some cells in each column, by the column at y 0.
+  private static Map<Position, Long> highest(Collection<Position> cells) {
+    var tops = new HashMap<Position, Long>();
+    for (Position at : cells) {
+      tops.merge(new Position(at.x(), 0, at.z()), at.y(), Math::max);
+    }
+    return tops;
   }
 
   /// Refuses a deck with a step of two blocks or more between two columns that share a side. The
@@ -690,10 +872,7 @@ public record StructureLine(
   }
 
   private void requireDeckSteps(Collection<Position> deck, long most, String advice) {
-    var tops = new HashMap<Position, Long>();
-    for (Position at : deck) {
-      tops.merge(new Position(at.x(), 0, at.z()), at.y(), Math::max);
-    }
+    Map<Position, Long> tops = highest(deck);
 
     Map<Position, Integer> passed = HostLine.firstStations(stations, first, last);
     Optional<Position> earliest =

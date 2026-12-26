@@ -8,6 +8,7 @@ import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -16,8 +17,10 @@ import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import urban_infrastructure.SteppedHeights;
 
 /// Reads a road as a structure's solver does: through the solve's target, by the name it gives.
 final class HostLineTest {
@@ -122,7 +125,6 @@ final class HostLineTest {
     assertRefused(
         Map.of("line", line, "radius", List.of(), "width", 3L),
         "needs one radius for each inner corner");
-    assertRefused(Map.of("line", line, "radius", List.of(2L), "width", 3L), "curves and climbs");
     assertRefused(Map.of("line", line, "radius", List.of(0L), "width", 4L), "needs an odd width");
     assertRefused(Map.of("line", line, "radius", List.of(0L)), "has no width");
     assertRefused(
@@ -305,22 +307,19 @@ final class HostLineTest {
   @Test
   void refusesALineLongerThanASolvedFileHolds() {
     var site = new Box(new Position(0, 0, 0), new Position(2_000_000, 127, 127));
-    // A slant leg counts along x and along z. The corner after it rounds and climbs, so a line that
-    // is laid is refused for that.
-    var limit = List.of(at(0, 70, 0), at(1_048_449, 70, 63), at(1_048_449, 71, 126));
-    var over = List.of(at(0, 70, 0), at(1_048_450, 70, 63), at(1_048_450, 71, 126));
+    // The line comes straight back over its last 63 blocks, so one that is laid is refused for
+    // that.
+    var limit = List.of(at(0, 70, 0), at(1_048_512, 70, 0), at(1_048_449, 70, 0));
+    var over = List.of(at(0, 70, 0), at(1_048_513, 70, 0), at(1_048_450, 70, 0));
 
     var atLimit =
-        assertThrows(
-            HostLine.Refusal.class,
-            () -> read(Map.of("line", limit, "radius", List.of(4L), "width", 1L), site));
+        assertThrows(HostLine.Refusal.class, () -> read(Map.of("line", limit, "width", 1L), site));
     var refused =
-        assertThrows(
-            HostLine.Refusal.class,
-            () -> read(Map.of("line", over, "radius", List.of(4L), "width", 1L), site));
+        assertThrows(HostLine.Refusal.class, () -> read(Map.of("line", over, "width", 1L), site));
 
     assertEquals(
-        "The element road both curves and climbs at corner 2 of its line.", atLimit.getMessage());
+        "The element road has a line that cannot be laid: the walked path cannot be laid.",
+        atLimit.getMessage());
     assertEquals(
         "The element road has a line 1048576 blocks long, measured along x and z, more than"
             + " 1048575.",
@@ -337,12 +336,60 @@ final class HostLineTest {
   }
 
   @Test
-  void refusesACurveThatAClimbFollows() {
-    var line = List.of(new Position(0, 70, 4), new Position(0, 70, 0), new Position(12, 71, 0));
+  void laysACurveThatAClimbFollows() {
+    var line = List.of(new Position(0, 70, 8), new Position(0, 70, 0), new Position(16, 72, 0));
 
-    assertRefused(
-        Map.of("line", line, "radius", List.of(2L), "width", 3L),
-        "both curves and climbs at corner 2");
+    HostLine road =
+        HostLine.read(element(Map.of("line", line, "radius", List.of(4L), "width", 3L)));
+
+    List<Position> stations = road.stations();
+    assertEquals(70, stations.getFirst().y());
+    assertEquals(72, stations.getLast().y());
+    for (int station = 1; station < stations.size(); station++) {
+      long rise = stations.get(station).y() - stations.get(station - 1).y();
+      assertEquals(true, rise == 0 || rise == 1, "station " + station + " rises " + rise);
+    }
+  }
+
+  @Test
+  void placesTheStepsOfARoadThatClimbsAroundACurveSoThatNoColumnStepsTwo() {
+    var line = List.of(new Position(0, 70, 30), new Position(0, 75, 0), new Position(30, 80, 0));
+
+    // Wide enough at a sharp corner that the even grade would step two blocks.
+    HostLine road =
+        HostLine.read(element(Map.of("line", line, "radius", List.of(0L), "width", 15L)));
+
+    var columns = road.laid().line().cells(15).stream().map(Path.BandCell::at).toList();
+    int[] stations = SteppedHeights.stationsOf(road.stations(), columns);
+    var heights = new HashMap<Position, Long>();
+    for (int i = 0; i < stations.length; i++) {
+      Position at = columns.get(i);
+      heights.put(new Position(at.x(), 0, at.z()), road.stations().get(stations[i]).y());
+    }
+    heights.forEach((column, height) -> {
+      for (Position beside :
+          List.of(
+              new Position(column.x() + 1, 0, column.z()),
+              new Position(column.x(), 0, column.z() + 1))) {
+        long other = heights.getOrDefault(beside, height);
+        assertEquals(true, Math.abs(other - height) <= 1, column + " beside " + beside);
+      }
+    });
+  }
+
+  @Test
+  void refusesARunThatPassesOverItselfAtAnotherHeight() {
+    // Every inner corner is rounded, so the line is one run, and it crosses its own first leg.
+    var line =
+        List.of(
+            new Position(0, 70, 0),
+            new Position(20, 72, 0),
+            new Position(20, 74, 20),
+            new Position(10, 75, 20),
+            new Position(10, 78, -10));
+    var members = Map.<String, Object>of("line", line, "radius", List.of(5L, 5L, 5L), "width", 3L);
+
+    assertRefused(members, "The element road has a line that passes over itself at [10, 0].");
   }
 
   @Test

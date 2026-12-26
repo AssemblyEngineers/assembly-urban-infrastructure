@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.engine.plan.lower.EngineLowering;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -81,18 +82,35 @@ final class EngineSite {
       StructureLine line,
       TypeDeck deck,
       Ground ground) {
+    return lay(site, source, kind, line, deck, ground, TypeSite.kit());
+  }
+
+  /// Lays a type with a kit of its own on the usual site.
+  static TypeLayout lay(
+      String source,
+      StructureType.Kind kind,
+      StructureLine line,
+      TypeDeck deck,
+      Ground ground,
+      Kit kit) {
+    return lay(BOX, source, kind, line, deck, ground, kit);
+  }
+
+  private static TypeLayout lay(
+      Box site,
+      String source,
+      StructureType.Kind kind,
+      StructureLine line,
+      TypeDeck deck,
+      Ground ground,
+      Kit kit) {
     var types = TypeText.read(source);
     var name = new Name(types.keySet().iterator().next());
     var type = StructureType.read(TypeSite.problem(types), name, kind);
     return TypeLayout.lay(
         type,
         new TypeRequest(
-            line,
-            forms -> EngineLowering.lower(site, forms),
-            TypeSite.kit(),
-            ground,
-            TypeSite.ROLES,
-            deck));
+            line, forms -> EngineLowering.lower(site, forms), kit, ground, TypeSite.ROLES, deck));
   }
 
   static Lowered lowered(List<Form> forms) {

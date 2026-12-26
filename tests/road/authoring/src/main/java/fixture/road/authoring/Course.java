@@ -12,16 +12,16 @@ import org.assemblyengine.extension.api.space.Position;
 
 /// A design laid into stations that the deck can be built from, with a height for every station.
 ///
-/// The deck is one sweep, and a sweep gives a column the height of one of the stations beside it.
-/// Each rule below keeps those stations at one height, or in a straight row along x or z, so that
-/// every column of the deck has one surface cell.
+/// Where the road climbs round a curve, the deck is laid cell by cell. Everywhere else it is one
+/// sweep, and a sweep gives a column the height of one of the stations beside it. The rules below
+/// for a slant and a sharp turn keep those stations at one height, or in a straight row along x or
+/// z, so that every column of the deck has one surface cell.
 ///
 /// @param design the checked members
-/// @param cornerStations the station of each corner, -1 for a rounded one
+/// @param knots the station of each corner, as [Profile#knots] gives them
 /// @param stations one cell for each station at its surface height
 /// @param columns the line's plan band, the columns under the deck, at y 0
-record Course(
-    Design design, int[] cornerStations, List<Position> stations, List<Position> columns) {
+record Course(Design design, int[] knots, List<Position> stations, List<Position> columns) {
   /// The most a run may rise in this many stations is one block.
   private static final long STATIONS_PER_BLOCK = 6;
 
@@ -35,17 +35,25 @@ record Course(
     }
 
     List<Position> columns = columns(design, line, bounds);
-    checkCurves(design);
-    checkGrades(design, cornerStations);
+    List<Position> cells = walk.stream().map(Path.Cell::at).toList();
+    int[] knots = Profile.knots(cornerStations, design.corners(), design.radii(), cells);
+    checkGrades(design, knots);
 
-    long[] heights = Profile.heights(design.corners(), cornerStations, walk.size());
+    long[] heights = Profile.stepped(design.corners(), knots, cells, line.cells(design.width()));
+    if (heights == null) {
+      throw design.refuseRun(
+          0,
+          design.corners().size() - 1,
+          "The road cannot climb its line in steps of one block. Use a larger radius, a narrower"
+              + " deck or less grade.");
+    }
     var stations = new ArrayList<Position>(walk.size());
     for (int station = 0; station < walk.size(); station++) {
       Position at = walk.get(station).at();
       stations.add(new Position(at.x(), heights[station], at.z()));
     }
 
-    var course = new Course(design, cornerStations, List.copyOf(stations), columns);
+    var course = new Course(design, knots, List.copyOf(stations), columns);
     course.checkTurns();
     course.checkReturns();
     return course;
@@ -99,38 +107,14 @@ record Course(
     return columns;
   }
 
-  /// A stretch that both curves and climbs is not supported.
-  private static void checkCurves(Design design) {
+  private static void checkGrades(Design design, int[] knots) {
     List<Position> corners = design.corners();
-    for (int i = 1; i < corners.size() - 1; i++) {
-      if (!Profile.curves(corners, design.radii(), i)) {
-        continue;
-      }
-
-      long height = corners.get(i).y();
-      if (corners.get(i - 1).y() != height || corners.get(i + 1).y() != height) {
-        throw design.refuse(
-            i,
-            "The road both curves and climbs at corner "
-                + (i + 1)
-                + ", which is not supported yet. Give that corner and the ones either side of it"
-                + " one height.");
-      }
-    }
-  }
-
-  private static void checkGrades(Design design, int[] cornerStations) {
-    List<Position> corners = design.corners();
-    int from = 0;
     for (int to = 1; to < corners.size(); to++) {
-      if (cornerStations[to] < 0) {
-        continue;
-      }
-
+      int from = to - 1;
       Position low = corners.get(from);
       Position high = corners.get(to);
       long rise = Math.abs(high.y() - low.y());
-      long run = cornerStations[to] - cornerStations[from];
+      long run = knots[to] - knots[from];
       String name = "The run from corner " + (from + 1) + " to corner " + (to + 1);
       if (rise * STATIONS_PER_BLOCK > run) {
         throw design.refuseRun(
@@ -152,14 +136,13 @@ record Course(
             name
                 + " climbs on a slant, which is not supported yet. Run a climb along x or along z.");
       }
-      from = to;
     }
   }
 
   /// Around a sharp turn the deck's lines share columns or leave pockets between them, which the
   /// sweep fills at the height of each station beside it. So no climb comes within half the deck
-  /// width of a sharp turn. The legs beside a rounded corner are level already, and a climb may
-  /// start where they end.
+  /// width of a sharp turn. A rounded corner needs no such room, since a road that climbs beside
+  /// one is laid cell by cell.
   private void checkTurns() {
     List<Position> corners = design.corners();
     for (int i = 1; i < corners.size() - 1; i++) {
@@ -168,7 +151,7 @@ record Course(
       }
 
       long half = design.width() / 2;
-      if (climbsWithin(cornerStations[i] - half, cornerStations[i] + half)) {
+      if (climbsWithin(knots[i] - half, knots[i] + half)) {
         throw design.refuse(
             i,
             "The road climbs too close to the turn at corner "
@@ -183,17 +166,11 @@ record Course(
   /// Whether a climbing run covers any step between two stations.
   private boolean climbsWithin(long first, long last) {
     List<Position> corners = design.corners();
-    int from = 0;
     for (int to = 1; to < corners.size(); to++) {
-      if (cornerStations[to] < 0) {
-        continue;
-      }
-
-      boolean climbs = corners.get(from).y() != corners.get(to).y();
-      if (climbs && cornerStations[from] < last && cornerStations[to] > first) {
+      boolean climbs = corners.get(to - 1).y() != corners.get(to).y();
+      if (climbs && knots[to - 1] < last && knots[to] > first) {
         return true;
       }
-      from = to;
     }
     return false;
   }

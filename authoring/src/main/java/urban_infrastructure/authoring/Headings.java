@@ -79,7 +79,9 @@ final class Headings {
 
   /// The heading that the Engine gives a leg, read off a line of that leg alone.
   private static Side heading(Position from, Position to) {
-    var leg = new Path(List.of(from, to), List.of(0L, 0L), Path.Laying.WALKED);
+    // A walked path lies at one height, and only the plan says which way a leg goes.
+    var ends = List.of(new Position(from.x(), 0, from.z()), new Position(to.x(), 0, to.z()));
+    var leg = new Path(ends, List.of(0L, 0L), Path.Laying.WALKED);
     return leg.cells(0).getFirst().facing();
   }
 

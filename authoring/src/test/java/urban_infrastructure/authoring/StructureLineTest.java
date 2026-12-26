@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.TestStructure.ARCH;
@@ -74,6 +75,25 @@ final class StructureLineTest {
   }
 
   @Test
+  void placesNoStepsOnACarriedLineSinceItsHostHasPlacedThem() {
+    StructureLine line = carried(Map.of("max_grade", new Rational(1, 2)));
+
+    var same =
+        line.stepped(
+            -20,
+            20,
+            1,
+            (_, _) -> {
+              throw new AssertionError("a carried line is not walked");
+            },
+            _ -> {
+              throw new AssertionError("nor is its deck laid");
+            });
+
+    assertSame(line, same);
+  }
+
+  @Test
   void countsFromAndToFromTheStartOfTheHostsLineAndKeepsTheWholeLine() {
     StructureLine line = carried(Map.of("from", 4L, "to", 19L));
 
@@ -131,32 +151,30 @@ final class StructureLineTest {
   @Test
   void laysAPathAsLongAsASolvedFileHoldsAndNoLonger() {
     var wide = box(0, 0, 0, 2_000_000, 127, 127);
-    // A slant leg counts along x and along z, then 63 blocks along z. The corner between rounds and
-    // climbs, so a line that is laid stops there, before its stations are kept.
-    var limit = List.of(at(0, 70, 0), at(1_048_449, 70, 63), at(1_048_449, 71, 126));
-    var over = List.of(at(0, 70, 0), at(1_048_450, 70, 63), at(1_048_450, 71, 126));
+    // The line comes straight back over its last 63 blocks, so one that is laid stops there, before
+    // its stations are kept.
+    var limit = List.of(at(0, 70, 0), at(1_048_512, 70, 0), at(1_048_449, 70, 0));
+    var over = List.of(at(0, 70, 0), at(1_048_513, 70, 0), at(1_048_450, 70, 0));
 
     var atLimit =
         assertThrows(
             Refusal.class,
             () ->
                 StructureLine.read(
-                    TestStructure.problem(
-                        Map.of("path", limit, "radius", List.of(4L)), Map.of(), List.of(), wide)));
+                    TestStructure.problem(Map.of("path", limit), Map.of(), List.of(), wide)));
     var refused =
         assertThrows(
             Refusal.class,
             () ->
                 StructureLine.read(
-                    TestStructure.problem(
-                        Map.of("path", over, "radius", List.of(4L)), Map.of(), List.of(), wide)));
+                    TestStructure.problem(Map.of("path", over), Map.of(), List.of(), wide)));
 
-    assertEquals(Optional.of(subject("radius", 0)), atLimit.stopped().stops().getFirst().subject());
+    assertEquals(Optional.of(subject("path", 1)), atLimit.stopped().stops().getFirst().subject());
     assertStop(
         refused,
         "The path of arch is 1048576 blocks long, measured along x and z, and a line has at most"
             + " 1048575.",
-        box(0, 70, 0, 1_048_450, 71, 126),
+        box(0, 70, 0, 1_048_513, 70, 0),
         Optional.of(subject("path")));
   }
 
@@ -438,22 +456,40 @@ final class StructureLineTest {
   }
 
   @Test
-  void refusesARoundedCornerThatClimbs() {
+  void laysARoundedCornerThatClimbs() {
     var path = List.of(at(0, 70, 0), at(20, 70, 0), at(20, 71, 20));
 
-    assertStop(
-        refused(Map.of("path", path, "radius", List.of(4L))),
-        "The path of arch both curves and climbs at corner 2. Give the corner and the corners on"
-            + " either side of it one height, or give it radius 0.",
-        box(0, 70, 0, 20, 71, 20),
-        Optional.of(subject("radius", 0)));
+    StructureLine line = read(Map.of("path", path, "radius", List.of(4L)));
+
+    assertEquals(70, line.stations().getFirst().y());
+    assertEquals(70, line.stations().get(18).y());
+    assertEquals(71, line.stations().getLast().y());
+    assertDoesNotThrow(() -> line.requireSteps(-4, 4));
+  }
+
+  @Test
+  void resolvesAPositionByTheSteppedHeightsOfAHostThatClimbsAroundACurve() {
+    var line = List.of(at(0, 70, 0), at(24, 76, 0), at(24, 82, 24));
+    var road = Map.<String, Object>of("line", line, "radius", List.of(6L), "width", 11L);
+    // As near to station 17 as to station 21 along the ground, so their heights decide.
+    Position between = at(17, 75, 5);
+
+    StructureLine carried =
+        carried(Map.of("from_at", List.of(17L, 75L, 5L), "max_grade", new Rational(1, 2)), road);
+
+    assertEquals(17, carried.first());
+    assertEquals(at(17, 75, 0), carried.stations().get(17));
+    assertEquals(at(20, 76, 1), carried.stations().get(21));
+    // On the line as drawn the position is station 21.
+    var drawn = LaidLine.of(line, List.of(0L, 6L, 0L)).stations();
+    assertEquals(21, StretchEnds.nearest(between, drawn));
   }
 
   @Test
   void saysAtCarriesWhatIsWrongWithTheHost() {
     var road = new HashMap<>(ROAD_MEMBERS);
-    road.put("line", List.of(at(0, 70, 0), at(20, 70, 0), at(20, 71, 20)));
-    road.put("radius", List.of(4L));
+    road.put("line", List.of(at(0, 70, 0), at(0, 70, 4), at(1, 70, 2)));
+    road.put("radius", List.of(0L));
 
     var refused =
         assertThrows(
@@ -464,7 +500,7 @@ final class StructureLineTest {
 
     assertStop(
         refused,
-        "The element road both curves and climbs at corner 2 of its line.",
+        "The element road has a line that folds back on itself at corner 2.",
         SITE,
         Optional.of(subject("carries")));
   }
@@ -1007,8 +1043,10 @@ final class StructureLineTest {
         List.of(at(0, 100, 0), at(12, 94, 0), at(33, 94, 7), at(29, 89, -5), at(29, 98, -23));
     var site = box(-70, 0, -40, 90, 127, 40);
 
-    Refusal centre =
-        assertThrows(Refusal.class, () -> carriedOn(slant, site, 0, 20).requireSteps(0, 0));
+    // A line of the structure's own, as a road places steps that keep its one column.
+    var members = Map.<String, Object>of("path", slant, "max_grade", new Rational(100, 1));
+    var own = StructureLine.read(TestStructure.problem(members, Map.of(), List.of(), site));
+    Refusal centre = assertThrows(Refusal.class, () -> own.requireSteps(0, 0));
     Refusal edge =
         assertThrows(Refusal.class, () -> carriedOn(corner, site, 33, 50).requireSteps(-1, 0));
 

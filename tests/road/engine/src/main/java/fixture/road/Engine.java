@@ -3,6 +3,7 @@ package fixture.road;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Element;
@@ -21,10 +22,12 @@ import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Key;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Place;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SteppedHeights;
 
 /// Registers the stand-in road: a host with a line, for the offline tests to carry and grade. It is
 /// never published.
@@ -63,10 +66,10 @@ public final class Engine implements Component {
             new Deck()));
   }
 
-  /// The sweep that lays the deck of a road whose members the solver has checked, without the
-  /// solved files that the lowerer asks for.
+  /// The form that lays the deck of a road whose members the solver has checked, without the solved
+  /// files that the lowerer asks for.
   public static Form deck(Element road) throws LoweringRefusal {
-    return Deck.sweep(road);
+    return Deck.deck(road);
   }
 
   private static Role role(String name, SpatialClass spatial) {
@@ -78,23 +81,24 @@ public final class Engine implements Component {
   }
 
   /// Lays the deck as one walked sweep along the line. A walked path lies at one height, so the
-  /// sweep climbs by a key at each station where the road's height changes. Beside the sweep it
-  /// returns a span for each box of the deck that the solver found standing on nothing, and a
-  /// removal for each half of a plant that the deck leaves.
+  /// sweep climbs by a key at each station where the road's height changes. A road that climbs
+  /// round a curve lays its deck cell by cell. Beside the deck it returns a span for each box of
+  /// the deck that the solver found standing on nothing, and a removal for each half of a plant
+  /// that the deck leaves.
   private static final class Deck implements Lowerer {
     @Override
     public List<Form> lower(Element road) throws LoweringRefusal {
       List<Form> solved = requireSolved(road);
       var forms = new ArrayList<Form>();
-      forms.add(sweep(road));
+      forms.add(deck(road));
       for (Form form : solved) {
         forms.add(form);
       }
       return forms;
     }
 
-    /// The deck's sweep from the members alone, which the solver lays too.
-    private static Form sweep(Element road) throws LoweringRefusal {
+    /// The deck's form from the members alone, which the solver lays too.
+    private static Form deck(Element road) throws LoweringRefusal {
       List<Position> corners = road.positions(LINE);
       boolean written = road.has(RADIUS);
       List<Long> inner = written ? road.integers(RADIUS) : List.<Long>of();
@@ -111,8 +115,21 @@ public final class Engine implements Component {
       if (Profile.folded(stations) >= 0) {
         throw unlayable();
       }
-      long[] heights = Profile.heights(corners, stations, walk.size());
+      var cells = new ArrayList<Position>();
+      for (Path.Cell cell : walk) {
+        cells.add(cell.at());
+      }
+      long half = width / 2;
+      List<Path.BandCell> band = new Path(plan, radii, Path.Laying.WALKED).band(-half, half);
+      int[] knots = Profile.knots(stations, corners, radii, cells);
+      long[] heights = Profile.stepped(corners, knots, cells, band);
+      if (heights == null) {
+        throw unlayable();
+      }
       List<Section> deck = section(road, width);
+      if (Profile.climbsRound(corners, radii)) {
+        return columns(cells, heights, band, deck, half);
+      }
 
       var anchors = new ArrayList<Anchor>();
       for (Position corner : plan) {
@@ -126,6 +143,31 @@ public final class Engine implements Component {
           List.of(),
           keys(heights, base, deck),
           List.of());
+    }
+
+    /// The deck as one cell in each column of the band, at the height of the station nearest to it.
+    /// The entries are handed over in an array since that is the factory of a map that a lowerer is
+    /// allowed.
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Form columns(
+        List<Position> walk,
+        long[] heights,
+        List<Path.BandCell> band,
+        List<Section> deck,
+        long half) {
+      var columns = new ArrayList<Position>();
+      for (Path.BandCell cell : band) {
+        columns.add(cell.at());
+      }
+      int[] stations = SteppedHeights.stationsOf(walk, columns);
+
+      Map.Entry<Position, Part>[] entries = new Map.Entry[band.size()];
+      for (int i = 0; i < entries.length; i++) {
+        Position column = columns.get(i);
+        var at = new Position(column.x(), heights[stations[i]], column.z());
+        entries[i] = Map.entry(at, deck.get((int) (band.get(i).across() + half)).part());
+      }
+      return new Form.Cells(Map.ofEntries(entries));
     }
 
     /// The deck's section, once the kit has one that the road can be built of. A road whose kit has

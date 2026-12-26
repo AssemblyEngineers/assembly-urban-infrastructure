@@ -62,7 +62,8 @@ final class CarriedDeck {
     List<Path.BandCell> band = line.line().cells(width);
     var whole = new HashSet<Position>(surface(stations, band, 0, stations.size() - 1));
     // A column that the line passes over twice keeps the deck at both heights.
-    whole.addAll(HostLine.crossings(LaidLine.of(line.corners(), line.radii()), width));
+    var laid = LaidLine.of(line.corners(), line.radii()).at(stations);
+    whole.addAll(HostLine.crossings(laid, width));
     var stretch = new HashSet<Position>(surface(stations, band, line.first(), line.last()));
     return new Cells(whole, stretch);
   }

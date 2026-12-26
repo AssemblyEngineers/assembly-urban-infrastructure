@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
@@ -29,11 +30,13 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
+import urban_infrastructure.SteppedHeights;
 import urban_infrastructure.StructureForms;
 import urban_infrastructure.StructureRoles;
 
@@ -826,6 +829,73 @@ final class BridgeSolverTest {
         layout(site.solved()));
   }
 
+  /// A sharp corner of a climb, wide enough that the even grade would step two blocks beside it.
+  private static final List<Position> CLIMBING_CORNER =
+      List.of(new Position(0, 64, 30), new Position(0, 69, 0), new Position(30, 74, 0));
+
+  @Test
+  void placesTheStepsOfADeckOfItsOwnThatClimbsRoundACorner() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (_, _) -> 50;
+    site.bridge.put("path", CLIMBING_CORNER);
+    site.bridge.put("width", 15L);
+
+    String summary = site.solved().summary();
+
+    assertTrue(summary.contains("deck_is_continuous"), summary);
+  }
+
+  @Test
+  void leavesAClimbingLineAsDrawnWhereTheBridgesMaxStepTakesItsSteps() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (_, _) -> 50;
+    site.bridge.put("path", CLIMBING_CORNER);
+    site.bridge.put("width", 15L);
+    site.bridge.put("max_step", 3L);
+
+    assertEquals(
+        LaidLine.of(CLIMBING_CORNER, List.of(0L, 0L, 0L)).stations(),
+        site.design().line().stations());
+    site.solved();
+  }
+
+  @Test
+  void carriesARoadThatClimbsRoundACornerAtTheStepsOfTheRoad() {
+    // Bent twice within its width, so the bands of the first and the last leg meet, at other
+    // heights as drawn than with the steps placed.
+    var line =
+        List.of(
+            new Position(0, 64, 30),
+            new Position(0, 69, 0),
+            new Position(8, 70, 0),
+            new Position(8, 74, -30));
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (_, _) -> 50;
+    site.road.put("line", line);
+    site.road.put("width", 15L);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+
+    BridgeDesign design = site.design();
+    var frame = new Frame(design.type().spec(), design.request());
+    DeckLayout.of(frame);
+
+    HostLine road = HostLine.read(site.problem(), new Name("road"));
+    var columns = road.laid().line().cells(15).stream().map(Path.BandCell::at).toList();
+    int[] stations = SteppedHeights.stationsOf(road.stations(), columns);
+    var deck = new HashSet<Position>(HostLine.crossings(road.laid(), 15));
+    assertTrue(!deck.isEmpty(), "no two legs meet");
+    for (int i = 0; i < stations.length; i++) {
+      Position at = columns.get(i);
+      deck.add(new Position(at.x(), road.stations().get(stations[i]).y(), at.z()));
+    }
+    // The deck that the check knows the road by, and the one that the supports keep off.
+    assertEquals(deck, design.carried().whole());
+    assertEquals(deck, frame.hostDeck);
+    site.solved();
+  }
+
   @Test
   void stopsAStepInTheLineAndOneInTheCellsLaid() {
     BridgeSite steep = BridgeSite.straight("std_piers", 6);
@@ -1318,5 +1388,114 @@ final class BridgeSolverTest {
     String summary = site.solved().summary();
 
     assertTrue(summary.startsWith("1 span of "), summary);
+  }
+
+  /// A line over flat ground that comes back past a rounded corner, nearer to it than the arc of
+  /// that corner does.
+  private static BridgeSite returning(
+      long width, long ground, List<Position> path, Long... radius) {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.bounds = new Box(new Position(-64, 0, -64), new Position(191, 191, 127));
+    site.ground = (_, _) -> ground;
+    site.bridge.put("path", path);
+    site.bridge.put("radius", List.of(radius));
+    site.bridge.put("width", width);
+    return site;
+  }
+
+  @Test
+  void givesARoundedCornerItsStationThoughTheLineComesBackNearIt() {
+    var path =
+        List.of(
+            new Position(2, 8, 10),
+            new Position(14, 10, 10),
+            new Position(50, 10, 10),
+            new Position(50, 10, 50),
+            new Position(80, 10, 50),
+            new Position(80, 10, 4),
+            new Position(50, 10, 4));
+
+    returning(5, 6, path, 0L, 20L, 15L, 10L, 10L).solved();
+  }
+
+  @Test
+  void stopsOnAGradeThatOnlyALaterPassCouldSpreadOut() {
+    var path =
+        List.of(
+            new Position(0, 100, 0),
+            new Position(100, 125, 0),
+            new Position(100, 125, 100),
+            new Position(160, 125, 100),
+            new Position(160, 125, -12),
+            new Position(60, 125, -12));
+    BridgeSite site = returning(9, 80, path, 40L, 40L, 20L, 20L);
+    site.bridge.put("max_grade", new Rational(1, 8));
+
+    assertEquals(
+        "The path of arch climbs 25 in 99 from station 0, steeper than the limit of 1 in 8.",
+        site.stopped().summary());
+  }
+
+  @Test
+  void laysAClimbWhoseCornersALaterPassComesNear() {
+    var path =
+        List.of(
+            new Position(0, 100, 0),
+            new Position(100, 110, 0),
+            new Position(100, 120, 100),
+            new Position(160, 126, 100),
+            new Position(160, 140, -12),
+            new Position(60, 150, -12));
+
+    returning(9, 80, path, 40L, 40L, 20L, 20L).solved();
+  }
+
+  /// Arcs of 1 to 3 blocks on a line that returns to its own end.
+  @Test
+  void givesEveryLegOfAShortLineThatDoublesBackAStationOfItsOwn() {
+    var corners =
+        List.of(
+            new Position(0, 101, 1),
+            new Position(0, 100, 10),
+            new Position(8, 100, 9),
+            new Position(2, 100, 5),
+            new Position(0, 100, 9));
+
+    LaidLine laid = LaidLine.of(corners, List.of(0L, 3L, 1L, 2L, 0L));
+    LaidLine stepped =
+        laid.stepped(
+            List.of(SteppedHeights.Deck.nearest(laid.stations(), laid.line().cells(3))), 1);
+
+    assertTrue(
+        laid.legs().stream().allMatch(leg -> leg.start() < leg.end()), laid.legs().toString());
+    assertEquals(101, stepped.stations().getFirst().y());
+    assertEquals(100, stepped.stations().getLast().y());
+  }
+
+  @Test
+  void placesTheStepsOfALineThatEndsAtTheHeightItStartsFrom() {
+    var corners = List.of(new Position(0, 64, 30), new Position(0, 76, 0), new Position(60, 64, 0));
+    LaidLine laid = LaidLine.of(corners, List.of(0L, 0L, 0L));
+    var deck = SteppedHeights.Deck.nearest(laid.stations(), laid.line().cells(15));
+
+    assertNotEquals(laid.stations(), laid.stepped(List.of(deck), 1).stations());
+  }
+
+  /// The first leg passes 6 blocks from the last corner, nearer than the arc of that corner does.
+  @Test
+  void looksForARoundedCornerAfterTheStationOfTheCornerBeforeIt() {
+    var corners =
+        List.of(
+            new Position(30, 70, -6),
+            new Position(70, 70, -6),
+            new Position(70, 70, 40),
+            new Position(40, 70, 40),
+            new Position(40, 70, 0),
+            new Position(0, 70, 0));
+
+    LaidLine laid = LaidLine.of(corners, List.of(0L, 5L, 5L, 10L, 20L, 0L));
+
+    assertTrue(
+        laid.legs().stream().allMatch(leg -> leg.start() < leg.end()), laid.legs().toString());
   }
 }

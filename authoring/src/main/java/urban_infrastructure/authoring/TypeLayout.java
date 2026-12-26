@@ -168,14 +168,25 @@ public final class TypeLayout {
   ///
   /// @param lowered what `Problem.lower` gives for [#forms]
   public List<Position> deck(Lowered lowered) {
+    return surface(lowered, deckTags);
+  }
+
+  /// The cells of a walked surface among those lowered, of the parts with one of the tags.
+  static List<Position> surface(Lowered lowered, Set<String> tags) {
     return lowered.cells().entrySet().stream()
-        .filter(cell -> cell.getValue().part().filter(this::surface).isPresent())
+        .filter(cell -> cell.getValue().part().filter(part -> walked(part, tags)).isPresent())
         .map(Map.Entry::getKey)
         .toList();
   }
 
-  private boolean surface(Part part) {
-    return part.role().spatialClass() == SpatialClass.SURFACE && deckTags.contains(part.tag());
+  private static boolean walked(Part part, Set<String> tags) {
+    return part.role().spatialClass() == SpatialClass.SURFACE && tags.contains(part.tag());
+  }
+
+  /// The tags that a bridge's own deck is laid under.
+  static Set<String> ownDeckTags() {
+    String tag = PartClasses.tag(PartClasses.DECK);
+    return Set.of(tag, Emitter.odd(tag));
   }
 
   /// The blocks of a tunnel's clear space, which the solver records as ground it removes. Empty for
@@ -315,8 +326,7 @@ public final class TypeLayout {
     boolean own =
         frame.spec.kind() == StructureType.Kind.BRIDGE
             && frame.request.deck() instanceof TypeDeck.Own;
-    String tag = PartClasses.tag(PartClasses.DECK);
-    return own ? Set.of(tag, Emitter.odd(tag)) : Set.of();
+    return own ? ownDeckTags() : Set.of();
   }
 
   /// The boxes of the host's deck along the stretch, none where no deck is carried.

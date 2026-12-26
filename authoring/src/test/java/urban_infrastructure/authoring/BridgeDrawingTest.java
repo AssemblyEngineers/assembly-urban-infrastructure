@@ -136,6 +136,34 @@ final class BridgeDrawingTest {
     assertEquals(OptionalLong.of(40), height(drawing, "ground", 20));
   }
 
+  /// The deck of a line that climbs round a corner steps at other stations than the line as drawn.
+  @Test
+  void drawsTheDeckAndTheSupportsOfAClimbingCurveAtItsSteps() {
+    var corners = List.of(new Position(0, 64, 30), new Position(0, 69, 0), new Position(30, 74, 0));
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.ground = (_, _) -> 50;
+    site.bridge.put("path", corners);
+    site.bridge.put("width", 15L);
+    List<Position> even = LaidLine.of(corners, List.of(0L, 0L, 0L)).stations();
+    List<Position> stepped = site.design().line().stations();
+
+    SolvedDrawing drawing = drawn(site);
+
+    for (int station = 0; station < stepped.size(); station++) {
+      var top = OptionalLong.of(stepped.get(station).y());
+      assertEquals(top, height(drawing, "deck_top", station), "deck_top " + station);
+      assertEquals(top, height(drawing, "soffit", station), "soffit " + station);
+    }
+    var marks = drawing.marks().stream().filter(mark -> mark.outcome() == 0).toList();
+    for (SolvedDrawing.Mark mark : marks) {
+      assertEquals(stepped.get(mark.station()).y() - 1, mark.highest(), mark.toString());
+    }
+    assertTrue(
+        marks.stream()
+            .anyMatch(mark -> stepped.get(mark.station()).y() != even.get(mark.station()).y()),
+        "no support stands where the steps moved the deck");
+  }
+
   /// A deck two blocks deep, so that its top and its underside differ.
   @Test
   void drawsTheUndersideOfADeepDeckUnderItsTop() {

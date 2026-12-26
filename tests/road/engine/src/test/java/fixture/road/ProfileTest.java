@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
@@ -101,6 +102,77 @@ final class ProfileTest {
 
     assertTrue(Profile.takes(most, false, List.of(), 3));
     assertFalse(Profile.takes(more, false, List.of(), 3));
+  }
+
+  @Test
+  void givesARoundedCornerTheStationNearestToIt() {
+    var corners = List.of(at(0, 0), at(10, 0), at(10, 10));
+    var radii = List.of(0L, 4L, 0L);
+    var walk = new Path(corners, radii, Path.Laying.WALKED).cells(0);
+    var cells = walk.stream().map(Path.Cell::at).toList();
+
+    int[] knots =
+        Profile.knots(Profile.cornerStations(corners, radii, walk), corners, radii, cells);
+
+    Position corner = cells.get(knots[1]);
+    long nearest =
+        cells.stream()
+            .mapToLong(cell -> square(cell.x() - 10) + square(cell.z()))
+            .min()
+            .orElseThrow();
+    assertEquals(nearest, square(corner.x() - 10) + square(corner.z()));
+    assertArrayEquals(new int[] {0, knots[1], walk.size() - 1}, knots);
+  }
+
+  @Test
+  void placesTheStepsOfARoadThatEndsAtTheHeightItStartsFrom() {
+    var corners = List.of(new Position(0, 64, 30), new Position(0, 76, 0), new Position(60, 64, 0));
+    var radii = List.of(0L, 0L, 0L);
+    var path = new Path(Profile.level(corners, 64), radii, Path.Laying.WALKED);
+    var walk = path.cells(0);
+    var cells = walk.stream().map(Path.Cell::at).toList();
+    int[] knots =
+        Profile.knots(Profile.cornerStations(corners, radii, walk), corners, radii, cells);
+
+    long[] heights = Profile.stepped(corners, knots, cells, path.band(-7, 7));
+
+    long[] drawn = Profile.heights(corners, knots, cells.size());
+    assertFalse(Arrays.equals(drawn, heights), Arrays.toString(heights));
+  }
+
+  /// The first leg passes 6 blocks from the last corner, nearer than the arc of that corner does.
+  @Test
+  void looksForARoundedCornerAfterTheStationOfTheCornerBeforeIt() {
+    var corners = List.of(at(30, -6), at(70, -6), at(70, 40), at(40, 40), at(40, 0), at(0, 0));
+    var radii = List.of(0L, 5L, 5L, 10L, 20L, 0L);
+    var walk = new Path(corners, radii, Path.Laying.WALKED).cells(0);
+    var cells = walk.stream().map(Path.Cell::at).toList();
+
+    int[] knots =
+        Profile.knots(Profile.cornerStations(corners, radii, walk), corners, radii, cells);
+
+    for (int i = 1; i < knots.length; i++) {
+      assertTrue(knots[i] > knots[i - 1], Arrays.toString(knots));
+    }
+  }
+
+  @Test
+  void laysCellByCellOnlyARoadThatClimbsBesideACornerItRounds() {
+    var level = List.of(at(0, 0), at(10, 0), at(10, 10));
+    var after = List.of(at(0, 0), at(10, 0), new Position(10, 71, 10));
+    var before = List.of(new Position(0, 69, 0), at(10, 0), at(10, 10));
+    var straight = List.of(at(0, 0), at(10, 0), new Position(20, 71, 0));
+    var round = List.of(0L, 4L, 0L);
+
+    assertFalse(Profile.climbsRound(level, round));
+    assertTrue(Profile.climbsRound(after, round));
+    assertTrue(Profile.climbsRound(before, round));
+    assertFalse(Profile.climbsRound(straight, round));
+    assertFalse(Profile.climbsRound(after, List.of(0L, 0L, 0L)));
+  }
+
+  private static long square(long length) {
+    return length * length;
   }
 
   private static int[] stations(List<Position> corners, List<Long> radii) {

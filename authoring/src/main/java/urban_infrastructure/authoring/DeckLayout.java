@@ -3,13 +3,16 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.Refusal;
 import java.util.List;
 import java.util.Map;
+import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.StopSubject;
+import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.StructureForms;
 import urban_infrastructure.StructureMembers;
 
 /// A bridge's deck: its own, drawn from a section of the kit, or its host's, which it reads.
@@ -32,6 +35,37 @@ final class DeckLayout {
       case TypeDeck.Bare _ -> throw new IllegalArgumentException("a bridge has a deck");
     }
     return deck;
+  }
+
+  /// The request's line with its steps placed for the deck of its own that the request draws. A gap
+  /// takes blocks away and moves no step, so the deck is drawn whole.
+  static StructureLine stepped(TypeSpec spec, TypeRequest request) {
+    TypeRequest whole = request.withoutGaps();
+    var frame = new Frame(spec, whole);
+    of(frame);
+    return request
+        .line()
+        .stepped(
+            frame.left,
+            frame.right,
+            request.choices().maxStep(),
+            frame.walk::stretch,
+            line -> surface(spec, whole.along(line)));
+  }
+
+  /// The walked surface of a bridge's own deck along the request's line, as the Engine lays the
+  /// deck by itself. What a section draws above its surface can take the place of the surface where
+  /// the line steps, so the surface's heights are read from a lowering.
+  ///
+  /// @throws IllegalArgumentException when the Engine cannot lay the deck
+  private static List<Position> surface(TypeSpec spec, TypeRequest request) {
+    var frame = new Frame(spec, request);
+    of(frame);
+    Form.Sweep sweep = Emitter.sweep(frame, frame.columns, List.of(), List.of());
+    if (request.lower().apply(StructureForms.forms(sweep, List.of())) instanceof Lowered lowered) {
+      return TypeLayout.surface(lowered, TypeLayout.ownDeckTags());
+    }
+    throw new IllegalArgumentException("the deck cannot be laid");
   }
 
   /// The lowest cell of the deck at a line station, joining cells aside.
@@ -153,7 +187,7 @@ final class DeckLayout {
       }
     }
     // A column that the line passes over twice keeps the deck at both heights.
-    var laid = LaidLine.of(line.corners(), line.radii());
+    var laid = LaidLine.of(line.corners(), line.radii()).at(stations);
     for (Position at : HostLine.crossings(laid, carried.width())) {
       for (long deep = 0; deep < carried.deep(); deep++) {
         frame.hostDeck.add(new Position(at.x(), at.y() - deep, at.z()));

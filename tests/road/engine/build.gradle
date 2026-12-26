@@ -1,6 +1,10 @@
 dependencies {
     compileOnly rootProject.extensionApi
+    // The road places its steps with the rule of the component it requires, whose Engine part is in
+    // reach at run time.
+    compileOnly project(':engine')
     testImplementation rootProject.extensionApi
+    testImplementation project(':engine')
     testImplementation platform("org.junit:junit-bom:${rootProject.junitVersion}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

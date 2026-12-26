@@ -18,6 +18,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SteppedHeights;
 
 /// The line a host element keeps, as a structure that carries or crosses it reads it. The README's
 /// "API for other extensions" states the rules this follows.
@@ -103,7 +104,9 @@ record HostLine(LaidLine laid, List<Position> roadway) {
     LaidLine laid = lay(host, corners, radii);
 
     try {
-      return new HostLine(laid, roadway(laid, width));
+      LaidLine stepped = stepped(laid, width);
+      requireOnePass(host, stepped);
+      return new HostLine(stepped, roadway(stepped, width));
     } catch (IllegalArgumentException unfit) {
       throw refusal(
           host, "has a deck " + width + " wide that its line cannot carry: " + unfit.getMessage());
@@ -140,6 +143,34 @@ record HostLine(LaidLine laid, List<Position> roadway) {
     }
   }
 
+  /// The host's line with its steps where the host has to lay them: each column of its deck at the
+  /// height of the station nearest to it. A level line is not asked for its deck here.
+  ///
+  /// @throws IllegalArgumentException when the line cannot carry the width
+  private static LaidLine stepped(LaidLine laid, long width) {
+    if (laid.level()) {
+      return laid;
+    }
+    List<Path.BandCell> band = laid.line().cells(width);
+    return laid.stepped(List.of(SteppedHeights.Deck.nearest(laid.stations(), band)), LaidLine.STEP);
+  }
+
+  /// Refuses a run that passes over itself at another height, as arcs in a row can. A column there
+  /// would have the height of one pass only, since the deck of each run is laid as a whole.
+  private static void requireOnePass(Element host, LaidLine laid) {
+    for (LaidLine.Run run : laid.runs()) {
+      var passed = firstStations(laid.stations(), run.start(), run.end());
+      for (int station = run.start(); station <= run.end(); station++) {
+        Position at = laid.stations().get(station);
+        Position earlier = laid.stations().get(passed.get(new Position(at.x(), 0, at.z())));
+        if (Math.abs(at.y() - earlier.y()) > LaidLine.STEP) {
+          throw refusal(
+              host, "has a line that passes over itself at [" + at.x() + ", " + at.z() + "]");
+        }
+      }
+    }
+  }
+
   private static LaidLine lay(Element host, List<Position> corners, List<Long> radii) {
     try {
       return LaidLine.of(corners, radii);
@@ -149,7 +180,8 @@ record HostLine(LaidLine laid, List<Position> roadway) {
           switch (unlayable.fault()) {
             case UNFIT -> "has a line that cannot be laid: " + unlayable.getMessage();
             case FOLDED -> "has a line that folds back on itself at corner " + corner;
-            case CURVED_CLIMB -> "both curves and climbs at corner " + corner + " of its line";
+            case CROWDED ->
+                "has two corners of its line on one station, at two heights, at corner " + corner;
           };
       throw refusal(host, problem);
     }
@@ -238,7 +270,7 @@ record HostLine(LaidLine laid, List<Position> roadway) {
   /// Gives each column of the deck the height of the station nearest to it in plan, the earlier one
   /// when two are as near, and the height of every run of the line that passes over it. The band of
   /// each run is laid by itself, so a run that crosses over another does not take its column from
-  /// it. A run that turns over itself is level, so it has one height there.
+  /// it. A run that turns over itself has one height there, which [#requireOnePass] holds it to.
   ///
   /// A run's band ends square, so beside a sharp corner a column can be in the bands of both legs
   /// and have both their heights.

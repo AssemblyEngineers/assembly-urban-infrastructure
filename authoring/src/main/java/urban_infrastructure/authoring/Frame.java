@@ -211,20 +211,21 @@ final class Frame {
         .toList();
   }
 
-  /// The rise and run of the leg of the line that a station is on. A corner's station is on the leg
-  /// that ends there, as the Engine counts it.
+  /// The rise and run of the leg of the line that a station is on, as it is drawn and not as its
+  /// steps are placed. A corner's station is on the leg that ends there, as the Engine counts it.
   private Slope slope(int station) {
-    StructureLine line = request.line();
-    if (line.corners().stream().allMatch(corner -> corner.y() == base)) {
+    List<Position> corners = request.line().corners();
+    if (corners.stream().allMatch(corner -> corner.y() == base)) {
       return new Slope(0, 1);
     }
-    List<LaidLine.Run> runs = laid().runs();
+    List<LaidLine.Run> legs = laid().legs();
     int i = 0;
-    while (runs.get(i).end() < station) {
+    while (legs.get(i).end() < station) {
       i++;
     }
-    LaidLine.Run run = runs.get(i);
-    return new Slope(line(run.end()) - line(run.start()), run.end() - run.start());
+    LaidLine.Run leg = legs.get(i);
+    long rise = corners.get(leg.corner()).y() - corners.get(leg.corner() - 1).y();
+    return new Slope(rise, leg.end() - leg.start());
   }
 
   private LaidLine laid() {

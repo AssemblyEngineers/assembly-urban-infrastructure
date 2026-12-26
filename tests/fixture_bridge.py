@@ -8,7 +8,7 @@ worlds of the gate case and of the proof case `piers-in-water`.
 
 import json
 
-from fixture_acceptance import accept_solution
+from fixture_acceptance import accept_solution, solved_payload
 from fixture_ae import run, solve_stale
 from fixture_capture import (
     AIR,
@@ -902,6 +902,221 @@ def nothing_to_bridge(runtime, target):
             planned(ae, site, inputs)
 
 
+# The deck blocks of the default kit at the height of the deck: its curbs and what lies between.
+DECK_BLOCKS = ("minecraft:polished_andesite_slab", "minecraft:stone_bricks")
+CLIMB = PROOF_CASES["climbing-curve"]
+# The box of the proof case, in place of that of the fixture site.
+CLIMB_BOUNDS = ("max = [31, 8, 31]", "max = [95, 47, 63]")
+SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+
+def climbing_line(member, corner_up=0, end_up=0):
+    """The line of the proof case `climbing-curve`, its corner and its end raised."""
+    (start, (x, y, z), (east, top, north)) = CLIMB.points["corners"]
+    corners = (start, (x, y + corner_up, z), (east, top + end_up, north))
+    points = ", ".join(f"[{a}, {b}, {c}]" for a, b, c in corners)
+    return (f"{member} = [{points}]", f"radius = [{CLIMB.points['radius']}]")
+
+
+def climbing_site(site, design):
+    prepare(site, design)
+    declared = site / "site.ae"
+    narrow, wide = CLIMB_BOUNDS
+    assert narrow in declared.read_text()
+    declared.write_text(declared.read_text().replace(narrow, wide))
+
+
+def plan_climbing(ae, site, inputs):
+    """Plan with no finding, and give what each planned cell is to hold by position."""
+    event = run(ae, site, "plan", *inputs)[-1]
+    assert event["event"] == "finished" and event["findings"] == [], event
+    records = planned_cells(site / event["path"])
+    return records, {tuple(one["at"]): one.get("to", AIR)["block"] for one in records}
+
+
+def assert_stepped_deck(blocks, width, far=60):
+    """A deck with no hole in it and no step of two blocks between columns that share a side, on
+    either edge and between them, and a parapet that stands on the deck wherever one does. At a
+    step of an inner or outer turn, where two stations share a column, it is 2 blocks tall. Gives
+    the height of the deck by column."""
+    held = {}
+    for (x, y, z), block in blocks.items():
+        if block in DECK_BLOCKS:
+            held.setdefault((x, z), []).append(y)
+    walls = {at for at, block in blocks.items() if block == "minecraft:stone_brick_wall"}
+
+    # Under the deck a column holds the blocks of a support, so the deck is the highest.
+    deck = {column: max(heights) for column, heights in held.items()}
+    steps = [
+        (column, deck[column], deck[x + dx, z + dz])
+        for column in deck
+        for x, z in [column]
+        for dx, dz in SIDES
+        if (x + dx, z + dz) in deck and abs(deck[column] - deck[x + dx, z + dz]) > 1
+    ]
+    assert not steps, sorted(steps)[:8]
+
+    holes = [
+        (x, z)
+        for x in range(96)
+        for z in range(64)
+        if (x, z) not in deck
+        and (((x - 1, z) in deck and (x + 1, z) in deck)
+             or ((x, z - 1) in deck and (x, z + 1) in deck))
+    ]
+    assert not holes, holes[:8]
+
+    reached, left = set(), [min(deck)]
+    while left:
+        x, z = column = left.pop()
+        if column in deck and column not in reached:
+            reached.add(column)
+            left += [(x + dx, z + dz) for dx, dz in SIDES]
+    assert reached == set(deck), sorted(set(deck) - reached)[:8]
+
+    # Far from the corner the deck is as wide as it says.
+    across = [z for x, z in deck if x == far]
+    assert len(across) == width, sorted(across)
+    assert walls, "no parapet"
+    lifted = [
+        (x, y, z)
+        for x, y, z in walls
+        if deck.get((x, z)) != y - 1 and not (deck.get((x, z)) == y - 2 and (x, y - 1, z) in walls)
+    ]
+    assert not lifted, sorted(lifted)[:8]
+    return deck
+
+
+def a_bridge_that_climbs_around_a_curve(runtime, target):
+    """The proof case `climbing-curve`: 9 wide, climbing 1 in 6 around a corner of radius 24. It is
+    solved, planned and built in the simulated world, and solved again over what stands, which
+    gives the same bytes of the solver's answer. The world saved before them in each file is not
+    the same. Rolled back, the files saved first are current and plan as they did. At 1 in 5 the
+    line stops."""
+    ae = runtime / "ae"
+    width = CLIMB.points["width"]
+    members = (*climbing_line("path"), f"width = {width}")
+    captured = CLIMB.world()
+    designs = {"arch": ("bridge.ae", BRIDGE_FILES)}
+    with private_site(target) as site:
+
+        solved = [site / "data/solved" / f"arch.{member}" for member in BRIDGE_FILES]
+
+        def answers():
+            return [solved_payload(site, "arch", member) for member in BRIDGE_FILES]
+
+        climbing_site(site, bridge("arch", members))
+        inputs = pool_selectors(site, captured)
+        summaries = solve_and_accept(ae, site, inputs, designs)
+        assert summaries["arch"].endswith(CHECKED), summaries
+        first, held = answers(), [file.read_bytes() for file in solved]
+        records, blocks = plan_climbing(ae, site, inputs)
+
+        deck = assert_stepped_deck(blocks, width)
+        start, _, end = CLIMB.points["corners"]
+        assert deck[start[0], start[2]] == start[1], deck[start[0], start[2]]
+        assert deck[end[0], end[2]] == end[1], deck[end[0], end[2]]
+        assert_supports_reach(blocks, deck)
+
+        placed = {tuple(one["at"]): one.get("to", AIR) for one in records}
+        built = with_hand_built(site, inputs, placed)
+        assert solve_and_accept(ae, site, built, designs) == summaries
+        assert answers() == first, "A second solve gave other bytes"
+
+        # Rolled back, the world and the files saved over it are as they were, and are current.
+        for file, data in zip(solved, held, strict=True):
+            file.write_bytes(data)
+        assert solve_stale(ae, site, inputs) == {}
+        assert plan_climbing(ae, site, inputs)[0] == records
+
+    # The same line at 1 in 5: its legs climb 9 and 13 in 48 and 66 stations.
+    steep = (*climbing_line("path", 1, 3), f"width = {width}")
+    with private_site(target) as site:
+        climbing_site(site, bridge("arch", steep))
+        inputs = pool_selectors(site, captured)
+        stopped = run(ae, site, "solve", "--stale", *inputs, expect=1)[-1]["result"]
+        summary = stopped["report"]["summary"]
+        assert "steeper than the limit of 1 in 6." in summary, summary
+
+
+def flat_rock():
+    """The capture of the proof case with rock to y 0 and air above, for a line at other heights."""
+    captured = CLIMB.world()
+    stone, air = ({"block": "minecraft:" + name, "properties": {}} for name in ("stone", "air"))
+    for one in captured["chunks"]:
+        cells = sum(one["runs"][1::2])
+        rock = (1 - MIN_Y) * PLANE
+        one["palette"], one["runs"] = [stone, air], [0, rock, 1, cells - rock]
+    return captured
+
+
+def a_bridge_that_falls_round_a_small_turn(runtime, target):
+    """9 wide with the walls of its kit, falling round a corner of radius 3. The wall over a lower
+    station takes the block where a higher deck would lie, so the steps have to be placed for the
+    deck as it is laid."""
+    ae = runtime / "ae"
+    members = ("path = [[10, 24, 8], [58, 17, 8], [58, 9, 56]]", "radius = [3]", "width = 9")
+    designs = {"arch": ("bridge.ae", BRIDGE_FILES)}
+    with private_site(target) as site:
+        climbing_site(site, bridge("arch", members))
+        inputs = pool_selectors(site, flat_rock())
+        summaries = solve_and_accept(ae, site, inputs, designs)
+        assert summaries["arch"].endswith(CHECKED), summaries
+        _, blocks = plan_climbing(ae, site, inputs)
+
+    deck = assert_stepped_deck(blocks, 9, far=30)
+    assert (deck[10, 8], deck[58, 56]) == (24, 9), (deck[10, 8], deck[58, 56])
+    assert_supports_reach(blocks, deck)
+
+
+def assert_supports_reach(blocks, deck):
+    """Some pier stands under the deck where the deck is high over the ground, and each column of a
+    pier rises without a gap to the deck over it, whatever the height of that."""
+    piers = {}
+    for (x, y, z), block in blocks.items():
+        if block == "minecraft:stone_bricks" and (x, z) in deck and y < deck[x, z]:
+            piers.setdefault((x, z), set()).add(y)
+    assert len({deck[column] for column in piers}) > 3, sorted(piers)[:8]
+    for column, heights in piers.items():
+        top = set(range(min(heights), deck[column]))
+        assert heights == top, (column, sorted(heights), deck[column])
+
+
+def a_road_that_climbs_around_a_curve(runtime, target):
+    """The stand-in road on the line of the proof case `climbing-curve`, 5 wide, and a bridge that
+    carries it: both are solved, the check passes and the plan has no finding, with the road's deck
+    stepped as the rule of the bridges steps one. The road's deck is one block thick, so a level
+    stretch of it shares only an edge with the next, and the bridge has to hold each. Its supports
+    stand close enough for that."""
+    ae = runtime / "ae"
+    road = "road road {\n" + "".join(
+        f"  {line}\n" for line in (*climbing_line("line"), "width = 5", 'kit = "kits/road.aekit"')
+    ) + "}\n"
+    with private_site(target) as site:
+        climbing_site(site, bridge("arch", ("carries = road", "span = 4")))
+        (site / "road.ae").write_text(road)
+        inputs = pool_selectors(site, CLIMB.world())
+        designs = {"road": ("road.ae", ROAD_FILES), "arch": ("bridge.ae", BRIDGE_FILES)}
+        summaries = solve_and_accept(ae, site, inputs, designs)
+        assert summaries["arch"].endswith(CHECKED), summaries
+        _, blocks = plan_climbing(ae, site, inputs)
+
+    surface = {}
+    for (x, y, z), block in blocks.items():
+        if block in ("minecraft:gray_concrete", "minecraft:smooth_stone"):
+            assert (x, z) not in surface, ((x, z), surface[x, z], y)
+            surface[x, z] = y
+    steps = [
+        (x, z)
+        for (x, z), y in surface.items()
+        for dx, dz in SIDES
+        if abs(surface.get((x + dx, z + dz), y) - y) > 1
+    ]
+    assert not steps, sorted(steps)[:8]
+    (start, _, end) = CLIMB.points["corners"]
+    assert (surface[start[0], start[2]], surface[end[0], end[2]]) == (start[1], end[1])
+
+
 # Each has sites of its own, so they can run side by side.
 BRIDGE_CHECKS = (
     own_paths,
@@ -920,4 +1135,7 @@ BRIDGE_CHECKS = (
     open_ends_and_legs_in_the_air,
     a_low_beam_and_a_gap,
     nothing_to_bridge,
+    a_bridge_that_climbs_around_a_curve,
+    a_road_that_climbs_around_a_curve,
+    a_bridge_that_falls_round_a_small_turn,
 )

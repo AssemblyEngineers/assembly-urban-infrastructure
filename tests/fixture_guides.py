@@ -1,13 +1,26 @@
 """Types whose guides go through points, against the real runtime.
 
 A bridge with an S-curved guide, a wall with a stepped one, a bridge with a pointed arch and a
-bridge with a guide that swings outward, each on a straight and on a curved line over flat ground.
-`tests/guide-goldens` holds their blocks as `type_goldens` writes those of the types.
+bridge with a guide that swings outward, each on a straight and on a curved line over flat ground,
+and the S-curved one once more on a line that climbs around a curve. `tests/guide-goldens` holds
+the blocks of the level ones as `type_goldens` writes those of the types.
 `./gradlew writeTypeGoldens` writes them again.
 """
 
 from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import solve_stale
+from fixture_bridge import (
+    BRIDGE_FILES,
+    CHECKED,
+    CLIMB,
+    DECK_BLOCKS,
+    bridge,
+    climbing_line,
+    climbing_site,
+    plan_climbing,
+    pool_selectors,
+    solve_and_accept,
+)
 from fixture_capture import planned_cells, save_capture
 from fixture_parallel import on_private_site
 from fixture_publication import private_site
@@ -166,6 +179,29 @@ def results(ae, site):
     }
 
 
+def a_guide_through_points_on_a_climbing_curve(runtime, target):
+    """A guide that goes through points follows the deck up the line of the proof case
+    `climbing-curve`. Every check passes, among them that the deck is continuous, and the plan has no
+    finding."""
+    ae = runtime / "ae"
+    members = (*climbing_line("path"), "width = 9", "type = guide_s")
+    designs = {"arch": ("bridge.ae", BRIDGE_FILES)}
+    with private_site(target) as site:
+        climbing_site(site, TYPES + bridge("arch", members))
+        inputs = pool_selectors(site, CLIMB.world())
+        summaries = solve_and_accept(ae, site, inputs, designs)
+        assert summaries["arch"].endswith(CHECKED), summaries
+        _, blocks = plan_climbing(ae, site, inputs)
+
+    for x, y, z in (CLIMB.points["corners"][0], CLIMB.points["corners"][-1]):
+        height = max(
+            at[1]
+            for at, block in blocks.items()
+            if (at[0], at[2]) == (x, z) and block in DECK_BLOCKS
+        )
+        assert height == y, (x, z, height, y)
+
+
 def assert_goldens(produced):
     stored = {path.stem: path.read_text() for path in GOLDENS.glob("*.txt")}
     assert stored.keys() == produced.keys(), (sorted(stored), sorted(produced))
@@ -195,4 +231,7 @@ def write_goldens(runtime, target):
     print(f"wrote {len(produced)} golden results to {GOLDENS}")
 
 
-GUIDE_CHECKS = (on_private_site(solve_guides_through_points),)
+GUIDE_CHECKS = (
+    on_private_site(solve_guides_through_points),
+    a_guide_through_points_on_a_climbing_curve,
+)

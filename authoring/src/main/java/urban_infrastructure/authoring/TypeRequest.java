@@ -98,6 +98,11 @@ public record TypeRequest(
     return new TypeRequest(line, lower, kit, ground, roles, deck, without, kitPath, keepOut);
   }
 
+  /// This request along another line, such as the one [StructureLine#stepped] gives.
+  TypeRequest along(StructureLine other) {
+    return new TypeRequest(other, lower, kit, ground, roles, deck, choices, kitPath, keepOut);
+  }
+
   /// A request whose kit a stop names by the member that names its file.
   public TypeRequest(
       StructureLine line,

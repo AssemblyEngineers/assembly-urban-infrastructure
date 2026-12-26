@@ -96,6 +96,12 @@ record BridgeDesign(
                 choices(structure, line, type),
                 kitPath)
             .keeping(keepOut);
+    // A deck of its own decides where the line takes its steps, so this comes before anything
+    // measures from a height. A carried line has its host's heights already.
+    if (deck instanceof TypeDeck.Own) {
+      line = DeckLayout.stepped(type.spec(), request);
+      request = request.along(line);
+    }
     SupportRows asked = SupportRows.of(type, request);
     if (deck instanceof TypeDeck.Own own) {
       requireWidth(structure, line, asked, own);

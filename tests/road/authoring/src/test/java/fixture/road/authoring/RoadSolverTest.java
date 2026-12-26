@@ -11,8 +11,11 @@ import earthworks.authoring.Formation;
 import fixture.road.SolvedFrom;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolvedMember;
@@ -420,7 +423,7 @@ final class RoadSolverTest {
   @Nested
   class Heights {
     @Test
-    void aCurveThatClimbsOnEitherSide() {
+    void aCurveThatClimbsOnEitherSideStepsOneBlockAtATime() {
       var before =
           new TestSite(
                   List.of(corner(0, DECK, 0), corner(20, DECK + 1, 0), corner(20, DECK + 1, 20)), 3)
@@ -430,8 +433,41 @@ final class RoadSolverTest {
                   List.of(corner(0, DECK, 0), corner(20, DECK, 0), corner(20, DECK + 1, 20)), 3)
               .radius(4L);
 
-      assertStop(before, "both curves and climbs at corner 2", "line", 1);
-      assertStop(after, "both curves and climbs at corner 2", "line", 1);
+      for (TestSite site : List.of(before, after)) {
+        var tops = new HashMap<Position, Integer>();
+        site.rows().forEach(row -> tops.put(new Position(row.x(), 0, row.z()), row.topY()));
+
+        assertEquals(
+            Set.of((int) DECK - 1, (int) DECK), new HashSet<>(tops.values()), tops.toString());
+        tops.forEach((column, top) -> {
+          for (Position beside :
+              List.of(
+                  new Position(column.x() + 1, 0, column.z()),
+                  new Position(column.x(), 0, column.z() + 1))) {
+            assertTrue(Math.abs(tops.getOrDefault(beside, top) - top) <= 1, column.toString());
+          }
+        });
+      }
+    }
+
+    @Test
+    void aClimbThatNoStepsOfOneBlockCanMake() {
+      var site =
+          new TestSite(
+                  List.of(
+                      corner(0, DECK, 0),
+                      corner(12, DECK + 2, 0),
+                      corner(12, DECK + 4, 12),
+                      corner(0, DECK + 6, 12)),
+                  17)
+              .radius(1L, 1L);
+
+      assertStop(
+          site,
+          "cannot climb its line in steps of one block. Use a larger radius, a narrower deck or"
+              + " less grade.",
+          "line",
+          3);
     }
 
     @Test
@@ -482,6 +518,78 @@ final class RoadSolverTest {
       var site = new TestSite(bend(), 3).withoutCapture();
 
       assertStop(site, "no captured ground at 0, 0", "line", -1);
+    }
+  }
+
+  /// Lines that come back past a rounded corner, nearer to it than the arc of that corner does.
+  @Nested
+  class LaterPasses {
+    @Test
+    void leaveARoundedCornerItsOwnStation() {
+      var site =
+          wide(
+                  corner(-60, 94, 0),
+                  corner(0, 100, 0),
+                  corner(100, 100, 0),
+                  corner(100, 100, 100),
+                  corner(160, 100, 100),
+                  corner(160, 100, -12),
+                  corner(100, 100, -12))
+              .radius(0L, 40L, 40L, 20L, 20L);
+
+      assertInstanceOf(Solution.class, site.solve());
+    }
+
+    @Test
+    void doNotSpreadAClimbOverTheLineThatFollowsIt() {
+      var site =
+          wide(
+                  corner(0, 100, 0),
+                  corner(100, 125, 0),
+                  corner(100, 125, 100),
+                  corner(160, 125, 100),
+                  corner(160, 125, -12),
+                  corner(60, 125, -12))
+              .radius(40L, 40L, 20L, 20L);
+
+      assertStop(
+          site, "from corner 1 to corner 2 climbs 25 blocks in 99, steeper than 1 in 6", "line", 1);
+    }
+
+    @Test
+    void leaveEveryRunOfAClimbItsStations() {
+      var site =
+          wide(
+                  corner(0, 100, 0),
+                  corner(100, 110, 0),
+                  corner(100, 120, 100),
+                  corner(160, 126, 100),
+                  corner(160, 140, -12),
+                  corner(60, 150, -12))
+              .radius(40L, 40L, 20L, 20L);
+
+      assertInstanceOf(Solution.class, site.solve());
+    }
+
+    @Test
+    void stopAShortLineThatDoublesBackWithAReason() {
+      var site =
+          new TestSite(
+                  List.of(
+                      corner(0, 101, 1),
+                      corner(0, 100, 10),
+                      corner(8, 100, 9),
+                      corner(2, 100, 5),
+                      corner(0, 100, 9)),
+                  3)
+              .radius(3L, 1L, 2L);
+
+      assertStop(site, "comes back within its width of itself at another height", "line", -1);
+    }
+
+    private static TestSite wide(Position... corners) {
+      return new TestSite(List.of(corners), 9)
+          .bounds(new Position(-64, 0, -64), new Position(191, 191, 127));
     }
   }
 

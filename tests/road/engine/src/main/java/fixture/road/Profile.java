@@ -4,14 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SteppedHeights;
 
 /// The height rule of the stand-in road. The solver and the lowerer both work from this class, so
 /// the formation and the deck agree.
 ///
-/// The road's ends and the corners its line passes through lie on stations, and the height changes
-/// evenly by station between them. An arc and the legs beside it are level, so a rounded corner
-/// needs no station of its own. This class is in the Engine part, so it keeps to the bytecode
-/// allow-list and reports no reasons: the solver checks a design before asking for heights.
+/// The road's ends and the corners its line passes through lie on stations, a rounded corner has
+/// the station nearest to it, and the height changes evenly by station between them. Where that
+/// grade would step the deck two blocks between columns that share a side, the steps are placed by
+/// [SteppedHeights]. This class is in the Engine part, so it keeps to the bytecode allow-list and
+/// reports no reasons: the solver checks a design before asking for heights.
 public final class Profile {
   /// The widest deck a road takes. The lowerer cannot see the site, so the road has limits of its
   /// own on what it will lay.
@@ -193,24 +195,74 @@ public final class Profile {
     return prefix.size() - 1;
   }
 
-  /// The height of every station. A rounded corner and its neighbors share one height, so the runs
-  /// between the corners that have stations cover the whole road.
-  public static long[] heights(List<Position> corners, int[] cornerStations, int count) {
-    var heights = new long[count];
-    int from = 0;
-    for (int i = 1; i < corners.size(); i++) {
-      if (cornerStations[i] < 0) {
-        continue;
-      }
+  /// The station of every corner: that of [#cornerStations] for one the line passes through, and
+  /// that of [SteppedHeights#cornerStation] for a rounded one.
+  ///
+  /// @param cornerStations those of a line that does not fold back
+  /// @param radii the radius at each corner
+  /// @param walk the cell of each station
+  public static int[] knots(
+      int[] cornerStations, List<Position> corners, List<Long> radii, List<Position> walk) {
+    var knots = new int[cornerStations.length];
+    for (int i = 1; i < knots.length; i++) {
+      knots[i] =
+          cornerStations[i] >= 0
+              ? cornerStations[i]
+              : SteppedHeights.cornerStation(walk, corners, radii, i, knots[i - 1]);
+    }
+    return knots;
+  }
 
-      int start = cornerStations[from];
-      int run = cornerStations[i] - start;
+  /// The height of every station on the grade as drawn, which changes evenly from each corner to
+  /// the next.
+  ///
+  /// @param knots the station of every corner
+  public static long[] heights(List<Position> corners, int[] knots, int count) {
+    var heights = new long[count];
+    for (int i = 1; i < corners.size(); i++) {
+      int start = knots[i - 1];
+      int run = knots[i] - start;
       for (int step = 0; step <= run; step++) {
-        heights[start + step] = height(corners.get(from).y(), corners.get(i).y(), step, run);
+        heights[start + step] = height(corners.get(i - 1).y(), corners.get(i).y(), step, run);
       }
-      from = i;
     }
     return heights;
+  }
+
+  /// The height of every station where the road lays its deck, each column at the height of its
+  /// nearest station: the grade as drawn, with its steps placed where it would step two blocks. A
+  /// level road is not asked for its band. Gives null when no heights keep the steps to one block.
+  ///
+  /// @param knots the station of every corner
+  /// @param walk the cell of each station
+  /// @param band the columns under the deck
+  public static long[] stepped(
+      List<Position> corners, int[] knots, List<Position> walk, List<Path.BandCell> band) {
+    boolean level = true;
+    for (int i = 0; i < knots.length; i++) {
+      level = level && corners.get(i).y() == corners.get(0).y();
+    }
+    if (level) {
+      return heights(corners, knots, walk.size());
+    }
+
+    var decks = new ArrayList<SteppedHeights.Deck>();
+    decks.add(SteppedHeights.Deck.nearest(walk, band));
+    return SteppedHeights.place(walk, corners, knots, decks, 1);
+  }
+
+  /// Whether the road climbs or falls beside a corner that it rounds. A sweep gives a column the
+  /// height of one of the stations beside it, which on such a curve need not be the nearest, so the
+  /// deck is laid cell by cell.
+  public static boolean climbsRound(List<Position> corners, List<Long> radii) {
+    for (int i = 1; i < corners.size() - 1; i++) {
+      long height = corners.get(i).y();
+      boolean level = corners.get(i - 1).y() == height && corners.get(i + 1).y() == height;
+      if (!level && curves(corners, radii, i)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// The height `step` stations into a run of `run` stations, worked out in whole numbers and
