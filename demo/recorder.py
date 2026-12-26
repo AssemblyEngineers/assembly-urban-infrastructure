@@ -88,7 +88,7 @@ def said(line):
     if chat:
         return {"player": chat[1], "kind": "chat", "words": chat[2]}
     click = CLICK.search(line)
-    answer, stop = divmod(int(click[2]), 100) if click else (0, 0)
+    answer, stop = divmod(int(click[2]), 1000) if click else (0, 0)
     if answer in ANSWERS:
         return {"player": click[1], "kind": "answer", "words": ANSWERS[answer], "stop": stop}
     return None

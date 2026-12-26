@@ -160,14 +160,18 @@ except rules.Refused as refusal:
 
 class RecorderTest(unittest.TestCase):
     def test_an_answer_names_the_stop_that_asked(self):
-        line = "[04:49:36] [Server thread/INFO]: [ann: Triggered [demo] (set value to 203)]"
+        line = "[04:49:36] [Server thread/INFO]: [ann: Triggered [demo] (set value to 2003)]"
         found = recorder.said(line)
         self.assertEqual((found["player"], found["kind"], found["stop"]), ("ann", "answer", 3))
         self.assertEqual(found["words"], "something's off")
 
     def test_a_click_to_a_view_is_no_answer(self):
-        line = "[04:49:36] [Server thread/INFO]: [ann: Triggered [demo] (set value to 31)]"
-        self.assertIsNone(recorder.said(line))
+        for number, stop in enumerate(tour.STOPS, 1):
+            for place in range(1, len(stop.views) + 1):
+                value = tour.view_number(number, place)
+                click = f"[ann: Triggered [demo] (set value to {value})]"
+                line = "[04:49:36] [Server thread/INFO]: " + click
+                self.assertIsNone(recorder.said(line), value)
 
     def test_chat_is_kept_with_or_without_a_signature(self):
         for mark in ("", "[Not Secure] "):

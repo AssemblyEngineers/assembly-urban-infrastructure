@@ -137,12 +137,35 @@ STOPS = (
             View("on the deck", (176, 13, 192), (264, 34, 192), True),
         ),
     ),
+    Stop(
+        "Tunnel",
+        "modern concrete",
+        "ASS-219",
+        (0, 135, 288, 351),
+        "Do walls, ribs and lights stay even in both bends? The mouths have no portals yet.",
+        (
+            View("from outside", (8, 14, 296), (28, 11, 308)),
+            View("inside", (34, 8, 308), (62, 10, 312), True),
+        ),
+    ),
+    Stop(
+        "Walls",
+        "plain stone, modern concrete",
+        "ASS-216",
+        (136, 271, 288, 351),
+        "The foot of the tall wall steps out as the wall gets taller. Does that look right?",
+        (
+            View("from the corner", (244, 24, 344), (206, 12, 320)),
+            View("along the foot", (156, 8, 328), (204, 13, 321), True),
+        ),
+    ),
 )
 START = View("start", (-12, 70, 136), (110, 10, 136))
 # One trigger carries every click. A view is 10 * stop + view, and these are below the first.
 LIST, WALK, FLY = 1, 2, 3
-# An answer is one of these plus its stop, since a player may have flown on before they click.
-GOOD, OFF = 100, 200
+# An answer is one of these plus its stop, since a player may have flown on before they click. They
+# are above every view, up to 99 stops.
+GOOD, OFF = 1000, 2000
 
 
 def view_number(stop, view):
@@ -212,7 +235,7 @@ def list_menu(version, seen):
     lines = [
         tell(""),
         tell(
-            text("Bridges to look at", "gold", bold=True),
+            text("Things to look at", "gold", bold=True),
             text(f"  built from {version}", "gray"),
         ),
     ]

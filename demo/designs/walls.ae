@@ -1,0 +1,14 @@
+# Holds two sides of a terrace that rises along the longer one. The front is on the right, looking
+# along the line, and the top follows the ground behind it.
+wall terrace_wall {
+  path = [[150, 7, 320], [220, 7, 320], [220, 7, 300]]
+  type = std_retaining
+}
+
+# Stands free on flat ground, around a bend.
+wall yard_wall {
+  path = [[150, 7, 338], [196, 7, 338], [224, 7, 330]]
+  radius = [16]
+  type = std_barrier
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
