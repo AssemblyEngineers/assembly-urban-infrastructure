@@ -1,0 +1,6 @@
+# One span of the shipped type std_truss over a channel, from bank to bank.
+bridge span {
+  path = [[12, 8, 24], [84, 8, 24]]
+  width = 7
+  type = std_truss
+}

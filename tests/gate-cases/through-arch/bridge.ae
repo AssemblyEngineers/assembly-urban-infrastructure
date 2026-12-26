@@ -1,0 +1,7 @@
+# A through arch from bank to bank of the strait, with no support in the water. The shipped type
+# std_arch gives it ribs 3 deep, hangers every 4 stations and posts and beams every 8.
+bridge span {
+  path = [[11, 8, 24], [147, 8, 24]]
+  width = 7
+  type = std_arch
+}

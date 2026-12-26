@@ -1,0 +1,6 @@
+site urban_infrastructure_truss {
+  language = 1
+  uses = ["urban_infrastructure"]
+  dimension = "minecraft:overworld"
+  bounds = { min = [0, -64, 0] max = [95, 31, 47] }
+}

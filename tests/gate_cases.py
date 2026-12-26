@@ -161,6 +161,20 @@ def pool_world():
     return flat_capture(-1, -1, 4, 4, fills)
 
 
+# The channel under the truss, along x, and the height of its banks.
+CHANNEL = (18, 77)
+BANK = 7
+
+
+def channel_world():
+    """Banks of stone up to y 7 with a channel between them, 60 wide and 12 deep, whose water lies
+    8 blocks below the banks."""
+    stone = (((-16, -63, -16), (111, BANK, 63)), STONE)
+    air = (((CHANNEL[0], 0, -16), (CHANNEL[1], BANK, 63)), AIR)
+    water = (((CHANNEL[0], -12, -16), (CHANNEL[1], -1, 63)), SOURCE)
+    return flat_capture(-1, -1, 8, 5, (stone, air, water))
+
+
 def sand_depth(x, z):
     """How much sand lies on the bed of the soft pool at a column."""
     return (x + z) % 4 + 1
@@ -359,6 +373,47 @@ DELETED_BRIDGE = viaduct(
     ),
 )
 
+# The long spans of the shipped types over water. Neither the arch nor the truss puts anything into
+# the water. The towers of the suspension bridge stand in it, on footings in the bed.
+THROUGH_ARCH = Case(
+    name="through-arch",
+    designs=tuple(DESIGNS / "through-arch" / name for name in ("site.ae", "bridge.ae")),
+    world=proof_world("through-arch"),
+    box=PROOF_CASES["through-arch"].box,
+    water_diff_must_be_empty=True,
+    wait_ticks=200,
+    cameras=(
+        Camera("the arch from the bank", (16, 6, 4), -60.0, 0.0),
+        Camera("on the deck under the ribs", (30, 9, 24), -90.0, -10.0),
+        Camera("the arch from over the water", (79, 14, -8), 0.0, 5.0),
+    ),
+)
+TRUSS = Case(
+    name="truss",
+    designs=tuple(DESIGNS / "truss" / name for name in ("site.ae", "bridge.ae")),
+    world=channel_world,
+    box=((0, -64, 0), (95, 31, 47)),
+    water_diff_must_be_empty=True,
+    wait_ticks=200,
+    cameras=(
+        Camera("the truss from the bank", (12, 8, 6), -60.0, 0.0),
+        Camera("on the deck between the trusses", (14, 9, 24), -90.0, 0.0),
+    ),
+)
+SUSPENSION = Case(
+    name="suspension",
+    designs=tuple(DESIGNS / "suspension" / name for name in ("site.ae", "bridge.ae")),
+    world=proof_world("through-arch"),
+    box=PROOF_CASES["through-arch"].box,
+    water_diff_must_be_empty=False,
+    wait_ticks=200,
+    cameras=(
+        Camera("the towers from the bank", (16, 6, 4), -60.0, -10.0),
+        Camera("on the deck between the cables", (30, 9, 24), -90.0, -10.0),
+        Camera("the bridge from over the water", (79, 20, -8), 0.0, 5.0),
+    ),
+)
+
 CASES = {
     case.name: case
     for case in (
@@ -373,5 +428,8 @@ CASES = {
         LOW_SOFFIT,
         LOW_SOFFIT_SETTING,
         DELETED_BRIDGE,
+        THROUGH_ARCH,
+        TRUSS,
+        SUSPENSION,
     )
 }

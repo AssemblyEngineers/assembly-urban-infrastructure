@@ -1,0 +1,8 @@
+# A suspension bridge over the strait. The shipped type std_suspension stands its towers at a quarter
+# and three quarters of the line, on footings in the bed under the water.
+bridge span {
+  path = [[11, 8, 24], [147, 8, 24]]
+  width = 7
+  type = std_suspension
+  in_water = yes
+}
