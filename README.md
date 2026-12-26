@@ -223,11 +223,11 @@ The [test structure](#the-test-structure) has a solver of its own that calls the
 | `urban_infrastructure.authoring.check` | `StructureCheck`, the [check](#check) of a solved structure's finished cells |
 
 `StructureLine.read`, `requireSteps` and `requireDeckSteps` throw Earthworks' `Refusal`,
-`earthworks.authoring.Refusal`, and `KeepOut.met` gives one. The solver returns its `stopped()`. A
-component that names the class requires `earthworks` too. `SolvedWriter.write` throws
-`SolvedWriter.TooLarge` or `SolvedWriter.Unlayable` instead, which are not `Refusal`s, so the solver
-catches both and returns a `Stopped` of its own with their message. The `write` that takes no carried
-boxes throws an `IllegalArgumentException` when the inputs hold `carries`.
+`earthworks.authoring.Refusal`, and `KeepOut.met` gives one. The solver returns its `stopped()`.
+`SolvedWriter.write` throws `SolvedWriter.TooLarge` or `SolvedWriter.Unlayable` instead, which are
+not `Refusal`s, so the solver catches both and returns a `Stopped` of its own with their message.
+The `write` that takes no carried boxes throws an `IllegalArgumentException` when the inputs hold
+`carries`.
 
 `requireSteps` looks at the line before anything is laid. It cannot see what the Engine does with a
 sweep beside a slant or a sharp corner, so a solver also calls `requireDeckSteps` on the cells that
@@ -434,10 +434,9 @@ A place is where a part's offset 0 goes. Where the structure's own block fills i
 a part of a higher class of role takes that block, so a part that should stand on a parapet puts its
 blocks from one up, as the pennant does. A `fixtures` element does this itself.
 
-A slot needs cells of the structure to stand on. A bridge that carries another element builds none
-of that element's deck, so a slot is left out where the guide it follows lies on no block of the
-bridge's own, as `parapet` does on `std_piers`, `std_bents` and `std_beam`. The wall and tunnel
-types have no kind of structure yet.
+A slot needs cells of the structure to stand on, so a bridge that carries another element has none
+along that element's deck: of the bridges above, only one on a `path` of its own has `parapet`.
+The wall and tunnel types have no kind of structure yet.
 
 ### Compatibility
 
