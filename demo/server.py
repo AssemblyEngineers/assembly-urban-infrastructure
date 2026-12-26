@@ -27,7 +27,9 @@ gate_rules.SERVER = gate_rules.PREFIX
 gate_rules.FORWARDER = gate_rules.PREFIX + "-sync"
 gate_rules.VOLUME = gate_rules.PREFIX + "-data"
 gate_rules.NETWORK = gate_rules.PREFIX
+gate_rules.DOWN = "python3 -B demo/server.py down"
 
+from fixture_runtime import RuntimeRefused  # noqa: E402
 import gate_sandbox  # noqa: E402
 from gate import pinned_runtime  # noqa: E402
 from gate_engine import Session, build_fixture, prepare_site  # noqa: E402
@@ -77,17 +79,38 @@ def compose_file(directory, game_port, sync_port, version, online):
 
 
 def version_shown():
-    """The commit of main the world is built from."""
-    command = ["git", "-C", str(DEMO), "merge-base", "HEAD", "origin/main"]
-    return subprocess.run(command, capture_output=True, text=True, check=True).stdout[:7]
+    """The commit the world is built from, with a plus where the checkout has changes on it."""
+
+    def git(*arguments):
+        command = ["git", "-C", str(DEMO), *arguments]
+        return subprocess.run(command, capture_output=True, text=True, check=True).stdout
+
+    return git("rev-parse", "HEAD")[:7] + ("+" if git("status", "--porcelain") else "")
 
 
-def up(online):
+def up(online, engine_source=None):
+    """Build the world and open the server. One that fails on the way is taken down again."""
+    if engine_source:
+        gate_rules.require_no_credentials(engine_source)
+    sandbox = gate_sandbox.Sandbox(GAME_PORT, SYNC_PORT)
+    # Before anything is written, since the files of a world that stands are in the same place.
+    sandbox.require_free()
+    try:
+        build(sandbox, online, engine_source)
+    except BaseException:
+        if sandbox.claimed:
+            (HOME / "server.log").write_text(sandbox.log(), encoding="utf-8")
+            gate_sandbox.remove_owned()
+            print("The server was removed again. Its log is", HOME / "server.log", file=sys.stderr)
+        raise
+
+
+def build(sandbox, online, engine_source):
     runtime, version = pinned_runtime(), version_shown()
     HOME.mkdir(parents=True, exist_ok=True, mode=0o700)
     RECORD.mkdir(exist_ok=True)
     build_fixture(HOME / "build.log")
-    mod, _ = sync_mod(DEMO.parent / "build/gate")
+    mod, _ = sync_mod(DEMO.parent / "build/gate", engine_source)
     work = HOME / "work"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir()
@@ -97,8 +120,6 @@ def up(online):
     gate_sandbox.compose_file = lambda directory, game, sync: compose_file(
         directory, game, sync, version, online
     )
-    sandbox = gate_sandbox.Sandbox(GAME_PORT, SYNC_PORT)
-    sandbox.require_free()
     world = land.world()
     recorder = gate_sandbox.DIRECTORY / "recorder"
     make = sandbox._compose
@@ -135,15 +156,22 @@ def entries():
 def answered():
     """The titles of the stops that somebody has answered for."""
     numbers = {entry["stop"] for entry in entries() if entry["kind"] == "answer"}
-    return {tour.STOPS[number - 1].title for number in numbers if number}
+    return {title(number) for number in numbers}
+
+
+def title(number):
+    """The title of a stop of the record, which this checkout may not have."""
+    if not number:
+        return "start"
+    return tour.STOPS[number - 1].title if number <= len(tour.STOPS) else "unknown"
 
 
 def described(entry):
     stop = entry.get("stop")
-    title = f"{stop} {tour.STOPS[stop - 1].title}" if stop else "start"
+    name = f"{stop} {title(stop)}" if stop else title(stop)
     at = " ".join(map(str, entry.get("at", ())))
     look = " ".join(map(str, entry.get("look", ())))
-    return f"{title} | at {at} | yaw and pitch {look} | {entry['version']}"
+    return f"{name} | at {at} | yaw and pitch {look} | {entry['version']}"
 
 
 def notes():
@@ -154,13 +182,22 @@ def notes():
 
 
 def where(screenshot):
-    """The place recorded nearest to the local time in a screenshot's name."""
+    """The place recorded nearest to the local time in a screenshot's name, for each player."""
     taken = datetime.strptime(Path(screenshot).name[:19], "%Y-%m-%d_%H.%M.%S").timestamp()
-    places = [entry for entry in entries() if entry["kind"] == "place"]
-    nearest = min(places, key=lambda entry: abs(entry["time"] - taken), default=None)
-    if nearest is None or abs(nearest["time"] - taken) > NEAR_SECONDS:
+    nearest = {}
+    for entry in entries():
+        away = abs(entry["time"] - taken)
+        if entry["kind"] == "place" and away <= NEAR_SECONDS:
+            player = entry["player"]
+            nearest[player] = min(nearest.get(player, (away, entry)), (away, entry), key=nearer)
+    if not nearest:
         raise SystemExit("Nobody was on the demo server when that was taken")
-    print(described(nearest))
+    for player, (_, entry) in sorted(nearest.items()):
+        print(f"{player} | {described(entry)}")
+
+
+def nearer(found):
+    return found[0]
 
 
 def main(argv):
@@ -168,12 +205,20 @@ def main(argv):
     commands = parser.add_subparsers(dest="command", required=True)
     start = commands.add_parser("up", help="build the world and start the server")
     start.add_argument("--offline", action="store_true", help="take players without an account")
+    start.add_argument(
+        "--engine-source",
+        help="Engine repository to clone the pinned revision from, a path or a URL; "
+        "by default assembly-engine beside this repository",
+    )
     commands.add_parser("down", help="remove the server, and keep what players said")
     commands.add_parser("notes", help="print what players said, with where they stood")
     commands.add_parser("where", help="find a screenshot's place").add_argument("screenshot")
     options = parser.parse_args(argv)
     if options.command == "up":
-        up(not options.offline)
+        try:
+            up(not options.offline, options.engine_source)
+        except (gate_rules.Refused, RuntimeRefused) as refusal:
+            raise SystemExit(str(refusal)) from None
     elif options.command == "down":
         print("removed", ", ".join(gate_sandbox.remove_owned()) or "nothing")
     elif options.command == "notes":

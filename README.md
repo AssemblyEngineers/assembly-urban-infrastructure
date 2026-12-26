@@ -2403,13 +2403,14 @@ leaves it alone and it leaves the gates' sandbox alone. It is always built by `a
 python3 -B demo/server.py up
 ```
 
-This needs Docker and the pinned runtime, as a live gate does. It builds the components and the
-world, and opens the server at `127.0.0.1:25600`, for a plain 1.20.1 client. To build it again, run
+This needs Docker and the pinned runtime, as a live gate does. It clones the Engine
+from `assembly-engine` beside this repository, or from what `--engine-source` names. It builds the
+components and the world, and opens the server at `127.0.0.1:25600`, for a plain 1.20.1 client. To build it again, run
 `down` first, which removes the server and its world.
 
 A player who joins gets the list of stops in the chat. A click goes to a stop and faces what is to be
 seen, asks a question about it and takes the answer. The bar at the top names the plot the player is
-in, with its kit, its issue and the commit of `main` the world is from, so a screenshot says what it
+in, with its kit, its issue and the commit the world was built from, so a screenshot says what it
 shows. A stop that nobody has answered for yet is marked as new.
 
 What players answer and type is kept in `~/.local/state/urban-infrastructure-demo/record`, with the

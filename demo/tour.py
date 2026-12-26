@@ -218,7 +218,9 @@ def list_menu(version, seen):
         new = [text("  new", "green", bold=True)] if seen and stop.title not in seen else []
         lines.append(tell(entry, text(f"  {stop.kit}", "gray"), *new))
     lines += [
-        tell(text("Click a stop, or start at 1. Anything you type in chat is saved with the place.")),
+        tell(
+            text("Click a stop, or start at 1. Anything you type in chat is saved with the place.")
+        ),
         tell(
             button("walk", WALK, "yellow", "Stand on blocks"),
             " ",

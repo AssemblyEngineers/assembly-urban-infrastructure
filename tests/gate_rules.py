@@ -8,6 +8,8 @@ LABEL = "org.assemblyengine.urban-infrastructure-gate"
 CHECKOUT_LABEL = LABEL + ".checkout"
 PROJECT_LABEL = "com.docker.compose.project"
 LOOPBACK = "127.0.0.1"
+# The command that removes what these names own.
+DOWN = "python3 -E -B tests/gate.py down"
 
 SERVER = PREFIX
 FORWARDER = PREFIX + "-sync"
@@ -46,8 +48,7 @@ def require_unclaimed(resources):
     running = [one.name for one in resources if one.running]
     if running:
         raise Refused(
-            f"A gate sandbox is already running ({', '.join(running)}). "
-            "Remove it with `python3 -E -B tests/gate.py down`."
+            f"A sandbox is already running ({', '.join(running)}). Remove it with `{DOWN}`."
         )
 
 
