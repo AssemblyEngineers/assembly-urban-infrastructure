@@ -38,17 +38,28 @@ public record KeepOut(Name structure, List<Box> keep, List<Box> protections) {
     protections = List.copyOf(protections);
   }
 
-  /// Reads the boxes of the solve's target and of its site. The solve is stale once the site's
-  /// protections change.
+  /// Reads the boxes of the solve's target and of its site. A target of a kind that declares no
+  /// `keep`, which is [StructureMembers#KEEP], has no boxes of its own, and the site's protections
+  /// hold for it as for any other. The solve is stale once those change.
   public static KeepOut read(Problem problem) {
     Element structure = problem.element();
     var keep = new ArrayList<Box>();
-    if (structure.has(KEEP)) {
+    if (written(structure)) {
       for (int entry = 0; entry < structure.count(KEEP); entry++) {
         keep.add(structure.record(KEEP, entry).box(BOX));
       }
     }
     return new KeepOut(structure.name(), keep, problem.protections());
+  }
+
+  /// Whether the element has a `keep`. The Engine refuses the question for an element whose kind
+  /// declares no such member.
+  private static boolean written(Element element) {
+    try {
+      return element.has(KEEP);
+    } catch (IllegalArgumentException undeclared) {
+      return false;
+    }
   }
 
   /// Whether a cell is in a keep box.

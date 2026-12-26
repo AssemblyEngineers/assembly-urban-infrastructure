@@ -2,14 +2,18 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static urban_infrastructure.authoring.TestStructure.ARCH;
 import static urban_infrastructure.authoring.TestStructure.assertStop;
 import static urban_infrastructure.authoring.TestStructure.box;
 import static urban_infrastructure.authoring.TestStructure.subject;
 
 import earthworks.authoring.Refusal;
+import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -106,6 +110,33 @@ final class KeepOutTest {
     Optional<Refusal> met = keepOut.met(List.of(new Position(10, 65, 5), new Position(5, 59, 5)));
 
     assertEquals(Optional.empty(), met);
+  }
+
+  /// The Engine refuses the question of a member that the element's kind does not declare.
+  @Test
+  void readsAKindThatDeclaresNoKeepAsOneWithNoBoxesOfItsOwn() {
+    Element road =
+        (Element)
+            Proxy.newProxyInstance(
+                Element.class.getClassLoader(),
+                new Class<?>[] {Element.class},
+                (_, method, arguments) -> {
+                  if (method.getName().equals("name")) {
+                    return ARCH;
+                  }
+                  throw new IllegalArgumentException("the kind of road declares no keep");
+                });
+    Problem problem =
+        (Problem)
+            Proxy.newProxyInstance(
+                Problem.class.getClassLoader(),
+                new Class<?>[] {Problem.class},
+                (_, method, _) -> method.getName().equals("element") ? road : List.of(GARDEN));
+
+    KeepOut keepOut = KeepOut.read(problem);
+
+    assertEquals(List.of(), keepOut.keep());
+    assertEquals(List.of(GARDEN), keepOut.protections());
   }
 
   private static KeepOut read(Map<String, Object> members, List<Box> protections) {
