@@ -30,6 +30,7 @@ from fixture_publication import private_site, staging_site
 from fixture_road import ROAD_FILES, check_deck, check_formation
 from fixture_runtime import ROOT, RuntimeRefused, sha, validate_runtime
 from fixture_staleness import STALENESS_CHECKS
+from fixture_steps import STEP_CHECKS
 from fixture_structure import STRUCTURE_CHECKS
 from fixture_survey import COPY_STYLE_CHECKS
 from fixture_tunnel_roads import ROAD_TUNNEL_CHECKS
@@ -290,6 +291,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *GUIDE_CHECKS,
         *KIT_CHECKS,
         *BRIDGE_CHECKS,
+        *STEP_CHECKS,
         *VIADUCT_CHECKS,
         *FIXTURE_CHECKS,
         *FIXTURE_EARTHWORK_CHECKS,
