@@ -326,8 +326,10 @@ def an_earthwork_keeps_the_ground_under_a_wall(runtime, target):
                 assert under not in OPEN, (kind, (x, heights[0], z), under)
 
 
-def a_coped_wall_climbs_a_slant(runtime, target):
-    """A wall whose coping stands out past it solves where its top steps on a slant."""
+def a_coped_wall_climbs_a_slant_and_a_bend(runtime, target):
+    """A wall whose coping stands out past it solves where its top steps on a slant, and where it
+    steps round a bend, where the coping of a station lies in columns that are next to none under
+    its own top."""
     capture, box = shaped((3, 3), lambda x, _z: max(0, (x - 6) // 5))
     with private_site(target) as site:
         case = Cased(runtime / "ae", site, capture, box)
@@ -339,6 +341,42 @@ def a_coped_wall_climbs_a_slant(runtime, target):
         )
         _, placed = case.build()
         assert placed
+
+    capture, box = shaped((3, 3), lambda _x, _z: 0)
+    with private_site(target) as site:
+        case = Cased(runtime / "ae", site, capture, box)
+        capped = (
+            "wall_type capped { part = wall thick = 2 coping = coping coping_out = 1 returns = 0 }\n"
+        )
+        path = [(10, 4, 12), (22, 6, 12), (22, 8, 24)]
+        members = ("radius = [4]", "type = capped", "top = line")
+        case.write("walls.ae", capped + wall("dyke", path, *members), ("dyke",))
+        _, placed = case.build()
+        assert_stands(case.now(), columns_of_the_ground(placed))
+
+
+def columns_of_the_ground(placed):
+    """The blocks of `placed` in the columns that reach the ground, which leaves out a coping that
+    overhangs."""
+    built = built_cells(placed)
+    footed = {(x, z) for x, y, z in built if y <= 0}
+    return {at: block for at, block in built.items() if (at[0], at[2]) in footed}
+
+
+def top_steps(placed, coping="minecraft:smooth_stone"):
+    """The heights of the top, by column, of a wall whose coping reaches no farther than it does,
+    and the steps between columns that share a side."""
+    tops = {}
+    for (x, y, z), block in placed.items():
+        if block == coping:
+            tops[x, z] = max(y, tops.get((x, z), y))
+    steps = [
+        abs(height - tops[beside])
+        for (x, z), height in tops.items()
+        for beside in ((x + 1, z), (x, z + 1))
+        if beside in tops
+    ]
+    return tops, steps
 
 
 SHAPES = {
@@ -383,15 +421,20 @@ def walls_that_move_and_go(runtime, target):
             assert case.plan() == {}, shape
             assert case.now() == first, shape
 
-    # A line that climbs round a curve is refused.
+    # A line that climbs round a sharp bend, where stations some way apart have columns side by
+    # side. The top takes the steps of a climbing deck.
     with private_site(target) as site:
         case = Cased(runtime / "ae", site, capture, box)
-        case.write(
-            "walls.ae",
-            wall("dyke", [(6, 0, 10), (22, 2, 10), (22, 4, 28)], "radius = [6]", "top = line"),
-            ("dyke",),
-        )
-        assert "curves and climbs" in case.stopped()
+        thick = "wall_type thick { part = wall thick = 4 coping = coping returns = 0 }\n"
+        path = [(10, 4, 30), (22, 6, 30), (22, 8, 18)]
+        members = ("radius = [1]", "type = thick", "top = line")
+        case.write("walls.ae", thick + wall("dyke", path, *members), ("dyke",))
+        _, placed = case.build()
+        assert_stands(case.now(), built_cells(placed))
+        tops, steps = top_steps(built_cells(placed))
+        # From the line's height to the line's height, and the coping over it.
+        assert min(tops.values()) == 5 and max(tops.values()) == 9, sorted(set(tops.values()))
+        assert max(steps) == 1, sorted(steps)[-8:]
 
 
 def differences(one, other):
@@ -496,6 +539,37 @@ def a_wall_under_a_road_leaves_the_road(runtime, target):
         assert heights[16, 16][-1] == deck - 1, heights[16, 16]
 
 
+def a_wall_follows_a_road_that_curves_and_climbs(runtime, target):
+    """A wall under a road that climbs round a curve has each column directly under the deck of the
+    road, and changes no block of it."""
+    capture, box = shaped((3, 3), lambda _x, _z: 0)
+    with private_site(target) as site:
+        case = Cased(runtime / "ae", site, capture, box)
+        road = (
+            "road road {\n  line = [[10, 6, 30], [22, 8, 30], [22, 10, 18]]\n  radius = [4]\n"
+            '  width = 3\n  kit = "kits/road.aekit"\n}\n'
+        )
+        case.write("road.ae", road, ("road",), ROAD_FILES)
+        case.solve()
+        deck = case.planned("AE4091", "AE4173")
+        heights = {(x, z): y for (x, y, z), block in deck.items() if block["block"] not in OPEN}
+        thick = "wall_type thick { part = wall thick = 3 coping = coping returns = 0 }\n"
+        case.write("walls.ae", thick + "wall dyke {\n  carries = road\n  type = thick\n}\n", ("dyke",))
+        _, placed = case.build()
+        now = case.now()
+        for at, content in deck.items():
+            assert now[at] == content, (at, now[at], content)
+        walled = {at: block for at, block in built_cells(placed).items() if at not in deck}
+        assert_stands(now, walled)
+        tops = {column: ys[-1] for column, ys in columns_of(walled).items()}
+        under = {column: top for column, top in tops.items() if column in heights}
+        assert len(under) > 40, len(under)
+        # The coping is directly under the deck in every column of the road that the wall has.
+        wrong = {column: (top, heights[column]) for column, top in under.items()
+                 if top != heights[column] - 1}
+        assert not wrong, sorted(wrong.items())[:8]
+
+
 def kind_of(block):
     """What a block of a real cut is: `ground`, `growing` or `built`."""
     if block in NATURAL or block.endswith("_ore"):
@@ -567,10 +641,11 @@ WALL_KIND_CHECKS = (
     a_top_that_follows_the_ground_and_one_of_a_height,
     an_earthwork_slopes_away_from_the_face,
     an_earthwork_keeps_the_ground_under_a_wall,
-    a_coped_wall_climbs_a_slant,
+    a_coped_wall_climbs_a_slant_and_a_bend,
     walls_that_move_and_go,
     each_type_with_each_shipped_kit,
     a_wall_through_a_pond_and_a_tree,
     a_wall_under_a_road_leaves_the_road,
+    a_wall_follows_a_road_that_curves_and_climbs,
     a_wall_on_a_real_cut,
 )

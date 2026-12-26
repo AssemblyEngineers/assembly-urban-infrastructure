@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -72,6 +73,11 @@ record WallDesign(
                 CarriedDeck.width(problem, structure.element(StructureMembers.CARRIES.name())), 1)
             : TypeDeck.none();
     TypeRequest.Choices choices = choices(structure, line, wall, carries);
+    var roles = new TypeRoles(Wall.BODY, Wall.SURFACE, Wall.EDGE, Wall.FIXTURE);
+    if (followsLine(structure, wall)) {
+      // With the steps of a climbing deck. A carried line has its road's steps already.
+      line = stepped(line, wall, choices.maxStep(), Supports.walked(line, problem::lower, roles));
+    }
 
     NaturalGround natural = NaturalGround.read(problem);
     var terrain =
@@ -82,15 +88,7 @@ record WallDesign(
             WallLayout.above(wall, choices));
     KeepOut keepOut = KeepOut.read(problem);
     var request =
-        new TypeRequest(
-                line,
-                problem::lower,
-                kit,
-                terrain,
-                new TypeRoles(Wall.BODY, Wall.SURFACE, Wall.EDGE, Wall.FIXTURE),
-                deck,
-                choices,
-                kitPath)
+        new TypeRequest(line, problem::lower, kit, terrain, roles, deck, choices, kitPath)
             .keeping(keepOut);
     boolean faces =
         structure.has(Wall.FACES.name())
@@ -131,6 +129,28 @@ record WallDesign(
   private static Refusal refuse(Element structure, StructureLine line, Name member, String reason) {
     var subject = new StopSubject(structure.name(), member);
     return new Refusal(reason, StructureBlocks.around(line.stations())).at(subject);
+  }
+
+  /// The line with the heights of its stations placed so that the top of the wall climbs in steps
+  /// of at most `most` blocks where one can be had, as beside a bend.
+  private static StructureLine stepped(
+      StructureLine line, TypeSpec.Wall wall, long most, Supports.Walked walked) {
+    return line.stepped(1 - wall.thick(), 0, most, walked, tried -> top(tried, wall, walked));
+  }
+
+  /// The columns under the top of the wall along a line, each at the height of every station of the
+  /// structure that is over it.
+  static List<Position> top(StructureLine line, TypeSpec.Wall wall, Supports.Walked walked) {
+    var cells = new ArrayList<Position>();
+    for (int station = line.first(); station <= line.last(); station++) {
+      long height = line.stations().get(station).y();
+      for (long across = 1 - wall.thick(); across <= 0; across++) {
+        for (Position at : walked.stretch(across, station)) {
+          cells.add(new Position(at.x(), height, at.z()));
+        }
+      }
+    }
+    return cells;
   }
 
   /// A wall is no dam and no quay: one that is to hold water is not built.

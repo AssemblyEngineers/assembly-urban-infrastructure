@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.NavigableSet;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.authoring.check.CheckMembers.Bearing;
 
@@ -62,11 +63,11 @@ final class WallRows {
     if (wall == null) {
       return failing;
     }
-    Map<Position, NavigableSet<Long>> columns = columns(cells);
+    Map<Position, NavigableSet<Long>> columns = filled(cells);
     List<CheckMembers.Station> stations = wall.stations();
     for (int k = 0; k < stations.size(); k++) {
-      long top = stations.get(k).top();
       for (Position column : stations.get(k).columns()) {
+        long top = stations.get(k).top(column);
         NavigableSet<Long> heights = columns.get(column);
         if (heights == null || !heights.contains(top)) {
           failing.add(at(column, top));
@@ -91,13 +92,14 @@ final class WallRows {
     if (wall == null) {
       return failing;
     }
-    Map<Position, NavigableSet<Long>> columns = columns(cells);
+    Map<Position, NavigableSet<Long>> columns = filled(cells);
     for (CheckMembers.Station station : wall.stations()) {
       for (Position column : station.columns()) {
         NavigableSet<Long> heights = columns.get(column);
-        if (heights != null && heights.contains(station.top())) {
-          long low = lowest(heights, station.top());
-          if (station.top() - low + 1 < wall.leastCourses()) {
+        long top = station.top(column);
+        if (heights != null && heights.contains(top)) {
+          long low = lowest(heights, top);
+          if (top - low + 1 < wall.leastCourses()) {
             failing.add(at(column, low));
           }
         }
@@ -228,16 +230,16 @@ final class WallRows {
     return true;
   }
 
-  /// Whether a cell is where coping goes: directly over the top of a station or a return, within
-  /// `coping_out` of one of its columns.
+  /// Whether a cell is where coping goes: directly over the top of a station in one of the columns
+  /// that its coping reaches, or over that of a return, within `coping_out` of it. Beside a bend
+  /// the columns that a station's coping reaches need not be next to those under its top.
   private static boolean coping(CheckMembers.Wall wall, Position column, long height) {
     if (!wall.coping()) {
       return false;
     }
     long out = wall.copingOut();
     for (CheckMembers.Station station : wall.stations()) {
-      if (station.top() + 1 == height
-          && station.columns().stream().anyMatch(beside -> within(column, beside, out))) {
+      if (station.top(column) + 1 == height && station.coped().contains(column)) {
         return true;
       }
     }
@@ -252,9 +254,20 @@ final class WallRows {
 
   /// The heights of the wall's own cells in each column, by the column at height 0.
   private static Map<Position, NavigableSet<Long>> columns(CheckCells cells) {
+    return columns(cells, cells::wall);
+  }
+
+  /// As [#columns], with the cells of the buttresses, which stand in for the wall where one takes a
+  /// cell of it, as beside a bend.
+  private static Map<Position, NavigableSet<Long>> filled(CheckCells cells) {
+    return columns(cells, at -> cells.wall(at) || cells.support(at).isPresent());
+  }
+
+  private static Map<Position, NavigableSet<Long>> columns(
+      CheckCells cells, Predicate<Position> counted) {
     var columns = new HashMap<Position, NavigableSet<Long>>();
     for (Position at : cells.set().keySet()) {
-      if (cells.wall(at)) {
+      if (counted.test(at)) {
         columns.computeIfAbsent(new Position(at.x(), 0, at.z()), _ -> new TreeSet<>()).add(at.y());
       }
     }

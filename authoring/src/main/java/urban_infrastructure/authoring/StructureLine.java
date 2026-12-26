@@ -881,7 +881,20 @@ public record StructureLine(
     requireDeckSteps(deck, most, " Or set max_step higher.");
   }
 
+  /// As [#requireDeckSteps(Collection, long)], for the top of a wall that follows the line.
+  void requireTopSteps(Collection<Position> top, long most) {
+    requireSteps(
+        top,
+        most,
+        "The top of the wall ",
+        "turn less sharply or make the wall thinner. Or set max_step higher.");
+  }
+
   private void requireDeckSteps(Collection<Position> deck, long most, String advice) {
+    requireSteps(deck, most, "The deck of ", "turn less sharply or narrow the deck." + advice);
+  }
+
+  private void requireSteps(Collection<Position> deck, long most, String what, String remedy) {
     Map<Position, Long> tops = highest(deck);
 
     Map<Position, Integer> passed = HostLine.firstStations(stations, first, last);
@@ -901,7 +914,7 @@ public record StructureLine(
     Position here = new Position(column.x(), tops.get(column), column.z());
     Position there = new Position(beside.x(), tops.get(beside), beside.z());
     throw new Refusal(
-            "The deck of "
+            what
                 + source.element().text()
                 + " steps "
                 + Math.abs(there.y() - here.y())
@@ -911,8 +924,8 @@ public record StructureLine(
                 + described(here)
                 + " to "
                 + described(there)
-                + " beside it. Climb over a longer run, turn less sharply or narrow the deck."
-                + advice,
+                + " beside it. Climb over a longer run, "
+                + remedy,
             around(List.of(here, there)))
         .at(source);
   }

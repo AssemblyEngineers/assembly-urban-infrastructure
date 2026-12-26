@@ -9,6 +9,7 @@ import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedInputs;
+import urban_infrastructure.StructureMembers;
 import urban_infrastructure.Wall;
 import urban_infrastructure.authoring.check.CheckKind;
 import urban_infrastructure.authoring.check.CheckReport;
@@ -92,6 +93,14 @@ final class WallStructure extends StructureDesign {
               + most
               + ". Write a larger max_step, set top = line or top_height, or move the line.";
       throw design.refuse(Wall.MAX_STEP, reason);
+    }
+    // A station's step says nothing of two stations side by side, as inside a sharp turn. A carried
+    // line has its road's steps, which are not the wall's to place.
+    if (design.followsLine() && !design.problem().element().has(StructureMembers.CARRIES.name())) {
+      StructureLine line = design.line();
+      Supports.Walked walk =
+          Supports.walked(line, design.problem()::lower, design.request().roles());
+      line.requireTopSteps(WallDesign.top(line, design.type().spec().wall(), walk), most);
     }
   }
 

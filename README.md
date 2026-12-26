@@ -639,7 +639,7 @@ every structure and these.
 
 | Row | What holds |
 | --- | --- |
-| `wall_unbroken` | Every column under the top of the wall is whole from the top down to its lowest block, with no other block of the wall below a gap, and reaches down to the tops of the stations beside it |
+| `wall_unbroken` | Every column under the top of the wall is whole from the top down to its lowest block, with no other block of the wall below a gap, and reaches down to the tops of the stations beside it. A buttress's block counts where one stands in the column |
 | `wall_courses` | Every column under the top has at least the `least_courses` of the type |
 | `wall_returns` | Where the ground behind an end is below the top, the wall turns back there as far as `returns` says |
 | `wall_top_continuous` | The top steps by no more than `max_step` from one station to the next |
@@ -1127,19 +1127,23 @@ line keep theirs, and a run that climbs does not fall on the way. Where the line
 level runs do not fall either, and where it only falls they do not rise, if heights allow that. A
 level run between a climb and a fall is held to neither.
 
-* For a bridge with `max_step`, read that many blocks where this rule says one.
+* For a bridge or a wall with `max_step`, read that many blocks where this rule says one.
 * Which columns count depends on the deck. A road laid cell by cell gives each column its nearest
   station. A bridge that carries a road takes the road's heights and places nothing.
 * A bridge with a deck of its own holds the columns of its nearest stations to the rule, and also
   the surface of its deck as the Engine lays it, with the columns it fills beside a bend. What the
   deck's section draws above the surface, such as a wall, counts here, so a deck of its own can
   have its steps at other stations than a road on the same line.
+* A wall whose top is set from its line, by `top = line` or `top_height`, holds the columns under
+  its top to the rule, as wide as the wall is thick. A wall that carries a road places nothing: each
+  of its columns takes the height of the road's station nearest to it, as the road's own do, also
+  where the wall is thicker than the road is wide.
 * Columns whose stations are at most twice the deck's width apart are on one pass of the line. So
   are columns farther apart when the line turns at one corner at most between their stations, as
   inside a sharp turn, and those are held where heights allow it. A line that passes over itself
   is refused as before.
 * Where no heights keep the rule the solve stops, names the two cells and says to climb over a
-  longer run, turn less sharply or narrow the deck.
+  longer run, turn less sharply or narrow the deck, for a wall to make it thinner.
 * Where two stations of different heights share a column at the edge of a turn, the column keeps
   the lower deck and its parapet is 2 blocks tall.
 * The parapet's slot keeps the height of its station. On the inside of a turn some of its places
@@ -1563,11 +1567,15 @@ does that.
 
 With `top = crest` the top follows the highest natural ground beside the wall at each station, and
 with `top_height` it is that far above the line. It steps in whole blocks, and a step of more than
-`max_step` from one station to the next stops the solve.
+`max_step` from one station to the next stops the solve. A top that is set from a line that climbs
+takes the [steps of a climbing line](#steps-of-a-climbing-line), so that beside a bend or on a slant
+two columns side by side are within `max_step` too. Where no heights keep that, the solve stops.
 
 A wall that carries an element ends directly under its deck, with the coping between, so it takes no
-`top`, `top_up` or `top_height`. It sets no cell of the deck or over it, and claims the deck along its
-stretch as [a carried kind declares](#what-a-carried-kind-declares).
+`top`, `top_up` or `top_height`. Where the road climbs, each column of the wall ends under the deck
+that lies over it, which beside a bend can be that of a station the column is not square to. The
+wall sets no cell of the deck or over it, and claims the deck along its stretch as
+[a carried kind declares](#what-a-carried-kind-declares).
 
 The wall's columns may stand in water, as a support's do, under the shared rules on water. A wall is
 no dam: where water on one side would reach a dry cell on the other if the wall were not there,

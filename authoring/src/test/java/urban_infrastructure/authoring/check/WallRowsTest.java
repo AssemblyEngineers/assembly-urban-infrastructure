@@ -7,6 +7,7 @@ import static urban_infrastructure.authoring.check.HandBuilt.failed;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Part;
@@ -33,6 +34,7 @@ final class WallRowsTest {
           "water_unchanged");
 
   private static final Part WALL = HandBuilt.part(role(), "t900", "minecraft:stone_bricks");
+  private static final Part BUTTRESS = HandBuilt.part(role(), "t600", "minecraft:stone_bricks");
   private static final Part BRACE = HandBuilt.part(role(), "t400", "minecraft:stone_bricks");
 
   private static org.assemblyengine.extension.api.Role role() {
@@ -43,7 +45,14 @@ final class WallRowsTest {
   private static CheckMembers.Wall asked(long copingOut, long... tops) {
     var stations = new ArrayList<CheckMembers.Station>();
     for (int x = 0; x < tops.length; x++) {
-      stations.add(new CheckMembers.Station(Set.of(at(x, 0, 0), at(x, 0, 1)), tops[x]));
+      var coped = new LinkedHashSet<Position>();
+      for (long dx = -copingOut; dx <= copingOut; dx++) {
+        for (long z = -copingOut; z <= 1 + copingOut; z++) {
+          coped.add(at(x + dx, 0, z));
+        }
+      }
+      stations.add(
+          new CheckMembers.Station(Set.of(at(x, 0, 0), at(x, 0, 1)), tops[x], coped, Map.of()));
     }
     var ends = new ArrayList<CheckMembers.End>();
     for (long[] end : new long[][] {{0, 1}, {4, 4}}) {
@@ -82,6 +91,12 @@ final class WallRowsTest {
     assertEquals(
         Set.of("wall_unbroken", "wall_courses", "footing_on_bearing", "no_hanging_cell"),
         broken(wall().without(2, 2, 0)));
+  }
+
+  @Test
+  void aButtressThatTakesACellOfTheWallLeavesItsColumnWhole() {
+    assertEquals(Set.of(), broken(wall().set(2, 2, 0, BUTTRESS)));
+    assertEquals(Set.of(), broken(wall().set(2, 4, 0, BUTTRESS)));
   }
 
   @Test

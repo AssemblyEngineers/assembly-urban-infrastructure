@@ -2,6 +2,7 @@ package urban_infrastructure.authoring.check;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -77,10 +78,21 @@ public record CheckMembers(
   ///
   /// @param columns the columns under the top, each at height 0
   /// @param top the height of its highest block there, its coping not counted
-  public record Station(Set<Position> columns, long top) {
-    /// Copies the set.
+  /// @param coped the columns that its coping can be in, each at height 0
+  /// @param held the columns of either whose highest block is at another height, under the deck of
+  ///   what the wall carries
+  public record Station(
+      Set<Position> columns, long top, Set<Position> coped, Map<Position, Long> held) {
+    /// Copies the sets.
     public Station {
       columns = Set.copyOf(columns);
+      coped = Set.copyOf(coped);
+      held = Map.copyOf(held);
+    }
+
+    /// The height of the highest block in one of the columns, its coping not counted.
+    long top(Position column) {
+      return held.getOrDefault(column, top);
     }
   }
 

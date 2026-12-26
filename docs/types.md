@@ -841,6 +841,10 @@ The top:
 * With `top_height`, it is that many blocks above the line, so a level path gives a level top. A
   wall with both a `top` and a `top_height` uses `top_height`.
 * A coping goes on top of that. It adds a block to the height.
+* Where the top is set from a line that climbs, its stations take the [steps of a climbing
+  line](../README.md#steps-of-a-climbing-line). Beside a bend or on a slant two stations of different
+  heights can share a column. The column is as high as the higher one, and the lower one's coping can
+  take its top block.
 
 A wall is unbroken from its top to bearing along its whole length. Each column goes down to its own
 [bearing](#words) and has no gap on the way. `bearing` says what bears it, as on a support: `rock`

@@ -1,9 +1,12 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.authoring.check.CheckMembers;
 
@@ -17,14 +20,16 @@ final class WallMembers {
     TypeSpec.Wall wall = frame.spec.wall();
     long left = 1 - wall.thick();
     var stations = new ArrayList<CheckMembers.Station>();
+    long out = wall.coping().isPresent() ? wall.copingOut() : 0;
     for (int station = frame.first; station <= frame.last(); station++) {
-      var columns = new LinkedHashSet<Position>();
-      for (long across = left; across <= 0; across++) {
-        for (Position at : frame.walk.stretch(across, station)) {
-          columns.add(new Position(at.x(), 0, at.z()));
-        }
-      }
-      stations.add(new CheckMembers.Station(columns, frame.world(layout.top(station))));
+      Set<Position> columns = columns(frame, station, left, 0);
+      Set<Position> coped = columns(frame, station, left - out, out);
+      stations.add(
+          new CheckMembers.Station(
+              columns,
+              frame.world(layout.top(station)),
+              coped,
+              held(frame, layout, station, coped, columns)));
     }
     var asked =
         new CheckMembers.Wall(
@@ -37,6 +42,33 @@ final class WallMembers {
             wall.copingOut());
     return new CheckMembers(
         List.of(), List.of(), supports.members(), CheckMembers.Asked.DEFAULT, Optional.of(asked));
+  }
+
+  /// The columns, at height 0, of one station's stretch from one offset to another.
+  private static Set<Position> columns(Frame frame, int station, long from, long to) {
+    var columns = new LinkedHashSet<Position>();
+    for (long across = from; across <= to; across++) {
+      for (Position at : frame.walk.stretch(across, station)) {
+        columns.add(new Position(at.x(), 0, at.z()));
+      }
+    }
+    return columns;
+  }
+
+  /// The tops of those of a station's columns that the deck of what the wall carries holds at
+  /// another height than the station's.
+  private static Map<Position, Long> held(
+      Frame frame, WallLayout layout, int station, Set<Position> coped, Set<Position> columns) {
+    var held = new HashMap<Position, Long>();
+    var all = new LinkedHashSet<>(columns);
+    all.addAll(coped);
+    for (Position column : all) {
+      long top = layout.top(column, station);
+      if (top != layout.top(station)) {
+        held.put(column, frame.world(top));
+      }
+    }
+    return held;
   }
 
   private static List<CheckMembers.End> ends(Frame frame, WallLayout layout) {
@@ -56,7 +88,9 @@ final class WallMembers {
       int[] stations = layout.returnStations(start);
       for (int station = stations[0]; station <= stations[1]; station++) {
         for (long across = left - reach; across < left; across++) {
-          returns.addAll(frame.blocks(across, station, layout.top(station)));
+          for (Position at : frame.walk.stretch(across, station)) {
+            returns.add(new Position(at.x(), frame.world(layout.top(at, station)), at.z()));
+          }
         }
       }
       ends.add(new CheckMembers.End(behind, returns));

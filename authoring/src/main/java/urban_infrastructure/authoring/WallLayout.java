@@ -12,6 +12,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeSet;
 import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 
 /// A wall's own body: its top, its columns down to bearing with their batter, the courses, the
@@ -34,6 +35,12 @@ final class WallLayout {
   /// At each station, the height that every column there goes under, so that the wall has its
   /// courses and joins the stations beside it.
   private final long[] floors;
+
+  /// Under what a wall carries, the highest block of the wall in each column of the road, at height
+  /// 0: directly under the deck there, or under the coping that goes between them. A road has each
+  /// column at the height of its nearest station, which beside a bend or on a slant need not be a
+  /// station whose stretch the column is in. Empty for a wall that carries nothing.
+  private final Map<Position, Long> underDeck = new HashMap<>();
 
   /// The columns, at height 0, that only the footing stands in: those past the foot of the wall.
   private final Set<Position> footings = new LinkedHashSet<>();
@@ -87,6 +94,9 @@ final class WallLayout {
     var layout = new WallLayout(frame);
     frame.left = 1 - layout.wall.thick();
     frame.right = 0;
+    if (frame.request.deck() instanceof TypeDeck.Carried carried) {
+      layout.readDeck(carried.width());
+    }
     for (int k = 0; k <= frame.length; k++) {
       layout.tops[k] = layout.topAt(frame.first + k);
     }
@@ -95,6 +105,51 @@ final class WallLayout {
       layout.feet[k] = layout.footAt(frame.first + k, layout.tops[k]);
     }
     return layout;
+  }
+
+  private void readDeck(long width) {
+    StructureLine line = frame.request.line();
+    List<Position> stations = line.stations();
+    Map<Position, Integer> first = HostLine.firstStations(stations, 0, stations.size() - 1);
+    long over = wall.coping().isPresent() ? 2 : 1;
+    // A wall wider than its road goes on by the same rule, so that its top has no step where it
+    // comes out from under the deck.
+    long out = wall.coping().isPresent() ? wall.copingOut() : 0;
+    long left = Math.min(-(width / 2), 1 - wall.thick() - out);
+    long right = Math.max(width / 2, out);
+    // Under a level deck no block of the wall reaches it.
+    boolean climbs = stations.stream().mapToLong(Position::y).distinct().count() > 1;
+    for (Path.BandCell cell : band(line, left, right)) {
+      Position at = cell.at();
+      long deck = stations.get(HostLine.nearest(at, first)).y();
+      underDeck.put(flat(at), deck - frame.base - over);
+      if (climbs && Math.abs(cell.across()) <= width / 2) {
+        // For what is not laid column by column, such as a buttress, which gives these up.
+        frame.reserved.add(new Position(at.x(), deck, at.z()));
+      }
+    }
+  }
+
+  private List<Path.BandCell> band(StructureLine line, long left, long right) {
+    try {
+      return line.line().path().band(left, right);
+    } catch (IllegalArgumentException unfit) {
+      throw Walk.unlayable(frame.walk.fitsAt(left) ? right : left, line.corners());
+    }
+  }
+
+  /// The highest block that the wall has in a column under the top of a station, not counting its
+  /// coping: the station's top, but directly under the deck of what it carries where that is over
+  /// the column.
+  long top(Position column, int station) {
+    return underDeck.getOrDefault(flat(column), top(station));
+  }
+
+  /// As [#top(Position, int)], for a column of a station that is asked for up to some height: the
+  /// top, or a step of a batter below it, which only has to stay under the deck.
+  private long high(Position column, int station, long asked) {
+    long under = top(column, station);
+    return asked == top(station) ? under : Math.min(asked, under);
   }
 
   /// The highest block of the wall at a line station, not counting its coping.
@@ -284,7 +339,9 @@ final class WallLayout {
     for (Column column : columns) {
       long floor = floors[column.station() - frame.first];
       for (Position at : frame.walk.stretch(column.across(), column.station())) {
-        floorsOfColumns.merge(flat(at), floor, Math::min);
+        // The courses are counted from the column's own top, which a deck may hold lower.
+        long own = top(at, column.station()) - wall.leastCourses();
+        floorsOfColumns.merge(flat(at), Math.min(floor, own), Math::min);
       }
     }
     return floorsOfColumns;
@@ -345,15 +402,17 @@ final class WallLayout {
     for (Position at : frame.walk.stretch(column.across(), column.station())) {
       Position flat = flat(at);
       long bottom = above(at, floorsOfColumns.get(flat)).orElseThrow();
-      runs.add(new Run(flat, bottom, column.high()));
+      runs.add(new Run(flat, bottom, high(flat, column.station(), column.high())));
     }
+    // The sweep sets the whole stretch, so it ends at the lowest of the heights there too.
+    long to = runs.stream().mapToLong(Run::high).min().orElseThrow();
     long lowest = runs.stream().mapToLong(Run::bottom).min().orElseThrow();
     long highest = runs.stream().mapToLong(Run::bottom).max().orElseThrow();
     long from =
         lowest == highest || parts.footing() == null ? highest : highest + wall.footingDeep();
     Part run = null;
     long start = from;
-    for (long height = from; height <= column.high(); height++) {
+    for (long height = from; height <= to; height++) {
       Part part = part(column.station(), height, highest, parts);
       if (run != null && !part.equals(run)) {
         claim(column.across(), column.station(), start, height - 1, run);
@@ -362,11 +421,13 @@ final class WallLayout {
       run = part;
     }
     if (run != null) {
-      claim(column.across(), column.station(), start, column.high(), run);
+      claim(column.across(), column.station(), start, to, run);
     }
     for (Run own : runs) {
-      for (long height = own.bottom(); height <= Math.min(from - 1, own.high()); height++) {
-        single(column.across(), own, height, part(column.station(), height, own.bottom(), parts));
+      for (long height = own.bottom(); height <= own.high(); height++) {
+        if (height < from || height > to) {
+          single(column.across(), own, height, part(column.station(), height, own.bottom(), parts));
+        }
       }
       if (own.bottom() <= own.high()) {
         standing.merge(own.column(), own.bottom(), Math::min);
@@ -416,14 +477,37 @@ final class WallLayout {
       joined = false;
       for (var next = waiting.iterator(); next.hasNext(); ) {
         Column column = next.next();
-        List<Position> blocks = frame.blocks(column.across(), column.station(), column.high());
+        List<Position> blocks = copingBlocks(column);
         if (blocks.stream().anyMatch(at -> joins(held, at))) {
-          claim(column.across(), column.station(), column.high(), column.high(), part);
+          layCoping(column, blocks, part);
           held.addAll(blocks);
           next.remove();
           joined = true;
         }
       }
+    }
+  }
+
+  /// The blocks of the coping of one column: one on each column of blocks of its stretch, over the
+  /// top there.
+  private List<Position> copingBlocks(Column column) {
+    return frame.walk.stretch(column.across(), column.station()).stream()
+        .map(at -> {
+          long height = top(at, column.station()) + 1;
+          return new Position(at.x(), frame.world(height), at.z());
+        })
+        .toList();
+  }
+
+  /// Lays the coping of one column, as a run of the sweep where it is level and block by block
+  /// where a deck holds some of it lower.
+  private void layCoping(Column column, List<Position> blocks, Part part) {
+    if (blocks.stream().allMatch(at -> at.y() == frame.world(column.high()))) {
+      claim(column.across(), column.station(), column.high(), column.high(), part);
+      return;
+    }
+    for (Position at : blocks) {
+      frame.loose.merge(at, new Spare.Held(PartClasses.WALL, column.across(), part), Spare::winner);
     }
   }
 
@@ -494,7 +578,7 @@ final class WallLayout {
       if (body != null) {
         high = Math.max(high, body - 1);
       }
-      runs.add(new Run(flat, bottom, Math.min(high, column.high())));
+      runs.add(new Run(flat, bottom, Math.min(high, high(flat, column.station(), column.high()))));
     }
     long from = runs.stream().mapToLong(Run::bottom).max().orElseThrow();
     long to = runs.stream().mapToLong(Run::high).min().orElseThrow();
