@@ -1185,7 +1185,8 @@ def a_truss_under_snow_moves_and_moves_back(runtime, target):
 
 def snowed_lamps_are_thinned_and_deleted(runtime, target):
     """Snow lies on every lamp of a bridge. The snow of the lamps that go when they thin out goes
-    with them, and the element can then be deleted with snow on the lamps that are left."""
+    with them. Snow falls again, and a keep box over every place takes the lamps that are left with
+    their snow, after which the element can be deleted."""
     ae = runtime / "ae"
     with private_site(target) as site:
         lamps, built = lamps_built_on_a_bridge(ae, site)
@@ -1199,6 +1200,17 @@ def snowed_lamps_are_thinned_and_deleted(runtime, target):
         assert not unsupported_cover(now), unsupported_cover(now)
         assert [at for at in snow if now[at] == AIR], "no lamp with snow on it went"
 
+        left = [(x, y, z) for x, y, z in snow if now[x, y - 1, z] != AIR]
+        assert left, "no lamp is left"
+        thinned = with_hand_built(site, thinned, {at: SNOW for at in left})
+        high = max(y for _, y, _ in snow)
+        box = f"keep = [{{ box = {{ min = [0, {DECK}, 0] max = [40, {high}, 40] }} }}]"
+        (site / "lamps.ae").write_text(fixtures("lamps", *LAMPS[:-1], "every = 16", box))
+        fixture_bridge.solve_and_accept(ae, site, thinned, LAMPS_ON_ARCH)
+        thinned = build(ae, site, thinned)
+        now = cells_of_capture(site, thinned[3])
+        assert [now[at] for at in left] == [AIR] * len(left), [(at, now[at]) for at in left]
+
         (site / "lamps.ae").unlink()
         (site / "data/solved/lamps.solved").unlink()
         (site / "data/solved/lamps.formation").unlink()
@@ -1207,6 +1219,77 @@ def snowed_lamps_are_thinned_and_deleted(runtime, target):
         fixture_bridge.solve_and_accept(ae, site, thinned, bridge)
         now = cells_of_capture(site, build(ae, site, thinned, allowed=("nothing_written",))[3])
         assert not unsupported_cover(now), unsupported_cover(now)
+
+
+def with_vine(site, inputs):
+    """The inputs with a registry that lists a vine by its faces."""
+    registry, snapshot = inputs[1], inputs[3]
+    registries = site / ".ae/registry"
+    listed = json.loads((registries / (registry + ".json")).read_bytes())
+    faces = ("east", "north", "south", "up", "west")
+    states = {
+        "default": {face: "false" for face in faces},
+        "properties": {face: ["false", "true"] for face in faces},
+    }
+    listed["blocks"]["minecraft:vine"] = family(False) | {"states": states}
+    listed["blocks"].setdefault("minecraft:bricks", family(False))
+    return ("--registry", save_capture(registries, listed), "--snapshot", snapshot)
+
+
+def a_vine_on_a_lamps_head_goes_with_it(runtime, target):
+    """A vine hangs on the head of a lamp on a bridge's parapet and touches a brick wall. When the
+    bridge moves, the vine goes with the lamp and the wall stays."""
+    ae = runtime / "ae"
+    kit = 'kit = "urban_infrastructure:kits/modern_concrete.aekit"'
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, fixture_bridge.own("arch", 14))
+        (site / "lamps.ae").write_text(fixtures("lamps", *LAMPS, kit))
+        inputs = fixture_bridge.selectors(site)
+        fixture_bridge.solve_and_accept(ae, site, inputs, LAMPS_ON_ARCH)
+        cells, _ = planned(ae, site, inputs)
+        built = build(ae, site, inputs)
+
+        x, y, z = min(cells["lamps"], key=lambda at: (-at[1], at[2], at[0]))
+        vine = (x, y, z - 1)
+        faces = {face: "false" for face in ("east", "north", "up", "west")} | {"south": "true"}
+        wall_beside = {
+            (x, up, z - 2): plain("bricks")
+            for up in range(fixture_bridge.ground(x, z - 2) + 1, y + 1)
+        }
+        hand = wall_beside | {vine: {"block": "minecraft:vine", "properties": faces}}
+        hung = with_hand_built(site, with_vine(site, built), hand)
+
+        (site / "bridge.ae").write_text(fixture_bridge.own("arch", 24))
+        fixture_bridge.solve_and_accept(ae, site, hung, LAMPS_ON_ARCH)
+        now = cells_of_capture(site, build(ae, site, hung)[3])
+        assert now[vine] == AIR, now[vine]
+        assert {at: now[at] for at in wall_beside} == wall_beside
+
+
+def a_keep_box_takes_bollards_with_the_snow_on_them(runtime, target):
+    """Bollards stand beside a bank one block high, and snow lies on both. A keep box over the
+    bollards takes them with their snow in one plan that can be applied, and the bank keeps its
+    own."""
+    ae = runtime / "ae"
+    row = (f"path = [[3, {TOP}, 10], [3, {TOP}, 26]]", "part = bollard", "every = 4")
+    places = range(10, 27, 4)
+    bank = {(4, TOP + 1, z): "dirt" for z in range(10, 27)}
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, fixtures("bollards", *row))
+        inputs = fixture_bridge.selectors(site, bank)
+        designs = {"bollards": ("bridge.ae", STRUCTURE_FILES)}
+        fixture_bridge.solve_and_accept(ae, site, inputs, designs)
+        built = build(ae, site, inputs)
+        snow = {(x, TOP + 2, z): SNOW for x in (3, 4) for z in places}
+        snowed = with_hand_built(site, with_snow(site, built), snow)
+
+        box = f"keep = [{{ box = {{ min = [3, {TOP + 1}, 0] max = [3, {TOP + 2}, 40] }} }}]"
+        (site / "bridge.ae").write_text(fixtures("bollards", *row, box))
+        fixture_bridge.solve_and_accept(ae, site, snowed, designs)
+        now = cells_of_capture(site, build(ae, site, snowed)[3])
+        for z in places:
+            assert [now[3, up, z] for up in (TOP + 1, TOP + 2)] == [AIR, AIR], z
+            assert now[4, TOP + 2, z] == SNOW, z
 
 
 FIXTURE_CHECKS = (
@@ -1236,6 +1319,8 @@ FIXTURE_CHECKS = (
     snow_on_a_moved_wall_under_two_sets,
     a_truss_under_snow_moves_and_moves_back,
     snowed_lamps_are_thinned_and_deleted,
+    a_vine_on_a_lamps_head_goes_with_it,
+    a_keep_box_takes_bollards_with_the_snow_on_them,
     a_wet_bollard,
     a_wet_lamp_on_a_parapet,
     water_that_rises_and_falls,
