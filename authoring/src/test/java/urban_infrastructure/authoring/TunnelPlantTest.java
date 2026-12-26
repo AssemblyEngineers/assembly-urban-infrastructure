@@ -313,8 +313,9 @@ final class TunnelPlantTest {
     private Formation.Decoded taken(Solution first, String told, boolean settles) {
       // Ground that the earthwork left from an earlier line is ground to the next solve, and goes
       // when the earthwork runs, so the solve after that asks for its cover again. That is older
-      // than the plants.
-      boolean stale = earthwork && leftBehind;
+      // than the plants. Ground ahead of an end also takes its portal away until then, and this
+      // stand-in names no builder, so the solve does not stop for it as it would on a site.
+      boolean stale = earthwork && (leftBehind || aheadOfAnEnd());
       leftBehind = !earthwork && !filled.isEmpty();
       build(first, told);
       Solution last = first;
@@ -336,6 +337,19 @@ final class TunnelPlantTest {
         build(last, told);
       }
       return formation(last);
+    }
+
+    /// Whether ground that the earthwork holds stands in the two blocks ahead of an end.
+    private boolean aheadOfAnEnd() {
+      List<?> path = (List<?>) site.bridge.get("path");
+      var start = (Position) path.getFirst();
+      var end = (Position) path.getLast();
+      return filled.stream()
+          .anyMatch(at ->
+              at.z() == start.z()
+                  && (at.y() == start.y() + 1 || at.y() == start.y() + 2)
+                  && (at.x() < start.x() && at.x() >= start.x() - 2
+                      || at.x() > end.x() && at.x() <= end.x() + 2));
     }
 
     private void build(Solution solution, String told) {
