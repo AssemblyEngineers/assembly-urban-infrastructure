@@ -203,7 +203,7 @@ public final class StructureSolver implements Solver {
             formation,
             layout.line(),
             cells,
-            layout.carried(),
+            given(design.carried(layout), "StructureDesign.carried()"),
             given(design.drawing(layout, lowered), "StructureDesign.drawing()"));
     // Positions are of every carried structure, so the solve names their stations for each kind.
     String summary =

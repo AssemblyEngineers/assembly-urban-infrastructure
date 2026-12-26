@@ -26,6 +26,7 @@ import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.StructureMembers;
@@ -294,6 +295,13 @@ final class TunnelStructure extends StructureDesign {
   /// Leaves the approach of a bored end out of the tunnel, and finds the ends that get a portal.
   @Override
   boolean prepare(StructureContext context) {
+    TypeSpec.Tunnel tunnel = type.spec().tunnel();
+    TunnelWorked.require(
+        problem,
+        request.ground(),
+        written,
+        TunnelPortals.width(request, tunnel) / 2 + tunnel.lining().size() + tunnel.portalOut() + 2,
+        type.method().equals("bored"));
     stretch = TunnelPortals.of(context, written, request, type, minCover, crossed);
     if (stretch.first() == written.first() && stretch.last() == written.last()) {
       return false;
@@ -304,6 +312,28 @@ final class TunnelStructure extends StructureDesign {
       carried = CarriedDeck.cells(problem, line);
     }
     return true;
+  }
+
+  /// A tunnel that leaves the approach of an end out of itself still answers for the road over it:
+  /// the road asks to be carried there as it does inside, and nothing else would answer.
+  @Override
+  List<Box> carried(TypeLayout layout) {
+    if (!(request.deck() instanceof TypeDeck.Carried deck)) {
+      return layout.carried();
+    }
+    var boxes = new ArrayList<>(layout.carried());
+    List<Path.BandCell> band = written.line().cells(deck.width());
+    if (line.first() > written.first()) {
+      boxes.addAll(
+          CarriedDeck.boxes(
+              TunnelPortals.along(written, written.first(), line.first() - 1), band, deck.deep()));
+    }
+    if (line.last() < written.last()) {
+      boxes.addAll(
+          CarriedDeck.boxes(
+              TunnelPortals.along(written, line.last() + 1, written.last()), band, deck.deep()));
+    }
+    return boxes;
   }
 
   @Override

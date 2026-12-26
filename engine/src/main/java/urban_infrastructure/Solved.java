@@ -159,6 +159,38 @@ public final class Solved {
     return solved;
   }
 
+  /// Whether a solved file was made from the structure as it is now, one of its inputs aside, such
+  /// as its kit.
+  ///
+  /// @param bytes a solved file of the structure
+  /// @param inputs what the structure is made from now
+  /// @param but the member whose element or file is not compared
+  /// @throws LoweringRefusal when the bytes are not those of a solved file of this version
+  public static boolean sameDesign(ByteBuffer bytes, SolvedInputs inputs, Name but)
+      throws LoweringRefusal {
+    var wire = new Wire(bytes, MAX_BYTES);
+    if (wire.word("magic") != MAGIC) throw Wire.stale();
+    if (wire.octet("version") != VERSION) throw Wire.stale();
+    wire.word("solver revision", 1, Wire.MAX_WORD);
+    boolean same = wire.name("kind").equals(inputs.kind().text());
+    if (!wire.digestIs("own digest", inputs.own())) same = false;
+
+    int count = wire.count("inputs", INPUT_BYTES);
+    boolean alike = count == inputs.size();
+    for (int i = 0; i < count; i++) {
+      String member = wire.name("input member");
+      int index = wire.word("input index", 0, Wire.MAX_WORD);
+      boolean expected = i < inputs.size();
+      boolean digest = wire.digestIs("input digest", expected ? inputs.digest(i) : inputs.own());
+      if (!expected || !member.equals(inputs.member(i).text()) || index != inputs.index(i)) {
+        alike = false;
+      } else if (!digest && !member.equals(but.text())) {
+        alike = false;
+      }
+    }
+    return same && alike;
+  }
+
   /// Reads everything after the header.
   ///
   /// @param carries whether an input of the file is the element that `carries` names

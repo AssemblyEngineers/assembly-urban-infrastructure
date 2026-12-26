@@ -97,6 +97,11 @@ public abstract class StructureDesign {
     return false;
   }
 
+  /// The boxes in which the structure holds up the element it carries, to be saved.
+  List<Box> carried(TypeLayout layout) {
+    return layout.carried();
+  }
+
   /// The sentence that names the stations of ends that the design gives as positions, as
   /// [StructureLine#positionsTold] words it, empty where neither is.
   String positionsTold(Element structure) {

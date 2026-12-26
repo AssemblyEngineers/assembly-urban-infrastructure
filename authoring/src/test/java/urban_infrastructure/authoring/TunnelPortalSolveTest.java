@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
@@ -162,6 +164,86 @@ final class TunnelPortalSolveTest {
         assertFalse(built.contains(before), "a strip behind the portal at " + row);
       }
     }
+  }
+
+  @Test
+  void theApproachIsAskedForWhereTheGroundLiesUnderTheFloor() {
+    for (String type : List.of("std_bored", "std_covered")) {
+      BridgeSite site = tunnel(type);
+      site.ground = (x, _) -> x < 10 && type.equals("std_bored") ? 61 : x < 0 ? 61 : 90;
+
+      Formation.Decoded asked = formation(solved(site));
+
+      long outside = type.equals("std_bored") ? 3 : -1;
+      assertTrue(
+          asked.rows().stream()
+              .anyMatch(row -> row.x() == outside && row.z() == 0 && row.topY() == 64),
+          type + " " + asked.rows());
+    }
+  }
+
+  @Test
+  void onlyNaturalGroundAheadMakesAnEndFaceGround() {
+    for (var ahead : List.of("minecraft:cobblestone", "minecraft:dirt")) {
+      BridgeSite site = tunnel("std_covered");
+      site.ground = (_, _) -> 64;
+      site.put(new Position(-1, 65, 0), new BlockState(ahead, Map.of()));
+
+      String summary = solved(site).summary();
+
+      assertEquals(
+          ahead.equals("minecraft:cobblestone"),
+          summary.contains("The near portal stands at station 0"),
+          summary);
+    }
+  }
+
+  @Test
+  void aCarriedRoadIsAnsweredForOverTheApproachToo() {
+    BridgeSite site = cliff();
+    site.road.put("line", List.of(new Position(0, 64, 0), new Position(END, 64, 0)));
+    site.road.put("width", 5L);
+    site.bridge.remove("path");
+    site.bridge.remove("clear_width");
+    site.bridge.put("carries", "road");
+
+    Solved solved = accept(site, solved(site));
+
+    for (long x : new long[] {0, 5, 20, END}) {
+      var deck = new Position(x, 64, 0);
+      assertTrue(
+          solved.carried().stream().anyMatch(box -> HostLine.contains(box, deck)),
+          x + " " + solved.carried());
+    }
+  }
+
+  @Test
+  void aHeadwallThatIsNarrowLowOrOpenOverItsMouthFailsItsRow() {
+    BridgeSite whole = cliff();
+    String headwall = "portal_walls";
+    assertTrue(solved(whole).summary().contains("31 blocks long."));
+    // The lining reaches 3 to each side and 9 over the line, and the headwall 3 and 2 further.
+    List<Position> missing =
+        List.of(
+            new Position(10, 68, -6),
+            new Position(10, 68, 6),
+            new Position(10, 75, 0),
+            new Position(10, 74, 0));
+    for (Position at : missing) {
+      BridgeSite site = cliff();
+      site.relaid = lowered -> without(lowered, at);
+
+      var stopped =
+          (Stopped) new StructureSolver(TunnelStructure::read).solve(site.problem(), null);
+      assertTrue(stopped.summary().contains(headwall), at + " " + stopped.summary());
+    }
+  }
+
+  private static Lowering without(Lowering lowering, Position at) {
+    var lowered = (Lowered) lowering;
+    var cells = new java.util.LinkedHashMap<>(lowered.cells());
+    cells.remove(at);
+    return new Lowered(cells, lowered.slots());
   }
 
   @Test
