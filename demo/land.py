@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
 
 from proof.terrain import Land  # noqa: E402
 
-CHUNKS = (17, 11)
+CHUNKS = (17, 17)
 BASE = 7
 RIVER = (166, 233)
 STREAM = (190, 205)
@@ -30,7 +30,7 @@ def surface(x, z):
     height = along * ridge(z, 12, 34, 10) * (1 - ramp(x, 134, 144))
     # The hillside of the curved climb rises along its second leg.
     up = -4 * ridge(x, 40, 84, 14) * ridge(z, 62, 90, 8)
-    up += 17 * ramp(z, 104, 146) * ridge(x, 86, 108, 18)
+    up += 17 * ramp(z, 104, 146) * (1 - ramp(z, 156, 174)) * ridge(x, 86, 108, 18)
     height += up
     # The two banks of the gorge, the far one higher.
     side = ridge(z, 14, 34, 10)
@@ -40,6 +40,9 @@ def surface(x, z):
     height -= 6 * ridge(x, *RIVER, 12) * ridge(z, 58, 102, 4)
     height -= 6 * ridge(x, *STREAM, 7) * ridge(z, 106, 133, 4)
     height -= 3 * ridge(x, *LAKE, 6) * ridge(z, 138, 166, 5)
+    # The hills that the S curve and the steep ramp end on.
+    height += 31 * ramp(x, 130, 161) * (1 - ramp(x, 180, 215)) * ridge(z, 244, 271, 12)
+    height += 25 * ramp(x, 238, 263) * ridge(z, 184, 200, 6)
     return BASE + round(height)
 
 
