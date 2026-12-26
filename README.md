@@ -509,13 +509,15 @@ would set one stops at `cells_allowed`. A host that the solve cannot read stops 
 In the world that a kind reads the ground from, each cell of that deck that the host
 [claims to hold](#what-a-carried-kind-declares) is the host's block and no ground, whether the host
 is built there yet or not.
-A kind gives `TypeDeck.carried` the host's width, and the solved file then holds the boxes in
-which the structure holds the host up. A bridge type and a tunnel type also lay their blocks around
-the deck with it. A wall type does not read it for its blocks, so a wall kind lowers its own top
-under the deck with `TypeRequest.Choices.topHeight`, which counts from the line: -1 for the deck,
-and -2 where the type has a coping. No row that [every structure](#check) runs asks whether a wall
-stands, so a wall kind brings its own: a row in `CheckKind` for a kind of this component, as the
-[wall](#walls) does, a refusal in `require` for one of another.
+A kind gives `TypeDeck.carried` the host's width, and the solved file then holds the boxes in which
+the structure holds the host up. A bridge type and a tunnel type also lay their blocks around the
+deck with it. A wall type does not read it for its blocks, so a wall kind lowers its own top under
+the deck with `TypeRequest.Choices.topHeight`, which counts from the line: -1 for the deck, and -2
+where the type has a coping. Where the deck climbs, each column of such a wall then ends that far
+under the deck over it. A wall that asks for no top under the line is laid as it asks, and what of
+it would be in the deck stops the solve. No row that [every structure](#check) runs asks whether a
+wall stands, so a wall kind brings its own: a row in `CheckKind` for a kind of this component, as
+the [wall](#walls) does, a refusal in `require` for one of another.
 
 `claim` pins columns with `column`, cuts one off from its neighbor with `face` and keeps a band
 under one clear with `opening`. It cannot claim cells: the solve claims every cell that the

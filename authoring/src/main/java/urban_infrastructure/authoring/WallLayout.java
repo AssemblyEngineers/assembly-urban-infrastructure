@@ -37,9 +37,10 @@ final class WallLayout {
   private final long[] floors;
 
   /// Under what a wall carries, the highest block of the wall in each column of the road, at height
-  /// 0: directly under the deck there, or under the coping that goes between them. A road has each
+  /// 0: as far under the deck there as the kind asks its top to be under the line. A road has each
   /// column at the height of its nearest station, which beside a bend or on a slant need not be a
-  /// station whose stretch the column is in. Empty for a wall that carries nothing.
+  /// station whose stretch the column is in. Empty for a wall that carries nothing, and for one of
+  /// a kind that does not ask for its top under the line.
   private final Map<Position, Long> underDeck = new HashMap<>();
 
   /// The columns, at height 0, that only the footing stands in: those past the foot of the wall.
@@ -94,8 +95,13 @@ final class WallLayout {
     var layout = new WallLayout(frame);
     frame.left = 1 - layout.wall.thick();
     frame.right = 0;
-    if (frame.request.deck() instanceof TypeDeck.Carried carried) {
-      layout.readDeck(carried.width());
+    // A kind that asks for no top under the line is left as it asks: what it lays into the deck is
+    // laid, and the check stops it.
+    OptionalLong asked = frame.request.choices().topHeight();
+    if (frame.request.deck() instanceof TypeDeck.Carried carried
+        && asked.isPresent()
+        && asked.getAsLong() < 0) {
+      layout.readDeck(carried.width(), asked.getAsLong());
     }
     for (int k = 0; k <= frame.length; k++) {
       layout.tops[k] = layout.topAt(frame.first + k);
@@ -107,11 +113,10 @@ final class WallLayout {
     return layout;
   }
 
-  private void readDeck(long width) {
+  private void readDeck(long width, long under) {
     StructureLine line = frame.request.line();
     List<Position> stations = line.stations();
     Map<Position, Integer> first = HostLine.firstStations(stations, 0, stations.size() - 1);
-    long over = wall.coping().isPresent() ? 2 : 1;
     // A wall wider than its road goes on by the same rule, so that its top has no step where it
     // comes out from under the deck.
     long out = wall.coping().isPresent() ? wall.copingOut() : 0;
@@ -122,7 +127,7 @@ final class WallLayout {
     for (Path.BandCell cell : band(line, left, right)) {
       Position at = cell.at();
       long deck = stations.get(HostLine.nearest(at, first)).y();
-      underDeck.put(flat(at), deck - frame.base - over);
+      underDeck.put(flat(at), deck - frame.base + under);
       if (climbs && Math.abs(cell.across()) <= width / 2) {
         // For what is not laid column by column, such as a buttress, which gives these up.
         frame.reserved.add(new Position(at.x(), deck, at.z()));
