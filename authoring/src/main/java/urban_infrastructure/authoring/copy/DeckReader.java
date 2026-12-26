@@ -21,6 +21,9 @@ final class DeckReader {
   /// The share of the deck's width that a row under the surface has to fill to be of the deck.
   private static final int ROW_PERCENT = 80;
 
+  /// The share of the stations at which something stands on a parapet's column.
+  private static final int PARAPET_PERCENT = 80;
+
   /// The most columns that the deck takes beyond the ones that can be walked, on each side.
   private static final int MOST_EDGE = 16;
 
@@ -101,19 +104,30 @@ final class DeckReader {
     return new Unreadable(reason, Grid.around(scene.built().keySet()));
   }
 
-  /// The height of the surface at each station: that of most of its walked blocks, and that of the
-  /// station before where it has none.
+  /// The height of the surface at each station, followed from the one before: that of most walked
+  /// blocks near the line within one block of it, and that of the station before where there are
+  /// none. A rib or a cable that can be walked too is so not taken for the deck.
   private static int[] surface(NavigableMap<Integer, List<int[]>> walked, int length) {
     var surface = new int[length + 1];
-    int last = walked.firstEntry().getValue().getFirst()[1];
+    int last = level(walked.firstEntry().getValue());
     for (int station = 0; station <= length; station++) {
-      List<int[]> found = walked.get(station);
-      if (found != null) {
-        last = Tally.most(found.stream().map(at -> at[1]).toList());
+      int before = last;
+      List<int[]> near =
+          walked.getOrDefault(station, List.of()).stream()
+              .filter(at -> Math.abs(at[1] - before) <= 1)
+              .toList();
+      if (!near.isEmpty()) {
+        last = level(near);
       }
       surface[station] = last;
     }
     return surface;
+  }
+
+  /// The height of most of a station's walked blocks, of those next to the line where it has any.
+  private static int level(List<int[]> walked) {
+    List<int[]> middle = walked.stream().filter(at -> Math.abs(at[0]) <= 1).toList();
+    return Tally.most((middle.isEmpty() ? walked : middle).stream().map(at -> at[1]).toList());
   }
 
   private static Grid grid(Scene scene, Course course, int first, int[] surface) {
@@ -149,26 +163,37 @@ final class DeckReader {
     return new int[] {outward(grid, Tally.most(lefts), -1), outward(grid, Tally.most(rights), 1)};
   }
 
+  /// The outermost column of the deck on one side: the outermost column farther than one from the
+  /// line on which something stands at nearly every station, as a parapet does, reached over
+  /// columns at the deck's height. Where the side has none, the columns at the deck's height.
   private static int outward(Grid grid, int edge, int side) {
+    int parapet = 0;
+    for (int away = 1; away <= MOST_EDGE && common(grid, side * away, 0); away++) {
+      if (away > 1 && seen(grid, side * away, 1) * 100 >= (grid.length() + 1) * PARAPET_PERCENT) {
+        parapet = side * away;
+      }
+    }
+    if (parapet != 0) {
+      return parapet;
+    }
     int column = edge;
-    for (int step = 0; step < MOST_EDGE; step++) {
-      if (!common(grid, column + side, 0)) {
-        break;
-      }
+    for (int step = 0; step < MOST_EDGE && common(grid, column + side, 0); step++) {
       column += side;
-      if (common(grid, column, 1)) {
-        break;
-      }
     }
     return column;
   }
 
   private static boolean common(Grid grid, int o, int dy) {
+    return seen(grid, o, dy) * 100 >= (grid.length() + 1) * COMMON_PERCENT;
+  }
+
+  /// The number of stations with a block at a place of the cross-section.
+  private static int seen(Grid grid, int o, int dy) {
     int found = 0;
     for (int station = 0; station <= grid.length(); station++) {
       found += grid.get(station, o, dy) == null ? 0 : 1;
     }
-    return found * 100 >= (grid.length() + 1) * COMMON_PERCENT;
+    return found;
   }
 
   /// The first and last station of the structure: the line's, without the ends where the whole deck

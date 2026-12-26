@@ -36,16 +36,26 @@ record Scene(
     return new TreeSet<>(Scene::compare);
   }
 
-  /// The built blocks that stand on natural ground: each run of built blocks, one on another, whose
-  /// lowest has rock or soil directly under it.
+  /// The built blocks that stand on natural ground: in each run of built blocks, one on another,
+  /// whose lowest has rock or soil directly under it, those of its first two blocks, as a footing
+  /// and the column on it are. What is of a third lies on the support and is not part of it.
   NavigableSet<Position> grounded() {
-    var grounded = positions();
-    for (Position at : built.keySet()) {
+    var changes = Scene.<Integer>byPosition();
+    for (var entry : built.entrySet()) {
+      Position at = entry.getKey();
       Position under = new Position(at.x(), at.y() - 1, at.z());
-      if (grounded.contains(under) || bears(world.apply(under))) {
-        grounded.add(at);
+      Integer below = changes.get(under);
+      if (below != null) {
+        boolean same = built.get(under).block().equals(entry.getValue().block());
+        if (same || below == 0) {
+          changes.put(at, same ? below : 1);
+        }
+      } else if (!built.containsKey(under) && bears(world.apply(under))) {
+        changes.put(at, 0);
       }
     }
+    var grounded = positions();
+    grounded.addAll(changes.keySet());
     return grounded;
   }
 
