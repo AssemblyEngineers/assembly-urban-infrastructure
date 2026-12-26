@@ -73,6 +73,37 @@ final class TypePictureTest {
     assertEquals(96, picture.width());
   }
 
+  /// The left edge of each support of a picture, the abutments and the deck aside.
+  private static List<Double> supportEdges(String support) {
+    var filled =
+        picture("abutments = none supports = [{ part = pier " + support + " }]")
+            .orElseThrow()
+            .strokes()
+            .stream()
+            .filter(Picture.Stroke::filled)
+            .map(stroke -> stroke.points().getFirst().x())
+            .toList();
+    return filled.subList(0, filled.size() - 1);
+  }
+
+  @Test
+  void standsSupportsWithAStartExactlyEveryApartFromIt() {
+    assertEquals(
+        List.of(4.0, 34.0, 64.0, 94.0), supportEdges("every = 30 spacing = fixed start = 5"));
+    // Only where the whole of one is on the picture, which is 96 long.
+    assertEquals(
+        List.of(27.0, 57.0, 87.0), supportEdges("every = 30 spacing = fixed long = 4 start = 29"));
+    assertEquals(List.of(28.5, 58.5, 88.5), supportEdges("every = 30 spacing = fixed long = 3"));
+    // The fourth would cover 95 to 98, though its place is on the picture.
+    assertEquals(
+        List.of(4.0, 34.0, 64.0), supportEdges("every = 30 spacing = fixed long = 4 start = 6"));
+    // Nothing of it is on the picture, which leaves nothing to draw without abutments.
+    assertEquals(
+        Optional.empty(),
+        picture(
+            "abutments = none supports = [{ part = pier every = 30 spacing = fixed start = 200 }]"));
+  }
+
   @Test
   void standsAnAbutmentOnlyWhereTheTypeHasOne() {
     // The left edge of each filled block: the abutments, then the deck.
@@ -222,9 +253,23 @@ final class TypePictureTest {
   }
 
   @Test
+  void dividesNoSpanAtASupportOnAnEndOfThePicture() {
+    Picture picture =
+        picture(
+                "supports = [{ part = pier every = 48 spacing = fixed long = 1 }]"
+                    + " guides = [{ name = rib over = span up = -8 up_middle = -2 part = rib }]")
+            .orElseThrow();
+
+    // Supports at 0, 48 and 96, and a rib in each of the two spans.
+    assertEquals(2, lines(picture).size());
+  }
+
+  @Test
   void leavesATypeThatItCannotDrawToThePlainFallback() {
     assertEquals(Optional.empty(), picture("max_span = 16"));
     assertEquals(Optional.empty(), picture("supports = [{ part = pier every = none }]"));
+    assertEquals(
+        Optional.empty(), picture("supports = [{ part = pier every = 0 spacing = fixed }]"));
     assertEquals(Optional.empty(), picture("guides = [{ part = rib }]"));
   }
 }
