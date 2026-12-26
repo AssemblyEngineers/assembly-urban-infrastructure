@@ -2112,8 +2112,7 @@ What the Areas have to hold:
 
 A tunnel that is moved a little, onto its own cutting, is solved with that cutting in the ground,
 since the earthwork gives it back only when the move is built. Its portals can then stand further in,
-or the earthwork stops with "The slopes cannot meet here". Move the line clear of the old cutting, or
-roll back the plans that built the portals before you solve again.
+or the earthwork stops with "The slopes cannot meet here". Move the line clear of the old cutting.
 
 ### Covered tunnels
 
