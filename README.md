@@ -1727,7 +1727,8 @@ station's, so it bores under a dry cave where the ground above the cave is thick
 The tunnel lays the clear space and the lining as a bored one does, takes the same ground, and
 leaves what is over the roof resting on the box. From above the roof it takes only what goes with
 the blocks that it replaces: a tree is felled whole, and snow and plants go with the block they lean
-on, the upper half of a two-block plant among them. None of that comes back when the tunnel moves.
+on. A two-block plant of which the floor or the roof takes one half goes whole, also where its other
+half is in the clear space. None of that comes back when the tunnel moves.
 
 The rest is an earthwork's. Solve the tunnel, then an
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks) earthwork that lists it in

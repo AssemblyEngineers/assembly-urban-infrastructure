@@ -100,8 +100,11 @@ record StructureChanges(
         .filter(at -> hidVegetation(context, record, at))
         .forEach(at -> emptied.put(at, water.contains(at) ? WATER : AIR));
     halves.forEach(at -> emptied.put(at, wet(context, water, at) ? WATER : AIR));
-    halves.stream()
-        .filter(at -> context.design().givesUp(at) && !wet(context, water, at))
+    TwoBlockPlants.wholePlants(
+            context,
+            halves.stream()
+                .filter(at -> context.design().givesUp(at) && !wet(context, water, at))
+                .toList())
         .forEach(record::giveUp);
     keepEmpty(context, set.keySet(), cells.keySet(), water, emptied);
     emptied.forEach(record::write);
@@ -213,6 +216,9 @@ record StructureChanges(
       Map<Position, SolvedCell> cells,
       List<GroundHistory.Restoration> restorations) {
     for (GroundHistory.Restoration back : restorations) {
+      if (record.emptyAlready(back)) {
+        continue;
+      }
       // Nothing of a tree comes back where the structure built on it, since it felled the whole of
       // it, though its own block there may be a log of the same kind. A tree that stands in the
       // cell itself is left standing. The cell is still owed, so an earthwork that felled the

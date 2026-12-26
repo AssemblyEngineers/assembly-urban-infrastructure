@@ -93,6 +93,9 @@ final class StructureRecord {
   /// The cells that this solve sets a block in or clears.
   private final Set<Position> set = new HashSet<>();
 
+  /// The cells that held a half of a plant which this solve or an earlier one gave up.
+  private final Set<Position> halvesGivenUp = new HashSet<>();
+
   /// The cells that this solve writes where the structure has felled the block of a tree.
   private final Set<Position> felledUnder = new HashSet<>();
 
@@ -122,7 +125,7 @@ final class StructureRecord {
     originals.keySet().stream()
         .filter(at -> givenUp(history, at))
         .forEach(at -> {
-          followed.put(at, AIR);
+          giveUp(at);
           written.remove(at);
         });
     if (fixtures) {
@@ -361,27 +364,51 @@ final class StructureRecord {
     if (fixtures || claimed == null || !claimed.block().equals(AIR.block())) {
       return false;
     }
+    return holdsGivenUp(read, at);
+  }
+
+  /// Whether a history holds a plant of two blocks as the first block of a cell where it no longer
+  /// stands.
+  private boolean holdsGivenUp(GroundHistory read, Position at) {
     String first = read.originalBlock(at);
     return TwoBlockPlants.DRY.contains(first)
         && now(at).filter(there -> there.block().equals(first)).isEmpty();
   }
 
-  /// Has the history shown the air that it left in a given up upper half that something fills now,
+  /// Has the history shown the air that it left in a given up half that something else fills now,
   /// such as the ground of an earthwork. It then lets the cell go as half of a plant that it owes,
-  /// and leaves what is there alone, where it would otherwise stop at a changed block.
+  /// and leaves what is there alone, where it would otherwise stop at a changed block. What the
+  /// history accounts for is shown as it is: what the last solve built there, such as the lining of
+  /// a line that was raised, and natural ground over a half that it owes.
   private void showAirWhereFilledOver(
       GroundHistory read, Set<Position> written, Map<Position, BlockState> shown) {
     written.stream()
-        .filter(at -> givenUp(read, at) && givenUp(read, new Position(at.x(), at.y() - 1, at.z())))
-        .filter(at -> now(at).filter(there -> !there.block().equals(AIR.block())).isPresent())
+        .filter(at ->
+            givenUp(read, at)
+                && (givenUp(read, new Position(at.x(), at.y() - 1, at.z()))
+                    || givenUp(read, new Position(at.x(), at.y() + 1, at.z()))))
+        .filter(at ->
+            now(at)
+                .filter(there -> !there.block().equals(AIR.block()) && !accounts(read, at, there))
+                .isPresent())
         .forEach(at -> shown.put(at, AIR));
   }
 
-  /// Remembers both halves of a plant as air before the structure, where it gives up the upper one
-  /// to what an earthwork puts there. A plant comes back whole or not at all.
-  void giveUp(Position upper) {
-    followed.put(upper, AIR);
-    followed.put(new Position(upper.x(), upper.y() - 1, upper.z()), AIR);
+  /// Remembers a half of a plant as air before the structure, where it gives the plant up to what
+  /// an earthwork puts there. The other half is given up with it, since a plant comes back whole or
+  /// not at all.
+  void giveUp(Position half) {
+    followed.put(half, AIR);
+    halvesGivenUp.add(half);
+  }
+
+  /// Whether a restoration would empty a cell of a given up plant that is empty already. Such a
+  /// cell lies wherever the structure stood, outside the box that it declares now, so nothing is
+  /// written.
+  boolean emptyAlready(GroundHistory.Restoration back) {
+    return halvesGivenUp.contains(back.cell())
+        && SupportBlocks.AIR.contains(back.original().block())
+        && SupportBlocks.AIR.contains(back.predecessor().block());
   }
 
   private static boolean fluid(String block) {
@@ -608,6 +635,7 @@ final class StructureRecord {
   private void claimAsItCounts(Formation.Builder formation) {
     var gathered = Formation.builder();
     history.addClaimsTo(gathered);
+    var claimed = new HashSet<Position>();
     var bytes = new ByteArrayOutputStream();
     try {
       gathered.writeTo(bytes);
@@ -616,7 +644,9 @@ final class StructureRecord {
     }
     for (Formation.Claim claim : Formation.decode(ByteBuffer.wrap(bytes.toByteArray())).claims()) {
       for (int y = claim.fromY(); y <= claim.toY(); y++) {
-        BlockState original = countedAs(new Position(claim.x(), y, claim.z()), claim.original());
+        var at = new Position(claim.x(), y, claim.z());
+        claimed.add(at);
+        BlockState original = countedAs(at, claim.original());
         switch (claim.holding()) {
           case HELD -> formation.hold(claim.x(), claim.z(), y, y, original);
           case GIVING_BACK -> formation.giveBack(claim.x(), claim.z(), y, y, original);
@@ -624,6 +654,20 @@ final class StructureRecord {
         }
       }
     }
+    oweGivenUp(formation, claimed);
+  }
+
+  /// Claims each given up half that the history holds as a plant but claims no longer, since ground
+  /// fills it. Without a claim the next solve would take it for a plant again, and put back one
+  /// half once the ground has gone.
+  private void oweGivenUp(Formation.Builder formation, Set<Position> claimed) {
+    halvesGivenUp.stream()
+        .filter(at -> !claimed.contains(at) && holdsGivenUp(history, at))
+        .sorted(FixtureChanges.ORDER)
+        .forEach(at -> {
+          int y = Math.toIntExact(at.y());
+          formation.owe(Math.toIntExact(at.x()), Math.toIntExact(at.z()), y, y, AIR);
+        });
   }
 
   /// What a claim names as the first block of a cell: the followed water or air, air where a tree

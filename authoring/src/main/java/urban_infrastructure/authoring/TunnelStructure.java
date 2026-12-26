@@ -366,7 +366,7 @@ final class TunnelStructure extends StructureDesign {
 
   private static CheckBore.Covered covered(TunnelCover.Column column) {
     return new CheckBore.Covered(
-        column.at(), column.top(), column.from(), column.to(), column.refilled());
+        column.at(), column.top(), column.from(), column.to(), column.refilled(), column.asks());
   }
 
   /// The stations within `near` of a column along x and z, in order along the line.
@@ -463,10 +463,10 @@ final class TunnelStructure extends StructureDesign {
     cover.claim(formation);
   }
 
-  /// The half of a plant over the roof of a covered column, where an earthwork puts the ground.
+  /// The plants over the roof of a covered column and those in part of its clear space.
   @Override
   boolean givesUp(Position half) {
-    return cover.over(half);
+    return cover.givesUp(half);
   }
 
   private void requireCover(StructureContext context) {

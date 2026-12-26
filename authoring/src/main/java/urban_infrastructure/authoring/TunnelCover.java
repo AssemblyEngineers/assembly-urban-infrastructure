@@ -30,7 +30,7 @@ final class TunnelCover {
 
   private static final String EITHER = "either";
 
-  /// One column of a covered stretch that asks something of an earthwork.
+  /// One column of a covered stretch.
   ///
   /// @param at the column, at height 0
   /// @param top the height of the ground it asks for
@@ -39,7 +39,10 @@ final class TunnelCover {
   /// @param to the highest clear cell
   /// @param refilled the heights over the roof that the earthwork fills again, as
   ///   [TunnelSurvey#refills] tells
-  record Column(Position at, long top, boolean faced, long from, long to, List<Long> refilled) {
+  /// @param asks whether it asks anything of an earthwork. One that does not is still judged by the
+  ///   check as a covered one, as it was here.
+  record Column(
+      Position at, long top, boolean faced, long from, long to, List<Long> refilled, boolean asks) {
     boolean open() {
       return from <= to;
     }
@@ -56,8 +59,8 @@ final class TunnelCover {
   private final boolean[] covered;
   private final List<Column> columns;
 
-  /// The highest cell of each column of a covered station, by the column at height 0.
-  private final Map<Position, Long> roofs;
+  /// The lowest cell of each column of a covered station, by the column at height 0.
+  private final Map<Position, Long> floors;
 
   /// The highest ground asked for at each station, [TunnelProfile#NONE] where none is.
   private final long[] tops;
@@ -68,12 +71,12 @@ final class TunnelCover {
   private TunnelCover(
       boolean[] covered,
       List<Column> columns,
-      Map<Position, Long> roofs,
+      Map<Position, Long> floors,
       long[] tops,
       TunnelProfile fitted) {
     this.covered = covered;
     this.columns = List.copyOf(columns);
-    this.roofs = roofs;
+    this.floors = floors;
     this.tops = tops;
     this.fitted = fitted;
   }
@@ -151,6 +154,7 @@ final class TunnelCover {
   private static TunnelCover fit(
       TunnelSurvey survey, boolean[] covered, long minCover, Map<Position, Formation.Row> before) {
     var roofs = new HashMap<Position, Long>();
+    var floors = new HashMap<Position, Long>();
     var highest = new long[covered.length];
     Arrays.fill(highest, Long.MIN_VALUE);
     survey
@@ -158,6 +162,7 @@ final class TunnelCover {
         .forEach((column, ends) -> {
           int station = survey.stationFromFirst(column);
           if (covered[station]) {
+            floors.put(column, ends[0]);
             roofs.put(column, ends[1]);
             highest[station] = Math.max(highest[station], ends[1]);
           }
@@ -183,6 +188,7 @@ final class TunnelCover {
         under[station] = fit.under();
       }
       if (fit.top().isEmpty()) {
+        columns.add(silent(survey, roof, minCover));
         continue;
       }
       long top = fit.top().getAsLong();
@@ -190,7 +196,7 @@ final class TunnelCover {
       tops[station] = tops[station] == TunnelProfile.NONE ? top : Math.max(tops[station], top);
     }
     var fitted = new TunnelProfile(cover, at, under);
-    return new TunnelCover(covered, columns, roofs, tops, fitted);
+    return new TunnelCover(covered, columns, floors, tops, fitted);
   }
 
   /// What a column needs of an earthwork for its cover, with the highest cell of the column and of
@@ -237,13 +243,23 @@ final class TunnelCover {
     List<Long> clear = survey.clearAt(at);
     long from = clear.isEmpty() ? 1 : clear.getFirst();
     long to = clear.isEmpty() ? 0 : clear.getLast();
-    long ground = survey.ground(at, roof.y()).orElse(roof.y());
-    List<Long> refilled =
-        LongStream.rangeClosed(roof.y() + 1, top)
-            .filter(y -> survey.refills(new Position(at.x(), y, at.z()), ground))
-            .boxed()
-            .toList();
-    return new Column(at, top, faced, from, to, refilled);
+    return new Column(at, top, faced, from, to, refilled(survey, roof, top), true);
+  }
+
+  /// A column that asks nothing, with what an earthwork refills of the cover that it needs.
+  private static Column silent(TunnelSurvey survey, Position roof, long minCover) {
+    var at = new Position(roof.x(), 0, roof.z());
+    List<Long> refilled = refilled(survey, roof, roof.y() + minCover);
+    return new Column(at, roof.y(), false, 1, 0, refilled, false);
+  }
+
+  /// The heights over a roof, up to a height, that an earthwork fills again.
+  private static List<Long> refilled(TunnelSurvey survey, Position roof, long upTo) {
+    long ground = survey.ground(new Position(roof.x(), 0, roof.z()), roof.y()).orElse(roof.y());
+    return LongStream.rangeClosed(roof.y() + 1, upTo)
+        .filter(y -> survey.refills(new Position(roof.x(), y, roof.z()), ground))
+        .boxed()
+        .toList();
   }
 
   /// Whether a station, counted from the first, is covered.
@@ -261,13 +277,17 @@ final class TunnelCover {
     return false;
   }
 
-  /// Whether a cell lies over the tunnel in a column of a covered station.
-  boolean over(Position at) {
-    Long roof = roofs.get(new Position(at.x(), 0, at.z()));
-    return roof != null && at.y() > roof;
+  /// Whether the tunnel gives up the plant that has a half in a cell which it does not set. In a
+  /// column of a covered station it does, but for a half under the floor. A half over the roof is
+  /// where an earthwork puts the ground. A half in the clear space has the other one in the floor
+  /// or the roof, and an earthwork takes no plant into an opening of which the tunnel claims a
+  /// part.
+  boolean givesUp(Position half) {
+    Long floor = floors.get(new Position(half.x(), 0, half.z()));
+    return floor != null && half.y() > floor;
   }
 
-  /// The columns that ask something of an earthwork.
+  /// The columns of the covered stations.
   List<Column> columns() {
     return columns;
   }
@@ -321,7 +341,7 @@ final class TunnelCover {
 
   /// Asks the earthwork for each column that needs something of it.
   void claim(StructureFormation formation) {
-    for (Column column : columns) {
+    for (Column column : columns.stream().filter(Column::asks).toList()) {
       int x = Math.toIntExact(column.at().x());
       int z = Math.toIntExact(column.at().z());
       int top = Math.toIntExact(column.top());

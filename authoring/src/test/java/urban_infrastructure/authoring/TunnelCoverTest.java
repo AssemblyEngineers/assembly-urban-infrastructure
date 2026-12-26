@@ -29,7 +29,7 @@ import urban_infrastructure.Tunnel;
 final class TunnelCoverTest {
   private static final long END = 40;
 
-  private static BridgeSite tunnel(String type, long surface) {
+  static BridgeSite tunnel(String type, long surface) {
     var site = new BridgeSite();
     site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(END, 64, 0)));
     site.bridge.put("clear_width", 5L);
@@ -294,7 +294,7 @@ final class TunnelCoverTest {
         "path");
   }
 
-  private static void crossing(BridgeSite site, long surface) {
+  static void crossing(BridgeSite site, long surface) {
     site.road.put("line", List.of(new Position(30, surface, -20), new Position(30, surface, 20)));
     site.road.put("width", 1L);
     site.bridge.put("crosses", List.of("road"));
@@ -616,7 +616,7 @@ final class TunnelCoverTest {
     }
   }
 
-  private static BridgeSite either(BridgeSite site) {
+  static BridgeSite either(BridgeSite site) {
     site.types += type("both", "either", "");
     return site;
   }
@@ -645,12 +645,12 @@ final class TunnelCoverTest {
         .collect(Collectors.groupingBy(Formation.Row::topY, Collectors.counting()));
   }
 
-  private static Formation.Decoded formation(Solution solution) {
+  static Formation.Decoded formation(Solution solution) {
     return Formation.decode(solution.others().getFirst().data());
   }
 
   /// The rows and openings of a solve's formation, without its claims, which a build changes.
-  private static String asked(Solution solution) {
+  static String asked(Solution solution) {
     Formation.Decoded asked = formation(solution);
     return asked.rows() + " " + asked.openings();
   }
@@ -673,7 +673,7 @@ final class TunnelCoverTest {
   }
 
   /// Takes a solve as an editor does: its solved files and its store are the tunnel's from now on.
-  private static Solved accept(BridgeSite site, Solution solution) {
+  static Solved accept(BridgeSite site, Solution solution) {
     ByteBuffer formation = solution.others().getFirst().data();
     Solved solved;
     try {
