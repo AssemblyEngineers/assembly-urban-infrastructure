@@ -107,7 +107,9 @@ STOPS = (
 )
 START = View("start", (118, 60, 176), (150, 10, 70))
 # One trigger carries every click. A view is 10 * stop + view, and these are below the first.
-LIST, WALK, FLY, GOOD, OFF = 1, 2, 3, 4, 5
+LIST, WALK, FLY = 1, 2, 3
+# An answer is one of these plus its stop, since a player may have flown on before they click.
+GOOD, OFF = 100, 200
 
 
 def view_number(stop, view):
@@ -161,9 +163,9 @@ def stop_menu(number, stop):
         tell(text(stop.question)),
         tell(text("Look: ", "gray"), *views),
         tell(
-            button("looks good", GOOD, "green", "Save that this one is fine"),
+            button("looks good", GOOD + number, "green", "Save that this one is fine"),
             " ",
-            button("something's off", OFF, "red", "Save that something is wrong here"),
+            button("something's off", OFF + number, "red", "Save that something is wrong here"),
             " ",
             button("next stop", view_number(following, 1), "yellow", STOPS[following - 1].title),
             " ",
@@ -233,8 +235,8 @@ def functions(version):
         (LIST, "function demo:list"),
         (WALK, "gamemode adventure @s"),
         (FLY, "gamemode spectator @s"),
-        (GOOD, "function demo:good"),
-        (OFF, "function demo:off"),
+        (f"{GOOD}..{GOOD + 99}", "function demo:good"),
+        (f"{OFF}..{OFF + 99}", "function demo:off"),
     ):
         made["click"].append(f"execute if score @s demo matches {value} run {action}")
 
