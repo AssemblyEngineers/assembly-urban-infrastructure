@@ -247,14 +247,15 @@ first and the last, whether or not an abutment stands there.
 takes `start` with either spacing and counts places with it. A support counts stations.
 
 With `spacing = fixed`, the middle of the first support is `start` stations from the first station
-of the line, and each next one is exactly `every` further, as long as the whole support lies on the
-line. There are no bays and nothing is rounded. Of an even `long`, the station at `start` is the
-earlier of the two middle ones: with `start = 5`, a support 2 long covers stations 5 and 6, and one
-4 long covers 4 to 7. A place where the whole support would reach past either end has none, and no
-support is moved in from there: with `start = 0`, one 3 long first stands at `every`. A `start`
-beyond the line gives no support, and `max_span` or bearing then stops the solve as for any other
-gap. No place is dropped for being the first or the last, so a support can stand at an end of a
-bridge, in its abutment. Stations count from the start of the line, so the same type on a line drawn
+of the structure, and each next one is exactly `every` further, as long as the whole support lies on
+the line. There are no bays and nothing is rounded. Of an even `long`, the station at `start` is the
+earlier of the two middle ones: where the structure starts at station 0, with `start = 5`, a support
+2 long covers stations 5 and 6, and one 4 long covers 4 to 7. A place where the whole support would
+reach past either end has none, and no support is moved in from there: with `start = 0`, one 3 long
+first stands at `every`. A `start` beyond the line gives no support. If the type has a `max_span`,
+the solve then stops as for any other gap, and otherwise the review gives the longest span. No place
+is dropped for being the first or the last, so a support can stand at an end of a bridge, in its
+abutment. `start` counts from the first station of the structure, so the same type on a line drawn
 the other way has its supports elsewhere. The review names a support by its
 [middle station](#places-along-the-line), which for an even `long` in the first half of a bridge is
 the later of the two, so `start = 5` reads there as station 6.
