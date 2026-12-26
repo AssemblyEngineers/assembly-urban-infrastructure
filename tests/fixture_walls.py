@@ -326,6 +326,42 @@ def an_earthwork_keeps_the_ground_under_a_wall(runtime, target):
                 assert under not in OPEN, (kind, (x, heights[0], z), under)
 
 
+def an_earthwork_leaves_an_even_hillside_beside_a_barrier(runtime, target):
+    """A barrier has the same ground on both sides, so an earthwork that fits it on an even hillside
+    of 1 in 3, with the default slopes, changes nothing, as it does without the barrier."""
+    capture, box = shaped((4, 4), lambda x, _z: (30 - x) // 3)
+    down, across = [(14, 0, 32), (48, 0, 32)], [(32, 0, 14), (32, 0, 48)]
+
+    def grade(case, fits):
+        case.write(
+            "grade.ae",
+            "earthwork grade {\n"
+            "  areas = [{ box = { min = [4, -20, 4] max = [59, 24, 59] } }]\n"
+            f"  replant = none\n{fits}}}\n",
+            ("grade",),
+            "solved",
+        )
+
+    with private_site(target) as site:
+        case = Cased(runtime / "ae", site, capture, box)
+        grade(case, "")
+        case.solve()
+        moved = case.plan()
+        assert not moved, (len(moved), sorted(moved)[:8])
+    for path in (down, across):
+        plans = []
+        for graded in (False, True):
+            with private_site(target) as site:
+                case = Cased(runtime / "ae", site, capture, box)
+                case.write("walls.ae", wall("dyke", path, "type = std_barrier"), ("dyke",))
+                if graded:
+                    grade(case, "  fits = [dyke]\n")
+                _, placed = case.build()
+                plans.append(placed)
+        alone, both = plans
+        assert both == alone, (path, len(alone), len(both), sorted(set(both) - set(alone))[:8])
+
+
 def a_coped_wall_climbs_a_slant_and_a_bend(runtime, target):
     """A wall whose coping stands out past it solves where its top steps on a slant, and where it
     steps round a bend, where the coping of a station lies in columns that are next to none under
@@ -466,8 +502,7 @@ def each_type_with_each_shipped_kit(runtime, target):
 
 
 def a_wall_through_a_pond_and_a_tree(runtime, target):
-    """A wall fells the tree in its way and stands in a pond that lies on both sides of it, and one
-    that would be all that keeps the pond out of a pit stops."""
+    """A wall fells the tree in its way and stands in a pond that lies on both sides of it."""
 
     def shape(land):
         land.water((14, 22), (12, 20), 0, lambda _x, _z: -3)
@@ -496,21 +531,55 @@ def a_wall_through_a_pond_and_a_tree(runtime, target):
         assert now[8, 8, 16]["block"] == "minecraft:air", now[8, 8, 16]
         assert now[8, 6, 26]["block"] == "minecraft:oak_log", now[8, 6, 26]
 
-    def pit(land):
-        # The pond reaches the wall's line, and the pit starts behind it.
-        land.water((8, 28), (12, 21), 0, lambda _x, _z: -3)
+
+def a_wall_that_would_be_all_that_holds_water_stops(runtime, target):
+    """A wall whose own blocks would take the place of the whole bank between water and an open cell
+    beyond stops. One that leaves some of the bank solves."""
+    barrier = ("type = std_barrier", "top_height = 2")
+
+    # A pond with a pit behind its bank: the wall's line is all the bank there is, or the pond
+    # reaches the line and the pit starts behind it.
+    for last in (20, 21):
+
+        def pit(land, last=last):
+            land.water((8, 28), (12, last), 0, lambda _x, _z: -3)
+            land.fill((8, 28), (-2, 0), (22, 28), AIR)
+
+        capture, box = shaped((3, 3), lambda _x, _z: 0, pit)
+        with private_site(target) as site:
+            case = Cased(runtime / "ae", site, capture, box)
+            case.write("walls.ae", wall("dyke", [(6, 0, 21), (30, 0, 21)], *barrier), ("dyke",))
+            reason = case.stopped()
+            assert reason.startswith("The wall dyke would hold the water at "), (last, reason)
+            assert "takes a type with holds = water" in reason, reason
+
+    def one_block_left(land):
+        land.water((8, 28), (12, 19), 0, lambda _x, _z: -3)
         land.fill((8, 28), (-2, 0), (22, 28), AIR)
 
-    capture, box = shaped((3, 3), lambda _x, _z: 0, pit)
-    with private_site(target) as site:
-        case = Cased(runtime / "ae", site, capture, box)
-        case.write(
-            "walls.ae",
-            wall("dyke", [(6, 0, 21), (30, 0, 21)], "type = std_barrier", "top_height = 2"),
-            ("dyke",),
-        )
-        reason = case.stopped()
-        assert reason.startswith("The wall dyke would hold the water at "), reason
+    def two_ponds(land):
+        land.water((8, 28), (12, 18), 0, lambda _x, _z: -3)
+        land.fill((8, 28), (-1, 0), (22, 28), AIR)
+        land.water((8, 28), (22, 28), -2, lambda _x, _z: -5)
+
+    def falls(_x, z):
+        return 0 if z <= 22 else max(22 - z, -8)
+
+    def on_a_slope(land):
+        land.water((8, 28), (12, 19), 0, lambda _x, _z: -3)
+
+    for surface, shape, line in (
+        (lambda _x, _z: 0, one_block_left, 21),
+        (lambda _x, _z: 0, two_ponds, 20),
+        (falls, on_a_slope, 22),
+    ):
+        capture, box = shaped((3, 3), surface, shape)
+        with private_site(target) as site:
+            case = Cased(runtime / "ae", site, capture, box)
+            path = [(10, 0, line), (26, 0, line)]
+            case.write("walls.ae", wall("dyke", path, *barrier), ("dyke",))
+            _, placed = case.build()
+            assert placed, line
 
 
 def a_wall_under_a_road_leaves_the_road(runtime, target):
@@ -641,10 +710,12 @@ WALL_KIND_CHECKS = (
     a_top_that_follows_the_ground_and_one_of_a_height,
     an_earthwork_slopes_away_from_the_face,
     an_earthwork_keeps_the_ground_under_a_wall,
+    an_earthwork_leaves_an_even_hillside_beside_a_barrier,
     a_coped_wall_climbs_a_slant_and_a_bend,
     walls_that_move_and_go,
     each_type_with_each_shipped_kit,
     a_wall_through_a_pond_and_a_tree,
+    a_wall_that_would_be_all_that_holds_water_stops,
     a_wall_under_a_road_leaves_the_road,
     a_wall_follows_a_road_that_curves_and_climbs,
     a_wall_on_a_real_cut,

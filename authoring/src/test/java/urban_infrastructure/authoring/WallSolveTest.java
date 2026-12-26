@@ -310,17 +310,19 @@ final class WallSolveTest {
 
   @Test
   void aColumnNearGroundThatMustBeRaisedIsHeldByItself() {
-    // A top at the ground asks nothing of the slopes in front; one 4 above it asks for a fill that
-    // runs around the ends of the wall.
+    // A top at the ground asks nothing of the slopes in front; one above it asks for a fill that
+    // runs around the ends of the wall. A top 2 above is too high for slopes of 1 in 3 to reach a
+    // column 3 from the face.
     BridgeSite level = wall("std_retaining", GROUND);
-    BridgeSite filled = wall("std_retaining", GROUND);
-    filled.bridge.put("top_height", 4L);
+    assertTrue(rows(solved(level)).contains(new Formation.Row(8, 1, 40, 0, 0)));
+    for (long height : new long[] {2, 4}) {
+      BridgeSite filled = wall("std_retaining", GROUND);
+      filled.bridge.put("top_height", height);
 
-    List<Formation.Row> low = rows(solved(level));
-    List<Formation.Row> high = rows(solved(filled));
+      List<Formation.Row> high = rows(solved(filled));
 
-    assertTrue(low.contains(new Formation.Row(8, 1, 40, 0, 0)), low.toString());
-    assertTrue(high.contains(new Formation.Row(8, 1, 40, 0, 15)), high.toString());
+      assertTrue(high.contains(new Formation.Row(8, 1, 40, 0, 15)), high.toString());
+    }
   }
 
   @Test
@@ -334,7 +336,7 @@ final class WallSolveTest {
     List<Formation.Row> free = rows(solved(set));
 
     for (int z : new int[] {-1, 1}) {
-      assertTrue(held.contains(new Formation.Row(8, z, 40, 0, 0)), held.toString());
+      assertTrue(held.contains(new Formation.Row(8, z, 40, 0, 15)), held.toString());
       assertTrue(free.stream().noneMatch(row -> row.z() == z), free.toString());
     }
   }
@@ -360,6 +362,47 @@ final class WallSolveTest {
     }
   }
 
+  @Test
+  void theGroundThatASupportStandsOnOrWouldStandOnIsHeld() {
+    // A pier three out from the front, in columns that the wall has nothing in. One under a raised
+    // top sets blocks there. One whose columns the ground fills to its top sets none.
+    String types =
+        "wall_type piered { part = wall supports = [{ part = pier every = 8 side = right"
+            + " across = 3 }] }\n";
+    BridgeSite standing = wall("piered", GROUND);
+    standing.types += types;
+    standing.bridge.put("top_height", 4L);
+    BridgeSite buried = wall("piered", GROUND);
+    buried.types += types;
+    buried.ground = (_, z) -> z >= 2 ? GROUND + 3 : GROUND;
+
+    List<Formation.Row> under = rows(built(standing));
+    List<Formation.Row> filled = rows(built(buried));
+
+    assertEquals("41 42 43 44", column(standing, 0, 3));
+    assertTrue(under.contains(new Formation.Row(0, 3, 40, 0, 15)), under.toString());
+    assertEquals("", column(buried, 0, 3));
+    assertTrue(filled.contains(new Formation.Row(0, 3, 43, 0, 15)), filled.toString());
+  }
+
+  @Test
+  void theCopingOfAReturnMayLieOnGroundThatReachesItsTop() {
+    // Behind the ends the ground is low beside the wall and comes up to the top past that, so the
+    // coping of a return goes one further than its columns, onto soil, which bears no column.
+    BridgeSite site = wall("capped", GROUND);
+    site.types += "wall_type capped { part = wall thick = 2 coping = coping coping_out = 1 }\n";
+    site.ground = (_, z) -> z == -2 ? 36 : GROUND;
+    for (long x = -4; x <= 20; x++) {
+      for (long z = -6; z <= -3; z++) {
+        site.blocks.put(new Position(x, GROUND, z), "minecraft:dirt");
+      }
+    }
+
+    built(site);
+
+    assertEquals("41", column(site, 0, -3));
+  }
+
   private static void put(BridgeSite site, long x0, long x1, long y, long z, String block) {
     for (long x = x0; x <= x1; x++) {
       site.blocks.put(new Position(x, y, z), block);
@@ -380,23 +423,29 @@ final class WallSolveTest {
   @Test
   void aWallThatWouldLeadWaterDownToADryCellStops() {
     // Water over a bank in front, a bank as high behind, and a hole through the foot of that one.
+    // The one behind is two deep, so that the batter leaves some of it.
     BridgeSite site = wall();
     site.bridge.put("top_height", 3L);
+    // A return would stand in place of the bank behind, straight across from the water.
+    site.bridge.put("returns", 0L);
     put(site, -2, 18, 41, 1, "minecraft:stone");
     put(site, -2, 18, 42, 1, "minecraft:water");
-    put(site, -2, 18, 41, -2, "minecraft:stone");
-    put(site, -2, 18, 42, -2, "minecraft:stone");
+    for (long z = -3; z <= -2; z++) {
+      put(site, -2, 18, 41, z, "minecraft:stone");
+      put(site, -2, 18, 42, z, "minecraft:stone");
+    }
     built(site);
-    site.blocks.put(new Position(8, 41, -2), "minecraft:air");
+    site.blocks.put(new Position(8, 41, -3), "minecraft:air");
     BridgeSite holed = wall();
     holed.bridge.put("top_height", 3L);
+    holed.bridge.put("returns", 0L);
     holed.blocks.putAll(site.blocks);
 
     String reason = stopped(holed).reason();
 
     assertTrue(reason.startsWith("The wall arch would hold the water at [8, 42, 1]"), reason);
     // Through the wall, down, and out under the bank by the block of the footing.
-    assertTrue(reason.contains("] back from [8, 41, -3]."), reason);
+    assertTrue(reason.contains("] back from [8, 41, -3] by itself"), reason);
   }
 
   @Test
@@ -429,8 +478,10 @@ final class WallSolveTest {
     BridgeSite retaining = wall();
     retaining.bridge.put("faces", 0);
 
-    assertTrue(rows(solved(barrier)).stream().anyMatch(row -> row.faceMask() != 0));
-    assertTrue(rows(solved(retaining)).stream().allMatch(row -> row.faceMask() == 0));
+    assertTrue(
+        rows(solved(barrier)).stream()
+            .anyMatch(row -> row.faceMask() != 0 && row.faceMask() != 15));
+    assertTrue(rows(solved(retaining)).stream().allMatch(row -> row.faceMask() == 15));
   }
 
   @Test
@@ -592,6 +643,27 @@ final class WallSolveTest {
   }
 
   @Test
+  void aWallOnASlantThatIsAllThatHoldsWaterStops() {
+    // Water on one side of the middle of a slanted wall, which straight across along x or z is
+    // wider than the wall is thick.
+    BridgeSite site = wall("block", GROUND);
+    site.types += "wall_type block { part = wall thick = 3 returns = 0 }\n";
+    site.bridge.put("path", List.of(new Position(0, 40, 0), new Position(12, 40, 12)));
+    site.bridge.put("top_height", 3L);
+    for (long x = -4; x <= 16; x++) {
+      for (long z = x; z <= x + 6; z++) {
+        if (x + z >= 8 && x + z <= 16) {
+          site.blocks.put(new Position(x, 41, z), "minecraft:water");
+        }
+      }
+    }
+
+    String reason = stopped(site).reason();
+
+    assertTrue(reason.startsWith("The wall arch would hold the water at ["), reason);
+  }
+
+  @Test
   void aWallStandsInWaterThatItDoesNotHoldBack() {
     BridgeSite site = wall();
     for (long x = -8; x <= 24; x++) {
@@ -726,13 +798,14 @@ final class WallSolveTest {
   }
 
   @Test
-  void aBarrierStandsFreeWithNoFace() {
+  void aBarrierStandsFreeWithEachColumnHeldByItself() {
     BridgeSite site = wall("std_barrier", GROUND);
 
     Solution solution = built(site);
 
     assertEquals("41 42 43 44", column(site, 8, 0));
-    assertTrue(rows(solution).stream().allMatch(row -> row.faceMask() == 0));
+    // A face on all four sides leads no slope away from a column.
+    assertTrue(rows(solution).stream().allMatch(row -> row.faceMask() == 15));
   }
 
   @Test

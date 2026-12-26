@@ -762,7 +762,8 @@ its reason.
 | Ground under a column, a return or a step of a batter that bears nothing | Design | `bearing`, the line |
 | Nothing that bears far enough under the top for `least_courses` | Design | `least_courses`, `top`, the line |
 | A top that would step by more than `max_step` | Design | `max_step`, `top`, `top_height`, the line |
-| A wall that is to hold water, or that would hold water back from a dry cell | Can't be built: it is no dam | `holds`, the line |
+| A wall that is to hold water | Can't be built: this kind does not build what holds water | `holds`, the type |
+| A wall whose own blocks would be all that holds water back from an open cell | Can't be built: an ordinary wall is not built to be tight | The line, or leave some of the bank |
 | `top`, `top_up` or `top_height` beside `carries` | Can't be built: the deck sets the top | Leave them out |
 | `top_up` beside `top = line` or `top_height`, the wall's or its type's | Can't be built: the line sets the top | Leave `top_up` out |
 
@@ -1577,19 +1578,24 @@ that lies over it, which beside a bend can be that of a station the column is no
 wall sets no cell of the deck or over it, and claims the deck along its stretch as
 [a carried kind declares](#what-a-carried-kind-declares).
 
-The wall's columns may stand in water, as a support's do, under the shared rules on water. A wall is
-no dam: where water on one side would reach a dry cell on the other if the wall were not there,
-straight across it and down through it, the solve stops and names both. Ground that stood between
-holds that water, and water is not followed along a wall.
+The wall's columns may stand in water, as a support's do, under the shared rules on water. The wall
+stops when its own blocks take the place of the whole bank between water and an open cell beyond,
+since it's then all that holds the water, and an ordinary wall isn't built to be tight. That is
+judged straight across the wall, and down through blocks of it where there was open space before,
+and the stop names the water and the cell. Holding water takes a type with `holds = water`. Where
+some natural bank is left between, the wall solves, and water is not followed along a wall.
 
 The formation asks an earthwork that lists the wall in `fits` for a face along the back of a wall
-with `faces = back`, so that the ground slopes away from it. A wall with `faces = none` asks for no
-face. The formation also holds the columns that the wall and its supports stand in at the ground
-that is there, and those beside the top where it follows the ground, so that the earthwork neither
-digs under the wall nor buries it deeper. Its slopes meet those columns, except near ground that the
-wall asks to have raised or lowered: there a column is held by itself, and the earthwork may end in
-a step against it. The wall's own cells are claimed, so the earthwork can be solved again once the
-wall is built and gives the same answer.
+with `faces = back`, so that the ground slopes away from it. A wall with `faces = none` asks nothing
+of the ground behind it. The formation also holds the columns that the wall and its supports stand
+in at the ground that is there, and those beside the top where it follows the ground, so that the
+earthwork neither digs under the wall nor buries it deeper. Where the wall asks for a face, the
+slopes of the earthwork meet those columns, except near ground that the wall asks to have raised or
+lowered: there a column is held by itself, and the earthwork may end in a step against it. A wall
+with `faces = none` holds no ground, so each of those columns is held by itself: the earthwork leads
+no slope away from it, moves no ground on its account, and where it cuts or fills beside the wall
+for something else, it may end in a step against it. The wall's own cells are claimed, so the
+earthwork can be solved again once the wall is built and gives the same answer.
 
 A wall declares a box: the columns of its stretch, widened by how far its thickness, batter,
 footing, coping, returns and added shape reach, from the bottom of the world to the top of the site.

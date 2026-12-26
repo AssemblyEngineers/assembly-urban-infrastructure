@@ -16,8 +16,8 @@ import urban_infrastructure.authoring.check.CheckReport;
 
 /// What a wall gives the shared solve of [StructureSolver]. [TypeLayout] lays the type over the
 /// ground of [WallTerrain], which gives every station its columns down to bearing. The solve stops
-/// where the top would step further than the wall's `max_step`, or where the wall would hold water
-/// back.
+/// where the top would step further than the wall's `max_step`, or where the wall would be all that
+/// holds water.
 final class WallStructure extends StructureDesign {
   private final WallDesign design;
 

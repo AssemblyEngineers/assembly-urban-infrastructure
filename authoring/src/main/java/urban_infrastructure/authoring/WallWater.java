@@ -16,13 +16,14 @@ import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
-/// A wall's rule on water beyond the shared one: it is no dam, so no water may be held back by it.
+/// A wall's rule on water beyond the shared one: an ordinary wall is not built to be tight, so it
+/// may not be all that holds water.
 ///
-/// It holds water back where water on one side would reach a dry open cell on the other if it were
-/// not there. That is judged straight across it, along x or z: through cells that the wall has and
-/// that were open before it, and down through such cells, which is where the water would run.
-/// Ground that stood in the way still holds the water, and the water is not followed along the
-/// wall.
+/// It is where its own blocks take the place of the whole bank between water and a dry open cell
+/// beyond. That is judged straight across it, along x or z: from water beside the wall through
+/// cells of the wall alone to that cell, and down through those that were open before it, which is
+/// where the water would run. Where some natural bank is left between, the bank holds the water,
+/// and the water is not followed along the wall.
 final class WallWater {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::y)
@@ -66,14 +67,14 @@ final class WallWater {
         });
   }
 
-  /// Stops where the wall would hold water back.
+  /// Stops where the wall would be all that holds water.
   ///
   /// @param across the most blocks of the wall that the water may cross, which is as wide as the
   ///   wall is
   /// @throws Refusal with the water and the cell it would run to
   static void requireNoDam(WallDesign design, Lowered lowered, long across) {
     var water = new WallWater(design, lowered);
-    for (Position start : water.gaps.stream().sorted(ORDER).toList()) {
+    for (Position start : water.wall.stream().sorted(ORDER).toList()) {
       for (Position way : WAYS) {
         water.cross(start, way, across);
       }
@@ -97,9 +98,9 @@ final class WallWater {
       var next = new ArrayList<Position>();
       for (Position at : through) {
         var beyond = new Position(at.x() + way.x(), at.y(), at.z() + way.z());
-        if (gaps.contains(beyond)) {
+        if (wall.contains(beyond)) {
           next.add(beyond);
-        } else if (!wall.contains(beyond) && dry(beyond)) {
+        } else if (dry(beyond)) {
           throw stop(from, beyond);
         }
       }
@@ -156,8 +157,8 @@ final class WallWater {
             + StructureBlocks.told(water)
             + " back from "
             + StructureBlocks.told(dry)
-            + ". A wall is no dam and no quay, and this kind does not build what holds water. Move"
-            + " the wall.";
+            + " by itself, and an ordinary wall is not built to be tight. Holding water takes a type"
+            + " with holds = water. Or move the wall so that some of the bank stays.";
     return new Refusal(reason, StructureBlocks.around(List.of(water, dry)))
         .at(design.line().source());
   }

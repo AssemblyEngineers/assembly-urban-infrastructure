@@ -19,11 +19,12 @@ import urban_infrastructure.authoring.check.CheckMembers;
 /// away from the wall and may end in a step there. The columns that the wall or a support of it
 /// stands in are held at the ground that is there, so that an earthwork neither digs that ground
 /// from under them nor buries them deeper, and so are those that a top which follows the ground is
-/// read from, so that the earthwork leaves the wall its height. Its slopes meet them there, except
-/// where that could not be done: an earthwork that must raise or lower the ground behind the wall
-/// carries its slopes around the ends and the returns, so a column near such ground is held by
-/// itself, and the earthwork may end in a step against it. The wall's own cells are claimed by the
-/// solve, as every structure's are.
+/// read from, so that the earthwork leaves the wall its height. Where the wall asks for a face, the
+/// earthwork's slopes meet those columns, except where that could not be done: an earthwork that
+/// must raise or lower the ground behind the wall carries its slopes around the ends and the
+/// returns, so a column near such ground is held by itself, and the earthwork may end in a step
+/// against it. A wall that asks for no face has each of them held by itself. The wall's own cells
+/// are claimed by the solve, as every structure's are.
 final class WallFormation {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x).thenComparingLong(Position::z);
@@ -137,7 +138,9 @@ final class WallFormation {
   }
 
   /// Holds each column that the wall or a support stands in, or that its top is read from, and that
-  /// has no face, at the highest natural ground that was there.
+  /// has no face, at the highest natural ground that was there. A wall that asks for no face holds
+  /// no ground, so each of its columns is held by itself, with a face on all four sides: slopes led
+  /// away from them would move ground that is as it should be.
   private static void hold(
       WallDesign design,
       TypeLayout layout,
@@ -160,7 +163,7 @@ final class WallFormation {
       }
       int x = Math.toIntExact(column.x());
       int z = Math.toIntExact(column.z());
-      if (slopesMeet(column, ground, faces)) {
+      if (!faces.isEmpty() && slopesMeet(column, ground, faces)) {
         formation.column(x, z, Math.toIntExact(ground), 0);
       } else {
         for (Formation.Side side : SIDES) {
