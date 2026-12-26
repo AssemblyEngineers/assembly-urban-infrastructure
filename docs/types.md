@@ -326,6 +326,16 @@ line. Where a station is free of those and still fails, the solve stops: it has 
 its cap does not clear water that the bridge may stand in, or a block in its place is neither natural
 ground nor named in `crosses`.
 
+What lies under natural ground is not in a bridge's way unless one of its supports goes down to it,
+so a tunnel or a cellar below the valley that a bridge crosses asks for nothing. A block that somebody
+built stops the solve where no natural ground lies between it and the lowest block of the structure in
+its column: a street, a house, a lining that shows in the open, or one that the deck cuts down to.
+Natural ground here is rock, soil, sand, gravel and bedrock, with what the site lists in
+`extra_natural`, and plants, leaves, snow and water are not. A column that a leg, a footing or an
+abutment stands in lets nothing be, whatever the support's `bearing` and wherever its own blocks end:
+the support moves off what is buried there where it has another place, and otherwise the solve stops
+and names the block. A cap goes down to nothing, so what is buried under a cap alone does not count.
+
 When the solver moves a support that has `at` and `to` to find ground, every end of a built guide at
 the same fraction moves by as many stations, so a cable still peaks over its tower. A guide that is
 not built, such as the line of a parapet, stays as long as it was. Moving a support in at an end of

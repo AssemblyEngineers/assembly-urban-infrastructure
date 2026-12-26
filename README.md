@@ -1449,7 +1449,8 @@ girders, so on a bend the inner leg of one reaches well toward the middle of the
 
 Water needs no entry in `crosses`: the bridge finds it under the deck and holds
 `clear_over_water` above it. Roadways are read from the elements `crosses` names, and anything built
-under the deck that it does not name stops the solve.
+under the deck that it does not name stops the solve. What lies under natural ground does not, unless
+a support or an abutment stands over it ([docs/types.md](docs/types.md#supports)).
 
 The `formation` asks for ground only where the bridge meets it. At each end it holds every column of
 the deck at the block directly under it, keeps the deck and 8 blocks above it clear, and has a face
