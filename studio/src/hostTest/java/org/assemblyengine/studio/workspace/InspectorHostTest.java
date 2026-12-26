@@ -42,8 +42,7 @@ class InspectorHostTest {
   /// Solves the selected structure and confirms the command that Studio shows.
   private static void solve(HostWindow window) throws Exception {
     window.press("solve");
-    var start = UrbanInfrastructureHostTest.startOfPreview(window);
-    onEdt(start::doClick);
+    UrbanInfrastructureHostTest.startPreview(window);
   }
 
   @Test

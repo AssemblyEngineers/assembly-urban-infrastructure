@@ -1,7 +1,6 @@
 package org.assemblyengine.studio.workspace;
 
 import static org.assemblyengine.studio.workspace.HostWindow.edt;
-import static org.assemblyengine.studio.workspace.HostWindow.onEdt;
 import static org.assemblyengine.studio.workspace.InspectorSections.FACTS;
 
 import java.nio.file.Files;
@@ -69,8 +68,7 @@ class InspectorScreenshotTest {
       // With the shipped kit again, the sentence says that Studio has read the setting.
       InspectorSections.await(window, FACTS, "Needs solving. Something it was solved from");
       window.press("solve");
-      var start = UrbanInfrastructureHostTest.startOfPreview(window);
-      onEdt(start::doClick);
+      UrbanInfrastructureHostTest.startPreview(window);
       window.await(() -> window.shows("which needs 10"), "why the solve stopped");
       shoot(window, "inspector-stopped", theme);
     }
