@@ -153,7 +153,7 @@ STOPS = (
         "plain stone, modern concrete",
         "ASS-216",
         (136, 271, 288, 351),
-        "The foot of the tall wall steps out as the wall gets taller. Does that look right?",
+        "Does the tall wall suit the ground it holds, and does the low one bend well?",
         (
             View("from the corner", (244, 24, 344), (206, 12, 320)),
             View("along the foot", (156, 8, 328), (204, 13, 321), True),
