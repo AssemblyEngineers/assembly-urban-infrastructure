@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,6 +32,7 @@ import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
@@ -974,6 +978,300 @@ final class BridgeSolverTest {
         solved.cells().stream().allMatch(cell -> cell.at().x() >= -1 && cell.at().x() <= 41));
     assertEquals(
         List.of(new Box(new Position(0, 64, -2), new Position(40, 64, 2))), solved.carried());
+  }
+
+  /// A bridge that carries a road 5 wide over a valley, which climbs 3 blocks in 40 stations. It
+  /// steps up at stations 7, 20 and 34.
+  private static BridgeSite climbingRoad(long span) {
+    BridgeSite site =
+        carrying(List.of(new Position(0, 64, 0), new Position(40, 67, 0)), 5, 0, 40).valley(40);
+    site.bridge.put("type", "std_bents");
+    site.bridge.put("span", span);
+    return site;
+  }
+
+  /// Where the road's steps are: the cell under the higher side of each.
+  private static final List<Position> STEPS =
+      List.of(new Position(7, 64, 0), new Position(20, 65, 0), new Position(34, 66, 0));
+
+  /// The z of the blocks that the solve sets under a step, across the road.
+  private static List<Long> under(Solved solved, Position step) {
+    return solved.cells().stream()
+        .filter(cell -> cell.part() != null)
+        .map(SolvedCell::at)
+        .filter(at -> at.x() == step.x() && at.y() == step.y() && Math.abs(at.z()) <= 2)
+        .map(Position::z)
+        .sorted()
+        .toList();
+  }
+
+  /// A felled tree is not left to hold the stretches that it lies against.
+  @Test
+  void closesTheStepsWhereOnlyABlockThatThePlanTakesAwayIsAgainstTheDeck() {
+    BridgeSite site = climbingRoad(20);
+    // A trunk where the abutment goes, with a limb in leaf along the side of the road.
+    for (long y = 62; y <= 66; y++) {
+      site.blocks.put(new Position(40, y, 2), "minecraft:oak_log");
+    }
+    for (long x = 17; x <= 40; x++) {
+      long height = x < 20 ? 65 : x < 34 ? 66 : 67;
+      site.blocks.put(new Position(x, height, 3), "minecraft:oak_log");
+      site.blocks.put(new Position(x, Math.max(64, height - 1), 3), "minecraft:oak_log");
+      site.blocks.put(new Position(x, height + 1, 3), "minecraft:oak_leaves");
+    }
+
+    Solved solved = read(site, site.solved());
+    for (Position step : STEPS) {
+      assertEquals(List.of(-2L, -1L, 0L, 1L, 2L), under(solved, step), step.toString());
+    }
+  }
+
+  @Test
+  void closesTheStepsWithTheBlockOfTheCap() {
+    BridgeSite site = climbingRoad(20);
+
+    Solved solved = read(site, site.solved());
+
+    assertEquals(
+        Set.of("test:cap"),
+        solved.cells().stream()
+            .filter(cell -> cell.part() != null)
+            .filter(cell -> cell.at().x() == 7 && cell.at().y() == 64)
+            .map(cell -> cell.part().content().block())
+            .collect(Collectors.toSet()));
+  }
+
+  @Test
+  void closesTheStepsBesideTheStretchesOfACarriedRoadThatNoSupportStandsUnder() {
+    BridgeSite site = climbingRoad(20);
+
+    Solved solved = read(site, site.solved());
+
+    for (Position step : STEPS) {
+      assertEquals(List.of(-2L, -1L, 0L, 1L, 2L), under(solved, step), step.toString());
+    }
+  }
+
+  @Test
+  void setsNothingUnderTheStepsOfARoadWhoseStretchesAllHaveASupport() {
+    BridgeSite site = climbingRoad(12);
+
+    Solved solved = read(site, site.solved());
+
+    for (Position step : STEPS) {
+      assertEquals(List.of(), under(solved, step), step.toString());
+    }
+  }
+
+  @Test
+  void stopsWhereTheStepsBesideAStretchCannotBeClosed() {
+    BridgeSite site = climbingRoad(20);
+    for (Position step : STEPS) {
+      site.protections.add(
+          new Box(new Position(step.x(), step.y(), -2), new Position(step.x(), step.y(), 2)));
+    }
+
+    Stopped stopped = site.stopped();
+
+    assertEquals(
+        "The deck of road from station 7 to station 19 would hang free, and arch cannot fill a step"
+            + " beside it. Clear what is in the way under its steps, or give span a smaller value.",
+        stopped.summary());
+    assertTrue(stopped.summary().length() <= 200, stopped.summary());
+    assertEquals("span", member(stopped));
+  }
+
+  @Test
+  void leavesTheStepsOfARoadThatATypeWhoseCellsMayFloatCarries() {
+    BridgeSite site = climbingRoad(20);
+    site.types =
+        site.types.replace("bridge_type std_bents {", "bridge_type std_bents {\n  floating = yes");
+
+    Solved solved = read(site, site.solved());
+
+    for (Position step : STEPS) {
+      assertEquals(List.of(), under(solved, step), step.toString());
+    }
+  }
+
+  /// A block beside each stretch of the climbing road.
+  private static final List<Position> BESIDE =
+      List.of(
+          new Position(3, 64, 3),
+          new Position(10, 65, 3),
+          new Position(25, 66, 3),
+          new Position(37, 67, 3));
+
+  @Test
+  void setsNothingBesideStretchesThatGroundHolds() {
+    BridgeSite site = climbingRoad(20);
+    BESIDE.forEach(at -> site.blocks.put(at, "minecraft:stone"));
+
+    Solved solved = read(site, site.solved());
+
+    for (Position step : STEPS) {
+      assertEquals(List.of(), under(solved, step), step.toString());
+    }
+  }
+
+  /// Somebody's block, in the air before anything is built, is no ground.
+  @Test
+  void closesTheStepsBesideStretchesThatOnlyABlockOfSomebodyTouches() {
+    for (String block :
+        List.of(
+            "minecraft:stone_bricks",
+            "minecraft:torch",
+            "minecraft:oak_fence",
+            "minecraft:snow",
+            "minecraft:oak_leaves",
+            "minecraft:water",
+            "minecraft:sand",
+            "minecraft:gravel")) {
+      BridgeSite site = climbingRoad(20);
+      BESIDE.forEach(at -> site.blocks.put(at, block));
+
+      Solved solved = read(site, site.solved());
+
+      for (Position step : STEPS) {
+        assertEquals(
+            List.of(-2L, -1L, 0L, 1L, 2L), under(solved, step), block + " " + step.toString());
+      }
+    }
+  }
+
+  /// What is put on a finished bridge changes none of the blocks under its steps.
+  @Test
+  void setsTheSameBlocksAgainWithItsDeckCovered() {
+    for (String block :
+        List.of("minecraft:torch", "minecraft:oak_fence", "minecraft:snow", "minecraft:stone")) {
+      BridgeSite site = climbingRoad(20);
+      Solved first = site.accept(site.solved());
+      site.build(first);
+      for (long x = 0; x <= 40; x++) {
+        long deck = x < 7 ? 64 : x < 20 ? 65 : x < 34 ? 66 : 67;
+        for (long z = -2; z <= 2; z++) {
+          // A row of posts, or all of the deck.
+          if (z == 0 || !block.equals("minecraft:oak_fence")) {
+            site.put(new Position(x, deck + 1, z), new BlockState(block, Map.of()));
+          }
+        }
+      }
+
+      Solved again = read(site, site.solved());
+
+      for (Position step : STEPS) {
+        assertEquals(under(first, step), under(again, step), block + " " + step);
+      }
+    }
+  }
+
+  /// The ground beside one stretch holds it, and the block under a step hangs the next one from it.
+  /// The protections keep both off the abutment and off the ground that the first stretch lies on.
+  @Test
+  void takesWhatHangsWithAStretchThatTheGroundHoldsAsHeld() {
+    BridgeSite site = climbingRoad(20);
+    for (Position step : List.of(STEPS.get(0), STEPS.get(2))) {
+      site.protections.add(
+          new Box(new Position(step.x(), step.y(), -2), new Position(step.x(), step.y(), 2)));
+    }
+    site.blocks.put(new Position(25, 66, 3), "minecraft:stone");
+
+    Solved solved = read(site, site.solved());
+
+    assertEquals(List.of(-2L, -1L, 0L, 1L, 2L), under(solved, STEPS.get(1)));
+  }
+
+  /// A type with no support and no built guide closes the steps with its abutments' block.
+  @Test
+  void closesTheStepsWithTheAbutmentsBlockWhereATypeHasNoOther() {
+    BridgeSite site = climbingRoad(20);
+    site.types += "bridge_type plain { abutment = pier }\n";
+    site.bridge.put("type", "plain");
+    site.bridge.remove("span");
+
+    Solved solved = read(site, site.solved());
+
+    assertEquals(
+        Set.of("test:pier"),
+        solved.cells().stream()
+            .filter(cell -> cell.part() != null)
+            .filter(cell -> cell.at().x() == 7 && cell.at().y() == 64)
+            .map(cell -> cell.part().content().block())
+            .collect(Collectors.toSet()));
+  }
+
+  @Test
+  void saysThatATypeWithNoBlockCannotCarryADeckThatSteps() {
+    BridgeSite site = climbingRoad(20);
+    site.types += "bridge_type open_deck { abutments = none }\n";
+    site.bridge.put("type", "open_deck");
+    site.bridge.remove("span");
+
+    Stopped stopped = site.stopped();
+
+    assertEquals(
+        "The deck of road from station 7 to station 19 would hang free, and arch has no block to"
+            + " fill a step with. Use a type with a beam under the deck.",
+        stopped.summary());
+  }
+
+  @Test
+  void leavesTheGroundThatTheRoadStandsOnToItsEarthwork() throws IOException {
+    BridgeSite site = climbingRoad(20);
+    var formation = Formation.builder();
+    for (int x = 34; x <= 40; x++) {
+      for (int z = -2; z <= 2; z++) {
+        formation.column(x, z, 66, 8);
+      }
+    }
+    var bytes = new ByteArrayOutputStream();
+    formation.writeTo(bytes);
+    site.roadFiles.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+
+    Solved solved = read(site, site.solved());
+
+    assertEquals(List.of(), under(solved, STEPS.get(2)));
+    assertEquals(List.of(-2L, -1L, 0L, 1L, 2L), under(solved, STEPS.get(1)));
+  }
+
+  @Test
+  void doesNotStopForStretchesThatStandOnTheGroundInOneColumn() throws IOException {
+    BridgeSite site = climbingRoad(20);
+    for (Position step : STEPS) {
+      site.protections.add(
+          new Box(new Position(step.x(), step.y(), -2), new Position(step.x(), step.y(), 2)));
+    }
+    var formation = Formation.builder();
+    for (int x = 7; x <= 33; x++) {
+      formation.column(x, 0, x < 20 ? 64 : 65, 8);
+    }
+    var bytes = new ByteArrayOutputStream();
+    formation.writeTo(bytes);
+    site.roadFiles.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+
+    site.solved();
+  }
+
+  @Test
+  void doesNotStopForStretchesThatTheRoadStandsOnTheGround() throws IOException {
+    BridgeSite site = climbingRoad(20);
+    for (Position step : STEPS) {
+      site.protections.add(
+          new Box(new Position(step.x(), step.y(), -2), new Position(step.x(), step.y(), 2)));
+    }
+    var formation = Formation.builder();
+    for (int x = 7; x <= 33; x++) {
+      for (int z = -2; z <= 2; z++) {
+        formation.column(x, z, x < 20 ? 64 : 65, 8);
+      }
+    }
+    var bytes = new ByteArrayOutputStream();
+    formation.writeTo(bytes);
+    site.roadFiles.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+
+    Solved solved = read(site, site.solved());
+
+    assertEquals(List.of(), under(solved, STEPS.get(1)));
   }
 
   private static BridgeSite carrying(List<Position> line, long width, long from, long to) {

@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Stopped;
@@ -118,6 +119,21 @@ public abstract class StructureDesign {
 
   /// The refusals that come before the keep boxes.
   void requireLaid(TypeLayout layout, Lowered lowered) {}
+
+  /// The layout with what the kind adds once it sees what the Engine lowers the layout to, or the
+  /// same layout.
+  ///
+  /// @param clearing the blocks of the world that the plan of that layout takes
+  /// @throws earthworks.authoring.Refusal when nothing that it could add would do
+  TypeLayout closed(TypeLayout layout, Lowered lowered, Supplier<Set<Position>> clearing) {
+    return layout;
+  }
+
+  /// The blocks of the carried deck that the element it carries stands on the ground, for the
+  /// check.
+  Set<Position> carriedGrounded() {
+    return Set.of();
+  }
 
   /// The kind's own rule on water.
   ///

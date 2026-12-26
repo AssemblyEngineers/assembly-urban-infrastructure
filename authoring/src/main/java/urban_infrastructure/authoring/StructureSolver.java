@@ -123,6 +123,18 @@ public final class StructureSolver implements Solver {
     }
     var lowered = (Lowered) lowering;
     design.requireLaid(layout, lowered);
+    Lowered open = lowered;
+    TypeLayout closed =
+        design.closed(
+            layout,
+            open,
+            () ->
+                StructureChanges.of(context, StructureRecord.open(problem), open, Set.of())
+                    .removed());
+    if (closed != layout) {
+      layout = closed;
+      lowered = (Lowered) problem.lower(layout.forms());
+    }
     KeepOut keepOut = given(design.keepOut(), "StructureDesign.keepOut()");
     Optional<Refusal> met = keepOut.met(lowered.cells().keySet());
     if (met.isPresent()) {
@@ -241,7 +253,8 @@ public final class StructureSolver implements Solver {
         changes.flooded(),
         Set.of(),
         deck.open(),
-        design.bore());
+        design.bore(),
+        design.carriedGrounded());
   }
 
   /// What the kind asks of an earthwork, with a claim on every cell the record holds.

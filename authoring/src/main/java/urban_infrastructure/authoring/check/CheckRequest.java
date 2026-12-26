@@ -66,6 +66,8 @@ import urban_infrastructure.authoring.KeepOut;
 /// @param gapColumns the columns that a gap takes, where no deck may be, none for a structure
 ///   without gaps. Only the x and z of each say which column it is
 /// @param bore what a tunnel asks of its clear space and its cover, empty for any other kind
+/// @param carriedGrounded those of `carried` that the element it carries stands on the ground, as
+///   its formation says, or none. The floating search takes them as held
 public record CheckRequest(
     CheckKind kind,
     KeepOut keepOut,
@@ -83,8 +85,10 @@ public record CheckRequest(
     Set<Position> flooded,
     Set<Position> left,
     Set<Position> gapColumns,
-    Optional<CheckBore> bore) {
-  /// A request of a structure that has no clear space.
+    Optional<CheckBore> bore,
+    Set<Position> carriedGrounded) {
+  /// A request of a structure that has no clear space, and that names no block of the carried deck
+  /// as standing on the ground.
   public CheckRequest(
       CheckKind kind,
       KeepOut keepOut,
@@ -119,7 +123,8 @@ public record CheckRequest(
         flooded,
         left,
         gapColumns,
-        Optional.empty());
+        Optional.empty(),
+        Set.of());
   }
 
   /// A request of a structure without gaps.
@@ -220,6 +225,7 @@ public record CheckRequest(
     flooded = Collections.unmodifiableSet(new TreeSet<>(flooded));
     left = Collections.unmodifiableSet(new TreeSet<>(left));
     gapColumns = Collections.unmodifiableSet(new TreeSet<>(gapColumns));
+    carriedGrounded = Collections.unmodifiableSet(new TreeSet<>(carriedGrounded));
     Objects.requireNonNull(bore, "a check needs the clear space, which may be none");
     if (kind.needsBore() && bore.isEmpty()) {
       throw new IllegalArgumentException("a check of this kind needs its clear space");

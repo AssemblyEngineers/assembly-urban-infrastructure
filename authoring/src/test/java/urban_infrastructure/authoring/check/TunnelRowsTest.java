@@ -110,7 +110,8 @@ final class TunnelRowsTest {
             flooded,
             Set.of(),
             Set.of(),
-            Optional.of(bore)));
+            Optional.of(bore),
+            Set.of()));
   }
 
   private SnapshotWorld snapshot() {

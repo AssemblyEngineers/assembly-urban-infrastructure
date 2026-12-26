@@ -54,6 +54,9 @@ final class SharedSolveTest {
   private static final Set<String> LISTS =
       Set.of("CheckKind", "Engine", "FixturesTool", "Library", "StructureEdit", "StructureMembers");
 
+  /// The steps of a carried road that a bridge closes.
+  private static final Set<String> CARRIED = Set.of("CarriedSteps");
+
   @Test
   void onlyTheseFilesMentionABridge() throws IOException {
     var mentions = new TreeSet<String>();
@@ -71,6 +74,7 @@ final class SharedSolveTest {
     var listed = new TreeSet<String>(TYPES);
     listed.addAll(SUPPORTS);
     listed.addAll(LISTS);
+    listed.addAll(CARRIED);
     assertEquals(listed, mentions);
   }
 }

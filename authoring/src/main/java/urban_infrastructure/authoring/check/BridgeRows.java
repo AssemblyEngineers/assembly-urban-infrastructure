@@ -18,9 +18,10 @@ final class BridgeRows {
               CheckJoined::unfounded),
           new CheckRow(
               "nothing_floats",
-              "Unless the type lets its cells float, every cell connects through the structure and"
-                  + " the deck it carries to a support that stands on the ground, an abutment, or"
-                  + " a piece of a deck that lies on natural ground.",
+              "Unless the type lets its cells float, every cell and every block of the carried deck"
+                  + " along the stretch connects through the structure and the deck it carries to a"
+                  + " support that stands on the ground, an abutment, or a piece of a deck that"
+                  + " lies on natural ground.",
               CheckSupports::floating),
           new CheckRow(
               "guides_are_continuous",

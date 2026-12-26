@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.Formation;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
@@ -8,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -123,6 +125,23 @@ record BridgeDesign(
         NaturalGround.read(problem),
         declared(problem, line, asked),
         world);
+  }
+
+  /// The highest block of ground that the host's formation asks for in each of its columns, where
+  /// an earthwork fits it.
+  Set<Position> hostGround() {
+    return HostBlocks.formation(problem).map(Formation.Decoded::rows).orElse(List.of()).stream()
+        .map(row -> new Position(row.x(), row.topY(), row.z()))
+        .collect(Collectors.toSet());
+  }
+
+  /// Those of the stretch's carried deck that the host stands on the ground, as its formation asks
+  /// for ground directly under them.
+  Set<Position> hostGrounded() {
+    Set<Position> tops = hostGround();
+    return carried.stretch().stream()
+        .filter(at -> tops.contains(new Position(at.x(), at.y() - 1, at.z())))
+        .collect(Collectors.toSet());
   }
 
   private static Box declared(Problem problem, StructureLine line, SupportRows asked) {

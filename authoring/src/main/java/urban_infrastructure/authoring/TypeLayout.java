@@ -14,6 +14,7 @@ import java.util.function.IntToLongFunction;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Part;
@@ -66,6 +67,9 @@ public final class TypeLayout {
   private final List<Position> grounded;
   private final long surfaceReach;
 
+  /// What a bridge closes the steps of a carried deck with, null where there is none.
+  private final Part steps;
+
   private TypeLayout(
       SolvedLine line,
       List<SolvedCell> cells,
@@ -78,7 +82,8 @@ public final class TypeLayout {
       CheckMembers members,
       List<Long> wallTops,
       WallLayout wall,
-      long surfaceReach) {
+      long surfaceReach,
+      Part steps) {
     this.line = line;
     this.cells = List.copyOf(cells);
     this.deckTags = Collections.unmodifiableSet(new TreeSet<>(deckTags));
@@ -94,7 +99,45 @@ public final class TypeLayout {
     this.wallColumns = wall == null ? List.of() : List.copyOf(wall.columns());
     this.wallWidth = wall == null ? 0 : wall.width();
     this.surfaceReach = surfaceReach;
+    this.steps = steps;
     this.grounded = supports == null ? List.of() : List.copyOf(supports.grounded());
+  }
+
+  private TypeLayout(TypeLayout from, List<SolvedCell> cells) {
+    this.line = from.line;
+    this.cells = List.copyOf(cells);
+    this.deckTags = from.deckTags;
+    this.clear = from.clear;
+    this.braceLines = from.braceLines;
+    this.lineCells = from.lineCells;
+    this.joins = from.joins;
+    this.carried = from.carried;
+    this.supports = from.supports;
+    this.members = from.members;
+    this.wallTops = from.wallTops;
+    this.wallReturns = from.wallReturns;
+    this.wallColumns = from.wallColumns;
+    this.wallWidth = from.wallWidth;
+    this.grounded = from.grounded;
+    this.surfaceReach = from.surfaceReach;
+    this.steps = from.steps;
+  }
+
+  /// Whether there is a block for under the steps of a carried deck. A type without a support, a
+  /// built guide or an abutment has none.
+  boolean closes() {
+    return steps != null;
+  }
+
+  /// This layout with a block more at each place, under the steps of the deck that a bridge
+  /// carries.
+  TypeLayout closing(List<Position> places) {
+    if (places.isEmpty()) {
+      return this;
+    }
+    var more = new ArrayList<>(cells);
+    places.forEach(at -> more.add(new SolvedCell(at, null, steps)));
+    return new TypeLayout(this, more);
   }
 
   /// Lays a type along the line of a request.
@@ -397,7 +440,40 @@ public final class TypeLayout {
         members,
         tops(frame, wall),
         wall,
-        frame.surfaceReach());
+        frame.surfaceReach(),
+        stepPart(frame));
+  }
+
+  /// The block of a bridge under the steps of a carried deck: that of the first support with a cap,
+  /// of its cap, or else of the first support, or else of the first built guide, or else of its
+  /// abutments. It ranks as the deck's own blocks do, so the check takes it for no support.
+  private static Part stepPart(Frame frame) {
+    if (frame.spec.kind() != StructureType.Kind.BRIDGE
+        || !(frame.request.deck() instanceof TypeDeck.Carried)) {
+      return null;
+    }
+    List<TypeSpec.Support> supports = frame.spec.supports();
+    for (int i = 0; i < supports.size(); i++) {
+      Optional<Name> cap = supports.get(i).cap();
+      if (cap.isPresent()) {
+        return frame.structural(cap.get(), PartClasses.DECK, "supports", i, "cap");
+      }
+    }
+    if (!supports.isEmpty()) {
+      return frame.structural(supports.getFirst().part(), PartClasses.DECK, "supports", 0, "part");
+    }
+    List<TypeSpec.Guide> guides = frame.spec.guides();
+    for (int i = 0; i < guides.size(); i++) {
+      Optional<Name> part = guides.get(i).part();
+      if (part.isPresent()) {
+        return frame.structural(part.get(), PartClasses.DECK, "guides", i, "part");
+      }
+    }
+    if (frame.spec.abutments() != TypeSpec.Ends.NONE) {
+      Name abutment = frame.spec.abutment().orElseThrow();
+      return frame.structural(abutment, PartClasses.DECK, "abutment", -1, "abutment");
+    }
+    return null;
   }
 
   /// The same bridge laid out with no gap, or nothing where that stops. A gap may be what keeps the

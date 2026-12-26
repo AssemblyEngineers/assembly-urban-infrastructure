@@ -336,6 +336,12 @@ Whether a support may stand in water is not part of a type. The bridge says so w
 A type that has only repeated supports is a viaduct. One that has only supports with `at` is one
 span, or as many as it says.
 
+Where a carried deck steps, its two levels share only an edge. A level stretch of it that no block
+of the structure and no ground but what lies on the deck touches would hang free, so the structure fills the steps beside it
+under the deck. It takes the block of the cap of the first support that has one, or else of the first
+support, built guide or abutment. A type with none of these cannot carry such a deck, and one whose
+cells may float gets no such block.
+
 ### Guides
 
 A guide is a line that runs beside the deck at a height of its own. It can be built, as a rib or a

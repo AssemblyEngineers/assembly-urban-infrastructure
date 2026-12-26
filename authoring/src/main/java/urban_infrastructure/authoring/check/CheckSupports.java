@@ -292,6 +292,9 @@ final class CheckSupports {
   /// holds are held too where they rest on natural ground and a cell of a deck is among them, as a
   /// deck on a rim is, or where they join a carried deck that lies on natural ground. The path may
   /// run through the carried deck. A type that lets its cells float fails none.
+  ///
+  /// The blocks of the carried deck along the stretch that hang free are given too, as [#hanging]
+  /// has them. Cells that hang with a piece of the stretch that something there holds pass with it.
   static List<Position> floating(CheckCells cells) {
     if (cells.members().asked().floating()) {
       return List.of();
@@ -318,9 +321,49 @@ final class CheckSupports {
         }
       }
     }
-    return cells.set().keySet().stream()
-        .filter(at -> !reached.contains(at) || loose.contains(at))
-        .toList();
+    // Before the failing cells are counted, so that what hangs with a stretch that the world holds
+    // is not among them.
+    List<Position> hanging = hanging(cells, reached);
+    var failing =
+        new ArrayList<Position>(
+            cells.set().keySet().stream()
+                .filter(at -> !reached.contains(at) || loose.contains(at))
+                .toList());
+    failing.addAll(hanging);
+    return failing;
+  }
+
+  /// The pieces with a block of the carried deck along the stretch that nothing holds: no support,
+  /// no block of the world that stays, and neither the deck beyond the stretch nor the ground that
+  /// the element stands on. The world is read beside such a piece only.
+  private static List<Position> hanging(CheckCells cells, Set<Position> reached) {
+    var hanging = new ArrayList<Position>();
+    for (Position at : new TreeSet<>(cells.request().carriedStretch())) {
+      if (reached.contains(at)) {
+        continue;
+      }
+      List<Position> piece = reach(cells, at, reached);
+      if (piece.stream().noneMatch(one -> heldOutside(cells, one))) {
+        hanging.addAll(piece);
+      }
+    }
+    return hanging;
+  }
+
+  /// Whether something that is no support of the structure holds a block of the carried deck or of
+  /// what hangs with it.
+  private static boolean heldOutside(CheckCells cells, Position at) {
+    CheckRequest request = cells.request();
+    boolean beyond = request.carried().contains(at) && !request.carriedStretch().contains(at);
+    return beyond
+        || request.carriedGrounded().contains(at)
+        || faces(at).stream().anyMatch(next -> !cells.whole(next) && standing(cells, next));
+  }
+
+  /// Whether the world holds a block at a place that the plan leaves there.
+  private static boolean standing(CheckCells cells, Position at) {
+    return !cells.removed().contains(at)
+        && cells.block(at).filter(state -> !air(state)).isPresent();
   }
 
   /// Adds to `reached` what the supports and abutments hold.

@@ -60,9 +60,17 @@ final class CheckDeckTest {
 
   @Test
   void aStructureThatSetsNothingPassesOnTheDeckItCarries() {
-    assertSound(HandBuilt.nothing().carries(0, 10, 1).covers(0, 10, 1));
-    assertOnly(
-        HandBuilt.nothing().carries(0, 10, 1).covers(1, 10, 1).check(), DECK_ROW, at(1, 10, 1));
+    assertSound(standing().covers(0, 10, 1));
+    assertOnly(standing().covers(1, 10, 1).check(), DECK_ROW, at(1, 10, 1));
+  }
+
+  /// A structure that sets nothing and carries one block, which lies on a post of rock.
+  private static HandBuilt standing() {
+    HandBuilt bridge = HandBuilt.nothing().carries(0, 10, 1);
+    for (long y = 1; y <= 9; y++) {
+      bridge.world(0, y, 1, "minecraft:stone");
+    }
+    return bridge;
   }
 
   @Test

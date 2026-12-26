@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import org.assemblyengine.authoring.api.Lowered;
@@ -100,6 +101,16 @@ final class BridgeStructure extends StructureDesign {
   @Override
   void requireLaid(TypeLayout layout, Lowered lowered) {
     design.line().requireDeckSteps(layout.deck(lowered), design.request().choices().maxStep());
+  }
+
+  @Override
+  TypeLayout closed(TypeLayout layout, Lowered lowered, Supplier<Set<Position>> clearing) {
+    return layout.closing(CarriedSteps.of(design, layout, lowered, clearing));
+  }
+
+  @Override
+  Set<Position> carriedGrounded() {
+    return design.hostGrounded();
   }
 
   @Override

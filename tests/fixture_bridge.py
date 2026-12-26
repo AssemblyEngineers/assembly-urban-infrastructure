@@ -1254,6 +1254,146 @@ def a_road_that_climbs_around_a_curve(runtime, target):
     assert (surface[start[0], start[2]], surface[end[0], end[2]]) == (start[1], end[1])
 
 
+def on_deck(block):
+    """A block on every column of the deck of the road that climbs 3, by position."""
+    return {
+        (x, DECK + 1 + sum(x >= step for step in (7, 16, 25)), z): block
+        for x in range(2, 30)
+        for z in range(14, 19)
+    }
+
+
+def with_covers(site, inputs):
+    """The inputs with a registry that lists snow, in its layers, and a fence."""
+    registries = site / ".ae/registry"
+    listed = json.loads((registries / (inputs[1] + ".json")).read_bytes())
+    layers = {"default": {"layers": "1"}, "properties": {"layers": [str(n) for n in range(1, 9)]}}
+    listed["blocks"]["minecraft:snow"] = family(False) | {"states": layers}
+    listed["blocks"].setdefault("minecraft:dark_oak_fence", family(False))
+    return ("--registry", save_capture(registries, listed), "--snapshot", inputs[3])
+
+
+def a_built_bridge_keeps_its_steps(ae, site, inputs, designs):
+    """A built bridge under a climbing road, solved again as it is and with its deck covered, plans
+    nothing."""
+    inputs = with_covers(site, inputs)
+    event = run(ae, site, "plan", *inputs)[-1]
+    built = {tuple(one["at"]): one.get("to", AIR) for one in planned_cells(site / event["path"])}
+    inputs = with_hand_built(site, inputs, built)
+
+    by_name = ("arch", "--component", "urban_infrastructure", "--solver", "bridge")
+    again = run(ae, site, "solve", *by_name, *inputs)[-1]["result"]
+    assert again["outcome"] == "done", again
+    accept_solution(site, again, "arch", BRIDGE_FILES, "bridge.ae")
+
+    torch = {"block": "minecraft:torch", "properties": {}}
+    fence = {"block": "minecraft:dark_oak_fence", "properties": {}}
+    snow = {"block": "minecraft:snow", "properties": {"layers": "1"}}
+    row = {at: fence for at in on_deck(fence) if at[2] == 16}
+    for covered in ({}, {at: torch for at in row}, row, on_deck(snow)):
+        standing = with_hand_built(site, inputs, covered)
+        for name, result in solve_stale(ae, site, standing).items():
+            assert result["outcome"] == "done", (name, result)
+            design, members = designs[name]
+            accept_solution(site, result, name, members, design)
+        event = run(ae, site, "plan", *standing)[-1]
+        # Nothing found but that each element wrote nothing.
+        found = [one for one in event["findings"] if one["code"] != "AE5007"]
+        assert event["event"] == "finished" and not found, event
+        changes = planned_cells(site / event["path"]) if event.get("path") else []
+        assert changes == [], (sorted(covered)[:3], changes[:8])
+
+
+def long_gorge(x, y, z):
+    """A terrace at each end of a gorge twice as long as the fixture's."""
+    top = TOP if x <= 6 or x >= 56 else FLOOR
+    if y <= top - SOIL_DEPTH:
+        return "stone"
+    return "dirt" if y <= top else "air"
+
+
+def a_cliff_holds_some_stretches(ae, target, designs):
+    """A cliff touches the side of every level stretch of a climbing road but the fourth. The
+    blocks under the steps hang the fourth from its neighbors, and they are held with it."""
+
+    def climbed(x):
+        return round((x - 2) / 6 + 0.0001)
+
+    rock = {
+        (x, y, 13): "stone"
+        for level in (1, 2, 3, 5, 6, 7, 8)
+        for x in [x for x in range(2, 60) if climbed(x) == level][1:4]
+        for y in range(FLOOR, DECK + level + 1)
+    }
+    with private_site(target) as site:
+        prepare(site, bridge("arch", ("carries = road", "type = std_bents", "span = 48")))
+        declared = site / "site.ae"
+        narrow = "max = [31, 8, 31]"
+        assert narrow in declared.read_text()
+        declared.write_text(declared.read_text().replace(narrow, "max = [63, 8, 31]"))
+        road = ROAD.replace(f"[29, {DECK}, 16]", f"[56, {DECK + 9}, 16]")
+        (site / "road.ae").write_text(road)
+        inputs = selectors(site, rock, long_gorge, chunks_x=4)
+        solve_and_accept(ae, site, inputs, designs)
+        planned(ae, site, inputs)
+
+
+def a_road_that_climbs_between_supports(runtime, target):
+    """A carried road that climbs 3 or 4 blocks has a level stretch under which no bent of
+    std_bents stands. Its deck is one block thick, so it shares only an edge with the deck beside it.
+    The bridge closes those steps under the road, and the plan has no finding, for the other types
+    too. A block of somebody's beside a stretch changes none of that, before the bridge is built or
+    after, and neither does what is put on its deck. Where something is in the way under both steps,
+    the solve stops and names the stretch."""
+    ae = runtime / "ae"
+    designs = {"road": ("road.ae", ROAD_FILES), "arch": ("bridge.ae", BRIDGE_FILES)}
+    built = {}
+    for climb, kind in ((3, "std_bents"), (3, "std_piers"), (3, "std_beam"), (4, "std_bents")):
+        with private_site(target) as site:
+            prepare(site, bridge("arch", ("carries = road", f"type = {kind}")))
+            road = ROAD.replace(f"[29, {DECK}, 16]", f"[29, {DECK + climb}, 16]")
+            (site / "road.ae").write_text(road)
+            inputs = selectors(site)
+            solve_and_accept(ae, site, inputs, designs)
+            cells, _ = planned(ae, site, inputs)
+            built[climb, kind] = set(cells["arch"])
+            if (climb, kind) == (3, "std_bents"):
+                a_built_bridge_keeps_its_steps(ae, site, inputs, designs)
+
+    # A block in the air beside each level stretch.
+    beside = {
+        (x, DECK + level, 13): "stone_bricks" for level, x in enumerate((4, 11, 20, 27))
+    }
+    with private_site(target) as site:
+        prepare(site, bridge("arch", ("carries = road", "type = std_bents")))
+        (site / "road.ae").write_text(ROAD.replace(f"[29, {DECK}, 16]", f"[29, {DECK + 3}, 16]"))
+        inputs = selectors(site, beside)
+        solve_and_accept(ae, site, inputs, designs)
+        cells, _ = planned(ae, site, inputs)
+        assert set(cells["arch"]) == built[3, "std_bents"], set(cells["arch"]) ^ built[3, "std_bents"]
+
+    a_cliff_holds_some_stretches(ae, target, designs)
+
+    # The road climbs 3 at stations 5, 14 and 23, from x 2. The stretch from x 16 to x 24 has no
+    # bent, so the cell under the higher side of each of its steps is closed.
+    under = {(x, y, z) for x, y in ((16, DECK + 1), (25, DECK + 2)) for z in range(14, 19)}
+    assert under <= built[3, "std_bents"], sorted(under - built[3, "std_bents"])
+    assert not {(7, DECK, z) for z in range(14, 19)} & built[3, "std_bents"]
+
+    keep = ", ".join(
+        f"{{ box = {{ min = [{x}, {y}, 14] max = [{x}, {y}, 18] }} }}"
+        for x, y in ((16, DECK + 1), (25, DECK + 2))
+    )
+    with private_site(target) as site:
+        prepare(site, bridge("arch", ("carries = road", "type = std_bents", f"keep = [{keep}]")))
+        road = ROAD.replace(f"[29, {DECK}, 16]", f"[29, {DECK + 3}, 16]")
+        (site / "road.ae").write_text(road)
+        inputs = selectors(site)
+        stopped = run(ae, site, "solve", "--stale", *inputs, expect=1)[-1]["result"]
+        summary = stopped["report"]["summary"]
+        assert summary.startswith("The deck of road from station 14 to station 22 would hang"), summary
+
+
 # Each has sites of its own, so they can run side by side.
 BRIDGE_CHECKS = (
     own_paths,
@@ -1278,4 +1418,5 @@ BRIDGE_CHECKS = (
     a_bridge_that_climbs_around_a_curve,
     a_road_that_climbs_around_a_curve,
     a_bridge_that_falls_round_a_small_turn,
+    a_road_that_climbs_between_supports,
 )

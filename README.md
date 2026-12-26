@@ -611,6 +611,7 @@ The caller builds one `CheckRequest`:
 | `deckColumns` | The columns the deck has to cover: one for each station of the structure's stretch |
 | `carried` | The blocks of the whole deck of the element the structure carries, or none. The structure may take none of them, and its columns, its caps and the search for floating cells go through them |
 | `carriedStretch` | Those of `carried` along the structure's stretch, or none, which are all of the carried deck that `deck_is_continuous` reads. A block here that is not in `carried` is a wrong request and throws |
+| `carriedGrounded` | Those of `carried` that the element stands on the ground, as its formation says, which `nothing_floats` takes as held. A request without them has none |
 | `own` | The cells the structure has recorded as its own |
 
 A solver that lays a type passes `TypeLayout.members()` as a second argument, which says what the
@@ -626,7 +627,7 @@ runs these, in this order. The third column says which checks run the row.
 | --- | --- | --- |
 | `supports_reach_bearing` | Every column of a support that stands on the ground and every abutment reaches its bearing with no gap under it, every cap is held, and a leg that ends in the air reaches as far down as its support says. [What holds a structure up](#what-holds-a-structure-up) says how | Bridge, wall |
 | `fixed_supports_on_bearing` | A support at a fixed place that stands on the ground, such as a springing, a tower or an anchorage, is on its bearing, or has it at the top of every one of its columns, where the ground holds it. None is missing otherwise | Bridge |
-| `nothing_floats` | Every cell shares a face with another on a path to a column of a support that stands on the ground or of an abutment, or is in a piece that lies directly on natural ground, rock or soil, and holds a cell of a deck. The path may run through the carried deck, as the Engine counts it. Ground that takes a column of a support counts as that column. A support with `bearing = none` counts only where its lowest block stands on firm ground. Any other loose part that lies on the ground floats here, though the Engine would let it be. A type with `floating = yes` is not held to this row | Bridge |
+| `nothing_floats` | Every cell shares a face with another on a path to a column of a support that stands on the ground or of an abutment, or is in a piece that lies directly on natural ground, rock or soil, and holds a cell of a deck. The path may run through the carried deck, as the Engine counts it. A block of the carried deck along the stretch has to be on such a path too, unless its piece goes on past the stretch, has a block of the world beside it that the plan leaves there, or holds a block that its element stands on the ground. A cell that hangs with such a piece passes with it. Ground that takes a column of a support counts as that column. A support with `bearing = none` counts only where its lowest block stands on firm ground. Any other loose part that lies on the ground floats here, though the Engine would let it be. A type with `floating = yes` is not held to this row | Bridge |
 | `guides_are_continuous` | Each run of a built guide, such as a rib, a cable or a chord, is in one piece and reaches what holds it up, or the rock in a column of that, and the guide it carries on from. It also reaches a support that a guide next to it along the line touches, where the two guides touch | Bridge |
 | `braces_reach_both_ends` | Each line of a brace, such as a hanger, a post or a diagonal, is whole and reaches what each end is on, by a face or, on the same level, by a corner, as a line on a slant does. An end on a guide that is not built reaches some other block, and a line with two such ends, as a beam under a deck has, touches one anywhere along it | Bridge |
 | `roadway_is_clear` | No block of a guide or a support beside the deck stands over it within the type's `clear_over_deck`, 4 unless the type says, the deck's outermost blocks apart, since on a bend the column beside the deck and the one at its edge are at places the same block. A guide that [moves across](docs/types.md#points) is beside the deck only at the stations where it stands beside it. A brace whose two ends are on such things on one side, and its joints, may pass over the deck only above that, or above the `clear_over_deck` of its own record where it writes one. A site's `clear_over_road` does not change it | Bridge |
@@ -1152,9 +1153,18 @@ level run between a climb and a fall is held to neither.
 * The parapet's slot keeps the height of its station. On the inside of a turn some of its places
   lie in the top block of the deck and not on it, where a higher station lies over that column.
 * A deck one block thick that steps shares only edges between one level and the next, and the Engine
-  holds a block by its faces. A bridge's own parapets join its levels. A carried deck with nothing
-  like them needs a support under every level stretch, or `ae plan` reports `AE4090` at the host:
-  choose a `span` no longer than the shortest stretch.
+  holds a block by its faces. A bridge's own parapets join its levels. A carried deck has nothing
+  like them, so a bridge looks for each stretch of it, the blocks that faces join, that has no
+  block of the bridge against it and no ground, the rock and soil that a support bears on. Ground
+  that lies on the deck does not count. At each step beside such a stretch it fills the column of the higher block down to the lower one, under
+  the deck, with the block of the cap of the first support that has one, or else of the first
+  support, built guide or abutment. What else is put on the deck or beside it, such as a torch, a
+  fence, snow or a house, changes none of these blocks. A leg with `bearing = none` that ends in
+  the air holds nothing. The bridge sets no such block where the host's formation asks for ground.
+  Where a stretch still hangs free and no block of the world that stays is against it, because a
+  keep box, a protection, water or the clear height over a road or water is in the way of those
+  blocks, the solve stops and names its stations, with `clear_over_road` or `clear_over_water`
+  where that is what is in the way. A type with no block to fill a step with stops in the same way.
 
 `max_grade` is judged on the line as drawn, and the placed steps can lie closer together than that.
 The table says how far a station of a bridge with its own deck can lie from the even grade, in

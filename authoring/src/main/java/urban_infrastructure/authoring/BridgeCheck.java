@@ -78,8 +78,7 @@ final class BridgeCheck {
 
   /// The water under a height of a column with only air between, within the clear height and the
   /// declared box.
-  private static Optional<Position> surfaceUnder(
-      BridgeDesign design, Position column, long lowest) {
+  static Optional<Position> surfaceUnder(BridgeDesign design, Position column, long lowest) {
     long down = Math.max(design.declared().min().y(), lowest - design.clearOverWater());
     return StructureBlocks.waterUnder(design.world(), column, lowest, down);
   }

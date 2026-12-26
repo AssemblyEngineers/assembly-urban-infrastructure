@@ -56,6 +56,7 @@ final class HandBuilt {
   private final Set<Position> own = new HashSet<>();
   private final Set<Position> carried = new HashSet<>();
   private final Set<Position> stretch = new HashSet<>();
+  private final Set<Position> grounded = new HashSet<>();
   private final Set<Position> columns = new HashSet<>();
   private final Set<Position> uncaptured = new HashSet<>();
   private final Set<Position> cleared = new HashSet<>();
@@ -166,6 +167,12 @@ final class HandBuilt {
   /// Carries a block of the deck that lies beyond the structure's stretch.
   HandBuilt carriesBeyond(long x, long y, long z) {
     carried.add(new Position(x, y, z));
+    return this;
+  }
+
+  /// Stands a block of the carried deck on the ground, as the formation of its element says.
+  HandBuilt grounds(long x, long y, long z) {
+    grounded.add(new Position(x, y, z));
     return this;
   }
 
@@ -386,7 +393,9 @@ final class HandBuilt {
             beside,
             flooded,
             Set.of(),
-            gaps),
+            gaps,
+            Optional.empty(),
+            grounded),
         new CheckMembers(
             guides,
             braces,

@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring.check;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static urban_infrastructure.authoring.check.HandBuilt.BEAM;
 import static urban_infrastructure.authoring.check.HandBuilt.CAP;
 import static urban_infrastructure.authoring.check.HandBuilt.PIER;
@@ -343,6 +344,71 @@ final class CheckHoldTest {
     }
 
     assertSound(bridge);
+  }
+
+  @Test
+  void aStretchOfTheCarriedDeckThatSharesOnlyAnEdgeFloats() {
+    // One block beside the deck and one higher, so no face of it meets the deck.
+    HandBuilt bridge = HandBuilt.bridge().carries(5, 11, 3).carries(6, 11, 3);
+
+    assertOnly(bridge.check(), "nothing_floats", at(5, 11, 3), at(6, 11, 3));
+    assertSound(bridge.floating());
+  }
+
+  @Test
+  void aStretchOfTheCarriedDeckIsHeldByAFaceOfTheStructure() {
+    assertSound(HandBuilt.bridge().carries(5, 11, 3).set(5, 11, 2, BEAM));
+    // A block under the higher column closes the step to the deck beside it.
+    assertSound(HandBuilt.bridge().carries(5, 11, 3).set(5, 10, 3, BEAM));
+  }
+
+  @Test
+  void whatHangsWithAStretchThatTheWorldHoldsIsHeld() {
+    // Far enough over the bridge's own deck that neither shares a face with it. The row on the
+    // deck's steps has its own say about a block up there.
+    HandBuilt bridge =
+        HandBuilt.bridge().carries(5, 15, 3).set(5, 14, 3, BEAM).world(5, 15, 4, "minecraft:stone");
+
+    assertNull(failed(bridge.check()).get("nothing_floats"));
+  }
+
+  @Test
+  void theCarriedDecksOwnBlocksInTheWorldHoldNothing() {
+    HandBuilt bridge =
+        HandBuilt.bridge()
+            .carries(5, 11, 3)
+            .carries(6, 11, 3)
+            .world(5, 11, 3, "minecraft:stone")
+            .world(6, 11, 3, "minecraft:stone");
+
+    assertOnly(bridge.check(), "nothing_floats", at(5, 11, 3), at(6, 11, 3));
+  }
+
+  @Test
+  void aStretchThatGoesOnPastTheStationsOfTheStructureIsNotJudged() {
+    assertSound(HandBuilt.bridge().carries(5, 11, 3).carriesBeyond(6, 11, 3));
+  }
+
+  @Test
+  void aThickerDeckOfAHostIsNotStopped() {
+    // The lower layer of the deck shares a face with the structure.
+    assertSound(HandBuilt.bridge().carries(5, 11, 3).carries(5, 10, 3));
+  }
+
+  @Test
+  void aStretchThatTheHostStandsOnTheGroundIsNotStopped() {
+    assertSound(HandBuilt.bridge().carries(5, 11, 3).grounds(5, 11, 3));
+  }
+
+  @Test
+  void aStretchIsHeldByABlockOfTheWorldThatStaysBesideIt() {
+    HandBuilt bridge = HandBuilt.bridge().carries(5, 11, 3);
+
+    assertSound(bridge.world(5, 11, 4, "minecraft:stone_bricks"));
+    // The plan clears it.
+    assertEquals(
+        List.of(at(5, 11, 3)),
+        failed(bridge.removes(5, 11, 4, "minecraft:stone_bricks").check()).get("nothing_floats"));
   }
 
   @Test
