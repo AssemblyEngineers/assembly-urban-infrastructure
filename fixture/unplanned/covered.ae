@@ -11,17 +11,27 @@ bridge_type covered_rafters {
     # A stringer under each side of the deck.
     { name = stringer side = both across = -1 base = soffit up = -1 part = frame },
     # Builds nothing. The king posts stand on it, level with the tie beams.
-    { name = middle up = 5 }
+    { name = middle up = 5 },
+    # Build nothing. The boards of a gable run between them, a row for each height over the tie
+    # beam, each a column further in. A brace from the plate that was moved up and in would have to
+    # touch the plate still, and these need only reach the rafters.
+    { name = gable1 side = both across = -1 up = 6 },
+    { name = gable2 side = both across = -2 up = 7 },
+    { name = gable3 side = both across = -3 up = 8 }
   ]
   sections = [
-    { section = roof follows = ridge },
-    # An `every` longer than any bridge leaves one bay, so the gable stands at the two ends.
-    { section = gable follows = ridge every = 4096 }
+    { section = roof follows = ridge }
   ]
   braces = [
     { brace = post from = boards to = plate every = 4 },
     { brace = rafter joint = rafter_joint from = plate to = ridge every = 4 },
     { brace = tie from = plate to = plate to_side = opposite every = 4 },
+    { brace = gable from = gable1 to = gable1 to_side = opposite at = 0 },
+    { brace = gable from = gable2 to = gable2 to_side = opposite at = 0 },
+    { brace = gable from = gable3 to = gable3 to_side = opposite at = 0 },
+    { brace = gable from = gable1 to = gable1 to_side = opposite at = 1 },
+    { brace = gable from = gable2 to = gable2 to_side = opposite at = 1 },
+    { brace = gable from = gable3 to = gable3 to_side = opposite at = 1 },
     { brace = post from = middle to = ridge every = 4 }
   ]
 }

@@ -14,7 +14,7 @@ kit timber {
     left_shingle = "minecraft:stone_brick_stairs[facing=south]"
     right_shingle = "minecraft:stone_brick_stairs[facing=north]"
   }
-  legend = { b = boards d = deck k = ridge_cap l = left_shingle r = right_shingle }
+  legend = { d = deck k = ridge_cap l = left_shingle r = right_shingle }
 }
 
 # The posts between the boards and the plate.
@@ -75,17 +75,5 @@ section roof {
     "..l.....r..",
     ".l.......r.",
     "l.........r"
-  ]
-}
-
-# The boards under the two top rafters of a gable. The `at` cell is the ridge beam.
-section gable {
-  bay = 1
-  at = [3, 0]
-  rows = [
-    ".......",
-    "...b...",
-    "..bbb..",
-    ".bbbbb."
   ]
 }
