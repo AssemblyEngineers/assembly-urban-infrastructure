@@ -456,6 +456,11 @@ pennant flags {
 }
 ```
 
+Where a support's leg has turned from its line, the places of a slot need not all be at one distance
+from cells that the Engine can lay the slot from. The solved file has every place, and
+[`HostSlots`](#the-slot-points-of-another-host) gives them all. A part that binds with `on` and
+`slot` gets the places the Engine can lay, each of them one of the file's, and those can be fewer.
+
 The built-in types have these slots. A name here is the Engine's, so a slot on both sides of a
 structure is two names.
 

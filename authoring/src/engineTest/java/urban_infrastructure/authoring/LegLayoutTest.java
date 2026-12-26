@@ -185,6 +185,12 @@ final class LegLayoutTest {
           List.of((long) Math.min(wide, thick), (long) Math.max(wide, thick)), sides, told);
       assertEquals(wide * thick, layer.getValue().size(), told);
     }
+    long top =
+        Stream.concat(leg.column().stream(), leg.heads().stream())
+            .mapToLong(Position::y)
+            .max()
+            .orElseThrow();
+    assertEquals(top, rectangle.top(), leg.at().toString());
   }
 
   @Test
@@ -525,6 +531,105 @@ final class LegLayoutTest {
     for (SolvedSlotPoint point : points) {
       var under = new Position(point.at().x(), point.at().y() - 1, point.at().z());
       assertTrue(legs.stream().anyMatch(leg -> heads(leg).contains(under)), point.at().toString());
+    }
+  }
+
+  @ParameterizedTest
+  @MethodSource("slantedDecks")
+  void givesTheEngineOnlyPlacesOfTheFileOnTurnedLegs(TypeDeck deck, List<TypeRequest.Gap> gaps) {
+    assertGivenByTheEngine(lay(TOWERS, DIAGONAL, List.of(0L, 0L), Ground.level(40), deck, gaps));
+  }
+
+  @Test
+  void placesTheSlotOfATurnedLegAsFarAcrossAndUpAsItSays() {
+    TypeDeck deck = TypeDeck.carried(5, 1);
+    TypeLayout over = lay(TOWERS, DIAGONAL, List.of(0L, 0L), Ground.level(40), deck, List.of());
+    TypeLayout beside =
+        lay(
+            TOWERS.replace("up = 1", "up = 3 across = 2"),
+            DIAGONAL,
+            List.of(0L, 0L),
+            Ground.level(40),
+            deck,
+            List.of());
+
+    var from = over.line().pointLists().stream().flatMap(List::stream).toList();
+    var to = beside.line().pointLists().stream().flatMap(List::stream).toList();
+    assertEquals(from.size(), to.size());
+    for (int i = 0; i < from.size(); i++) {
+      Position one = from.get(i).at();
+      Position other = to.get(i).at();
+      String moved = one + " to " + other;
+      assertEquals(2, other.y() - one.y(), moved);
+      assertEquals(2, Math.abs(other.x() - one.x()) + Math.abs(other.z() - one.z()), moved);
+      assertTrue(other.x() == one.x() || other.z() == one.z(), moved);
+      // Outward, away from a line along x = z.
+      assertTrue(Math.abs(other.x() - other.z()) > Math.abs(one.x() - one.z()), moved);
+    }
+    assertGivenByTheEngine(beside);
+  }
+
+  @Test
+  void looksForTheCellOfASlotOnlyWhereALineCanBeLaid() {
+    // A bend of radius 6 near the end of the road: no line can be laid far to the left of it.
+    TypeLayout layout =
+        lay(
+            "abutments = none\n" + TOWERS.replace("every = 12", "every = 9"),
+            List.of(new Position(-24, 64, -24), new Position(0, 64, 0), new Position(6, 64, -6)),
+            List.of(0L, 6L, 0L),
+            Ground.level(48),
+            TypeDeck.carried(5, 1),
+            List.of());
+
+    assertGivenByTheEngine(layout);
+  }
+
+  @Test
+  void givesAGuideSlotNoPlaceWhereNoTurnedLegTookItsColumn() {
+    // The rail is the carried road's own blocks, so the sweep has no column but those of legs.
+    TypeLayout layout =
+        lay(
+            """
+            abutments = none
+            guides = [ { name = rail side = both part = parapet } ]
+            supports = [
+              { name = leg part = leg every = 12 side = center wide = 3 long = 2 footing = footing }
+            ]
+            slots = [ { name = lamp follows = rail up = 1 } ]
+            """,
+            DIAGONAL,
+            List.of(0L, 0L),
+            Ground.level(40),
+            TypeDeck.carried(5, 1),
+            List.of());
+
+    var legs = legs(layout, 0);
+    var points = layout.line().pointLists().stream().flatMap(List::stream).toList();
+    assertFalse(points.isEmpty());
+    for (SolvedSlotPoint point : points) {
+      // The footing reaches a station past the leg at each end.
+      assertTrue(
+          legs.stream()
+              .anyMatch(leg ->
+                  point.station() >= leg.firstStation() - 1
+                      && point.station() <= leg.lastStation() + 1),
+          point.toString());
+    }
+    assertGivenByTheEngine(layout);
+  }
+
+  /// Each slot of a layout has places in the Engine's own slot, every one of them a place of the
+  /// solved file.
+  private static void assertGivenByTheEngine(TypeLayout layout) {
+    var lowered = (Lowered) EngineLowering.lower(EngineSite.BOX, layout.forms());
+    var slots = layout.line().sweep().slots();
+    assertFalse(slots.isEmpty());
+    for (int i = 0; i < slots.size(); i++) {
+      String name = slots.get(i).name().text();
+      var file = layout.line().pointLists().get(i).stream().map(SolvedSlotPoint::at).toList();
+      var engine = lowered.slots().get(slots.get(i).name()).points();
+      assertFalse(engine.isEmpty(), name);
+      engine.forEach(point -> assertTrue(file.contains(point.at()), name + " " + point.at()));
     }
   }
 

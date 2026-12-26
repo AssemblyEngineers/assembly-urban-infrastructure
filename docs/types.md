@@ -816,6 +816,13 @@ the structure's own, so a bridge that carries a road has no slot along the road'
 follows a support has a place at each station of it that `every` reaches, so it usually has
 `every = 1`.
 
+A leg that keeps its size may stand turned from the line, and then it is not in the sweep that the
+Engine lays a slot along. A structure with such a leg has every place of its slots in the solved
+file. The Engine's slot stands one distance across and up from the cells it follows, so it has only
+the places that a cell of their own station is that far from, in a built column or in a turned leg.
+A part that binds with `on` and `slot` gets those, and
+[`HostSlots`](../README.md#the-slot-points-of-another-host) gives all of them.
+
 ### Which cell wins
 
 Where two parts of one structure reach the same cell, the first of these that has the cell keeps it:
@@ -1189,7 +1196,9 @@ the field and the value:
   follows one that is not built, and the column it has to be placed from does not run level with
   that guide, or does not move across as it does. Give the guide a `part` and write the slot without
   `across`, so that it stands on the guide's own cells, or move it to a column that runs level with
-  the guide
+  the guide. A structure with a leg turned from its line is not stopped for this, since its solved
+  file has every place
+* a slot beside turned legs where no cell can be had for the Engine to lay it from
 * a guide or a part further than 4096 blocks from its line
 * an offset at which the line cannot be laid past a bend, or at which it leaves the site. A
   structure needs up to two blocks of room to the edge of the site past its ends

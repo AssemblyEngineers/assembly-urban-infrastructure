@@ -67,6 +67,30 @@ final class CheckSizeTest {
     }
 
     assertOnly(bridge.check(), "supports_keep_their_size", at(9, 8, 0));
+    // A block of the world that is no ground holds no column up there.
+    assertOnly(
+        bridge.world(9, 8, 0, "minecraft:oak_planks").check(),
+        "supports_keep_their_size",
+        at(9, 8, 0));
+  }
+
+  @Test
+  void failsALegThatLacksOneOfItsColumns() {
+    Set<Position> three = column(8, 0, 9, 1);
+    three.removeIf(cell -> cell.x() == 9 && cell.z() == 0);
+    var rectangle =
+        new CheckMembers.Rectangle(
+            2, 2, three.stream().map(CheckSizeTest::foot).collect(Collectors.toSet()), 8);
+    HandBuilt bridge =
+        HandBuilt.bridge()
+            .set(8, 1, 0, 8, 8, 1, HandBuilt.PIER)
+            .set(9, 1, 1, 9, 8, 1, HandBuilt.PIER)
+            .rectangled(three, three, List.of(), rectangle, OptionalLong.empty());
+
+    assertOnly(
+        bridge.check(),
+        "supports_keep_their_size",
+        three.stream().sorted().toList().toArray(Position[]::new));
   }
 
   @Test
@@ -238,6 +262,6 @@ final class CheckSizeTest {
 
   @Test
   void takesABlockOfTheCarriedDeck() {
-    assertSound(withLeg().without(9, 8, 0).carries(9, 8, 0).world(9, 8, 0, "minecraft:stone"));
+    assertSound(withLeg().without(9, 8, 0).carries(9, 8, 0));
   }
 }

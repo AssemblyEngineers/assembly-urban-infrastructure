@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -7,6 +8,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.Position;
@@ -34,9 +36,6 @@ final class SlotLayout {
   ///   walk's
   private record Placed(
       int station, long column, long cell, long across, long up, LegShapes.Turn turn) {}
-
-  /// One cell of a column of the sweep.
-  private record Cell(long column, int station, int height) {}
 
   /// How many offsets to each side of a place a cell to lay a slot from is looked for.
   private static final long BESIDE = 6;
@@ -121,8 +120,9 @@ final class SlotLayout {
   }
 
   /// Adds a slot of a structure with turned legs. Those are in no sweep, and take cells of what
-  /// they cut out of it too, so every place is listed where it lies, and the sweep gives no more
-  /// than the cells that the Engine lays the slot from. No place is left out for want of a column.
+  /// they cut out of it too, so every place is listed where it lies, and no place over a turned leg
+  /// is left out for want of a column. The Engine's slot holds one distance from the cells it is
+  /// laid from, so it gives only those of the places that a cell of their station is that far from.
   private void addBesideTurned(
       int index, TypeSpec.Row row, String name, long move, List<Spot> spots) {
     List<Spot> straight = spots.stream().filter(spot -> spot.turn() == null).toList();
@@ -130,15 +130,54 @@ final class SlotLayout {
     Set<Integer> done = named.stream().map(Placed::station).collect(Collectors.toSet());
     var placed = new ArrayList<>(named);
     for (Spot spot : spots) {
-      if (spot.turn() != null || !done.contains(spot.station())) {
+      if (spot.turn() != null || !done.contains(spot.station()) && turnedAt(spot.station())) {
         long column = spot.column() + move;
         placed.add(new Placed(spot.station(), column, spot.height(), 0, row.up(), spot.turn()));
       }
     }
+    if (placed.isEmpty()) {
+      return;
+    }
     placed.sort(Comparator.comparingInt(Placed::station));
 
-    Placed one = named.isEmpty() ? from(index, row, move, placed.getFirst()) : named.getFirst();
-    add(row, name, mark(named.isEmpty() ? List.of(one) : named, one), one, placed);
+    Placed one =
+        named.stream()
+            .filter(place -> place.station() % row.every() == 0)
+            .findFirst()
+            .orElseGet(() -> from(index, row, placed));
+    add(row, name, mark(given(row, one, named, placed), one), one, placed);
+  }
+
+  /// Whether a turned leg or its footing stands at a line station, where a leg along the line would
+  /// have given the sweep a column.
+  private boolean turnedAt(int station) {
+    int at = station - frame.first;
+    return legs.stream()
+        .filter(leg -> leg.turn() != null)
+        .anyMatch(leg -> {
+          TypeSpec.Support support = frame.spec.supports().get(leg.place().entry());
+          long out = support.footing().isPresent() ? support.footingOut() : 0;
+          return at >= leg.place().from() - out && at <= leg.place().to() + out;
+        });
+  }
+
+  /// The places that the Engine's slot can give where it is laid as `one` is.
+  private List<Placed> given(
+      TypeSpec.Row row, Placed one, List<Placed> named, List<Placed> placed) {
+    var given =
+        new ArrayList<>(
+            named.stream()
+                .filter(place -> place.across() == one.across() && place.up() == one.up())
+                .filter(place -> place.station() != one.station())
+                .toList());
+    given.add(one);
+    Set<Integer> laid = given.stream().map(Placed::station).collect(Collectors.toSet());
+    for (Placed place : placed) {
+      if (place.station() % row.every() == 0 && !laid.contains(place.station())) {
+        fromItsStation(place, Optional.of(one)).ifPresent(given::add);
+      }
+    }
+    return given;
   }
 
   /// Marks the cells that the Engine lays a slot from: those of each place that is as far from its
@@ -156,39 +195,59 @@ final class SlotLayout {
     return follows;
   }
 
-  /// The cell that a slot with no place named from a column is laid from, and how far its first
-  /// place is from it: the highest cell of the column of the sweep nearest that place, or else a
-  /// cell of a turned leg, which the sweep then sets in the leg's stead.
-  private Placed from(int index, TypeSpec.Row row, long move, Placed first) {
-    Cell cell =
-        built(first.station(), first.column())
-            .or(() -> borrowed(first.station(), first.column(), first.cell()))
-            .orElseThrow(() ->
-                frame.stop(
-                    "slots",
-                    index,
-                    "follows",
-                    "no column can be laid for the Engine to place the slot from"));
-    long across = first.column() - cell.column();
-    long up = first.cell() + row.up() - cell.height();
-    return new Placed(cell.station(), cell.column(), cell.height(), across, up, null);
+  /// A place to lay a slot from where none that the spacing divides is named from a column: the
+  /// first of those that a cell of its own station can give the Engine. Where the spacing divides
+  /// the station of no place, the slot has none, and any place will do.
+  private Placed from(int index, TypeSpec.Row row, List<Placed> places) {
+    List<Placed> divided =
+        places.stream().filter(place -> place.station() % row.every() == 0).toList();
+    for (Placed place : divided.isEmpty() ? places : divided) {
+      Optional<Placed> from = fromItsStation(place, Optional.empty());
+      if (from.isPresent()) {
+        return from.get();
+      }
+    }
+    throw frame.stop(
+        "slots", index, "follows", "no column can be laid for the Engine to place the slot from");
   }
 
-  /// The highest cell of the built column nearest a station and an offset.
-  private Optional<Cell> built(int station, long offset) {
-    List<Long> offsets =
+  /// A place named from a cell of its own station, so that the Engine's slot lies on it: a cell of
+  /// a built column, or else one of a turned leg, which the sweep then sets in the leg's stead.
+  ///
+  /// @param like a place that the cell has to be as far across and up from as its own, or empty
+  private Optional<Placed> fromItsStation(Placed place, Optional<Placed> like) {
+    int station = place.station();
+    long wanted = like.map(one -> place.cell() + place.up() - one.up()).orElse(place.cell());
+    List<Long> built =
         frame.columns.offsets().stream()
-            .sorted(Comparator.comparingLong((Long at) -> Math.abs(at - offset)))
+            .filter(column -> frame.columns.highest(column, station).isPresent())
+            .sorted(Comparator.comparingLong(column -> Math.abs(column - place.column())))
             .toList();
-    for (int apart = 0; apart <= frame.length; apart++) {
-      for (int near : new int[] {station - apart, station + apart}) {
-        if (near < frame.first || near > frame.last()) {
+    for (long column : built) {
+      OptionalLong across = acrossFrom(column, place);
+      if (across.isPresent() && suits(across.getAsLong(), like)) {
+        long height =
+            like.isPresent() ? wanted : frame.columns.highest(column, station).orElseThrow().top();
+        if (frame.columns.holds(column, station, height)) {
+          return Optional.of(laidFrom(place, column, height, across.getAsLong()));
+        }
+      }
+    }
+    // A cell as far across as the one asked for is about that far from the place.
+    long about = place.column() - like.map(Placed::across).orElse(0L);
+    List<Long> heights = like.isPresent() ? List.of(wanted) : borrowable(place);
+    for (long aside = 0; aside <= BESIDE; aside++) {
+      for (long column : new long[] {about - aside, about + aside}) {
+        if (!laid(column)) {
           continue;
         }
-        for (long column : offsets) {
-          Optional<Columns.Span> highest = frame.columns.highest(column, near);
-          if (highest.isPresent()) {
-            return Optional.of(new Cell(column, near, highest.get().top()));
+        OptionalLong across = acrossFrom(column, place);
+        if (across.isEmpty() || !suits(across.getAsLong(), like)) {
+          continue;
+        }
+        for (long height : heights) {
+          if (borrow(column, station, Math.toIntExact(height))) {
+            return Optional.of(laidFrom(place, column, height, across.getAsLong()));
           }
         }
       }
@@ -196,37 +255,68 @@ final class SlotLayout {
     return Optional.empty();
   }
 
-  /// A cell of the walk that only blocks set one by one of one part are in, as those of turned legs
-  /// are, near a place. The sweep takes it over, so it is where the Engine finds the slot.
-  private Optional<Cell> borrowed(int station, long offset, long height) {
-    for (int apart = 0; apart <= frame.length; apart++) {
-      for (int near : new int[] {station - apart, station + apart}) {
-        if (near < frame.first || near > frame.last()) {
-          continue;
-        }
-        for (long aside = -BESIDE; aside <= BESIDE; aside++) {
-          Optional<Cell> cell = borrow(offset + aside, near, Math.toIntExact(height));
-          if (cell.isPresent()) {
-            return cell;
-          }
-        }
-      }
+  /// Whether the line of an offset can be laid, past its bends and inside the site.
+  private boolean laid(long column) {
+    try {
+      frame.walk.stretch(column, frame.first);
+      return true;
+    } catch (Refusal unlaid) {
+      return false;
     }
-    return Optional.empty();
   }
 
-  private Optional<Cell> borrow(long column, int station, int height) {
+  /// The heights to look for a cell of a turned leg at where any will do: that of the place, and
+  /// the top of each such leg at its station, as a guide's place may be over every leg.
+  private List<Long> borrowable(Placed place) {
+    Stream<Long> tops =
+        legs.stream()
+            .filter(leg -> leg.turn() != null && leg.runsAt(place.station() - frame.first))
+            .map(Leg::top);
+    return Stream.concat(Stream.of(place.cell()), tops).distinct().toList();
+  }
+
+  private static boolean suits(long across, Optional<Placed> like) {
+    return like.isEmpty() || like.get().across() == across;
+  }
+
+  private static Placed laidFrom(Placed place, long column, long height, long across) {
+    long up = place.cell() + place.up() - height;
+    return new Placed(place.station(), column, height, across, up, place.turn());
+  }
+
+  /// How far across from the cell of a column the Engine has to go to reach a place from that cell,
+  /// or empty where the place is not straight across from it.
+  private OptionalLong acrossFrom(long column, Placed place) {
+    Position at = at(place);
+    Position cell = frame.walk.beside(column, 0, place.station());
+    Position ahead = Walk.step(frame.walk.facing(place.station()));
+    long east = at.x() - cell.x();
+    long south = at.z() - cell.z();
+    return east * ahead.x() + south * ahead.z() == 0
+        ? OptionalLong.of(south * ahead.x() - east * ahead.z())
+        : OptionalLong.empty();
+  }
+
+  /// Where a place lies along x and z.
+  private Position at(Placed place) {
+    return place.turn() == null
+        ? frame.walk.beside(place.column(), place.across(), place.station())
+        : place.turn().column(place.column() + place.across(), place.station() - frame.first);
+  }
+
+  /// Takes a cell of the walk into the sweep, where only blocks set one by one of one part are in
+  /// it, as those of turned legs are.
+  private boolean borrow(long column, int station, int height) {
     List<Position> blocks = frame.blocks(column, station, height);
     Spare.Held held = frame.loose.get(blocks.getFirst());
     boolean same =
         held != null
             && blocks.stream()
                 .allMatch(block -> alike(held, block) && !frame.reserved.contains(block));
-    if (!same) {
-      return Optional.empty();
+    if (same) {
+      frame.columns.claim(column, station, height, height, held.part(), held.rank(), null);
     }
-    frame.columns.claim(column, station, height, height, held.part(), held.rank(), null);
-    return Optional.of(new Cell(column, station, height));
+    return same;
   }
 
   /// Whether a block is set by itself as one of a part and rank.
@@ -336,10 +426,7 @@ final class SlotLayout {
     var places = new ArrayList<SolvedSlotPoint>();
     for (Placed p : placed) {
       if (p.station() % row.every() == 0) {
-        Position at =
-            p.turn() == null
-                ? frame.walk.beside(p.column(), p.across(), p.station())
-                : p.turn().column(p.column() + p.across(), p.station() - frame.first);
+        Position at = at(p);
         places.add(
             new SolvedSlotPoint(
                 p.station(),

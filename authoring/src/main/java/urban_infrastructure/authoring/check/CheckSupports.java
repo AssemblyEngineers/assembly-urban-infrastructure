@@ -77,7 +77,8 @@ final class CheckSupports {
   /// of that size, or that has a block of its column outside it, fails with all its blocks. Each
   /// column of the rectangle is followed from the top of the leg down: a block that nothing holds
   /// is missing where what stands above it is the structure's, and below the ground that the column
-  /// stands on nothing is asked. A leg that sets no block has nothing to measure.
+  /// stands on nothing is asked. A column with nothing of the structure at its top has to have
+  /// natural ground there. A leg that sets no block has nothing to measure.
   static Set<Position> wrongSize(CheckCells cells) {
     var wrong = new TreeSet<Position>();
     for (CheckMembers.Support support : cells.members().supports()) {
@@ -99,11 +100,13 @@ final class CheckSupports {
     long foot = support.foot().orElse(Long.MIN_VALUE);
     var missing = new ArrayList<Position>();
     for (Position column : rectangle.columns()) {
-      var at = new Position(column.x(), rectangle.top(), column.z());
+      var top = new Position(column.x(), rectangle.top(), column.z());
+      Position at = top;
       while (at.y() >= foot && ofTheStructure(cells, at, rank)) {
         at = up(at, -1);
       }
-      if (at.y() >= foot && !heldByTheWorld(cells, at)) {
+      boolean held = at.equals(top) ? onGround(cells, at) : heldByTheWorld(cells, at);
+      if (at.y() >= foot && !held) {
         missing.add(at);
       }
     }

@@ -235,8 +235,10 @@ A slot is five integers: its name, the column across, the height above, the spac
 it follows. No two slots have one name, and one of the keys has the section. Then comes a list of
 the slot's points along the line, each with its station, then x, z and y, as integers, and the way
 the line runs there as a byte: 0 north, 1 east, 2 south, 3 west. The points are those the Engine
-gives the slot: one at each station that the spacing divides and that has the section. The solver
-works them out and saves them so that a `fixtures` element can use them without laying the line
+gives the slot: one at each station that the spacing divides and that has the section. A structure
+with a leg turned from its line is the exception. Its file has every place of the slot, and the
+Engine's slot, which stands one distance from the cells it follows, has those of them that it can
+give. The solver works them out and saves them so that a `fixtures` element can use them without laying the line
 again. The lowerer does not need them, and neither the writer nor the reader lays the line to check
 them.
 
