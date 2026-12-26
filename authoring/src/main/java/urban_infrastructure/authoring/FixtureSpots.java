@@ -54,9 +54,10 @@ import urban_infrastructure.StructureRoles;
 /// @param first the first station of the stretch
 /// @param last the last station of the stretch
 /// @param spots the places, in order of their station and then their side
-/// @param host the blocks that the host sets, by their cells: at a slot, and beside a line where a
-///   place lies in one of them
-/// @param cleared the cells that the host empties, where `host` has its blocks
+/// @param host the blocks that the host sets, by their cells: at a slot, and beside the line of a
+///   host that saved its lanes
+/// @param cleared the cells that the host empties: at a slot, and beside a line where a place lies
+///   in a block of the host
 /// @param roadway the surface of the road that the line is carried by, or none. At a slot it is
 ///   only read with `faces = road`: that of the road the host carries, or else the host's own deck,
 ///   without the columns of the slot's places. A host that saved its lanes has those and nothing
@@ -202,31 +203,16 @@ record FixtureSpots(
         line.source());
   }
 
-  /// What the places beside a line see of the blocks of a host that saved its lanes. Such a host
-  /// may raise a walk or a median where parts stand, so where a place lies in one of its blocks,
-  /// all of them count as they do at a slot: the part stands on top, whether or not the host is
-  /// built. Where no place does, each is judged by the world alone.
+  /// What the places beside a line see of the blocks of a host that saved its lanes: every block it
+  /// sets, built or not, so that parts, arms and runs keep out of them and stand on them as over
+  /// the built host. Where a place of the row lies in one, the cells the host empties count too, as
+  /// at a slot. Elsewhere they do not, so that a part on a flat walk is not skipped for a plant
+  /// that the host will clear.
   private static Hosted under(Problem problem, HostSlots saved, List<Spot> spots) {
-    if (!mayFill(saved, spots)) return Hosted.NONE;
-
     Name host = problem.element().element(CARRIES);
     Hosted hosted = hosted(saved, lowered(problem, host, saved));
     boolean raised = spots.stream().anyMatch(spot -> hosted.blocks().containsKey(spot.at()));
-    return raised ? hosted : Hosted.NONE;
-  }
-
-  /// Whether a host with a line can have a block at a place, asked before it is lowered, since a
-  /// solve that lowers it names the kinds of its blocks in its file. A line that lays nothing
-  /// leaves the cells, which say where they are.
-  private static boolean mayFill(HostSlots saved, List<Spot> spots) {
-    Form.Sweep sweep = saved.line().sweep();
-    boolean lays =
-        !sweep.braces().isEmpty()
-            || sweep.keys().stream().anyMatch(key -> !key.sections().isEmpty());
-    Set<Position> places = spots.stream().map(Spot::at).collect(Collectors.toSet());
-    return lays
-        || saved.cells().stream()
-            .anyMatch(cell -> cell.part() != null && places.contains(cell.at()));
+    return raised ? hosted : new Hosted(hosted.blocks(), Set.of());
   }
 
   private static Hosted hosted(HostSlots slots, Map<Position, LoweredCell> laid) {

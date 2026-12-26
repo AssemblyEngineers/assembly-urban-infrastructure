@@ -159,9 +159,6 @@ final class FixtureSite {
   /// and one with no bytes is not solved.
   ByteBuffer roadFile;
 
-  /// How many lowerings asked for more than one form, as that of a host with a line and cells does.
-  int together;
-
   /// What makes the digest of the carried element.
   String hosted = "as written";
 
@@ -405,7 +402,6 @@ final class FixtureSite {
   }
 
   private Lowering lowering(List<Form> forms) {
-    if (forms.size() > 1) together++;
     boolean refused = forms.getFirst() instanceof Form.Cells && !refusal.isEmpty();
     return refused ? new LoweringRefused(refusal) : lower(forms);
   }

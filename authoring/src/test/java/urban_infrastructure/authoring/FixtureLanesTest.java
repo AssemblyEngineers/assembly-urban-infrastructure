@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -21,6 +22,7 @@ import org.assemblyengine.extension.api.lowering.Key;
 import org.assemblyengine.extension.api.lowering.Place;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.lowering.Slot;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
@@ -230,31 +232,79 @@ final class FixtureLanesTest {
     assertEquals(List.of(-4L), boards(solved, -5));
     assertEquals(List.of(4L), boards(solved, 5));
     assertArrayEquals(bytes(unbuilt.solved().data()), bytes(built.solved().data()));
-    assertTrue(unbuilt.together > 0);
   }
 
-  /// A deck that is not built yet holds nothing, unless a place lies in a block of the host.
+  /// The walks are flat and the ground lies under them, so nothing but the street's own blocks can
+  /// carry a part before it is built.
   @Test
-  void aHostWithNoBlockWhereItsPartsStandIsJudgedByTheWorld() {
-    var laid = onStreet(street(walks(_ -> true, false), lanes(-3, 3)), "sign");
+  void aPartOnAFlatWalkStandsOnTheStreetBuiltOrNot() {
+    var walks = walks(_ -> true, false);
+    var unbuilt = onStreet(street(walks, lanes(-3, 3)), "sign");
+    var built = onStreet(street(walks, lanes(-3, 3)), "sign");
     var bare = onStreet(street(List.of(), lanes(-3, 3)), "sign");
-    laid.ground = (_, _) -> 39;
+    unbuilt.ground = (_, _) -> 39;
+    built.ground = (_, _) -> 39;
     bare.ground = (_, _) -> 39;
+    walks.forEach(cell -> built.put(cell.at(), cell.part().content()));
 
+    assertEquals(List.of(), FixtureSite.skips(unbuilt.solvedFile(), Fixtures.PART_ENTRY));
+    assertArrayEquals(bytes(unbuilt.solved().data()), bytes(built.solved().data()));
     assertEquals(
-        "0 1 no_bearing", FixtureSite.skips(laid.solvedFile(), Fixtures.PART_ENTRY).getFirst());
-    assertArrayEquals(bytes(bare.solved().data()), bytes(laid.solved().data()));
-    // Lowering the host would name its blocks in the file of the solve.
-    assertEquals(0, laid.together);
+        "0 1 no_bearing", FixtureSite.skips(bare.solvedFile(), Fixtures.PART_ENTRY).getFirst());
+  }
 
-    // A line that lays a section may reach a place, so this host is lowered to find out.
-    var line = line(List.of(), List.of(), List.of(deck()));
-    ByteBuffer road = file(SolvedWriter.withLanes(line, lanes(-3, 3)), walks(_ -> true, false));
-    var swept = onStreet(road, "sign");
-    swept.ground = (_, _) -> 39;
-    assertEquals(
-        "0 1 no_bearing", FixtureSite.skips(swept.solvedFile(), Fixtures.PART_ENTRY).getFirst());
-    assertTrue(swept.together > 0);
+  /// A block of the host between two bollards, where no place of the row lies.
+  @Test
+  void aRunBesideALineKeepsOutOfTheHostsBlocksBuiltOrNot() {
+    var cells = new ArrayList<SolvedCell>(walks(_ -> true, false));
+    var post = new Position(4, 41, 5);
+    cells.add(new SolvedCell(post, null, SolvedExample.RAIL));
+    var unbuilt = onStreet(street(cells, lanes(-3, 3)), "bollard");
+    var built = onStreet(street(cells, lanes(-3, 3)), "bollard");
+    unbuilt.lamps.put("link", "cable");
+    built.lamps.put("link", "cable");
+    cells.forEach(cell -> built.put(cell.at(), cell.part().content()));
+
+    List<String> skips = FixtureSite.skips(unbuilt.solvedFile(), Fixtures.RUN_ENTRY);
+
+    assertEquals(1, skips.size(), skips.toString());
+    assertTrue(skips.getFirst().endsWith("meets_block"), skips.toString());
+    assertArrayEquals(bytes(unbuilt.solved().data()), bytes(built.solved().data()));
+  }
+
+  /// A block of the host where the board of one sign would be, four over its foot.
+  @Test
+  void anArmBesideALineKeepsOutOfTheHostsBlocksBuiltOrNot() {
+    var cells = new ArrayList<SolvedCell>(walks(_ -> true, false));
+    cells.add(new SolvedCell(new Position(8, 45, 4), null, SolvedExample.RAIL));
+    var unbuilt = onStreet(street(cells, lanes(-3, 3)), "sign");
+    var built = onStreet(street(cells, lanes(-3, 3)), "sign");
+    cells.forEach(cell -> built.put(cell.at(), cell.part().content()));
+
+    List<String> skips = FixtureSite.skips(unbuilt.solvedFile(), Fixtures.PART_ENTRY);
+
+    assertEquals(1, skips.size(), skips.toString());
+    assertTrue(skips.getFirst().endsWith("overlaps_built"), skips.toString());
+    assertArrayEquals(bytes(unbuilt.solved().data()), bytes(built.solved().data()));
+  }
+
+  /// The host empties the cell where the board of one sign would be. A row on a flat walk has no
+  /// place in a block of the host, and one on a raised walk has.
+  @Test
+  void whatAHostEmptiesCountsOnlyForARowWithAPlaceInItsBlocks() {
+    var plant = new BlockState("minecraft:short_grass", Map.of());
+    var flat = new ArrayList<SolvedCell>(walks(_ -> true, false));
+    flat.add(new SolvedCell(new Position(8, 45, 4), plant, null));
+    var raised = new ArrayList<SolvedCell>(walks(_ -> true, true));
+    raised.add(new SolvedCell(new Position(8, 46, 4), plant, null));
+
+    Solved onFlat = onStreet(street(flat, lanes(-3, 3)), "sign").solvedFile();
+    Solved onRaised = onStreet(street(raised, lanes(-3, 3)), "sign").solvedFile();
+
+    assertEquals(List.of(), FixtureSite.skips(onFlat, Fixtures.PART_ENTRY));
+    List<String> skips = FixtureSite.skips(onRaised, Fixtures.PART_ENTRY);
+    assertEquals(1, skips.size(), skips.toString());
+    assertTrue(skips.getFirst().endsWith("overlaps_built"), skips.toString());
   }
 
   /// Another road wins the stations 12 to 23, so the street lays and saves nothing there.
