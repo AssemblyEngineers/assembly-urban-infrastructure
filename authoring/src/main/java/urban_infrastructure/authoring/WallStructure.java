@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
@@ -12,12 +13,13 @@ import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.Wall;
 import urban_infrastructure.authoring.check.CheckKind;
+import urban_infrastructure.authoring.check.CheckMembers;
 import urban_infrastructure.authoring.check.CheckReport;
 
 /// What a wall gives the shared solve of [StructureSolver]. [TypeLayout] lays the type over the
 /// ground of [WallTerrain], which gives every station its columns down to bearing. The solve stops
-/// where the top would step further than the wall's `max_step`, or where the wall would be all that
-/// holds water.
+/// where the top would step further than the wall's `max_step`, where a wall that holds no water
+/// would be all that holds some, or where [WallSeal] finds that one that holds water would leak.
 final class WallStructure extends StructureDesign {
   private final WallDesign design;
 
@@ -26,6 +28,9 @@ final class WallStructure extends StructureDesign {
   private long across;
 
   private List<Position> returns = List.of();
+
+  /// What holds the water of the laid wall, empty before it is laid and for a wall that holds none.
+  private Optional<WallSeal> seal = Optional.empty();
 
   WallStructure(WallDesign design) {
     this.design = design;
@@ -109,23 +114,45 @@ final class WallStructure extends StructureDesign {
   }
 
   @Override
+  protected void require(TypeLayout layout, Lowered lowered) {
+    if (design.holds()) {
+      seal = Optional.of(WallSeal.of(design, layout, lowered));
+    }
+  }
+
+  @Override
   void requireWater(Lowered lowered, Set<Position> filled) {
-    WallWater.requireNoDam(design, returns, lowered, across);
+    if (!design.holds()) {
+      WallWater.requireNoDam(design, returns, lowered, across);
+    }
   }
 
   @Override
   String spillAdvice(boolean part) {
-    return "A wall is no dam. Move the wall" + (part ? ", or use a kit of full blocks." : ".");
+    return "Move the wall" + (part ? ", or use a kit of full blocks." : ".");
   }
 
   @Override
   CheckKind check() {
-    return CheckKind.WALL;
+    return design.holds() ? CheckKind.HOLDING_WALL : CheckKind.WALL;
+  }
+
+  @Override
+  CheckMembers members(TypeLayout layout) {
+    return seal.map(held -> held.checked(layout.members())).orElseGet(layout::members);
   }
 
   @Override
   protected void claim(StructureFormation formation, TypeLayout layout, Lowered lowered) {
     WallFormation.claim(design, layout, lowered, formation);
+    seal.ifPresent(held ->
+        held.runs()
+            .forEach((column, bottom) ->
+                formation.seal(
+                    Math.toIntExact(column.x()),
+                    Math.toIntExact(column.z()),
+                    Math.toIntExact(bottom),
+                    Math.toIntExact(held.level()))));
   }
 
   @Override
@@ -142,6 +169,7 @@ final class WallStructure extends StructureDesign {
         .append(", its top ")
         .append(lowest == highest ? "at Y " + lowest : "from Y " + lowest + " to Y " + highest)
         .append('.');
+    seal.ifPresent(held -> summary.append(held.told()));
     for (String hollow : hollows(tops)) {
       summary.append(' ').append(hollow);
     }

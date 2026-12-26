@@ -1,8 +1,8 @@
 # The built-in wall types, in the contract of docs/types.md. A site names one in `type`, and a wall
 # that names none is a std_retaining.
 #
-# The kind builds a wall unbroken from its top to bearing. It does not build a wall that holds water,
-# so a wall that names std_quay or std_dam stops.
+# The kind builds a wall unbroken from its top to bearing. std_quay and std_dam hold water: what is
+# under their tops seals, and both their ends tie into ground.
 #
 # The std_ prefix is there because library elements share the site's names. To change a type, copy
 # it into a design file of the site, give it another name and edit the copy.
@@ -37,14 +37,13 @@ wall_type std_headwall {
   top_up = 1
 }
 
-# Edges water, with ground behind it. Its top is a place to moor a boat.
+# Edges water, with ground behind it. Its top is a place to moor a boat. It has no footing: one
+# past its face would be in the way of a lake that ends before the quay does.
 wall_type std_quay {
   part = wall
   thick = 3
   coping = coping
   coping_out = 1
-  footing = footing
-  footing_deep = 2
   faces = back
   holds = water
   guides = [

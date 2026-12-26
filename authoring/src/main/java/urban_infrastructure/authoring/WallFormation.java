@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Formation;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -25,6 +26,10 @@ import urban_infrastructure.authoring.check.CheckMembers;
 /// returns, so a column near such ground is held by itself, and the earthwork may end in a step
 /// against it. A wall that asks for no face has each of them held by itself. The wall's own cells
 /// are claimed by the solve, as every structure's are.
+///
+/// A wall that holds water and faces back has its water in front. The column in front of its top is
+/// left to the earthwork, and a footing past its front is held at its own top where that is under
+/// the ground, so that a lake reaches the face.
 final class WallFormation {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x).thenComparingLong(Position::z);
@@ -64,17 +69,18 @@ final class WallFormation {
             side);
       }
     });
-    hold(design, layout, faces, formation);
+    hold(design, layout, lowered, faces, formation);
   }
 
   /// Adds the columns that the top follows the ground of: those beside the top, in front of it and
-  /// behind.
+  /// behind, or behind alone where the top is read from there alone.
   private static void crest(WallDesign design, Set<Position> columns) {
     TypeSpec.Wall wall = design.type().spec().wall();
     StructureLine line = design.line();
     Supports.Walked walk = Supports.walked(line, design.problem()::lower, design.request().roles());
     for (int station = line.first(); station <= line.last(); station++) {
-      for (long across : new long[] {1, -wall.thick()}) {
+      boolean behind = design.terrain().crestBehind();
+      for (long across : behind ? new long[] {-wall.thick()} : new long[] {1, -wall.thick()}) {
         for (Position at : walk.stretch(across, station)) {
           columns.add(new Position(at.x(), 0, at.z()));
         }
@@ -144,6 +150,7 @@ final class WallFormation {
   private static void hold(
       WallDesign design,
       TypeLayout layout,
+      Lowered lowered,
       Map<Position, Face> faces,
       StructureFormation formation) {
     var columns = new TreeSet<Position>(ORDER);
@@ -156,6 +163,10 @@ final class WallFormation {
       support.heads().forEach(at -> columns.add(new Position(at.x(), 0, at.z())));
     }
     columns.removeAll(faces.keySet());
+    Set<Position> under =
+        design.holds() && design.faces()
+            ? Collections.unmodifiableSet(new TreeSet<>(layout.wallToes()))
+            : Set.of();
     for (Position column : columns) {
       long ground = design.terrain().surface(column.x(), column.z());
       if (ground < design.problem().bounds().min().y()) {
@@ -163,14 +174,33 @@ final class WallFormation {
       }
       int x = Math.toIntExact(column.x());
       int z = Math.toIntExact(column.z());
-      if (!faces.isEmpty() && slopesMeet(column, ground, faces)) {
-        formation.column(x, z, Math.toIntExact(ground), 0);
+      long top = under.contains(column) ? Math.min(ground, lowestRun(lowered, column)) : ground;
+      if (!faces.isEmpty() && slopesMeet(column, top, faces)) {
+        formation.column(x, z, Math.toIntExact(top), 0);
       } else {
         for (Formation.Side side : SIDES) {
-          formation.face(x, z, Math.toIntExact(ground), side);
+          formation.face(x, z, Math.toIntExact(top), side);
         }
       }
     }
+  }
+
+  /// The top of the lowest run of blocks that the wall has in a column.
+  private static long lowestRun(Lowered lowered, Position column) {
+    var held = new TreeSet<Long>();
+    lowered
+        .cells()
+        .keySet()
+        .forEach(at -> {
+          if (at.x() == column.x() && at.z() == column.z()) {
+            held.add(at.y());
+          }
+        });
+    long top = held.first();
+    while (held.contains(top + 1)) {
+      top++;
+    }
+    return top;
   }
 
   /// Whether slopes can lead from every face to a column held at `ground`.

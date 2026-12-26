@@ -175,7 +175,8 @@ public final class StructureSolver implements Solver {
     design.requireWater(lowered, water.filledParts());
     water.spill().ifPresent(spill -> StructureWater.refuseSpill(context, spill));
     CheckReport report =
-        StructureCheck.run(request(context, record, layout, lowered, changes), layout.members());
+        StructureCheck.run(
+            request(context, record, layout, lowered, changes), design.members(layout));
     Optional<Stopped> failed = report.stopped();
     if (failed.isPresent()) {
       return failed.get();

@@ -26,6 +26,8 @@ import urban_infrastructure.Wall;
 /// @param terrain the ground of the world as it was before the wall
 /// @param keepOut the boxes the wall may not touch
 /// @param faces whether the wall holds ground at its back
+/// @param holds whether the wall holds water
+/// @param waterLevel the height of the highest block of water that the wall itself says it holds
 /// @param declared the box that the wall declares: the columns of its stretch, widened by how far
 ///   its thickness, batter, footing, coping, returns and added shape reach, from the bottom of the
 ///   site to its top
@@ -38,6 +40,8 @@ record WallDesign(
     WallTerrain terrain,
     KeepOut keepOut,
     boolean faces,
+    boolean holds,
+    OptionalLong waterLevel,
     Box declared,
     SnapshotWorld world) {
   /// The largest `max_step` that a wall may write.
@@ -64,7 +68,15 @@ record WallDesign(
         StructureLine.read(
             problem,
             structure.has(StructureMembers.CARRIES.name()) || followsLine(structure, wall));
-    requireNoWater(structure, line, type);
+    boolean holds =
+        structure.has(Wall.HOLDS.name())
+            ? structure.choice(Wall.HOLDS.name()) == 1
+            : wall.holdsWater();
+    OptionalLong waterLevel = waterLevel(structure, line, type, holds);
+    boolean faces =
+        structure.has(Wall.FACES.name())
+            ? structure.choice(Wall.FACES.name()) == 1
+            : wall.facesBack();
 
     boolean carries = structure.has(StructureMembers.CARRIES.name());
     TypeDeck deck =
@@ -85,15 +97,13 @@ record WallDesign(
             SupportWorld.of(world, natural, _ -> false, StructureBlocks.WORLD_BOTTOM),
             natural,
             problem.bounds(),
-            WallLayout.above(wall, choices));
+            WallLayout.above(wall, choices),
+            holds,
+            holds && faces);
     KeepOut keepOut = KeepOut.read(problem);
     var request =
         new TypeRequest(line, problem::lower, kit, terrain, roles, deck, choices, kitPath)
             .keeping(keepOut);
-    boolean faces =
-        structure.has(Wall.FACES.name())
-            ? structure.choice(Wall.FACES.name()) == 1
-            : wall.facesBack();
     return new WallDesign(
         problem,
         line,
@@ -102,6 +112,8 @@ record WallDesign(
         terrain,
         keepOut,
         faces,
+        holds,
+        waterLevel,
         declared(problem.bounds(), line, type.spec(), choices),
         world);
   }
@@ -153,26 +165,24 @@ record WallDesign(
     return cells;
   }
 
-  /// A wall is no dam and no quay: one that is to hold water is not built.
-  private static void requireNoWater(Element structure, StructureLine line, StructureType type) {
-    boolean written = structure.has(Wall.HOLDS.name());
-    boolean holds =
-        written ? structure.choice(Wall.HOLDS.name()) == 1 : type.spec().wall().holdsWater();
-    if (!holds) {
-      return;
+  /// The `water_level` of a wall, which only one that holds water may write.
+  private static OptionalLong waterLevel(
+      Element structure, StructureLine line, StructureType type, boolean holds) {
+    if (!structure.has(Wall.WATER_LEVEL.name())) {
+      return OptionalLong.empty();
     }
-    String reason =
-        "The wall "
-            + structure.name().text()
-            + " is to hold water, "
-            + (written ? "as it says itself" : "as its type " + type.name().text() + " says")
-            + ". A wall is no dam and no quay, and this kind does not build what holds water."
-            + " Use a type with holds = nothing.";
-    StopSubject subject =
-        written
-            ? new StopSubject(structure.name(), Wall.HOLDS.name())
-            : new StopSubject(type.name(), new Name("holds"));
-    throw new Refusal(reason, StructureBlocks.around(line.stations())).at(subject);
+    if (!holds) {
+      String reason =
+          "The wall "
+              + structure.name().text()
+              + " has a water_level and holds no water, "
+              + (structure.has(Wall.HOLDS.name())
+                  ? "as it says itself"
+                  : "as its type " + type.name().text() + " says")
+              + ". Leave water_level out, or use a wall that holds water.";
+      throw refuse(structure, line, Wall.WATER_LEVEL.name(), reason);
+    }
+    return OptionalLong.of(structure.integer(Wall.WATER_LEVEL.name()));
   }
 
   private static TypeRequest.Choices choices(

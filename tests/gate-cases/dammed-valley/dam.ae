@@ -1,0 +1,4 @@
+wall dam {
+  path = [[30, 5, 14], [30, 5, 34]]
+  type = std_dam
+}
