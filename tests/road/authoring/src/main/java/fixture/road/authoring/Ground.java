@@ -14,9 +14,11 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param bounds the site
 /// @param subject the member a stop names
 /// @param found what the road has found under its stations before
-record Ground(SnapshotWorld world, Box bounds, StopSubject subject, FoundGround found) {
-  /// The farthest the ground may lie below the deck's underside for a station to stand on it.
-  private static final long BELOW = 2;
+/// @param fill the farthest the ground may lie below the deck's underside for a station to stand on
+///   it
+record Ground(SnapshotWorld world, Box bounds, StopSubject subject, FoundGround found, long fill) {
+  /// What a road that writes no `fill` stands on.
+  static final long FILL = 2;
 
   /// The farthest the ground may rise above the deck's surface for a station to stand on it.
   private static final long ABOVE = 8;
@@ -56,12 +58,12 @@ record Ground(SnapshotWorld world, Box bounds, StopSubject subject, FoundGround 
   }
 
   /// Whether a station stands on the ground: the top of the ground under the center of the deck is
-  /// at most two cells below the deck and at most eight blocks above it. The top is the one that
+  /// at most `fill` cells below the deck and at most eight blocks above it. The top is the one that
   /// was found there first, where the road has held the column.
   boolean carries(Position station) {
     OptionalLong top = found.top(station.x(), station.z(), () -> top(station.x(), station.z()));
     return top.isPresent()
-        && top.getAsLong() >= station.y() - 1 - BELOW
+        && top.getAsLong() >= station.y() - 1 - fill
         && top.getAsLong() <= station.y() + ABOVE;
   }
 

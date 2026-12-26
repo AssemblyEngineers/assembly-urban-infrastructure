@@ -447,6 +447,7 @@ final class TunnelStructure extends StructureDesign {
   void requireSite(
       StructureContext context, StructureRecord record, TypeLayout layout, Lowered lowered) {
     var survey = new TunnelSurvey(context, record, crossed, bore, lowered);
+    survey.onGround(StructureCrossings.onGround(problem, crossed));
     survey.requireClear(context.subject());
     TunnelProfile natural = survey.profile(minCover);
     cover = TunnelCover.of(survey, natural, type.method(), minCover, asked);

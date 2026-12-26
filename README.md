@@ -1058,7 +1058,7 @@ No road component exists yet, so the tests use their own, [`tests/road`](tests/r
 component id `roadfixture` and one kind, `road`. It is installed only in the offline
 fixture site and is never published. It requires `urban_infrastructure` for `SteppedHeights`.
 
-It keeps `line`, `radius`, `width`, `kit` and two solved members that one solve gives. The
+It keeps `line`, `radius`, `width`, `fill`, `kit` and two solved members that one solve gives. The
 `formation` is in Earthworks' format, which an earthwork reads when it lists the road in `fits`.
 `solved` says what the two were solved from, since that format has room for neither: a version
 byte, 3, the digest of the road's own members and the digest of the kit's bytes. After them come the
@@ -1085,8 +1085,8 @@ under the whole width, and its blocks are not turned with the line. The fixture 
 [road kit](fixture/data/kits/road.aekit) draws gray concrete with a smooth stone edge on each side.
 
 A station stands on the ground when the highest rock or soil block under the center of the deck
-has at most 2 cells between it and the deck, and is at most 8 blocks above the deck's
-surface. The road keeps that block's height for the center of each station in
+has at most 2 cells between it and the deck, or as many as `fill` says, and is at most 8 blocks above
+the deck's surface. The road keeps that block's height for the center of each station in
 `data/stores/roadfixture/<name>/stations.tops`, and uses it again for as long as it holds the
 column. So ground that somebody digs or raises there by hand goes unnoticed until the file is
 deleted and the road solved by name. At the stations that stand the formation pins the block directly under the deck across the whole
@@ -1980,10 +1980,14 @@ The tunnel's `formation` asks the earthwork for two things in each column of a c
 * An opening over the clear space, which the earthwork keeps empty, so that solving it again over the
   built tunnel gives the same answer.
 
-Under the surface of a road in `crosses` a column never asks for ground at or above the road. Where
-the cover is there already it asks for nothing, and where it lacks, for the ground directly under
-the road, which the road's own solve asks for too. So a box under a street solves together with the
-road and an earthwork that lists both in `fits`.
+A road in `crosses` asks for the ground under itself in each column where it stands on the ground,
+whether or not it is built. In such a column the tunnel asks for the same, the ground directly under
+the deck, and states its opening there, also before the road is built. So an earthwork that lists
+both in `fits` keeps the road's ground out of the box, and the road may be built before the tunnel
+or solved together with it. The tunnel reads the road's saved `formation`, and a road that has none
+counts as one with air under it. Under such a deck, and under one that a bridge carries, a column
+asks as one with no road over it does, so that it keeps what it asked once its ground is there. It
+never asks for ground up to the deck.
 
 The ground that an earthwork put over a box reads as ground from then on, since the tunnel can't tell
 it from any other. So a column that was raised keeps its height while the tunnel still stands on it,
@@ -2014,6 +2018,15 @@ What Earthworks limits, it limits here:
 * A road that stands on the ground holds it at its own height. A tunnel that carries a road and
   rises out of the ground is fitted by an earthwork that lists the tunnel alone in `fits`, since
   with both it can stop with "conflicts with ground already fixed".
+* A road on an embankment over a box has to be built before the tunnel is solved. Solved together,
+  the earthwork stops with "The slopes cannot meet here" or "The terrain exceeds the Fill slope",
+  since a column beside the road states a height before the road's slope is there.
+* With `method = either`, the ground that a road was built on counts as cover, so a station under a
+  road that was built first can be bored. A bored station states no opening, and an earthwork that
+  lists both then lays its layers into the bore. Solve the tunnel together with the road, or use a
+  covered type.
+* A road that holds its ground at another height than directly under its deck stops the earthwork
+  with "conflicts with ground already fixed". The stop's box is at the column.
 * Water over a box stops nothing in the tunnel's solve, which stops for water that would run into the
   clear space. An earthwork stops where it would have to fill standing water over a thin roof, since
   it keeps the shore by default, and where water touches an opening.

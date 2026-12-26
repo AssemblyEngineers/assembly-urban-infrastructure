@@ -54,8 +54,9 @@ final class TunnelRows {
               TunnelRows::thin),
           new CheckRow(
               "opening_kept",
-              "Each covered column opens the clear space under a roof of two or more, and nothing in"
-                  + " the opening is anything but the tunnel's own cells or air.",
+              "Each covered column that asks for ground opens its clear space under a roof of two or"
+                  + " more, and nothing in the clear space of a covered column is anything but the"
+                  + " tunnel's own cells or air.",
               TunnelRows::unopened),
           new CheckRow(
               "liquid_kept_out",
@@ -276,8 +277,8 @@ final class TunnelRows {
   }
 
   /// The cells of a covered column that an earthwork could not keep as its opening: a clear cell
-  /// outside the opening, anything in the opening that is no air and none of the tunnel's, and an
-  /// opening or a roof under two blocks high.
+  /// outside the opening, an opening or a roof under two blocks high, and, of a column that asks
+  /// for nothing too, anything in the clear space that is no air and none of the tunnel's.
   private static List<Position> unopened(CheckCells cells) {
     Map<Position, CheckBore.Covered> asks = asks(cells);
     var unopened = new TreeSet<Position>();
@@ -291,7 +292,7 @@ final class TunnelRows {
       if (ask.from() > ask.to()) {
         continue;
       }
-      if (ask.to() - ask.from() < 1 || ask.top() - ask.to() < 2) {
+      if (ask.asks() && (ask.to() - ask.from() < 1 || ask.top() - ask.to() < 2)) {
         unopened.add(new Position(ask.at().x(), ask.from(), ask.at().z()));
       }
       for (long y = ask.from(); y <= ask.to(); y++) {

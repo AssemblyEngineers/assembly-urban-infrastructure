@@ -53,6 +53,8 @@ final class RoadSolver implements Solver {
 
   private static final BlockState AIR = new BlockState("minecraft:air", Map.of());
 
+  private static final Name FILL = new Name("fill");
+
   @Override
   public Outcome solve(Problem problem, Job job) {
     try {
@@ -60,7 +62,12 @@ final class RoadSolver implements Solver {
       Course course = Course.lay(design, problem.bounds());
       checkDeck(design, problem.element().kit(Engine.KIT));
       var ground =
-          new Ground(problem.world(), problem.bounds(), design.line(), FoundGround.of(problem));
+          new Ground(
+              problem.world(),
+              problem.bounds(),
+              design.line(),
+              FoundGround.of(problem),
+              problem.element().has(FILL) ? problem.element().integer(FILL) : Ground.FILL);
       return solution(course, ground, problem, design, job);
     } catch (Refusal refused) {
       return new Stopped(refused.getMessage(), List.of(refused.stop()));

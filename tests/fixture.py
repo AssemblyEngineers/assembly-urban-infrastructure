@@ -31,6 +31,7 @@ from fixture_runtime import ROOT, RuntimeRefused, sha, validate_runtime
 from fixture_staleness import STALENESS_CHECKS
 from fixture_structure import STRUCTURE_CHECKS
 from fixture_survey import COPY_STYLE_CHECKS
+from fixture_tunnel_roads import ROAD_TUNNEL_CHECKS
 from fixture_tunnels import TUNNEL_CHECKS, verify_tunnel_types
 from fixture_unplanned import UNPLANNED_CHECKS
 from fixture_viaduct import VIADUCT_CHECKS
@@ -296,6 +297,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *WALL_CHECKS,
         *WALL_KIND_CHECKS,
         *TUNNEL_CHECKS,
+        *ROAD_TUNNEL_CHECKS,
         *WALL_WATER_CHECKS,
         *BURIED_CHECKS,
         *LIBRARY_CHECKS,

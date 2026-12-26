@@ -23,9 +23,12 @@ import urban_infrastructure.StructureMembers;
 /// A column whose cover is there already asks for its ground as it is, and has a face on each side,
 /// so that the earthwork changes nothing beside it. One that lacks cover asks for as much over the
 /// station's highest block as makes it up, and has no face, so that the fill slopes down from it.
-/// Under the deck of a crossed road no ground is asked for at or above the deck: where the cover is
-/// there the column asks nothing and is the road's, and where it lacks, the column asks for the
-/// ground directly under the deck.
+///
+/// Under the deck of a crossed road that asks for the ground under itself there, a column asks for
+/// the ground directly under the deck, as the road does, whether or not either is built. So the
+/// earthwork that lays it knows which of it to keep empty. Under any other deck there is air or
+/// nothing is said of the ground: a column asks as one with no roadway over it does, but never for
+/// ground that would reach the deck.
 final class TunnelCover {
   private static final String COVERED = "covered";
 
@@ -36,7 +39,8 @@ final class TunnelCover {
   /// @param at the column, at height 0
   /// @param top the height of the ground it asks for
   /// @param faced whether the column is cut off from those beside it
-  /// @param from the lowest clear cell, above `to` where the column has none
+  /// @param from the lowest clear cell, above `to` where the column has none. The check looks at
+  ///   these cells of every column, whether or not it asks anything.
   /// @param to the highest clear cell
   /// @param refilled the heights over the roof that the earthwork fills again, as
   ///   [TunnelSurvey#refills] tells
@@ -55,7 +59,8 @@ final class TunnelCover {
   /// @param under the block that the count ends at, or null
   /// @param top the height of the ground it asks for, empty where it asks for none
   /// @param raised whether that is more than stands there
-  private record Fit(long cover, String under, OptionalLong top, boolean raised) {}
+  /// @param decked whether that is the ground under a roadway, which says how the ground stands
+  private record Fit(long cover, String under, OptionalLong top, boolean raised, boolean decked) {}
 
   private final boolean[] covered;
   private final List<Column> columns;
@@ -191,7 +196,8 @@ final class TunnelCover {
         continue;
       }
       long top = fit.top().getAsLong();
-      columns.add(column(survey, roof, top, fit.raised(), before.get(column)));
+      boolean faced = !fit.decked() && faced(top, fit.raised(), before.get(column));
+      columns.add(column(survey, roof, top, faced));
       tops[station] = tops[station] == TunnelProfile.NONE ? top : Math.max(tops[station], top);
     }
     var fitted = new TunnelProfile(cover, at, under);
@@ -213,43 +219,70 @@ final class TunnelCover {
     List<Long> clear = survey.clearAt(column);
     boolean unroofed = !clear.isEmpty() && clear.getLast() == roof.y();
 
-    Fit asIs = new Fit(stands.blocks(), stands.under(), OptionalLong.empty(), false);
-    if (unroofed) {
+    Fit asIs = new Fit(stands.blocks(), stands.under(), OptionalLong.empty(), false, false);
+    boolean covered = stands.blocks() >= minCover;
+    if (unroofed || !covered && !fillable) {
       return asIs;
     }
-    if (deck.isPresent()) {
+    if (deck.isPresent() && survey.onGround(column, deck.getAsLong())) {
       long under = deck.getAsLong() - roof.y();
-      boolean lacks = stands.blocks() < minCover && fillable && under >= minCover;
-      return lacks ? new Fit(under, null, OptionalLong.of(deck.getAsLong() - 1), true) : asIs;
+      if (under < minCover) {
+        return asIs;
+      }
+      var directlyUnder = OptionalLong.of(deck.getAsLong() - 1);
+      return fillable
+          ? new Fit(under, null, directlyUnder, true, true)
+          : new Fit(stands.blocks(), stands.under(), directlyUnder, false, true);
     }
-    if (stands.blocks() >= minCover) {
-      long top = ground.orElse(roof.y() + stands.blocks());
-      return new Fit(stands.blocks(), stands.under(), OptionalLong.of(top), false);
-    }
-    if (!fillable) {
+    long top = covered ? ground.orElse(roof.y() + stands.blocks()) : highest + minCover;
+    // Ground must not reach a deck that has air under it.
+    if (deck.isPresent() && top >= deck.getAsLong() - 1) {
       return asIs;
     }
-    long top = highest + minCover;
-    return new Fit(top - roof.y(), null, OptionalLong.of(top), true);
+    return covered
+        ? new Fit(stands.blocks(), stands.under(), OptionalLong.of(top), false, false)
+        : new Fit(top - roof.y(), null, OptionalLong.of(top), true, false);
+  }
+
+  /// Whether a column off a deck has faces. One that stays at its height keeps those it had, so
+  /// that what an earthwork put there is not taken for ground that may stand in a step.
+  private static boolean faced(long top, boolean raised, Formation.Row row) {
+    return row != null && row.topY() == top ? row.faceMask() != 0 : !raised;
+  }
+
+  private static Column column(TunnelSurvey survey, Position roof, long top, boolean faced) {
+    return column(survey, roof, top, faced, refilled(survey, roof, top), true);
   }
 
   private static Column column(
-      TunnelSurvey survey, Position roof, long top, boolean raised, Formation.Row row) {
+      TunnelSurvey survey,
+      Position roof,
+      long top,
+      boolean faced,
+      List<Long> refilled,
+      boolean asks) {
     var at = new Position(roof.x(), 0, roof.z());
-    // A column that stays at its height keeps its faces, so that what an earthwork put there is not
-    // taken for ground that may stand in a step. Under a deck the road says how the ground stands.
-    boolean faced = row != null && row.topY() == top ? row.faceMask() != 0 : !raised;
     List<Long> clear = survey.clearAt(at);
     long from = clear.isEmpty() ? 1 : clear.getFirst();
     long to = clear.isEmpty() ? 0 : clear.getLast();
-    return new Column(at, top, faced, from, to, refilled(survey, roof, top), true);
+    return new Column(at, top, faced, from, to, refilled, asks);
   }
 
   /// A column that asks nothing, with what an earthwork refills of the cover that it needs.
   private static Column silent(TunnelSurvey survey, Position roof, long minCover) {
     var at = new Position(roof.x(), 0, roof.z());
     List<Long> refilled = refilled(survey, roof, roof.y() + minCover);
-    return new Column(at, roof.y(), false, 1, 0, refilled, false);
+    // Of a column that is clear twice the check gets the upper room, since what lies between the
+    // two
+    // is ground.
+    List<Long> clear = survey.clearAt(at);
+    int low = clear.size() - 1;
+    while (low > 0 && clear.get(low - 1) == clear.get(low) - 1) {
+      low--;
+    }
+    long from = clear.isEmpty() ? 1 : clear.get(low);
+    long to = clear.isEmpty() ? 0 : clear.getLast();
+    return new Column(at, roof.y(), false, from, to, refilled, false);
   }
 
   /// The heights over a roof, up to a height, that an earthwork fills again.
@@ -312,7 +345,7 @@ final class TunnelCover {
   void require(String subject, TunnelSurvey survey, StructureLine line) {
     for (Column column : columns) {
       List<Long> clear = survey.clearAt(column.at());
-      if (column.open() && clear.size() != column.to() - column.from() + 1) {
+      if (column.asks() && column.open() && clear.size() != column.to() - column.from() + 1) {
         var at = new Position(column.at().x(), column.from(), column.at().z());
         String reason =
             subject

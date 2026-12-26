@@ -426,6 +426,20 @@ final class TunnelRowsTest {
     assertOnly(test.check(), "opening_kept", at(5, 14, 0));
   }
 
+  /// A column that asks nothing has no opening, and still nothing but the tunnel's own may stand in
+  /// its clear space. It needs no roof of two.
+  @Test
+  void aColumnThatAsksForNothingStillHasItsClearSpaceLookedAt() {
+    TunnelRowsTest thin = tunnel().ground(17).cover(17);
+    thin.covered.put(at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 13, 10, 12, List.of(), false));
+    assertFalse(failed(thin.check()).containsKey("opening_kept"));
+
+    TunnelRowsTest built = tunnel().ground(17).cover(17);
+    built.covered.put(
+        at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 13, 10, 14, List.of(), false));
+    assertOnly(built.check(), "opening_kept", at(5, 14, 0));
+  }
+
   @Test
   void aClearCellOutsideTheOpeningFailsIt() {
     TunnelRowsTest test = tunnel().ground(16).cover(16);

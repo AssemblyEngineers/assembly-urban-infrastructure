@@ -7,6 +7,7 @@ import static urban_infrastructure.authoring.TunnelCoverTest.asked;
 import static urban_infrastructure.authoring.TunnelCoverTest.crossing;
 import static urban_infrastructure.authoring.TunnelCoverTest.either;
 import static urban_infrastructure.authoring.TunnelCoverTest.formation;
+import static urban_infrastructure.authoring.TunnelCoverTest.standing;
 import static urban_infrastructure.authoring.TunnelCoverTest.tunnel;
 
 import earthworks.authoring.Formation;
@@ -220,12 +221,14 @@ final class TunnelPlantTest {
       planted.plant(30, z, "tall_grass");
     }
     crossing(planted.site, 76);
+    standing(planted.site, 76);
     planted.site.bridge.put("min_cover", 3L);
     planted.solveTwice("over a plant");
 
     var lowered = new Fitted(tunnel("std_covered", 72));
     lowered.line(0, END, 65, 0);
     crossing(lowered.site, 77);
+    standing(lowered.site, 77);
     lowered.site.bridge.put("min_cover", 3L);
     lowered.solveTwice("over the ground");
     lowered.line(0, END, 64, 0);

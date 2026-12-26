@@ -54,6 +54,9 @@ final class TunnelSurvey {
 
   private final List<Supports.Below> roads;
 
+  /// The blocks of the crossed roadways under which their element asks for ground.
+  private Set<Position> onGround = Set.of();
+
   private final Set<Position> grown = new HashSet<>();
 
   TunnelSurvey(
@@ -113,6 +116,16 @@ final class TunnelSurvey {
   /// Tells what the last solve asked an earthwork to keep empty.
   void opened(Map<Position, Formation.Opening> last) {
     opened = last;
+  }
+
+  /// Tells which blocks of the crossed roadways lie on ground that their element asks for.
+  void onGround(Set<Position> decks) {
+    onGround = decks;
+  }
+
+  /// Whether the roadway whose surface is at a height in a column asks for the ground under it.
+  boolean onGround(Position column, long deck) {
+    return onGround.contains(new Position(column.x(), deck, column.z()));
   }
 
   /// The highest natural rock or soil above a height in a column, which an earthwork leaves as it

@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.List;
@@ -261,27 +264,6 @@ final class TunnelCoverTest {
   }
 
   @Test
-  void underACrossedRoadNoGroundIsAskedAtOrAboveItsSurface() {
-    BridgeSite site = tunnel("std_covered", 73);
-    crossing(site, 75);
-
-    Formation.Decoded asked = formation(solved(site));
-
-    assertEquals(Map.of(74, 7L, 75, 7 * END), tops(asked));
-    assertTrue(asked.rows().stream().allMatch(row -> (row.topY() == 74) == (row.x() == 30)));
-
-    // Where the ground under the road is there already, the columns are the road's alone.
-    site.ground = (_, _) -> 74;
-    asked = formation(solved(site));
-    assertTrue(asked.rows().stream().noneMatch(row -> row.x() == 30));
-    assertTrue(asked.openings().stream().noneMatch(opening -> opening.x() == 30));
-
-    crossing(site, 74);
-    site.ground = (_, _) -> 73;
-    assertStops(site, "has 1 block of ground over its lining at station 30", "path");
-  }
-
-  @Test
   void aCrossedRoadWithOpenAirUnderItNamesNothingOverTheCover() {
     BridgeSite site = tunnel("std_covered", 73);
     crossing(site, 75);
@@ -298,6 +280,147 @@ final class TunnelCoverTest {
     site.road.put("line", List.of(new Position(30, surface, -20), new Position(30, surface, 20)));
     site.road.put("width", 1L);
     site.bridge.put("crosses", List.of("road"));
+  }
+
+  /// Gives the crossed road a formation that asks for the ground under its deck, as a road that
+  /// stands on the ground there does.
+  static void standing(BridgeSite site, long surface) {
+    var formation = Formation.builder();
+    for (int z = -20; z <= 20; z++) {
+      formation.column(30, z, Math.toIntExact(surface - 1), 9);
+    }
+    var bytes = new ByteArrayOutputStream();
+    try {
+      formation.writeTo(bytes);
+    } catch (IOException impossible) {
+      throw new UncheckedIOException(impossible);
+    }
+    site.roadFiles.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+  }
+
+  /// The tunnel states what the road states, with its own opening, before the ground under the road
+  /// is there and after, so that no earthwork lays the road's ground into its clear space.
+  @Test
+  void aColumnUnderARoadThatStandsAsksTheSameBeforeAndAfterTheGroundIsThere() {
+    BridgeSite site = tunnel("std_covered", 73);
+    crossing(site, 75);
+    standing(site, 75);
+
+    Formation.Decoded before = formation(solved(site));
+    assertEquals(Map.of(74, 7L, 75, 7 * END), tops(before));
+    assertTrue(before.rows().stream().allMatch(row -> (row.topY() == 74) == (row.x() == 30)));
+    assertTrue(
+        before.rows().stream().filter(row -> row.x() == 30).allMatch(row -> row.faceMask() == 0));
+    assertEquals(
+        5,
+        before.openings().stream()
+            .filter(opening -> opening.x() == 30 && opening.fromY() == 65 && opening.toY() == 71)
+            .count());
+
+    site.ground = (_, _) -> 74;
+    Formation.Decoded after = formation(solved(site));
+    assertEquals(
+        before.rows().stream().filter(row -> row.x() == 30).toList(),
+        after.rows().stream().filter(row -> row.x() == 30).toList());
+    assertEquals(
+        before.openings().stream().filter(opening -> opening.x() == 30).toList(),
+        after.openings().stream().filter(opening -> opening.x() == 30).toList());
+
+    crossing(site, 74);
+    standing(site, 74);
+    site.ground = (_, _) -> 73;
+    assertStops(site, "has 1 block of ground over its lining at station 30", "path");
+  }
+
+  /// The check looks at the clear space of a column that asks for nothing too.
+  @Test
+  void aColumnThatAsksForNothingHandsTheCheckItsClearSpace() {
+    BridgeSite site = tunnel("std_covered", 73);
+    crossing(site, 76);
+    site.ground = (_, _) -> 75;
+
+    var read = new TunnelStructure[1];
+    new StructureSolver((problem, before) -> read[0] = TunnelStructure.read(problem, before))
+        .solve(site.problem(), null);
+
+    var silent =
+        read[0].bore().orElseThrow().covered().stream()
+            .filter(column -> column.at().x() == 30 && column.from() <= column.to())
+            .toList();
+    assertEquals(5, silent.size());
+    assertTrue(
+        silent.stream()
+            .allMatch(column -> !column.asks() && column.from() == 65 && column.to() == 71));
+  }
+
+  /// A column that asks nothing may be clear twice, as where the line climbs round over itself
+  /// under a road. The ground between the two rooms is no block in either.
+  @Test
+  void aSilentColumnThatIsClearTwiceIsNotHeldToTheGroundBetween() {
+    BridgeSite site = tunnel("std_covered", 63);
+    site.bridge.put(
+        "path",
+        List.of(
+            new Position(0, 40, 0),
+            new Position(90, 40, 0),
+            new Position(90, 40, 30),
+            new Position(10, 52, 30),
+            new Position(10, 52, -12)));
+    // The road lies over the ground where it says nothing of it, so these columns ask nothing.
+    site.road.put("line", List.of(new Position(10, 64, -20), new Position(10, 64, 20)));
+    site.road.put("width", 9L);
+    site.bridge.put("crosses", List.of("road"));
+
+    var asked = formation(solved(site));
+
+    assertTrue(asked.rows().stream().noneMatch(row -> row.x() == 10 && row.z() == 0));
+  }
+
+  /// A road laid over a column that had faces takes them away, so that its slopes can meet the
+  /// column.
+  @Test
+  void aColumnThatARoadNewlyStandsOnLosesItsFaces() {
+    BridgeSite site = tunnel("std_covered", 73);
+    site.ground = (_, _) -> 75;
+    Solution open = solved(site);
+    assertTrue(formation(open).rows().stream().allMatch(row -> row.faceMask() != 0));
+    site.build(accept(site, open));
+
+    crossing(site, 76);
+    standing(site, 76);
+
+    var under = formation(solved(site)).rows().stream().filter(row -> row.x() == 30).toList();
+    assertEquals(7, under.size());
+    assertTrue(under.stream().allMatch(row -> row.topY() == 75 && row.faceMask() == 0));
+  }
+
+  /// A road that a bridge carries, or one that says nothing of the ground, has air under it. The
+  /// columns under it ask for no ground up to it, and the same before and after theirs is there.
+  @Test
+  void aColumnUnderADeckWithAirNeverAsksForGroundUpToIt() {
+    BridgeSite site = tunnel("std_covered", 73);
+    crossing(site, 78);
+
+    Solution first = solved(site);
+    Formation.Decoded before = formation(first);
+    assertEquals(Map.of(75, 7 * (END + 1)), tops(before));
+    site.build(accept(site, first));
+
+    site.ground = (_, _) -> 75;
+    Formation.Decoded after = formation(solved(site));
+    assertEquals(before.rows(), after.rows());
+    assertEquals(before.openings(), after.openings());
+
+    // Ground that reaches the deck is not asked for, whoever put it there.
+    crossing(site, 76);
+    after = formation(solved(site));
+    assertTrue(after.rows().stream().noneMatch(row -> row.x() == 30));
+    assertTrue(after.openings().stream().noneMatch(opening -> opening.x() == 30));
+
+    // Here the least cover would reach the deck, so it cannot be made up.
+    crossing(site, 75);
+    site.ground = (_, _) -> 73;
+    assertStops(site, "has 0 blocks of ground over its lining at station 30", "path");
   }
 
   @Test

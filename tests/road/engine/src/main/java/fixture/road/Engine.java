@@ -38,6 +38,7 @@ public final class Engine implements Component {
   private static final Name LINE = new Name("line");
   private static final Name RADIUS = new Name("radius");
   private static final Name WIDTH = new Name("width");
+  private static final Name FILL = new Name("fill");
   private static final Name FORMATION = new Name("formation");
   private static final Name SOLVED = new Name("solved");
 
@@ -77,6 +78,7 @@ public final class Engine implements Component {
                 new Member(LINE, Member.Type.POSITIONS),
                 Member.optional(RADIUS, Member.Type.INTEGERS),
                 new Member(WIDTH, Member.Type.INTEGER),
+                Member.optional(FILL, Member.Type.INTEGER),
                 Member.kitFile(KIT),
                 Member.optional(Member.choice(STREET, "no", "yes", "taken", "raised")),
                 Member.optional(CROSSED, Member.Type.INTEGERS),
