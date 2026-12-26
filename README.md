@@ -1897,7 +1897,13 @@ goes up to the bed of its side. The chamber's floor is at the lower bed, and the
 water, all sources.
 
 A head wall ties into ground that stands as high as the water beside it, or stops the solve. A water
-that stands higher than the land around the lock needs its banks built first.
+that stands higher than the land around the lock needs its banks built first. The ground under the
+chamber floor has to be solid too: over a cave there, the earthwork that fits the lock stops, saying
+that it would fill part of an existing cave. Move the lock off it.
+
+Deleting a lock from the design leaves its blocks in the world, and an earthwork over them then stops
+at them as at anything built. To take a built lock out, roll back the plan that built it with
+`ae rollback` first, and delete it then.
 
 The walls, sills and gates seal in the formation, so an earthwork that lists the lock and both bodies
 in `fits` takes them as the banks between the two waters. The check reads `chamber_closed`,
@@ -1909,25 +1915,35 @@ The lock has two [slots](#slots), `upper_gate` and `lower_gate`, with a place in
 opening, over the sill, facing along the path. A part of another kind that fills the opening from its
 place takes the cells that the lock's gate or water has there, since its role is of a higher class.
 
-With `gates = none` the lock leaves its own gates out, so that an extension, for a mod such as Create,
-can bind working ones to the slots. With nothing bound, both openings are open: the upper water runs
-into the chamber and out into the lower water. The lock still solves, and its summary and the plan
-report say so and name the empty slots. The two gate rows are skipped. The earthwork takes the
-openings as spills.
+With `gates = none` the lock leaves its own gates out, so that an extension, for a mod such as
+Create, can bind working ones to the slots. With nothing bound, both openings are open: the upper
+water runs into the chamber and out into the lower water. With `chamber = upper` the chamber's water
+then has nothing to hold it, and runs out of the lower end once the lock is built. The lock still
+solves, and its summary and the plan report say so and name the empty slots. The two gate rows are
+skipped. The earthwork takes the openings as spills.
 
 Where an opening goes below the surface of the lower water, the lock writes water there, since the
 game would make sources of those cells, and a rollback would leave them behind. The cells above are
-left empty. Water that flows in the lock's cells once it is built stops no later solve.
+left empty. Water that flows into a cell of the lock that holds no block once it is built stops no
+later solve.
 
-Whether a bound part closes a gate is not the lock's to judge. The Engine also gives the lock no way
-to read which slot a part names, so the warning comes only where nothing at all is bound to the lock.
-With anything bound, the summary names what is bound and says that a slot no part fills is open. A
+Whether a bound part closes a gate is not the lock's to judge, and the lock cannot tell which of its
+two gates a part stands in. It warns only where nothing at all is bound to it. With anything bound,
+its summary names what is bound and says that a slot no part fills is open, so look at both gates. A
 solid lock does not become stale when a part is added. An open one does, since its warning asks what
 is bound.
 
-Once a part's blocks stand in a gate, the lock solves over them for as long as something is bound to
-it. Taking such a part out of the design leaves its blocks standing, and the lock then stops at them
-as at anybody's block: roll back the plan that placed them first.
+Once a bound part's blocks have been applied to the world, the lock solves over them. It knows them
+from the receipts of the plans that `ae` applied to the site, so it needs those receipts and the
+part still in the design. Any other block that is placed or broken in a gate opening, or above one,
+stops the next solve, even one of the same kind as the part's. The stop names the block and says
+what belongs there.
+
+Taking a part out of the design leaves its blocks standing, and the lock then stops at them. Put the
+lock's own blocks back where the part stood: its gate blocks in a solid lock, and in an open one
+water up to the surface of the lower water and nothing above it. Or roll back the plan that placed
+the part with `ae rollback`. That takes back all else that the plan built too, and the next plan
+builds what is still in the design again. Either way the lock then solves.
 
 ## Tunnels
 
