@@ -158,6 +158,7 @@ NATURAL = {"minecraft:" + name for name in (
     "air", "bedrock", "brown_mushroom", "dirt", "grass_block", "gravel", "sand", "stone", "water",
     "oak_leaves", "oak_log")}
 CLEAR = 7
+TALL_PLANTS = ("minecraft:tall_grass", "minecraft:large_fern")
 USES = ("earthworks", "urban_infrastructure")
 ROADS = (*USES, "roadfixture")
 
@@ -176,6 +177,9 @@ def registry(snapshot):
     level = {"default": {"level": "0"}, "properties": {"level": list(map(str, range(16)))}}
     for name in ("water", "lava"):
         listed["blocks"]["minecraft:" + name] = family(False) | {"states": level}
+    halves = {"default": {"half": "lower"}, "properties": {"half": ["lower", "upper"]}}
+    for name in TALL_PLANTS:
+        listed["blocks"][name] = family(False) | {"states": halves}
     mods = dict(listed["mods"])
     for one in listed["blocks"].values():
         mods.setdefault(one["mod"], "1.0")
@@ -997,6 +1001,48 @@ def a_covered_road(runtime, target):
     print("covered a road, with an earthwork that fits the tunnel, then the road too")
 
 
+def half_plants(world):
+    """The halves of plants of two blocks that stand without their other half."""
+    alone = []
+    for (x, y, z), there in world.items():
+        if there["block"] in TALL_PLANTS:
+            other = y + 1 if there["properties"]["half"] == "lower" else y - 1
+            if world.get((x, other, z), AIR)["block"] != there["block"]:
+                alone.append((x, y, z))
+    return alone
+
+
+def under_tall_plants(runtime, target):
+    """A covered tunnel and its earthwork under tall grass and large ferns. The line is raised a
+    block at a time, so that the plants stand over its roof, then in it, then partly in its clear
+    space, and it is then shortened, lowered and taken away. Each change solves, plans nothing
+    when solved again, and leaves no half of a plant."""
+    columns = (
+        (12, 24, "minecraft:tall_grass"), (30, 21, "minecraft:large_fern"),
+        (52, 24, "minecraft:large_fern"), (52, 26, "minecraft:tall_grass"))
+    steps = (
+        ("half in the roof", ((8, -38, 24), (55, -38, 24))),
+        ("all in the roof", ((8, -37, 24), (55, -37, 24))),
+        ("partly in the clear space", ((8, -36, 24), (55, -36, 24))),
+        ("shorter", ((8, -36, 24), (40, -36, 24))),
+        ("lower", ((8, -38, 24), (40, -38, 24))),
+        ("taken away", ((4, -52, 40), (14, -52, 40))))
+    with private_site(target) as site:
+        ground = Ground(runtime, site, flat)
+        ground.place({
+            (x, SURFACE + up, z): {"block": name, "properties": {"half": half}}
+            for x, z, name in columns for up, half in ((1, "lower"), (2, "upper"))})
+        ground.write(earthwork(), "grade.ae")
+        for label, path in steps:
+            ground.write(tunnel(path, "type = std_covered"))
+            ground.accept()
+            ground.build(notices=FILLED)
+            assert half_plants(ground.now()) == [], (label, half_plants(ground.now()))
+            ground.accept()
+            assert ground.plan(notices=FILLED) == {}, (label, "solves to the same answer")
+    print("covered tall plants, raised, shortened, lowered and took the tunnel away")
+
+
 def water_over_a_box(runtime, target):
     """A pond over a box with cover enough is left as it is. Where the ground under it is thin, the
     tunnel solves and the earthwork stops, since it keeps the shore."""
@@ -1030,6 +1076,7 @@ def water_over_a_box(runtime, target):
 TUNNEL_CHECKS = (
     *(functools.partial(a_covered_line, shape) for shape in COVERED_LINES),
     a_box_under_shallow_ground,
+    under_tall_plants,
     bored_between_two_covered_ends,
     one_opening_in_a_column,
     a_covered_road,

@@ -463,10 +463,10 @@ final class TunnelStructure extends StructureDesign {
     cover.claim(formation);
   }
 
-  /// The half of a plant over the roof of a covered column, where an earthwork puts the ground.
+  /// The plants over the roof of a covered column and those in part of its clear space.
   @Override
   boolean givesUp(Position half) {
-    return cover.over(half);
+    return cover.givesUp(half);
   }
 
   private void requireCover(StructureContext context) {
