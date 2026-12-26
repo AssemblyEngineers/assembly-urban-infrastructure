@@ -13,6 +13,7 @@ import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
+import urban_infrastructure.StructureMembers;
 
 /// Reads a type element and checks what the Engine cannot: ranges, which fields belong together and
 /// names that have to differ. `docs/types.md` lists the stops under "The structure and its type". A
@@ -115,10 +116,23 @@ final class TypeReader {
       element.has(new Name(marker));
     } catch (IllegalArgumentException undeclared) {
       String wanted = kind.name().toLowerCase(java.util.Locale.ROOT) + "_type";
-      throw new Refusal(
+      var refusal =
+          new Refusal(
               "The element " + name.text() + ", named as a type, is not a " + wanted + ".",
-              problem.bounds())
-          .at(new StopSubject(problem.element().name(), new Name("type")));
+              problem.bounds());
+      // The Engine fails a solve whose stop names a member that the element does not have.
+      if (namedByTypeMember(problem.element(), name)) {
+        refusal.at(new StopSubject(problem.element().name(), StructureMembers.TYPE.name()));
+      }
+      throw refusal;
+    }
+  }
+
+  private static boolean namedByTypeMember(Element element, Name type) {
+    try {
+      return element.elementOrDefault(StructureMembers.TYPE).equals(type);
+    } catch (IllegalArgumentException noSuchMember) {
+      return false;
     }
   }
 

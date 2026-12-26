@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.Refusal;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.Name;
+import urban_infrastructure.StructureMembers;
 
 /// A `bridge_type`, `wall_type` or `tunnel_type` element, read and checked as `docs/types.md` in
 /// the repository says. [TypeLayout] lays it out.
@@ -33,7 +34,10 @@ public final class StructureType {
   /// @param name the type element's name
   /// @param kind the kind that the caller's structure takes
   /// @throws Refusal when the element is not a type of that kind, or a value or a name in it is one
-  ///   the contract does not allow
+  ///   the contract does not allow. For an element of the wrong kind it names the member
+  ///   [StructureMembers#TYPE] of the solved element, where that member names the type. A caller
+  ///   that took the name from another member adds that one with `Refusal.at`, which leaves an
+  ///   address that is already given
   public static StructureType read(Problem problem, Name name, Kind kind) {
     return new StructureType(TypeReader.read(problem, name, kind));
   }

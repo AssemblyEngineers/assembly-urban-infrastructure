@@ -67,6 +67,14 @@ final class TestStructure {
               if (method.getName().equals("name")) {
                 return name;
               }
+              if (method.getName().equals("elementOrDefault")) {
+                // No element member of this fake has a default, as for one that it leaves out.
+                Object named = members.get(((Member) arguments[0]).name().text());
+                if (named == null) {
+                  throw new IllegalArgumentException("the member is unset and has no default");
+                }
+                return named;
+              }
               if (method.getName().equals("numberOrDefault")) {
                 // max_grade is the one number with a default.
                 String member = ((Member) arguments[0]).name().text();

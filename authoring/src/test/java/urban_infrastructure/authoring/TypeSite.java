@@ -61,7 +61,12 @@ final class TypeSite {
   private TypeSite() {}
 
   static Problem problem(Map<String, Element> types) {
-    Element structure = TestStructure.element(TestStructure.ARCH, Map.of());
+    return problem(types, Map.of());
+  }
+
+  /// As [#problem(Map)], with the members of the structure that reads the types.
+  static Problem problem(Map<String, Element> types, Map<String, Object> members) {
+    Element structure = TestStructure.element(TestStructure.ARCH, members);
     return (Problem)
         Proxy.newProxyInstance(
             Problem.class.getClassLoader(),
