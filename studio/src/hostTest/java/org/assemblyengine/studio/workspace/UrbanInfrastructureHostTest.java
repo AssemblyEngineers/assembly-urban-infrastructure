@@ -247,9 +247,10 @@ class UrbanInfrastructureHostTest {
           "post.ae",
           "carries = road",
           "side = both",
-          "offset = 4",
+          "offset = 5",
           "every = 8",
-          "part = lamp_single");
+          "part = lamp_single",
+          "faces = road");
       var placed = edt(() -> window.design("post.ae"));
       assertFalse(placed.contains("path") || placed.contains("slot"), placed);
 
@@ -286,7 +287,8 @@ class UrbanInfrastructureHostTest {
           "carries = bridge_1",
           "slot = parapet",
           "every = 8",
-          "part = lamp_single");
+          "part = lamp_single",
+          "faces = road");
 
       solveAndAccept(window, "fixtures_1");
     }
