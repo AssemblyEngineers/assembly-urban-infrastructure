@@ -86,6 +86,17 @@ final class FixtureLanesTest {
     assertEquals(List.of(1L), boards(beside("sign", 13, lanes, 0).solvedFile(), 0));
   }
 
+  /// Where the lanes leave the line out, a part beside it does not take the line for a road: one
+  /// past the line from the only lanes turns to them, and one too far from them finds no road.
+  @Test
+  void aLineThatIsNoLaneIsNoRoadBesideAPart() {
+    var solved = beside("sign", 25, lanes(8, 10), 5).solvedFile();
+
+    assertEquals(List.of(6L), boards(solved, 5));
+    assertEquals(List.of(), boards(solved, -5));
+    assertEquals("0 1 no_roadway_there", FixtureSite.skips(solved, Fixtures.PART_ENTRY).getFirst());
+  }
+
   @Test
   void anEmptyTableIsNoRoadwayAtAll() {
     var sign = beside("sign", 13, Set.of(), 0);
