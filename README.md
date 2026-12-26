@@ -2298,9 +2298,10 @@ The survey reads the blocks in a fixed order.
    of the kit.
 5. Spacings and fractions of the span are recovered. A support at every n stations stays `every`,
    with `spacing = fixed` and `start` where the supports stand a fixed distance apart that no even
-   spacing gives. Supports with a section of the kit at them are spaced evenly even then, since a
-   section has no fixed spacing. One or two supports of a long span, and every support under an
-   arch, become fractions.
+   spacing gives. Supports whose middles stand at the same stations are written with the same places,
+   and a section of the kit at supports of a fixed spacing is written with that spacing, so the legs
+   of a bent and what is on them stay together on a line of any length. One or two supports of a long
+   span, and every support under an arch, become fractions.
 
 A kit's sections and braces are turned to the way a bridge runs. What guides, supports, caps and
 walls are made of is laid as the kit writes it, so where such a block points some way (a stair, a
@@ -2326,18 +2327,19 @@ take it out of the box, or draw it by hand. The summary counts the found blocks 
 draws a block and none was found, and the found blocks that it draws as another block or state, with
 cells for each.
 
-The summary also says what was read and what was not placed, with cells. Where a new bridge on the
-found line has to write more than the type and the kit, it says so: `max_grade` for a line steeper
-than 1 in 6, and `in_water = yes` where water stands beside what is built. What stands on the road
-and is not of the bridge, and the paving of a street below, are named and not copied. Where a
-support holds several blocks, is hollow or has an opening, the summary says what is drawn in its
-place. A box that cuts what is built, at its floor too, says so. Natural blocks that lie on the
-bridge, such as a road of gravel or a hedge, are taken for ground, counted and not copied. A box with
-nothing built in it, or with nothing that
-reads as a deck, stops with a reason. A block that the site's registry does not list stops at once
-with its position. So does a block of the kit that no kit of the site can hold, which is one that
-joins its neighbors, as a fence or a stair does, with no block pack to say how. Each such block has
-a stop of its own, with its name and the place of the first.
+Where the type laid on the found line lacks legs, or has them in another place, the summary says so
+in its first line. The summary also says what was read and what was not placed, with cells. Where a
+new bridge on the found line has to write more than the type and the kit, it says so: `max_grade`
+for a line steeper than 1 in 6, and `in_water = yes` where water stands beside what is built. What
+stands on the road and is not of the bridge, and the paving of a street below, are named and not
+copied. Where a support holds several blocks, is hollow or has an opening, the summary says what is
+drawn in its place. A box that cuts what is built, at its floor too, says so. Natural blocks that
+lie on the bridge, such as a road of gravel or a hedge, are taken for ground, counted and not
+copied. A box with nothing built in it, or with nothing that reads as a deck, stops with a reason. A
+block that the site's registry does not list stops at once with its position. So does a block of the
+kit that no kit of the site can hold, which is one that joins its neighbors, as a fence or a stair
+does, with no block pack to say how. Each such block has a stop of its own, with its name and the
+place of the first.
 
 The summary then says what a new bridge on the found line meets that the type cannot answer. The
 bridge that was read has to go first. Paving under it stays, so it has to go too or be named in

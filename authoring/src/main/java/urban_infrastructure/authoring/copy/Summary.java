@@ -31,6 +31,7 @@ final class Summary {
       BridgeComparison compared,
       BoxReader.Read read) {
     var summary = new Summary();
+    summary.lacking(shape, compared);
     summary.found(shape, name);
     summary.compared(compared);
     notes.stream().distinct().forEach(summary.lines::add);
@@ -42,6 +43,58 @@ final class Summary {
     summary.data(read);
     summary.resting(shape, read);
     return new Written(String.join("\n", summary.lines), summary.stops);
+  }
+
+  /// The legs that the copy does not have where they were found, which comes before all else. A leg
+  /// is one of those when half its blocks or more are missing there.
+  private void lacking(Shape shape, BridgeComparison compared) {
+    var missing = new java.util.HashSet<Position>();
+    compared.missing().forEach(cell -> missing.add(cell.where()));
+    var stations = new java.util.HashMap<Integer, List<Cell>>();
+    shape
+        .reading()
+        .grid()
+        .all()
+        .forEach(cell ->
+            stations.computeIfAbsent(cell.at().t(), station -> new ArrayList<>()).add(cell));
+    var lacking = new ArrayList<Position>();
+    int legs = 0;
+    Deck deck = shape.deck();
+    for (Support support : shape.supports()) {
+      for (Leg leg : support.legs()) {
+        var columns = new ArrayList<Integer>(List.of(leg.o()));
+        if (support.both()) {
+          columns.add(deck.left() + deck.right() - leg.to());
+        }
+        for (int from : columns) {
+          var held = new ArrayList<Position>();
+          for (int station = leg.first(); station <= leg.last(); station++) {
+            stations.getOrDefault(station, List.of()).stream()
+                .filter(cell -> cell.at().o() >= from && cell.at().o() < from + leg.wide())
+                .filter(cell -> cell.at().dy() <= leg.top())
+                .forEach(cell -> held.add(cell.where()));
+          }
+          legs++;
+          var gone = held.stream().filter(missing::contains).toList();
+          if (!gone.isEmpty() && 2 * gone.size() >= held.size()) {
+            lacking.add(gone.getFirst());
+          }
+        }
+      }
+    }
+    if (!lacking.isEmpty()) {
+      place(
+          "The copy does not stand on its legs as this bridge does: "
+              + lacking.size()
+              + " of the "
+              + legs
+              + " legs "
+              + (lacking.size() == 1
+                  ? "is missing from the copy or stands"
+                  : "are missing from the copy or stand")
+              + " somewhere else in it",
+          lacking);
+    }
   }
 
   private void found(Shape shape, String name) {

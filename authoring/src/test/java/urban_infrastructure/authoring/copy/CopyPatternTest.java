@@ -149,7 +149,7 @@ class CopyPatternTest {
   }
 
   @Test
-  void supportsWithHaunchesAreNotWrittenWithAFixedSpacing() {
+  void supportsWithHaunchesAreWrittenWithAFixedSpacingAndSoIsTheirSection() {
     var site = deck();
     for (int x : new int[] {7, 17, 27, 37}) {
       site.fill(box(x, 1, -2, x + 1, 7, -2), "stone_bricks");
@@ -160,10 +160,35 @@ class CopyPatternTest {
 
     var proposal = proposal(site);
 
-    assertFalse(
-        member(proposal, "supports").contains("spacing = fixed"), member(proposal, "supports"));
+    String supports = member(proposal, "supports");
+    String sections = member(proposal, "sections");
+    String spacing = "every = 10 spacing = fixed start = 7";
+    assertTrue(supports.contains(spacing), supports);
+    assertTrue(sections.contains(spacing + " long = 2"), sections);
+    String summary = proposal.summary();
+    assertTrue(summary.contains("haunch_1 of the kit, drawn there."), summary);
+    assertFalse(summary.contains("No spacing puts"), summary);
+    assertFalse(summary.contains("Missing,"), summary);
+    assertFalse(summary.contains("Added,"), summary);
+    assertFalse(summary.contains("legs are missing"), summary);
+  }
+
+  @Test
+  void legsThatTheCopyMovesAreTheFirstThingItSays() {
+    var site = deck();
+    // The even spacing nearest to these stands each leg a station back, so half of it is missing.
+    for (int x : new int[] {9, 17, 24}) {
+      site.fill(box(x, 1, -2, x + 1, 7, -2), "stone_bricks");
+      site.fill(box(x, 1, 2, x + 1, 7, 2), "stone_bricks");
+    }
+
+    String summary = proposal(site).summary();
+
     assertTrue(
-        proposal.summary().contains("A fixed spacing would stand them there"), proposal.summary());
+        summary.startsWith(
+            "The copy does not stand on its legs as this bridge does: 6 of the 6 legs are missing"
+                + " from the copy or stand somewhere else in it, for example at ("),
+        summary);
   }
 
   @Test

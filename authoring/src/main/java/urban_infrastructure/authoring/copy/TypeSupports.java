@@ -9,11 +9,18 @@ import urban_infrastructure.authoring.Places;
 import urban_infrastructure.words.SupportStations;
 
 /// The records of a type's supports and what it says of its abutments.
+///
+/// Supports whose middles stand at the same stations are written with the same places, so that the
+/// legs of a bent stay together on a line of any length.
 final class TypeSupports {
+  /// One record for each leg, at its fraction of the length.
+  private static final Spacing EACH = new Spacing(0, false);
+
   private final Deck deck;
   private final int length;
   private final Guides guides;
   private final List<Member> members;
+  private final List<Support> supports;
   private final Roles roles;
   private final List<String> notes;
 
@@ -26,6 +33,18 @@ final class TypeSupports {
   ///
   /// @param lower whether it is the lower part of legs that another record draws whole
   private record Written(int top, String part, boolean rock, boolean lower, String text) {}
+
+  /// How the supports of one list of stations are laid out.
+  ///
+  /// @param every the spacing of their records, or 0 for a record at each leg
+  /// @param fixed whether it is a fixed one
+  private record Spacing(int every, boolean fixed) {}
+
+  /// The spacing of the supports whose middles stand at each list of stations.
+  private final java.util.Map<List<Integer>, Spacing> spacings = new java.util.HashMap<>();
+
+  /// The fields of a fixed spacing, for each support that is written with one.
+  private final java.util.Map<Support, String> fixedFields = new java.util.HashMap<>();
 
   /// The names of each support's records, for the braces on it.
   private final List<List<String>> names = new ArrayList<>();
@@ -42,6 +61,7 @@ final class TypeSupports {
     this.deck = shape.deck();
     this.length = shape.length();
     this.members = shape.members();
+    this.supports = shape.supports();
     this.guides = guides;
     this.roles = roles;
     this.notes = notes;
@@ -66,6 +86,11 @@ final class TypeSupports {
     return spaced.getOrDefault(support, support.legs());
   }
 
+  /// The fields that say the places of a support's records, where they are of a fixed spacing.
+  Optional<String> fixedSpacing(Support support) {
+    return Optional.ofNullable(fixedFields.get(support));
+  }
+
   /// The names of the records of a support.
   List<String> names(int support) {
     return names.get(support);
@@ -76,16 +101,14 @@ final class TypeSupports {
   }
 
   /// Writes the records of a support.
-  ///
-  /// @param dressed whether a section of the kit is drawn at its stations
-  void add(Support support, boolean dressed) {
+  void add(Support support) {
     Leg leg = support.first();
     centered.add(!support.both() && leg.o() <= deck.right() && leg.to() >= deck.left());
     String word = word(support, held(leg));
     String role = roles.of(word, leg.block());
     String foot = leg.lower() == null ? null : roles.of("base", leg.lower().block());
     var own = new ArrayList<String>();
-    for (Place place : places(support, dressed)) {
+    for (Place place : places(support)) {
       Leg at = place.leg();
       // The lower part comes first, since a bridge draws the first of two that share their cells.
       if (foot != null) {
@@ -259,36 +282,22 @@ final class TypeSupports {
   /// Where one record stands, and the leg that it is read from.
   private record Place(String written, Leg leg) {}
 
-  /// Where a support's records stand: one record that repeats, where the legs are three or more at
-  /// an even spacing or at a fixed distance, else one at each leg's fraction of the length. A
-  /// section has no fixed spacing, so legs that one stands at are not written with one.
-  private List<Place> places(Support support, boolean dressed) {
-    List<Integer> starts = support.legs().stream().map(Leg::first).toList();
+  /// Where a support's records stand: one record that repeats, as the supports of its stations are
+  /// spaced, else one at each leg's fraction of the length.
+  private List<Place> places(Support support) {
     int thick = support.first().thick();
-    boolean inside = starts.getFirst() > 0 && starts.getLast() + thick <= length;
-    if (!fractions && starts.size() >= 3 && inside) {
-      int even = evenly(starts, thick);
-      Optional<Place> apart = even > 0 ? Optional.empty() : apart(support.first(), starts);
-      if (apart.isPresent() && !dressed) {
-        notes.add(
-            "The supports stand "
-                + (starts.get(1) - starts.get(0))
-                + " blocks apart, the first at station "
-                + middleOf(support.first())
-                + ", which no even spacing does. They are written with spacing = fixed, so a new"
-                + " bridge counts those stations from the start of its path.");
-        return List.of(apart.get());
-      }
-      int every = even > 0 ? even : nearly(starts, apart.isPresent());
-      if (every > 0) {
-        List<Long> places = Places.even(length, every, thick);
-        spaced.put(
-            support,
-            places.subList(1, Math.max(1, places.size() - 1)).stream()
-                .map(at -> support.first().at(Math.toIntExact(at)))
-                .toList());
-        return List.of(new Place("every = " + every, support.first()));
-      }
+    Spacing spacing = spacings.computeIfAbsent(middles(support), this::spacing);
+    if (spacing.fixed()) {
+      String written =
+          "every = " + spacing.every() + " spacing = fixed start = " + middleOf(support.first());
+      fixedFields.put(support, written);
+      return List.of(new Place(written, support.first()));
+    }
+    if (spacing.every() > 0) {
+      spaced.put(
+          support,
+          inner(support, spacing.every()).stream().map(at -> support.first().at(at)).toList());
+      return List.of(new Place("every = " + spacing.every(), support.first()));
     }
     return support.legs().stream()
         .map(leg -> new Place("at = " + fraction(leg.first(), thick).written(), leg))
@@ -304,54 +313,95 @@ final class TypeSupports {
         : new Fraction(2L * start + thick - 1, 2L * length);
   }
 
-  /// The record of legs that stand a fixed distance apart, from the first one found to the last
-  /// that the line has room for, which no even spacing stands there. Empty where they do not.
-  private Optional<Place> apart(Leg first, List<Integer> starts) {
-    int every = starts.get(1) - starts.get(0);
-    int start = middleOf(first);
-    List<Integer> places =
-        Places.fixed(length, every, start, first.thick()).stream().map(Long::intValue).toList();
-    if (!places.equals(starts)) {
-      return Optional.empty();
-    }
-    return Optional.of(new Place("every = " + every + " spacing = fixed start = " + start, first));
-  }
-
   /// The station of the middle of a leg as `start` counts it, of an even length the earlier one.
   private static int middleOf(Leg leg) {
     return leg.first() + (leg.thick() - 1) / 2;
   }
 
-  /// The even spacing that stands supports at exactly these stations, of several the one nearest to
-  /// the found spacing, or 0.
-  private int evenly(List<Integer> starts, int thick) {
+  private static List<Integer> middles(Support support) {
+    return support.legs().stream().map(TypeSupports::middleOf).toList();
+  }
+
+  /// How all the supports whose middles stand at these stations are laid out, with what the summary
+  /// says of them. Three legs or more that stand within the line are repeated: at an even spacing
+  /// that stands them there, else at a fixed one that does, else at an even spacing that moves them
+  /// a little.
+  private Spacing spacing(List<Integer> middles) {
+    var group = supports.stream().filter(support -> middles(support).equals(middles)).toList();
+    boolean inside =
+        group.stream()
+            .allMatch(
+                support -> support.first().first() > 0 && support.legs().getLast().last() < length);
+    if (fractions || middles.size() < 3 || !inside) {
+      return EACH;
+    }
+    int even = evenly(group);
+    if (even > 0) {
+      return new Spacing(even, false);
+    }
+    int every = middles.get(1) - middles.get(0);
+    if (group.stream().allMatch(support -> fixed(support, every))) {
+      notes.add(
+          "The supports stand "
+              + every
+              + " blocks apart, the first at station "
+              + middles.getFirst()
+              + ", which no even spacing does. They are written with spacing = fixed, so a new"
+              + " bridge counts those stations from the start of its path.");
+      return new Spacing(every, true);
+    }
+    return nearly(group, middles);
+  }
+
+  /// The first station of each support of an even spacing but the two at the ends.
+  private List<Integer> inner(Support support, int every) {
+    List<Long> places = Places.even(length, every, support.first().thick());
+    return places.subList(1, Math.max(1, places.size() - 1)).stream().map(Long::intValue).toList();
+  }
+
+  /// Whether the legs of a support stand a fixed distance apart, from the first one found to the
+  /// last that the line has room for.
+  private boolean fixed(Support support, int every) {
+    Leg first = support.first();
+    return Places.fixed(length, every, middleOf(first), first.thick()).stream()
+        .map(Long::intValue)
+        .toList()
+        .equals(starts(support));
+  }
+
+  private static List<Integer> starts(Support support) {
+    return support.legs().stream().map(Leg::first).toList();
+  }
+
+  /// The even spacing that stands each of these supports at exactly its stations, of several the
+  /// one nearest to the found spacing, or 0.
+  private int evenly(List<Support> group) {
     int best = 0;
     long off = Long.MAX_VALUE;
+    int thick = group.stream().mapToInt(support -> support.first().thick()).max().orElseThrow();
     for (int every = Math.max(1, thick); every <= length; every++) {
-      List<Long> places = Places.even(length, every, thick);
-      long bays = places.size() - 1L;
-      var inner = places.subList(1, Math.toIntExact(Math.max(1, bays)));
-      if (inner.stream().map(Long::intValue).toList().equals(starts)
-          && Math.abs(every * bays - length) < off) {
-        off = Math.abs(every * bays - length);
-        best = every;
+      int tried = every;
+      if (group.stream().allMatch(support -> inner(support, tried).equals(starts(support)))) {
+        long bays = group.getFirst().legs().size() + 1L;
+        if (Math.abs(every * bays - length) < off) {
+          off = Math.abs(every * bays - length);
+          best = every;
+        }
       }
     }
     return best;
   }
 
   /// The mean of spacings that differ by two at most, as an even spacing that moves the supports,
-  /// else 0.
-  ///
-  /// @param apart whether a fixed spacing would stand them where they are
-  private int nearly(List<Integer> starts, boolean apart) {
+  /// else a record for each leg.
+  private Spacing nearly(List<Support> group, List<Integer> middles) {
     var gaps = new ArrayList<Integer>();
-    for (int i = 1; i < starts.size(); i++) {
-      gaps.add(starts.get(i) - starts.get(i - 1));
+    for (int i = 1; i < middles.size(); i++) {
+      gaps.add(middles.get(i) - middles.get(i - 1));
     }
     var spread = gaps.stream().mapToInt(Integer::intValue).summaryStatistics();
     if (spread.getMax() - spread.getMin() > 2) {
-      return 0;
+      return EACH;
     }
     int mean = (int) Math.round(spread.getAverage());
     notes.add(
@@ -360,15 +410,11 @@ final class TypeSupports {
                 ? Integer.toString(spread.getMin())
                 : "from " + spread.getMin() + " to " + spread.getMax())
             + " blocks apart, the first at station "
-            + starts.getFirst()
+            + starts(group.getFirst()).getFirst()
             + ". They are written as one every "
             + mean
-            + ", which a new bridge lays out from its own length."
-            + (apart
-                ? " A fixed spacing would stand them there, and the sections at the supports cannot"
-                    + " follow one."
-                : ""));
-    return mean;
+            + ", which a new bridge lays out from its own length.");
+    return new Spacing(mean, false);
   }
 
   /// The fields of the type that say which ends stand on a wall and what it is, and a support at

@@ -100,11 +100,7 @@ final class BridgeProposal {
     deck();
     guides.members(shape.members());
     var supports = new TypeSupports(shape, guides, roles, notes);
-    var dressed = new java.util.TreeSet<Integer>();
-    shape.ornaments().sections().forEach(found -> dressed.add(found.support()));
-    for (int index = 0; index < shape.supports().size(); index++) {
-      supports.add(shape.supports().get(index), dressed.contains(index));
-    }
+    shape.supports().forEach(supports::add);
     var abutments = supports.abutments(shape.abutments());
     int clear = clear();
     var braces = new TypeBraces(deck, guides, supports, kit, clear);
@@ -172,8 +168,29 @@ final class BridgeProposal {
           "What stands at the stations of the supports besides them is the section "
               + name
               + " of the kit, "
-              + section(name, supports.drawn(support), top));
+              + supports
+                  .fixedSpacing(support)
+                  .map(spacing -> section(name, support, spacing, top))
+                  .orElseGet(() -> section(name, supports.drawn(support), top)));
     }
+  }
+
+  /// Writes the record that draws a section along the whole line at the places of supports of a
+  /// fixed spacing, which it follows on a line of any length, and returns what the summary says of
+  /// it.
+  private String section(String name, Support support, String spacing, int height) {
+    String guide = guides.stretch(name + "_line", Fraction.NONE, new Fraction(1, 1), height);
+    int thick = support.first().thick();
+    sections.add(
+        "{ section = "
+            + name
+            + " follows = "
+            + guide
+            + " "
+            + spacing
+            + (thick == 1 ? "" : " long = " + thick)
+            + " }");
+    return "drawn there.";
   }
 
   /// Writes the records that draw a section at the stations of a support's legs, and returns what
