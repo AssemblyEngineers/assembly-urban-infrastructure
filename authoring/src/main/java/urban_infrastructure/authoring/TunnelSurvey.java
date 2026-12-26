@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -126,7 +125,12 @@ final class TunnelSurvey {
   ///
   /// @throws Refusal naming the first void that is longer
   void requireShortVoids(String subject, long most, String type) {
-    boolean[] open = open();
+    var open = new boolean[line.stations().size()];
+    for (Position at : cells) {
+      if (context.block(at).filter(state -> empty(state.block())).isPresent()) {
+        open[station(column(at))] = true;
+      }
+    }
     int from = -1;
     for (int station = line.first(); station <= line.last() + 1; station++) {
       boolean inVoid = station <= line.last() && open[station];
@@ -139,26 +143,6 @@ final class TunnelSurvey {
         from = -1;
       }
     }
-  }
-
-  /// The stations where the tunnel breaks into a void: a cell of it there was air or held a liquid.
-  private boolean[] open() {
-    var open = new boolean[line.stations().size()];
-    for (Position at : cells) {
-      if (context.block(at).filter(state -> empty(state.block())).isPresent()) {
-        open[station(column(at))] = true;
-      }
-    }
-    return open;
-  }
-
-  /// The columns, at height 0, of the stations that are in a void. The air of the void over the
-  /// lining there is passed over, so that the cover is what lies over the void.
-  Set<Position> hollow() {
-    boolean[] open = open();
-    return columns.keySet().stream()
-        .filter(column -> open[station(column)])
-        .collect(Collectors.toSet());
   }
 
   private Refusal voided(String subject, int from, int to, long most, String type) {
@@ -180,51 +164,71 @@ final class TunnelSurvey {
   }
 
   /// The cover over the lining at each station of the stretch: the least, over the columns of that
-  /// station, of the unbroken solid blocks directly over the tunnel's highest cell there, natural
-  /// or built, the surface of a crossed roadway among them. A column is read up to the first block
-  /// that is not solid, or the top of the site. At a station in a void the count starts over the
-  /// void's air and plants.
-  TunnelProfile profile() {
+  /// station, of what lies over the tunnel's highest cell there.
+  ///
+  /// @param least the cover that the tunnel needs
+  TunnelProfile profile(long least) {
     int length = line.last() - line.first() + 1;
     var cover = new long[length];
     var at = new Position[length];
     var under = new String[length];
     Arrays.fill(cover, Long.MAX_VALUE);
-    Set<Position> hollow = hollow();
     for (Map.Entry<Position, long[]> column : columns.entrySet()) {
       int station = station(column.getKey()) - line.first();
       var roof = new Position(column.getKey().x(), column.getValue()[1], column.getKey().z());
-      long count = 0;
-      String stopper = null;
-      for (long y = roof.y() + 1; y <= top() && stopper == null; y++) {
-        var above = new Position(roof.x(), y, roof.z());
-        // A roadway's surface ends the count, since its road clears what stands over it.
-        if (planned.contains(above)) {
-          count++;
-          break;
-        }
-        String block = context.block(above).map(BlockState::block).orElse("");
-        boolean air = SupportBlocks.AIR.contains(block);
-        if (count == 0
-            && hollow.contains(column.getKey())
-            && context.block(above).filter(CheckBore::loose).isPresent()) {
-          continue;
-        }
-        if (context.block(above).filter(CheckBore::covers).isPresent()) {
-          count++;
-        } else if (air || block.isEmpty()) {
-          break;
-        } else {
-          stopper = block;
-        }
-      }
-      if (count < cover[station]) {
-        cover[station] = count;
+      Cover here = over(roof, least);
+      if (here.blocks() < cover[station]) {
+        cover[station] = here.blocks();
         at[station] = roof;
-        under[station] = stopper;
+        under[station] = here.under();
       }
     }
     return new TunnelProfile(cover, at, under);
+  }
+
+  /// The cover over one column: the first unbroken run of at least `least` solid blocks over the
+  /// cell, natural or built, or the longest run where none is that long. Air and plants, as in a
+  /// dry cave, are passed over, and the count starts anew above them. The surface of a crossed
+  /// roadway is the last block that counts, since its road clears what stands over it. Water, lava,
+  /// any other block that is not solid and the top of the site end the count.
+  private Cover over(Position roof, long least) {
+    long count = 0;
+    long longest = 0;
+    // The first block over the longest run, and the highest solid block that was met.
+    long end = roof.y() + 1;
+    long solid = roof.y();
+    long y = roof.y() + 1;
+    for (; y <= top(); y++) {
+      var above = new Position(roof.x(), y, roof.z());
+      boolean surface = planned.contains(above);
+      Optional<BlockState> there = context.block(above);
+      if (surface || there.filter(CheckBore::covers).isPresent()) {
+        count++;
+        solid = y;
+        if (count > longest) {
+          longest = count;
+          end = y + 1;
+        }
+        if (surface) {
+          break;
+        }
+      } else if (count < least && there.filter(CheckBore::loose).isPresent()) {
+        count = 0;
+      } else {
+        break;
+      }
+    }
+    var first = new Position(roof.x(), end, roof.z());
+    // Over a run that ends at a road's surface lies nothing that cut it short.
+    if (planned.contains(new Position(roof.x(), end - 1, roof.z()))) {
+      return new Cover(longest, null);
+    }
+    Optional<BlockState> cut = context.block(first);
+    if (cut.filter(CheckBore::loose).isPresent()) {
+      boolean sky = y > top() && solid < end;
+      return new Cover(longest, sky ? TunnelProfile.SKY : TunnelProfile.CAVE);
+    }
+    return new Cover(longest, cut.map(BlockState::block).orElse(null));
   }
 
   private int station(Position column) {
@@ -264,6 +268,9 @@ final class TunnelSurvey {
     }
     return !context.natural().test(block);
   }
+
+  /// The cover of one column and what lies over it.
+  private record Cover(long blocks, String under) {}
 
   private Refusal refuse(String reason, Position at) {
     return new Refusal(reason, new Box(at, at)).at(line.source());

@@ -206,14 +206,115 @@ final class TunnelSolverTest {
     assertTrue(solution.summary().contains("19: 17, 20: 14, 21 to 40: 17."), solution.summary());
   }
 
+  /// The floor of a cave from two blocks under the top of the lining, which is at 73, to three over
+  /// it.
   @Test
-  void airOverTheRoofElsewhereIsNoCover() {
-    BridgeSite site = tunnel();
-    for (long z = -3; z <= 3; z++) {
-      site.blocks.put(new Position(30, 74, z), "minecraft:air");
-    }
+  void aCaveJustOverTheRoofIsPassedOver() {
+    for (long floor = 71; floor <= 76; floor++) {
+      BridgeSite site = tunnel();
+      fill(site, floor, floor + 5, "minecraft:air");
 
-    assertStops(site, "has 0 blocks of ground over its lining at station 30", "path");
+      solved(site);
+    }
+  }
+
+  @Test
+  void cavesOverEachOtherArePassedOver() {
+    BridgeSite site = tunnel();
+    fill(site, 74, 76, "minecraft:air");
+    fill(site, 78, 80, "minecraft:air");
+
+    Solution solution = solved(site);
+
+    assertTrue(solution.summary().contains("19: 17, 20 to 27: 10, 28"), solution.summary());
+  }
+
+  @Test
+  void waterInACaveEndsTheCount() {
+    BridgeSite site = tunnel();
+    fill(site, 74, 79, "minecraft:air");
+    fill(site, 74, 74, "minecraft:water");
+
+    assertStops(site, "Above that is minecraft:water. Move the line deeper.", "path");
+  }
+
+  @Test
+  void aPitOpenToTheSkyOverOneBlockStops() {
+    BridgeSite site = tunnel();
+    fill(site, 75, 90, "minecraft:air");
+
+    assertStops(
+        site,
+        "has 1 block of ground over its lining at station 20, at [20, 74, -3], and needs 2. Above"
+            + " that is open sky. Move the line deeper.",
+        "path");
+  }
+
+  @Test
+  void aStopUnderACaveNamesIt() {
+    BridgeSite site = tunnel();
+    fill(site, 75, 89, "minecraft:air");
+
+    assertStops(site, "Above that is a cave. Move the line deeper.", "path");
+  }
+
+  /// Deeper adds nothing under this cave at first, since the top of the lining is in it.
+  @Test
+  void aStopWithTheTopOfTheLiningInACaveAsksOnlyToMoveIt() {
+    BridgeSite site = tunnel();
+    fill(site, 71, 86, "minecraft:air");
+    fill(site, 88, 89, "minecraft:air");
+
+    assertStops(site, "Above that is a cave. Move the line.", "path");
+  }
+
+  @Test
+  void theSurfaceOfACrossedRoadCountsOverACave() {
+    BridgeSite site = tunnel();
+    site.ground = (x, _) -> x >= 20 && x <= 27 ? 79 : 90;
+    fill(site, 74, 78, "minecraft:air");
+    site.road.put("line", List.of(new Position(23, 80, -20), new Position(23, 80, 20)));
+    site.road.put("width", 9L);
+    assertStops(site, "has 1 block of ground over its lining at station 20", "path");
+
+    site.bridge.put("crosses", List.of("road"));
+
+    solved(site);
+  }
+
+  @Test
+  void theSurfaceOfACrossedRoadIsTheLastBlockThatCounts() {
+    BridgeSite site = tunnel();
+    site.road.put("line", List.of(new Position(30, 74, -20), new Position(30, 74, 20)));
+    site.road.put("width", 1L);
+    solved(site);
+
+    site.bridge.put("crosses", List.of("road"));
+
+    assertStops(site, "and needs 2. Move the line deeper.", "path");
+  }
+
+  /// The end lies four stations past the corner, on a leg that turns back at 124 degrees.
+  @Test
+  void aTunnelThatEndsJustPastAHairpinSolves() {
+    BridgeSite site =
+        carrying(
+            List.of(new Position(4, 64, 6), new Position(44, 64, 6), new Position(24, 64, 40)));
+    site.bridge.put("from", 6L);
+    site.bridge.put("to", 44L);
+
+    solved(site);
+  }
+
+  /// Fills the columns over the stations 20 to 27, as wide as the lining, between two heights.
+  private static void fill(BridgeSite site, long bottom, long top, String block) {
+    for (long x = 20; x <= 27; x++) {
+      for (long y = bottom; y <= top; y++) {
+        for (long z = -4; z <= 4; z++) {
+          site.blocks.put(new Position(x, y, z), block);
+        }
+      }
+    }
   }
 
   @Test
@@ -235,7 +336,7 @@ final class TunnelSolverTest {
       site.blocks.put(new Position(30, 75, z), "minecraft:oak_leaves");
     }
 
-    assertStops(site, "Above that is minecraft:oak_leaves.", "path");
+    assertStops(site, "Above that is open sky.", "path");
   }
 
   @Test

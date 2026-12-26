@@ -6,11 +6,17 @@ import org.assemblyengine.extension.api.space.Position;
 /// the solve's summary and for whatever draws the line. A station that no column of the tunnel
 /// belongs to has no entry, which is a `cover` of [#NONE].
 ///
-/// @param cover the unbroken solid blocks directly over the lining
+/// @param cover the first unbroken run of at least `min_cover` solid blocks over the lining, or the
+///   longest run where none is that long
 /// @param at the highest cell of the tunnel in the column that has that least, or null
-/// @param under the block that the count ended at there, or null where it was air or nothing
+/// @param under what lies over that run there: a block, [#CAVE] or [#SKY], or null where it is a
+///   road's surface or the top of the site
 record TunnelProfile(long[] cover, Position[] at, String[] under) {
   static final long NONE = Long.MAX_VALUE;
+
+  static final String CAVE = "a cave";
+
+  static final String SKY = "open sky";
 
   /// The first station, counted from the first, with less than `least` blocks, or -1.
   int firstBelow(long least) {

@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -99,9 +100,6 @@ final class TunnelStructure extends StructureDesign {
 
   /// The ground over the lining, once the site is looked at.
   private TunnelProfile profile;
-
-  /// The columns where the tunnel breaks into a void, once the site is looked at.
-  private Set<Position> hollow = Set.of();
 
   private TunnelStructure(
       Problem problem,
@@ -356,7 +354,9 @@ final class TunnelStructure extends StructureDesign {
     laid.forEach((column, heights) ->
         columns.addAll(passes(column, heights, near(along, column, near), 4 * near)));
     Set<Position> planned =
-        crossed.stream().flatMap(road -> road.cells().stream()).collect(Collectors.toSet());
+        crossed.stream()
+            .flatMap(road -> road.cells().stream())
+            .collect(Collectors.toCollection(LinkedHashSet::new));
     return Optional.of(
         new CheckBore(
             columns,
@@ -364,8 +364,7 @@ final class TunnelStructure extends StructureDesign {
             List.of(mouth(line.first(), -1), mouth(line.last(), 1)),
             width + 2,
             minCover,
-            planned,
-            hollow));
+            planned));
   }
 
   /// The stations within `near` of a column along x and z, in order along the line.
@@ -427,26 +426,15 @@ final class TunnelStructure extends StructureDesign {
     return Optional.of(new CheckBore.Column(at, lowest, highest, pass));
   }
 
-  /// The end at a station, `out` being -1 at the near one and 1 at the far one. At or near an end
-  /// of the path the way out is that of the leg there. An end further inside a carried road's path
-  /// takes it from the stations on both sides, which an arc does not turn.
+  /// The end at a station, `out` being -1 at the near one and 1 at the far one. The way out of it
+  /// is along the leg of the line that it is on, as the layout takes it.
   private CheckBore.Mouth mouth(int station, int out) {
     List<Position> corners = line.corners();
-    List<Position> stations = line.stations();
-    int past = stations.size() - 1 - station;
-    int span = Math.min(8, Math.min(station, past));
-    Position from;
-    Position to;
-    if (span >= 4) {
-      from = stations.get(station - out * span);
-      to = stations.get(station + out * span);
-    } else {
-      int inner = station < past ? 1 : corners.size() - 2;
-      int end = station < past ? 0 : corners.size() - 1;
-      from = corners.get(inner);
-      to = corners.get(end);
-    }
-    return new CheckBore.Mouth(stations.get(station), to.x() - from.x(), to.z() - from.z());
+    Position at = line.stations().get(station);
+    int leg = Closing.leg(corners, at);
+    Position from = corners.get(leg);
+    Position to = corners.get(leg + 1);
+    return new CheckBore.Mouth(at, out * (to.x() - from.x()), out * (to.z() - from.z()));
   }
 
   @Override
@@ -462,12 +450,11 @@ final class TunnelStructure extends StructureDesign {
     var survey = new TunnelSurvey(context, record, crossed, bore, lowered);
     survey.requireClear(context.subject());
     survey.requireShortVoids(context.subject(), type.spec().tunnel().maxVoid(), type.name().text());
-    profile = survey.profile();
-    hollow = survey.hollow();
-    requireCover(context.subject());
+    profile = survey.profile(minCover);
+    requireCover(context);
   }
 
-  private void requireCover(String subject) {
+  private void requireCover(StructureContext context) {
     int station = profile.firstBelow(minCover);
     if (station < 0) {
       return;
@@ -476,8 +463,12 @@ final class TunnelStructure extends StructureDesign {
     Position roof = profile.at()[station];
     var above = new Position(roof.x(), roof.y() + 1, roof.z());
     String under = profile.under()[station];
+    // Deeper adds the block at the top of the lining to what is under a cave, where there was one.
+    boolean deeper =
+        !TunnelProfile.CAVE.equals(under)
+            || context.block(roof).filter(CheckBore::covers).isPresent();
     String reason =
-        subject
+        context.subject()
             + " has "
             + cover
             + (cover == 1 ? " block" : " blocks")
@@ -488,7 +479,7 @@ final class TunnelStructure extends StructureDesign {
             + ", and needs "
             + minCover
             + (under == null ? "" : ". Above that is " + under)
-            + ". Move the line deeper.";
+            + (deeper ? ". Move the line deeper." : ". Move the line.");
     throw new Refusal(reason, new Box(above, above)).at(line.source());
   }
 

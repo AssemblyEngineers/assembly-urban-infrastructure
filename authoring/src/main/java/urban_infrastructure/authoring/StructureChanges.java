@@ -8,6 +8,7 @@ import earthworks.authoring.VegetationClearing;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -161,7 +162,7 @@ record StructureChanges(
       List<VegetationClearing.Clear> clears,
       Set<Position> set,
       Set<Position> halves) {
-    Set<Position> keptEmpty = Set.copyOf(context.design().emptied());
+    Set<Position> keptEmpty = new LinkedHashSet<>(context.design().emptied());
     var cells = new TreeMap<Position, SolvedCell>(ORDER);
     for (VegetationClearing.Clear clear : clears) {
       Position at = clear.cell();

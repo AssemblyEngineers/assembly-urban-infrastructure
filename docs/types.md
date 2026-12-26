@@ -931,6 +931,12 @@ and floor of two, with a rib every 6 blocks and a light set into the roof every 
 A tunnel can give `min_cover` itself, and its own value wins. Neither may be below 2, since
 Earthworks stops on a thinner roof over an opening. A tunnel can give `clear_width` the same way.
 
+The ground over the roof of a bore is the first run of at least `min_cover` solid blocks on each
+other over its lining, or the longest run where none is that long. Air and plants, as in a dry cave
+over the roof, are passed over, and the count starts anew above them. Water, lava, any other block
+that does not fill its cell and the top of the site end the count. `max_void` is about something
+else: the stations in a row where the bore itself runs through a void.
+
 The [`tunnel`](../README.md#tunnels) kind bores a type with `method = bored` or `either`. It does not
 build covered tunnels or portals yet, so a type with `method = covered` stops the solve and both ends
 are left flush.

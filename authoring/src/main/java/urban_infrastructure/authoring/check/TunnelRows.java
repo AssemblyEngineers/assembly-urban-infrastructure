@@ -135,7 +135,7 @@ final class TunnelRows {
             clear.contains(next)
                 || cells.request().carried().contains(next)
                 || cells.set().containsKey(next) && !air(cells.set().get(next).state())
-                || mouth(cells, at, next);
+                || mouth(cells, next);
         if (!closed) {
           open.add(next);
         }
@@ -167,25 +167,15 @@ final class TunnelRows {
     return lacking;
   }
 
-  /// Whether a cell beside the clear space lies out of an end of the line: beyond the end, or one
-  /// step outward from a clear cell of the last two blocks before it. On a slant the mouth is a
-  /// stair of cells, some of which lie a little behind the end.
-  private static boolean mouth(CheckCells cells, Position from, Position next) {
+  /// Whether a cell beside the clear space lies out of an end of the line. On a slant the mouth is
+  /// a stair of cells, so the step into such a cell may go sideways.
+  private static boolean mouth(CheckCells cells, Position next) {
     long reach = bore(cells).reach();
     return bore(cells).mouths().stream()
         .anyMatch(mouth -> {
           long x = next.x() - mouth.end().x();
           long z = next.z() - mouth.end().z();
-          long away = Math.max(Math.abs(x), Math.abs(z));
-          if (away > reach) {
-            return false;
-          }
-          long beyond = x * mouth.dx() + z * mouth.dz();
-          long outward = (next.x() - from.x()) * mouth.dx() + (next.z() - from.z()) * mouth.dz();
-          long length = mouth.dx() * mouth.dx() + mouth.dz() * mouth.dz();
-          // A stair lies within half the width of the clear space, which is half the reach.
-          return beyond > 0
-              || outward > 0 && away <= reach / 2 + 2 && beyond * beyond <= 4 * length;
+          return Math.max(Math.abs(x), Math.abs(z)) <= reach && x * mouth.dx() + z * mouth.dz() > 0;
         });
   }
 
@@ -199,35 +189,36 @@ final class TunnelRows {
     }
     var thin = new ArrayList<Position>();
     tops.forEach((column, top) -> {
-      if (cover(cells, column, top) < bore(cells).minCover()) {
+      if (!covered(cells, column, top)) {
         thin.add(new Position(column.x(), top, column.z()));
       }
     });
     return thin;
   }
 
-  /// The solid blocks directly over a column's highest cell, up to the least that is asked. Air,
-  /// water, lava, leaves and plants end the count, as does a cell the snapshot lacks, and the
-  /// surface of a crossed roadway is the last that counts. Where the tunnel is in a void, the air
-  /// and plants over it are passed over first.
-  private static long cover(CheckCells cells, Position column, long top) {
-    boolean hollow = bore(cells).hollow().contains(column);
+  /// Whether the ground over a column's highest cell is as thick as is asked: somewhere over it,
+  /// before the count ends, lie that many solid blocks on each other. Air and plants are passed
+  /// over, and the count starts anew above them. The surface of a crossed roadway is the last block
+  /// that counts. Water, lava, any other block that is not solid and a cell that the snapshot lacks
+  /// end the count.
+  private static boolean covered(CheckCells cells, Position column, long top) {
+    long least = bore(cells).minCover();
     long count = 0;
-    for (long y = top + 1; count < bore(cells).minCover(); y++) {
+    for (long y = top + 1; count < least; y++) {
       var at = new Position(column.x(), y, column.z());
       if (bore(cells).planned().contains(at)) {
-        return count + 1;
+        return count + 1 >= least;
       }
       Optional<BlockState> there = cells.block(at);
-      if (hollow && count == 0 && there.filter(CheckBore::loose).isPresent()) {
-        continue;
+      if (there.filter(CheckBore::covers).isPresent()) {
+        count++;
+      } else if (there.filter(CheckBore::loose).isPresent()) {
+        count = 0;
+      } else {
+        return false;
       }
-      if (there.filter(CheckBore::covers).isEmpty()) {
-        break;
-      }
-      count++;
     }
-    return count;
+    return true;
   }
 
   /// The liquid that stands in the clear space, or beside or over a cell of it where it would get

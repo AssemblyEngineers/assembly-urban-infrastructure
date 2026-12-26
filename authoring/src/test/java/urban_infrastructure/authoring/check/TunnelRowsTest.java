@@ -31,7 +31,11 @@ final class TunnelRowsTest {
   private final Map<Position, BlockState> world = new HashMap<>();
   private final List<CheckBore.Column> columns = new ArrayList<>();
   private final Set<Position> planned = new HashSet<>();
-  private final Set<Position> hollow = new HashSet<>();
+
+  private final List<CheckBore.Mouth> mouths =
+      new ArrayList<>(
+          List.of(
+              new CheckBore.Mouth(at(0, 9, 0), -1, 0), new CheckBore.Mouth(at(10, 9, 0), 1, 0)));
 
   private TunnelRowsTest bored() {
     for (long x = 0; x <= 10; x++) {
@@ -55,16 +59,7 @@ final class TunnelRowsTest {
     var cells = new HashMap<Position, LoweredCell>();
     lining.forEach(
         (where, part) -> cells.put(where, new LoweredCell(part.content(), Optional.of(part))));
-    var bore =
-        new CheckBore(
-            columns,
-            3,
-            List.of(
-                new CheckBore.Mouth(at(0, 9, 0), -1, 0), new CheckBore.Mouth(at(10, 9, 0), 1, 0)),
-            5,
-            2,
-            planned,
-            hollow);
+    var bore = new CheckBore(columns, 3, mouths, 5, 2, planned);
     var natural =
         Set.of(
             "minecraft:air",
@@ -164,10 +159,22 @@ final class TunnelRowsTest {
   }
 
   @Test
-  void airWaterLeavesAndPlantsAreNoCover() {
-    for (String block : List.of("air", "water", "oak_leaves", "short_grass", "torch")) {
+  void waterAndATorchEndTheCount() {
+    for (String block : List.of("water", "torch")) {
       TunnelRowsTest test = tunnel();
       test.world.put(at(5, 14, 0), state("minecraft:" + block));
+
+      assertOnly(test.check(), "cover", at(5, 13, 0));
+    }
+  }
+
+  @Test
+  void airLeavesAndPlantsUpToTheSkyOverOneBlockAreNoCover() {
+    for (String block : List.of("air", "oak_leaves", "short_grass")) {
+      TunnelRowsTest test = tunnel();
+      for (long y = 15; y <= 127; y++) {
+        test.world.put(at(5, y, 0), state("minecraft:" + block));
+      }
 
       assertOnly(test.check(), "cover", at(5, 13, 0));
     }
@@ -197,12 +204,34 @@ final class TunnelRowsTest {
   }
 
   @Test
-  void theAirOfAVoidOverTheTunnelIsPassedOver() {
+  void cavesOverTheTunnelArePassedOver() {
     TunnelRowsTest test = tunnel();
-    test.world.put(at(5, 14, 0), state("minecraft:air"));
-    test.hollow.add(at(5, 0, 0));
+    for (long y : new long[] {14, 16, 17, 18}) {
+      test.world.put(at(5, y, 0), state("minecraft:air"));
+    }
 
     assertEquals(Map.of(), failed(test.check()));
+  }
+
+  @Test
+  void blocksThatACavePartsAreNotCountedTogether() {
+    TunnelRowsTest test = tunnel();
+    test.world.put(at(5, 15, 0), state("minecraft:air"));
+    for (long y = 17; y <= 127; y++) {
+      test.world.put(at(5, y, 0), state("minecraft:air"));
+    }
+
+    assertOnly(test.check(), "cover", at(5, 13, 0));
+  }
+
+  /// The far mouth of a line on a slant: the block one short of the end lies behind it.
+  @Test
+  void aBlockOpenBesideASlantedMouthFailsIt() {
+    TunnelRowsTest test = tunnel();
+    test.mouths.set(1, new CheckBore.Mouth(at(10, 9, 0), 2, 1));
+    test.lining.remove(at(9, 11, 2));
+
+    assertOnly(test.check(), "lining_continuous", at(9, 11, 2));
   }
 
   @Test

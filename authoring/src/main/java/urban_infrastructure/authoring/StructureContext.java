@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.NaturalGround;
+import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -33,7 +34,7 @@ record StructureContext(
   /// what the site and the kind add.
   Predicate<String> natural() {
     Predicate<String> listed = SupportWorld.naturalBlocks(ground);
-    Set<String> also = Set.copyOf(design.alsoNatural());
+    Set<String> also = new LinkedHashSet<>(design.alsoNatural());
     return block -> listed.test(block) || also.contains(block);
   }
 

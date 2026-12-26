@@ -1531,7 +1531,9 @@ a tunnel that carries a road takes the road's heights. The lining goes round it 
 `lining`, or as the kit section that `section` names draws it. Ribs and lights are the records of the
 type's `rib` and `sections`, spaced from both ends. A carried road's deck stays the road's, and the
 lining is built round it. The clear space stands over every block of that deck, also where a slanted
-or curved end of the road steps past the width, so no lining stands on the road.
+or curved end of the road steps past the width, so no lining stands on the road inside the tunnel. At
+a slanted or bent end a few blocks of the lining can stand on the edge of the road just outside the
+mouth, since a tunnel is cut across the line.
 
 The tunnel takes blocks only where its lining and its clear space are. Whatever stands above the
 lining is left alone. Where it does build, it takes natural ground, as Earthworks tells it, and also
@@ -1543,16 +1545,17 @@ reaches into the bore is felled whole, and a vine that hangs through it is clear
 length.
 
 The review gives the length, the least cover and where it is, and the cover by station, with stations
-counted from the start of the tunnel. Cover is the unbroken run of solid blocks directly over the
-lining, natural or built, up to the top of the site. Air, water, lava, logs, leaves, plants and
-blocks that do not fill their cell, such as torches and rails, end the count. Where the tunnel
-breaks into a cave or other void, the void's air and plants over the lining are passed over, and the
-cover is what lies on top of the void. The surface of a road in `crosses` counts whether it is built
-yet or not.
+counted from the start of the tunnel. Cover is the first run of at least `min_cover` solid blocks on
+each other over the lining, natural or built, or the longest run where none is that long. Air, logs,
+leaves and plants, as in a dry cave over the roof, are passed over, and the count starts anew above
+them. Water, lava, any other block that does not fill its cell, such as a torch or a rail, and the
+top of the site end the count. The surface of a road in `crosses` counts whether it is built yet or
+not, and is the last block that does.
 
 A solve stops for these, and names the block or the stations:
 
-* a station with less cover than `min_cover`, water over a thin roof among them
+* a station with less cover than `min_cover`, water or an open pit over a thin roof among them.
+  The stop names what cut the count short
 * a block that somebody built where the lining or the clear space would be. Where such a block is
   ground on this site, list it in `extra_natural` of `settings earthworks`, which also makes it bear
   for supports across the site

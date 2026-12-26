@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring.check;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -18,16 +20,13 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param minCover the least solid blocks over the lining
 /// @param planned the blocks of the surface of each crossed roadway, which count as solid whether
 ///   they are built yet or not
-/// @param hollow the columns, at height 0, where the tunnel breaks into a void, over which the
-///   void's air is passed over
 public record CheckBore(
     List<Column> columns,
     long height,
     List<Mouth> mouths,
     long reach,
     long minCover,
-    Set<Position> planned,
-    Set<Position> hollow) {
+    Set<Position> planned) {
   /// The blocks that fill less than their cell and hold up no ground.
   private static final Pattern LOOSE =
       Pattern.compile(
@@ -41,8 +40,7 @@ public record CheckBore(
   public CheckBore {
     columns = List.copyOf(columns);
     mouths = List.copyOf(mouths);
-    planned = Set.copyOf(planned);
-    hollow = Set.copyOf(hollow);
+    planned = Collections.unmodifiableSet(new LinkedHashSet<>(planned));
     if (height < 1) {
       throw new IllegalArgumentException("a clear space is a block high or more, not " + height);
     }
@@ -58,8 +56,8 @@ public record CheckBore(
         && !LOOSE.matcher(state.block()).matches();
   }
 
-  /// Whether a block in a void over the lining is passed over on the way to what lies on top of the
-  /// void: air, or a plant such as the crown of a tree that stands in the void.
+  /// Whether the cover count passes over a block and starts anew above it: air, as in a dry cave,
+  /// or a plant such as the crown of a tree that stands there.
   public static boolean loose(BlockState state) {
     return CheckCells.air(state) || CheckCells.plant(state);
   }

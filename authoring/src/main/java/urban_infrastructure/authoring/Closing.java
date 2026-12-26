@@ -207,6 +207,14 @@ final class Closing {
   private End end(int station, int sign) {
     Position at = frame.request.line().stations().get(station);
     List<Position> corners = frame.request.line().corners();
+    int leg = leg(corners, at);
+    Position from = corners.get(leg);
+    Position to = corners.get(leg + 1);
+    return new End(at, sign * (to.x() - from.x()), sign * (to.z() - from.z()));
+  }
+
+  /// Which leg of the line a block is on: the one nearest to it in plan, the first of two as near.
+  static int leg(List<Position> corners, Position at) {
     int nearest = 0;
     double least = Double.MAX_VALUE;
     for (int i = 0; i + 1 < corners.size(); i++) {
@@ -216,9 +224,7 @@ final class Closing {
         least = away;
       }
     }
-    Position from = corners.get(nearest);
-    Position to = corners.get(nearest + 1);
-    return new End(at, sign * (to.x() - from.x()), sign * (to.z() - from.z()));
+    return nearest;
   }
 
   /// The square of the level distance from a block to a leg.
