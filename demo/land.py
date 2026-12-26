@@ -7,11 +7,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
 
 from proof.terrain import Land  # noqa: E402
 
-CHUNKS = (17, 17)
+CHUNKS = (17, 22)
 BASE = 7
 RIVER = (166, 233)
 STREAM = (190, 205)
 LAKE = (166, 221)
+# The x of the two mouths, and the corner x and z of the terrace.
+TUNNEL = (28, 112)
+TERRACE = (220, 320)
 
 
 def ramp(value, low, high):
@@ -43,6 +46,12 @@ def surface(x, z):
     # The hills that the S curve and the steep ramp end on.
     height += 31 * ramp(x, 130, 161) * (1 - ramp(x, 180, 215)) * ridge(z, 244, 271, 12)
     height += 25 * ramp(x, 238, 263) * ridge(z, 184, 200, 6)
+    # The hill of the tunnel, with a steep face at each mouth.
+    if TUNNEL[0] <= x <= TUNNEL[1]:
+        height += (13 + 10 * ridge(x, 48, 92, 20)) * ridge(z, 300, 336, 8)
+    # The terrace of the retaining wall, steep where the wall holds it.
+    if x <= TERRACE[0] and z <= TERRACE[1]:
+        height += (5 + 8 * ramp(x, 156, 212)) * ramp(x, 140, 148) * ramp(z, 290, 298)
     return BASE + round(height)
 
 
