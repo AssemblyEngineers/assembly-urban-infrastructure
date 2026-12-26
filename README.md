@@ -1613,6 +1613,9 @@ water, or on open water, is skipped as `in_water`. These carry no part:
 * an anvil, the dragon egg and suspicious sand and gravel, which fall. Gravel and sand are natural
   ground and carry, and concrete powder carries as they do where it rests on something.
 
+A dirt path turns to dirt under a part, as farmland does, and carries all the same: parts have
+always stood on it, and leaving it out now would take built ones away at the next solve.
+
 A part whose lowest block needs the block under it, such as a torch or a lantern, also needs that
 block to have a full top. Such a part is not stood on a chest, a bed, a door, a chain, a cauldron, a
 hopper or another block of the game with no full top. Natural ground, the full blocks that people
