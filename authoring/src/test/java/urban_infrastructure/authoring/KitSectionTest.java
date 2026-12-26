@@ -2,6 +2,9 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static urban_infrastructure.authoring.TestStructure.ARCH;
+import static urban_infrastructure.authoring.TestStructure.subject;
 
 import earthworks.authoring.Refusal;
 import java.util.List;
@@ -156,6 +159,48 @@ final class KitSectionTest {
     assertEquals(Optional.of(new StopSubject(TestStructure.ARCH, new Name("kit"))), stop.subject());
   }
 
+  /// A host's line is of an element that may declare no `kit`, and the Engine fails a solve whose
+  /// stop names such a member.
+  @Test
+  void aDeckSectionAlongAHostsLineStopsAtTheMemberThatGivesTheLine() {
+    var source = new StopSubject(new Name("road"), new Name("line"));
+
+    Refusal refusal =
+        assertThrows(Refusal.class, () -> lay(from(source), TypeDeck.section(new Name("stuck"))));
+    Refusal lacked = assertThrows(Refusal.class, () -> layWithout("absent", from(source)));
+
+    assertEquals(
+        "The section stuck of the kit test cannot be drawn: cannot turn to south the block"
+            + " test:rail.",
+        refusal.getMessage());
+    assertEquals(Optional.of(source), refusal.stopped().stops().getFirst().subject());
+    assertTrue(
+        lacked.getMessage().startsWith("The kit test has no section absent,"), lacked.getMessage());
+  }
+
+  @Test
+  void aDeckSectionAlongACarriedLineStopsAtTheStructuresKit() {
+    var source = new StopSubject(ARCH, new Name("carries"));
+
+    Refusal refusal =
+        assertThrows(Refusal.class, () -> lay(from(source), TypeDeck.section(new Name("stuck"))));
+
+    assertEquals(Optional.of(subject("kit")), refusal.stopped().stops().getFirst().subject());
+  }
+
+  /// The line with a corner, as read from another member.
+  private static StructureLine from(StopSubject source) {
+    StructureLine whole = corner();
+    return new StructureLine(
+        whole.corners(),
+        whole.radii(),
+        whole.line(),
+        whole.stations(),
+        whole.first(),
+        whole.last(),
+        source);
+  }
+
   @Test
   void aSectionAlongAGuideOrALiningThatCannotBeTurnedStopsAtTheMemberThatDrawsIt() {
     var type = new Name("t");
@@ -289,6 +334,22 @@ final class KitSectionTest {
 
   private static TypeLayout lay(StructureLine line, TypeDeck deck) {
     return lay(line, StructureType.Kind.BRIDGE, GUIDED, deck, TypeRequest.Choices.none());
+  }
+
+  /// Lays a deck of a section that the kit does not have.
+  private static TypeLayout layWithout(String section, StructureLine line) {
+    var types = TypeText.read("bridge_type t { " + GUIDED + " }");
+    var type =
+        StructureType.read(TypeSite.problem(types), new Name("t"), StructureType.Kind.BRIDGE);
+    return TypeLayout.lay(
+        type,
+        new TypeRequest(
+            line,
+            TypeSite.engine(),
+            TypeSite.kit(section),
+            Ground.level(40),
+            TypeSite.ROLES,
+            TypeDeck.section(new Name(section))));
   }
 
   private static TypeLayout lay(

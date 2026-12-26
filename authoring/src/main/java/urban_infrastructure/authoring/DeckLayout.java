@@ -139,8 +139,7 @@ final class DeckLayout {
       return frame.built(own.section(), station, PartClasses.DECK);
     } catch (LoweringRefusal refused) {
       Position at = frame.request.line().stations().get(station);
-      var subject =
-          new StopSubject(frame.request.line().source().element(), StructureMembers.KIT.name());
+      var subject = kitSubject(frame.request.line());
       throw new Refusal(
               "The section "
                   + own.section().text()
@@ -152,6 +151,15 @@ final class DeckLayout {
               new org.assemblyengine.extension.api.space.Box(at, at))
           .at(subject);
     }
+  }
+
+  /// Where a stop about the deck's section is shown: at the structure's `kit`. The Engine fails a
+  /// solve whose stop names a member that the element does not have, so a line that is not a
+  /// structure's, such as a host's, is shown at the member that gives it.
+  private static StopSubject kitSubject(StructureLine line) {
+    return line.ofStructure()
+        ? new StopSubject(line.source().element(), StructureMembers.KIT.name())
+        : line.source();
   }
 
   private org.assemblyengine.extension.api.space.Box site() {

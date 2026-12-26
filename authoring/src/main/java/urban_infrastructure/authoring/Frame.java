@@ -302,11 +302,17 @@ final class Frame {
   }
 
   /// The kit as a stop names it: its own name and its file. The Engine gives no component the path
-  /// that a design wrote, so a kit without one is told by the member that names its file.
+  /// that a design wrote, so a structure's kit without one is told by the member that names its
+  /// file. Another element may have no such member, and its kit is told by its name alone.
   String kit() {
-    String element = request.line().source().element().text();
-    String file = request.kitPath().orElseGet(() -> "the file that kit of " + element + " names");
-    return "kit " + request.kit().name().text() + " (" + file + ")";
+    String name = "kit " + request.kit().name().text();
+    if (request.kitPath().isPresent()) {
+      return name + " (" + request.kitPath().get() + ")";
+    }
+    StructureLine line = request.line();
+    return line.ofStructure()
+        ? name + " (the file that kit of " + line.source().element().text() + " names)"
+        : name;
   }
 
   /// A stop at a member of the type, or at a field of one of its records when `row` is not below 0.

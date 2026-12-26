@@ -92,6 +92,13 @@ public record StructureLine(
 
   private record Stretch(LaidLine laid, int first, int last) {}
 
+  /// Whether the line is a structure's, read from `path` or `carries`, so that the element it names
+  /// declares [StructureMembers]. A line read some other way, such as a host's, may be of an
+  /// element that does not.
+  boolean ofStructure() {
+    return source.member().equals(PATH) || source.member().equals(CARRIES);
+  }
+
   /// Reads the line of the solve's target, which gives exactly one of `path` and `carries`. The
   /// target is of a kind declared with [StructureMembers].
   ///
