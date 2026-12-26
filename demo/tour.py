@@ -1,0 +1,288 @@
+"""The stops of the demo world, and the datapack that leads a player from one to the next.
+
+The datapack is plain 1.20.1: a click in chat runs `/trigger`, which needs no operator rights, and a
+function moves the player. The bar at the top names the plot the player is in, wherever they fly.
+"""
+
+from dataclasses import dataclass
+import io
+import json
+import math
+import tarfile
+
+TOP = 319
+BOTTOM = -64
+EYES = 1.62
+
+
+@dataclass(frozen=True)
+class View:
+    """A place to stand and the point to look at. `walk` puts the player on their feet there."""
+
+    label: str
+    at: tuple
+    look: tuple
+    walk: bool = False
+
+
+@dataclass(frozen=True)
+class Stop:
+    """One plot. `plot` is its first and last x and z, and holds every view."""
+
+    title: str
+    kit: str
+    ticket: str
+    plot: tuple
+    question: str
+    views: tuple
+
+
+STOPS = (
+    Stop(
+        "Straight climb",
+        "plain stone",
+        "ASS-232",
+        (0, 139, 0, 47),
+        "Does the deck climb evenly, and are its steps comfortable to walk?",
+        (
+            View("from the side", (26, 27, 47), (70, 14, 22)),
+            View("on the deck", (18, 10, 24), (128, 25, 24), True),
+        ),
+    ),
+    Stop(
+        "Climb around a curve",
+        "modern concrete, lamps",
+        "ASS-232",
+        (0, 139, 48, 175),
+        "Do the deck, its parapets and the lamps stay smooth through the bend?",
+        (
+            View("from inside the bend", (52, 36, 112), (92, 14, 80)),
+            View("on the deck", (62, 15, 72), (94, 16, 74), True),
+        ),
+    ),
+    Stop(
+        "Climbing arch",
+        "plain stone",
+        "ASS-232",
+        (140, 271, 0, 49),
+        "Does the arch look right when one end is higher than the other?",
+        (
+            View("from the gorge", (144, 34, 49), (200, 20, 22)),
+            View("on the deck", (152, 18, 24), (250, 23, 24), True),
+        ),
+    ),
+    Stop(
+        "Covered bridge",
+        "timber",
+        "ASS-235",
+        (140, 271, 103, 134),
+        "Would you take this for a covered bridge, inside and out?",
+        (
+            View("from the bank", (172, 15, 133), (198, 11, 120)),
+            View("inside", (186, 9, 120), (211, 11, 120), True),
+        ),
+    ),
+    Stop(
+        "Cable-stayed bridge",
+        "modern concrete",
+        "ASS-235",
+        (140, 271, 50, 102),
+        "Do the cables read as straight lines, and does the pylon suit the span?",
+        (
+            View("from the river", (160, 20, 101), (196, 16, 80)),
+            View("on the deck", (156, 9, 80), (186, 24, 80), True),
+        ),
+    ),
+    Stop(
+        "Floating bowstring",
+        "modern concrete",
+        "ASS-235",
+        (140, 271, 135, 175),
+        "Nothing holds this one up, on purpose. Is that clear, and does it look good?",
+        (
+            View("from the shore", (160, 17, 172), (194, 12, 152)),
+            View("on the deck", (172, 12, 152), (217, 14, 152), True),
+        ),
+    ),
+)
+START = View("start", (118, 60, 176), (150, 10, 70))
+# One trigger carries every click. A view is 10 * stop + view, and these are below the first.
+LIST, WALK, FLY, GOOD, OFF = 1, 2, 3, 4, 5
+
+
+def view_number(stop, view):
+    return 10 * stop + view
+
+
+def text(words, color="white", **more):
+    return {"text": words, "color": color, **more}
+
+
+def button(words, value, color, hint):
+    return text(
+        f"[{words}]",
+        color,
+        clickEvent={"action": "run_command", "value": f"/trigger demo set {value}"},
+        hoverEvent={"action": "show_text", "contents": hint},
+    )
+
+
+def tell(*parts):
+    return "tellraw @s " + json.dumps(["", *parts], ensure_ascii=False)
+
+
+def angles(view):
+    """The yaw and pitch that look from the player's eyes at the view's point."""
+    x, y, z = (to - at for at, to in zip(view.at, view.look, strict=True))
+    yaw = math.degrees(math.atan2(-x, z))
+    pitch = -math.degrees(math.atan2(y - EYES, math.hypot(x, z)))
+    return round(yaw, 1), round(pitch, 1)
+
+
+def go(view):
+    mode = "adventure" if view.walk else "spectator"
+    return [f"gamemode {mode} @s", " ".join(map(str, ("tp @s", *view.at, *angles(view))))]
+
+
+def bar_name(number, stop, version):
+    return f"{number} · {stop.title} · {stop.kit} · {stop.ticket} · {version}"
+
+
+def stop_menu(number, stop):
+    """What the chat shows at a stop: its question and everything there is to click."""
+    views = []
+    for place, view in enumerate(stop.views, 1):
+        value = view_number(number, place)
+        views += [button(view.label, value, "aqua", "Go there"), " "]
+    following = number % len(STOPS) + 1
+    return [
+        tell(""),
+        tell(text(f"{number} of {len(STOPS)}  {stop.title}", "gold", bold=True)),
+        tell(text(stop.question)),
+        tell(text("Look: ", "gray"), *views),
+        tell(
+            button("looks good", GOOD, "green", "Save that this one is fine"),
+            " ",
+            button("something's off", OFF, "red", "Save that something is wrong here"),
+            " ",
+            button("next stop", view_number(following, 1), "yellow", STOPS[following - 1].title),
+            " ",
+            button("all stops", LIST, "gray", "Show the list"),
+        ),
+    ]
+
+
+def list_menu(version):
+    lines = [
+        tell(""),
+        tell(text("Bridges to look at", "gold", bold=True), text(f"  built from {version}", "gray")),
+    ]
+    for number, stop in enumerate(STOPS, 1):
+        entry = button(f"{number}  {stop.title}", view_number(number, 1), "aqua", stop.question)
+        lines.append(tell(entry, text(f"  {stop.kit}", "gray")))
+    lines += [
+        tell(text("Click a stop, or start at 1. Anything you type in chat is saved with the place.")),
+        tell(
+            button("walk", WALK, "yellow", "Stand on blocks"),
+            " ",
+            button("fly", FLY, "yellow", "Fly through anything"),
+        ),
+    ]
+    return lines
+
+
+def functions(version):
+    """The datapack's functions by name, each a list of commands."""
+    made = {
+        "load": [
+            "scoreboard objectives add demo trigger",
+            "scoreboard objectives add demo_stop dummy",
+            "scoreboard objectives add demo_left minecraft.custom:minecraft.leave_game",
+            # A click must not answer with a line of its own. The server's log still has it.
+            "gamerule sendCommandFeedback false",
+            "gamerule announceAdvancements false",
+        ],
+        "tick": [
+            "scoreboard players enable @a demo",
+            "tag @a[scores={demo_left=1..}] remove demo_met",
+            "scoreboard players set @a demo_left 0",
+            "execute as @a[tag=!demo_met] run function demo:join",
+            "execute as @a[scores={demo=1..}] run function demo:click",
+            "function demo:where",
+        ],
+        "join": [
+            "tag @s add demo_met",
+            "scoreboard players set @s demo_stop 0",
+            *go(START),
+            "function demo:list",
+        ],
+        "list": list_menu(version),
+        "click": [],
+        "where": [],
+        "good": [
+            tell(text("Saved: looks good. ", "green"), text("Type in chat to add a remark."))
+        ],
+        "off": [
+            tell(
+                text("Saved: something's off. ", "red"),
+                text("Say what in chat, and take a screenshot with F2 if it helps."),
+            )
+        ],
+    }
+    for value, action in (
+        (LIST, "function demo:list"),
+        (WALK, "gamemode adventure @s"),
+        (FLY, "gamemode spectator @s"),
+        (GOOD, "function demo:good"),
+        (OFF, "function demo:off"),
+    ):
+        made["click"].append(f"execute if score @s demo matches {value} run {action}")
+
+    for number, stop in enumerate(STOPS, 1):
+        bar = f"demo:stop{number}"
+        name = json.dumps(bar_name(number, stop, version), ensure_ascii=False)
+        made["load"] += [
+            f"bossbar add {bar} {name}",
+            f"bossbar set {bar} name {name}",
+            f"bossbar set {bar} color yellow",
+            f"bossbar set {bar} max 1",
+        ]
+        x1, x2, z1, z2 = stop.plot
+        inside = f"x={x1},y={BOTTOM},z={z1},dx={x2 - x1},dy={TOP - BOTTOM},dz={z2 - z1}"
+        made["where"] += [
+            f"scoreboard players set @a[{inside}] demo_stop {number}",
+            f"bossbar set {bar} players @a[scores={{demo_stop={number}}}]",
+        ]
+        made[f"stop{number}"] = stop_menu(number, stop)
+        for place, view in enumerate(stop.views, 1):
+            value = view_number(number, place)
+            made[f"view{value}"] = [
+                *go(view),
+                f"scoreboard players set @s demo_stop {number}",
+                f"function demo:stop{number}",
+            ]
+            made["click"].append(
+                f"execute if score @s demo matches {value} run function demo:view{value}"
+            )
+    made["click"].append("scoreboard players set @s demo 0")
+    # A fall from a deck is no reason to start over.
+    made["tick"].append("effect give @a[gamemode=adventure] minecraft:resistance 5 4 true")
+    return made
+
+
+def datapack(version):
+    """The datapack as a tar archive to unpack in the server's /data."""
+    files = {"pack.mcmeta": json.dumps({"pack": {"pack_format": 15, "description": "Demo tour"}})}
+    for name, commands in functions(version).items():
+        files[f"data/demo/functions/{name}.mcfunction"] = "\n".join(commands) + "\n"
+    for tag in ("load", "tick"):
+        files[f"data/minecraft/tags/functions/{tag}.json"] = json.dumps({"values": [f"demo:{tag}"]})
+
+    output = io.BytesIO()
+    with tarfile.open(fileobj=output, mode="w") as archive:
+        for name, content in sorted(files.items()):
+            data = content.encode()
+            entry = tarfile.TarInfo("world/datapacks/demo/" + name)
+            entry.size, entry.uid, entry.gid = len(data), 1000, 1000
+            archive.addfile(entry, io.BytesIO(data))
+    return output.getvalue()
