@@ -123,10 +123,65 @@ def assert_buttressed(blocks):
         assert (x, 20, z + 1) in blocks, (x, "short of the wall")
 
 
+def neighbors(at):
+    """The six blocks that share a face with one."""
+    x, y, z = at
+    return ((x - 1, y, z), (x + 1, y, z), (x, y - 1, z), (x, y + 1, z), (x, y, z - 1), (x, y, z + 1))
+
+
+def runs(numbers):
+    """The unbroken runs of some numbers, in order."""
+    found = []
+    for number in sorted(numbers):
+        if found and number <= found[-1][-1] + 1:
+            found[-1].append(number)
+        else:
+            found.append([number])
+    return found
+
+
+def assert_fan(blocks):
+    """A deck 7 wide at y 7 about z 80, and a pylon leg beside each edge a third of the way along.
+    Seven cables run on each side, unbroken from the top of a leg to the girder at the deck."""
+    deck, z = 7, 80
+    cables = {at for at, block in blocks.items() if block == "chain"}
+    top = max(y for _, y, _ in blocks)
+    legs = {x for x, y, _ in blocks if y == top}
+    assert top == 32 and len(legs) == 3 and legs == set(range(39, 42)), (top, legs)
+    assert not [at for at in cables if at[1] <= deck], "a cable is under the deck"
+
+    for side in (-1, 1):
+        mine = {at for at in cables if (at[2] - z) * side > 0}
+        # A leg is the two columns outside the girder's, so only its blocks are that far out.
+        reached = [
+            at for at in mine
+            if any(
+                (near[2] - z) * side >= 5 and near[1] > deck and blocks.get(near) == "white_concrete"
+                for near in neighbors(at)
+            )
+        ]
+        assert reached and max(y for _, y, _ in reached) >= top - 1, (side, "no cable at the top")
+        connected = set(reached)
+        while reached:
+            for near in neighbors(reached.pop()):
+                if near in mine and near not in connected:
+                    connected.add(near)
+                    reached.append(near)
+        assert connected == mine, (side, "a cable does not reach the pylon", mine - connected)
+
+        girder = z + side * 4
+        assert all(blocks.get((x, deck, girder)) == "white_concrete" for x in range(8, 104)), side
+        ends = runs({x for x, y, at_z in connected if y == deck + 1 and at_z == girder})
+        assert len(ends) == 7, (side, ends)
+        # Three hold the short span behind the pylon and four the long one before it.
+        assert sum(end[-1] < 39 for end in ends) == 3 and ends[-1][-1] > 80, (side, ends)
+
+
 # Each structure: its design file, its element and what has to be true of its blocks.
 STRUCTURES = (
     ("covered.ae", "mill_crossing", assert_covered),
     ("buttress.ae", "rampart", assert_buttressed),
+    ("fan.ae", "gorge_crossing", assert_fan),
 )
 
 
@@ -135,11 +190,12 @@ def unplanned_structures(ae, site):
     prepare(site)
     inputs = selectors(site)
     results = solve_stale(ae, site, inputs)
-    assert sorted(results) == sorted(name for _, name, _ in STRUCTURES), results
-    for design, name, _ in STRUCTURES:
-        result = results[name]
+    designs = {name: design for design, name, _ in STRUCTURES}
+    assert sorted(results) == sorted(designs), results
+    # In the order the jobs ran, which is the order the bridges' store takes their files.
+    for name, result in results.items():
         assert result["outcome"] == "done", (name, result)
-        accept_solution(site, result, name, BRIDGE_FILES, design)
+        accept_solution(site, result, name, BRIDGE_FILES, designs[name])
 
     event = run(ae, site, "plan", *inputs)[-1]
     assert event["event"] == "finished" and event["findings"] == [], event
