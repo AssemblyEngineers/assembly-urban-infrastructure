@@ -1155,10 +1155,12 @@ level run between a climb and a fall is held to neither.
 * A deck one block thick that steps shares only edges between one level and the next, and the Engine
   holds a block by its faces. A bridge's own parapets join its levels. A carried deck has nothing
   like them, so a bridge looks for each stretch of it, the blocks that faces join, that has no
-  block of the bridge against it and no ground, the rock and soil that a support bears on. Ground
-  that lies on the deck does not count. At each step beside such a stretch it fills the column of the higher block down to the lower one, under
-  the deck, with the block of the cap of the first support that has one, or else of the first
-  support, built guide or abutment. What else is put on the deck or beside it, such as a torch, a
+  block of the bridge against it and no ground. Ground here is rock or soil that a support bears on,
+  with four more blocks of it under it, none of them the deck. So a walkway or a planter of stone or
+  grass hung on the bridge does not count, and neither does a natural ledge four blocks thick or
+  less. At each step beside such a stretch it fills the column of the higher block down to the lower
+  one, under the deck, with the block of the cap of the first support that has one, or else of the
+  first support, built guide or abutment. What else is put on the deck or beside it, such as a torch, a
   fence, snow or a house, changes none of these blocks. A leg with `bearing = none` that ends in
   the air holds nothing. The bridge sets no such block where the host's formation asks for ground.
   Where a stretch still hangs free and no block of the world that stays is against it, because a

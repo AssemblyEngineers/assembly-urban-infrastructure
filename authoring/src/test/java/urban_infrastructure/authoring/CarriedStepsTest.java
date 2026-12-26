@@ -72,6 +72,13 @@ final class CarriedStepsTest {
     return java.util.Arrays.stream(heights).mapToObj(y -> new Position(13, y, 0)).toList();
   }
 
+  /// Stone at a block and under it, so many blocks deep in all.
+  private void stone(Position top, long deep) {
+    for (long down = 0; down < deep; down++) {
+      site.blocks.put(new Position(top.x(), top.y() - down, top.z()), "minecraft:stone");
+    }
+  }
+
   private BridgeDesign design() {
     BridgeDesign read = BridgeDesign.read(site.problem(), site.problem().world());
     var whole = new HashSet<>(stretch);
@@ -162,6 +169,7 @@ final class CarriedStepsTest {
   void closesTheStepBesideAStretchThatOnlyABlockOfSomebodyTouches() {
     step(3);
     var beside = new Position(16, 67, 0);
+    stone(new Position(16, 66, 0), 4);
     for (String block :
         List.of(
             "minecraft:torch",
@@ -193,10 +201,44 @@ final class CarriedStepsTest {
 
     assertEquals(column(64, 65, 66), closed());
 
+    // The same where the deck is of stone and lies on more of it, so that only its being the deck
+    // tells.
+    stone(new Position(12, 64, 0), 2);
+
+    assertEquals(column(64, 65, 66), closed());
+
     site.blocks.clear();
-    site.blocks.put(new Position(15, 66, 0), "minecraft:stone");
+    stone(new Position(15, 66, 0), 5);
 
     assertEquals(List.of(), closed());
+  }
+
+  /// A walkway, a planter or a ledge is thinner than a bank or a cliff.
+  @Test
+  void takesGroundAsHoldingOnlyWithFourMoreBlocksOfItUnder() {
+    step(3);
+    var beside = new Position(16, 67, 0);
+
+    stone(beside, 4);
+
+    assertEquals(column(64, 65, 66), closed());
+
+    stone(beside, 5);
+
+    assertEquals(List.of(), closed());
+
+    // Ground on as much of something built is no thicker than it is by itself.
+    for (long y = 63; y <= 66; y++) {
+      site.blocks.put(new Position(16, y, 0), "minecraft:stone_bricks");
+    }
+
+    assertEquals(column(64, 65, 66), closed());
+
+    // Nor is the deck itself a block of the world, where it reads as ground.
+    site.blocks.clear();
+    stone(new Position(14, 67, 0), 5);
+
+    assertEquals(column(64, 65, 66), closed());
   }
 
   /// A step too high to close leaves the stretch to what is against it.
@@ -250,7 +292,7 @@ final class CarriedStepsTest {
     site.types +=
         """
         bridge_type hung {
-          supports = [ { part = leg at = 1/2 side = both bearing = none down = 4 } ]
+          supports = [ { part = leg at = 1/2 side = both bearing = none down = 6 } ]
           abutments = none
         }
         """;
@@ -277,10 +319,10 @@ final class CarriedStepsTest {
     assertEquals(List.of(new Position(high.x(), low.y(), high.z())), closed());
 
     // Ground where the bridge sets a block does not stay, so it holds nothing.
-    site.blocks.put(leg, "minecraft:stone");
+    stone(leg, 5);
 
     assertEquals(List.of(new Position(high.x(), low.y(), high.z())), closed());
-    site.blocks.remove(leg);
+    site.blocks.clear();
 
     // On firm ground it stands after all, and holds the side against it.
     long foot =
@@ -329,7 +371,7 @@ final class CarriedStepsTest {
   @Test
   void takesABlockOfTheWorldAsHoldingAStretchOnlyWhereThePlanLeavesIt() {
     step(3);
-    site.blocks.put(new Position(16, 67, 0), "minecraft:stone");
+    stone(new Position(16, 67, 0), 5);
 
     assertEquals(List.of(), closed());
 

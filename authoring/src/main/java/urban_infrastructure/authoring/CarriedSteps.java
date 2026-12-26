@@ -13,6 +13,7 @@ import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -34,14 +35,20 @@ import urban_infrastructure.authoring.check.CheckMembers;
 ///
 /// Two questions are asked of the world, with different answers. Whether the steps beside a stretch
 /// are closed counts only ground, as a support that bears on the ground takes it, so that what is
-/// put on or beside a finished bridge changes none of its blocks. Ground that lies on the deck
-/// rests on it, and holds nothing up. Whether the solve stops because a stretch still hangs free
-/// counts every block that the plan leaves against it, so that nobody is stopped for a block they
-/// put there.
+/// put on or beside a finished bridge changes none of its blocks. What somebody puts there can be
+/// of blocks that ground is made of, so a block counts only where the [#GROUND_UNDER] blocks under
+/// it are ground too, none of them the deck. Whether the solve stops because a stretch still hangs
+/// free counts every block that the plan leaves against it, so that nobody is stopped for a block
+/// they put there.
 ///
 /// Where the host's formation asks for ground under a column, an earthwork fills it, so no block
 /// goes there, and a stretch over such a column stops nothing.
 final class CarriedSteps {
+  /// How many blocks under a block of ground have to be ground too before it holds a stretch. A
+  /// walkway or a planter hung on a finished bridge is thinner than this, and so is a natural
+  /// ledge, which gets blocks under the steps beside it. A bank or a cliff goes down further.
+  private static final int GROUND_UNDER = 4;
+
   private final BridgeDesign design;
 
   /// The blocks of the carried deck along the bridge's stations.
@@ -204,7 +211,7 @@ final class CarriedSteps {
   /// stations against it, or else a block of the world that the plan leaves there. A block of the
   /// world that a block is closed into does not stay.
   ///
-  /// @param onlyGround whether, of the world, only ground that does not lie on the deck counts
+  /// @param onlyGround whether, of the world, only ground that stands on more ground counts
   private boolean held(List<Position> piece, Set<Position> closing, boolean onlyGround) {
     return piece.stream().anyMatch(this::joins)
         || piece.stream().anyMatch(at -> touchesWorld(at, closing, onlyGround));
@@ -224,25 +231,20 @@ final class CarriedSteps {
                 && !built.contains(next)
                 && !closing.contains(next)
                 && BridgeCheck.block(design, next)
-                    .filter(state -> onlyGround ? bears(state) && !liesOnDeck(next) : !air(state))
+                    .filter(
+                        state -> onlyGround ? bears(state) && standsOnGround(next) : !air(state))
                     .isPresent()
                 && !cleared(next));
   }
 
-  /// Whether a block of the world stands on the carried deck, with nothing but blocks between. No
-  /// further down than a step is high, which is as far up a side as such a pile can reach.
-  private boolean liesOnDeck(Position at) {
-    long most = design.request().choices().maxStep();
-    for (long down = 1; down <= most; down++) {
-      var under = new Position(at.x(), at.y() - down, at.z());
-      if (design.carried().whole().contains(under)) {
-        return true;
-      }
-      if (BridgeCheck.block(design, under).filter(state -> !air(state)).isEmpty()) {
-        return false;
-      }
-    }
-    return false;
+  /// Whether the [#GROUND_UNDER] blocks under a block are ground that a support bears on, and none
+  /// of them is the deck, on which a pile only lies.
+  private boolean standsOnGround(Position at) {
+    return LongStream.rangeClosed(1, GROUND_UNDER)
+        .mapToObj(down -> new Position(at.x(), at.y() - down, at.z()))
+        .allMatch(under ->
+            !design.carried().whole().contains(under)
+                && BridgeCheck.block(design, under).filter(this::bears).isPresent());
   }
 
   /// Whether a block is ground that a support bears on.

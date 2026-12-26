@@ -1102,10 +1102,17 @@ final class BridgeSolverTest {
           new Position(25, 66, 3),
           new Position(37, 67, 3));
 
+  /// A bank of stone that goes from the floor of the valley up to a block.
+  private static void bank(BridgeSite site, Position top) {
+    for (long y = 41; y <= top.y(); y++) {
+      site.blocks.put(new Position(top.x(), y, top.z()), "minecraft:stone");
+    }
+  }
+
   @Test
   void setsNothingBesideStretchesThatGroundHolds() {
     BridgeSite site = climbingRoad(20);
-    BESIDE.forEach(at -> site.blocks.put(at, "minecraft:stone"));
+    BESIDE.forEach(at -> bank(site, at));
 
     Solved solved = read(site, site.solved());
 
@@ -1114,11 +1121,14 @@ final class BridgeSolverTest {
     }
   }
 
-  /// Somebody's block, in the air before anything is built, is no ground.
+  /// A block in the air before anything is built is no ground, whatever it is of.
   @Test
   void closesTheStepsBesideStretchesThatOnlyABlockOfSomebodyTouches() {
     for (String block :
         List.of(
+            "minecraft:stone",
+            "minecraft:andesite",
+            "minecraft:grass_block",
             "minecraft:stone_bricks",
             "minecraft:torch",
             "minecraft:oak_fence",
@@ -1165,6 +1175,45 @@ final class BridgeSolverTest {
     }
   }
 
+  /// A walkway or a planter hung on a finished bridge can be of blocks that ground is made of.
+  @Test
+  void setsTheSameBlocksAgainWithAWalkwayOrAPlanterHungBesideItsDeck() {
+    for (String hung :
+        List.of("stone walkway with a fence", "andesite on cobblestone", "planter")) {
+      BridgeSite site = climbingRoad(20);
+      Solved first = site.accept(site.solved());
+      site.build(first);
+      if (hung.equals("planter")) {
+        hang(site, 12, 0, 3, "minecraft:grass_block");
+        hang(site, 11, 0, 3, "minecraft:stone_bricks");
+        hang(site, 13, 0, 3, "minecraft:stone_bricks");
+        hang(site, 12, 0, 4, "minecraft:stone_bricks");
+      } else {
+        for (long x = 0; x <= 40; x++) {
+          if (hung.equals("andesite on cobblestone")) {
+            hang(site, x, 0, 3, "minecraft:andesite");
+            hang(site, x, -1, 3, "minecraft:cobblestone");
+          } else {
+            hang(site, x, 0, 3, "minecraft:stone");
+            hang(site, x, 1, 3, "minecraft:oak_fence");
+          }
+        }
+      }
+
+      Solved again = read(site, site.solved());
+
+      for (Position step : STEPS) {
+        assertEquals(List.of(-2L, -1L, 0L, 1L, 2L), under(again, step), hung + " " + step);
+      }
+    }
+  }
+
+  /// Puts a block beside the climbing road, so far over the height of its deck there.
+  private static void hang(BridgeSite site, long x, long up, long z, String block) {
+    long deck = x < 7 ? 64 : x < 20 ? 65 : x < 34 ? 66 : 67;
+    site.put(new Position(x, deck + up, z), new BlockState(block, Map.of()));
+  }
+
   /// The ground beside one stretch holds it, and the block under a step hangs the next one from it.
   /// The protections keep both off the abutment and off the ground that the first stretch lies on.
   @Test
@@ -1174,7 +1223,7 @@ final class BridgeSolverTest {
       site.protections.add(
           new Box(new Position(step.x(), step.y(), -2), new Position(step.x(), step.y(), 2)));
     }
-    site.blocks.put(new Position(25, 66, 3), "minecraft:stone");
+    bank(site, new Position(25, 66, 3));
 
     Solved solved = read(site, site.solved());
 
