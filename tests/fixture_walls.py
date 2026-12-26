@@ -491,6 +491,50 @@ def each_type_with_each_shipped_kit(runtime, target):
             assert set(built_cells(placed).values()) <= blocks, set(built_cells(placed).values())
 
 
+# A std_dam, but with a footing that reaches 1 past its foot and stands higher than the soil is deep.
+WIDE_DAM = """wall_type deep_dam {
+  part = wall
+  thick = 4
+  batter = 1/2
+  batter_back = 1/8
+  top = line
+  coping = coping
+  footing = footing
+  footing_out = 1
+  footing_deep = 4
+  returns = 0
+}
+"""
+
+
+def a_footing_is_one_body_with_the_foot_of_its_wall(runtime, target):
+    """Across a dam on level ground, in both kits, no column of blocks is lower than both columns
+    beside it, so no slot of ground is left between the foot of the wall and its footing."""
+    capture, box = shaped((3, 4), lambda _x, _z: 0)
+    for kit in shipped_kits.NAMES:
+        with private_site(target) as site:
+            (site / "data/kits").mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(shipped_kits.KITS / (kit + ".aekit"), site / f"data/kits/{kit}.aekit")
+            case = Cased(runtime / "ae", site, capture, box)
+            text = WIDE_DAM
+            for name, type_name, z in (("dam", "std_dam", 16), ("deep", "deep_dam", 44)):
+                members = (f"type = {type_name}", f'kit = "kits/{kit}.aekit"', "holds = nothing")
+                text += wall(name, [(6, 8, z), (30, 8, z)], *members)
+            case.write("walls.ae", text, ("dam", "deep"))
+            _, placed = case.build()
+            built = built_cells(placed)
+            assert_stands(case.now(), built)
+            tops = {column: heights[-1] for column, heights in columns_of(built).items()}
+            for x in range(6, 31):
+                across = sorted(z for column_x, z in tops if column_x == x)
+                for z in range(across[0] + 1, across[-1]):
+                    beside = [tops.get((x, at), MIN_Y) for at in (z - 1, z + 1)]
+                    # The two walls have open ground between them.
+                    if 24 <= z <= 36:
+                        continue
+                    assert tops.get((x, z), MIN_Y) >= min(beside), (kit, x, z, beside)
+
+
 def a_wall_through_a_pond_and_a_tree(runtime, target):
     """A wall fells the tree in its way and stands in a pond that lies on both sides of it."""
 
@@ -736,6 +780,7 @@ WALL_KIND_CHECKS = (
     a_coped_wall_climbs_a_slant_and_a_bend,
     walls_that_move_and_go,
     each_type_with_each_shipped_kit,
+    a_footing_is_one_body_with_the_foot_of_its_wall,
     a_wall_through_a_pond_and_a_tree,
     a_wall_that_would_be_all_that_holds_water_stops,
     a_wall_under_a_road_leaves_the_road,
