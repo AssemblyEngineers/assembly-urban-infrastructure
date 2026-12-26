@@ -366,7 +366,7 @@ final class TunnelStructure extends StructureDesign {
 
   private static CheckBore.Covered covered(TunnelCover.Column column) {
     return new CheckBore.Covered(
-        column.at(), column.top(), column.from(), column.to(), column.refilled());
+        column.at(), column.top(), column.from(), column.to(), column.refilled(), column.asks());
   }
 
   /// The stations within `near` of a column along x and z, in order along the line.

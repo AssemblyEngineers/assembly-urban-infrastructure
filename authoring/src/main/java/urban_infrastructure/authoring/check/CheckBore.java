@@ -20,7 +20,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param minCover the least solid blocks over the lining
 /// @param planned the blocks of the surface of each crossed roadway, which count as solid whether
 ///   they are built yet or not
-/// @param covered the columns that the tunnel asks an earthwork to cover, none for a bored one
+/// @param covered the columns of the covered stations, none for a bored tunnel
 /// @param road the line that the tunnel is on, whose carried deck past an end is the road's
 public record CheckBore(
     List<Column> columns,
@@ -89,14 +89,17 @@ public record CheckBore(
             || GROWTH.matcher(state.block()).matches());
   }
 
-  /// What a covered column asks of an earthwork.
+  /// One column of a covered station and what it asks of an earthwork.
   ///
   /// @param at the column, at height 0
   /// @param top the height of the ground it asks for
   /// @param from the lowest cell of the opening, above `to` where it asks for none
   /// @param to the highest cell of the opening
   /// @param refilled the heights under the ground of the column that the earthwork fills again
-  public record Covered(Position at, long top, long from, long to, List<Long> refilled) {
+  /// @param asks whether it asks for anything. One that does not, such as one whose cover a road
+  ///   completes, has no ground cut over it and no opening.
+  public record Covered(
+      Position at, long top, long from, long to, List<Long> refilled, boolean asks) {
     /// Copies the heights and refuses a column without a place.
     public Covered {
       Objects.requireNonNull(at, "a covered column is somewhere");
@@ -105,7 +108,7 @@ public record CheckBore(
 
     /// A column with nothing to fill again under its ground.
     public Covered(Position at, long top, long from, long to) {
-      this(at, top, from, to, List.of());
+      this(at, top, from, to, List.of(), true);
     }
   }
 

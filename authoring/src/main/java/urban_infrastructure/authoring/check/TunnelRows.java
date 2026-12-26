@@ -283,7 +283,7 @@ final class TunnelRows {
     var unopened = new TreeSet<Position>();
     for (Position at : clear(cells)) {
       CheckBore.Covered ask = asks.get(new Position(at.x(), 0, at.z()));
-      if (ask != null && (at.y() < ask.from() || at.y() > ask.to())) {
+      if (ask != null && ask.asks() && (at.y() < ask.from() || at.y() > ask.to())) {
         unopened.add(at);
       }
     }
@@ -330,10 +330,10 @@ final class TunnelRows {
 
   /// Whether the ground over a covered column is as thick as is asked once an earthwork has run:
   /// that many solid blocks lie on each other directly over its highest cell. What the earthwork
-  /// fills from the ground up to the height asked for counts as solid, and natural ground above
-  /// that height does not, since the earthwork cuts it. Nothing is passed over, since the ground
-  /// over a gap would hang over the open cut. The surface of a crossed roadway is the last block
-  /// that counts.
+  /// fills again counts as solid. Where the column asks for a height, so does what it fills from
+  /// the ground up to there, and natural ground above that height does not count, since the
+  /// earthwork cuts it. Nothing is passed over, since the ground over a gap would hang over the
+  /// open cut. The surface of a crossed roadway is the last block that counts.
   private static boolean backfilled(CheckCells cells, CheckBore.Covered ask, long top) {
     long least = bore(cells).minCover();
     long ground = ground(cells, ask, top);
@@ -344,8 +344,10 @@ final class TunnelRows {
         return count + 1 >= least;
       }
       Optional<BlockState> there = cells.block(at);
-      boolean filled = y <= ask.top() && (y > ground || ask.refilled().contains(y));
-      boolean cut = y > ask.top() && there.filter(state -> natural(cells, state)).isPresent();
+      boolean raised = y <= ask.top() && y > ground;
+      boolean filled = raised || ask.refilled().contains(y);
+      boolean cut =
+          ask.asks() && y > ask.top() && there.filter(state -> natural(cells, state)).isPresent();
       if (!filled && (cut || there.filter(CheckBore::covers).isEmpty())) {
         return false;
       }

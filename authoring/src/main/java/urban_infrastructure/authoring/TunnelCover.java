@@ -30,7 +30,7 @@ final class TunnelCover {
 
   private static final String EITHER = "either";
 
-  /// One column of a covered stretch that asks something of an earthwork.
+  /// One column of a covered stretch.
   ///
   /// @param at the column, at height 0
   /// @param top the height of the ground it asks for
@@ -39,7 +39,10 @@ final class TunnelCover {
   /// @param to the highest clear cell
   /// @param refilled the heights over the roof that the earthwork fills again, as
   ///   [TunnelSurvey#refills] tells
-  record Column(Position at, long top, boolean faced, long from, long to, List<Long> refilled) {
+  /// @param asks whether it asks anything of an earthwork. One that does not is still judged by the
+  ///   check as a covered one, as it was here.
+  record Column(
+      Position at, long top, boolean faced, long from, long to, List<Long> refilled, boolean asks) {
     boolean open() {
       return from <= to;
     }
@@ -183,6 +186,7 @@ final class TunnelCover {
         under[station] = fit.under();
       }
       if (fit.top().isEmpty()) {
+        columns.add(silent(survey, roof, minCover));
         continue;
       }
       long top = fit.top().getAsLong();
@@ -237,13 +241,23 @@ final class TunnelCover {
     List<Long> clear = survey.clearAt(at);
     long from = clear.isEmpty() ? 1 : clear.getFirst();
     long to = clear.isEmpty() ? 0 : clear.getLast();
-    long ground = survey.ground(at, roof.y()).orElse(roof.y());
-    List<Long> refilled =
-        LongStream.rangeClosed(roof.y() + 1, top)
-            .filter(y -> survey.refills(new Position(at.x(), y, at.z()), ground))
-            .boxed()
-            .toList();
-    return new Column(at, top, faced, from, to, refilled);
+    return new Column(at, top, faced, from, to, refilled(survey, roof, top), true);
+  }
+
+  /// A column that asks nothing, with what an earthwork refills of the cover that it needs.
+  private static Column silent(TunnelSurvey survey, Position roof, long minCover) {
+    var at = new Position(roof.x(), 0, roof.z());
+    List<Long> refilled = refilled(survey, roof, roof.y() + minCover);
+    return new Column(at, roof.y(), false, 1, 0, refilled, false);
+  }
+
+  /// The heights over a roof, up to a height, that an earthwork fills again.
+  private static List<Long> refilled(TunnelSurvey survey, Position roof, long upTo) {
+    long ground = survey.ground(new Position(roof.x(), 0, roof.z()), roof.y()).orElse(roof.y());
+    return LongStream.rangeClosed(roof.y() + 1, upTo)
+        .filter(y -> survey.refills(new Position(roof.x(), y, roof.z()), ground))
+        .boxed()
+        .toList();
   }
 
   /// Whether a station, counted from the first, is covered.
@@ -267,7 +281,7 @@ final class TunnelCover {
     return roof != null && at.y() > roof;
   }
 
-  /// The columns that ask something of an earthwork.
+  /// The columns of the covered stations.
   List<Column> columns() {
     return columns;
   }
@@ -321,7 +335,7 @@ final class TunnelCover {
 
   /// Asks the earthwork for each column that needs something of it.
   void claim(StructureFormation formation) {
-    for (Column column : columns) {
+    for (Column column : columns.stream().filter(Column::asks).toList()) {
       int x = Math.toIntExact(column.at().x());
       int z = Math.toIntExact(column.at().z());
       int top = Math.toIntExact(column.top());
