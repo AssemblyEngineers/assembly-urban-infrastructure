@@ -663,6 +663,12 @@ decides. The stand-in road claims no cell where somebody had built, so their blo
 way. What the road asks an earthwork to fill or cut beside its deck is not read ahead: a structure
 sees it once the earthwork has been applied.
 
+A kind built on `StructureSolver` reads held cells this way with nothing to write. One that calls
+the public `SupportWorld.of` itself does not get all of it. From `problem.world()` it reads what
+stands in a cell now, and from the world that `StructureSolver` hands it, it reads no ground there
+but takes the road's block for one in its way. Its `owned` has to answer for the cells that the road
+claims.
+
 ### The stand-in road
 
 No road component exists yet, so the tests use their own, [`tests/road`](tests/road/), with the
@@ -1146,10 +1152,14 @@ The solver keeps the ground that the bridge covers in
 `data/stores/urban_infrastructure/<name>/ground.aeground`, in Earthworks' format, bound to the
 solved file. It reads the ground as it was before the bridge, so a built bridge is solved again over
 itself, and a support may stand where an old one stood. A cell that a new solve no longer uses gets
-its block back in the same plan that builds the new ones. Where the deck lies level with the
-ground, an earthwork that fits the bridge may turn the rock under an abutment into its layer of
-soil. The next solve of the built bridge then takes the abutment one block deeper, and the one
-after that changes nothing.
+its block back in the same plan that builds the new ones.
+
+An earthwork that fits the bridge is built after the bridge is solved, so the next solve of the
+built bridge reads ground that the first did not. It may then move, add or drop supports, under
+level roads and climbing ones. Where the deck lies level with the ground, the earthwork may also
+turn the rock under an abutment into its layer of soil, and that solve takes the abutment one block
+deeper. The solve after it changes nothing. Without such an earthwork, and with nothing else changed
+in the world, solving a built bridge again changes nothing.
 
 Every cell that the plan clears or gives back names the block that the solve saw there, so a plan
 takes nothing else. A block that somebody changed in a cell of the bridge stops the next solve,
