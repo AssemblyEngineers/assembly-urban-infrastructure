@@ -1026,10 +1026,81 @@ def lamps_give_way_to_bollards_in_tall_grass(runtime, target):
 
 
 # Each has a site of its own, so they can run side by side.
+# What stands in the cell under each place of a row of bollards, along z. A barrel, a crafting
+# table, a chest and a mod's crate carry a part, though no list names them. The mod's reeds give way
+# by what the registry says of them.
+UNDER = {
+    2: plain("barrel"),
+    4: plain("crafting_table"),
+    6: {"block": "garden:crate", "properties": {}},
+    8: {"block": "garden:reeds", "properties": {}},
+    10: WATER,
+    12: plain("white_carpet"),
+    14: plain("poppy"),
+    16: AIR,
+    18: {"block": "minecraft:farmland", "properties": {"moisture": "0"}},
+    20: plain("chest"),
+    22: {"block": "minecraft:piston", "properties": {"extended": "false", "facing": "up"}},
+}
+CARRYING = (2, 4, 6, 20)
+
+
+def with_blocks_of_every_kind(site, inputs):
+    """The inputs with a registry that lists the blocks under the row, and sand, which a solve
+    asks after."""
+    registry, snapshot = inputs[1], inputs[3]
+    registries = site / ".ae/registry"
+    listed = json.loads((registries / (registry + ".json")).read_bytes())
+    listed["mods"]["garden"] = "1.0.0"
+    moisture = {"default": {"moisture": "0"}, "properties": {"moisture": [str(n) for n in range(8)]}}
+    faces = ["down", "east", "north", "south", "up", "west"]
+    piston = {
+        "default": {"extended": "false", "facing": "north"},
+        "properties": {"extended": ["false", "true"], "facing": faces},
+    }
+    reeds = family(False) | {"mod": "garden"}
+    reeds["traits"]["replaceable"] = True
+    for name in ("sand", "barrel", "crafting_table", "chest"):
+        listed["blocks"].setdefault("minecraft:" + name, family(True))
+    listed["blocks"] |= {
+        "garden:crate": family(True) | {"mod": "garden"},
+        "garden:reeds": reeds,
+        "minecraft:farmland": family(False) | {"states": moisture},
+        "minecraft:piston": family(False) | {"states": piston},
+        "minecraft:poppy": family(False),
+        "minecraft:white_carpet": family(False),
+    }
+    return ("--registry", save_capture(registries, listed), "--snapshot", snapshot)
+
+
+def bollards_on_blocks_of_every_kind(runtime, target):
+    """A bollard stands on a block of any kind that can carry it, a mod's too, and on none that
+    cannot. Once they are built, the same solve gives the same answer and plans nothing."""
+    ae = runtime / "ae"
+    path = f"path = [[3, {TOP + 1}, 2], [3, {TOP + 1}, 22]]"
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, fixtures("bollards", path, "part = bollard", "every = 2"))
+        world = Built(ae, site, BOLLARDS)
+        world.inputs = with_blocks_of_every_kind(site, world.inputs)
+        world.put({(3, TOP + 1, z): block for z, block in UNDER.items()})
+
+        summary = world.solve("bollards")["report"]["summary"]
+        said = "4 of 11 places take a part. Skipped: in_water 1, no_bearing 6."
+        assert summary == said + CHECKED, summary
+        placed = world.build()
+        stood = {(3, TOP + 2, z): BOLLARD for z in CARRYING}
+        assert {at: to["block"] for at, to in placed.items()} == stood, placed
+
+        again = world.solve("bollards")["report"]["summary"]
+        assert again == summary, again
+        assert world.build() == {}
+
+
 FIXTURE_CHECKS = (
     pylons_along_a_path,
     bollards_beside_a_road,
     bollards_at_the_edge_of_the_site,
+    bollards_on_blocks_of_every_kind,
     bollards_leave_ground_that_holds_a_block,
     a_built_line_lowered_by_one_keeps_its_parts,
     bollards_along_a_tight_bend,
