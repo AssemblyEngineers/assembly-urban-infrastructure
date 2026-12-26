@@ -105,6 +105,32 @@ public final class TypeLayout {
     this.grounded = supports == null ? List.of() : List.copyOf(supports.grounded());
   }
 
+  /// A layout of cells alone, for a structure that no type lays along a line.
+  static TypeLayout of(SolvedLine line, List<SolvedCell> cells, CheckMembers members) {
+    return new TypeLayout(line, cells, members);
+  }
+
+  private TypeLayout(SolvedLine line, List<SolvedCell> cells, CheckMembers members) {
+    this.line = line;
+    this.cells = List.copyOf(cells);
+    this.deckTags = Set.of();
+    this.clear = List.of();
+    this.braceLines = List.of();
+    this.lineCells = List.of();
+    this.joins = List.of();
+    this.carried = List.of();
+    this.supports = List.of();
+    this.members = members;
+    this.wallTops = List.of();
+    this.wallToes = List.of();
+    this.wallReturns = List.of();
+    this.wallColumns = List.of();
+    this.wallWidth = 0;
+    this.grounded = List.of();
+    this.surfaceReach = 0;
+    this.steps = null;
+  }
+
   private TypeLayout(TypeLayout from, List<SolvedCell> cells) {
     this.line = from.line;
     this.cells = List.copyOf(cells);

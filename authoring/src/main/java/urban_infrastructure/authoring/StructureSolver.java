@@ -32,7 +32,6 @@ import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
-import urban_infrastructure.StructureForms;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.authoring.check.CheckReport;
 import urban_infrastructure.authoring.check.CheckRequest;
@@ -114,7 +113,7 @@ public final class StructureSolver implements Solver {
     TypeLayout layout = given(design.lay(), "StructureDesign.lay()");
 
     // The Engine's own lowering gives the cells the plan will have, curves and climbs included.
-    var lowering = problem.lower(layout.forms());
+    var lowering = problem.lower(design.forms(layout, layout.cells()));
     if (lowering instanceof LoweringRefused refused) {
       String reason =
           context.subject() + " cannot be planned: " + String.join(", ", refused.causes()) + ".";
@@ -133,7 +132,7 @@ public final class StructureSolver implements Solver {
                     .removed());
     if (closed != layout) {
       layout = closed;
-      lowered = (Lowered) problem.lower(layout.forms());
+      lowered = (Lowered) problem.lower(design.forms(layout, layout.cells()));
     }
     Optional<Stopped> met = design.stoppedAsLaid(lowered);
     if (met.isPresent()) {
@@ -171,7 +170,7 @@ public final class StructureSolver implements Solver {
     List<SolvedCell> laid = StructureWater.with(layout.cells(), water.wet());
     if (!water.wet().isEmpty()) {
       // The same forms with these cells on top, which lower as the ones without them did.
-      lowered = (Lowered) problem.lower(StructureForms.forms(layout.line().sweep(), laid));
+      lowered = (Lowered) problem.lower(design.forms(layout, laid));
     }
     StructureChanges changes = StructureChanges.of(context, record, lowered, water.flooded());
 

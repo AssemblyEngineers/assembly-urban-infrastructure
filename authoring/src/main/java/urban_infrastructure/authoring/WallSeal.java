@@ -373,7 +373,7 @@ final class WallSeal {
   }
 
   /// Whether ground that falls rests on a block.
-  private static boolean bears(BlockState state) {
+  static boolean bears(BlockState state) {
     return !SupportBlocks.AIR.contains(state.block())
         && !state.block().equals("minecraft:water")
         && !StructureWater.washesAway(state.block())

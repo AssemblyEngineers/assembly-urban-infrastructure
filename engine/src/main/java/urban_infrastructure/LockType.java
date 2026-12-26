@@ -16,6 +16,7 @@ import org.assemblyengine.extension.api.Name;
 /// like the other types, so the solver of a lock checks its ranges.
 final class LockType {
   private static final String BLOCKS = "blocks";
+  private static final Name SHAPE = new Name("shape");
 
   private LockType() {}
 
@@ -26,7 +27,8 @@ final class LockType {
             "clear_width",
             facts("Clear width", "The blocks of water between the chamber's walls.")
                 .unit(BLOCKS)
-                .defaultValue(5),
+                .defaultValue(5)
+                .group(SHAPE),
             1,
             64));
     declarations.add(
@@ -34,7 +36,8 @@ final class LockType {
             "gate_thick",
             facts("Gate thickness", "How many blocks thick each gate is, along the path.")
                 .unit(BLOCKS)
-                .defaultValue(1),
+                .defaultValue(1)
+                .group(SHAPE),
             1,
             8));
     declarations.add(
@@ -42,7 +45,8 @@ final class LockType {
             "thick",
             facts("Wall thickness", "How thick the chamber and head walls are.")
                 .unit(BLOCKS)
-                .defaultValue(2),
+                .defaultValue(2)
+                .group(SHAPE),
             1,
             8));
     declarations.add(
@@ -50,7 +54,8 @@ final class LockType {
             "margin",
             facts("Above the water", "How far the walls and gates stand above the upper water.")
                 .unit(BLOCKS)
-                .defaultValue(1),
+                .defaultValue(1)
+                .group(SHAPE),
             1,
             16));
     declarations.add(
@@ -59,10 +64,12 @@ final class LockType {
             facts("Bearing", "What the walls and sills go down to.")
                 .choice("rock", "Rock", "Rock, three blocks deep.")
                 .choice("ground", "Ground", "Any rock or soil that does not fall.")
-                .defaultValue("rock"),
+                .defaultValue("rock")
+                .group(SHAPE),
             "rock",
             "ground"));
     return ElementKind.dataOnly(new Name("lock_type"), TypeMember.members(declarations))
-        .withPresentation(new MemberPresentation.Kind(declarations, new ArrayList<Group>()));
+        .withPresentation(
+            new MemberPresentation.Kind(declarations, List.of(new Group(SHAPE, "Shape"))));
   }
 }

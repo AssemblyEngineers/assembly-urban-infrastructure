@@ -68,6 +68,11 @@ final class TypeKindsTest {
   }
 
   @Test
+  void lockTypeIsAsItsTableSays() throws IOException {
+    assertKind(LockType.kind(), "lock_type", table("Lock types"));
+  }
+
+  @Test
   void tunnelHelpNeverSpeaksOfTheSupportsATunnelCannotHave() {
     for (Declaration declaration : TypeKinds.tunnel().presentation().members()) {
       assertNoSupport(declaration);

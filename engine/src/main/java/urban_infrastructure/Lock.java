@@ -74,6 +74,11 @@ public final class Lock {
     return inputs;
   }
 
+  /// The members of a `lock`, for what writes one, such as a solver's proposal.
+  public static List<Member> members() {
+    return kind().members();
+  }
+
   static void register(Registry registry) {
     registry.elementKind(kind());
     registry.report(new ReportDeclaration(KIND, REPORT, new LockReport()));
@@ -122,14 +127,28 @@ public final class Lock {
             declaration
                 .member()
                 .withPresentation(
-                    facts(
-                        declaration.facts().label().orElse(name.text()),
-                        "A lock has a path of its own. Leave it out.")));
+                    facts(label(name), "A lock has a path of its own. Leave it out.")));
       } else {
         declarations.add(declaration);
       }
     }
     return declarations;
+  }
+
+  private static String label(Name name) {
+    if (name.equals(StructureMembers.RADIUS.name())) {
+      return "Corner radii";
+    }
+    if (name.equals(StructureMembers.CARRIES.name())) {
+      return "Carries";
+    }
+    if (name.equals(StructureMembers.MAX_GRADE.name())) {
+      return "Steepest grade";
+    }
+    if (name.equals(StructureMembers.FROM.name()) || name.equals(StructureMembers.TO.name())) {
+      return name.equals(StructureMembers.FROM.name()) ? "First station" : "Last station";
+    }
+    return name.equals(StructureMembers.FROM_AT.name()) ? "First position" : "Last position";
   }
 
   private static boolean ofACarriedLine(Name name) {

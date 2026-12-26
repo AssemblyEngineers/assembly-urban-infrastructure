@@ -43,6 +43,14 @@ public final class StructureFormation {
     return this;
   }
 
+  /// Says that water leaves through the cells `fromY` through `toY` of a column, each of which the
+  /// structure holds, so that a water body of an earthwork may stand beside them and never fills
+  /// them.
+  StructureFormation spill(int x, int z, int fromY, int toY) {
+    formation.spill(x, z, fromY, toY);
+    return this;
+  }
+
   /// Asks for the cells `fromY` through `toY` of a column to stay clear under its pinned ground, as
   /// for the bore of a tunnel. The earthwork fills around them and never into them. The column also
   /// needs [#column] or [#face], before or after.

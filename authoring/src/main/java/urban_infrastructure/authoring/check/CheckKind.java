@@ -17,7 +17,9 @@ public enum CheckKind {
   /// for each one.
   STRUCTURE(List.of(CheckSupports.KEPT_SIZE), List.of()),
   /// A lined bore, held to its clear space, its cover and what may get into it.
-  TUNNEL(List.of(), TunnelRows.ROWS);
+  TUNNEL(List.of(), TunnelRows.ROWS),
+  /// A lock, whose own rows stand in place of the one that no water changes.
+  LOCK(List.of(), LockRows.ROWS);
 
   private final List<CheckRow> rows;
 
@@ -27,7 +29,9 @@ public enum CheckKind {
 
   /// The rows that run for this kind, in the order a report lists them.
   List<CheckRow> rows() {
-    return rows;
+    return this == LOCK
+        ? rows.stream().filter(row -> !row.name().equals("water_unchanged")).toList()
+        : rows;
   }
 
   /// Whether a request of this kind has to give what a tunnel asks of its clear space.

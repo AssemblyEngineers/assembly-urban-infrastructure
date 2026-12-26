@@ -72,7 +72,10 @@ final class TypePictures {
     /// A wall seen from the front, with the passage it closes the ground around.
     HEAD_WALL,
     /// A tunnel cut across, with its ground as its method leaves it.
-    TUNNEL
+    TUNNEL,
+    /// A lock cut along, with the upper water on the left. No solve gives its cells, which follow a
+    /// world's water, so they are drawn from the type's margin and gate.
+    LOCK
   }
 
   private static final Map<String, View> VIEWS = views();
@@ -117,6 +120,7 @@ final class TypePictures {
     views.put("std_barrier", View.FREE_WALL);
     views.put("std_bored", View.TUNNEL);
     views.put("std_covered", View.TUNNEL);
+    views.put("std_lock", View.LOCK);
     return views;
   }
 
@@ -128,6 +132,7 @@ final class TypePictures {
           case HELD_WALL, QUAY_WALL, DAM_WALL, FREE_WALL -> wall(name, view);
           case HEAD_WALL -> face(name);
           case TUNNEL -> tunnel(name);
+          case LOCK -> lock(name);
         };
     return canvas.text(name);
   }
@@ -287,6 +292,45 @@ final class TypePictures {
             .addAll(square(((int) at.z() + offset) * 2, ((int) at.y() - low) * 2)));
     canvas.fill(PictureCanvas.INK, lining);
     canvas.fill(PictureCanvas.MUTED, lamps);
+    return canvas;
+  }
+
+  /// A lock cut along: two gates, the chamber at the lower water and the upper water above it.
+  private PictureCanvas lock(String name) {
+    Element type = types.get(name);
+    int gate = (int) (type.has(new Name("gate_thick")) ? type.integer(new Name("gate_thick")) : 1);
+    int margin = (int) (type.has(new Name("margin")) ? type.integer(new Name("margin")) : 1);
+    // In blocks: the water past each gate, the chamber, the water's depth and the fall.
+    int past = 7;
+    int chamber = 9;
+    int depth = 3;
+    int fall = 6;
+    int columns = past * 2 + chamber + gate * 2;
+    int top = 1 + depth + fall + margin;
+
+    var canvas = new PictureCanvas(columns * 2, (top + 1) * 2);
+    var gates = new HashSet<Dot>();
+    var bed = new HashSet<Dot>();
+    for (int x = 0; x < columns; x++) {
+      int u = x - past;
+      boolean gated = u >= 0 && u < gate || u >= gate + chamber && u < gate * 2 + chamber;
+      if (gated) {
+        for (int y = 0; y < top; y++) {
+          gates.addAll(square(x * 2, y * 2));
+        }
+      } else {
+        int floor = u < 0 ? fall : 0;
+        for (int y = 0; y <= floor; y++) {
+          bed.addAll(square(x * 2, y * 2));
+        }
+      }
+    }
+    canvas.fill(PictureCanvas.MUTED, bed);
+    canvas.fill(PictureCanvas.INK, gates);
+    int low = (1 + depth) * 2;
+    water(canvas, 0, past * 2 - 1, low + fall * 2);
+    water(canvas, (past + gate) * 2 + 1, (past + gate + chamber) * 2 - 1, low);
+    water(canvas, (past + gate * 2 + chamber) * 2 + 1, columns * 2, low);
     return canvas;
   }
 

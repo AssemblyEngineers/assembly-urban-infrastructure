@@ -13,6 +13,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.Fixtures;
+import urban_infrastructure.Lock;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.Tunnel;
 import urban_infrastructure.Wall;
@@ -74,7 +75,9 @@ public final class StructureEdit {
     /// A `tunnel`.
     TUNNEL(Tunnel.KIND, Tunnel.members()),
     /// A `fixtures` element.
-    FIXTURES(Fixtures.KIND, Fixtures.members());
+    FIXTURES(Fixtures.KIND, Fixtures.members()),
+    /// A `lock`.
+    LOCK(Lock.KIND, Lock.members());
 
     private final Name element;
     private final List<Member> members;

@@ -7,9 +7,12 @@ import java.util.function.Supplier;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedInputs;
+import urban_infrastructure.StructureForms;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.authoring.check.CheckBore;
 import urban_infrastructure.authoring.check.CheckClearance;
@@ -174,6 +177,12 @@ public abstract class StructureDesign {
   /// that asks about a deck.
   DeckColumns deckColumns(TypeLayout layout, Lowered lowered) {
     return DeckColumns.NONE;
+  }
+
+  /// The forms that the Engine lays for the layout with these cells: its one sweep and the cells,
+  /// or whatever else the kind's lowerer gives for the same solved file.
+  List<Form> forms(TypeLayout layout, List<SolvedCell> cells) {
+    return StructureForms.forms(layout.line().sweep(), cells);
   }
 
   /// The cells beyond those it sets that the structure needs free of trees and plants.

@@ -45,13 +45,26 @@ final class StructureInspector implements Registration {
   /// @param readable whether the element's block reads as far as its members
   /// @param state the state of its solved file, or null while Studio does not know it
   /// @param kit its kit as the design writes it
+  /// @param gates the word that a lock writes for its gates
   record Selected(
       String name,
       String kind,
       Optional<String> carries,
       boolean readable,
       Workspace.SolveState state,
-      Optional<String> kit) {}
+      Optional<String> kit,
+      Optional<String> gates) {
+    /// A selection whose design says nothing of gates.
+    Selected(
+        String name,
+        String kind,
+        Optional<String> carries,
+        boolean readable,
+        Workspace.SolveState state,
+        Optional<String> kit) {
+      this(name, kind, carries, readable, state, kit, Optional.empty());
+    }
+  }
 
   StructureInspector(
       StudioContext context, Contributions.Action solve, Consumer<InspectorReport.Place> show) {
@@ -135,7 +148,13 @@ final class StructureInspector implements Registration {
     SolvedFacts own = facts != null && facts.element().equals(selected.name()) ? facts : null;
     return InspectorReport.of(
         new InspectorReport.Subject(
-            selected.kind(), selected.carries(), selected.readable(), selected.state(), own, kit));
+            selected.kind(),
+            selected.carries(),
+            selected.readable(),
+            selected.state(),
+            own,
+            kit,
+            selected.gates()));
   }
 
   private void renderState(InspectorReport report) {

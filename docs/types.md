@@ -1,7 +1,7 @@
 # Structure types
 
-A structure type says what a bridge, a wall or a tunnel is made like. It is an ordinary element of
-one of three kinds, `bridge_type`, `wall_type` and `tunnel_type`. Each kind is data-only: a type
+A structure type says what a bridge, a wall, a tunnel or a lock is made like. It is an ordinary
+element of one of four kinds, `bridge_type`, `wall_type`, `tunnel_type` and `lock_type`. Each kind is data-only: a type
 sets no cells of its own. A structure names one in its `type` member, and a change to the type makes
 the structure's saved solution stale.
 
@@ -1155,6 +1155,30 @@ a section of the kit, and gives no `portal`, `portal_form`, `portal_up` or `port
   would take a clear cell stops the solve and names the record. After the braces come the ribs, the
   lining and the portals.
 
+## Lock types
+
+```text
+lock_type wide_lock {
+  clear_width = 9
+  gate_thick = 2
+}
+```
+
+A lock with this type has 9 blocks of water between walls 2 thick and gates 2 thick. A lock type
+holds sizes alone: the blocks are those of the kit's `lock` section, or of the section that the lock
+names.
+
+| Member | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `clear_width` | Integer, 1 to 64 | 5 | The blocks of water between the chamber's walls. A lock can give its own, which wins |
+| `gate_thick` | Integer, 1 to 8 | 1 | How many blocks thick each gate is, along the path |
+| `thick` | Integer, 1 to 8 | 2 | How thick the chamber walls and the head walls are |
+| `margin` | Integer, 1 to 16 | 1 | How far the walls and gates stand above the upper water |
+| `bearing` | `rock`, `ground` | `rock` | What the walls and sills go down to |
+
+The [`lock`](../README.md#locks) kind builds from any lock type, and from `std_lock` when it names
+none.
+
 ## The structure and its type
 
 A structure without a `type` uses `std_piers` for a bridge, `std_retaining` for a wall and
@@ -1263,28 +1287,29 @@ changes it in a step between two that do not. Two things follow:
 ## The built-in types
 
 Every built-in type is written in this contract, with nothing added. They are in
-[`library/bridges.ae`](../library/bridges.ae), [`library/walls.ae`](../library/walls.ae) and
-[`library/tunnels.ae`](../library/tunnels.ae), which make up [the library](../README.md#the-library)
-together with the kits. [Copy one](../README.md#copy-a-type), rename it and change it.
+[`library/bridges.ae`](../library/bridges.ae), [`library/walls.ae`](../library/walls.ae),
+[`library/tunnels.ae`](../library/tunnels.ae) and [`library/locks.ae`](../library/locks.ae), which
+make up [the library](../README.md#the-library) together with the kits. [Copy one](../README.md#copy-a-type), rename it and change it.
 
 The [`bridge`](../README.md#bridges) kind builds from every bridge type, a copy included, and the
 [`tunnel`](../README.md#tunnels) kind from every tunnel type. The [`wall`](../README.md#walls) kind
 builds from every wall type. One with `holds = water` is built as a [wall that holds
-water](../README.md#walls-that-hold-water).
+water](../README.md#walls-that-hold-water). The [`lock`](../README.md#locks) kind builds from every
+lock type.
 
 A bridge on a line with bends is built as on a straight one and [passes the same
 check](../README.md#arch-truss-and-suspension-bridges) or stops with what does not hold. A guide
 that goes along the whole structure follows the line round each bend, and a brace runs straight
 between its two ends.
 
-| Bridge | Wall | Tunnel |
-| --- | --- | --- |
-| `std_piers` | `std_retaining` | `std_bored` |
-| `std_bents` | `std_headwall` | `std_covered` |
-| `std_beam` | `std_quay` | |
-| `std_arch` | `std_dam` | |
-| `std_truss` | `std_barrier` | |
-| `std_suspension` | | |
+| Bridge | Wall | Tunnel | Lock |
+| --- | --- | --- | --- |
+| `std_piers` | `std_retaining` | `std_bored` | `std_lock` |
+| `std_bents` | `std_headwall` | `std_covered` | |
+| `std_beam` | `std_quay` | | |
+| `std_arch` | `std_dam` | | |
+| `std_truss` | `std_barrier` | | |
+| `std_suspension` | | | |
 
 No member says which family a type belongs to. `std_arch` is a single span because its supports are
 fixed at the ends, and `std_piers` is a viaduct because its supports repeat. `std_bored` and
@@ -1303,7 +1328,8 @@ Together they use these names, which a kit for them has to define:
 
 | In the kit | Names |
 | --- | --- |
-| Roles | `pier`, `footing`, `leg`, `cap`, `beam`, `bearing`, `springing`, `rib`, `chord`, `tower`, `anchorage`, `cable`, `wall`, `band`, `plinth`, `coping`, `lining`, `invert`, `tunnel_rib`, `lamp_light`, `portal` |
+| Roles | `pier`, `footing`, `leg`, `cap`, `beam`, `bearing`, `springing`, `rib`, `chord`, `tower`, `anchorage`, `cable`, `wall`, `band`, `plinth`, `coping`, `lining`, `invert`, `tunnel_rib`, `lamp_light`, `portal`, `floor`, `sill`, `gate` |
+| Sections | `lock` |
 | Braces | `hanger`, `post`, `crossbeam`, `web` |
 
 [`fixture/types.ae`](../fixture/types.ae) holds three more types, which the Engine loads and

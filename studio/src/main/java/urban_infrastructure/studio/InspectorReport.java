@@ -57,19 +57,34 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<Fi
   /// @param state the state of its solved file, or null while Studio does not know it
   /// @param facts what was read of the last solve, or null
   /// @param kit what was read of the kit that it uses now, or null
+  /// @param gates the word that a lock writes for its gates, empty when it writes none
   record Subject(
       String kind,
       Optional<String> carries,
       boolean readable,
       Workspace.SolveState state,
       SolvedFacts facts,
-      KitFacts kit) {}
+      KitFacts kit,
+      Optional<String> gates) {
+    /// A subject whose design says nothing of gates.
+    Subject(
+        String kind,
+        Optional<String> carries,
+        boolean readable,
+        Workspace.SolveState state,
+        SolvedFacts facts,
+        KitFacts kit) {
+      this(kind, carries, readable, state, facts, kit, Optional.empty());
+    }
+  }
 
   static InspectorReport of(Subject subject) {
     var findings = new ArrayList<Finding>();
     var result = new ArrayList<Finding>();
     SolvedFacts facts = subject.facts();
-    if (facts != null && subject.kind().equals("fixtures")) {
+    if (subject.kind().equals("lock")) {
+      if (subject.readable()) gates(subject.gates(), findings, result);
+    } else if (facts != null && subject.kind().equals("fixtures")) {
       facts.records().line().ifPresent(line -> fixtures(line, findings, result));
     } else if (facts != null && facts.drawing() != null) {
       supports(facts.drawing(), findings, result);
@@ -130,6 +145,21 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<Fi
     double y = (StructureLayers.bottom(drawing, first) + StructureLayers.top(drawing, first)) / 2.0;
     return new Finding(
         sentence, Optional.of(new Place(first.station(), new Workspace.Point(x, y, z))));
+  }
+
+  // Locks
+
+  /// Whether the lock has gates of its own, as its design says, solved or not. A lock has no
+  /// supports to tell of.
+  private static void gates(Optional<String> gates, List<Finding> findings, List<Finding> result) {
+    if (gates.equals(Optional.of("none"))) {
+      findings.add(
+          new Finding(
+              "The lock has no gates of its own. The upper water runs toward the lower unless parts"
+                  + " in its gate slots close them."));
+    } else {
+      result.add(new Finding("A solid gate at each end."));
+    }
   }
 
   // Fixtures

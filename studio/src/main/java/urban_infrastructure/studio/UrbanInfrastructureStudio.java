@@ -311,6 +311,10 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     Optional<String> carries() {
       return members.flatMap(element -> element.fields().word("carries"));
     }
+
+    Optional<String> gates() {
+      return members.flatMap(element -> element.fields().word("gates"));
+    }
   }
 
   private static Block block(String text, String name) {
@@ -378,7 +382,8 @@ public final class UrbanInfrastructureStudio implements StudioModule {
               block.carries(),
               block.members().isPresent(),
               state,
-              context.selection().dataFile(name, KIT)));
+              context.selection().dataFile(name, KIT),
+              block.gates()));
       view.follow(name, state);
     }
   }

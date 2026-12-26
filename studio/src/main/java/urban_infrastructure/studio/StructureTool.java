@@ -49,5 +49,13 @@ record StructureTool(
                   + " Saved fixtures keep the form they have.",
               "grid",
               "fixtures",
-              "fixtures"));
+              "fixtures"),
+          new StructureTool(
+              "lock",
+              "Lock",
+              "Draw a lock with two points, from its upper gate on the upper water to its lower gate"
+                  + " on the lower water.",
+              "dimension",
+              "lock",
+              "lock"));
 }
