@@ -45,9 +45,7 @@ final class HostBlocks {
   /// The cells of a carried deck that the host holds. A cell where somebody had built when the host
   /// was solved is not claimed, so it is not among them.
   static Set<Position> held(Problem problem, Set<Position> deck) {
-    Set<Position> held = claimed(problem);
-    held.retainAll(deck);
-    return held;
+    return among(deck, holding(problem));
   }
 
   /// A world with the host's block in each cell of its deck that it holds, and itself everywhere
@@ -55,25 +53,31 @@ final class HostBlocks {
   ///
   /// @throws earthworks.authoring.Refusal when the line of the host cannot be read
   static SnapshotWorld over(Problem problem, SnapshotWorld world) {
-    Set<Position> held = claimed(problem);
-    if (held.isEmpty()) {
+    List<Formation.Claim> claims = holding(problem);
+    if (claims.isEmpty()) {
       return world;
     }
-    held.retainAll(CarriedDeck.cells(problem, StructureLine.read(problem)).whole());
-    return new Built(world, held);
+    Set<Position> deck = CarriedDeck.cells(problem, StructureLine.read(problem)).whole();
+    return new Built(world, among(deck, claims));
   }
 
-  /// Every cell that the host's formation claims as held, of its deck or not.
-  private static Set<Position> claimed(Problem problem) {
+  /// The claims of the host's formation that hold their cells, of its deck or not.
+  private static List<Formation.Claim> holding(Problem problem) {
+    return formation(problem).map(Formation.Decoded::claims).orElse(List.of()).stream()
+        .filter(claim -> claim.holding() == Formation.Holding.HELD)
+        .toList();
+  }
+
+  /// The cells of a deck that the claims take in. A claim may run far deeper than the deck, so a
+  /// cell is kept only where the deck has it.
+  private static Set<Position> among(Set<Position> deck, List<Formation.Claim> claims) {
     var cells = new HashSet<Position>();
-    List<Formation.Claim> claims =
-        formation(problem).map(Formation.Decoded::claims).orElse(List.of());
     for (Formation.Claim claim : claims) {
-      if (claim.holding() != Formation.Holding.HELD) {
-        continue;
-      }
       for (long y = claim.fromY(); y <= claim.toY(); y++) {
-        cells.add(new Position(claim.x(), y, claim.z()));
+        var at = new Position(claim.x(), y, claim.z());
+        if (deck.contains(at)) {
+          cells.add(at);
+        }
       }
     }
     return cells;
