@@ -211,7 +211,10 @@ def list_menu(version, seen):
     """The list of stops. One that nobody has answered for is new, unless nobody ever answered."""
     lines = [
         tell(""),
-        tell(text("Bridges to look at", "gold", bold=True), text(f"  built from {version}", "gray")),
+        tell(
+            text("Bridges to look at", "gold", bold=True),
+            text(f"  built from {version}", "gray"),
+        ),
     ]
     for number, stop in enumerate(STOPS, 1):
         entry = button(f"{number}  {stop.title}", view_number(number, 1), "aqua", stop.question)
