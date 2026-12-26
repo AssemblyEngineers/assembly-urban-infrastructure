@@ -79,7 +79,8 @@ final class FixturePart {
   Map<Position, Part> facing(Side forward) {
     Map<Position, Part> offsets = turned.get(forward);
     if (offsets == null) {
-      offsets = turn(forward);
+      // A part without blocks has nothing to turn.
+      offsets = cells.isEmpty() ? cells : turn(forward);
       turned.put(forward, offsets);
     }
     return offsets;

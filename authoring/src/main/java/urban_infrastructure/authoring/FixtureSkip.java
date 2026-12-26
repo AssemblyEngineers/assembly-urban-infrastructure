@@ -16,6 +16,8 @@ enum FixtureSkip {
   NO_ROADWAY_THERE,
   /// The host's blocks fill the place and the three cells over it.
   NO_ROOM,
+  /// The part that stands there has no blocks, so the place is left empty.
+  NO_BLOCKS,
   IN_WATER,
   /// Its block, or a block of the run, would be a new source of water that could run out.
   WOULD_POUR,

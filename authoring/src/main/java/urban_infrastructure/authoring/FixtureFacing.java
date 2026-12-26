@@ -47,7 +47,7 @@ final class FixtureFacing {
   ///
   /// @param cells the part's cells as a kit gives them: forward is x, up is y and right is z
   static Reach reach(Set<Position> cells) {
-    long foot = cells.stream().mapToLong(Position::y).min().orElseThrow();
+    long foot = cells.stream().mapToLong(Position::y).min().orElse(0);
     var feet =
         cells.stream().filter(at -> at.y() == foot).mapToLong(Position::z).summaryStatistics();
     boolean left = cells.stream().anyMatch(at -> at.z() < feet.getMin());

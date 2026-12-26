@@ -184,6 +184,11 @@ final class FixtureFacingTest {
     assertEquals(List.of("a", "b", "c"), chain.stream().map(Name::text).toList());
   }
 
+  @Test
+  void aPartWithoutBlocksReachesToNeitherSide() {
+    assertEquals(Reach.NEITHER, reach());
+  }
+
   private static Reach reach(Position... cells) {
     return FixtureFacing.reach(Set.of(cells));
   }

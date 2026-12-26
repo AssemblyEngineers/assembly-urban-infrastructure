@@ -74,6 +74,9 @@ final class FixturePlacement {
     if (stand.isEmpty()) {
       return skipped(spot, parts, FixtureSkip.NO_ROADWAY_THERE);
     }
+    if (stand.get().cells().isEmpty()) {
+      return skipped(spot, parts, FixtureSkip.NO_BLOCKS);
+    }
     var cells = new LinkedHashMap<Position, Part>();
     for (var offset : stand.get().cells().entrySet()) {
       Position by = offset.getKey();
