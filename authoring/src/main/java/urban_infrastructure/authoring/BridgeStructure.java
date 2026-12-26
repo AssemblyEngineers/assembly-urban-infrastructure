@@ -36,7 +36,7 @@ import urban_infrastructure.authoring.check.CheckReport;
 /// way.
 final class BridgeStructure extends StructureDesign {
   /// How long an abutment is, in stations.
-  private static final int ABUTMENT = 1;
+  static final int ABUTMENT = 1;
 
   private final BridgeDesign design;
 
