@@ -54,9 +54,9 @@ import urban_infrastructure.StructureRoles;
 /// @param first the first station of the stretch
 /// @param last the last station of the stretch
 /// @param spots the places, in order of their station and then their side
-/// @param atSlot whether the places are those of a slot
-/// @param host the blocks the host of the slot sets, by their cells
-/// @param cleared the cells the host of the slot empties
+/// @param host the blocks that the host sets, by their cells: at a slot, and beside a line where a
+///   place lies in one of them
+/// @param cleared the cells that the host empties, where `host` has its blocks
 /// @param roadway the surface of the road that the line is carried by, or none. At a slot it is
 ///   only read with `faces = road`: that of the road the host carries, or else the host's own deck,
 ///   without the columns of the slot's places. A host that saved its lanes has those and nothing
@@ -69,7 +69,6 @@ record FixtureSpots(
     int first,
     int last,
     List<FixtureSpots.Spot> spots,
-    boolean atSlot,
     Map<Position, BlockState> host,
     Set<Position> cleared,
     Set<Position> roadway,
@@ -111,6 +110,11 @@ record FixtureSpots(
   /// The first and the last station of the stretch of a slot's line.
   private record Ends(int first, int last) {}
 
+  /// The blocks of a host and the cells it empties, as the places see them.
+  private record Hosted(Map<Position, BlockState> blocks, Set<Position> cleared) {
+    private static final Hosted NONE = new Hosted(Map.of(), Set.of());
+  }
+
   /// Whether the element asks for parts that face the road.
   static boolean facesRoad(Element element) {
     Name faces = Fixtures.FACES.name();
@@ -137,10 +141,9 @@ record FixtureSpots(
         walk(
             problem, flat(line.corners()), line.radii(), line.first(), line.last(), problem::lower);
     var beside = new Beside(problem, walk, flat(line.corners()), line.radii());
-    Optional<Set<Position>> lanes =
-        element.has(CARRIES)
-            ? laneCells(problem, savedLanes(problem, element.element(CARRIES)))
-            : Optional.empty();
+    Optional<HostSlots> saved =
+        element.has(CARRIES) ? saved(problem, element.element(CARRIES)) : Optional.empty();
+    Optional<Set<Position>> lanes = laneCells(problem, saved.flatMap(HostSlots::lanes));
     Optional<Set<Position>> laneColumns = lanes.map(FixtureSpots::columns);
     var spots = new ArrayList<Spot>();
     for (long at = (line.first() + every - 1) / every * every; at <= line.last(); at += every) {
@@ -185,6 +188,7 @@ record FixtureSpots(
           lanes.orElseGet(
               () -> new TreeSet<>(HostLine.read(problem, element.element(CARRIES)).roadway()));
     }
+    Hosted hosted = lanes.isPresent() ? under(problem, saved.orElseThrow(), spots) : Hosted.NONE;
     return new FixtureSpots(
         flat(line.corners()),
         line.radii(),
@@ -192,11 +196,41 @@ record FixtureSpots(
         line.first(),
         line.last(),
         List.copyOf(spots),
-        false,
-        Map.of(),
-        Set.of(),
+        hosted.blocks(),
+        hosted.cleared(),
         roadway,
         line.source());
+  }
+
+  /// What the places beside a line see of the blocks of a host that saved its lanes. Such a host
+  /// may raise a walk or a median where parts stand, so where a place lies in one of its blocks,
+  /// all of them count as they do at a slot: the part stands on top, whether or not the host is
+  /// built. Where no place does, each is judged by the world alone.
+  private static Hosted under(Problem problem, HostSlots saved, List<Spot> spots) {
+    if (!mayFill(saved, spots)) return Hosted.NONE;
+
+    Name host = problem.element().element(CARRIES);
+    Hosted hosted = hosted(saved, lowered(problem, host, saved));
+    boolean raised = spots.stream().anyMatch(spot -> hosted.blocks().containsKey(spot.at()));
+    return raised ? hosted : Hosted.NONE;
+  }
+
+  /// Whether a host with a line can have a block at a place, asked before it is lowered, since a
+  /// solve that lowers it names the kinds of its blocks in its file. A line that lays nothing
+  /// leaves the cells, which say where they are.
+  private static boolean mayFill(HostSlots saved, List<Spot> spots) {
+    Form.Sweep sweep = saved.line().sweep();
+    boolean lays =
+        !sweep.braces().isEmpty()
+            || sweep.keys().stream().anyMatch(key -> !key.sections().isEmpty());
+    Set<Position> places = spots.stream().map(Spot::at).collect(Collectors.toSet());
+    return lays
+        || saved.cells().stream()
+            .anyMatch(cell -> cell.part() != null && places.contains(cell.at()));
+  }
+
+  private static Hosted hosted(HostSlots slots, Map<Position, LoweredCell> laid) {
+    return new Hosted(blocks(laid), Collections.unmodifiableSet(new TreeSet<>(slots.cleared())));
   }
 
   /// The cells of the stations beside a line. The Engine lays a line only inside the site, so where
@@ -418,6 +452,7 @@ record FixtureSpots(
               + (every > 0 ? " at a multiple of " + every : "")
               + ".");
     }
+    Hosted hosted = hosted(slots, laid);
     return new FixtureSpots(
         List.copyOf(corners),
         line.sweep().radii(),
@@ -425,9 +460,8 @@ record FixtureSpots(
         from,
         to,
         List.copyOf(spots),
-        true,
-        blocks(laid),
-        Collections.unmodifiableSet(new TreeSet<>(slots.cleared())),
+        hosted.blocks(),
+        hosted.cleared(),
         roadway,
         new StopSubject(element.name(), SLOT));
   }
@@ -570,9 +604,9 @@ record FixtureSpots(
             + " has no places.");
   }
 
-  /// The lanes in the solved file of the host that a line is carried by. A host that keeps no
-  /// solved file of this format, or has none yet, says nothing of lanes.
-  private static Optional<List<Box>> savedLanes(Problem problem, Name host) {
+  /// The solved file of the host that a line is carried by, for its lanes and its blocks. A host
+  /// that keeps no solved file of this format, or has none yet, says nothing of either.
+  private static Optional<HostSlots> saved(Problem problem, Name host) {
     ByteBuffer file;
     try {
       file = problem.named(host).dataFile(SOLVED);
@@ -583,7 +617,7 @@ record FixtureSpots(
       return Optional.empty();
     }
     try {
-      return HostSlots.read(file).lanes();
+      return Optional.of(HostSlots.read(file));
     } catch (LoweringRefusal unreadable) {
       throw unreadable(problem, host);
     }
@@ -629,8 +663,9 @@ record FixtureSpots(
     long every = element.integer(EVERY);
     requireEvery(problem, every);
     for (Row row : rows) {
+      // A side without a place asks for no spacing.
       Slot slot = slots.slots().get(row.slot());
-      if (every % slot.every() != 0) {
+      if (!slots.points(row.slot()).isEmpty() && every % slot.every() != 0) {
         throw refusal(
             problem,
             EVERY,

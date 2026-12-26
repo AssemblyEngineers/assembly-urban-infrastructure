@@ -15,7 +15,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// Stands the part at each spot that can take it. A spot that cannot keeps its reason, and no other
 /// spot moves for it.
 final class FixturePlacement {
-  /// How far above a slot's point a part may stand, where the host's blocks fill the point.
+  /// How far above its place a part may stand, where the host's blocks fill the place.
   private static final int RAISE = 3;
 
   private final FixtureWorld world;
@@ -52,17 +52,17 @@ final class FixturePlacement {
     var placement = new FixturePlacement(world, limits, pouring);
     var places = new ArrayList<Place>();
     for (FixtureSpots.Spot spot : spots.spots()) {
-      places.add(placement.place(spot, parts, spots.atSlot()));
+      places.add(placement.place(spot, parts));
     }
     return places;
   }
 
-  private Place place(FixtureSpots.Spot spot, FixtureParts parts, boolean atSlot) {
+  private Place place(FixtureSpots.Spot spot, FixtureParts parts) {
     if (spot.unlaid()) {
       return skipped(spot, parts, FixtureSkip.TIGHT_BEND);
     }
     Position origin = spot.at();
-    if (atSlot && world.host().containsKey(origin)) {
+    if (world.host().containsKey(origin)) {
       Optional<Position> above = above(origin);
       if (above.isEmpty()) {
         return skipped(spot, parts, FixtureSkip.NO_ROOM);
@@ -98,7 +98,7 @@ final class FixturePlacement {
     return new Place(spot, parts.named(), Map.of(), Optional.of(skip));
   }
 
-  /// The first cell over a point that is free, at most [#RAISE] up. A cell that the host empties
+  /// The first cell over a place that is free, at most [#RAISE] up. A cell that the host empties
   /// ends the way up, since nothing stands on it.
   private Optional<Position> above(Position point) {
     for (int up = 1; up <= RAISE; up++) {

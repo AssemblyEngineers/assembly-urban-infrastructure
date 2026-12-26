@@ -6,11 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.IntPredicate;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Anchor;
@@ -25,6 +27,7 @@ import org.assemblyengine.extension.api.space.Side;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SolvedSlotPoint;
@@ -173,19 +176,138 @@ final class FixtureLanesTest {
         FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY).getFirst());
   }
 
+  /// The side without a place asks for nothing, so its spacing does not bind `every` either.
   @Test
   void oneSideOfASlotMayHaveNoPlaceWhereTheOtherHasSome() {
     var slots =
         List.of(
             new Slot(new Name("lamps_left"), 0, 0, 8),
-            new Slot(new Name("lamps_right"), 0, 0, 8, Optional.of(new Name("deck"))));
+            new Slot(new Name("lamps_right"), 0, 0, 4, Optional.of(new Name("deck"))));
     List<List<SolvedSlotPoint>> points = List.of(List.of(), places(5));
     var road = file(line(slots, points, List.of(deck())));
-    var site = atSlot(road, "bollard");
+    var all = atSlot(road, "bollard");
+    var every = atSlot(road, "bollard");
+    every.lamps.put("every", 4L);
+
+    for (var site : List.of(all, every)) {
+      assertEquals(
+          List.of(5L, 5L, 5L),
+          FixtureSite.set(site.solvedFile(), Fixtures.PART_TAG).stream().map(Position::z).toList());
+    }
+  }
+
+  @Test
+  void aPartThatFacesNothingStandsOnAWalkBesideTheLanesToo() {
+    var site = beside("bollard", 13, lanes(-3, 3), 5);
+    site.lamps.remove("faces");
+
+    assertEquals(List.of(), FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
+  @Test
+  void aHostFileWithCellsAndNoLineSaysNothingOfLanes() {
+    var none = beside("sign", 5, null, 4);
+    none.roadFile = null;
+    var cells = beside("sign", 5, null, 4);
+    var inputs = new SolvedInputs(new Name("road"), SolvedExample.digest(1));
+    var deck = new SolvedCell(new Position(0, 40, 0), null, SolvedExample.DECK);
+    cells.roadFile = SolvedWriter.write(1, inputs, null, null, List.of(deck));
+
+    assertArrayEquals(bytes(none.solved().data()), bytes(cells.solved().data()));
+  }
+
+  @Test
+  void aPartBesideALineStandsOnARaisedWalkBuiltOrNot() {
+    var walks = walks(_ -> true, true);
+    var unbuilt = onStreet(street(walks, lanes(-3, 3)), "sign");
+    var built = onStreet(street(walks, lanes(-3, 3)), "sign");
+    walks.forEach(cell -> built.put(cell.at(), cell.part().content()));
+
+    Solved solved = unbuilt.solvedFile();
+
+    assertEquals(List.of(), FixtureSite.skips(solved, Fixtures.PART_ENTRY));
+    assertEquals(42, lowest(solved));
+    assertEquals(List.of(-4L), boards(solved, -5));
+    assertEquals(List.of(4L), boards(solved, 5));
+    assertArrayEquals(bytes(unbuilt.solved().data()), bytes(built.solved().data()));
+    assertTrue(unbuilt.together > 0);
+  }
+
+  /// A deck that is not built yet holds nothing, unless a place lies in a block of the host.
+  @Test
+  void aHostWithNoBlockWhereItsPartsStandIsJudgedByTheWorld() {
+    var laid = onStreet(street(walks(_ -> true, false), lanes(-3, 3)), "sign");
+    var bare = onStreet(street(List.of(), lanes(-3, 3)), "sign");
+    laid.ground = (_, _) -> 39;
+    bare.ground = (_, _) -> 39;
 
     assertEquals(
-        List.of(5L, 5L, 5L),
-        FixtureSite.set(site.solvedFile(), Fixtures.PART_TAG).stream().map(Position::z).toList());
+        "0 1 no_bearing", FixtureSite.skips(laid.solvedFile(), Fixtures.PART_ENTRY).getFirst());
+    assertArrayEquals(bytes(bare.solved().data()), bytes(laid.solved().data()));
+    // Lowering the host would name its blocks in the file of the solve.
+    assertEquals(0, laid.together);
+
+    // A line that lays a section may reach a place, so this host is lowered to find out.
+    var line = line(List.of(), List.of(), List.of(deck()));
+    ByteBuffer road = file(SolvedWriter.withLanes(line, lanes(-3, 3)), walks(_ -> true, false));
+    var swept = onStreet(road, "sign");
+    swept.ground = (_, _) -> 39;
+    assertEquals(
+        "0 1 no_bearing", FixtureSite.skips(swept.solvedFile(), Fixtures.PART_ENTRY).getFirst());
+    assertTrue(swept.together > 0);
+  }
+
+  /// Another road wins the stations 12 to 23, so the street lays and saves nothing there.
+  @Test
+  void theFirstPlaceAfterABreakInARaisedWalkFacesTheLanesAndKeepsTheClearHeight() {
+    IntPredicate kept = x -> x < 12 || x > 23;
+    Set<Position> lanes = lanes(-3, 3);
+    lanes.removeIf(column -> !kept.test((int) column.x()));
+    ByteBuffer road = street(walks(kept, true), lanes);
+    var sign = onStreet(road, "sign");
+    var flag = onStreet(road, "flag");
+    sign.lamps.put("to", 32L);
+    flag.lamps.put("to", 32L);
+    // A low board reaches over a lane only from the edge of the walk.
+    flag.lamps.put("offset", 4L);
+
+    Solved solved = sign.solvedFile();
+
+    assertEquals(
+        List.of("16 1 no_roadway_there", "16 2 no_roadway_there"),
+        FixtureSite.skips(solved, Fixtures.PART_ENTRY));
+    assertTrue(
+        FixtureSite.set(solved, Fixtures.PART_TAG)
+            .containsAll(List.of(new Position(24, 46, -4), new Position(24, 46, 4))));
+    assertTrue(
+        FixtureSite.skips(flag.solvedFile(), Fixtures.PART_ENTRY)
+            .containsAll(List.of("24 1 in_roadway", "24 2 in_roadway")));
+  }
+
+  /// A host that lays its deck cell by cell has no section for a slot to follow, and saves the
+  /// places it worked out itself.
+  @Test
+  void aSlotThatFollowsNoSectionStandsItsPartsAsOneThatFollowsASection() {
+    var followed = hostOfWalks(Optional.of(new Name("deck")));
+    var unfollowed = hostOfWalks(Optional.empty());
+
+    for (String part : List.of("sign", "flag")) {
+      Solved one = atSlot(followed, part).solvedFile();
+      Solved other = atSlot(unfollowed, part).solvedFile();
+
+      assertEquals(
+          FixtureSite.set(one, Fixtures.PART_TAG), FixtureSite.set(other, Fixtures.PART_TAG));
+      assertEquals(
+          FixtureSite.skips(one, Fixtures.PART_ENTRY),
+          FixtureSite.skips(other, Fixtures.PART_ENTRY));
+    }
+    Solved signs = atSlot(unfollowed, "sign").solvedFile();
+    assertEquals(42, lowest(signs));
+    assertEquals(List.of(-3L), boards(signs, -4));
+    assertEquals(List.of(3L), boards(signs, 4));
+    assertEquals(
+        "0 1 in_roadway",
+        FixtureSite.skips(atSlot(unfollowed, "flag").solvedFile(), Fixtures.PART_ENTRY).getFirst());
   }
 
   @Test
@@ -234,6 +356,55 @@ final class FixtureLanesTest {
     site.lamps.put("every", 8L);
     site.lamps.put("to", 16L);
     return site;
+  }
+
+  /// Parts on both sides of a street, over its walks, every 8 stations of the first 17.
+  private static FixtureSite onStreet(ByteBuffer road, String part) {
+    var site = beside(part, 13, null, 5);
+    site.roadFile = road;
+    return site;
+  }
+
+  /// The walks of a street, at z 4 to 6 on each side of its line: a block at height 40, and where
+  /// raised, one more on it.
+  ///
+  /// @param laid the stations that have a walk
+  private static List<SolvedCell> walks(IntPredicate laid, boolean raised) {
+    var cells = new ArrayList<SolvedCell>();
+    for (int x = 0; x <= LENGTH; x++) {
+      for (int z = 4; z <= 6 && laid.test(x); z++) {
+        for (int y = 40; y <= (raised ? 41 : 40); y++) {
+          cells.add(new SolvedCell(new Position(x, y, -z), null, SolvedExample.RAIL));
+          cells.add(new SolvedCell(new Position(x, y, z), null, SolvedExample.RAIL));
+        }
+      }
+    }
+    return cells;
+  }
+
+  /// A street as its solved file: cells beside a line that lays nothing, and its lanes.
+  private static ByteBuffer street(List<SolvedCell> cells, Set<Position> lanes) {
+    var line = line(List.of(), List.of(), List.of(new Key(new Place.Station(0), List.of())));
+    return file(SolvedWriter.withLanes(line, lanes), cells);
+  }
+
+  /// A street with raised walks and a slot along each, whose places lie inside the upper block of
+  /// the walk. The slots follow a section of one column on the line, or nothing, where that column
+  /// is laid cell by cell.
+  private static ByteBuffer hostOfWalks(Optional<Name> follows) {
+    var slots =
+        List.of("lamps_left", "lamps_right").stream()
+            .map(name -> new Slot(new Name(name), 0, 0, 8, follows))
+            .toList();
+    var cells = new ArrayList<SolvedCell>(walks(_ -> true, true));
+    if (follows.isEmpty()) {
+      for (int x = 0; x <= LENGTH; x++) {
+        cells.add(new SolvedCell(new Position(x, 40, 0), null, SolvedExample.DECK));
+      }
+    }
+    Key key = follows.isPresent() ? deck() : new Key(new Place.Station(0), List.of());
+    var line = line(slots, List.of(places(-4), places(4)), List.of(key));
+    return file(SolvedWriter.withLanes(line, lanes(-3, 3)), cells);
   }
 
   private static FixtureSite atSlot(ByteBuffer road, String part) {
@@ -287,8 +458,12 @@ final class FixtureLanesTest {
   }
 
   private static ByteBuffer file(SolvedLine line) {
+    return file(line, List.of());
+  }
+
+  private static ByteBuffer file(SolvedLine line, List<SolvedCell> cells) {
     var inputs = new SolvedInputs(new Name("road"), SolvedExample.digest(1));
-    return SolvedWriter.write(1, inputs, null, line, List.of());
+    return SolvedWriter.write(1, inputs, null, line, cells);
   }
 
   /// The columns of the lanes from one z to another, along the whole host.
@@ -311,6 +486,13 @@ final class FixtureLanesTest {
       }
     }
     return List.copyOf(found);
+  }
+
+  private static long lowest(Solved solved) {
+    return FixtureSite.set(solved, Fixtures.PART_TAG).stream()
+        .mapToLong(Position::y)
+        .min()
+        .orElseThrow();
   }
 
   private static List<String> parts(Solved solved) {

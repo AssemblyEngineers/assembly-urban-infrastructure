@@ -91,6 +91,8 @@ final class FixtureSite {
                   new Position(0, 5, 0))),
           // A post with a board to the right, over the clear height of a road beside it.
           Map.entry("sign", post(new Position(0, 4, 1))),
+          // A post with a board to the right, low enough to be in that clear height.
+          Map.entry("flag", post(new Position(0, 2, 1))),
           // The same with a board to each side, which gives way to the sign.
           Map.entry("arms", post(new Position(0, 4, -1), new Position(0, 4, 1))),
           // Two such parts that give way to one another.
@@ -156,6 +158,9 @@ final class FixtureSite {
   /// The solved file of `road`, or null where it has none. A road without one has no member for it,
   /// and one with no bytes is not solved.
   ByteBuffer roadFile;
+
+  /// How many lowerings asked for more than one form, as that of a host with a line and cells does.
+  int together;
 
   /// What makes the digest of the carried element.
   String hosted = "as written";
@@ -400,6 +405,7 @@ final class FixtureSite {
   }
 
   private Lowering lowering(List<Form> forms) {
+    if (forms.size() > 1) together++;
     boolean refused = forms.getFirst() instanceof Form.Cells && !refusal.isEmpty();
     return refused ? new LoweringRefused(refusal) : lower(forms);
   }

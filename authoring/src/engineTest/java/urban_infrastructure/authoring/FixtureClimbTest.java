@@ -172,7 +172,6 @@ final class FixtureClimbTest {
             0,
             0,
             deck.spots(),
-            true,
             deck.cells(),
             Set.of(),
             Set.of(),
