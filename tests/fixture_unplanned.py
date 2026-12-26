@@ -201,9 +201,14 @@ def assert_floating(blocks):
             while blocks.get((x, y, column)) == "chain":
                 y += 1
             assert blocks.get((x, y, column)) == "white_concrete", (side, x, "a hanger ends short")
-    beams = {x for x, y, at_z in blocks if at_z == z and y > deck}
-    assert beams and all(blocks[(x, max(y for bx, y, bz in blocks if bx == x and bz == z), z)]
-                         == "white_concrete" for x in beams), beams
+    # Beams run from arch to arch over the middle, high enough to walk under.
+    beams = [
+        (x, y)
+        for x, y, at_z in blocks
+        if at_z == z and y > deck and all((x, y, z + across) in blocks for across in range(-4, 5))
+    ]
+    assert len(beams) >= 3 and min(y for _, y in beams) > deck + 4, sorted(beams)
+
     over_the_road = [
         at for at in blocks if abs(at[2] - z) <= 2 and deck < at[1] <= deck + 4
     ]
