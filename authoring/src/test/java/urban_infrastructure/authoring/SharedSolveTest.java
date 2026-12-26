@@ -60,6 +60,7 @@ final class SharedSolveTest {
           "DeckReader",
           "KindFinder",
           "Shape",
+          "Siting",
           "Summary",
           "TypeBraces",
           "TypeSupports",

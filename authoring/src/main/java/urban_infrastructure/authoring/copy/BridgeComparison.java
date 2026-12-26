@@ -3,6 +3,7 @@ package urban_infrastructure.authoring.copy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.authoring.BridgeTrial;
@@ -15,24 +16,31 @@ import urban_infrastructure.authoring.BridgeTrial;
 /// @param added the places where the type draws a block and none was found
 /// @param different the found blocks where the type draws another block or other states
 /// @param filled those of the added places that are inside a support
+/// @param drawn what the type draws, by the place in the world
 record BridgeComparison(
     int found,
     List<Cell> missing,
     List<Position> added,
     List<Cell> different,
-    List<Position> filled) {
+    List<Position> filled,
+    Map<Position, BridgeTrial.Laid> drawn) {
+  /// The checks of which a person can do nothing but leave the part out.
+  private static final List<String> UNHELPED = List.of("guides_are_continuous", "nothing_floats");
+
+  /// Whether the type draws a found block as it is.
+  boolean same(Cell cell) {
+    BridgeTrial.Laid laid = drawn.get(cell.where());
+    return laid != null && same(cell, laid);
+  }
+
   /// Builds the proposal on the found line and compares it, or stops where no bridge of the type
   /// can be built there.
   ///
-  /// @param growth the natural blocks of the boxes that are neither rock nor soil
+  /// @param read what was read of the boxes
   /// @throws Unreadable when the type is refused, its supports cannot stand or the finished cells
   ///   fail the check of a bridge, with the reason and what in the bridge it comes from
   static BridgeComparison of(
-      Shape shape,
-      Scene scene,
-      String name,
-      BridgeProposal.Text text,
-      Map<Position, String> growth) {
+      Shape shape, String name, BridgeProposal.Text text, BoxReader.Read read) {
     var line = new Frame(shape);
     BridgeTrial.Result result =
         BridgeTrial.run(
@@ -44,12 +52,12 @@ record BridgeComparison(
                 shape.length(),
                 shape.reading().line(0).y(),
                 shape.reading().line(shape.length()).y(),
-                line.terrain(scene)));
+                line.terrain(read)));
     if (result.reason().isPresent()) {
       boolean unheld = shape.supports().isEmpty() && shape.abutments().isEmpty();
       throw unheld && result.reason().orElseThrow().contains("nothing_floats")
-          ? unheld(line, growth)
-          : refused(line, text, result);
+          ? unheld(line, read)
+          : refused(line, text, result, read);
     }
     return compare(line, result.cells());
   }
@@ -80,7 +88,9 @@ record BridgeComparison(
         }
       }
     }
-    return new BridgeComparison(found, missing, added, different, filled);
+    var world = Scene.<BridgeTrial.Laid>byPosition();
+    drawn.forEach((at, laid) -> world.put(line.world(at), laid));
+    return new BridgeComparison(found, missing, added, different, filled, world);
   }
 
   private static boolean same(Cell cell, BridgeTrial.Laid laid) {
@@ -94,7 +104,7 @@ record BridgeComparison(
 
   /// The stop for a deck under which nothing is read that could hold it. Logs and other natural
   /// blocks that stand there are named, since they are taken for ground.
-  private static Unreadable unheld(Frame line, Map<Position, String> growth) {
+  private static Unreadable unheld(Frame line, BoxReader.Read read) {
     var reason =
         new StringBuilder(
             "Nothing holds this deck: no support, wall or ground under it is read, so no bridge of"
@@ -103,18 +113,19 @@ record BridgeComparison(
     Deck deck = line.shape().deck();
     var counts = new java.util.TreeMap<String, Integer>();
     var at = new ArrayList<Position>();
-    growth.forEach((where, block) -> {
-      int[] found = line.shape().reading().course().locate(where);
-      int station = found == null ? -1 : found[0] - line.shape().reading().first();
-      if (station >= 0
-          && station <= grid.length()
-          && found[1] >= deck.left()
-          && found[1] <= deck.right()
-          && where.y() < grid.surface(station)) {
-        counts.merge(block, 1, Integer::sum);
-        at.add(where);
-      }
-    });
+    read.growth()
+        .forEach((where, block) -> {
+          int[] found = line.shape().reading().course().locate(where);
+          int station = found == null ? -1 : found[0] - line.shape().reading().first();
+          if (station >= 0
+              && station <= grid.length()
+              && found[1] >= deck.left()
+              && found[1] <= deck.right()
+              && where.y() < grid.surface(station)) {
+            counts.merge(block, 1, Integer::sum);
+            at.add(where);
+          }
+        });
     if (!at.isEmpty()) {
       var named = new ArrayList<String>();
       counts.forEach((block, count) -> named.add(count + " of " + block));
@@ -125,15 +136,50 @@ record BridgeComparison(
           .append(BoxReader.written(at.getFirst()))
           .append(". Build the supports of blocks that do not grow.");
     }
+    reason.append(read.hints());
     var whole = new ArrayList<Position>();
     grid.all().forEach(cell -> whole.add(cell.where()));
     return new Unreadable(reason.toString(), Grid.around(at.isEmpty() ? whole : at));
   }
 
+  /// The stop where the deck has holes that blocks which can hold data left, or nothing.
+  private static String holes(Frame line, BoxReader.Read read) {
+    var grid = line.shape().reading().grid();
+    Deck deck = line.shape().deck();
+    var within = Scene.<String>byPosition();
+    read.data()
+        .forEach((where, block) -> {
+          int[] found = line.shape().reading().course().locate(where);
+          int station = found == null ? -1 : found[0] - line.shape().reading().first();
+          if (station >= 0
+              && station <= grid.length()
+              && found[1] >= deck.left()
+              && found[1] <= deck.right()
+              && where.y() == grid.surface(station)) {
+            within.put(where, block);
+          }
+        });
+    return within.isEmpty()
+        ? ""
+        : "The deck has holes where blocks that can hold data stand, which no bridge can place: "
+            + BoxReader.Read.named(within)
+            + ". Build the deck of other blocks there. ";
+  }
+
   private static Unreadable refused(
-      Frame line, BridgeProposal.Text text, BridgeTrial.Result result) {
-    var reason = new StringBuilder("The bridge was read, but no type from it can be built: ");
+      Frame line, BridgeProposal.Text text, BridgeTrial.Result result, BoxReader.Read read) {
+    String holes = holes(line, read);
+    var reason = new StringBuilder(holes);
+    reason.append("The bridge was read, but no type from it can be built: ");
     reason.append(result.reason().orElseThrow());
+    var advice = new StringBuilder();
+    if (UNHELPED.stream()
+        .anyMatch(row -> result.reason().orElseThrow().contains("the check " + row))) {
+      advice.append(
+          " Copy style can't read this part. Take it out of the box, or draw it by hand.");
+    }
+    // Where the blocks that can hold data are the reason, they are not named twice.
+    advice.append(holes.isEmpty() ? read.hints() : read.floorHint());
     result
         .member()
         .filter(member -> result.record() >= 0)
@@ -153,11 +199,11 @@ record BridgeComparison(
       }
       reason.append(" It is at ").append(BoxReader.written(at.getFirst()));
       reason.append(blocks.isEmpty() ? "." : ", of " + String.join(", ", blocks) + ".");
-      return new Unreadable(reason.toString(), Grid.around(at));
+      return new Unreadable(reason.append(advice).toString(), Grid.around(at));
     }
     var whole = new ArrayList<Position>();
     cells.forEach(cell -> whole.add(cell.where()));
-    return new Unreadable(reason.toString(), Grid.around(whole));
+    return new Unreadable(reason.append(advice).toString(), Grid.around(whole));
   }
 
   /// The way between the coordinates of a trial, which run along the line, and the world.
@@ -194,16 +240,20 @@ record BridgeComparison(
                   && height <= leg.top());
     }
 
-    BridgeTrial.Terrain terrain(Scene scene) {
+    BridgeTrial.Terrain terrain(BoxReader.Read read) {
       return new BridgeTrial.Terrain() {
         @Override
-        public boolean rock(Position at) {
-          return scene.world().apply(world(at)) == Ground.ROCK;
+        public Optional<String> ground(Position at) {
+          Position where = world(at);
+          Ground there = read.scene().world().apply(where);
+          return there == Ground.ROCK || there == Ground.SOIL
+              ? Optional.of(read.world().apply(where))
+              : Optional.empty();
         }
 
         @Override
-        public boolean soil(Position at) {
-          return scene.world().apply(world(at)) == Ground.SOIL;
+        public boolean rock(String block) {
+          return read.rock().test(block);
         }
       };
     }

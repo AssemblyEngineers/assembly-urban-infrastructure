@@ -78,12 +78,17 @@ public interface SupportWorld {
   /// Which blocks are firm ground, by their ids: what [#bearingBlocks] takes, and the soil that
   /// Earthworks knows but for what falls.
   static Predicate<String> firmBlocks(NaturalGround ground) {
-    Predicate<String> bears = bearingBlocks(ground);
-    return block ->
-        bears.test(block)
-            || !SupportBlocks.FALLING.contains(block)
-                && ground.kindOf(new BlockState(block, java.util.Map.of()))
-                    == NaturalGround.Kind.SOIL;
+    return firmBlocksOf(
+        bearingBlocks(ground),
+        block ->
+            ground.kindOf(new BlockState(block, java.util.Map.of())) == NaturalGround.Kind.SOIL);
+  }
+
+  /// The same, over any way of asking what bears and what is soil, as [#naturalBlocksOf] is.
+  static Predicate<String> firmBlocksOf(Predicate<String> bears, Predicate<String> soil) {
+    Objects.requireNonNull(bears, "firm blocks need what bears");
+    Objects.requireNonNull(soil, "firm blocks need the soil");
+    return block -> bears.test(block) || !SupportBlocks.FALLING.contains(block) && soil.test(block);
   }
 
   /// Which blocks are natural, by their ids: Earthworks' rock, soil and vegetation, bedrock, and

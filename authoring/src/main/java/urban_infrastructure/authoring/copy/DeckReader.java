@@ -330,7 +330,10 @@ final class DeckReader {
         section.put(new Spot(across, dy), usual(grid, across, dy));
       }
     }
-    return new Deck(columns[0], columns[1], section, bay(grid, section));
+    // A column can be walked at the ends, as on the walls under them, and hold nothing of the
+    // section: the width that a bridge writes is that of what the section draws.
+    var across = section.keySet().stream().mapToInt(Spot::o).summaryStatistics();
+    return new Deck(across.getMin(), across.getMax(), section, bay(grid, section));
   }
 
   /// The block that stands at a place at most stations.

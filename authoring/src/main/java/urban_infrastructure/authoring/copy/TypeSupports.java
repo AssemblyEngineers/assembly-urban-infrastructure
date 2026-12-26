@@ -121,7 +121,10 @@ final class TypeSupports {
   /// up at the leg itself, since the legs at two places of one line can hold different ones.
   private List<String> fields(Support support, Leg leg) {
     var fields = new ArrayList<String>(shape(support, leg));
-    top(fields, leg);
+    // A support with a cap stands up to it under the deck, so it says neither to nor a rise.
+    if (leg.cap() == null) {
+      top(fields, leg);
+    }
     cap(fields, leg.cap());
     // The footing of a leg of two blocks is written with its lower part.
     if (leg.lower() == null) {

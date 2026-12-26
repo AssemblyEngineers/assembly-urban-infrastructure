@@ -14,7 +14,7 @@ class BracesTest {
     var members = Members.read(grid);
     var standing = Standing.read(grid, reading.deck(), scene);
     var supports = Support.of(standing.legs(), reading.deck());
-    var braces = Braces.read(grid, new Anchors(members, supports, reading.deck()));
+    var braces = Braces.read(grid, new Anchors(members, supports, reading.deck(), grid.length()));
     assertTrue(grid.open().isEmpty(), grid.open().toString());
     return braces;
   }

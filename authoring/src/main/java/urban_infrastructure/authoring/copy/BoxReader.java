@@ -3,8 +3,10 @@ package urban_infrastructure.authoring.copy;
 import earthworks.authoring.NaturalGround;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.SurveyProblem;
@@ -46,8 +48,17 @@ final class BoxReader {
   /// The first built block with water beside it, or none.
   private Position wet;
 
-  /// The built blocks at a face of the boxes that go on past it.
+  /// The built blocks at a side or the top of the boxes that go on past it.
   private final java.util.List<Position> cut = new java.util.ArrayList<>();
+
+  /// The built blocks at the floor of the boxes that go on under it.
+  private final java.util.List<Position> floor = new java.util.ArrayList<>();
+
+  /// The blocks that can hold data, by id. They are not read as built.
+  private final java.util.NavigableMap<Position, String> data = Scene.byPosition();
+
+  /// The natural blocks that lie on built ones, by id.
+  private final java.util.NavigableMap<Position, String> resting = Scene.byPosition();
 
   /// The natural blocks that are neither rock nor soil, as the logs and leaves of a tree are.
   private final java.util.NavigableMap<Position, String> growth = Scene.byPosition();
@@ -57,7 +68,46 @@ final class BoxReader {
   /// @param scene the built blocks and the ground
   /// @param notes a line for each thing that was left out
   /// @param growth the natural blocks that are neither rock nor soil, by their place
-  record Read(Scene scene, List<String> notes, Map<Position, String> growth) {}
+  /// @param data the blocks that can hold data, which no bridge can place
+  /// @param resting the natural blocks that lie on built ones
+  /// @param floor the built blocks at the floor of the boxes that go on under it
+  /// @param world the block of a cell, also outside the boxes, air where the snapshot holds none
+  /// @param rock whether a block is rock to the site, as the solver takes it
+  record Read(
+      Scene scene,
+      List<String> notes,
+      Map<Position, String> growth,
+      NavigableMap<Position, String> data,
+      NavigableMap<Position, String> resting,
+      List<Position> floor,
+      Function<Position, String> world,
+      Predicate<String> rock) {
+    /// What a stop of the survey adds of a box whose floor cuts, or nothing.
+    String floorHint() {
+      return floor.isEmpty() ? "" : " " + floorCut(floor);
+    }
+
+    /// What a stop of the survey adds, since the notes of a summary are then never read.
+    String hints() {
+      var hints = new StringBuilder(floorHint());
+      if (!data.isEmpty()) {
+        hints
+            .append(" Blocks that can hold data are not read, since no bridge can place them: ")
+            .append(named(data))
+            .append(". Where they are part of the bridge, build it of other blocks there.");
+      }
+      return hints.toString();
+    }
+
+    /// The counts of some blocks by id, with where the first is.
+    static String named(NavigableMap<Position, String> blocks) {
+      var counts = new TreeMap<String, Integer>();
+      blocks.values().forEach(block -> counts.merge(block, 1, Integer::sum));
+      var named = new java.util.ArrayList<String>();
+      counts.forEach((block, count) -> named.add(count + " of " + block));
+      return String.join(", ", named) + ", the first at " + written(blocks.firstKey());
+    }
+  }
 
   /// The boxes as far as they lie within the site, which is what the snapshot holds of them.
   private final List<Box> boxes;
@@ -137,27 +187,41 @@ final class BoxReader {
     }
     cut();
     var scene = new Scene(built, this::ground, block -> usual(block).orElseThrow());
-    return new Read(scene, notes(), growth);
+    return new Read(
+        scene,
+        notes(),
+        growth,
+        data,
+        resting,
+        floor,
+        at -> seen(at).orElse("minecraft:air"),
+        this::rock);
   }
 
-  /// Looks for what is built past the sides and the top of the boxes, against a built block in
-  /// them. A box that ends there reads only part of a structure.
+  /// Looks for what is built past the faces of the boxes, against a built block in them. A box that
+  /// ends there reads only part of a structure.
   private void cut() {
     for (Position at : built.keySet()) {
-      for (Position next :
+      var around =
           List.of(
               new Position(at.x() - 1, at.y(), at.z()),
               new Position(at.x() + 1, at.y(), at.z()),
               new Position(at.x(), at.y(), at.z() - 1),
               new Position(at.x(), at.y(), at.z() + 1),
-              new Position(at.x(), at.y() + 1, at.z()))) {
-        if (boxes.stream().noneMatch(box -> holds(box, next))
-            && seen(next).filter(block -> !air(block) && !natural.test(block)).isPresent()) {
-          cut.add(at);
-          break;
-        }
+              new Position(at.x(), at.y() + 1, at.z()));
+      if (around.stream().anyMatch(this::goesOn)) {
+        cut.add(at);
+      }
+      if (goesOn(new Position(at.x(), at.y() - 1, at.z()))) {
+        floor.add(at);
       }
     }
+  }
+
+  /// Whether something built stands at a place outside the boxes.
+  private boolean goesOn(Position next) {
+    return boxes.stream().noneMatch(box -> holds(box, next))
+        && seen(next).filter(block -> !air(block) && !natural.test(block)).isPresent();
   }
 
   private static boolean holds(Box box, Position at) {
@@ -201,6 +265,7 @@ final class BoxReader {
     }
     if (natural.test(block)) {
       hangs(at, block);
+      lies(at, block);
       if (ground(at) == Ground.PLANT) {
         growth.put(at, block);
       }
@@ -220,6 +285,14 @@ final class BoxReader {
     if (block.endsWith("rail") && usual.get().properties().containsKey("shape")) {
       rails++;
       rail = rail == null ? at : rail;
+      return;
+    }
+    if (DataBlocks.holds(block)
+        || problem
+            .world()
+            .hasBlockEntity(
+                Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z()))) {
+      data.put(at, block);
       return;
     }
     built.put(
@@ -252,6 +325,24 @@ final class BoxReader {
     }
   }
 
+  /// Notes a natural block that lies on a built one, directly or on others that do. Cells are taken
+  /// from the bottom of each column up, so what is under one has been seen.
+  private void lies(Position at, String block) {
+    Position under = new Position(at.x(), at.y() - 1, at.z());
+    if (!block.equals("minecraft:water")
+        && (built.containsKey(under) || resting.containsKey(under))) {
+      resting.put(at, block);
+    }
+  }
+
+  /// Whether a block is rock to the site: Earthworks' rock and what the site adds to the natural
+  /// blocks that is no soil, as Earthworks takes it in a solve.
+  private boolean rock(String block) {
+    return block.equals("minecraft:bedrock")
+        || NaturalGround.rock().contains(block)
+        || extra.contains(block) && !NaturalGround.soil().contains(block);
+  }
+
   private Ground ground(Position at) {
     if (built.containsKey(at)) {
       return Ground.BUILT;
@@ -260,12 +351,10 @@ final class BoxReader {
     if (!natural.test(block) || block.equals("minecraft:water")) {
       return Ground.OPEN;
     }
-    if (NaturalGround.rock().contains(block) || block.equals("minecraft:bedrock")) {
+    if (rock(block)) {
       return Ground.ROCK;
     }
-    return NaturalGround.soil().contains(block) || extra.contains(block)
-        ? Ground.SOIL
-        : Ground.PLANT;
+    return NaturalGround.soil().contains(block) ? Ground.SOIL : Ground.PLANT;
   }
 
   private List<String> notes() {
@@ -289,6 +378,9 @@ final class BoxReader {
               + written(cut.getFirst())
               + ". Only what lies in the box is read.");
     }
+    if (!floor.isEmpty()) {
+      notes.add(floorCut(floor) + " Only what lies in the box is read.");
+    }
     if (wet != null) {
       notes.add(
           "Water stands beside what is built, the first at "
@@ -307,6 +399,14 @@ final class BoxReader {
               + "). They are taken for ground and are not copied.");
     }
     return notes;
+  }
+
+  private static String floorCut(List<Position> floor) {
+    return "The floor of the box cuts what is built, at "
+        + floor.size()
+        + " places, the first "
+        + written(floor.getFirst())
+        + ": reach down to the ground, so that the supports are read.";
   }
 
   static String written(Position at) {

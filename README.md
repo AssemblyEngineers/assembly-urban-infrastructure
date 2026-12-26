@@ -1840,11 +1840,16 @@ seen at takes the block of the nearest one that was, of two the steeper, so that
 bridge does not stop. The summary names each filled slope, and says where a block such as a chain
 cannot lie along it. Track rails on the deck are left out and counted.
 
+A structure cannot place a block that can hold data, such as a sign, a barrel or a bed, so none of
+them is read or written into a kit. The summary counts them as not copied. Where the deck then has
+holes that the check refuses, the survey stops and names them as the reason.
+
 Before a proposal is offered, the survey lays it on the line that the bridge was found on, as a new
 bridge of the type would be, and runs the check of a bridge on it. A type that could not be read,
 could not stand or would fail the check stops the survey with a reason that names what in the bridge
 it comes from: a deck wider than 33, a support longer than 64, more than 64 braces, or a part that
-nothing holds. The summary counts the found blocks that the copy does not draw, the places where it
+nothing holds. Where nothing can be done about such a part but to leave it out, the reason says so:
+take it out of the box, or draw it by hand. The summary counts the found blocks that the copy does not draw, the places where it
 draws a block and none was found, and the found blocks that it draws as another block or state, with
 cells for each.
 
@@ -1853,10 +1858,20 @@ found line has to write more than the type and the kit, it says so: `max_grade` 
 than 1 in 6, and `in_water = yes` where water stands beside what is built. What stands on the road
 and is not of the bridge, and the paving of a street below, are named and not copied. Where a
 support holds several blocks, is hollow or has an opening, the summary says what is drawn in its
-place. A box that cuts what is built says so. A box with nothing built in it, or with nothing that
+place. A box that cuts what is built, at its floor too, says so. Natural blocks that lie on the
+bridge, such as a road of gravel or a hedge, are taken for ground, counted and not copied. A box with
+nothing built in it, or with nothing that
 reads as a deck, stops with a reason. A block that the site's registry does not list stops at once
 with its position. A block whose states are not described fails the job when the Engine checks the
 proposal, which names the block and offers nothing.
+
+The summary then says what a new bridge on the found line meets that the type cannot answer. The
+bridge that was read has to go first. Paving under it stays, so it has to go too or be named in
+`crosses`. Where the lowest block stands nearer the water, or a named road, than the site keeps
+clear, the summary names the value of `clear_over_water` or `clear_over_road` to write in
+`settings urban_infrastructure`, which holds for the whole site. A block that is of no leg, footing
+or abutment cannot displace water, so where the copy draws such a block under the water line, the
+summary counts them and says that the type cannot be solved there.
 
 For a bridge that this component drew, solved and planned again with its own copy on the line that
 the summary names, level and along x or along z, the deck, the parapet and the supports under the

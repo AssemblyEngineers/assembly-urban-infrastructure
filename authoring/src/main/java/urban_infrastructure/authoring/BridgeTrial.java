@@ -46,11 +46,11 @@ public final class BridgeTrial {
 
   /// The ground of the world as it was before the bridge: without anything that was built.
   public interface Terrain {
-    /// Whether the block at a place is natural rock.
-    boolean rock(Position at);
+    /// The natural rock or soil at a place, by its id.
+    Optional<String> ground(Position at);
 
-    /// Whether the block at a place is natural soil.
-    boolean soil(Position at);
+    /// Whether a block of the ground is rock.
+    boolean rock(String block);
   }
 
   /// What is tried.
@@ -83,7 +83,14 @@ public final class BridgeTrial {
   }
 
   /// A block that the proposal draws.
-  public record Laid(BlockState state, Way way) {}
+  ///
+  /// @param column whether it is of a leg, a footing or an abutment, which may stand in water
+  public record Laid(BlockState state, Way way, boolean column) {}
+
+  /// Whether a block of a world is water, or holds it as kelp does.
+  public static boolean water(String block) {
+    return SupportBlocks.WATER.contains(block);
+  }
 
   /// What came of a trial: the blocks drawn, or why nothing can be.
   ///
@@ -306,21 +313,20 @@ public final class BridgeTrial {
     } else {
       way = Way.WRITTEN;
     }
-    return new Laid(cell.state(), way);
+    return new Laid(cell.state(), way, BridgeCheck.column(cell.part().orElseThrow()));
   }
 
-  /// The world without the bridge, as the supports and the check read it: stone for natural rock,
-  /// dirt for natural soil and air for everything else.
+  /// The world without the bridge, as the supports and the check read it: the natural rock and
+  /// soil, and air for everything else. What bears and what is firm in it are the solver's rules.
   private record Bare(Terrain terrain) implements SupportWorld, SnapshotWorld {
-    private static final BlockState ROCK = new BlockState("minecraft:stone", Map.of());
-    private static final BlockState SOIL = new BlockState("minecraft:dirt", Map.of());
+    private static final BlockState BEDROCK = new BlockState("minecraft:bedrock", Map.of());
     private static final BlockState AIR = new BlockState("minecraft:air", Map.of());
 
     private BlockState state(Position at) {
-      if (at.y() < LOWEST || terrain.rock(at)) {
-        return ROCK;
+      if (at.y() < LOWEST) {
+        return BEDROCK;
       }
-      return terrain.soil(at) ? SOIL : AIR;
+      return terrain.ground(at).map(block -> new BlockState(block, Map.of())).orElse(AIR);
     }
 
     private boolean natural(String block) {
@@ -328,11 +334,11 @@ public final class BridgeTrial {
     }
 
     private boolean bearing(String block) {
-      return block.equals(ROCK.block());
+      return block.equals(BEDROCK.block()) || natural(block) && terrain.rock(block);
     }
 
     private boolean firm(String block) {
-      return natural(block);
+      return SupportWorld.firmBlocksOf(this::bearing, this::natural).test(block);
     }
 
     @Override
@@ -342,12 +348,12 @@ public final class BridgeTrial {
 
     @Override
     public boolean bears(Position at) {
-      return state(at).equals(ROCK);
+      return bearing(state(at).block());
     }
 
     @Override
     public boolean firm(Position at) {
-      return !state(at).equals(AIR);
+      return firm(state(at).block());
     }
 
     @Override

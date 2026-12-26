@@ -25,6 +25,10 @@ import org.assemblyengine.extension.api.space.Position;
 final class SurveySite {
   private final Map<Position, BlockState> blocks = new LinkedHashMap<>();
   private final Set<String> unknown = new java.util.HashSet<>();
+  private final Set<Position> holding = new java.util.HashSet<>();
+  private final List<String> extraNatural = new ArrayList<>();
+  private final Map<String, Long> clearances =
+      new java.util.HashMap<>(Map.of("clear_over_water", 6L, "clear_over_road", 4L));
   private final Map<String, String> settings = new LinkedHashMap<>(Map.of("name", "made"));
   private final Set<String> elements = new java.util.HashSet<>();
   private Box bounds = box(-32, -64, -32, 63, 64, 31);
@@ -55,6 +59,24 @@ final class SurveySite {
   /// A block that the site's registry does not have.
   SurveySite unknown(String block) {
     unknown.add("minecraft:" + block);
+    return this;
+  }
+
+  /// A place whose block holds data.
+  SurveySite holding(Position at) {
+    holding.add(at);
+    return this;
+  }
+
+  /// A block that the site adds to the natural ones.
+  SurveySite extraNatural(String block) {
+    extraNatural.add("minecraft:" + block);
+    return this;
+  }
+
+  /// A clear height of the site, `clear_over_water` or `clear_over_road`.
+  SurveySite clearance(String name, long blocks) {
+    clearances.put(name, blocks);
     return this;
   }
 
@@ -108,7 +130,7 @@ final class SurveySite {
               case "bounds" -> bounds;
               case "settings" -> record();
               case "world" -> world();
-              case "setting" -> unwritten();
+              case "setting" -> setting(((Name) arguments[1]).text());
               case "hasElement" -> elements.contains(((Name) arguments[0]).text());
               case "hasDataFile" -> false;
               case "defaultBlockState" -> usual((String) arguments[0]);
@@ -142,7 +164,12 @@ final class SurveySite {
         (proxy, method, arguments) -> {
           var at = new Position((int) arguments[0], (int) arguments[1], (int) arguments[2]);
           BlockState state = blocks.getOrDefault(at, new BlockState("minecraft:air", Map.of()));
-          return method.getName().equals("block") ? state.block() : state;
+          return switch (method.getName()) {
+            case "block" -> state.block();
+            case "blockState" -> state;
+            case "hasBlockEntity" -> holding.contains(at);
+            default -> throw new UnsupportedOperationException(method.getName());
+          };
         });
   }
 
@@ -160,8 +187,21 @@ final class SurveySite {
         });
   }
 
-  private static Setting unwritten() {
-    return fake(Setting.class, (proxy, method, arguments) -> false);
+  private Setting setting(String name) {
+    return fake(
+        Setting.class,
+        (proxy, method, arguments) ->
+            switch (method.getName()) {
+              case "has" -> name.equals("extra_natural") && !extraNatural.isEmpty();
+              case "count" -> extraNatural.size();
+              case "record" -> listed(extraNatural.get((int) arguments[0]));
+              case "integerOrDefault" -> clearances.get(name);
+              default -> throw new UnsupportedOperationException(method.getName());
+            });
+  }
+
+  private static RecordValue listed(String block) {
+    return fake(RecordValue.class, (proxy, method, arguments) -> block);
   }
 
   private static <T> T fake(Class<T> type, InvocationHandler handler) {

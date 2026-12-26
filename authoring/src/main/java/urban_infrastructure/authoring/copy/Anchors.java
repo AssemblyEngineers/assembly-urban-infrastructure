@@ -8,7 +8,8 @@ import java.util.List;
 /// @param members the members
 /// @param supports the supports
 /// @param deck the deck
-record Anchors(List<Member> members, List<Support> supports, Deck deck) {
+/// @param length the number of the line's last station
+record Anchors(List<Member> members, List<Support> supports, Deck deck, int length) {
   /// What has a block at a place, or null.
   Anchor at(At at) {
     for (int i = 0; i < members.size(); i++) {
@@ -51,7 +52,7 @@ record Anchors(List<Member> members, List<Support> supports, Deck deck) {
           supports.get(on.support()).stations().contains(station)
               ? supports.get(on.support()).first().top()
               : null;
-      case Anchor.OnDeck on -> on.height();
+      case Anchor.OnDeck on -> station >= 0 && station <= length ? on.height() : null;
     };
   }
 

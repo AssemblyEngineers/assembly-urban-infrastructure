@@ -55,6 +55,11 @@ public final class CopyStyle {
     }
   }
 
+  /// A clear height of the site, as a solve reads it.
+  private static long clearance(SurveyProblem problem, String setting) {
+    return problem.setting(new Name("urban_infrastructure"), new Name(setting)).integerOrDefault();
+  }
+
   private static SurveyOutcome stopped(String reason, SurveyProblem problem) {
     return new Stopped(reason, List.of(new Stop(reason, problem.boxes().getFirst())));
   }
@@ -77,13 +82,27 @@ public final class CopyStyle {
           problem);
     }
     Runnable watch = watch(job, problem.boxes().getFirst());
-    Shape shape = Shape.of(scene, watch);
-    BridgeProposal.Text text = BridgeProposal.write(shape, name, scene.usual());
+    Shape shape;
+    BridgeProposal.Text text;
+    try {
+      shape = Shape.of(scene, watch);
+      text = BridgeProposal.write(shape, name, scene.usual());
+    } catch (Unreadable unreadable) {
+      // What was left out of the reading may be why.
+      throw new Unreadable(unreadable.getMessage() + read.hints(), unreadable.box());
+    }
     watch.run();
-    BridgeComparison compared = BridgeComparison.of(shape, scene, name, text, read.growth());
+    BridgeComparison compared = BridgeComparison.of(shape, name, text, read);
     var notes = new ArrayList<>(read.notes());
     notes.addAll(text.notes());
-    Summary.Written summary = Summary.of(shape, name, notes, compared);
+    notes.addAll(
+        Siting.of(
+            shape.aside(),
+            compared,
+            read,
+            clearance(problem, "clear_over_water"),
+            clearance(problem, "clear_over_road")));
+    Summary.Written summary = Summary.of(shape, name, notes, compared, read);
 
     var members = new ArrayList<Edit>();
     text.type().forEach((member, value) -> members.add(new Edit(new Name(member), value)));

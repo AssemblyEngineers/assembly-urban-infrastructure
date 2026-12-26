@@ -24,7 +24,12 @@ final class Summary {
   /// The lines and the places of a proposal.
   record Written(String text, List<Stop> stops) {}
 
-  static Written of(Shape shape, String name, List<String> notes, BridgeComparison compared) {
+  static Written of(
+      Shape shape,
+      String name,
+      List<String> notes,
+      BridgeComparison compared,
+      BoxReader.Read read) {
     var summary = new Summary();
     summary.found(shape, name);
     summary.compared(compared);
@@ -32,8 +37,10 @@ final class Summary {
     summary.curved(shape);
     summary.differing(shape);
     summary.others(shape);
-    summary.aside(shape);
-    summary.unplaced(shape);
+    summary.aside(shape, compared);
+    summary.unplaced(shape, compared);
+    summary.data(read);
+    summary.resting(shape, read);
     return new Written(String.join("\n", summary.lines), summary.stops);
   }
 
@@ -176,8 +183,9 @@ final class Summary {
         others.stream().map(Cell::where).toList());
   }
 
-  private void aside(Shape shape) {
-    List<Cell> aside = shape.aside();
+  /// What the type draws again is copied, whatever it was taken for.
+  private void aside(Shape shape, BridgeComparison compared) {
+    List<Cell> aside = shape.aside().stream().filter(cell -> !compared.same(cell)).toList();
     if (!aside.isEmpty()) {
       place(
           "Blocks of what stands on the road or is paved below, taken for no part of the bridge, so"
@@ -191,10 +199,11 @@ final class Summary {
   }
 
   /// The blocks that no rule placed, counted and named by their block.
-  private void unplaced(Shape shape) {
+  private void unplaced(Shape shape, BridgeComparison compared) {
     var left = new LinkedHashMap<String, List<Position>>();
     var grid = shape.reading().grid();
-    grid.open()
+    grid.open().stream()
+        .filter(cell -> !compared.same(cell))
         .forEach(cell ->
             left.computeIfAbsent(cell.block(), block -> new ArrayList<>()).add(cell.where()));
     left.forEach((block, at) ->
@@ -204,6 +213,44 @@ final class Summary {
           "Built blocks past the ends of the bridge, so not copied: " + grid.beyond().size(),
           List.copyOf(grid.beyond()));
     }
+  }
+
+  private void data(BoxReader.Read read) {
+    if (!read.data().isEmpty()) {
+      counted("Blocks that can hold data, which no bridge can place, so not copied", read.data());
+    }
+  }
+
+  /// The natural blocks that lie on the deck or on what stands on it, such as a road of gravel or a
+  /// hedge. They are taken for ground.
+  private void resting(Shape shape, BoxReader.Read read) {
+    var reading = shape.reading();
+    var over = Scene.<String>byPosition();
+    read.resting()
+        .forEach((where, block) -> {
+          int[] found = reading.course().locate(where);
+          int station = found == null ? -1 : found[0] - reading.first();
+          if (station >= 0
+              && station <= shape.length()
+              && found[1] >= shape.deck().left()
+              && found[1] <= shape.deck().right()
+              && where.y() >= reading.grid().surface(station)) {
+            over.put(where, block);
+          }
+        });
+    if (!over.isEmpty()) {
+      counted("Natural blocks that lie on the bridge, taken for ground, so not copied", over);
+    }
+  }
+
+  private void counted(String what, java.util.NavigableMap<Position, String> blocks) {
+    var counts = new TreeMap<String, Integer>();
+    blocks.values().forEach(block -> counts.merge(block, 1, Integer::sum));
+    var named = new ArrayList<String>();
+    counts.forEach((block, count) -> named.add(count + " of " + block));
+    place(
+        what + ": " + blocks.size() + " (" + String.join(", ", named) + ")",
+        List.copyOf(blocks.keySet()));
   }
 
   private void place(String what, List<Position> at) {

@@ -43,7 +43,8 @@ record Shape(
     var standing = Standing.read(grid, reading.deck(), scene);
     var supports = Support.of(standing.legs(), reading.deck());
     watch.run();
-    var braces = Braces.read(grid, new Anchors(members, supports, reading.deck()), watch);
+    var braces =
+        Braces.read(grid, new Anchors(members, supports, reading.deck(), grid.length()), watch);
     var ornaments = Ornaments.read(grid, supports);
     return new Shape(
         reading,
