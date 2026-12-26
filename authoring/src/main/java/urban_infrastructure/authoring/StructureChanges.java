@@ -158,10 +158,7 @@ record StructureChanges(
       // it, though its own block there may be a log of the same kind. A tree that stands in the
       // cell itself is left standing. The cell is still owed, so an earthwork that felled the
       // same tree puts all of it back.
-      boolean felled =
-          SupportBlocks.tree(back.original())
-              && (record.built(back.cell())
-                  || !back.predecessor().block().equals(back.original().block()));
+      boolean felled = record.felled(back.cell(), back.original());
       if (felled) {
         record.owe(back.cell(), back.original());
       }

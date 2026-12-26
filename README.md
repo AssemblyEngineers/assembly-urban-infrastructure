@@ -1435,15 +1435,18 @@ count as built and stop the solve, which names a block and its cell: a wall of l
 that somebody left standing, which has to be taken away first. A hut of logs that touches a tree
 cannot be told apart from it and goes with it, as with Earthworks.
 
-A felled tree, a plant cleared from the room over the deck and a cut leaf do not come back when
-the bridge later moves, and neither does a log or leaf of that tree in a cell where the bridge
-built. An earthwork that felled the same tree puts all of it back, those cells with the rest. A
-plant that the bridge itself covered does come back, but for a vine, which counts as part of a
-tree. Nor does anything come back that could not stand, such as snow from the crown of a felled
-tree. Of a plant of two blocks that it covers one half of, it takes the other too, and leaves water
-there where the plant stood in water. Snow or another natural block that the plan would leave on
-nothing is cleared. Only what the bridge set counts as its own, so a tree or a plant that has come
-to stand on it since is cleared like any other.
+A felled tree, a plant cleared from the room over the deck and a cut leaf do not come back when the
+bridge later moves, and neither does a log or leaf of that tree in a cell where the bridge built. An
+earthwork that felled the same tree puts all of it back, those cells with the rest. One that is
+added after the bridge is built did not fell it and brings nothing of it back, not even a bare
+trunk. For that the bridge has to be solved again between its plan and the earthwork's first solve.
+`ae solve --stale` does it in that order. An earthwork that is solved alone before then still saves
+the logs that the bridge built over. A plant that the bridge itself covered does come back, but for
+a vine, which counts as part of a tree. Nor does anything come back that could not stand, such as
+snow from the crown of a felled tree. Of a plant of two blocks that it covers one half of, it takes
+the other too, and leaves water there where the plant stood in water. Snow or another natural block
+that the plan would leave on nothing is cleared. Only what the bridge set counts as its own, so a
+tree or a plant that has come to stand on it since is cleared like any other.
 
 The solver keeps the ground that the bridge covers in
 `data/stores/urban_infrastructure/<name>/ground.aeground`, in Earthworks' format, bound to the

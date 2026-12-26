@@ -407,6 +407,53 @@ final class BridgeRecordTest {
     return Formation.decode(site.solved().others().getFirst().data()).claims();
   }
 
+  /// The block that a solve's claim on a cell names as the one there before the bridge.
+  private static String claimed(Solution solution, Position at) {
+    return Formation.decode(solution.others().getFirst().data()).claims().stream()
+        .filter(claim -> claim.x() == at.x() && claim.z() == at.z())
+        .filter(claim -> claim.fromY() <= at.y() && at.y() <= claim.toY())
+        .findFirst()
+        .orElseThrow()
+        .original()
+        .block();
+  }
+
+  @Test
+  void claimsAirWhereItHasBuiltOverATreeThatItFelled() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    trunk(site, 12, 0, 41, 66);
+    site.blocks.put(new Position(12, 67, 0), "minecraft:oak_leaves");
+    var deck = new Position(12, 64, 0);
+    Solution first = site.solved();
+    // The tree still stands, so an earthwork solved now fells it too and saves its log.
+    assertEquals("minecraft:oak_log", claimed(first, deck));
+    site.build(site.accept(first));
+
+    Solution again = site.solved();
+    // One added now never saw the tree, and must not put its log back.
+    assertEquals("minecraft:air", claimed(again, deck));
+    site.accept(again);
+    assertEquals("minecraft:air", claimed(site.solved(), deck));
+  }
+
+  @Test
+  void keepsItsClaimOnAWaterloggedLeafThatAFootingTook() {
+    Position foot = footOverWater();
+    BridgeSite site = overWater("std_piers");
+    site.plants.put(
+        foot,
+        new BlockState(
+            "minecraft:oak_leaves", Map.of("persistent", "true", "waterlogged", "true")));
+    built(site);
+
+    Solution again = site.solved();
+
+    assertEquals("minecraft:oak_leaves", claimed(again, foot));
+    site.accept(again);
+    // The next solve reads the water of the cell from that claim, and so answers the same.
+    assertEquals(again.data(), site.solved().data());
+  }
+
   @Test
   void solvesAgainOverTreesThatAnAcceptedSolveWouldFellAndNeverDid() {
     BridgeSite site = BridgeSite.straight("std_piers", 40);

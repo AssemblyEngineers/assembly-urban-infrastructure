@@ -85,6 +85,9 @@ final class StructureRecord {
   /// The cells that this solve sets a block in or clears.
   private final Set<Position> set = new HashSet<>();
 
+  /// The cells that this solve writes where the structure has felled the block of a tree.
+  private final Set<Position> felledUnder = new HashSet<>();
+
   /// The water or air that a cell is now remembered to have held before the structure, where the
   /// history's own record still says otherwise.
   private final Map<Position, BlockState> followed = new HashMap<>();
@@ -427,9 +430,10 @@ final class StructureRecord {
         && StructureBlocks.block(problem.world(), at).filter(SupportBlocks::tree).isPresent();
   }
 
-  /// Whether the last solve wrote a cell of a structure that is built.
-  boolean built(Position at) {
-    return standing.contains(at);
+  /// Whether the structure has felled the tree that a block at a cell was part of: it has built in
+  /// the cell, or the cell no longer shows the block. A tree that still stands is as it was.
+  boolean felled(Position at, BlockState original) {
+    return SupportBlocks.tree(original) && (standing.contains(at) || changed(at));
   }
 
   /// The cells where the structure built a block of a tree as a log of its kit, where one of that
@@ -462,6 +466,9 @@ final class StructureRecord {
   void write(Position at, BlockState state) {
     set.add(at);
     history.write(at, state);
+    if (felled(at, new BlockState(first(at), Map.of()))) {
+      felledUnder.add(at);
+    }
   }
 
   /// Tells the record that the plan clears a cell, which it does not give back.
@@ -517,10 +524,10 @@ final class StructureRecord {
 
   /// Claims every cell the record holds, for an earthwork that fits the element.
   void claim(Formation.Builder formation) {
-    if (followed.isEmpty()) {
+    if (followed.isEmpty() && felledUnder.isEmpty()) {
       history.addClaimsTo(formation);
     } else {
-      claimAsFollowed(formation);
+      claimAsItCounts(formation);
     }
     // Owing a cell counts over giving it back, so an earthwork that saved the block puts it back
     // itself instead of leaving it to the element.
@@ -530,9 +537,10 @@ final class StructureRecord {
     });
   }
 
-  /// Claims the history's cells with the followed water and air in place of its own. A formation
-  /// takes one original for a cell, so the history's claims are gathered and then declared again.
-  private void claimAsFollowed(Formation.Builder formation) {
+  /// Claims the history's cells with [what each counts as][#countedAs] in place of its own block. A
+  /// formation takes one original for a cell, so the history's claims are gathered and then
+  /// declared again.
+  private void claimAsItCounts(Formation.Builder formation) {
     var gathered = Formation.builder();
     history.addClaimsTo(gathered);
     var bytes = new ByteArrayOutputStream();
@@ -543,8 +551,7 @@ final class StructureRecord {
     }
     for (Formation.Claim claim : Formation.decode(ByteBuffer.wrap(bytes.toByteArray())).claims()) {
       for (int y = claim.fromY(); y <= claim.toY(); y++) {
-        BlockState original =
-            followed.getOrDefault(new Position(claim.x(), y, claim.z()), claim.original());
+        BlockState original = countedAs(new Position(claim.x(), y, claim.z()), claim.original());
         switch (claim.holding()) {
           case HELD -> formation.hold(claim.x(), claim.z(), y, y, original);
           case GIVING_BACK -> formation.giveBack(claim.x(), claim.z(), y, y, original);
@@ -552,6 +559,19 @@ final class StructureRecord {
         }
       }
     }
+  }
+
+  /// What a claim names as the first block of a cell: the followed water or air, air where a tree
+  /// was felled, and else the block of the history's claim.
+  ///
+  /// An earthwork saves what the claim names when it starts to track a cell, and puts that back
+  /// once the structure leaves. One that is added after the tree has gone did not fell it, so it
+  /// must not save its log and put the trunk back without the leaves. One that felled the tree
+  /// keeps the log that it saved then. A waterlogged leaf keeps its claim, since the next solve
+  /// reads the water of the cell from it.
+  private BlockState countedAs(Position at, BlockState original) {
+    BlockState now = followed.getOrDefault(at, original);
+    return felledUnder.contains(at) && !waterlogged(now) ? AIR : now;
   }
 
   /// The store file that goes with a solved file.

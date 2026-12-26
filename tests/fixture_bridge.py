@@ -129,10 +129,10 @@ def chunk(chunk_x, chunk_z, standing, block_at=block_at):
     }
 
 
-def selectors(site, standing=None, block_at=block_at):
+def selectors(site, standing=None, block_at=block_at, chunks_x=CHUNKS_X):
     """Save the gorge in place of the flat ground, with a registry that lists the kits' blocks.
-    `standing` gives the blocks of a case's own by position, and `block_at` another ground than the
-    gorge."""
+    `standing` gives the blocks of a case's own by position, `block_at` another ground than the
+    gorge and `chunks_x` how many chunks of it the site is long."""
     registry, snapshot = world(site)
     registries = site / ".ae/registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
@@ -148,8 +148,9 @@ def selectors(site, standing=None, block_at=block_at):
     listed["blocks"]["minecraft:tall_grass"] = family(False) | {"states": halves}
     listed["blocks"].setdefault("minecraft:grass_block", family(True))
     captured = json.loads((site / ".ae/snapshots" / (snapshot + ".json")).read_bytes())
+    captured["box"]["count_x"] = chunks_x
     captured["chunks"] = [
-        chunk(x, z, standing or {}, block_at) for z in range(CHUNKS_Z) for x in range(CHUNKS_X)
+        chunk(x, z, standing or {}, block_at) for z in range(CHUNKS_Z) for x in range(chunks_x)
     ]
     return (
         "--registry",
@@ -663,6 +664,54 @@ def a_tree_an_earthwork_felled_too(runtime, target):
         assert {block_in(captured, at) for at in trunk} == {"minecraft:oak_log"}
 
 
+def bowl_top(x):
+    """The highest ground of a valley whose banks fall 1 in 2 from the terraces."""
+    return max(TOP - 10, TOP - max(0, min(x - 6, 41 - x)) // 2)
+
+
+def bowl(x, y, z):
+    top = bowl_top(x)
+    if y <= top - SOIL_DEPTH:
+        return "stone"
+    return "dirt" if y <= top else "air"
+
+
+def a_tree_only_the_bridge_felled(runtime, target):
+    """An earthwork that is added after a bridge felled a tree did not fell it, so it does not put
+    the trunk back when the bridge moves away, and the bridge can move back. The trees stand where
+    piers go and under the deck between them."""
+    ae = runtime / "ae"
+    designs = {"arch": ("bridge.ae", BRIDGE_FILES), "land": ("land.ae", "solved")}
+    there = own("arch", 10, first=3, last=44)
+    for trees in (((3, 6), (12, 14), (20, 14)), ((19, 14),)):
+        standing = {}
+        for x, height in trees:
+            standing |= tree(x, 10, bowl_top(x), height)
+        trunks = [at for at, block in standing.items() if block == "oak_log"]
+        with private_site(target) as site:
+            prepare(site, there)
+            declared = site / "site.ae"
+            narrow = "max = [31, 8, 31]"
+            assert narrow in declared.read_text()
+            declared.write_text(declared.read_text().replace(narrow, "max = [47, 8, 31]"))
+            inputs = selectors(site, standing, bowl, chunks_x=3)
+            inputs = settle_and_build(ae, site, inputs, designs)
+            (site / "land.ae").write_text(
+                "earthwork land {\n  areas = [{ box = { min = [0, -64, 0] max = [47, 8, 31] } }]\n"
+                "  cut_slope = 1\n  fill_slope = 1\n  replant = none\n  fits = [arch]\n}\n"
+            )
+            inputs = settle_and_build(ae, site, inputs, designs)
+
+            (site / "bridge.ae").write_text(own("arch", 24, first=3, last=44))
+            inputs = settle_and_build(ae, site, inputs, designs)
+            captured = json.loads((site / ".ae/snapshots" / (inputs[3] + ".json")).read_bytes())
+            left = sorted(at for at in trunks if block_in(captured, at) != "minecraft:air")
+            assert not left, left
+
+            (site / "bridge.ae").write_text(there)
+            settle_and_build(ae, site, inputs, designs)
+
+
 def block_in(snapshot, at):
     """The block that a capture holds at a position."""
     x, y, z = at
@@ -1132,6 +1181,7 @@ BRIDGE_CHECKS = (
     changes_under_a_climbing_road,
     changes_under_torches,
     a_tree_an_earthwork_felled_too,
+    a_tree_only_the_bridge_felled,
     open_ends_and_legs_in_the_air,
     a_low_beam_and_a_gap,
     nothing_to_bridge,
