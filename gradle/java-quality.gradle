@@ -38,6 +38,17 @@ def javaQuality = tasks.register('javaQuality', Checkstyle) {
         html.required = true
     }
 }
+
+// What a solver reads and saves has to be the same at every start of the JVM.
+def orderedSources = tasks.register('orderedSources', Checkstyle) {
+    group = 'verification'
+    description = 'Refuses copies of sets and maps without a fixed order in the code that solves.'
+    source files('authoring/src/main/java', 'authoring/src/words/java', 'engine/src/main/java')
+    classpath = files()
+    configFile = file('gradle/ordered-sources.xml')
+    maxWarnings = 0
+}
+javaQuality.configure { dependsOn orderedSources }
 tasks.named('check') { dependsOn javaQuality }
 
 // A quick local check for work in progress. The full check also runs in a source archive.
