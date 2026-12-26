@@ -1619,6 +1619,10 @@ hopper or another block of the game with no full top. Natural ground, the full b
 commonly build with, walls, fences, panes and bars carry it as they carry any part, and a block of a
 mod is taken to have a full top.
 
+A part whose lowest block is a plant, such as a flower, a sapling or a crop, needs soil under it,
+which the Engine does not say. It stands only on natural ground, the full blocks that people
+commonly build with, walls, fences, panes and bars. A plant of a mod is not told from other blocks.
+
 The solver asks the Engine whether a block gives way only of a block of the world that is not one of
 those last named, and not where the part already stands on it. Where nothing holds up the ground
 there, as on a build that floats, the Engine does not say, and the block carries. A block that somebody uses is judged by what a part does to it:

@@ -154,6 +154,19 @@ final class FixtureFootingTest {
   }
 
   @Test
+  void aPlantAtTheFootStandsOnlyOnAListedBlock() {
+    for (String plant : List.of("poppy", "oak_sapling", "wheat", "warped_fungus", "cactus")) {
+      BlockState foot = block("minecraft:" + plant);
+
+      assertCarries(true, foot, "dirt", "stone_bricks", "oak_fence");
+      assertCarries(false, foot, "barrel", "chest", "chain", "oak_fence_gate", "crafting_table");
+    }
+    for (String foot : List.of("oak_leaves", "moss_carpet", "oak_log", "glow_lichen")) {
+      assertCarries(true, block("minecraft:" + foot), "barrel");
+    }
+  }
+
+  @Test
   void aTrapdoorHasAFullTopWhenItIsShutOverItsCell() {
     BlockState shut =
         new BlockState("minecraft:oak_trapdoor", Map.of("half", "top", "open", "false"));

@@ -1,7 +1,9 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.NaturalGround;
+import earthworks.authoring.VanillaTraits;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -67,17 +69,31 @@ final class FixtureFooting {
               + "|turtle_egg|sniffer_egg|sea_pickle|conduit|decorated_pot|pointed_dripstone"
               + "|chorus_plant)");
 
+  /// The plants that Earthworks' foliage does not name, which a part may have at its foot.
+  private static final Pattern GROWN =
+      Pattern.compile(
+          "minecraft:(wheat|carrots|potatoes|beetroots|(torchflower|pitcher)_crop|nether_wart"
+              + "|(attached_)?(melon|pumpkin)_stem|(crimson|warped)_(fungus|roots)|nether_sprouts"
+              + "|wither_rose|mangrove_propagule|bamboo_sapling|(twisting|weeping)_vines(_plant)?"
+              + "|chorus_(flower|plant))");
+
+  /// What Earthworks counts as foliage and needs no soil: it lies or clings on any block.
+  private static final Set<String> NO_SOIL =
+      Set.of("minecraft:snow", "minecraft:moss_carpet", "minecraft:glow_lichen");
+
   private FixtureFooting() {}
 
   /// Whether a part's lowest block, `foot`, can stand on a block: by its id as [#solid] has it, and
   /// by its state. A slab has a full top unless it is a bottom slab, and stairs do upside down. A
   /// piston that faces up would push the part, and a shulker box that faces up would be kept shut.
-  /// A foot that needs the block under it, such as a torch, stands only on a full top.
+  /// A foot that needs the block under it, such as a torch, stands only on a full top. A plant at
+  /// the foot needs soil, which the Engine does not say, so it stands only on a listed block.
   static boolean carries(NaturalGround ground, BlockState under, BlockState foot) {
     return solid(ground).test(under.block())
         && topped(under)
         && !inTheWay(under)
-        && (!HeldBlocks.stands(foot) || fullTop(under));
+        && (!HeldBlocks.stands(foot) || fullTop(under))
+        && (!plant(foot.block()) || listed(ground, under.block()));
   }
 
   /// Which blocks a part can stand on in some state, by their ids. The check, which is given ids
@@ -121,6 +137,14 @@ final class FixtureFooting {
   /// Whether a block carries only where something is under it, which [FixtureWorld] looks at.
   static boolean falls(BlockState state) {
     return POWDER.matcher(state.block()).matches();
+  }
+
+  private static boolean plant(String block) {
+    boolean foliage =
+        VanillaTraits.foliage().contains(block)
+            && !VanillaTraits.leaves().contains(block)
+            && !NO_SOIL.contains(block);
+    return foliage || GROWN.matcher(block).matches();
   }
 
   private static boolean inTheWay(BlockState state) {
