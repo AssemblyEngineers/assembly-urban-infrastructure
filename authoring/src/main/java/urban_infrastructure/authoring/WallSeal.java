@@ -359,8 +359,13 @@ final class WallSeal {
   /// judged down to the foot of the wall at that end.
   private List<Position> around(EndWater.End end, long upTo) {
     long bottom = end.inside().stream().mapToLong(lowest::get).min().orElse(upTo);
-    return EndWater.around(
-        end, bottom, upTo, lowered.cells()::containsKey, at -> followed.contains(at) || tight(at));
+    return EndWater.around(end, bottom, upTo, this::sets, at -> followed.contains(at) || tight(at));
+  }
+
+  /// Whether the wall sets a block at a cell, and not only clears it.
+  private boolean sets(Position at) {
+    LoweredCell cell = lowered.cells().get(at);
+    return cell != null && cell.part().isPresent();
   }
 
   private boolean tight(Position at) {
