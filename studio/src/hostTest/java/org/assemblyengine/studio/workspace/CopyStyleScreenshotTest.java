@@ -5,6 +5,7 @@ import static org.assemblyengine.studio.workspace.CopyStyleSteps.MODDED;
 import static org.assemblyengine.studio.workspace.CopyStyleSteps.named;
 import static org.assemblyengine.studio.workspace.HostWindow.edt;
 import static org.assemblyengine.studio.workspace.HostWindow.onEdt;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Container;
 import java.awt.image.BufferedImage;
@@ -32,15 +33,14 @@ class CopyStyleScreenshotTest {
   @ParameterizedTest
   @EnumSource(Theme.class)
   void paintsTheQuestionTheReviewTheKitAndTheOffer(Theme theme) throws Exception {
-    var prepared = temporary.resolve("prepared");
-    HostWindow.copy(HostWindow.beside("bents"), prepared);
-    Files.writeString(
-        prepared.resolve("copied.ae"),
-        "bridge arch {\n  path = [[8, 12, 44], [68, 12, 44]]\n  width = 5\n}\n");
+    var prepared = CopyStyleSteps.withArch(temporary, 5);
     try (var window = HostWindow.open(temporary, theme, prepared)) {
       DrawnSite.select(window, "arch");
       var question = CopyStyleSteps.ask(window);
       write(question, "copy-style-name", theme);
+      // The bridge was never solved, so the box is drawn unless its builder chooses otherwise.
+      CopyStyleSteps.press(window, question, "Around the selection");
+      write(question, "copy-style-name-unsolved", theme);
       onEdt(() -> {
         var field = CopyStyleSteps.nameField(question);
         field.setText("arch");
@@ -68,6 +68,27 @@ class CopyStyleScreenshotTest {
       window.run("proposal.accept");
       window.await(() -> !window.dialogs.isEmpty(), "the offer");
       write(edt(() -> window.dialogs.getLast()), "copy-style-offer", theme);
+    }
+  }
+
+  @ParameterizedTest
+  @EnumSource(Theme.class)
+  void paintsTheOfferToABridgeThatFitsAndTheAnswerOnceTheKitIsGone(Theme theme) throws Exception {
+    var prepared = CopyStyleSteps.withArch(temporary, 9);
+    try (var window = HostWindow.open(temporary, theme, prepared)) {
+      DrawnSite.select(window, "arch");
+      var offer = CopyStyleSteps.copyToTheOffer(window);
+      write(offer, "copy-style-offer-fits", theme);
+
+      // As an undone accept leaves the site.
+      Files.delete(window.site.resolve("data/kits/style_1.aekit"));
+      onEdt(window.dialogs::clear);
+      CopyStyleSteps.press(window, offer, "Review change");
+      window.await(() -> !window.dialogs.isEmpty(), "the answer");
+      var answer = edt(() -> window.dialogs.getLast());
+      var words = edt(() -> CopyStyleSteps.text(answer));
+      assertTrue(words.contains("The site no longer has the kit file"), words);
+      write(answer, "copy-style-offer-gone", theme);
     }
   }
 

@@ -2410,15 +2410,16 @@ add to one. Studio's own New kit still makes a kit while an element is selected.
 
 Copy style asks for the name of the kit and the type, with the first of `style_1`, `style_2` and on
 that is free filled in. With elements selected it also asks whether the box goes around them or is
-drawn, and otherwise the box is drawn. Studio runs the survey, with its progress and Cancel, and
-opens the proposal for review: the kit opens read-only in the kit editor, the type shows as text and
-the survey's notes are under Details. The survey guesses the kind of structure, and only bridges are
-read so far. The type goes into the design file of the selected element, or else the site's first
-design file, or `styles.ae` on a site with none. Once the proposal is accepted, a bridge that was
-the one bridge selected when Copy style began is offered the new type and kit, as a change to
-review. A survey that stops has Show for each place, and its report and Details give the reason.
-Studio knows where a bridge is once it has been solved, so it refuses a box around one that never
-was.
+drawn, and otherwise the box is drawn. Studio learns where a structure is from its solve, so the box
+is drawn unless you say otherwise while a selected structure has no solved file. Studio runs the
+survey, with its progress and Cancel, and opens the proposal for review: the kit opens read-only in
+the kit editor, the type shows as text and the survey's notes are under Details. The survey guesses
+the kind of structure, and only bridges are read so far. The type goes into the design file of the
+selected element, or else the site's first design file, or `styles.ae` on a site with none. Copy
+style can be chosen again once the proposal is accepted or rejected. Once it is accepted, a bridge
+that was the one bridge selected when Copy style began is offered the new type and kit, as a change
+to review. A copied kit draws the deck of the width it was copied from, and the offer says so where
+the bridge needs another. A survey that stops says why beside Show, which shows the place.
 
 Studio's run widget offers the same Solve for the selected structure or fixtures, and says how its
 solve stands: Needs solve, Solving, Solve stopped, Solve failed or Solved. With nothing selected it

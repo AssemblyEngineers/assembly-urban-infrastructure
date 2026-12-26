@@ -106,6 +106,12 @@ final class HostWindow implements AutoCloseable {
 
   /// Opens the window on a copy of the site at `source`.
   static HostWindow open(Path temporary, Theme theme, Path source) throws Exception {
+    return open(temporary, theme, source, "bridge");
+  }
+
+  /// Opens the window on a copy of the site at `source` and waits until this action of the module
+  /// can be chosen. A site with no design file but `site.ae` has nothing to draw into.
+  static HostWindow open(Path temporary, Theme theme, Path source, String ready) throws Exception {
     var site = temporary.resolve("site");
     copy(source, site);
     var preferences =
@@ -114,8 +120,8 @@ final class HostWindow implements AutoCloseable {
     var window = new HostWindow(site, preferences, theme, null);
     window.awaitModules();
     window.await(
-        () -> window.button("bridge") != null && window.reason(action("bridge")) == null,
-        "the Bridge tool");
+        () -> window.button(ready) != null && window.reason(action(ready)) == null,
+        "the action " + ready);
     return window;
   }
 

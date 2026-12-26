@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import javax.swing.AbstractButton;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -54,6 +55,19 @@ class StyleSurveyTest {
 
   private static final String LIBRARY = "sha256:" + "0".repeat(64);
 
+  private static final String KIT =
+      """
+      kit style_1 {
+        version = 1
+      }
+      section deck_9 {
+        rows = ["p.......p", "ddddddddd"]
+      }
+      section haunch_1 {
+        rows = ["h.a"]
+      }
+      """;
+
   private final FakeStudioContext context =
       new FakeStudioContext(
           "dark",
@@ -66,6 +80,12 @@ class StyleSurveyTest {
               "bridge far {\n}\n",
               "data/kits/style_2.aekit",
               "kit style_2 {}\n",
+              "data/kits/Viaduct.aekit",
+              "kit Viaduct {}\n",
+              "data/solved/arch.solved",
+              "",
+              "data/solved/over.solved",
+              "",
               "ae.lock",
               "{\"libraries\": {\"urban_infrastructure\": \"" + LIBRARY + "\"}}",
               ".ae/libraries/" + "0".repeat(64) + "/types.ae",
@@ -172,6 +192,12 @@ class StyleSurveyTest {
 
   /// Draws the box and ends the survey with a kit, as far as the builder's decision.
   private void proposeAndDecide(String decision) throws Exception {
+    propose();
+    decide(decision);
+  }
+
+  /// Draws the box and ends the survey with a kit that the builder has yet to decide on.
+  private void propose() throws Exception {
     var survey = survey();
     onUi(() -> {
       if (survey.box().isEmpty()) survey.draw(BOX);
@@ -179,9 +205,37 @@ class StyleSurveyTest {
           Map.of("data/kits/style_1.aekit", "kit".getBytes(StandardCharsets.UTF_8)),
           Optional.empty());
       survey.openReview();
+    });
+    settle();
+  }
+
+  /// Decides on the proposed kit. The fake writes no file, so an accepted kit is put there for it.
+  private void decide(String decision) throws Exception {
+    var survey = survey();
+    onUi(() -> {
+      if (decision.equals("accepted")) {
+        context.setBinaryFile("data/kits/style_1.aekit", KIT.getBytes(StandardCharsets.UTF_8));
+      }
       survey.decide(decision);
     });
     settle();
+  }
+
+  /// Every word of the open question's content.
+  private String words() throws Exception {
+    return onUi(() ->
+        all(context.openQuestion().orElseThrow().content(), JTextComponent.class).stream()
+            .map(JTextComponent::getText)
+            .collect(Collectors.joining("\n")));
+  }
+
+  /// Copies a style with arch selected, and accepts it, which asks the offer.
+  private void offer() throws Exception {
+    select("arch");
+    copyStyle();
+    choose("Draw a box");
+    confirm();
+    proposeAndDecide("accepted");
   }
 
   private List<ProposedEdits.Proposal> changes() throws Exception {
@@ -322,7 +376,8 @@ class StyleSurveyTest {
                 "arch", "An element is already named arch.",
                 "heavy", "An element is already named heavy.",
                 "style_2", "The site already has the kit file data/kits/style_2.aekit.",
-                "std_piers", "An element is already named std_piers.")
+                "std_piers", "An element is already named std_piers.",
+                "viaduct", "The site already has the kit file data/kits/Viaduct.aekit.")
             .entrySet()) {
       type(refused.getKey());
 
@@ -343,18 +398,89 @@ class StyleSurveyTest {
   @Test
   void judgesTheNameByTheDesignAsItIsWhileTheQuestionIsOpen() throws Exception {
     copyStyle();
-    type("viaduct");
+    type("causeway");
 
-    onUi(() -> context.setDesignBuffer(FILE, DESIGN + "bridge viaduct {\n}\n"));
+    onUi(() -> context.setDesignBuffer(FILE, DESIGN + "bridge causeway {\n}\n"));
     settle();
-    assertEquals(Optional.of("An element is already named viaduct."), refusal());
+    assertEquals(Optional.of("An element is already named causeway."), refusal());
 
     onUi(() -> context.setDesignBuffer(FILE, DESIGN));
     settle();
 
     assertEquals(Optional.empty(), refusal());
     confirm();
-    assertEquals(Map.of("name", "viaduct"), request().settings());
+    assertEquals(Map.of("name", "causeway"), request().settings());
+  }
+
+  @Test
+  void takesTheMessageFromTheFieldOnceTheDesignFreesTheName() throws Exception {
+    copyStyle();
+    type("arch");
+
+    onUi(() -> context.setDesignBuffer(FILE, DESIGN.replace("bridge arch", "bridge moved")));
+    settle();
+
+    assertEquals(null, onUi(() -> nameField().getAccessibleContext().getAccessibleDescription()));
+    confirm();
+    assertEquals(Map.of("name", "arch"), request().settings());
+  }
+
+  @Test
+  void landsNoReadOnAQuestionThatWasConfirmedBeforeIt() throws Exception {
+    copyStyle();
+    onUi(() -> context.setDesignBuffer(FILE, DESIGN + "bridge causeway {\n}\n"));
+
+    confirm();
+
+    assertEquals(Map.of("name", "style_1"), request().settings());
+    assertEquals(List.of(), onUi(context::actionFailures));
+  }
+
+  @Test
+  void refusesTheQuestionOnceASolveRuns() throws Exception {
+    select("over");
+    copyStyle();
+
+    onUi(() -> context.runAction("solve"));
+
+    assertEquals(Optional.of("Wait for the current solve to finish."), refusal());
+  }
+
+  @Test
+  void drawsTheBoxUnlessToldOtherwiseWhereASelectedStructureIsNotSolved() throws Exception {
+    select("yard");
+    copyStyle();
+    var covers =
+        onUi(() ->
+            all(context.openQuestion().orElseThrow().content(), AbstractButton.class)
+                .getFirst()
+                .getToolTipText());
+
+    confirm();
+
+    assertEquals("One box around everything selected. yard has to be solved first.", covers);
+    assertEquals(Jobs.SurveyArea.DRAWN_BOX, request().area());
+  }
+
+  @Test
+  void putsTheTypeInStylesOnASiteWithNoOtherDesignFile() throws Exception {
+    var bare = new FakeStudioContext("dark", Map.of("site.ae", "site bare {\n}\n"));
+    var other = new UrbanInfrastructureStudio();
+    onUi(() -> other.start(bare));
+    onUi(() -> bare.runAction("copy-style"));
+    for (int round = 0; round < 3; round++) {
+      onUi(() -> {});
+      bare.runBackgroundTasks();
+      onUi(() -> {});
+    }
+
+    onUi(bare::confirmQuestion);
+
+    assertEquals("styles.ae", onUi(() -> bare.startedSurveys().getLast().request().path()));
+    onUi(() -> {
+      other.close();
+      bare.close();
+    });
   }
 
   @Test
@@ -414,6 +540,86 @@ class StyleSurveyTest {
         context.outstandingRegistrations().stream()
             .filter(held -> held.startsWith("job"))
             .toList());
+  }
+
+  @Test
+  void holdsItselfBackUntilItsProposalIsDecided() throws Exception {
+    copyStyle();
+    confirm();
+
+    propose();
+    assertEquals(Optional.of("Accept or reject the proposed style first."), reason());
+    assertEquals(Optional.empty(), onUi(() -> context.actionUnavailableReason("new-kit")));
+    int refreshed = onUi(context::actionAvailabilityRefreshes);
+    decide("rejected");
+
+    assertEquals(Optional.empty(), reason());
+    // Studio asks the actions again only when it is told to.
+    assertTrue(onUi(context::actionAvailabilityRefreshes) > refreshed);
+  }
+
+  @Test
+  void saysInTheOfferWhatKeepsTheKitFromDrawingTheBridge() throws Exception {
+    offer();
+
+    assertTrue(
+        words()
+            .contains(
+                "arch is 5 wide, and style_1 draws a deck 9 wide. Set width = 9, or add a section"
+                    + " deck_5 to the kit."),
+        words());
+    assertEquals(Optional.empty(), refusal());
+  }
+
+  @Test
+  void saysNothingMoreInTheOfferWhereTheKitDrawsTheBridge() throws Exception {
+    onUi(() -> context.setDesignBuffer(FILE, DESIGN.replace("width = 5", "width = 9")));
+
+    offer();
+
+    assertTrue(!words().contains("wide"), words());
+  }
+
+  @Test
+  void proposesTheChangeToTheDesignAsItIsOpen() throws Exception {
+    offer();
+    var open = DESIGN.replace("width = 5", "width = 9");
+    onUi(() -> context.setDesignBuffer(FILE, open));
+
+    confirm();
+
+    var replace = (ProposedEdits.Replace) changes().getFirst().changes().getFirst();
+    assertEquals(open, replace.expectedText());
+  }
+
+  @Test
+  void saysThatTheBridgeIsGoneRatherThanDoNothing() throws Exception {
+    offer();
+    onUi(() -> context.setDesignBuffer(FILE, DESIGN.replace("bridge arch", "bridge moved")));
+
+    confirm();
+
+    assertEquals(Optional.of("arch is no longer in crossings.ae."), refusal());
+    assertTrue(words().contains("Nothing was changed."), words());
+    assertEquals(List.of(), changes());
+  }
+
+  @Test
+  void proposesNothingOnceTheKitIsGoneAgain() throws Exception {
+    select("arch");
+    copyStyle();
+    choose("Draw a box");
+    confirm();
+    propose();
+    var survey = survey();
+    onUi(() -> survey.decide("accepted"));
+    settle();
+
+    confirm();
+
+    assertEquals(
+        Optional.of("The site no longer has the kit file data/kits/style_1.aekit."), refusal());
+    assertEquals(List.of(), changes());
   }
 
   @Test
@@ -534,6 +740,55 @@ class StyleSurveyTest {
     settle();
 
     assertEquals(List.of(), jobs());
+  }
+
+  @Test
+  void closesAnOpenQuestionWithTheModule() throws Exception {
+    copyStyle();
+
+    onUi(module::close);
+
+    assertEquals(false, asking());
+  }
+
+  @Test
+  void closesAnOpenOfferWithTheModule() throws Exception {
+    offer();
+
+    onUi(module::close);
+
+    assertEquals(false, asking());
+  }
+
+  private static Optional<String> misfit(String members) {
+    return StyleOffer.misfit("bridge a {\n" + members + "\n}\n", "a", KIT, "made");
+  }
+
+  @Test
+  void judgesWhetherTheKitDrawsABridgesDeck() {
+    for (var fits :
+        List.of(
+            "width = 9",
+            "section = deck_9",
+            "section = haunch_1",
+            "width = 9 section = deck_9",
+            "carries = road")) {
+      assertEquals(Optional.empty(), misfit(fits), fits);
+    }
+    assertEquals(
+        Optional.of("a has no width, and made draws a deck 9 wide. Set width = 9."),
+        misfit("path = [[0, 1, 2], [3, 1, 2]]"));
+    assertEquals(
+        Optional.of("a is 4 wide, and made draws a deck 9 wide. Set width = 9."),
+        misfit("width = 4"));
+    assertEquals(
+        Optional.of(
+            "a names section = deck_5, which made doesn\u2019t have. Take section out and set width"
+                + " = 9, or add a section deck_5 to the kit."),
+        misfit("section = deck_5"));
+    assertEquals(
+        Optional.of("a is 5 wide, and section deck_9 draws a deck 9 wide. Set width = 9."),
+        misfit("width = 5 section = deck_9"));
   }
 
   @Test

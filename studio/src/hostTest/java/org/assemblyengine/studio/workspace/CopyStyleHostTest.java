@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import javax.swing.AbstractButton;
+import javax.swing.JComponent;
 import org.assemblyengine.studio.api.StudioContext;
 import org.assemblyengine.studio.theme.Theme;
 import org.junit.jupiter.api.Test;
@@ -28,12 +29,21 @@ import org.junit.jupiter.api.io.TempDir;
 class CopyStyleHostTest {
   private static final String KIT = "data/kits/style_1.aekit";
   private static final String UNCHECKED = "until the design is checked";
+  private static final String NO_DESIGN_FILE = "Create a design file to draw in.";
 
   @TempDir Path temporary;
 
   @Test
   void proposesTheBuiltBentsAndWritesThemOnlyOnceTheyAreAccepted() throws Exception {
-    try (var window = HostWindow.openBeside(temporary, Theme.DARK, "bents")) {
+    // A site with no design file but site.ae, as a new one is, takes the type in styles.ae.
+    var prepared = temporary.resolve("prepared");
+    HostWindow.copy(HostWindow.beside("bents"), prepared);
+    Files.delete(prepared.resolve("copied.ae"));
+    try (var window = HostWindow.open(temporary, Theme.DARK, prepared, "copy-style")) {
+      // Until the first check of the design ends, Studio refuses a survey. The Bridge tool then
+      // says that there is no file to draw into.
+      window.await(
+          () -> NO_DESIGN_FILE.equals(window.reason(HostWindow.action("bridge"))), "the check");
       var before = CopyStyleSteps.files(window.site);
       var question = CopyStyleSteps.ask(window);
       assertEquals("style_1", edt(() -> CopyStyleSteps.nameField(question).getText()));
@@ -58,7 +68,7 @@ class CopyStyleHostTest {
       window.run("proposal.accept");
       window.await(() -> Files.exists(window.site.resolve(KIT)), "the kit");
       window.await(
-          () -> read(window.site.resolve("copied.ae")).contains("bridge_type style_1 {"),
+          () -> read(window.site.resolve("styles.ae")).contains("bridge_type style_1 {"),
           "the type");
 
       assertTrue(Files.readString(window.site.resolve(KIT)).contains("kit style_1 {"));
@@ -76,61 +86,95 @@ class CopyStyleHostTest {
       CopyStyleSteps.draw(window, MODDED);
       window.await(() -> named(window.view, "stopShow") != null, "the link to the stop");
       assertNull(edt(() -> window.view.view3dPane().surveyStopForTest()));
+      // The notice names the block itself, with nothing unfolded.
+      assertTrue(
+          edt(() -> text(window.view))
+              .contains("the block fixturemod:lattice_railing at (6, 6, 14)"),
+          edt(() -> text(window.view)));
 
       onEdt(() -> ((AbstractButton) named(window.view, "stopShow")).doClick(0));
 
       window.await(
           () -> window.view.view3dPane().surveyStopForTest() != null, "the outline of the stop");
-      onEdt(() -> ((AbstractButton) named(window.view, "extensionSolveNoticeDetails")).doClick(0));
-      window.await(
-          () -> text(window.view).contains("the block fixturemod:lattice_railing at (6, 6, 14)"),
-          "the block's name and place");
       assertEquals(before, CopyStyleSteps.files(window.site));
     }
   }
 
   @Test
-  void offersTheAcceptedStyleToTheSelectedBridge() throws Exception {
-    var prepared = temporary.resolve("prepared");
-    HostWindow.copy(HostWindow.beside("bents"), prepared);
-    Files.writeString(
-        prepared.resolve("copied.ae"),
-        "bridge arch {\n  path = [[8, 12, 44], [68, 12, 44]]\n  width = 5\n}\n");
+  void offersTheAcceptedStyleToABridgeThatThenSolvesWithIt() throws Exception {
+    var prepared = CopyStyleSteps.withArch(temporary, 9);
     try (var window = HostWindow.open(temporary, Theme.DARK, prepared)) {
       // Studio knows where a bridge is once it is solved.
       DrawnSite.select(window, "arch");
-      window.press("solve");
-      CopyStyleSteps.start(window);
-      window.await(() -> window.reason("proposal.accept") == null, "the solve's review");
-      window.run("proposal.accept");
-      window.await(() -> !window.view.proposals().isOpen(), "the solve to be accepted");
+      solve(window);
+      accept(window);
       coverTheSelection(window);
       // Around the selection needs no drawing: the card came at once, and Cancel there ends it.
       assertNull(edt(() -> window.view.toolsForTest().session().hostDraft()));
       cancel(window);
 
-      var question = CopyStyleSteps.ask(window);
-      CopyStyleSteps.press(window, question, "Draw a box");
-      CopyStyleSteps.press(window, question, "Copy style");
-      CopyStyleSteps.draw(window, BENTS);
-      window.await(() -> window.reason("proposal.accept") == null, "the review");
-      onEdt(window.dialogs::clear);
-      window.run("proposal.accept");
-      window.await(() -> !window.dialogs.isEmpty(), "the offer");
-      var offer = edt(() -> window.dialogs.getLast());
-      assertTrue(edt(() -> text(offer)).contains("type = style_1"), edt(() -> text(offer)));
+      var offer = CopyStyleSteps.copyToTheOffer(window);
+      var words = edt(() -> text(offer));
+      assertTrue(words.contains("type = style_1") && !words.contains("wide"), words);
       assertFalse(Files.readString(window.site.resolve("copied.ae")).contains("type = style_1"));
+      take(window, offer);
 
-      CopyStyleSteps.press(window, offer, "Review change");
-      window.await(() -> window.reason("proposal.accept") == null, "the change to review");
-      window.run("proposal.accept");
-
-      window.await(
-          () ->
-              read(window.site.resolve("copied.ae")).contains("kit = \"kits/style_1.aekit\"")
-                  && read(window.site.resolve("copied.ae")).contains("type = style_1"),
-          "the bridge with the style");
+      solve(window);
+      accept(window);
+      assertNoFindings(window, "arch");
     }
+  }
+
+  @Test
+  void saysInTheOfferThatTheKitDrawsNoDeckForANarrowerBridge() throws Exception {
+    var prepared = CopyStyleSteps.withArch(temporary, 5);
+    try (var window = HostWindow.open(temporary, Theme.DARK, prepared)) {
+      DrawnSite.select(window, "arch");
+      // A bridge that was never solved has no place yet, so the box is drawn unless told otherwise.
+      var question = CopyStyleSteps.ask(window);
+      assertTrue(edt(() -> CopyStyleSteps.button(question, "Draw a box").isSelected()));
+      CopyStyleSteps.press(window, question, "Around the selection");
+      assertTrue(
+          edt(() -> text(question))
+              .contains("One box around everything selected. arch has to be solved first."),
+          edt(() -> text(question)));
+
+      var offer = CopyStyleSteps.copyToTheOffer(window);
+      var words = edt(() -> text(offer));
+      assertTrue(
+          words.contains(
+              "arch is 5 wide, and style_1 draws a deck 9 wide. Set width = 9, or add a section"
+                  + " deck_5 to the kit."),
+          words);
+      take(window, offer);
+
+      solve(window);
+      window.await(
+          () -> text(window.view).contains("has no section deck_5"), "the stop that was foretold");
+    }
+  }
+
+  /// Takes the offer and accepts the change to the bridge.
+  private static void take(HostWindow window, JComponent offer) throws Exception {
+    CopyStyleSteps.press(window, offer, "Review change");
+    accept(window);
+    window.await(
+        () ->
+            read(window.site.resolve("copied.ae")).contains("kit = \"kits/style_1.aekit\"")
+                && read(window.site.resolve("copied.ae")).contains("type = style_1"),
+        "the bridge with the style");
+  }
+
+  private static void solve(HostWindow window) throws Exception {
+    window.await(() -> window.reason(HostWindow.action("solve")) == null, "Solve to be on");
+    window.press("solve");
+    CopyStyleSteps.start(window);
+  }
+
+  private static void accept(HostWindow window) throws Exception {
+    window.await(() -> window.reason("proposal.accept") == null, "a proposal to accept");
+    window.run("proposal.accept");
+    window.await(() -> !window.view.proposals().isOpen(), "the accept");
   }
 
   /// Surveys around the selection, as far as the card. Studio refuses until it has checked the

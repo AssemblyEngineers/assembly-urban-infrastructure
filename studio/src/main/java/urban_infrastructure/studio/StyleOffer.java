@@ -1,14 +1,21 @@
 package urban_infrastructure.studio;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.assemblyengine.studio.api.Contributions;
 import org.assemblyengine.studio.api.ProposedEdits;
 import org.assemblyengine.studio.api.Registration;
+import org.assemblyengine.studio.api.SiteFiles;
 import org.assemblyengine.studio.api.StudioContext;
 import org.assemblyengine.studio.api.Workspace;
 
@@ -18,6 +25,12 @@ import org.assemblyengine.studio.api.Workspace;
 final class StyleOffer implements Registration {
   private static final String BRIDGE = "bridge";
 
+  /// Far more than a kit that Copy style writes.
+  private static final int MAX_KIT_BYTES = 8 << 20;
+
+  /// The section that draws the deck of a width, which the width is read from.
+  private static final Pattern DECK = Pattern.compile("deck_([0-9]+)");
+
   private final StudioContext context;
   private Registration read = () -> {};
   private Registration question = () -> {};
@@ -26,8 +39,15 @@ final class StyleOffer implements Registration {
     this.context = context;
   }
 
-  /// A bridge in the design, with the file it is in.
-  private record Bridge(String name, String file) {}
+  /// A bridge in the design, with the file it is in and why the style's kit would not draw its
+  /// deck.
+  private record Bridge(String name, String file, Optional<String> misfit) {}
+
+  /// A block's members, each with the token of its value, and where the block closes.
+  private record Block(Map<String, SelectedStructure.Token> members, int close) {}
+
+  /// The change to propose, or why there is none.
+  private record Reviewed(Optional<ProposedEdits.Replace> change, String refused) {}
 
   /// Asks whether to use a style on the one bridge among these elements, if it is still there.
   void offer(String style, List<Workspace.Element> selected) {
@@ -37,24 +57,35 @@ final class StyleOffer implements Registration {
         context
             .background()
             .submit(
-                () -> {
-                  var bridges = new ArrayList<Bridge>();
-                  for (var element : selected) {
-                    var file = element.file();
-                    if (file.isPresent()
-                        && SelectedStructure.find(
-                                    files.readDesignText(file.get()), element.id(), Set.of(BRIDGE))
-                                .structure()
-                            != null) {
-                      bridges.add(new Bridge(element.id(), file.get()));
-                    }
-                  }
-                  return bridges;
-                },
+                () -> bridges(files, style, selected),
                 bridges -> {
                   if (bridges.size() == 1) ask(style, bridges.getFirst());
                 },
                 _ -> {});
+  }
+
+  private static List<Bridge> bridges(
+      SiteFiles files, String style, List<Workspace.Element> selected) throws Exception {
+    var bridges = new ArrayList<Bridge>();
+    for (var element : selected) {
+      var file = element.file();
+      if (file.isEmpty()) continue;
+      String text = files.readDesignText(file.get());
+      if (SelectedStructure.find(text, element.id(), Set.of(BRIDGE)).structure() != null) {
+        var misfit =
+            read(files, path(style)).flatMap(kit -> misfit(text, element.id(), kit, style));
+        bridges.add(new Bridge(element.id(), file.get(), misfit));
+      }
+    }
+    return bridges;
+  }
+
+  private static Optional<String> read(SiteFiles files, String file) {
+    try {
+      return Optional.of(new String(files.readBytes(file, MAX_KIT_BYTES), StandardCharsets.UTF_8));
+    } catch (Exception unread) {
+      return Optional.empty();
+    }
   }
 
   private void ask(String style, Bridge bridge) {
@@ -68,14 +99,31 @@ final class StyleOffer implements Registration {
             + bridge.name()
             + ". You review the change before it is kept.",
         "text-primary");
+    bridge.misfit().ifPresent(words -> content.line(words, "text-primary"));
+    question(style, bridge, content, Optional::empty, () -> review(style, bridge));
+  }
+
+  /// Says why no change can be made, on a question that can only be canceled.
+  private void refuse(String style, Bridge bridge, String why) {
+    var content = new InspectorColumn(context.tokens());
+    content.line("Nothing was changed.", "text-primary");
+    question(style, bridge, content, () -> Optional.of(why), () -> {});
+  }
+
+  private void question(
+      String style,
+      Bridge bridge,
+      InspectorColumn content,
+      Supplier<Optional<String>> refusal,
+      Runnable confirmed) {
     question =
         context.ask(
             new Contributions.Question(
                 "Use " + style + " on " + bridge.name() + "?",
                 content,
                 "Review change",
-                Optional::empty,
-                () -> review(style, bridge)));
+                refusal,
+                confirmed));
   }
 
   /// Proposes the change to the bridge's block as its file has it now.
@@ -86,23 +134,141 @@ final class StyleOffer implements Registration {
         context
             .background()
             .submit(
-                () -> {
-                  String text = files.readDesignText(bridge.file());
-                  return use(text, bridge.name(), style)
-                      .map(next -> new ProposedEdits.Replace(bridge.file(), text, next));
-                },
-                change ->
-                    change.ifPresent(replace ->
-                        context
-                            .proposedEdits()
-                            .review(
-                                new ProposedEdits.Proposal(
-                                    "Use " + style + " on " + bridge.name(), List.of(replace)))),
-                _ -> {});
+                () -> reviewed(files, style, bridge),
+                reviewed ->
+                    reviewed
+                        .change()
+                        .ifPresentOrElse(
+                            change -> propose(style, bridge, change),
+                            () -> refuse(style, bridge, reviewed.refused())),
+                _ -> refuse(style, bridge, gone(bridge)));
   }
 
+  /// The kit is read too: an accept that was undone while the question was open has taken it.
+  private static Reviewed reviewed(SiteFiles files, String style, Bridge bridge) throws Exception {
+    if (read(files, path(style)).isEmpty()) {
+      return new Reviewed(
+          Optional.empty(), "The site no longer has the kit file " + path(style) + ".");
+    }
+    String text = files.readDesignText(bridge.file());
+    var change =
+        use(text, bridge.name(), style)
+            .map(next -> new ProposedEdits.Replace(bridge.file(), text, next));
+    return new Reviewed(change, gone(bridge));
+  }
+
+  private static String gone(Bridge bridge) {
+    return bridge.name() + " is no longer in " + bridge.file() + ".";
+  }
+
+  private void propose(String style, Bridge bridge, ProposedEdits.Replace change) {
+    context
+        .proposedEdits()
+        .review(
+            new ProposedEdits.Proposal("Use " + style + " on " + bridge.name(), List.of(change)));
+  }
+
+  /// The kit as a design names it.
   private static String kit(String style) {
     return "kits/" + style + ".aekit";
+  }
+
+  /// The kit's file in the site.
+  private static String path(String style) {
+    return "data/" + kit(style);
+  }
+
+  /// Why the style's kit would not draw the deck of a bridge, with what the builder can do about
+  /// it, or empty when nothing stands in the way. A kit that Copy style wrote draws one deck, the
+  /// section `deck_` and its width. A bridge that carries something has the deck of that, which no
+  /// section of its own kit draws.
+  static Optional<String> misfit(String design, String bridge, String kit, String style) {
+    var block = block(SelectedStructure.tokens(design), bridge);
+    var sections = sections(kit);
+    var deck = sections.stream().map(DECK::matcher).filter(Matcher::matches).findFirst();
+    if (block.isEmpty() || deck.isEmpty() || block.get().members().containsKey("carries")) {
+      return Optional.empty();
+    }
+    String drawn = deck.get().group(1);
+    var members = block.get().members();
+    var width = Optional.ofNullable(members.get("width")).map(SelectedStructure.Token::text);
+    var section = Optional.ofNullable(members.get("section")).map(SelectedStructure.Token::text);
+
+    if (section.isPresent() && !sections.contains(section.get())) {
+      return Optional.of(
+          bridge
+              + " names section = "
+              + section.get()
+              + ", which "
+              + style
+              + " doesn\u2019t have. Take section out and set width = "
+              + drawn
+              + ", or add a section "
+              + section.get()
+              + " to the kit.");
+    }
+    if (width.isPresent() && width.get().equals(drawn)) {
+      return Optional.empty();
+    }
+    if (section.isPresent()) {
+      return width
+          .filter(_ -> section.get().equals("deck_" + drawn))
+          .map(written ->
+              bridge
+                  + " is "
+                  + written
+                  + " wide, and section "
+                  + section.get()
+                  + " draws a deck "
+                  + drawn
+                  + " wide. Set width = "
+                  + drawn
+                  + ".");
+    }
+    if (width.isEmpty()) {
+      return Optional.of(
+          bridge
+              + " has no width, and "
+              + style
+              + " draws a deck "
+              + drawn
+              + " wide. Set width = "
+              + drawn
+              + ".");
+    }
+    String own = "deck_" + width.get();
+    if (sections.contains(own)) {
+      return Optional.empty();
+    }
+    // A bridge takes odd widths only, so a section for an even one would change nothing.
+    boolean odd = width.get().matches("[0-9]*[13579]");
+    return Optional.of(
+        bridge
+            + " is "
+            + width.get()
+            + " wide, and "
+            + style
+            + " draws a deck "
+            + drawn
+            + " wide. Set width = "
+            + drawn
+            + (odd ? ", or add a section " + own + " to the kit." : "."));
+  }
+
+  /// The names of a kit's sections.
+  private static Set<String> sections(String kit) {
+    var tokens = SelectedStructure.tokens(kit);
+    var sections = new LinkedHashSet<String>();
+    int depth = 0;
+    for (int i = 0; i + 2 < tokens.size(); i++) {
+      if (depth == 0
+          && tokens.get(i).text().equals("section")
+          && tokens.get(i + 2).text().equals("{")) {
+        sections.add(tokens.get(i + 1).text());
+      }
+      depth += SelectedStructure.nesting(tokens.get(i).text());
+    }
+    return sections;
   }
 
   /// The design text with the bridge's block naming the style's type and kit: what it named is
@@ -110,37 +276,49 @@ final class StyleOffer implements Registration {
   /// such block that closes.
   static Optional<String> use(String text, String bridge, String style) {
     var tokens = SelectedStructure.tokens(text);
-    int open = block(tokens, bridge);
+    var found = block(tokens, bridge);
+    if (found.isEmpty()) return Optional.empty();
+    var members = new LinkedHashMap<String, String>();
+    members.put("type", style);
+    members.put("kit", "\"" + kit(style) + "\"");
+    var missing = new LinkedHashMap<String, String>(members);
+    missing.keySet().removeAll(found.get().members().keySet());
+    var next = new StringBuilder(add(text, found.get().close(), missing));
+
+    // From the end, so that each place still holds.
+    var written =
+        found.get().members().entrySet().stream()
+            .filter(member -> members.containsKey(member.getKey()))
+            .sorted(Comparator.comparingInt(member -> -member.getValue().start()))
+            .toList();
+    for (var member : written) {
+      next.replace(
+          member.getValue().start(), member.getValue().end(), members.get(member.getKey()));
+    }
+    return Optional.of(next.toString());
+  }
+
+  /// The bridge's block, or empty when the text has none that closes.
+  private static Optional<Block> block(List<SelectedStructure.Token> tokens, String bridge) {
+    int open = open(tokens, bridge);
     if (open < 0) return Optional.empty();
-    var missing = new LinkedHashMap<String, String>();
-    missing.put("type", style);
-    missing.put("kit", "\"" + kit(style) + "\"");
-    var replaced = new ArrayList<Map.Entry<SelectedStructure.Token, String>>();
+    var members = new LinkedHashMap<String, SelectedStructure.Token>();
     int depth = 1;
     for (int i = open + 1; i < tokens.size(); i++) {
       String token = tokens.get(i).text();
       depth += SelectedStructure.nesting(token);
       if (depth == 0) {
-        var next = new StringBuilder(add(text, tokens.get(i).start(), missing));
-        // From the end, so that each place still holds.
-        for (int at = replaced.size() - 1; at >= 0; at--) {
-          var was = replaced.get(at).getKey();
-          next.replace(was.start(), was.end(), replaced.get(at).getValue());
-        }
-        return Optional.of(next.toString());
+        return Optional.of(new Block(members, tokens.get(i).start()));
       }
-      if (depth == 1
-          && missing.containsKey(token)
-          && i + 2 < tokens.size()
-          && tokens.get(i + 1).text().equals("=")) {
-        replaced.add(Map.entry(tokens.get(i + 2), missing.remove(token)));
+      if (depth == 1 && i + 2 < tokens.size() && tokens.get(i + 1).text().equals("=")) {
+        members.putIfAbsent(token, tokens.get(i + 2));
       }
     }
     return Optional.empty();
   }
 
   /// The index of the brace that opens the bridge's block, or -1.
-  private static int block(List<SelectedStructure.Token> tokens, String bridge) {
+  private static int open(List<SelectedStructure.Token> tokens, String bridge) {
     int depth = 0;
     for (int i = 0; i + 2 < tokens.size(); i++) {
       if (depth == 0

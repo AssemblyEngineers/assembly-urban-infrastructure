@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JPanel;
@@ -29,6 +30,7 @@ final class StyleSurvey implements Registration {
 
   private final StudioContext context;
   private final Runnable changed;
+  private final Supplier<Optional<String>> jobRunning;
   private final StyleOffer offer;
 
   /// The jobs whose proposal the builder may still decide on, and the one that has not ended.
@@ -46,14 +48,22 @@ final class StyleSurvey implements Registration {
   private Controls.TextField name;
   private Controls.SegmentedChoice<Jobs.SurveyArea> area;
 
-  StyleSurvey(StudioContext context, Runnable changed) {
+  /// @param changed told when what this survey holds back changes
+  /// @param jobRunning why the module can't start a job now, as a sentence
+  StyleSurvey(StudioContext context, Runnable changed, Supplier<Optional<String>> jobRunning) {
     this.context = context;
     this.changed = changed;
+    this.jobRunning = jobRunning;
     offer = new StyleOffer(context);
   }
 
   boolean running() {
     return running != null;
+  }
+
+  /// Whether a proposed style waits for the builder to accept or reject it.
+  boolean undecided() {
+    return running == null && !held.isEmpty();
   }
 
   /// Reads the site and then asks. The elements selected now are the ones that the result is
@@ -97,7 +107,7 @@ final class StyleSurvey implements Registration {
     content.setOpaque(false);
     add(content, controls.row("Name", name.component()));
     if (names.placed(selected)) {
-      area = areaChoice(controls);
+      area = areaChoice(controls, names.unsolved(selected));
       content.add(Box.createVerticalStrut(context.tokens().size("space-8")));
       add(content, controls.row("Area", area.component()));
     }
@@ -113,19 +123,23 @@ final class StyleSurvey implements Registration {
     content.add(component);
   }
 
-  private static Controls.SegmentedChoice<Jobs.SurveyArea> areaChoice(Controls controls) {
+  /// The box is drawn unless the builder says otherwise where Studio can't yet tell where something
+  /// selected is.
+  private static Controls.SegmentedChoice<Jobs.SurveyArea> areaChoice(
+      Controls controls, List<String> unsolved) {
+    String covers = "One box around everything selected.";
+    if (unsolved.size() == 1) covers += " " + unsolved.getFirst() + " has to be solved first.";
+    if (unsolved.size() > 1) covers += " Every selected structure has to be solved first.";
+
     return controls.segmented(
         "Area",
         List.of(
-            new Controls.Option<>(
-                Jobs.SurveyArea.SELECTION,
-                "Around the selection",
-                "One box around everything selected."),
+            new Controls.Option<>(Jobs.SurveyArea.SELECTION, "Around the selection", covers),
             new Controls.Option<>(
                 Jobs.SurveyArea.DRAWN_BOX,
                 "Draw a box",
                 "Draw the box in the 3D view, or type its corners.")),
-        Jobs.SurveyArea.SELECTION);
+        unsolved.isEmpty() ? Jobs.SurveyArea.SELECTION : Jobs.SurveyArea.DRAWN_BOX);
   }
 
   /// Says at the field why a name that was committed is refused.
@@ -135,6 +149,10 @@ final class StyleSurvey implements Registration {
 
   /// Why the question can't be confirmed, judged by what is selected and read now.
   private Optional<String> refusal() {
+    var job = jobRunning.get();
+    if (job.isPresent()) {
+      return job;
+    }
     if (area != null
         && area.value() == Jobs.SurveyArea.SELECTION
         && context.selection().current().elements().isEmpty()) {
@@ -146,6 +164,8 @@ final class StyleSurvey implements Registration {
   private void start(List<Workspace.Element> selected) {
     String style = name.value();
     var from = area == null ? Jobs.SurveyArea.DRAWN_BOX : area.value();
+    // A read that lands from here on would find no question's field to judge.
+    read.close();
     name = null;
     // Studio says why it refuses a survey, such as one of a selection that has no place.
     var job =
@@ -187,6 +207,7 @@ final class StyleSurvey implements Registration {
     SwingUtilities.invokeLater(() -> {
       if (held.remove(job)) {
         job.close();
+        changed.run();
       }
     });
   }

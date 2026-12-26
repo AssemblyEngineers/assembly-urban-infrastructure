@@ -41,6 +41,8 @@ final class CopyStyleSteps {
 
   /// Chooses Copy style and waits for the module's question.
   static JComponent ask(HostWindow window) throws Exception {
+    // A style that was just decided on lets the action go a moment later.
+    window.await(() -> window.reason(action("copy-style")) == null, "Copy style to be on");
     onEdt(window.dialogs::clear);
     window.choose("Copy style", action("copy-style"));
     window.await(() -> !window.dialogs.isEmpty(), "the question");
@@ -57,7 +59,32 @@ final class CopyStyleSteps {
     onEdt(() -> button(question, words).doClick(0));
   }
 
-  private static AbstractButton button(JComponent question, String words) {
+  /// Writes the site that Copy style is asked on with a bridge of its own in `copied.ae`, of this
+  /// width and not yet solved.
+  static Path withArch(Path temporary, int width) throws IOException {
+    var prepared = temporary.resolve("prepared");
+    HostWindow.copy(HostWindow.beside("bents"), prepared);
+    Files.writeString(
+        prepared.resolve("copied.ae"),
+        "bridge arch {\n  path = [[8, 12, 44], [68, 12, 44]]\n  width = " + width + "\n}\n");
+    return prepared;
+  }
+
+  /// Draws the built bents on a box, accepts what the survey proposes and gives the offer that
+  /// follows.
+  static JComponent copyToTheOffer(HostWindow window) throws Exception {
+    var question = ask(window);
+    press(window, question, "Draw a box");
+    press(window, question, "Copy style");
+    draw(window, BENTS);
+    window.await(() -> window.reason("proposal.accept") == null, "the review");
+    onEdt(window.dialogs::clear);
+    window.run("proposal.accept");
+    window.await(() -> !window.dialogs.isEmpty(), "the offer");
+    return edt(() -> window.dialogs.getLast());
+  }
+
+  static AbstractButton button(JComponent question, String words) {
     return all(question, AbstractButton.class, shown -> words.equals(shown.getText())).getFirst();
   }
 

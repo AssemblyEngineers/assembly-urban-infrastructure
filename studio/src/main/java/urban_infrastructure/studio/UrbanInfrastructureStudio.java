@@ -94,7 +94,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   private void register() {
     solves = new StructureSolves(context.jobs(), this::solvesChanged);
     keep(solves);
-    styles = new StyleSurvey(context, this::solvesChanged);
+    styles = new StyleSurvey(context, this::solvesChanged, this::jobRunning);
     keep(styles);
     // The Inspector's "Show" marks and frames what the view draws, and the view tells it what it
     // read, so each is reached through this module.
@@ -184,7 +184,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
             "Copy a bridge that is built in the world into a kit and a type. Only bridges are read"
                 + " so far, and the survey guesses the kind.",
             "copy",
-            this::jobRunning,
+            this::styleUnavailable,
             () -> styles.ask()),
         kit(
             "new-section",
@@ -280,6 +280,16 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     return styles.running()
         ? Optional.of("Wait for the current survey to finish.")
         : Optional.empty();
+  }
+
+  /// A proposed style is decided on before the next one is asked for, so that the offer that
+  /// follows it takes the place of no question that is being filled in.
+  private Optional<String> styleUnavailable() {
+    return jobRunning()
+        .or(() ->
+            styles.undecided()
+                ? Optional.of("Accept or reject the proposed style first.")
+                : Optional.empty());
   }
 
   private Optional<String> solveUnavailable() {

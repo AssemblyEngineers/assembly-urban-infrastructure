@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.assemblyengine.studio.api.SiteFiles;
 import org.assemblyengine.studio.api.Workspace;
 
@@ -18,12 +19,16 @@ import org.assemblyengine.studio.api.Workspace;
 /// @param kinds the kind of each element of the site and of its locked libraries, by name
 /// @param kits the names of the site's own kit files, without `.aekit`
 /// @param designs the site's own design files
-record SiteNames(Map<String, String> kinds, Set<String> kits, List<String> designs) {
+/// @param solved the names of the elements that have a solved file
+record SiteNames(
+    Map<String, String> kinds, Set<String> kits, List<String> designs, Set<String> solved) {
   /// What the Engine takes for a name.
   private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9_]*");
 
   private static final String KITS = "data/kits/";
   private static final String KIT = ".aekit";
+  private static final String SOLVES = "data/solved/";
+  private static final String SOLVE = ".solved";
 
   /// The file for new elements on a site that has no design file to take them.
   private static final String NEW_FILE = "styles.ae";
@@ -52,7 +57,7 @@ record SiteNames(Map<String, String> kinds, Set<String> kits, List<String> desig
         }
       }
     }
-    return new SiteNames(kinds, kits(files), designs);
+    return new SiteNames(kinds, named(files, KITS, KIT), designs, named(files, SOLVES, SOLVE));
   }
 
   private static List<String> designs(SiteFiles files) {
@@ -63,18 +68,19 @@ record SiteNames(Map<String, String> kinds, Set<String> kits, List<String> desig
     }
   }
 
-  private static Set<String> kits(SiteFiles files) {
-    var kits = new LinkedHashSet<String>();
+  /// What stands before `ending` in the names of the files of a folder.
+  private static Set<String> named(SiteFiles files, String folder, String ending) {
+    var names = new LinkedHashSet<String>();
     try {
-      for (String entry : files.list("data/kits")) {
-        if (entry.startsWith(KITS) && entry.endsWith(KIT)) {
-          kits.add(entry.substring(KITS.length(), entry.length() - KIT.length()));
+      for (String entry : files.list(folder.substring(0, folder.length() - 1))) {
+        if (entry.startsWith(folder) && entry.endsWith(ending)) {
+          names.add(entry.substring(folder.length(), entry.length() - ending.length()));
         }
       }
     } catch (Exception none) {
-      // A site with no kit of its own has no such folder.
+      // A site with no file of this sort has no such folder.
     }
-    return kits;
+    return names;
   }
 
   /// Adds the elements that a design's top level names. A settings block is no element.
@@ -111,10 +117,11 @@ record SiteNames(Map<String, String> kinds, Set<String> kits, List<String> desig
     if (kinds.containsKey(name)) {
       return Optional.of("An element is already named " + name + ".");
     }
-    if (kits.contains(name)) {
-      return Optional.of("The site already has the kit file " + KITS + name + KIT + ".");
-    }
-    return Optional.empty();
+    // The Engine takes a file that differs only in case for the same one.
+    return kits.stream()
+        .filter(name::equalsIgnoreCase)
+        .findFirst()
+        .map(kit -> "The site already has the kit file " + KITS + kit + KIT + ".");
   }
 
   /// Whether a survey can be asked to cover these elements: there are some, and none is a type,
@@ -123,6 +130,17 @@ record SiteNames(Map<String, String> kinds, Set<String> kits, List<String> desig
     return !elements.isEmpty()
         && elements.stream()
             .noneMatch(element -> kinds.getOrDefault(element.id(), "").endsWith("_type"));
+  }
+
+  /// The structures among these elements that have no solved file. Studio learns where a structure
+  /// is from its solve, so a survey can't be asked to cover one of them.
+  List<String> unsolved(List<Workspace.Element> elements) {
+    var structures =
+        StructureTool.ALL.stream().map(StructureTool::kind).collect(Collectors.toSet());
+    return elements.stream()
+        .map(Workspace.Element::id)
+        .filter(id -> structures.contains(kinds.get(id)) && !solved.contains(id))
+        .toList();
   }
 
   /// The design file for the type that a survey proposes: that of the first selected element that
