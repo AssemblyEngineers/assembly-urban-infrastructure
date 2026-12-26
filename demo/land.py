@@ -12,9 +12,10 @@ BASE = 7
 RIVER = (166, 233)
 STREAM = (190, 205)
 LAKE = (166, 221)
-# The x of the two mouths, and the corner x and z of the terrace.
+# The x of the two mouths, and the corner x and z of the terrace. The terrace ends one block behind
+# the line of its wall: a wall whose front stands in rock stops at that rock and leaves it bare.
 TUNNEL = (28, 112)
-TERRACE = (220, 320)
+TERRACE = (219, 319)
 
 
 def ramp(value, low, high):
