@@ -58,7 +58,8 @@ final class Ornaments {
     var places = new TreeMap<String, Spot>();
     for (Cell cell : grid.open()) {
       int station = cell.at().t();
-      if (support.legs().stream().anyMatch(leg -> station >= leg.first() && station <= leg.last())) {
+      if (support.legs().stream()
+          .anyMatch(leg -> station >= leg.first() && station <= leg.last())) {
         String key = cell.at().o() + " " + cell.at().dy() + " " + Turned.written(cell.state());
         held.computeIfAbsent(key, k -> new ArrayList<>()).add(cell);
         places.put(key, Spot.of(cell.at()));

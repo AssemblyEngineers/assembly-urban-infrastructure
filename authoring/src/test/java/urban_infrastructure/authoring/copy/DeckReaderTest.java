@@ -21,6 +21,17 @@ class DeckReaderTest {
   }
 
   @Test
+  void aGirderBesideTheParapetIsNotOfTheDeck() {
+    var scenes = new Scenes(0).deck(0, 30, 8, 10, 2);
+    scenes.fill(0, 30, 8, 8, 7, 7, Scenes.DARK).fill(0, 30, 8, 8, 13, 13, Scenes.DARK);
+
+    var reading = DeckReader.read(scenes.scene());
+
+    assertEquals(-2, reading.deck().left());
+    assertEquals(2, reading.deck().right());
+  }
+
+  @Test
   void findsTheLineOfADeckAlongZ() {
     var scenes = new Scenes(0).fill(10, 14, 8, 8, 4, 30, Scenes.SLAB);
 

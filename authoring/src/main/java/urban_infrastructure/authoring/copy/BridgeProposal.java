@@ -7,8 +7,8 @@ import java.util.Map;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
-/// Writes a bridge as it was read into the text of a kit and the members of a bridge type, with what
-/// the summary says of each.
+/// Writes a bridge as it was read into the text of a kit and the members of a bridge type, with
+/// what the summary says of each.
 final class BridgeProposal {
   /// The blocks that give light, for the name of a part that has one.
   private static final List<String> LIGHTS =
@@ -83,28 +83,31 @@ final class BridgeProposal {
   private void deck() {
     var cells = new java.util.TreeMap<Spot, String>();
     BlockState middle = deck.section().get(new Spot(0, 0));
-    deck.section().forEach((spot, state) -> {
-      boolean edge = spot.o() == deck.left() || spot.o() == deck.right();
-      String word =
-          spot.dy() > 0
-              ? "parapet"
-              : spot.dy() == 0 && edge && !state.equals(middle) ? "curb" : "deck";
-      cells.put(spot, roles.of(word, state));
-    });
+    deck.section()
+        .forEach((spot, state) -> {
+          boolean edge = spot.o() == deck.left() || spot.o() == deck.right();
+          String word =
+              spot.dy() > 0
+                  ? "parapet"
+                  : spot.dy() == 0 && edge && !state.equals(middle) ? "curb" : "deck";
+          cells.put(spot, roles.of(word, state));
+        });
     kit.section("deck_" + deck.width(), cells, deck.bay());
   }
 
-  /// A section for what stands at a support's stations, along a line that runs over the supports and
-  /// ends short of the structure's ends.
+  /// A section for what stands at a support's stations, along a line that runs over the supports
+  /// and ends short of the structure's ends.
   private void atSupports() {
     for (Ornaments.AtSupport found : shape.ornaments().sections()) {
       Support support = shape.supports().get(found.support());
       int top = found.cells().keySet().stream().mapToInt(Spot::dy).max().orElse(0);
       var cells = new java.util.TreeMap<Spot, String>();
-      found.cells().forEach((spot, state) ->
-          cells.put(
-              new Spot(spot.o(), spot.dy() - top),
-              roles.of(top < 0 ? "haunch" : "trim", state)));
+      found
+          .cells()
+          .forEach((spot, state) ->
+              cells.put(
+                  new Spot(spot.o(), spot.dy() - top),
+                  roles.of(top < 0 ? "haunch" : "trim", state)));
       String name = (top < 0 ? "haunch_" : "trim_") + (sections.size() + 1);
       kit.section(name, cells, 1);
       section(name, support, top);
@@ -146,7 +149,8 @@ final class BridgeProposal {
   private void parapet() {
     if (deck.parapet() > 0) {
       String guide = guides.deck(deck.left(), 0);
-      slots.put("parapet", "{ name = parapet follows = " + guide + " up = " + deck.parapet() + " }");
+      slots.put(
+          "parapet", "{ name = parapet follows = " + guide + " up = " + deck.parapet() + " }");
     }
   }
 

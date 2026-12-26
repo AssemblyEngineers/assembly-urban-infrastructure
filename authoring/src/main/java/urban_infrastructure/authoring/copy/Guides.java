@@ -115,7 +115,8 @@ final class Guides {
     if (shape.equals("stay")) {
       word = member.first() == 0 ? "stay_start" : member.last() == length ? "stay_end" : "stay";
     }
-    String role = roles.of(shape.equals("stay") ? cables ? "cable" : "chord" : shape, member.state());
+    String role =
+        roles.of(shape.equals("stay") ? cables ? "cable" : "chord" : shape, member.state());
     int base = member.highest() < deck.soffit() ? deck.soffit() : 0;
     int[] top = member.top();
     Profile profile = Profile.of(top, base, length);

@@ -90,8 +90,8 @@ record Profile(List<String> fields, List<Point> points) {
     return Math.toIntExact(Math.floorDiv(2 * value + n * n, 2 * n * n));
   }
 
-  /// The fields of a curve. An arch rises by a share of the length, a cable that dips hangs its ends
-  /// that share over its middle, and a slope keeps its lower end and raises the other.
+  /// The fields of a curve. An arch rises by a share of the length, a cable that dips hangs its
+  /// ends that share over its middle, and a slope keeps its lower end and raises the other.
   private static List<String> curve(int first, int last, int twice, long length) {
     int bend = twice - first - last;
     var fields = new ArrayList<String>();

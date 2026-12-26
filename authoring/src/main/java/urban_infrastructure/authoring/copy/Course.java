@@ -6,8 +6,8 @@ import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 
 /// The line of a structure and the way from a block of the world to its station and offset. The
-/// lanes beside the line are those the Engine lays, so a slanted line counts them as the new bridge
-/// will.
+/// lanes beside the line are those the Engine lays, so a slanted line counts them as the new
+/// structure will.
 final class Course {
   /// The farthest from the line that a lane is laid. A block beyond it is placed by its distance.
   private static final int MOST_ACROSS = 64;

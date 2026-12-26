@@ -58,6 +58,37 @@ class StandingTest {
   }
 
   @Test
+  void blocksThatHangUnderTheEndsOfTheDeckAreNoWalls() {
+    var scenes = new Scenes(0).deck(0, 30, 8, 10, 3).fill(14, 15, 1, 7, 9, 11, Scenes.STONE);
+    scenes.fill(0, 1, 5, 7, 7, 13, Scenes.DARK).fill(29, 30, 5, 7, 7, 13, Scenes.DARK);
+
+    assertTrue(read(scenes).abutments().isEmpty());
+  }
+
+  @Test
+  void aFootingIsAsDeepAsInMostColumnsWhereTheGroundFallsAway() {
+    var scenes = bridge();
+    scenes.fill(13, 16, 1, 1, 6, 9, COBBLE).fill(14, 15, 1, 7, 7, 8, Scenes.DARK);
+    scenes.fill(13, 13, -1, 0, 6, 6, COBBLE);
+
+    var legs = read(scenes).legs();
+
+    assertEquals(1, legs.size());
+    assertNotNull(legs.getFirst().footing());
+    assertEquals(1, legs.getFirst().footing().deep());
+    assertEquals(1, legs.getFirst().footing().out());
+  }
+
+  @Test
+  void aLowThingOnTheGroundThatHoldsNothingIsNoSupport() {
+    var scenes = bridge().fill(14, 15, 1, 1, 9, 11, Scenes.SLAB);
+
+    var found = read(scenes);
+
+    assertTrue(found.legs().isEmpty(), found.legs().toString());
+  }
+
+  @Test
   void keepsATowerApartFromTheAnchorageAgainstIt() {
     var scenes = bridge();
     scenes.fill(2, 8, 1, 11, 4, 6, Scenes.STONE);

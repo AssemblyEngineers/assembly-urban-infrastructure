@@ -12,6 +12,10 @@ final class Standing {
   /// The most that the height of one support changes between two of its stations.
   private static final int STEP = 2;
 
+  /// The most blocks high that something on the ground which holds nothing can be without being
+  /// read as a support: a slab or a kerb lies there.
+  private static final int MOST_LYING = 2;
+
   /// The most columns that a footing is read to reach past its leg.
   private static final int MOST_FOOTING_OUT = 4;
 
@@ -246,15 +250,10 @@ final class Standing {
             cell -> rows.computeIfAbsent(cell.at().dy(), height -> new ArrayList<>()).add(cell)));
     var shape = new Shape(rows);
     var footed = new ArrayList<Cell>();
-    int out = 0;
-    int deep = 0;
     for (var row : rows.values()) {
-      int reach = shape.reach(row);
-      if (reach == 0) {
+      if (shape.reach(row) == 0) {
         break;
       }
-      out = Math.max(out, reach);
-      deep++;
       footed.addAll(row);
     }
     var shaft = new ArrayList<Cell>();
@@ -265,9 +264,9 @@ final class Standing {
     List<Cell> above = shaft.stream().filter(cell -> !footed.contains(cell)).toList();
     BlockState block = usual(above.isEmpty() ? shaft : above);
     Leg.Footing footing = null;
-    if (deep > 0) {
+    if (!footed.isEmpty()) {
       List<Cell> ring = footed.stream().filter(cell -> !shape.inside(cell)).toList();
-      footing = new Leg.Footing(usual(ring), out, deep);
+      footing = new Leg.Footing(usual(ring), shape.out(ring), depth(ring));
     }
     int top =
         shaft.stream()
@@ -275,6 +274,9 @@ final class Standing {
             .mapToInt(cell -> cell.at().dy())
             .max()
             .orElse(deck.soffit() - 1);
+    if (top - rows.firstKey() < MOST_LYING && !holds(shape, top)) {
+      return;
+    }
     rows.values().forEach(row -> row.forEach(cell -> grid.claim(cell.at())));
     // What is of its block above something that lies on it is the support's too.
     for (Cell cell : grid.open()) {
@@ -294,6 +296,26 @@ final class Standing {
             cap,
             footing,
             rock(shaft)));
+  }
+
+  /// How deep a footing is: the number of its cells in most columns round the leg. Where the ground
+  /// falls away a column reaches farther down to stand on it, which says nothing of the footing.
+  private static int depth(List<Cell> ring) {
+    var columns = new java.util.LinkedHashMap<List<Integer>, Integer>();
+    ring.forEach(cell -> columns.merge(List.of(cell.at().o(), cell.at().t()), 1, Integer::sum));
+    return Tally.most(new ArrayList<>(columns.values()));
+  }
+
+  /// Whether anything built lies directly on a leg.
+  private boolean holds(Shape shape, int top) {
+    for (int station = shape.first; station <= shape.last; station++) {
+      for (int across = shape.left; across <= shape.right; across++) {
+        if (grid.get(station, across, top + 1) != null) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /// The columns and stations of a leg's shaft: what most of its rows cover.
@@ -325,6 +347,19 @@ final class Standing {
           && cell.at().o() <= right
           && cell.at().t() >= first
           && cell.at().t() <= last;
+    }
+
+    /// How far a footing reaches past the shaft: what most of its four sides reach, since another
+    /// footing can stand against one of them.
+    private int out(List<Cell> ring) {
+      var sides = new int[4];
+      for (Cell cell : ring) {
+        sides[0] = Math.max(sides[0], left - cell.at().o());
+        sides[1] = Math.max(sides[1], cell.at().o() - right);
+        sides[2] = Math.max(sides[2], first - cell.at().t());
+        sides[3] = Math.max(sides[3], cell.at().t() - last);
+      }
+      return Tally.most(java.util.Arrays.stream(sides).filter(side -> side > 0).boxed().toList());
     }
 
     /// How far a row reaches past the shaft.

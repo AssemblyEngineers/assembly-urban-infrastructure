@@ -102,15 +102,16 @@ final class TypeBraces {
     };
   }
 
-  /// Whether a line runs from one side of a record to its other side.
+  /// Whether a line runs from one side of a record to its other side: its ends lie on the two sides
+  /// of the line, and the far end is on a guide with a place on each side, or on the other leg of
+  /// the support that it starts on.
   private boolean opposite(Bracing.Ends ends, End from, End to) {
     int middle = deck.left() + deck.right();
-    if (!from.name().equals(to.name()) || 2 * ends.fromColumn() >= middle) {
+    if (2 * ends.fromColumn() >= middle || 2 * ends.toColumn() <= middle) {
       return false;
     }
-    var guide = guides.get(from.name());
-    boolean both = guide == null || guide.side().equals("both");
-    return both && 2 * ends.toColumn() > middle;
+    var guide = guides.get(to.name());
+    return guide == null ? from.name().equals(to.name()) : guide.side().equals("both");
   }
 
   private static void places(List<String> fields, Bracing.Places places) {

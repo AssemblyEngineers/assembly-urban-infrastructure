@@ -1,7 +1,9 @@
 package urban_infrastructure.authoring.copy;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
 import urban_infrastructure.authoring.Places;
 import urban_infrastructure.words.SupportStations;
 
@@ -17,15 +19,15 @@ final class TypeSupports {
   /// Whether every support is placed by fraction, as under an arch.
   private final boolean fractions;
 
-  private final List<String> records = new ArrayList<>();
+  private final List<Written> written = new ArrayList<>();
+
+  /// A record, with the height of the legs that it stands for, their part and what they stand on.
+  private record Written(int top, String part, boolean rock, String text) {}
 
   /// The names of each support's records, for the braces on it.
   private final List<List<String>> names = new ArrayList<>();
 
   private final java.util.Map<String, String> taken = new java.util.LinkedHashMap<>();
-
-  private String firstPart;
-  private boolean firstRock = true;
 
   TypeSupports(Shape shape, Guides guides, Roles roles, List<String> notes) {
     this.deck = shape.deck();
@@ -40,7 +42,13 @@ final class TypeSupports {
   }
 
   List<String> records() {
-    return records;
+    return ordered().map(Written::text).toList();
+  }
+
+  /// The records, those of the highest supports first: where two stand against each other a bridge
+  /// draws the one written first, and the shaft of a tower goes through the footing beside it.
+  private Stream<Written> ordered() {
+    return written.stream().sorted(Comparator.comparingInt(Written::top).reversed());
   }
 
   /// The names of the records of a support.
@@ -50,36 +58,45 @@ final class TypeSupports {
 
   void add(Support support) {
     Leg leg = support.first();
-    int middle = SupportStations.middle(leg.first(), leg.thick(), length);
-    int to = held(leg, middle);
-    String word = word(support, to);
+    String word = word(support, held(leg));
     String role = roles.of(word, leg.block());
-    if (firstPart == null) {
-      firstPart = role;
-      firstRock = leg.rock();
+    var own = new ArrayList<String>();
+    for (Place place : places(support)) {
+      List<String> fields = fields(support, place.leg());
+      String name = Roles.named(taken, word, "record " + taken.size());
+      own.add(name);
+      written.add(
+          new Written(
+              place.leg().top(),
+              role,
+              leg.rock(),
+              "{ name = "
+                  + name
+                  + " part = "
+                  + role
+                  + " "
+                  + place.written()
+                  + (fields.isEmpty() ? "" : " " + String.join(" ", fields))
+                  + " }"));
     }
+    names.add(own);
+  }
+
+  /// The fields of a record besides its name, part and place. The member that a leg holds is looked
+  /// up at the leg itself, since the legs at two places of one line can hold different ones.
+  private List<String> fields(Support support, Leg leg) {
     var fields = new ArrayList<String>(shape(support, leg));
-    top(fields, leg, to, middle);
+    top(fields, leg);
     cap(fields, leg.cap());
     footing(fields, leg.footing());
     if (!leg.rock()) {
       fields.add("bearing = ground");
     }
-    var own = new ArrayList<String>();
-    for (String place : places(support)) {
-      String name = Roles.named(taken, word, "record " + taken.size());
-      own.add(name);
-      records.add(
-          "{ name = "
-              + name
-              + " part = "
-              + role
-              + " "
-              + place
-              + (fields.isEmpty() ? "" : " " + String.join(" ", fields))
-              + " }");
-    }
-    names.add(own);
+    return fields;
+  }
+
+  private int middle(Leg leg) {
+    return SupportStations.middle(leg.first(), leg.thick(), length);
   }
 
   private String word(Support support, int to) {
@@ -126,9 +143,10 @@ final class TypeSupports {
     }
   }
 
-  /// The member that a support holds, or -1: the one whose lowest cell is directly over it, else the
-  /// highest one below its top where it rises past the deck.
-  private int held(Leg leg, int middle) {
+  /// The member that a support holds, or -1: the one whose lowest cell is directly over it, else
+  /// the highest one below its top where it rises past the deck.
+  private int held(Leg leg) {
+    int middle = middle(leg);
     int best = -1;
     for (int i = 0; i < members.size(); i++) {
       Member member = members.get(i);
@@ -147,7 +165,9 @@ final class TypeSupports {
     return best;
   }
 
-  private void top(List<String> fields, Leg leg, int to, int middle) {
+  private void top(List<String> fields, Leg leg) {
+    int middle = middle(leg);
+    int to = held(leg);
     int under = deck.soffit() - 1 - (leg.cap() == null ? 0 : leg.cap().deep());
     if (leg.top() == under) {
       return;
@@ -191,20 +211,23 @@ final class TypeSupports {
     }
   }
 
+  /// Where one record stands, and the leg that it is read from.
+  private record Place(String written, Leg leg) {}
+
   /// Where a support's records stand: one record that repeats, where the legs are three or more at
   /// an even spacing, else one at each leg's fraction of the length.
-  private List<String> places(Support support) {
+  private List<Place> places(Support support) {
     List<Integer> starts = support.legs().stream().map(Leg::first).toList();
     int thick = support.first().thick();
     boolean inside = starts.getFirst() > 0 && starts.getLast() + thick <= length;
     if (!fractions && starts.size() >= 3 && inside) {
       int every = every(starts, thick);
       if (every > 0) {
-        return List.of("every = " + every);
+        return List.of(new Place("every = " + every, support.first()));
       }
     }
-    return starts.stream()
-        .map(start -> "at = " + fraction(start, thick).written())
+    return support.legs().stream()
+        .map(leg -> new Place("at = " + fraction(leg.first(), thick).written(), leg))
         .toList();
   }
 
@@ -217,8 +240,8 @@ final class TypeSupports {
         : new Fraction(2L * start + thick - 1, 2L * length);
   }
 
-  /// The spacing that stands supports at these stations: the one that does so exactly and is nearest
-  /// to the found spacing, else the mean of spacings that differ by two at most, else 0.
+  /// The spacing that stands supports at these stations: the one that does so exactly and is
+  /// nearest to the found spacing, else the mean of spacings that differ by two at most, else 0.
   private int every(List<Integer> starts, int thick) {
     int best = 0;
     long off = Long.MAX_VALUE;
@@ -245,10 +268,10 @@ final class TypeSupports {
     }
     int mean = (int) Math.round(spread.getAverage());
     notes.add(
-        "No spacing puts the supports where they stand, from "
-            + spread.getMin()
-            + " to "
-            + spread.getMax()
+        "No spacing puts the supports where they stand, "
+            + (spread.getMin() == spread.getMax()
+                ? Integer.toString(spread.getMin())
+                : "from " + spread.getMin() + " to " + spread.getMax())
             + " blocks apart, the first at station "
             + starts.getFirst()
             + ". They are written as one every "
@@ -269,12 +292,14 @@ final class TypeSupports {
     if (found.size() == 1) {
       fields.add("abutments = " + (first.start() ? "start" : "end"));
     }
-    String role = firstPart;
-    if (firstPart == null || !roles.all().get(firstPart).equals(Turned.written(first.block()))) {
+    // A bridge's walls are of the first record's part and stand as it does, unless the type says.
+    Written leading = ordered().findFirst().orElse(null);
+    String role = leading == null ? null : leading.part();
+    if (leading == null || !roles.all().get(role).equals(Turned.written(first.block()))) {
       role = roles.of("abutment", first.block());
       fields.add("abutment = " + role);
     }
-    if (first.rock() != firstRock) {
+    if (first.rock() != (leading == null || leading.rock())) {
       fields.add("abutment_bearing = " + (first.rock() ? "rock" : "ground"));
     }
     for (Standing.Abutment abutment : found) {
@@ -287,7 +312,7 @@ final class TypeSupports {
     if (abutment.thick() < 2) {
       return;
     }
-    records.add(
+    String text =
         "{ part = "
             + role
             + " at = "
@@ -300,7 +325,8 @@ final class TypeSupports {
                 ? ""
                 : " across = " + (deck.left() + (deck.width() - 1) / 2))
             + (abutment.rock() ? "" : " bearing = ground")
-            + " }");
+            + " }";
+    written.add(new Written(Integer.MIN_VALUE, role, abutment.rock(), text));
     notes.add(
         "The wall under the "
             + (abutment.start() ? "first" : "last")

@@ -54,7 +54,8 @@ final class KitText {
 
   private static boolean agree(Map<Band, String> held, Map<Band, String> seen) {
     return seen.entrySet().stream()
-        .allMatch(entry -> entry.getValue().equals(held.getOrDefault(entry.getKey(), entry.getValue())));
+        .allMatch(
+            entry -> entry.getValue().equals(held.getOrDefault(entry.getKey(), entry.getValue())));
   }
 
   /// The name of the brace entry for the joints of an entry, with one block for every slope.
@@ -179,13 +180,14 @@ final class KitText {
   String written(String name) {
     var text = new StringBuilder("# Copied from a built structure by Copy style.\nkit ");
     text.append(name).append(" {\n  version = 1\n  roles = {\n");
-    roles.all().forEach((role, block) ->
-        text.append("    ").append(role).append(" = \"").append(block).append("\"\n"));
+    roles
+        .all()
+        .forEach((role, block) ->
+            text.append("    ").append(role).append(" = \"").append(block).append("\"\n"));
     text.append("  }\n");
     if (!letters.isEmpty()) {
       text.append("  legend = {");
-      letters.forEach((role, letter) ->
-          text.append(' ').append(letter).append(" = ").append(role));
+      letters.forEach((role, letter) -> text.append(' ').append(letter).append(" = ").append(role));
       text.append(" }\n");
     }
     text.append("}\n");
