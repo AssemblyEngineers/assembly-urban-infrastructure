@@ -377,6 +377,30 @@ final class BridgeBuriedTest {
     assertEquals(soiled("ribbed", 42, 5, 30, 62).solved().summary(), site.solved().summary());
   }
 
+  /// The pier starts 7 under the deck, and what is built over its top has ground over it.
+  @Test
+  void stopsOverWhatIsBuriedAboveTheTopOfASupport() {
+    BridgeSite site = soiled("stub", 40, 5, 30, 40);
+    fill(site, 14, 26, 60, 60, -2, 2, CELLAR);
+    fill(site, 14, 26, 61, 61, -2, 2, "minecraft:dirt");
+
+    assertStopsOverBuilt(site);
+  }
+
+  /// The rib cuts through the soil at station 4 into the roof of a road's cut under it.
+  @Test
+  void letsARibPassOverABuriedRoadThatCrossesNames() {
+    long low = lowestLaid(soiled("ribbed", 42, 5, 30, 62), 4, 0);
+    BridgeSite site = soiled("ribbed", 42, 5, 30, 62);
+    fill(site, 3, 5, low - 7, low - 1, -14, 14, "minecraft:air");
+    fill(site, 3, 5, low - 8, low - 8, -14, 14, "minecraft:gray_concrete");
+    site.road.put("line", List.of(new Position(4, low - 8, -14), new Position(4, low - 8, 14)));
+    site.road.put("width", 3L);
+    site.bridge.put("crosses", List.of("road"));
+
+    site.solved();
+  }
+
   @Test
   void letsAPierStandOverABuriedRoadThatCrossesNames() {
     BridgeSite site = soiled("soiled", 40, 5, 28, 40);
@@ -410,7 +434,7 @@ final class BridgeBuriedTest {
   @Test
   void stopsOverAStreetWithACellarUnderItAndNamesTheStreet() {
     BridgeSite site = piers();
-    cellar(site, 4, 36, 0);
+    cellar(site, 4, 39, 0);
     cellar(site, 4, 41, 0);
 
     assertStopsAt(site, "[4, 41, 0]");
