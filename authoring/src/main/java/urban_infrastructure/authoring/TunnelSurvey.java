@@ -335,8 +335,9 @@ final class TunnelSurvey {
       }
     }
     var first = new Position(roof.x(), end, roof.z());
-    // Over a run that ends at a road's surface lies nothing that cut it short.
-    if (planned.contains(new Position(roof.x(), end - 1, roof.z()))) {
+    // Over a run that ends at the top of the site or at a road's surface lies nothing that cut it
+    // short.
+    if (end > top() || planned.contains(new Position(roof.x(), end - 1, roof.z()))) {
       return new Cover(longest, null);
     }
     Optional<BlockState> cut = context.block(first);

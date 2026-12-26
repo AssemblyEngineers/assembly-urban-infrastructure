@@ -464,6 +464,28 @@ final class TunnelSolverTest {
   }
 
   @Test
+  void aBlockPutIntoAFinishedBoreStopsTheNextSolve() {
+    BridgeSite site = tunnel();
+    site.build(accept(site, solved(site)));
+    site.put(new Position(20, 66, 0), new BlockState("minecraft:oak_log", Map.of()));
+
+    var stopped = (Stopped) new StructureSolver(TunnelStructure::read).solve(site.problem(), null);
+
+    assertTrue(stopped.summary().contains("captured minecraft:oak_log"), stopped.summary());
+  }
+
+  /// The snapshot holds rock above the site, whose top ends the count over a roof just under it.
+  @Test
+  void aCountThatTheTopOfTheSiteEndsNamesNoBlock() {
+    BridgeSite site = tunnel();
+    site.bridge.put("path", List.of(new Position(0, 117, 0), new Position(END, 117, 0)));
+    site.ground = (_, _) -> 200;
+    site.captured = new Box(new Position(-64, 0, -64), new Position(191, 200, 63));
+
+    assertStops(site, "and needs 2. Move the line deeper.", "path");
+  }
+
+  @Test
   void aBuiltTunnelThatFelledATreeSolvesAgainWithoutAChange() {
     BridgeSite site = tunnel();
     for (long y = 66; y <= 78; y++) {
