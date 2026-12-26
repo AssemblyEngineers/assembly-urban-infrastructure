@@ -2091,6 +2091,13 @@ a slant is built, solved again with nothing left to plan, moved along the road a
 outward with a pier under its middle, each on a straight and a curved line. It compares their blocks with
 [`tests/guide-goldens`](tests/guide-goldens/), which `./gradlew writeTypeGoldens` writes again too.
 
+[`tests/fixture_unplanned.py`](tests/fixture_unplanned.py) plans the five structures of
+[`fixture/unplanned`](fixture/unplanned/), which [`docs/types.md`](docs/types.md#writing-your-own)
+shows as examples of writing your own: a covered bridge, a walk with flying buttresses, a
+cable-stayed fan, a floating bridge and a broken one. It solves them on the ground of the proof case
+`unplanned-structures`, plans them together and measures in the planned blocks what makes each what
+it is. `fixtureTests` holds the types in the page to those files.
+
 The site also has the library's types and [three more](fixture/types.ae), which together use every
 form that the contract names, and planning reports nothing about them. In a copy, `planTest` misspells the name of a guide and that of a
 support, and gives one name to two guides. It expects the Engine's findings for each. A role that no

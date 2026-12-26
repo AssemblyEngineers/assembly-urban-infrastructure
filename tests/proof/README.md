@@ -1,9 +1,11 @@
 # Ground for the proof cases
 
 Urban Infrastructure is to be proven by 22 cases, and each has ground to stand on here. Five of them
-are [solved](#solved-cases) with the kind `bridge`, and `planTest` also solves bridges on the ground
-of `piers-in-water` and `climbing-curve`, in [`fixture_bridge.py`](../fixture_bridge.py). The others
-have ground and no design yet.
+are [solved](#solved-cases) with the kind `bridge`. `planTest` also solves bridges on the ground of
+`piers-in-water` and `climbing-curve`, in [`fixture_bridge.py`](../fixture_bridge.py), and the
+structures of [`fixture/unplanned`](../../fixture/unplanned/) on the ground of
+`unplanned-structures`, in [`fixture_unplanned.py`](../fixture_unplanned.py). The others have ground
+and no design yet.
 
 [`terrain.py`](terrain.py) makes the ground in code, so one checkout always gives the same bytes and
 CI needs no stored world. [`catalog.py`](catalog.py) maps each case to its terrain and box and gives
