@@ -91,9 +91,19 @@ public interface SupportWorld {
   /// independent check, as [#bearingBlocks] is.
   static Predicate<String> naturalBlocks(NaturalGround ground) {
     Objects.requireNonNull(ground, "natural blocks need Earthworks' natural ground");
+    return naturalBlocksOf(block ->
+        ground.kindOf(new BlockState(block, java.util.Map.of())) != NaturalGround.Kind.NONE);
+  }
+
+  /// The same, over any way of asking whether Earthworks' tables hold a block. A survey asks its
+  /// own, since it has no solve to read a [NaturalGround] from.
+  ///
+  /// @param earthworks whether a block is rock, soil or vegetation to Earthworks or to the site
+  static Predicate<String> naturalBlocksOf(Predicate<String> earthworks) {
+    Objects.requireNonNull(earthworks, "natural blocks need Earthworks' tables");
     return block ->
         SupportBlocks.WATER.contains(block)
             || SupportBlocks.BEDROCK.equals(block)
-            || ground.kindOf(new BlockState(block, java.util.Map.of())) != NaturalGround.Kind.NONE;
+            || earthworks.test(block);
   }
 }

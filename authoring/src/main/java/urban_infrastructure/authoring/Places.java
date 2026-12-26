@@ -7,7 +7,7 @@ import urban_infrastructure.words.SupportStations;
 
 /// Where things stand along a stretch of stations, as the "Places along the line" and "Spacing" of
 /// `docs/types.md` give it. Stations here count from 0 at the start of the stretch.
-final class Places {
+public final class Places {
   private Places() {}
 
   /// The first and last station of each stretch that nothing holds, between the first and the last
@@ -92,7 +92,11 @@ final class Places {
   }
 
   /// The first station of each thing of an even row over a stretch, in order.
-  static List<Long> even(long length, long every, long thick) {
+  ///
+  /// @param length the number of the stretch's last station
+  /// @param every the spacing asked for
+  /// @param thick how many stations each thing covers
+  public static List<Long> even(long length, long every, long thick) {
     long bays = bays(length, every, thick);
     var places = new ArrayList<Long>();
     for (long k = 0; k <= bays; k++) {
