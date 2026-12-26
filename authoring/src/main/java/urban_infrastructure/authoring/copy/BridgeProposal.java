@@ -34,7 +34,13 @@ final class BridgeProposal {
   /// @param type each member of the type with its value in the design's syntax
   /// @param notes a line for each thing to know about it
   /// @param trial the kit as the layout reads it
-  record Text(String kit, Map<String, String> type, List<String> notes, Kit trial) {
+  /// @param blocks each block of the kit, with the states it is written with
+  record Text(
+      String kit,
+      Map<String, String> type,
+      List<String> notes,
+      Kit trial,
+      List<BlockState> blocks) {
     /// The text of one record of a member.
     String record(String member, int index) {
       var records = java.util.regex.Pattern.compile("\\{[^{}]*\\}").matcher(type.get(member));
@@ -122,7 +128,7 @@ final class BridgeProposal {
     if (clear < CLEAR) {
       type.put("clear_over_deck", Integer.toString(clear));
     }
-    return new Text(kit.written(name), type, notes, kit.kit(name));
+    return new Text(kit.written(name), type, notes, kit.kit(name), kit.blocks());
   }
 
   private static void put(Map<String, String> type, String member, List<String> records) {

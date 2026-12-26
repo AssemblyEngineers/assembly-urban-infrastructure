@@ -208,6 +208,16 @@ final class KitText {
     return new TrialKit(new Name(name), states, lines, drawn, named);
   }
 
+  /// Each block that [#written] writes, with the states it is written with.
+  List<BlockState> blocks() {
+    var blocks = new java.util.ArrayList<BlockState>();
+    roles.all().values().forEach(block -> blocks.add(Turned.read(block)));
+    braces
+        .values()
+        .forEach(bands -> bands.values().forEach(block -> blocks.add(Turned.read(block))));
+    return blocks;
+  }
+
   /// The whole file.
   String written(String name) {
     var text = new StringBuilder("# Copied from a built structure by Copy style.\nkit ");

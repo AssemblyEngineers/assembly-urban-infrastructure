@@ -465,9 +465,9 @@ def same_twice(ae, site):
 RAIL = "minecraft:rail"
 
 
-def modded_block(ae, site):
-    """A block whose connections nothing describes stops the job, which names it. A rail on the deck
-    is left out instead."""
+def modded_parapet(site):
+    """A deck over the gap with a parapet of a modded block that nothing describes. It returns the
+    inputs of its capture, the box around it and the parapet's first cell."""
     name = "gap"
     found = proof.TERRAINS[name]
     inputs = proof_world(site, name, (proof.MODDED, "minecraft:smooth_stone"))
@@ -493,11 +493,17 @@ def modded_block(ae, site):
     assert found.box[0][1] < proof.GAP_DECK
     built = with_hand_built(site, inputs, placed)
     box = ((first, -4, proof.GAP_Z - 3), (last, proof.GAP_DECK + 3, proof.GAP_Z + 3))
+    return built, box, (first, proof.GAP_DECK + 1, proof.GAP_Z - 2)
+
+
+def modded_block(ae, site):
+    """A block whose connections nothing describes stops the survey, which names it and marks where
+    the first stands. A rail on the deck is left out instead."""
+    built, box, first = modded_parapet(site)
     result = copy_style(ae, site, built, box, "lattice")
-    assert result["outcome"] == "failed", result
-    assert result["edit"] is None and result["files"] == [], result
-    summary = result["report"]["summary"]
-    assert "AE2601" in summary and proof.MODDED in summary, summary
+    stopped(result, proof.MODDED)
+    (stop,) = result["report"]["stops"]
+    assert stop["box"] == {"min": list(first), "max": list(first)}, stop
 
 
 # The types whose copies are not the same cell for cell: their ribs and cables are read back as

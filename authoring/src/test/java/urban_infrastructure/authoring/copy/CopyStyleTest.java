@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.copy.SurveySite.box;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.assemblyengine.authoring.api.Edit;
+import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.authoring.api.SurveyProposal;
 import org.junit.jupiter.api.Test;
@@ -79,6 +81,33 @@ class CopyStyleTest {
             .orElseThrow()
             .text();
     assertTrue(braces.contains("to_side = opposite"), braces);
+  }
+
+  @Test
+  void eachBlockThatNoKitCanHoldStopsWithItsNameAndPlace() {
+    var site = bridge().fill(box(0, 9, -2, 40, 9, -2), "mossy_stairs").undescribed("mossy_stairs");
+    site.fill(box(0, 9, 2, 40, 9, 2), "brick_stairs").undescribed("brick_stairs");
+
+    var stopped = (Stopped) site.survey();
+
+    assertEquals(
+        List.of(box(0, 9, 2, 0, 9, 2), box(0, 9, -2, 0, 9, -2)),
+        stopped.stops().stream().map(Stop::box).toList());
+    assertTrue(
+        stopped
+            .stops()
+            .getFirst()
+            .reason()
+            .startsWith("A kit of this site cannot hold the block minecraft:brick_stairs at"),
+        stopped.summary());
+    assertTrue(stopped.summary().contains("minecraft:mossy_stairs"), stopped.summary());
+  }
+
+  @Test
+  void aBlockThatNoPackDescribesAndThatTheKitLeavesOutStopsNothing() {
+    var site = bridge().fill(box(3, 12, 0, 3, 12, 0), "mossy_stairs").undescribed("mossy_stairs");
+
+    assertTrue(site.survey() instanceof SurveyProposal);
   }
 
   @Test

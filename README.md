@@ -2039,8 +2039,9 @@ place. A box that cuts what is built, at its floor too, says so. Natural blocks 
 bridge, such as a road of gravel or a hedge, are taken for ground, counted and not copied. A box with
 nothing built in it, or with nothing that
 reads as a deck, stops with a reason. A block that the site's registry does not list stops at once
-with its position. A block whose states are not described fails the job when the Engine checks the
-proposal, which names the block and offers nothing.
+with its position. So does a block of the kit that no kit of the site can hold, which is one that
+joins its neighbors, as a fence or a stair does, with no block pack to say how. Each such block has
+a stop of its own, with its name and the place of the first.
 
 The summary then says what a new bridge on the found line meets that the type cannot answer. The
 bridge that was read has to go first. Paving under it stays, so it has to go too or be named in

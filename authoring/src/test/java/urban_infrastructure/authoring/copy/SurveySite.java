@@ -25,6 +25,7 @@ import org.assemblyengine.extension.api.space.Position;
 final class SurveySite {
   private final Map<Position, BlockState> blocks = new LinkedHashMap<>();
   private final Set<String> unknown = new java.util.HashSet<>();
+  private final Set<String> undescribed = new java.util.HashSet<>();
   private final Set<Position> holding = new java.util.HashSet<>();
   private final List<String> extraNatural = new ArrayList<>();
   private final Map<String, Long> clearances =
@@ -59,6 +60,12 @@ final class SurveySite {
   /// A block that the site's registry does not have.
   SurveySite unknown(String block) {
     unknown.add("minecraft:" + block);
+    return this;
+  }
+
+  /// A block that no block pack of the site describes.
+  SurveySite undescribed(String block) {
+    undescribed.add("minecraft:" + block);
     return this;
   }
 
@@ -134,6 +141,7 @@ final class SurveySite {
               case "hasElement" -> elements.contains(((Name) arguments[0]).text());
               case "hasDataFile" -> false;
               case "defaultBlockState" -> usual((String) arguments[0]);
+              case "kitTakes" -> takes((BlockState) arguments[0]);
               default -> throw new UnsupportedOperationException(method.getName());
             });
   }
@@ -143,6 +151,14 @@ final class SurveySite {
       return Optional.empty();
     }
     return Optional.of(new BlockState(block, properties(block)));
+  }
+
+  /// As the Engine answers: a block that follows its neighbors and that no pack describes is
+  /// refused only of a state that leaves such a property out.
+  private boolean takes(BlockState state) {
+    return !undescribed.contains(state.block())
+        || !properties(state.block()).containsKey("shape")
+        || state.properties().containsKey("shape");
   }
 
   /// The default values of the blocks that the tests give some.

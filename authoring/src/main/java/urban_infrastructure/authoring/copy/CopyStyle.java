@@ -4,6 +4,10 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.DataFile;
 import org.assemblyengine.authoring.api.DesignEdit;
@@ -17,7 +21,9 @@ import org.assemblyengine.authoring.api.SurveyProblem;
 import org.assemblyengine.authoring.api.SurveyProposal;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
 
 /// Copy style: surveys something built and proposes a kit and a structure type that draw it again
 /// along another line. It reads the boxes and writes nothing itself.
@@ -91,6 +97,10 @@ public final class CopyStyle {
       // What was left out of the reading may be why.
       throw new Unreadable(unreadable.getMessage() + read.hints(), unreadable.box());
     }
+    Optional<SurveyOutcome> unheld = unheld(problem, text.blocks(), scene);
+    if (unheld.isPresent()) {
+      return unheld.get();
+    }
     watch.run();
     BridgeComparison compared = BridgeComparison.of(shape, name, text, read);
     var notes = new ArrayList<>(read.notes());
@@ -114,6 +124,39 @@ public final class CopyStyle {
         new DesignEdit.NewElement(
             "urban_infrastructure", new Name("bridge_type"), new Name(name), members);
     return new SurveyProposal(List.of(file), List.of(type), summary.text(), summary.stops());
+  }
+
+  /// A stop with a place for each block that the kit would write and that no kit of this site can
+  /// hold, or empty when it can hold them all. The Engine refuses a proposed kit that has one.
+  ///
+  /// @param blocks each block with the states the kit writes of it, which is what it is judged by
+  private static Optional<SurveyOutcome> unheld(
+      SurveyProblem problem, List<BlockState> blocks, Scene scene) {
+    var names = new TreeSet<String>();
+    blocks.stream()
+        .filter(block -> !problem.kitTakes(block))
+        .forEach(block -> names.add(block.block()));
+    var stops = new ArrayList<Stop>();
+    for (String name : names) {
+      Position first =
+          scene.built().entrySet().stream()
+              .filter(built -> built.getValue().block().equals(name))
+              .map(Map.Entry::getKey)
+              .findFirst()
+              .orElseThrow();
+      stops.add(
+          new Stop(
+              "A kit of this site cannot hold the block "
+                  + name
+                  + " at "
+                  + BoxReader.written(first)
+                  + ". A block that joins its neighbors needs a block pack that says how.",
+              new Box(first, first)));
+    }
+    return stops.isEmpty()
+        ? Optional.empty()
+        : Optional.of(
+            new Stopped(stops.stream().map(Stop::reason).collect(Collectors.joining(" ")), stops));
   }
 
   /// Ends the survey once its job is cancelled.
