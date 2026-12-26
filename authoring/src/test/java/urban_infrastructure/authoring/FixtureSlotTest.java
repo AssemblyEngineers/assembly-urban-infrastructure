@@ -284,15 +284,15 @@ final class FixtureSlotTest {
   }
 
   @Test
-  void aBlockOfTheHostThatNothingNamesCarriesNoPart() {
+  void aBlockOfTheHostWithNothingToStandOnCarriesNoPart() {
     List<Position> over = List.of(at(4, 42, 0), at(8, 42, 0));
+    var carpet = lamps(wall(over, "minecraft:white_carpet", 0, List.of()), "rail");
     var lantern = lamps(wall(over, "minecraft:lantern", 0, List.of()), "rail");
-    var fence = lamps(wall(over, "minecraft:oak_fence", 0, List.of()), "rail");
 
     assertEquals(
         List.of("4 0 no_bearing", "8 0 no_bearing"),
-        FixtureSite.skips(lantern.solvedFile(), Fixtures.PART_ENTRY));
-    assertEquals(List.of(), FixtureSite.skips(fence.solvedFile(), Fixtures.PART_ENTRY));
+        FixtureSite.skips(carpet.solvedFile(), Fixtures.PART_ENTRY));
+    assertEquals(List.of(), FixtureSite.skips(lantern.solvedFile(), Fixtures.PART_ENTRY));
   }
 
   @Test

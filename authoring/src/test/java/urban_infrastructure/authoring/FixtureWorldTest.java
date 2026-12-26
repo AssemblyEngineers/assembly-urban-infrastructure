@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import earthworks.authoring.NaturalGround;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -25,9 +27,34 @@ final class FixtureWorldTest {
                 (_, _, _) -> {
                   throw new IllegalStateException("not captured");
                 });
-    var world = new FixtureWorld(unknown, null, Map.of(), Set.of(), _ -> List.of());
+    var world = new FixtureWorld(unknown, null, Map.of(), Set.of(), _ -> List.of(), _ -> false);
 
     assertEquals(FixtureWorld.Holds.BUILT, world.holds(new Position(0, 40, 0)));
+  }
+
+  @Test
+  void aBlockOfTheHostIsJudgedWithoutAskingTheEngine() {
+    var crate = new Position(0, 40, 0);
+    var carpet = new Position(1, 40, 0);
+    var host =
+        Map.of(
+            crate, new BlockState("garden:crate", Map.of()),
+            carpet, new BlockState("minecraft:white_carpet", Map.of()));
+    var ground = NaturalGround.read(FixtureSite.path(48).problem());
+    var world =
+        new FixtureWorld(
+            null,
+            ground,
+            host,
+            Set.of(),
+            _ -> List.of(),
+            _ -> {
+              throw new AssertionError("asked");
+            });
+    var post = new BlockState("minecraft:oak_fence", Map.of());
+
+    assertEquals(true, world.bears(crate, post));
+    assertEquals(false, world.bears(carpet, post));
   }
 
   @Test

@@ -8,7 +8,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
@@ -20,25 +19,15 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param cleared the cells the host empties
 /// @param stranded the cells that would be left with nothing to hold them were what stands in some
 ///   cells taken, as the Engine judges it
+/// @param givesWay whether the block at a cell lets a falling one into its place, as the Engine
+///   judges it
 record FixtureWorld(
     SnapshotWorld before,
     NaturalGround ground,
     Map<Position, BlockState> host,
     Set<Position> cleared,
-    Function<Set<Position>, List<Position>> stranded) {
-  /// The blocks that carry a part, beside natural ground and bedrock: full blocks that people build
-  /// with, slabs and stairs, and the walls, fences and panes of a parapet. A block that is not
-  /// named here carries nothing.
-  private static final Pattern BUILT =
-      Pattern.compile(
-          "minecraft:((.*_)?(planks|bricks|tiles|concrete|terracotta|wool|block|ore|log|wood|hyphae"
-              + "|glass|pillar|prismarine|andesite|diorite|granite|deepslate|basalt|blackstone|tuff"
-              + "|calcite|sandstone|cobblestone|quartz|froglight|copper|ice|slab|stairs|wall|fence"
-              + "|pane)"
-              + "|(crimson|warped|stripped_crimson|stripped_warped)_stem"
-              + "|stone|.*_stone|lodestone|glowstone|sea_lantern|redstone_lamp|shroomlight|bookshelf"
-              + "|obsidian|crying_obsidian|netherrack|packed_mud|dirt_path|iron_bars)");
-
+    Function<Set<Position>, List<Position>> stranded,
+    Predicate<Position> givesWay) {
   /// What a cell holds. A part may take air, a plant or natural ground, and nothing else.
   enum Holds {
     AIR,
@@ -81,33 +70,20 @@ record FixtureWorld(
     return StructureBlocks.block(before, at);
   }
 
-  /// Whether a part can stand on the block at a cell: one that carries, with a full top. A slab has
-  /// one unless it is a bottom slab, and stairs do upside down.
-  boolean bears(Position at) {
-    Optional<BlockState> there =
-        host.containsKey(at)
-            ? Optional.of(host.get(at))
-            : cleared.contains(at) ? Optional.empty() : block(at);
-    return there.filter(state -> solid(ground).test(state.block()) && topped(state)).isPresent();
-  }
-
-  private static boolean topped(BlockState state) {
-    if (state.block().endsWith("_slab")) {
-      return !state.property("type", "bottom").equals("bottom");
+  /// Whether a part's lowest block, `foot`, can stand on the block at the cell under it: one that
+  /// [carries][FixtureFooting] it and, for a block of the world that is not listed there, that does
+  /// not give way.
+  boolean bears(Position under, BlockState foot) {
+    if (host.containsKey(under)) {
+      return FixtureFooting.carries(ground, host.get(under), foot);
     }
-    return !state.block().endsWith("_stairs") || state.property("half", "bottom").equals("top");
-  }
-
-  /// Which blocks a part can stand on, by their ids: natural ground, bedrock and the built blocks
-  /// of [#BUILT]. The check, which is given ids alone, judges by these.
-  static Predicate<String> solid(NaturalGround ground) {
-    return block -> {
-      NaturalGround.Kind kind = ground.kindOf(new BlockState(block, Map.of()));
-      return kind == NaturalGround.Kind.ROCK
-          || kind == NaturalGround.Kind.SOIL
-          || SupportBlocks.BEDROCK.equals(block)
-          || BUILT.matcher(block).matches();
-    };
+    if (cleared.contains(under)) {
+      return false;
+    }
+    return block(under)
+        .filter(state -> FixtureFooting.carries(ground, state, foot))
+        .filter(state -> FixtureFooting.listed(ground, state.block()) || !givesWay.test(under))
+        .isPresent();
   }
 
   /// Which blocks fixtures may replace and remove, by their ids: natural ground and plants.

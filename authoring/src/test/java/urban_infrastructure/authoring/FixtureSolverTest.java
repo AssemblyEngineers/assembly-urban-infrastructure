@@ -348,54 +348,73 @@ final class FixtureSolverTest {
   }
 
   @Test
-  void aBlockThatNothingNamesCarriesNoPart() {
+  void aBlockWithNothingToStandOnCarriesNoPart() {
     for (String block :
-        List.of(
-            "light",
-            "ladder",
-            "wheat",
-            "candle",
-            "flower_pot",
-            "potted_poppy",
-            "repeater",
-            "comparator",
-            "tripwire_hook",
-            "white_banner",
-            "player_head",
-            "skeleton_skull",
-            "lantern",
-            "chain",
-            "sculk_vein",
-            "tube_coral_fan",
-            "frogspawn",
-            "turtle_egg",
-            "structure_void",
-            "nether_portal",
-            "end_portal",
-            "oak_door",
-            "oak_trapdoor",
-            "torch",
-            "wall_torch",
-            "white_carpet",
-            "stone_button",
-            "stone_pressure_plate",
-            "oak_sign",
-            "rail",
-            "redstone_wire",
-            "tripwire",
-            "lever",
-            "fire",
-            "lava",
-            "powder_snow",
-            "cobweb",
-            "oak_fence_gate",
-            "pointed_dripstone",
-            "grindstone",
-            "melon_stem")) {
+        List.of("air", "torch", "white_carpet", "rail", "cobweb", "lava", "grass")) {
       assertEquals(List.of("24 0 no_bearing"), skipsOn(block, Map.of()), block);
     }
+    assertEquals(List.of("24 0 no_bearing"), skipsOn("farmland", Map.of()));
     assertEquals(List.of("24 0 no_bearing"), skipsOn("stone_slab", Map.of("type", "bottom")));
     assertEquals(List.of("24 0 no_bearing"), skipsOn("oak_stairs", Map.of("half", "bottom")));
+    assertEquals(List.of("24 0 no_bearing"), skipsOn("piston", Map.of("facing", "up")));
+  }
+
+  @Test
+  void aBlockThatNoRuleNamesCarriesAPart() {
+    for (String block :
+        List.of("barrel", "copper_grate", "chest", "oak_door", "lantern", "flower_pot")) {
+      assertEquals(List.of(), skipsOn(block, Map.of()), block);
+    }
+    assertEquals(List.of(), skipsUnder(FixtureSite.path(48), "garden:crate"));
+  }
+
+  @Test
+  void aBlockThatTheEngineHasAsGivingWayCarriesNoPart() {
+    for (String block : List.of("garden:reeds", "minecraft:light", "minecraft:structure_void")) {
+      var site = FixtureSite.path(48);
+      site.replaceable.add(block);
+
+      assertEquals(List.of("24 0 no_bearing"), skipsUnder(site, block), block);
+    }
+  }
+
+  @Test
+  void whereNothingHoldsTheCellsUpTheEngineHasNotSaidThatABlockGivesWay() {
+    var site = FixtureSite.path(48);
+    site.replaceable.add("garden:reeds");
+    site.floating.add(at(24, 41, 0));
+
+    assertEquals(List.of(), skipsUnder(site, "garden:reeds"));
+  }
+
+  @Test
+  void theEngineIsAskedOfNoBlockThatIsListed() {
+    var site = FixtureSite.path(48);
+
+    skipsUnder(site, "minecraft:stone_bricks");
+
+    assertEquals(List.of(), site.queries);
+  }
+
+  @Test
+  void theEngineIsAskedWithSandOverABlockThatIsNotListed() {
+    var site = FixtureSite.path(48);
+
+    skipsUnder(site, "minecraft:barrel");
+
+    var sand = new BlockState("minecraft:sand", Map.of());
+    assertTrue(site.queries.contains(Map.of(at(24, 41, 0), sand)), site.queries.toString());
+  }
+
+  @Test
+  void aPartWhoseFootNeedsTheBlockUnderItIsSkippedWhereThatHasNoFullTop() {
+    var onBarrel = FixtureSite.path(48);
+    onBarrel.painted = "minecraft:torch";
+    var onChest = FixtureSite.path(48);
+    onChest.painted = "minecraft:torch";
+
+    assertEquals(List.of(), skipsUnder(onBarrel, "minecraft:barrel"));
+    assertEquals(List.of("24 0 no_bearing"), skipsUnder(onChest, "minecraft:chest"));
   }
 
   @Test
@@ -436,6 +455,11 @@ final class FixtureSolverTest {
   }
 
   /// The skips of bollards along a line with a block of the world under its middle one.
+  private static List<String> skipsUnder(FixtureSite site, String block) {
+    site.states.put(at(24, 40, 0), new BlockState(block, Map.of()));
+    return FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY);
+  }
+
   private static List<String> skipsOn(String block, Map<String, String> properties) {
     var site = FixtureSite.path(48);
     site.states.put(at(24, 40, 0), new BlockState("minecraft:" + block, properties));

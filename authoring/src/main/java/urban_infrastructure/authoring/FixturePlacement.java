@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
 /// Stands the part at each spot that can take it. A spot that cannot keeps its reason, and no other
@@ -75,7 +76,7 @@ final class FixturePlacement {
           offset.getValue());
     }
     Optional<FixtureSkip> skip =
-        unfit(cells.keySet())
+        unfit(cells)
             .or(() -> Optional.of(FixtureSkip.WOULD_POUR).filter(_ -> pouring.contains(spot)));
     if (skip.isPresent()) {
       return skipped(spot, skip.get());
@@ -105,14 +106,16 @@ final class FixturePlacement {
   }
 
   /// Why a part cannot stand in these cells, or nothing when it can.
-  private Optional<FixtureSkip> unfit(Set<Position> cells) {
+  private Optional<FixtureSkip> unfit(Map<Position, Part> part) {
+    Set<Position> cells = part.keySet();
     var reasons = EnumSet.noneOf(FixtureSkip.class);
     long lowest = cells.stream().mapToLong(Position::y).min().orElseThrow();
     for (Position at : cells) {
       limits.kept(at).ifPresent(reasons::add);
       into(at).ifPresent(reasons::add);
       if (at.y() == lowest) {
-        on(new Position(at.x(), at.y() - 1, at.z())).ifPresent(reasons::add);
+        var under = new Position(at.x(), at.y() - 1, at.z());
+        on(under, part.get(at).content()).ifPresent(reasons::add);
       }
     }
     if (strands(cells)) {
@@ -145,10 +148,10 @@ final class FixturePlacement {
   }
 
   /// Why the cell under a foot cannot carry it.
-  private Optional<FixtureSkip> on(Position under) {
+  private Optional<FixtureSkip> on(Position under, BlockState foot) {
     if (world.holds(under) == FixtureWorld.Holds.WATER) {
       return Optional.of(FixtureSkip.IN_WATER);
     }
-    return world.bears(under) ? Optional.empty() : Optional.of(FixtureSkip.NO_BEARING);
+    return world.bears(under, foot) ? Optional.empty() : Optional.of(FixtureSkip.NO_BEARING);
   }
 }

@@ -93,6 +93,8 @@ final class HeldBlocksTest {
       assertHeld(block, Map.of(), "above");
     }
     assertHeld("lantern", Map.of("hanging", "false"), "above");
+    // A kit may leave out whether its lantern hangs, and then it stands.
+    assertHeld("soul_lantern", Map.of(), "above");
     assertHeld("bell", Map.of("attachment", "floor", "facing", "north"), "above");
     assertHeld("stone_button", Map.of("face", "floor", "facing", "north"), "above");
     assertHeld("pointed_dripstone", Map.of("vertical_direction", "up"), "above");

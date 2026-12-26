@@ -7,10 +7,12 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Lowering;
@@ -95,6 +97,15 @@ final class FixtureSite {
 
   /// Blocks that only other blocks hold, each with the cells of those blocks.
   final Map<Position, List<Position>> hung = new HashMap<>();
+
+  /// The blocks that the registry has as replaceable, which a block that falls goes into.
+  final Set<String> replaceable = new HashSet<>();
+
+  /// The cells that nothing holds up, so any block put in one is left on nothing.
+  final Set<Position> floating = new HashSet<>();
+
+  /// The block that the kit's parts are made of.
+  String painted = "minecraft:oak_fence";
 
   /// What each question of what a plan would leave on nothing put in place.
   final List<Map<Position, BlockState>> queries = new ArrayList<>();
@@ -287,11 +298,19 @@ final class FixtureSite {
               case "storeFile" ->
                   Optional.ofNullable(stores.get(((StoreName) arguments[0]).filename()))
                       .map(ByteBuffer::duplicate);
-              // As on a host without a registry, which Earthworks' history allows.
-              case "defaultBlockState" -> throw new UnsupportedOperationException(name);
+              // Only the blocks that a solve asks after. The rest is as on a host without a
+              // registry, which Earthworks' history allows.
+              case "defaultBlockState" -> defaultState((String) arguments[0]);
               case "lower" -> lowering(forms(arguments[0]));
               default -> throw new AssertionError(name);
             });
+  }
+
+  private static Optional<BlockState> defaultState(String block) {
+    if (!block.equals("minecraft:sand") && !block.equals("minecraft:stone")) {
+      throw new UnsupportedOperationException(block);
+    }
+    return Optional.of(new BlockState(block, Map.of()));
   }
 
   @SuppressWarnings("unchecked")
@@ -304,6 +323,10 @@ final class FixtureSite {
   /// A block is left on nothing where something that held it is taken and no other cell that holds
   /// it keeps a block, the old one or one that is put there.
   private List<Position> stranded(List<?> gone, Map<Position, BlockState> put) {
+    if (gone.isEmpty() && put.size() == 1) {
+      var only = put.entrySet().iterator().next();
+      return left(only.getKey(), only.getValue()) ? List.of(only.getKey()) : List.of();
+    }
     return hung.entrySet().stream()
         .filter(block -> block.getValue().stream().anyMatch(gone::contains))
         .filter(block ->
@@ -314,6 +337,17 @@ final class FixtureSite {
         .filter(block -> !gone.contains(block.getKey()))
         .map(Map.Entry::getKey)
         .toList();
+  }
+
+  /// Whether one block put at a cell would be left with nothing to hold it: in a cell that nothing
+  /// holds up, or as sand over a block that gives way.
+  private boolean left(Position at, BlockState put) {
+    if (floating.contains(at)) {
+      return true;
+    }
+    String under = block(new Position(at.x(), at.y() - 1, at.z()));
+    return put.block().equals("minecraft:sand")
+        && (replaceable.contains(under) || under.equals("minecraft:air"));
   }
 
   private Lowering lowering(List<Form> forms) {
@@ -393,8 +427,8 @@ final class FixtureSite {
         });
   }
 
-  /// A kit with the parts of [#PARTS], each block a fence, and the role `cable`.
-  private static Kit kit() {
+  /// A kit with the parts of [#PARTS], each block the painted one, and the role `cable`.
+  private Kit kit() {
     return proxy(
         Kit.class,
         (name, arguments) ->
@@ -409,11 +443,11 @@ final class FixtureSite {
             });
   }
 
-  private static Map<Position, Part> part(Name name, KitPainter painter) {
+  private Map<Position, Part> part(Name name, KitPainter painter) {
     var cells = new LinkedHashMap<Position, Part>();
-    var fence = new BlockState("minecraft:oak_fence", Map.of());
+    var block = new BlockState(painted, Map.of());
     for (Position at : PARTS.get(name.text())) {
-      cells.put(at, painter.paint(new Name("post"), fence).orElseThrow());
+      cells.put(at, painter.paint(new Name("post"), block).orElseThrow());
     }
     return cells;
   }
