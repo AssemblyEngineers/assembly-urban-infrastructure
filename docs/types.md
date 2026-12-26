@@ -1171,9 +1171,10 @@ cover. A covered end is the end of the line, since its earthwork gives the cover
 `method = either` covers a thin station, so its ends are the ends of the line too.
 
 An end gets a portal where stations were left out, or where the two blocks straight ahead of the
-line there, from the floor up, are not solid. An end that faces ground gets none. A `collar` stands
-one station further out than the first station with cover, where the line has one there, and that
-station needs no cover.
+line there, from the floor up, are not solid natural ground, so a fence or a post before a mouth does
+not take its portal away. An end that faces ground gets none. A `collar` stands one station further
+out than the first station with cover, where the line has one there, and that station needs no
+cover.
 
 A headwall reaches `portal_out` past the lining on each side and `portal_up` over the roof. Its
 columns beside the clear space go down to [bearing](#words) on `rock` with three courses or more, as

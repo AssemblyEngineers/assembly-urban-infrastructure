@@ -612,7 +612,8 @@ final class TunnelCoverTest {
   void aBoxThatStandsOnTheSurfaceHasNoVoid() {
     Solution solution = solved(tunnel("std_covered", 62));
 
-    assertEquals(Map.of(75, 7 * (END + 1)), tops(formation(solution)));
+    // Over the box its roof, and before each mouth the floor, which the ground lies under.
+    assertEquals(Map.of(75, 7 * (END + 1), 64, 52L), tops(formation(solution)));
   }
 
   @Test

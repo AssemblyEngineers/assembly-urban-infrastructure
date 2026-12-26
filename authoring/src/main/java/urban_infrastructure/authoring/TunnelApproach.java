@@ -13,10 +13,10 @@ import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 
 /// The ground that a tunnel asks of an earthwork at its portals. The approach, outside a portal, is
-/// cut to the level of the tunnel's floor, as wide as the portal, with a face toward the tunnel.
-/// The ground over the portal and behind it is held as it is, and so is the ground over every
-/// column where the tunnel stands above its floor, so that the slopes of that cut do not take the
-/// cover off the tunnel.
+/// cut or filled to the level of the tunnel's floor, as wide as the portal, with a face toward the
+/// tunnel. The ground over the portal and behind it is held as it is, and so is the ground over
+/// every column where the tunnel stands above its floor, so that the slopes of that cut do not take
+/// the cover off the tunnel.
 ///
 /// The floor level is that of the block under the clear space. Under a carried road it is the block
 /// directly under the deck, which the road asks for too.
@@ -204,13 +204,11 @@ final class TunnelApproach {
         }
         return;
       }
-      // Ground at the floor is pinned too, since it is what an earthwork leaves where it has cut,
-      // and the next solve has to ask for the same. A covered portal is filled behind, and its pins
-      // keep that fill out of the mouth: they are cut off on every side, so that the fill may end
-      // in a step beside them.
-      if (site.surface(column) >= floor - (fills ? 1 : 0)) {
-        pins.put(column, new Pin(floor, fills ? allFaces() : faces(site, held, column)));
-      }
+      // Every column is pinned, whatever stands in it now. Lower ground may be the cutting of the
+      // last build under a line that has since been raised, which an earthwork gives back, or it
+      // would let a fill into the mouth. A covered portal is filled behind, and its pins keep that
+      // fill out: they are cut off on every side, so that the fill may end in a step beside them.
+      pins.put(column, new Pin(floor, fills ? allFaces() : faces(site, held, column)));
     });
   }
 

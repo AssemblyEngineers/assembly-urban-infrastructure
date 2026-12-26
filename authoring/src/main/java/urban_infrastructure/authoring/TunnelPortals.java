@@ -146,9 +146,9 @@ final class TunnelPortals {
         x * 2 > z ? Long.signum(end.dx()) : 0, 0, z * 2 > x ? Long.signum(end.dz()) : 0);
   }
 
-  /// Whether a tunnel can be walked out of at an end: the two blocks straight ahead of the line
-  /// there, from the floor up, are not solid. An end that faces ground is buried, and a portal
-  /// there would be of no use.
+  /// Whether a tunnel can be walked out of at an end: neither of the two blocks straight ahead of
+  /// the line there, from the floor up, is solid natural ground. An end that faces ground is
+  /// buried, and a portal there would be of no use. A fence or a post before a mouth is not ground.
   private static boolean open(
       StructureContext context, StructureLine line, TypeSpec.Tunnel tunnel, int station, int sign) {
     Position out = out(line, station, sign);
@@ -156,7 +156,8 @@ final class TunnelPortals {
     for (long up = 1; up <= Math.min(2, tunnel.clearHeight()); up++) {
       var at = new Position(end.x() + out.x(), end.y() + up, end.z() + out.z());
       Optional<BlockState> there = context.block(at);
-      if (there.isEmpty() || CheckBore.covers(there.get())) {
+      if (there.isEmpty()
+          || CheckBore.covers(there.get()) && context.natural().test(there.get().block())) {
         return false;
       }
     }
