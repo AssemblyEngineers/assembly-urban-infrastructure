@@ -571,6 +571,38 @@ def a_wall_that_would_be_all_that_holds_water_stops(runtime, target):
             _, placed = case.build()
             assert placed, line
 
+    # A wall along the edge of a terrace, whose returns run back through the bank toward the pond.
+    # The bank stays on both sides of each. Behind a single block of it the footing takes that
+    # block, and the wall is all the bank there is.
+    for left in (1, 2, 3, 4):
+
+        def behind(land, last=22 - left):
+            land.water((8, 28), (12, last), 0, lambda _x, _z: -3)
+
+        capture, box = shaped((3, 3), lambda _x, z: 0 if z <= 24 else -4, behind)
+        with private_site(target) as site:
+            case = Cased(runtime / "ae", site, capture, box)
+            members = ("type = std_retaining", "top_height = 2")
+            case.write("walls.ae", wall("dyke", [(12, 0, 24), (28, 0, 24)], *members), ("dyke",))
+            if left > 1:
+                case.solve()
+            else:
+                reason = case.stopped()
+                assert reason.startswith("The wall dyke would hold the water at "), reason
+
+    # A wall that runs from a pond to a ditch holds nothing back along itself.
+    def between(land):
+        land.water((8, 28), (12, 19), 0, lambda _x, _z: -3)
+        land.fill((8, 28), (-2, 0), (28, 34), AIR)
+
+    capture, box = shaped((3, 3), lambda _x, _z: 0, between)
+    for kind in ("std_retaining", "std_headwall"):
+        with private_site(target) as site:
+            case = Cased(runtime / "ae", site, capture, box)
+            members = (f"type = {kind}", "top_height = 2")
+            case.write("walls.ae", wall("dyke", [(18, 0, 20), (18, 0, 27)], *members), ("dyke",))
+            case.solve()
+
 
 def a_wall_under_a_road_leaves_the_road(runtime, target):
     """A wall that carries a road ends directly under its deck and changes no block of it."""

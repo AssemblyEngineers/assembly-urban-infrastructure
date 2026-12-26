@@ -21,8 +21,11 @@ import urban_infrastructure.authoring.check.CheckReport;
 final class WallStructure extends StructureDesign {
   private final WallDesign design;
 
-  /// The most blocks of the wall that water may cross, set when the wall is laid.
+  /// The most blocks of the wall that water may cross, and the columns of its returns, set when the
+  /// wall is laid.
   private long across;
+
+  private List<Position> returns = List.of();
 
   WallStructure(WallDesign design) {
     this.design = design;
@@ -70,6 +73,7 @@ final class WallStructure extends StructureDesign {
     // A wall that runs on a slant is crossed along x or z in up to twice as many blocks as it is
     // wide.
     across = 2 * layout.wallWidth();
+    returns = layout.wallReturns();
     List<Long> tops = layout.wallTops();
     long most = design.request().choices().maxStep();
     for (int i = 1; i < tops.size(); i++) {
@@ -106,7 +110,7 @@ final class WallStructure extends StructureDesign {
 
   @Override
   void requireWater(Lowered lowered, Set<Position> filled) {
-    WallWater.requireNoDam(design, lowered, across);
+    WallWater.requireNoDam(design, returns, lowered, across);
   }
 
   @Override

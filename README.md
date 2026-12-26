@@ -1581,9 +1581,11 @@ wall sets no cell of the deck or over it, and claims the deck along its stretch 
 The wall's columns may stand in water, as a support's do, under the shared rules on water. The wall
 stops when its own blocks take the place of the whole bank between water and an open cell beyond,
 since it's then all that holds the water, and an ordinary wall isn't built to be tight. That is
-judged straight across the wall, and down through blocks of it where there was open space before,
-and the stop names the water and the cell. Holding water takes a type with `holds = water`. Where
-some natural bank is left between, the wall solves, and water is not followed along a wall.
+judged square to the wall, and to each return by its own line, through the blocks of that piece
+alone, and down through those where there was open space before. The stop names the water and the
+cell. Holding water takes a type with `holds = water`. Where some natural bank is left between, the
+wall solves. Water is not followed along a wall or a return, so what only the end of a return holds
+back stops nothing.
 
 The formation asks an earthwork that lists the wall in `fits` for a face along the back of a wall
 with `faces = back`, so that the ground slopes away from it. A wall with `faces = none` asks nothing

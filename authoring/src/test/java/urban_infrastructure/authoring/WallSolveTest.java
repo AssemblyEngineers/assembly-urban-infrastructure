@@ -15,6 +15,7 @@ import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
@@ -661,6 +662,82 @@ final class WallSolveTest {
     String reason = stopped(site).reason();
 
     assertTrue(reason.startsWith("The wall arch would hold the water at ["), reason);
+  }
+
+  /// A wall along the edge of a terrace, with a pond on it that ends `bank` blocks behind the wall.
+  private static BridgeSite terrace(long bank) {
+    BridgeSite site = wall();
+    site.bridge.put("path", List.of(new Position(0, GROUND, 24), new Position(16, GROUND, 24)));
+    site.bridge.put("top_height", 2L);
+    site.ground = (_, z) -> z <= 24 ? GROUND : GROUND - 4;
+    // Soil over the rock, so that the footing goes in under the pond.
+    for (long z = 12; z <= 24; z++) {
+      for (long y = GROUND - 2; y <= GROUND; y++) {
+        put(site, -4, 20, y, z, "minecraft:dirt");
+      }
+    }
+    for (long z = 12; z <= 22 - bank; z++) {
+      put(site, -4, 20, GROUND - 1, z, "minecraft:water");
+      put(site, -4, 20, GROUND, z, "minecraft:water");
+    }
+    return site;
+  }
+
+  @Test
+  void aReturnThatRunsThroughABankHoldsNoWaterByItself() {
+    // The returns run through the bank from the pond toward the body and the drop beyond it, and
+    // the bank stays on both sides of each.
+    for (long bank = 1; bank <= 4; bank++) {
+      solved(terrace(bank));
+    }
+    // With none of it left, the wall is all there is.
+    String reason = stopped(terrace(0)).reason();
+    assertTrue(reason.startsWith("The wall arch would hold the water at ["), reason);
+  }
+
+  @Test
+  void aWallThatRunsFromAPondToADitchHoldsNothingAlongItself() {
+    for (String type : List.of("std_retaining", "std_headwall")) {
+      BridgeSite site = wall(type, GROUND);
+      site.bridge.put("path", List.of(new Position(0, 40, 0), new Position(0, 40, 7)));
+      site.bridge.put("top_height", 2L);
+      for (long y = GROUND - 1; y <= GROUND; y++) {
+        for (long z = -8; z <= -1; z++) {
+          put(site, -8, 8, y, z, "minecraft:water");
+        }
+        for (long z = 8; z <= 14; z++) {
+          put(site, -8, 8, y, z, "minecraft:air");
+        }
+      }
+
+      solved(site);
+    }
+  }
+
+  @Test
+  void whatOnlyAnEndOfAWallHoldsBackStopsNothing() {
+    // Water against one end of a short wall that stands free in the air, and air past the other.
+    BridgeSite site = wall("std_barrier", GROUND);
+    site.bridge.put("path", List.of(new Position(0, 40, 0), new Position(0, 40, 1)));
+    site.bridge.put("top_height", 3L);
+    site.bridge.put("returns", 0L);
+    site.blocks.put(new Position(0, 41, -1), "minecraft:water");
+
+    solved(site);
+  }
+
+  @Test
+  void aTopWithSideBySideStepsThatNoHeightsAvoidStops() {
+    BridgeSite site = wall("thick", GROUND);
+    site.types += "wall_type thick { part = wall thick = 3 returns = 0 top = line }\n";
+    // A climb of nearly a block a block on a slant, where each station is a step from the last and
+    // the stations two apart stand side by side.
+    site.bridge.put("path", List.of(new Position(0, 40, 0), new Position(20, 60, 7)));
+    site.bridge.put("max_grade", new Rational(1, 1));
+
+    String reason = stopped(site).reason();
+
+    assertTrue(reason.startsWith("The top of the wall arch steps "), reason);
   }
 
   @Test
