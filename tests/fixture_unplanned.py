@@ -2,9 +2,11 @@
 
 Each file of `fixture/unplanned` holds a type and one bridge that uses it, written in the contract of
 `docs/types.md` alone. They stand on the ground of the proof case `unplanned-structures`. Each has to
-solve, pass the check and plan with no finding, and each is measured for what makes it what it is.
+solve, pass the check and plan with no finding that blocks, and each is measured for what makes it
+what it is.
 """
 
+import json
 import shutil
 
 from fixture_acceptance import accept_solution
@@ -177,16 +179,48 @@ def assert_fan(blocks):
         assert sum(end[-1] < 39 for end in ends) == 3 and ends[-1][-1] > 80, (side, ends)
 
 
+def assert_floating(blocks):
+    """A deck 7 wide at y 20 from x 24 to 71 about z 60, 14 blocks over the ground, with nothing
+    under any of it, its ends included, and a tied arch over each side."""
+    stations, deck, z = range(24, 72), 20, 60
+    assert min(y for _, y, _ in blocks) == deck, "something is under the deck"
+    for x in stations:
+        assert all((x, deck, z + across) in blocks for across in range(-4, 5)), (x, "a hole")
+    assert {x for x, _, _ in blocks} == set(stations)
+
+    for side in (-1, 1):
+        column = z + side * 4
+        crest = {
+            x: max(y for bx, y, bz in blocks if bx == x and bz == column) - deck for x in stations
+        }
+        assert crest[24] == 1 and crest[71] == 1 and max(crest.values()) == 10, (side, crest)
+        hung = [x for x in stations if blocks.get((x, deck + 1, column)) == "chain"]
+        assert len(hung) >= 9, (side, hung)
+        for x in hung:
+            y = deck + 1
+            while blocks.get((x, y, column)) == "chain":
+                y += 1
+            assert blocks.get((x, y, column)) == "white_concrete", (side, x, "a hanger ends short")
+    beams = {x for x, y, at_z in blocks if at_z == z and y > deck}
+    assert beams and all(blocks[(x, max(y for bx, y, bz in blocks if bx == x and bz == z), z)]
+                         == "white_concrete" for x in beams), beams
+    over_the_road = [
+        at for at in blocks if abs(at[2] - z) <= 2 and deck < at[1] <= deck + 4
+    ]
+    assert not over_the_road, over_the_road
+
+
 # Each structure: its design file, its element and what has to be true of its blocks.
 STRUCTURES = (
     ("covered.ae", "mill_crossing", assert_covered),
     ("buttress.ae", "rampart", assert_buttressed),
     ("fan.ae", "gorge_crossing", assert_fan),
+    ("floating.ae", "sky_walk", assert_floating),
 )
 
 
 def unplanned_structures(ae, site):
-    """Every one solves and passes the check, and all of them plan together with no finding."""
+    """Every one solves and passes the check, and all of them plan together."""
     prepare(site)
     inputs = selectors(site)
     results = solve_stale(ae, site, inputs)
@@ -198,7 +232,12 @@ def unplanned_structures(ae, site):
         accept_solution(site, result, name, BRIDGE_FILES, designs[name])
 
     event = run(ae, site, "plan", *inputs)[-1]
-    assert event["event"] == "finished" and event["findings"] == [], event
+    assert event["event"] == "finished", event
+    # The Engine warns of blocks of the design's own that hang free, which the floating bridge's
+    # are meant to. The warning blocks no plan.
+    found = [(one["code"], one["name"]) for one in event["findings"]]
+    assert found == [("AE4091", "sky_walk")], event["findings"]
+    assert json.loads((site / event["path"] / "manifest.json").read_bytes())["blocking"] is False
     cells = {}
     for cell in planned_cells(site / event["path"]):
         cells.setdefault((cell["owner"] or {}).get("element"), []).append(cell)
