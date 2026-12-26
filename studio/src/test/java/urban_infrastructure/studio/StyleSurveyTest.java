@@ -558,6 +558,18 @@ class StyleSurveyTest {
     assertTrue(onUi(context::actionAvailabilityRefreshes) > refreshed);
   }
 
+  /// Studio discards a proposal that it can't keep, as when its site closes.
+  @Test
+  void isFreeAgainOnceItsProposalIsDiscarded() throws Exception {
+    copyStyle();
+    confirm();
+    propose();
+
+    decide("discarded");
+
+    assertEquals(Optional.empty(), reason());
+  }
+
   @Test
   void saysInTheOfferWhatKeepsTheKitFromDrawingTheBridge() throws Exception {
     offer();
@@ -794,6 +806,55 @@ class StyleSurveyTest {
     assertEquals(
         Optional.of("a is 5 wide, and section deck_9 draws a deck 9 wide. Set width = 9."),
         misfit("width = 5 section = deck_9"));
+    assertEquals(
+        Optional.of("a names section = deck_5, which made doesn\u2019t have. Take section out."),
+        misfit("width = 9 section = deck_5"),
+        "a section of another width can't be added beside a width");
+  }
+
+  /// A bridge writes no even width, so it takes such a deck by the name of its section.
+  @Test
+  void namesTheSectionOfACopiedDeckOfAnEvenWidth() {
+    String kit = KIT.replace("section deck_9", "section deck_8");
+    var said =
+        Map.of(
+            "section = deck_8",
+            "",
+            "carries = road",
+            "",
+            "path = [[0, 1, 2], [3, 1, 2]]",
+            "a has no width, and made draws a deck 8 wide. Set section = deck_8.",
+            "width = 5",
+            "a is 5 wide, and made draws a deck 8 wide. Take width out and set section = deck_8, or"
+                + " add a section deck_5 to the kit.",
+            "width = 4",
+            "a is 4 wide, and made draws a deck 8 wide. Take width out and set section = deck_8.",
+            "width = 8",
+            "a is 8 wide, and a bridge takes odd widths only. Take width out and set section ="
+                + " deck_8.",
+            "section = deck_5",
+            "a names section = deck_5, which made doesn\u2019t have. Set section = deck_8, or add a"
+                + " section deck_5 to the kit.",
+            "width = 5 section = deck_8",
+            "a is 5 wide, and section deck_8 draws a deck 8 wide. Take width out.",
+            "width = 8 section = deck_8",
+            "a is 8 wide, and section deck_8 draws a deck 8 wide. Take width out.");
+
+    said.forEach((members, sentence) ->
+        assertEquals(
+            sentence,
+            StyleOffer.misfit("bridge a {\n" + members + "\n}\n", "a", kit, "made").orElse(""),
+            members));
+  }
+
+  @Test
+  void replacesTheTypeAndTheKitThatABridgeNames() {
+    assertEquals(
+        Optional.of("bridge a {\n  type = made\n  kit = \"kits/made.aekit\"\n  width = 9\n}\n"),
+        StyleOffer.use(
+            "bridge a {\n  type = std_beam\n  kit = \"kits/old.aekit\"\n  width = 9\n}\n",
+            "a",
+            "made"));
   }
 
   @Test

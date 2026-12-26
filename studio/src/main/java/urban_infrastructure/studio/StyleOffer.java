@@ -193,37 +193,11 @@ final class StyleOffer implements Registration {
     var members = block.get().members();
     var width = Optional.ofNullable(members.get("width")).map(SelectedStructure.Token::text);
     var section = Optional.ofNullable(members.get("section")).map(SelectedStructure.Token::text);
+    String remedy = remedy(drawn, width, section);
 
-    if (section.isPresent() && !sections.contains(section.get())) {
-      return Optional.of(
-          bridge
-              + " names section = "
-              + section.get()
-              + ", which "
-              + style
-              + " doesn\u2019t have. Take section out and set width = "
-              + drawn
-              + ", or add a section "
-              + section.get()
-              + " to the kit.");
-    }
-    if (width.isPresent() && width.get().equals(drawn)) {
-      return Optional.empty();
-    }
     if (section.isPresent()) {
-      return width
-          .filter(_ -> section.get().equals("deck_" + drawn))
-          .map(written ->
-              bridge
-                  + " is "
-                  + written
-                  + " wide, and section "
-                  + section.get()
-                  + " draws a deck "
-                  + drawn
-                  + " wide. Set width = "
-                  + drawn
-                  + ".");
+      return misfitOfSection(
+          bridge, style, drawn, width, section.get(), sections.contains(section.get()));
     }
     if (width.isEmpty()) {
       return Optional.of(
@@ -232,16 +206,18 @@ final class StyleOffer implements Registration {
               + style
               + " draws a deck "
               + drawn
-              + " wide. Set width = "
-              + drawn
+              + " wide. "
+              + remedy
               + ".");
     }
     String own = "deck_" + width.get();
-    if (sections.contains(own)) {
+    if (odd(width.get()) && sections.contains(own)) {
       return Optional.empty();
     }
-    // A bridge takes odd widths only, so a section for an even one would change nothing.
-    boolean odd = width.get().matches("[0-9]*[13579]");
+    if (width.get().equals(drawn)) {
+      return Optional.of(
+          bridge + " is " + drawn + " wide, and a bridge takes odd widths only. " + remedy + ".");
+    }
     return Optional.of(
         bridge
             + " is "
@@ -250,9 +226,75 @@ final class StyleOffer implements Registration {
             + style
             + " draws a deck "
             + drawn
-            + " wide. Set width = "
+            + " wide. "
+            + remedy
+            + (odd(width.get()) ? orAdd(own) : "."));
+  }
+
+  /// The same for a bridge that names a section.
+  ///
+  /// @param drawn the width of the deck that the kit draws
+  /// @param has whether the kit has the section
+  private static Optional<String> misfitOfSection(
+      String bridge,
+      String style,
+      String drawn,
+      Optional<String> width,
+      String section,
+      boolean has) {
+    String remedy = remedy(drawn, width, Optional.of(section));
+    if (!has) {
+      // Beside a width, only a section of that width can be added.
+      boolean addable = width.isEmpty() || section.equals("deck_" + width.get());
+      return Optional.of(
+          bridge
+              + " names section = "
+              + section
+              + ", which "
+              + style
+              + " doesn\u2019t have. "
+              + remedy
+              + (addable ? orAdd(section) : "."));
+    }
+    // A section goes with its own width or with none, and an even width can't be written.
+    boolean suits = width.isEmpty() || odd(drawn) && width.get().equals(drawn);
+    if (!section.equals("deck_" + drawn) || suits) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        bridge
+            + " is "
+            + width.get()
+            + " wide, and section "
+            + section
+            + " draws a deck "
             + drawn
-            + (odd ? ", or add a section " + own + " to the kit." : "."));
+            + " wide. "
+            + remedy
+            + ".");
+  }
+
+  /// How a bridge takes the deck that the kit draws, as a sentence without its period. A bridge
+  /// writes odd widths only, so it names the section of an even deck and leaves its width out.
+  private static String remedy(String drawn, Optional<String> width, Optional<String> section) {
+    if (odd(drawn)) {
+      boolean leaves = section.isPresent() && !section.get().equals("deck_" + drawn);
+      if (!leaves) return "Set width = " + drawn;
+      return width.filter(drawn::equals).isPresent()
+          ? "Take section out"
+          : "Take section out and set width = " + drawn;
+    }
+    String even = "deck_" + drawn;
+    if (section.filter(even::equals).isPresent()) return "Take width out";
+    return (width.isPresent() ? "Take width out and set section = " : "Set section = ") + even;
+  }
+
+  private static String orAdd(String section) {
+    return ", or add a section " + section + " to the kit.";
+  }
+
+  private static boolean odd(String width) {
+    return width.matches("[0-9]*[13579]");
   }
 
   /// The names of a kit's sections.
