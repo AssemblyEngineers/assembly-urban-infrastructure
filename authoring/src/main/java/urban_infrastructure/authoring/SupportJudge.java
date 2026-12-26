@@ -68,15 +68,24 @@ final class SupportJudge {
   /// Whether water bars no support: `in_water`, or true to ask what it would let stand.
   private final boolean inWater;
 
+  /// The heights of what is built under natural ground below the structure, by the column at height
+  /// 0, as [SupportPlacement] finds them. It is in the way of a support that stands there.
+  private final Map<Position, List<Long>> buried;
+
   private final int length;
   private final Map<Position, List<Named>> named = new HashMap<>();
 
   SupportJudge(
-      Supports.Question question, SupportColumns columns, SupportColumns firm, boolean inWater) {
+      Supports.Question question,
+      SupportColumns columns,
+      SupportColumns firm,
+      boolean inWater,
+      Map<Position, List<Long>> buried) {
     this.question = question;
     this.columns = columns;
     this.firm = firm;
     this.inWater = inWater;
+    this.buried = buried;
     this.length = question.last() - question.first();
     for (Supports.Below below : question.below()) {
       for (Position at : below.cells()) {
@@ -207,6 +216,10 @@ final class SupportJudge {
     }
     if (!cap) {
       endsOverWater(trial, block, bottom, top, read);
+      // A leg or a footing stands in the column, whatever height its own blocks end at.
+      for (long y : buried.getOrDefault(column(block), List.of())) {
+        trial.unnamed.add(new Position(block.x(), y, block.z()));
+      }
     }
 
     List<Named> there = named.getOrDefault(column(block), List.of());

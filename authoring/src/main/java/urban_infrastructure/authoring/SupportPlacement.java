@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
@@ -44,6 +45,17 @@ final class SupportPlacement {
   /// Fewer than none are left where the bridge would take what is there.
   record Room(long left, long needed) {}
 
+  /// What a bridge knows of its world and of itself, beyond the question, that lets something built
+  /// under natural ground be. A question asked of [Supports#place] comes without it, and there
+  /// every built block under the structure is in its way.
+  ///
+  /// @param ground whether the block at a cell is natural ground itself, which buries what is under
+  ///   it
+  /// @param abutments the columns, at height 0, that the abutments stand in
+  record Underground(Predicate<Position> ground, Set<Position> abutments) {
+    static final Underground UNKNOWN = new Underground(_ -> false, Set.of());
+  }
+
   /// One thing that stops a bridge.
   ///
   /// @param still the reason that a support kept out for water could still not stand for with
@@ -55,6 +67,7 @@ final class SupportPlacement {
   }
 
   private final Supports.Question question;
+  private final Underground underground;
   private final int length;
   private final SupportColumns columns;
 
@@ -82,6 +95,11 @@ final class SupportPlacement {
   private final BitSet rested = new BitSet();
 
   private final Map<Position, Long> bearings = new TreeMap<>();
+
+  /// The heights of the buried blocks that [#inTheWay] let be, by the column at height 0. A support
+  /// that stands in one of these columns goes down through them.
+  private final Map<Position, List<Long>> buried = new HashMap<>();
+
   private OptionalLong widest = OptionalLong.empty();
   private final Map<Integer, Integer> moves = new TreeMap<>();
 
@@ -89,12 +107,17 @@ final class SupportPlacement {
   private List<String> designs;
 
   SupportPlacement(Supports.Question question) {
+    this(question, Underground.UNKNOWN);
+  }
+
+  SupportPlacement(Supports.Question question, Underground underground) {
     this.question = question;
+    this.underground = underground;
     this.length = question.last() - question.first();
     this.columns = new SupportColumns(question.world());
     this.firm = new SupportColumns(question.world(), true);
-    this.judge = new SupportJudge(question, columns, firm, question.inWater());
-    this.wading = new SupportJudge(question, columns, firm, true);
+    this.judge = new SupportJudge(question, columns, firm, question.inWater(), buried);
+    this.wading = new SupportJudge(question, columns, firm, true, buried);
   }
 
   /// The length in stations of the span that was too long, once [#answer] has refused a layout for
@@ -182,7 +205,7 @@ final class SupportPlacement {
   }
 
   /// Looks under every column of the structure: it has to clear the water and the roads below, and
-  /// nothing built may be there that `crosses` does not name.
+  /// nothing built may be in its way there that `crosses` does not name.
   private void clearance() {
     var named = new HashMap<Position, List<Supports.Below>>();
     var heights = new HashMap<Position, List<Long>>();
@@ -222,8 +245,7 @@ final class SupportPlacement {
         clears(there.get(i), heights.get(column).get(i), low, high).ifPresent(here::add);
       }
       if (there.isEmpty()) {
-        read.built().stream()
-            .filter(y -> y < low)
+        inTheWay(column, low, read.built())
             .forEach(y -> here.add(Map.entry(new Fault("unnamed", Optional.empty()), y)));
       }
 
@@ -246,6 +268,28 @@ final class SupportPlacement {
             fault.reason(), SupportJudge.around(cells), station(cells.getFirst()), fault.crossed());
       }
     }
+  }
+
+  /// The heights under the structure in one column at which something built is in its way: each
+  /// with no natural ground between it and the structure, and in a column of an abutment every one.
+  /// The others are buried, since the structure touches neither that ground nor what is under it,
+  /// and go to [#buried] for the supports.
+  ///
+  /// @param low the height of the lowest block of the structure in the column
+  /// @param built the heights of the column that hold something built, the highest first
+  private List<Long> inTheWay(Position column, long low, List<Long> built) {
+    List<Long> under = built.stream().filter(y -> y < low).toList();
+    if (under.isEmpty() || underground.abutments().contains(column)) {
+      return under;
+    }
+
+    long ground =
+        LongStream.iterate(low - 1, y -> y > under.getLast(), y -> y - 1)
+            .filter(y -> underground.ground().test(new Position(column.x(), y, column.z())))
+            .findFirst()
+            .orElse(Long.MIN_VALUE);
+    buried.put(column, under.stream().filter(y -> y < ground).toList());
+    return under.stream().filter(y -> y > ground).toList();
   }
 
   /// Rejects the bridge for coming too near what is below it, and tells the place where the fewest
