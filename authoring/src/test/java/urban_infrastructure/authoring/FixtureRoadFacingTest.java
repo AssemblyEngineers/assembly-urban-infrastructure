@@ -72,6 +72,14 @@ final class FixtureRoadFacingTest {
   }
 
   @Test
+  void theWordsOfFacesStandForTheNumbersThatTheSolverReads() {
+    var words = Fixtures.FACES.choices();
+
+    assertEquals("road", words.get(Fixtures.FACES_ROAD));
+    assertEquals("line", words.get(Fixtures.FACES_LINE));
+  }
+
+  @Test
   void aRoadwayFartherThanRoadWithinDoesNotCount() {
     // The median is at z 8, and the roadway of the other leg starts 6 blocks past it.
     var near = street("arms", "right", 8);
@@ -81,6 +89,13 @@ final class FixtureRoadFacingTest {
 
     assertEquals(List.of("arms", "arms", "arms"), parts(near.solvedFile()));
     assertEquals(List.of("sign", "sign", "sign"), parts(far.solvedFile()));
+  }
+
+  @Test
+  void roadWithinIsEightWhenLeftOut() {
+    // The roadway of the other leg starts 8 blocks past a lamp at z 6, and 9 past one at z 5.
+    assertEquals(List.of("arms", "arms", "arms"), parts(street("arms", "right", 6).solvedFile()));
+    assertEquals(List.of("sign", "sign", "sign"), parts(street("arms", "right", 5).solvedFile()));
   }
 
   @Test
@@ -309,6 +324,16 @@ final class FixtureRoadFacingTest {
     assertEquals(List.of(), FixtureSite.skips(solved, Fixtures.PART_ENTRY));
     assertEquals(List.of(-1L), boards(solved, -2));
     assertEquals(List.of(1L), boards(solved, 2));
+  }
+
+  @Test
+  void aDeckIsRoadwayAStepHigherBesideItsLineToo() {
+    var site = parapets(drawn(".s...", "s.sss"), "arms");
+
+    // The arm from the left is as high as the clear height over the raised deck.
+    assertEquals(
+        List.of("0 1 in_roadway", "8 1 in_roadway", "16 1 in_roadway", "24 1 in_roadway"),
+        FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY));
   }
 
   @Test
