@@ -445,6 +445,22 @@ final class TunnelRowsTest {
     assertEquals(Set.of("cover", "opening_kept"), failed(roof.check()).keySet());
   }
 
+  /// A column that a road completes asks for nothing: what an earthwork fills again on it counts,
+  /// and the ground over its top is not cut.
+  @Test
+  void aColumnThatAsksForNothingCountsWhatIsFilledAgain() {
+    TunnelRowsTest test = tunnel().ground(14).cover(15);
+    var place = at(5, 0, 0);
+    test.covered.put(place, new CheckBore.Covered(place, 13, 1, 0, List.of(15L), false));
+    assertEquals(Map.of(), failed(test.check()));
+
+    test.covered.put(place, new CheckBore.Covered(place, 13, 1, 0, List.of(), false));
+    assertOnly(test.check(), "cover", at(5, 13, 0));
+
+    test.world.remove(at(5, 15, 0));
+    assertEquals(Map.of(), failed(test.check()));
+  }
+
   /// Ends the stone at a height, with air over it.
   private TunnelRowsTest ground(long top) {
     for (long x = 0; x <= 10; x++) {
