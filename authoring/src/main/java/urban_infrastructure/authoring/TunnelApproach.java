@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Formation;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
@@ -36,6 +37,9 @@ final class TunnelApproach {
 
   /// How many stations past a portal have the floor asked for, where the line goes on or not.
   private static final int PAST = 2;
+
+  /// How many stations from a portal show which way its line runs there.
+  private static final int NEAR = 8;
 
   /// One column that is asked for: the height of its ground and the sides it is cut off on.
   private record Pin(long top, EnumSet<Formation.Side> faces) {}
@@ -111,6 +115,9 @@ final class TunnelApproach {
         fills ? half(mouth.left(), mouth.right()) : half(mouth.portalLeft(), mouth.portalRight()),
         inward,
         mouth.station());
+    if (!fills) {
+      close(columns, site, mouth, inward(built, mouth));
+    }
     columns.forEach((column, line) -> {
       long surface = site.surface(column);
       boolean under =
@@ -121,6 +128,42 @@ final class TunnelApproach {
         pins.put(column, new Pin(surface, allFaces()));
       }
     });
+  }
+
+  /// Adds the columns between the tunnel and the hill held behind a portal. Where the line runs on
+  /// a slant the portal stands on a stair, and the first held column behind one of its blocks can
+  /// be some blocks further in, with columns between whose nearest station is outside the portal.
+  /// Left out, they would be cut to a strip open to the sky.
+  private static void close(
+      Map<Position, Long> columns, Site site, TunnelMouth mouth, Position step) {
+    long wide = half(mouth.portalLeft(), mouth.portalRight());
+    var standing = new TreeSet<Position>(ORDER);
+    standing.addAll(site.blocks().keySet());
+    for (Position column : standing) {
+      var strip = new ArrayList<Position>();
+      Position at = new Position(column.x() + step.x(), 0, column.z() + step.z());
+      while (!columns.containsKey(at) && strip.size() < wide) {
+        strip.add(at);
+        at = new Position(at.x() + step.x(), 0, at.z() + step.z());
+      }
+      Long height = columns.get(at);
+      if (height != null) {
+        strip.forEach(behind -> columns.put(behind, height));
+      }
+    }
+  }
+
+  /// One block from a portal into the tunnel, along x or z, whichever the line runs more along.
+  private static Position inward(StructureLine line, TunnelMouth mouth) {
+    List<Position> stations = line.stations();
+    Position here = stations.get(mouth.station());
+    Position there =
+        stations.get(Math.clamp(mouth.station() - mouth.sign() * NEAR, 0, stations.size() - 1));
+    long x = there.x() - here.x();
+    long z = there.z() - here.z();
+    return Math.abs(x) >= Math.abs(z)
+        ? new Position(Long.signum(x), 0, 0)
+        : new Position(0, 0, Long.signum(z));
   }
 
   /// Asks for the floor level outside a portal: over the stations that were left out, and a little

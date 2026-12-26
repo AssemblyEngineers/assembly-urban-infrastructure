@@ -2088,7 +2088,7 @@ earthwork east {
 The tunnel's `formation` asks an earthwork that lists it in `fits` for:
 
 * The ground over each portal and behind it as it is, as wide as the portal, so that nothing there is
-  cut.
+  cut. On a slant, that takes in the columns behind each step of the headwall.
 * The floor level over the approach, and two stations past a portal where no station was left out. It
   is the line for a path of its own and a block under the deck for a carried road. The faces are on
   the sides of the tunnel and of the held ground, and the earthwork's slopes widen the cutting from

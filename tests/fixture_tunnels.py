@@ -615,6 +615,20 @@ def no_gap(ground, points, at, width, height):
                     assert inside, ("a gap at the portal", (x, y, z))
 
 
+def no_slot(ground, points):
+    """A check of its own that no strip is cut away behind a portal, open to the sky, as could
+    happen at the stairs of a slanted mouth. The lines here run mostly along x."""
+    now = ground.now()
+    top = {}
+    for x, y, z in now:
+        top[x, z] = max(y, top.get((x, z), y))
+    middle = (points[0][0] + points[-1][0]) / 2
+    for (x, y, z), owner in ground.owners.items():
+        behind = (x + (1 if x < middle else -1), y, z)
+        cut = ground.start.get(behind, AIR) != AIR and behind not in now
+        assert owner != "tube" or not cut or top.get((behind[0], z), -64) > y, ("a slot", behind)
+
+
 def what_a_bore_meets(runtime, target):
     """A road over the tunnel, named or not, one that runs through it, and the clear spaces that
     the types and the kit give."""
@@ -1161,6 +1175,10 @@ def water_over_a_box(runtime, target):
 
 # Lines through the hill of `saddle`, with the ground sloping along them, or across them too, and
 # a cliff. The cover that a bored end needs is there a way in from each end, and the line goes past.
+def lowland(land):
+    land.ground(lambda x, z: -56, lambda x, z: -59)
+
+
 def saddle(land):
     """A hill that rises a block for every two along x."""
     top = lambda x, z: -56 + max(0, min(16, (x - 20) // 2, (107 - x) // 2))
@@ -1221,6 +1239,9 @@ PORTAL_CASES = {
               ("type = formed",), FORMED.replace("FORM", "flush"), (1, 1), True),
     "drawn": (saddle, ((4, -56, 24), (123, -56, 24)), (), ((4, -56, 72), (123, -56, 72)),
               ("type = gable_mouth", 'kit = "kits/gabled.aekit"'), GABLED, (1, 1), True),
+    "covered on a slant": (lowland, ((30, -56, 16), (97, -56, 30)), (),
+                           ((30, -56, 64), (97, -56, 78)), ("type = std_covered",), "", (1, 1),
+                           False),
 }
 
 
@@ -1256,13 +1277,17 @@ def portals(shape, runtime, target):
         points = centerline(path, radius)
         height = 5 if shape == "drawn" else CLEAR
         first, last = portal_stations(ground, points, height)
-        for name, low, high in (("grade", 0, 63), ("grade_far", 64, 127)):
+        # A covered stretch takes one earthwork over all of it, since no fill ends at an Area's edge.
+        areas = (("grade", 0, 63), ("grade_far", 64, 127))
+        if "covered" in shape:
+            areas = (("grade", 0, 127),)
+        for name, low, high in areas:
             ground.write(
                 earthwork(name, (low, -62, 0), (high, -12, 111), cut=slopes[0], fill=slopes[1]),
                 name + ".ae")
         summaries = ground.accept()
         cells = ground.build(notices=FILLED)
-        untouched = all(" cut 0," in summaries[name] for name in ("grade", "grade_far"))
+        untouched = all(" cut 0," in summaries[name] for name, _, _ in areas)
         assert untouched != cuts, summaries
         built = ground.now()
         inside = points[first:last + 1]
@@ -1270,6 +1295,7 @@ def portals(shape, runtime, target):
             look(ground, inside, 5, level)
         for mouth in (inside[0], inside[-1]):
             no_gap(ground, points, mouth, 5, height)
+        no_slot(ground, points)
 
         ground.accept()
         assert ground.plan(notices=FILLED) == {}, "the same answer over what stands"
@@ -1311,7 +1337,9 @@ def a_road_through_portals(runtime, target):
             for z in range(22, 27):
                 for up in range(1, CLEAR + 1):
                     assert (x, -56 + up, z) not in now, ("over the road", x, up, z)
-        no_gap(ground, centerline(((4, -56, 24), (123, -56, 24))), (40.0, -56.0, 24.0), 5, CLEAR)
+        points = centerline(((4, -56, 24), (123, -56, 24)))
+        no_gap(ground, points, (40.0, -56.0, 24.0), 5, CLEAR)
+        no_slot(ground, points)
         ground.accept()
         assert ground.plan(deep, notices=FILLED) == {}, "the same answer over what stands"
     print("built the portals of a tunnel that carries a road")

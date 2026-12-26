@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
@@ -152,6 +153,14 @@ final class TunnelPortalSolveTest {
             .collect(Collectors.toSet());
     for (Formation.Row row : formation(solution).rows()) {
       assertTrue(row.topY() > 64 || !built.contains(new Position(row.x(), 0, row.z())), "" + row);
+    }
+    // Nor is one close behind the portal, which would leave a strip cut away there.
+    for (Formation.Row row : formation(solution).rows()) {
+      int out = row.x() < END / 2 ? -1 : 1;
+      for (int back = 1; row.topY() == 64 && back <= 4; back++) {
+        Position before = new Position(row.x() + out * back, 0, row.z());
+        assertFalse(built.contains(before), "a strip behind the portal at " + row);
+      }
     }
   }
 
