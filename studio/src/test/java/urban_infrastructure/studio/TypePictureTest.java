@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -39,11 +40,21 @@ final class TypePictureTest {
   @Test
   void drawsEveryBuiltInTypeAndEveryBridgeTypeOfTheFixtureSite() throws IOException {
     var built = bridgeTypes("library/bridges.ae");
-    var written = bridgeTypes("fixture/types.ae");
+    var written = new ArrayList<>(bridgeTypes("fixture/types.ae"));
+    for (String design : List.of("covered", "buttress", "fan", "floating", "broken")) {
+      written.addAll(bridgeTypes("fixture/unplanned/" + design + ".ae"));
+    }
 
     assertEquals(6, built.size());
     assertEquals(
-        List.of("covered_bridge", "cable_stayed_fan"),
+        List.of(
+            "covered_bridge",
+            "cable_stayed_fan",
+            "covered_rafters",
+            "buttressed_walk",
+            "stayed_fan",
+            "floating_bowstring",
+            "ruined_arches"),
         written.stream().map(DesignText.Element::name).toList());
     for (var type : built) {
       assertTrue(TypePicture.of(type.fields()).isPresent(), type.name());

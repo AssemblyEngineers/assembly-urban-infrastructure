@@ -42,6 +42,8 @@ tasks.test {
     // The types that the pictures are drawn from, and the kits whose sections are listed.
     inputs.files(rootProject.file('library/bridges.ae'), rootProject.file('fixture/types.ae'))
         .withPropertyName('types').withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(rootProject.file('fixture/unplanned')).withPropertyName('unplannedTypes')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.file('library/data/kits')).withPropertyName('shippedKits')
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
