@@ -11,6 +11,7 @@ import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Solved;
@@ -364,6 +365,105 @@ final class TunnelSolverTest {
   }
 
   @Test
+  void aRoadThatTurnsAtTheFarEndGetsOut() {
+    BridgeSite site =
+        carrying(
+            List.of(new Position(4, 64, 12), new Position(40, 64, 12), new Position(40, 64, 44)));
+    site.bridge.put("from", 0L);
+    site.bridge.put("to", 36L);
+
+    site.build(accept(site, solved(site)));
+
+    assertNothingOnTheRoad(site, 37, 42);
+  }
+
+  @Test
+  void aRoadThatTurnsAtTheNearEndGetsOut() {
+    BridgeSite site =
+        carrying(
+            List.of(new Position(40, 64, 44), new Position(40, 64, 12), new Position(4, 64, 12)));
+    site.bridge.put("from", 32L);
+    site.bridge.put("to", 68L);
+
+    site.build(accept(site, solved(site)));
+
+    assertNothingOnTheRoad(site, 26, 31);
+  }
+
+  @Test
+  void aRoadThatIsStillCurvingAtAnEndGetsOut() {
+    BridgeSite site =
+        carrying(
+            List.of(new Position(4, 64, 40), new Position(34, 64, 40), new Position(34, 64, 4)));
+    site.road.put("radius", List.of(14L));
+    site.bridge.put("from", 4L);
+    site.bridge.put("to", 34L);
+
+    site.build(accept(site, solved(site)));
+
+    assertNothingOnTheRoad(site, 35, 40);
+  }
+
+  /// The road leaves along z, so the corner's outer side is wall, though the road came that way.
+  @Test
+  void theWayOutOfAnEndAtACornerIsTheWayTheRoadGoesOn() {
+    BridgeSite site =
+        carrying(
+            List.of(new Position(4, 64, 12), new Position(40, 64, 12), new Position(40, 64, 44)));
+    site.road.put("width", 9L);
+    site.bridge.put("from", 0L);
+    site.bridge.put("to", 36L);
+
+    site.build(accept(site, solved(site)));
+
+    assertEquals("test:lining", site.block(45, 66, 12));
+  }
+
+  @Test
+  void aClimbingRoadThatTurnsAtAnEndKeepsTheRoofOverItsOwnColumns() {
+    BridgeSite site =
+        carrying(
+            List.of(new Position(4, 64, 12), new Position(40, 70, 12), new Position(40, 76, 44)));
+    site.ground = (_, _) -> 110;
+    site.bridge.put("from", 0L);
+    site.bridge.put("to", 36L);
+
+    solved(site);
+  }
+
+  /// The road turns back five blocks beside itself, where the tunnel's wall stands on its edge.
+  @Test
+  void aRoadThatComesBackBesideTheTunnelLeavesItsWallStanding() {
+    BridgeSite site =
+        carrying(
+            List.of(
+                new Position(4, 64, 0),
+                new Position(40, 64, 0),
+                new Position(40, 64, 5),
+                new Position(4, 64, 5)));
+    site.bridge.put("from", 0L);
+    site.bridge.put("to", 30L);
+
+    site.build(accept(site, solved(site)));
+
+    assertEquals("test:laid", site.block(32, 66, 3));
+  }
+
+  /// The stations of a slanted road are rounded, so two of them give its direction only roughly.
+  /// The way out is that of the line's leg.
+  @Test
+  void aSlantedRoadThatGoesOnStraightHasItsMouthAlongTheLine() {
+    BridgeSite site = carrying(List.of(new Position(-20, 64, 40), new Position(64, 64, 4)));
+    site.road.put("width", 1L);
+    site.bridge.put("from", 15L);
+    site.bridge.put("to", 65L);
+
+    site.build(accept(site, solved(site)));
+
+    assertEquals("minecraft:stone", site.block(-9, 66, 37));
+  }
+
+  @Test
   void aBuiltTunnelThatFelledATreeSolvesAgainWithoutAChange() {
     BridgeSite site = tunnel();
     for (long y = 66; y <= 78; y++) {
@@ -566,6 +666,20 @@ final class TunnelSolverTest {
     site.bridge.remove("clear_width");
     site.bridge.put("carries", "road");
     return site;
+  }
+
+  /// Past an end nothing of the tunnel stands over the deck of the road: every block over the deck
+  /// of the stations from `from` to `to`, as high as the clear space, is rock or cleared.
+  private static void assertNothingOnTheRoad(BridgeSite site, int from, int to) {
+    StructureLine line = StructureLine.read(site.problem());
+    for (Position deck : CarriedDeck.surface(line.stations(), line.line().cells(5), from, to)) {
+      for (long y = deck.y() + 1; y <= deck.y() + 7; y++) {
+        String block = site.block(deck.x(), y, deck.z());
+        assertTrue(
+            block.equals("minecraft:stone") || block.equals("minecraft:air"),
+            block + " at " + deck.x() + " " + y + " " + deck.z());
+      }
+    }
   }
 
   /// A path that loops back over its own first leg, its last leg at a height.

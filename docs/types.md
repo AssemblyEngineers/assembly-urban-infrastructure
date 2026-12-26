@@ -1006,9 +1006,18 @@ neither clear space, host's deck nor anything the structure builds is saved as a
 [single cell](formats.md#cells) of the lining. It is part of the floor where it lies under a clear
 block, else of the roof where it lies over one, else of a wall, and takes the innermost layer that
 covers that side, or the cell of the kit's section nearest that side. The two mouths stay open. A
-face of the clear space is a mouth's when the block beyond it is past an end along the line, no
+face of the clear space is a mouth's when the block beyond it is past an end along the way out, no
 further from that end along X or Z than the clear width and one block, and the step to it leads
-further that way. A block whose every face on the clear space is a mouth's is left open.
+further that way. The way out of an end is the direction of the leg of the line that the line's next
+station past the end is on, so at a corner it is the leg on which the line goes on. Where the line
+stops at the end, it is the direction of the leg there. A block whose every face on the clear space is
+a mouth's is left open.
+
+Past an end of a tunnel that carries something, the deck there belongs to its host. A block of the
+deck is past an end when the station of the host's line nearest to it is past the end, by no more
+than the clear width and one. Over such a block, as high as the clear space, the tunnel lays nothing:
+no lining, no single cell, no rib and no block of `sections`. A column that the tunnel clears stays
+the tunnel's.
 
 A tunnel whose `section` names a section of the kit draws its lining from that instead, and the
 type's `lining` is not used. The section's empty cells have to hold the clear width and height,

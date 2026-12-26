@@ -5,6 +5,7 @@ import static urban_infrastructure.authoring.check.CheckCells.air;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -12,6 +13,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -40,6 +42,11 @@ final class TunnelRows {
               "lining_continuous",
               "The lining closes every face of the clear space but the two mouths.",
               TunnelRows::open),
+          new CheckRow(
+              "road_gets_out",
+              "Past each end nothing of the tunnel stands over the carried road, as high as the clear"
+                  + " space.",
+              TunnelRows::across),
           new CheckRow(
               "cover",
               "Over the lining lie as many solid blocks as min_cover asks, where a covered column has"
@@ -132,16 +139,18 @@ final class TunnelRows {
   }
 
   /// The cells beside the clear space, other than out of a mouth, that hold no block of the tunnel
-  /// and none of the carried deck, and the floor of a pass of the line that another pass has run
-  /// into.
+  /// and none of the carried deck and are not over the road past an end, and the floor of a pass of
+  /// the line that another pass has run into.
   private static List<Position> open(CheckCells cells) {
     Set<Position> clear = clear(cells);
+    Set<Position> road = pastTheEnds(cells);
     var open = new HashSet<Position>();
     for (Position at : clear) {
       for (Position next : CheckCells.faces(at)) {
         boolean closed =
             clear.contains(next)
                 || cells.request().carried().contains(next)
+                || road.contains(next)
                 || cells.set().containsKey(next) && !air(cells.set().get(next).state())
                 || mouth(cells, next);
         if (!closed) {
@@ -185,6 +194,66 @@ final class TunnelRows {
           long z = next.z() - mouth.end().z();
           return Math.max(Math.abs(x), Math.abs(z)) <= reach && x * mouth.dx() + z * mouth.dz() > 0;
         });
+  }
+
+  /// The blocks of the tunnel that stand over the carried road past an end of it.
+  private static List<Position> across(CheckCells cells) {
+    return pastTheEnds(cells).stream()
+        .filter(at -> cells.set().containsKey(at) && !air(cells.set().get(at).state()))
+        .filter(at -> !cells.request().flooded().contains(at))
+        .toList();
+  }
+
+  /// The cells over the carried deck past each end, as high as the clear space: those over a block
+  /// of the deck whose nearest station of the road lies past the end and within its reach along the
+  /// road, apart from the columns of the clear space.
+  private static Set<Position> pastTheEnds(CheckCells cells) {
+    CheckBore.Road road = bore(cells).road();
+    var tunnel = new HashSet<Position>();
+    bore(cells)
+        .columns()
+        .forEach(column -> tunnel.add(new Position(column.floor().x(), 0, column.floor().z())));
+
+    var past = new LinkedHashSet<Position>();
+    for (Position deck : cells.request().carried()) {
+      if (tunnel.contains(new Position(deck.x(), 0, deck.z())) || !nearAnEnd(road, deck)) {
+        continue;
+      }
+      long station = nearest(road, deck);
+      long beyond = Math.max(road.first() - station, station - road.last());
+      if (beyond > 0 && beyond <= road.reach()) {
+        for (long y = 1; y <= bore(cells).height(); y++) {
+          past.add(CheckCells.up(deck, y));
+        }
+      }
+    }
+    return past;
+  }
+
+  /// Whether a block of the deck is close enough to an end of the tunnel to have a station just
+  /// past it as its nearest, which spares the search for that station everywhere else.
+  private static boolean nearAnEnd(CheckBore.Road road, Position deck) {
+    // A block of a deck lies within half its width of the line, and a reach is over that width.
+    long near = 2 * road.reach();
+    return Stream.of(road.first(), road.last())
+        .filter(end -> end < road.stations().size())
+        .map(end -> road.stations().get(Math.toIntExact(end)))
+        .anyMatch(at -> Math.abs(deck.x() - at.x()) <= near && Math.abs(deck.z() - at.z()) <= near);
+  }
+
+  /// The station of the road nearest to a block in plan, the earlier one when two are as near.
+  private static long nearest(CheckBore.Road road, Position block) {
+    long nearest = 0;
+    long least = Long.MAX_VALUE;
+    for (int station = 0; station < road.stations().size(); station++) {
+      long x = road.stations().get(station).x() - block.x();
+      long z = road.stations().get(station).z() - block.z();
+      if (x * x + z * z < least) {
+        nearest = station;
+        least = x * x + z * z;
+      }
+    }
+    return nearest;
   }
 
   /// The cells on top of the tunnel in the columns where too little ground is over them.

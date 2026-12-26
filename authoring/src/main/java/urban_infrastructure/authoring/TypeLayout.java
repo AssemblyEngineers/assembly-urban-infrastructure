@@ -18,6 +18,7 @@ import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedLine;
@@ -262,6 +263,7 @@ public final class TypeLayout {
             .lay(List.of(), Map.of());
     tunnel.build();
     List<Position> clear = withTheDeck(frame, tunnel.space());
+    leaveTheRoad(frame, clear);
     new SectionLayout(frame, guides, tunnel::clear, new TreeSet<>(clear)).lay();
     return finish(frame, guides, List.of(), null, null, tunnel, clear, Map.of());
   }
@@ -294,6 +296,35 @@ public final class TypeLayout {
       }
     }
     return List.copyOf(all);
+  }
+
+  /// Leaves a carried road its own past each end of a tunnel: what stands over its deck there, as
+  /// high as the clear space, is none of the tunnel's, so that a road that turns at an end gets
+  /// out. A block of the deck is past an end when the station of the road nearest to it is, no
+  /// further along the road than a mouth reaches. A column of the clear space stays the tunnel's.
+  private static void leaveTheRoad(Frame frame, List<Position> clear) {
+    if (!(frame.request.deck() instanceof TypeDeck.Carried deck)) {
+      return;
+    }
+    StructureLine line = frame.request.line();
+    int reach = Closing.reach(frame.right - frame.left + 1);
+    List<Path.BandCell> band = DeckLayout.band(frame, line, deck.width());
+    var past =
+        new ArrayList<>(
+            CarriedDeck.surface(
+                line.stations(), band, Math.max(0, frame.first - reach), frame.first - 1));
+    past.addAll(CarriedDeck.surface(line.stations(), band, frame.last() + 1, frame.last() + reach));
+
+    var cleared = new HashSet<Position>();
+    clear.forEach(at -> cleared.add(new Position(at.x(), 0, at.z())));
+    for (Position at : past) {
+      if (cleared.contains(new Position(at.x(), 0, at.z()))) {
+        continue;
+      }
+      for (long y = at.y() + 1; y <= at.y() + frame.spec.tunnel().clearHeight(); y++) {
+        frame.reserved.add(new Position(at.x(), y, at.z()));
+      }
+    }
   }
 
   /// What follows once everything built from stations is in place: the cells of others are given

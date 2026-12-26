@@ -49,7 +49,7 @@ final class Closing {
   private final Set<Position> swept = new HashSet<>();
 
   /// One end of a structure: the line's cell there and the level way out of it.
-  private record End(Position at, long dx, long dz) {}
+  record End(Position at, long dx, long dz) {}
 
   Closing(Frame frame, Set<Position> braced, Set<Position> joints, List<SolvedCell> cells) {
     this.frame = frame;
@@ -159,7 +159,8 @@ final class Closing {
   }
 
   private List<End> ends() {
-    return List.of(end(frame.first, -1), end(frame.last(), 1));
+    StructureLine line = frame.request.line();
+    return List.of(end(line, frame.first, -1), end(line, frame.last(), 1));
   }
 
   private Map<Position, LoweredCell> lower(Form.Sweep sweep) {
@@ -202,19 +203,27 @@ final class Closing {
     return new Refusal(reason, new Box(at, at)).at(frame.request.line().source());
   }
 
-  /// The end at a station. The way out of it is along the leg of the line that it is on, `sign`
-  /// being 1 at the far end and -1 at the near one.
-  private End end(int station, int sign) {
-    Position at = frame.request.line().stations().get(station);
-    List<Position> corners = frame.request.line().corners();
-    int leg = leg(corners, at);
+  /// How far from an end a mouth reaches, past a clear space of a width.
+  static int reach(long width) {
+    return Math.toIntExact(width + 1);
+  }
+
+  /// The end at a station, `sign` being 1 at the far end of a structure and -1 at the near one. The
+  /// way out of it is along the leg that the next station of the line past it is on, so that it is
+  /// the way the line goes on where the end is on a corner. Where the line stops at the end, as a
+  /// path does, it is along the leg that the end is on.
+  static End end(StructureLine line, int station, int sign) {
+    List<Position> stations = line.stations();
+    Position past = stations.get(Math.clamp(station + sign, 0, stations.size() - 1));
+    List<Position> corners = line.corners();
+    int leg = leg(corners, past);
     Position from = corners.get(leg);
     Position to = corners.get(leg + 1);
-    return new End(at, sign * (to.x() - from.x()), sign * (to.z() - from.z()));
+    return new End(stations.get(station), sign * (to.x() - from.x()), sign * (to.z() - from.z()));
   }
 
   /// Which leg of the line a block is on: the one nearest to it in plan, the first of two as near.
-  static int leg(List<Position> corners, Position at) {
+  private static int leg(List<Position> corners, Position at) {
     int nearest = 0;
     double least = Double.MAX_VALUE;
     for (int i = 0; i + 1 < corners.size(); i++) {
@@ -244,7 +253,7 @@ final class Closing {
   /// Whether the step from a clear block to one beside it goes out of a mouth: it leads away along
   /// the line, to a block that is past an end of the structure and near it.
   private boolean inMouth(List<End> ends, Position clear, Position next) {
-    long reach = frame.right - frame.left + 2;
+    int reach = reach(frame.right - frame.left + 1);
     return ends.stream()
         .anyMatch(end -> {
           long x = next.x() - end.at().x();

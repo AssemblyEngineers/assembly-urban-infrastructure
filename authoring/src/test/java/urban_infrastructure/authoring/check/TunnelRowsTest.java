@@ -40,6 +40,8 @@ final class TunnelRowsTest {
               new CheckBore.Mouth(at(0, 9, 0), -1, 0), new CheckBore.Mouth(at(10, 9, 0), 1, 0)));
   private final Map<Position, CheckBore.Covered> covered = new HashMap<>();
   private final Set<Position> flooded = new HashSet<>();
+  private final Set<Position> carried = new HashSet<>();
+  private CheckBore.Road road = new CheckBore.Road(List.of(), 0, 0, 0);
 
   private TunnelRowsTest bored() {
     for (long x = 0; x <= 10; x++) {
@@ -59,11 +61,28 @@ final class TunnelRowsTest {
     return this;
   }
 
+  /// Takes the bore as the first ten stations of a road that goes on for ten more, with a deck 3
+  /// wide past the far end, the road's alone for four stations.
+  private TunnelRowsTest onARoad() {
+    var stations = new ArrayList<Position>();
+    for (long x = 0; x <= 20; x++) {
+      stations.add(at(x, 9, 0));
+    }
+    road = new CheckBore.Road(stations, 0, 10, 4);
+    for (long x = 11; x <= 16; x++) {
+      for (long z = -1; z <= 1; z++) {
+        carried.add(at(x, 9, z));
+      }
+    }
+    return this;
+  }
+
   private CheckReport check() {
     var cells = new HashMap<Position, LoweredCell>();
     lining.forEach(
         (where, part) -> cells.put(where, new LoweredCell(part.content(), Optional.of(part))));
-    var bore = new CheckBore(columns, 3, mouths, 5, 2, planned, List.copyOf(covered.values()));
+    var bore =
+        new CheckBore(columns, 3, mouths, 5, 2, planned, List.copyOf(covered.values()), road);
     var natural =
         Set.of(
             "minecraft:air",
@@ -78,13 +97,13 @@ final class TunnelRowsTest {
             new KeepOut(HandBuilt.ARCH, List.of(), List.of()),
             cells,
             removed,
-            HandBuilt.box(-1, 0, -3, 11, 40, 3),
+            HandBuilt.box(-1, 0, -3, 16, 40, 3),
             new CheckWorld(
                 snapshot(), natural::contains, natural::contains, -64, natural::contains),
             List.of(),
             List.of(),
             Set.of(),
-            Set.of(),
+            carried,
             Set.of(),
             Set.of(),
             Set.of(),
@@ -447,5 +466,30 @@ final class TunnelRowsTest {
       }
     }
     return this;
+  }
+
+  @Test
+  void aBlockOverTheRoadPastAnEndFailsIt() {
+    TunnelRowsTest test = tunnel().onARoad();
+    test.lining.put(at(14, 10, 0), HandBuilt.part("t"));
+
+    assertOnly(test.check(), "road_gets_out", at(14, 10, 0));
+  }
+
+  @Test
+  void aBlockOverTheRoadFurtherOnIsAllowed() {
+    TunnelRowsTest test = tunnel().onARoad();
+    test.lining.put(at(15, 10, 0), HandBuilt.part("t"));
+
+    assertEquals(Map.of(), failed(test.check()));
+  }
+
+  /// A road that turns at the end, so that its deck straight ahead is in no mouth.
+  @Test
+  void aFaceToTheRoadPastAnEndIsNoHole() {
+    TunnelRowsTest test = tunnel().onARoad();
+    test.mouths.set(1, new CheckBore.Mouth(at(10, 9, 0), 0, 1));
+
+    assertEquals(Map.of(), failed(test.check()));
   }
 }

@@ -1643,9 +1643,10 @@ a tunnel that carries a road takes the road's heights. The lining goes round it 
 `lining`, or as the kit section that `section` names draws it. Ribs and lights are the records of the
 type's `rib` and `sections`, spaced from both ends. A carried road's deck stays the road's, and the
 lining is built round it. The clear space stands over every block of that deck, also where a slanted
-or curved end of the road steps past the width, so no lining stands on the road inside the tunnel. At
-a slanted or bent end a few blocks of the lining can stand on the edge of the road just outside the
-mouth, since a tunnel is cut across the line.
+or curved end of the road steps past the width, so no lining stands on the road inside the tunnel.
+Past each end the road is the road's own: over its deck there, as high as the clear space, the tunnel
+lays no lining, rib or light, so a road that turns or curves at an end gets out. The mouth looks the
+way the road goes on.
 
 The tunnel takes blocks only where its lining and its clear space are. Whatever stands above the
 lining is left alone. Where it does build, it takes natural ground, as Earthworks tells it, and also

@@ -434,6 +434,10 @@ PARTS = {
     "into a curve": (((4, -56, 40), (34, -56, 40), (34, -56, 4)), 14, 4, 34),
 }
 
+# Columns of those roads, as x and z, just past an end of the stretch, where a wall of the tunnel
+# would stand across the road.
+PAST = {"into a curve": ((31, 32), (32, 33))}
+
 
 def a_bored_line(shape, runtime, target):
     """A tunnel is solved, built, solved again with the same answer and no cell to plan, moved,
@@ -670,7 +674,7 @@ def trees_and_gravel(runtime, target):
 
 def part_of_a_road(line, runtime, target):
     """A tunnel for a stretch of a road whose ends lie on a slanted leg or in a curve is solved,
-    built and solved again with no cell to plan."""
+    built and solved again with no cell to plan, and leaves the road past its ends alone."""
     points, radius, first, last = PARTS[line]
     corners = ", ".join(f"[{x}, {y}, {z}]" for x, y, z in points)
     road = (
@@ -686,6 +690,10 @@ def part_of_a_road(line, runtime, target):
         summaries = ground.accept()
         assert f"{last - first + 1} blocks long" in summaries["tube"], summaries["tube"]
         ground.build(beyond)
+        now = ground.now()
+        for x, z in PAST.get(line, ()):
+            over = {now.get((x, y, z), AIR)["block"] for y in range(-55, -48)}
+            assert over == {"minecraft:stone"}, ((x, z), over)
         ground.accept()
         assert ground.plan(beyond) == {}
     print(f"bored a stretch of a road {line}")

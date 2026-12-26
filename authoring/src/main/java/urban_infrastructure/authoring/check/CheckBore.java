@@ -21,6 +21,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param planned the blocks of the surface of each crossed roadway, which count as solid whether
 ///   they are built yet or not
 /// @param covered the columns that the tunnel asks an earthwork to cover, none for a bored one
+/// @param road the line that the tunnel is on, whose carried deck past an end is the road's
 public record CheckBore(
     List<Column> columns,
     long height,
@@ -28,7 +29,8 @@ public record CheckBore(
     long reach,
     long minCover,
     Set<Position> planned,
-    List<Covered> covered) {
+    List<Covered> covered,
+    Road road) {
   /// What grows in a cave, fills less than its cell and holds up no ground.
   private static final Pattern GROWTH =
       Pattern.compile(
@@ -49,12 +51,13 @@ public record CheckBore(
     mouths = List.copyOf(mouths);
     planned = Collections.unmodifiableSet(new LinkedHashSet<>(planned));
     covered = List.copyOf(covered);
+    Objects.requireNonNull(road, "a tunnel is on a line");
     if (height < 1) {
       throw new IllegalArgumentException("a clear space is a block high or more, not " + height);
     }
   }
 
-  /// A tunnel that asks for no cover.
+  /// A tunnel that asks for no cover and whose line has nothing past its ends.
   public CheckBore(
       List<Column> columns,
       long height,
@@ -62,7 +65,7 @@ public record CheckBore(
       long reach,
       long minCover,
       Set<Position> planned) {
-    this(columns, height, mouths, reach, minCover, planned, List.of());
+    this(columns, height, mouths, reach, minCover, planned, List.of(), Road.NONE);
   }
 
   /// Whether a block over the lining counts toward `min_cover`: it is solid, natural or built, and
@@ -103,6 +106,22 @@ public record CheckBore(
     /// A column with nothing to fill again under its ground.
     public Covered(Position at, long top, long from, long to) {
       this(at, top, from, to, List.of());
+    }
+  }
+
+  /// The whole line that a tunnel is on and its stretch of it.
+  ///
+  /// @param stations the cell of the line at each station
+  /// @param first the tunnel's first station
+  /// @param last the tunnel's last station
+  /// @param reach how many stations past an end the carried deck is the road's alone
+  public record Road(List<Position> stations, long first, long last, long reach) {
+    /// A line without stations, which has nothing past an end.
+    static final Road NONE = new Road(List.of(), 0, 0, 0);
+
+    /// Copies the stations.
+    public Road {
+      stations = List.copyOf(stations);
     }
   }
 

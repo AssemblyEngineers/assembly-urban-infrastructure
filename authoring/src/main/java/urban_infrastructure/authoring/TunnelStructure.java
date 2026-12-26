@@ -360,7 +360,8 @@ final class TunnelStructure extends StructureDesign {
             width + 2,
             minCover,
             planned,
-            cover.columns().stream().map(TunnelStructure::covered).toList()));
+            cover.columns().stream().map(TunnelStructure::covered).toList(),
+            new CheckBore.Road(line.stations(), line.first(), line.last(), Closing.reach(width))));
   }
 
   private static CheckBore.Covered covered(TunnelCover.Column column) {
@@ -427,15 +428,11 @@ final class TunnelStructure extends StructureDesign {
     return Optional.of(new CheckBore.Column(at, lowest, highest, pass));
   }
 
-  /// The end at a station, `out` being -1 at the near one and 1 at the far one. The way out of it
-  /// is along the leg of the line that it is on, as the layout takes it.
+  /// The end at a station, `out` being -1 at the near one and 1 at the far one, with the way out of
+  /// it as the layout takes it.
   private CheckBore.Mouth mouth(int station, int out) {
-    List<Position> corners = line.corners();
-    Position at = line.stations().get(station);
-    int leg = Closing.leg(corners, at);
-    Position from = corners.get(leg);
-    Position to = corners.get(leg + 1);
-    return new CheckBore.Mouth(at, out * (to.x() - from.x()), out * (to.z() - from.z()));
+    Closing.End end = Closing.end(line, station, out);
+    return new CheckBore.Mouth(end.at(), end.dx(), end.dz());
   }
 
   @Override
