@@ -1535,6 +1535,7 @@ fixtures lamps {
 | `side` | Word | `left`, `right`, `both` or `center`, the default, seen along the line |
 | `offset` | Integer | How many blocks beside the line the parts stand, 0 or more. It is refused with `center`, and `both` needs 1 or more |
 | `faces` | Word | What the parts face: `road` for [the roadway](#parts-that-face-the-road), or `line`, the default, for the way the line runs |
+| `road_within` | Integer | With `faces = road`, how far from a place a roadway may be to count, 1 to 64 and 8 when left out. Written without `faces = road` it is not read, and the summary says so |
 | `link` | Name | A role of the kit for a run of blocks between neighboring parts, such as a wire. Left out, there is none |
 | `keep` | Boxes | Boxes that no part and no run enters |
 | `solved` | Data file | What the solver saved. The solver writes it |
@@ -1651,14 +1652,16 @@ which the Engine does not say. It stands only on natural ground, the full blocks
 commonly build with, walls, fences, panes and bars. A plant of a mod is not told from other blocks.
 
 The solver asks the Engine whether a block gives way only of a block of the world that is not one of
-those last named, and not where a part already stands on it, so such a part stays when somebody
-swaps the block under it for a mod's replaceable one. It also asks this of what is under concrete
-powder. Where nothing holds up the ground there, as on a build that floats, the Engine does
-not say, and the block carries. A block that somebody uses is judged by what a part does to it: a
-part over a chest, a bed or a door does not change it, so it stands there. A post at its foot, as of
-the shipped kits, leaves a chest and a bed usable, and a full block there would hold a chest's lid
-shut. Keep parts off such a place with a `keep` box. The check row asks by block id alone, so it
-passes each block that the solver stands a part on.
+those last named. It does not ask where the element's last accepted solve put a part that is built,
+so such a part stays when somebody swaps the block under it for a mod's replaceable one. A part that
+the last accepted solve has not there, as after a solve with another `every` that was never built,
+or any part once the saved file is damaged, is judged anew and can be taken away. The solver also
+asks this of what is under concrete powder. Where nothing holds up the ground there, as on a build
+that floats, the Engine does not say, and the block carries. A block that somebody uses is judged by
+what a part does to it: a part over a chest, a bed or a door does not change it, so it stands there.
+A post at its foot, as of the shipped kits, leaves a chest and a bed usable, and a full block there
+would hold a chest's lid shut. Keep parts off such a place with a `keep` box. The check row asks by
+block id alone, so it passes each block that the solver stands a part on.
 
 A part that takes a block of the ground asks what stood or hung on it. A plant that would be left
 with nothing to hold it is cleared. Any other block there, such as a torch, a rail or a ladder, keeps
@@ -1682,6 +1685,7 @@ protections and roadway as the part is.
 | `in_roadway` | It would lie on the roadway, or in the clear height over it |
 | `no_roadway_there` | With `faces = road`, neither the part nor its `else` fits the sides of the place that have roadway |
 | `no_room` | The host fills the slot's place and the 3 blocks over it |
+| `no_blocks` | The part that stands there, named by `part` or by an `else`, has no blocks |
 | `in_water` | It would stand in water, or on it |
 | `would_pour` | A block of it would be a new source of water that could pour out |
 | `overlaps_built` | It would replace a built block, or use a cell that the host sets or clears |
@@ -1706,30 +1710,44 @@ signal or a banner in the same way.
 | The part reaches to | Roadway on both sides | On one side | On neither |
 | --- | --- | --- | --- |
 | Neither side | Stands | Stands | Stands |
-| One side | Stands, with the side it has | Stands, turned to reach to the roadway | Gives way |
+| One side | Stands, turned to reach to one of them | Stands, turned to reach to the roadway | Gives way |
 | Both sides | Stands | Gives way | Gives way |
 
 A part that gives way is replaced by the part that the kit names in its `else`, which is judged by
 the same rule, and so on. Where the last of them gives way too, or the `else` leads back to a part
 already asked, the place is skipped as `no_roadway_there`. With a shipped kit and
 `part = lamp_double`, a two-armed lamp so stands between two roadways, and a `lamp_single` that
-reaches to the road at an outer edge.
+reaches to the road at an outer edge. A part with no blocks leaves its place out as `no_blocks`, so
+an `else` can name one.
+
+With roadway on both sides, a part that reaches to one side turns toward the host's line, where that
+line is roadway and the place is not on it. Otherwise it turns to the nearer roadway, and with both as
+near it keeps the side it has.
 
 The roadway is that of the one element in `carries`:
 
 * of a road, its width about its line;
 * at a slot of a structure that carries a road, that road's;
-* at a slot of a structure on a path of its own, the deck between its edges.
+* at a slot of a structure on a path of its own, the deck that can be reached from its line without
+  crossing an edge.
+
+At a slot, the columns of the slot's own places are no roadway, so a part can stand at the edge of a
+deck with no wall. Its arm still has to pass over the clear height: a `lamp_single` of a shipped kit,
+whose arm is 3 blocks over its foot, is skipped as `in_roadway` on such a deck.
 
 A side of a place has roadway where a straight line from the place, across the host's line, meets
-some, however far away it is. Where the host is a road, the side toward its line has roadway too, as
-for a place outside a corner. So a median gets two-armed lamps only where the one host runs along
-both sides of it. Between two roads, or two bridges, each element of fixtures sees its own one. A
+some within `road_within` blocks that is no more than as many blocks higher or lower than the place.
+Where the host's line is itself roadway, the side toward it has roadway at any distance and height,
+as for a place outside a corner. So a median gets two-armed lamps where roadway of the one host is
+within reach on both sides of it, and so does a place inside a bend or a hairpin that another leg is
+within reach of. Between two roads, or two bridges, each element of fixtures sees its own one. A
 `path` without `carries` has no roadway, so no part with a side stands beside it.
 
 No block of a part stands in that roadway or in the clear height over it, at a slot either, and such
 a place is skipped as `in_roadway`. An arm counts, so a lamp beside a road stands far enough off for
-its arm to end short of the roadway or to pass over the clear height.
+its arm to end short of the roadway or to pass over the clear height. On a climbing deck a few places
+are skipped so, where the deck under an arm is a step higher than at its post and the arm hangs in
+the clear height.
 
 ### Earthworks over parts
 
@@ -1892,8 +1910,9 @@ heights from it, so type its stations.
 New fixtures also get `part = lamp_single`, which both shipped kits have, so that they can be solved
 at once. Its arm reaches to one side, so beside what was picked they get `faces = road`, and the arm
 reaches to the roadway. An offset of 5 is the first from which that arm ends short of a road 7 blocks
-wide, so the lamps stand beside such a road or a narrower one. On a wider road the places are skipped
-as `in_roadway`, and the review says so. On a picked bridge or road they get `every = 8`. Left out beside a road it is 24,
+wide along x, z or a diagonal, so the lamps stand beside such a road or a narrower one. Beside a road
+on another slant some places need 6. On a wider road the places are skipped as `in_roadway`, and the
+review says so. On a picked bridge or road they get `every = 8`. Left out beside a road it is 24,
 and a short stretch of stations might hold no part at all. Change any of these in the Inspector or
 the text. A `std_truss` bridge has a `chord` slot and no `parapet`, so write `slot = chord` there,
 as the solve says when it names the slots the bridge has. Solve a bridge before the fixtures at its
