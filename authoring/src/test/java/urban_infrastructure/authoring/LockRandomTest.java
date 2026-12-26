@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -74,7 +75,18 @@ final class LockRandomTest {
       built = random.nextBoolean();
       named = !built || random.nextBoolean();
 
-      long low = UPPER - drop;
+      drawLock();
+      drawGround();
+      drawCavesAndSand();
+    }
+
+    /// The y of the lower water.
+    private long low() {
+      return UPPER - drop;
+    }
+
+    /// Writes the lock, its type and the two channels.
+    private void drawLock() {
       site.types =
           "\nlock_type drawn { clear_width = "
               + clear
@@ -101,7 +113,7 @@ final class LockRandomTest {
           new LockSite.Channel(
               List.of(at(length + 1, 0, aside), at(length + REACH, 0, aside)),
               lowerWidth,
-              low,
+              low(),
               lowerDepth,
               built));
       if (named) {
@@ -114,6 +126,9 @@ final class LockRandomTest {
       if (upperChamber) {
         site.lock.put("chamber", 1);
       }
+    }
+
+    private void drawGround() {
       // Ground higher than its water here and there, soil that falls, and caves.
       for (int i = random.nextInt(12); i > 0; i--) {
         bumps.put(key(spot(-6, length + 6), spot(-12, 12)), (long) 1 + random.nextInt(2));
@@ -122,13 +137,16 @@ final class LockRandomTest {
           (x, z) -> {
             long u = alongZ ? z : x;
             long w = alongZ ? x : z;
-            long level = u <= 0 ? UPPER : Math.max(low, UPPER - u);
+            long level = u <= 0 ? UPPER : Math.max(low(), UPPER - u);
             return level + bumps.getOrDefault(key(u, w), 0L);
           };
+    }
+
+    private void drawCavesAndSand() {
       for (int i = random.nextInt(4) == 0 ? 1 + random.nextInt(6) : 0; i > 0; i--) {
         long u = spot(-4, length + 4);
         long w = spot(-10, 10);
-        long y = low - lowerDepth - 1 - random.nextInt(8);
+        long y = low() - lowerDepth - 1 - random.nextInt(8);
         for (long du = 0; du < 2; du++) {
           for (long dw = 0; dw < 2; dw++) {
             site.blocks.put(at(u + du, y, w + dw), LockSite.AIR);
@@ -140,7 +158,7 @@ final class LockRandomTest {
         for (int i = 1 + random.nextInt(8); i > 0; i--) {
           long u = spot(1, length);
           long w = spot(-10, 10);
-          long top = Math.max(low, UPPER - u);
+          long top = Math.max(low(), UPPER - u);
           site.blocks.put(at(u, top, w), sand);
         }
       }
@@ -190,13 +208,11 @@ final class LockRandomTest {
 
     /// The water of the finished world once it has run.
     Set<Position> flooded() {
-      long low = UPPER - drop - lowerDepth - 12;
-      long high = UPPER + 4;
       var levels = new TreeMap<Position, Integer>();
       var next = new ArrayDeque<Position>();
       for (long u = -REACH - 2; u <= length + REACH + 2; u++) {
         for (long w = -24; w <= 24; w++) {
-          for (long y = low; y <= high; y++) {
+          for (long y = lowest(); y <= UPPER + 4; y++) {
             Position at = at(u, y, w);
             if (site.now(at).block().equals("minecraft:water")) {
               levels.put(at, 0);
@@ -206,46 +222,61 @@ final class LockRandomTest {
         }
       }
       while (!next.isEmpty()) {
-        Position at = next.remove();
-        int level = levels.get(at);
-        var below = new Position(at.x(), at.y() - 1, at.z());
-        if (empty(below, levels) && below.y() >= low) {
-          levels.put(below, 8);
-          next.add(below);
-          if (level != 0) {
-            continue;
-          }
-        }
-        if (level != 0 && !solid(below)) {
-          continue;
-        }
-        int onward = level == 0 || level == 8 ? 1 : level + 1;
-        if (onward > 7) {
-          continue;
-        }
-        for (Position side : sides(at)) {
-          if (solid(side) || !within(side)) {
-            continue;
-          }
-          Integer there = levels.get(side);
-          if (there != null && there == 0) {
-            continue;
-          }
-          int sources = 0;
-          for (Position other : sides(side)) {
-            sources += levels.getOrDefault(other, -1) == 0 ? 1 : 0;
-          }
-          var under = new Position(side.x(), side.y() - 1, side.z());
-          if (sources >= 2 && (solid(under) || levels.getOrDefault(under, -1) == 0)) {
-            levels.put(side, 0);
-            next.add(side);
-          } else if (there == null || there != 8 && there > onward) {
-            levels.put(side, onward);
-            next.add(side);
-          }
-        }
+        flow(next.remove(), levels, next);
       }
       return levels.keySet();
+    }
+
+    /// The y of the lowest cell that the flood looks at.
+    private long lowest() {
+      return low() - lowerDepth - 12;
+    }
+
+    /// Lets the water of one cell run on, down or to its sides.
+    private void flow(Position at, Map<Position, Integer> levels, Deque<Position> next) {
+      int level = levels.get(at);
+      var below = new Position(at.x(), at.y() - 1, at.z());
+      if (empty(below, levels) && below.y() >= lowest()) {
+        levels.put(below, 8);
+        next.add(below);
+        if (level != 0) {
+          return;
+        }
+      }
+      if (level != 0 && !solid(below)) {
+        return;
+      }
+      int onward = level == 0 || level == 8 ? 1 : level + 1;
+      if (onward > 7) {
+        return;
+      }
+      for (Position side : sides(at)) {
+        if (!solid(side) && within(side) && wets(side, onward, levels)) {
+          next.add(side);
+        }
+      }
+    }
+
+    /// Whether water from a neighbor changes the water of a cell, which it then does.
+    private boolean wets(Position side, int onward, Map<Position, Integer> levels) {
+      Integer there = levels.get(side);
+      if (there != null && there == 0) {
+        return false;
+      }
+      int sources = 0;
+      for (Position other : sides(side)) {
+        sources += levels.getOrDefault(other, -1) == 0 ? 1 : 0;
+      }
+      var under = new Position(side.x(), side.y() - 1, side.z());
+      if (sources >= 2 && (solid(under) || levels.getOrDefault(under, -1) == 0)) {
+        levels.put(side, 0);
+        return true;
+      }
+      if (there == null || there != 8 && there > onward) {
+        levels.put(side, onward);
+        return true;
+      }
+      return false;
     }
 
     private boolean within(Position at) {
