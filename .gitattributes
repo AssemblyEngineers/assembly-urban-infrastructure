@@ -5,3 +5,5 @@ library/** text eol=lf
 # The pictures of the kits are compared byte for byte with what the kits draw.
 docs/kits.md text eol=lf
 docs/kits/** text eol=lf
+# Every jar holds the license, so its line endings are part of the component's bytes.
+LICENSE text eol=lf

@@ -27,6 +27,10 @@ tasks.test {
     systemProperty 'urban_infrastructure.reassembled',
         rootProject.reassembledComponentJar.get().asFile.absolutePath
     systemProperty 'urban_infrastructure.extensionApi', rootProject.extensionApi.tokenize(':').last()
+    // ComponentJarTest reads the license the jar has to carry and the version the build was given.
+    inputs.file(rootProject.file('LICENSE')).withPropertyName('license')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty 'urban_infrastructure.version', rootProject.version.toString()
 }
 
 // The component jar is what an engine part compiles against and what a site installs.
@@ -36,6 +40,8 @@ publishing {
         component(MavenPublication) {
             artifactId = 'urban-infrastructure'
             artifact(tasks.named('urbanInfrastructureJar'))
+            artifact(tasks.named('sourcesJar'))
+            artifact(tasks.named('javadocJar'))
             pom { description = 'Urban Infrastructure component jar for an Assembly Engine site.' }
         }
     }

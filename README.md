@@ -253,9 +253,21 @@ site that lists it in `uses` can use it. Each part of it compiles against one pu
 | Authoring | `org.assemblyengine:urban-infrastructure-authoring`, whose POM brings `urban-infrastructure`, `earthworks-authoring`, `authoring-api` and `extension-api` |
 | Engine | `org.assemblyengine:urban-infrastructure`, the component jar. It brings nothing, and the engine part names `extension-api` at the level of its own `component.json`, as every component does |
 
+A test runs the libraries, so it names each of them itself: `urban-infrastructure-authoring`,
+`urban-infrastructure`, `earthworks-authoring`, `authoring-api` and `extension-api`. The POM asks
+for the last four for compiling only, since a site supplies them when the component runs.
+
 `./gradlew publishAllPublicationsToStagingRepository` writes both packages under
-`build/api-repository`. Nothing is published to GitHub Packages yet, and the build sets no version,
-so the packages are `unspecified` until a release passes `-Pversion`.
+`build/api-repository`, each with its sources and Javadoc. Nothing is published to GitHub Packages
+yet, and the build sets no version, so the packages are `unspecified` until a release passes
+`-Pversion`. A build that is given one records it as `Implementation-Version` in
+`META-INF/MANIFEST.MF` of each jar, since `component.json` has no field for it. A site's `ae.lock`
+names the installed component's digest, which locates the jar.
+
+```sh
+digest=$(python3 -c 'import json; print(json.load(open("ae.lock"))["components"]["urban_infrastructure"][7:])')
+unzip -p ".ae/components/$digest.jar" META-INF/MANIFEST.MF
+```
 
 A solver of any kind can call three libraries, so a road solver can use them on its own line:
 

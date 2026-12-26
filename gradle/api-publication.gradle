@@ -9,6 +9,35 @@ apply plugin: 'maven-publish'
 group = 'org.assemblyengine'
 version = rootProject.version
 
+// Other extensions compile against these jars, so each is published with its sources and
+// documentation.
+apply plugin: 'java-library'
+java {
+    withSourcesJar()
+    withJavadocJar()
+}
+// Only what a site installs, and what is nested in it, goes to build/libs.
+['sourcesJar', 'javadocJar'].each {
+    tasks.named(it) { destinationDirectory = layout.buildDirectory.dir('libs') }
+}
+// Broken references and malformed comments fail the build.
+tasks.named('javadoc', Javadoc) {
+    options.addBooleanOption('Werror', true)
+    options.addBooleanOption('Xdoclint:all,-missing', true)
+}
+tasks.named('check') { dependsOn tasks.named('javadoc') }
+
+// Every jar carries the license, and the version when the build is given one, since component.json
+// has no field for it.
+tasks.withType(Jar).configureEach {
+    from(rootProject.file('LICENSE')) {
+        into 'META-INF'
+    }
+    if (rootProject.version.toString() != Project.DEFAULT_VERSION) {
+        manifest { attributes('Implementation-Version': rootProject.version) }
+    }
+}
+
 publishing {
     publications.withType(MavenPublication).configureEach {
         pom {

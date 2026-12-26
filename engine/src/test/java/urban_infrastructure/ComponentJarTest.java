@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.jar.Manifest;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -37,6 +38,7 @@ final class ComponentJarTest {
     assertEquals(Set.of("META-INF", "component.json", "urban_infrastructure"), topLevel);
     assertEquals(
         List.of(
+                "META-INF/LICENSE",
                 "META-INF/MANIFEST.MF",
                 AUTHORING,
                 STUDIO,
@@ -55,6 +57,20 @@ final class ComponentJarTest {
     }
     assertArrayEquals(
         Files.readAllBytes(Path.of("component.json")), entries.get("component.json").content());
+  }
+
+  @Test
+  void carriesTheLicenseAndTheVersionThatTheBuildWasGiven() throws IOException {
+    Map<String, Entry> entries = entries(Files.readAllBytes(JAR));
+    String version = System.getProperty("urban_infrastructure.version");
+
+    assertArrayEquals(
+        Files.readAllBytes(Path.of("LICENSE")), entries.get("META-INF/LICENSE").content());
+    var manifest =
+        new Manifest(new ByteArrayInputStream(entries.get("META-INF/MANIFEST.MF").content()));
+    assertEquals(
+        version.equals("unspecified") ? null : version,
+        manifest.getMainAttributes().getValue("Implementation-Version"));
   }
 
   @Test

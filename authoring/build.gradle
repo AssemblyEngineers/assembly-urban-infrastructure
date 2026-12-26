@@ -99,22 +99,8 @@ tasks.register('writeKitPictures', JavaExec) {
 tasks.named('compileEngineTestJava') { dependsOn rootProject.tasks.named('validateRuntimePin') }
 tasks.named('check') { dependsOn engineTest }
 
-// Other extensions compile against this jar, so it is published with its sources and documentation.
-apply plugin: 'java-library'
+// Other extensions compile against this jar.
 apply from: rootProject.file('gradle/api-publication.gradle')
-java.withSourcesJar()
-java.withJavadocJar()
-
-// Only the jar that the component nests goes beside the component in build/libs.
-tasks.named('sourcesJar') { destinationDirectory = layout.buildDirectory.dir('libs') }
-tasks.named('javadocJar') { destinationDirectory = layout.buildDirectory.dir('libs') }
-
-// Broken references and malformed comments fail the build.
-tasks.named('javadoc', Javadoc) {
-    options.addBooleanOption('Werror', true)
-    options.addBooleanOption('Xdoclint:all,-missing', true)
-}
-tasks.named('check') { dependsOn tasks.named('javadoc') }
 
 publishing {
     publications {
