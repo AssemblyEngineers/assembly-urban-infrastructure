@@ -247,6 +247,19 @@ class SolveStatusTest {
     assertEquals(status("arch", SolveStanding.FAILED), last());
   }
 
+  /// Another command can solve the structure while it is not selected.
+  @Test
+  void forgetsTheFailureOfAStructureThatIsSolvedByTheTimeItIsSelectedAgain() throws Exception {
+    select("arch", SolveState.ABSENT);
+    solve();
+    select("yard", SolveState.ABSENT);
+    end("failed");
+
+    select("arch", SolveState.CURRENT);
+
+    assertEquals(status("arch", SolveStanding.SOLVED), last());
+  }
+
   @Test
   void publishesTheStopThatStudioKeepsOfTheSelectedStructure() throws Exception {
     select("tube", SolveState.ABSENT);
