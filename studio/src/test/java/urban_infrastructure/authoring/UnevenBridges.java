@@ -30,6 +30,13 @@ public final class UnevenBridges {
         solve("moved with the cap on rock", kept));
   }
 
+  /// Two bents whose caps each rest on a ridge of rock, so that both are told from their caps.
+  public static Solve twoCaps() {
+    BridgeSite site = BridgeSite.straight("std_bents", 40);
+    site.ground = (x, _) -> x >= 11 && x <= 17 || x >= 23 && x <= 29 ? 61 : valley(x, 40);
+    return solve("two caps on rock", site);
+  }
+
   /// Every type at some lengths over grounds that step, slope across and rise to the deck, with a
   /// keep box here and there. Those that have no layout are left out.
   public static List<Solve> everyType() {

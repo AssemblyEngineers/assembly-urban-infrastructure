@@ -84,6 +84,30 @@ final class InspectorReviewTest {
   }
 
   @Test
+  void movesTheMarksOfASupportToWhereItsCapStands() throws Exception {
+    var ridges = UnevenBridges.ridges();
+    var wanted = facts(ridges.get(0)).drawing().marks().stream().filter(m -> m.planned() == 26);
+    var moved = facts(ridges.get(2)).drawing().marks().stream().filter(m -> m.planned() == 26);
+
+    // The line is straight along x, so two stations back is two columns back.
+    assertEquals(
+        wanted.map(mark -> List.of(mark.x() - 2, mark.z())).toList(),
+        moved.map(mark -> List.of(mark.x(), mark.z())).toList());
+  }
+
+  @Test
+  void tellsEachOfTwoSupportsFromItsOwnCap() throws Exception {
+    var solve = UnevenBridges.twoCaps();
+
+    assertEquals(
+        List.of(
+            "The support wanted at station 14 rests on rock, which takes every leg.",
+            "The support wanted at station 26 rests on rock, which takes every leg."),
+        findings(report(solve)));
+    assertEquals(review(solve.review()), findings(report(solve)));
+  }
+
+  @Test
   void saysOfEveryTypeOverUnevenGroundWhatTheReviewSays() throws Exception {
     var solves = UnevenBridges.everyType();
     var told = new ArrayList<String>();
