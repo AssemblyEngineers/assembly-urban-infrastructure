@@ -112,7 +112,7 @@ def up(online):
     sandbox._compose = with_recorder
     sandbox.create(mod, runtime)
     sandbox.write_world(world_archive(world))
-    sandbox.write_world(tour.datapack(version))
+    sandbox.write_world(tour.datapack(version, answered()))
     sandbox.start()
     sandbox.configure(world["box"])
 
@@ -130,6 +130,12 @@ def entries():
     if not WALK.is_file():
         return []
     return [json.loads(line) for line in WALK.read_text(encoding="utf-8").splitlines()]
+
+
+def answered():
+    """The titles of the stops that somebody has answered for."""
+    numbers = {entry["stop"] for entry in entries() if entry["kind"] == "answer"}
+    return {tour.STOPS[number - 1].title for number in numbers if number}
 
 
 def described(entry):

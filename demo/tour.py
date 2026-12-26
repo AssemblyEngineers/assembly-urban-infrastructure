@@ -104,8 +104,41 @@ STOPS = (
             View("on the deck", (172, 12, 152), (217, 14, 152), True),
         ),
     ),
+    Stop(
+        "Hump",
+        "plain stone, lamps",
+        "ASS-232",
+        (0, 159, 176, 207),
+        "Does it rise and fall evenly, and is the level part on top right?",
+        (
+            View("from the side", (30, 30, 207), (76, 13, 192)),
+            View("on the deck", (20, 13, 192), (76, 20, 192), True),
+        ),
+    ),
+    Stop(
+        "S curve",
+        "modern concrete, lamps",
+        "ASS-232",
+        (0, 271, 208, 271),
+        "Two bends in one climb: do the parapets stay whole through both?",
+        (
+            View("from the side", (28, 36, 262), (84, 20, 236)),
+            View("on the deck", (50, 18, 216), (74, 20, 222), True),
+        ),
+    ),
+    Stop(
+        "Steep ramp",
+        "plain stone, lamps",
+        "ASS-232",
+        (160, 271, 176, 207),
+        "This climbs 1 block in 4. Is that too steep to build, or fine if you ask for it?",
+        (
+            View("from the side", (172, 32, 207), (220, 18, 191)),
+            View("on the deck", (176, 13, 192), (264, 34, 192), True),
+        ),
+    ),
 )
-START = View("start", (118, 60, 176), (150, 10, 70))
+START = View("start", (-12, 70, 136), (110, 10, 136))
 # One trigger carries every click. A view is 10 * stop + view, and these are below the first.
 LIST, WALK, FLY = 1, 2, 3
 # An answer is one of these plus its stop, since a player may have flown on before they click.
@@ -174,14 +207,16 @@ def stop_menu(number, stop):
     ]
 
 
-def list_menu(version):
+def list_menu(version, seen):
+    """The list of stops. One that nobody has answered for is new, unless nobody ever answered."""
     lines = [
         tell(""),
         tell(text("Bridges to look at", "gold", bold=True), text(f"  built from {version}", "gray")),
     ]
     for number, stop in enumerate(STOPS, 1):
         entry = button(f"{number}  {stop.title}", view_number(number, 1), "aqua", stop.question)
-        lines.append(tell(entry, text(f"  {stop.kit}", "gray")))
+        new = [text("  new", "green", bold=True)] if seen and stop.title not in seen else []
+        lines.append(tell(entry, text(f"  {stop.kit}", "gray"), *new))
     lines += [
         tell(text("Click a stop, or start at 1. Anything you type in chat is saved with the place.")),
         tell(
@@ -193,8 +228,9 @@ def list_menu(version):
     return lines
 
 
-def functions(version):
-    """The datapack's functions by name, each a list of commands."""
+def functions(version, seen=()):
+    """The datapack's functions by name, each a list of commands. `seen` holds the titles of the
+    stops that somebody has answered for."""
     made = {
         "load": [
             "scoreboard objectives add demo trigger",
@@ -218,7 +254,7 @@ def functions(version):
             *go(START),
             "function demo:list",
         ],
-        "list": list_menu(version),
+        "list": list_menu(version, seen),
         "click": [],
         "where": [],
         "good": [
@@ -272,10 +308,10 @@ def functions(version):
     return made
 
 
-def datapack(version):
+def datapack(version, seen=()):
     """The datapack as a tar archive to unpack in the server's /data."""
     files = {"pack.mcmeta": json.dumps({"pack": {"pack_format": 15, "description": "Demo tour"}})}
-    for name, commands in functions(version).items():
+    for name, commands in functions(version, seen).items():
         files[f"data/demo/functions/{name}.mcfunction"] = "\n".join(commands) + "\n"
     for tag in ("load", "tick"):
         files[f"data/minecraft/tags/functions/{tag}.json"] = json.dumps({"values": [f"demo:{tag}"]})

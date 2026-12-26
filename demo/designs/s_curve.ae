@@ -1,0 +1,16 @@
+# Two bends in one climb of 31 blocks.
+bridge s_curve {
+  path = [[8, 8, 216], [70, 18, 216], [70, 24, 256], [162, 39, 256]]
+  radius = [16, 16]
+  width = 9
+  type = std_bents
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+fixtures s_curve_lamps {
+  carries = s_curve
+  slot = parapet
+  part = lamp_single
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+  every = 12
+}

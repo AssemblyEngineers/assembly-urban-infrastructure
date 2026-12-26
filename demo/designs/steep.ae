@@ -1,0 +1,14 @@
+# As steep as 1 in 4, which the design has to ask for.
+bridge steep {
+  path = [[164, 8, 192], [264, 33, 192]]
+  width = 5
+  type = std_piers
+  max_grade = 1/4
+}
+
+fixtures steep_lamps {
+  carries = steep
+  slot = parapet
+  part = lamp_single
+  every = 12
+}

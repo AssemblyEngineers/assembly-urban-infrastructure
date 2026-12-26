@@ -1,0 +1,13 @@
+# Up, level for 16 blocks, and down again over flat ground.
+bridge hump {
+  path = [[8, 8, 192], [68, 18, 192], [84, 18, 192], [144, 8, 192]]
+  width = 7
+  type = std_bents
+}
+
+fixtures hump_lamps {
+  carries = hump
+  slot = parapet
+  part = lamp_single
+  every = 12
+}
