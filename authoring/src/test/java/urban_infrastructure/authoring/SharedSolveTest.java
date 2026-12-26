@@ -30,6 +30,7 @@ final class SharedSolveTest {
           "Members",
           "PartClasses",
           "SectionLayout",
+          "StepBlocks",
           "StructureType",
           "TypeDeck",
           "TypeKinds",

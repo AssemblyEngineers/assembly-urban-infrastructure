@@ -9,9 +9,11 @@
 kit plain_stone {
   version = 1
   roles = {
-    # The deck of a bridge, its curb and parapet, and the gate that holds back water.
+    # The deck of a bridge, its curb and parapet, and the gate that holds back water. curb_step
+    # stands where the deck steps.
     deck = "minecraft:stone_bricks"
     curb = "minecraft:polished_andesite_slab[type=top]"
+    curb_step = "minecraft:polished_andesite"
     parapet = "minecraft:stone_brick_wall"
     gate = "minecraft:dark_oak_planks"
     # What holds a bridge up, and its shape.

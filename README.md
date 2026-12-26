@@ -105,6 +105,11 @@ hanger.
 
 A [bridge](#bridges) that names no kit is built of plain stone.
 
+Where a bridge's own deck steps, a kit can say what stands at the edge apart from the rest of it: a
+role `curb_step` beside `curb`, or a `_step` role beside any role of the deck's section. Both shipped
+kits draw the curb as a top slab and close the steps with a full block. [The edge of a
+step](docs/types.md#the-edge-of-a-step) says which blocks take it.
+
 To change a kit, copy it into the site and name the copy, with `DIGEST` as
 [above](#copy-a-type).
 

@@ -1,5 +1,7 @@
 package urban_infrastructure.authoring;
 
+import java.util.Set;
+import java.util.TreeSet;
 import org.assemblyengine.extension.api.Name;
 
 /// Every name that a type asks its kit for. They are all asked before anything is built, so that a
@@ -10,6 +12,9 @@ import org.assemblyengine.extension.api.Name;
 final class KitNames {
   private final Frame frame;
   private final TypeSpec spec;
+
+  /// The roles asked for so far. Names are compared by their text.
+  private final Set<String> roles = new TreeSet<>();
 
   private KitNames(Frame frame) {
     this.frame = frame;
@@ -32,6 +37,10 @@ final class KitNames {
     sections();
     supports();
     spec.abutment().ifPresent(abutment -> role(abutment, "abutment", -1, "abutment"));
+    // A carried deck's edge is the road's own, so only a deck of the bridge's own has step roles.
+    if (frame.request.deck() instanceof TypeDeck.Own) {
+      StepBlocks.require(frame, roles);
+    }
   }
 
   private void wall() {
@@ -112,5 +121,6 @@ final class KitNames {
 
   private void role(Name name, String member, int row, String field) {
     frame.role(name, member, row, field);
+    roles.add(name.text());
   }
 }

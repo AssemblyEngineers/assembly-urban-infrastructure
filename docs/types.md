@@ -117,6 +117,40 @@ These joining cells count for nothing else. A lowest cell, here, in a soffit or 
 support, is taken without them. The deck of a host is read as it stands. Nothing else is joined, so
 the foot of a wall, the lining of a tunnel and the cap of a support change height in a plain step.
 
+### The edge of a step
+
+A kit may give a role of a bridge's deck section a second one, its step role, with `_step` after the
+name, such as `curb_step` beside `curb`. It says what stands at the edge where the deck steps. A curb
+that is a top slab leaves a half block of air under itself over the lower level, and a full block as
+`curb_step` closes it.
+
+A column of the deck has a step where a column that shares a side with it has a lower surface, read
+from the blocks as they are built. A column that the section gives no surface has none. In such a
+column, each block of `curb` that stands higher than `curb` does in the lowest of those takes
+`curb_step`. Where the section draws the role in several rows, its lowest row counts. So over a step
+of one block the column's own curb changes, and the cell that joins the climb, level with the lower
+curb, stays. Over a step of more blocks, the joining cells above the lower curb change too.
+
+* It is decided for each column, not for each station. In a bend one station has several columns at
+  the outer edge, and only those beside the lower level change.
+* The step block is laid as the kit writes it. It is not turned to the line, so give it a block that
+  looks the same every way, such as a full block.
+* It is a block of the deck's edge like the one it replaces, to the check and to everything that
+  stands on it. Slots keep their places.
+* Where the line passes over itself, a deck further down than `max_step` lets a step be
+  is another pass of the line and not a step.
+* A gap takes blocks away and changes none, so a block beside a gap is as on the whole deck.
+* Over a step of more than one block, only the blocks that the deck already has change. No block is
+  added where a column has none.
+* Only a bridge with a deck of its own has it. The edge of a carried deck is the host's.
+* A kit without a step role is drawn as without this rule, and so is a level line.
+* A role whose own name ends in `_step` and that a section draws is drawn like any other. Where the
+  same section also draws the role it names before the `_step`, it is that role's step role too.
+
+A step role that would never be drawn stops the solve of a bridge with a deck of its own: no section
+or part of the kit draws it, the type does not name it, and no section of the kit draws the role it
+belongs to. A section without the role is fine where another section of the kit has it.
+
 ### Places along the line
 
 A fraction from 0 to 1 names a place along a structure: 0 is its first station, 1 its last, and the

@@ -48,6 +48,10 @@ final class Frame {
   /// A bridge's own deck as drawn without its gaps, null where it has none.
   Columns wholeDeck;
 
+  /// The role of the deck's section that is drawn with the block of its step role, null as a rule.
+  /// [StepBlocks] draws the deck by itself with it, to find the blocks of the role.
+  Name atStep;
+
   /// The offsets at which a bridge's own deck has a surface.
   final Set<Long> surfaced = new HashSet<>();
 
@@ -298,7 +302,11 @@ final class Frame {
     List<Section> built = sections.get(wanted);
     if (built == null) {
       KitPainter painter =
-          (_, state) -> java.util.Optional.of(part(PartClasses.Kind.STRUCTURE, rank, state));
+          (paint, state) -> {
+            BlockState block =
+                paint.equals(atStep) ? request.kit().role(StepBlocks.step(paint)) : state;
+            return java.util.Optional.of(part(PartClasses.Kind.STRUCTURE, rank, block));
+          };
       built = request.kit().section(section, heading, slope.rise(), slope.run(), painter);
       sections.put(wanted, built);
     }

@@ -1,0 +1,343 @@
+package urban_infrastructure.authoring;
+
+import earthworks.authoring.Refusal;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.authoring.api.Lowering;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.kit.Kit;
+import org.assemblyengine.extension.api.kit.KitPainter;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Key;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.lowering.Place;
+import org.assemblyengine.extension.api.lowering.Section;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.extension.api.space.Side;
+import urban_infrastructure.SolvedCell;
+import urban_infrastructure.StructureForms;
+
+/// What stands at the edge of a step of a bridge's own deck. A kit may give a role of the deck's
+/// section a second one, its step role, with `_step` after the name. Where the deck steps, each
+/// block of the role that stands higher than the role does in a lower column beside it takes the
+/// step role's block, as the kit writes it. `docs/types.md` states the rule.
+///
+/// The Engine lays a section over a station's whole stretch, and beside a bend also fills the holes
+/// between sections, so which block is of which role and which column it is in are read from its
+/// lowering. The blocks that change are saved one by one, and the sweep stays as it is.
+final class StepBlocks {
+  private static final String SUFFIX = "_step";
+
+  private static final Comparator<Position> ORDER =
+      Comparator.comparingLong(Position::x)
+          .thenComparingLong(Position::z)
+          .thenComparingLong(Position::y);
+
+  /// The steps to the four columns that share a side with a column.
+  private static final List<Position> SIDES =
+      List.of(
+          new Position(-1, 0, 0),
+          new Position(1, 0, 0),
+          new Position(0, 0, -1),
+          new Position(0, 0, 1));
+
+  private final Frame frame;
+
+  private StepBlocks(Frame frame) {
+    this.frame = frame;
+  }
+
+  /// The name of a role's step role.
+  static Name step(Name role) {
+    return new Name(role.text() + SUFFIX);
+  }
+
+  /// Stops on a step role that would never be drawn: nothing draws it as a role of its own, and no
+  /// section of the kit draws the role it is the step role of. A section without that role is fine
+  /// where another section of the kit has it.
+  ///
+  /// @param asked the roles that the type names
+  static void require(Frame frame, Set<String> asked) {
+    Kit kit = frame.request.kit();
+    List<Name> steps = kit.roles().stream().filter(role -> role.text().endsWith(SUFFIX)).toList();
+    if (steps.isEmpty()) {
+      return;
+    }
+
+    var sectioned = new TreeSet<String>();
+    for (Name section : kit.sections()) {
+      east(
+          kit,
+          section,
+          (paint, _) -> {
+            if (kit.hasRole(paint)) {
+              sectioned.add(paint.text());
+            }
+            return Optional.empty();
+          });
+    }
+
+    for (Name step : steps) {
+      String role = step.text().substring(0, step.text().length() - SUFFIX.length());
+      if (sectioned.contains(role)
+          || sectioned.contains(step.text())
+          || asked.contains(step.text())
+          || inAPart(kit, step)) {
+        continue;
+      }
+      Position at = frame.request.line().stations().get(frame.first);
+      throw new Refusal(
+              "The "
+                  + frame.kit()
+                  + " has the role "
+                  + step.text()
+                  + " and no section of it draws a role "
+                  + role
+                  + ", so "
+                  + step.text()
+                  + " would never be drawn. Draw "
+                  + role
+                  + " in the deck's section, or take "
+                  + step.text()
+                  + " out of the kit.",
+              new Box(at, at))
+          .at(DeckLayout.kitSubject(frame.request.line()));
+    }
+  }
+
+  /// Saves, over a finished bridge with a deck of its own, the block of the step role for each
+  /// block of its role at the edge of a step. A level line has no step, and a section without a
+  /// role that has a step role leaves the cells as they are.
+  ///
+  /// @param sweep the finished sweep
+  /// @param cells the cells saved so far, in which this replaces and adds
+  static void set(Frame frame, TypeDeck.Own own, Form.Sweep sweep, List<SolvedCell> cells) {
+    List<Position> stations = frame.request.line().stations();
+    if (stations.stream().allMatch(at -> at.y() == stations.getFirst().y())) {
+      return;
+    }
+    var blocks = new StepBlocks(frame);
+    Map<String, Long> rows = blocks.rows(own.section());
+    if (rows.isEmpty()) {
+      return;
+    }
+
+    Map<Position, Part> steps = blocks.steps(rows, sweep, cells);
+    cells.removeIf(cell -> steps.containsKey(cell.at()));
+    steps.forEach((at, part) -> cells.add(new SolvedCell(at, null, part)));
+  }
+
+  /// The roles of a section that have a step role, each with the lowest row it is drawn in.
+  private Map<String, Long> rows(Name section) {
+    Kit kit = frame.request.kit();
+    var roles = new TreeSet<String>();
+    for (Name role : kit.roles()) {
+      roles.add(role.text());
+    }
+
+    var rows = new TreeMap<String, Long>();
+    var stone = new BlockState("minecraft:stone", Map.of());
+    // The part of each cell is tagged with what paints it, so that the sections say where.
+    KitPainter named =
+        (paint, _) -> Optional.of(Part.of(frame.request.roles().body(), paint.text(), stone));
+    for (Section cell : east(kit, section, named)) {
+      String paint = cell.part().tag();
+      if (roles.contains(paint) && roles.contains(paint + SUFFIX)) {
+        rows.merge(paint, cell.up(), Math::min);
+      }
+    }
+    return rows;
+  }
+
+  /// A section as the kit writes it, for a line running east, which turns no block.
+  private static List<Section> east(Kit kit, Name section, KitPainter painter) {
+    try {
+      return kit.section(section, Side.EAST, 0, 1, painter);
+    } catch (LoweringRefusal refused) {
+      throw new IllegalStateException("a section is turned for a line running east", refused);
+    }
+  }
+
+  private static boolean inAPart(Kit kit, Name role) {
+    var painted = new TreeSet<String>();
+    for (Name part : kit.parts()) {
+      kit.part(
+          part,
+          (paint, _) -> {
+            painted.add(paint.text());
+            return Optional.empty();
+          });
+    }
+    return painted.contains(role.text());
+  }
+
+  /// The blocks that stand at a step, each with its part as it is to be. A role's blocks are those
+  /// that the sweep sets otherwise when the role is drawn with its step role's block.
+  private Map<Position, Part> steps(
+      Map<String, Long> rows, Form.Sweep sweep, List<SolvedCell> cells) {
+    var steps = new TreeMap<Position, Part>(ORDER);
+    // The plan of a bridge that the Engine does not lower is refused, so nothing is changed.
+    Lowering lowering =
+        frame.request.lower().apply(StructureForms.forms(Closing.bare(sweep), cells));
+    if (!(lowering instanceof Lowered finished)) {
+      return steps;
+    }
+    Map<Position, LoweredCell> built = finished.cells();
+    Map<Position, TreeSet<Long>> surfaces = surfaces(finished);
+    Form.Sweep bare = Closing.bare(sweep);
+    Map<Position, LoweredCell> plain = lowered(bare);
+
+    rows.forEach((role, row) -> {
+      BlockState block = frame.request.kit().role(step(new Name(role)));
+      lowered(painted(bare, new Name(role)))
+          .forEach((at, stepped) -> {
+            LoweredCell before = plain.get(at);
+            LoweredCell now = built.get(at);
+            // Where two sections share a block, the Engine can fill one of another role otherwise.
+            boolean ofTheRole =
+                before != null
+                    && !before.state().equals(stepped.state())
+                    && stepped.part().orElseThrow().content().equals(block);
+            if (!ofTheRole
+                || now == null
+                || !DeckGaps.deck(now)
+                || !now.state().equals(before.state())) {
+              return;
+            }
+
+            OptionalLong lower = lowerBeside(at, surfaces);
+            if (lower.isPresent() && at.y() > lower.getAsLong() + row) {
+              Part part = now.part().orElseThrow();
+              steps.put(at, Part.of(part.role(), part.tag(), block));
+            }
+          });
+    });
+    return steps;
+  }
+
+  /// The blocks of a sweep by themselves.
+  private Map<Position, LoweredCell> lowered(Form.Sweep sweep) {
+    Lowering lowering = frame.request.lower().apply(StructureForms.forms(sweep, List.of()));
+    return lowering instanceof Lowered lowered ? lowered.cells() : Map.of();
+  }
+
+  /// The sweep with each block of a role in its deck set to the block of the step role. Which those
+  /// are comes from the deck drawn again with the role painted so. Only what the deck's sections
+  /// hold changes, at every station alike, so the Engine lays each block where it laid it before.
+  private Form.Sweep painted(Form.Sweep sweep, Name role) {
+    Columns deck = DeckLayout.painted(frame.spec, frame.request.withoutGaps(), role);
+    var keys = new ArrayList<Key>();
+    for (Key key : sweep.keys()) {
+      int station = Math.toIntExact(((Place.Station) key.at()).index());
+      var sections = new ArrayList<Section>();
+      for (Section section : key.sections()) {
+        if (TypeLayout.ownDeckTags().contains(section.part().tag())) {
+          sections.addAll(painted(section, deck.at(section.across(), station)));
+        } else {
+          sections.add(section);
+        }
+      }
+      keys.add(new Key(key.at(), sections));
+    }
+    return new Form.Sweep(
+        sweep.path(),
+        sweep.radii(),
+        sweep.laying(),
+        sweep.profile(),
+        sweep.slots(),
+        keys,
+        sweep.braces());
+  }
+
+  /// A section of the deck as runs of one block each, the blocks being those of the column as it is
+  /// painted.
+  private static List<Section> painted(Section section, List<Columns.Span> column) {
+    var runs = new ArrayList<Section>();
+    Part part = section.part();
+    for (long up = section.up(); up <= section.toUp(); up++) {
+      long height = up;
+      BlockState block =
+          column.stream()
+              .filter(span -> span.bottom() <= height && height <= span.top())
+              .map(span -> span.part().content())
+              .findFirst()
+              .orElse(part.content());
+      Section last = runs.isEmpty() ? null : runs.getLast();
+      if (last != null && last.part().content().equals(block)) {
+        runs.set(
+            runs.size() - 1,
+            new Section(section.across(), last.up(), up, last.part(), section.name()));
+      } else {
+        Part repainted = Part.of(part.role(), part.tag(), block);
+        runs.add(new Section(section.across(), up, up, repainted, section.name()));
+      }
+    }
+    return runs;
+  }
+
+  /// The heights of the deck's surface blocks in each column that has one, by the column at height
+  /// 0. That is not the line's height everywhere: where two stations share a column, the edge of
+  /// the lower one takes the block of the higher one's surface.
+  private static Map<Position, TreeSet<Long>> surfaces(Lowered finished) {
+    var surfaces = new TreeMap<Position, TreeSet<Long>>(ORDER);
+    for (Position at : TypeLayout.surface(finished, TypeLayout.ownDeckTags())) {
+      surfaces.computeIfAbsent(column(at), _ -> new TreeSet<>()).add(at.y());
+    }
+    return surfaces;
+  }
+
+  /// The height of the lowest deck that steps down from the deck at a block, empty where none does.
+  /// Where the line passes over itself a column holds two decks, so a column beside is read at the
+  /// height nearest to this one, and a deck further down than a step may be is another pass.
+  private OptionalLong lowerBeside(Position at, Map<Position, TreeSet<Long>> surfaces) {
+    TreeSet<Long> own = surfaces.get(column(at));
+    Long under = own == null ? null : own.floor(at.y());
+    if (under == null) {
+      return OptionalLong.empty();
+    }
+    long level = top(own, under);
+    long most = frame.request.choices().maxStep();
+    return SIDES.stream()
+        .map(side -> surfaces.get(new Position(at.x() + side.x(), 0, at.z() + side.z())))
+        .filter(Objects::nonNull)
+        .mapToLong(beside -> nearest(beside, level))
+        .filter(beside -> beside < level && level - beside <= most)
+        .min();
+  }
+
+  /// The top of the unbroken run of surface blocks that holds the one at `from`.
+  private static long top(TreeSet<Long> heights, long from) {
+    long top = from;
+    while (heights.contains(top + 1)) {
+      top++;
+    }
+    return top;
+  }
+
+  /// Of the tops of a column's runs, the one nearest to a height, and of two as near the higher.
+  private static long nearest(TreeSet<Long> heights, long level) {
+    return heights.stream()
+        .filter(height -> !heights.contains(height + 1))
+        .min(
+            Comparator.<Long>comparingLong(height -> Math.abs(height - level))
+                .thenComparing(Comparator.reverseOrder()))
+        .orElseThrow();
+  }
+
+  private static Position column(Position at) {
+    return new Position(at.x(), 0, at.z());
+  }
+}

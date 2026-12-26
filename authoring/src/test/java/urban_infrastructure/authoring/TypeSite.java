@@ -255,6 +255,7 @@ final class TypeSite {
             (_, method, arguments) ->
                 switch (method.getName()) {
                   case "name" -> new Name("test");
+                  case "roles" -> List.of();
                   case "hasRole", "hasBrace", "hasSection" ->
                       !left.contains(((Name) arguments[0]).text());
                   case "role" -> block((Name) arguments[0]);

@@ -1140,7 +1140,11 @@ def supports_from_a_start(runtime, target):
 
 
 # The deck blocks of the default kit at the height of the deck: its curbs and what lies between.
-DECK_BLOCKS = ("minecraft:polished_andesite_slab", "minecraft:stone_bricks")
+DECK_BLOCKS = (
+    "minecraft:polished_andesite_slab",
+    "minecraft:polished_andesite",
+    "minecraft:stone_bricks",
+)
 CLIMB = PROOF_CASES["climbing-curve"]
 # The box of the proof case, in place of that of the fixture site.
 CLIMB_BOUNDS = ("max = [31, 8, 31]", "max = [95, 47, 63]")

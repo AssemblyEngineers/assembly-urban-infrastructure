@@ -17,7 +17,7 @@ A site writes `"urban_infrastructure:kits/modern_concrete.aekit"`.
 | Color | Block | Used by |
 | --- | --- | --- |
 | ![light_gray_concrete](kits/colors/light_gray_concrete.svg) | `light_gray_concrete` | `deck`, `pier`, `leg`, `bearing`, `springing`, `anchorage`, `wall`, `lining`, brace `post`, brace `web`, brace `web_joint` |
-| ![smooth_stone_slab](kits/colors/smooth_stone_slab.svg) | `smooth_stone_slab` | `curb` |
+| ![smooth_stone_slab](kits/colors/smooth_stone_slab.svg) | `smooth_stone_slab` | `curb`, `curb_step` |
 | ![gray_stained_glass_pane](kits/colors/gray_stained_glass_pane.svg) | `gray_stained_glass_pane` | `parapet` |
 | ![iron_block](kits/colors/iron_block.svg) | `iron_block` | `gate` |
 | ![gray_concrete](kits/colors/gray_concrete.svg) | `gray_concrete` | `footing`, `band`, `invert`, `floor` |
@@ -157,10 +157,10 @@ A site writes `"urban_infrastructure:kits/plain_stone.aekit"`.
 | --- | --- | --- |
 | ![stone_bricks](kits/colors/stone_bricks.svg) | `stone_bricks` | `deck`, `pier`, `leg`, `bearing`, `springing`, `tower`, `wall`, `lining`, brace `post` |
 | ![polished_andesite_slab](kits/colors/polished_andesite_slab.svg) | `polished_andesite_slab` | `curb`, brace `crossbeam` |
+| ![polished_andesite](kits/colors/polished_andesite.svg) | `polished_andesite` | `curb_step`, `cap`, `beam`, `anchorage`, `band`, `tunnel_rib`, `sill`, brace `crossbeam`, brace `crossbeam_joint` |
 | ![stone_brick_wall](kits/colors/stone_brick_wall.svg) | `stone_brick_wall` | `parapet`, brace `post` |
 | ![dark_oak_planks](kits/colors/dark_oak_planks.svg) | `dark_oak_planks` | `gate`, `chord` |
 | ![cobblestone](kits/colors/cobblestone.svg) | `cobblestone` | `footing`, `invert`, `floor` |
-| ![polished_andesite](kits/colors/polished_andesite.svg) | `polished_andesite` | `cap`, `beam`, `anchorage`, `band`, `tunnel_rib`, `sill`, brace `crossbeam`, brace `crossbeam_joint` |
 | ![smooth_stone](kits/colors/smooth_stone.svg) | `smooth_stone` | `rib`, `plinth`, `coping`, `portal` |
 | ![iron_bars](kits/colors/iron_bars.svg) | `iron_bars` | `cable`, brace `hanger`, brace `hanger_joint` |
 | ![glowstone](kits/colors/glowstone.svg) | `glowstone` | `lamp_light` |

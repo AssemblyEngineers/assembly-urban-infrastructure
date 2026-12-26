@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.StopSubject;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
@@ -66,6 +67,15 @@ final class DeckLayout {
       return TypeLayout.surface(lowered, TypeLayout.ownDeckTags());
     }
     throw new IllegalArgumentException("the deck cannot be laid");
+  }
+
+  /// The cells of the deck of its own that the request draws, by itself, with one role drawn in the
+  /// block of its step role.
+  static Columns painted(TypeSpec spec, TypeRequest request, Name atStep) {
+    var frame = new Frame(spec, request);
+    frame.atStep = atStep;
+    of(frame);
+    return frame.columns;
   }
 
   /// The lowest cell of the deck at a line station, joining cells aside.
@@ -156,7 +166,7 @@ final class DeckLayout {
   /// Where a stop about the deck's section is shown: at the structure's `kit`. The Engine fails a
   /// solve whose stop names a member that the element does not have, so a line that is not a
   /// structure's, such as a host's, is shown at the member that gives it.
-  private static StopSubject kitSubject(StructureLine line) {
+  static StopSubject kitSubject(StructureLine line) {
     return line.ofStructure()
         ? new StopSubject(line.source().element(), StructureMembers.KIT.name())
         : line.source();

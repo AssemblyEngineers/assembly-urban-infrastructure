@@ -455,6 +455,10 @@ public final class TypeLayout {
           .ifPresent(
               ungapped -> DeckGaps.settle(frame, ungapped, swept.sweep(), braces.cells(), cells));
     }
+    if (frame.spec.kind() == StructureType.Kind.BRIDGE
+        && frame.request.deck() instanceof TypeDeck.Own own) {
+      StepBlocks.set(frame, own, line.sweep(), cells);
+    }
     CheckMembers members =
         switch (frame.spec.kind()) {
           case BRIDGE -> Members.of(frame, drawn, supports, braces);
