@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.LongBinaryOperator;
+import java.util.function.LongPredicate;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -63,6 +64,38 @@ public final class UnevenBridges {
   private static BridgeSite middle(long length) {
     BridgeSite site = BridgeSite.straight("std_bents", length);
     site.ground = (x, _) -> Math.abs(2 * x - length) <= 7 ? 61 : valley(x, length);
+    return site;
+  }
+
+  /// Bents with `spacing = fixed`, wanted over the stations 5, 17 and 29 and the one after each:
+  /// one that a keep box moves over a valley, one under whose cap a ridge of rock stands, and that
+  /// one moved back along the ridge.
+  public static List<Solve> fromAStart() {
+    BridgeSite moved = started(x -> false);
+    moved.bridge.put("keep", List.of(new Box(new Position(17, 0, -9), new Position(17, 63, 9))));
+    LongPredicate ridge = x -> x >= 25 && x <= 34;
+    BridgeSite shifted = started(ridge);
+    shifted.bridge.put("keep", List.of(new Box(new Position(30, 0, -9), new Position(30, 63, 9))));
+    return List.of(
+        solve("moved from a start", moved),
+        solve("a start with the cap on rock", started(ridge)),
+        solve("moved from a start with the cap on rock", shifted));
+  }
+
+  private static BridgeSite started(LongPredicate ridge) {
+    BridgeSite site = BridgeSite.straight("started", 40);
+    site.types =
+        TypeSources.library()
+            + """
+            bridge_type started {
+              guides = [{ name = edge side = both }]
+              supports = [
+                { part = leg every = 12 spacing = fixed start = 5 side = both cap = cap
+                  cap_deep = 2 footing = footing }
+              ]
+            }
+            """;
+    site.ground = (x, _) -> ridge.test(x) ? 61 : valley(x, 40);
     return site;
   }
 

@@ -99,20 +99,42 @@ final class TypePicture {
     type.records("supports").stream()
         .filter(support -> support.word("every").isPresent())
         .findFirst()
-        .ifPresent(support -> dividers.addAll(places(support)));
+        .ifPresent(support ->
+            // A support at an end of the picture divides nothing.
+            places(support).stream()
+                .filter(place -> place > 0 && place < LENGTH)
+                .forEach(dividers::add));
     dividers.add((double) LENGTH);
   }
 
-  /// Where the type wants a support: once at `at`, or at about every `every` stations.
+  /// Where the type wants a support: once at `at`, or repeated `every` stations.
   private List<Double> places(DesignText.Fields support) {
     Optional<String> every = support.word("every");
     if (every.isEmpty()) return List.of(number(support, "at", 0.5) * LENGTH);
+    if (support.word("spacing").filter("fixed"::equals).isPresent()) {
+      return fixedPlaces(support, number(every.get()));
+    }
     int bays = bays(LENGTH, number(every.get()));
     // Supports too far apart for the picture to hold one are drawn as two, to show their shape.
     if (bays == 1) bays = 3;
     var places = new ArrayList<Double>();
     for (int i = 1; i < bays; i++) {
       places.add((double) LENGTH * i / bays);
+    }
+    return places;
+  }
+
+  /// The places of a support with `spacing = fixed` that hold the whole of it on the picture.
+  private static List<Double> fixedPlaces(DesignText.Fields support, double every) {
+    if (!(every >= 1)) throw new IllegalArgumentException("a spacing is at least 1");
+    double thick = number(support, "long", 2);
+    // Of an even length, the earlier of the two middle stations is at the place.
+    double before = Math.floor((thick - 1) / 2);
+    var places = new ArrayList<Double>();
+    for (double place = number(support, "start", 0);
+        place - before + thick <= LENGTH + 1;
+        place += every) {
+      if (place >= before) places.add(place);
     }
     return places;
   }

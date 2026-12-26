@@ -135,6 +135,25 @@ final class InspectorReviewTest {
   }
 
   @Test
+  void saysWhereASupportFromAStartWasMovedToAsTheReviewDoes() throws Exception {
+    var told = new ArrayList<String>();
+    for (UnevenBridges.Solve solve : UnevenBridges.fromAStart()) {
+      var said = review(solve.review()).stream().map(InspectorReviewTest::known).toList();
+
+      assertEquals(said, findings(report(solve)), solve.name());
+      told.addAll(said);
+    }
+
+    assertEquals(
+        List.of(
+            "The support wanted at station 18 stands at station 20: a keep box is in the way.",
+            "The support wanted at station 29 rests on rock, which takes every leg.",
+            "The support wanted at station 29 stands at station 28. It rests on rock, which takes"
+                + " every leg."),
+        told);
+  }
+
+  @Test
   void tellsTwoSupportsWantedAtOneStationWhereEachStands() throws Exception {
     var solve = UnevenBridges.twoAtOneStation();
 
