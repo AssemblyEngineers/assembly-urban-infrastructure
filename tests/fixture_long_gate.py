@@ -14,6 +14,7 @@ from fixture_ae import run
 from fixture_bridge import CHECKED
 from fixture_capture import AIR, planned_cells, save_capture
 from fixture_kits import with_hand_built
+from fixture_measure import every, mirrored
 from fixture_publication import private_site
 from fixture_viaduct import plan, prepare, runs, saved, solve
 from gate_capture import SOURCE, Capture
@@ -87,20 +88,6 @@ def settles(ae, site, inputs, cells):
 
 def blocks(cells):
     return {at: cell["to"]["block"] for at, cell in cells.items() if "to" in cell}
-
-
-def every(places, first, last, step):
-    """The places stand at one spacing from the first to the last, with none missing or added."""
-    assert sorted(places) == list(range(first, last + 1, step)), sorted(places)
-
-
-def mirrored(held, axis, twice):
-    """Each block has the same block across from it. `twice` is the two places' sum. The measures
-    of one side then hold for the other."""
-    for at, block in held.items():
-        across = list(at)
-        across[axis] = twice - at[axis]
-        assert held.get(tuple(across)) == block, (at, block, held.get(tuple(across)))
 
 
 def leaves_the_water(cells, start):
