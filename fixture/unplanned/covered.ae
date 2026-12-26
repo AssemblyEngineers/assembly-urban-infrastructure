@@ -25,13 +25,13 @@ bridge_type covered_rafters {
   braces = [
     { brace = post from = boards to = plate every = 4 },
     { brace = rafter joint = rafter_joint from = plate to = ridge every = 4 },
-    { brace = tie from = plate to = plate to_side = opposite every = 4 },
-    { brace = gable from = gable1 to = gable1 to_side = opposite at = 0 },
-    { brace = gable from = gable2 to = gable2 to_side = opposite at = 0 },
-    { brace = gable from = gable3 to = gable3 to_side = opposite at = 0 },
-    { brace = gable from = gable1 to = gable1 to_side = opposite at = 1 },
-    { brace = gable from = gable2 to = gable2 to_side = opposite at = 1 },
-    { brace = gable from = gable3 to = gable3 to_side = opposite at = 1 },
+    { brace = tie joint = rafter_joint from = plate to = plate to_side = opposite every = 4 },
+    { brace = gable joint = rafter_joint from = gable1 to = gable1 to_side = opposite at = 0 },
+    { brace = gable joint = rafter_joint from = gable2 to = gable2 to_side = opposite at = 0 },
+    { brace = gable joint = rafter_joint from = gable3 to = gable3 to_side = opposite at = 0 },
+    { brace = gable joint = rafter_joint from = gable1 to = gable1 to_side = opposite at = 1 },
+    { brace = gable joint = rafter_joint from = gable2 to = gable2 to_side = opposite at = 1 },
+    { brace = gable joint = rafter_joint from = gable3 to = gable3 to_side = opposite at = 1 },
     { brace = post from = middle to = ridge every = 4 }
   ]
 }

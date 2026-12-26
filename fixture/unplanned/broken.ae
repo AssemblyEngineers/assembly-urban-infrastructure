@@ -13,11 +13,13 @@ bridge_type ruined_arches {
     { name = under side = both across = -1 base = soffit up = -1 }
   ]
   supports = [
-    { part = pier at = 1/4 long = 3 wide = 3 footing = footing },
+    # Every pier has a leg counted from each edge, so that the legs stand under the ribs on a wider
+    # deck too. The two legs overlap on a deck up to 7 wide.
+    { part = pier at = 1/4 long = 3 side = both across = -1 wide = 3 footing = footing },
     # The stump of the middle pier stands on rock and stops short of the deck.
-    { part = pier at = 1/2 long = 3 wide = 3 rise = -7 footing = footing },
+    { part = pier at = 1/2 long = 3 side = both across = -1 wide = 3 rise = -7 footing = footing },
     # The far pier ends in the air.
-    { part = pier at = 3/4 long = 3 wide = 3 bearing = none down = 11 }
+    { part = pier at = 3/4 long = 3 side = both across = -1 wide = 3 bearing = none down = 11 }
   ]
   braces = [
     { brace = post from = first to = under every = 4 },

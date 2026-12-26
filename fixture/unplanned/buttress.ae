@@ -14,7 +14,9 @@ bridge_type buttressed_walk {
     { name = high side = right up = -2 }
   ]
   supports = [
-    { part = wall every = 4 long = 7 wide = 3 footing = footing },
+    # The wall, counted from each edge of the walk so that its faces stay one column inside them.
+    # The two sides overlap on a walk up to 7 wide.
+    { part = wall every = 4 long = 9 side = both across = -1 wide = 3 footing = footing },
     { name = pier part = pier every = 8 side = right across = 5 rise = -9 footing = footing },
     # A pinnacle on the outer column of each pier. It is as long as the pier, since a support's
     # thickness decides how many bays fit a length.

@@ -7,6 +7,7 @@ kit timber {
     deck = "minecraft:spruce_planks"
     pier = "minecraft:stone_bricks"
     boards = "minecraft:dark_oak_planks"
+    # A role is laid as it is written, so these logs lie along the line only on a line along x.
     frame = "minecraft:stripped_spruce_log[axis=x]"
     ridge_cap = "minecraft:stone_brick_slab"
     # The left slope climbs to the right of the line, which is south on a line heading east, and the

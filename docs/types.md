@@ -81,7 +81,9 @@ cell and rounds a half one way, so the cells of two mirrored lines can differ by
 passes exactly between two blocks.
 
 The structure's outermost columns are those of the deck of a bridge, the top of a wall without its
-coping, and the clear space of a tunnel. This is how one type fits decks of any width.
+coping, and the clear space of a tunnel. A thing placed from an edge stays with that edge on any
+width. A thing placed from the line, and how wide a thing is, do not change with the deck, so not
+every type fits every width.
 
 A thing more than one block wide has `wide` columns. At `center` they are centered on `across`, with
 the odd one to the right. At a side they run inward from `across`, so `across` is always the
@@ -1196,7 +1198,8 @@ structures that use them.
 
 The five types below are for structures that nobody planned for. Each is in a file of
 [`fixture/unplanned`](../fixture/unplanned/) with a bridge that uses it, and `planTest` solves, checks
-and plans all five as they are written here, on one stretch of ground. None needed a change of code.
+and plans all five as they are written here, on one stretch of ground. It also solves three of them
+again: wider, shorter or on a slant. None needed a change of code.
 They are examples and not part of the library. Copy one into a design file of a site, and give it a
 kit that has the names it uses.
 
@@ -1227,29 +1230,32 @@ bridge_type covered_rafters {
   braces = [
     { brace = post from = boards to = plate every = 4 },
     { brace = rafter joint = rafter_joint from = plate to = ridge every = 4 },
-    { brace = tie from = plate to = plate to_side = opposite every = 4 },
-    { brace = gable from = gable1 to = gable1 to_side = opposite at = 0 },
-    { brace = gable from = gable2 to = gable2 to_side = opposite at = 0 },
-    { brace = gable from = gable3 to = gable3 to_side = opposite at = 0 },
-    { brace = gable from = gable1 to = gable1 to_side = opposite at = 1 },
-    { brace = gable from = gable2 to = gable2 to_side = opposite at = 1 },
-    { brace = gable from = gable3 to = gable3 to_side = opposite at = 1 },
+    { brace = tie joint = rafter_joint from = plate to = plate to_side = opposite every = 4 },
+    { brace = gable joint = rafter_joint from = gable1 to = gable1 to_side = opposite at = 0 },
+    { brace = gable joint = rafter_joint from = gable2 to = gable2 to_side = opposite at = 0 },
+    { brace = gable joint = rafter_joint from = gable3 to = gable3 to_side = opposite at = 0 },
+    { brace = gable joint = rafter_joint from = gable1 to = gable1 to_side = opposite at = 1 },
+    { brace = gable joint = rafter_joint from = gable2 to = gable2 to_side = opposite at = 1 },
+    { brace = gable joint = rafter_joint from = gable3 to = gable3 to_side = opposite at = 1 },
     { brace = post from = middle to = ridge every = 4 }
   ]
 }
 ```
 
 The walls stand one column outside the deck (`across = 1` on a side), so the road keeps its width.
-The rafters are braces from a plate on each side to the ridge in the middle, and their `joint`
-closes the steps. The roof is a section of the kit drawn along the `ridge` guide, since a roof of
-stairs has a left and a right hand, which [a kit's section](#sections) draws and a guide does not.
-That section is as wide as it is drawn, so the type fits a deck 7 wide. The boards of the gables run
-between guides that build nothing. A brace whose end is moved away from a built guide with `from_up`
-or `from_across` still has to touch that guide, and an end on a guide that is not built only has to
-touch some block.
+The rafters are braces from a plate on each side to the ridge in the middle. A brace's `joint` closes
+the steps where it runs at a slant to the grid, which the tie beams and the gable boards do on a
+slanted line or a bend, so they name one too. The roof is a section of the kit drawn along the `ridge`
+guide, since a roof of stairs has a left and a right hand, which [a kit's section](#sections) draws
+and a guide does not. That section is as wide as it is drawn, so the type fits a deck 7 wide. The
+boards of the gables run between guides that build nothing. A brace whose end is moved away from a
+built guide with `from_up` or `from_across` still has to touch that guide, and an end on a guide that
+is not built only has to touch some block.
 
 The bridge names a kit of its own,
-[`timber`](../fixture/unplanned/data/kits/timber.aekit), since no shipped kit has a roof.
+[`timber`](../fixture/unplanned/data/kits/timber.aekit), since no shipped kit has a roof. A role is
+laid as the kit writes it, and `timber` writes its frame logs for a line along x. On a line along z
+the grain of the plates, the ridge and the stringers lies crosswise.
 
 ### A walled walk with flying buttresses
 
@@ -1267,7 +1273,9 @@ bridge_type buttressed_walk {
     { name = high side = right up = -2 }
   ]
   supports = [
-    { part = wall every = 4 long = 7 wide = 3 footing = footing },
+    # The wall, counted from each edge of the walk so that its faces stay one column inside them.
+    # The two sides overlap on a walk up to 7 wide.
+    { part = wall every = 4 long = 9 side = both across = -1 wide = 3 footing = footing },
     { name = pier part = pier every = 8 side = right across = 5 rise = -9 footing = footing },
     # A pinnacle on the outer column of each pier. It is as long as the pier, since a support's
     # thickness decides how many bays fit a length.
@@ -1284,14 +1292,19 @@ bridge_type buttressed_walk {
 ```
 
 This is a bridge type whose deck is the walk on top of a wall. No kind builds a
-[wall type](#wall-types) yet. The wall is a repeated support that is longer than the step from one to
-the next. Supports go down to bearing column by column, so the wall follows the ground, and the two
-abutments close its ends. A buttress is a brace from a support, the pier, to a guide on the face of
-the wall, and it is as thick along the line as the pier is long.
+[wall type](#wall-types) yet. The wall is a repeated support, 9 long every 4 stations, so that
+neighbors overlap and it has no gap at any length from 9 to 400 stations. Supports go down to bearing
+column by column, so the wall follows the ground, and the two abutments close its ends. A buttress is
+a brace from a support, the pier, to a guide on the face of the wall, and it is as thick along the
+line as the pier is long.
+
+The wall, the courses and the buttresses are all counted from the edges of the walk, so the type fits
+the widths that `plain_stone` draws, 5, 7 and 9. At 9 the wall is hollow along its middle, under the
+walk.
 
 The number of bays that [even spacing](#spacing) fits into a length depends on whether the thing is
-an odd or an even number of stations long. Two entries with the same `every` stand at the same places
-only when their `long` are both odd or both even, which is why the pinnacle is as long as its pier.
+an odd or an even number of stations long. Two entries with the same `every` can stand at different
+places when one `long` is odd and the other even, which is why the pinnacle is as long as its pier.
 
 ### A cable-stayed fan
 
@@ -1323,7 +1336,9 @@ bridge_type stayed_fan {
 
 The pylon stands a third of the way along, and each cable is a brace from the top of a leg to a
 girder, `reach` of the length along from it. A negative `reach` goes back. The legs stand outside the
-girders, so that a cable never comes over the road.
+girders, so that on a straight line a cable never comes over the road. On a bend the cable is still
+straight and the road is not, so it can cross over the road, and on a tight one the solve stops at
+`roadway_is_clear`.
 
 ### A bridge that floats
 
@@ -1365,11 +1380,13 @@ bridge_type ruined_arches {
     { name = under side = both across = -1 base = soffit up = -1 }
   ]
   supports = [
-    { part = pier at = 1/4 long = 3 wide = 3 footing = footing },
+    # Every pier has a leg counted from each edge, so that the legs stand under the ribs on a wider
+    # deck too. The two legs overlap on a deck up to 7 wide.
+    { part = pier at = 1/4 long = 3 side = both across = -1 wide = 3 footing = footing },
     # The stump of the middle pier stands on rock and stops short of the deck.
-    { part = pier at = 1/2 long = 3 wide = 3 rise = -7 footing = footing },
+    { part = pier at = 1/2 long = 3 side = both across = -1 wide = 3 rise = -7 footing = footing },
     # The far pier ends in the air.
-    { part = pier at = 3/4 long = 3 wide = 3 bearing = none down = 11 }
+    { part = pier at = 3/4 long = 3 side = both across = -1 wide = 3 bearing = none down = 11 }
   ]
   braces = [
     { brace = post from = first to = under every = 4 },
@@ -1388,6 +1405,9 @@ bridge old_crossing {
   type = ruined_arches
 }
 ```
+
+Each pier has a leg counted from each edge of the deck, so that the ribs stand on the legs at the
+widths 5, 7 and 9. At 9 the two legs part and leave a slot between them.
 
 `gaps` takes the deck away and nothing else. A guide of the type would be laid across the gap, so this
 one stops its arches with `from` and `to`, which are fractions of the length and have to be chosen to
