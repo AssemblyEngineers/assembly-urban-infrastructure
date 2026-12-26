@@ -4,6 +4,7 @@ import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -233,9 +234,27 @@ public final class TypeLayout {
         new GuideLayout(frame, tunnel::floor, tunnel::crown, tunnel::clear)
             .lay(List.of(), Map.of());
     tunnel.build();
-    List<Position> clear = tunnel.space();
+    List<Position> clear = withTheDeck(frame, tunnel.space());
     new SectionLayout(frame, guides, tunnel::clear, new TreeSet<>(clear)).lay();
     return finish(frame, guides, List.of(), null, tunnel, clear, Map.of());
+  }
+
+  /// The clear space, with the air over every block of a carried deck along the stretch. The deck
+  /// takes its columns station by station, and at a slanted or curved end some lie past the width.
+  private static List<Position> withTheDeck(Frame frame, List<Position> space) {
+    if (!(frame.request.deck() instanceof TypeDeck.Carried deck)) {
+      return space;
+    }
+    StructureLine line = frame.request.line();
+    var all = new LinkedHashSet<>(space);
+    for (Position at :
+        CarriedDeck.surface(
+            line.stations(), line.line().cells(deck.width()), frame.first, frame.last())) {
+      for (long y = at.y() + 1; y <= at.y() + frame.spec.tunnel().clearHeight(); y++) {
+        all.add(new Position(at.x(), y, at.z()));
+      }
+    }
+    return List.copyOf(all);
   }
 
   /// What follows once everything built from stations is in place: the cells of others are given

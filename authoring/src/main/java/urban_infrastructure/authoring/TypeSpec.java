@@ -265,10 +265,51 @@ record TypeSpec(
       long portalUp,
       long portalOut,
       Optional<Name> portalSection,
-      long portalLong) {
+      long portalLong,
+      long maxVoid) {
     Tunnel {
       lining = List.copyOf(lining);
     }
+
+    /// The same without portals, and with another clear width where one is given.
+    Tunnel flush(OptionalLong width) {
+      return new Tunnel(
+          method,
+          width.isPresent() ? width : clearWidth,
+          clearHeight,
+          minCover,
+          lining,
+          rib,
+          ribEvery,
+          ribLong,
+          Optional.empty(),
+          Portal.FLUSH,
+          portalUp,
+          portalOut,
+          Optional.empty(),
+          portalLong,
+          maxVoid);
+    }
+  }
+
+  /// The same with another tunnel's part.
+  TypeSpec withTunnel(Tunnel other) {
+    return new TypeSpec(
+        name,
+        kind,
+        supports,
+        guides,
+        sections,
+        braces,
+        slots,
+        maxSpan,
+        abutment,
+        abutments,
+        abutmentBearing,
+        floating,
+        clearOverDeck,
+        wall,
+        other);
   }
 
   /// The support that a name belongs to, or empty.

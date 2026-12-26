@@ -5,9 +5,9 @@
 # it into a design file of the site, give it another name and edit the copy.
 #
 # Each is 7 blocks clear and as wide as what it carries. A tunnel with a path of its own carries
-# nothing, so it needs a copy of the type with a clear_width. The roof is two layers, a rib stands
-# every 6 blocks, a lamp is set into the roof every 8 and at least 2 blocks of ground lie over the
-# roof.
+# nothing, so it gives a clear_width itself, or names a copy of the type that has one. The roof is
+# two layers, a rib stands every 6 blocks, a lamp is set into the roof every 8 and at least 2 blocks
+# of ground lie over the roof.
 #
 # The default. Cut through rock and lined, with the ground above left alone.
 tunnel_type std_bored {

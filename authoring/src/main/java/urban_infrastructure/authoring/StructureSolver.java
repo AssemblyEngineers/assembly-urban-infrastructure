@@ -84,6 +84,9 @@ public final class StructureSolver implements Solver {
       given(design.word(), "StructureDesign.word()");
       given(design.line(), "StructureDesign.line()");
       var context = new StructureContext(problem, before, NaturalGround.read(problem), design);
+      if (!design.replaces().isEmpty()) {
+        record = StructureRecord.open(problem, design.replaces());
+      }
       return solve(context, record);
     } catch (Refusal refused) {
       return refused.stopped();
@@ -126,6 +129,7 @@ public final class StructureSolver implements Solver {
       return met.get().stopped();
     }
     design.require(layout, lowered);
+    design.requireSite(context, record, layout, lowered);
     return finish(context, record, layout, lowered);
   }
 
@@ -138,9 +142,16 @@ public final class StructureSolver implements Solver {
     // Which cells the plan empties does not depend on where its water is, and it has to be known
     // for that. A record of its own takes what this finds.
     StructureChanges dry =
-        StructureChanges.of(context, StructureRecord.open(problem), lowered, Set.of());
+        StructureChanges.of(
+            context, StructureRecord.open(problem, design.replaces()), lowered, Set.of());
+    // A cell that is kept empty and is empty already has no cell to write, and water would find it
+    // empty all the same.
+    var planned = new ArrayList<SolvedCell>(dry.cells());
+    design.emptied().stream()
+        .filter(at -> !context.carried().contains(at))
+        .forEach(at -> planned.add(new SolvedCell(at, null, null)));
     StructureWater.Water water =
-        StructureWater.of(context::block, record, lowered, dry.cells(), Map.of());
+        StructureWater.of(context::block, record, lowered, planned, Map.of());
     List<SolvedCell> laid = StructureWater.with(layout.cells(), water.wet());
     if (!water.wet().isEmpty()) {
       // The same forms with these cells on top, which lower as the ones without them did.
@@ -193,10 +204,17 @@ public final class StructureSolver implements Solver {
         removed.add(cell.at());
       }
     }
+    // A cell that is empty already, as in a built bore, has no cell in the solved file.
+    for (Position at : design.emptied()) {
+      var set = lowered.cells().get(at);
+      if ((set == null || set.part().isEmpty()) && !context.carried().contains(at)) {
+        removed.add(at);
+      }
+    }
     var world =
         new CheckWorld(
             context.before(),
-            SupportWorld.naturalBlocks(context.ground()),
+            context.natural(),
             SupportWorld.bearingBlocks(context.ground()),
             StructureBlocks.WORLD_BOTTOM,
             SupportWorld.firmBlocks(context.ground()));
@@ -222,7 +240,8 @@ public final class StructureSolver implements Solver {
         changes.cleared(),
         changes.flooded(),
         Set.of(),
-        deck.open());
+        deck.open(),
+        design.bore());
   }
 
   /// What the kind asks of an earthwork, with a claim on every cell the record holds.

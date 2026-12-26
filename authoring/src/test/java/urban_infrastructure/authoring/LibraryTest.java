@@ -37,7 +37,7 @@ final class LibraryTest {
   }
 
   @Test
-  void offersTheSolversAndToolsOfABridgeAndOfFixtures() {
+  void offersTheSolverAndTheToolOfEachKind() {
     var offered = new ArrayList<Object>();
     new Library()
         .register(
@@ -51,17 +51,17 @@ final class LibraryTest {
                     }));
 
     assertEquals(
-        List.of("bridge", "fixtures"),
+        List.of("bridge", "tunnel", "fixtures"),
         offered.stream()
             .filter(SolverDeclaration.class::isInstance)
             .map(each -> ((SolverDeclaration) each).kinds().getFirst().text())
             .toList());
     assertEquals(
-        List.of("bridge", "fixtures"),
+        List.of("bridge", "tunnel", "fixtures"),
         offered.stream()
             .filter(ToolDeclaration.class::isInstance)
             .map(each -> ((ToolDeclaration) each).kinds().getFirst().text())
             .toList());
-    assertEquals(4, offered.size());
+    assertEquals(6, offered.size());
   }
 }

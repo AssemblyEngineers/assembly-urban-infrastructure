@@ -193,6 +193,7 @@ final class CheckBlocks {
         wrong =
             formed.contains(at)
                 || !cells.request().own().contains(at)
+                    && !cells.request().kind().displacesWater()
                     && cells.block(at).filter(CheckCells::holdsWater).isPresent();
       }
       if (wrong && !cells.set().containsKey(at)) {
@@ -230,7 +231,8 @@ final class CheckBlocks {
       return false;
     }
     boolean column = cells.support(at).filter(of -> !of.cap()).isPresent();
-    if ((forms || holdsWater(was)) && !column && !wettable(cells, at, was, is)) {
+    boolean displaced = !forms && cells.request().kind().displacesWater();
+    if ((forms || holdsWater(was)) && !column && !displaced && !wettable(cells, at, was, is)) {
       return true;
     }
     if (CheckWater.canHold(is)) {

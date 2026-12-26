@@ -1,0 +1,55 @@
+package urban_infrastructure.authoring;
+
+import org.assemblyengine.extension.api.space.Position;
+
+/// The ground over a tunnel's lining along its line, one entry for each station of the stretch, for
+/// the solve's summary and for whatever draws the line. A station that no column of the tunnel
+/// belongs to has no entry, which is a `cover` of [#NONE].
+///
+/// @param cover the unbroken solid blocks directly over the lining
+/// @param at the highest cell of the tunnel in the column that has that least, or null
+/// @param under the block that the count ended at there, or null where it was air or nothing
+record TunnelProfile(long[] cover, Position[] at, String[] under) {
+  static final long NONE = Long.MAX_VALUE;
+
+  /// The first station, counted from the first, with less than `least` blocks, or -1.
+  int firstBelow(long least) {
+    for (int station = 0; station < cover.length; station++) {
+      if (cover[station] < least) {
+        return station;
+      }
+    }
+    return -1;
+  }
+
+  /// The first of the stations with the least cover.
+  int thinnest() {
+    int thinnest = 0;
+    for (int station = 1; station < cover.length; station++) {
+      if (cover[station] < cover[thinnest]) {
+        thinnest = station;
+      }
+    }
+    return thinnest;
+  }
+
+  /// The profile as runs of stations with one cover, such as `0 to 3: 4, 4: 6`.
+  String told() {
+    var told = new StringBuilder();
+    int from = 0;
+    for (int station = 1; station <= cover.length; station++) {
+      if (station < cover.length && cover[station] == cover[from]) {
+        continue;
+      }
+      if (cover[from] != NONE) {
+        told.append(told.isEmpty() ? "" : ", ").append(from);
+        if (station - 1 > from) {
+          told.append(" to ").append(station - 1);
+        }
+        told.append(": ").append(cover[from]);
+      }
+      from = station;
+    }
+    return told.toString();
+  }
+}

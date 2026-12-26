@@ -40,6 +40,10 @@ class UrbanInfrastructureStudioTest {
       road main_street {
         line = [[0, 64, 8], [20, 64, 8]]
       }
+      tunnel tube {
+        path = [[0, 40, 0], [20, 40, 0]]
+        clear_width = 5
+      }
       fixtures lamps {
         carries = arch
         slot = parapet
@@ -125,9 +129,9 @@ class UrbanInfrastructureStudioTest {
 
     assertEquals("Urban Infrastructure", group.title());
     assertEquals(
-        List.of("bridge", "fixtures", "new-kit", "new-section", "solve", "solve-stale"),
+        List.of("bridge", "tunnel", "fixtures", "new-kit", "new-section", "solve", "solve-stale"),
         group.actionIds());
-    assertEquals(List.of("bridge", "fixtures"), List.copyOf(tools.keySet()));
+    assertEquals(List.of("bridge", "tunnel", "fixtures"), List.copyOf(tools.keySet()));
     assertEquals(
         List.of("new-kit", "new-section", "solve", "solve-stale"),
         onUi(() -> context.actions().stream().map(Contributions.Action::id).toList()));
@@ -135,7 +139,7 @@ class UrbanInfrastructureStudioTest {
 
   @Test
   void drawsWithAWorkerToolUnderTheSameActionAndEditsTheDesign() {
-    for (var id : List.of("bridge", "fixtures")) {
+    for (var id : List.of("bridge", "tunnel", "fixtures")) {
       var tool = tools.get(id);
 
       assertEquals(List.of(id, id), List.of(tool.workerToolId(), tool.actionId()));
@@ -158,6 +162,7 @@ class UrbanInfrastructureStudioTest {
       select(names);
 
       assertEquals(Optional.empty(), toolReason("bridge"), String.join(" ", names));
+      assertEquals(Optional.empty(), toolReason("tunnel"), String.join(" ", names));
       assertEquals(Optional.empty(), toolReason("fixtures"), String.join(" ", names));
     }
   }
@@ -289,6 +294,15 @@ class UrbanInfrastructureStudioTest {
     onUi(() -> context.runAction("solve"));
 
     assertTrue(context.outstandingRegistrations().contains("job fixtures"));
+  }
+
+  @Test
+  void solvesASelectedTunnel() throws Exception {
+    select("tube");
+
+    onUi(() -> context.runAction("solve"));
+
+    assertTrue(context.outstandingRegistrations().contains("job tunnel"));
   }
 
   @Test

@@ -942,7 +942,7 @@ public record StructureLine(
   /// The band is the whole line's, which gives a column to the pass nearest to it. A column of the
   /// stretch that another pass is nearer to lies at another offset there, and is not laid at all
   /// when that offset is outside the deck.
-  private Map<Position, Integer> deck(long left, long right) {
+  Map<Position, Integer> deck(long left, long right) {
     List<Path.BandCell> band;
     try {
       band = line.path().band(left, right);

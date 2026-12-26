@@ -86,18 +86,7 @@ record StructureChanges(
       }
     });
     Set<Position> halves = TwoBlockPlants.otherHalves(context, set.keySet());
-    var cells = new TreeMap<Position, SolvedCell>(ORDER);
-    for (VegetationClearing.Clear clear : clears) {
-      Position at = clear.cell();
-      // A block of the carried deck is the host's, which builds over what stands there.
-      if (set.containsKey(at) || context.carried().contains(at)) {
-        continue;
-      }
-      cells.put(at, new SolvedCell(at, clear.predecessor(), null));
-      if (!halves.contains(at)) {
-        record.remove(at);
-      }
-    }
+    Map<Position, SolvedCell> cells = takeClears(context, record, clears, set.keySet(), halves);
     var cleared = new TreeSet<Position>(ORDER);
     cleared.addAll(cells.keySet());
 
@@ -110,6 +99,7 @@ record StructureChanges(
         .filter(at -> hidVegetation(context, record, at))
         .forEach(at -> emptied.put(at, water.contains(at) ? WATER : AIR));
     halves.forEach(at -> emptied.put(at, wet(context, water, at) ? WATER : AIR));
+    keepEmpty(context, set.keySet(), cells.keySet(), water, emptied);
     emptied.forEach(record::write);
 
     GroundHistory.Changes changes = record.finish();
@@ -160,6 +150,36 @@ record StructureChanges(
         record::owns,
         cover,
         flooded);
+  }
+
+  /// The cells that the clearing empties beside what the structure sets, as the plan writes them. A
+  /// plant in a cell that the structure keeps empty comes back with the ground around it, so the
+  /// record takes it as written over. Anything else is gone for good.
+  private static Map<Position, SolvedCell> takeClears(
+      StructureContext context,
+      StructureRecord record,
+      List<VegetationClearing.Clear> clears,
+      Set<Position> set,
+      Set<Position> halves) {
+    Set<Position> keptEmpty = Set.copyOf(context.design().emptied());
+    var cells = new TreeMap<Position, SolvedCell>(ORDER);
+    for (VegetationClearing.Clear clear : clears) {
+      Position at = clear.cell();
+      // A block of the carried deck is the host's, which builds over what stands there.
+      if (set.contains(at) || context.carried().contains(at)) {
+        continue;
+      }
+      cells.put(at, new SolvedCell(at, clear.predecessor(), null));
+      if (halves.contains(at)) {
+        continue;
+      }
+      if (keptEmpty.contains(at) && VanillaTraits.foliage().contains(clear.predecessor().block())) {
+        record.write(at, AIR);
+      } else {
+        record.remove(at);
+      }
+    }
+    return cells;
   }
 
   /// Whether water takes the place of half a plant: it stood in water, or the game would fill it.
@@ -333,7 +353,7 @@ record StructureChanges(
       StructureContext context, StructureRecord record, Position at) {
     BlockState there = context.captured(at).orElseThrow();
     boolean natural =
-        SupportWorld.naturalBlocks(context.ground()).test(there.block())
+        context.natural().test(there.block())
             && (!VanillaTraits.logs().contains(there.block())
                 || StructureClearing.grew(context, record, at));
     return natural ? Optional.of(there) : Optional.empty();
@@ -359,9 +379,28 @@ record StructureChanges(
   private static boolean replaceable(StructureContext context, Position at) {
     return context
         .block(at)
-        .filter(
-            state -> air(state) || SupportWorld.naturalBlocks(context.ground()).test(state.block()))
+        .filter(state -> air(state) || context.natural().test(state.block()))
         .isPresent();
+  }
+
+  /// Adds what the structure keeps empty, such as the bore of a tunnel, and nothing else writes. It
+  /// is written as air, so that the record gives its ground back once the structure no longer keeps
+  /// it.
+  private static void keepEmpty(
+      StructureContext context,
+      Set<Position> set,
+      Set<Position> cleared,
+      Set<Position> water,
+      Map<Position, BlockState> emptied) {
+    context.design().emptied().stream()
+        .filter(at -> !set.contains(at) && !cleared.contains(at))
+        .filter(at -> !context.carried().contains(at) && holdsGround(context, at))
+        .forEach(at -> emptied.put(at, water.contains(at) ? WATER : AIR));
+  }
+
+  /// Whether a cell held something before the structure that it may clear.
+  private static boolean holdsGround(StructureContext context, Position at) {
+    return replaceable(context, at) && !air(context.block(at).orElseThrow());
   }
 
   private static boolean alreadyThere(BlockState left, BlockState now) {

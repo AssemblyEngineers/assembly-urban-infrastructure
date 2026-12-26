@@ -496,7 +496,8 @@ final class TypeReader {
         type.integer("portal_up", 2, 0, 64),
         type.integer("portal_out", 3, 0, 64),
         portalSection,
-        type.integer("portal_long", 1, 1, 64));
+        type.integer("portal_long", 1, 1, 64),
+        type.integer("max_void", 32, 0, 4096));
   }
 
   /// A drawn portal is the whole of a portal, so nothing that shapes one of the forms goes with it.

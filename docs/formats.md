@@ -179,7 +179,7 @@ another. The intact ground names the digest of its solved file in its own format
 | 1 | surface | The top of a deck the structure builds itself |
 | 2 | edge | Its parapets and curbs |
 | 3 | overlay | Markings |
-| 4 | fixture | Lamps and other parts at a slot |
+| 4 | fixture | The parts and links of a [fixtures](../README.md#fixtures) element. A light that a structure's type sets into it is of class 0 |
 | 5 | earth, yielding | Ground that a moved structure gives back |
 
 The roles themselves are not in the file. The lowerer gives the reader those its kind uses, at most

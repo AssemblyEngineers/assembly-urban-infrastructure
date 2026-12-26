@@ -11,7 +11,9 @@ public enum CheckKind {
   /// Parts placed one by one, with the runs between them.
   FIXTURES(List.of(), FixtureRows.ROWS),
   /// A structure with no rows of its own, held to those that hold for each one.
-  STRUCTURE(List.of(), List.of());
+  STRUCTURE(List.of(), List.of()),
+  /// A lined bore, held to its clear space, its cover and what may get into it.
+  TUNNEL(List.of(), TunnelRows.ROWS);
 
   private final List<CheckRow> rows;
 
@@ -22,6 +24,17 @@ public enum CheckKind {
   /// The rows that run for this kind, in the order a report lists them.
   List<CheckRow> rows() {
     return rows;
+  }
+
+  /// Whether a request of this kind has to give what a tunnel asks of its clear space.
+  boolean needsBore() {
+    return this == TUNNEL;
+  }
+
+  /// Whether the structure's own blocks and clear space may take the place of water, as a tunnel
+  /// through a flooded cave does.
+  boolean displacesWater() {
+    return this == TUNNEL;
   }
 
   /// Whether a request of this kind has to give the columns of a deck.

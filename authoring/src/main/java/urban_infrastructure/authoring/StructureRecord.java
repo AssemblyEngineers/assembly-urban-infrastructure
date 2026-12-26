@@ -118,7 +118,16 @@ final class StructureRecord {
   ///
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
   static StructureRecord open(Problem problem) {
+    return open(problem, List.of());
+  }
+
+  /// [#open] for a structure that writes over more than Earthworks' natural ground.
+  ///
+  /// @param more what it writes over beside it, as [StructureDesign#replaces] gives
+  /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
+  static StructureRecord open(Problem problem, List<String> more) {
     var replaceable = new ArrayList<String>(SupportBlocks.WATER);
+    replaceable.addAll(more);
     replaceable.add(SupportBlocks.BEDROCK);
     replaceable.addAll(TwoBlockPlants.DRY);
     return new StructureRecord(problem, List.copyOf(replaceable), false);

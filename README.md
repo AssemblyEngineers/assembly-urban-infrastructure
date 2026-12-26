@@ -4,13 +4,14 @@ Urban Infrastructure is an Assembly Engine extension for the things a city needs
 buildings, such as bridges, tunnels, retaining walls and sewers. It builds on
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks), which shapes the
 ground around them. A design can hold structure types today (`bridge_type`, `wall_type` and
-`tunnel_type`), and [the library](#the-library) has 13 of them. One kind of structure builds from
-them so far, the [`bridge`](#bridges), on piers, bents or a beam, on an arch, between trusses or
-hung from cables. The Engine part also holds
+`tunnel_type`), and [the library](#the-library) has 13 of them. Two kinds of structure build from
+them so far: the [`bridge`](#bridges), on piers, bents or a beam, on an arch, between trusses or
+hung from cables, and the [`tunnel`](#tunnels), bored through rock and lined. The Engine part also
+holds
 [the members every kind of structure shares](#the-members-of-a-structure), and the authoring part
 [lays a type out](#laying-out-a-structure-type) for such a kind. The entry class of the authoring
-worker registers the bridge's solver and tool, and [that of Studio](#in-studio) the items a builder
-draws and solves with.
+worker registers the solvers of both and the tools that place them, and [that of Studio](#in-studio)
+the items a builder draws and solves with.
 
 A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
 blocks that stay clear over a road and over water across its full width. The Engine shows editors
@@ -34,9 +35,9 @@ A structure that names no type has the default of its kind.
 | --- | --- |
 | Bridge | `std_piers`, which can be built at any length. A line too short for a pier gets the abutments alone |
 | Wall | `std_retaining` |
-| Tunnel | `std_bored`, which is as wide as what it carries. A tunnel with a path of its own needs a [copy](#copy-a-type) with a `clear_width` |
+| Tunnel | `std_bored`, which is as wide as what it carries. A [tunnel](#tunnels) with a path of its own needs `clear_width`, on the tunnel or on a [copy](#copy-a-type) of the type |
 
-The wall and tunnel kinds don't exist yet. A kind declares its default on its `type` member, so the
+The wall kind doesn't exist yet. A kind declares its default on its `type` member, so the
 solver [finds it without the site naming it](docs/types.md#the-structure-and-its-type).
 
 The elements of a library share one set of names with the site's own, which is why the types begin
@@ -47,9 +48,9 @@ both, and the site has to rename its own.
 
 A locked library is not edited. To change a type, copy its element into a design file of the site,
 give the copy another name and change that. A copy is an ordinary element, and editing it leaves the
-structures that name the original current. The `bridge` kind solves a copy of a bridge type as it
-solves a shipped one. There is no wall or tunnel kind yet, so no structure of this component can
-name a copy of a wall or tunnel type: the Engine loads and checks it, and nothing is solved from it.
+structures that name the original current. The `bridge` and `tunnel` kinds solve a copy of one of
+their types as they solve a shipped one. There is no wall kind yet, so no structure of this component
+can name a copy of a wall type: the Engine loads and checks it, and nothing is solved from it.
 From the site directory, with `DIGEST`
 set to what follows `sha256:` in the `libraries` entry of `ae.lock`, the types are in these files.
 
@@ -471,7 +472,7 @@ other minor versions.
 
 ### Solving a kind of structure
 
-`StructureSolver` is the one way in that a bridge and the test wall are solved by. It reads what the
+`StructureSolver` is the one way in that a bridge, a tunnel and the test wall are solved by. It reads what the
 structure built before from the kind's store and reads the design over the ground as it was then.
 It lays the type out, lowers it and holds it to `keep` and the protections. Then it settles the
 water, clears trees and plants, gives back the ground of cells the structure holds no more, runs the
@@ -1224,7 +1225,7 @@ bed without one, that falls away behind both ends. With `terrain = real` it stan
 the world: it bears on the highest rock of a column and follows the highest rock or soil. A wall also
 has `top`, which replaces that of its type.
 
-The solver `tunnel` takes its clear width from the type or from what the structure carries. The
+The test tunnel's solver takes its clear width from the type or from what the structure carries. The
 built-in tunnel types give no `clear_width`, so with one of them it needs `carries`. It does not run
 the [check](#check) and keeps no record of what it built. `planTest` plans a tunnel
 whose portals a kit section draws and one with lights along both walls, in
@@ -1500,6 +1501,87 @@ A plan is only made of the elements in the design, so deleting a built bridge le
 take one away, roll back the plans that built it, or move it elsewhere first, which gives back the
 ground where it stood.
 
+## Tunnels
+
+A `tunnel` is a bore cut through rock under a line, lined, with the ground above left alone. It takes
+[the members of a structure](#the-members-of-a-structure) and these.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `clear_width` | Integer | The width of the clear space, 1 to 65, in place of the type's. Without either, it is the width of the carried deck, so a tunnel with a path of its own needs one |
+| `min_cover` | Integer | The least solid blocks over the lining, 2 to 384, in place of the type's |
+| `crosses` | Elements | Elements with the [members of a host](#members-of-a-host) that the tunnel passes under |
+| `formation` | Data file | What the solver saved for earthworks, in Earthworks' format. The solver writes it |
+
+```text
+tunnel adit {
+  path = [[24, 0, 16], [196, 0, 16]]
+  clear_width = 9
+  section = bore
+}
+```
+
+`type` is a tunnel type, `std_bored` by default. Covered tunnels are not built yet, so a type with
+`method = covered` stops the solve, and one with `method = either` is bored all along and stops where
+the cover is too thin. Portals are not built yet either: both ends are left flush, whatever portal the
+type gives.
+
+The clear space starts one block over the line, so a path gives the floor that traffic stands on, and
+a tunnel that carries a road takes the road's heights. The lining goes round it in the layers of
+`lining`, or as the kit section that `section` names draws it. Ribs and lights are the records of the
+type's `rib` and `sections`, spaced from both ends. A carried road's deck stays the road's, and the
+lining is built round it. The clear space stands over every block of that deck, also where a slanted
+or curved end of the road steps past the width, so no lining stands on the road.
+
+The tunnel takes blocks only where its lining and its clear space are. Whatever stands above the
+lining is left alone. Where it does build, it takes natural ground, as Earthworks tells it, and also
+what the game makes and hardly anybody builds with: ice and packed ice, snow blocks, moss,
+dripstone, amethyst and its buds, calcite, smooth basalt, sculk, raw ore blocks, infested blocks,
+cobwebs, magma and mushroom blocks. Only the tunnel takes these as ground, and a support does not
+bear on them. What it takes comes back when the tunnel moves, with these exceptions: a tree that
+reaches into the bore is felled whole, and a vine that hangs through it is cleared along its whole
+length.
+
+The review gives the length, the least cover and where it is, and the cover by station, with stations
+counted from the start of the tunnel. Cover is the unbroken run of solid blocks directly over the
+lining, natural or built, up to the top of the site. Air, water, lava, logs, leaves, plants and
+blocks that do not fill their cell, such as torches and rails, end the count. Where the tunnel
+breaks into a cave or other void, the void's air and plants over the lining are passed over, and the
+cover is what lies on top of the void. The surface of a road in `crosses` counts whether it is built
+yet or not.
+
+A solve stops for these, and names the block or the stations:
+
+* a station with less cover than `min_cover`, water over a thin roof among them
+* a block that somebody built where the lining or the clear space would be. Where such a block is
+  ground on this site, list it in `extra_natural` of `settings earthworks`, which also makes it bear
+  for supports across the site
+* a road in `crosses` at the tunnel's own level or under it. `crosses` lets a tunnel pass under an
+  element, not through it
+* a log that [no grown leaf touches](#trees-plants-and-the-ground-under-a-bridge) in the way
+* a cave or other void longer than the type's [`max_void`](docs/types.md#tunnel-types) stations, 32
+  by default. A shorter one is lined straight through as a tube that stands by itself, and nothing
+  around it is filled
+* water or lava that would run into the finished tunnel, such as at a mouth. Water that the bore
+  passes through is lined out, and a liquid that only stands against the lining stays. Lava in the way
+  of the lining or the clear space stops the solve, since a structure may not replace it
+* a falling block that would be left with nothing under it. One that rests on the lining stays
+* a line that passes over itself with no block between the two clear spaces. Passes at one level
+  join into one wider room
+
+The solver records what it cuts in
+`data/stores/urban_infrastructure/<name>/ground.aeground`, as for a
+[bridge](#trees-plants-and-the-ground-under-a-bridge), with the same files to put back after a
+rollback. Deleting a tunnel leaves its blocks. Move it elsewhere first, which gives back the ground,
+or roll back the plans that built it.
+
+The tunnel keeps the cells of its clear space, so a part that a [fixtures](#fixtures) element places
+inside the bore is a change to them. The tunnel is stale as soon as the part is built, and the parts
+have to be rolled back before anything on the site can be planned again.
+
+An earthwork that fits a tunnel is not told to keep the ground over it. A pad or a cut that goes over
+the tunnel can leave less than `min_cover`, and the tunnel's next solve then stops at that station.
+
 ## Fixtures
 
 A `fixtures` element stands one part of a kit, such as a lamp, a pylon or a bollard, again and
@@ -1768,9 +1850,10 @@ The Studio module adds one toolbar group, and each item is also an action in the
 | Item | What it does |
 | --- | --- |
 | Bridge | Draws the path of a bridge, or picks a road for it to carry and the stations it spans |
+| Tunnel | Draws the path of a [tunnel](#tunnels), or picks a road for it to carry and the stations it covers |
 | Fixtures | Draws a line for [fixtures](#fixtures), or picks a bridge or a road to put them on, and the stations they span |
-| Kit | Opens the kit of the selected bridge or fixtures. With neither selected, it runs Studio's New kit |
-| Section | Adds a section to the kit of the selected bridge or fixtures. With neither selected, to the open kit |
+| Kit | Opens the kit of the selected structure or fixtures. With none selected, it runs Studio's New kit |
+| Section | Adds a section to the kit of the selected structure or fixtures. With none selected, to the open kit |
 | Solve | Solves the selected structure or fixtures |
 | Solve stale | Runs Studio's solve of everything out of date |
 
@@ -1825,6 +1908,18 @@ once it has taken stations, it also refuses a pick that it couldn't write them o
 for stations typed on a road, and stays as it was. Cancel the tool and open it again to make that
 pick. The tools don't show the stations that saved positions stand for, since the tool API gives a
 range no starting value. The summary of a solve names them.
+
+A tunnel is placed as a bridge is, one tool for every tunnel type, and takes the two forms, the
+stations and the saved forms of an end that are said above. A point of its path stands at the height
+of the floor, the block walked on, and on a picked road the tunnel follows the road's line. A new
+tunnel on a path gets `clear_width = 5`, since `std_bored` names no width and a tunnel with a path of
+its own stops without one. On a road it gets none and takes the road's. Either gets the default type
+and kit. A saved tunnel with a path keeps what it writes, and gets a `clear_width` with a new path
+only where it writes neither one nor a `type` that might. It takes no road when it has a `path` or a
+`radius`; its `clear_width`, `section` and `type` can stand beside `carries`. A point is picked where
+you click, so a tunnel drawn on the open ground stops for want of cover until you lower it in the
+Inspector or the text. Studio draws nothing over the views for a solved tunnel, since its solved
+file has no drawing section yet.
 
 A saved bridge that has no line yet takes no road when it has a `width`, a `section` or a `radius`,
 and no path when it has an end of a stretch, as a station or a position. No bridge takes a road that
@@ -1948,9 +2043,9 @@ in a checkout named `assembly-urban-infrastructure` beside its own, or in the di
 and the discovery test copies it with the same helper.
 
 `studioHostTest` runs every host test. Besides the two above, those place bridges and fixtures from
-the toolbar and from the keyboard, open them again, solve a bridge of each form, lamps on a bridge
-and lamps on a short stretch of a road, draw a solved bridge beside an earthwork and read what the
-Inspector says of it. It needs a
+the toolbar and from the keyboard, open them again, solve a bridge of each form, a tunnel on a
+drawn path, lamps on a bridge and lamps on a short stretch of a road, draw a solved bridge beside
+an earthwork and read what the Inspector says of it. It needs a
 Studio that lets a tool with a pick be finished without its drawing, as the pinned one does.
 
 ```sh
@@ -2110,6 +2205,12 @@ solve and that the solve gives the reason.
 `planTest` solves the designs of the [viaduct gate](#live-gates) on the ground of their proof cases
 and measures what they build, in [`tests/fixture_viaduct.py`](tests/fixture_viaduct.py) and as [the
 proof cases](tests/proof/README.md#solved-cases) say.
+
+`planTest` bores [tunnels](#tunnels) through ground of their own, in
+[`tests/fixture_tunnels.py`](tests/fixture_tunnels.py): straight, on a slant, curved, climbing and
+climbing around a curve, each built, solved again, moved and moved back. It bores the ridge of the
+proof cases for a path of its own and under a road, and checks each finished world by a walk of its
+own. The cut of a real ridge is private, so it is only reported as skipped where it is not to be had.
 
 `planTest` also plans [bridges](#bridges) over a gorge of its own, in
 [`tests/fixture_bridge.py`](tests/fixture_bridge.py): one of each of the three types on piers on its

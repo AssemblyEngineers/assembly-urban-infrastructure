@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.NaturalGround;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -26,6 +27,14 @@ record StructureContext(
   StructureContext(
       Problem problem, SnapshotWorld before, NaturalGround ground, StructureDesign design) {
     this(problem, before, ground, design, design.carriedDeck(problem));
+  }
+
+  /// The blocks that the structure takes as natural ground or what grows on it: Earthworks', with
+  /// what the site and the kind add.
+  Predicate<String> natural() {
+    Predicate<String> listed = SupportWorld.naturalBlocks(ground);
+    Set<String> also = Set.copyOf(design.alsoNatural());
+    return block -> listed.test(block) || also.contains(block);
   }
 
   /// The blocks of the whole carried deck, which the structure leaves alone.

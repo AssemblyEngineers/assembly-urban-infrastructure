@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -64,6 +65,7 @@ import urban_infrastructure.authoring.KeepOut;
 ///   they stand with, and cells the game fills once they are cleared. None of them is a new source
 /// @param gapColumns the columns that a gap takes, where no deck may be, none for a structure
 ///   without gaps. Only the x and z of each say which column it is
+/// @param bore what a tunnel asks of its clear space and its cover, empty for any other kind
 public record CheckRequest(
     CheckKind kind,
     KeepOut keepOut,
@@ -80,7 +82,46 @@ public record CheckRequest(
     Set<Position> cleared,
     Set<Position> flooded,
     Set<Position> left,
-    Set<Position> gapColumns) {
+    Set<Position> gapColumns,
+    Optional<CheckBore> bore) {
+  /// A request of a structure that has no clear space.
+  public CheckRequest(
+      CheckKind kind,
+      KeepOut keepOut,
+      Map<Position, LoweredCell> cells,
+      Set<Position> removed,
+      Box declared,
+      CheckWorld world,
+      List<CheckClearance> roads,
+      List<CheckClearance> water,
+      Set<Position> deckColumns,
+      Set<Position> carried,
+      Set<Position> carriedStretch,
+      Set<Position> own,
+      Set<Position> cleared,
+      Set<Position> flooded,
+      Set<Position> left,
+      Set<Position> gapColumns) {
+    this(
+        kind,
+        keepOut,
+        cells,
+        removed,
+        declared,
+        world,
+        roads,
+        water,
+        deckColumns,
+        carried,
+        carriedStretch,
+        own,
+        cleared,
+        flooded,
+        left,
+        gapColumns,
+        Optional.empty());
+  }
+
   /// A request of a structure without gaps.
   public CheckRequest(
       CheckKind kind,
@@ -179,5 +220,9 @@ public record CheckRequest(
     flooded = Collections.unmodifiableSet(new TreeSet<>(flooded));
     left = Collections.unmodifiableSet(new TreeSet<>(left));
     gapColumns = Collections.unmodifiableSet(new TreeSet<>(gapColumns));
+    Objects.requireNonNull(bore, "a check needs the clear space, which may be none");
+    if (kind.needsBore() && bore.isEmpty()) {
+      throw new IllegalArgumentException("a check of this kind needs its clear space");
+    }
   }
 }

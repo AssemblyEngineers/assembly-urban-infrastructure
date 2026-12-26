@@ -264,6 +264,7 @@ final class TypeSite {
                         case "turned" -> turned(arguments, 0);
                         case "vane" -> turned(arguments, 6);
                         case "stuck" -> stuck(arguments);
+                        case "broad" -> broad(arguments);
                         default -> section((Name) arguments[0], (KitPainter) arguments[4]);
                       };
                   default -> throw new AssertionError(method.getName());
@@ -397,6 +398,23 @@ final class TypeSite {
       run.add(cell(across, up, up, part));
     }
     return run;
+  }
+
+  /// A bore 5 wide and 7 high whose walls reach 20 to each side.
+  private static List<Section> broad(Object[] arguments) {
+    Part block =
+        ((KitPainter) arguments[4])
+            .paint((Name) arguments[0], block((Name) arguments[0]))
+            .orElseThrow();
+    var cells = new ArrayList<Section>();
+    for (long across = -20; across <= 20; across++) {
+      cells.add(cell(across, 0, 0, block));
+      cells.add(cell(across, 8, 8, block));
+      if (Math.abs(across) > 2) {
+        cells.add(cell(across, 1, 7, block));
+      }
+    }
+    return cells;
   }
 
   /// The height of the row of a deck section: 1 under the `at` cell for a deep one.

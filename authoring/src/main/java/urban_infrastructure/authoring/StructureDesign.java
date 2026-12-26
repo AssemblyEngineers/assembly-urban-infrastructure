@@ -10,6 +10,7 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.StructureMembers;
+import urban_infrastructure.authoring.check.CheckBore;
 import urban_infrastructure.authoring.check.CheckClearance;
 import urban_infrastructure.authoring.check.CheckKind;
 import urban_infrastructure.authoring.check.CheckReport;
@@ -82,6 +83,18 @@ public abstract class StructureDesign {
 
   // The rest no kind of another component can say yet.
 
+  /// The ids of blocks that a structure of this kind takes as it takes natural ground, beyond what
+  /// Earthworks and the site's `extra_natural` list. They do not bear a support.
+  List<String> alsoNatural() {
+    return List.of();
+  }
+
+  /// The ids of blocks, beyond natural ground, that the ground history of this kind lets it write
+  /// over: those of [#alsoNatural], and the plants it gives back.
+  List<String> replaces() {
+    return alsoNatural();
+  }
+
   /// Whose rows the check runs. The others ask for what only a kind of this component can give.
   CheckKind check() {
     return CheckKind.STRUCTURE;
@@ -132,6 +145,23 @@ public abstract class StructureDesign {
   /// The cells beyond those it sets that the structure needs free of trees and plants.
   List<Position> headroom() {
     return List.of();
+  }
+
+  /// The cells beyond those it sets that the structure keeps empty once it is laid, such as the
+  /// bore of a tunnel. The solve clears the natural ground in them, and gives it back once the
+  /// structure no longer keeps them empty.
+  List<Position> emptied() {
+    return List.of();
+  }
+
+  /// The refusals that need more than the layout and its cells: what the structure's own history
+  /// and the carried deck say. They come after [#require].
+  void requireSite(
+      StructureContext context, StructureRecord record, TypeLayout layout, Lowered lowered) {}
+
+  /// What a tunnel asks of its clear space, for a check of its kind.
+  Optional<CheckBore> bore() {
+    return Optional.empty();
   }
 
   /// The waters below the structure, each with the height that stays clear over it.

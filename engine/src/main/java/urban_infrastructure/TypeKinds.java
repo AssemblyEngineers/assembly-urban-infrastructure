@@ -382,6 +382,18 @@ final class TypeKinds {
                 .group(BORE),
             2,
             384));
+    declarations.add(
+        integer(
+            "max_void",
+            facts(
+                    "Longest void",
+                    "The most stations in a row at which the bore may run through a cave or"
+                        + " another void.")
+                .unit("stations")
+                .defaultValue(32)
+                .group(BORE),
+            0,
+            4096));
     return declarations;
   }
 

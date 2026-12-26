@@ -915,6 +915,7 @@ and floor of two, with a rib every 6 blocks and a light set into the roof every 
 | `clear_width` | Integer, 1 to 65 | The width of what it carries | The width that stays clear. A tunnel with a path of its own needs it, also when a `section` draws its lining. A tunnel that carries something cannot be narrower than its deck on either side of the line |
 | `clear_height` | Integer, 2 to 64 | 7 | The height that stays clear, across the whole width |
 | `min_cover` | Integer, 2 to 384 | 2 | The least ground over the roof |
+| `max_void` | Integer, 0 to 4096 | 32 | The most stations in a row that a bore may run through a cave or other void, which it lines as a tube that stands by itself |
 | `lining` | Records, at least one | Required | The layers around the clear space, from the inside out |
 | `rib` | Role, kit | No ribs | A ring that takes the place of the first layer on each side |
 | `rib_every` | Integer, 2 to 4096 | 6 | The spacing of the ribs |
@@ -928,7 +929,11 @@ and floor of two, with a rib every 6 blocks and a light set into the roof every 
 | `guides`, `points`, `sections`, `braces`, `slots` | Records | None | As for a bridge, with the differences below |
 
 A tunnel can give `min_cover` itself, and its own value wins. Neither may be below 2, since
-Earthworks stops on a thinner roof over an opening.
+Earthworks stops on a thinner roof over an opening. A tunnel can give `clear_width` the same way.
+
+The [`tunnel`](../README.md#tunnels) kind bores a type with `method = bored` or `either`. It does not
+build covered tunnels or portals yet, so a type with `method = covered` stops the solve and both ends
+are left flush.
 
 ### Lining
 
@@ -1151,9 +1156,9 @@ Every built-in type is written in this contract, with nothing added. They are in
 [`library/tunnels.ae`](../library/tunnels.ae), which make up [the library](../README.md#the-library)
 together with the kits. [Copy one](../README.md#copy-a-type), rename it and change it.
 
-The [`bridge`](../README.md#bridges) kind builds from every bridge type, a copy included. There is
-no wall or tunnel kind yet, so nothing is solved from a copy of one of those: the Engine loads and
-checks it.
+The [`bridge`](../README.md#bridges) kind builds from every bridge type, a copy included, and the
+[`tunnel`](../README.md#tunnels) kind from a bored tunnel type. There is no wall kind yet, so nothing
+is solved from a copy of a wall type: the Engine loads and checks it.
 
 A bridge on a line with bends is built as on a straight one and [passes the same
 check](../README.md#arch-truss-and-suspension-bridges) or stops with what does not hold. A guide

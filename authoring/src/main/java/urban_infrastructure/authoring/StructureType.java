@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
+import java.util.OptionalLong;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.Name;
 import urban_infrastructure.StructureMembers;
@@ -70,6 +71,12 @@ public final class StructureType {
   /// For a tunnel type: the least ground over the roof, 0 for another kind.
   public long minCover() {
     return spec.tunnel() == null ? 0 : spec.tunnel().minCover();
+  }
+
+  /// This tunnel type as a tunnel lays it: with its own `clear_width` where it writes one, and with
+  /// no portal, which tunnels do not build yet.
+  StructureType forTunnel(OptionalLong clearWidth) {
+    return new StructureType(spec.withTunnel(spec.tunnel().flush(clearWidth)));
   }
 
   TypeSpec spec() {

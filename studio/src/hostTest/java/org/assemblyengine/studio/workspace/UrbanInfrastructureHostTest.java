@@ -24,14 +24,15 @@ import org.junit.jupiter.api.io.TempDir;
 
 /// The built component jar in Studio's workspace, beside the Earthworks it requires.
 ///
-/// The Bridge and Fixtures tools take a path or a picked element, so these need a Studio that
-/// finishes a tool by its pick, without a drawing.
+/// The Bridge, Tunnel and Fixtures tools take a path or a picked element, so these need a Studio
+/// that finishes a tool by its pick, without a drawing.
 @Timeout(240)
 class UrbanInfrastructureHostTest {
   /// The module's items in toolbar order, each with what the palette calls it.
   private static final List<Item> ITEMS =
       List.of(
           new Item("bridge", "Bridge"),
+          new Item("tunnel", "Tunnel"),
           new Item("fixtures", "Fixtures"),
           new Item("new-kit", "Kit"),
           new Item("new-section", "Section"),
@@ -322,6 +323,26 @@ class UrbanInfrastructureHostTest {
     window.await(() -> window.reason(action("solve")) == null, "Solve to be offered again");
     // Until the editor has read what the accept wrote, Studio starts no tool and says nothing.
     window.await(() -> !window.view.editorPanel().isBusy(), "the editor");
+  }
+
+  /// The path is the floor of the tunnel, deep enough under the high terrace for the ground that
+  /// its type asks over the lining. Its far end comes out in the wall of the gorge.
+  @Test
+  void solvesATunnelOnADrawnPathThroughThePreviewAndTheReview() throws Exception {
+    try (var window = HostWindow.open(temporary)) {
+      TOOLBAR.start(window, "tunnel", "Tunnel");
+      opened(window);
+      window.typePoint("31, -58, 26");
+      window.typePoint("21, -58, 26");
+      window.run("tools.commit");
+      window.awaitDesign(
+          "post.ae",
+          "tunnel tunnel_1 {",
+          "path = [[31, -58, 26], [21, -58, 26]]",
+          "clear_width = 5");
+
+      solveAndAccept(window, "tunnel_1");
+    }
   }
 
   @Test

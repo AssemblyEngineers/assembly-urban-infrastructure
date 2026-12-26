@@ -25,6 +25,14 @@ record StructureTool(
               "bridge",
               "bridge"),
           new StructureTool(
+              "tunnel",
+              "Tunnel",
+              "Draw the floor of a tunnel point by point, or pick a road whose line it follows"
+                  + " through the ground. A saved tunnel keeps the form it has.",
+              "dimension",
+              "tunnel",
+              "tunnel"),
+          new StructureTool(
               "fixtures",
               "Fixtures",
               "Draw a line for lamps and other parts, or pick a bridge or a road to put them on."

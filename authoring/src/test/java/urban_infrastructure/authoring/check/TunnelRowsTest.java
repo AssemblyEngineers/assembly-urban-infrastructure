@@ -1,0 +1,280 @@
+package urban_infrastructure.authoring.check;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static urban_infrastructure.authoring.check.HandBuilt.assertOnly;
+import static urban_infrastructure.authoring.check.HandBuilt.at;
+import static urban_infrastructure.authoring.check.HandBuilt.failed;
+import static urban_infrastructure.authoring.check.HandBuilt.state;
+
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+import urban_infrastructure.authoring.KeepOut;
+
+/// The rows of a tunnel over a bore written by hand, which a test changes in one place. It runs
+/// from x 0 to 10, 3 wide from z -1 to 1 and 3 high from y 10, in a lining one block thick, through
+/// stone that reaches y 100.
+final class TunnelRowsTest {
+  private final Map<Position, Part> lining = new HashMap<>();
+  private final Set<Position> removed = new HashSet<>();
+  private final Map<Position, BlockState> world = new HashMap<>();
+  private final List<CheckBore.Column> columns = new ArrayList<>();
+  private final Set<Position> planned = new HashSet<>();
+  private final Set<Position> hollow = new HashSet<>();
+
+  private TunnelRowsTest bored() {
+    for (long x = 0; x <= 10; x++) {
+      for (long z = -2; z <= 2; z++) {
+        for (long y = 9; y <= 13; y++) {
+          if (Math.abs(z) == 2 || y == 9 || y == 13) {
+            lining.put(at(x, y, z), HandBuilt.part("t"));
+          } else {
+            removed.add(at(x, y, z));
+          }
+        }
+        if (Math.abs(z) < 2) {
+          columns.add(new CheckBore.Column(at(x, 10, z), 10, 10, 0));
+        }
+      }
+    }
+    return this;
+  }
+
+  private CheckReport check() {
+    var cells = new HashMap<Position, LoweredCell>();
+    lining.forEach(
+        (where, part) -> cells.put(where, new LoweredCell(part.content(), Optional.of(part))));
+    var bore =
+        new CheckBore(
+            columns,
+            3,
+            List.of(
+                new CheckBore.Mouth(at(0, 9, 0), -1, 0), new CheckBore.Mouth(at(10, 9, 0), 1, 0)),
+            5,
+            2,
+            planned,
+            hollow);
+    var natural =
+        Set.of(
+            "minecraft:air",
+            "minecraft:stone",
+            "minecraft:water",
+            "minecraft:gravel",
+            "minecraft:sand",
+            "minecraft:short_grass");
+    return StructureCheck.run(
+        new CheckRequest(
+            CheckKind.TUNNEL,
+            new KeepOut(HandBuilt.ARCH, List.of(), List.of()),
+            cells,
+            removed,
+            HandBuilt.box(-1, 0, -3, 11, 40, 3),
+            new CheckWorld(
+                snapshot(), natural::contains, natural::contains, -64, natural::contains),
+            List.of(),
+            List.of(),
+            Set.of(),
+            Set.of(),
+            Set.of(),
+            Set.of(),
+            Set.of(),
+            Set.of(),
+            Set.of(),
+            Set.of(),
+            Optional.of(bore)));
+  }
+
+  private SnapshotWorld snapshot() {
+    return (SnapshotWorld)
+        Proxy.newProxyInstance(
+            SnapshotWorld.class.getClassLoader(),
+            new Class<?>[] {SnapshotWorld.class},
+            (_, _, arguments) -> {
+              var where = new Position((int) arguments[0], (int) arguments[1], (int) arguments[2]);
+              if (where.y() > 127) {
+                throw new IllegalStateException("not captured");
+              }
+              return world.getOrDefault(
+                  where, state(where.y() <= 100 ? "minecraft:stone" : "minecraft:air"));
+            });
+  }
+
+  private static TunnelRowsTest tunnel() {
+    return new TunnelRowsTest().bored();
+  }
+
+  @Test
+  void aLinedBoreThroughStonePasses() {
+    assertEquals(Map.of(), failed(tunnel().check()));
+  }
+
+  @Test
+  void aBlockLeftInTheClearSpaceFailsIt() {
+    TunnelRowsTest test = tunnel();
+    test.removed.remove(at(5, 11, 0));
+
+    assertOnly(test.check(), "clear_space", at(5, 11, 0));
+  }
+
+  @Test
+  void aColumnWhereTheLineStepsMayStartABlockHigher() {
+    TunnelRowsTest test = tunnel();
+    test.columns.removeIf(column -> column.floor().equals(at(5, 10, 0)));
+    test.columns.add(new CheckBore.Column(at(5, 10, 0), 10, 11, 0));
+    test.removed.remove(at(5, 10, 0));
+    test.lining.put(at(5, 10, 0), HandBuilt.part("t"));
+    test.removed.add(at(5, 13, 0));
+    test.lining.remove(at(5, 13, 0));
+    test.lining.put(at(5, 14, 0), HandBuilt.part("t"));
+
+    assertEquals(Map.of(), failed(test.check()));
+  }
+
+  @Test
+  void aHoleInTheLiningFailsIt() {
+    TunnelRowsTest test = tunnel();
+    test.lining.remove(at(5, 11, -2));
+
+    assertOnly(test.check(), "lining_continuous", at(5, 11, -2));
+  }
+
+  @Test
+  void theStairOfASlantedMouthNeedsNoLining() {
+    TunnelRowsTest test = tunnel();
+    test.columns.add(new CheckBore.Column(at(-1, 10, 1), 10, 10, 0));
+    for (long y = 10; y <= 12; y++) {
+      test.removed.add(at(-1, y, 1));
+      test.lining.put(at(-1, y, 2), HandBuilt.part("t"));
+    }
+    test.lining.put(at(-1, 9, 1), HandBuilt.part("t"));
+    test.lining.put(at(-1, 13, 1), HandBuilt.part("t"));
+
+    assertEquals(Map.of(), failed(test.check()));
+  }
+
+  @Test
+  void airWaterLeavesAndPlantsAreNoCover() {
+    for (String block : List.of("air", "water", "oak_leaves", "short_grass", "torch")) {
+      TunnelRowsTest test = tunnel();
+      test.world.put(at(5, 14, 0), state("minecraft:" + block));
+
+      assertOnly(test.check(), "cover", at(5, 13, 0));
+    }
+  }
+
+  @Test
+  void aBuiltBlockIsCover() {
+    TunnelRowsTest test = tunnel();
+    test.world.put(at(5, 14, 0), state("minecraft:oak_planks"));
+
+    assertEquals(Map.of(), failed(test.check()));
+  }
+
+  @Test
+  void theSurfaceOfACrossedRoadIsCoverBeforeItIsBuilt() {
+    TunnelRowsTest test = tunnel();
+    test.world.put(at(5, 14, 0), state("minecraft:air"));
+    test.planned.add(at(5, 14, 0));
+
+    assertOnly(test.check(), "cover", at(5, 13, 0));
+
+    test.world.remove(at(5, 14, 0));
+    test.world.put(at(5, 15, 0), state("minecraft:air"));
+    test.planned.clear();
+    test.planned.add(at(5, 15, 0));
+    assertEquals(Map.of(), failed(test.check()));
+  }
+
+  @Test
+  void theAirOfAVoidOverTheTunnelIsPassedOver() {
+    TunnelRowsTest test = tunnel();
+    test.world.put(at(5, 14, 0), state("minecraft:air"));
+    test.hollow.add(at(5, 0, 0));
+
+    assertEquals(Map.of(), failed(test.check()));
+  }
+
+  @Test
+  void twoPassesWithNoBlockBetweenThemFailIt() {
+    TunnelRowsTest test = tunnel();
+    for (long x = 0; x <= 10; x++) {
+      for (long z = -2; z <= 2; z++) {
+        for (long y = 13; y <= 16; y++) {
+          if (Math.abs(z) == 2 || y == 16) {
+            test.lining.put(at(x, y, z), HandBuilt.part("t"));
+          } else {
+            test.lining.remove(at(x, y, z));
+            test.removed.add(at(x, y, z));
+          }
+        }
+        if (Math.abs(z) < 2) {
+          test.columns.add(new CheckBore.Column(at(x, 13, z), 13, 13, 1));
+        }
+      }
+    }
+
+    assertEquals(Set.of("lining_continuous"), failed(test.check()).keySet());
+  }
+
+  @Test
+  void lavaBesideAMouthGetsIn() {
+    TunnelRowsTest test = tunnel();
+    test.world.put(at(-1, 11, 0), state("minecraft:lava"));
+
+    assertOnly(test.check(), "liquid_kept_out", at(-1, 11, 0));
+  }
+
+  @Test
+  void waterBesideAMouthGetsIn() {
+    TunnelRowsTest test = tunnel();
+    test.world.put(at(-1, 11, 0), state("minecraft:water"));
+
+    assertOnly(test.check(), "liquid_kept_out", at(-1, 11, 0));
+  }
+
+  @Test
+  void waterUnderTheMouthDoesNotRunUp() {
+    TunnelRowsTest test = tunnel();
+    test.world.put(at(-1, 9, 0), state("minecraft:water"));
+
+    assertEquals(Map.of(), failed(test.check()));
+  }
+
+  @Test
+  void aBlockThatFallsAndIsTakenFailsTheRow() {
+    TunnelRowsTest test = tunnel();
+    test.world.put(at(5, 30, 0), state("minecraft:sand"));
+    test.removed.add(at(5, 30, 0));
+
+    assertOnly(test.check(), "falling_blocks_stay", at(5, 30, 0));
+  }
+
+  @Test
+  void aBlockThatFallsOverAnEmptiedCellFailsTheRow() {
+    TunnelRowsTest test = tunnel();
+    test.removed.add(at(5, 30, 0));
+    test.world.put(at(5, 31, 0), state("minecraft:gravel"));
+
+    assertOnly(test.check(), "falling_blocks_stay", at(5, 31, 0));
+  }
+
+  @Test
+  void aBlockThatFallsRestsOnTheLining() {
+    TunnelRowsTest test = tunnel();
+    test.world.put(at(5, 14, 0), state("minecraft:gravel"));
+    test.world.put(at(5, 15, 0), state("minecraft:gravel"));
+
+    assertEquals(Map.of(), failed(test.check()));
+  }
+}
