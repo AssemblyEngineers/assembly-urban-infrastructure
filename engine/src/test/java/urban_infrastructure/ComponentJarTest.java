@@ -24,6 +24,10 @@ final class ComponentJarTest {
   private static final String STUDIO = "META-INF/assembly/studio.jar";
   private static final String LIBRARY = "META-INF/assembly/library/";
 
+  /// The words that the authoring part and the Studio part both say. Neither part's loader reaches
+  /// the other's classes, so each jar holds them.
+  private static final String SHARED = "urban_infrastructure/words/";
+
   @Test
   void holdsOnlyTheEngineClassesTheDescriptorTheTwoPartsAndTheLibrary() throws IOException {
     Map<String, Entry> entries = entries(Files.readAllBytes(JAR));
@@ -54,11 +58,26 @@ final class ComponentJarTest {
   }
 
   @Test
-  void eachNestedPartHoldsItsEntryAndOnlyItsOwnPackage() throws IOException {
+  void eachNestedPartHoldsItsEntryItsOwnPackageAndTheSharedWords() throws IOException {
     Map<String, Entry> entries = entries(Files.readAllBytes(JAR));
 
     assertPart(entries.get(AUTHORING), "urban_infrastructure/authoring/", "Library");
     assertPart(entries.get(STUDIO), "urban_infrastructure/studio/", "UrbanInfrastructureStudio");
+  }
+
+  /// A review and the Inspector would otherwise tell one reason in two ways.
+  @Test
+  void theSharedWordsAreTheSameInBothParts() throws IOException {
+    Map<String, Entry> entries = entries(Files.readAllBytes(JAR));
+    Map<String, Entry> authoring = entries(entries.get(AUTHORING).content());
+    Map<String, Entry> studio = entries(entries.get(STUDIO).content());
+
+    List<String> words = files(authoring, SHARED);
+    assertTrue(words.contains(SHARED + "ReasonWords.class"), words.toString());
+    assertEquals(words, files(studio, SHARED));
+    for (String name : words) {
+      assertArrayEquals(authoring.get(name).content(), studio.get(name).content(), name);
+    }
   }
 
   /// Stored entries with one fixed time keep the bytes the same between checkouts, whatever the
@@ -112,7 +131,7 @@ final class ComponentJarTest {
         entries(part.content()).keySet().stream().filter(name -> name.endsWith(".class")).toList();
     assertTrue(classes.contains(directory + entryClass + ".class"), classes.toString());
     for (String name : classes) {
-      assertTrue(name.startsWith(directory), name);
+      assertTrue(name.startsWith(directory) || name.startsWith(SHARED), name);
     }
   }
 }
