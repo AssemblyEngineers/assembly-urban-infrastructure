@@ -12,7 +12,7 @@ import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 
 /// The entry the Engine loads for Urban Infrastructure. It registers the site settings, the kinds
-/// of structure type and the kinds `bridge`, `fixtures` and `tunnel`.
+/// of structure type and the kinds `bridge`, `wall`, `fixtures` and `tunnel`.
 public final class Engine implements Component {
   /// The blocks that stay clear over a road where a site sets no `clear_over_road`.
   public static final long CLEAR_OVER_ROAD = 4;
@@ -28,6 +28,7 @@ public final class Engine implements Component {
     // Before the kinds, which place their parts in these roles.
     StructureRoles.register(registry);
     Bridge.register(registry);
+    Wall.register(registry);
     Fixtures.register(registry);
     Tunnel.register(registry);
   }

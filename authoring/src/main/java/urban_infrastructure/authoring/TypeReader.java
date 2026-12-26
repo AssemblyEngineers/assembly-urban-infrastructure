@@ -433,7 +433,9 @@ final class TypeReader {
         type.integer("top_up", 0, 0, UP),
         type.integer("top_height", 1, UP),
         type.choice("faces", 0) == 1,
-        type.choice("holds", 0) == 1);
+        type.choice("holds", 0) == 1,
+        Supports.Bearing.values()[type.choice("bearing", 0)],
+        type.integer("least_courses", 3, 1, UP));
   }
 
   private static List<TypeSpec.Course> courses(TypeFields type) {

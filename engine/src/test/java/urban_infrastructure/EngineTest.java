@@ -68,7 +68,8 @@ final class EngineTest {
 
     assertEquals(1, registered.size());
     assertEquals(
-        List.of("bridge_type", "wall_type", "tunnel_type", "bridge", "fixtures", "tunnel"), kinds);
+        List.of("bridge_type", "wall_type", "tunnel_type", "bridge", "wall", "fixtures", "tunnel"),
+        kinds);
     return registered.getFirst();
   }
 }

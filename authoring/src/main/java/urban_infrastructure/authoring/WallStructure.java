@@ -1,0 +1,232 @@
+package urban_infrastructure.authoring;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.SolvedInputs;
+import urban_infrastructure.StructureMembers;
+import urban_infrastructure.Wall;
+import urban_infrastructure.authoring.check.CheckKind;
+import urban_infrastructure.authoring.check.CheckReport;
+
+/// What a wall gives the shared solve of [StructureSolver]. [TypeLayout] lays the type over the
+/// ground of [WallTerrain], which gives every station its columns down to bearing. The solve stops
+/// where the top would step further than the wall's `max_step`, or where the wall would be all that
+/// holds water.
+final class WallStructure extends StructureDesign {
+  private final WallDesign design;
+
+  /// The most blocks of the wall that water may cross, and the columns of its returns, set when the
+  /// wall is laid.
+  private long across;
+
+  private List<Position> returns = List.of();
+
+  WallStructure(WallDesign design) {
+    this.design = design;
+  }
+
+  /// Reads the wall that the solve is of, over the world as it was before it.
+  ///
+  /// @throws earthworks.authoring.Refusal when the design cannot be built from
+  static WallStructure read(Problem problem, SnapshotWorld before) {
+    return new WallStructure(WallDesign.read(problem, before));
+  }
+
+  @Override
+  protected String word() {
+    return "wall";
+  }
+
+  @Override
+  protected SolvedInputs inputs() {
+    return Wall.inputs(design.problem().element());
+  }
+
+  @Override
+  protected StructureLine line() {
+    return design.line();
+  }
+
+  @Override
+  protected KeepOut keepOut() {
+    return design.keepOut();
+  }
+
+  @Override
+  protected Box declared() {
+    return design.declared();
+  }
+
+  @Override
+  protected TypeLayout lay() {
+    return TypeLayout.lay(design.type(), design.request());
+  }
+
+  @Override
+  void requireLaid(TypeLayout layout, Lowered lowered) {
+    // A wall that runs on a slant is crossed along x or z in up to twice as many blocks as it is
+    // wide.
+    across = 2 * layout.wallWidth();
+    returns = layout.wallReturns();
+    List<Long> tops = layout.wallTops();
+    long most = design.request().choices().maxStep();
+    for (int i = 1; i < tops.size(); i++) {
+      long step = tops.get(i) - tops.get(i - 1);
+      if (Math.abs(step) <= most) {
+        continue;
+      }
+      int station = design.line().first() + i;
+      String reason =
+          "The top of "
+              + design.problem().element().name().text()
+              + " would step "
+              + Math.abs(step)
+              + " blocks "
+              + (step > 0 ? "up" : "down")
+              + " from station "
+              + (station - 1)
+              + " to station "
+              + station
+              + ", and max_step is "
+              + most
+              + ". Write a larger max_step, set top = line or top_height, or move the line.";
+      throw design.refuse(Wall.MAX_STEP, reason);
+    }
+    // A station's step says nothing of two stations side by side, as inside a sharp turn. A carried
+    // line has its road's steps, which are not the wall's to place.
+    if (design.followsLine() && !design.problem().element().has(StructureMembers.CARRIES.name())) {
+      StructureLine line = design.line();
+      Supports.Walked walk =
+          Supports.walked(line, design.problem()::lower, design.request().roles());
+      line.requireTopSteps(WallDesign.top(line, design.type().spec().wall(), walk), most);
+    }
+  }
+
+  @Override
+  void requireWater(Lowered lowered, Set<Position> filled) {
+    WallWater.requireNoDam(design, returns, lowered, across);
+  }
+
+  @Override
+  String spillAdvice(boolean part) {
+    return "A wall is no dam. Move the wall" + (part ? ", or use a kit of full blocks." : ".");
+  }
+
+  @Override
+  CheckKind check() {
+    return CheckKind.WALL;
+  }
+
+  @Override
+  protected void claim(StructureFormation formation, TypeLayout layout, Lowered lowered) {
+    WallFormation.claim(design, layout, lowered, formation);
+  }
+
+  @Override
+  protected String summary(TypeLayout layout, List<Position> felled) {
+    List<Long> tops = layout.wallTops();
+    long lowest = tops.stream().mapToLong(Long::longValue).min().orElseThrow();
+    long highest = tops.stream().mapToLong(Long::longValue).max().orElseThrow();
+    var summary = new StringBuilder("Planned wall ");
+    summary
+        .append(design.problem().element().name().text())
+        .append(": ")
+        .append(tops.size())
+        .append(tops.size() == 1 ? " station" : " stations")
+        .append(", its top ")
+        .append(lowest == highest ? "at Y " + lowest : "from Y " + lowest + " to Y " + highest)
+        .append('.');
+    for (String hollow : hollows(tops)) {
+      summary.append(' ').append(hollow);
+    }
+    summary.append(buried(tops));
+    if (!felled.isEmpty()) {
+      summary
+          .append(" It fells ")
+          .append(felled.size())
+          .append(felled.size() == 1 ? " tree." : " trees.");
+    }
+    return summary.toString();
+  }
+
+  @Override
+  protected String checked(CheckReport report) {
+    return " Checked: " + String.join(", ", report.ran()) + ".";
+  }
+
+  /// A sentence that says where the wall is under the ground, or nothing where it is nowhere: where
+  /// the ground of every column under its top stands higher than its top, the coping included.
+  private String buried(List<Long> tops) {
+    StructureLine line = design.line();
+    Supports.Walked walk = Supports.walked(line, design.problem()::lower, design.request().roles());
+    TypeSpec.Wall wall = design.type().spec().wall();
+    int coping = wall.coping().isPresent() ? 1 : 0;
+    var stretches = new ArrayList<String>();
+    int from = -1;
+    for (int station = line.first(); station <= line.last() + 1; station++) {
+      boolean under =
+          station <= line.last() && under(walk, station, tops.get(station - line.first()) + coping);
+      if (under && from < 0) {
+        from = station;
+      } else if (!under && from >= 0) {
+        stretches.add(from == station - 1 ? String.valueOf(from) : from + " to " + (station - 1));
+        from = -1;
+      }
+    }
+    if (stretches.isEmpty()) {
+      return "";
+    }
+    String all = String.join(", ", stretches);
+    // One number alone is one station.
+    return " It is under the ground at "
+        + (all.matches("\\d+") ? "station " : "stations ")
+        + all
+        + ".";
+  }
+
+  private boolean under(Supports.Walked walk, int station, long highest) {
+    for (long across = 1 - design.type().spec().wall().thick(); across <= 0; across++) {
+      for (Position at : walk.stretch(across, station)) {
+        if (design.terrain().surface(at.x(), at.z()) <= highest) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  /// A sentence for each end of a wall that holds ground, behind which the ground stays below its
+  /// top: past its return, or right behind it where it has none.
+  private List<String> hollows(List<Long> tops) {
+    var hollows = new ArrayList<String>();
+    if (!design.faces()) {
+      return hollows;
+    }
+    TypeSpec.Wall wall = design.type().spec().wall();
+    long reach = design.request().choices().returns().orElse(wall.returns());
+    StructureLine line = design.line();
+    Supports.Walked walk = Supports.walked(line, design.problem()::lower, design.request().roles());
+    for (boolean start : new boolean[] {true, false}) {
+      int station = start ? line.first() : line.last();
+      long top = tops.get(start ? 0 : tops.size() - 1);
+      Position behind = walk.stretch(-wall.thick(), station).getFirst();
+      Position past = walk.stretch(-wall.thick() - reach, station).getFirst();
+      if (design.terrain().fallsAway(behind.x(), behind.z(), top)
+          && design.terrain().fallsAway(past.x(), past.z(), top)) {
+        hollows.add(
+            "The ground behind its "
+                + (start ? "start" : "end")
+                + " stays below its top"
+                + (reach == 0 ? "" : " past the return")
+                + ", so a hollow stays open there.");
+      }
+    }
+    return hollows;
+  }
+}

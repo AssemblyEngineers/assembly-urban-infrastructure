@@ -8,6 +8,7 @@ import java.util.stream.Stream;
 /// own and names that list here.
 public enum CheckKind {
   BRIDGE(BridgeRows.ROWS, List.of()),
+  WALL(WallRows.ROWS, List.of()),
   /// Parts placed one by one, with the runs between them.
   FIXTURES(List.of(), FixtureRows.ROWS),
   /// A structure with no rows of its own, held to those that hold for each one.

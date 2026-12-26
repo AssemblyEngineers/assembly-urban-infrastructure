@@ -844,6 +844,8 @@ round, write its path the other way.
 | `footing_out` | Integer, 1 to 16 | 1 | How far the footing reaches past the foot of the wall at the front and the back |
 | `footing_deep` | Integer, 1 to 64 | 1 | How deep the footing is |
 | `returns` | Integer, 0 to 64 | 3 | How many blocks the wall turns back at each end where the ground behind falls away. 0 is never |
+| `bearing` | `rock`, `ground`, `none` | `rock` | What the wall goes down to |
+| `least_courses` | Integer, 1 to 384 | 3 | The fewest courses the wall has at a station. It goes deeper to reach them |
 | `top` | `crest`, `line` | `crest` | Whether the top follows the ground or the line |
 | `top_up` | Integer, 0 to 384 | 0 | How far the top is above the ground's crest when `top = crest` |
 | `top_height` | Integer, 1 to 384 | None | How far the top is above the line. It wins over `top` and `top_up` |
@@ -862,19 +864,32 @@ The top:
 * With `top_height`, it is that many blocks above the line, so a level path gives a level top. A
   wall with both a `top` and a `top_height` uses `top_height`.
 * A coping goes on top of that. It adds a block to the height.
+* Where the top is set from a line that climbs, its stations take the [steps of a climbing
+  line](../README.md#steps-of-a-climbing-line). Beside a bend or on a slant two stations of different
+  heights can share a column. The column is as high as the higher one, and the lower one's coping can
+  take its top block.
 
-Each column of a wall goes down to its own [bearing](#words). At a depth of `d` blocks below the
-top, the front stands `d` times `batter` blocks further out than it does at the top, rounded down to
-a whole block. The footing is the lowest `footing_deep` blocks of every column, and of the columns
-`footing_out` past the foot at the front and the back. A return is as thick as the wall.
+A wall is unbroken from its top to bearing along its whole length. Each column goes down to its own
+[bearing](#words) and has no gap on the way. `bearing` says what bears it, as on a support: `rock`
+is rock three blocks deep, `ground` is one block of rock or soil that does not fall, and with `none`
+the first natural rock or soil of any kind will do. A column has at least `least_courses` courses, so
+where bearing is higher than that the wall goes into the ground to reach them. It also goes down to
+the top of the station beside it, so that a wall that steps is one piece.
 
-A wall with a column of its body, a return or a step of its batter included, under which nothing
-bears stops the solve and gives the station. One cell of the column's stretch with nothing under it
-is enough, as it leaves out a support. Where the ground's surface stands at or above the wall's top
-under the whole of a column's stretch there is no column there, and no coping either: coping is laid
-only on a column of the wall, or at most `coping_out` beside one. A wall that would set no block
-anywhere, because the ground stands at or above its top along the whole line, stops the solve. One
-with columns at some stations and none at others is built where it can be.
+At a depth of `d` blocks below the top, the front stands `d` times `batter` blocks further out than
+it does at the top, rounded down to a whole block. The footing is the lowest `footing_deep` blocks of
+every column, and of the columns `footing_out` past the foot at the front and the back. Past the
+foot the footing goes at least as deep as the column it widens, so that uphill of a wall it is cut
+into the ground. A return is as thick as the wall.
+
+A wall with a column, a return or a step of its batter included, under which nothing bears stops the
+solve and gives the station. One cell of the column's stretch with nothing under it is enough, as it
+leaves out a support. Where something bears there but too high for `least_courses`, the stop names
+that member of the type. Ground that stands at or above the wall's top does not end the wall, which
+is laid inside it. A step of a batter or a return that the ground buries that way is left out, and
+has no coping: coping is laid on a column that reaches the top, or at most `coping_out` beside one,
+where it joins the wall by a face. Where the top steps on a slant, a block of coping that would
+touch the wall by an edge only is left out.
 
 `faces = back` gives the earthwork beside the wall a face to slope away from, along its back.
 `holds = water` makes the wall count as the bank of the water beside it. Its blocks have to seal,
@@ -901,7 +916,8 @@ wall does. Where two bands meet, the later record wins.
 * A support is a buttress or a pier beside the wall. It needs no `to`. With neither `to` nor a rise,
   its top is level with the wall's. A rise with no `to` counts from the top of the wall and can be
   below 0. Repeated supports stand at every place, the first and the last included. A wall shorter
-  than `least` has one, in the middle. With `spacing = fixed` they stand as
+  than `least` has one, in the middle. Where two places of one record would share their stations,
+  as on a wall of a few stations, the ones that fit are laid. With `spacing = fixed` they stand as
   [on a bridge](#supports), and a short wall has none in the middle.
 * A support has no `cap`, `cap_deep` or `cap_out`.
 * A guide has no `over`, and a type has no `max_span`, since a wall stands on the ground along its
@@ -1125,7 +1141,7 @@ the field and the value:
 * `bearing = none` without `down`, or `abutment` or `abutment_bearing` with `abutments = none`
 * nothing bearing under any column of an abutment, under a column of a wall or a headwall, or
   under a foot of a drawn portal
-* a wall that would set no block, the ground standing at or above its top along the whole line
+* nothing bearing far enough under a wall's top for it to have `least_courses`
 * a bend beside which the Engine would fill a block of a host's deck or of the clear space, between
   two columns of the structure. Give the bend a radius or the structure another width
 * a brace, a section, a part or a role that the kit lacks
@@ -1188,8 +1204,8 @@ Every built-in type is written in this contract, with nothing added. They are in
 together with the kits. [Copy one](../README.md#copy-a-type), rename it and change it.
 
 The [`bridge`](../README.md#bridges) kind builds from every bridge type, a copy included, and the
-[`tunnel`](../README.md#tunnels) kind from a bored tunnel type. There is no wall kind yet, so nothing
-is solved from a copy of a wall type: the Engine loads and checks it.
+[`tunnel`](../README.md#tunnels) kind from every tunnel type. The [`wall`](../README.md#walls) kind
+builds from every wall type that does not hold water.
 
 A bridge on a line with bends is built as on a straight one and [passes the same
 check](../README.md#arch-truss-and-suspension-bridges) or stops with what does not hold. A guide

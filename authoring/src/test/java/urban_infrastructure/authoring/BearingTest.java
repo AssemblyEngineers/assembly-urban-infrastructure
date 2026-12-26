@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.StructureType.Kind.BRIDGE;
 import static urban_infrastructure.authoring.StructureType.Kind.TUNNEL;
 import static urban_infrastructure.authoring.StructureType.Kind.WALL;
@@ -212,16 +213,14 @@ final class BearingTest {
   }
 
   @Test
-  void thereIsNoWallAndNoCopingWhereTheGroundStandsAtOrAboveItsTop() {
-    Ground hill =
-        hill((x, _) -> x == 8 ? LINE + 10 : x == 10 ? LINE + 4 : x == 12 ? LINE + 3 : LINE - 10);
+  void aWallIsUnbrokenThroughGroundThatStandsAtOrAboveItsTop() {
+    Ground hill = hill((x, _) -> x == 8 ? LINE + 10 : x == 10 ? LINE + 4 : LINE - 10);
 
     TypeCells cells = wall("coping = coping", hill);
 
-    assertEquals("", cells.column(8, 0));
-    assertEquals("", cells.column(10, 0));
-    assertEquals("-9..4 stone, 5 coping", cells.column(12, 0));
-    assertEquals("-9..4 stone, 5 coping", cells.column(7, 0));
+    for (long station : new long[] {7, 8, 10, 12}) {
+      assertEquals("-9..4 stone, 5 coping", cells.column(station, 0), "station " + station);
+    }
   }
 
   @Test
@@ -262,47 +261,47 @@ final class BearingTest {
             (_, z) -> z == 1 ? Long.MIN_VALUE : LINE + 2, (_, z) -> z == 1 ? LINE + 10 : LINE + 3);
     Ground bank = new Holed((_, z) -> z == 1 ? Long.MIN_VALUE : LINE + 2, (_, _) -> LINE + 3);
 
-    assertEquals("3..4 stone", wall("batter = 1/4", holed).column(8, 0));
-    assertEquals("3..4 stone", wall("batter = 1/4", bank).column(8, 0));
+    // Ground that does not say what is under a height is rock all through, so the wall goes into
+    // it for its three courses.
+    assertEquals("2..4 stone", wall("batter = 1/4", holed).column(8, 0));
+    assertEquals("2..4 stone", wall("batter = 1/4", bank).column(8, 0));
   }
 
   @Test
-  void aStepOfABatterInFrontOfABuriedWallHasNoCoping() {
-    Ground bank = hill((_, z) -> z < 1 ? LINE + 10 : LINE - 10);
-
-    TypeCells cells = wall("coping = coping coping_out = 1 batter = 1/4", bank);
-
-    assertEquals("", cells.column(8, 0));
-    assertEquals("-9..0 stone", cells.column(8, 1));
-  }
-
-  @Test
-  void aWallThatIsNotThereHasNoFootingBesideIt() {
+  void aWallUnderGroundHasItsCopingAndItsFooting() {
     TypeCells cells = wall("footing = footing", hill((x, _) -> x == 8 ? LINE + 10 : LINE - 10));
 
-    assertEquals("", cells.column(8, 1));
-    assertEquals("", cells.column(8, -3));
+    assertEquals("-9 footing", cells.column(8, 1));
+    assertEquals("-9 footing", cells.column(8, -2));
     assertEquals("-9 footing", cells.column(7, 1));
   }
 
-  /// The braces are not what is wrong with the wall that has them, so the stop does not name them.
+  /// As where an earthwork has brought rock up behind a wall that stands already.
   @Test
-  void aWallBuriedAlongItsWholeLineStops() {
-    String buried =
-        "The wall would set no block: the ground stands at or above its top along the whole line."
-            + " Raise its top or move the line.";
+  void aFootingIsNoHigherThanThatOfTheColumnItWidens() {
+    Ground filled =
+        new TypeCells.Uneven(
+            (_, z) -> z == -2 ? LINE + 2 : LINE - 10, (_, _) -> LINE - 10, 0, false);
+
+    TypeCells cells = wall("footing = footing", filled);
+
+    assertEquals("-9 footing", cells.column(8, -2));
+    assertEquals("-9 footing", cells.column(8, 1));
+  }
+
+  /// A wall under a hill all along is laid all the same, with what hangs on it.
+  @Test
+  void aWallBuriedAlongItsWholeLineStandsThere() {
     Ground hill = hill((_, _) -> LINE + 4);
-    assertEquals(buried, stop(() -> wall("coping = coping footing = footing", hill)));
-    assertEquals(buried, stop(() -> wall("guides = [ { name = a up = 2 } ]", hill)));
-    assertEquals(
-        buried,
-        stop(() ->
-            wall(
-                "guides = [ { name = a }, { name = b side = right across = 2 } ]"
-                    + " braces = [ { brace = web from = a to = b every = 3 } ]",
-                hill)));
-    // One station of wall is enough.
-    assertEquals("", wall("", hill((x, _) -> x == 8 ? LINE - 10 : LINE + 4)).column(0, 0));
+
+    for (String members :
+        List.of(
+            "coping = coping footing = footing",
+            "guides = [ { name = a up = 2 } ]",
+            "guides = [ { name = a }, { name = b side = right across = 2 } ]"
+                + " braces = [ { brace = web from = a to = b every = 3 } ]")) {
+      assertTrue(wall(members, hill).column(8, 0).startsWith("-9"), members);
+    }
   }
 
   private static TypeCells slanted(Ground ground) {

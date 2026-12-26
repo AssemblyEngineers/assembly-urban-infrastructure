@@ -24,14 +24,15 @@ import org.junit.jupiter.api.io.TempDir;
 
 /// The built component jar in Studio's workspace, beside the Earthworks it requires.
 ///
-/// The Bridge, Tunnel and Fixtures tools take a path or a picked element, so these need a Studio
-/// that finishes a tool by its pick, without a drawing.
+/// The Bridge, Wall, Tunnel and Fixtures tools take a path or a picked element, so these need a
+/// Studio that finishes a tool by its pick, without a drawing.
 @Timeout(240)
 class UrbanInfrastructureHostTest {
   /// The module's items in toolbar order, each with what the palette calls it.
   private static final List<Item> ITEMS =
       List.of(
           new Item("bridge", "Bridge"),
+          new Item("wall", "Wall"),
           new Item("tunnel", "Tunnel"),
           new Item("fixtures", "Fixtures"),
           new Item("new-kit", "Kit"),
@@ -207,6 +208,23 @@ class UrbanInfrastructureHostTest {
       window.awaitDesign("post.ae", "bridge bridge_1 {", PATH_1);
 
       solveAndAccept(window, "bridge_1");
+    }
+  }
+
+  /// The path runs along the terrace west of the gorge, where the ground is level.
+  @Test
+  void solvesAWallDrawnOnItsOwnPathThroughThePreviewAndTheReview() throws Exception {
+    try (var window = HostWindow.open(temporary)) {
+      TOOLBAR.start(window, "wall", "Wall");
+      opened(window);
+      window.typePoint("4, -46, 23");
+      window.typePoint("4, -46, 30");
+      window.run("tools.commit");
+      window.awaitDesign("post.ae", "wall wall_1 {", "path = [[4, -46, 23], [4, -46, 30]]");
+      var written = edt(() -> window.design("post.ae"));
+      assertFalse(written.contains("type =") || written.contains("top"), written);
+
+      solveAndAccept(window, "wall_1");
     }
   }
 

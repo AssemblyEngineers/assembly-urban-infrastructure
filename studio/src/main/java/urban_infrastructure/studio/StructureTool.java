@@ -25,6 +25,16 @@ record StructureTool(
               "bridge",
               "bridge"),
           new StructureTool(
+              "wall",
+              "Wall",
+              "Draw the front of a wall's top point by point, with the ground it holds on the left,"
+                  + " or pick a road for it to carry. A new wall's top follows the ground, not the"
+                  + " heights of the points. With top = line a point is the top under the coping,"
+                  + " and top_height counts from the points. A saved wall keeps its form.",
+              "protection",
+              "wall",
+              "wall"),
+          new StructureTool(
               "tunnel",
               "Tunnel",
               "Draw the floor of a tunnel point by point, or pick a road whose line it follows"

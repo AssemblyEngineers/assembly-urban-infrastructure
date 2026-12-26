@@ -9,6 +9,8 @@ import static urban_infrastructure.authoring.TypeCells.BED;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
@@ -197,6 +199,30 @@ final class CarriedDeckTest {
     assertEquals(box, TypeCells.of(BRIDGE, bridge, 16, deck, BED, none).layout.carried());
     assertEquals(box, TypeCells.of(TUNNEL, tunnel, 16, deck, BED, none).layout.carried());
     assertEquals(box, TypeCells.of(WALL, wall, 16, deck, BED, none).layout.carried());
+  }
+
+  /// Where a wall under a deck ends is for its kind to ask. One that asks for no top under the line
+  /// has its blocks laid in the deck, where the check stops them, and none of them left out.
+  @Test
+  void aWallEndsUnderTheDeckOnlyAsFarAsItsKindAsks() {
+    TypeDeck deck = TypeDeck.carried(3, 1);
+    TypeRequest.Choices none = TypeRequest.Choices.none();
+    var under =
+        new TypeRequest.Choices(
+            OptionalLong.empty(),
+            Optional.empty(),
+            OptionalLong.empty(),
+            OptionalLong.of(-3),
+            OptionalLong.empty(),
+            Optional.empty());
+    String wall = "part = sill top_height = 2 returns = 0";
+
+    TypeCells silent = TypeCells.of(WALL, wall, 16, deck, BED, none);
+    TypeCells asked = TypeCells.of(WALL, wall, 16, deck, BED, under);
+
+    // Heights count from the line, which the deck is at.
+    assertTrue(silent.column(8, 0).endsWith("..2 sill"), silent.column(8, 0));
+    assertTrue(asked.column(8, 0).endsWith("..-3 sill"), asked.column(8, 0));
   }
 
   @Test

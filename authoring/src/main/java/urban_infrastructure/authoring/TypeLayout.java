@@ -58,6 +58,10 @@ public final class TypeLayout {
   private final List<Box> carried;
   private final List<Placement> supports;
   private final CheckMembers members;
+  private final List<Long> wallTops;
+  private final List<Position> wallReturns;
+  private final List<Position> wallColumns;
+  private final long wallWidth;
   private final List<Position> grounded;
   private final long surfaceReach;
 
@@ -71,6 +75,8 @@ public final class TypeLayout {
       List<Box> carried,
       SupportLayout supports,
       CheckMembers members,
+      List<Long> wallTops,
+      WallLayout wall,
       long surfaceReach) {
     this.line = line;
     this.cells = List.copyOf(cells);
@@ -82,6 +88,10 @@ public final class TypeLayout {
     this.carried = List.copyOf(carried);
     this.supports = supports == null ? List.of() : List.copyOf(supports.placements());
     this.members = members;
+    this.wallTops = List.copyOf(wallTops);
+    this.wallReturns = wall == null ? List.of() : List.copyOf(wall.returnColumns());
+    this.wallColumns = wall == null ? List.of() : List.copyOf(wall.columns());
+    this.wallWidth = wall == null ? 0 : wall.width();
     this.surfaceReach = surfaceReach;
     this.grounded = supports == null ? List.of() : List.copyOf(supports.grounded());
   }
@@ -119,9 +129,30 @@ public final class TypeLayout {
     return carried;
   }
 
-  /// What the layout built and joined, for a `CheckRequest`. Only a bridge has any.
+  /// What the layout built and joined, for a `CheckRequest`. Only a bridge and a wall have any.
   public CheckMembers members() {
     return members;
+  }
+
+  /// The height of a wall's highest block, its coping not counted, at each station from the first.
+  /// Empty for a bridge and a tunnel.
+  List<Long> wallTops() {
+    return wallTops;
+  }
+
+  /// The columns, at height 0, of a wall's returns.
+  List<Position> wallReturns() {
+    return wallReturns;
+  }
+
+  /// The columns, at height 0, that a wall itself stands in, its footing and returns included.
+  List<Position> wallColumns() {
+    return wallColumns;
+  }
+
+  /// The most offsets that a wall with its footing and coping covers side by side.
+  long wallWidth() {
+    return wallWidth;
   }
 
   /// How far to either side of the line a bridge's own deck has a surface in every column, -1 where
@@ -207,7 +238,7 @@ public final class TypeLayout {
     var supports = new SupportLayout(frame, places, guides, deck::soffit);
     supports.lay();
     new AbutmentLayout(frame, deck::soffit).lay(places.all());
-    return finish(frame, guides, supports.legs(), supports, null, List.of(), layout.drawn());
+    return finish(frame, guides, supports.legs(), supports, null, null, List.of(), layout.drawn());
   }
 
   private static TypeLayout wall(Frame frame) {
@@ -221,11 +252,7 @@ public final class TypeLayout {
     new SectionLayout(frame, guides, (_, _, _) -> false, Set.of()).lay();
     var supports = new SupportLayout(frame, places, guides, top);
     supports.lay();
-    // Braces and slots are placed from built columns, so a wall without one has no block.
-    if (frame.columns.offsets().isEmpty()) {
-      throw frame.buried();
-    }
-    return finish(frame, guides, supports.legs(), supports, null, List.of(), Map.of());
+    return finish(frame, guides, supports.legs(), supports, wall, null, List.of(), Map.of());
   }
 
   private static TypeLayout tunnel(Frame frame) {
@@ -236,7 +263,19 @@ public final class TypeLayout {
     tunnel.build();
     List<Position> clear = withTheDeck(frame, tunnel.space());
     new SectionLayout(frame, guides, tunnel::clear, new TreeSet<>(clear)).lay();
-    return finish(frame, guides, List.of(), null, tunnel, clear, Map.of());
+    return finish(frame, guides, List.of(), null, null, tunnel, clear, Map.of());
+  }
+
+  /// The height of a wall's highest block at each station, its coping not counted, and nothing for
+  /// a structure that is no wall.
+  private static List<Long> tops(Frame frame, WallLayout wall) {
+    var tops = new ArrayList<Long>();
+    if (wall != null) {
+      for (int station = frame.first; station <= frame.last(); station++) {
+        tops.add(frame.world(wall.top(station)));
+      }
+    }
+    return tops;
   }
 
   /// The clear space, with the air over every block of a carried deck along the stretch. The deck
@@ -264,6 +303,7 @@ public final class TypeLayout {
       List<GuideRun> guides,
       List<Leg> legs,
       SupportLayout supports,
+      WallLayout wall,
       TunnelLayout tunnel,
       List<Position> clear,
       Map<GuideRun, GuideLayout.Built> drawn) {
@@ -309,9 +349,11 @@ public final class TypeLayout {
               ungapped -> DeckGaps.settle(frame, ungapped, swept.sweep(), braces.cells(), cells));
     }
     CheckMembers members =
-        frame.spec.kind() == StructureType.Kind.BRIDGE
-            ? Members.of(frame, drawn, supports, braces)
-            : CheckMembers.none();
+        switch (frame.spec.kind()) {
+          case BRIDGE -> Members.of(frame, drawn, supports, braces);
+          case WALL -> WallMembers.of(frame, wall, supports);
+          case TUNNEL -> CheckMembers.none();
+        };
     return new TypeLayout(
         line,
         cells,
@@ -322,6 +364,8 @@ public final class TypeLayout {
         carriedBoxes(frame),
         supports,
         members,
+        tops(frame, wall),
+        wall,
         frame.surfaceReach());
   }
 

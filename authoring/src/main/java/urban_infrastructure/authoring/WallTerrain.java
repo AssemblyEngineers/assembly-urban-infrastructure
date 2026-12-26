@@ -1,0 +1,106 @@
+package urban_infrastructure.authoring;
+
+import earthworks.authoring.NaturalGround;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.OptionalLong;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+
+/// The ground a wall is laid over, read from the world as it was before the wall.
+///
+/// Its surface is the highest natural rock or soil of a column. What a wall stands on is the
+/// highest block at or under a height that has the bearing of its type: rock three blocks deep, one
+/// block of firm ground, or with no bearing asked the first natural ground, whatever it is.
+final class WallTerrain implements Ground {
+  private final SupportWorld world;
+  private final NaturalGround natural;
+  private final Box site;
+
+  /// How far the top stands over the ground it follows, so that ground this much under it has not
+  /// fallen away.
+  private final long above;
+
+  private final SupportColumns rock;
+  private final SupportColumns firm;
+  private final Map<Position, Long> surfaces = new HashMap<>();
+
+  WallTerrain(SupportWorld world, NaturalGround natural, Box site, long above) {
+    this.world = world;
+    this.natural = natural;
+    this.site = site;
+    this.above = above;
+    this.rock = new SupportColumns(world, false);
+    this.firm = new SupportColumns(world, true);
+  }
+
+  @Override
+  public OptionalLong bearing(long x, long z) {
+    return bearing(x, z, Supports.Bearing.ROCK);
+  }
+
+  /// As a buttress beside the wall stands: on the bearing under the surface of its column.
+  @Override
+  public OptionalLong bearing(long x, long z, Supports.Bearing bearing) {
+    return bearing(x, z, bearing, surface(x, z));
+  }
+
+  @Override
+  public OptionalLong bearing(long x, long z, Supports.Bearing bearing, long height) {
+    long from = Math.min(height, site.max().y());
+    if (bearing == Supports.Bearing.NONE) {
+      return ground(x, z, from);
+    }
+    try {
+      SupportColumns columns = bearing == Supports.Bearing.ROCK ? rock : firm;
+      return columns.below(x, z, from).bearing();
+    } catch (SupportColumns.Uncaptured uncaptured) {
+      return OptionalLong.empty();
+    }
+  }
+
+  @Override
+  public long surface(long x, long z) {
+    return surfaces.computeIfAbsent(
+        new Position(x, 0, z), _ -> ground(x, z, site.max().y()).orElse(site.min().y() - 1));
+  }
+
+  @Override
+  public Stand stand(SupportPlace place) {
+    return Stand.here();
+  }
+
+  @Override
+  public int abutment(boolean atStart) {
+    return 1;
+  }
+
+  @Override
+  public boolean fallsAway(long x, long z, long top) {
+    return surface(x, z) < top - above;
+  }
+
+  /// Whether the block at a cell is natural rock or soil.
+  boolean solid(Position at) {
+    return world.block(at).filter(this::solid).isPresent();
+  }
+
+  private boolean solid(BlockState state) {
+    if (SupportBlocks.BEDROCK.equals(state.block())) {
+      return true;
+    }
+    NaturalGround.Kind kind = natural.kindOf(state);
+    return kind == NaturalGround.Kind.ROCK || kind == NaturalGround.Kind.SOIL;
+  }
+
+  /// The highest rock or soil of a column at or under a height, within the site.
+  private OptionalLong ground(long x, long z, long from) {
+    for (long y = from; y >= site.min().y(); y--) {
+      if (solid(new Position(x, y, z))) {
+        return OptionalLong.of(y);
+      }
+    }
+    return OptionalLong.empty();
+  }
+}
