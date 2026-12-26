@@ -423,6 +423,33 @@ final class TunnelCoverTest {
     assertStops(site, "has 0 blocks of ground over its lining at station 30", "path");
   }
 
+  /// The earthwork that lays a road's ground writes under it, so a bored column close under the
+  /// road states the ground there and its opening, and stays bored. One far under it asks nothing.
+  @Test
+  void aBoredColumnCloseUnderARoadThatStandsKeepsItsGroundOutOfTheClearSpace() {
+    BridgeSite site = either(tunnel("both", 88));
+    crossing(site, 89);
+    standing(site, 89);
+
+    Solution first = solved(site);
+    assertTrue(first.summary().startsWith("A bored tunnel of both"), first.summary());
+    Formation.Decoded asked = formation(first);
+    assertEquals(Map.of(88, 5L), tops(asked));
+    assertTrue(asked.rows().stream().allMatch(row -> row.x() == 30 && row.faceMask() == 0));
+    assertEquals(
+        5,
+        asked.openings().stream()
+            .filter(opening -> opening.fromY() == 65 && opening.toY() == 71)
+            .count());
+    site.build(accept(site, first));
+    assertEquals(asked(first), asked(solved(site)));
+
+    BridgeSite deeper = either(tunnel("both", 89));
+    crossing(deeper, 90);
+    standing(deeper, 90);
+    assertEquals(List.of(), formation(solved(deeper)).rows());
+  }
+
   @Test
   void eitherBoresUnderADryCaveAndACoveredTunnelStopsThere() {
     BridgeSite site = either(tunnel("both", 90));

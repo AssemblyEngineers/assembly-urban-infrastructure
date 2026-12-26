@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.LongStream;
@@ -29,8 +30,17 @@ import urban_infrastructure.StructureMembers;
 /// earthwork that lays it knows which of it to keep empty. Under any other deck there is air or
 /// nothing is said of the ground: a column asks as one with no roadway over it does, but never for
 /// ground that would reach the deck.
+///
+/// A bored column asks nothing, unless it lies close enough under such a road for the earthwork to
+/// write into it. There it states the ground under the deck and its opening, as the road's ground
+/// is laid with soil and rock that reach down past the roof.
 final class TunnelCover {
   private static final String COVERED = "covered";
+
+  /// The most blocks between a bored column and the deck of a road over it at which the earthwork
+  /// that lays the road's ground may still write into the column: the soil that it lays under a
+  /// height, and what it raised the ground by.
+  private static final long REACH = 16;
 
   private static final String EITHER = "either";
 
@@ -130,21 +140,21 @@ final class TunnelCover {
       for (int station = 0; station < covered.length; station++) {
         covered[station] = method.equals(COVERED) || natural.cover()[station] < minCover;
       }
-      keep(survey, before.rows(), covered);
+      keep(survey, before, covered);
     }
     return fit(survey, covered, minCover, before.rows());
   }
 
-  /// Keeps covered each station whose ground is no higher than the last solve asked for.
-  private static void keep(
-      TunnelSurvey survey, Map<Position, Formation.Row> before, boolean[] covered) {
+  /// Keeps covered each station whose ground is no higher than the last solve asked for. A row that
+  /// a bored column may have stated does not count.
+  private static void keep(TunnelSurvey survey, Asked before, boolean[] covered) {
     var asked = new boolean[covered.length];
     var higher = new boolean[covered.length];
     survey
         .columns()
         .forEach((column, ends) -> {
-          Formation.Row row = before.get(column);
-          if (row == null) {
+          Formation.Row row = before.rows().get(column);
+          if (row == null || ofABoredColumn(survey, row, ends[1], before.openings())) {
             return;
           }
           int station = survey.stationFromFirst(column);
@@ -179,9 +189,12 @@ final class TunnelCover {
     var at = new Position[covered.length];
     var under = new String[covered.length];
     var columns = new ArrayList<Column>();
-    for (Position column : survey.columns().keySet()) {
+    for (Map.Entry<Position, long[]> entry : survey.columns().entrySet()) {
+      Position column = entry.getKey();
       int station = survey.stationFromFirst(column);
       if (!covered[station]) {
+        reached(survey, new Position(column.x(), entry.getValue()[1], column.z()))
+            .ifPresent(columns::add);
         continue;
       }
       var roof = new Position(column.x(), roofs.get(column), column.z());
@@ -202,6 +215,39 @@ final class TunnelCover {
     }
     var fitted = new TunnelProfile(cover, at, under);
     return new TunnelCover(covered, columns, roofs.keySet(), tops, fitted);
+  }
+
+  /// What a bored column asks, with its highest cell: the ground under a road's deck and its
+  /// opening where a road that asks for its ground there lies within [#REACH] over it.
+  private static Optional<Column> reached(TunnelSurvey survey, Position roof) {
+    var column = new Position(roof.x(), 0, roof.z());
+    OptionalLong deck = survey.deckOver(column, roof.y());
+    List<Long> clear = survey.clearAt(column);
+    if (deck.isEmpty()
+        || !survey.onGround(column, deck.getAsLong())
+        || deck.getAsLong() - roof.y() < 2
+        || deck.getAsLong() - roof.y() > REACH
+        // An earthwork keeps no opening of one block.
+        || clear.size() < 2
+        || clear.getLast() == roof.y()) {
+      return Optional.empty();
+    }
+    return Optional.of(column(survey, roof, deck.getAsLong() - 1, false));
+  }
+
+  /// Whether a row may be of a column that was bored: it has an opening and states the ground under
+  /// a road's deck. A covered station has a row without an opening too, over its walls.
+  private static boolean ofABoredColumn(
+      TunnelSurvey survey,
+      Formation.Row row,
+      long roof,
+      Map<Position, Formation.Opening> openings) {
+    var column = new Position(row.x(), 0, row.z());
+    OptionalLong deck = survey.deckOver(column, roof);
+    return openings.containsKey(column)
+        && deck.isPresent()
+        && survey.onGround(column, deck.getAsLong())
+        && row.topY() == deck.getAsLong() - 1;
   }
 
   /// What a column needs of an earthwork for its cover, with the highest cell of the column and of
@@ -317,7 +363,7 @@ final class TunnelCover {
     return footprint.contains(new Position(half.x(), 0, half.z()));
   }
 
-  /// The columns of the covered stations.
+  /// The columns of the covered stations, and the bored ones that ask for a road's ground.
   List<Column> columns() {
     return columns;
   }
