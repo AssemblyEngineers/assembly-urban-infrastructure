@@ -1,0 +1,326 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import earthworks.authoring.Formation;
+import java.nio.ByteBuffer;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+import urban_infrastructure.Solved;
+import urban_infrastructure.StructureRoles;
+import urban_infrastructure.Tunnel;
+
+/// Where the portals of a tunnel stand and what its formation asks outside them, over the stand-in
+/// site of the bridge tests. The line is level at y 64, heading +x, from x 0 to 40. The bore is 5
+/// wide and 7 high in one layer of lining, so it is clear from y 65 to 71, its roof is at y 72 and
+/// 73, and a station has the cover it needs where the ground reaches y 75.
+final class TunnelPortalSolveTest {
+  private static final long END = 40;
+
+  /// Ground that is level with the line before the tenth station and high from there on.
+  private static BridgeSite cliff() {
+    BridgeSite site = tunnel("std_bored");
+    site.ground = (x, _) -> x < 10 ? 64 : 90;
+    return site;
+  }
+
+  private static BridgeSite tunnel(String type) {
+    var site = new BridgeSite();
+    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(END, 64, 0)));
+    site.bridge.put("clear_width", 5L);
+    site.bridge.put("type", type);
+    site.ground = (_, _) -> 90;
+    return site;
+  }
+
+  private static String type(String name, String more) {
+    return """
+
+    tunnel_type %s {
+      %s
+      lining = [ { part = lining }, { part = lining where = roof }, { part = invert where = floor } ]
+    }
+    """
+        .formatted(name, more);
+  }
+
+  @Test
+  void aBoredEndIsLeftToTheApproachUpToTheCover() {
+    BridgeSite site = cliff();
+
+    Solution solution = solved(site);
+
+    assertTrue(
+        solution
+            .summary()
+            .contains(
+                "The near portal stands at station 10 of the line, with 10 stations left to the"
+                    + " approach. The far end, at station 40 of the line, faces ground and gets no"
+                    + " portal."),
+        solution.summary());
+    assertTrue(solution.summary().contains("31 blocks long."), solution.summary());
+    site.build(accept(site, solution));
+    assertTrue(site.changes().keySet().stream().allMatch(at -> at.x() >= 9));
+    // The headwall reaches three blocks past the lining and two over the roof.
+    assertTrue(part(site, new Position(10, 75, 6)));
+    assertTrue(part(site, new Position(10, 70, -6)));
+    assertTrue(site.changes().keySet().stream().noneMatch(at -> at.x() == 9 && part(site, at)));
+  }
+
+  @Test
+  void theStationStaysOnceTheApproachIsCut() {
+    List<List<Position>> paths =
+        List.of(
+            List.of(new Position(0, 64, 0), new Position(END, 64, 0)),
+            List.of(new Position(0, 64, 0), new Position(END, 64, 14)),
+            List.of(new Position(0, 64, 0), new Position(20, 64, 0), new Position(END, 64, 20)));
+    for (List<Position> path : paths) {
+      BridgeSite site = tunnel("std_bored");
+      site.bridge.put("path", path);
+      site.ground = (x, _) -> Math.clamp(64 + x, 64, 90);
+      Solution first = solved(site);
+      assertTrue(first.summary().contains("The near portal stands at station"), first.summary());
+      site.build(accept(site, first));
+      cut(site, formation(first));
+      Map<Position, String> built = site.changes();
+
+      Solution second = solved(site);
+
+      assertEquals(first.summary(), second.summary());
+      assertEquals(asked(first), asked(second));
+      site.build(accept(site, second));
+      var differ = new java.util.ArrayList<Position>(site.changes().keySet());
+      differ.removeIf(at -> site.changes().get(at).equals(built.get(at)));
+      assertEquals(List.of(), differ, path + " " + site.changes().size() + " " + built.size());
+    }
+  }
+
+  @Test
+  void aThinStationBesideTheMouthIsPartOfTheApproach() {
+    BridgeSite site = cliff();
+    site.ground = (x, _) -> x < 10 ? 64 : x == 14 ? 74 : 90;
+
+    Solution solution = solved(site);
+
+    assertTrue(
+        solution.summary().contains("The near portal stands at station 15 of the line"),
+        solution.summary());
+  }
+
+  @Test
+  void theFormationAsksForTheFloorOutsideAndKeepsTheHillBehind() {
+    BridgeSite site = tunnel("std_bored");
+    site.ground = (x, _) -> Math.min(90, 64 + x);
+
+    Formation.Decoded asked = formation(solved(site));
+
+    Set<Formation.Row> outside =
+        asked.rows().stream().filter(row -> row.x() < 11).collect(Collectors.toSet());
+    assertTrue(!outside.isEmpty());
+    assertTrue(outside.stream().allMatch(row -> row.topY() == 64));
+    assertTrue(outside.stream().allMatch(row -> row.z() >= -6 && row.z() <= 6));
+    // The portal is 13 wide, and the hill behind it stays with a face on every side.
+    Set<Formation.Row> portal =
+        asked.rows().stream().filter(row -> row.x() == 11).collect(Collectors.toSet());
+    assertEquals(13, portal.size());
+    assertTrue(portal.stream().allMatch(row -> row.topY() == 75 && row.faceMask() == 15));
+  }
+
+  @Test
+  void aLineThatNeverHasTheCoverStops() {
+    BridgeSite site = tunnel("std_bored");
+    site.ground = (_, _) -> 73;
+
+    assertStops(site, "has 0 blocks of ground over its lining at station 0", "path");
+  }
+
+  @Test
+  void thinCoverFurtherInStillStops() {
+    BridgeSite site = cliff();
+    site.ground = (x, _) -> x < 10 ? 64 : x == 30 ? 74 : 90;
+
+    assertStops(site, "has 1 block of ground over its lining at station 20", "path");
+  }
+
+  @Test
+  void anEndThatFacesGroundGetsNoPortal() {
+    BridgeSite site = tunnel("std_bored");
+
+    Solution solution = solved(site);
+
+    assertTrue(
+        solution
+            .summary()
+            .contains(
+                "The near end, at station 0 of the line, faces ground and gets no portal. The far"
+                    + " end, at station 40 of the line, faces ground and gets no portal."),
+        solution.summary());
+    site.build(accept(site, solution));
+    assertTrue(!part(site, new Position(0, 75, 6)));
+  }
+
+  @Test
+  void anEndThatOpensIntoAirGetsAPortal() {
+    BridgeSite site = tunnel("std_bored");
+    site.ground = (x, _) -> x < 0 ? 64 : 90;
+
+    Solution solution = solved(site);
+
+    assertTrue(
+        solution.summary().contains("The near portal stands at station 0 of the line."),
+        solution.summary());
+    site.build(accept(site, solution));
+    assertTrue(part(site, new Position(0, 75, 6)));
+  }
+
+  @Test
+  void aFlushTypeSaysWhereTheMouthIsAndBuildsNothingMore() {
+    BridgeSite site = cliff();
+    site.types += type("flush_ends", "portal_form = flush");
+    site.bridge.put("type", "flush_ends");
+
+    Solution solution = solved(site);
+
+    assertTrue(
+        solution
+            .summary()
+            .contains(
+                "The near mouth is at station 10 of the line, with 10 stations left to the"
+                    + " approach."),
+        solution.summary());
+    site.build(accept(site, solution));
+    assertTrue(site.changes().keySet().stream().allMatch(at -> Math.abs(at.z()) <= 3));
+  }
+
+  @Test
+  void aCollarStandsOneStationOutOfTheGround() {
+    BridgeSite site = cliff();
+    site.types += type("ringed", "portal_form = collar");
+    site.bridge.put("type", "ringed");
+
+    Solution solution = solved(site);
+
+    assertTrue(
+        solution
+            .summary()
+            .contains(
+                "The near portal stands at station 9 of the line, with 9 stations left to the"
+                    + " approach."),
+        solution.summary());
+    assertTrue(solution.summary().contains("32 blocks long."), solution.summary());
+  }
+
+  @Test
+  void aCoveredEndIsTheEndOfTheLine() {
+    BridgeSite site = tunnel("std_covered");
+    site.ground = (_, _) -> 64;
+
+    Solution solution = solved(site);
+
+    assertTrue(
+        solution
+            .summary()
+            .contains(
+                "The near portal stands at station 0 of the line. The far portal stands at station"
+                    + " 40 of the line."),
+        solution.summary());
+  }
+
+  @Test
+  void aBlockWhereTheHeadwallGoesStops() {
+    BridgeSite site = cliff();
+    site.blocks.put(new Position(10, 68, 5), "minecraft:oak_planks");
+
+    assertStops(site, "runs into the minecraft:oak_planks at [10, 68, 5]", "path");
+  }
+
+  @Test
+  void aPortalOverAnAirPocketFoundsItsWallOnTheGroundBelow() {
+    BridgeSite site = cliff();
+    for (long y = 58; y <= 63; y++) {
+      site.blocks.put(new Position(10, y, 5), "minecraft:air");
+    }
+
+    site.build(accept(site, solved(site)));
+
+    for (long y = 58; y <= 63; y++) {
+      assertTrue(part(site, new Position(10, y, 5)), "at " + y);
+    }
+  }
+
+  /// Whether a plan of the solve writes a block of the tunnel in a cell.
+  private static boolean part(BridgeSite site, Position at) {
+    return site.changes().getOrDefault(at, "minecraft:air").startsWith("test:");
+  }
+
+  /// Takes down every column of the rows to the height that each asks, as an earthwork does where
+  /// the ground stands higher.
+  private static void cut(BridgeSite site, Formation.Decoded asked) {
+    for (Formation.Row row : asked.rows()) {
+      for (long y = 100; y > row.topY(); y--) {
+        var at = new Position(row.x(), y, row.z());
+        String block = site.now(at).block();
+        if (!block.equals("minecraft:air") && !block.startsWith("test:")) {
+          site.put(at, new BlockState("minecraft:air", Map.of()));
+        }
+      }
+    }
+  }
+
+  private static Formation.Decoded formation(Solution solution) {
+    return Formation.decode(solution.others().getFirst().data());
+  }
+
+  private static String asked(Solution solution) {
+    Formation.Decoded asked = formation(solution);
+    return asked.rows() + " " + asked.openings();
+  }
+
+  private static Solution solved(BridgeSite site) {
+    return switch (new StructureSolver(TunnelStructure::read).solve(site.problem(), null)) {
+      case Solution solution -> solution;
+      case Stopped stopped -> throw new AssertionError(stopped.summary());
+      default -> throw new AssertionError("neither solved nor stopped");
+    };
+  }
+
+  private static void assertStops(BridgeSite site, String words, String member) {
+    var stopped = (Stopped) new StructureSolver(TunnelStructure::read).solve(site.problem(), null);
+    assertTrue(stopped.summary().contains(words), stopped.summary());
+    assertEquals(
+        member,
+        stopped.stops().getFirst().subject().orElseThrow().member().text(),
+        stopped.summary());
+  }
+
+  /// Takes a solve as an editor does: its solved files and its store are the tunnel's from now on.
+  private static Solved accept(BridgeSite site, Solution solution) {
+    ByteBuffer formation = solution.others().getFirst().data();
+    Solved solved;
+    try {
+      solved =
+          Solved.read(
+              solution.data(),
+              StructureRoles.ALL,
+              Tunnel.inputs(site.problem().element()),
+              formation);
+    } catch (LoweringRefusal refused) {
+      throw new AssertionError(refused);
+    }
+    site.files.put("solved", solution.data());
+    site.files.put("formation", formation);
+    for (var store : solution.storeFiles()) {
+      site.stores.put(store.name().filename(), store.data());
+    }
+    return solved;
+  }
+}

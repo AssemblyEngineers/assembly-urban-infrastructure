@@ -12,6 +12,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -42,6 +43,8 @@ final class TunnelRowsTest {
   private final Set<Position> flooded = new HashSet<>();
   private final Set<Position> carried = new HashSet<>();
   private CheckBore.Road road = new CheckBore.Road(List.of(), 0, 0, 0);
+  private final Set<Position> uncovered = new HashSet<>();
+  private final List<CheckBore.Portal> portals = new ArrayList<>();
 
   private TunnelRowsTest bored() {
     for (long x = 0; x <= 10; x++) {
@@ -82,7 +85,17 @@ final class TunnelRowsTest {
     lining.forEach(
         (where, part) -> cells.put(where, new LoweredCell(part.content(), Optional.of(part))));
     var bore =
-        new CheckBore(columns, 3, mouths, 5, 2, planned, List.copyOf(covered.values()), road);
+        new CheckBore(
+            columns,
+            3,
+            mouths,
+            5,
+            2,
+            planned,
+            List.copyOf(covered.values()),
+            road,
+            uncovered,
+            portals);
     var natural =
         Set.of(
             "minecraft:air",
@@ -534,6 +547,84 @@ final class TunnelRowsTest {
   void aFaceToTheRoadPastAnEndIsNoHole() {
     TunnelRowsTest test = tunnel().onARoad();
     test.mouths.set(1, new CheckBore.Mouth(at(10, 9, 0), 0, 1));
+
+    assertEquals(Map.of(), failed(test.check()));
+  }
+
+  /// A headwall at the near mouth: a column at each side of the lining, from two blocks under the
+  /// floor to two over the roof, and the mouth kept clear one station out.
+  private TunnelRowsTest headwall() {
+    var columns = new LinkedHashSet<Position>();
+    for (long z : new long[] {-3, 3}) {
+      columns.add(at(0, 0, z));
+      for (long y = 8; y <= 14; y++) {
+        lining.put(at(0, y, z), HandBuilt.part("t200"));
+      }
+    }
+    var mouth = new LinkedHashSet<Position>();
+    for (long y = 10; y <= 12; y++) {
+      for (long z = -1; z <= 1; z++) {
+        mouth.add(at(0, y, z));
+        mouth.add(at(-1, y, z));
+      }
+    }
+    var wall =
+        new CheckMembers.Wall(
+            List.of(new CheckMembers.Station(columns, 14, Set.of(), Map.of())),
+            List.of(),
+            CheckMembers.Bearing.ROCK,
+            3,
+            1,
+            false,
+            0);
+    portals.add(new CheckBore.Portal(Optional.of(wall), mouth));
+    return this;
+  }
+
+  @Test
+  void aHeadwallAndAnOpenMouthPass() {
+    assertEquals(Map.of(), failed(tunnel().headwall().check()));
+  }
+
+  @Test
+  void aHeadwallWithAHoleFailsPortalWalls() {
+    TunnelRowsTest test = tunnel().headwall();
+    test.lining.remove(at(0, 10, 3));
+
+    assertOnly(test.check(), "portal_walls", at(0, 10, 3));
+  }
+
+  @Test
+  void aHeadwallOfTwoCoursesFailsPortalWalls() {
+    TunnelRowsTest test = tunnel().headwall();
+    for (long y = 8; y <= 12; y++) {
+      test.lining.remove(at(0, y, 3));
+    }
+
+    assertOnly(test.check(), "portal_walls", at(0, 13, 3));
+  }
+
+  @Test
+  void aHeadwallOverWhatDoesNotBearFailsPortalWalls() {
+    TunnelRowsTest test = tunnel().headwall();
+    test.world.put(at(0, 7, -3), state("minecraft:oak_planks"));
+
+    assertOnly(test.check(), "portal_walls", at(0, 8, -3));
+  }
+
+  @Test
+  void aBlockInTheMouthFailsMouthOpen() {
+    TunnelRowsTest test = tunnel().headwall();
+    test.lining.put(at(-1, 10, 0), HandBuilt.part("t200"));
+
+    assertOnly(test.check(), "mouth_open", at(-1, 10, 0));
+  }
+
+  @Test
+  void aColumnOfACollarNeedsNoCover() {
+    TunnelRowsTest test = tunnel();
+    test.world.put(at(0, 14, 0), state("minecraft:water"));
+    test.uncovered.add(at(0, 0, 0));
 
     assertEquals(Map.of(), failed(test.check()));
   }
