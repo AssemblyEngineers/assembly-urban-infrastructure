@@ -1,0 +1,102 @@
+package urban_infrastructure.authoring.copy;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import org.assemblyengine.authoring.api.AuthoringRegistry;
+import org.assemblyengine.authoring.api.DataFile;
+import org.assemblyengine.authoring.api.DesignEdit;
+import org.assemblyengine.authoring.api.Edit;
+import org.assemblyengine.authoring.api.Job;
+import org.assemblyengine.authoring.api.Stop;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.authoring.api.SurveyDeclaration;
+import org.assemblyengine.authoring.api.SurveyOutcome;
+import org.assemblyengine.authoring.api.SurveyProblem;
+import org.assemblyengine.authoring.api.SurveyProposal;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.Name;
+
+/// Copy style: surveys something built and proposes a kit and a structure type that draw it again
+/// along another line. It reads the boxes and writes nothing itself.
+public final class CopyStyle {
+  private static final Name NAME = new Name("name");
+  private static final Name KIND = new Name("kind");
+
+  private static final Member NAMED = Member.openName(NAME, new Name("style"));
+
+  private static final Member KINDS =
+      Member.optional(Member.choice(KIND, "bridge", "wall", "tunnel"));
+
+  private CopyStyle() {}
+
+  /// Registers the survey `copy_style`.
+  ///
+  /// @param registry the registry of the authoring part
+  public static void register(AuthoringRegistry registry) {
+    registry.survey(
+        new SurveyDeclaration(new Name("copy_style"), List.of(NAMED, KINDS), CopyStyle::survey));
+  }
+
+  private static SurveyOutcome survey(SurveyProblem problem, Job job) {
+    String name = problem.settings().name(NAME).text();
+    if (problem.hasElement(new Name(name)) || problem.hasDataFile("kits/" + name + ".aekit")) {
+      return stopped(
+          "The name " + name + " is taken by an element or a kit of this site. Give another name.",
+          problem);
+    }
+    try {
+      return proposal(problem, job, name);
+    } catch (Unreadable unreadable) {
+      return new Stopped(
+          unreadable.getMessage(), List.of(new Stop(unreadable.getMessage(), unreadable.box())));
+    }
+  }
+
+  private static SurveyOutcome stopped(String reason, SurveyProblem problem) {
+    return new Stopped(reason, List.of(new Stop(reason, problem.boxes().getFirst())));
+  }
+
+  private static SurveyOutcome proposal(SurveyProblem problem, Job job, String name) {
+    BoxReader.Read read = BoxReader.read(problem, job);
+    Scene scene = read.scene();
+    if (scene.built().isEmpty()) {
+      return stopped(
+          "Nothing built stands in the box: it holds only air, water, ground and what grows.",
+          problem);
+    }
+    KindFinder.Kind kind = kind(problem, scene);
+    if (kind != KindFinder.Kind.BRIDGE) {
+      String word = kind == KindFinder.Kind.WALL ? "wall" : "tunnel";
+      return stopped(
+          "The box holds what looks like a "
+              + word
+              + ". Copy style copies only bridges so far. If it is a bridge, say kind = bridge.",
+          problem);
+    }
+    Shape shape = Shape.of(scene);
+    BridgeProposal.Text text = BridgeProposal.write(shape, name);
+    var notes = new ArrayList<>(read.notes());
+    notes.addAll(text.notes());
+    Summary.Written summary = Summary.of(shape, name, notes);
+
+    var members = new ArrayList<Edit>();
+    text.type().forEach((member, value) -> members.add(new Edit(new Name(member), value)));
+    var file =
+        new DataFile(
+            "kits/" + name + ".aekit",
+            ByteBuffer.wrap(text.kit().getBytes(StandardCharsets.UTF_8)));
+    var type =
+        new DesignEdit.NewElement(
+            "urban_infrastructure", new Name("bridge_type"), new Name(name), members);
+    return new SurveyProposal(List.of(file), List.of(type), summary.text(), summary.stops());
+  }
+
+  private static KindFinder.Kind kind(SurveyProblem problem, Scene scene) {
+    if (problem.settings().has(KIND)) {
+      return KindFinder.Kind.values()[problem.settings().choice(KIND)];
+    }
+    return KindFinder.find(scene);
+  }
+}

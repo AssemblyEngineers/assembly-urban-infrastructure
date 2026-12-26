@@ -50,6 +50,18 @@ final class SharedSolveTest {
           "SupportRows",
           "Supports");
 
+  /// What Copy style reads and writes of a bridge, the only kind that it copies so far.
+  private static final Set<String> COPIED =
+      Set.of(
+          "CopyStyle",
+          "Deck",
+          "DeckReader",
+          "KindFinder",
+          "Shape",
+          "Summary",
+          "TypeSupports",
+          "package-info");
+
   /// What lists the kinds one by one, and the fixtures tool, whose picks are of a bridge's slots.
   private static final Set<String> LISTS =
       Set.of("CheckKind", "Engine", "FixturesTool", "Library", "StructureEdit", "StructureMembers");
@@ -70,6 +82,7 @@ final class SharedSolveTest {
 
     var listed = new TreeSet<String>(TYPES);
     listed.addAll(SUPPORTS);
+    listed.addAll(COPIED);
     listed.addAll(LISTS);
     assertEquals(listed, mentions);
   }
