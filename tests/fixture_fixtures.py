@@ -1028,7 +1028,8 @@ def lamps_give_way_to_bollards_in_tall_grass(runtime, target):
 
 # What stands in the cell under each place of a row of bollards, along z. A barrel, a crafting
 # table, a chest and a mod's crate carry a part, though no list names them. The mod's reeds give way
-# by what the registry says of them.
+# by what the registry says of them. A top slab carries with water in it, and concrete powder where
+# something is under it, which the last one lacks.
 UNDER = {
     2: plain("barrel"),
     4: plain("crafting_table"),
@@ -1041,8 +1042,12 @@ UNDER = {
     18: {"block": "minecraft:farmland", "properties": {"moisture": "0"}},
     20: plain("chest"),
     22: {"block": "minecraft:piston", "properties": {"extended": "false", "facing": "up"}},
+    24: {"block": "minecraft:stone_slab", "properties": {"type": "top", "waterlogged": "true"}},
+    26: {"block": "minecraft:shulker_box", "properties": {"facing": "up"}},
+    28: plain("gray_concrete_powder"),
+    30: plain("gray_concrete_powder"),
 }
-CARRYING = (2, 4, 6, 20)
+CARRYING = (2, 4, 6, 20, 24, 28)
 
 
 def with_blocks_of_every_kind(site, inputs):
@@ -1060,13 +1065,20 @@ def with_blocks_of_every_kind(site, inputs):
     }
     reeds = family(False) | {"mod": "garden"}
     reeds["traits"]["replaceable"] = True
-    for name in ("sand", "barrel", "crafting_table", "chest"):
+    slab = {
+        "default": {"type": "bottom", "waterlogged": "false"},
+        "properties": {"type": ["bottom", "double", "top"], "waterlogged": ["false", "true"]},
+    }
+    box = {"default": {"facing": "up"}, "properties": {"facing": faces}}
+    for name in ("sand", "barrel", "crafting_table", "chest", "gray_concrete_powder"):
         listed["blocks"].setdefault("minecraft:" + name, family(True))
     listed["blocks"] |= {
         "garden:crate": family(True) | {"mod": "garden"},
         "garden:reeds": reeds,
         "minecraft:farmland": family(False) | {"states": moisture},
         "minecraft:piston": family(False) | {"states": piston},
+        "minecraft:shulker_box": family(False) | {"states": box},
+        "minecraft:stone_slab": family(False) | {"states": slab},
         "minecraft:poppy": family(False),
         "minecraft:white_carpet": family(False),
     }
@@ -1077,15 +1089,15 @@ def bollards_on_blocks_of_every_kind(runtime, target):
     """A bollard stands on a block of any kind that can carry it, a mod's too, and on none that
     cannot. Once they are built, the same solve gives the same answer and plans nothing."""
     ae = runtime / "ae"
-    path = f"path = [[3, {TOP + 1}, 2], [3, {TOP + 1}, 22]]"
+    path = f"path = [[3, {TOP + 1}, 2], [3, {TOP + 1}, 30]]"
     with private_site(target) as site:
         fixture_bridge.prepare(site, fixtures("bollards", path, "part = bollard", "every = 2"))
         world = Built(ae, site, BOLLARDS)
         world.inputs = with_blocks_of_every_kind(site, world.inputs)
-        world.put({(3, TOP + 1, z): block for z, block in UNDER.items()})
+        world.put({(3, TOP + 1, z): block for z, block in UNDER.items()} | {(3, TOP, 30): AIR})
 
         summary = world.solve("bollards")["report"]["summary"]
-        said = "4 of 11 places take a part. Skipped: in_water 1, no_bearing 6."
+        said = "6 of 15 places take a part. Skipped: in_water 1, no_bearing 8."
         assert summary == said + CHECKED, summary
         placed = world.build()
         stood = {(3, TOP + 2, z): BOLLARD for z in CARRYING}
