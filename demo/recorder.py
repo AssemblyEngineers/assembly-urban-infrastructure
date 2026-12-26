@@ -16,7 +16,8 @@ RECORD = Path("/record/walk.jsonl")
 LOG = Path("/data/logs/latest.log")
 CHAT = re.compile(r"\]: (?:\[Not Secure\] )?<([A-Za-z0-9_]{1,16})> (.*)")
 CLICK = re.compile(r"\]: \[([A-Za-z0-9_]{1,16}): Triggered \[demo\] \(set value to (\d+)\)\]")
-ANSWERS = {4: "looks good", 5: "something's off"}
+# The tour adds the number of the stop.
+ANSWERS = {1: "looks good", 2: "something's off"}
 NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:E-?\d+)?")
 
 
@@ -80,13 +81,16 @@ def write(kind, entry):
 
 
 def said(line):
-    """What a line of the log says a player told us, as `(player, kind, words)`, or None."""
+    """What a line of the log says a player told us, as an entry and None where it says nothing.
+
+    An answer names its own stop. Chat goes with the plot the player is in."""
     chat = CHAT.search(line)
     if chat:
-        return chat[1], "chat", chat[2]
+        return {"player": chat[1], "kind": "chat", "words": chat[2]}
     click = CLICK.search(line)
-    if click and int(click[2]) in ANSWERS:
-        return click[1], "answer", ANSWERS[int(click[2])]
+    answer, stop = divmod(int(click[2]), 100) if click else (0, 0)
+    if answer in ANSWERS:
+        return {"player": click[1], "kind": "answer", "words": ANSWERS[answer], "stop": stop}
     return None
 
 
@@ -129,8 +133,7 @@ def main():
         for line in tail.lines():
             found = said(line)
             if found:
-                player, kind, words = found
-                write(kind, {**last.get(player, {"player": player}), "words": words})
+                write(found["kind"], {**last.get(found["player"], {}), **found})
         time.sleep(1)
 
 
