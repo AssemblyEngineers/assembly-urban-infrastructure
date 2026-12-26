@@ -173,6 +173,7 @@ final class StructureSolverTest {
 
     assertEquals(
         List.of(
+            "supports_keep_their_size",
             "clearance_below",
             "cells_allowed",
             "inside_declared_box",

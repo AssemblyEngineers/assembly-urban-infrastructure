@@ -108,6 +108,7 @@ public final class TypeSupports {
         line.first(),
         line.last(),
         rows,
+        asked.deck(),
         maxSpan,
         request.choices().span(),
         startAbutment,

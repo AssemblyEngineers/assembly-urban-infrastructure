@@ -4,20 +4,30 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.IntToLongFunction;
 import org.assemblyengine.extension.api.space.Position;
 
 /// Where the supports of a type stand: the places the type wants, each as the ground answers it.
 final class SupportPlaces {
   private final Frame frame;
+
+  /// The guides and the height under them that a leg's top is counted from.
+  private final GuideLayout guides;
+
+  private final IntToLongFunction under;
   private final List<Placement> placed = new ArrayList<>();
   private final Map<Ratio, Integer> moved = new TreeMap<>();
 
-  private SupportPlaces(Frame frame) {
+  private SupportPlaces(Frame frame, GuideLayout guides, IntToLongFunction under) {
     this.frame = frame;
+    this.guides = guides;
+    this.under = under;
   }
 
-  static SupportPlaces of(Frame frame) {
-    var places = new SupportPlaces(frame);
+  /// @param guides the layout of the guides, before it has laid them
+  /// @param under the soffit of a bridge's deck, or the top of a wall, by line station
+  static SupportPlaces of(Frame frame, GuideLayout guides, IntToLongFunction under) {
+    var places = new SupportPlaces(frame, guides, under);
     for (int i = 0; i < frame.spec.supports().size(); i++) {
       places.entry(i, frame.spec.supports().get(i));
     }
@@ -176,21 +186,30 @@ final class SupportPlaces {
       return true;
     }
     long out = support.footing().isPresent() ? support.footingOut() : 0;
-    long start = Math.max(0, from - out);
-    long end = Math.min(frame.length, from + support.thick() - 1 + out);
     int middle = Places.middle(from, (int) support.thick(), frame.length);
-    for (int sign : Frame.signs(support.side())) {
-      long under = GuideLayout.under(frame, support, sign, middle, follows);
-      List<Long> columns = frame.across(sign, support.across() + under, support.wide());
-      for (long across = columns.getFirst() - out; across <= columns.getLast() + out; across++) {
-        for (long k = start; k <= end; k++) {
-          if (!bears(frame.walk.stretch(across, frame.first + (int) k), support.bearing())) {
-            return false;
-          }
-        }
+    IntToLongFunction moved = sign -> GuideLayout.under(frame, support, sign, middle, follows);
+    List<LegShapes.Shape> legs =
+        frame
+            .shapes()
+            .of(
+                SupportLayout.offsets(frame, support, moved),
+                SupportLayout.holds(frame, support, moved),
+                new LegShapes.Placed(from, (int) support.thick(), out),
+                () -> reached(support, frame.first + middle, follows));
+    return legs.stream()
+        .flatMap(leg -> leg.pieces().stream())
+        .allMatch(piece -> bears(piece.columns(), support.bearing()));
+  }
+
+  /// The world height of the highest block of the legs of a support with its middle at a station.
+  private long reached(TypeSpec.Support support, int station, Map<Ratio, Integer> follows) {
+    var held = new ArrayList<GuideRun>();
+    for (int i = 0; i < frame.spec.guides().size(); i++) {
+      if (support.to().filter(frame.spec.guides().get(i).name()::equals).isPresent()) {
+        held.addAll(guides.runs(i, follows));
       }
     }
-    return true;
+    return SupportLayout.reached(frame, support, station, under, held);
   }
 
   private boolean bears(List<Position> blocks, Supports.Bearing bearing) {

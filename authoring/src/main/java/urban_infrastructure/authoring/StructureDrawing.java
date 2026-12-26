@@ -139,24 +139,24 @@ final class StructureDrawing {
   /// A mark for each leg. A support that was moved stands at the station that `moved` gives, which
   /// is the one that the summary of its solve names.
   List<SolvedDrawing.Mark> supports(
-      Supports.Walked walk,
-      List<Supports.Row> rows,
+      Supports.Question question,
       List<SolvedSupport> supports,
       ToIntFunction<SolvedSupport> moved) {
+    var shapes = new LegShapes(question.walk(), question.first(), question.last(), question.deck());
     return supports.stream()
         .map(support -> {
           int at =
               support.outcome() == SolvedSupport.MOVED
                   ? moved.applyAsInt(support)
                   : support.planned();
-          return mark(walk, rows.get(support.entry()), at, support);
+          return mark(question, shapes, at, support);
         })
         .toList();
   }
 
   private SolvedDrawing.Mark mark(
-      Supports.Walked walk, Supports.Row row, int at, SolvedSupport support) {
-    Position middle = column(walk, across(row, support), at);
+      Supports.Question question, LegShapes shapes, int at, SolvedSupport support) {
+    Position middle = column(question, shapes, at, support);
     return new SolvedDrawing.Mark(
         "support",
         at,
@@ -170,29 +170,27 @@ final class StructureDrawing {
         support.top());
   }
 
-  /// How far to the right of the line the middle of a support's leg is: of the columns that it
-  /// covers, and for one that was left out, of those that it would have had where it was wanted,
-  /// with the guide over it where the other supports leave it.
-  private long across(Supports.Row row, SolvedSupport support) {
-    if (support.outcome() != SolvedSupport.SKIPPED) {
-      return Math.floorDiv((long) support.left() + support.right(), 2);
-    }
-    int from = support.planned() - line.first() - (row.thick() - 1) / 2;
-    List<Supports.Across> legs = row.at(from).legs();
-    Supports.Across leg = legs.get(support.side() == SolvedSupport.RIGHT ? legs.size() - 1 : 0);
-    return Math.floorDiv(leg.from() + leg.to(), 2);
-  }
-
-  /// The column in the middle of a leg at a station, or the station's own where the line beside the
-  /// path cannot be laid, which only a support that was left out can meet.
-  private Position column(Supports.Walked walk, long across, int at) {
+  /// The column in the middle of a leg at a station, as its shape there has it: of a support that
+  /// was left out, the one that it would have had where it was wanted, with the guide over it where
+  /// the other supports leave it. The station's own where the line beside the path cannot be laid,
+  /// which only a support that was left out can meet.
+  private Position column(
+      Supports.Question question, LegShapes shapes, int at, SolvedSupport support) {
     Position own = line.stations().get(at);
-    if (across == 0) {
-      return own;
-    }
+    Supports.Row row = question.rows().get(support.entry());
+    int from = at - line.first() - (row.thick() - 1) / 2;
     try {
-      List<Position> stretch = walk.stretch(across, at);
-      return stretch.isEmpty() ? own : stretch.get(stretch.size() / 2);
+      Supports.Row there = row.at(from);
+      var place = new LegShapes.Placed(from, row.thick(), there.footingOut());
+      List<LegShapes.Shape> legs =
+          shapes.of(there.legs(), there.holds(), place, () -> there.top().applyAsLong(at));
+      LegShapes.Shape leg = legs.get(support.side() == SolvedSupport.RIGHT ? legs.size() - 1 : 0);
+      long across = Math.floorDiv(leg.offsets().from() + leg.offsets().to(), 2);
+      return leg.pieces().stream()
+          .filter(piece -> piece.across() == across && piece.station() == at - line.first())
+          .map(piece -> piece.columns().get(piece.columns().size() / 2))
+          .findFirst()
+          .orElse(own);
     } catch (Refusal unlaid) {
       return own;
     }

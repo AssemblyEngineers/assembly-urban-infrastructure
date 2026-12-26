@@ -1,5 +1,5 @@
 std_suspension_curved_plain_stone
-solve: 57 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+solve: 57 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, supports_keep_their_size, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
 slot parapet_left: across 0, up 1, every 1
   9,-54,7 e  10,-54,7 e  11,-54,7 e  12,-54,7 e  13,-54,7 e  14,-54,7 e
   15,-54,7 e  16,-54,7 e  17,-54,7 e  18,-54,7 e  19,-54,7 e  20,-54,7 e
@@ -56,13 +56,13 @@ E = edge minecraft:stone_brick_wall[east=none,north=low,south=low,up=true,waterl
 F = edge minecraft:stone_brick_wall[east=none,north=low,south=none,up=true,waterlogged=false,west=low]
 G = edge minecraft:stone_brick_wall[east=none,north=none,south=low,up=true,waterlogged=false,west=low]
 layer y -60
-  1 ...................aaaaaaaaaaa
-  2 .........aaaaaaaaaaaaaaaaaaaaa
-  3 .........aaaaaaaaaaaaaaaaaaaaa
-  4 .........aaaaaaaaaaaaaaaaaaaaa
-  5 .........aaaaaaaaaaaaaaaaaaaaa
-  6 .........aaaaaaaaaaaaaaaaaaaaa
-  7 .........aaaaaaaaaaaaaaaaaaaaa
+  1 ...................aaaaaaaaa
+  2 .........aaaaaaaaaaaaaaaaaaa
+  3 .........aaaaaaaaaaaaaaaaaaa
+  4 .........aaaaaaaaaaaaaaaaaaa
+  5 .........aaaaaaaaaaaaaaaaaaa
+  6 .........aaaaaaaaaaaaaaaaaaa
+  7 .........aaaaaaaaaaaaaaaaaaa
   8 .........r
   9 .........r
  10 .........r
@@ -72,8 +72,7 @@ layer y -60
  14 .........aaaaaaaaaaaaaaaaaaa
  15 .........aaaaaaaaaaaaaaaaaaa
  16 .........aaaaaaaaaaaaaaaaaaa
- 17 ...................aaaaaaaaa...........aaaaaaa
- 18 ........................................aaaaaa
+ 17 ...................aaaaaaaaa
  19 .............................aaaaaaa...aaaaaaa
  20 .............................aaaaaaa...aaaaaaa
  21 .............................aaaaaaa...aaaaaaa
@@ -94,13 +93,13 @@ layer y -60
  36 ..............................aaaaaa...aaaaaa
  37 ..............................aaaaaarrraaaaaa
 layer y -59
-  1 ...................aaaaaaaaaaa
-  2 ...................aaaaaaaaaaa
-  3 .........rrrrrrrrrraaaaaaaaaaa
-  4 .........rrrrrrrrrraaaaaaaaaaa
-  5 .........rrrrrrrrrraaaaaaaaaaa
-  6 .........rrrrrrrrrraaaaaaaaaaa
-  7 .........r.........aaaaaaaaaaa
+  1 ...................aaaaaaaaa
+  2 ...................aaaaaaaaa
+  3 .........rrrrrrrrrraaaaaaaaa
+  4 .........rrrrrrrrrraaaaaaaaa
+  5 .........rrrrrrrrrraaaaaaaaa
+  6 .........rrrrrrrrrraaaaaaaaa
+  7 .........r.........aaaaaaaaa
   8 .........r
   9 .........r
  10 .........r
@@ -110,8 +109,7 @@ layer y -59
  14 .........rrrrrrrrrraaaaaaaaa
  15 .........rrrrrrrrrraaaaaaaaa
  16 ...................aaaaaaaaa
- 17 ...................aaaaaaaaa...........aaaaaaa
- 18 ........................................aaaaaa
+ 17 ...................aaaaaaaaa
  19 .............................aaaaaaa...aaaaaaa
  20 .............................aaaaaaa...aaaaaaa
  21 .............................aaaaaaa...aaaaaaa
@@ -132,7 +130,7 @@ layer y -59
  36 ...............................rrrr.....rrrr
  37 ...............................rrrrrrrrrrrrr
 layer y -58
-  3 .........rrrrrrrrrr..sssssssss
+  3 .........rrrrrrrrrr..sssss
   4 .........rrrrrrrrrr..sssss
   5 .........rrrrrrrrrr..sssss
   6 .........rrrrrrrrrr
@@ -161,7 +159,7 @@ layer y -58
  36 ...............................rrrr.....rrrr
  37 ...............................rrrrrrrrrrrrr
 layer y -57
-  3 .........rrrrrrrrrr..sssssssss
+  3 .........rrrrrrrrrr..sssss
   4 .........rrrrrrrrrr..sssss
   5 .........rrrrrrrrrr..sssss
   6 .........rrrrrrrrrr
@@ -190,7 +188,7 @@ layer y -57
  36 ...............................rrrr.....rrrr
  37 ...............................rrrrrrrrrrrrr
 layer y -56
-  3 .........rrrrrrrrrr..sssssssss
+  3 .........rrrrrrrrrr..sssss
   4 .........rrrrrrrrrr..sssss
   5 .........rrrrrrrrrr..sssss
   6 .........porrrrrrrrrrrrrrrrrrr
@@ -226,7 +224,7 @@ layer y -56
  36 ...............................rrri.....prrr
  37 ...............................rrrorrrrrorrr
 layer y -55
-  3 .........rrrrrrrrrr..sssssssss
+  3 .........rrrrrrrrrr..sssss
   4 .........rrrrrrrrrr..sssss
   5 .........rrrrrrrrrr..sssss
   6 .........noorrrrrrrrrrrrrrrrrr
@@ -262,7 +260,7 @@ layer y -55
  36 ...............................rrrituuutprrr
  37 ...............................rrrgtuuutnrrr
 layer y -54
-  3 .........rrrrrrrrrr..sssssssss
+  3 .........rrrrrrrrrr..sssss
   4 .........rrrrrrrrrr..sssss
   5 .........rrrrrrrrrr..sssss
   6 .........rqqqrrrrrr
@@ -298,7 +296,7 @@ layer y -54
  36 ...............................rrrqE...vqrrr
  37 ...............................rrrrF...xrrrr
 layer y -53
-  3 .........rrrrrrrrrr..sssssssss
+  3 .........rrrrrrrrrr..sssss
   4 .........rrrrrrrrrr..sssss
   5 .........rrrrrrrrrr..sssss
   6 .........rrooorrrrr
@@ -328,7 +326,7 @@ layer y -53
  36 ...............................rrrr.....rrrr
  37 ...............................rrrr.....rrrr
 layer y -52
-  3 .........rrrrrrrrrr..sssssssss
+  3 .........rrrrrrrrrr..sssss
   4 .........rrrrrrrrrr..sssss
   5 .........rrrrrrrrrr..sssss
   6 .........rrrooorrrr
@@ -361,7 +359,7 @@ layer y -52
  36 ...............................rrrr.....rrrr
  37 ...............................rrrr.....rrrr
 layer y -51
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
   6 .............jkc..b
@@ -388,7 +386,7 @@ layer y -51
  32 ..................................h.....h
  33 ..................................f.....f
 layer y -50
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
   6 ..............jkc.b
@@ -413,7 +411,7 @@ layer y -50
  31 ..................................h.....h
  32 ..................................f.....f
 layer y -49
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
   6 ...............jkkc
@@ -437,7 +435,7 @@ layer y -49
  30 ..................................h.....h
  31 ..................................f.....f
 layer y -48
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
   6 ................jkkc
@@ -459,7 +457,7 @@ layer y -48
  29 ..................................h.....h
  30 ..................................f.....f
 layer y -47
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
   6 ..................jkc.....jkke
@@ -481,7 +479,7 @@ layer y -47
  27 ..................................h.....h
  28 ..................................f.....f
 layer y -46
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
   6 ...................jkg...nkkke
@@ -502,7 +500,7 @@ layer y -46
  26 ..................................h.....h
  27 ..................................f.....f
 layer y -45
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
   6 ....................joorookkkc
@@ -523,7 +521,7 @@ layer y -45
  25 ...............................sssi.....psss
  26 ..................................f.....f
 layer y -44
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
   6 .....................noqog
@@ -542,7 +540,7 @@ layer y -44
  24 ...............................sssi.....psss
  25 ...............................sssg.....nsss
 layer y -43
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
   6 ......................nog
@@ -556,7 +554,7 @@ layer y -43
  24 ...............................sssg.....nsss
  25 ...............................sss.......sss
 layer y -42
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
   6 .......................f
@@ -570,7 +568,7 @@ layer y -42
  24 ...............................sss.......sss
  25 ...............................sss.......sss
 layer y -41
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
  13 .....................sssss
@@ -582,7 +580,7 @@ layer y -41
  24 ...............................sss.......sss
  25 ...............................sss.......sss
 layer y -40
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
   6 .....................rrrrr
@@ -601,7 +599,7 @@ layer y -40
  24 ...............................sssrrrrrrrsss
  25 ...............................sssrrrrrrrsss
 layer y -39
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
   6 .....................rrrrr
@@ -620,7 +618,7 @@ layer y -39
  24 ...............................sssrrrrrrrsss
  25 ...............................sssrrrrrrrsss
 layer y -38
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
   6 .....................rrrrr
@@ -639,7 +637,7 @@ layer y -38
  24 ...............................sssrrrrrrrsss
  25 ...............................sssrrrrrrrsss
 layer y -37
-  3 .....................sssssssss
+  3 .....................sssss
   4 .....................sssss
   5 .....................sssss
  13 .....................sssss

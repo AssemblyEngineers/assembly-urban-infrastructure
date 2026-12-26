@@ -1,0 +1,102 @@
+package urban_infrastructure.authoring.check;
+
+import static urban_infrastructure.authoring.check.HandBuilt.assertOnly;
+import static urban_infrastructure.authoring.check.HandBuilt.assertSound;
+import static urban_infrastructure.authoring.check.HandBuilt.at;
+import static urban_infrastructure.authoring.check.HandBuilt.box;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+
+/// The size of a leg, on a leg of 2 by 2 that stands beside the pier of the hand built bridge, from
+/// x 8 to 9 and z 0 to 1 and from the ground up to y 8.
+final class CheckSizeTest {
+  private static Set<Position> column(long x, long z, long toX, long toZ) {
+    return new HashSet<>(HandBuilt.cellsOf(box(x, 1, z, toX, 8, toZ)));
+  }
+
+  private static HandBuilt withLeg() {
+    return HandBuilt.bridge()
+        .set(8, 1, 0, 9, 8, 1, HandBuilt.PIER)
+        .sized(column(8, 0, 9, 1), List.of(), 2, 2);
+  }
+
+  @Test
+  void passesALegWhoseLayersAreAllItsSize() {
+    assertSound(withLeg());
+  }
+
+  @Test
+  void passesALegThatLiesEitherWayRound() {
+    assertSound(
+        HandBuilt.bridge()
+            .set(7, 1, 0, 9, 8, 0, HandBuilt.PIER)
+            .sized(column(7, 0, 9, 0), List.of(), 1, 3));
+  }
+
+  @Test
+  void namesTheBlockThatALayerLacks() {
+    assertOnly(withLeg().without(9, 8, 0).check(), "supports_keep_their_size", at(9, 8, 0));
+  }
+
+  /// A leg as the stretches of a bend gave one: two columns of one station and two of the next, a
+  /// block aside.
+  @Test
+  void failsALegWhoseColumnsAreNoRectangle() {
+    Set<Position> ragged = column(7, 0, 8, 0);
+    ragged.addAll(column(8, 1, 9, 1));
+    HandBuilt bridge =
+        HandBuilt.bridge()
+            .set(7, 1, 0, 8, 8, 0, HandBuilt.PIER)
+            .set(8, 1, 1, 9, 8, 1, HandBuilt.PIER)
+            .sized(ragged, List.of(), 2, 2);
+
+    List<Position> all = ragged.stream().sorted().toList();
+    assertOnly(bridge.check(), "supports_keep_their_size", all.toArray(Position[]::new));
+  }
+
+  @Test
+  void takesABlockThatAPartRankingHigherHasTaken() {
+    assertSound(withLeg().set(9, 8, 0, HandBuilt.BEAM));
+  }
+
+  @Test
+  void refusesABlockThatAPartRankingLowerHasTaken() {
+    assertOnly(
+        withLeg().set(9, 8, 0, HandBuilt.BRACE).check(), "supports_keep_their_size", at(9, 8, 0));
+  }
+
+  @Test
+  void takesABlockThatTheGroundHolds() {
+    assertSound(withLeg().without(9, 1, 0).world(9, 1, 0, "minecraft:stone"));
+  }
+
+  @Test
+  void takesABlockOfTheGroundThatAPartRankingLowerRunsThrough() {
+    assertSound(
+        withLeg().without(9, 1, 0).world(9, 1, 0, "minecraft:stone").set(9, 1, 0, HandBuilt.BRACE));
+  }
+
+  @Test
+  void takesAColumnThatIsAllRock() {
+    Set<Position> open = column(8, 0, 9, 1);
+    open.removeIf(cell -> cell.x() == 9 && cell.z() == 0);
+    HandBuilt bridge =
+        HandBuilt.bridge()
+            .set(8, 1, 0, 9, 8, 1, HandBuilt.PIER)
+            .sized(open, List.of(at(9, 8, 0)), 2, 2);
+    for (long y = 1; y <= 8; y++) {
+      bridge.without(9, y, 0).world(9, y, 0, "minecraft:stone");
+    }
+
+    assertSound(bridge);
+  }
+
+  @Test
+  void takesABlockOfTheCarriedDeck() {
+    assertSound(withLeg().without(9, 8, 0).carries(9, 8, 0).world(9, 8, 0, "minecraft:stone"));
+  }
+}

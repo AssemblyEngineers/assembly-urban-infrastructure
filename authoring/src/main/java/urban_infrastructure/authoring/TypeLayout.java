@@ -283,8 +283,8 @@ public final class TypeLayout {
 
   private static TypeLayout bridge(Frame frame) {
     DeckLayout deck = DeckLayout.of(frame);
-    SupportPlaces places = SupportPlaces.of(frame);
     var layout = new GuideLayout(frame, frame::line, deck::soffit, (_, _, _) -> false);
+    SupportPlaces places = SupportPlaces.of(frame, layout, deck::soffit);
     var guides = layout.lay(places.spans(), places.moved());
     new SectionLayout(frame, guides, (_, _, _) -> false, Set.of()).lay();
     var supports = new SupportLayout(frame, places, guides, deck::soffit);
@@ -295,11 +295,10 @@ public final class TypeLayout {
 
   private static TypeLayout wall(Frame frame) {
     WallLayout wall = WallLayout.of(frame);
-    SupportPlaces places = SupportPlaces.of(frame);
     IntToLongFunction top = wall::top;
-    var guides =
-        new GuideLayout(frame, top, wall::foot, (_, _, _) -> false)
-            .lay(places.spans(), places.moved());
+    var layout = new GuideLayout(frame, top, wall::foot, (_, _, _) -> false);
+    SupportPlaces places = SupportPlaces.of(frame, layout, top);
+    var guides = layout.lay(places.spans(), places.moved());
     wall.build();
     new SectionLayout(frame, guides, (_, _, _) -> false, Set.of()).lay();
     var supports = new SupportLayout(frame, places, guides, top);
@@ -497,7 +496,10 @@ public final class TypeLayout {
   /// What the columns lower to before anything is given up, which only a bend can make less of, or
   /// null where nothing is given up.
   private static Form.Sweep beforeGivingUp(Frame frame) {
-    boolean givesUp = !frame.reserved.isEmpty() || !frame.request.choices().gaps().isEmpty();
+    boolean givesUp =
+        !frame.reserved.isEmpty()
+            || !frame.loose.isEmpty()
+            || !frame.request.choices().gaps().isEmpty();
     return givesUp ? Emitter.sweep(frame, frame.columns, List.of(), List.of()) : null;
   }
 
@@ -559,7 +561,7 @@ public final class TypeLayout {
   }
 
   private static void release(Frame frame, Spare spare) {
-    if (frame.reserved.isEmpty()) {
+    if (frame.reserved.isEmpty() && frame.loose.isEmpty()) {
       return;
     }
     for (long across : frame.columns.offsets()) {

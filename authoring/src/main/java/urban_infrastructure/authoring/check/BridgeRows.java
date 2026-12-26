@@ -4,6 +4,7 @@ import java.util.List;
 
 /// The rows that only a bridge has: its supports, what hangs from them and its deck.
 final class BridgeRows {
+
   static final List<CheckRow> ROWS =
       List.of(
           new CheckRow(
@@ -16,6 +17,7 @@ final class BridgeRows {
               "fixed_supports_on_bearing",
               "Every support at a fixed place that stands on the ground is on its bearing.",
               CheckJoined::unfounded),
+          CheckSupports.KEPT_SIZE,
           new CheckRow(
               "nothing_floats",
               "Unless the type lets its cells float, every cell and every block of the carried deck"

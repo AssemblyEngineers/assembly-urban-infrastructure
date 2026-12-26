@@ -155,6 +155,7 @@ final class SupportRoundsTest {
                         asked.first(),
                         asked.last(),
                         asked.rows(),
+                        asked.deck(),
                         asked.maxSpan(),
                         asked.span(),
                         asked.startAbutment(),

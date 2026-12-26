@@ -69,7 +69,9 @@ final class BraceLayout {
   static final int MOST_MOVED = 2;
 
   /// One end of a line: its structure station, its offset and its height.
-  private record Point(int station, long across, long height) {}
+  ///
+  /// @param turn where the rectangle of the leg that it is on lies, or null
+  private record Point(int station, long across, long height, LegShapes.Turn turn) {}
 
   /// The column an end is placed from, and whether the sweep still has it.
   private record Column(long across, boolean built) {}
@@ -493,13 +495,17 @@ final class BraceLayout {
       return run(name, sign, station)
           .map(run ->
               new Point(
-                  k, outward(run.across(station), sign, move), run.height(station) + movedUp));
+                  k,
+                  outward(run.across(station), sign, move),
+                  run.height(station) + movedUp,
+                  null));
     }
     int entry = entry(name);
     return legs.stream()
         .filter(leg -> leg.place().entry() == entry && leg.sign() == sign && leg.runsAt(k))
         .findFirst()
-        .map(leg -> new Point(k, outward(leg.column(), sign, move), leg.top() + movedUp));
+        .map(leg ->
+            new Point(k, outward(leg.column(), sign, move), leg.top() + movedUp, leg.turn()));
   }
 
   /// Moves an offset outward on the left or the right, and to the right at the center.
@@ -562,16 +568,37 @@ final class BraceLayout {
     if (closing.isPresent()) {
       requireJoints(row, first.at(), second.at());
     }
+    boolean saved = cut || unlaid(fromColumn, start) || unlaid(toColumn, end);
     var offsets =
-        new Offsets(
-            toStation - fromStation,
-            start.across() - fromColumn.across(),
-            start.height() - top(fromColumn.across(), fromStation),
-            end.across() - toColumn.across(),
-            end.height() - top(toColumn.across(), toStation));
-    boolean saved = cut || !fromColumn.built() || !toColumn.built();
+        offsets(
+            new Stationed(fromColumn.across(), fromStation),
+            start,
+            new Stationed(toColumn.across(), toStation),
+            end,
+            saved);
     var laid = new BraceLine(row, parts, closing, first, second, saved);
     return Optional.of(new Line(laid, offsets));
+  }
+
+  /// Whether the sweep cannot lay a line with this end: it has no section to place it from, or
+  /// would put it elsewhere than the rectangle of its leg does.
+  private boolean unlaid(Column column, Point point) {
+    return !column.built() || apart(column.across(), point);
+  }
+
+  /// How far the ends of a line are from the columns they are placed from. A line that is saved
+  /// block by block is placed from none, and a rectangle may leave it none to measure from.
+  private Offsets offsets(Stationed from, Point start, Stationed to, Point end, boolean saved) {
+    int step = to.station() - from.station();
+    if (saved && (start.turn() != null || end.turn() != null)) {
+      return new Offsets(step, 0, 0, 0, 0);
+    }
+    return new Offsets(
+        step,
+        start.across() - from.column(),
+        start.height() - top(from.column(), from.station()),
+        end.across() - to.column(),
+        end.height() - top(to.column(), to.station()));
   }
 
   /// One end of a line, at `laid`, which is `point` unless it was moved off a host's deck.
@@ -648,7 +675,7 @@ final class BraceLayout {
   /// A point a number of blocks farther from the line.
   private static Point out(Point point, int blocks) {
     long across = point.across() + (long) Long.signum(point.across()) * blocks;
-    return new Point(point.station(), across, point.height());
+    return new Point(point.station(), across, point.height(), point.turn());
   }
 
   private boolean hosted(Position at) {
@@ -702,7 +729,9 @@ final class BraceLayout {
             frame
                 .columns
                 .placingBeforeDeck(point.across(), station)
-                .map(across -> new Column(across, false)));
+                .map(across -> new Column(across, false)))
+        // The rectangle of a leg says where its end is by itself.
+        .or(() -> Optional.ofNullable(point.turn()).map(_ -> new Column(point.across(), false)));
   }
 
   /// Whether bearing rock reaches the height of a line in some block from one end across to the
@@ -767,10 +796,25 @@ final class BraceLayout {
     }
   }
 
+  /// The block of an end of a line: of the walk's cells beside the column it is placed from, or of
+  /// the grid of the rectangle that it is on.
   private Position block(long column, Point point) {
     int station = frame.first + point.station();
-    Position at = frame.walk.beside(column, point.across() - column, station);
+    Position at =
+        point.turn() == null
+            ? frame.walk.beside(column, point.across() - column, station)
+            : point.turn().column(point.across(), point.station());
     return new Position(at.x(), frame.world(point.height()), at.z());
+  }
+
+  /// Whether the Engine, which lays along the walk, would put an end elsewhere than [#block] does.
+  private boolean apart(long column, Point point) {
+    if (point.turn() == null) {
+      return false;
+    }
+    Position walked =
+        frame.walk.beside(column, point.across() - column, frame.first + point.station());
+    return !sameColumn(walked, block(column, point));
   }
 
   /// The blocks the Engine lays for a brace, one for each step of its longest side.

@@ -1,5 +1,5 @@
 truss
-solve: 1 span of 45 stations. Checked: supports_reach_bearing, fixed_supports_on_bearing, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+solve: 1 span of 45 stations. Checked: supports_reach_bearing, fixed_supports_on_bearing, supports_keep_their_size, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
 slot chord_left: across 0, up 1, every 1
   8,-22,4 e  9,-22,4 e  10,-22,4 e  11,-22,4 e  12,-22,4 e  13,-22,4 e
   14,-22,4 e  15,-22,4 e  16,-22,4 e  17,-22,4 e  18,-22,4 e  19,-22,4 e

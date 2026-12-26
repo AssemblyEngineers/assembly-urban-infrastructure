@@ -53,7 +53,8 @@ final class WallRows {
               "supports_reach_bearing",
               "Every column of a support that stands on the ground reaches its bearing with no gap"
                   + " under it, and every cap is held.",
-              CheckSupports::unsupported));
+              CheckSupports::unsupported),
+          CheckSupports.KEPT_SIZE);
 
   private WallRows() {}
 

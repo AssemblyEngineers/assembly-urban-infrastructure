@@ -274,6 +274,12 @@ public record CheckMembers(
     }
   }
 
+  /// The blocks that a leg takes along x and z, either way round.
+  ///
+  /// @param wide the offsets that its type gives it
+  /// @param thick the stations that it covers
+  public record Size(int wide, int thick) {}
+
   /// One leg of a support.
   ///
   /// @param cells the blocks of its column and footing, none for a leg that sets no block
@@ -292,6 +298,8 @@ public record CheckMembers(
   /// @param bearing what it stands on
   /// @param foot the height that its column reaches down to where no ground ends it sooner, for a
   ///   leg that ends in the air, or empty
+  /// @param size what each layer of its column has to measure, or empty for a leg that follows the
+  ///   line, where no rectangle of that size fits
   public record Support(
       Set<Position> cells,
       Set<Position> column,
@@ -304,7 +312,8 @@ public record CheckMembers(
       String part,
       int entry,
       Bearing bearing,
-      OptionalLong foot) {
+      OptionalLong foot,
+      Optional<Size> size) {
     /// Copies the collections.
     public Support {
       cells = Collections.unmodifiableSet(new TreeSet<>(cells));
@@ -313,6 +322,37 @@ public record CheckMembers(
       Objects.requireNonNull(part, "a part may be empty, not null");
       Objects.requireNonNull(bearing, "a support stands on something");
       Objects.requireNonNull(foot, "a foot may be empty, not null");
+      Objects.requireNonNull(size, "a size may be empty, not null");
+    }
+
+    /// A leg that is not held to a size.
+    public Support(
+        Set<Position> cells,
+        Set<Position> column,
+        List<Position> heads,
+        Position at,
+        int firstStation,
+        int lastStation,
+        boolean fixed,
+        boolean beside,
+        String part,
+        int entry,
+        Bearing bearing,
+        OptionalLong foot) {
+      this(
+          cells,
+          column,
+          heads,
+          at,
+          firstStation,
+          lastStation,
+          fixed,
+          beside,
+          part,
+          entry,
+          bearing,
+          foot,
+          Optional.empty());
     }
 
     /// A support that does not end in the air.

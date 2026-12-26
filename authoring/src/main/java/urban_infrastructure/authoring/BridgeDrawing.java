@@ -43,8 +43,7 @@ final class BridgeDrawing {
             drawn.ground());
     List<SolvedDrawing.Mark> marks =
         drawn.supports(
-            Supports.walked(line, design.problem()::lower, design.request().roles()),
-            placed.question().rows(),
+            placed.question(),
             layout.line().supports(),
             support -> BridgeWords.station(BridgeWords.place(answer, support)));
     long width = design.asked().right() - design.asked().left() + 1;

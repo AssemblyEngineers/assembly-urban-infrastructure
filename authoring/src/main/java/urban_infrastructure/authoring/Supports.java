@@ -19,6 +19,7 @@ import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.extension.api.space.Side;
 
 /// Where the supports of a bridge can stand. A solver asks with the line, one row for each support
 /// of its type and what is around them, and gets every support with its place, or why there is no
@@ -52,6 +53,7 @@ import org.assemblyengine.extension.api.space.Position;
 ///         line.first(),
 ///         line.last(),
 ///         List.of(bent),
+///         new Supports.Deck(new Supports.Across(-2, 2), station -> surface(station)),
 ///         OptionalLong.empty(),
 ///         OptionalLong.empty(),
 ///         1,
@@ -213,15 +215,33 @@ public final class Supports {
   /// @param roles the roles of the structure, of which only `body` is used
   public static Walked walked(
       StructureLine line, Function<List<Form>, Lowering> lower, TypeRoles roles) {
-    return Walk.of(line, lower, roles)::stretch;
+    return Walk.of(line, lower, roles);
   }
 
-  /// The blocks that each station of a structure's line covers on the lines beside it.
-  @FunctionalInterface
+  /// The blocks that each station of a structure's line covers on the lines beside it, and the way
+  /// the line faces there.
   public interface Walked {
     /// The columns of one station's stretch on the line of an offset, negative to the left. Only
     /// their x and z are read, and offset 0 gives the line itself.
     List<Position> stretch(long across, int station);
+
+    /// The way the line faces at a station: east, south, west or north, as the Engine gives it for
+    /// the station's cell. A leg is turned by it.
+    Side facing(int station);
+  }
+
+  /// The deck of a structure, as the shape of each leg is chosen by it.
+  ///
+  /// @param columns the offsets of its columns, without what hangs from it or stands beside it. For
+  ///   a structure with no deck, those of its own body
+  /// @param surface the world height of the road's surface at a station of the line, or
+  ///   `Long.MAX_VALUE` where nothing runs on the structure
+  public record Deck(Across columns, IntToLongFunction surface) {
+    /// Checks the values.
+    public Deck {
+      Objects.requireNonNull(columns, "a deck needs its columns");
+      Objects.requireNonNull(surface, "a deck needs the height of its surface");
+    }
   }
 
   /// What a support stands on.
@@ -305,6 +325,9 @@ public final class Supports {
   /// @param standing the row of a support whose first station is a number of stations from the
   ///   structure's first, for one under a guide that points move: its legs and their height then
   ///   depend on how far it has moved. Empty for a row that is the same wherever it stands
+  /// @param holds for each leg, in the order of `legs`, the offset at which it holds up a guide,
+  ///   empty for legs that hold up none. A leg whose rectangle would miss the guide follows the
+  ///   line
   public record Row(
       List<Across> legs,
       long footingOut,
@@ -315,7 +338,34 @@ public final class Supports {
       Optional<Cap> cap,
       Bearing bearing,
       long down,
-      Optional<IntFunction<Row>> standing) {
+      Optional<IntFunction<Row>> standing,
+      List<Long> holds) {
+    /// A support that holds up no guide.
+    public Row(
+        List<Across> legs,
+        long footingOut,
+        long footingDeep,
+        int thick,
+        Spacing spacing,
+        IntToLongFunction top,
+        Optional<Cap> cap,
+        Bearing bearing,
+        long down,
+        Optional<IntFunction<Row>> standing) {
+      this(
+          legs,
+          footingOut,
+          footingDeep,
+          thick,
+          spacing,
+          top,
+          cap,
+          bearing,
+          down,
+          standing,
+          List.of());
+    }
+
     /// A support that is the same wherever it stands.
     public Row(
         List<Across> legs,
@@ -345,6 +395,25 @@ public final class Supports {
           bearing == Bearing.NONE ? down >= 1 : down == 0,
           "down is at least 1 with no bearing, and 0 otherwise");
       Objects.requireNonNull(standing, "a support is the same wherever it stands or says how");
+      holds = List.copyOf(holds);
+      require(
+          holds.isEmpty() || holds.size() == legs.size(), "each leg holds up a guide or none does");
+    }
+
+    /// This support with the offset at which each leg holds up a guide.
+    public Row holding(List<Long> offsets) {
+      return new Row(
+          legs,
+          footingOut,
+          footingDeep,
+          thick,
+          spacing,
+          top,
+          cap,
+          bearing,
+          down,
+          standing,
+          offsets);
     }
 
     /// The row of a support whose first station is `from` stations from the structure's first.
@@ -395,6 +464,7 @@ public final class Supports {
   /// @param first the structure's first station
   /// @param last the structure's last station
   /// @param rows one for each support of the type, in the type's order
+  /// @param deck the structure's deck
   /// @param maxSpan the type's `max_span`
   /// @param span the structure's own `span`, which replaces the `every` of repeated supports
   /// @param startAbutment how many stations long the abutment at the first station is, 0 where that
@@ -424,6 +494,7 @@ public final class Supports {
       int first,
       int last,
       List<Row> rows,
+      Deck deck,
       OptionalLong maxSpan,
       OptionalLong span,
       int startAbutment,
@@ -443,6 +514,7 @@ public final class Supports {
       Objects.requireNonNull(walk, "a question needs the walked line");
       require(first >= 0 && first < last, "a structure has at least two stations");
       rows = List.copyOf(rows);
+      Objects.requireNonNull(deck, "a question needs the structure's deck");
       Objects.requireNonNull(maxSpan, "a question has max_span or none");
       require(span.isEmpty() || span.getAsLong() >= 1, "span is at least 1");
       require(startAbutment >= 0 && endAbutment >= 0, "an abutment's length is 0 or more");
@@ -470,6 +542,7 @@ public final class Supports {
         int first,
         int last,
         List<Row> rows,
+        Deck deck,
         OptionalLong maxSpan,
         OptionalLong span,
         int startAbutment,
@@ -487,6 +560,7 @@ public final class Supports {
           first,
           last,
           rows,
+          deck,
           maxSpan,
           span,
           startAbutment,

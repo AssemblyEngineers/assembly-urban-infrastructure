@@ -241,6 +241,7 @@ public final class BridgeTrial {
         line.first(),
         line.last(),
         asked.rows(moves),
+        asked.deck(),
         spec.maxSpan(),
         OptionalLong.empty(),
         spec.abutments().atStart() ? 1 : 0,

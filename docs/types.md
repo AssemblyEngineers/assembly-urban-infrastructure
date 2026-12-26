@@ -278,6 +278,21 @@ The top of a support, which has a rise when `rise` or `share_rise` is not 0:
   guide's highest cell.
 * With a rise and no `to`, it is the rise above the surface of the deck.
 
+A leg keeps its size on a bend and on a slant: it is a clean rectangle of `wide` by `long` blocks
+along x and z where one fits, and follows the line where it would stand in the road, stick out from
+under the deck or miss what it holds. The rectangle lies around the block of the leg's middle offset
+at its middle station, `long` in the direction the line runs there, and of an even size the extra
+block lies where a leg on a straight line has it. A leg under the deck whose rectangle would reach
+out from under it moves toward the line by whole blocks, the fewest that bring it under, before it
+gives the rectangle up. Where one leg at a place cannot have its rectangle, or two would share a
+column, every leg at that place follows the line, so that the two of a pair look alike. The legs of
+a support with `at` follow it too where a rectangle of theirs would take a column that a leg or a
+footing of another such support has, as that one finally stands, and two rectangles that would take
+one column both follow. Footings may meet. The footing is the rectangle grown by `footing_out`. A cap follows the deck and also covers each column
+of a leg whose rectangle is not what the line's own stretches give, at the offsets the cap covers
+and at its own heights, but never in the deck or over it. On a slant that rectangle stays square to
+x and z under the cap.
+
 A support that rises past the deck has to stand beside it. Its columns run inward from `across`, so
 two columns beside the deck are `across = 2` with `wide = 2`. With `across = 1` one of them would
 stand in the edge of the deck.

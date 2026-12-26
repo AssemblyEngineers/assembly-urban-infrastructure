@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntToLongFunction;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
@@ -62,6 +63,9 @@ final class Frame {
   final Map<Position, Long> deckFloors = new HashMap<>();
 
   private final Box site;
+
+  /// The shapes of the legs, once a support asks for them.
+  private LegShapes shapes;
 
   /// The station of each column, and whether each column asked about so far has no deck, once
   /// [#gapped] asks.
@@ -121,6 +125,24 @@ final class Frame {
       reach++;
     }
     return reach;
+  }
+
+  /// The deck that the shapes of the legs are chosen by, once the outermost columns are known.
+  Supports.Deck deck() {
+    // A wall has no road on it.
+    IntToLongFunction surface =
+        spec.kind() == StructureType.Kind.WALL
+            ? station -> Long.MAX_VALUE
+            : station -> world(line(station));
+    return new Supports.Deck(new Supports.Across(left, right), surface);
+  }
+
+  /// The shapes of the legs of the structure, asked once its outermost columns are known.
+  LegShapes shapes() {
+    if (shapes == null) {
+      shapes = new LegShapes(walk, first, last(), deck());
+    }
+    return shapes;
   }
 
   /// Whether a bridge builds no deck at a line station.

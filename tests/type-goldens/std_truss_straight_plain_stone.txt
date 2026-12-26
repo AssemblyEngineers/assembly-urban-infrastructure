@@ -1,5 +1,5 @@
 std_truss_straight_plain_stone
-solve: 25 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+solve: 25 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, supports_keep_their_size, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
 slot chord_left: across 0, up 1, every 1
   6,-49,2 e  7,-49,2 e  8,-49,2 e  9,-49,2 e  10,-49,2 e  11,-49,2 e
   12,-49,2 e  13,-49,2 e  14,-49,2 e  15,-49,2 e  16,-49,2 e  17,-49,2 e

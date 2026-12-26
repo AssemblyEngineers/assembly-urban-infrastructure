@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -62,14 +63,15 @@ final class SupportJudge {
   /// A cell of something `crosses` names.
   private record Named(long height, Supports.Below below) {}
 
-  /// The blocks of one station's stretch on one offset.
+  /// The blocks of one station on one offset, of a leg, its footing or a cap.
   ///
+  /// @param stem whether they are of the column of a leg
   /// @param low the lowest bearing among them, empty when one has none
   /// @param below the highest bearing under the top of the legs, or the lowest long where none is
-  private record Stretch(
-      long across, int station, List<Position> blocks, OptionalLong low, long below) {}
+  private record Stretch(List<Position> blocks, boolean stem, OptionalLong low, long below) {}
 
   private final Supports.Question question;
+  private final LegShapes shapes;
   private final SupportColumns columns;
 
   /// The columns as a support sees them that does not ask for rock.
@@ -84,13 +86,18 @@ final class SupportJudge {
   private final int length;
   private final Map<Position, List<Named>> named = new HashMap<>();
 
+  /// For each row at a fixed place, the columns that it might take, once another row asks.
+  private final Map<Integer, Set<Position>> taken = new HashMap<>();
+
   SupportJudge(
       Supports.Question question,
+      LegShapes shapes,
       SupportColumns columns,
       SupportColumns firm,
       boolean inWater,
       SupportPlacement.Underground underground) {
     this.question = question;
+    this.shapes = shapes;
     this.columns = columns;
     this.firm = firm;
     this.inWater = inWater;
@@ -107,39 +114,101 @@ final class SupportJudge {
     return new Position(at.x(), 0, at.z());
   }
 
-  /// Whether a support of a row can stand with its first station at `from`.
+  /// Whether a support of a row can stand with its first station at `from`. A fixed one whose legs
+  /// might have to follow the line for another has to stand both ways, and the bearings of both are
+  /// read.
   Verdict judge(Supports.Row asked, int from) {
     Supports.Row row = asked.at(from);
+    List<LegShapes.Shape> legs = shapes(row, from);
+    Verdict verdict = judge(row, from, legs);
+    if (!(verdict instanceof Standing standing) || !mayFollow(asked, legs)) {
+      return verdict;
+    }
+    return switch (judge(row, from, shapes.along(row.legs(), placed(row, from)))) {
+      case Standing along -> {
+        var bearings = new TreeMap<>(along.bearings());
+        bearings.putAll(standing.bearings());
+        yield new Standing(standing.footings(), bearings, standing.trees(), standing.box());
+      }
+      case Barred barred -> barred;
+    };
+  }
+
+  private Verdict judge(Supports.Row row, int from, List<LegShapes.Shape> legs) {
     var trial = new Trial(row, from);
     var footings = new ArrayList<OptionalLong>();
-    for (Supports.Across leg : row.legs()) {
+    for (LegShapes.Shape leg : legs) {
       footings.add(leg(trial, leg));
     }
-    row.cap().ifPresent(cap -> cap(trial, cap.columns()));
+    row.cap().ifPresent(cap -> cap(trial, cap.columns(), legs));
     boolean standing = footings.stream().anyMatch(OptionalLong::isPresent);
     held(trial, standing);
     return trial.verdict(footings);
+  }
+
+  /// The shapes of the legs of a row whose first station is `from`, as the row is there.
+  List<LegShapes.Shape> shapes(Supports.Row row, int from) {
+    int middle = question.first() + Places.middle(from, row.thick(), length);
+    return shapes.of(
+        row.legs(), row.holds(), placed(row, from), () -> row.top().applyAsLong(middle));
+  }
+
+  private static LegShapes.Placed placed(Supports.Row row, int from) {
+    return new LegShapes.Placed(from, row.thick(), row.footingOut());
+  }
+
+  /// Whether the layout may make these legs of a row follow the line: it is at a fixed place, and a
+  /// leg of them stands in a column that another such row might take.
+  private boolean mayFollow(Supports.Row asked, List<LegShapes.Shape> legs) {
+    if (!(asked.spacing() instanceof Supports.At) || !LegShapes.turned(legs)) {
+      return false;
+    }
+    Set<Position> columns = new HashSet<>();
+    legs.forEach(leg -> columns.addAll(leg.stems()));
+    for (int row = 0; row < question.rows().size(); row++) {
+      Supports.Row other = question.rows().get(row);
+      if (other != asked
+          && other.spacing() instanceof Supports.At at
+          && !Collections.disjoint(columns, taken(row, other, at))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// The columns that a row at a fixed place takes anywhere that it may stand, turned or along the
+  /// line.
+  private Set<Position> taken(int index, Supports.Row asked, Supports.At at) {
+    Set<Position> columns = taken.get(index);
+    if (columns == null) {
+      columns = new HashSet<>();
+      int wanted = (int) Places.block(Ratio.of(at.at()).times(length), length, asked.thick());
+      long reach = Math.min(at.within(), length);
+      int last = (int) Math.min(length + 1L - asked.thick(), wanted + reach);
+      for (int from = (int) Math.max(0, wanted - reach); from <= last; from++) {
+        Supports.Row row = asked.at(from);
+        columns.addAll(LegShapes.columns(shapes(row, from)));
+        columns.addAll(LegShapes.columns(shapes.along(row.legs(), placed(row, from))));
+      }
+      taken.put(index, columns);
+    }
+    return columns;
   }
 
   /// One leg: the height of its lowest level block, or empty when the ground takes it or a column
   /// has no bearing. The ground takes a leg when it reaches the leg's top under all of its own
   /// columns. Where it does so only here and there, as under the ring of a footing, the leg is
   /// built down to the rest of its bearing, and level at the highest of that.
-  private OptionalLong leg(Trial trial, Supports.Across leg) {
+  private OptionalLong leg(Trial trial, LegShapes.Shape leg) {
     Supports.Row row = trial.row;
-    long out = row.footingOut();
-    int first = (int) Math.max(0, trial.from - out);
-    int last = (int) Math.min(length, trial.to() + out);
     var stretches = new ArrayList<Stretch>();
-    for (long across = leg.from() - out; across <= leg.to() + out; across++) {
-      for (int k = first; k <= last; k++) {
-        stretches.add(trial.stretch(across, k, trial.top - row.down()));
-      }
+    for (LegShapes.Piece piece : leg.pieces()) {
+      stretches.add(trial.stretch(piece, trial.top - row.down()));
     }
     boolean bears = stretches.stream().allMatch(stretch -> stretch.low().isPresent());
     boolean taken =
         stretches.stream()
-            .filter(stretch -> stem(trial, leg, stretch))
+            .filter(Stretch::stem)
             .allMatch(stretch -> stretch.low().orElse(Long.MIN_VALUE) >= trial.top);
     if (bears && taken) {
       return OptionalLong.empty();
@@ -149,17 +218,9 @@ final class SupportJudge {
         highest == Long.MIN_VALUE ? trial.top : Math.min(highest + row.footingDeep(), trial.top);
 
     for (Stretch stretch : stretches) {
-      fill(trial, stretch, stem(trial, leg, stretch) ? trial.top : footingTop, bears);
+      fill(trial, stretch, stretch.stem() ? trial.top : footingTop, bears);
     }
     return bears ? OptionalLong.of(highest + 1) : OptionalLong.empty();
-  }
-
-  /// Whether a stretch is of the column of a leg, not of the footing alone.
-  private static boolean stem(Trial trial, Supports.Across leg, Stretch stretch) {
-    return stretch.across() >= leg.from()
-        && stretch.across() <= leg.to()
-        && stretch.station() >= trial.from
-        && stretch.station() <= trial.to();
   }
 
   /// What one stretch of a leg sets, from the bearing of its station to `top`, and what bars it. A
@@ -182,28 +243,40 @@ final class SupportJudge {
     }
   }
 
-  private void cap(Trial trial, Supports.Across across) {
+  private void cap(Trial trial, Supports.Across across, List<LegShapes.Shape> legs) {
     for (long offset = across.from(); offset <= across.to(); offset++) {
       for (int k = trial.from; k <= trial.to(); k++) {
-        long deepest = trial.capTop - trial.capDeep + 1;
-        // A cap over a leg that ends in the air is not cut short where the leg ends.
-        Stretch stretch = trial.stretch(offset, k, deepest - 1);
-        if (stretch.low().isEmpty()) {
-          stretch.blocks().forEach(at -> obstacles(trial, at, deepest, trial.capTop, true));
-          continue;
-        }
-        long bottom = Math.max(deepest, stretch.low().getAsLong() + 1);
-        for (Position block : stretch.blocks()) {
-          if (bottom <= trial.capTop) {
-            claim(trial, block, bottom, trial.capTop, true);
-          }
-          Long deck = question.lowest().get(column(block));
-          for (long y = bottom; y <= trial.capTop; y++) {
-            // Where the deck reaches into the cap, its cells are the deck's.
-            if (deck == null || y < deck) {
-              trial.cap.add(new Position(block.x(), y, block.z()));
-            }
-          }
+        capped(trial, question.walk().stretch(offset, question.first() + k), false);
+      }
+    }
+    for (LegShapes.Piece piece : LegShapes.capped(legs, across)) {
+      capped(trial, piece.columns(), true);
+    }
+  }
+
+  /// The cells of a cap in some columns.
+  ///
+  /// @param underDeck whether it ends under the deck in a column of the deck, as a cap does in a
+  ///   column that it has for a leg only
+  private void capped(Trial trial, List<Position> blocks, boolean underDeck) {
+    long deepest = trial.capTop - trial.capDeep + 1;
+    // A cap over a leg that ends in the air is not cut short where the leg ends.
+    Stretch stretch = trial.stretch(blocks, false, deepest - 1);
+    if (stretch.low().isEmpty()) {
+      stretch.blocks().forEach(at -> obstacles(trial, at, deepest, trial.capTop, true));
+      return;
+    }
+    long bottom = Math.max(deepest, stretch.low().getAsLong() + 1);
+    for (Position block : stretch.blocks()) {
+      Long deck = question.lowest().get(column(block));
+      long top = underDeck && deck != null ? Math.min(trial.capTop, deck - 1) : trial.capTop;
+      if (bottom <= top) {
+        claim(trial, block, bottom, top, true);
+      }
+      for (long y = bottom; y <= top; y++) {
+        // Where the deck reaches into the cap, its cells are the deck's.
+        if (deck == null || y < deck) {
+          trial.cap.add(new Position(block.x(), y, block.z()));
         }
       }
     }
@@ -497,9 +570,12 @@ final class SupportJudge {
       return row.bearing() == Supports.Bearing.ROCK ? columns : firm;
     }
 
+    Stretch stretch(LegShapes.Piece piece, long floor) {
+      return stretch(piece.columns(), piece.stem(), floor);
+    }
+
     /// @param floor with no bearing, the height the blocks stop above
-    Stretch stretch(long across, int station, long floor) {
-      List<Position> blocks = question.walk().stretch(across, question.first() + station);
+    Stretch stretch(List<Position> blocks, boolean stem, long floor) {
       long lowest = Long.MAX_VALUE;
       long below = Long.MIN_VALUE;
       boolean bears = true;
@@ -526,7 +602,7 @@ final class SupportJudge {
         }
       }
       return new Stretch(
-          across, station, blocks, bears ? OptionalLong.of(lowest) : OptionalLong.empty(), below);
+          blocks, stem, bears ? OptionalLong.of(lowest) : OptionalLong.empty(), below);
     }
 
     void bar(String reason, Optional<Name> name) {

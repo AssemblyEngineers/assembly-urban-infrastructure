@@ -114,6 +114,7 @@ final class TypeSupportsQuestionTest {
             question.first(),
             question.last(),
             question.rows(),
+            question.deck(),
             question.maxSpan(),
             question.span(),
             question.startAbutment(),

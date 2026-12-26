@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.LongSummaryStatistics;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -23,6 +24,16 @@ import urban_infrastructure.authoring.check.CheckMembers.Bearing;
 final class CheckSupports {
   /// How many blocks of rock, one under the other, make the ground bear.
   private static final int BEARING_DEEP = 3;
+
+  /// The row about the form of a leg, which each structure that has supports runs.
+  static final CheckRow KEPT_SIZE =
+      new CheckRow(
+          "supports_keep_their_size",
+          "Under its top, every layer of a leg is a rectangle of the size its type gives it, but"
+              + " where ground, the carried deck or another part holds a block, and where a leg"
+              + " that would stand in the road, stick out from under the deck, miss what it holds or"
+              + " take a column of another fixed support follows the line instead.",
+          CheckSupports::wrongSize);
 
   private CheckSupports() {}
 
@@ -58,6 +69,66 @@ final class CheckSupports {
                 bearings.getOrDefault(rank, Bearing.ROCK))));
     unsupported.addAll(cutShort(cells));
     return unsupported;
+  }
+
+  /// The blocks under the top of a leg that leave it short of its size: of the rectangle of that
+  /// size, those that nothing holds, and every block of a leg whose columns span no such rectangle.
+  /// A block is held by a part of the structure that ranks no lower than the leg, by the carried
+  /// deck, or by the ground or other block of the world that stood there.
+  static Set<Position> wrongSize(CheckCells cells) {
+    var wrong = new TreeSet<Position>();
+    for (CheckMembers.Support support : cells.members().supports()) {
+      support.size().ifPresent(size -> wrong.addAll(wrongSize(cells, support, size)));
+    }
+    return wrong;
+  }
+
+  private static List<Position> wrongSize(
+      CheckCells cells, CheckMembers.Support support, CheckMembers.Size size) {
+    var leg = new ArrayList<Position>(support.column());
+    leg.addAll(support.heads());
+    if (leg.isEmpty()) {
+      return leg;
+    }
+    LongSummaryStatistics x = leg.stream().mapToLong(Position::x).summaryStatistics();
+    LongSummaryStatistics y = leg.stream().mapToLong(Position::y).summaryStatistics();
+    LongSummaryStatistics z = leg.stream().mapToLong(Position::z).summaryStatistics();
+    long alongX = x.getMax() - x.getMin() + 1;
+    long alongZ = z.getMax() - z.getMin() + 1;
+    boolean sized =
+        alongX == size.wide() && alongZ == size.thick()
+            || alongX == size.thick() && alongZ == size.wide();
+    if (!sized) {
+      return leg;
+    }
+
+    int rank = CheckCells.rank(support.entry());
+    var missing = new ArrayList<Position>();
+    for (long height = y.getMin(); height <= y.getMax(); height++) {
+      for (long east = x.getMin(); east <= x.getMax(); east++) {
+        for (long south = z.getMin(); south <= z.getMax(); south++) {
+          var at = new Position(east, height, south);
+          if (!held(cells, at, rank)) {
+            missing.add(at);
+          }
+        }
+      }
+    }
+    return missing;
+  }
+
+  /// Whether something that may take a block of a leg of a rank has this one. What the world holds
+  /// there counts even where a part of a lower rank is laid through it, as a brace is through rock.
+  private static boolean held(CheckCells cells, Position at, int rank) {
+    if (cells.set().containsKey(at) && cells.rank(at).orElse(rank) >= rank
+        || cells.request().carried().contains(at)) {
+      return true;
+    }
+    return !cells.removed().contains(at)
+        && cells
+            .block(at)
+            .map(state -> !air(state) && !holdsWater(state) && !plant(state))
+            .orElse(true);
   }
 
   /// The lowest cells of the columns of legs that end in the air higher than they reach, with no

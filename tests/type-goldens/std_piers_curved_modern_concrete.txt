@@ -1,5 +1,5 @@
 std_piers_curved_modern_concrete
-solve: 31 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+solve: 31 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, supports_keep_their_size, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
 slot parapet_left: across 0, up 1, every 1
   5,-53,3 e  6,-53,3 e  7,-53,3 e  8,-53,3 e  9,-53,3 e  10,-53,3 e
   11,-53,3 e  12,-53,3 e  13,-53,3 e  14,-53,3 e  16,-53,4 e  16,-53,4 e
@@ -26,11 +26,11 @@ i = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,wat
 j = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=false]
 layer y -60
   3 .....b
-  4 .....b........aaa
-  5 .....b........aaa
-  6 .....b........aaa
-  7 .....b........aaa
-  8 ...............aa
+  4 .....b........aaaa
+  5 .....b........aaaa
+  6 .....b........aaaa
+  7 .....b........aaaa
+  8 ..................aaaa
   9 ..................aaaa
  10 ..................aaaa
  11 ..................aaaa
@@ -39,45 +39,45 @@ layer y -59
   3 .....b
   4 .....b
   5 .....b.........bb
-  6 .....b.........b
+  6 .....b.........bb
   7 .....b
-  9 ....................b
+  9 ...................bb
  10 ...................bb
  20 ..................bbbbb
 layer y -58
   3 .....b
   4 .....b
   5 .....b.........bb
-  6 .....b.........b
+  6 .....b.........bb
   7 .....b
-  9 ....................b
+  9 ...................bb
  10 ...................bb
  20 ..................bbbbb
 layer y -57
   3 .....b
   4 .....b
   5 .....b.........bb
-  6 .....b.........b
+  6 .....b.........bb
   7 .....b
-  9 ....................b
+  9 ...................bb
  10 ...................bb
  20 ..................bbbbb
 layer y -56
   3 .....b
   4 .....b
   5 .....b.........bb
-  6 .....b.........b
+  6 .....b.........bb
   7 .....b
-  9 ....................b
+  9 ...................bb
  10 ...................bb
  20 ..................bbbbb
 layer y -55
   3 .....b
   4 .....b
   5 .....b.........bb
-  6 .....b.........b
+  6 .....b.........bb
   7 .....b
-  9 ....................b
+  9 ...................bb
  10 ...................bb
  20 ..................bbbbb
 layer y -54

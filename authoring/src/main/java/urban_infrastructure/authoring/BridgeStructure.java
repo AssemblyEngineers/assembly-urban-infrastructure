@@ -414,6 +414,7 @@ final class BridgeStructure extends StructureDesign {
         line.first(),
         line.last(),
         rows,
+        asked.deck(),
         design.type().spec().maxSpan(),
         design.request().choices().span(),
         design.type().spec().abutments().atStart() ? ABUTMENT : 0,

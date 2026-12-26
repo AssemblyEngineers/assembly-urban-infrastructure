@@ -49,6 +49,7 @@ final class HandBuilt {
   static final Part PIER = part(BODY, "t600", "minecraft:stone_bricks");
   static final Part CAP = part(BODY, "t600c", "minecraft:stone_bricks");
   static final Part ABUTMENT = part(BODY, "t500", "minecraft:stone_bricks");
+  static final Part BRACE = part(BODY, "t400", "minecraft:stone_bricks");
 
   private final Map<Position, Part> cells = new LinkedHashMap<>();
   private final Map<Position, BlockState> removals = new LinkedHashMap<>();
@@ -365,6 +366,28 @@ final class HandBuilt {
     return this;
   }
 
+  /// Says that a leg of the first entry was built in the blocks given, each layer of which has to
+  /// measure a size.
+  HandBuilt sized(Set<Position> blocks, List<Position> heads, long wide, long thick) {
+    Position at = new Position(8, 10, 1);
+    supports.add(
+        new CheckMembers.Support(
+            blocks,
+            blocks,
+            heads,
+            at,
+            8,
+            8,
+            false,
+            false,
+            "",
+            0,
+            CheckMembers.Bearing.ROCK,
+            OptionalLong.empty(),
+            Optional.of(new CheckMembers.Size((int) wide, (int) thick))));
+    return this;
+  }
+
   CheckReport check() {
     Solved solved = solved();
     var lowered = new HashMap<Position, LoweredCell>();
@@ -488,7 +511,7 @@ final class HandBuilt {
     return new Box(new Position(x, y, z), new Position(toX, toY, toZ));
   }
 
-  private static List<Position> cellsOf(Box box) {
+  static List<Position> cellsOf(Box box) {
     var cells = new ArrayList<Position>();
     for (long x = box.min().x(); x <= box.max().x(); x++) {
       for (long y = box.min().y(); y <= box.max().y(); y++) {

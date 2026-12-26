@@ -96,15 +96,10 @@ final class Members {
     long high =
         Math.min(frame.world(leg.top()), guide.stream().mapToLong(Position::y).max().orElseThrow());
     var taken = new ArrayList<Position>();
-    long moved = leg.column() - frame.outward(leg.sign(), support.across());
-    for (long across : frame.across(leg.sign(), support.across(), support.wide())) {
-      for (int k = leg.place().from(); k <= leg.place().to(); k++) {
-        for (Position at : frame.walk.stretch(across + moved, frame.first + k)) {
-          OptionalLong rock = frame.request.ground().bearing(at.x(), at.z(), support.bearing());
-          for (long y = low; rock.isPresent() && y <= Math.min(high, rock.getAsLong()); y++) {
-            taken.add(new Position(at.x(), y, at.z()));
-          }
-        }
+    for (Position at : leg.columns()) {
+      OptionalLong rock = frame.request.ground().bearing(at.x(), at.z(), support.bearing());
+      for (long y = low; rock.isPresent() && y <= Math.min(high, rock.getAsLong()); y++) {
+        taken.add(new Position(at.x(), y, at.z()));
       }
     }
     return taken;

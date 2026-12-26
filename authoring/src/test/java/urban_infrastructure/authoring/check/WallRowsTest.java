@@ -27,6 +27,7 @@ final class WallRowsTest {
           "footing_on_bearing",
           "no_hanging_cell",
           "supports_reach_bearing",
+          "supports_keep_their_size",
           "clearance_below",
           "cells_allowed",
           "inside_declared_box",

@@ -33,9 +33,12 @@ final class SupportAsk {
   /// The height of the deck.
   final long deck;
 
+  private final long width;
+
   SupportAsk(StructureLine line, long deck, long width, SupportWorld world) {
     this.line = line;
     this.deck = deck;
+    this.width = width;
     this.world = world;
     Supports.Walked walk = walk();
     for (long across = -(width - 1) / 2; across <= width / 2; across++) {
@@ -105,6 +108,7 @@ final class SupportAsk {
         line.first(),
         line.last(),
         rows,
+        new Supports.Deck(new Supports.Across(-(width - 1) / 2, width / 2), _ -> deck),
         maxSpan,
         span,
         startAbutment,

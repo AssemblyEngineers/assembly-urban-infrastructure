@@ -572,6 +572,13 @@ moved, so a solve of a bridge whose guides move with its supports can answer oth
 lets be what natural ground lies over, away from its supports and abutments, and a question does not
 carry that.
 
+Each leg is a clean rectangle of its size where one fits, and follows the line where it would stand
+in the road, stick out from under the deck, miss what it holds or take a column of another support
+with `at`. For that `Supports.Walked` says which way the line faces at a station as well as where
+its cells are, a `Question` gives a `Supports.Deck`, the offsets of the deck and the height of the
+road's surface by station, and a `Row` whose legs hold up a guide gives the offset each holds it at
+with `holding`.
+
 A support stands on rock with two more under it. `SupportWorld.bearingBlocks` says which blocks
 those are: the rock and ore that Earthworks knows, and bedrock. Soil does not bear, and neither
 does anything built. A row with `Bearing.GROUND` stands on one block of rock or of soil that does not
@@ -639,7 +646,7 @@ The caller builds one `CheckRequest`:
 
 | Part of the request | What the solver gives |
 | --- | --- |
-| `kind` | The kind of structure, which picks the rows. `STRUCTURE` has none of its own |
+| `kind` | The kind of structure, which picks the rows. `STRUCTURE` has only `supports_keep_their_size` of its own |
 | `keepOut` | `KeepOut.read(problem)` |
 | `cells` | What `Problem.lower` gives, with the part of each cell |
 | `removed` | The cells of the solved file that have no part, which clear a block |
@@ -665,6 +672,7 @@ runs these, in this order. The third column says which checks run the row.
 | --- | --- | --- |
 | `supports_reach_bearing` | Every column of a support that stands on the ground and every abutment reaches its bearing with no gap under it, every cap is held, and a leg that ends in the air reaches as far down as its support says. [What holds a structure up](#what-holds-a-structure-up) says how | Bridge, wall |
 | `fixed_supports_on_bearing` | A support at a fixed place that stands on the ground, such as a springing, a tower or an anchorage, is on its bearing, or has it at the top of every one of its columns, where the ground holds it. None is missing otherwise | Bridge |
+| `supports_keep_their_size` | Under its top, every layer of a leg is a rectangle of its type's `wide` by `long`, turned either way, but where ground, the carried deck or a part that ranks no lower holds a block. A leg that would stand in the road, stick out from under the deck, miss what it holds or take a column of another support with `at` follows the line instead, and is not asked | Bridge, wall and other structures |
 | `nothing_floats` | Every cell shares a face with another on a path to a column of a support that stands on the ground or of an abutment, or is in a piece that lies directly on natural ground, rock or soil, and holds a cell of a deck. The path may run through the carried deck, as the Engine counts it. A block of the carried deck along the stretch has to be on such a path too, unless its piece goes on past the stretch, has a block of the world beside it that the plan leaves there, or holds a block that its element stands on the ground. A cell that hangs with such a piece passes with it. Ground that takes a column of a support counts as that column. A support with `bearing = none` counts only where its lowest block stands on firm ground. Any other loose part that lies on the ground floats here, though the Engine would let it be. A type with `floating = yes` is not held to this row | Bridge |
 | `guides_are_continuous` | Each run of a built guide, such as a rib, a cable or a chord, is in one piece and reaches what holds it up, or the rock in a column of that, and the guide it carries on from. It also reaches a support that a guide next to it along the line touches, where the two guides touch | Bridge |
 | `braces_reach_both_ends` | Each line of a brace, such as a hanger, a post or a diagonal, is whole and reaches what each end is on, by a face or, on the same level, by a corner, as a line on a slant does. An end on a guide that is not built reaches some other block, and a line with two such ends, as a beam under a deck has, touches one anywhere along it | Bridge |
@@ -677,8 +685,8 @@ runs these, in this order. The third column says which checks run the row.
 | `removals_allowed` | Only air, water, natural blocks, the structure's own cells and the snow and plants that go with what the plan takes or replaces are cleared | Every structure |
 | `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. A source that forms so may not have air, flowing water or a block that water washes away beside or under it, unless a face between them holds the water back. No other block puts water where there is none or makes a source of flowing water. Only a column of a support, an abutment or a [wall](#walls), and a part of a [wall that holds water](#walls-that-hold-water) that can be waterlogged, may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged. A block of fixtures that can be waterlogged may stand where water would form, and may hold the water of its own cell. The water of a part that stands already, and of a cell that a plan of fixtures leaves water in, is not judged | Every structure |
 
-A [wall](#walls)'s check runs `supports_reach_bearing`, for its buttresses and piers, the rows of
-every structure and these.
+A [wall](#walls)'s check runs `supports_reach_bearing` and `supports_keep_their_size`, for its
+buttresses and piers, the rows of every structure and these.
 
 | Row | What holds |
 | --- | --- |
@@ -764,6 +772,7 @@ its reason.
 | --- | --- | --- |
 | `supports_reach_bearing` | Design: the type stands the support on the ground, or says how far a hanging leg reaches | A support's `bearing` and `down`, a type's `abutment_bearing` |
 | `fixed_supports_on_bearing` | Design: the same, for a support at `at` | `bearing` |
+| `supports_keep_their_size` | Design: the type says how thick a leg is | A support's `wide` and `long` |
 | `wall_unbroken`, `footing_on_bearing`, `no_hanging_cell` | Damage: a wall that hangs or has a gap | The type's `bearing` |
 | `wall_courses` | Design: the wall is shallower than the type asks | `least_courses` |
 | `wall_returns` | Design: the wall leaves open what it closes | `returns` |

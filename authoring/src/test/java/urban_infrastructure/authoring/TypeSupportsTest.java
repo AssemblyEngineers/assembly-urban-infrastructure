@@ -80,6 +80,7 @@ final class TypeSupportsTest {
         line.first(),
         line.last(),
         asked.rows(),
+        new Supports.Deck(new Supports.Across(-2, 2), _ -> line.stations().getFirst().y()),
         asked.maxSpan(),
         OptionalLong.empty(),
         asked.startAbutment(),

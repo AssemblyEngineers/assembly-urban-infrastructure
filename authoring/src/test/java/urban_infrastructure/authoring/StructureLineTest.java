@@ -23,6 +23,7 @@ import java.util.stream.IntStream;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.extension.api.space.Side;
 import org.junit.jupiter.api.Test;
 
 final class StructureLineTest {
@@ -83,8 +84,16 @@ final class StructureLineTest {
             -20,
             20,
             1,
-            (_, _) -> {
-              throw new AssertionError("a carried line is not walked");
+            new Supports.Walked() {
+              @Override
+              public List<Position> stretch(long across, int station) {
+                throw new AssertionError("a carried line is not walked");
+              }
+
+              @Override
+              public Side facing(int station) {
+                throw new AssertionError("a carried line is not walked");
+              }
             },
             _ -> {
               throw new AssertionError("nor is its deck laid");

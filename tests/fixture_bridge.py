@@ -44,7 +44,8 @@ RIVER_TO_Z = 10
 FOOTED = FLOOR - SOIL_DEPTH + 1
 # How the review of a solved bridge ends: the rows of the check that ran.
 CHECKED = (
-    " Checked: supports_reach_bearing, fixed_supports_on_bearing, nothing_floats,"
+    " Checked: supports_reach_bearing, fixed_supports_on_bearing, supports_keep_their_size,"
+    " nothing_floats,"
     " guides_are_continuous, braces_reach_both_ends, roadway_is_clear,"
     " fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed,"
     " inside_declared_box, removals_allowed, water_unchanged."
@@ -129,10 +130,10 @@ def chunk(chunk_x, chunk_z, standing, block_at=block_at):
     }
 
 
-def selectors(site, standing=None, block_at=block_at, chunks_x=CHUNKS_X):
+def selectors(site, standing=None, block_at=block_at, chunks_x=CHUNKS_X, chunks_z=CHUNKS_Z):
     """Save the gorge in place of the flat ground, with a registry that lists the kits' blocks.
     `standing` gives the blocks of a case's own by position, `block_at` another ground than the
-    gorge and `chunks_x` how many chunks of it the site is long."""
+    gorge and `chunks_x` and `chunks_z` how many chunks of it the site is long and wide."""
     registry, snapshot = world(site)
     registries = site / ".ae/registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
@@ -149,8 +150,9 @@ def selectors(site, standing=None, block_at=block_at, chunks_x=CHUNKS_X):
     listed["blocks"].setdefault("minecraft:grass_block", family(True))
     captured = json.loads((site / ".ae/snapshots" / (snapshot + ".json")).read_bytes())
     captured["box"]["count_x"] = chunks_x
+    captured["box"]["count_z"] = chunks_z
     captured["chunks"] = [
-        chunk(x, z, standing or {}, block_at) for z in range(CHUNKS_Z) for x in range(chunks_x)
+        chunk(x, z, standing or {}, block_at) for z in range(chunks_z) for x in range(chunks_x)
     ]
     return (
         "--registry",
@@ -266,6 +268,71 @@ def own_paths(runtime, target):
         # The piers in the river take the place of its water and of the seagrass in its bed.
         taken = {was for was, _ in cells["piers"].values()}
         assert {"minecraft:water", "minecraft:seagrass"} <= taken, taken
+
+
+def legs_in_an_s_curve(runtime, target):
+    """Each leg of the bents keeps the 2 by 2 of its type in both bends of an S curve, in every
+    layer under its cap."""
+    ae = runtime / "ae"
+
+    def flat(x, y, z):
+        return "stone" if y <= -SOIL_DEPTH else "dirt" if y <= 0 else "air"
+
+    design = bridge(
+        "arch",
+        (
+            "path = [[8, 8, 16], [70, 18, 16], [70, 24, 56], [162, 39, 56]]",
+            "radius = [16, 16]",
+            "width = 9",
+            "type = std_bents",
+            'kit = "urban_infrastructure:kits/modern_concrete.aekit"',
+        ),
+    )
+    with private_site(target) as site:
+        prepare(site, design)
+        declared = site / "site.ae"
+        narrow = "max = [31, 8, 31]"
+        assert narrow in declared.read_text()
+        declared.write_text(declared.read_text().replace(narrow, "max = [175, 63, 79]"))
+        inputs = selectors(site, block_at=flat, chunks_x=11, chunks_z=5)
+        solve_and_accept(ae, site, inputs, {"arch": ("bridge.ae", BRIDGE_FILES)})
+        cells, reports = planned(ae, site, inputs)
+        report = reports["arch"]
+
+        written = {at: to for at, (_, to) in cells["arch"].items()}
+        pier, footing = "minecraft:light_gray_concrete", "minecraft:gray_concrete"
+        head = "minecraft:white_concrete"
+        # A leg and the deck are of one block, and only a column of a leg stands on a footing.
+        layers, tops = {}, {}
+        for (x, y, z), to in written.items():
+            if to != pier or written.get((x, y - 1, z)) != footing:
+                continue
+            while written.get((x, y, z)) == pier:
+                layers.setdefault(y, set()).add((x, z))
+                tops[x, z] = y
+                y += 1
+        # Two legs of 2 by 2 at each place, in every layer a square and no more.
+        assert report["supports_skipped"] == 0, report
+        assert len(tops) == 8 * report["supports_placed"], (len(tops), report)
+        squares = set()
+        for y, left in layers.items():
+            while left:
+                leg, edge = set(), [min(left)]
+                while edge:
+                    x, z = at = edge.pop()
+                    if at in left:
+                        left.remove(at)
+                        leg.add(at)
+                        edge += [(x - 1, z), (x + 1, z), (x, z - 1), (x, z + 1)]
+                x, z = min(leg)
+                square = {(x, z), (x + 1, z), (x, z + 1), (x + 1, z + 1)}
+                assert leg == square, (y, sorted(leg))
+                squares.add(frozenset(leg))
+        # Each leg reaches its crosshead, which follows the deck and may miss a corner in a bend.
+        assert len(squares) == 2 * report["supports_placed"], (len(squares), report)
+        for leg in squares:
+            assert len({tops[at] for at in leg}) == 1, sorted(leg)
+            assert any(written.get((x, tops[x, z] + 1, z)) == head for x, z in leg), sorted(leg)
 
 
 def carrying_a_road(runtime, target):
@@ -1430,6 +1497,7 @@ def a_road_that_climbs_between_supports(runtime, target):
 # Each has sites of its own, so they can run side by side.
 BRIDGE_CHECKS = (
     own_paths,
+    legs_in_an_s_curve,
     piers_in_wide_water,
     carrying_a_road,
     crossing_a_road,

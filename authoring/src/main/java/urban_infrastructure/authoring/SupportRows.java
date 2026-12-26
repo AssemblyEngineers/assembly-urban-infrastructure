@@ -482,9 +482,14 @@ final class SupportRows {
         : stretch;
   }
 
+  /// The deck as a question takes it.
+  Supports.Deck deck() {
+    return frame.deck();
+  }
+
   private Supports.Row row(int row, Map<Integer, Integer> moves) {
     TypeSpec.Support support = frame.spec.supports().get(row);
-    List<Supports.Across> legs = legs(support, _ -> 0);
+    List<Supports.Across> legs = SupportLayout.offsets(frame, support, _ -> 0);
     boolean footed = support.footing().isPresent();
     Optional<Supports.Cap> cap =
         support.cap().isPresent()
@@ -498,15 +503,16 @@ final class SupportRows {
     // Where no guide has points, the support's own move is taken from the middle stations.
     var same =
         new Supports.Row(
-            legs,
-            footed ? support.footingOut() : 0,
-            footed ? support.footingDeep() : 0,
-            Math.toIntExact(support.thick()),
-            spacing(support),
-            top(row, station -> moved(row, fromMiddle(support, station), moves)),
-            cap,
-            support.bearing(),
-            support.down());
+                legs,
+                footed ? support.footingOut() : 0,
+                footed ? support.footingDeep() : 0,
+                Math.toIntExact(support.thick()),
+                spacing(support),
+                top(row, station -> moved(row, fromMiddle(support, station), moves)),
+                cap,
+                support.bearing(),
+                support.down())
+            .holding(SupportLayout.holds(frame, support, _ -> 0));
     if (support.to().isEmpty()
         || frame.spec.guides().stream().allMatch(guide -> guide.points().isEmpty())) {
       return same;
@@ -521,7 +527,8 @@ final class SupportRows {
         same.cap(),
         same.bearing(),
         same.down(),
-        Optional.of(from -> standing(row, same, from, moves)));
+        Optional.of(from -> standing(row, same, from, moves)),
+        same.holds());
   }
 
   /// The row of the support of record `row` with its first station `from` stations from the start,
@@ -533,27 +540,18 @@ final class SupportRows {
     int own = support.at() == null ? 0 : from - (int) SupportPlaces.fixed(support, frame.length);
     Map<Ratio, Integer> moved = moved(row, own, moves);
     int middle = Places.middle(from, same.thick(), frame.length);
+    IntToLongFunction under = sign -> GuideLayout.under(frame, support, sign, middle, moved);
     return new Supports.Row(
-        legs(support, sign -> GuideLayout.under(frame, support, sign, middle, moved)),
-        same.footingOut(),
-        same.footingDeep(),
-        same.thick(),
-        same.spacing(),
-        top(row, _ -> moved),
-        same.cap(),
-        same.bearing(),
-        same.down());
-  }
-
-  /// The offsets of each leg of a support, with what each side's `across` takes on.
-  private List<Supports.Across> legs(TypeSpec.Support support, IntToLongFunction under) {
-    var legs = new ArrayList<Supports.Across>();
-    for (int sign : Frame.signs(support.side())) {
-      long across = support.across() + under.applyAsLong(sign);
-      List<Long> columns = frame.across(sign, across, support.wide());
-      legs.add(new Supports.Across(columns.getFirst(), columns.getLast()));
-    }
-    return legs;
+            SupportLayout.offsets(frame, support, under),
+            same.footingOut(),
+            same.footingDeep(),
+            same.thick(),
+            same.spacing(),
+            top(row, _ -> moved),
+            same.cap(),
+            same.bearing(),
+            same.down())
+        .holding(SupportLayout.holds(frame, support, under));
   }
 
   private static Supports.Spacing spacing(TypeSpec.Support support) {
@@ -573,13 +571,9 @@ final class SupportRows {
   /// the deck.
   private IntToLongFunction top(int row, IntFunction<Map<Ratio, Integer>> moved) {
     TypeSpec.Support support = frame.spec.supports().get(row);
-    int sign = Frame.signs(support.side()).getFirst();
-    return station -> {
-      OptionalLong top =
-          SupportLayout.top(
-              frame, support, sign, station, deck::soffit, held(row, moved.apply(station)));
-      return frame.world(top.orElse(deck.soffit(station) - 1));
-    };
+    return station ->
+        SupportLayout.reached(
+            frame, support, station, deck::soffit, held(row, moved.apply(station)));
   }
 
   /// The moves that the ends of guides have made when the support of record `row` has moved `own`

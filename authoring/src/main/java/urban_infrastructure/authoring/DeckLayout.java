@@ -49,7 +49,7 @@ final class DeckLayout {
             frame.left,
             frame.right,
             request.choices().maxStep(),
-            frame.walk::stretch,
+            frame.walk,
             line -> surface(spec, whole.along(line)));
   }
 

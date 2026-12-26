@@ -28,6 +28,7 @@ final class CheckRowsTest {
       List.of(
           "supports_reach_bearing",
           "fixed_supports_on_bearing",
+          "supports_keep_their_size",
           "nothing_floats",
           "guides_are_continuous",
           "braces_reach_both_ends",

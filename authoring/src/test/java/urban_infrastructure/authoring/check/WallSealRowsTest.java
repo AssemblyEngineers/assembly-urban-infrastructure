@@ -95,7 +95,7 @@ final class WallSealRowsTest {
   void aSoundWallPassesEveryRow() {
     CheckReport report = wall().check();
 
-    assertEquals(List.of("sealed_face", "ends_tied"), report.ran().subList(7, 9));
+    assertEquals(List.of("sealed_face", "ends_tied"), report.ran().subList(8, 10));
     assertEquals(Set.of(), failed(report).keySet());
   }
 

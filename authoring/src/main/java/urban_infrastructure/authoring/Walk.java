@@ -36,7 +36,7 @@ import org.assemblyengine.extension.api.space.Side;
 /// last. A station's stretch is the cells of the offset line from its own cell up to the one before
 /// the next station's, its own alone when the next station has the same cell, and to the end of the
 /// line for the last station. Every cell is at the height of the path.
-final class Walk {
+final class Walk implements Supports.Walked {
   private static final Name PROBE = new Name("probe");
 
   private final Path path;
@@ -110,8 +110,14 @@ final class Walk {
     return path.fitsAt(across);
   }
 
+  @Override
+  public Side facing(int station) {
+    return station(station).facing();
+  }
+
   /// The cells of a station's stretch on the line of an offset.
-  List<Position> stretch(long across, int station) {
+  @Override
+  public List<Position> stretch(long across, int station) {
     Lane lane = lane(across);
     int from = lane.at()[station];
     int to =

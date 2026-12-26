@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.stream.Stream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.Position;
@@ -21,11 +22,17 @@ final class SlotLayout {
 
   /// The guide or support that a slot follows, at one line station: its height and its column's
   /// offset there.
-  private record Spot(int station, long height, long column) {}
+  ///
+  /// @param turn where the columns of a leg lie that no sweep can set, or null
+  private record Spot(int station, long height, long column, LegShapes.Turn turn) {}
 
   /// Where one station of a slot is placed from: the column, the cell of it that is named, and how
   /// far the place is from them.
-  private record Placed(int station, long column, long cell, long across, long up) {}
+  ///
+  /// @param turn that of the [Spot] it is the place of, whose columns it counts from instead of the
+  ///   walk's
+  private record Placed(
+      int station, long column, long cell, long across, long up, LegShapes.Turn turn) {}
 
   SlotLayout(Frame frame, List<GuideRun> guides, List<Leg> legs) {
     this.frame = frame;
@@ -71,19 +78,30 @@ final class SlotLayout {
       if (built) {
         var placed =
             spots.stream()
-                .map(spot -> new Placed(spot.station(), spot.column(), spot.height(), 0, row.up()))
+                .map(spot ->
+                    new Placed(spot.station(), spot.column(), spot.height(), 0, row.up(), null))
                 .toList();
-        add(row, name, own, placed);
+        add(row, name, own, placed.getFirst(), placed);
         return;
       }
     }
 
-    List<Placed> placed = place(row, move, spots);
-    if (placed.isEmpty()) {
+    addFromColumns(index, row, name, move, spots);
+  }
+
+  /// Adds a slot whose places are each named from a column of the sweep, or are on turned legs.
+  private void addFromColumns(
+      int index, TypeSpec.Row row, String name, long move, List<Spot> spots) {
+    // The columns of a turned leg are in no sweep, so what its places are counted from says nothing
+    // of where they are. Where the slot has other places to be named from, these need no column.
+    List<Spot> straight = spots.stream().filter(spot -> spot.turn() == null).toList();
+    List<Placed> named = place(row, move, straight.isEmpty() ? spots : straight);
+    if (named.isEmpty()) {
       return;
     }
-    Placed one = placed.getFirst();
-    if (placed.stream().anyMatch(p -> p.across() != one.across() || p.up() != one.up())) {
+    Placed one = named.getFirst();
+    if (!straight.isEmpty()
+        && named.stream().anyMatch(p -> p.across() != one.across() || p.up() != one.up())) {
       throw frame.stop(
           "slots",
           index,
@@ -92,11 +110,28 @@ final class SlotLayout {
               + " slot cannot say");
     }
     String follows = prefix + "_" + slots.size();
-    for (Placed p : placed) {
-      int cell = Math.toIntExact(p.cell());
-      frame.columns.anchor(p.column(), p.station(), cell, cell, follows);
+    for (Placed p : named) {
+      if (p.across() == one.across() && p.up() == one.up()) {
+        int cell = Math.toIntExact(p.cell());
+        frame.columns.anchor(p.column(), p.station(), cell, cell, follows);
+      }
     }
-    add(row, name, follows, placed);
+    add(row, name, follows, one, straight.isEmpty() ? named : withTurned(row, move, named, spots));
+  }
+
+  /// The places of a slot in the order of their stations: those named from a column, and those on
+  /// turned legs.
+  private static List<Placed> withTurned(
+      TypeSpec.Row row, long move, List<Placed> named, List<Spot> spots) {
+    Stream<Placed> turned =
+        spots.stream()
+            .filter(spot -> spot.turn() != null)
+            .map(spot ->
+                new Placed(
+                    spot.station(), spot.column() + move, spot.height(), 0, row.up(), spot.turn()));
+    return Stream.concat(named.stream(), turned)
+        .sorted(Comparator.comparingInt(Placed::station))
+        .toList();
   }
 
   /// The stations of a guide's side. One that is not built has a place only where it lies on a cell
@@ -111,7 +146,7 @@ final class SlotLayout {
         if (guide.part().isPresent()
             || frame.columns.holds(run.across(s), s, run.height(s))
             || frame.columns.lent(run.across(s), s, run.height(s))) {
-          spots.add(new Spot(s, run.height(s), run.across(s)));
+          spots.add(new Spot(s, run.height(s), run.across(s), null));
         }
       }
     }
@@ -125,7 +160,7 @@ final class SlotLayout {
     for (Leg leg : legs) {
       if (leg.place().entry() == entry && leg.sign() == sign) {
         for (int k = leg.place().from(); k <= leg.place().to(); k++) {
-          spots.add(new Spot(frame.first + k, leg.top(), leg.column()));
+          spots.add(new Spot(frame.first + k, leg.top(), leg.column(), leg.turn()));
         }
       }
     }
@@ -165,7 +200,8 @@ final class SlotLayout {
               ? spot.height() + common.getAsLong()
               : frame.columns.highest(from, spot.station()).orElseThrow().top();
       long up = spot.height() + row.up() - cell;
-      placed.add(new Placed(spot.station(), from, cell, spot.column() + move - from, up));
+      long across = spot.column() + move - from;
+      placed.add(new Placed(spot.station(), from, cell, across, up, spot.turn()));
     }
     return placed;
   }
@@ -192,15 +228,17 @@ final class SlotLayout {
         .orElse(OptionalLong.empty());
   }
 
-  private void add(TypeSpec.Row row, String name, String follows, List<Placed> placed) {
-    Placed one = placed.getFirst();
+  private void add(TypeSpec.Row row, String name, String follows, Placed one, List<Placed> placed) {
     slots.add(
         new Slot(
             new Name(name), one.across(), one.up(), row.every(), Optional.of(new Name(follows))));
     var places = new ArrayList<SolvedSlotPoint>();
     for (Placed p : placed) {
       if (p.station() % row.every() == 0) {
-        Position at = frame.walk.beside(p.column(), p.across(), p.station());
+        Position at =
+            p.turn() == null
+                ? frame.walk.beside(p.column(), p.across(), p.station())
+                : p.turn().column(p.column() + p.across(), p.station() - frame.first);
         places.add(
             new SolvedSlotPoint(
                 p.station(),

@@ -1,5 +1,5 @@
 hung
-solve: 1 span of 19 stations. Checked: supports_reach_bearing, fixed_supports_on_bearing, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+solve: 1 span of 19 stations. Checked: supports_reach_bearing, fixed_supports_on_bearing, supports_keep_their_size, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
 slot parapet_left: across 0, up 1, every 1
   8,-29,7 e  9,-29,7 e  10,-29,7 e  11,-29,7 e  12,-29,7 e  13,-29,7 e
   14,-29,7 e  15,-29,7 e  16,-29,7 e  17,-29,7 e  18,-29,7 e  19,-29,7 e

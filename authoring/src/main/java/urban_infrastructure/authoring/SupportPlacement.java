@@ -94,6 +94,8 @@ final class SupportPlacement {
   /// The columns as a support sees them that does not ask for rock.
   private final SupportColumns firm;
 
+  private final LegShapes shapes;
+
   private final SupportJudge judge;
 
   /// Judges as the bridge would with `in_water`.
@@ -135,8 +137,10 @@ final class SupportPlacement {
     this.length = question.last() - question.first();
     this.columns = new SupportColumns(question.world());
     this.firm = new SupportColumns(question.world(), true);
-    this.judge = new SupportJudge(question, columns, firm, question.inWater(), underground);
-    this.wading = new SupportJudge(question, columns, firm, true, underground);
+    this.shapes =
+        new LegShapes(question.walk(), question.first(), question.last(), question.deck());
+    this.judge = new SupportJudge(question, shapes, columns, firm, question.inWater(), underground);
+    this.wading = new SupportJudge(question, shapes, columns, firm, true, underground);
   }
 
   /// The length in stations of the span that was too long, once [#answer] has refused a layout for
@@ -516,15 +520,9 @@ final class SupportPlacement {
   /// Whether natural ground is directly under the deck in every column of a support's legs, however
   /// wide the deck is beside them.
   private boolean rests(int from, Supports.Row support) {
-    List<Supports.Across> legs = support.at(from).legs();
-    return !legs.isEmpty()
-        && legs.stream()
-            .flatMapToLong(leg -> LongStream.rangeClosed(leg.from(), leg.to()))
-            .allMatch(across ->
-                IntStream.range(from, from + support.thick())
-                    .mapToObj(k -> question.walk().stretch(across, question.first() + k))
-                    .flatMap(List::stream)
-                    .allMatch(at -> question.resting().contains(SupportJudge.column(at))));
+    Supports.Row row = support.at(from);
+    return judge.shapes(row, from).stream()
+        .allMatch(leg -> question.resting().containsAll(leg.stems()));
   }
 
   /// Takes a support at a fixed place to move to the nearest station where it is free, which a
@@ -800,7 +798,14 @@ final class SupportPlacement {
             .toList();
     String legs =
         moved.stream().allMatch(row.legs()::equals) ? row.legs().toString() : moved.toString();
-    return legs + " " + row.footingOut() + " " + row.footingDeep() + " " + row.thick() + " " + cap;
+    return String.join(
+        " ",
+        legs,
+        String.valueOf(row.footingOut()),
+        String.valueOf(row.footingDeep()),
+        String.valueOf(row.thick()),
+        cap,
+        row.holds().toString());
   }
 
   /// The most stations between two neighbors among the abutments and the supports. What lies past

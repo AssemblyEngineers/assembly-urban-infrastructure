@@ -1,5 +1,5 @@
 std_bents_curved_modern_concrete
-solve: 41 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
+solve: 41 stations of deck. Checked: supports_reach_bearing, fixed_supports_on_bearing, supports_keep_their_size, nothing_floats, guides_are_continuous, braces_reach_both_ends, roadway_is_clear, fixed_supports_are_apart, deck_is_continuous, clearance_below, cells_allowed, inside_declared_box, removals_allowed, water_unchanged.
 slot parapet_left: across 0, up 1, every 1
   6,-52,4 e  7,-52,4 e  8,-52,4 e  9,-52,4 e  10,-52,4 e  11,-52,4 e
   12,-52,4 e  13,-52,4 e  14,-52,4 e  15,-52,4 e  16,-52,4 e  17,-52,4 e
@@ -28,62 +28,62 @@ i = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,wat
 j = edge minecraft:gray_stained_glass_pane[east=true,north=false,south=false,waterlogged=false,west=true]
 k = edge minecraft:gray_stained_glass_pane[east=true,north=true,south=false,waterlogged=false,west=false]
 layer y -60
-  3 ..................aaaa
-  4 ......b...........aaaa
-  5 ......b...........aaaa
-  6 ......b...........aaaa
-  7 ......b...........aaaa
-  8 ......b...........aaa
-  9 ..................aaa
- 11 .........................aaaaa
- 12 .......................aaaaaaa
- 13 .......................aaaaaaa
- 14 .......................aaaaaaa
+  4 ......b............aaaa
+  5 ......b............aaaa
+  6 ......b...........aaaaa
+  7 ......b...........aaaaa
+  8 ......b...........aaaa
+  9 ..................aaaa
+ 10 .........................aaaa
+ 11 .......................aaaaaa
+ 12 .......................aaaaaa
+ 13 .......................aaaaaa
+ 14 .......................aaaa
  26 ........................bbbbb
 layer y -59
-  4 ......b............bbb
-  5 ......b............bbb
-  6 ......b
+  4 ......b
+  5 ......b.............bb
+  6 ......b.............bb
   7 ......b............bb
   8 ......b............bb
- 11 ..........................bbb
- 12 ........................bb.bb
- 13 ........................bb.bb
+ 11 ..........................bb
+ 12 ........................bbbb
+ 13 ........................bb
  26 ........................bbbbb
 layer y -58
-  4 ......b............bbb
-  5 ......b............bbb
-  6 ......b
+  4 ......b
+  5 ......b.............bb
+  6 ......b.............bb
   7 ......b............bb
   8 ......b............bb
- 11 ..........................bbb
- 12 ........................bb.bb
- 13 ........................bb.bb
+ 11 ..........................bb
+ 12 ........................bbbb
+ 13 ........................bb
  26 ........................bbbbb
 layer y -57
-  4 ......b............bbb
-  5 ......b............bbb
-  6 ......b
+  4 ......b
+  5 ......b.............bb
+  6 ......b.............bb
   7 ......b............bb
   8 ......b............bb
- 11 ..........................bbb
- 12 ........................bb.bb
- 13 ........................bb.bb
+ 11 ..........................bb
+ 12 ........................bbbb
+ 13 ........................bb
  26 ........................bbbbb
 layer y -56
-  4 ......b............bbb
-  5 ......b............bbb
-  6 ......b
+  4 ......b
+  5 ......b.............bb
+  6 ......b.............bb
   7 ......b............bb
   8 ......b............bb
- 11 ..........................bbb
- 12 ........................bb.bb
- 13 ........................bb.bb
+ 11 ..........................bb
+ 12 ........................bbbb
+ 13 ........................bb
  26 ........................bbbbb
 layer y -55
   4 ......b............ccc
   5 ......b............ccc
-  6 ......b............cc
+  6 ......b............ccc
   7 ......b............cc
   8 ......b............cc
  11 ..........................ccc
@@ -93,7 +93,7 @@ layer y -55
 layer y -54
   4 ......b............ccc
   5 ......b............ccc
-  6 ......b............cc
+  6 ......b............ccc
   7 ......b............cc
   8 ......b............cc
  11 ..........................ccc

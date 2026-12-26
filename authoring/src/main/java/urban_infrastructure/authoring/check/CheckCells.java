@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -152,6 +153,13 @@ final class CheckCells {
         .map(tag -> Integer.parseInt(tag.group(1)))
         .filter(rank -> rank == WALL)
         .isPresent();
+  }
+
+  /// The rank in the tag of the body part set at a place, or empty where none is.
+  OptionalInt rank(Position at) {
+    return tag(at)
+        .map(tag -> OptionalInt.of(Integer.parseInt(tag.group(1))))
+        .orElse(OptionalInt.empty());
   }
 
   /// Whether the cell set at a place is one of a brace or of a joint.

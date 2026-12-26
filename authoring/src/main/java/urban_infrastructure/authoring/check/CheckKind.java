@@ -13,8 +13,9 @@ public enum CheckKind {
   HOLDING_WALL(WallSealRows.ROWS, List.of()),
   /// Parts placed one by one, with the runs between them.
   FIXTURES(List.of(), FixtureRows.ROWS),
-  /// A structure with no rows of its own, held to those that hold for each one.
-  STRUCTURE(List.of(), List.of()),
+  /// A structure with no deck of a bridge, held to the size of its legs and to the rows that hold
+  /// for each one.
+  STRUCTURE(List.of(CheckSupports.KEPT_SIZE), List.of()),
   /// A lined bore, held to its clear space, its cover and what may get into it.
   TUNNEL(List.of(), TunnelRows.ROWS);
 
