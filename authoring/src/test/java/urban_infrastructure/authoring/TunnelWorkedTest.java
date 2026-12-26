@@ -166,6 +166,22 @@ final class TunnelWorkedTest {
   }
 
   @Test
+  void aMoveSolvesWhereTheAskWasNeverBuilt() {
+    Solution solution = solved();
+    accept(solution);
+    // Another earthwork has written the ground under the approach, and not to the floor.
+    for (Formation.Row row : Formation.decode(solution.others().getFirst().data()).rows()) {
+      long surface = site.ground.applyAsLong(row.x(), row.z());
+      if (surface != row.topY()) {
+        site.builders.put(new Position(row.x(), surface, row.z()), "pad");
+      }
+    }
+    line(64, 3);
+
+    solved();
+  }
+
+  @Test
   void aMoveSolvesWhereNoReceiptSaysAnEarthworkBuilt() {
     buildWithEarthwork();
     site.builders.clear();
