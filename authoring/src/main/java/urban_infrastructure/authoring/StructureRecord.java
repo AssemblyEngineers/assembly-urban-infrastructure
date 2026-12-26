@@ -25,6 +25,7 @@ import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.authoring.api.StoreName;
 import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
@@ -63,6 +64,9 @@ final class StructureRecord {
   private static final String FILE = "ground.aeground";
 
   private static final String WATERLOGGED = "waterlogged";
+
+  /// The member of a part's element that names what it is bound to.
+  private static final Name ON = new Name("on");
 
   private static final BlockState AIR = new BlockState("minecraft:air", Map.of());
 
@@ -127,7 +131,8 @@ final class StructureRecord {
   /// history's own record still says otherwise.
   private final Map<Position, BlockState> followed = new HashMap<>();
 
-  private StructureRecord(Problem problem, List<String> replaceable, boolean fixtures) {
+  private StructureRecord(
+      Problem problem, List<String> replaceable, boolean fixtures, boolean runs) {
     this.problem = problem;
     this.replaceable = replaceable;
     this.fixtures = fixtures;
@@ -145,6 +150,10 @@ final class StructureRecord {
     shown = turned(rewatered);
     showFirst(read, last.map(HostSlots::cells).orElse(List.of()));
     showAirWhereFilledOver(read, written);
+    if (runs) {
+      showAirWhereWaterRuns(written);
+      showAuthoredWherePartsStand(read, last);
+    }
     history = shown.isEmpty() ? read : history(new Reread(problem, shown), replaceable);
     letGo.forEach((at, there) -> {
       originals.remove(at);
@@ -182,7 +191,20 @@ final class StructureRecord {
     replaceable.addAll(more);
     replaceable.add(SupportBlocks.BEDROCK);
     replaceable.addAll(TwoBlockPlants.DRY);
-    return new StructureRecord(problem, List.copyOf(replaceable), false);
+    return new StructureRecord(problem, List.copyOf(replaceable), false, false);
+  }
+
+  /// The record of a structure that water may run through once it is built, and whose slots parts
+  /// may stand in. Water that flows in a cell of its own stops nothing and is as the air it left
+  /// there, and so is a part's block at a place of a slot.
+  ///
+  /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
+  static StructureRecord ofRunningWater(Problem problem, List<String> more) {
+    var replaceable = new ArrayList<String>(SupportBlocks.WATER);
+    replaceable.addAll(more);
+    replaceable.add(SupportBlocks.BEDROCK);
+    replaceable.addAll(TwoBlockPlants.DRY);
+    return new StructureRecord(problem, List.copyOf(replaceable), false, true);
   }
 
   /// The record of fixtures, whose parts stand in the place of no water. A part that is broken in
@@ -190,7 +212,7 @@ final class StructureRecord {
   ///
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
   static StructureRecord ofFixtures(Problem problem) {
-    return new StructureRecord(problem, List.copyOf(TwoBlockPlants.DRY), true);
+    return new StructureRecord(problem, List.copyOf(TwoBlockPlants.DRY), true, false);
   }
 
   /// The ground history of any element that this extension solves, in its own store beside its
@@ -551,6 +573,58 @@ final class StructureRecord {
     String first = read.originalBlock(at);
     return TwoBlockPlants.DRY.contains(first)
         && now(at).filter(there -> there.block().equals(first)).isEmpty();
+  }
+
+  /// Has the history shown air at each claimed cell that water flows in, unless it is shown the
+  /// first block there.
+  private void showAirWhereWaterRuns(Set<Position> written) {
+    for (Position at : written) {
+      Optional<BlockState> there =
+          StructureBlocks.block(problem.world(), at)
+              .filter(block -> block.block().equals(WATER.block()))
+              .filter(block -> !block.property("level", "0").equals("0"));
+      if (there.isPresent() && !filled.containsKey(at)) {
+        filled.put(at, there.get());
+        shown.put(at, AIR);
+      }
+    }
+  }
+
+  /// Has the history shown what the last solve set at each cell from a place of a slot up, where
+  /// something else stands there and an element is bound to the structure: the block of its part,
+  /// which the Engine gave the cell. What is bound is asked only then, since a solve records what
+  /// it asks about.
+  private void showAuthoredWherePartsStand(GroundHistory read, Optional<HostSlots> last) {
+    var changed = new LinkedHashMap<Position, BlockState>();
+    last.map(StructureRecord::atSlots)
+        .orElse(Map.of())
+        .forEach((at, set) -> {
+          if (StructureBlocks.block(problem.world(), at)
+              .filter(there -> !there.block().equals(set.block()) && !accounts(read, at, there))
+              .isPresent()) {
+            changed.put(at, set);
+          }
+        });
+    if (!changed.isEmpty() && !problem.namedBy(ON).isEmpty()) {
+      shown.putAll(changed);
+    }
+  }
+
+  /// What a solved file sets or clears at the places of its slots and over them.
+  private static Map<Position, BlockState> atSlots(HostSlots last) {
+    var places = new ArrayList<Position>();
+    for (int i = 0; i < last.slots().size(); i++) {
+      last.points(i).forEach(point -> places.add(point.at()));
+    }
+    var set = new LinkedHashMap<Position, BlockState>();
+    last.cleared().forEach(at -> set.put(at, AIR));
+    parts(last).forEach((at, part) -> set.put(at, part.content()));
+    set.keySet()
+        .removeIf(at ->
+            places.stream()
+                .noneMatch(
+                    place -> place.x() == at.x() && place.z() == at.z() && place.y() <= at.y()));
+    return set;
   }
 
   /// Has the history shown the air that it left in a given up half that something else fills now,

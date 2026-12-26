@@ -83,8 +83,8 @@ public final class StructureSolver implements Solver {
       given(design.word(), "StructureDesign.word()");
       given(design.line(), "StructureDesign.line()");
       var context = new StructureContext(problem, before, NaturalGround.read(problem), design);
-      if (!design.replaces().isEmpty()) {
-        record = StructureRecord.open(problem, design.replaces());
+      if (!design.replaces().isEmpty() || design.runsWater()) {
+        record = record(problem, design);
       }
       return solve(context, record);
     } catch (Refusal refused) {
@@ -95,6 +95,13 @@ public final class StructureSolver implements Solver {
       Member line = carries ? StructureMembers.CARRIES : StructureMembers.PATH;
       return stopped(problem, unwritable.getMessage(), line);
     }
+  }
+
+  /// A new record of the element, for a design that has been read.
+  private static StructureRecord record(Problem problem, StructureDesign design) {
+    return design.runsWater()
+        ? StructureRecord.ofRunningWater(problem, design.replaces())
+        : StructureRecord.open(problem, design.replaces());
   }
 
   /// What a kind's design answered. A null deeper in would not say which method gave it.
@@ -156,9 +163,7 @@ public final class StructureSolver implements Solver {
 
     // Which cells the plan empties does not depend on where its water is, and it has to be known
     // for that. A record of its own takes what this finds.
-    StructureChanges dry =
-        StructureChanges.of(
-            context, StructureRecord.open(problem, design.replaces()), lowered, Set.of());
+    StructureChanges dry = StructureChanges.of(context, record(problem, design), lowered, Set.of());
     // A cell that is kept empty and is empty already has no cell to write, and water would find it
     // empty all the same.
     var planned = new ArrayList<SolvedCell>(dry.cells());

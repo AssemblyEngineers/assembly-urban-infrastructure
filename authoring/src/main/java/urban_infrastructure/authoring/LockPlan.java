@@ -28,8 +28,8 @@ import urban_infrastructure.authoring.check.Tight;
 /// Every column of a wall and of a head wall goes down to bearing from below the lower of the two
 /// beds, so nothing passes under it. A sill goes as deep as the walls beside it: an earthwork digs
 /// down to the sill of an open gate and puts soil under what it digs, so the ground under a gate
-/// column is not the same after the lock is built as before. A head wall runs out from a gate until the
-/// water of its side cannot get past its end, as at the end of a wall that holds water.
+/// column is not the same after the lock is built as before. A head wall runs out from a gate until
+/// the water of its side cannot get past its end, as at the end of a wall that holds water.
 final class LockPlan {
   static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::y)
@@ -190,9 +190,16 @@ final class LockPlan {
         return;
       }
       if (reached == HEAD_REACH) {
-        throw untiedStop(upper, open);
+        throw untiedStop(upper, HEAD_REACH + " blocks out", open);
       }
       edge += side;
+      for (long row = 0; row < rows; row++) {
+        Position next = shape.column(plane + inward * row, edge);
+        Box site = design.problem().bounds();
+        if (!HostLine.contains(site, new Position(next.x(), site.min().y(), next.z()))) {
+          throw untiedStop(upper, "at the edge of the site", open);
+        }
+      }
       for (long row = 0; row < rows; row++) {
         wall(plane + inward * row, edge);
       }
@@ -239,7 +246,7 @@ final class LockPlan {
         this::tight);
   }
 
-  private Refusal untiedStop(boolean upper, List<Position> open) {
+  private Refusal untiedStop(boolean upper, String where, List<Position> open) {
     Position first = open.getFirst();
     String reason =
         "The head wall at the "
@@ -247,8 +254,8 @@ final class LockPlan {
             + " gate of "
             + design.problem().element().name().text()
             + " cannot be tied in: "
-            + HEAD_REACH
-            + " blocks out, water still gets past its end at "
+            + where
+            + ", water still gets past its end at "
             + StructureBlocks.told(first)
             + ". Move the lock to where the ground beside it reaches the water.";
     return new Refusal(reason, StructureBlocks.around(open)).at(path());

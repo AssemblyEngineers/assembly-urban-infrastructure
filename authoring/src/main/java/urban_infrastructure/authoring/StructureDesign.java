@@ -179,6 +179,11 @@ public abstract class StructureDesign {
     return DeckColumns.NONE;
   }
 
+  /// Whether water may run through the structure's cells once it is built.
+  boolean runsWater() {
+    return false;
+  }
+
   /// The forms that the Engine lays for the layout with these cells: its one sweep and the cells,
   /// or whatever else the kind's lowerer gives for the same solved file.
   List<Form> forms(TypeLayout layout, List<SolvedCell> cells) {

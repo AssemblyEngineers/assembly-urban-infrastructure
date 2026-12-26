@@ -1,10 +1,13 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Line;
+import earthworks.authoring.NaturalGround;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -36,11 +39,8 @@ import urban_infrastructure.authoring.check.CheckReport;
 final class LockStructure extends StructureDesign {
   private static final Name SILL = new Name("sill");
 
-  /// The member of a part's element that names what it is bound to, and the one that names the
-  /// slot, which the Engine gives every part kind.
+  /// The member of a part's element that names what it is bound to.
   private static final Name ON = new Name("on");
-
-  private static final Name SLOT = new Name("slot");
 
   private final LockDesign design;
 
@@ -128,6 +128,12 @@ final class LockStructure extends StructureDesign {
     return new SolvedLine(stations, 0, stations - 1, sweep, points, List.of());
   }
 
+  /// Water runs through open gates, and past parts that do not close them.
+  @Override
+  boolean runsWater() {
+    return true;
+  }
+
   @Override
   List<Form> forms(TypeLayout layout, List<SolvedCell> cells) {
     return LockForms.forms(layout.line(), cells);
@@ -135,12 +141,40 @@ final class LockStructure extends StructureDesign {
 
   @Override
   List<Position> headroom() {
-    return new ArrayList<>(laid().emptied());
+    return emptied();
   }
 
+  /// What the lock keeps empty, but for a part's block in a gate, which stays where it is.
   @Override
   List<Position> emptied() {
-    return new ArrayList<>(laid().emptied());
+    var emptied = new ArrayList<>(laid().emptied());
+    var parted = parted(emptied);
+    emptied.removeIf(parted::contains);
+    return emptied;
+  }
+
+  /// The cells from a place of a gate slot up that hold a block no ground is made of, where an
+  /// element is bound to the lock. What the lock built itself reads here as what was there before
+  /// it, so such a block is a part's. What is bound is asked only where there is one.
+  private Set<Position> parted(List<Position> cells) {
+    var places = new ArrayList<SolvedSlotPoint>(laid().places(true));
+    places.addAll(laid().places(false));
+    var natural = SupportWorld.naturalBlocks(NaturalGround.read(design.problem()));
+    var built =
+        cells.stream()
+            .filter(at -> places.stream().anyMatch(place -> over(at, place.at())))
+            .filter(at ->
+                StructureBlocks.block(design.world(), at)
+                    .filter(there -> !SupportBlocks.AIR.contains(there.block()))
+                    .filter(there -> !SupportBlocks.WATER.contains(there.block()))
+                    .filter(there -> !natural.test(there.block()))
+                    .isPresent())
+            .collect(Collectors.toSet());
+    return built.isEmpty() || design.problem().namedBy(ON).isEmpty() ? Set.of() : built;
+  }
+
+  private static boolean over(Position at, Position place) {
+    return at.x() == place.x() && at.z() == place.z() && at.y() >= place.y();
   }
 
   @Override
@@ -155,7 +189,7 @@ final class LockStructure extends StructureDesign {
 
   @Override
   protected void claim(StructureFormation formation, TypeLayout layout, Lowered lowered) {
-    LockFormation.claim(design, laid(), formation);
+    LockFormation.claim(design, laid(), formation, new HashSet<>(emptied()));
   }
 
   @Override
@@ -204,33 +238,17 @@ final class LockStructure extends StructureDesign {
   }
 
   /// The warning of a lock without gates of its own. A part that is bound to a slot closes it or
-  /// not as it likes, so only a lock with nothing bound at all is said to be open.
+  /// not as it likes, and the Engine does not let the lock read which slot a part names, so only a
+  /// lock with nothing bound at all is said to be open.
   private String openGates() {
-    Problem problem = design.problem();
-    List<Name> bound = problem.namedBy(ON);
+    var bound = design.problem().namedBy(ON).stream().map(Name::text).sorted().toList();
     if (bound.isEmpty()) {
       return " Warning: gates = none and nothing is bound, so both gates are open and the upper"
           + " water will run toward the lower. Empty slots: upper_gate, lower_gate.";
     }
-    var empty = new ArrayList<String>();
-    for (Name slot : List.of(Lock.UPPER_GATE, Lock.LOWER_GATE)) {
-      if (bound.stream().noneMatch(part -> slotOf(problem, part).equals(Optional.of(slot)))) {
-        empty.add(slot.text());
-      }
-    }
-    return empty.isEmpty()
-        ? " Its gates are left to the parts bound to upper_gate and lower_gate."
-        : " Warning: gates = none and nothing is bound to "
-            + String.join(", ", empty)
-            + ", so that gate is open and the upper water will run toward the lower.";
-  }
-
-  private static Optional<Name> slotOf(Problem problem, Name part) {
-    try {
-      return Optional.of(problem.named(part).name(SLOT));
-    } catch (IllegalArgumentException | IllegalStateException unreadable) {
-      return Optional.empty();
-    }
+    return " Its own gates are left out. Bound to it: "
+        + String.join(", ", bound)
+        + ". A gate slot that no part fills is open.";
   }
 
   @Override
