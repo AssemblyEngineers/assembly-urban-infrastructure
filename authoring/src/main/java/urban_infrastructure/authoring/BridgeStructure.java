@@ -18,6 +18,7 @@ import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
@@ -51,8 +52,8 @@ final class BridgeStructure extends StructureDesign {
         Supports.walked(design.line(), design.problem()::lower, design.request().roles());
     SupportRows asked = design.asked();
     Map<Position, Long> ungapped = asked.ungapped();
-    Set<Position> resting = resting(design, ungapped);
-    Set<Integer> lying = lying(design, walk, ungapped, resting);
+    Set<Position> resting = resting(ungapped, at -> grounded(design, at));
+    Set<Integer> lying = lying(design.line(), asked, walk, ungapped, resting);
     this.underground =
         new SupportPlacement.Underground(at -> buries(design, at), abutted(design, walk));
     this.placed =
@@ -301,11 +302,10 @@ final class BridgeStructure extends StructureDesign {
   /// The columns, at height 0, in which natural ground is directly under the lowest block of the
   /// deck and of what hangs from it. A gap changes nothing here, since the ground is where it is
   /// with the deck or without.
-  private static Set<Position> resting(BridgeDesign design, Map<Position, Long> ungapped) {
+  static Set<Position> resting(Map<Position, Long> ungapped, Predicate<Position> ground) {
     return ungapped.entrySet().stream()
         .filter(column ->
-            grounded(
-                design,
+            ground.test(
                 new Position(column.getKey().x(), column.getValue() - 1, column.getKey().z())))
         .map(Map.Entry::getKey)
         .collect(Collectors.toSet());
@@ -314,13 +314,12 @@ final class BridgeStructure extends StructureDesign {
   /// The stations, counted from the first, at which the deck lies directly on natural ground: every
   /// one of its columns rests on it. The walk of a carried stretch reaches past its ends, where it
   /// has no deck to hold.
-  private static Set<Integer> lying(
-      BridgeDesign design,
+  static Set<Integer> lying(
+      StructureLine line,
+      SupportRows asked,
       Supports.Walked walk,
       Map<Position, Long> ungapped,
       Set<Position> resting) {
-    StructureLine line = design.line();
-    SupportRows asked = design.asked();
     var lying = new HashSet<Integer>();
     for (int station = line.first(); station <= line.last(); station++) {
       int at = station;
@@ -355,8 +354,12 @@ final class BridgeStructure extends StructureDesign {
   }
 
   private static boolean grounded(BridgeDesign design, Position at) {
-    NaturalGround.Kind kind =
-        BridgeCheck.block(design, at).map(design.ground()::kindOf).orElse(NaturalGround.Kind.NONE);
+    return soilOrRock(design.ground(), BridgeCheck.block(design, at));
+  }
+
+  /// Whether a block, empty where none was captured, is ground that holds a deck lying on it.
+  static boolean soilOrRock(NaturalGround ground, Optional<BlockState> block) {
+    NaturalGround.Kind kind = block.map(ground::kindOf).orElse(NaturalGround.Kind.NONE);
     return kind == NaturalGround.Kind.ROCK || kind == NaturalGround.Kind.SOIL;
   }
 

@@ -273,13 +273,26 @@ final class BridgeSite {
               // As on a host without a registry, which Earthworks' history allows.
               case "defaultBlockState" -> throw new UnsupportedOperationException(name);
               case "protections" -> protections;
-              case "setting" ->
-                  ((Name) arguments[1]).text().equals("extra_natural") ? listed() : none;
+              case "setting" -> {
+                String asked = ((Name) arguments[1]).text();
+                if (asked.equals("extra_natural")) {
+                  yield listed();
+                }
+                // A solver of any kind asks for a setting of this component by the name of its
+                // group.
+                yield ((Name) arguments[0]).text().equals("urban_infrastructure")
+                    ? setting(cleared(asked))
+                    : none;
+              }
               case "world" -> snapshot();
               case "lower" -> asLowered(forms(arguments[0]));
               case "builders" -> answered((List<?>) arguments[0]);
               default -> throw new AssertionError(name);
             });
+  }
+
+  private long cleared(String setting) {
+    return settings.getOrDefault(setting, setting.equals("clear_over_road") ? 4L : 6L);
   }
 
   private Map<Position, Builder> answered(List<?> positions) {
@@ -395,9 +408,7 @@ final class BridgeSite {
             return file.duplicate();
           }
           if (asked.equals("setting")) {
-            String setting = ((Name) arguments[0]).text();
-            long fallback = setting.equals("clear_over_road") ? 4 : 6;
-            return setting(settings.getOrDefault(setting, fallback));
+            return setting(cleared(((Name) arguments[0]).text()));
           }
           if (asked.equals("numberOrDefault")) {
             return members.getOrDefault("max_grade", new Rational(1, 6));

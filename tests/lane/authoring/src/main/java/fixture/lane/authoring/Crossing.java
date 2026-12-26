@@ -6,7 +6,6 @@ import fixture.lane.Engine;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Problem;
@@ -40,27 +39,11 @@ final class Crossing {
       Problem problem, StructureLine line, long width, Set<Position> claimed) {
     StructureType type = type(problem);
     var roles = new TypeRoles(Engine.BODY, Engine.DECK, Engine.EDGE, Engine.FIXTURE);
-    // The rows don't depend on the ground, which is known once the supports are placed.
+    // The question doesn't depend on the ground of the request, which is known once the supports
+    // are placed.
     Ground level = Ground.level(problem.bounds().min().y());
     TypeSupports asked = TypeSupports.of(type, request(problem, line, width, roles, level));
-    var question =
-        new Supports.Question(
-            Supports.walked(line, problem::lower, roles),
-            line.first(),
-            line.last(),
-            asked.rows(),
-            asked.maxSpan(),
-            OptionalLong.empty(),
-            asked.startAbutment(),
-            asked.endAbutment(),
-            asked.lowest(),
-            asked.highest(),
-            4,
-            6,
-            false,
-            List.of(),
-            KeepOut.read(problem),
-            world(problem, claimed));
+    Supports.Question question = asked.question(problem, world(problem, claimed), List.of());
     return switch (Supports.place(question)) {
       case Supports.Answer.Refused refused -> Optional.of(stopped(refused));
       case Supports.Answer.Placed placed -> {

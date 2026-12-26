@@ -280,8 +280,8 @@ A solver of any kind can call these libraries, so a road solver can use them on 
 | --- | --- |
 | [`TypeLayout`](#laying-out-a-structure-type) | Lays a structure type out along a line |
 | [`Supports`](#where-a-support-can-stand) | Says where the supports can stand, or why none fit |
-| [`TypeSupports`](#where-a-support-can-stand) | Gives `Supports` the rows of any bridge type |
-| [`Host`](#members-of-a-host) | Reads a road or another host: its line at its heights, its deck's surface and the cells it claims |
+| [`TypeSupports`](#where-a-support-can-stand) | Asks `Supports` about any bridge type |
+| [`Host`](#members-of-a-host) | Reads a road or another host: its line at its heights, its deck, its roadway and the cells it claims |
 | [`StructureEdit`](#proposing-a-structure) | Writes a `bridge`, `wall`, `tunnel` or `fixtures` element as an edit for the caller's own review |
 
 ### A road that asks for its bridge
@@ -293,7 +293,9 @@ no ground under the deck and those with ground far over it. It tries a bridge of
 over the first, proposes it, and proposes a tunnel of the type in `under` through the second. It
 knows neither type by name. Below, `LINE`, `OVER`, `UNDER` and `SOLVED` are the names of the lane's
 members, `BRIDGE_KIT` is its declaration of `bridge_kit`, the gap runs from station `first` to
-`last` and the hill from `hillFirst` to `hillLast`.
+`last` and the hill from `hillFirst` to `hillLast`. The kind also declares `StructureMembers.KEEP`,
+so that a design can give it `keep` boxes. `KeepOut.read` takes a kind without that member as one
+with no boxes of its own.
 
 ```java
 // The lane's own line and deck, as a structure that carries it reads them: curved, climbing or
@@ -321,16 +323,6 @@ try {
   throw refused.at(new StopSubject(lane.name(), OVER));
 }
 
-// The rows of the type's supports over the deck that the bridge will carry. They don't depend on
-// the ground, which is known once the supports are placed.
-var roles = new TypeRoles(BODY, DECK, EDGE, FIXTURE);
-var kit = lane.kitOrDefault(BRIDGE_KIT);
-var deck = TypeDeck.carried(road.width(), 1);
-var level = Ground.level(problem.bounds().min().y());
-var trial =
-    new TypeRequest(line, problem::lower, kit, level, roles, deck).keeping(KeepOut.read(problem));
-TypeSupports asked = TypeSupports.of(type, trial);
-
 // The ground as the trial sees it. Every block that is not natural counts as the site's own, and
 // so does every cell that the lane claims, so nothing built is in the trial's way.
 NaturalGround ground = NaturalGround.read(problem);
@@ -342,13 +334,17 @@ Predicate<Position> built =
             || !natural.test(
                 problem.world().blockState((int) at.x(), (int) at.y(), (int) at.z()).block());
 
-// Whether the supports can stand.
-var question =
-    new Supports.Question(
-        Supports.walked(line, problem::lower, roles), line.first(), line.last(), asked.rows(),
-        asked.maxSpan(), OptionalLong.empty(), asked.startAbutment(), asked.endAbutment(),
-        asked.lowest(), asked.highest(), 4, 6, false, List.of(), KeepOut.read(problem),
-        SupportWorld.of(problem.world(), ground, built, -64));
+// Whether the supports can stand, asked for the type over the deck that the bridge will carry. The
+// ground of this request is not read. No road or water is below a lane.
+var roles = new TypeRoles(BODY, DECK, EDGE, FIXTURE);
+var kit = lane.kitOrDefault(BRIDGE_KIT);
+var deck = TypeDeck.carried(road.width(), 1);
+var level = Ground.level(problem.bounds().min().y());
+var trial =
+    new TypeRequest(line, problem::lower, kit, level, roles, deck).keeping(KeepOut.read(problem));
+Supports.Question question =
+    TypeSupports.of(type, trial)
+        .question(problem, SupportWorld.of(problem.world(), ground, built, -64), List.of());
 if (!(Supports.place(question) instanceof Supports.Answer.Placed placed)) {
   return stopped; // A stop for each of the answer's rejections.
 }
@@ -397,13 +393,17 @@ DesignEdit.NewElement tunnel =
 return new Solution(SOLVED, data, summary, List.of(), List.of(), List.of(bridge, tunnel));
 ```
 
-The lane's solved file holds the cells of its deck and says which of them stand on nothing, and
-its lowerer returns a `Form.Span` for each of those, as
+The lane's solved file holds the cells of its [deck](#members-of-a-host), which `Host.deck` gives,
+and says which of them stand on nothing, and its lowerer returns a `Form.Span` for each of those, as
 [a carried kind does](#what-a-carried-kind-declares). Accepting the solution writes the bridge and
 the tunnel into the design. `ae solve --stale` then solves them, and the plan has no finding. The
 lane also keeps in its store what it found at each station, as
 [a road has to](#what-a-carried-kind-declares), so the ground that a structure takes does not make
 a station hang, and the lining it puts over the deck does not hide the hill.
+
+The question holds what the bridge's own solve reads of where the deck lies on the ground, and the
+clear heights that the site sets in `clear_over_road` and `clear_over_water`, so the lane works out
+neither.
 
 The trial only says whether a type fits the ground here, so it counts no built block as in the way.
 Once anything of the road or its bridge is built, those blocks stand where the trial's supports
@@ -431,6 +431,9 @@ nothing is set that the caller did not give. It refuses, with an `IllegalArgumen
 names the fault, a member that the kind does not have or that its solver writes, two values for one
 member, a kind's required member left out, a `path` of fewer than two corners, and both or neither
 of `path` and `carries`. It reads no value and nothing of the site.
+
+Two edits of one solution that add an element of the same name fail the solve, since a solution edits
+a name once, so a caller that proposes several gives each its own.
 
 The edit is part of the caller's solution, so a person accepts or refuses it with the rest. The
 Engine leaves an element of that name and kind as it is, whatever its members are. So a second solve
@@ -471,7 +474,6 @@ blocks from one up, as the pennant does. A `fixtures` element does this itself.
 
 A slot needs cells of the structure to stand on, so a bridge that carries another element has none
 along that element's deck: of the bridges above, only one on a `path` of its own has `parapet`.
-The tunnel types have no kind of structure yet.
 
 ### Compatibility
 
@@ -559,12 +561,16 @@ them, and answers with every support and its place, or with why there is no layo
 element of this component, so a road solver can ask it whether a stretch should be a viaduct.
 `Supports.ground` hands an answer to `TypeLayout`. The rules and an example are on the class.
 
-`TypeSupports.of` gives what a question takes from a bridge type, any type: a row for each of its
-`supports`, its `max_span`, the length of its abutments and the lowest and highest block of the
-deck in each column. It draws the deck of a `TypeRequest` to find them, so the caller gives the
-same request that it lays the type with. The heights that have to stay clear, what is below and
-the world are the caller's. The rows are those of the type as no support has moved, so a solve of
-a bridge whose guides move with its supports can answer otherwise.
+`TypeSupports.of` reads any bridge type against the deck of a `TypeRequest`, the same request that
+the caller lays the type with, and `question` gives the whole `Supports.Question` for the request's
+line and stretch: a row for each of the type's `supports`, its `max_span` and abutments, the deck in
+each column, the stations and columns at which the deck already lies on natural ground, and the
+site's `clear_over_road` and `clear_over_water`. The caller gives the solve, the world and what is
+below. The bridge is taken not to set `in_water`. The rows are those of the type as no support has
+moved, so a solve of a bridge whose guides move with its supports can answer otherwise.
+`Supports.place` is also stricter than the bridge about what is built under the deck. The bridge
+lets be what natural ground lies over, away from its supports and abutments, and a question does not
+carry that.
 
 A support stands on rock with two more under it. `SupportWorld.bearingBlocks` says which blocks
 those are: the rock and ore that Earthworks knows, and bedrock. Soil does not bear, and neither
@@ -607,8 +613,15 @@ Nothing is `fixture`, `overlay` or `earth`.
 A structure carries or crosses an element of another component, such as a road, which is its
 host. `Host.read` in `urban_infrastructure.authoring` reads one, the solver's own element or one
 that its target names, as the structures of this component do. It gives the whole line with each
-station at the height of the deck there, the width, the blocks of the deck's surface and those
-that the host [claims](#members-of-a-host). It lays the line with the same code that lays
+station at the height of the deck there, the width, and three sets of blocks:
+
+| Method | Blocks | For |
+| --- | --- | --- |
+| `deck` | One in each column, at the height of the station nearest to it | What a host lays, and what a structure that carries it claims |
+| `surface` | The [roadway footprint](#members-of-a-host), with the heights of both legs beside a sharp corner | `Supports.Below` for a bridge that passes over it |
+| `claimed` | Those of `deck` that its formation claims as held | The `owned` of `SupportWorld.of` |
+
+It lays the line with the same code that lays
 [a structure's own](#a-structures-line-and-stretch). A host has to keep its members as described
 under [members of a host](#members-of-a-host) for it to be read. It refuses one that does not with
 Earthworks' `Refusal`, whose stop names no member, so a caller that took the host's name from a
@@ -865,7 +878,8 @@ members. The footprint is the columns of `Line.cells(width)`, each with the heig
 station nearest to it in plan, or of the earlier one when two are as near. Where the line passes over
 itself, a column under both decks has both heights. For that, the band of each run between two
 corners that lie on stations is also laid by itself, so beside a sharp corner a column can have the
-heights of both legs.
+heights of both legs. A host does not lay the footprint: it lays its deck, which has one block in
+each of these columns. `Host.surface` gives the footprint and `Host.deck` the deck.
 
 ### Declaring the reads
 
