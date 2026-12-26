@@ -5,16 +5,18 @@ solves them, and their plan is built into the capture and solved and planned onc
 kinds have to leave each other is read from the built blocks, not from the solvers' words.
 """
 
+import json
 import re
 import shutil
 
 from fixture_acceptance import solved_payload
 from fixture_ae import run, solve_stale
-from fixture_capture import planned_cells
+from fixture_capture import planned_cells, save_capture
 from fixture_publication import private_site
 from fixture_road import formation_rows
 from fixture_runtime import ROOT
 from fixture_viaduct import ROAD_BLOCKS, Finished, build, plan, saved, selectors, solve
+from fixture_wall_water import PLAINS
 from gate_engine import declared_elements
 from proof.catalog import CASES
 
@@ -22,13 +24,15 @@ PROOF = CASES["everything-together"]
 DESIGNS = ROOT / "tests/proof/everything"
 ROAD, EARTHWORK = "street", "grade"
 # A block of a design file, and the names that its `carries`, `crosses` and `fits` read.
-ELEMENT = re.compile(r"^\w+ (\w+) \{\n(.*?)^\}", re.MULTILINE | re.DOTALL)
+ELEMENT = re.compile(r"^(\w+) (\w+) \{\n(.*?)^\}", re.MULTILINE | re.DOTALL)
 READS = re.compile(r"^  (?:carries|crosses|fits) = (\[[^\]]*\]|\w+)", re.MULTILINE)
 
-# The road as road.ae draws it, 9 wide, and the blocks over it that stay free in the open and in
-# the tunnel.
+# The road, 9 wide, from the first x of its line in road.ae to the last, and the blocks over it
+# that stay free in the open and in the tunnel.
 LINE_Y, LINE_Z = PROOF.points["road"][0][1:]
-ROAD_X = range(28, PROOF.points["road"][1][0] + 1)
+ROAD_LINE = re.compile(r"^  line = \[\[(\d+), .*\[(\d+), \d+, \d+\]\]$", re.MULTILINE)
+ENDS = ROAD_LINE.search((DESIGNS / "road.ae").read_text())
+ROAD_X = range(int(ENDS[1]), int(ENDS[2]) + 1)
 ROAD_Z = range(LINE_Z - 4, LINE_Z + 5)
 TUNNEL_X = range(PROOF.points["tunnel"][0][0], PROOF.points["tunnel"][1][0] + 1)
 CLEAR_OVER_ROAD, CLEAR_IN_TUNNEL = 4, 7
@@ -46,17 +50,42 @@ def prepare(site):
             design.unlink()
     for design in DESIGNS.glob("*.ae"):
         shutil.copyfile(design, site / design.name)
-    return selectors(site, PROOF)
+    return in_plains(site, selectors(site, PROOF))
+
+
+def in_plains(site, inputs):
+    """The inputs with a capture that says it lies in plains, where water stays liquid, as
+    Earthworks asks before it digs a water body."""
+    registries, snapshots = site / ".ae/registry", site / ".ae/snapshots"
+    listed = json.loads((registries / (inputs[1] + ".json")).read_bytes())
+    capture = json.loads((snapshots / (inputs[3] + ".json")).read_bytes())
+    listed["biomes"] = {"minecraft:plains": PLAINS}
+    # The clay that a water body lines its bed and banks with, which this capture does not hold.
+    listed["blocks"].setdefault("minecraft:clay", listed["blocks"]["minecraft:stone"])
+    for chunk in capture["chunks"]:
+        chunk["biomes"] = {"palette": ["minecraft:plains"], "runs": [0, capture["height"] * 4]}
+    return (
+        "--registry",
+        save_capture(registries, listed),
+        "--snapshot",
+        save_capture(snapshots, capture),
+    )
 
 
 def read_by_each(site):
-    """The elements that each element of the site reads, by its name."""
+    """The elements that each element of the site reads, by its name. A water body is left out: it
+    is declared and never solved, and owns no cell."""
     declared = {name for _, name in declared_elements(site)}
     text = "".join(design.read_text() for design in sorted(DESIGNS.glob("*.ae")))
+    bodies = {
+        name: body
+        for kind, name, body in ELEMENT.findall(text)
+        if name in declared and kind != "water_body"
+    }
     return {
         name: {read for found in READS.findall(body) for read in re.findall(r"\w+", found)}
-        for name, body in ELEMENT.findall(text)
-        if name in declared
+        & set(bodies)
+        for name, body in bodies.items()
     }
 
 
@@ -74,7 +103,8 @@ def assert_built_after_what_it_reads(order, reads):
 
 
 def solve_again_what_the_build_changed(ae, site, inputs):
-    """The build leaves elements stale and nothing else pending. Solve them."""
+    """The build leaves elements stale and nothing else pending, on this site every one that is
+    solved. Solve them."""
     event = run(ae, site, "plan", *inputs, expect=1)[-1]
     assert event["event"] == "refused" and event["reason"] == "needs_solve", event
     causes = {(finding["code"], finding["cause"]) for finding in event["findings"]}
@@ -87,7 +117,8 @@ def assert_plan_writes_nothing(ae, site, inputs):
     event = run(ae, site, "plan", *inputs)[-1]
     assert event["event"] == "finished", event
     for finding in event["findings"]:
-        # The earthwork leaves the wall's footing where it would lay rock under its fill.
+        # The earthwork leaves the bridge's abutments, which stand now, where its own blocks would
+        # go. The finding names no cell, so this takes any AE5008 of the earthwork.
         left = (finding["code"], finding.get("name")) == ("AE5008", EARTHWORK)
         assert finding["code"] == "AE5007" or left, event["findings"]
     cells = planned_cells(site / event["path"])
