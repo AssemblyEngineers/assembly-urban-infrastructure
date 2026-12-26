@@ -297,12 +297,7 @@ final class TunnelStructure extends StructureDesign {
   boolean prepare(StructureContext context) {
     TypeSpec.Tunnel tunnel = type.spec().tunnel();
     TunnelWorked.require(
-        problem,
-        request.ground(),
-        written,
-        tunnel,
-        TunnelPortals.width(request, tunnel),
-        type.method().equals("bored"));
+        problem, request.ground(), written, tunnel, request, type.method().equals("bored"));
     stretch = TunnelPortals.of(context, written, request, type, minCover, crossed);
     if (stretch.first() == written.first() && stretch.last() == written.last()) {
       return false;

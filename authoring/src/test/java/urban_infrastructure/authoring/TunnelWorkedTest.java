@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.assemblyengine.authoring.api.Solution;
@@ -130,6 +131,38 @@ final class TunnelWorkedTest {
     site.bridge.put("clear_width", 7L);
 
     assertTrue(stopped().summary().contains(STOP));
+  }
+
+  @Test
+  void aRoadSolvedAgainDoesNotStopTheTunnelThatCarriesIt() {
+    carry(64, 0, 5);
+    buildWithEarthwork();
+    site.hostSaved = "solved again over the cutting";
+    solved();
+
+    carry(66, 0, 5);
+    solved();
+  }
+
+  @Test
+  void aCarriedRoadThatMovesOrWidensStops() {
+    for (long[] road : new long[][] {{63, 0, 5}, {64, 3, 5}, {64, 0, 9}}) {
+      var one = new TunnelWorkedTest();
+      one.carry(64, 0, 5);
+      one.buildWithEarthwork();
+      one.carry(road[0], road[1], road[2]);
+      one.site.hostSaved = "moved";
+
+      assertTrue(one.stopped().summary().contains(STOP), Arrays.toString(road));
+    }
+  }
+
+  private void carry(long y, long z, long width) {
+    site.road.put("line", List.of(new Position(0, y, z), new Position(END, y, z)));
+    site.road.put("width", width);
+    site.bridge.remove("path");
+    site.bridge.remove("clear_width");
+    site.bridge.put("carries", "road");
   }
 
   @Test

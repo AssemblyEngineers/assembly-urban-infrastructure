@@ -159,14 +159,14 @@ public final class Solved {
     return solved;
   }
 
-  /// Whether a solved file was made from the structure as it is now, one of its inputs aside, such
+  /// Whether a solved file was made from the structure as it is now, some of its inputs aside, such
   /// as its kit.
   ///
   /// @param bytes a solved file of the structure
   /// @param inputs what the structure is made from now
-  /// @param but the member whose element or file is not compared
+  /// @param but the members whose element or file is not compared
   /// @throws LoweringRefusal when the bytes are not those of a solved file of this version
-  public static boolean sameDesign(ByteBuffer bytes, SolvedInputs inputs, Name but)
+  public static boolean sameDesign(ByteBuffer bytes, SolvedInputs inputs, Name... but)
       throws LoweringRefusal {
     var wire = new Wire(bytes, MAX_BYTES);
     if (wire.word("magic") != MAGIC) throw Wire.stale();
@@ -175,6 +175,7 @@ public final class Solved {
     boolean same = wire.name("kind").equals(inputs.kind().text());
     if (!wire.digestIs("own digest", inputs.own())) same = false;
 
+    // A component's lowering may call only what the Engine lists, so this is plain loops.
     int count = wire.count("inputs", INPUT_BYTES);
     boolean alike = count == inputs.size();
     for (int i = 0; i < count; i++) {
@@ -184,8 +185,12 @@ public final class Solved {
       boolean digest = wire.digestIs("input digest", expected ? inputs.digest(i) : inputs.own());
       if (!expected || !member.equals(inputs.member(i).text()) || index != inputs.index(i)) {
         alike = false;
-      } else if (!digest && !member.equals(but.text())) {
-        alike = false;
+      } else if (!digest) {
+        boolean aside = false;
+        for (Name name : but) {
+          if (member.equals(name.text())) aside = true;
+        }
+        if (!aside) alike = false;
       }
     }
     return same && alike;

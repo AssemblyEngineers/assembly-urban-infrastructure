@@ -80,6 +80,9 @@ final class BridgeSite {
   /// What the kit's file is, so that a test can give another.
   String kitFile = "kit";
 
+  /// What the carried element has saved, so that a test can have it solved again.
+  String hostSaved = "";
+
   /// The blocks that accepted plans have written, with their states.
   private final Map<Position, BlockState> built = new HashMap<>();
 
@@ -459,7 +462,12 @@ final class BridgeSite {
       case "has" -> value != null;
       case "elementOrDefault" -> new Name(value == null ? "std_piers" : (String) value);
       case "dataFileDigest" -> digest(kitFile);
-      case "digestOf" -> digest(member + members.get(member) + arguments.length);
+      case "digestOf" ->
+          digest(
+              member
+                  + members.get(member)
+                  + arguments.length
+                  + (member.equals("carries") ? hostSaved : ""));
       case "count" -> value == null ? 0 : ((List<?>) value).size();
       default -> {
         if (value == null) {
