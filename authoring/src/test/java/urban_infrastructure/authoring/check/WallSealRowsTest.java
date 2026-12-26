@@ -22,6 +22,9 @@ final class WallSealRowsTest {
   private static final Set<String> FULL =
       Set.of("minecraft:stone_bricks", "minecraft:stone", "minecraft:oak_log");
 
+  private static final Set<String> FALLING =
+      Set.of("minecraft:gravel", "minecraft:white_concrete_powder");
+
   private static final Part WALL = HandBuilt.part(role(), "t900", "minecraft:stone_bricks");
   private static final Part PANE = HandBuilt.part(role(), "t900", "minecraft:glass_pane");
 
@@ -29,16 +32,23 @@ final class WallSealRowsTest {
     return HandBuilt.role("body", SpatialClass.BODY);
   }
 
-  private static CheckMembers.Seal seal(List<CheckMembers.Tie> ties) {
+  private static CheckMembers.Seal seal(List<CheckMembers.Tie> ties, Set<Position> followed) {
     return new CheckMembers.Seal(
         3,
+        1,
         ties,
+        followed,
         state -> FULL.contains(state.block()),
         state -> state.block().equals("minecraft:gravel"));
   }
 
-  /// The wall with the columns of its stations.
   private static HandBuilt wall(Position... columns) {
+    return wall(Set.of(), columns);
+  }
+
+  /// The wall with the columns of its stations, and the cells past its ends that an element
+  /// following it wrote.
+  private static HandBuilt wall(Set<Position> followed, Position... columns) {
     HandBuilt wall = HandBuilt.nothing().declares(HandBuilt.box(-2, -5, -4, 8, 20, 4));
     var stations = new ArrayList<CheckMembers.Station>();
     for (Position column : columns) {
@@ -47,18 +57,22 @@ final class WallSealRowsTest {
     }
     var ties =
         List.of(
-            new CheckMembers.Tie(true, columns[0], at(-1, 0, 0)),
-            new CheckMembers.Tie(false, columns[columns.length - 1], at(5, 0, 0)));
+            new CheckMembers.Tie(true, 0, columns[0], at(-1, 0, 0)),
+            new CheckMembers.Tie(false, 0, columns[columns.length - 1], at(5, 0, 0)));
     var asked =
         new CheckMembers.Wall(stations, List.of(), CheckMembers.Bearing.ROCK, 3, 1, true, 0);
     for (long y = 1; y <= 3; y++) {
       wall.world(-1, y, 0, "minecraft:stone").world(5, y, 0, "minecraft:stone");
     }
-    return wall.holds(asked, seal(ties));
+    return wall.holds(asked, seal(ties, followed));
   }
 
   private static HandBuilt wall() {
     return wall(at(0, 0, 0), at(1, 0, 0), at(2, 0, 0), at(3, 0, 0), at(4, 0, 0));
+  }
+
+  private static HandBuilt wallFollowedBy(Position... followed) {
+    return wall(Set.of(followed), at(0, 0, 0), at(1, 0, 0), at(2, 0, 0), at(3, 0, 0), at(4, 0, 0));
   }
 
   private static Set<String> broken(HandBuilt wall) {
@@ -129,6 +143,43 @@ final class WallSealRowsTest {
                 .world(5, 1, 0, "minecraft:gravel")
                 .world(5, 2, 0, "minecraft:gravel")
                 .world(5, 3, 0, "minecraft:gravel")));
+  }
+
+  @Test
+  void fallingBlocksThatAreNoNaturalGroundTieNoEnd() {
+    HandBuilt powder = wall();
+    for (long y = 1; y <= 3; y++) {
+      powder.world(5, y, 0, "minecraft:white_concrete_powder");
+    }
+
+    assertEquals(Set.of("ends_tied"), broken(powder));
+  }
+
+  @Test
+  void anEndIsJudgedDownToTheFootOfTheWall() {
+    HandBuilt wall = wall().set(4, -1, 0, 4, 0, 0, WALL);
+    assertEquals(Set.of(), broken(wall));
+
+    assertEquals(Set.of("ends_tied"), broken(wall.world(5, -1, 0, "minecraft:air")));
+  }
+
+  @Test
+  void whatIsUnderAColumnIsTightDownToTheFootOfTheColumnBesideIt() {
+    HandBuilt wall = wall().set(2, -2, 0, 2, 0, 0, WALL);
+    assertEquals(Set.of(), broken(wall));
+
+    assertEquals(true, leaks(wall.world(1, -1, 0, "minecraft:air")));
+  }
+
+  @Test
+  void anOpenCellThatAnElementFollowingTheWallWroteDoesNotOpenAnEnd() {
+    Position cell = at(5, 2, 0);
+
+    assertEquals(
+        Set.of(),
+        broken(wallFollowedBy(cell).world(cell.x(), cell.y(), cell.z(), "minecraft:water")));
+    assertEquals(
+        Set.of("ends_tied"), broken(wallFollowedBy(cell).world(5, 3, 0, "minecraft:water")));
   }
 
   @Test

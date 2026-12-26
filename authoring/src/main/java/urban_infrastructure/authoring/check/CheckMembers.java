@@ -102,23 +102,34 @@ public record CheckMembers(
   /// the level.
   ///
   /// @param level the height of the highest block of water that the wall holds
-  /// @param ties each column past an end of the wall that the layer has to meet
+  /// @param rows the rows of the wall from its front to its back
+  /// @param ties each column past an end of the wall that [EndWater] judges
+  /// @param followed the cells past the ends that an element following the wall wrote, which do not
+  ///   open an end
   /// @param seals whether a block that stands holds water back
   /// @param falls whether a block falls when nothing is under it
   public record Seal(
-      long level, List<Tie> ties, Predicate<BlockState> seals, Predicate<BlockState> falls) {
-    /// Copies the list.
+      long level,
+      int rows,
+      List<Tie> ties,
+      Set<Position> followed,
+      Predicate<BlockState> seals,
+      Predicate<BlockState> falls) {
+    /// Copies the list and the set.
     public Seal {
       ties = List.copyOf(ties);
+      followed = Collections.unmodifiableSet(new TreeSet<>(followed));
       Objects.requireNonNull(seals, "a seal needs its blocks");
       Objects.requireNonNull(falls, "a seal needs the blocks that fall");
     }
   }
 
-  /// A column at an end of a wall and the one the line goes on to past it, each at height 0.
+  /// A column at an end of a wall and the one that the line of its row goes on to past it, each at
+  /// height 0.
   ///
   /// @param start whether it is at the start of the wall
-  public record Tie(boolean start, Position inside, Position beyond) {}
+  /// @param row the row of the wall, 0 at its front
+  public record Tie(boolean start, int row, Position inside, Position beyond) {}
 
   /// The top of a wall at one station.
   ///

@@ -18,7 +18,7 @@ import org.assemblyengine.extension.api.space.Position;
 
 /// The rows of a wall that holds water: those of any wall, and two on what holds the water. Both
 /// read the finished cells and the snapshot, and take from [CheckMembers.Seal] the level, the
-/// columns past the ends and which blocks seal.
+/// columns past the ends, the cells there that others answer for and which blocks seal.
 final class WallSealRows {
   static final List<CheckRow> ROWS =
       Stream.concat(
@@ -32,8 +32,8 @@ final class WallSealRows {
                       WallSealRows::leaking),
                   new CheckRow(
                       "ends_tied",
-                      "Past each end, the wall meets ground or a block that holds water back, up to"
-                          + " the level it holds.",
+                      "Past each end, water that comes in from the front cannot get behind the wall"
+                          + " at or under the level it holds.",
                       WallSealRows::untied)))
           .toList();
 
@@ -84,17 +84,21 @@ final class WallSealRows {
     }
     CheckMembers.Seal seal = wall.seal().get();
     Map<Position, Long> lowest = lowest(cells);
-    for (CheckMembers.Tie tie : seal.ties()) {
-      Long bottom = lowest.get(tie.inside());
-      if (bottom == null) {
-        failing.add(up(tie.beyond(), seal.level()));
+    for (boolean start : new boolean[] {true, false}) {
+      var ties = seal.ties().stream().filter(tie -> tie.start() == start).toList();
+      var bottom = ties.stream().map(tie -> lowest.get(tie.inside())).toList();
+      if (bottom.contains(null)) {
+        ties.forEach(tie -> failing.add(up(tie.beyond(), seal.level())));
         continue;
       }
-      for (long y = bottom; y <= seal.level(); y++) {
-        if (!tight(cells, seal, up(tie.beyond(), y))) {
-          failing.add(up(tie.beyond(), y));
-        }
-      }
+      long low = bottom.stream().mapToLong(Long::longValue).min().orElse(seal.level());
+      failing.addAll(
+          EndWater.around(
+              ties,
+              seal.rows(),
+              low,
+              seal.level(),
+              at -> seal.followed().contains(at) || tight(cells, seal, at)));
     }
     return failing;
   }

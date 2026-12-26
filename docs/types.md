@@ -901,9 +901,9 @@ touch the wall by an edge only is left out.
 `faces = back` gives the earthwork beside the wall a face to slope away from, along its back.
 `holds = water` makes the wall count as the bank of the water beside it. Every cell of the columns
 under its top, up to the level it holds, has to be a full block that neither falls nor is
-waterlogged, what is under them has to be tight, and past both ends they meet natural ground or
-blocks that stand there. The level is the block under the coping, or the wall's own `water_level`. A
-quay has `faces = back` as well and a dam only `holds = water`. [Walls that hold
+waterlogged, what is under them has to be tight, and past each end water from the front cannot get
+behind the wall. The level is the block under the coping, or the wall's own `water_level`. A quay has
+`faces = back` as well and a dam only `holds = water`. [Walls that hold
 water](../README.md#walls-that-hold-water) says how a lake fits one.
 
 ### Courses

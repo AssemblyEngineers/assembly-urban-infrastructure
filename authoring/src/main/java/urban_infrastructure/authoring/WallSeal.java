@@ -26,11 +26,12 @@ import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Wall;
 import urban_infrastructure.authoring.check.CheckMembers;
+import urban_infrastructure.authoring.check.EndWater;
 
 /// What a wall that holds water is held to beyond any other wall. Its sealed layer is every cell of
 /// the columns under its top, from the lowest up to the level it holds. Each of those is a full
-/// block that does not fall, what lies under the layer is tight, and past both ends the layer meets
-/// natural ground or blocks that stand there, up to that level.
+/// block that does not fall, what lies under the layer is tight, and past both ends the water
+/// cannot get behind the wall, as [EndWater] judges.
 final class WallSeal {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::y)
@@ -48,6 +49,14 @@ final class WallSeal {
   private final Map<Position, Integer> layer = new LinkedHashMap<>();
 
   private final List<CheckMembers.Tie> ties;
+
+  /// The rows of the wall from front to back.
+  private final int rows;
+
+  /// The cells past the ends that an element following the wall wrote, asked about only where an
+  /// end would otherwise be open.
+  private final Set<Position> followed = new TreeSet<>(ORDER);
+
   private final NaturalGround natural;
 
   private WallSeal(WallDesign design, TypeLayout layout, Lowered lowered) {
@@ -72,6 +81,7 @@ final class WallSeal {
         }
       }
     }
+    this.rows = Math.toIntExact(1 - left);
     this.ties = ties(walk, left);
   }
 
@@ -82,8 +92,7 @@ final class WallSeal {
     var seal = new WallSeal(design, layout, lowered);
     seal.requireSealed();
     seal.requireTightUnder();
-    seal.requireTied(true);
-    seal.requireTied(false);
+    seal.requireTied();
     return seal;
   }
 
@@ -130,7 +139,9 @@ final class WallSeal {
     var seal =
         new CheckMembers.Seal(
             level,
+            rows,
             ties,
+            followed,
             state -> WallSealBlocks.full(state) && !WallSealBlocks.falls(state),
             WallSealBlocks::falls);
     return new CheckMembers(
@@ -195,18 +206,16 @@ final class WallSeal {
     String where =
         "The wall "
             + name(design)
-            + " cannot hold water: at "
+            + " cannot hold water: "
             + StructureBlocks.told(at)
             + ", station "
             + station
-            + ", ";
+            + ", has ";
     String rule =
-        " Every block of the columns under its top, up to Y "
-            + level
-            + ", has to be a full block that neither falls nor is waterlogged.";
+        " Every block under its top up to Y " + level + " has to hold water back and not fall.";
     var box = new Box(at, at);
     if (held.isEmpty()) {
-      return new Refusal(where + "it has no block." + rule, box).at(design.line().source());
+      return new Refusal(where + "no block." + rule, box).at(design.line().source());
     }
     String block = held.get().block();
     TypeSpec.Wall wall = design.type().spec().wall();
@@ -223,20 +232,16 @@ final class WallSeal {
       if (kit.hasRole(part.getKey()) && kit.role(part.getKey()).block().equals(block)) {
         String reason =
             where
-                + "it has "
                 + block
-                + ", the part "
+                + ", part "
                 + part.getKey().text()
-                + " of the kit "
+                + " of kit "
                 + kit.name().text()
-                + ", which water passes or which can fall."
-                + rule
-                + " Use a kit that draws that part with such a block.";
+                + ", which lets water by or falls. Use a full block.";
         return new Refusal(reason, box).at(part.getValue());
       }
     }
-    String reason = where + "it has " + block + ", which water passes or which can fall." + rule;
-    return new Refusal(reason, box).at(design.line().source());
+    return new Refusal(where + block + "." + rule, box).at(design.line().source());
   }
 
   /// What lies under each column of the layer is tight, down to the lowest block of the columns
@@ -262,33 +267,43 @@ final class WallSeal {
                   + station
                   + ", which holds "
                   + told(at)
-                  + ". What is under the wall has to be a full block that stays where it is."
-                  + " Move the wall to ground that is tight, or give its type a deeper bearing.";
+                  + ". Move the wall to tight ground, or give its type a deeper bearing.";
           throw new Refusal(reason, new Box(at, at)).at(design.line().source());
         }
       }
     });
   }
 
-  /// Past one end, every cell beside the layer up to the level is tight.
-  private void requireTied(boolean start) {
-    var open = new TreeSet<Position>(ORDER);
-    for (CheckMembers.Tie tie : ties) {
-      if (tie.start() != start) {
-        continue;
-      }
-      for (long y = lowest.get(tie.inside()); y <= level; y++) {
-        var at = new Position(tie.beyond().x(), y, tie.beyond().z());
-        if (!tight(at)) {
-          open.add(at);
-        }
-      }
+  /// Past each end, water that comes in from the front cannot get behind the wall. An open cell
+  /// there that an element following the wall wrote does not open the end: an earthwork that fits
+  /// the wall is solved after it, knows its formation and answers for its own water.
+  private void requireTied() {
+    var open = new ArrayList<>(around(true, level));
+    open.addAll(around(false, level));
+    if (open.isEmpty()) {
+      return;
     }
+    // Asked only where an end would be open, since a solve records what it asks about.
+    design
+        .problem()
+        .builders(open)
+        .forEach((at, builder) -> {
+          if (builder.followsTarget()) {
+            followed.add(at);
+          }
+        });
+    requireTied(true);
+    requireTied(false);
+  }
+
+  private void requireTied(boolean start) {
+    List<Position> open = around(start, level);
     if (open.isEmpty()) {
       return;
     }
     String end = start ? "start" : "end";
-    Position first = open.first();
+    Position first = open.getFirst();
+    OptionalLong lower = lowerLevel();
     String reason =
         "The "
             + end
@@ -299,13 +314,33 @@ final class WallSeal {
             + " past it holds "
             + told(first)
             + (open.size() == 1
-                ? ", the one open cell there up to Y "
-                : ", the first of " + open.size() + " open cells there up to Y ")
+                ? ", the one open cell up to Y "
+                : ", the first of " + open.size() + " open cells up to Y ")
             + level
-            + ". Water would get around the wall. Take the line on to ground that reaches Y "
-            + level
-            + ", or against blocks that stand there and hold water, such as a wall that is built.";
-    throw new Refusal(reason, StructureBlocks.around(List.copyOf(open))).at(design.line().source());
+            + ". Take the line on"
+            + (lower.isPresent()
+                ? ", or write water_level = " + lower.getAsLong() + "."
+                : ", or write holds = nothing.");
+    throw new Refusal(reason, StructureBlocks.around(open)).at(design.line().source());
+  }
+
+  /// The highest level under the wall's at which both ends are tied, empty where there is none down
+  /// to the lowest block of the layer.
+  private OptionalLong lowerLevel() {
+    long bottom = layer.keySet().stream().mapToLong(lowest::get).min().orElse(level);
+    for (long lower = level - 1; lower >= bottom; lower--) {
+      if (around(true, lower).isEmpty() && around(false, lower).isEmpty()) {
+        return OptionalLong.of(lower);
+      }
+    }
+    return OptionalLong.empty();
+  }
+
+  /// The cells past one end through which water gets behind the wall when it stands at `upTo`.
+  private List<Position> around(boolean start, long upTo) {
+    var end = ties.stream().filter(tie -> tie.start() == start).toList();
+    long bottom = end.stream().mapToLong(tie -> lowest.get(tie.inside())).min().orElse(upTo);
+    return EndWater.around(end, rows, bottom, upTo, at -> followed.contains(at) || tight(at));
   }
 
   /// Whether water gets no further at a cell once the wall is built: it holds a block that seals,
@@ -365,21 +400,27 @@ final class WallSeal {
     var ties = new LinkedHashSet<CheckMembers.Tie>();
     for (long across = left; across <= 0; across++) {
       List<Position> lane = path.cells(across).stream().map(cell -> column(cell.at())).toList();
+      int row = Math.toIntExact(-across);
       Position inside = column(walk.stretch(across, line.first()).getFirst());
-      tie(ties, true, inside, lane, lane.indexOf(inside) - 1);
+      tie(ties, true, row, inside, lane, lane.indexOf(inside) - 1);
       inside = column(walk.stretch(across, line.last()).getLast());
-      tie(ties, false, inside, lane, lane.lastIndexOf(inside) + 1);
+      tie(ties, false, row, inside, lane, lane.lastIndexOf(inside) + 1);
     }
     return List.copyOf(ties);
   }
 
   private void tie(
-      Set<CheckMembers.Tie> ties, boolean start, Position inside, List<Position> lane, int beyond) {
+      Set<CheckMembers.Tie> ties,
+      boolean start,
+      int row,
+      Position inside,
+      List<Position> lane,
+      int beyond) {
     if (beyond < 0 || beyond >= lane.size()) {
       throw new IllegalStateException("a longer line left out " + inside);
     }
     if (!layer.containsKey(lane.get(beyond))) {
-      ties.add(new CheckMembers.Tie(start, inside, lane.get(beyond)));
+      ties.add(new CheckMembers.Tie(start, row, inside, lane.get(beyond)));
     }
   }
 

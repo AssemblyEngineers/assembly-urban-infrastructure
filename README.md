@@ -652,7 +652,7 @@ every structure and these.
 | `footing_on_bearing` | The lowest block of every column of the wall, its footing and returns included, stands on the type's `bearing` |
 | `no_hanging_cell` | Every column of the wall stands on a block, and every other cell the wall sets is joined to the ground through the cells of the structure |
 | `sealed_face` | Every column under the top of a wall that holds water is a block that holds water back from its lowest to the level, with ground under it, and each column shares a face with the next |
-| `ends_tied` | Past each end of a wall that holds water, it meets ground or a block that holds water back, up to the level |
+| `ends_tied` | Past each end of a wall that holds water, water from the front cannot get behind the wall at or under the level. A block that an element wrote which follows the wall opens no end |
 
 A report sees only what these rows ask. The deck row does not see a notch in one side of a deck, or
 a lane that is missing beside the line. A stretch that passes over itself at another height fails it,
@@ -770,7 +770,7 @@ its reason.
 | A top that would step by more than `max_step` | Design | `max_step`, `top`, `top_height`, the line |
 | A wall whose own blocks would be all that holds water back from an open cell | Can't be built: an ordinary wall is not built to be tight | The line, `holds`, or leave some of the bank |
 | A cell that water passes under the top of a wall that holds water, or under it | Design | The kit, `bearing`, the line |
-| An end of a wall that holds water that is open | Design | The line |
+| An end of a wall that holds water that is open | Design | The line, `water_level`, `holds` |
 | A `water_level` above what the wall can hold, or on a wall that holds no water | Can't be built | `water_level`, the wall's height, `holds` |
 | `top`, `top_up` or `top_height` beside `carries` | Can't be built: the deck sets the top | Leave them out |
 | `top_up` beside `top = line` or `top_height`, the wall's or its type's | Can't be built: the line sets the top | Leave `top_up` out |
@@ -1643,14 +1643,20 @@ What holds the water is every cell of the columns under the top, from the lowest
 that level:
 
 * Each is a full block that neither falls nor is waterlogged. A kit that draws a slab, stairs, a wall
-  block, bars or gravel there stops the solve, which names the part and the block. A batter, a footing
-  past the foot, a return and a coping are not part of it, and one of those blocks that can be
-  waterlogged is written waterlogged where it stands in water.
+  block, bars or gravel there stops the solve, which names the part and the block, and so does a
+  block from outside the game that has a `waterlogged` property. A batter, a footing past the foot,
+  a return and a coping are not part of it, and one of those blocks that can be waterlogged is written
+  waterlogged where it stands in water.
 * What is under it, down to the lowest block of the column beside it, is a full block, or sand or
   gravel that rests on something. The wall goes at least one block into the ground.
-* Past both ends it meets natural ground or a full block that stands there, such as a wall that is
-  built, up to the level. A wall that is only planned is not seen, so build it first. An open end stops
-  the solve, which names the end, the first open cell and how many are open.
+* Past each end, water that comes in from the front cannot get behind the wall at or under the level.
+  Natural ground stops it, and so does a full block that stands there, such as a wall that is built,
+  so not every row has to meet one. A wall that is only planned is not seen, so build it first. A block
+  that an element wrote which follows the wall, such as the water or the ground of an earthwork that
+  lists it in `fits`, opens no end: that element is solved after the wall and answers for its own
+  water. A cell that it dug to air has no such record, so it opens an end like any other, and so do
+  its blocks once it has left the design. An open end stops the solve, which names the end, the first open cell and how many are open, and the highest
+  `water_level` that would tie both ends where there is one.
 
 The finished columns are what the check rows `sealed_face` and `ends_tied` read. The formation
 declares them as sealing, so a water body of an earthwork that lists the wall in `fits` takes them
@@ -1673,9 +1679,14 @@ earthwork grade {
 }
 ```
 
-This is a lake in front of a `std_quay` along z 16 from x 8 to 28. A column of the wall that stands
-to the water level or above gets no water, so the lake's outline may run over the wall. `std_quay`
-has nothing past its face, so a lake may end short of the quay's ends or run past them.
+This is a lake in front of a `std_quay` along z 16 from x 8 to 28. A column of a quay that has
+ground up to the water level gets no water, so the lake's outline may run over it. Over the back row of
+a dam, Earthworks stops instead, since it would put water in a cell that the dam seals, so end the
+outline at a dam's face. `std_quay` has nothing past its face, so a lake may end short of the quay's
+ends or run past them. When a quay moves or grows into a lake that is there already, draw the lake's
+edge in front of its face: Earthworks stops an outline that runs over the new columns, which stand on
+the lake's bed. Keep a lake at or under the level that its wall holds. Nothing checks that, and
+Earthworks takes the columns above the level as bank too.
 
 A type that you write can give a wall that holds water a footing past its face. Where such a wall
 faces back, the formation holds that ground at the top of the footing, so a lake reaches over it to
@@ -1687,7 +1698,8 @@ beside its top too, so water reaches its face only where it stands higher than t
 behind a dam. A dam has a solid crest.
 
 The review gives the level the wall holds, and how many cells held flowing water where it stands.
-Moving or deleting a wall that holds water lets the water out, and nothing warns of that yet.
+Deleting a wall that holds water from the design leaves its blocks standing, so they go on holding
+the water. When you move such a wall, move the edge of its lake with it.
 
 ## Tunnels
 

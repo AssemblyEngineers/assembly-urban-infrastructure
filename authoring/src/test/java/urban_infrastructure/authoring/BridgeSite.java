@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Lowering;
@@ -102,6 +103,12 @@ final class BridgeSite {
 
   /// The block the ground is of.
   String rock = "minecraft:stone";
+
+  /// The cells that another element of the design built, as the Engine answers for them.
+  final Map<Position, Builder> builders = new HashMap<>();
+
+  /// The cells asked about, a list for each question.
+  final List<List<Position>> asked = new ArrayList<>();
 
   /// The site's bounds, which are also what the snapshot holds unless `captured` is given.
   Box bounds = BOUNDS;
@@ -265,8 +272,17 @@ final class BridgeSite {
               case "setting" -> none;
               case "world" -> snapshot();
               case "lower" -> asLowered(forms(arguments[0]));
+              case "builders" -> answered((List<?>) arguments[0]);
               default -> throw new AssertionError(name);
             });
+  }
+
+  private Map<Position, Builder> answered(List<?> positions) {
+    List<Position> cells = positions.stream().map(Position.class::cast).toList();
+    asked.add(cells);
+    var answered = new LinkedHashMap<Position, Builder>();
+    cells.stream().filter(builders::containsKey).forEach(at -> answered.put(at, builders.get(at)));
+    return answered;
   }
 
   @SuppressWarnings("unchecked")
