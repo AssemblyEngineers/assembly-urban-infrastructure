@@ -168,7 +168,9 @@ def lamps_on_a_bridge_with_banks(runtime, target):
 
         write(site, lamps=parapet("every = 16"))
         inputs, _, placed = settled(ae, site, inputs, ["grade", "lamps"])
-        assert set(fences(placed, AIR["block"])) == {(x, z) for x in (10, 26) for z in (14, 18)}
+        # Each lamp goes with its post and its arm, which is to the right of the line.
+        gone = {(x, z) for x in (10, 26) for z in (14, 15, 18, 19)}
+        assert set(fences(placed, AIR["block"])) == gone, fences(placed, AIR["block"])
 
         write(site, lamps=parapet("every = 16", keep))
         inputs, summaries, _ = settled(ae, site, inputs, ["grade", "lamps"])

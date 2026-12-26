@@ -23,10 +23,10 @@ final class FixtureRunsTest {
   /// A part of one block at a station of a line along +x.
   private static FixturePlacement.Place post(int station, long y) {
     var at = new Position(station, y, 0);
-    var spot = new FixtureSpots.Spot(station, SolvedSupport.CENTER, 0, at, Side.EAST, false);
+    var spot = new FixtureSpots.Spot(station, SolvedSupport.CENTER, 0, at, Side.EAST, false, false);
     var block = new BlockState("minecraft:oak_fence", Map.of());
     return new FixturePlacement.Place(
-        spot, Map.of(at, Part.of(Bridge.FIXTURE, "part", block)), Optional.empty());
+        spot, "post", Map.of(at, Part.of(Bridge.FIXTURE, "part", block)), Optional.empty());
   }
 
   private static FixtureRuns.Run joined(

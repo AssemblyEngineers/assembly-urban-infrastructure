@@ -52,43 +52,63 @@ final class FixtureSite {
 
   /// The parts of the kit, by their offsets forward, up and right.
   private static final Map<String, List<Position>> PARTS =
-      Map.of(
-          "bollard",
-          List.of(new Position(0, 0, 0)),
-          "nose",
-          List.of(new Position(0, 0, 0), new Position(1, 0, 0)),
-          "pylon",
-          List.of(
-              new Position(0, 0, 0),
-              new Position(0, 1, 0),
-              new Position(0, 2, 0),
-              new Position(0, 2, -1),
-              new Position(0, 2, 1)),
+      Map.ofEntries(
+          Map.entry("bollard", List.of(new Position(0, 0, 0))),
+          Map.entry("nose", List.of(new Position(0, 0, 0), new Position(1, 0, 0))),
+          Map.entry(
+              "pylon",
+              List.of(
+                  new Position(0, 0, 0),
+                  new Position(0, 1, 0),
+                  new Position(0, 2, 0),
+                  new Position(0, 2, -1),
+                  new Position(0, 2, 1))),
           // A base that reaches along the line, so two of them two apart touch.
-          "shoe",
-          List.of(new Position(0, 0, 0), new Position(1, 0, 0), new Position(0, 1, 0)),
+          Map.entry(
+              "shoe", List.of(new Position(0, 0, 0), new Position(1, 0, 0), new Position(0, 1, 0))),
           // A mast with a low arm along the line, under where a run leaves it.
-          "jib",
-          List.of(
-              new Position(0, 0, 0),
-              new Position(0, 1, 0),
-              new Position(0, 2, 0),
-              new Position(0, 3, 0),
-              new Position(1, 2, 0),
-              new Position(2, 2, 0),
-              new Position(3, 2, 0),
-              new Position(4, 2, 0)),
+          Map.entry(
+              "jib",
+              List.of(
+                  new Position(0, 0, 0),
+                  new Position(0, 1, 0),
+                  new Position(0, 2, 0),
+                  new Position(0, 3, 0),
+                  new Position(1, 2, 0),
+                  new Position(2, 2, 0),
+                  new Position(3, 2, 0),
+                  new Position(4, 2, 0))),
           // A block that floats over its foot.
-          "float",
-          List.of(new Position(0, 0, 0), new Position(0, 2, 0)),
-          "mast",
-          List.of(
-              new Position(0, 0, 0),
-              new Position(0, 1, 0),
-              new Position(0, 2, 0),
-              new Position(0, 3, 0),
-              new Position(0, 4, 0),
-              new Position(0, 5, 0)));
+          Map.entry("float", List.of(new Position(0, 0, 0), new Position(0, 2, 0))),
+          Map.entry(
+              "mast",
+              List.of(
+                  new Position(0, 0, 0),
+                  new Position(0, 1, 0),
+                  new Position(0, 2, 0),
+                  new Position(0, 3, 0),
+                  new Position(0, 4, 0),
+                  new Position(0, 5, 0))),
+          // A post with a board to the right, over the clear height of a road beside it.
+          Map.entry("sign", post(new Position(0, 4, 1))),
+          // The same with a board to each side, which gives way to the sign.
+          Map.entry("arms", post(new Position(0, 4, -1), new Position(0, 4, 1))),
+          // Two such parts that give way to one another.
+          Map.entry("seesaw", post(new Position(0, 4, -1), new Position(0, 4, 1))),
+          Map.entry("swing", post(new Position(0, 4, -1), new Position(0, 4, 1))));
+
+  /// The `else` of the parts of the kit that have one.
+  private static final Map<String, String> ELSE =
+      Map.of("arms", "sign", "seesaw", "swing", "swing", "seesaw");
+
+  private static List<Position> post(Position... boards) {
+    var cells = new ArrayList<Position>();
+    for (long up = 0; up <= 4; up++) {
+      cells.add(new Position(0, up, 0));
+    }
+    cells.addAll(List.of(boards));
+    return cells;
+  }
 
   final Map<String, Object> lamps = new HashMap<>();
   final Map<String, Object> road = new HashMap<>();
@@ -452,6 +472,8 @@ final class FixtureSite {
               case "parts" -> PARTS.keySet().stream().sorted().map(Name::new).toList();
               case "hasPart" -> PARTS.containsKey(((Name) arguments[0]).text());
               case "part" -> part((Name) arguments[0], (KitPainter) arguments[1]);
+              case "hasElse" -> ELSE.containsKey(((Name) arguments[0]).text());
+              case "elsePart" -> new Name(ELSE.get(((Name) arguments[0]).text()));
               case "hasRole" -> ((Name) arguments[0]).text().equals("cable");
               case "role" -> new BlockState("minecraft:iron_bars", Map.of());
               default -> throw new AssertionError(name);

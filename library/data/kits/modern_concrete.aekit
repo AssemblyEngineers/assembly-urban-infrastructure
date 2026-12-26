@@ -190,18 +190,23 @@ section conduit {
   ]
 }
 
-# A street lamp with one head, for the outer edge of a road.
+# A street lamp with one head on an arm to one side, for the outer edge of a road. It is half of
+# lamp_double.
 part lamp_single {
   cells = [
     { at = [0, 0, 0] role = lamp_post },
     { at = [0, 1, 0] role = lamp_post },
     { at = [0, 2, 0] role = lamp_post },
-    { at = [0, 3, 0] role = lamp_head }
+    { at = [0, 3, 0] role = lamp_post },
+    { at = [0, 3, 1] role = lamp_post },
+    { at = [0, 4, 1] role = lamp_head }
   ]
 }
 
-# A street lamp with a head to each side, for the median of a road.
+# A street lamp with a head to each side, for the median of a road. Where only one side has a road,
+# fixtures that face it stand lamp_single instead.
 part lamp_double {
+  else = lamp_single
   cells = [
     { at = [0, 0, 0] role = lamp_post },
     { at = [0, 1, 0] role = lamp_post },

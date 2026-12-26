@@ -13,13 +13,16 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Anchor;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
@@ -52,7 +55,8 @@ import urban_infrastructure.StructureRoles;
 /// @param atSlot whether the places are those of a slot
 /// @param host the blocks the host of the slot sets, by their cells
 /// @param cleared the cells the host of the slot empties
-/// @param roadway the surface of the road that the line is carried by, or none
+/// @param roadway the surface of the road that the line is carried by, or none. At a slot it is
+///   only read with `faces = road`: that of the road the host carries, or else the host's own deck
 /// @param source the member that gives the places, which a stop about them names
 record FixtureSpots(
     List<Position> corners,
@@ -87,13 +91,27 @@ record FixtureSpots(
   /// @param facing the way the line faces there, which is the part's forward
   /// @param unlaid whether the line of its offset cannot be laid at the station, so that `at` is
   ///   only about where the place would be
-  record Spot(int station, int side, int across, Position at, Side facing, boolean unlaid) {}
+  /// @param onRoad whether the line at the station is a road
+  record Spot(
+      int station,
+      int side,
+      int across,
+      Position at,
+      Side facing,
+      boolean unlaid,
+      boolean onRoad) {}
 
   /// A slot of the host that the element's `slot` names.
   private record Row(int slot, int side) {}
 
   /// The first and the last station of the stretch of a slot's line.
   private record Ends(int first, int last) {}
+
+  /// Whether the element asks for parts that face the road.
+  static boolean facesRoad(Element element) {
+    Name faces = Fixtures.FACES.name();
+    return element.has(faces) && element.choice(faces) == Fixtures.FACES_ROAD;
+  }
 
   static FixtureSpots read(Problem problem) {
     Element element = problem.element();
@@ -129,7 +147,8 @@ record FixtureSpots(
                 across,
                 new Position(cell.x(), height, cell.z()),
                 walk.station(station).facing(),
-                laid.isEmpty()));
+                laid.isEmpty(),
+                element.has(CARRIES)));
       }
     }
     if (spots.isEmpty()) {
@@ -343,6 +362,9 @@ record FixtureSpots(
 
     // Only the line's own cells are asked of this walk, which takes no lowering.
     Walk walk = walk(problem, corners, line.sweep().radii(), from, to, problem::lower);
+    Map<Position, LoweredCell> laid = lowered(problem, host, slots);
+    Set<Position> roadway = facesRoad(element) ? roadway(slots, laid) : Set.of();
+    Set<Position> columns = roadway.stream().map(FixtureSpots::column).collect(Collectors.toSet());
     var spots = new ArrayList<Spot>();
     for (Row row : rows) {
       for (SolvedSlotPoint point : slots.points(row.slot())) {
@@ -357,7 +379,8 @@ record FixtureSpots(
                 across(walk.station(station).at(), walk.station(station).facing(), point.at()),
                 point.at(),
                 point.facing(),
-                false));
+                false,
+                columns.contains(column(walk.station(station).at()))));
       }
     }
     spots.sort(Comparator.comparingInt(Spot::station).thenComparingInt(Spot::side));
@@ -384,9 +407,9 @@ record FixtureSpots(
         to,
         List.copyOf(spots),
         true,
-        hostCells(problem, host, slots),
-        Collections.unmodifiableSet(new TreeSet<>(slots.cleared())),
-        Set.of(),
+        blocks(laid),
+        Set.copyOf(slots.cleared()),
+        roadway,
         new StopSubject(element.name(), SLOT));
   }
 
@@ -574,7 +597,7 @@ record FixtureSpots(
     return (int) station;
   }
 
-  private static Map<Position, BlockState> hostCells(Problem problem, Name host, HostSlots slots) {
+  private static Map<Position, LoweredCell> lowered(Problem problem, Name host, HostSlots slots) {
     Lowering lowering = problem.lower(slots.forms());
     if (!(lowering instanceof Lowered lowered)) {
       throw refusal(
@@ -582,15 +605,59 @@ record FixtureSpots(
           CARRIES,
           "cannot work out the blocks of " + host.text() + ". Solve " + host.text() + " again.");
     }
+    return lowered.cells();
+  }
+
+  /// The blocks that the host sets, by their cells.
+  private static Map<Position, BlockState> blocks(Map<Position, LoweredCell> laid) {
     var cells = new HashMap<Position, BlockState>();
-    lowered
-        .cells()
-        .forEach((at, cell) -> {
-          if (!SupportBlocks.AIR.contains(cell.state().block())) {
-            cells.put(at, cell.state());
-          }
-        });
-    return Collections.unmodifiableMap(new TreeMap<>(cells));
+    laid.forEach((at, cell) -> {
+      if (!SupportBlocks.AIR.contains(cell.state().block())) {
+        cells.put(at, cell.state());
+      }
+    });
+    return Map.copyOf(cells);
+  }
+
+  /// The surface of the roadway of a host: that of the road it carries, over the stations it
+  /// covers, or else its own deck between the edges, which is what of its surface no edge stands
+  /// on.
+  private static Set<Position> roadway(HostSlots slots, Map<Position, LoweredCell> laid) {
+    var roadway = new HashSet<Position>();
+    for (Box box : slots.carried()) {
+      for (long x = box.min().x(); x <= box.max().x(); x++) {
+        for (long z = box.min().z(); z <= box.max().z(); z++) {
+          roadway.add(new Position(x, box.max().y(), z));
+        }
+      }
+    }
+    if (slots.carried().isEmpty()) {
+      laid.forEach((at, cell) -> {
+        if (isOf(cell, SpatialClass.SURFACE) && !underAnEdge(laid, at)) {
+          roadway.add(at);
+        }
+      });
+    }
+    return Set.copyOf(roadway);
+  }
+
+  /// Whether an edge stands on a block, right on it or on more of the structure's blocks on it: at
+  /// a step, an edge's column has more than one block of the deck under it.
+  private static boolean underAnEdge(Map<Position, LoweredCell> laid, Position at) {
+    Position up = new Position(at.x(), at.y() + 1, at.z());
+    while (laid.containsKey(up) && !isOf(laid.get(up), SpatialClass.EDGE)) {
+      up = new Position(up.x(), up.y() + 1, up.z());
+    }
+    return laid.containsKey(up);
+  }
+
+  private static boolean isOf(LoweredCell cell, SpatialClass spatial) {
+    return cell != null
+        && cell.part().filter(part -> part.role().spatialClass() == spatial).isPresent();
+  }
+
+  private static Position column(Position at) {
+    return new Position(at.x(), 0, at.z());
   }
 
   private static Walk walk(

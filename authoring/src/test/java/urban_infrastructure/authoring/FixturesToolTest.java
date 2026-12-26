@@ -32,6 +32,7 @@ final class FixturesToolTest {
   private static final String DRAWN = "path = [[0,64,0],[20,66,0],[20,66,12]]";
   private static final String NEW_PART = "part = lamp_single";
   private static final String NEW_EVERY = "every = 8";
+  private static final String NEW_FACES = "faces = road";
 
   /// The words of `side`, by the value the Engine gives each.
   private static final int LEFT = 0;
@@ -158,7 +159,7 @@ final class FixturesToolTest {
   }
 
   private static final List<String> ON_ROAD =
-      List.of("carries = main_street", "side = both", "offset = 4", NEW_EVERY, NEW_PART);
+      List.of("carries = main_street", "side = both", "offset = 5", NEW_EVERY, NEW_PART, NEW_FACES);
 
   private static List<String> onRoadThen(String... ends) {
     var written = new ArrayList<>(ON_ROAD);
@@ -178,7 +179,14 @@ final class FixturesToolTest {
 
     assertEquals(onRoadThen("from_at = [2,64,0]", "to_at = [6,64,0]"), written(road));
     assertEquals(
-        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART, "from = 2", "to = 6"),
+        List.of(
+            "carries = arch",
+            "slot = parapet",
+            NEW_EVERY,
+            NEW_PART,
+            NEW_FACES,
+            "from = 2",
+            "to = 6"),
         written(bridge));
   }
 
@@ -294,7 +302,8 @@ final class FixturesToolTest {
 
     assertEquals(List.of(), session.state().lines());
     assertEquals(
-        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART), written(session));
+        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART, NEW_FACES),
+        written(session));
   }
 
   @Test
@@ -329,7 +338,8 @@ final class FixturesToolTest {
     pickRoad(session, "other_street");
 
     var onRoad =
-        List.of("carries = other_street", "side = both", "offset = 4", NEW_EVERY, NEW_PART);
+        List.of(
+            "carries = other_street", "side = both", "offset = 5", NEW_EVERY, NEW_PART, NEW_FACES);
     assertEquals(onRoad, moved);
     var narrowed = new ArrayList<>(onRoad);
     narrowed.addAll(List.of("from = 3", "to = 4"));
@@ -390,7 +400,8 @@ final class FixturesToolTest {
     pickStructure(session, "arch");
 
     assertEquals(
-        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART), written(session));
+        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART, NEW_FACES),
+        written(session));
   }
 
   @Test
@@ -400,7 +411,8 @@ final class FixturesToolTest {
     pickRoad(session, "main_street");
 
     assertEquals(
-        List.of("carries = main_street", "side = both", "offset = 4", NEW_EVERY, NEW_PART),
+        List.of(
+            "carries = main_street", "side = both", "offset = 5", NEW_EVERY, NEW_PART, NEW_FACES),
         written(session));
   }
 
@@ -415,15 +427,23 @@ final class FixturesToolTest {
     range(road, 0, 1_048_575);
 
     assertEquals(
-        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART, "from = 4", "to = 40"),
+        List.of(
+            "carries = arch",
+            "slot = parapet",
+            NEW_EVERY,
+            NEW_PART,
+            NEW_FACES,
+            "from = 4",
+            "to = 40"),
         written(structure));
     assertEquals(
         List.of(
             "carries = main_street",
             "side = both",
-            "offset = 4",
+            "offset = 5",
             NEW_EVERY,
             NEW_PART,
+            NEW_FACES,
             "from = 0",
             "to = 1048575"),
         written(road));
@@ -438,7 +458,8 @@ final class FixturesToolTest {
     assertRefused(session, () -> draw(session, PATH));
     pickRoad(session);
     assertEquals(
-        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART), written(session));
+        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART, NEW_FACES),
+        written(session));
   }
 
   @Test
@@ -449,7 +470,7 @@ final class FixturesToolTest {
     assertRefused(session, () -> pickStructure(session, "arch"));
     assertRefused(session, () -> draw(session, PATH));
     pickStructure(session);
-    assertEquals(5, written(session).size());
+    assertEquals(6, written(session).size());
   }
 
   @Test
@@ -476,7 +497,14 @@ final class FixturesToolTest {
     assertRefused(session, () -> range(session, 1, 2));
     pickStructure(session, "arch");
     assertEquals(
-        List.of("carries = arch", "slot = parapet", NEW_EVERY, NEW_PART, "from = 1", "to = 2"),
+        List.of(
+            "carries = arch",
+            "slot = parapet",
+            NEW_EVERY,
+            NEW_PART,
+            NEW_FACES,
+            "from = 1",
+            "to = 2"),
         written(session));
     pickStructure(session);
     assertEquals(List.of(DRAWN, NEW_PART), draw(session, PATH));
@@ -624,7 +652,7 @@ final class FixturesToolTest {
   @Test
   void keepsTheSideAndOffsetThatASavedElementWithNoLineWrites() {
     assertEquals(
-        List.of("carries = road", "offset = 4"), onRoad(Map.of("side", LEFT, "part", "bollard")));
+        List.of("carries = road", "offset = 5"), onRoad(Map.of("side", LEFT, "part", "bollard")));
     assertEquals(List.of("carries = road"), onRoad(Map.of("side", CENTER, "part", "bollard")));
     assertEquals(
         List.of("carries = road"), onRoad(Map.of("side", LEFT, "offset", 2L, "part", "bollard")));

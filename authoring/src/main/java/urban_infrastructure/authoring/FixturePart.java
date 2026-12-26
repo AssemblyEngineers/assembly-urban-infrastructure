@@ -22,22 +22,24 @@ import org.assemblyengine.extension.api.space.Side;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.StructureRoles;
 
-/// The part of the kit that the element places, turned to face each way it is asked for. The
-/// Engine's lowering turns its blocks.
+/// A part of the kit that the element places, turned to face each way it is asked for. The Engine's
+/// lowering turns its blocks.
 final class FixturePart {
   private final Problem problem;
+  private final Name name;
   private final Map<Position, Part> cells;
   private final Map<Side, Map<Position, Part>> turned = new EnumMap<>(Side.class);
 
-  private FixturePart(Problem problem, Map<Position, Part> cells) {
+  private FixturePart(Problem problem, Name name, Map<Position, Part> cells) {
     this.problem = problem;
+    this.name = name;
     this.cells = cells;
   }
 
-  /// @throws Refusal when the kit has no part of the element's name
-  static FixturePart read(Problem problem, Kit kit) {
+  /// @param name the element's part, or one that stands in for it
+  /// @throws Refusal when the kit has no part of the name
+  static FixturePart read(Problem problem, Kit kit, Name name) {
     Element element = problem.element();
-    Name name = element.name(Fixtures.PART.name());
     if (!kit.hasPart(name)) {
       throw new Refusal(
               "The kit "
@@ -59,7 +61,16 @@ final class FixturePart {
         kit.part(
             name,
             (_, state) -> Optional.of(Part.of(StructureRoles.FIXTURE, Fixtures.PART_TAG, state)));
-    return new FixturePart(problem, cells);
+    return new FixturePart(problem, name, cells);
+  }
+
+  Name name() {
+    return name;
+  }
+
+  /// The sides the part reaches to, seen along its forward.
+  FixtureFacing.Reach reach() {
+    return FixtureFacing.reach(cells.keySet());
   }
 
   /// The part's blocks by where they lie from its origin when its forward is a side.

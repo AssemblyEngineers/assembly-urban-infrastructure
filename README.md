@@ -85,7 +85,10 @@ Both define the same names, so a design goes from one to the other by changing `
 * the roles and braces that the [built-in types](docs/types.md#the-built-in-types) use, the roles
   `deck`, `curb`, `parapet`, `gate`, `lamp_post` and `lamp_head`, and the brace `hanger_joint`
 * the sections `deck_5`, `deck_7`, `deck_9`, `wall_face`, `bore`, `culvert` and `conduit`
-* the parts `lamp_single`, `lamp_double` and `bollard`
+* the parts `lamp_single`, `lamp_double` and `bollard`. The first is a lamp with its head on an arm
+  to one side and the second has an arm to each side, with `lamp_single` as its `else`, so that
+  [fixtures that face the road](#parts-that-face-the-road) put the one at an outer edge and the
+  other between two roadways
 
 [The shipped kits](docs/kits.md) shows a picture of every section, brace and part of both.
 
@@ -1531,6 +1534,7 @@ fixtures lamps {
 | `every` | Integer | The stations from one part to the next, counted from the start of the line. Left out, it is 24 along a line and every place of a slot. With `slot` it has to be a multiple of the slot's own `every` |
 | `side` | Word | `left`, `right`, `both` or `center`, the default, seen along the line |
 | `offset` | Integer | How many blocks beside the line the parts stand, 0 or more. It is refused with `center`, and `both` needs 1 or more |
+| `faces` | Word | What the parts face: `road` for [the roadway](#parts-that-face-the-road), or `line`, the default, for the way the line runs |
 | `link` | Name | A role of the kit for a run of blocks between neighboring parts, such as a wire. Left out, there is none |
 | `keep` | Boxes | Boxes that no part and no run enters |
 | `solved` | Data file | What the solver saved. The solver writes it |
@@ -1543,7 +1547,9 @@ such as a road. A bridge has no line of its own to give, so follow its slots, or
 
 Along a line, a part stands on each station that `every` divides, one block over the height of the
 line and `offset` blocks to the side. Its forward is the way the line runs there, so a part's arm
-along its `right` reaches across the line. On a diagonal the line is walked one side at a time, so
+along its `right` reaches across the line. So without `faces = road` the arm of a `lamp_single`
+reaches to the right of the line on both sides of it: toward the line from the left side and away
+from it on the right. On a diagonal the line is walked one side at a time, so
 the parts there face one of two ways. A place beside the line that lies outside the site
 is skipped like any other that cannot be used. So is a place on a bend too tight for the offset,
 where no line can be laid past it, and the places away from the bend stand.
@@ -1672,7 +1678,8 @@ protections and roadway as the part is.
 | `outside_site` | A block of the part would lie outside the site |
 | `keep_box` | It would lie in a `keep` box |
 | `protected` | It would lie in a protection |
-| `in_roadway` | It would lie on the road the line is carried by, or in the clear height over it |
+| `in_roadway` | It would lie on the roadway, or in the clear height over it |
+| `no_roadway_there` | With `faces = road`, neither the part nor its `else` fits the sides of the place that have roadway |
 | `no_room` | The host fills the slot's place and the 3 blocks over it |
 | `in_water` | It would stand in water, or on it |
 | `would_pour` | A block of it would be a new source of water that could pour out |
@@ -1684,8 +1691,44 @@ protections and roadway as the part is.
 | `meets_block` | For a run only: it would meet a block or a part |
 | `no_gap` | For a run only: the two tops are side by side at two heights, with no column between them |
 
-The roadway is known only for a line that is carried by a road. A `path` and a slot are not checked
-against any road.
+Along a line, the roadway is known only where the line is carried by a road, and a `path` is not
+checked against any road. A slot is checked against one only with `faces = road`.
+
+### Parts that face the road
+
+With `faces = road`, what stands in a place depends on the sides of the place that have roadway. The
+sides that a part reaches to come from its blocks: those left and right of the blocks it stands on,
+seen along its forward. So a lamp with one arm reaches to one side, a lamp with two arms to both, and
+a bollard to neither. The rule reads the blocks and not the part's name, so it holds for a sign, a
+signal or a banner in the same way.
+
+| The part reaches to | Roadway on both sides | On one side | On neither |
+| --- | --- | --- | --- |
+| Neither side | Stands | Stands | Stands |
+| One side | Stands, with the side it has | Stands, turned to reach to the roadway | Gives way |
+| Both sides | Stands | Gives way | Gives way |
+
+A part that gives way is replaced by the part that the kit names in its `else`, which is judged by
+the same rule, and so on. Where the last of them gives way too, or the `else` leads back to a part
+already asked, the place is skipped as `no_roadway_there`. With a shipped kit and
+`part = lamp_double`, a two-armed lamp so stands between two roadways, and a `lamp_single` that
+reaches to the road at an outer edge.
+
+The roadway is that of the one element in `carries`:
+
+* of a road, its width about its line;
+* at a slot of a structure that carries a road, that road's;
+* at a slot of a structure on a path of its own, the deck between its edges.
+
+A side of a place has roadway where a straight line from the place, across the host's line, meets
+some, however far away it is. Where the host is a road, the side toward its line has roadway too, as
+for a place outside a corner. So a median gets two-armed lamps only where the one host runs along
+both sides of it. Between two roads, or two bridges, each element of fixtures sees its own one. A
+`path` without `carries` has no roadway, so no part with a side stands beside it.
+
+No block of a part stands in that roadway or in the clear height over it, at a slot either, and such
+a place is skipped as `in_roadway`. An arm counts, so a lamp beside a road stands far enough off for
+its arm to end short of the roadway or to pass over the clear height.
 
 ### Earthworks over parts
 
@@ -1837,8 +1880,8 @@ selection for a `structure`, which is a bridge, and one for a `road`.
 | What you do | What is written |
 | --- | --- |
 | Place points | `path` |
-| Pick a bridge | `carries`, `slot = parapet` and `every = 8` |
-| Pick a road | `carries`, `side = both`, `offset = 4` and `every = 8` |
+| Pick a bridge | `carries`, `slot = parapet`, `every = 8` and `faces = road` |
+| Pick a road | `carries`, `side = both`, `offset = 5`, `every = 8` and `faces = road` |
 
 Stations narrow a picked bridge or road: `from` and `to` on a bridge, and `from_at` and `to_at` on a
 road. On a road, and on a bridge that has a `path` of its own, they can be typed or pointed at in the
@@ -1846,16 +1889,17 @@ road. On a road, and on a bridge that has a `path` of its own, they can be typed
 heights from it, so type its stations.
 
 New fixtures also get `part = lamp_single`, which both shipped kits have, so that they can be solved
-at once. An offset of 4 is the first column beside a road 7 blocks wide, so the lamps stand beside
-such a road or a narrower one. On a wider road the places are skipped as `in_roadway`, and the
-review says so. On a picked bridge or road they get `every = 8`. Left out beside a road it is 24,
+at once. Its arm reaches to one side, so beside what was picked they get `faces = road`, and the arm
+reaches to the roadway. An offset of 5 is the first from which that arm ends short of a road 7 blocks
+wide, so the lamps stand beside such a road or a narrower one. On a wider road the places are skipped
+as `in_roadway`, and the review says so. On a picked bridge or road they get `every = 8`. Left out beside a road it is 24,
 and a short stretch of stations might hold no part at all. Change any of these in the Inspector or
 the text. A `std_truss` bridge has a `chord` slot and no `parapet`, so write `slot = chord` there,
 as the solve says when it names the slots the bridge has. Solve a bridge before the fixtures at its
 slot.
 
-Saved fixtures keep their form, and the tool does not change a `part`, `slot`, `side` or `offset`
-that they write, or give them an `every`. With a `path` they take a new path, at a slot another
+Saved fixtures keep their form, and the tool does not change a `part`, `slot`, `side`, `offset` or
+`faces` that they write, or give them an `every`. With a `path` they take a new path, at a slot another
 bridge, and beside a road another road. Their ends stay when they move.
 
 ### The Inspector

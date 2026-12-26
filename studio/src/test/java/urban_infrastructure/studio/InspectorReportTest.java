@@ -180,6 +180,23 @@ final class InspectorReportTest {
         sentences(report.findings()));
   }
 
+  @Test
+  void saysThatAPlaceOfFixturesHasNoRoadOnTheSidesThatItsPartFaces() {
+    var records =
+        List.of(place(8, Drawing.Mark.LEFT, "no_roadway_there"), place(8, Drawing.Mark.RIGHT, ""));
+    var line = new SolvedRecords.Line(0, 40, records, List.of());
+    var facts =
+        SolvedFacts.of("lamps", null, new SolvedRecords(Optional.empty(), Optional.of(line)));
+
+    var report = of("fixtures", Optional.empty(), Workspace.SolveState.CURRENT, facts);
+
+    assertEquals(
+        List.of(
+            "Place left out at station 8 on the left: there is no road on each side that it"
+                + " faces."),
+        sentences(report.findings()));
+  }
+
   private static SolvedRecords.Support place(int station, int side, String reason) {
     int outcome = reason.isEmpty() ? SolvedRecords.STANDS : SolvedRecords.LEFT_OUT;
     return new SolvedRecords.Support(

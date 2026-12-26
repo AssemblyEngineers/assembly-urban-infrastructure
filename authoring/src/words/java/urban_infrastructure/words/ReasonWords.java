@@ -46,6 +46,7 @@ public final class ReasonWords {
       case "keep_box" -> "it would lie in a keep box";
       case "protected" -> "it would lie in a box the site protects";
       case "in_roadway" -> "it would lie on the road, or in the clear height over it";
+      case "no_roadway_there" -> "there is no road on each side that it faces";
       case "no_room" -> "what it stands on fills the place and the three blocks over it";
       case "in_water" -> "it would stand in water, or on it";
       case "would_pour" -> "a block of it would be a new source of water that could pour out";

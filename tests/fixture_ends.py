@@ -80,9 +80,10 @@ TOOL_BRIDGE = f"""bridge arch {{
 TOOL_LAMPS = f"""fixtures lamps {{
   carries = road
   side = both
-  offset = 4
+  offset = 5
   every = 8
   part = lamp_single
+  faces = road
   from_at = [50, {DECK}, 6]
   to_at = [60, {DECK}, 6]
 }}
@@ -200,7 +201,9 @@ def what_the_tools_write_over_a_road_that_changes(ae, site):
         lamps = planned_of(ae, site, inputs, "lamps")
         columns = {(x, z) for x, _, z in lamps}
         assert columns, "no lamp was planned"
-        assert all(x in range(50, 61) and z in (2, 10) for x, z in columns), sorted(columns)
+        # Each post is 5 blocks from the line, its arm reaching a block toward the road.
+        assert all(x in range(50, 61) and z in (1, 2, 10, 11) for x, z in columns), sorted(columns)
+        assert {z for _, z in columns} == {1, 2, 10, 11}, sorted(columns)
         return planned_of(ae, site, inputs, "arch")
 
     bridge = planned(10, 24)

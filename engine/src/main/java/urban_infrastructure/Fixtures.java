@@ -48,6 +48,16 @@ public final class Fixtures {
   public static final Member LINK =
       Member.optional(Member.openName(new Name("link"), new Name("role")));
 
+  /// What the parts face: the words of [#FACES_ROAD] and [#FACES_LINE].
+  public static final Member FACES =
+      Member.optional(Member.choice(new Name("faces"), "road", "line"));
+
+  /// The value of [#FACES] for `road`: parts that reach to a side face the roadway.
+  public static final int FACES_ROAD = 0;
+
+  /// The value of [#FACES] for `line`, which it is when left out: parts face the way the line runs.
+  public static final int FACES_LINE = 1;
+
   /// The value of [#SIDE] for `left`.
   public static final int SIDE_LEFT = 0;
 
@@ -164,6 +174,16 @@ public final class Fixtures {
                 .unit("blocks")
                 .minimum(0)
                 .maximum(Solved.MAX_OFFSET)
+                .build()));
+    declarations.add(
+        FACES.withPresentation(
+            StructureMembers.facts(
+                    "Faces",
+                    "What the parts face. With road, a part that reaches to a side faces the"
+                        + " roadway, and a place with none for it is skipped.")
+                .choice("road", "Road", "Toward the roadway.")
+                .choice("line", "Line", "The way the line runs.")
+                .defaultValue("line")
                 .build()));
     declarations.add(
         LINK.withPresentation(

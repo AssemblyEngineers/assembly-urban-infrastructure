@@ -125,13 +125,13 @@ Closes the sloped lines of the web, under each step.
 
 #### `lamp_single`
 
-1 wide, 4 high and 1 long. A street lamp with one head, for the outer edge of a road.
+2 wide, 5 high and 1 long. A street lamp with one head on an arm to one side, for the outer edge of a road. It is half of lamp_double.
 
 ![lamp_single of modern_concrete](kits/modern_concrete/part_lamp_single.svg)
 
 #### `lamp_double`
 
-3 wide, 5 high and 1 long. A street lamp with a head to each side, for the median of a road.
+3 wide, 5 high and 1 long. A street lamp with a head to each side, for the median of a road. Where only one side has a road, fixtures that face it stand lamp_single instead.
 
 ![lamp_double of modern_concrete](kits/modern_concrete/part_lamp_double.svg)
 
@@ -262,13 +262,13 @@ Closes the sloped lines of the web, under each step. No stair: a web can pass ov
 
 #### `lamp_single`
 
-1 wide, 4 high and 1 long. A street lamp with one head, for the outer edge of a road.
+2 wide, 5 high and 1 long. A street lamp with one head on an arm to one side, for the outer edge of a road. It is half of lamp_double.
 
 ![lamp_single of plain_stone](kits/plain_stone/part_lamp_single.svg)
 
 #### `lamp_double`
 
-3 wide, 5 high and 1 long. A street lamp with a head to each side, for the median of a road.
+3 wide, 5 high and 1 long. A street lamp with a head to each side, for the median of a road. Where only one side has a road, fixtures that face it stand lamp_single instead.
 
 ![lamp_double of plain_stone](kits/plain_stone/part_lamp_double.svg)
 

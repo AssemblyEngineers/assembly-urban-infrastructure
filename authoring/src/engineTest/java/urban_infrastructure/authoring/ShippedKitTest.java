@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.kit.KitReader;
@@ -20,6 +21,8 @@ import org.assemblyengine.engine.plan.lower.KitView;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.kit.Kit;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Registry;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -69,6 +72,24 @@ final class ShippedKitTest {
       case TUNNEL -> List.of(TypeDeck.carried(5, 1));
       case WALL -> List.of(TypeDeck.none());
     };
+  }
+
+  /// The Fixtures tool writes `faces = road` with its new part, `lamp_single`, since that part has
+  /// an arm to one side.
+  @ParameterizedTest
+  @ValueSource(strings = {"plain_stone", "modern_concrete"})
+  void theLampsReachToTheSidesThatTheirNamesSay(String name) {
+    Kit kit = shipped(name);
+
+    assertEquals(FixtureFacing.Reach.RIGHT, reach(kit, "lamp_single"));
+    assertEquals(FixtureFacing.Reach.BOTH, reach(kit, "lamp_double"));
+    assertEquals(FixtureFacing.Reach.NEITHER, reach(kit, "bollard"));
+    assertEquals(new Name("lamp_single"), kit.elsePart(new Name("lamp_double")));
+  }
+
+  private static FixtureFacing.Reach reach(Kit kit, String part) {
+    var painted = Part.of(TypeSite.ROLES.fixture(), "part", new BlockState("test:part", Map.of()));
+    return FixtureFacing.reach(kit.part(new Name(part), (_, _) -> Optional.of(painted)).keySet());
   }
 
   private static void solve(
