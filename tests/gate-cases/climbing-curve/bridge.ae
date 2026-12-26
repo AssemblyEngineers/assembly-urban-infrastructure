@@ -1,0 +1,14 @@
+# A bridge that climbs 1 in 6 around a curve, with lamps on its parapets that reach over the road.
+bridge climb {
+  path = [[8, 1, 56], [8, 9, 8], [74, 20, 8]]
+  radius = [24]
+  width = 9
+  type = std_bents
+}
+fixtures lamps {
+  carries = climb
+  slot = parapet
+  part = lamp_double
+  every = 8
+  faces = road
+}

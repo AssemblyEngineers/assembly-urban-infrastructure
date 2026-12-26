@@ -981,6 +981,7 @@ class CaseTest(unittest.TestCase):
             ("deleted-bridge", "deleted-bridge"),
             ("through-arch", "through-arch"),
             ("suspension", "through-arch"),
+            ("climbing-curve", "climbing-curve"),
         ):
             with self.subTest(case=name):
                 case, ground = CASES[name], PROOF_CASES[proof]

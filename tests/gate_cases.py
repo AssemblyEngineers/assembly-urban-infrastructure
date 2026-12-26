@@ -431,6 +431,21 @@ SUSPENSION = Case(
     water_displaced=tower_water(),
 )
 
+# A deck that steps up around a curve, with a lamp on its parapet every 8 stations. The kit's lamp with
+# two arms gives way to the one with a single arm, since each stands with the road on one side.
+CLIMBING_CURVE = Case(
+    name="climbing-curve",
+    designs=tuple(DESIGNS / "climbing-curve" / name for name in ("site.ae", "bridge.ae")),
+    world=proof_world("climbing-curve"),
+    box=PROOF_CASES["climbing-curve"].box,
+    water_diff_must_be_empty=True,
+    wait_ticks=200,
+    cameras=(
+        Camera("on the deck before the curve", (8, 8, 40), 180.0, 5.0),
+        Camera("the curve from inside it", (44, 6, 44), 135.0, -10.0),
+    ),
+)
+
 CASES = {
     case.name: case
     for case in (
@@ -448,5 +463,6 @@ CASES = {
         THROUGH_ARCH,
         TRUSS,
         SUSPENSION,
+        CLIMBING_CURVE,
     )
 }

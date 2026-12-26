@@ -2680,12 +2680,15 @@ python3 -E -B tests/gate.py run post
 | `through-arch` | Applies an arch of the type `std_arch` from bank to bank of a strait 108 blocks wide, and rolls it back | Passes with an empty water diff |
 | `truss` | Applies a bridge of the type `std_truss` over a channel 60 wide, and rolls it back | Passes with an empty water diff |
 | `suspension` | Applies a bridge of the type `std_suspension` over the strait, with its two towers in the water, and rolls it back | Passes when the cells of the towers' legs and footings alone lose their water, no water moves and the rollback gives back every cell |
+| `climbing-curve` | Applies a bridge that climbs 1 in 6 around a curve, with lamps on its parapets, and rolls it back | Passes with an empty water diff |
 
 The cases from `portal-bents` to `deleted-bridge` are the gate of the viaduct. Each stands on the
 ground of a [proof case](tests/proof/README.md#solved-cases), and `planTest` measures what their
-plans build. The last three and `piers-in-water` are the gate of the long spans, and `planTest`
-measures those three too: the arch's ribs, the web of the truss, the hangers and beams of each, and
-that both sides are alike.
+plans build. `through-arch`, `truss`, `suspension` and `piers-in-water` are the gate of the long
+spans, and `planTest` measures the first three too: the arch's ribs, the web of the truss, the
+hangers and beams of each, and that both sides are alike. `climbing-curve` belongs to the gate of
+the fixtures, and `planTest` holds the steps of its deck and the place of every lamp on the same
+line.
 
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
 ticks run with no player online, so run it after changing the harness. Its rollback is refused
