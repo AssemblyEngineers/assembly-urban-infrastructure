@@ -275,7 +275,7 @@ final class TypeRecords {
             facts(
                     "First station",
                     "With spacing = fixed, the station of the first one's middle, counted from the"
-                        + " start of the line.")
+                        + " first station of the structure.")
                 .unit(STATIONS)
                 .defaultValue(0),
             0,
