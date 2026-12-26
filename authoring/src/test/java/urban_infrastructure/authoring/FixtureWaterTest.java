@@ -346,6 +346,183 @@ final class FixtureWaterTest {
     site.solved();
   }
 
+  /// The place of the middle post of the causeway.
+  private static final Position MIDDLE = new Position(6, 40, 0);
+
+  private static final List<Position> ROW_BOXED =
+      List.of(new Position(-1, 40, -1), new Position(13, 40, 1));
+
+  private static void moveToTheSecondRow(FixtureSite site) {
+    site.lamps.put("path", List.of(new Position(0, 40, 10), new Position(12L, 40, 10)));
+  }
+
+  /// The causeway with its posts built, and the middle one broken so that its cell has filled.
+  private static FixtureSite brokenCauseway() {
+    FixtureSite site = causeway();
+    site.build(site.solved());
+    site.put(MIDDLE, WATER);
+    return site;
+  }
+
+  /// A line that has moved off the causeway, solved and built once, so that no solve has seen the
+  /// ground that its plan gave back. A keep box over the old row is added with the move, or not.
+  private static FixtureSite givenBackAndBuilt(boolean kept) {
+    FixtureSite site = brokenCauseway();
+    moveToTheSecondRow(site);
+    if (kept) {
+      site.lamps.put("keep", List.of(new Box(ROW_BOXED.getFirst(), ROW_BOXED.getLast())));
+    }
+    site.build(site.solved());
+    assertEquals("minecraft:stone", site.block(MIDDLE));
+    return site;
+  }
+
+  @Test
+  void leavesAChannelThatIsDugWhereItGaveGroundBack() {
+    for (boolean kept : new boolean[] {false, true}) {
+      FixtureSite site = givenBackAndBuilt(kept);
+      site.put(MIDDLE, WATER);
+
+      for (int solve = 0; solve < 2; solve++) {
+        Solved after = site.build(site.solved());
+
+        assertEquals(null, written(after, MIDDLE), "kept " + kept);
+        assertEquals("minecraft:water", site.block(MIDDLE), "kept " + kept);
+      }
+    }
+  }
+
+  @Test
+  void leavesWhatSomebodyPutsWhereItGaveGroundBack() {
+    for (BlockState put : List.of(AIR, new BlockState("minecraft:cobblestone", Map.of()))) {
+      FixtureSite site = givenBackAndBuilt(false);
+      site.put(MIDDLE, put);
+
+      Solved after = settle(site);
+
+      assertEquals(null, written(after, MIDDLE), put.block());
+      assertEquals(put.block(), site.block(MIDDLE));
+    }
+  }
+
+  @Test
+  void putsBackAPostWhoseCellFilledAfterAMoveThatGaveGroundBack() {
+    FixtureSite site = givenBackAndBuilt(false);
+    var post = new Position(6, 41, 10);
+    site.put(post, WATER);
+
+    assertEquals("oak_fence wet", written(site.solvedFile(), post));
+  }
+
+  /// A channel that is let go is no longer a cell of the element's, so a line that comes back finds
+  /// water there as it would anywhere, and stands no new post in it.
+  @Test
+  void standsNoPostInAChannelThatItHasLetGo() {
+    FixtureSite site = givenBackAndBuilt(false);
+    site.put(MIDDLE, WATER);
+    site.lamps.put("path", List.of(new Position(0, 39, 0), new Position(12L, 39, 0)));
+
+    Solved back = site.solvedFile();
+
+    assertEquals(null, written(back, MIDDLE));
+    assertEquals(1, FixtureSite.skips(back, Fixtures.PART_ENTRY).size());
+  }
+
+  @Test
+  void leavesAProtectedChannelWhereItGaveGroundBack() {
+    FixtureSite site = givenBackAndBuilt(false);
+    site.put(MIDDLE, WATER);
+    site.protections.add(new Box(MIDDLE, MIDDLE));
+
+    assertEquals(null, written(settle(site), MIDDLE));
+  }
+
+  @Test
+  void givesBackGroundThatWaterTookBeforeThePlanWasBuilt() {
+    FixtureSite site = causeway();
+    site.build(site.solved());
+    moveToTheSecondRow(site);
+    site.accept(site.solved());
+    site.put(MIDDLE, WATER);
+    site.accept(site.solved());
+
+    Solved again = site.build(site.solved());
+
+    assertWritten(again, cells(40, 0), "stone");
+    assertEquals("minecraft:stone", site.block(MIDDLE));
+    // Built now, so a channel dug there stays.
+    site.put(MIDDLE, WATER);
+    assertEquals(null, written(settle(site), MIDDLE));
+  }
+
+  @Test
+  void keepsItsClaimWhileAnOldPostStillStandsThoughAnotherLooksDone() {
+    FixtureSite site = causeway();
+    site.build(site.solved());
+    moveToTheSecondRow(site);
+    site.accept(site.solved());
+    site.put(MIDDLE, WATER);
+    // Ground put by hand where one post stood is not the plan's: the post at station 12 stands.
+    site.put(new Position(0, 40, 0), new BlockState("minecraft:stone", Map.of()));
+
+    assertEquals("stone", written(site.solvedFile(), MIDDLE));
+  }
+
+  /// A small dripleaf stands in water and is no plant that water washes away, but it goes by itself
+  /// like any other when what holds it does.
+  @Test
+  void takesNoPlantThatWentByItselfForASignOfItsPlan() {
+    for (String plant : List.of("minecraft:tall_grass", "minecraft:small_dripleaf")) {
+      FixtureSite site = causeway();
+      site.lamps.put("every", 64L);
+      site.build(site.solved());
+      var post = new Position(0, 40, 0);
+      var lower = new Position(0, 41, 10);
+      var upper = new Position(0, 42, 10);
+      site.put(lower, new BlockState(plant, Map.of("half", "lower")));
+      site.put(upper, new BlockState(plant, Map.of("half", "upper")));
+      moveToTheSecondRow(site);
+      site.accept(site.solved());
+      site.put(post, WATER);
+      site.put(lower, AIR);
+      site.put(upper, AIR);
+
+      assertEquals("stone", written(site.solvedFile(), post), plant);
+    }
+  }
+
+  @Test
+  void keepsEachCellsOwnAnswerWhereNothingShowsWhetherItsPlanWasBuilt() {
+    FixtureSite site = causeway();
+    site.build(site.solved());
+    site.lamps.put("keep", List.of(new Box(ROW_BOXED.getFirst(), ROW_BOXED.getLast())));
+    site.accept(site.solved());
+    // The other posts stand, so the plan shows as not applied and this ground is written again.
+    site.put(MIDDLE, WATER);
+    site.accept(site.solved());
+    List<Position> others = List.of(new Position(0, 40, 0), new Position(12, 40, 0));
+    others.forEach(at -> site.put(at, WATER));
+
+    Solved solved = site.solvedFile();
+
+    // Nothing stands now: ground that water had taken is still written, and other ground is not.
+    assertEquals("stone", written(solved, MIDDLE));
+    others.forEach(at -> assertEquals(null, written(solved, at), at.toString()));
+  }
+
+  @Test
+  void takesRockWhereItsNewPostWouldBeSunkToMeanThatItsPlanWasNotBuilt() {
+    FixtureSite site = causeway();
+    site.build(site.solved());
+    // One new post further along, so that no old post has a new one of its own.
+    site.lamps.put("path", List.of(new Position(3, 39, 0), new Position(12L, 39, 0)));
+    site.lamps.put("every", 64L);
+    site.accept(site.solved());
+    cells(40, 0).forEach(at -> site.put(at, WATER));
+
+    assertWritten(site.solvedFile(), cells(40, 0), "stone");
+  }
+
   @Test
   void putsBackAPostThatStoodInTheDryAndWhoseCellFilled() {
     FixtureSite site = row();
