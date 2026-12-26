@@ -336,12 +336,19 @@ final class SupportPlacement {
     return switch (row.spacing()) {
       case Supports.At at ->
           List.of(Places.block(Ratio.of(at.at()).times(length), length, row.thick()));
-      case Supports.Every every -> {
-        List<Long> places = Places.even(length, question.span().orElse(every.every()), row.thick());
-        // No support that repeats stands at an end, whether or not an abutment does.
-        yield places.subList(1, places.size() - 1);
-      }
+      case Supports.Every every -> repeated(row, every);
     };
+  }
+
+  /// The first station of each place of a row whose supports repeat.
+  private List<Long> repeated(Supports.Row row, Supports.Every every) {
+    long spacing = question.span().orElse(every.every());
+    if (every.start().isPresent()) {
+      return Places.fixed(length, spacing, every.start().getAsLong(), row.thick());
+    }
+    List<Long> places = Places.even(length, spacing, row.thick());
+    // No evenly spaced support stands at an end, whether or not an abutment does.
+    return places.subList(1, places.size() - 1);
   }
 
   /// How many stations a support of a row may stand from where it is wanted.

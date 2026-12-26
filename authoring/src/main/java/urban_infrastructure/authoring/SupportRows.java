@@ -559,7 +559,9 @@ final class SupportRows {
   private static Supports.Spacing spacing(TypeSpec.Support support) {
     Ratio at = support.at();
     if (at == null) {
-      return new Supports.Every(support.every(), support.least());
+      OptionalLong start =
+          support.fixed() ? OptionalLong.of(support.start()) : OptionalLong.empty();
+      return new Supports.Every(support.every(), support.least(), start);
     }
     var fraction = new Rational(at.num().longValueExact(), at.den().longValueExact());
     return new Supports.At(fraction, support.within());

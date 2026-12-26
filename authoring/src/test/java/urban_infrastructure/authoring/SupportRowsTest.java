@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -363,6 +364,25 @@ final class SupportRowsTest {
     assertEquals(new Supports.Every(12, 6), bent.spacing());
     assertEquals(2, bent.legs().size());
     assertEquals(2, bent.cap().orElseThrow().deep());
+  }
+
+  @Test
+  void theRowsOfSupportsWithAStartHoldWhatTheLayoutLays() {
+    Map<String, Element> types =
+        TypeText.read(
+            """
+            bridge_type started {
+              supports = [{ part = pier every = 12 spacing = fixed start = 5 long = 3 }]
+            }
+            """);
+    for (TypeDeck deck : DECKS) {
+      assertRows(types, "started", 64, deck);
+    }
+    Supports.Row row =
+        SupportRows.of(type(types, "started"), request(64, DECKS.getFirst(), Ground.level(FLOOR)))
+            .rows()
+            .getFirst();
+    assertEquals(new Supports.Every(12, 6, OptionalLong.of(5)), row.spacing());
   }
 
   @Test

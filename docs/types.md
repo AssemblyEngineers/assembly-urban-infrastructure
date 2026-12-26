@@ -190,9 +190,9 @@ every 6 blocks.
 The bridge and the ground decide the size of an abutment, so a type gives only its role and what it
 stands on. `start` is the end at the structure's first station. An end without an abutment is open:
 the deck there hangs from the last support before it, which is no span, so `max_span` does not count
-it and the review gives its length. No repeated support stands at an end, open or not. A support with
-`at = 0` or `at = 1` can. A type with `abutments = none` writes neither `abutment` nor
-`abutment_bearing`.
+it and the review gives its length. No evenly spaced repeated support stands at an end, open or not.
+A support with `at = 0` or `at = 1` can, and so can one with [`spacing = fixed`](#supports). A type
+with `abutments = none` writes neither `abutment` nor `abutment_bearing`.
 
 With `abutment_bearing` left out, the abutments stand on what the first support's `bearing` names, and
 on rock where that support has `bearing = none` or the type has no support.
@@ -218,6 +218,8 @@ entries: the towers of a suspension bridge are one and its anchorages another.
 | `name` | Name, defines `guide` | None | A name for braces and slots to use |
 | `part` | Role, kit | Required | What the column is built of |
 | `every` | Integer, 1 to 4096 | | Repeats the support at about this many stations from the middle of one to the middle of the next |
+| `spacing` | `even`, `fixed` | `even` | How `every` is laid out |
+| `start` | Integer, 0 to 4096 | 0 | With `spacing = fixed`, the station of the first support's middle |
 | `at` | Number, 0 to 1 | | Stands it once, at this fraction of the structure |
 | `least` | Integer, 1 to `every` | Half of `every`, rounded up | The closest two repeated supports may come |
 | `within` | Integer, 0 to 4096 | 4 | How many stations a support with `at` may move either way to find ground |
@@ -240,6 +242,22 @@ entries: the towers of a suspension bridge are one and its anchorages another.
 Exactly one of `every` and `at` is given. A support with `at` stands at that place. Repeated ones
 stand at the places that [even spacing](#spacing) gives. A bridge has one at each place but the
 first and the last, whether or not an abutment stands there.
+
+`spacing` and `start` belong only with `every`, and `start` only with `spacing = fixed`. A brace
+takes `start` with either spacing and counts places with it. A support counts stations.
+
+With `spacing = fixed`, the middle of the first support is `start` stations from the first station
+of the line, and each next one is exactly `every` further, as long as the whole support lies on the
+line. There are no bays and nothing is rounded. Of an even `long`, the station at `start` is the
+earlier of the two middle ones: with `start = 5`, a support 2 long covers stations 5 and 6, and one
+4 long covers 4 to 7. A place where the whole support would reach past either end has none, and no
+support is moved in from there: with `start = 0`, one 3 long first stands at `every`. A `start`
+beyond the line gives no support, and `max_span` or bearing then stops the solve as for any other
+gap. No place is dropped for being the first or the last, so a support can stand at an end of a
+bridge, in its abutment. Stations count from the start of the line, so the same type on a line drawn
+the other way has its supports elsewhere. The review names a support by its
+[middle station](#places-along-the-line), which for an even `long` in the first half of a bridge is
+the later of the two, so `start = 5` reads there as station 6.
 
 A support with `bearing = rock` goes down to [bearing](#words). With `ground` it stands on the highest
 block of rock or soil that does not fall, one deep, so it stops on a flat of dirt. Gravel, sand and red
@@ -291,8 +309,9 @@ repeated support wanted there that cannot stand is left out, where elsewhere it 
 stops, and `max_span` counts the station as bearing. Where this holds at every station of a carried
 stretch there is nothing to bridge, and the review says so. The type is laid as usual.
 
-A support's `at` or `every` is where the type wants it. A bridge's own `span` replaces `every`. A
-support that would reach past either end of the structure is moved in until it does not.
+A support's `at` or `every` is where the type wants it. A bridge's own `span` replaces `every` and
+leaves `spacing` and `start`. A support with `at`, or one spread evenly, that would reach past
+either end of the structure is moved in until it does not.
 
 `Supports` in the authoring library decides where each one can stand, and the review says which moved
 and why. A support moves when it would stand in a roadway, in a box that has to be kept, in water or
@@ -708,10 +727,13 @@ With `spacing = fixed`, place `k` is at `k` times `every`, and the last place is
 in the stretch. The result is not symmetric.
 
 `start` leaves out that many places at each end with `even` spacing, and at the beginning only with
-`fixed`. `step` counts in bays and can be a fraction: `step = 1` ends at the next place and
-`step = 1/2` halfway to it. The place where a line ends is worked out exactly and then put on a
-station. An end at the exact middle of an odd length goes to the middle station nearer to where the
-line starts. A line whose end lies outside the stretch is left out.
+`fixed`. That is for braces: a [support](#supports) has `start` only with `fixed`, and it is the
+station of the first one and not a number of places.
+
+`step` counts in bays and can be a fraction: `step = 1` ends at the next place and `step = 1/2`
+halfway to it. The place where a line ends is worked out exactly and then put on a station. An end
+at the exact middle of an odd length goes to the middle station nearer to where the line starts. A
+line whose end lies outside the stretch is left out.
 
 A type that leans its braces one way, such as `step = 1` alone, is not symmetric. Give it a second
 brace that leans the other way, or guides that each cover half of the structure.
@@ -878,7 +900,8 @@ wall does. Where two bands meet, the later record wins.
 * A support is a buttress or a pier beside the wall. It needs no `to`. With neither `to` nor a rise,
   its top is level with the wall's. A rise with no `to` counts from the top of the wall and can be
   below 0. Repeated supports stand at every place, the first and the last included. A wall shorter
-  than `least` has one, in the middle.
+  than `least` has one, in the middle. With `spacing = fixed` they stand as
+  [on a bridge](#supports), and a short wall has none in the middle.
 * A support has no `cap`, `cap_deep` or `cap_out`.
 * A guide has no `over`, and a type has no `max_span`, since a wall stands on the ground along its
   whole length.
