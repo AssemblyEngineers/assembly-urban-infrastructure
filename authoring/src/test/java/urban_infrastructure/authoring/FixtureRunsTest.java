@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.lang.reflect.Proxy;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,7 +44,9 @@ final class FixtureRunsTest {
                   String block = water.contains(at) ? "minecraft:water" : "minecraft:air";
                   return new BlockState(block, Map.of());
                 });
-    var world = new FixtureWorld(before, null, Map.of(), Set.of(), _ -> List.of(), _ -> false);
+    var world =
+        new FixtureWorld(
+            before, null, Map.of(), Set.of(), _ -> List.of(), _ -> false, new HashSet<>());
     var limits =
         new FixtureLimits(
             new Box(new Position(-64, 0, -64), new Position(64, 127, 64)),

@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.Formation;
 import earthworks.authoring.GroundHistory;
+import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -1021,6 +1022,33 @@ final class StructureRecord {
   /// Whether this is the very block, states and all, that the cell held before the structure.
   boolean heldBefore(Position at, BlockState there) {
     return there.equals(originals.get(at));
+  }
+
+  /// Whether a cell holds a block that the history knows the element to have written.
+  boolean wrote(Position at) {
+    return originals.containsKey(at)
+        && now(at).filter(there -> changed(at) && accounts(history, at, there)).isPresent();
+  }
+
+  /// The cells, among those of the last formation and these, that hold a block which a solve cannot
+  /// take: one that the history does not account for, or a built one in a cell of no formation.
+  List<Position> foreign(List<Position> used, NaturalGround ground) {
+    return Stream.concat(
+            originals.keySet().stream(), used.stream().filter(at -> !originals.containsKey(at)))
+        .filter(at -> now(at).filter(there -> foreign(at, there, ground)).isPresent())
+        .toList();
+  }
+
+  private boolean foreign(Position at, BlockState there, NaturalGround ground) {
+    if (there.block().equals(AIR.block()) || fluid(there.block())) {
+      return false;
+    }
+    if (originals.containsKey(at)) {
+      // The claim's first block and not the history's, which takes any block for the first one in a
+      // cell that it has let go.
+      return !originals.get(at).block().equals(there.block()) && !accounts(history, at, there);
+    }
+    return ground.kindOf(there) == NaturalGround.Kind.NONE;
   }
 
   /// Whether the block at a captured cell is the element's: one that was not there before it, or

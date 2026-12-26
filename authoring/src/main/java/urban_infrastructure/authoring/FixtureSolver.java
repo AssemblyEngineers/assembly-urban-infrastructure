@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -63,10 +64,24 @@ import urban_infrastructure.authoring.check.StructureCheck;
 final class FixtureSolver implements Solver {
   private static final int REVISION = 1;
 
+  /// What a solve found out about the cells that its host empties.
+  private static final class Reached {
+    /// Those that a part was held off.
+    final Set<Position> refused = new TreeSet<>(FixtureChanges.ORDER);
+
+    /// Those of all cells that the parts take.
+    Set<Position> laid = Set.of();
+
+    StructureRecord record;
+  }
+
   @Override
   public Outcome solve(Problem problem, Job job) {
     try {
-      return solve(problem);
+      var first = new Reached();
+      Outcome outcome = solve(problem, Set.of(), first);
+      Set<Position> given = givenUp(problem, first);
+      return given.isEmpty() ? outcome : solve(bare(problem, given), given, new Reached());
     } catch (Refusal refused) {
       return refused.stopped();
     } catch (SolvedWriter.TooLarge | SolvedWriter.Unlayable unwritable) {
@@ -83,10 +98,67 @@ final class FixtureSolver implements Solver {
       List<FixtureRuns.Run> runs,
       Map<Position, Part> set) {}
 
-  private static Outcome solve(Problem problem) {
+  /// The problem with nothing in these cells.
+  private static Problem bare(Problem problem, Set<Position> cells) {
+    var shown = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);
+    cells.forEach(at -> shown.put(at, new BlockState("minecraft:air", Map.of())));
+    return new Reread(problem, shown);
+  }
+
+  /// The cells that the host empties which the fixtures may stand in all the same: those of its own
+  /// blocks that it takes down, such as a deck that comes down. The Engine says whose a block is,
+  /// and is asked only about the cells that a part would take.
+  private static Set<Position> givenUp(Problem problem, Reached first) {
+    if (first.refused.isEmpty()) {
+      return Set.of();
+    }
+    NaturalGround ground = NaturalGround.read(problem);
+    Map<Position, BlockState> taken = FixtureSpots.taken(problem);
+    Set<Position> blocks =
+        first.refused.stream()
+            .filter(at ->
+                taken.containsKey(at) && ground.kindOf(taken.get(at)) == NaturalGround.Kind.NONE)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+    if (blocks.isEmpty()) {
+      return Set.of();
+    }
+
+    var tried = new Reached();
+    try {
+      solve(bare(problem, blocks), blocks, tried);
+    } catch (Refusal refused) {
+      // As far as it got, it says which cells the parts would take.
+    }
+    var given = new LinkedHashSet<Position>();
+    var asked = new ArrayList<Position>();
+    blocks.stream()
+        .filter(tried.laid::contains)
+        .forEach(at -> {
+          if (first.record.wrote(at)) {
+            given.add(at);
+          } else {
+            asked.add(at);
+          }
+        });
+    if (!asked.isEmpty()) {
+      Name host = problem.element().element(StructureMembers.CARRIES.name());
+      problem
+          .builders(asked)
+          .forEach((at, builder) -> {
+            if (builder.element().equals(host)) {
+              given.add(at);
+            }
+          });
+    }
+    return given;
+  }
+
+  private static Outcome solve(Problem problem, Set<Position> given, Reached reached) {
     StructureRecord record = StructureRecord.ofFixtures(problem);
+    reached.record = record;
     SnapshotWorld before = record.before();
-    FixtureSpots spots = FixtureSpots.read(problem);
+    FixtureSpots read = FixtureSpots.read(problem);
+    FixtureSpots spots = given.isEmpty() ? read : read.givenUp(given);
     Element element = problem.element();
     Kit kit = element.kitOrDefault(StructureMembers.KIT);
     FixtureParts parts = FixtureParts.read(problem, kit, spots);
@@ -100,13 +172,15 @@ final class FixtureSolver implements Solver {
             spots.host(),
             spots.cleared(),
             taken -> stranded(problem, record, before, taken),
-            under -> givesWay(problem, record, before, under));
+            under -> givesWay(problem, record, before, under),
+            reached.refused);
     FixtureLimits limits = FixtureLimits.read(problem, spots.roadway());
     Function<Pouring, Layout> laying =
         pouring -> layout(spots, parts, link, world, limits, pouring);
 
     Watered watered = watered(problem, laying, world, record, before);
     Layout layout = watered.layout();
+    reached.laid = watered.lowered().cells().keySet();
     FixtureChanges changes =
         FixtureChanges.of(
             problem, world, record, states(watered.lowered()), watered.water().flooded());

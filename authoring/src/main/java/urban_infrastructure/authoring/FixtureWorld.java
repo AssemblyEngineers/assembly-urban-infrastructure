@@ -21,13 +21,15 @@ import org.assemblyengine.extension.api.space.Position;
 ///   cells taken, as the Engine judges it
 /// @param givesWay whether the block at a cell lets a falling one into its place, as the Engine
 ///   judges it
+/// @param refused takes each cell that a part was held off for the host emptying it
 record FixtureWorld(
     SnapshotWorld before,
     NaturalGround ground,
     Map<Position, BlockState> host,
     Set<Position> cleared,
     Function<Set<Position>, List<Position>> stranded,
-    Predicate<Position> givesWay) {
+    Predicate<Position> givesWay,
+    Set<Position> refused) {
   /// What a cell holds. A part may take air, a plant or natural ground, and nothing else.
   enum Holds {
     AIR,
@@ -41,7 +43,11 @@ record FixtureWorld(
   /// A cell that the host empties is the host's, like one it sets: its plan says what the cell
   /// holds, so a second element cannot use it.
   Holds holds(Position at) {
-    if (host.containsKey(at) || cleared.contains(at)) {
+    if (host.containsKey(at)) {
+      return Holds.BUILT;
+    }
+    if (cleared.contains(at)) {
+      refused.add(at);
       return Holds.BUILT;
     }
     Optional<BlockState> block = block(at);

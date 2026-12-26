@@ -16,9 +16,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Lowering;
+import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Name;
@@ -726,6 +728,100 @@ final class BridgeRecordTest {
         .filter(y -> site.block(16, y, 0).equals("minecraft:oak_log"))
         .boxed()
         .toList();
+  }
+
+  private static final Builder LAMPS = new Builder(new Name("lamps"), true);
+
+  /// A fence that an element put into a cell, as the Engine tells it.
+  private static void fence(BridgeSite site, Position at, Builder builder) {
+    site.put(at, new BlockState("minecraft:oak_fence", Map.of()));
+    site.builders.put(at, builder);
+  }
+
+  @Test
+  void takesACellThatAnElementThatFollowsItBuiltIn() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    fence(site, new Position(20, 64, 0), LAMPS);
+
+    Outcome outcome = site.solve();
+
+    assertTrue(outcome instanceof Solution, () -> ((Stopped) outcome).summary() + " " + site.asked);
+  }
+
+  @Test
+  void takesTheRoomOfASupportThatAFollowerBuiltIn() {
+    // No layout can place a support through the fence, so the solve never comes to its cells.
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    for (long x = 1; x < 40; x++) {
+      fence(site, new Position(x, 50, 0), LAMPS);
+    }
+
+    Outcome outcome = site.solve();
+
+    assertTrue(outcome instanceof Solution, () -> ((Stopped) outcome).summary() + " " + site.asked);
+  }
+
+  @Test
+  void keepsOutOfACellThatNoElementThatFollowsItBuiltIn() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    var at = new Position(20, 64, 0);
+    fence(site, at, new Builder(new Name("grade"), false));
+    BridgeSite placed = BridgeSite.straight("std_piers", 40);
+    placed.put(at, new BlockState("minecraft:oak_fence", Map.of()));
+
+    assertTrue(site.stopped().summary().contains("cells_allowed"), site.stopped().summary());
+    assertTrue(placed.stopped().summary().contains("cells_allowed"), placed.stopped().summary());
+  }
+
+  @Test
+  void solvesOverAFollowersBlockWhereItBuiltBefore() {
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40));
+    var at = new Position(20, 64, 0);
+    fence(site, at, LAMPS);
+
+    assertTrue(site.solve() instanceof Solution);
+    site.builders.clear();
+    assertTrue(site.solve() instanceof Stopped);
+  }
+
+  @Test
+  void expectsTheFollowersBlockWhereItGivesTheGroundBack() {
+    // A bore with a fixture in it, which is rock again once the tunnel has moved away.
+    BridgeSite site = TunnelCoverTest.tunnel("std_bored", 84);
+    site.build(TunnelCoverTest.accept(site, bored(site)));
+    Position at =
+        site.changes().entrySet().stream()
+            .filter(cell -> cell.getValue().equals("minecraft:air"))
+            .map(Map.Entry::getKey)
+            .min(FixtureChanges.ORDER)
+            .orElseThrow();
+    fence(site, at, LAMPS);
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+
+    Solved moved = TunnelCoverTest.accept(site, bored(site));
+
+    assertEquals(
+        List.of("minecraft:oak_fence to minecraft:stone"),
+        moved.cells().stream()
+            .filter(cell -> cell.at().equals(at))
+            .map(cell -> cell.expected().block() + " to " + cell.part().content().block())
+            .toList(),
+        at + " " + site.asked);
+  }
+
+  private static Solution bored(BridgeSite site) {
+    Outcome outcome = new StructureSolver(TunnelStructure::read).solve(site.problem(), null);
+    assertTrue(outcome instanceof Solution, () -> ((Stopped) outcome).summary() + " " + site.asked);
+    return (Solution) outcome;
+  }
+
+  @Test
+  void asksWhoBuiltNothingWhereNothingStopsIt() {
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40));
+
+    site.accept(site.solved());
+
+    assertEquals(List.of(), site.asked);
   }
 
   @Test

@@ -74,6 +74,21 @@ public final class StructureSolver implements Solver {
 
   @Override
   public Outcome solve(Problem problem, Job job) {
+    var followers = new Followers(problem);
+    while (true) {
+      var met = new Followers.Met();
+      Outcome outcome = attempt(followers, met);
+      // A block of an element that follows may be what stopped the solve. That element gives its
+      // blocks up, so the solve is made again without them.
+      if (!(outcome instanceof Stopped stopped) || !followers.find(met.cells(stopped))) {
+        return outcome;
+      }
+    }
+  }
+
+  /// Solves once, and tells `met` where it has been.
+  private Outcome attempt(Followers followers, Followers.Met met) {
+    Problem problem = followers.seen();
     try {
       StructureRecord record = StructureRecord.open(problem);
       SnapshotWorld before = HostBlocks.over(problem, record.before());
@@ -89,7 +104,10 @@ public final class StructureSolver implements Solver {
       if (!design.replaces().isEmpty() || design.runsWater()) {
         record = record(problem, design);
       }
-      return solve(context, record);
+      met.problem = problem;
+      met.replaces = design.replaces();
+      met.ground = context.ground();
+      return solve(context, record, followers, met);
     } catch (Refusal refused) {
       return refused.stopped();
     } catch (SolvedWriter.TooLarge | SolvedWriter.Unlayable unwritable) {
@@ -113,7 +131,11 @@ public final class StructureSolver implements Solver {
   }
 
   /// Lays the design out and holds what the Engine lowers it to, then finishes it.
-  private static Outcome solve(StructureContext context, StructureRecord record) {
+  private static Outcome solve(
+      StructureContext context,
+      StructureRecord record,
+      Followers followers,
+      Followers.Met reached) {
     Problem problem = context.problem();
     StructureDesign design = context.design();
     Optional<Stopped> unlaid = design.stopped();
@@ -131,6 +153,8 @@ public final class StructureSolver implements Solver {
       return new Stopped(reason, List.of(stop));
     }
     var lowered = (Lowered) lowering;
+    reached.used.addAll(lowered.cells().keySet());
+    reached.used.addAll(design.emptied());
     design.requireLaid(layout, lowered);
     Lowered open = lowered;
     TypeLayout closed =
@@ -155,12 +179,16 @@ public final class StructureSolver implements Solver {
     }
     design.require(layout, lowered);
     design.requireSite(context, record, layout, lowered);
-    return finish(context, record, layout, lowered);
+    return finish(context, record, followers, layout, lowered);
   }
 
   /// Settles the water and what else changes, checks the finished cells and writes the answer.
   private static Outcome finish(
-      StructureContext context, StructureRecord record, TypeLayout layout, Lowered lowered) {
+      StructureContext context,
+      StructureRecord record,
+      Followers followers,
+      TypeLayout layout,
+      Lowered lowered) {
     Problem problem = context.problem();
     StructureDesign design = context.design();
 
@@ -195,7 +223,7 @@ public final class StructureSolver implements Solver {
 
     ByteBuffer formation = formation(design, record, layout, lowered);
     var cells = new ArrayList<SolvedCell>(laid);
-    cells.addAll(changes.cells());
+    changes.cells().forEach(cell -> cells.add(followers.guarded(cell)));
     ByteBuffer file =
         SolvedWriter.write(
             REVISION,

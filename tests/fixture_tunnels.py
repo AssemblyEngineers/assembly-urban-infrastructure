@@ -11,6 +11,7 @@ import functools
 import json
 import math
 import shutil
+from types import SimpleNamespace
 
 from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import run, solve_stale
@@ -1461,6 +1462,58 @@ def a_covered_mouth_over_low_ground(runtime, target):
     print("kept a covered mouth open over low ground")
 
 
+def parts_in_a_bore_leave_its_tunnel_solvable(runtime, target):
+    """Posts are built on the verges of a bored tunnel, which empties the cells that they stand in.
+    The tunnel is solved again over them, since the receipt of their apply says who built them."""
+    verged = """tunnel_type verged {
+  method = bored
+  clear_height = 7
+  min_cover = 2
+  lining = [
+    { part = lining },
+    { part = lining where = roof },
+    { part = invert where = floor }
+  ]
+  guides = [{ name = verge side = both across = 1 up = 0 }]
+  slots = [{ name = verge follows = verge across = -1 }]
+}
+"""
+    design = verged + tunnel(((6, -56, 16), (41, -56, 16)), "type = verged")
+    posts = "fixtures posts {\n  carries = tube\n  slot = verge\n  part = bollard\n  every = 8\n}\n"
+
+    def rock(land):
+        land.ground(lambda x, z: -40, lambda x, z: -44)
+
+    with private_site(target) as site:
+        ground = Ground(runtime, site, rock)
+
+        def build():
+            event = run(ground.ae, site, "plan", *ground.inputs)[-1]
+            assert event["event"] == "finished", event
+            cells = {tuple(c["at"]): c.get("to", AIR) for c in planned_cells(site / event["path"])}
+            if cells:
+                fixture_apply.apply(
+                    SimpleNamespace(ae=ground.ae, site=site, inputs=ground.inputs),
+                    event["plan_id"])
+                ground.inputs = with_hand_built(site, ground.inputs, cells)
+            return cells
+
+        ground.write(design)
+        ground.accept()
+        build()
+        ground.write(posts, "posts.ae")
+        ground.accept()
+        stood = {at for at, to in build().items() if to["block"] == "minecraft:dark_oak_fence"}
+        assert stood, "no post was built"
+        one = ("tube", "--component", "urban_infrastructure", "--solver", "tunnel")
+        result = run(ground.ae, site, "solve", *one, *ground.inputs)[-1]["result"]
+        assert result["outcome"] == "done", result
+        accept_solution(site, result, "tube", STRUCTURE_FILES, "tunnel.ae")
+        ground.accept()
+        assert not stood & set(build()), "the plan changes a post"
+    print("solved a tunnel again with posts built in its bore")
+
+
 TUNNEL_CHECKS = (
     *(functools.partial(portals, shape) for shape in PORTAL_CASES),
     a_road_through_portals,
@@ -1472,6 +1525,7 @@ TUNNEL_CHECKS = (
     under_tall_plants,
     hillside_of_tall_plants,
     bored_between_two_covered_ends,
+    parts_in_a_bore_leave_its_tunnel_solvable,
     one_opening_in_a_column,
     a_covered_road,
     water_over_a_box,

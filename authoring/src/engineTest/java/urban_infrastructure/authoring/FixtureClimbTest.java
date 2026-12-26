@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -183,7 +184,8 @@ final class FixtureClimbTest {
             deck.cells(),
             Set.of(),
             _ -> List.of(),
-            _ -> false);
+            _ -> false,
+            new TreeSet<>());
     var limits =
         new FixtureLimits(
             EngineSite.BOX, new KeepOut(new Name("lamps"), List.of(), List.of()), Map.of(), 4);

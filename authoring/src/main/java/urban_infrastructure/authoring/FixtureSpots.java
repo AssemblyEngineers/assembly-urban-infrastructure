@@ -38,6 +38,7 @@ import org.assemblyengine.extension.api.space.Side;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.HostSlots;
 import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SolvedSlotPoint;
 import urban_infrastructure.SolvedSupport;
@@ -376,6 +377,25 @@ record FixtureSpots(
       return SolvedSupport.LEFT;
     }
     return across > 0 ? SolvedSupport.RIGHT : SolvedSupport.CENTER;
+  }
+
+  /// These spots with the cells that the host gives up to the fixtures not counted as emptied.
+  FixtureSpots givenUp(Set<Position> given) {
+    var still = new TreeSet<>(cleared);
+    still.removeAll(given);
+    return new FixtureSpots(
+        corners, radii, stations, first, last, spots, host, still, roadway, source);
+  }
+
+  /// The block that the host of the slot takes out of each cell that it empties one by one.
+  static Map<Position, BlockState> taken(Problem problem) {
+    var taken = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);
+    for (SolvedCell cell : slots(problem, problem.element().element(CARRIES)).cells()) {
+      if (cell.part() == null && cell.expected() != null) {
+        taken.put(cell.at(), cell.expected());
+      }
+    }
+    return taken;
   }
 
   private static FixtureSpots atSlot(Problem problem) {

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import earthworks.authoring.NaturalGround;
 import java.lang.reflect.Proxy;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,7 +28,9 @@ final class FixtureWorldTest {
                 (_, _, _) -> {
                   throw new IllegalStateException("not captured");
                 });
-    var world = new FixtureWorld(unknown, null, Map.of(), Set.of(), _ -> List.of(), _ -> false);
+    var world =
+        new FixtureWorld(
+            unknown, null, Map.of(), Set.of(), _ -> List.of(), _ -> false, new HashSet<>());
 
     assertEquals(FixtureWorld.Holds.BUILT, world.holds(new Position(0, 40, 0)));
   }
@@ -50,7 +53,8 @@ final class FixtureWorldTest {
             _ -> List.of(),
             _ -> {
               throw new AssertionError("asked");
-            });
+            },
+            new HashSet<>());
     var post = new BlockState("minecraft:oak_fence", Map.of());
 
     assertEquals(true, world.bears(crate, post));
@@ -67,7 +71,8 @@ final class FixtureWorldTest {
             Map.of(chest, new BlockState("minecraft:chest", Map.of())),
             Set.of(),
             _ -> List.of(),
-            _ -> false);
+            _ -> false,
+            new HashSet<>());
 
     assertEquals(true, world.bears(chest, new BlockState("minecraft:oak_fence", Map.of())));
     assertEquals(false, world.bears(chest, new BlockState("minecraft:torch", Map.of())));
@@ -95,7 +100,8 @@ final class FixtureWorldTest {
             _ -> List.of(),
             _ -> {
               throw new AssertionError("asked");
-            });
+            },
+            new HashSet<>());
     var post = new BlockState("minecraft:oak_fence", Map.of());
 
     assertEquals(true, world.bears(held, post));

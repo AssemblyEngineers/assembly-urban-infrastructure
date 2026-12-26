@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Lowering;
@@ -152,6 +153,12 @@ final class FixtureSite {
   final Map<String, ByteBuffer> files = new HashMap<>();
   final Map<String, ByteBuffer> stores = new HashMap<>();
 
+  /// The cells that an element of the design built, as the Engine answers for them.
+  final Map<Position, Builder> builders = new HashMap<>();
+
+  /// The cells asked about, a list for each question.
+  final List<List<Position>> asked = new ArrayList<>();
+
   /// The solved file of `arch`, or null when it has not been solved.
   ByteBuffer arch;
 
@@ -271,6 +278,14 @@ final class FixtureSite {
     return new BlockState(block.block(), properties);
   }
 
+  private Map<Position, Builder> answered(List<?> positions) {
+    List<Position> cells = positions.stream().map(Position.class::cast).toList();
+    asked.add(cells);
+    var answered = new LinkedHashMap<Position, Builder>();
+    cells.stream().filter(builders::containsKey).forEach(at -> answered.put(at, builders.get(at)));
+    return answered;
+  }
+
   /// Keeps the files that an editor saves of a solve.
   void save(Solution solution) {
     files.put("solved", solution.data());
@@ -329,6 +344,7 @@ final class FixtureSite {
               case "protections" -> protections;
               case "setting" -> none;
               case "world" -> snapshot();
+              case "builders" -> answered((List<?>) arguments[0]);
               case "stranded" ->
                   arguments.length > 1
                       ? stranded((List<?>) arguments[0], replacements(arguments[1]))

@@ -2508,17 +2508,26 @@ A structure does not know what stands on it. When a bridge with parts built on i
 `ae solve --stale` solves both: the bridge's review counts the blocks of the parts that would lose
 what holds them, the fixtures' solve takes the parts from their old places with the snow and the
 plants that rest on them, and one plan moves both. Accept the two together. With only the bridge
-accepted, `ae plan` refuses, since the fixtures are stale. Where `ae solve --stale` refuses too,
-with `AE4090`, put `data/` back as it was before the solve, and solve again with `--stale`.
+accepted, `ae plan` refuses, since the fixtures are stale.
 
-Two kinds of move need more than that. A structure never replaces a block that is not its own, so a
-move that puts one of its blocks where a part stands, as a raised deck does, stops the structure's
-solve at `cells_allowed`. A move that puts a support there can stop it sooner, with no layout,
-because the part is `neither known natural ground nor named in crosses`. Such a move takes two
-plans: one that takes the parts away with a `keep` box over them, which takes the [snow and
-plants](#why-a-solve-stops) on them too, and one that moves the structure and places them again. Where
-a new place lies over a block that is still built, as under a lowered deck, the part is skipped as
-`overlaps_built` until the plan has been applied and the fixtures are solved again.
+A structure never replaces a block that somebody else built, so it asks the Engine who built a
+block that stands in its way. Where an element that follows the structure did, as fixtures do
+through `carries`, the structure takes the cell and the fixtures give the block up in the same
+plan. Fixtures ask the same of a cell that their host empties, so that a lamp can come down to
+where a deck was. A bridge or a wall with parts on it, or a tunnel with parts in its bore, is so
+raised, lowered or moved with one `ae solve --stale` and one plan. A part whose new place is still
+rock or soil that the move takes out, as where a tunnel moves sideways, is skipped as
+`overlaps_built` until that plan has been applied, as parts planned with a new tunnel are. Anybody
+else's block still stops the solve and is named.
+
+The Engine knows who built a block from what `ae apply` records. Where it cannot tell, a move that
+puts a block of the structure where a part stands, as a raised deck does, stops the structure's
+solve at `cells_allowed`, or with no layout because the part is
+`neither known natural ground nor named in crosses`. Such a move takes two plans: one that takes
+the parts away with a `keep` box over them, which takes the
+[snow and plants](#why-a-solve-stops) on them too, and one that moves the structure and places them
+again. A new place over a block that is still built is then skipped as `overlaps_built` until the
+plan has been applied and the fixtures are solved again.
 
 A block that somebody put on a part, such as a torch on a lamp, is counted in the fixtures' review
 in the same way when the part goes, and the plan judges it.
@@ -2598,7 +2607,7 @@ protections and roadway as the part is.
 | `no_blocks` | The part that stands there, named by `part` or by an `else`, has no blocks |
 | `in_water` | It would stand in water, or on it |
 | `would_pour` | A block of it would be a new source of water that could pour out |
-| `overlaps_built` | It would replace a built block, or use a cell that the host sets or clears |
+| `overlaps_built` | It would replace a built block, or use a cell that the host sets or clears, unless the host takes down a block of its own there |
 | `in_tree` | It would replace a log or leaves of a tree |
 | `holds_block` | It would take a block that another, which is no plant but a vine, stands on or hangs from |
 | `overlaps_part` | It would overlap a part placed before it |

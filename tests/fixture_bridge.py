@@ -10,7 +10,7 @@ import json
 from types import SimpleNamespace
 
 import fixture_apply
-from fixture_acceptance import accept_solution, solved_payload
+from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import run, solve_stale
 from fixture_capture import (
     AIR,
@@ -903,6 +903,46 @@ def its_own_logs_in_a_felled_trunk(runtime, target):
         assert not logs(site, inputs), logs(site, inputs)
 
 
+def parts_move_with_their_bridge(runtime, target):
+    """A bridge with lamps built on it is raised, lowered and raised again, each time with one
+    stale solve and one plan. The bridge takes the cells that the lamps stand in, and the lamps those
+    of the deck that the bridge takes down, since the receipts of the apply before tell who built
+    what. No block of a lamp is left at an old place."""
+    ae = runtime / "ae"
+    lamps = "fixtures lamps {\n  carries = arch\n  slot = parapet\n  part = lamp_single\n  every = 8\n}\n"
+    designs = {"arch": ("bridge.ae", BRIDGE_FILES), "lamps": ("bridge.ae", STRUCTURE_FILES)}
+    lamp_blocks = ("minecraft:dark_oak_fence", "minecraft:lantern")
+
+    def design(height):
+        return own("arch", 16, "type = std_piers", height=height) + lamps
+
+    with private_site(target) as site:
+        prepare(site, design(DECK))
+        inputs = selectors(site)
+        written = set()
+
+        def build(height):
+            """Solve, plan and apply, and give where the blocks of lamps then are."""
+            nonlocal inputs
+            (site / "bridge.ae").write_text(design(height))
+            solve_and_accept(ae, site, inputs, designs)
+            event = run(ae, site, "plan", *inputs)[-1]
+            assert event["event"] == "finished" and event["findings"] == [], event
+            placed = {tuple(c["at"]): c.get("to", AIR) for c in planned_cells(site / event["path"])}
+            fixture_apply.apply(SimpleNamespace(ae=ae, site=site, inputs=inputs), event["plan_id"])
+            inputs = with_hand_built(site, inputs, placed)
+            written.update(placed)
+            captured = json.loads((site / ".ae/snapshots" / (inputs[3] + ".json")).read_bytes())
+            return {at for at in written if block_in(captured, at) in lamp_blocks}
+
+        first = build(DECK)
+        assert first
+        for up in (1, -1, 0):
+            found = build(DECK + up)
+            moved = {(x, y + up, z) for x, y, z in first}
+            assert found == moved, (up, sorted(found - moved), sorted(moved - found))
+
+
 def block_in(snapshot, at):
     """The block that a capture holds at a position."""
     x, y, z = at
@@ -1637,6 +1677,7 @@ BRIDGE_CHECKS = (
     a_tree_an_earthwork_felled_too,
     a_tree_only_the_bridge_felled,
     its_own_logs_in_a_felled_trunk,
+    parts_move_with_their_bridge,
     arches_solved_again_save_the_same_bytes,
     open_ends_and_legs_in_the_air,
     a_low_beam_and_a_gap,

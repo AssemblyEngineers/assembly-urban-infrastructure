@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Name;
@@ -168,6 +169,39 @@ final class FixtureSlotTest {
     assertEquals(
         List.of("4 0 overlaps_built", "8 0 overlaps_built"),
         FixtureSite.skips(solved, Fixtures.PART_ENTRY));
+  }
+
+  /// Lamps on a wall that takes down a block of its own where the first of them goes.
+  private static FixtureSite onALoweredWall() {
+    var given = at(4, 42, 0);
+    var site = lamps(wall(List.of(), 0, List.of(given, at(9, 45, 0))), "rail");
+    site.blocks.put(given, "minecraft:stone_bricks");
+    site.lamps.put("to", 8L);
+    return site;
+  }
+
+  @Test
+  void aPartStandsInACellThatItsHostBuiltAndTakesDown() {
+    var site = onALoweredWall();
+    site.builders.put(at(4, 42, 0), new Builder(new Name("arch"), false));
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(List.of(), FixtureSite.skips(solved, Fixtures.PART_ENTRY));
+    assertTrue(FixtureSite.set(solved, Fixtures.PART_TAG).contains(at(4, 42, 0)));
+    assertEquals(List.of(List.of(at(4, 42, 0))), site.asked);
+  }
+
+  @Test
+  void aPartKeepsOutOfACellThatItsHostClearsAndDidNotBuild() {
+    var placed = onALoweredWall();
+    var others = onALoweredWall();
+    others.builders.put(at(4, 42, 0), new Builder(new Name("grade"), false));
+
+    for (FixtureSite site : List.of(placed, others)) {
+      assertEquals(
+          List.of("4 0 overlaps_built"), FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY));
+    }
   }
 
   @Test
