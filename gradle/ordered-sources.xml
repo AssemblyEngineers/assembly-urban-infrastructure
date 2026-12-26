@@ -5,7 +5,7 @@
 <module name="Checker">
     <module name="TreeWalker">
         <module name="RegexpSinglelineJava">
-            <property name="format" value="\b(Set|Map)(\.|::)copyOf\b|\btoUnmodifiable(Set|Map)\b"/>
+            <property name="format" value="\b(Set|Map)(\.|::)(&lt;[^()]*&gt;)?copyOf\b|\btoUnmodifiable(Set|Map)\b"/>
             <property name="ignoreComments" value="true"/>
             <property name="message" value="The JDK orders this copy anew at every start, and a loop over it that stops early reads other blocks each time. Use a sorted or linked collection."/>
         </module>
