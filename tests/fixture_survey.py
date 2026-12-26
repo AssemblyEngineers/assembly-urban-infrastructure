@@ -20,7 +20,7 @@ from fixture_bridge import BRIDGE_FILES, CHECKED, bridge, solve_and_accept
 from fixture_capture import planned_cells, save_capture
 from fixture_kits import with_hand_built
 import fixture_long_spans as spans
-from fixture_publication import private_site
+from fixture_parallel import on_private_site
 from proof import terrain as proof
 import shipped_kits
 
@@ -447,15 +447,6 @@ def modded_block(ae, site):
     assert "AE2601" in summary and proof.MODDED in summary, summary
 
 
-def on_private_sites(check):
-    def run_check(runtime, target):
-        with private_site(target) as site:
-            check(runtime / "ae", site)
-
-    run_check.__name__ = check.__name__
-    return run_check
-
-
 def shipped_types_copy(ae, site):
     _, found = shipped_copies(ae, site)
     for name, far in found.items():
@@ -466,7 +457,7 @@ def shipped_types_copy(ae, site):
 
 COPY_STYLE_CHECKS = tuple(
     map(
-        on_private_sites,
+        on_private_site,
         (built_bents, shipped_types_copy, nothing_built, same_twice, modded_block),
     )
 )
