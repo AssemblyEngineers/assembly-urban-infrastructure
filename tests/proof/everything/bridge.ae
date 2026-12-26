@@ -3,8 +3,8 @@
 #
 # The case's line ends at x 71 and 104, a column outside the valley. There the earthwork cuts the
 # ground under the road down a block and lays soil where the abutment had rock, so the solve after
-# the build takes each abutment a block deeper and that plan is not empty. The ends are a station or
-# two down the valley's sides instead, where the earthwork cuts nothing under them.
+# the build takes each abutment a block deeper and that plan is not empty. The ends are on the sides
+# of the valley instead, where the earthwork cuts nothing under them.
 bridge crossing {
   carries = street
   from_at = [73, 4, 32]

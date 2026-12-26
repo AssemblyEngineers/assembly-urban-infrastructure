@@ -1,9 +1,10 @@
 # The earthwork under every structure. It takes the road's bed down to the road, and behind the wall
 # it fills a bank up to the wall's top, between the wall's two returns.
 #
-# The ends of the cut and the faces of the ridge are sheer, the last of them 13 blocks over the
-# road's bed. A gentler slope than that stops the solve at the cut's ends or cuts the ridge's faces
-# back over the tunnel.
+# The faces of the ridge are sheer, 12 blocks in one column, so a slope below 12 stops the solve.
+# The road holds the column before each portal a block down, which makes 13 there: at 12 the
+# earthwork cuts each face back a column over the tunnel, and the tunnel's next solve stops for its
+# cover. The slopes are 13 here, which leaves the faces as they are.
 earthwork grade {
   areas = [
     { box = { min = [26, -16, 8] max = [204, 36, 56] } }
