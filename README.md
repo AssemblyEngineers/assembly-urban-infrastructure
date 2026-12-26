@@ -1655,7 +1655,9 @@ that level:
   the front is followed level and down, and must not reach the back. Natural ground stops it, and so
   does a full block that stands there, such as a wall that is built. What the wall itself sets past
   its end, such as a return, does not count, so a wall cannot tie its own end. A post or a short
-  wall against the end does not tie it either, since water goes round it. A wall that is only
+  wall against the end does not tie it either, since water goes round it. Nor does a wall built
+  across the end, however long, where it is less than four blocks thick and there is open space
+  beyond it, since what is beyond is within those four blocks. A wall that is only
   planned is not seen, so build it first. A block that an element wrote which follows the wall, such
   as the water or the ground of an earthwork that lists it in `fits`, opens no end: that element is
   solved after the wall and answers for its own water. A cell that it dug to air has no such record,
