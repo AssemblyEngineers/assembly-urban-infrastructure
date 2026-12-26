@@ -76,8 +76,7 @@ final class DrawnSite {
 
     select(window, "arch");
     window.press("solve-stale");
-    var start = UrbanInfrastructureHostTest.startOfPreview(window);
-    onEdt(start::doClick);
+    UrbanInfrastructureHostTest.startPreview(window);
     window.run("proposal.accept");
     var solved = window.site.resolve("data/solved");
     window.await(

@@ -313,9 +313,9 @@ class UrbanInfrastructureHostTest {
     PALETTE.start(window, "solve", "Solve");
     cancel(window, startOfPreview(window));
     TOOLBAR.start(window, "solve", "Solve");
-    var start = startOfPreview(window);
+    startOfPreview(window);
     assertFalse(Files.exists(solved));
-    onEdt(start::doClick);
+    startPreview(window);
     window.run("proposal.accept");
 
     window.await(() -> Files.exists(solved), "the accepted solution");
@@ -612,15 +612,32 @@ class UrbanInfrastructureHostTest {
     return edt(() -> previewButtons(window).findFirst().orElseThrow());
   }
 
+  /// Starts what the preview shows. If the design was checked again since the preview opened,
+  /// Studio answers the first press by showing what changed, so this presses until the preview is
+  /// gone, as a builder would.
+  static void startPreview(HostWindow window) throws Exception {
+    startOfPreview(window);
+    window.await(
+        () -> {
+          previewButtons(window).findFirst().ifPresent(AbstractButton::doClick);
+          return previewCards(window).isEmpty();
+        },
+        "a started solve");
+  }
+
   /// The button of the waiting preview card that starts what it shows.
   private static Stream<AbstractButton> previewButtons(HostWindow window) {
-    return HostWindow.all(window.view, JPanel.class, panel -> isPreviewCard(panel)).stream()
+    return previewCards(window).stream()
         .flatMap(card ->
             HostWindow.all(
                 card,
                 AbstractButton.class,
                 button -> "Solve".equals(button.getText()) && !Buttons.isBlocked(button))
                 .stream());
+  }
+
+  private static List<JPanel> previewCards(HostWindow window) {
+    return HostWindow.all(window.view, JPanel.class, panel -> isPreviewCard(panel));
   }
 
   private static boolean isPreviewCard(JPanel panel) {
