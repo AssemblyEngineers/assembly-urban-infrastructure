@@ -45,7 +45,21 @@ kit plain_stone {
     lamp_post = "minecraft:dark_oak_fence"
     lamp_head = "minecraft:lantern"
   }
-  legend = { d = deck c = curb p = parapet w = wall b = band k = coping n = plinth f = footing l = lining i = invert o = floor s = sill g = gate }
+  legend = {
+    d = deck
+    c = curb
+    p = parapet
+    w = wall
+    b = band
+    k = coping
+    n = plinth
+    f = footing
+    l = lining
+    i = invert
+    o = floor
+    s = sill
+    g = gate
+  }
 }
 
 # Hangs the deck of std_arch and std_suspension. Iron bars and not chains: the post of a parapet wall

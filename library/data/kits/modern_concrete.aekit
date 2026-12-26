@@ -43,7 +43,21 @@ kit modern_concrete {
     lamp_post = "minecraft:iron_bars"
     lamp_head = "minecraft:sea_lantern"
   }
-  legend = { d = deck c = curb p = parapet w = wall b = band k = coping n = plinth f = footing l = lining i = invert o = floor s = sill g = gate }
+  legend = {
+    d = deck
+    c = curb
+    p = parapet
+    w = wall
+    b = band
+    k = coping
+    n = plinth
+    f = footing
+    l = lining
+    i = invert
+    o = floor
+    s = sill
+    g = gate
+  }
 }
 
 # Hangs the deck of std_arch and std_suspension. A level one lies along the path, however it runs.
