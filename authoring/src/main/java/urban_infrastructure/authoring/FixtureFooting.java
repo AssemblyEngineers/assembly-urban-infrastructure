@@ -67,13 +67,10 @@ final class FixtureFooting {
   /// piston that faces up would push the part. A foot that needs the block under it, such as a
   /// torch, stands only on a full top.
   static boolean carries(NaturalGround ground, BlockState under, BlockState foot) {
-    if (!solid(ground).test(under.block()) || !topped(under)) {
-      return false;
-    }
-    if (listed(ground, under.block())) {
-      return true;
-    }
-    return !pushes(under) && (!HeldBlocks.stands(foot) || fullTop(under));
+    return solid(ground).test(under.block())
+        && topped(under)
+        && !pushes(under)
+        && (!HeldBlocks.stands(foot) || fullTop(under));
   }
 
   /// Which blocks a part can stand on in some state, by their ids. The check, which is given ids

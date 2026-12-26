@@ -388,6 +388,48 @@ final class FixtureSolverTest {
   }
 
   @Test
+  void aPartBuiltWhereNothingHoldsTheCellsUpStandsInTheNextSolveToo() {
+    var site = FixtureSite.path(48);
+    site.replaceable.add("garden:reeds");
+    site.floating.add(at(24, 41, 0));
+    site.states.put(at(24, 40, 0), new BlockState("garden:reeds", Map.of()));
+    site.build(site.solved());
+
+    assertEquals(List.of(), FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
+  @Test
+  void aRegistryWithoutSandHasNothingAsked() {
+    var site = FixtureSite.path(48);
+    site.unlisted.add("minecraft:sand");
+
+    assertEquals(List.of(), skipsUnder(site, "minecraft:barrel"));
+    assertEquals(List.of(), site.queries);
+  }
+
+  @Test
+  void theEngineIsAskedOfNoCellOutsideTheSite() {
+    var over = FixtureSite.path(48);
+    over.lamps.put("path", List.of(at(0, 127, 0), at(48, 127, 0)));
+    over.states.put(at(24, 127, 0), new BlockState("minecraft:barrel", Map.of()));
+    var column = FixtureSite.path(48);
+    column.lamps.put("path", List.of(at(0, 126, 0), at(48, 126, 0)));
+    column.states.put(at(24, 126, 0), new BlockState("minecraft:barrel", Map.of()));
+    column.states.put(at(24, 127, 0), new BlockState("minecraft:stone", Map.of()));
+
+    over.solved();
+    column.solved();
+
+    assertEquals(List.of(), over.queries);
+    assertTrue(
+        !column.queries.isEmpty()
+            && column.queries.stream()
+                .flatMap(query -> query.keySet().stream())
+                .allMatch(at -> HostLine.contains(FixtureSite.BOUNDS, at)),
+        column.queries.toString());
+  }
+
+  @Test
   void theEngineIsAskedOfNoBlockThatIsListed() {
     var site = FixtureSite.path(48);
 

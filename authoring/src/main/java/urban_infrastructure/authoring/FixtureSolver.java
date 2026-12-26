@@ -380,20 +380,43 @@ final class FixtureSolver implements Solver {
   /// Whether the block at a cell lets a falling one into its place, as the Engine judges by its
   /// registry: air, a fluid, fire and a block that it has as replaceable do. A block of sand is put
   /// over the cell and asked after. Stone is put there too: where nothing holds the cells up, both
-  /// are left on nothing, and then the Engine has not said.
+  /// are left on nothing, and then the Engine has not said. It counts stone as left on nothing only
+  /// with a block where there was air, which the cell over the column is once a part stands there.
   private static boolean givesWay(Problem problem, SnapshotWorld before, Position under) {
-    var over = new Position(under.x(), under.y() + 1, under.z());
-    return StructureBlocks.block(before, over).isPresent()
-        && isLeft(problem, over, "minecraft:sand")
-        && !isLeft(problem, over, "minecraft:stone");
+    Position over = up(under);
+    if (StructureBlocks.block(before, over).isEmpty()
+        || !isLeft(problem, List.of(over), "minecraft:sand")) {
+      return false;
+    }
+
+    Position top = over;
+    while (filled(problem.world(), top)) {
+      top = up(top);
+    }
+    boolean known = StructureBlocks.block(problem.world(), top).isPresent();
+    return !isLeft(problem, known ? List.of(over, top) : List.of(over), "minecraft:stone");
   }
 
-  /// Whether a block put at a cell would be left with nothing to hold it. A registry without the
-  /// block says nothing.
-  private static boolean isLeft(Problem problem, Position at, String block) {
+  private static Position up(Position at) {
+    return new Position(at.x(), at.y() + 1, at.z());
+  }
+
+  private static boolean filled(SnapshotWorld world, Position at) {
+    return StructureBlocks.block(world, at)
+        .filter(there -> !SupportBlocks.AIR.contains(there.block()))
+        .isPresent();
+  }
+
+  /// Whether a block put in each of some cells would leave the first of them with nothing to hold
+  /// it. A registry without the block says nothing.
+  private static boolean isLeft(Problem problem, List<Position> cells, String block) {
     return problem
         .defaultBlockState(block)
-        .map(put -> problem.stranded(List.of(), Map.of(at, put)).contains(at))
+        .map(state -> {
+          var put = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);
+          cells.forEach(at -> put.put(at, state));
+          return problem.stranded(List.of(), put).contains(cells.getFirst());
+        })
         .orElse(false);
   }
 

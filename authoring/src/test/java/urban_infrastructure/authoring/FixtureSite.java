@@ -101,6 +101,9 @@ final class FixtureSite {
   /// The blocks that the registry has as replaceable, which a block that falls goes into.
   final Set<String> replaceable = new HashSet<>();
 
+  /// The blocks of those a solve asks after that the registry lacks.
+  final Set<String> unlisted = new HashSet<>();
+
   /// The cells that nothing holds up, so any block put in one is left on nothing.
   final Set<Position> floating = new HashSet<>();
 
@@ -306,11 +309,11 @@ final class FixtureSite {
             });
   }
 
-  private static Optional<BlockState> defaultState(String block) {
+  private Optional<BlockState> defaultState(String block) {
     if (!block.equals("minecraft:sand") && !block.equals("minecraft:stone")) {
       throw new UnsupportedOperationException(block);
     }
-    return Optional.of(new BlockState(block, Map.of()));
+    return Optional.of(new BlockState(block, Map.of())).filter(_ -> !unlisted.contains(block));
   }
 
   @SuppressWarnings("unchecked")
@@ -323,9 +326,8 @@ final class FixtureSite {
   /// A block is left on nothing where something that held it is taken and no other cell that holds
   /// it keeps a block, the old one or one that is put there.
   private List<Position> stranded(List<?> gone, Map<Position, BlockState> put) {
-    if (gone.isEmpty() && put.size() == 1) {
-      var only = put.entrySet().iterator().next();
-      return left(only.getKey(), only.getValue()) ? List.of(only.getKey()) : List.of();
+    if (gone.isEmpty()) {
+      return put.keySet().stream().filter(at -> left(at, put)).toList();
     }
     return hung.entrySet().stream()
         .filter(block -> block.getValue().stream().anyMatch(gone::contains))
@@ -339,14 +341,16 @@ final class FixtureSite {
         .toList();
   }
 
-  /// Whether one block put at a cell would be left with nothing to hold it: in a cell that nothing
-  /// holds up, or as sand over a block that gives way.
-  private boolean left(Position at, BlockState put) {
-    if (floating.contains(at)) {
+  /// Whether a block put at a cell would be left with nothing to hold it: as sand over a block that
+  /// gives way, or in a cell that nothing holds up, which the Engine counts only where one of the
+  /// blocks put takes the place of air.
+  private boolean left(Position at, Map<Position, BlockState> put) {
+    if (floating.contains(at)
+        && put.keySet().stream().anyMatch(cell -> block(cell).equals("minecraft:air"))) {
       return true;
     }
     String under = block(new Position(at.x(), at.y() - 1, at.z()));
-    return put.block().equals("minecraft:sand")
+    return put.get(at).block().equals("minecraft:sand")
         && (replaceable.contains(under) || under.equals("minecraft:air"));
   }
 
