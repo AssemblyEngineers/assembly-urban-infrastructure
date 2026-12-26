@@ -12,6 +12,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.LongStream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -247,7 +248,10 @@ final class SupportJudge {
   /// names, where the look under the deck says nothing. A leg or a footing stands in its column, so
   /// nothing built may be anywhere under the deck there, whatever height its own blocks end at.
   /// Under a cap, natural ground has to lie between what is built and the cap's lowest block, and a
-  /// cap over something that `crosses` names passes over it as the deck does.
+  /// cap over something that `crosses` names passes over it as the deck does. A cap that reaches
+  /// past the deck passes over what stands in the open there, as a rib does: what is built below it
+  /// is in its way only where the cap takes the ground that covers it. What the cap itself takes is
+  /// barred when it claims the column.
   private void underneath(Trial trial, Position block, long bottom, boolean cap) {
     Position column = column(block);
     List<Named> there = named.getOrDefault(column, List.of());
@@ -256,7 +260,12 @@ final class SupportJudge {
     }
 
     Long deck = question.lowest().get(column);
-    long from = deck == null ? trial.read : deck;
+    boolean past = cap && deck == null;
+    if (past && !takesGround(column, bottom, trial.capTop)) {
+      return;
+    }
+
+    long from = past ? bottom - 1 : deck == null ? trial.read : deck;
     List<Long> built =
         downToRock(block.x(), block.z(), from).built().stream()
             .filter(y -> deck == null || y < deck)
@@ -266,6 +275,12 @@ final class SupportJudge {
         trial.unnamed.add(new Position(block.x(), y, block.z()));
       }
     }
+  }
+
+  /// Whether one of the blocks from `bottom` to `top` in a column is natural ground.
+  private boolean takesGround(Position column, long bottom, long top) {
+    return LongStream.rangeClosed(bottom, top)
+        .anyMatch(y -> underground.ground().test(new Position(column.x(), y, column.z())));
   }
 
   /// A column as the look under the deck reads it.

@@ -59,6 +59,12 @@ final class BridgeBuriedTest {
         guides = [{ name = rib side = both across = 1 over = span up = -12 up_middle = -2 deep = 3 part = rib }]
         supports = [{ part = pier every = 14 long = 3 wide = 7 footing = footing }]
       }
+      bridge_type overhung {
+        supports = [{ part = pier every = 12 cap = cap cap_out = 3 cap_deep = 2 footing = footing }]
+      }
+      bridge_type overhung_once {
+        supports = [{ part = pier at = 1/2 within = 0 cap = cap cap_out = 3 cap_deep = 2 footing = footing }]
+      }
       bridge_type open_ended {
         abutments = start
         supports = [{ part = pier every = 16 footing = footing }]
@@ -429,6 +435,39 @@ final class BridgeBuriedTest {
     cellar(site, 4, low, 3);
 
     assertStopsAt(site, "[4, " + low + ", 3]");
+  }
+
+  /// The cap ends 5 from the middle of the deck, far above the street.
+  @Test
+  void passesOverAStreetFarBelowACapThatReachesPastTheDeck() {
+    BridgeSite site = reaching("overhung", 40, 5);
+    fill(site, -4, 44, 40, 40, 3, 8, "minecraft:gray_concrete");
+
+    assertEquals(reaching("overhung", 40, 5).solved().summary(), site.solved().summary());
+  }
+
+  /// A street stands in the open nearer the deck than the block that the cap would take, and would
+  /// be named first if it were in the way.
+  @Test
+  void stopsWhereACapPastTheDeckWouldTakeSomethingBuilt() {
+    long low = lowestLaid(soiled("overhung_once", 40, 5, 30, 39), 20, 4);
+    BridgeSite site = soiled("overhung_once", 40, 5, 30, 39);
+    cellar(site, 20, 40, 3);
+    cellar(site, 20, low, 4);
+
+    assertStopsAt(site, "[20, " + low + ", 4]");
+  }
+
+  /// The same, with a cellar directly under the cap and the soil that covers it where the cap goes.
+  @Test
+  void stopsWhereACapPastTheDeckWouldTakeWhatCoversACellar() {
+    long low = lowestLaid(soiled("overhung_once", 40, 5, 30, 39), 20, 4);
+    BridgeSite site = soiled("overhung_once", 40, 5, 30, 39);
+    cellar(site, 20, 40, 3);
+    cellar(site, 20, low - 1, 4);
+    fill(site, 20, 20, low, low + 1, 4, 4, "minecraft:dirt");
+
+    assertStopsAt(site, "[20, " + (low - 1) + ", 4]");
   }
 
   @Test

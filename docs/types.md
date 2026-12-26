@@ -294,7 +294,9 @@ A support with `at` whose legs all set nothing in this way, and whose cap, if it
 stays at its place, held by the ground. It counts as placed, and the review lists it as left out. A
 repeated support that the ground takes moves to another station instead.
 
-A cap runs across the whole deck, under the soffit. A support with `to` or a rise takes no cap.
+A cap runs across the whole deck, under the soffit. A support with `to` or a rise takes no cap. Where
+`cap_out` takes a cap past the deck, it passes over what stands in the open below it, and is barred
+there only where it would take a built block or the natural ground that covers one.
 
 A support with any block under a leg or its footing where nothing bears is left out whole: legs, cap
 and footings. A support with `bearing = none` is not left out for this. The review says `no_bearing`
@@ -331,7 +333,7 @@ tunnel or a cellar below the valley that a bridge crosses asks for nothing. A bl
 under the deck is let be only where at least one block of natural ground lies between it and the lowest
 block that the bridge lays in its column, be that of the deck, a cap, an arch or a brace. Otherwise it
 stops the solve: a street, a house, a lining that shows in the open, one that the deck cuts down to or
-one that a rib would reach. Beside the deck, where an arch or a brace can reach, the bridge may pass
+one that a rib would reach. Beside the deck, where a cap, an arch or a brace can reach, the bridge may pass
 over what stands in the open, and stops only where it would take a built block or what covers one.
 Natural ground here is rock, soil, sand, gravel and bedrock, with what the site lists in
 `extra_natural`, and plants, leaves, snow and water are not.
