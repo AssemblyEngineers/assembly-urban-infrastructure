@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -116,7 +117,17 @@ final class WallStructure extends StructureDesign {
   @Override
   protected void require(TypeLayout layout, Lowered lowered) {
     if (design.holds()) {
-      seal = Optional.of(WallSeal.of(design, layout, lowered));
+      seal = Optional.of(WallSeal.of(design, layout, lowered, () -> dryStands(lowered)));
+    }
+  }
+
+  /// Whether this wall, laid as it is, would stand under the rule for one that holds nothing.
+  private boolean dryStands(Lowered lowered) {
+    try {
+      WallWater.requireNoDam(design, returns, lowered, across);
+      return true;
+    } catch (Refusal _) {
+      return false;
     }
   }
 

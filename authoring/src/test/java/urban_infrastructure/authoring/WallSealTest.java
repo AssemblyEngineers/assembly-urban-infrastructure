@@ -21,6 +21,7 @@ import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Solved;
@@ -361,8 +362,8 @@ final class WallSealTest {
 
     assertStop(
         stopped(site),
-        "The end of the wall arch is open: [17, 40, -2] past it holds minecraft:air, the first of 3"
-            + " open cells up to Y 40. Take the line on, or write water_level = 39.",
+        "The end of the wall arch is open: [17, 40, -2] past it holds minecraft:air, the first of"
+            + " 12 open cells up to Y 40. Take the line on, or write water_level = 39.",
         ARCH,
         "path");
 
@@ -381,8 +382,10 @@ final class WallSealTest {
   @Test
   void anEndIsTiedByBlocksThatStandAndNotByATreeOrABlockWaterPasses() {
     var cells = new ArrayList<Position>();
-    for (int z = -2; z <= 0; z++) {
-      cells.add(new Position(17, GROUND, z));
+    for (int x = 17; x <= 20; x++) {
+      for (int z = -2; z <= 0; z++) {
+        cells.add(new Position(x, GROUND, z));
+      }
     }
     BridgeSite built = quay();
     built.ground = (x, _) -> x > 16 ? GROUND - 1 : GROUND;
@@ -531,13 +534,215 @@ final class WallSealTest {
 
     BridgeSite open = site();
     open.bridge.putAll(site.bridge);
-    // Past the end at [16, 16] the three rows go on to these columns.
-    var beyond = Set.of(new Position(16, 0, 17), new Position(17, 0, 16), new Position(18, 0, 15));
-    open.ground = (x, z) -> beyond.contains(new Position(x, 0, z)) ? GROUND - 1 : GROUND;
+    open.ground = (x, z) -> x + z > 32 ? GROUND - 1 : GROUND;
     assertTrue(
-        stopped(open).reason().startsWith("The end of the wall arch is open: [16, 40, 17]"),
+        stopped(open).reason().startsWith("The end of the wall arch is open: ["),
         stopped(open).reason());
-    assertTrue(stopped(open).reason().contains("the first of 3"), stopped(open).reason());
+  }
+
+  @Test
+  void theLineIsTakenOnPastAnEndAsItRan() {
+    BridgeSite site = site();
+    site.bridge.put("path", List.of(new Position(0, 40, 0), new Position(16, 40, 4)));
+    site.bridge.put("type", "std_quay");
+    site.ground = (x, _) -> x > 16 ? GROUND - 1 : GROUND;
+
+    Stop stop = stopped(site);
+
+    // The water is followed four blocks on, which at this slope is one block further in z.
+    assertEquals(20, stop.box().max().x(), stop.box().toString());
+    assertTrue(stop.box().max().z() <= 5, stop.box().toString());
+  }
+
+  @Test
+  void theStopsBoxHoldsEveryOpenCell() {
+    BridgeSite site = quay();
+    site.ground = (x, _) -> x > 16 ? GROUND - 2 : GROUND;
+
+    assertEquals(
+        new Box(new Position(17, GROUND - 1, -2), new Position(20, GROUND, 0)),
+        stopped(site).box());
+  }
+
+  @Test
+  void aPostOrAShortWallOrACornerAgainstAnEndDoesNotTieIt() {
+    List<List<Position>> obstacles =
+        List.of(
+            // A post in front of the front row, and the same as a wall across all rows.
+            List.of(new Position(17, 0, 0)),
+            List.of(new Position(17, 0, 0), new Position(17, 0, -1), new Position(17, 0, -2)),
+            // The corner of a house.
+            List.of(new Position(17, 0, 0), new Position(18, 0, 0), new Position(17, 0, -1)));
+
+    for (List<Position> obstacle : obstacles) {
+      BridgeSite site = quay();
+      site.ground = (x, _) -> x > 16 ? GROUND - 3 : GROUND;
+      for (Position column : obstacle) {
+        for (long y = GROUND - 2; y <= GROUND; y++) {
+          site.blocks.put(new Position(column.x(), y, column.z()), "minecraft:stone_bricks");
+        }
+      }
+      assertTrue(
+          stopped(site).reason().startsWith("The end of the wall arch is open"),
+          obstacle.toString());
+    }
+  }
+
+  @Test
+  void groundThatGoesOnFourBlocksPastTheFrontTiesAnEnd() {
+    BridgeSite site = quay();
+    // What is further on is not looked at.
+    site.ground = (x, _) -> x > 20 ? GROUND - 3 : GROUND;
+
+    solved(site);
+  }
+
+  /// The types that hold water, each at its own thickness, and two more thicknesses.
+  private static List<BridgeSite> holding() {
+    BridgeSite retaining = wall("std_retaining", 16);
+    retaining.bridge.put("holds", 1);
+    return List.of(thick(1), retaining, wall("std_quay", 16), wall("std_dam", 16), thick(5));
+  }
+
+  private static BridgeSite thick(long rows) {
+    return typed("part = wall coping = coping thick = " + rows);
+  }
+
+  @Test
+  void aWallThatStandsFreeOnAPlainIsOpenAtBothEnds() {
+    var tied = new ArrayList<String>();
+    for (BridgeSite base : holding()) {
+      for (long returns : new long[] {0, 2, 4}) {
+        for (long longer = 8; longer <= 16; longer++) {
+          for (long shorter = -longer; shorter <= longer; shorter++) {
+            var from = new Position(0, GROUND, 0);
+            var to = new Position(longer, GROUND, shorter);
+            tied.addAll(tiedEnds(base, returns, from, to));
+            tied.addAll(tiedEnds(base, returns, to, from));
+          }
+        }
+      }
+    }
+
+    assertEquals(0, tied.size(), tied.stream().limit(12).toList().toString());
+  }
+
+  /// The ends of a wall from `from` to `to` that count as tied on a plain under its top. The start
+  /// is judged first, and the end once a hill stands at the start.
+  private static List<String> tiedEnds(BridgeSite site, long returns, Position from, Position to) {
+    site.bridge.put("path", List.of(from, to));
+    site.bridge.put("returns", returns);
+    site.bridge.put("top_height", 2L);
+    var tied = new ArrayList<String>();
+    long dx = to.x() - from.x();
+    long dz = to.z() - from.z();
+    for (boolean hill : new boolean[] {false, true}) {
+      site.ground =
+          hill
+              ? (x, z) ->
+                  4 * ((x - from.x()) * dx + (z - from.z()) * dz) <= dx * dx + dz * dz
+                      ? GROUND + 6
+                      : GROUND
+              : (_, _) -> GROUND;
+      String which = "The " + (hill ? "end" : "start") + " of the wall arch is open";
+      Outcome outcome = solve(site);
+      boolean open = outcome instanceof Stopped stopped && stopped.summary().startsWith(which);
+      if (!open) {
+        String told = outcome instanceof Stopped stopped ? stopped.summary() : "solved";
+        tied.add(site.bridge.get("type") + " " + returns + " " + from + to + ": " + told);
+      }
+    }
+    return tied;
+  }
+
+  @Test
+  void aSlantedWallThatRunsIntoBothSidesOfAValleyIsTied() {
+    var open = new ArrayList<String>();
+    for (BridgeSite site : holding()) {
+      for (long returns : new long[] {0, 4}) {
+        for (long slant = -24; slant <= 24; slant += 3) {
+          var from = new Position(0, GROUND + 3, -16);
+          var to = new Position(slant, GROUND + 3, 16);
+          for (List<Position> path : List.of(List.of(from, to), List.of(to, from))) {
+            site.bridge.put("path", path);
+            site.bridge.put("returns", returns);
+            site.bridge.put("top_height", 2L);
+            site.ground = (_, z) -> GROUND + Math.min(12, Math.max(Math.abs(z) - 6, 0));
+            Outcome outcome = solve(site);
+            if (outcome instanceof Stopped stopped) {
+              open.add(site.bridge.get("type") + " " + returns + " " + path + stopped.summary());
+            }
+          }
+        }
+      }
+    }
+
+    assertEquals(0, open.size(), open.stream().limit(8).toList().toString());
+  }
+
+  @Test
+  void aStrippedLogHoldsForTheSolveAndForItsCheck() {
+    for (boolean sandOnIt : new boolean[] {false, true}) {
+      BridgeSite site = quay();
+      site.ground = (x, _) -> x > 16 ? GROUND - 3 : GROUND;
+      for (long x = 17; x <= 20; x++) {
+        for (long z = -2; z <= 0; z++) {
+          site.blocks.put(new Position(x, GROUND - 2, z), "minecraft:stripped_oak_log");
+          for (long y = GROUND - 1; y <= GROUND; y++) {
+            var at = new Position(x, y, z);
+            site.blocks.put(at, sandOnIt ? "minecraft:sand" : "minecraft:stripped_oak_log");
+          }
+        }
+      }
+
+      solved(site);
+    }
+  }
+
+  @Test
+  void theStopOffersTheLevelOfTheLowestBlockWhereOnlyThatTiesTheEnds() {
+    long foot = Long.parseLong(sealed(solved(quay()), 8, 0).split(" ")[0]);
+
+    BridgeSite site = quay();
+    site.ground = (x, _) -> x > 16 ? foot : GROUND;
+
+    assertTrue(
+        stopped(site).reason().endsWith("or write water_level = " + foot + "."),
+        stopped(site).reason());
+  }
+
+  @Test
+  void anEndIsJudgedDownToItsOwnFootAndNotToTheDeepestOfTheWall() {
+    // The wall goes deeper in its middle, and there is a cave past its end under its foot there.
+    BridgeSite site = quay();
+    site.ground = (x, z) -> x >= 6 && x <= 10 && z >= -2 && z <= 0 ? GROUND - 6 : GROUND;
+    for (long x = 17; x <= 20; x++) {
+      for (long z = -2; z <= 0; z++) {
+        site.blocks.put(new Position(x, GROUND - 4, z), "minecraft:air");
+      }
+    }
+
+    solved(site);
+  }
+
+  @Test
+  void whereHoldingNothingWouldBeStoppedTooTheStopDoesNotOfferIt() {
+    // The ground past the end is under the wall's foot, and water stands in front of the wall.
+    BridgeSite site = quay();
+    site.bridge.put("top_height", 1L);
+    site.ground = (x, z) -> x > 16 || z > 0 || z < -2 ? GROUND - 8 : GROUND;
+    for (long x = 0; x <= 16; x++) {
+      for (long y = GROUND - 7; y <= GROUND; y++) {
+        site.blocks.put(new Position(x, y, 1), "minecraft:water");
+      }
+    }
+
+    String reason = stopped(site).reason();
+
+    assertTrue(reason.endsWith(". Take the line on to ground that reaches Y 41."), reason);
+    // The same wall with holds = nothing is indeed refused.
+    site.bridge.put("holds", 0);
+    assertTrue(solve(site) instanceof Stopped);
   }
 
   @Test

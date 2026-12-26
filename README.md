@@ -653,7 +653,7 @@ every structure and these.
 | `footing_on_bearing` | The lowest block of every column of the wall, its footing and returns included, stands on the type's `bearing` |
 | `no_hanging_cell` | Every column of the wall stands on a block, and every other cell the wall sets is joined to the ground through the cells of the structure |
 | `sealed_face` | Every column under the top of a wall that holds water is a block that holds water back from its lowest to the level, with ground under it, and each column shares a face with the next |
-| `ends_tied` | Past each end of a wall that holds water, water from the front cannot get behind the wall at or under the level. A block that an element wrote which follows the wall opens no end |
+| `ends_tied` | Past each end of a wall that holds water, in the four blocks that its line would go on, water from the front cannot get behind the wall at or under the level. A block that an element wrote which follows the wall opens no end |
 
 A report sees only what these rows ask. The deck row does not see a notch in one side of a deck, or
 a lane that is missing beside the line. A stretch that passes over itself at another height fails it,
@@ -1650,14 +1650,22 @@ that level:
   waterlogged where it stands in water.
 * What is under it, down to the lowest block of the column beside it, is a full block, or sand or
   gravel that rests on something. The wall goes at least one block into the ground.
-* Past each end, water that comes in from the front cannot get behind the wall at or under the level.
-  Natural ground stops it, and so does a full block that stands there, such as a wall that is built,
-  so not every row has to meet one. A wall that is only planned is not seen, so build it first. A block
-  that an element wrote which follows the wall, such as the water or the ground of an earthwork that
-  lists it in `fits`, opens no end: that element is solved after the wall and answers for its own
-  water. A cell that it dug to air has no such record, so it opens an end like any other, and so do
-  its blocks once it has left the design. An open end stops the solve, which names the end, the first open cell and how many are open, and the highest
+* Past each end, water cannot get behind the wall at or under the level. This is judged in the
+  columns that the wall would take if its line went on four blocks: water that comes into them from
+  the front is followed level and down, and must not reach the back. Natural ground stops it, and so
+  does a full block that stands there, such as a wall that is built. What the wall itself sets past
+  its end, such as a return, does not count, so a wall cannot tie its own end. A post or a short
+  wall against the end does not tie it either, since water goes round it. A wall that is only
+  planned is not seen, so build it first. A block that an element wrote which follows the wall, such
+  as the water or the ground of an earthwork that lists it in `fits`, opens no end: that element is
+  solved after the wall and answers for its own water. A cell that it dug to air has no such record,
+  so it opens an end like any other, and so do its blocks once it has left the design. An open end
+  stops the solve, which names the end, the first open cell and how many are open, and the highest
   `water_level` that would tie both ends where there is one.
+
+Nothing further than those four blocks is looked at. Something longer that stands against an end
+and stops short of the bank can hide a way round, and so can water that comes from further along, so
+run the line into ground that rises above the level.
 
 The finished columns are what the check rows `sealed_face` and `ends_tied` read. The formation
 declares them as sealing, so a water body of an earthwork that lists the wall in `fits` takes them
@@ -1684,7 +1692,9 @@ This is a lake in front of a `std_quay` along z 16 from x 8 to 28. A column of a
 ground up to the water level gets no water, so the lake's outline may run over it. Over the back row of
 a dam, Earthworks stops instead, since it would put water in a cell that the dam seals, so end the
 outline at a dam's face. `std_quay` has nothing past its face, so a lake may end short of the quay's
-ends or run past them. When a quay moves or grows into a lake that is there already, draw the lake's
+ends or run past them. Where it runs past them, lowering it leaves air there that opens the ends,
+so write the new `water_level` on the quay as well. To raise it again, raise the lake and apply, and
+only then take `water_level` out, since one solve that does both stops. When a quay moves or grows into a lake that is there already, draw the lake's
 edge in front of its face: Earthworks stops an outline that runs over the new columns, which stand on
 the lake's bed. Keep a lake at or under the level that its wall holds. Nothing checks that, and
 Earthworks takes the columns above the level as bank too.

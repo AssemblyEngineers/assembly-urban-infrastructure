@@ -84,20 +84,19 @@ final class WallSealRows {
     }
     CheckMembers.Seal seal = wall.seal().get();
     Map<Position, Long> lowest = lowest(cells);
-    for (boolean start : new boolean[] {true, false}) {
-      var ties = seal.ties().stream().filter(tie -> tie.start() == start).toList();
-      var bottom = ties.stream().map(tie -> lowest.get(tie.inside())).toList();
+    for (EndWater.End end : seal.ends()) {
+      var bottom = end.inside().stream().map(lowest::get).toList();
       if (bottom.contains(null)) {
-        ties.forEach(tie -> failing.add(up(tie.beyond(), seal.level())));
+        end.columns().keySet().forEach(column -> failing.add(up(column, seal.level())));
         continue;
       }
       long low = bottom.stream().mapToLong(Long::longValue).min().orElse(seal.level());
       failing.addAll(
           EndWater.around(
-              ties,
-              seal.rows(),
+              end,
               low,
               seal.level(),
+              cells.set()::containsKey,
               at -> seal.followed().contains(at) || tight(cells, seal, at)));
     }
     return failing;
@@ -130,29 +129,8 @@ final class WallSealRows {
     return apart;
   }
 
-  /// Whether water gets no further at a cell once the wall is built: it holds a block that seals
-  /// and is no part of a tree or plant, or natural ground that falls and rests on something.
   private static boolean tight(CheckCells cells, CheckMembers.Seal seal, Position at) {
-    Optional<BlockState> held = finished(cells, at);
-    if (held.isEmpty() || CheckCells.plant(held.get())) {
-      return false;
-    }
-    if (seal.seals().test(held.get())) {
-      return true;
-    }
-    Position under = at;
-    while (finished(cells, under).filter(state -> loose(cells, seal, state)).isPresent()) {
-      under = up(under, -1);
-    }
-    return !under.equals(at)
-        && finished(cells, under)
-            .filter(below -> !CheckCells.air(below) && !below.block().equals("minecraft:water"))
-            .isPresent();
-  }
-
-  /// Whether a block is natural ground that falls.
-  private static boolean loose(CheckCells cells, CheckMembers.Seal seal, BlockState state) {
-    return seal.falls().test(state) && cells.request().world().natural().test(state.block());
+    return seal.tight().at(cell -> finished(cells, cell), at);
   }
 
   private static Optional<BlockState> finished(CheckCells cells, Position at) {

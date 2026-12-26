@@ -32,14 +32,18 @@ final class WallSealRowsTest {
     return HandBuilt.role("body", SpatialClass.BODY);
   }
 
-  private static CheckMembers.Seal seal(List<CheckMembers.Tie> ties, Set<Position> followed) {
-    return new CheckMembers.Seal(
-        3,
-        1,
-        ties,
-        followed,
-        state -> FULL.contains(state.block()),
-        state -> state.block().equals("minecraft:gravel"));
+  /// What lies past an end of a wall 1 thick: the one column beyond its column at `inside`.
+  private static EndWater.End end(Position inside, Position beyond) {
+    return new EndWater.End(Set.of(inside), Map.of(beyond, 1), Set.of(beyond), Set.of(beyond));
+  }
+
+  private static CheckMembers.Seal seal(List<EndWater.End> ends, Set<Position> followed) {
+    var tight =
+        new Tight(
+            state -> FULL.contains(state.block()) && !state.block().endsWith("_log"),
+            state -> state.block().equals("minecraft:gravel"),
+            state -> !CheckCells.air(state) && !state.block().equals("minecraft:water"));
+    return new CheckMembers.Seal(3, ends, followed, state -> FULL.contains(state.block()), tight);
   }
 
   private static HandBuilt wall(Position... columns) {
@@ -49,22 +53,26 @@ final class WallSealRowsTest {
   /// The wall with the columns of its stations, and the cells past its ends that an element
   /// following it wrote.
   private static HandBuilt wall(Set<Position> followed, Position... columns) {
+    return wall(
+        followed,
+        List.of(end(columns[0], at(-1, 0, 0)), end(columns[columns.length - 1], at(5, 0, 0))),
+        columns);
+  }
+
+  private static HandBuilt wall(
+      Set<Position> followed, List<EndWater.End> ends, Position... columns) {
     HandBuilt wall = HandBuilt.nothing().declares(HandBuilt.box(-2, -5, -4, 8, 20, 4));
     var stations = new ArrayList<CheckMembers.Station>();
     for (Position column : columns) {
       stations.add(new CheckMembers.Station(Set.of(column), 3, Set.of(), Map.of()));
       wall.set(column.x(), 1, column.z(), column.x(), 3, column.z(), WALL);
     }
-    var ties =
-        List.of(
-            new CheckMembers.Tie(true, 0, columns[0], at(-1, 0, 0)),
-            new CheckMembers.Tie(false, 0, columns[columns.length - 1], at(5, 0, 0)));
     var asked =
         new CheckMembers.Wall(stations, List.of(), CheckMembers.Bearing.ROCK, 3, 1, true, 0);
     for (long y = 1; y <= 3; y++) {
       wall.world(-1, y, 0, "minecraft:stone").world(5, y, 0, "minecraft:stone");
     }
-    return wall.holds(asked, seal(ties, followed));
+    return wall.holds(asked, seal(ends, followed));
   }
 
   private static HandBuilt wall() {
@@ -161,6 +169,22 @@ final class WallSealRowsTest {
     assertEquals(Set.of(), broken(wall));
 
     assertEquals(Set.of("ends_tied"), broken(wall.world(5, -1, 0, "minecraft:air")));
+  }
+
+  @Test
+  void anEndIsJudgedDownToItsOwnFootAndNotToTheDeepestOfTheWall() {
+    HandBuilt wall = wall().set(0, -2, 0, 0, 0, 0, WALL);
+
+    assertEquals(false, broken(wall.world(5, 0, 0, "minecraft:air")).contains("ends_tied"));
+  }
+
+  @Test
+  void anEndWhoseColumnHasNoWallBlockBreaksTheTies() {
+    Position nowhere = at(0, 0, 2);
+    Position[] columns = {at(0, 0, 0), at(1, 0, 0), at(2, 0, 0), at(3, 0, 0), at(4, 0, 0)};
+    var ends = List.of(end(nowhere, at(-1, 0, 0)), end(columns[4], at(5, 0, 0)));
+
+    assertEquals(Set.of("ends_tied"), broken(wall(Set.of(), ends, columns)));
   }
 
   @Test
