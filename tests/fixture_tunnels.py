@@ -505,12 +505,14 @@ def check_ridge_lining(ground, width):
         assert found[:1] == [x0] and found[-1:] == [x1], found
         assert {b - a for a, b in zip(found, found[1:])} == bays, found
     above = [at for at, _, _ in differences(ground.start, now) if at[1] > CLEAR + 2]
-    assert above == [], ("changed the ridge over the roof", above[:4])
+    assert {at[0] for at in above} == {x0, x1}, ("only the headwalls rise over the roof", above[:4])
+    assert all(ground.owners.get(at) == "tube" for at in above), "the headwalls are the tunnel's"
 
 
 def the_ridge(line, runtime, target):
-    """A tunnel of about 173 blocks through the ridge, its cave lined across and nothing filled. It
-    takes a clear space from the kit's bore section where it has a path of its own, and from the
+    """A tunnel of about 173 blocks through the ridge, its cave lined across and nothing filled,
+    with a portal at each face. It takes a clear space from the kit's bore section where it has a
+    path of its own, whose line runs on to both sides and is built from the faces, and from the
     layers of the type where it carries a road. Under the pond it stops."""
     carried = line == "carried road"
     ridge = terrain.TERRAINS["ridge"]
@@ -522,7 +524,8 @@ def the_ridge(line, runtime, target):
         design = lambda z: f"tunnel tube {{\n  carries = road\n  from = {x0 - 8}\n  to = {x1 - 8}\n}}\n"
         width = 5
     else:
-        design = lambda z: tunnel(((x0, 0, z), (x1, 0, z)), "section = bore", width=9)
+        ends = terrain.RIDGE_LINE
+        design = lambda z: tunnel(((ends[0], 0, z), (ends[1], 0, z)), "section = bore", width=9)
         width = 9
     with private_site(target) as site:
         ground = Ground(runtime, site, ridge.shape, ridge.chunks, ridge.top,
@@ -538,6 +541,8 @@ def the_ridge(line, runtime, target):
         summaries = ground.accept()
         assert f"{x1 - x0 + 1} blocks long. The least cover is 3 blocks" in summaries["tube"], \
             summaries["tube"]
+        assert "The near portal stands at station" in summaries["tube"], summaries["tube"]
+        assert "The far portal stands at station" in summaries["tube"], summaries["tube"]
         cells = ground.build()
         if carried:
             deck = {ground.owners.get((x, y, z)) for x, y, z in cells
@@ -546,6 +551,8 @@ def the_ridge(line, runtime, target):
         points = [(x, 0, terrain.RIDGE_Z) for x in range(x0, x1 + 1)]
         look(ground, points, width, True)
         check_ridge_lining(ground, width)
+        for mouth in (points[0], points[-1]):
+            no_gap(ground, points, mouth, width, CLEAR)
         now = ground.now()
         cx, _, cz = terrain.CAVE_CENTER
         assert (cx, -4, cz) not in now, "the cave below the tube stays open"
@@ -555,7 +562,57 @@ def the_ridge(line, runtime, target):
                 assert (x, up, cz + width // 2 + 1) in now, ("the cave is lined across", x, up)
         ground.accept()
         assert ground.plan() == {}
+        if not carried:
+            earthworks_at_the_faces(ground, design)
     print("bored the ridge" + (" for the road it carries" if carried else " on a path of its own"))
+
+
+def earthworks_at_the_faces(ground, design):
+    """An earthwork at each portal of the ridge tunnel fits it, with slopes that stand a cliff, and
+    the three are solved again with no cell to plan, moved, moved back and deleted."""
+    x0, x1 = terrain.RIDGE_FACES
+    low, high, top = 0, 16 * 14 - 1, terrain.TERRAINS["ridge"].top
+    for name, first, last in (("grade", low, x0 + 23), ("grade_far", x1 - 23, high)):
+        ground.write(earthwork(name, (first, -62, 0), (last, top, 63), cut=32, fill=32), name + ".ae")
+    ground.accept()
+    ground.build(notices=FILLED)
+    built = ground.now()
+    ground.accept()
+    assert ground.plan(notices=FILLED) == {}, "the same answer over what stands"
+
+    ground.write(design(terrain.RIDGE_Z + 4))
+    ground.accept()
+    ground.build(notices=FILLED)
+    ground.write(design(terrain.RIDGE_Z))
+    ground.accept()
+    ground.build(notices=FILLED)
+    assert differences(built, ground.now()) == [], "moved back"
+
+    for name in ("tube", "grade", "grade_far"):
+        (ground.site / ("tunnel.ae" if name == "tube" else name + ".ae")).unlink()
+        for file in (ground.site / "data/solved").glob(name + ".*"):
+            file.unlink()
+    assert ground.plan(notices=FILLED) == {}
+
+
+def no_gap(ground, points, at, width, height):
+    """A check of its own of the finished world around the portal at a point of the line: no air
+    lies under a block but in the clear space, so no slot or pocket is left between the cutting,
+    the portal and the lining."""
+    now = ground.now()
+    reach = width // 2 + 8
+    for x in range(round(at[0]) - 8, round(at[0]) + 9):
+        for z in range(round(at[2]) - reach, round(at[2]) + reach + 1):
+            near = min(points, key=lambda point: math.hypot(point[0] - x, point[2] - z))
+            over = math.hypot(near[0] - x, near[2] - z)
+            floor = round(near[1])
+            covered = False
+            for y in range(floor + 40, floor - 4, -1):
+                if now.get((x, y, z), AIR)["block"] != "minecraft:air":
+                    covered = True
+                elif covered:
+                    inside = over <= width / 2 + 1 and floor <= y <= floor + height + 1
+                    assert inside, ("a gap at the portal", (x, y, z))
 
 
 def what_a_bore_meets(runtime, target):
@@ -775,11 +832,11 @@ def hollow(land):
     land.ground(lambda x, z: SURFACE - (1 if 24 <= x <= 39 else 0), lambda x, z: -34)
 
 
-def earthwork(name="grade", low=(0, -62, 0), high=(63, -12, 47), fits=("tube",)):
+def earthwork(name="grade", low=(0, -62, 0), high=(63, -12, 47), fits=("tube",), cut=1, fill=1):
     return (
         f"earthwork {name} {{\n"
         f"  areas = [{{ box = {{ min = {list(low)} max = {list(high)} }} }}]\n"
-        "  cut_slope = 1\n  fill_slope = 1\n  replant = none\n"
+        f"  cut_slope = {cut}\n  fill_slope = {fill}\n  replant = none\n"
         f"  fits = [{', '.join(fits)}]\n}}\n")
 
 
@@ -1102,7 +1159,167 @@ def water_over_a_box(runtime, target):
     print("left a pond over a box, and stopped the earthwork at one over a thin roof")
 
 
+# Lines through the hill of `saddle`, with the ground sloping along them, or across them too, and
+# a cliff. The cover that a bored end needs is there a way in from each end, and the line goes past.
+def saddle(land):
+    """A hill that rises a block for every two along x."""
+    top = lambda x, z: -56 + max(0, min(16, (x - 20) // 2, (107 - x) // 2))
+    land.ground(top, lambda x, z: top(x, z) - 3)
+
+
+def leaning(land):
+    """The saddle, which also falls across the line."""
+    top = lambda x, z: -56 + max(0, min(18, (x - 20) // 2, (107 - x) // 2) + (z - 24) // 2)
+    land.ground(top, lambda x, z: top(x, z) - 3)
+
+
+def scarp(land):
+    """A plateau between two cliffs of 26 blocks."""
+    top = lambda x, z: -30 if 30 <= x <= 97 else -56
+    land.ground(top, lambda x, z: top(x, z) - 3)
+
+
+GABLED = """tunnel_type gable_mouth {
+  clear_width = 5
+  clear_height = 5
+  lining = [{ part = lining }]
+  portal_section = gable
+}
+"""
+
+# A type that goes either way but for its portal, written as `portal_form` says.
+FORMED = """tunnel_type formed {
+  lining = [
+    { part = lining },
+    { part = lining where = roof },
+    { part = invert where = floor }
+  ]
+  rib = tunnel_rib
+  portal_form = FORM
+}
+"""
+
+CONCRETE = 'kit = "urban_infrastructure:kits/modern_concrete.aekit"'
+
+# Each case: the ground, the line, its radii, where it moves to, the members of the tunnel, what is
+# written before it, the slopes of its earthworks and whether the ground is cut.
+PORTAL_CASES = {
+    "straight": (saddle, ((4, -56, 24), (123, -56, 24)), (), ((4, -56, 72), (123, -56, 72)),
+                 (), "", (1, 1), True),
+    "slant in concrete": (saddle, ((4, -56, 16), (123, -56, 36)), (),
+                          ((4, -56, 64), (123, -56, 84)), (CONCRETE,), "", (1, 1), True),
+    "bent at an end": (saddle, ((4, -56, 16), (72, -56, 16), (108, -56, 40)), (14,),
+                       ((4, -56, 58), (72, -56, 58), (108, -56, 82)), (), "", (1, 1), True),
+    "climbing": (saddle, ((4, -58, 24), (123, -52, 24)), (), ((4, -58, 72), (123, -52, 72)),
+                 (CONCRETE,), "", (1, 1), True),
+    "across a slope": (leaning, ((4, -56, 24), (123, -56, 24)), (),
+                       ((4, -56, 72), (123, -56, 72)), (), "", (2, 2), True),
+    "a collar at a cliff": (scarp, ((4, -56, 24), (123, -56, 24)), (),
+                            ((4, -56, 72), (123, -56, 72)), ("type = formed",),
+                            FORMED.replace("FORM", "collar"), (32, 32), False),
+    "flush": (saddle, ((4, -56, 24), (123, -56, 24)), (), ((4, -56, 72), (123, -56, 72)),
+              ("type = formed",), FORMED.replace("FORM", "flush"), (1, 1), True),
+    "drawn": (saddle, ((4, -56, 24), (123, -56, 24)), (), ((4, -56, 72), (123, -56, 72)),
+              ("type = gable_mouth", 'kit = "kits/gabled.aekit"'), GABLED, (1, 1), True),
+}
+
+
+def portal_stations(ground, points, height):
+    """The first and the last point of the line with the tunnel's blocks over its clear space."""
+    built = [
+        index for index, (x, y, z) in enumerate(points)
+        if ground.owners.get((round(x), round(y) + height + 1, round(z))) == "tube"]
+    return built[0], built[-1]
+
+
+def portals(shape, runtime, target):
+    """A tunnel with a portal at each end and an earthwork at each that fits it are built with no
+    gap between them, solved again with no cell to plan, moved and moved back."""
+    land, path, radius, moved, members, before, slopes, cuts = PORTAL_CASES[shape]
+    level = len({y for _, y, _ in path}) == 1
+
+    def design(line):
+        return before + tunnel(line, *members, radius=radius)
+
+    with private_site(target) as site:
+        ground = Ground(runtime, site, land, chunks=(8, 7))
+        if shape == "drawn":
+            plain = (ROOT / "library/data/kits/plain_stone.aekit").read_text()
+            (site / "data/kits").mkdir(parents=True, exist_ok=True)
+            (site / "data/kits/gabled.aekit").write_text(
+                plain.replace("kit plain_stone {", "kit gabled {") + GABLE)
+        ground.write(design(path))
+        summaries = ground.accept()
+        told = summaries["tube"]
+        assert "stands at station" in told or "mouth is at station" in told, told
+        cells = ground.plan(notices=FILLED)
+        points = centerline(path, radius)
+        height = 5 if shape == "drawn" else CLEAR
+        first, last = portal_stations(ground, points, height)
+        for name, low, high in (("grade", 0, 63), ("grade_far", 64, 127)):
+            ground.write(
+                earthwork(name, (low, -62, 0), (high, -12, 111), cut=slopes[0], fill=slopes[1]),
+                name + ".ae")
+        summaries = ground.accept()
+        cells = ground.build(notices=FILLED)
+        untouched = all(" cut 0," in summaries[name] for name in ("grade", "grade_far"))
+        assert untouched != cuts, summaries
+        built = ground.now()
+        inside = points[first:last + 1]
+        if shape != "drawn":
+            look(ground, inside, 5, level)
+        for mouth in (inside[0], inside[-1]):
+            no_gap(ground, points, mouth, 5, height)
+
+        ground.accept()
+        assert ground.plan(notices=FILLED) == {}, "the same answer over what stands"
+
+        ground.write(design(moved))
+        ground.accept()
+        ground.build(notices=FILLED)
+        ground.write(design(path))
+        ground.accept()
+        ground.build(notices=FILLED)
+        left = differences(built, ground.now())
+        assert left == [], ("moved back", len(left), left[:12])
+    print(f"built the portals of a tunnel, {shape}")
+
+
+def a_road_through_portals(runtime, target):
+    """A tunnel that carries a road through the hill takes its portals where the cover starts, and
+    an earthwork at each cuts the approach to the road's deck, so that nothing stands over the road
+    up to the clear height on the way in."""
+    road = ('road road {\n  line = [[4, -56, 24], [123, -56, 24]]\n  width = 5\n'
+            '  kit = "kits/road.aekit"\n}\n')
+    design = "tunnel tube {\n  carries = road\n}\n"
+    with private_site(target) as site:
+        ground = Ground(runtime, site, saddle, chunks=(8, 4), uses=ROADS)
+        ground.write(road, "road.ae")
+        ground.write(design)
+        told = ground.accept()["tube"]
+        assert "The near portal stands at station" in told, told
+        for name, low, high in (("grade", 0, 63), ("grade_far", 64, 127)):
+            design = earthwork(name, (low, -62, 0), (high, -12, 63), fits=("road", "tube"))
+            ground.write(design, name + ".ae")
+        ground.accept()
+        # The road asks to be carried where it runs deep in the hill, and was solved before the
+        # earthwork cut the ground beside the portals.
+        deep = (("AE4173", "road"),)
+        ground.build(deep, notices=FILLED)
+        now = ground.now()
+        for x in range(4, 124):
+            for z in range(22, 27):
+                for up in range(1, CLEAR + 1):
+                    assert (x, -56 + up, z) not in now, ("over the road", x, up, z)
+        no_gap(ground, centerline(((4, -56, 24), (123, -56, 24))), (40.0, -56.0, 24.0), 5, CLEAR)
+        ground.accept()
+        assert ground.plan(deep, notices=FILLED) == {}, "the same answer over what stands"
+    print("built the portals of a tunnel that carries a road")
+
+
 TUNNEL_CHECKS = (
+    *(functools.partial(portals, shape) for shape in PORTAL_CASES),
+    a_road_through_portals,
     *(functools.partial(a_covered_line, shape) for shape in COVERED_LINES),
     a_box_under_shallow_ground,
     under_tall_plants,
