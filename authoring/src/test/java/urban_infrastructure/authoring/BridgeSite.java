@@ -74,9 +74,6 @@ final class BridgeSite {
   /// The blocks with states of their own, such as the halves of a tall plant.
   final Map<Position, BlockState> plants = new HashMap<>();
 
-  /// The element that wrote the block at a position, as receipts would tell it.
-  final Map<Position, String> builders = new HashMap<>();
-
   /// What the kit's file is, so that a test can give another.
   String kitFile = "kit";
 
@@ -297,15 +294,6 @@ final class BridgeSite {
                     : none;
               }
               case "world" -> snapshot();
-              case "builders" ->
-                  ((List<?>) arguments[0])
-                      .stream()
-                          .map(Position.class::cast)
-                          .filter(builders::containsKey)
-                          .distinct()
-                          .collect(
-                              java.util.stream.Collectors.toMap(
-                                  at -> at, at -> new Builder(new Name(builders.get(at)), false)));
               case "lower" -> asLowered(forms(arguments[0]));
               case "builders" -> answered((List<?>) arguments[0]);
               default -> throw new AssertionError(name);

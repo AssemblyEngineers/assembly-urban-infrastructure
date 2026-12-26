@@ -200,7 +200,9 @@ final class TunnelStructure extends StructureDesign {
                         StructureBlocks.WORLD_BOTTOM),
                     NaturalGround.read(problem),
                     problem.bounds(),
-                    0),
+                    0,
+                    false,
+                    false),
                 new TypeRoles(
                     StructureRoles.BODY,
                     StructureRoles.SURFACE,
@@ -602,6 +604,7 @@ final class TunnelStructure extends StructureDesign {
         survey.reached(),
         survey.blocks(),
         cover.columns().stream()
+            .filter(TunnelCover.Column::asks)
             .map(TunnelCover.Column::at)
             .collect(Collectors.toCollection(LinkedHashSet::new)),
         crossed.stream()

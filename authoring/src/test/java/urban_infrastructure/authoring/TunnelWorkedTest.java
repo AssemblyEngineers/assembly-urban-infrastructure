@@ -8,8 +8,10 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
@@ -55,7 +57,7 @@ final class TunnelWorkedTest {
             site.put(at, new BlockState("minecraft:air", Map.of()));
           }
         }
-        site.builders.put(new Position(row.x(), row.topY(), row.z()), "grade");
+        site.builders.put(new Position(row.x(), row.topY(), row.z()), by("grade"));
       }
     }
   }
@@ -65,7 +67,7 @@ final class TunnelWorkedTest {
   private void slopes(long fromZ, long toZ) {
     for (long x = 1; x <= 8; x++) {
       for (long z = fromZ; z <= toZ; z++) {
-        site.builders.put(new Position(x, site.ground.applyAsLong(x, z), z), "grade");
+        site.builders.put(new Position(x, site.ground.applyAsLong(x, z), z), by("grade"));
       }
     }
   }
@@ -115,7 +117,7 @@ final class TunnelWorkedTest {
     // Ground high over the line, as behind a portal, that the earthwork once cut and gave back.
     for (Formation.Row row : asked.rows()) {
       if (row.topY() > 66) {
-        site.builders.put(new Position(row.x(), row.topY(), row.z()), "grade");
+        site.builders.put(new Position(row.x(), row.topY(), row.z()), by("grade"));
       }
     }
     assertTrue(asked.rows().stream().anyMatch(row -> row.topY() > 66), asked.rows().toString());
@@ -173,7 +175,7 @@ final class TunnelWorkedTest {
     for (Formation.Row row : Formation.decode(solution.others().getFirst().data()).rows()) {
       long surface = site.ground.applyAsLong(row.x(), row.z());
       if (surface != row.topY()) {
-        site.builders.put(new Position(row.x(), surface, row.z()), "pad");
+        site.builders.put(new Position(row.x(), surface, row.z()), by("pad"));
       }
     }
     line(64, 3);
@@ -205,7 +207,7 @@ final class TunnelWorkedTest {
   @Test
   void theWayBackFromAClearPlaceSolves() {
     buildWithEarthwork();
-    Map<Position, String> first = Map.copyOf(site.builders);
+    Map<Position, Builder> first = Map.copyOf(site.builders);
     line(64, 40);
     buildWithEarthwork();
     // The earthwork has given the first cutting back, and is still named for its ground.
@@ -216,6 +218,10 @@ final class TunnelWorkedTest {
     line(64, 3);
 
     solved();
+  }
+
+  private static Builder by(String element) {
+    return new Builder(new Name(element), false);
   }
 
   private Solved accept(Solution solution) {
