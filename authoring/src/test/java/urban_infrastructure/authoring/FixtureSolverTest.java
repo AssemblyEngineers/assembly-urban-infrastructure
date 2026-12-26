@@ -640,6 +640,20 @@ final class FixtureSolverTest {
   }
 
   @Test
+  void soilThatOnlySnowThatGoesJoinedToABuiltBlockGoesToo() {
+    FixtureSite site = movedFromUnder("minecraft:snow", 24);
+    site.put(at(23, 42, 0), new BlockState("minecraft:torch", Map.of()));
+    site.hung.put(at(23, 42, 0), List.of(at(24, 41, 0)));
+    site.put(at(25, 42, 0), new BlockState("minecraft:dirt", Map.of()));
+    site.hung.put(at(25, 42, 0), List.of(at(24, 41, 0)));
+
+    Solution moved = site.solved();
+
+    assertTrue(moved.summary().contains(" 1 block that is not its own "), moved.summary());
+    assertEquals(Optional.of("none"), writes(site.read(moved), at(25, 42, 0)));
+  }
+
+  @Test
   void aPlantWhoseSoilStaysStaysWithIt() {
     FixtureSite site = movedFromUnder("minecraft:dirt", 24);
     site.put(at(24, 43, 0), new BlockState("minecraft:poppy", Map.of()));

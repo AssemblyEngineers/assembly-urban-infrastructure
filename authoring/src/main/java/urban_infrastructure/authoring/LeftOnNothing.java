@@ -25,7 +25,7 @@ import urban_infrastructure.SolvedCell;
 /// goes. A piece that holds a block somebody built stays, its other natural blocks too, since a
 /// solve cannot tell what else will hold it, and the plan judges it. Snow and plants are the
 /// exception: one goes with the block under it, whatever it touches at its side, which never held
-/// it.
+/// it. What only such snow or plants joined to a built block goes too.
 final class LeftOnNothing {
   private static final BlockState WATER = new BlockState("minecraft:water", Map.of("level", "0"));
 
@@ -140,29 +140,47 @@ final class LeftOnNothing {
           }
         }
       }
-      boolean built = natural.size() < cells.size();
-      pieces.add(new Piece(cells, built ? unheld(natural, found, removed, put) : natural));
+      Set<Position> held = held(cells, natural, unheld(natural, found, removed, put));
+      natural.keySet().removeAll(held);
+      pieces.add(new Piece(cells, natural));
     }
     return pieces;
+  }
+
+  /// The natural blocks of a piece that are joined to a block somebody built by their faces, or
+  /// through each other, without any that goes for want of the block under it.
+  private static Set<Position> held(
+      List<Position> cells, Map<Position, BlockState> natural, Set<Position> unheld) {
+    var held = new LinkedHashSet<Position>();
+    var frontier = new ArrayList<>(cells.stream().filter(at -> !natural.containsKey(at)).toList());
+    for (int next = 0; next < frontier.size(); next++) {
+      for (Position side : SIDES) {
+        Position other = beside(frontier.get(next), side);
+        if (natural.containsKey(other) && !unheld.contains(other) && held.add(other)) {
+          frontier.add(other);
+        }
+      }
+    }
+    return held;
   }
 
   /// The snow and plants among some natural blocks of a piece whose block underneath goes: one that
   /// the plan takes or replaces, or one of these. They are gone through from the lowest of each
   /// column up.
-  private static Map<Position, BlockState> unheld(
+  private static Set<Position> unheld(
       TreeMap<Position, BlockState> natural,
       Map<Position, Optional<BlockState>> found,
       Set<Position> removed,
       Map<Position, BlockState> put) {
-    var unheld = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);
+    var unheld = new LinkedHashSet<Position>();
     natural.forEach((at, block) -> {
       var under = new Position(at.x(), at.y() - 1, at.z());
       boolean goes =
           found.containsKey(under)
-              ? unheld.containsKey(under)
+              ? unheld.contains(under)
               : removed.contains(under) || put.containsKey(under);
       if (goes && VanillaTraits.foliage().contains(block.block())) {
-        unheld.put(at, block);
+        unheld.add(at);
       }
     });
     return unheld;
