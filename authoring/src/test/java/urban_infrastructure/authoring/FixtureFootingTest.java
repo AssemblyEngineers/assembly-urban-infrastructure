@@ -146,6 +146,10 @@ final class FixtureFootingTest {
     assertCarries(false, TORCH, "small_amethyst_bud", "amethyst_cluster", "turtle_egg");
     assertCarries(false, TORCH, "sniffer_egg", "sea_pickle", "conduit", "decorated_pot");
     assertCarries(false, TORCH, "pointed_dripstone", "chorus_plant", "piston_head");
+    for (String foot : List.of("lantern", "candle", "rail", "white_carpet", "oak_door")) {
+      assertCarries(false, block("minecraft:" + foot), "chest", "chain");
+      assertCarries(true, block("minecraft:" + foot), "barrel");
+    }
   }
 
   @Test
@@ -192,6 +196,9 @@ final class FixtureFootingTest {
     assertTrue(FixtureFooting.carries(GROUND, in, TORCH));
     assertEquals(false, FixtureFooting.carries(GROUND, out, TORCH));
     assertTrue(FixtureFooting.carries(GROUND, down, TORCH));
+    BlockState sticky =
+        new BlockState("minecraft:sticky_piston", Map.of("facing", "north", "extended", "true"));
+    assertEquals(false, FixtureFooting.carries(GROUND, sticky, TORCH));
   }
 
   @Test

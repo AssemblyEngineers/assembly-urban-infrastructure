@@ -431,6 +431,25 @@ final class FixtureSolverTest {
   }
 
   @Test
+  void onlyTheSandItselfSaysThatABlockGivesWay() {
+    var site = FixtureSite.path(48);
+    site.alsoLeft.add(at(10, 41, 0));
+
+    assertEquals(List.of(), skipsUnder(site, "minecraft:barrel"));
+  }
+
+  @Test
+  void eachLowestBlockOfAPartIsJudgedForItself() {
+    var site = FixtureSite.path(48);
+    site.lamps.put("part", "nose");
+    site.paintedAt.put(new Position(1, 0, 0), "minecraft:torch");
+    site.states.put(at(25, 40, 0), new BlockState("minecraft:chest", Map.of()));
+
+    assertEquals(
+        List.of("24 0 no_bearing"), FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
+  @Test
   void aRegistryWithoutSandHasNothingAsked() {
     var site = FixtureSite.path(48);
     site.unlisted.add("minecraft:sand");

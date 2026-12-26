@@ -58,6 +58,22 @@ final class FixtureWorldTest {
   }
 
   @Test
+  void aFootOnABlockOfTheHostIsJudgedByWhatItNeeds() {
+    var chest = new Position(0, 40, 0);
+    var world =
+        new FixtureWorld(
+            null,
+            NaturalGround.read(FixtureSite.path(48).problem()),
+            Map.of(chest, new BlockState("minecraft:chest", Map.of())),
+            Set.of(),
+            _ -> List.of(),
+            _ -> false);
+
+    assertEquals(true, world.bears(chest, new BlockState("minecraft:oak_fence", Map.of())));
+    assertEquals(false, world.bears(chest, new BlockState("minecraft:torch", Map.of())));
+  }
+
+  @Test
   void aPowderOfTheHostStaysWhereTheHostLeavesSomethingUnderIt() {
     var held = new Position(0, 40, 0);
     var hollow = new Position(1, 40, 0);

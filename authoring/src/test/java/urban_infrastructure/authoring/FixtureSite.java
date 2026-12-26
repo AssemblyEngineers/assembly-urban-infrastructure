@@ -110,6 +110,12 @@ final class FixtureSite {
   /// The block that the kit's parts are made of.
   String painted = "minecraft:oak_fence";
 
+  /// The blocks of the kit's cells at the offsets where they are not the painted one.
+  final Map<Position, String> paintedAt = new HashMap<>();
+
+  /// The cells that putting sand somewhere also leaves on nothing, away from the sand.
+  final List<Position> alsoLeft = new ArrayList<>();
+
   /// What each question of what a plan would leave on nothing put in place.
   final List<Map<Position, BlockState>> queries = new ArrayList<>();
 
@@ -327,7 +333,12 @@ final class FixtureSite {
   /// it keeps a block, the old one or one that is put there.
   private List<Position> stranded(List<?> gone, Map<Position, BlockState> put) {
     if (gone.isEmpty()) {
-      return put.keySet().stream().filter(at -> left(at, put)).toList();
+      var sand = new BlockState("minecraft:sand", Map.of());
+      var left = new ArrayList<>(put.keySet().stream().filter(at -> left(at, put)).toList());
+      if (put.containsValue(sand)) {
+        left.addAll(alsoLeft);
+      }
+      return left;
     }
     return hung.entrySet().stream()
         .filter(block -> block.getValue().stream().anyMatch(gone::contains))
@@ -449,8 +460,8 @@ final class FixtureSite {
 
   private Map<Position, Part> part(Name name, KitPainter painter) {
     var cells = new LinkedHashMap<Position, Part>();
-    var block = new BlockState(painted, Map.of());
     for (Position at : PARTS.get(name.text())) {
+      var block = new BlockState(paintedAt.getOrDefault(at, painted), Map.of());
       cells.put(at, painter.paint(new Name("post"), block).orElseThrow());
     }
     return cells;
