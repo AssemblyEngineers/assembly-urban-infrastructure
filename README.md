@@ -1651,8 +1651,9 @@ which the Engine does not say. It stands only on natural ground, the full blocks
 commonly build with, walls, fences, panes and bars. A plant of a mod is not told from other blocks.
 
 The solver asks the Engine whether a block gives way only of a block of the world that is not one of
-those last named, and not where the part already stands on it. It also asks this of what is under
-concrete powder. Where nothing holds up the ground there, as on a build that floats, the Engine does
+those last named, and not where a part already stands on it, so such a part stays when somebody
+swaps the block under it for a mod's replaceable one. It also asks this of what is under concrete
+powder. Where nothing holds up the ground there, as on a build that floats, the Engine does
 not say, and the block carries. A block that somebody uses is judged by what a part does to it: a
 part over a chest, a bed or a door does not change it, so it stands there. A post at its foot, as of
 the shipped kits, leaves a chest and a bed usable, and a full block there would hold a chest's lid

@@ -420,6 +420,33 @@ final class FixtureSolverTest {
   }
 
   @Test
+  void aPartThatStandsStaysWhenTheBlockUnderItIsSwappedForOneThatGivesWay() {
+    var site = FixtureSite.path(48);
+    site.states.put(at(24, 40, 0), new BlockState("minecraft:barrel", Map.of()));
+    site.build(site.solved());
+    site.replaceable.add("garden:reeds");
+
+    assertEquals(List.of(), skipsUnder(site, "garden:reeds"));
+  }
+
+  @Test
+  void aRunThatStoodOverABlockDoesNotCountAsAPartThatStoodThere() {
+    var site = FixtureSite.path(48);
+    site.replaceable.add("garden:reeds");
+    site.states.put(at(24, 40, 0), new BlockState("garden:reeds", Map.of()));
+    site.lamps.put("every", 48L);
+    site.lamps.put("link", "cable");
+    site.build(site.solved());
+    assertEquals("minecraft:iron_bars", site.block(at(24, 41, 0)));
+    site.lamps.put("every", 24L);
+    site.lamps.remove("link");
+
+    assertEquals(
+        List.of("24 0 no_bearing"),
+        FixtureSite.skips(site.build(site.solved()), Fixtures.PART_ENTRY));
+  }
+
+  @Test
   void theEngineIsAskedAgainWhereAPartStandsNoLonger() {
     var site = FixtureSite.path(48);
     site.states.put(at(24, 41, 0), new BlockState("minecraft:grass", Map.of()));

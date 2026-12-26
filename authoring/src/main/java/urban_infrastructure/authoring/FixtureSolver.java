@@ -392,8 +392,9 @@ final class FixtureSolver implements Solver {
   /// over the cell and asked after. Stone is put there too: where nothing holds the cells up, both
   /// are left on nothing, and then the Engine has not said.
   ///
-  /// It is not asked where the element's own block already stands over the cell. What has been
-  /// built may hold up what floated when the place was taken, and the answer would turn.
+  /// It is not asked where a part of the element already stands over the cell. What has been built
+  /// may hold up what floated when the place was taken, and the answer would turn. A run that stood
+  /// there says nothing of a part.
   private static boolean givesWay(
       Problem problem, StructureRecord record, SnapshotWorld before, Position under) {
     var over = new Position(under.x(), under.y() + 1, under.z());
@@ -404,7 +405,8 @@ final class FixtureSolver implements Solver {
   }
 
   private static boolean standsOwn(Problem problem, StructureRecord record, Position at) {
-    return record.owns(at)
+    return record.hadPart(at)
+        && record.owns(at)
         && StructureBlocks.block(problem.world(), at)
             .filter(there -> !SupportBlocks.AIR.contains(there.block()))
             .isPresent();
