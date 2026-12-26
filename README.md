@@ -219,7 +219,7 @@ The [test structure](#the-test-structure) has a solver of its own that calls the
 | Package | What to call |
 | --- | --- |
 | `urban_infrastructure` | `StructureMembers` for the members, their reads and the solved file's inputs, `Solved` for what the solver saved, `StructureForms` for the forms of a type's layout and `SteppedHeights` for the [steps of a climbing line](#steps-of-a-climbing-line) |
-| `urban_infrastructure.authoring` | `StructureSolver`, `StructureDesign` and `StructureFormation` to [solve a kind](#solving-a-kind-of-structure), `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type), and `Supports` for [where a support can stand](#where-a-support-can-stand) and `StructureEdit` to [propose a structure](#proposing-a-structure) |
+| `urban_infrastructure.authoring` | `StructureSolver`, `StructureDesign` and `StructureFormation` to [solve a kind](#solving-a-kind-of-structure), `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type), `Supports` for [where a support can stand](#where-a-support-can-stand) and `StructureEdit` to [propose a structure](#proposing-a-structure) |
 | `urban_infrastructure.authoring.check` | `StructureCheck`, the [check](#check) of a solved structure's finished cells |
 
 `StructureLine.read`, `requireSteps` and `requireDeckSteps` throw Earthworks' `Refusal`,
@@ -246,7 +246,7 @@ road that placed them another way would lie at other heights than its bridge.
 
 A component that uses this one names `urban_infrastructure` in its `requires`, and names nothing
 that this one requires. The Engine gives it the exports of this component and of Earthworks, and a
-site that lists it in `uses` can use it. It compiles against one published package:
+site that lists it in `uses` can use it. Each part of it compiles against one published package:
 
 | Part of the component | Compile dependency |
 | --- | --- |
@@ -257,7 +257,7 @@ site that lists it in `uses` can use it. It compiles against one published packa
 `build/api-repository`. Nothing is published to GitHub Packages yet, and the build sets no version,
 so the packages are `unspecified` until a release passes `-Pversion`.
 
-Three libraries need no element of this component, so a road solver can use them on its own line:
+A solver of any kind can call three libraries, so a road solver can use them on its own line:
 
 | Library | What it does |
 | --- | --- |
@@ -270,7 +270,8 @@ Three libraries need no element of this component, so a road solver can use them
 [`tests/lane`](tests/lane/) is a component built against the two packages above, with
 `requires: ["urban_infrastructure"]` and nothing else. Its kind `lane` is a level road with the
 [members of a host](#members-of-a-host). Its solver finds the stations with no ground under the
-deck, tries a bridge of the lane's type over them and proposes it.
+deck, tries a bridge of the lane's type over them and proposes it. Below, `LINE`, `OVER`, `KIT` and
+`SOLVED` are the names of the lane's members.
 
 ```java
 // The lane's line from the station before the gap to the station after it. It has a radius for
@@ -376,9 +377,10 @@ A place is where a part's offset 0 goes. Where the structure's own block fills i
 a part of a higher class of role takes that block, so a part that should stand on a parapet puts its
 blocks from one up, as the pennant does. A `fixtures` element does this itself.
 
-A slot needs cells of the structure to stand on, so a bridge that carries another element has none
-along that element's deck: of the bridges above, only one on a `path` of its own has `parapet`. The
-wall and tunnel types have no kind of structure yet.
+A slot needs cells of the structure to stand on. A bridge that carries another element builds none
+of that element's deck, so a slot is left out where the guide it follows lies on no block of the
+bridge's own, as `parapet` does on `std_piers`, `std_bents` and `std_beam`. The wall and tunnel
+types have no kind of structure yet.
 
 ### Compatibility
 
