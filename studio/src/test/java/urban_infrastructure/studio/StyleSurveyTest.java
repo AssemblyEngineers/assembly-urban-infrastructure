@@ -776,6 +776,11 @@ class StyleSurveyTest {
       assertEquals(Optional.empty(), misfit(fits), fits);
     }
     assertEquals(
+        Optional.empty(),
+        StyleOffer.misfit(
+            "bridge a {\n  width = 5\n}\n", "a", KIT + "section deck_5 {\n}\n", "made"),
+        "the kit that was given the section its offer named");
+    assertEquals(
         Optional.of("a has no width, and made draws a deck 9 wide. Set width = 9."),
         misfit("path = [[0, 1, 2], [3, 1, 2]]"));
     assertEquals(
