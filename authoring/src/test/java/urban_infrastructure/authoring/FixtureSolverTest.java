@@ -731,14 +731,14 @@ final class FixtureSolverTest {
   }
 
   @Test
-  void snowOnAPartGoesThoughItLiesInACellThatTheHostClears() {
+  void snowOnAPartInACellThatTheHostClearsIsTheHostsToSeeTo() {
     Position over = at(0, 43, 0);
     FixtureSite site = movedWithItsWall(over);
     site.put(over, new BlockState("minecraft:snow", Map.of()));
 
     Solved solved = site.solvedFile();
 
-    assertEquals(Optional.of("none"), writes(solved, over));
+    assertEquals(Optional.empty(), writes(solved, over));
   }
 
   @Test

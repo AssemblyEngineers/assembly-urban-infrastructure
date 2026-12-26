@@ -99,7 +99,7 @@ record FixtureChanges(
   }
 
   /// Takes the [plants][GroundCover] on what the element takes or replaces, but for those in the
-  /// boxes that it may not touch. A block where the host is to lay its own is the host's to see to.
+  /// boxes that it may not touch. What the host builds or clears is the host's to see to.
   private static void takeCover(
       Problem problem,
       FixtureWorld world,
@@ -114,7 +114,7 @@ record FixtureChanges(
         set,
         cells,
         water,
-        at -> world.host().containsKey(at) || keepOut.covers(at),
+        at -> world.host().containsKey(at) || world.cleared().contains(at) || keepOut.covers(at),
         cleared,
         flooded);
   }
