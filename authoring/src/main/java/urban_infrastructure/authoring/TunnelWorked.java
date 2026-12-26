@@ -31,8 +31,9 @@ import urban_infrastructure.Tunnel;
 /// The last accepted formation says what was asked. Where a column it asked for is at that height
 /// and `Problem.builders` names an earthwork for its ground, the ask is built, and the earthwork's
 /// ground reaches from there over the columns beside it that it built too. A tunnel that reads none
-/// of them is solved as ever. So is a bored one that was only raised, since what it goes by then is
-/// ground that the last solve found too thin already or held as it was.
+/// of them is solved as ever. So is a bored one that was only raised and is no wider than it was
+/// built: a station without cover lacks it at a higher line too, and the ground over what was built
+/// was held as it was.
 final class TunnelWorked {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x).thenComparingLong(Position::z);
@@ -53,11 +54,17 @@ final class TunnelWorked {
   ///
   /// @param ground the ground of the world before the tunnel
   /// @param written the line with the stretch that the design gives
-  /// @param half how far to each side of the line a tunnel of this type reads the ground
+  /// @param tunnel the type's own tunnel
+  /// @param width the clear width
   /// @param bored whether the type bores every station
   /// @throws earthworks.authoring.Refusal when it does
   static void require(
-      Problem problem, Ground ground, StructureLine written, long half, boolean bored) {
+      Problem problem,
+      Ground ground,
+      StructureLine written,
+      TypeSpec.Tunnel tunnel,
+      long width,
+      boolean bored) {
     Element element = problem.element();
     Name solved = StructureMembers.SOLVED.name();
     Name formation = StructureMembers.FORMATION.name();
@@ -93,11 +100,21 @@ final class TunnelWorked {
                   built.add(row);
                   earthworks.add(by.element().text());
                 }));
-    if (built.isEmpty() || bored && raised(written, anchors, radii, built)) {
+    // Across the line, how far the lining and a portal reach from it.
+    long walls =
+        tunnel.lining().stream()
+            .filter(layer ->
+                layer.where() == TypeSpec.Sides.ALL || layer.where() == TypeSpec.Sides.WALLS)
+            .count();
+    if (built.isEmpty()
+        || bored
+            && raised(written, anchors, radii)
+            && asWide(written, rows, width / 2 + walls + tunnel.portalOut())) {
       return;
     }
     Set<Position> shaped = worked.reach(built, earthworks);
     var read = new TreeSet<Position>(ORDER);
+    long half = width / 2 + tunnel.lining().size() + tunnel.portalOut() + 2;
     for (Position at :
         CarriedDeck.surface(
             written.stations(),
@@ -119,26 +136,37 @@ final class TunnelWorked {
     }
   }
 
-  /// Whether the line is the last one in plan and lies higher at every column that was built.
-  private static boolean raised(
-      StructureLine written, List<Anchor> anchors, List<Long> radii, List<Formation.Row> built) {
+  /// Whether the line is the last one in plan, no corner of it lower and one higher.
+  private static boolean raised(StructureLine written, List<Anchor> anchors, List<Long> radii) {
     List<Position> corners = written.corners();
     if (anchors.size() != corners.size() || !radii.equals(written.radii())) {
       return false;
     }
+    boolean higher = false;
     for (int i = 0; i < corners.size(); i++) {
       if (!(anchors.get(i) instanceof Anchor.At at)
           || at.position().x() != corners.get(i).x()
-          || at.position().z() != corners.get(i).z()) {
+          || at.position().z() != corners.get(i).z()
+          || at.position().y() > corners.get(i).y()) {
         return false;
       }
+      higher |= at.position().y() < corners.get(i).y();
     }
+    return higher;
+  }
+
+  /// Whether the last ask reached as far from the line as a tunnel now does. An approach is asked
+  /// for as wide as its portal.
+  private static boolean asWide(StructureLine written, List<Formation.Row> rows, long reach) {
     List<Position> stations = written.stations();
     Map<Position, Integer> first = HostLine.firstStations(stations, 0, stations.size() - 1);
-    return built.stream()
-        .allMatch(row -> {
-          int station = HostLine.nearest(new Position(row.x(), 0, row.z()), first);
-          return stations.get(station).y() > row.topY();
+    return rows.stream()
+        .anyMatch(row -> {
+          var column = new Position(row.x(), 0, row.z());
+          Position at = stations.get(HostLine.nearest(column, first));
+          long x = row.x() - at.x();
+          long z = row.z() - at.z();
+          return x * x + z * z >= reach * reach;
         });
   }
 

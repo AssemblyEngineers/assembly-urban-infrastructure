@@ -300,7 +300,8 @@ final class TunnelStructure extends StructureDesign {
         problem,
         request.ground(),
         written,
-        TunnelPortals.width(request, tunnel) / 2 + tunnel.lining().size() + tunnel.portalOut() + 2,
+        tunnel,
+        TunnelPortals.width(request, tunnel),
         type.method().equals("bored"));
     stretch = TunnelPortals.of(context, written, request, type, minCover, crossed);
     if (stretch.first() == written.first() && stretch.last() == written.last()) {

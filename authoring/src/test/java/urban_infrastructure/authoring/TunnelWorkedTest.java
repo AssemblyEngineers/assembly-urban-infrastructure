@@ -109,6 +109,30 @@ final class TunnelWorkedTest {
   }
 
   @Test
+  void aRaiseSolvesOverGroundThatAnEarthworkGaveBack() {
+    buildWithEarthwork();
+    // Ground high over the line, as behind a portal, that the earthwork once cut and gave back.
+    for (Formation.Row row : asked.rows()) {
+      if (row.topY() > 66) {
+        site.builders.put(new Position(row.x(), row.topY(), row.z()), "grade");
+      }
+    }
+    assertTrue(asked.rows().stream().anyMatch(row -> row.topY() > 66), asked.rows().toString());
+    line(66, 0);
+
+    solved();
+  }
+
+  @Test
+  void aRaiseThatAlsoWidensStops() {
+    buildWithEarthwork();
+    line(66, 0);
+    site.bridge.put("clear_width", 7L);
+
+    assertTrue(stopped().summary().contains(STOP));
+  }
+
+  @Test
   void aMoveSolvesWhereNoReceiptSaysAnEarthworkBuilt() {
     buildWithEarthwork();
     site.builders.clear();
