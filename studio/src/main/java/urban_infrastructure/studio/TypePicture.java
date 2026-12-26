@@ -101,6 +101,8 @@ final class TypePicture {
     Optional<String> every = support.word("every");
     if (every.isEmpty()) return List.of(number(support, "at", 0.5) * LENGTH);
     int bays = bays(LENGTH, number(every.get()));
+    // Supports too far apart for the picture to hold one are drawn as two, to show their shape.
+    if (bays == 1) bays = 3;
     var places = new ArrayList<Double>();
     for (int i = 1; i < bays; i++) {
       places.add((double) LENGTH * i / bays);
@@ -279,7 +281,8 @@ final class TypePicture {
       strokes.add(box(LENGTH - ABUTMENT, LENGTH, lowest, SOFFIT));
     }
     for (Column column : columns) {
-      double foot = column.down() > 0 ? column.top() - column.down() : lowest;
+      // A leg that hangs further than the picture reaches is cut off at its edge.
+      double foot = column.down() > 0 ? Math.max(lowest, column.top() - column.down()) : lowest;
       double half = column.width() / 2;
       strokes.add(box(column.at() - half, column.at() + half, foot, column.top()));
     }

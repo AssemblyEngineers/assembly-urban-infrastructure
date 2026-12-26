@@ -112,6 +112,41 @@ final class TypePictureTest {
   }
 
   @Test
+  void leansARepeatedBraceByItsStepOfABay() {
+    Picture picture =
+        picture(
+                "guides = [{ name = top up = 10 }, { name = bottom up = -10 }]"
+                    + " braces = [{ from = bottom to = top every = 24 step = 1/2 }]")
+            .orElseThrow();
+
+    assertEquals(
+        List.of(12.0, 12.0, 12.0, 12.0),
+        lines(picture).stream().map(line -> line.get(1).x() - line.get(0).x()).toList());
+  }
+
+  @Test
+  void cutsOffAtItsEdgeALegThatHangsFurtherThanThePictureReaches() {
+    Picture picture =
+        picture("supports = [{ part = leg every = 32 bearing = none down = 60 }]").orElseThrow();
+
+    for (var stroke : picture.strokes()) {
+      for (Point point : stroke.points()) {
+        assertTrue(point.y() >= 0 && point.y() <= picture.height(), point.toString());
+      }
+    }
+  }
+
+  @Test
+  void drawsTwoSupportsOfAKindThatStandsFurtherApartThanThePictureIsLong() {
+    for (int every : new int[] {65, 384}) {
+      Picture picture = picture("supports = [{ part = pier every = " + every + " }]").orElseThrow();
+
+      // Two abutments, the two piers and the deck.
+      assertEquals(5, picture.strokes().stream().filter(Picture.Stroke::filled).count());
+    }
+  }
+
+  @Test
   void repeatsAGuideOverEachSpan() {
     Picture picture =
         picture(

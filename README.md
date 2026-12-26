@@ -1842,7 +1842,9 @@ does not load these.
 Where a bridge's `type` is picked, Studio shows each bridge type of the site and of its locked
 libraries as a tile. The module draws the tile when the design changes, for a type of your own as
 for a built-in one: its side over level ground, from the type's supports, guides, sections and
-braces. It is a sketch and not a solve. A type with nothing to draw shows its name alone.
+braces. It is a sketch and not a solve. Supports too far apart for the picture to hold one are
+drawn as two, and a leg that hangs further than the picture reaches is cut at its edge. A type with
+nothing to draw shows its name alone.
 
 After a change to a built-in type, the plain stone kit or the layout, write them again and look at
 them.
