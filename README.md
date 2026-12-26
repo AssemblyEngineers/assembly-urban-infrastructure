@@ -219,7 +219,7 @@ The [test structure](#the-test-structure) has a solver of its own that calls the
 | Package | What to call |
 | --- | --- |
 | `urban_infrastructure` | `StructureMembers` for the members, their reads and the solved file's inputs, `Solved` for what the solver saved, `StructureForms` for the forms of a type's layout and `SteppedHeights` for the [steps of a climbing line](#steps-of-a-climbing-line) |
-| `urban_infrastructure.authoring` | `StructureSolver`, `StructureDesign` and `StructureFormation` to [solve a kind](#solving-a-kind-of-structure), `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type), and `Supports` for [where a support can stand](#where-a-support-can-stand) |
+| `urban_infrastructure.authoring` | `StructureSolver`, `StructureDesign` and `StructureFormation` to [solve a kind](#solving-a-kind-of-structure), `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type), and `Supports` for [where a support can stand](#where-a-support-can-stand) and `StructureEdit` to [propose a structure](#proposing-a-structure) |
 | `urban_infrastructure.authoring.check` | `StructureCheck`, the [check](#check) of a solved structure's finished cells |
 
 `StructureLine.read`, `requireSteps` and `requireDeckSteps` throw Earthworks' `Refusal`,
@@ -241,6 +241,158 @@ It lays the line it gets back, which has its [steps](#steps-of-a-climbing-line) 
 A road component places its steps with `SteppedHeights.place`, from its Engine part or its solver.
 The rule in the next sections is the one a structure that carries the road reads its line by, so a
 road that placed them another way would lie at other heights than its bridge.
+
+### Depending on this component
+
+A component that uses this one names `urban_infrastructure` in its `requires`, and names nothing
+that this one requires. The Engine gives it the exports of this component and of Earthworks, and a
+site that lists it in `uses` can use it. It compiles against one published package:
+
+| Part of the component | Compile dependency |
+| --- | --- |
+| Authoring | `org.assemblyengine:urban-infrastructure-authoring`, whose POM brings `urban-infrastructure`, `earthworks-authoring`, `authoring-api` and `extension-api` |
+| Engine | `org.assemblyengine:urban-infrastructure`, the component jar. It brings nothing, and the engine part names `extension-api` at the level of its own `component.json`, as every component does |
+
+`./gradlew publishAllPublicationsToStagingRepository` writes both packages under
+`build/api-repository`. Nothing is published to GitHub Packages yet, and the build sets no version,
+so the packages are `unspecified` until a release passes `-Pversion`.
+
+Three libraries need no element of this component, so a road solver can use them on its own line:
+
+| Library | What it does |
+| --- | --- |
+| [`TypeLayout`](#laying-out-a-structure-type) | Lays a structure type out along a line |
+| [`Supports`](#where-a-support-can-stand) | Says where the supports can stand, or why none fit |
+| [`StructureEdit`](#proposing-a-structure) | Writes a `bridge` or a `fixtures` element as an edit for the caller's own review |
+
+### A road that asks for its bridge
+
+[`tests/lane`](tests/lane/) is a component built against the two packages above, with
+`requires: ["urban_infrastructure"]` and nothing else. Its kind `lane` is a level road with the
+[members of a host](#members-of-a-host). Its solver finds the stations with no ground under the
+deck, tries a bridge of the lane's type over them and proposes it.
+
+```java
+// The lane's line from the station before the gap to the station after it. It has a radius for
+// each of its two corners, and neither end of a line has one.
+var radii = List.of(0L, 0L);
+var walked = new earthworks.authoring.Line(corners, radii);
+var line =
+    new StructureLine(
+        corners,
+        radii,
+        walked,
+        walked.stations().stream().map(Path.Cell::at).toList(),
+        first - 1,
+        last + 1,
+        new StopSubject(lane.name(), LINE, OptionalInt.empty(), Optional.empty()));
+
+// Whether the supports can stand. `bent` is one row of legs under a cap every 12 stations, and
+// `columns` holds the deck's height in each column under it.
+var roles = new TypeRoles(BODY, DECK, EDGE, FIXTURE);
+Supports.Walked walk = Supports.walked(line, problem::lower, roles);
+var question =
+    new Supports.Question(
+        walk, line.first(), line.last(), List.of(bent),
+        OptionalLong.empty(), OptionalLong.empty(), 1, 1, columns, columns, 4, 2, false, List.of(),
+        KeepOut.read(problem),
+        SupportWorld.of(problem.world(), NaturalGround.read(problem), own -> false, -64));
+
+if (!(Supports.place(question) instanceof Supports.Answer.Placed placed)) {
+  return stopped; // A stop for each of the answer's rejections.
+}
+
+// Whether the type lays out on them. A type that cannot throws a Refusal.
+TypeLayout.lay(
+    StructureType.read(problem, lane.element(OVER), StructureType.Kind.BRIDGE),
+    new TypeRequest(
+            line, problem::lower, lane.kit(KIT), Supports.ground(question, placed), roles,
+            TypeDeck.carried(width, 1), TypeRequest.Choices.none())
+        .keeping(KeepOut.read(problem)));
+
+DesignEdit.NewElement bridge =
+    StructureEdit.of(
+        StructureEdit.Kind.BRIDGE,
+        new Name(lane.name().text() + "_bridge"),
+        List.of(
+            Edit.word(StructureMembers.CARRIES.name(), lane.name()),
+            Edit.word(StructureMembers.TYPE.name(), lane.element(OVER)),
+            new Edit(StructureMembers.FROM.name(), Integer.toString(first - 1)),
+            new Edit(StructureMembers.TO.name(), Integer.toString(last + 1))));
+return new Solution(SOLVED, data, summary, List.of(), List.of(), List.of(bridge));
+```
+
+The lane's solved file says which stations stand on nothing, and its lowerer returns a `Form.Span`
+for them, as [a carried kind does](#what-a-carried-kind-declares). Accepting the solution writes
+the bridge into the design. `ae solve --stale` then solves the bridge, and the plan has no finding.
+
+The libraries leave two things to the caller. No public method reads a host's `line`, `radius` and
+`width` as a `StructureLine`: a solver builds one for its own road, as above, and one whose road
+climbs works out the height of each station as [a host's are](#members-of-a-host). And no method
+gives the support rows of a type, so a caller writes the rows it asks `Supports` about.
+
+### Proposing a structure
+
+`StructureEdit.of` gives a `DesignEdit.NewElement` for a `bridge` or a `fixtures` element, from a
+name and the members the caller wants to set, as they are written in a design file. A structure on a
+line of its own takes its corners as `path`. A member that is left out keeps the kind's default, and
+nothing is set that the caller did not give. It refuses, with an `IllegalArgumentException` that
+names the fault, a member that the kind does not have or that its solver writes, two values for one
+member, a kind's required member left out, a `path` of fewer than two corners, and both or neither
+of `path` and `carries`. It reads no value and nothing of the site.
+
+The edit is part of the caller's solution, so a person accepts or refuses it with the rest. The
+Engine leaves an element of that name and kind as it is, whatever its members are. So a second solve
+proposes nothing, and a road can add a bridge but cannot change it later. The new element is pending
+until `ae solve --stale` solves it. The solver's component has to require `urban_infrastructure`,
+and the site's `uses` has to list it.
+
+### Slots
+
+A structure publishes its [type's slots](docs/types.md#slots) as the Engine's slots. A part kind of
+any component binds to one with the `on` and `slot` that the Engine gives every part kind, and
+needs nothing from this component to do it. [`tests/pennant`](tests/pennant/) is one:
+
+```
+pennant flags {
+  on = deck
+  slot = parapet_left
+}
+```
+
+The built-in types have these slots. A name here is the Engine's, so a slot on both sides of a
+structure is two names.
+
+| Type | Slots | Where the places are |
+| --- | --- | --- |
+| `std_piers`, `std_bents`, `std_beam`, `std_arch`, `std_suspension` | `parapet_left`, `parapet_right` | One over the edge of the deck, where the parapet stands |
+| `std_truss` | `chord_left`, `chord_right` | One over the top chord |
+| `std_retaining`, `std_dam` | `coping` | Two over the crown |
+| `std_quay` | `mooring` | Two over the crown, one block across it |
+| `std_headwall`, `std_barrier` | None | |
+| `std_bored`, `std_covered` | `wall_left`, `wall_right` | On the wall, one block inward |
+
+A place is where a part's offset 0 goes. Where the structure's own block fills it, as a parapet does,
+a part of a higher class of role takes that block, so a part that should stand on a parapet puts its
+blocks from one up, as the pennant does. A `fixtures` element does this itself.
+
+A slot needs cells of the structure to stand on, so a bridge that carries another element has none
+along that element's deck: of the bridges above, only one on a `path` of its own has `parapet`. The
+wall and tunnel types have no kind of structure yet.
+
+### Compatibility
+
+The public API is the three exported packages: `urban_infrastructure`,
+`urban_infrastructure.authoring` and `urban_infrastructure.authoring.check`. Below 1.0, a patch
+release only adds to it and a minor release may break it. A break is any of the following.
+
+- Removing a public type or member, or changing its signature.
+- Narrowing what a public method accepts.
+- Changing the bytes a public writer produces for the same input.
+
+A change to solver results or to package-private code does not break the API. The release notes
+record it. A component compiled against 0.1.0 should accept a 0.1 patch at or above it and refuse
+other minor versions.
 
 ### Solving a kind of structure
 
@@ -1817,10 +1969,12 @@ python3 -E -B tests/type_mutations.py
 The loader holds every component to the extension API's bytecode allow-list as it is added, so
 a forbidden class in this component's Engine part fails `fixtureSite` with the Engine's finding.
 
-For what no published kind does, the site also holds four fixture
+For what no published kind does, the site also holds six fixture
 components: a [small one](tests/post/) that requires it, the
-[stand-in road](#the-stand-in-road), the [test structure](#the-test-structure) and the
-[test wall and tunnel](#the-test-wall-and-tunnel). `planTest` solves
+[stand-in road](#the-stand-in-road), the [test structure](#the-test-structure), the
+[test wall and tunnel](#the-test-wall-and-tunnel), and the two that use this component as
+[another extension](#api-for-other-extensions) does, [a lane](#a-road-that-asks-for-its-bridge)
+and [a pennant](#slots). `planTest` solves
 a post, a road and a structure that carries the road with `ae solve --stale`, accepts the results
 and plans them with no findings against a synthetic four-chunk world. It
 compares the post's saved bytes and cells and the road's formation and deck with values written
