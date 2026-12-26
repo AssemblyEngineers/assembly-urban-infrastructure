@@ -13,14 +13,18 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
-/// Lays the lane's deck, and a span for the stretch that the solver found standing on nothing. The
-/// Engine refuses a plan in which no structure carries that span.
+/// Lays the lane's deck where the solver found it, and a span for each cell of the stretch that
+/// stands on nothing. The Engine refuses a plan in which no structure carries a span.
 ///
-/// The solved file is a version byte, the 32 bytes of the lane's digest and the first and last
-/// station of the stretch, each in four bytes, the highest first. A lane that lies on the ground
-/// all the way has -1 for both.
+/// The solved file is a version byte, the 32 bytes of the lane's digest, the first and last station
+/// of the stretch and the number of cells, and then for each cell its x, y and z and 1 where it
+/// stands on nothing or 0. Each number is four bytes, the highest first. A lane that lies on the
+/// ground all the way has -1 for both stations.
 final class Deck implements Lowerer {
-  static final byte VERSION = 1;
+  static final byte VERSION = 2;
+
+  private static final int HEADER = 45;
+  private static final int CELL = 16;
 
   @Override
   public List<Form> lower(Element lane) throws LoweringRefusal {
@@ -30,29 +34,28 @@ final class Deck implements Lowerer {
     } catch (IllegalStateException unsolved) {
       throw new LoweringRefusal("missing_solution");
     }
-    if (saved.remaining() != 41 || saved.get() != VERSION || !follows(saved, lane.digest())) {
+    if (saved.remaining() < HEADER || saved.get() != VERSION || !follows(saved, lane.digest())) {
       throw new LoweringRefusal("stale_solution");
     }
     int first = word(saved);
     int last = word(saved);
+    int cells = word(saved);
+    if (saved.remaining() != cells * CELL) {
+      throw new LoweringRefusal("stale_solution");
+    }
 
     // The solve has checked the line, and the digest says that it is the line it checked.
-    List<Position> line = lane.positions(Engine.LINE.name());
-    Position start = line.get(0);
-    long half = lane.integer(Engine.WIDTH.name()) / 2;
     var forms = new ArrayList<Form>();
     var deck = Part.of(Engine.DECK, "deck", new BlockState("minecraft:stone_bricks", Map.of()));
-    forms.add(new Form.Solid(box(start, 0, line.get(1).x() - start.x(), half), deck));
-    if (first >= 0) {
-      forms.add(new Form.Span(box(start, first, last, half), "stations " + first + " to " + last));
+    for (int i = 0; i < cells; i++) {
+      var at = new Position(word(saved), word(saved), word(saved));
+      var cell = new Box(at, at);
+      forms.add(new Form.Solid(cell, deck));
+      if (word(saved) == 1) {
+        forms.add(new Form.Span(cell, "stations " + first + " to " + last));
+      }
     }
     return forms;
-  }
-
-  private static Box box(Position start, long first, long last, long half) {
-    return new Box(
-        new Position(start.x() + first, start.y(), start.z() - half),
-        new Position(start.x() + last, start.y(), start.z() + half));
   }
 
   private static boolean follows(ByteBuffer saved, ByteBuffer digest) {

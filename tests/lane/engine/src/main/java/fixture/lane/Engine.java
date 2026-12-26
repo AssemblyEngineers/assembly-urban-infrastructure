@@ -15,13 +15,14 @@ import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.read.Read;
 import urban_infrastructure.StructureMembers;
 
-/// Registers the kind `lane`, a small road of another component that asks for its own bridge: a
-/// flat deck that runs east, whose solver proposes a `bridge` where the ground is too low.
+/// Registers the kind `lane`, a small road of another component that asks for its own structures: a
+/// deck that may turn and climb, whose solver proposes a `bridge` where the ground is too low and a
+/// `tunnel` where it stands high over the deck.
 public final class Engine implements Component {
-  /// The corners of the line, the two ends of a straight lane that runs east.
+  /// The corners of the line, each at the height of the deck there.
   public static final Member LINE = new Member(new Name("line"), Member.Type.POSITIONS);
 
-  /// The radii of the line's inner corners, which a straight lane has none of.
+  /// The radii of the line's inner corners.
   public static final Member RADIUS = Member.optional(new Name("radius"), Member.Type.INTEGERS);
 
   /// The width of the deck.
@@ -29,6 +30,9 @@ public final class Engine implements Component {
 
   /// The `bridge_type` of the bridge the lane asks for.
   public static final Member OVER = new Member(new Name("over"), Member.Type.ELEMENT);
+
+  /// The `tunnel_type` of the tunnel the lane asks for. A lane without it asks for none.
+  public static final Member UNDER = Member.optional(new Name("under"), Member.Type.ELEMENT);
 
   /// No design writes this. Its default is the kit of a bridge that names none, so the solver tries
   /// the type out in the blocks that the proposed bridge will have.
@@ -61,7 +65,8 @@ public final class Engine implements Component {
     registry.elementKind(
         new ElementKind(
                 KIND,
-                List.of(LINE, RADIUS, WIDTH, OVER, BRIDGE_KIT, StructureMembers.KEEP, SOLVED),
+                List.of(
+                    LINE, RADIUS, WIDTH, OVER, UNDER, BRIDGE_KIT, StructureMembers.KEEP, SOLVED),
                 List.of(),
                 List.of(new Read.OfDigest(OVER.name())),
                 new Deck())

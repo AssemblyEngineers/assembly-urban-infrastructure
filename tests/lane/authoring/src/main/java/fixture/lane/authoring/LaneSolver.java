@@ -1,14 +1,14 @@
 package fixture.lane.authoring;
 
-import earthworks.authoring.Line;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import fixture.lane.Engine;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
+import java.util.TreeMap;
 import org.assemblyengine.authoring.api.DesignEdit;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.Job;
@@ -23,15 +23,21 @@ import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.authoring.api.StoreName;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
-import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.StructureMembers;
+import urban_infrastructure.authoring.Host;
 import urban_infrastructure.authoring.StructureEdit;
 import urban_infrastructure.authoring.StructureLine;
 
-/// Finds the stretch of a lane that stands on nothing, asks [Crossing] whether a bridge of the
-/// lane's type fits there, and proposes it.
+/// Finds where a lane stands on nothing and where the ground stands high over it, asks [Crossing]
+/// whether a bridge of the lane's type fits, and proposes the bridge and the tunnel.
 final class LaneSolver implements Solver {
+  /// How far over the deck natural ground makes a station one to tunnel at.
+  private static final int BURIED = 8;
+
+  private static final int HUNG = 1;
+  private static final int COVERED = 2;
+
   @Override
   public Outcome solve(Problem problem, Job job) {
     try {
@@ -50,171 +56,230 @@ final class LaneSolver implements Solver {
           "A solver can't read the path of a kit member, so a lane can't hand bridge_kit to its "
               + "bridge. Leave it out, and name a kit on the bridge.");
     }
-    List<Position> corners = lane.positions(Engine.LINE.name());
-    long width = lane.integer(Engine.WIDTH.name());
-    if (!straightEast(corners) || width < 5 || width % 2 == 0) {
-      return stopped(problem, "A lane runs east in a straight level line, 5 or more wide and odd.");
+    Host road = road(problem);
+    if (road.width() < 5) {
+      return stopped(problem, "A lane is 5 or more wide.");
     }
 
-    List<Integer> hanging = hanging(problem, corners);
-    if (hanging.isEmpty()) {
-      return solved(problem, corners, -1, -1, "The ground carries the whole lane.", List.of());
-    }
-    int first = hanging.getFirst();
-    int last = hanging.getLast();
-    long end = corners.get(1).x() - corners.get(0).x();
-    if (first < 1 || last >= end || last - first + 1 != hanging.size()) {
+    List<Position> stations = road.line().stations();
+    List<Integer> found = found(problem, stations);
+    Optional<Run> gap = Run.of(found, HUNG);
+    Optional<Run> hill = lane.has(Engine.UNDER.name()) ? Run.of(found, COVERED) : Optional.empty();
+    if (gap.isPresent() && !gap.get().inside(stations.size())) {
       return stopped(problem, "A lane takes one gap, with ground at both of its ends.");
     }
-
-    // The bridge starts and ends one station onto the ground, where its abutments stand.
-    StructureLine stretch = line(problem, corners, first - 1, last + 1);
-    Optional<Stopped> unfit = Crossing.fit(problem, stretch, width);
-    if (unfit.isPresent()) {
-      return unfit.get();
+    if (hill.isPresent() && !hill.get().inside(stations.size())) {
+      return stopped(problem, "A lane takes one hill, with open ground at both of its ends.");
     }
-    var name = new Name(lane.name().text() + "_bridge");
-    // Places, not stations: the Engine leaves a bridge it has as it is, and stations would move
-    // along the lane when its start does.
-    Position from = stretch.stations().get(first - 1);
-    Position to = stretch.stations().get(last + 1);
-    DesignEdit.NewElement bridge =
-        StructureEdit.of(
-            StructureEdit.Kind.BRIDGE,
-            name,
-            List.of(
-                Edit.word(StructureMembers.CARRIES.name(), lane.name()),
-                Edit.word(StructureMembers.TYPE.name(), lane.element(Engine.OVER.name())),
-                new Edit(StructureMembers.FROM_AT.name(), written(from)),
-                new Edit(StructureMembers.TO_AT.name(), written(to))));
-    String summary = "Stations " + first + " to " + last + " need the bridge " + name.text() + ".";
-    return solved(problem, corners, first, last, summary, List.of(bridge));
+
+    var edits = new ArrayList<DesignEdit>();
+    var summary = new ArrayList<String>();
+    if (gap.isPresent()) {
+      // The bridge starts and ends one station onto the ground, where its abutments stand.
+      int from = gap.get().first() - 1;
+      int to = gap.get().last() + 1;
+      Optional<Stopped> unfit =
+          Crossing.fit(problem, stretch(road.line(), from, to), road.width(), road.claimed());
+      if (unfit.isPresent()) {
+        return unfit.get();
+      }
+      var name = new Name(lane.name().text() + "_bridge");
+      edits.add(
+          structure(
+              StructureEdit.Kind.BRIDGE,
+              name,
+              lane,
+              lane.element(Engine.OVER.name()),
+              stations.get(from),
+              stations.get(to)));
+      summary.add(gap.get().told() + " need the bridge " + name.text() + ".");
+    }
+    if (hill.isPresent()) {
+      var name = new Name(lane.name().text() + "_tunnel");
+      edits.add(
+          structure(
+              StructureEdit.Kind.TUNNEL,
+              name,
+              lane,
+              lane.element(Engine.UNDER.name()),
+              stations.get(hill.get().first()),
+              stations.get(hill.get().last())));
+      summary.add(hill.get().told() + " need the tunnel " + name.text() + ".");
+    }
+    if (summary.isEmpty()) {
+      summary.add("The ground carries the whole lane.");
+    }
+    return solved(problem, road, found, gap, String.join(" ", summary), edits);
+  }
+
+  /// The lane's own line and deck. The library can't know which member of the caller gives them, so
+  /// a refusal is given the member here.
+  private static Host road(Problem problem) {
+    Element lane = problem.element();
+    try {
+      return Host.read(problem, lane);
+    } catch (Refusal refused) {
+      throw refused.at(new StopSubject(lane.name(), Engine.LINE.name()));
+    }
+  }
+
+  /// Places, not stations: the Engine leaves a structure it has as it is, and stations would move
+  /// along the lane when its start does.
+  private static DesignEdit structure(
+      StructureEdit.Kind kind, Name name, Element lane, Name type, Position from, Position to) {
+    return StructureEdit.of(
+        kind,
+        name,
+        List.of(
+            Edit.word(StructureMembers.CARRIES.name(), lane.name()),
+            Edit.word(StructureMembers.TYPE.name(), type),
+            new Edit(StructureMembers.FROM_AT.name(), written(from)),
+            new Edit(StructureMembers.TO_AT.name(), written(to))));
   }
 
   private static String written(Position at) {
     return "[" + at.x() + ", " + at.y() + ", " + at.z() + "]";
   }
 
-  private static boolean straightEast(List<Position> corners) {
-    if (corners.size() != 2) {
-      return false;
-    }
-    Position start = corners.get(0);
-    Position end = corners.get(1);
-    return start.y() == end.y() && start.z() == end.z() && end.x() > start.x();
+  /// The lane's line from one station to another.
+  private static StructureLine stretch(StructureLine line, int first, int last) {
+    return new StructureLine(
+        line.corners(), line.radii(), line.line(), line.stations(), first, last, line.source());
   }
 
-  /// The stations of the line with no rock or soil directly under the deck. For a column that the
-  /// lane held at its last accepted solve it takes what it found then, since an abutment of its
-  /// bridge takes ground that the lane stood on.
-  private static List<Integer> hanging(Problem problem, List<Position> corners) {
+  /// What each station has, as bits: [#HUNG] with no rock or soil directly under the deck, and
+  /// [#COVERED] with rock or soil far over it. For a station that the lane held at its last
+  /// accepted solve it takes what it found then, since the structures it asked for have taken
+  /// ground from under it and put their own blocks over it.
+  private static List<Integer> found(Problem problem, List<Position> stations) {
     NaturalGround ground = NaturalGround.read(problem);
-    Optional<Found> held = Found.of(problem, corners.get(0));
-    Position start = corners.get(0);
-    var hanging = new ArrayList<Integer>();
-    for (long x = start.x(); x <= corners.get(1).x(); x++) {
-      boolean hangs;
-      if (held.isPresent() && held.get().holds(x)) {
-        hangs = held.get().hung(x);
-      } else {
-        var under =
-            problem
-                .world()
-                .blockState(
-                    Math.toIntExact(x), Math.toIntExact(start.y() - 1), Math.toIntExact(start.z()));
-        hangs = ground.kindOf(under) == NaturalGround.Kind.NONE;
+    Map<Position, Integer> held = held(problem);
+    long top = problem.bounds().max().y();
+    var found = new ArrayList<Integer>();
+    for (Position at : stations) {
+      Integer known = held.get(at);
+      if (known != null) {
+        found.add(known);
+        continue;
       }
-      if (hangs) {
-        hanging.add(Math.toIntExact(x - start.x()));
+      int bits = natural(problem, ground, at, -1) ? 0 : HUNG;
+      if (at.y() + BURIED <= top && natural(problem, ground, at, BURIED)) {
+        bits |= COVERED;
       }
+      found.add(bits);
     }
-    return hanging;
+    return found;
   }
 
-  /// The lane's line as the libraries take a line, from one station to another. A lane is level, so
-  /// every station has the height of its first corner.
-  private static StructureLine line(Problem problem, List<Position> corners, int first, int last) {
-    // One radius for each corner. The two ends of a line have none.
-    List<Long> radii = List.of(0L, 0L);
-    var walked = new Line(corners, radii);
-    // The line is laid in plan, so each station gets the lane's height.
-    long height = corners.getFirst().y();
-    List<Position> stations =
-        walked.stations().stream()
-            .map(Path.Cell::at)
-            .map(at -> new Position(at.x(), height, at.z()))
-            .toList();
-    var source =
-        new StopSubject(
-            problem.element().name(), Engine.LINE.name(), OptionalInt.empty(), Optional.empty());
-    return new StructureLine(corners, radii, walked, stations, first, last, source);
+  private static boolean natural(Problem problem, NaturalGround ground, Position at, long up) {
+    var state =
+        problem
+            .world()
+            .blockState(
+                Math.toIntExact(at.x()), Math.toIntExact(at.y() + up), Math.toIntExact(at.z()));
+    return ground.kindOf(state) != NaturalGround.Kind.NONE;
+  }
+
+  private static StoreName store(Problem problem) {
+    return new StoreName(Optional.of(problem.element().name()), "stations.found");
+  }
+
+  /// What the last accepted solve found, by the place of each station.
+  private static Map<Position, Integer> held(Problem problem) {
+    var held = new TreeMap<Position, Integer>();
+    problem
+        .storeFile(store(problem))
+        .ifPresent(file -> {
+          while (file.hasRemaining()) {
+            var at = new Position(file.getInt(), file.getInt(), file.getInt());
+            held.put(at, file.getInt());
+          }
+        });
+    return held;
   }
 
   private static Outcome stopped(Problem problem, String reason) {
     return new Stopped(reason, List.of(new Stop(reason, problem.bounds())));
   }
 
-  /// The solved file that [fixture.lane.Engine]'s lowerer reads, what the lane found under its line
+  /// The solved file that [fixture.lane.Engine]'s lowerer reads, what the lane found along its line
   /// for its next solve, and the edits.
   private static Solution solved(
       Problem problem,
-      List<Position> corners,
-      int first,
-      int last,
+      Host road,
+      List<Integer> found,
+      Optional<Run> gap,
       String summary,
       List<DesignEdit> edits) {
+    List<Position> stations = road.line().stations();
     ByteBuffer digest = problem.element().digest();
-    var data = ByteBuffer.allocate(1 + digest.remaining() + 8);
-    data.put((byte) 1).put(digest).putInt(first).putInt(last).flip();
-    long start = corners.get(0).x();
-    Found found =
-        new Found(
-            corners.get(0),
-            corners.get(1).x(),
-            // Nothing hangs: a range that holds no column.
-            first < 0 ? 1 : start + first,
-            first < 0 ? 0 : start + last);
+    var data = ByteBuffer.allocate(1 + digest.remaining() + 12 + 16 * road.surface().size());
+    data.put((byte) 2).put(digest);
+    data.putInt(gap.map(Run::first).orElse(-1)).putInt(gap.map(Run::last).orElse(-1));
+    data.putInt(road.surface().size());
+    for (Position cell : road.surface()) {
+      put(data, cell);
+      data.putInt(found.get(nearest(stations, cell)) & HUNG);
+    }
+    var kept = ByteBuffer.allocate(16 * stations.size());
+    for (int station = 0; station < stations.size(); station++) {
+      put(kept, stations.get(station));
+      kept.putInt(found.get(station));
+    }
     return new Solution(
         Engine.SOLVED.name(),
-        data,
+        data.flip(),
         summary,
         List.of(),
-        List.of(found.file(problem.element().name())),
+        List.of(new StoreFile(store(problem), kept.flip())),
         edits);
   }
 
-  /// The line the lane had at a solve and the columns of it that hung, kept in the lane's store.
-  private record Found(Position start, long end, long firstHanging, long lastHanging) {
-    private static StoreName name(Name lane) {
-      return new StoreName(Optional.of(lane), "stations.found");
-    }
+  private static void put(ByteBuffer bytes, Position at) {
+    bytes
+        .putInt(Math.toIntExact(at.x()))
+        .putInt(Math.toIntExact(at.y()))
+        .putInt(Math.toIntExact(at.z()));
+  }
 
-    /// What the last accepted solve found, if the lane still runs where it did.
-    static Optional<Found> of(Problem problem, Position start) {
-      return problem
-          .storeFile(name(problem.element().name()))
-          .map(file -> {
-            var from = new Position(file.getInt(), file.getInt(), file.getInt());
-            return new Found(from, file.getInt(), file.getInt(), file.getInt());
-          })
-          .filter(found -> found.start.y() == start.y() && found.start.z() == start.z());
-    }
-
-    boolean holds(long x) {
-      return x >= start.x() && x <= end;
-    }
-
-    boolean hung(long x) {
-      return x >= firstHanging && x <= lastHanging;
-    }
-
-    StoreFile file(Name lane) {
-      var bytes = ByteBuffer.allocate(6 * Integer.BYTES);
-      for (long value :
-          new long[] {start.x(), start.y(), start.z(), end, firstHanging, lastHanging}) {
-        bytes.putInt(Math.toIntExact(value));
+  /// The station nearest to a cell of the deck in plan, the earlier of two as near.
+  private static int nearest(List<Position> stations, Position cell) {
+    int nearest = 0;
+    long best = Long.MAX_VALUE;
+    for (int station = 0; station < stations.size(); station++) {
+      long dx = stations.get(station).x() - cell.x();
+      long dz = stations.get(station).z() - cell.z();
+      if (dx * dx + dz * dz < best) {
+        best = dx * dx + dz * dz;
+        nearest = station;
       }
-      return new StoreFile(name(lane), bytes.flip());
+    }
+    return nearest;
+  }
+
+  /// The stations that have a bit, from the first to the last of them, and how many have it.
+  private record Run(int first, int last, int count) {
+    static Optional<Run> of(List<Integer> found, int bit) {
+      int first = -1;
+      int last = -1;
+      int count = 0;
+      for (int station = 0; station < found.size(); station++) {
+        if ((found.get(station) & bit) != 0) {
+          first = first < 0 ? station : first;
+          last = station;
+          count++;
+        }
+      }
+      return count == 0 ? Optional.empty() : Optional.of(new Run(first, last, count));
+    }
+
+    /// One stretch, with a station of the lane before it and after it.
+    boolean inside(int stations) {
+      return first > 0 && last < stations - 1 && last - first + 1 == count;
+    }
+
+    String told() {
+      return "Stations " + first + " to " + last;
     }
   }
 }

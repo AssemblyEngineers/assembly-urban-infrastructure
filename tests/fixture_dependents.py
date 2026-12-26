@@ -2,20 +2,22 @@
 checks.
 
 `lanefixture` is built against the published jars. Its lane finds where it stands on nothing,
-tries a bridge there with the libraries and proposes one. `pennantfixture` has a part kind, which
-a design binds to a bridge's slot.
+tries a bridge there with the libraries and proposes one, and proposes a tunnel where the ground
+stands high over it. `pennantfixture` has a part kind, which a design binds to a bridge's slot.
 """
 
 import json
+import re
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from fixture_acceptance import accept_solution, digest
+from fixture_acceptance import STRUCTURE_FILES, accept_solution, digest
 from fixture_ae import run, solve_stale
 from fixture_bridge import BRIDGE_FILES, DECK, ground, own, planned, selectors, solve_and_accept
 from fixture_capture import AIR, MIN_Y, family, planned_cells, save_capture
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
+from fixture_tunnels import USES, Ground
 
 # A lane 5 wide from one terrace to the other. Its stations 2 to 25 are over the gorge.
 LANE = f"""lane causeway {{
@@ -200,25 +202,107 @@ def a_lane_over_soil_on_bedrock(runtime, target):
 
 
 def a_lane_that_stops_at_its_type(runtime, target):
-    """A type of another kind, or with rows that the lane does not have, stops it with a sentence
-    at the member that names the type."""
+    """A type of another kind stops the lane with a sentence at the member that names the type."""
     ae = runtime / "ae"
-    stops = {
-        "std_quay": "The element std_quay, named as a type, is not a bridge_type.",
-        "std_arch": "The lane knows the support rows of std_bents only, so it can't try a bridge"
-        " of std_arch. Set over to std_bents.",
-    }
     with private_site(target) as site:
-        use(site, "lanefixture", LANE)
+        use(site, "lanefixture", LANE.replace("over = std_bents", "over = std_quay"))
         inputs = selectors(site)
-        for over, reason in stops.items():
-            (site / "design.ae").write_text(LANE.replace("over = std_bents", "over = " + over))
-            result = run(ae, site, "solve", *SOLVE_LANE, *inputs, expect=1)[-1]["result"]
-            assert result["outcome"] == "stopped", result
-            assert result["report"]["summary"] == reason, result["report"]
-            (stop,) = result["report"]["stops"]
-            assert stop["subject"] == {"element": "causeway", "member": "over"}, stop
+        result = run(ae, site, "solve", *SOLVE_LANE, *inputs, expect=1)[-1]["result"]
+        assert result["outcome"] == "stopped", result
+        reason = "The element std_quay, named as a type, is not a bridge_type."
+        assert result["report"]["summary"] == reason, result["report"]
+        (stop,) = result["report"]["stops"]
+        assert stop["subject"] == {"element": "causeway", "member": "over"}, stop
     print("stopped a lane at its type")
+
+
+# A lane that climbs 4 blocks along its first leg and into its curve, then runs level to the north.
+CURVE = """lane causeway {{
+  line = [[4, -36, 40], [40, -32, 40], [40, -32, 4]]
+  radius = [14]
+  width = 5
+  over = {over}
+  under = std_bored
+}}
+"""
+# A bridge type that only this design has, with two rows of supports.
+LANE_PAIR = """
+bridge_type lane_pair {
+  supports = [
+    { part = pier at = 1/2 long = 3 footing = footing },
+    { part = pier every = 9 footing = footing }
+  ]
+}
+"""
+CURVE_SOLVES = (
+    ("causeway", "lanefixture", "crossing", "solved"),
+    ("causeway_bridge", "urban_infrastructure", "bridge", BRIDGE_FILES),
+    ("causeway_tunnel", "urban_infrastructure", "tunnel", STRUCTURE_FILES),
+)
+
+
+def valley_and_hill(x, z):
+    """The height of the ground: a shelf under the start of the lane, a valley under its curve,
+    and past a shelf a hill that stands 14 blocks over the deck."""
+    if z >= 24:
+        return -36 if x < 12 else -52
+    return -18 if 8 <= z <= 18 else -33
+
+
+def solve_each(ae, site, inputs):
+    """Solve the lane and what it asked for again, none of which changes the design."""
+    for name, component, solver, members in CURVE_SOLVES:
+        solve = ("solve", name, "--component", component, "--solver", solver)
+        result = run(ae, site, *solve, *inputs)[-1]["result"]
+        assert result["outcome"] == "done" and design_changes(result) == [], (name, result)
+        accept_solution(site, result, name, members, "design.ae")
+
+
+def a_lane_on_a_curve_asks_for_a_bridge_and_a_tunnel(runtime, target):
+    """A lane that climbs around a curve proposes a bridge of a type that it does not know by name
+    and a tunnel, both in one review. Each is solved and planned, solved again with no change to
+    the plan, built, and solved again over its own blocks, after which a plan writes nothing."""
+    ae = runtime / "ae"
+    asked = re.compile(
+        r"Stations \d+ to \d+ need the bridge causeway_bridge\. "
+        r"Stations \d+ to \d+ need the tunnel causeway_tunnel\.")
+    for over in ("std_piers", "std_arch", "lane_pair"):
+        with private_site(target) as site:
+            land = Ground(
+                runtime, site, lambda shaped: shaped.ground(valley_and_hill), chunks=(3, 3),
+                top=-8, uses=(*USES, "lanefixture"))
+            types = LANE_PAIR if over == "lane_pair" else ""
+            design = CURVE.format(over=over) + types
+            land.write(design, "design.ae")
+
+            finished = run(ae, site, "solve", "--stale", *land.inputs)[-1]
+            (result,) = finished["review"]
+            assert result["outcome"] == "done", (over, result)
+            assert sorted(finished["pending"]) == ["causeway_bridge", "causeway_tunnel"], finished
+            summary = result["report"]["summary"]
+            assert asked.fullmatch(summary), (over, summary)
+            accept_with_edits(site, result, "causeway")
+            written = (site / "design.ae").read_text()
+            for kind, type_ in (("bridge", over), ("tunnel", "std_bored")):
+                block = written.split(f"{kind} causeway_{kind} {{")[1].split("}")[0]
+                assert "carries = causeway" in block and f"type = {type_}" in block, written
+
+            results = solve_stale(ae, site, land.inputs)
+            assert sorted(results) == ["causeway_bridge", "causeway_tunnel"], results
+            for name, _, _, members in CURVE_SOLVES[1:]:
+                assert results[name]["outcome"] == "done", (over, name, results[name])
+                accept_solution(site, results[name], name, members, "design.ae")
+            planned_first = land.plan()
+            assert set(land.owners.values()) == {"causeway", "causeway_bridge", "causeway_tunnel"}
+            decks = {at[1] for at, owner in land.owners.items() if owner == "causeway"}
+            assert decks == set(range(-36, -31)), decks
+
+            solve_each(ae, site, land.inputs)
+            assert land.plan() == planned_first, over
+            land.build()
+            solve_each(ae, site, land.inputs)
+            assert land.plan() == {}, over
+        print("asked for, built and solved again a bridge of", over, "and a tunnel:", summary)
 
 
 def pennants_on_a_bridge(runtime, target):
@@ -247,5 +331,6 @@ DEPENDENT_CHECKS = (
     a_lane_that_proposes_its_bridge,
     a_lane_over_soil_on_bedrock,
     a_lane_that_stops_at_its_type,
+    a_lane_on_a_curve_asks_for_a_bridge_and_a_tunnel,
     pennants_on_a_bridge,
 )
