@@ -318,6 +318,8 @@ final class FixtureRoadFacingTest {
   @Test
   void aDeckHasARoadwayOnBothSidesOfABarrierOnItsLine() {
     var site = parapets(drawn("e.e.e", "sssss"), "arms");
+    // The deck on either side is a block from a place, and the other side's three.
+    site.lamps.put("road_within", 1L);
 
     Solved solved = site.solvedFile();
 

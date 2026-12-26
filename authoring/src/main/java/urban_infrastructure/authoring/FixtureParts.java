@@ -31,7 +31,8 @@ final class FixtureParts {
   /// A part by its name and its blocks by where they lie from the origin.
   record Stand(String part, Map<Position, Part> cells) {}
 
-  /// @throws earthworks.authoring.Refusal when the kit has no part of the element's name
+  /// @throws earthworks.authoring.Refusal when the kit has no part of the element's name, or
+  ///   road_within is out of its range
   static FixtureParts read(Problem problem, Kit kit, FixtureSpots spots) {
     Element element = problem.element();
     Name member = Fixtures.PART.name();
