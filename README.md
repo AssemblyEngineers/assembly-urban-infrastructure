@@ -1903,7 +1903,8 @@ that it would fill part of an existing cave. Move the lock off it.
 
 Deleting a lock from the design leaves its blocks in the world, and an earthwork over them then stops
 at them as at anything built. To take a built lock out, roll back the plan that built it with
-`ae rollback` first, and delete it then.
+`ae rollback` first, and delete it then. That does not work for an open lock that water already runs
+through, as [below](#gate-slots).
 
 The walls, sills and gates seal in the formation, so an earthwork that lists the lock and both bodies
 in `fits` takes them as the banks between the two waters. The check reads `chamber_closed`,
@@ -1920,7 +1921,9 @@ Create, can bind working ones to the slots. With nothing bound, both openings ar
 water runs into the chamber and out into the lower water. With `chamber = upper` the chamber's water
 then has nothing to hold it, and runs out of the lower end once the lock is built. The lock still
 solves, and its summary and the plan report say so and name the empty slots. The two gate rows are
-skipped. The earthwork takes the openings as spills.
+skipped. The earthwork takes the openings as spills. Once water has run into an open lock, `ae
+rollback` of its plan on a sandbox fails with `expectation_failed` at the cells the water reached,
+and changes nothing.
 
 Where an opening goes below the surface of the lower water, the lock writes water there, since the
 game would make sources of those cells, and a rollback would leave them behind. The cells above are
@@ -2839,6 +2842,8 @@ structure are solved again after it.
 | The carried element: its members and the bytes of its files, its kit and solved files included | `carries` | `Read.OfDigest` | The structure and the earthworks that fit it |
 | The type | `type` | `Read.OfDigest` | The structure and the earthworks that fit it |
 | Each element a bridge crosses: its members and the bytes of its files | `crosses` | `Read.OfDigest` | The bridge and the earthworks that fit it |
+| The water body at a lock's upper end: its members and the bytes of its files | `upper` | `Read.OfDigest` | The lock and the earthworks that fit it |
+| The water body at its lower end | `lower` | `Read.OfDigest` | The lock and the earthworks that fit it |
 | The bytes of the structure's kit | `kit` | none | The structure and the earthworks that fit it |
 | The site's settings | | none | Every element |
 | The site's bounds | | none | Every element. After a change of height the earthwork, the road and a bridge stop, since each keeps the old one with its saved ground |
