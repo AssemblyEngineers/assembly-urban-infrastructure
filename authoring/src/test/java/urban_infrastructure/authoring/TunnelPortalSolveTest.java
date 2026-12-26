@@ -136,6 +136,26 @@ final class TunnelPortalSolveTest {
   }
 
   @Test
+  void aSlantedMouthKeepsTheGroundOverItsStair() {
+    BridgeSite site = tunnel("std_bored");
+    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(END, 64, 14)));
+    site.ground = (x, _) -> Math.clamp(64 + x, 64, 90);
+    Solution solution = solved(site);
+
+    site.build(accept(site, solution));
+
+    // No column that the tunnel stands in above its floor is asked down to the floor.
+    Set<Position> built =
+        site.changes().keySet().stream()
+            .filter(at -> at.y() > 64 && part(site, at))
+            .map(at -> new Position(at.x(), 0, at.z()))
+            .collect(Collectors.toSet());
+    for (Formation.Row row : formation(solution).rows()) {
+      assertTrue(row.topY() > 64 || !built.contains(new Position(row.x(), 0, row.z())), "" + row);
+    }
+  }
+
+  @Test
   void aLineThatNeverHasTheCoverStops() {
     BridgeSite site = tunnel("std_bored");
     site.ground = (_, _) -> 73;
