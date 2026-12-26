@@ -32,7 +32,7 @@ import org.junit.jupiter.api.io.TempDir;
 /// modules draw what is selected, so their layers are never on screen at once.
 @Timeout(240)
 class StructureDrawingHostTest {
-  private static final String SHOW_LEFT_OUT = "Show the support left out";
+  private static final String SHOW_LEFT_OUT = "Show: The support wanted at station";
 
   private static final Set<String> EARTHWORKS_SECTIONS =
       Set.of("earthworks/solve-repair", "earthworks/solve-state");

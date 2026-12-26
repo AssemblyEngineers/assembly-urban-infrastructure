@@ -2,30 +2,50 @@ package urban_infrastructure.studio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.studio.api.Workspace;
 import org.junit.jupiter.api.Test;
 
-/// The sentences of the Inspector for legs that fared apart and alike, and for a solve that can't
-/// be used.
+/// The sentences of the Inspector for legs that fared apart and alike, for fixtures on two sides,
+/// for what a bridge carries and for a solve that can't be used.
 final class InspectorReportTest {
-  private static Drawing.Mark mark(int station, int planned, int z, int side, int outcome) {
-    String reason = outcome == 0 ? "" : "no_bearing";
-    return new Drawing.Mark(station, planned, station, z, side, outcome, reason, 50, 63);
+  /// One leg of a support, as both a solved file's record and its mark have it.
+  private record Leg(int planned, int station, int side, int outcome) {
+    String reason() {
+      return outcome == 0 ? "" : "no_bearing";
+    }
+
+    Drawing.Mark mark() {
+      int z = side == Drawing.Mark.LEFT ? -3 : 3;
+      return new Drawing.Mark(station, planned, station, z, side, outcome, reason(), 50, 63);
+    }
+
+    SolvedRecords.Support record() {
+      boolean stands = outcome != SolvedRecords.LEFT_OUT;
+      return new SolvedRecords.Support(
+          0, planned, side, outcome, reason(), stands ? station : 0, stands ? 2 : 0);
+    }
   }
 
-  private static InspectorReport report(Workspace.SolveState state, Drawing.Mark... marks) {
-    var drawing = new Drawing(0, List.of(), Map.of(), List.of(marks), List.of(), List.of());
-    var records = new SolvedRecords(Optional.empty(), Optional.empty());
-    var facts = new SolvedFacts("arch", drawing, records);
-    return InspectorReport.of(
-        new InspectorReport.Subject("bridge", Optional.empty(), state, facts, null));
+  private static InspectorReport report(Workspace.SolveState state, Leg... legs) {
+    var marks = List.of(legs).stream().map(Leg::mark).toList();
+    var drawing = new Drawing(0, List.of(), Map.of(), marks, List.of(), List.of());
+    var line =
+        new SolvedRecords.Line(0, 40, List.of(legs).stream().map(Leg::record).toList(), List.of());
+    var records = new SolvedRecords(Optional.empty(), Optional.of(line));
+    return of("bridge", Optional.empty(), state, SolvedFacts.of("arch", drawing, records));
   }
 
-  private static List<String> sentences(InspectorReport report) {
-    return report.findings().stream().map(InspectorReport.Finding::text).toList();
+  private static InspectorReport of(
+      String kind, Optional<String> carries, Workspace.SolveState state, SolvedFacts facts) {
+    return InspectorReport.of(new InspectorReport.Subject(kind, carries, true, state, facts, null));
+  }
+
+  private static List<String> sentences(List<InspectorReport.Finding> findings) {
+    return findings.stream().map(InspectorReport.Finding::text).toList();
   }
 
   @Test
@@ -33,36 +53,117 @@ final class InspectorReportTest {
     var report =
         report(
             Workspace.SolveState.CURRENT,
-            mark(12, 16, -3, Drawing.Mark.LEFT, Drawing.Mark.MOVED),
-            mark(12, 16, 3, Drawing.Mark.RIGHT, Drawing.Mark.MOVED));
+            new Leg(16, 12, Drawing.Mark.LEFT, Drawing.Mark.MOVED),
+            new Leg(16, 12, Drawing.Mark.RIGHT, Drawing.Mark.MOVED));
 
     assertEquals(
-        List.of("Support moved from station 16 to station 12: nothing under a support bears it."),
-        sentences(report));
-    assertEquals(List.of("A support at station 12."), report.result());
+        List.of(
+            "The support wanted at station 16 stands at station 12: nothing under a support bears"
+                + " it."),
+        sentences(report.findings()));
+    assertEquals(List.of("A support at station 12."), sentences(report.result()));
     // Between the two legs.
     assertEquals(0.5, report.findings().getFirst().place().orElseThrow().point().z());
   }
 
   @Test
   void namesTheLegThatFaredAlone() {
-    var report =
+    var left =
         report(
             Workspace.SolveState.CURRENT,
-            mark(12, 16, -3, Drawing.Mark.LEFT, Drawing.Mark.MOVED),
-            mark(16, 16, 3, Drawing.Mark.RIGHT, 0));
+            new Leg(16, 12, Drawing.Mark.LEFT, Drawing.Mark.MOVED),
+            new Leg(16, 16, Drawing.Mark.RIGHT, 0));
+    var right =
+        report(
+            Workspace.SolveState.CURRENT,
+            new Leg(16, 16, Drawing.Mark.LEFT, 0),
+            new Leg(16, 12, Drawing.Mark.RIGHT, Drawing.Mark.MOVED));
 
     assertEquals(
-        List.of("Left leg moved from station 16 to station 12: nothing under a support bears it."),
-        sentences(report));
-    assertEquals(List.of("Supports at stations 12 and 16."), report.result());
+        List.of(
+            "The left leg wanted at station 16 stands at station 12: nothing under a support bears"
+                + " it."),
+        sentences(left.findings()));
+    assertEquals(
+        List.of(
+            "The right leg wanted at station 16 stands at station 12: nothing under a support bears"
+                + " it."),
+        sentences(right.findings()));
+    assertEquals(List.of("Supports at stations 12 and 16."), sentences(left.result()));
   }
 
   @Test
   void saysThatNoSupportStands() {
-    var report = report(Workspace.SolveState.CURRENT, mark(9, 9, 0, 0, Drawing.Mark.SKIPPED));
+    var report = report(Workspace.SolveState.CURRENT, new Leg(9, 9, 0, Drawing.Mark.SKIPPED));
 
-    assertEquals(List.of("No support stands."), report.result());
+    assertEquals(List.of("No support stands."), sentences(report.result()));
+  }
+
+  @Test
+  void foldsAwayTheStationsOfManySupports() {
+    var legs = new ArrayList<Leg>();
+    for (int station = 1; station <= 14; station++) {
+      legs.add(new Leg(station, station, 0, 0));
+    }
+
+    var standing = report(Workspace.SolveState.CURRENT, legs.toArray(Leg[]::new)).result();
+
+    assertEquals(
+        List.of("Supports at stations 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 and 2 more."),
+        sentences(standing));
+    assertEquals(
+        "Supports at stations 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 and 14.",
+        standing.getFirst().whole());
+  }
+
+  @Test
+  void listsEachStationOfFixturesOnceAndNamesTheSideThatFaredAlone() {
+    var records =
+        List.of(
+            place(8, Drawing.Mark.LEFT, ""),
+            place(8, Drawing.Mark.RIGHT, ""),
+            place(16, Drawing.Mark.LEFT, "keep_box"),
+            place(16, Drawing.Mark.RIGHT, "keep_box"),
+            place(24, Drawing.Mark.LEFT, "keep_box"),
+            place(24, Drawing.Mark.RIGHT, ""),
+            place(32, Drawing.Mark.LEFT, "in_water"),
+            place(32, Drawing.Mark.RIGHT, "keep_box"),
+            // A station with one side, which needs no naming.
+            place(40, Drawing.Mark.RIGHT, "in_water"));
+    var line = new SolvedRecords.Line(0, 40, records, List.of());
+    var facts =
+        SolvedFacts.of("lamps", null, new SolvedRecords(Optional.empty(), Optional.of(line)));
+
+    var report = of("fixtures", Optional.empty(), Workspace.SolveState.CURRENT, facts);
+
+    assertEquals(
+        List.of(
+            "Places left out at stations 16, 24 on the left and 32 on the right: it would lie in a"
+                + " keep box.",
+            "Places left out at stations 32 on the left and 40: it would stand in water, or on"
+                + " it."),
+        sentences(report.findings()));
+  }
+
+  private static SolvedRecords.Support place(int station, int side, String reason) {
+    int outcome = reason.isEmpty() ? SolvedRecords.STANDS : SolvedRecords.LEFT_OUT;
+    return new SolvedRecords.Support(
+        0, station, side, outcome, reason, station, reason.isEmpty() ? 1 : 0);
+  }
+
+  @Test
+  void tellsTheStationsOfWhatItCarriesOnlyWhileTheSolveIsOfTheDesignAsItIs() {
+    var line = new SolvedRecords.Line(4, 34, List.of(), List.of());
+    var facts =
+        SolvedFacts.of("arch", null, new SolvedRecords(Optional.empty(), Optional.of(line)));
+    var road = Optional.of("road");
+
+    assertEquals(
+        List.of("Carries road from station 4 to station 34."),
+        sentences(of("bridge", road, Workspace.SolveState.CURRENT, facts).result()));
+    assertEquals(
+        List.of("Carries road."),
+        sentences(of("bridge", road, Workspace.SolveState.STALE, facts).result()));
   }
 
   @Test

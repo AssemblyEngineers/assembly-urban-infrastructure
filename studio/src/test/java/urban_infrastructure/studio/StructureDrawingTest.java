@@ -214,11 +214,11 @@ final class StructureDrawingTest {
         items(overlay("clearance")).stream().map(Viewport.Pickable::description).toList());
     assertEquals(
         List.of(
-            "Show the support left out at station 9: a keep box is in the way",
-            "Support at station 16, moved from station 17: no layout keeps the least distance"
-                + " between supports",
-            "Support at station 20, moved from station 23: a road is in the way, with the clear"
-                + " height over it",
+            "Show: The support wanted at station 9 is left out: a keep box is in the way.",
+            "The support wanted at station 17 stands at station 16: no layout keeps the least"
+                + " distance between supports.",
+            "The support wanted at station 23 stands at station 20: a road is in the way, with the"
+                + " clear height over it.",
             "Support at station 31"),
         items(overlay("supports")).stream().map(Viewport.Pickable::description).toList());
     assertEquals(
@@ -348,7 +348,7 @@ final class StructureDrawingTest {
 
     var item =
         items(overlay("supports")).stream()
-            .filter(found -> found.description().startsWith("Show the support left out"))
+            .filter(found -> found.description().startsWith("Show: "))
             .findFirst()
             .orElseThrow();
     var box =
@@ -403,7 +403,8 @@ final class StructureDrawingTest {
 
     onUi(() ->
         context.pickOverlayItem(
-            "supports", "Show the support left out at station 9: a keep box is in the way"));
+            "supports",
+            "Show: The support wanted at station 9 is left out: a keep box is in the way."));
 
     Workspace.CameraPlace after = onUi(() -> context.camera().current());
     assertEquals(9.5, after.target().x());

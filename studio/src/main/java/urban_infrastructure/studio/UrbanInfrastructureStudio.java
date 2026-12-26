@@ -244,16 +244,18 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   }
 
   /// What the selected element's block says, as far as the module shows it.
-  private record Block(SelectedStructure.Found found, Optional<String> carries) {}
+  private record Block(SelectedStructure.Found found, Optional<DesignText.Element> members) {
+    Optional<String> carries() {
+      return members.flatMap(element -> element.fields().word("carries"));
+    }
+  }
 
   private static Block block(String text, String name) {
     var found = SelectedStructure.find(text, name, READ);
-    var carries =
-        DesignText.elements(text).stream()
-            .filter(element -> element.name().equals(name))
-            .findFirst()
-            .flatMap(element -> element.fields().word("carries"));
-    return new Block(found, carries);
+    var members =
+        Optional.ofNullable(found.structure())
+            .flatMap(structure -> DesignText.element(text, structure.kind(), name));
+    return new Block(found, members);
   }
 
   /// Reads the one selected element's block again, off the event thread. What was read of the same
@@ -309,6 +311,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
               name,
               structure.kind(),
               block.carries(),
+              block.members().isPresent(),
               state,
               context.selection().dataFile(name, KIT)));
       view.follow(name, state);

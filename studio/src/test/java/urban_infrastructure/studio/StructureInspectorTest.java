@@ -80,10 +80,11 @@ final class StructureInspectorTest {
       """;
 
   private static final String KIT_FILE = "data/" + KIT;
-  private static final String LEFT_OUT = "Support left out at station 9: a keep box is in the way.";
+  private static final String LEFT_OUT =
+      "The support wanted at station 9 is left out: a keep box is in the way.";
   private static final String MOVED_FOR_ROAD =
-      "Support moved from station 23 to station 20: a road is in the way, with the clear height"
-          + " over it.";
+      "The support wanted at station 23 stands at station 20: a road is in the way, with the clear"
+          + " height over it.";
   private static final String SOMETHING =
       "Needs solving. Something it was solved from changed since, such as its settings, its type or"
           + " the element it carries.";
@@ -297,8 +298,8 @@ final class StructureInspectorTest {
             "Solved, and up to date.",
             LEFT_OUT,
             "[Show]",
-            "Support moved from station 17 to station 16: no layout keeps the least distance"
-                + " between supports.",
+            "The support wanted at station 17 stands at station 16: no layout keeps the least"
+                + " distance between supports.",
             "[Show]",
             MOVED_FOR_ROAD,
             "[Show]",
@@ -383,6 +384,66 @@ final class StructureInspectorTest {
     assertTrue(
         shown("structure-facts").contains("Carries main_street from station 0 to station 40."),
         shown("structure-facts").toString());
+  }
+
+  @Test
+  void keepsWhatABridgeSaysWhileAnotherElementInItsFileIsBroken() throws Exception {
+    context.setBinaryFile("data/solved/over.solved", solved(KIT_TEXT));
+    select("over", Workspace.SolveState.CURRENT);
+    var whole = shown("structure-facts");
+
+    onUi(() -> context.setDesignBuffer(FILE, "road side { line = }\n" + DESIGN));
+    settle();
+
+    assertEquals(whole, shown("structure-facts"));
+  }
+
+  @Test
+  void saysNeitherWhatItCarriesNorItsKitsSectionsWhileItsOwnBlockIsBroken() throws Exception {
+    select("over", Workspace.SolveState.ABSENT);
+
+    onUi(() -> context.setDesignBuffer(FILE, DESIGN.replace("from = 4", "from = ")));
+    settle();
+
+    assertEquals(List.of("Not solved yet.", "[Solve]"), shown("structure-facts"));
+  }
+
+  @Test
+  void showsNothingWhileTheTextAboveTheElementCannotBeReadPast() throws Exception {
+    select("arch", Workspace.SolveState.CURRENT);
+
+    onUi(() -> context.setDesignBuffer(FILE, "road side {\n" + DESIGN));
+    settle();
+
+    assertEquals(List.of(), shown("structure-facts"));
+  }
+
+  @Test
+  void foldsAwayTheStationsOfManyStandingSupports() throws Exception {
+    var section = alone();
+    var marks = new ArrayList<Drawing.Mark>();
+    for (int station = 1; station <= 14; station++) {
+      marks.add(new Drawing.Mark(station, station, station, 0, 0, 0, "", 50, 63));
+    }
+    var drawing = new Drawing(0, List.of(), Map.of(), marks, List.of(), List.of());
+    var records = new SolvedRecords(Optional.empty(), Optional.empty());
+    onUi(() -> {
+      section.follow(bridge("arch", Optional.empty()));
+      section.solved(new SolvedFacts("arch", drawing, records));
+    });
+
+    assertEquals(
+        List.of(
+            "Solved, and up to date.",
+            "No support was moved or left out.",
+            "Supports at stations 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 and 2 more.",
+            "[Show all]"),
+        shown("structure-facts"));
+    press("structure-facts", "Show all");
+    assertEquals(
+        "Supports at stations 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 and 14.",
+        shown("structure-facts").get(2));
+    onUi(section::close);
   }
 
   @Test
@@ -636,7 +697,7 @@ final class StructureInspectorTest {
 
   private static StructureInspector.Selected bridge(String name, Optional<String> kit) {
     return new StructureInspector.Selected(
-        name, "bridge", Optional.empty(), Workspace.SolveState.CURRENT, kit);
+        name, "bridge", Optional.empty(), true, Workspace.SolveState.CURRENT, kit);
   }
 
   /// What was read of a solve in which the one support stands where it was wanted.

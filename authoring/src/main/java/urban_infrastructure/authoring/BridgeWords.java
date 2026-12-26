@@ -18,6 +18,7 @@ import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedSupport;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.words.ReasonWords;
+import urban_infrastructure.words.SupportWords;
 
 /// What a builder reads of a bridge's solve: why there is no layout, or the summary for review.
 final class BridgeWords {
@@ -291,62 +292,42 @@ final class BridgeWords {
     return first.entry() == other.entry() && first.planned() == other.planned();
   }
 
-  /// One sentence for each leg of a support that moved or was left out, or one for them all where
-  /// they fared alike.
+  /// The sentences for one support, which [SupportWords] makes from its legs and its cap.
   private static void tell(
       StringBuilder text,
       BridgeDesign design,
       Supports.Answer.Placed placed,
       List<SolvedSupport> legs) {
     Supports.Place place = place(placed, legs.getFirst());
-    if (legs.stream().allMatch(BridgeWords::taken)) {
-      rests(text, design, place);
-      return;
-    }
-    boolean alike =
-        legs.stream()
-                .map(leg -> leg.outcome() + " " + leg.reason() + " " + leg.firstStation())
-                .distinct()
-                .count()
-            == 1;
-    for (SolvedSupport leg : alike ? legs.subList(0, 1) : legs) {
-      if (leg.outcome() == SolvedSupport.PLACED) {
-        continue;
-      }
-      String subject =
-          alike
-              ? "The support"
-              : "The " + (leg.side() == SolvedSupport.LEFT ? "left" : "right") + " leg";
-      text.append(' ').append(subject).append(" wanted at station ").append(leg.planned());
-      if (leg.outcome() == SolvedSupport.MOVED) {
-        text.append(" stands at station ").append(station(place));
-      } else {
-        text.append(" is left out");
-      }
-      text.append(": ")
-          .append(taken(leg) ? "the ground takes it" : why(design, leg.reason(), place.crossed()))
-          .append('.');
-    }
+    boolean allTaken = legs.stream().allMatch(BridgeWords::taken);
+    boolean capped = design.type().spec().supports().get(place.row()).cap().isPresent();
+
+    // A support none of whose legs has a block to set counts as placed, as its cap lies on rock or
+    // it stands at a fixed place that the ground holds. Without a cap it sets nothing, and is
+    // listed as left out.
+    boolean onCap = allTaken && !place.leftOut() && (capped || place.move() != 0);
+    String why = onCap && place.move() != 0 ? why(design, place.reason(), place.crossed()) : "";
+
+    var support =
+        new SupportWords.Support(
+            place.wanted(),
+            station(place),
+            legs.stream().map(leg -> leg(design, place, leg)).toList(),
+            onCap,
+            why);
+    SupportWords.tell(support).forEach(told -> text.append(' ').append(told.sentence()));
   }
 
-  /// A support none of whose legs has a block to set, as its cap lies on rock or it stands at a
-  /// fixed place that the ground holds. It counts as placed. Without a cap it sets nothing, and is
-  /// listed as left out.
-  private static void rests(StringBuilder text, BridgeDesign design, Supports.Place place) {
-    text.append(" The support wanted at station ").append(place.wanted());
-    boolean capped = design.type().spec().supports().get(place.row()).cap().isPresent();
-    if (place.leftOut() || !capped && place.move() == 0) {
-      text.append(" is left out: the ground takes every leg.");
-      return;
-    }
-    if (place.move() != 0) {
-      text.append(" stands at station ")
-          .append(station(place))
-          .append(": ")
-          .append(why(design, place.reason(), place.crossed()))
-          .append(". It");
-    }
-    text.append(" rests on rock, which takes every leg.");
+  private static SupportWords.Leg leg(
+      BridgeDesign design, Supports.Place place, SolvedSupport leg) {
+    SupportWords.Fate fate =
+        switch (leg.outcome()) {
+          case SolvedSupport.PLACED -> SupportWords.Fate.STANDS;
+          case SolvedSupport.MOVED -> SupportWords.Fate.MOVED;
+          default -> taken(leg) ? SupportWords.Fate.TAKEN : SupportWords.Fate.LEFT_OUT;
+        };
+    String why = fate == SupportWords.Fate.STANDS ? "" : why(design, leg.reason(), place.crossed());
+    return new SupportWords.Leg(leg.side(), fate, why);
   }
 
   /// Whether the ground takes all of a leg, so that it sets no block.

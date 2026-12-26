@@ -4,13 +4,19 @@ import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /// What the Inspector reads of a solved file besides its drawing: the digest of the kit it was
-/// solved with, the stations its line covers and what became of each support. `docs/formats.md`
-/// gives the layout. The records are what fixtures have in place of a drawing.
+/// solved with, the stations its line covers, what became of each support and where the line has a
+/// cap. `docs/formats.md` gives the layout. The records are what fixtures have in place of a
+/// drawing.
 ///
 /// @param kit the digest of the kit's file, in hexadecimal, empty when the file records none
 /// @param line what the solve laid along its line, empty for a structure without one
@@ -23,18 +29,32 @@ record SolvedRecords(Optional<String> kit, Optional<Line> line) {
 
   private static final int DIGEST = 32;
 
+  /// The tag of a support's cap: `t`, then 600 less the support's entry, then `c`, and `x` in the
+  /// key of an odd station.
+  private static final Pattern CAP = Pattern.compile("t([0-9]{1,3})cx?");
+
+  private static final int FIRST_CAP_RANK = 600;
+
   /// @param first the first station that the structure covers
   /// @param last the last one
-  record Line(int first, int last, List<Support> supports) {}
+  /// @param caps the stretches of the line that have a cap, in station order
+  record Line(int first, int last, List<Support> supports, List<Cap> caps) {}
+
+  /// Stations in a row that have the cap of the supports of one entry.
+  record Cap(int entry, int first, int last) {}
 
   /// What became of one support, or of one place of fixtures.
   ///
   /// @param entry its place among the type's `supports`, and for fixtures 0 for a place and 1 for a
   ///   run between two parts
   /// @param station the station where it was wanted
+  /// @param side 0 under the line, 1 to its left, 2 to its right
   /// @param outcome 0 for one that stands, 1 for moved, 2 for left out
   /// @param reason why it was moved or left out, empty for one that stands
-  record Support(int entry, int station, int outcome, String reason) {}
+  /// @param covers how many stations it stands on, 0 for one that was left out
+  /// @param from the first of them
+  record Support(
+      int entry, int station, int side, int outcome, String reason, int from, int covers) {}
 
   /// @param saved a solved file as Studio's site has it, the Engine's envelope included
   /// @throws DrawingFile.Unreadable for a file that is damaged or of another version
@@ -46,8 +66,8 @@ record SolvedRecords(Optional<String> kit, Optional<Line> line) {
       skip(data, DIGEST);
       Optional<String> kit = inputs(data);
       if (data.get() == 1) skip(data, 2 * Integer.BYTES);
-      List<String> names = tables(data);
-      Optional<Line> line = data.get() == 1 ? Optional.of(line(data, names)) : Optional.empty();
+      Tables tables = tables(data);
+      Optional<Line> line = data.get() == 1 ? Optional.of(line(data, tables)) : Optional.empty();
       return new SolvedRecords(kit, line);
     } catch (BufferUnderflowException | IllegalArgumentException | IndexOutOfBoundsException e) {
       throw new DrawingFile.Unreadable("is damaged.");
@@ -68,8 +88,11 @@ record SolvedRecords(Optional<String> kit, Optional<Line> line) {
     return kit;
   }
 
-  /// Passes the block states and the parts, and gives the names.
-  private static List<String> tables(ByteBuffer data) {
+  /// The names, and the tag of each part.
+  private record Tables(List<String> names, List<String> tags) {}
+
+  /// Passes the block states, and gives the names and the tags of the parts.
+  private static Tables tables(ByteBuffer data) {
     var names = new ArrayList<String>();
     for (int i = count(data); i > 0; i--) {
       names.add(token(data));
@@ -81,44 +104,70 @@ record SolvedRecords(Optional<String> kit, Optional<Line> line) {
         token(data);
       }
     }
+    var tags = new ArrayList<String>();
     for (int i = count(data); i > 0; i--) {
       data.get();
-      token(data);
+      tags.add(token(data));
       data.getInt();
     }
-    return names;
+    return new Tables(names, tags);
   }
 
-  private static Line line(ByteBuffer data, List<String> names) {
+  private static Line line(ByteBuffer data, Tables tables) {
     data.getInt();
     int corners = count(data);
     skip(data, (long) corners * 3 * Integer.BYTES);
     data.getInt();
     int first = data.getInt();
     int last = data.getInt();
-    keys(data);
+    List<Cap> caps = keys(data, tables.tags());
     slots(data);
     braces(data);
     var supports = new ArrayList<Support>();
     for (int i = count(data); i > 0; i--) {
       int entry = data.getInt();
-      names.get(data.getInt());
+      tables.names().get(data.getInt());
       int station = data.getInt();
-      data.get();
+      int side = data.get();
       int outcome = data.get();
       String reason = outcome == STANDS ? "" : token(data);
-      if (outcome != LEFT_OUT) skip(data, 6L * Integer.BYTES);
-      supports.add(new Support(entry, station, outcome, reason));
+      int from = 0;
+      int covers = 0;
+      if (outcome != LEFT_OUT) {
+        from = data.getInt();
+        covers = data.getInt() - from + 1;
+        skip(data, 4L * Integer.BYTES);
+      }
+      supports.add(new Support(entry, station, side, outcome, reason, from, covers));
     }
-    return new Line(first, last, List.copyOf(supports));
+    return new Line(first, last, List.copyOf(supports), caps);
   }
 
-  private static void keys(ByteBuffer data) {
+  /// Passes the keys, and gives where they have caps. The sections of a key lie from its station to
+  /// the next key's.
+  private static List<Cap> keys(ByteBuffer data, List<String> tags) {
+    var open = new HashMap<Integer, Cap>();
+    var caps = new ArrayList<Cap>();
     for (int i = count(data); i > 0; i--) {
-      data.getInt();
-      // Across, up, to up, the part and the name of each section.
-      skip(data, (long) count(data) * 5 * Integer.BYTES);
+      int station = data.getInt();
+      var here = new HashSet<Integer>();
+      for (int section = count(data); section > 0; section--) {
+        // Across, up, to up, the part and the name.
+        skip(data, 3L * Integer.BYTES);
+        Matcher cap = CAP.matcher(tags.get(data.getInt()));
+        if (cap.matches()) here.add(FIRST_CAP_RANK - Integer.parseInt(cap.group(1)));
+        skip(data, Integer.BYTES);
+      }
+      for (var ended = open.entrySet().iterator(); ended.hasNext(); ) {
+        var run = ended.next();
+        if (here.contains(run.getKey())) continue;
+        caps.add(new Cap(run.getKey(), run.getValue().first(), station - 1));
+        ended.remove();
+      }
+      here.forEach(entry -> open.putIfAbsent(entry, new Cap(entry, station, station)));
     }
+    caps.sort(Comparator.comparingInt(Cap::first));
+    return List.copyOf(caps);
   }
 
   private static void slots(ByteBuffer data) {

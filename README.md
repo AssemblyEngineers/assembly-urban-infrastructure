@@ -1509,13 +1509,16 @@ setting apart.
 
 Then comes what the last solve did:
 
-- Each support of a bridge that was moved or left out, with the reason in words and Show, which
-  moves the camera there and marks the station in the profile.
-- The places and runs of fixtures that were left out, those of one reason together, by station. The
-  solved file does not say where they are in the world, so they have no Show.
+- Each support of a bridge that was moved or left out, or that stands on its cap because the ground
+  takes its legs, in the sentences of the review, with Show, which moves the camera there and marks
+  the station in the profile. A support on its cap is drawn and listed as one that stands. The solved
+  file does not say why one was moved, so only the review gives that reason.
+- The places and runs of fixtures that were left out, those of one reason together, by station, with
+  the side where only one of two is left out. The solved file does not say where they are in the
+  world, so they have no Show.
 - The stations where supports stand, or how many places take a part.
-- What a structure carries and from which station to which, and the sections of the kit of a bridge
-  on a path of its own, which its `section` setting can name.
+- What a structure carries, from which station to which while the solve is up to date, and the
+  sections of the kit of a bridge on a path of its own, which its `section` setting can name.
 
 Long lists fold behind Show all. It does not count the spans or give their lengths, which the solved
 file does not hold. The review of a solve gives their number and the longest. A solve that stops is
@@ -1523,8 +1526,13 @@ told by Studio itself, with its box, so the module does not repeat it. A selecte
 that it is edited as text.
 
 The words for each reason are in
-[`ReasonWords`](authoring/src/words/java/urban_infrastructure/words/ReasonWords.java), which the
-build compiles into the authoring and the Studio jars, so the review and the Inspector say the same.
+[`ReasonWords`](authoring/src/words/java/urban_infrastructure/words/ReasonWords.java) and the
+sentences for a support in
+[`SupportWords`](authoring/src/words/java/urban_infrastructure/words/SupportWords.java). The build
+compiles both into the authoring and the Studio jars, so a bridge's review and the Inspector say the
+same of a support. Where the review names what is in the way, or the number and type of a
+`max_span`, the Inspector says `a road`, `something built` or `the type’s max_span`. The review of
+fixtures counts the reason tokens, and only the Inspector puts those into words.
 
 [`StructureTool`](studio/src/main/java/urban_infrastructure/studio/StructureTool.java) holds the
 table of tools. A kind of structure has a row for its tool, and a test fails when the Engine part

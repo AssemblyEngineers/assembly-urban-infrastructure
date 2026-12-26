@@ -1,0 +1,89 @@
+package urban_infrastructure.authoring;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.LongBinaryOperator;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+
+/// Bridges of each built-in type solved over uneven ground, for the tests that hold Studio to what
+/// the solver's review says of them. It stands in this package to reach the authoring tests' sites.
+public final class UnevenBridges {
+  private static final List<String> TYPES =
+      List.of("std_piers", "std_bents", "std_beam", "std_arch", "std_truss", "std_suspension");
+
+  private UnevenBridges() {}
+
+  /// @param review the solve's summary
+  /// @param solved the solved file's payload
+  public record Solve(String name, String review, byte[] solved) {}
+
+  /// The three ways a support can meet the rock ridge under its cap: the cap rests on it, one leg
+  /// is in it, and the support was moved there and then rests on it.
+  public static List<Solve> ridges() {
+    BridgeSite kept = BridgeSolverTest.overARidge(-9, 9);
+    kept.bridge.put("keep", List.of(new Box(new Position(26, 0, -9), new Position(27, 63, 9))));
+    return List.of(
+        solve("cap on rock", BridgeSolverTest.overARidge(-9, 9)),
+        solve("left leg in rock", BridgeSolverTest.overARidge(-9, 0)),
+        solve("moved with the cap on rock", kept));
+  }
+
+  /// Every type at some lengths over grounds that step, slope across and rise to the deck, with a
+  /// keep box here and there. Those that have no layout are left out.
+  public static List<Solve> everyType() {
+    var found = new ArrayList<Solve>();
+    for (String type : TYPES) {
+      for (long length : new long[] {14, 30, 40, 64, 96}) {
+        for (int ground = 0; ground < 6; ground++) {
+          for (long keep : new long[] {0, length / 2, length * 2 / 3}) {
+            BridgeSite site = BridgeSite.straight(type, length);
+            site.ground = ground(ground, length);
+            if (keep > 0) {
+              var box = new Box(new Position(keep, 0, -9), new Position(keep + 1, 55, 9));
+              site.bridge.put("keep", List.of(box));
+            }
+            if (site.solve() instanceof Solution) {
+              String name = type + " " + length + " ground " + ground + " keep " + keep;
+              found.add(solve(name, site));
+            }
+          }
+        }
+      }
+    }
+    return found;
+  }
+
+  private static LongBinaryOperator ground(int which, long length) {
+    return switch (which) {
+      // A valley with rock up to the deck across the whole of it, a third of the way.
+      case 0 -> (x, _) -> x >= length / 3 && x <= length / 3 + 5 ? 63 : valley(x, length);
+      // The same under the left side alone.
+      case 1 -> (x, z) -> x >= length / 2 && x <= length / 2 + 7 && z <= 0 ? 62 : valley(x, length);
+      // Ground that slopes across the line.
+      case 2 -> (x, z) -> Math.max(40, Math.min(63, valley(x, length) + 3 * z + 6));
+      // Steps along the line.
+      case 3 -> (x, _) -> Math.max(valley(x, length), 48 + Math.floorMod(x, 17L) / 4 * 5);
+      // A ridge under each side by turns.
+      case 4 ->
+          (x, z) ->
+              Math.floorMod(x, 24L) < 6 && z >= -1 == Math.floorMod(x, 48L) < 24
+                  ? 61
+                  : valley(x, length);
+      default -> (x, _) -> valley(x, length);
+    };
+  }
+
+  private static long valley(long x, long length) {
+    return Math.max(40, Math.max(63 - x, 63 - (length - x)));
+  }
+
+  private static Solve solve(String name, BridgeSite site) {
+    Solution solution = site.solved();
+    var data = solution.data().duplicate();
+    var bytes = new byte[data.remaining()];
+    data.get(bytes);
+    return new Solve(name, solution.summary(), bytes);
+  }
+}

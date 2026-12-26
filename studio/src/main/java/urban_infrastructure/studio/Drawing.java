@@ -31,6 +31,7 @@ record Drawing(
   /// @param reason why it was moved or left out, empty when it was neither
   /// @param lowest the height of its lowest block, 0 for one that was left out
   /// @param highest the height of its highest block, 0 for one that was left out
+  /// @param told the sentence that the review says of this leg, empty when it says none
   record Mark(
       int station,
       int planned,
@@ -40,11 +41,26 @@ record Drawing(
       int outcome,
       String reason,
       int lowest,
-      int highest) {
+      int highest,
+      String told) {
     static final int LEFT = 1;
     static final int RIGHT = 2;
     static final int MOVED = 1;
     static final int SKIPPED = 2;
+
+    /// A mark as the drawing has it, of which nothing has been told yet.
+    Mark(
+        int station,
+        int planned,
+        int x,
+        int z,
+        int side,
+        int outcome,
+        String reason,
+        int lowest,
+        int highest) {
+      this(station, planned, x, z, side, outcome, reason, lowest, highest, "");
+    }
 
     boolean moved() {
       return outcome == MOVED;

@@ -1,8 +1,9 @@
 package urban_infrastructure.words;
 
 /// The words for why a support, or a place of fixtures, was moved or left out, by the token that
-/// the solved file saves. The solver's review says them and so does Studio's Inspector. The loaders
-/// of the two parts give neither one the other's classes, and the authoring part's gives no
+/// the solved file saves. A bridge's review says those of its supports and so does Studio's
+/// Inspector. Those of fixtures are the Inspector's alone: their review counts the tokens. The
+/// loaders of the two parts give neither one the other's classes, and the authoring part's gives no
 /// resource, so this one source is compiled into both jars.
 ///
 /// Each is the rest of a sentence that begins with what was moved or left out and ends before the

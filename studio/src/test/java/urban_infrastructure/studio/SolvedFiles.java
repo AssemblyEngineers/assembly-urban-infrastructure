@@ -55,7 +55,12 @@ final class SolvedFiles {
   ///
   /// @param entry 0 for a place, 1 for a run
   /// @param reason why it is left out, or null for one that stands
-  record Spot(int entry, int station, String reason) {}
+  /// @param side 0 under the line, 1 to its left, 2 to its right
+  record Spot(int entry, int station, String reason, int side) {
+    Spot(int entry, int station, String reason) {
+      this(entry, station, reason, 0);
+    }
+  }
 
   /// The payload of fixtures on a straight line, as `docs/formats.md` lays it out, with no drawing.
   /// It was solved with a kit of the given digest.
@@ -104,7 +109,7 @@ final class SolvedFiles {
       data.writeInt(spot.entry());
       data.writeInt(0);
       data.writeInt(spot.station());
-      data.writeByte(0);
+      data.writeByte(spot.side());
       data.writeByte(spot.reason() == null ? 0 : 2);
       if (spot.reason() != null) {
         token(data, spot.reason());

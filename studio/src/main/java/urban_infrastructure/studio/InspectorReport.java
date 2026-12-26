@@ -5,7 +5,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.assemblyengine.studio.api.Workspace;
 import urban_infrastructure.words.ReasonWords;
 
@@ -13,9 +15,10 @@ import urban_infrastructure.words.ReasonWords;
 /// solves adds its own case where its supports are told apart from the others.
 ///
 /// @param changed why it needs solving, empty when it does not
-/// @param findings every support that was moved or left out, and every place left out
+/// @param findings every support that was moved or left out or stands on rock, and every place left
+///   out
 /// @param result what the solve made of it, a sentence each
-record InspectorReport(Optional<String> changed, List<Finding> findings, List<String> result) {
+record InspectorReport(Optional<String> changed, List<Finding> findings, List<Finding> result) {
   private static final String SOMETHING =
       "Something it was solved from changed since, such as its settings, its type or the element it"
           + " carries.";
@@ -23,7 +26,7 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<St
   /// The stations of a finding that are listed before the rest are folded away.
   private static final int STATIONS = 12;
 
-  /// One thing that was moved or left out.
+  /// One sentence of the section.
   ///
   /// @param text the sentence, with a long list of stations cut short
   /// @param whole the sentence with every station
@@ -31,6 +34,11 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<St
   record Finding(String text, String whole, Optional<Place> place) {
     Finding(String sentence, Optional<Place> place) {
       this(sentence, sentence, place);
+    }
+
+    /// A short sentence with nothing to look at.
+    Finding(String sentence) {
+      this(sentence, sentence, Optional.empty());
     }
   }
 
@@ -44,19 +52,22 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<St
   ///
   /// @param kind the structure's element kind
   /// @param carries the element that it carries, as the design writes it
+  /// @param readable whether the element's block reads as far as its members, without which it is
+  ///   not known whether it carries anything
   /// @param state the state of its solved file, or null while Studio does not know it
   /// @param facts what was read of the last solve, or null
   /// @param kit what was read of the kit that it uses now, or null
   record Subject(
       String kind,
       Optional<String> carries,
+      boolean readable,
       Workspace.SolveState state,
       SolvedFacts facts,
       KitFacts kit) {}
 
   static InspectorReport of(Subject subject) {
     var findings = new ArrayList<Finding>();
-    var result = new ArrayList<String>();
+    var result = new ArrayList<Finding>();
     SolvedFacts facts = subject.facts();
     if (facts != null && subject.kind().equals("fixtures")) {
       facts.records().line().ifPresent(line -> fixtures(line, findings, result));
@@ -86,17 +97,15 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<St
 
   // A structure with a drawing
 
-  /// A sentence for each support that was moved or left out, one for both legs where they fared
-  /// alike, and the stations where supports stand.
-  private static void supports(Drawing drawing, List<Finding> findings, List<String> result) {
-    var alike = new LinkedHashMap<String, List<Drawing.Mark>>();
+  /// What the review says of each support that is not simply where the type wants it, once for legs
+  /// that it says the same of, and the stations where supports stand.
+  private static void supports(Drawing drawing, List<Finding> findings, List<Finding> result) {
+    var told = new LinkedHashMap<String, List<Drawing.Mark>>();
     for (Drawing.Mark mark : drawing.marks()) {
-      if (!mark.moved() && !mark.skipped()) continue;
-      String fate =
-          mark.planned() + ":" + mark.station() + ":" + mark.outcome() + ":" + mark.reason();
-      alike.computeIfAbsent(fate, _ -> new ArrayList<>()).add(mark);
+      if (mark.told().isEmpty()) continue;
+      told.computeIfAbsent(mark.told(), _ -> new ArrayList<>()).add(mark);
     }
-    alike.values().forEach(legs -> findings.add(support(drawing, legs)));
+    told.forEach((sentence, legs) -> findings.add(support(drawing, sentence, legs)));
 
     List<Integer> standing =
         drawing.marks().stream()
@@ -105,116 +114,128 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<St
             .sorted()
             .distinct()
             .toList();
-    result.add(
-        standing.isEmpty()
-            ? "No support stands."
-            : (standing.size() == 1 ? "A support at station " : "Supports at stations ")
-                + listed(standing)
-                + ".");
+    if (standing.isEmpty()) {
+      result.add(new Finding("No support stands."));
+    } else if (standing.size() == 1) {
+      result.add(new Finding("A support at station " + standing.getFirst() + "."));
+    } else {
+      result.add(listed("Supports at stations ", standing.stream().map(String::valueOf), ""));
+    }
   }
 
-  private static Finding support(Drawing drawing, List<Drawing.Mark> legs) {
+  private static Finding support(Drawing drawing, String sentence, List<Drawing.Mark> legs) {
     Drawing.Mark first = legs.getFirst();
-    String what =
-        legs.size() > 1
-            ? "Support"
-            : switch (first.side()) {
-              case Drawing.Mark.LEFT -> "Left leg";
-              case Drawing.Mark.RIGHT -> "Right leg";
-              default -> "Support";
-            };
-    String fate =
-        first.skipped()
-            ? " left out at station " + first.station()
-            : " moved from station " + first.planned() + " to station " + first.station();
     double x = legs.stream().mapToDouble(Drawing.Mark::x).average().orElseThrow() + 0.5;
     double z = legs.stream().mapToDouble(Drawing.Mark::z).average().orElseThrow() + 0.5;
     double y = (StructureLayers.bottom(drawing, first) + StructureLayers.top(drawing, first)) / 2.0;
     return new Finding(
-        what + fate + ": " + ReasonWords.support(first.reason()) + ".",
-        Optional.of(new Place(first.station(), new Workspace.Point(x, y, z))));
+        sentence, Optional.of(new Place(first.station(), new Workspace.Point(x, y, z))));
   }
 
   // Fixtures
 
   /// The places that take no part and the runs that are left out, those of a reason together.
   private static void fixtures(
-      SolvedRecords.Line line, List<Finding> findings, List<String> result) {
+      SolvedRecords.Line line, List<Finding> findings, List<Finding> result) {
     List<SolvedRecords.Support> places =
         line.supports().stream().filter(support -> support.entry() == 0).toList();
-    left(places)
-        .forEach((reason, stations) ->
-            findings.add(
-                placed(
-                    stations.size() == 1
-                        ? "Place left out at station "
-                        : "Places left out at stations ",
-                    stations,
-                    ReasonWords.place(reason))));
-    left(line.supports().stream().filter(support -> support.entry() != 0).toList())
-        .forEach((reason, stations) ->
-            findings.add(
-                placed(
-                    stations.size() == 1
-                        ? "Run left out from station "
-                        : "Runs left out from stations ",
-                    stations,
-                    ReasonWords.place(reason))));
+    left(places, "Place left out at station ", "Places left out at stations ", findings);
+    left(
+        line.supports().stream().filter(support -> support.entry() != 0).toList(),
+        "Run left out from station ",
+        "Runs left out from stations ",
+        findings);
 
     long taken = places.stream().filter(place -> place.outcome() != SolvedRecords.LEFT_OUT).count();
     result.add(
-        taken
-            + " of "
-            + places.size()
-            + (places.size() == 1 ? " place takes" : " places take")
-            + " a part.");
+        new Finding(
+            taken
+                + " of "
+                + places.size()
+                + (places.size() == 1 ? " place takes" : " places take")
+                + " a part."));
   }
 
-  private static Map<String, List<Integer>> left(List<SolvedRecords.Support> records) {
-    return records.stream()
-        .filter(record -> record.outcome() == SolvedRecords.LEFT_OUT)
-        .collect(
-            Collectors.groupingBy(
-                SolvedRecords.Support::reason,
-                LinkedHashMap::new,
-                Collectors.mapping(SolvedRecords.Support::station, Collectors.toList())));
+  /// A finding for each reason. Its stations come once each, with the side named where the other
+  /// side of a station with two did not fare the same. The solved file says at which stations
+  /// places are, and not where those are in the world.
+  private static void left(
+      List<SolvedRecords.Support> records, String one, String more, List<Finding> findings) {
+    Map<Integer, Long> sides =
+        records.stream()
+            .collect(Collectors.groupingBy(SolvedRecords.Support::station, Collectors.counting()));
+    Map<String, Map<Integer, List<Integer>>> left =
+        records.stream()
+            .filter(record -> record.outcome() == SolvedRecords.LEFT_OUT)
+            .collect(
+                Collectors.groupingBy(
+                    SolvedRecords.Support::reason,
+                    LinkedHashMap::new,
+                    Collectors.groupingBy(
+                        SolvedRecords.Support::station,
+                        TreeMap::new,
+                        Collectors.mapping(SolvedRecords.Support::side, Collectors.toList()))));
+    left.forEach((reason, stations) -> {
+      var named =
+          stations.entrySet().stream()
+              .map(at ->
+                  at.getValue().size() < sides.get(at.getKey())
+                      ? at.getKey() + side(at.getValue().getFirst())
+                      : String.valueOf(at.getKey()));
+      findings.add(
+          listed(stations.size() == 1 ? one : more, named, ": " + ReasonWords.place(reason)));
+    });
   }
 
-  /// The solved file says at which stations places are, and not where those are in the world.
-  private static Finding placed(String what, List<Integer> stations, String why) {
-    String whole = what + listed(stations) + ": " + why + ".";
-    if (stations.size() <= STATIONS) return new Finding(whole, Optional.empty());
-    String cut =
-        stations.subList(0, STATIONS).stream()
-            .map(String::valueOf)
-            .collect(Collectors.joining(", "));
-    int rest = stations.size() - STATIONS;
+  private static String side(int side) {
+    return side == Drawing.Mark.LEFT ? " on the left" : " on the right";
+  }
+
+  /// A sentence with a list, such as of stations, which is cut short when it is long.
+  private static Finding listed(String what, Stream<String> items, String rest) {
+    List<String> all = items.toList();
+    String whole = what + listed(all) + rest + ".";
+    if (all.size() <= STATIONS) return new Finding(whole);
+    String cut = String.join(", ", all.subList(0, STATIONS));
     return new Finding(
-        what + cut + " and " + rest + " more: " + why + ".", whole, Optional.empty());
+        what + cut + " and " + (all.size() - STATIONS) + " more" + rest + ".",
+        whole,
+        Optional.empty());
   }
 
   // Of every kind
 
-  private static Optional<String> carries(Subject subject) {
+  /// What the design says that it carries, and where the last solve laid it. The solved file does
+  /// not name the element that was carried, so the stations are told only while the solve is of the
+  /// design as it is.
+  private static Optional<Finding> carries(Subject subject) {
     return subject
         .carries()
         .map(carried -> {
-          var line = Optional.ofNullable(subject.facts()).flatMap(facts -> facts.records().line());
-          return "Carries "
-              + carried
-              + line.map(found -> " from station " + found.first() + " to station " + found.last())
-                  .orElse("")
-              + ".";
+          var line =
+              Optional.ofNullable(subject.facts())
+                  .filter(_ -> subject.state() == Workspace.SolveState.CURRENT)
+                  .flatMap(facts -> facts.records().line());
+          return new Finding(
+              "Carries "
+                  + carried
+                  + line.map(
+                          found -> " from station " + found.first() + " to station " + found.last())
+                      .orElse("")
+                  + ".");
         });
   }
 
   /// The sections that a bridge on a path of its own can name as its deck.
-  private static Optional<String> kitSections(Subject subject) {
-    if (subject.kit() == null || subject.carries().isPresent()) return Optional.empty();
+  private static Optional<Finding> kitSections(Subject subject) {
+    if (subject.kit() == null || !subject.readable() || subject.carries().isPresent()) {
+      return Optional.empty();
+    }
     if (!subject.kind().equals("bridge") || subject.kit().sections().isEmpty()) {
       return Optional.empty();
     }
-    return Optional.of("Sections in its kit: " + listed(subject.kit().sections()) + ".");
+    return Optional.of(
+        new Finding("Sections in its kit: " + listed(subject.kit().sections()) + "."));
   }
 
   /// `4`, `4 and 9` or `4, 9 and 12`.

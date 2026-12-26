@@ -8,7 +8,6 @@ import java.util.OptionalInt;
 import java.util.function.BiFunction;
 import org.assemblyengine.studio.api.Viewport;
 import org.assemblyengine.studio.api.Workspace.Point;
-import urban_infrastructure.words.ReasonWords;
 
 /// The layers drawn over a structure, each switched in Studio's key. A kind of structure that draws
 /// something more adds a row to [#ALL].
@@ -139,22 +138,18 @@ final class StructureLayers {
     return drawn.overlay();
   }
 
+  /// What the review says of a mark's leg, or where it stands when the review says nothing.
   private static String description(Drawing.Mark mark) {
+    if (!mark.told().isEmpty()) {
+      return mark.skipped() ? "Show: " + mark.told() : mark.told();
+    }
     String side =
         switch (mark.side()) {
           case Drawing.Mark.LEFT -> ", left leg";
           case Drawing.Mark.RIGHT -> ", right leg";
           default -> "";
         };
-    String at = "station " + mark.station() + side;
-    String reason = ReasonWords.support(mark.reason());
-    if (mark.skipped()) {
-      return "Show the support left out at " + at + ": " + reason;
-    }
-    if (mark.moved()) {
-      return "Support at " + at + ", moved from station " + mark.planned() + ": " + reason;
-    }
-    return "Support at " + at;
+    return "Support at station " + mark.station() + side;
   }
 
   /// The underside of a support: of one that was left out, the ground under its station, or a few

@@ -458,8 +458,11 @@ that was changed. It takes the Engine's envelope off, and then:
    the line.
 
 For the Inspector it also reads, from the start of the file, the digest of the input `kit`, the
-line's first and last station and what became of each support. It passes the rest of the header, the
-tables and the line, and reads no cell or carried box. Fixtures have no drawing, so their places and
+line's first and last station, what became of each support and which stations have a cap. It knows
+a cap's sections by their part's tag: `t`, then 600 less the support's entry, then `c`, with `x`
+after it in the key of an odd station. A support whose legs the ground takes is saved as left out,
+and the cap is what shows that it stands. Studio passes the rest of the header, the tables and the
+line, and reads no cell or carried box. Fixtures have no drawing, so their places and
 runs that were left out are told from the support records, which give a station and no position.
 
 It checks no digest, and whether the solve is stale comes from Studio's API. Of the inputs it

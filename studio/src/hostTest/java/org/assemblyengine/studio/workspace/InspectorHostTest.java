@@ -57,17 +57,17 @@ class InspectorHostTest {
       assertEquals(
           List.of(
               UP_TO_DATE,
-              "Support moved from station 13 to station 11: a road is in the way, with the clear"
-                  + " height over it.",
+              "The support wanted at station 13 stands at station 11: a road is in the way, with"
+                  + " the clear height over it.",
               "[Show]",
-              "Support left out at station 20: a keep box is in the way.",
+              "The support wanted at station 20 is left out: a keep box is in the way.",
               "[Show]",
               "Supports at stations 7 and 11.",
               "Sections in its kit: deck_5, deck_7, deck_9, wall_face, bore, culvert and"
                   + " conduit."),
           InspectorSections.shown(window, FACTS));
 
-      InspectorSections.press(window, FACTS, "Show: Support left out");
+      InspectorSections.press(window, FACTS, "Show: The support wanted at station 20");
 
       window.await(
           () -> DrawnViews.selectedAt(window.view.view3dPane()).equals(OptionalDouble.of(20.5)),

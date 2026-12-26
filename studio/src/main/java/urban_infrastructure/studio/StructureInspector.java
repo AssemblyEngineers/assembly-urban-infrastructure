@@ -42,12 +42,14 @@ final class StructureInspector implements Registration {
   /// What the design says of the selected structure.
   ///
   /// @param carries the element that it carries
+  /// @param readable whether the element's block reads as far as its members
   /// @param state the state of its solved file, or null while Studio does not know it
   /// @param kit its kit as the design writes it
   record Selected(
       String name,
       String kind,
       Optional<String> carries,
+      boolean readable,
       Workspace.SolveState state,
       Optional<String> kit) {}
 
@@ -133,7 +135,7 @@ final class StructureInspector implements Registration {
     SolvedFacts own = facts != null && facts.element().equals(selected.name()) ? facts : null;
     return InspectorReport.of(
         new InspectorReport.Subject(
-            selected.kind(), selected.carries(), selected.state(), own, kit));
+            selected.kind(), selected.carries(), selected.readable(), selected.state(), own, kit));
   }
 
   private void renderState(InspectorReport report) {
@@ -159,29 +161,41 @@ final class StructureInspector implements Registration {
       column.line("From the last solve, before your changes.", "text-secondary");
     }
     boolean many = report.findings().size() > FOLD + 1;
-    boolean cut =
-        report.findings().stream().anyMatch(finding -> !finding.text().equals(finding.whole()));
+    boolean cut = cut(report.findings());
     var shown = many && !unfolded ? report.findings().subList(0, FOLD) : report.findings();
-    for (InspectorReport.Finding finding : shown) {
-      String sentence = unfolded ? finding.whole() : finding.text();
-      finding
-          .place()
-          .ifPresentOrElse(
-              place ->
-                  column.line(
-                      sentence,
-                      "text-primary",
-                      column.link("Show", "Show: " + sentence, () -> show.accept(place))),
-              () -> column.line(sentence, "text-primary"));
-    }
-    if (many || cut) {
-      String title = unfolded ? "Show fewer" : "Show all";
-      column.line(column.link(title, title, this::fold));
-    }
+    shown.forEach(this::renderFinding);
+    // One link unfolds everything, and stands where the first of what it unfolds is.
+    if (many || cut) renderFold();
     if (solved && report.findings().isEmpty() && selected.kind().equals("bridge")) {
       column.line("No support was moved or left out.", "text-primary");
     }
-    report.result().forEach(sentence -> column.line(sentence, "text-secondary"));
+    report
+        .result()
+        .forEach(said -> column.line(unfolded ? said.whole() : said.text(), "text-secondary"));
+    if (!many && !cut && cut(report.result())) renderFold();
+  }
+
+  /// A sentence of a finding, with Show where there is a place to look at.
+  private void renderFinding(InspectorReport.Finding finding) {
+    String sentence = unfolded ? finding.whole() : finding.text();
+    finding
+        .place()
+        .ifPresentOrElse(
+            place ->
+                column.line(
+                    sentence,
+                    "text-primary",
+                    column.link("Show", "Show: " + sentence, () -> show.accept(place))),
+            () -> column.line(sentence, "text-primary"));
+  }
+
+  private static boolean cut(List<InspectorReport.Finding> sentences) {
+    return sentences.stream().anyMatch(said -> !said.text().equals(said.whole()));
+  }
+
+  private void renderFold() {
+    String title = unfolded ? "Show fewer" : "Show all";
+    column.line(column.link(title, title, this::fold));
   }
 
   private void fold() {

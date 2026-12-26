@@ -120,7 +120,7 @@ final class StructureView implements Registration {
     } catch (DrawingFile.Unreadable unreadable) {
       return Loaded.none(unreadable.getMessage());
     }
-    var facts = new SolvedFacts(element, drawing.orElse(null), records);
+    var facts = SolvedFacts.of(element, drawing.orElse(null), records);
     if (drawing.isEmpty()) return new Loaded(null, "", facts);
     ClearHeights heights;
     try {
@@ -129,7 +129,7 @@ final class StructureView implements Registration {
       // The solve's own clear heights still tell what was short when it ran.
       heights = ClearHeights.UNWRITTEN;
     }
-    var structure = new ShownStructure(element, drawing.get(), stale, heights);
+    var structure = new ShownStructure(element, facts.drawing(), stale, heights);
     return new Loaded(structure, "", facts);
   }
 

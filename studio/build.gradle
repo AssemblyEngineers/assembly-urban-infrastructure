@@ -7,6 +7,8 @@ dependencies {
     // The module compiles against the Studio API alone. StructureToolTest holds its table to what
     // the other two parts register, which takes them and the APIs they register with.
     testImplementation project(':engine'), project(':authoring')
+    // InspectorReviewTest solves the bridges of the authoring tests' sites.
+    testImplementation rootProject.project(':authoring').sourceSets.test.output
     testImplementation rootProject.extensionApi, rootProject.authoringApi
     testImplementation(rootProject.earthworksAuthoringApi) { transitive = false }
     testImplementation platform("org.junit:junit-bom:${rootProject.junitVersion}")

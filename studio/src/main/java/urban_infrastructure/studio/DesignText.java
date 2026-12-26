@@ -66,6 +66,30 @@ final class DesignText {
     return elements;
   }
 
+  /// The element of this kind and name, read from its own block alone, so that text that is broken
+  /// elsewhere does not take from it what it says. Empty when its block is not there or does not
+  /// read.
+  static Optional<Element> element(String text, String kind, String name) {
+    var tokens = new ArrayList<String>();
+    SelectedStructure.tokenize(text, tokens);
+    var reader = new DesignText(tokens);
+    int depth = 0;
+    for (int i = 0; i + 2 < tokens.size(); i++) {
+      if (depth == 0
+          && tokens.get(i).equals(kind)
+          && tokens.get(i + 1).equals(name)
+          && tokens.get(i + 2).equals("{")) {
+        reader.at = i + 2;
+        return reader
+            .value(0)
+            .filter(Fields.class::isInstance)
+            .map(body -> new Element(kind, name, (Fields) body));
+      }
+      depth += SelectedStructure.nesting(tokens.get(i));
+    }
+    return Optional.empty();
+  }
+
   private Optional<Value> value(int depth) {
     if (at >= tokens.size() || depth > DEPTH) return Optional.empty();
     String token = tokens.get(at++);
