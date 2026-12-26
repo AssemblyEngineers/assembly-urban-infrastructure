@@ -61,6 +61,7 @@ public final class TypeLayout {
   private final List<Placement> supports;
   private final CheckMembers members;
   private final List<Long> wallTops;
+  private final List<Position> wallToes;
   private final List<Position> wallReturns;
   private final List<Position> wallColumns;
   private final long wallWidth;
@@ -95,6 +96,7 @@ public final class TypeLayout {
     this.supports = supports == null ? List.of() : List.copyOf(supports.placements());
     this.members = members;
     this.wallTops = List.copyOf(wallTops);
+    this.wallToes = wall == null ? List.of() : List.copyOf(wall.toes());
     this.wallReturns = wall == null ? List.of() : List.copyOf(wall.returnColumns());
     this.wallColumns = wall == null ? List.of() : List.copyOf(wall.columns());
     this.wallWidth = wall == null ? 0 : wall.width();
@@ -115,6 +117,7 @@ public final class TypeLayout {
     this.supports = from.supports;
     this.members = from.members;
     this.wallTops = from.wallTops;
+    this.wallToes = from.wallToes;
     this.wallReturns = from.wallReturns;
     this.wallColumns = from.wallColumns;
     this.wallWidth = from.wallWidth;
@@ -182,6 +185,11 @@ public final class TypeLayout {
   /// Empty for a bridge and a tunnel.
   List<Long> wallTops() {
     return wallTops;
+  }
+
+  /// The columns, at height 0, past a wall's front that only its footing stands in.
+  List<Position> wallToes() {
+    return wallToes;
   }
 
   /// The columns, at height 0, of a wall's returns.

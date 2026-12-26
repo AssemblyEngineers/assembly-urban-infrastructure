@@ -214,6 +214,13 @@ final class HandBuilt {
     return this;
   }
 
+  /// The same, of a wall that holds water.
+  HandBuilt holds(CheckMembers.Wall asked, CheckMembers.Seal seal) {
+    kind = CheckKind.HOLDING_WALL;
+    wall = asked.sealed(seal);
+    return this;
+  }
+
   HandBuilt maxStep(long blocks) {
     maxStep = blocks;
     return this;
@@ -415,6 +422,7 @@ final class HandBuilt {
           "minecraft:water",
           "minecraft:stone",
           "minecraft:dirt",
+          "minecraft:gravel",
           "minecraft:kelp",
           "minecraft:short_grass",
           "minecraft:oak_leaves",

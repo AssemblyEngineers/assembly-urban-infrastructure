@@ -46,6 +46,9 @@ final class WallLayout {
   /// The columns, at height 0, that only the footing stands in: those past the foot of the wall.
   private final Set<Position> footings = new LinkedHashSet<>();
 
+  /// The columns, at height 0, past the front of the wall that a footing was asked for.
+  private final Set<Position> front = new LinkedHashSet<>();
+
   /// The columns, at height 0, of the returns.
   private final Set<Position> turned = new LinkedHashSet<>();
 
@@ -179,7 +182,8 @@ final class WallLayout {
     }
 
     long highest = Long.MIN_VALUE;
-    for (long across : new long[] {1, -wall.thick()}) {
+    boolean behind = frame.request.ground() instanceof WallTerrain terrain && terrain.crestBehind();
+    for (long across : behind ? new long[] {-wall.thick()} : new long[] {1, -wall.thick()}) {
       for (Position at : frame.walk.stretch(across, station)) {
         highest = Math.max(highest, frame.request.ground().surface(at.x(), at.z()));
       }
@@ -538,6 +542,7 @@ final class WallLayout {
       long back = frame.left - reach(station, top, -1, wall.batterBack());
       for (long out = 1; out <= wall.footingOut(); out++) {
         base(front + out, front, station, floorsOfColumns, columns, floorsOfFootings);
+        markFront(front + out, station);
         base(back - out, back, station, floorsOfColumns, columns, floorsOfFootings);
       }
     }
@@ -598,6 +603,18 @@ final class WallLayout {
         footings.add(own.column());
       }
     }
+  }
+
+  /// Notes the columns of a station that are an offset past the front of the wall.
+  private void markFront(long across, int station) {
+    for (Position at : frame.walk.stretch(across, station)) {
+      front.add(flat(at));
+    }
+  }
+
+  /// Those of the footings that are past the front of the wall.
+  List<Position> toes() {
+    return front.stream().filter(footings::contains).toList();
   }
 
   /// The columns, at height 0, of the returns.

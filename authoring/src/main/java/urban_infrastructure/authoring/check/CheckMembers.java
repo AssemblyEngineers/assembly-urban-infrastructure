@@ -9,6 +9,8 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
 /// What a layout says it built and joined, which the rows hold against the finished cells. Every
@@ -59,6 +61,7 @@ public record CheckMembers(
   /// @param maxStep the largest step of the top between two neighboring stations
   /// @param coping whether the wall has a coping
   /// @param copingOut how far the coping reaches past the wall
+  /// @param seal what holds the water of a wall that holds water, empty for any other
   public record Wall(
       List<Station> stations,
       List<End> ends,
@@ -66,14 +69,67 @@ public record CheckMembers(
       long leastCourses,
       long maxStep,
       boolean coping,
-      long copingOut) {
+      long copingOut,
+      Optional<Seal> seal) {
     /// Copies the lists.
     public Wall {
       stations = List.copyOf(stations);
       ends = List.copyOf(ends);
       Objects.requireNonNull(bearing, "a wall stands on something");
+      Objects.requireNonNull(seal, "a wall needs a seal or none");
+    }
+
+    /// A wall that holds no water.
+    public Wall(
+        List<Station> stations,
+        List<End> ends,
+        Bearing bearing,
+        long leastCourses,
+        long maxStep,
+        boolean coping,
+        long copingOut) {
+      this(stations, ends, bearing, leastCourses, maxStep, coping, copingOut, Optional.empty());
+    }
+
+    /// This wall as one that holds water.
+    public Wall sealed(Seal by) {
+      return new Wall(
+          stations, ends, bearing, leastCourses, maxStep, coping, copingOut, Optional.of(by));
     }
   }
+
+  /// What a wall that holds water is held to. Its sealed layer is every column under its top, up to
+  /// the level.
+  ///
+  /// @param level the height of the highest block of water that the wall holds
+  /// @param rows the rows of the wall from its front to its back
+  /// @param ties each column past an end of the wall that [EndWater] judges
+  /// @param followed the cells past the ends that an element following the wall wrote, which do not
+  ///   open an end
+  /// @param seals whether a block that stands holds water back
+  /// @param falls whether a block falls when nothing is under it
+  public record Seal(
+      long level,
+      int rows,
+      List<Tie> ties,
+      Set<Position> followed,
+      Predicate<BlockState> seals,
+      Predicate<BlockState> falls) {
+    /// Copies the list and the set.
+    public Seal {
+      ties = List.copyOf(ties);
+      followed = Collections.unmodifiableSet(new TreeSet<>(followed));
+      Objects.requireNonNull(seals, "a seal needs its blocks");
+      Objects.requireNonNull(falls, "a seal needs the blocks that fall");
+    }
+  }
+
+  /// A column at an end of a wall and the one that the line of its row goes on to past it, each at
+  /// height 0.
+  ///
+  /// @param start whether it is at the start of the wall
+  /// @param row the row of the wall, 0 at its front
+  public record Tie(boolean start, int row, Position inside, Position beyond) {}
 
   /// The top of a wall at one station.
   ///

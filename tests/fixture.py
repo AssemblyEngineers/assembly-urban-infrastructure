@@ -32,6 +32,7 @@ from fixture_tunnels import TUNNEL_CHECKS, verify_tunnel_types
 from fixture_unplanned import UNPLANNED_CHECKS
 from fixture_viaduct import VIADUCT_CHECKS
 from fixture_wall import WALL_CHECKS
+from fixture_wall_water import WALL_WATER_CHECKS
 from fixture_walls import WALL_KIND_CHECKS
 from type_goldens import TYPE_CHECKS
 
@@ -290,6 +291,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *WALL_CHECKS,
         *WALL_KIND_CHECKS,
         *TUNNEL_CHECKS,
+        *WALL_WATER_CHECKS,
         *LIBRARY_CHECKS,
         *DEPENDENT_CHECKS,
         *UNPLANNED_CHECKS,

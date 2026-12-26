@@ -227,7 +227,7 @@ def guide_height(guide, length, place, deck):
 
 
 def wall_cells(land, line, kind, returns=0):
-    """The cells that a wall of a type puts up to the top of a straight line: its body, its footing
+    """The cells that a wall of a type puts up to the top of a straight line: its body, any footing
     and `returns` blocks turned back from the back of the wall at each end."""
     wall = structure_type(kind)
     thick = number(wall, "thick", WALL_THICK)
@@ -253,7 +253,10 @@ def wall_cells(land, line, kind, returns=0):
                 if -behind <= offset <= math.floor((top - y) * batter):
                     cells |= column(offset, y, y)
                     taken.append(offset)
-        past = [*range(min(taken) - out, min(taken)), *range(max(taken) + 1, max(taken) + out + 1)]
+        past = []
+        if "footing =" in wall:
+            past += [*range(min(taken) - out, min(taken))]
+            past += range(max(taken) + 1, max(taken) + out + 1)
         for offset in past:
             cells |= column(offset, bearing(offset) + 1, bearing(offset) + deep)
         if index < thick or index >= len(stations) - thick:

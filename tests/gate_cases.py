@@ -17,6 +17,7 @@ from gate_capture import (
     flat_capture,
 )
 from proof.catalog import CASES as PROOF_CASES
+from proof.terrain import Land
 import type_cases
 
 DESIGNS = ROOT / "tests/gate-cases"
@@ -322,6 +323,51 @@ PIERS_IN_WATER = Case(
 )
 
 
+def valley(x, z):
+    """A valley 13 wide that runs along x between sides that rise one for one, closed at x 41."""
+    return min(8, max(abs(z - 24) - 6, x - 41, 0))
+
+
+def dammed_valley_world():
+    """The valley over rock, with a pool in its floor across the line of the dam, which has
+    nowhere to go but where it is."""
+    land = Land(4, 3)
+    land.ground(valley)
+    land.water((30, 31), (22, 26), 0, lambda _x, _z: -1)
+    return land.snapshot()
+
+
+# A dam across a valley and the lake behind it, in one plan. The dam stands where a shallow pool
+# lay in the valley floor and takes all of it, the lake fills to the block under the dam's coping,
+# and no other water may change however long it stands. `planTest` holds the plan of the same world
+# and design to the same cells.
+DAMMED_VALLEY = Case(
+    name="dammed-valley",
+    designs=tuple(DESIGNS / "dammed-valley" / name for name in ("site.ae", "dam.ae", "pond.ae")),
+    world=dammed_valley_world,
+    box=((24, -10, 6), (54, 14, 42)),
+    water_diff_must_be_empty=False,
+    wait_ticks=1200,
+    # The plan gives the lake's water and lining to the earthwork that digs it, so the water body
+    # has no cell of its own.
+    writes_nothing=("pond",),
+    cameras=(
+        Camera("the lake from the closed end", (50, 12, 24), 90.0, 30.0),
+        Camera("the dry face of the dam", (20, 6, 24), -90.0, 10.0),
+        Camera("the valley from above", (34, 30, 0), 0.0, 55.0),
+    ),
+    water_displaced=tuple((x, 0, z) for x in (30, 31) for z in range(22, 27)),
+    # The lake, up to Y 5. In the two columns over the dam's footing it rests on the ground, and
+    # further back its bed is dug to Y -1, into the sides of the valley and its closed end.
+    water_filled=tuple(
+        (x, y, z)
+        for x in range(34, 46)
+        for z in range(14, 35)
+        for y in range(valley(x, z) + 1 if x < 36 else 0, 6)
+    ),
+)
+
+
 def viaduct(name, cameras, designs=("site.ae", "road.ae", "bridge.ae"), ground=None, **changes):
     """A case of the viaduct gate: a bridge over the roads of a proof case's ground, whose box is
     that of the proof case. `ground` names the proof case where the gate case has another name."""
@@ -455,6 +501,7 @@ CASES = {
         CAPPED_WALLS,
         TYPES,
         PIERS_IN_WATER,
+        DAMMED_VALLEY,
         PORTAL_BENTS,
         ROAD_BELOW,
         LOW_SOFFIT,

@@ -865,7 +865,8 @@ wins over the type's.
 The top:
 
 * With `top = crest`, it is `top_up` blocks above the highest natural ground at that station in the
-  two columns beside the wall's top, the one in front of it and the one behind.
+  two columns beside the wall's top, the one in front of it and the one behind. A wall that holds
+  water and faces back reads the one behind alone, since a lake may be dug in front.
 * With `top = line`, it is at the height of the line.
 * With `top_height`, it is that many blocks above the line, so a level path gives a level top. A
   wall with both a `top` and a `top_height` uses `top_height`.
@@ -898,10 +899,12 @@ where it joins the wall by a face. Where the top steps on a slant, a block of co
 touch the wall by an edge only is left out.
 
 `faces = back` gives the earthwork beside the wall a face to slope away from, along its back.
-`holds = water` makes the wall count as the bank of the water beside it. Its blocks have to seal,
-its ends have to tie into a bank or another such wall, and the check compares every water cell
-before and after. The solver finds which side the water is on. A quay has both and a dam only
-`holds = water`.
+`holds = water` makes the wall count as the bank of the water beside it. Every cell of the columns
+under its top, up to the level it holds, has to be a full block that neither falls nor is
+waterlogged, what is under them has to be tight, and past each end water from the front cannot get
+behind the wall. The level is the block under the coping, or the wall's own `water_level`. A quay has
+`faces = back` as well and a dam only `holds = water`. [Walls that hold
+water](../README.md#walls-that-hold-water) says how a lake fits one.
 
 ### Courses
 
@@ -1220,7 +1223,8 @@ together with the kits. [Copy one](../README.md#copy-a-type), rename it and chan
 
 The [`bridge`](../README.md#bridges) kind builds from every bridge type, a copy included, and the
 [`tunnel`](../README.md#tunnels) kind from every tunnel type. The [`wall`](../README.md#walls) kind
-builds from every wall type that does not hold water.
+builds from every wall type. One with `holds = water` is built as a [wall that holds
+water](../README.md#walls-that-hold-water).
 
 A bridge on a line with bends is built as on a straight one and [passes the same
 check](../README.md#arch-truss-and-suspension-bridges) or stops with what does not hold. A guide
