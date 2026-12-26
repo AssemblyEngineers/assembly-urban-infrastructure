@@ -22,6 +22,7 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureRoles;
 import urban_infrastructure.Wall;
 import urban_infrastructure.authoring.check.CheckMembers;
@@ -928,5 +929,47 @@ final class WallSolveTest {
 
     assertEquals(first.data(), second.data());
     assertEquals(first.others().getFirst().data(), second.others().getFirst().data());
+  }
+
+  @Test
+  void aMovedWallWritesItsGroundBackIntoWaterOnlyWhileItsPlanIsNotBuilt() {
+    BridgeSite site = wall("std_retaining", 44);
+    site.build(accepted(site));
+    site.bridge.put("path", List.of(new Position(0, 44, 20), new Position(16, 44, 20)));
+    // Where the old wall's footing took the rock.
+    Position footing = givenGround(accepted(site)).getFirst();
+    var water = new BlockState("minecraft:water", Map.of("level", "0"));
+    site.put(footing, water);
+
+    Solved unbuilt = accepted(site);
+
+    assertTrue(givenGround(unbuilt).contains(footing), "the old wall still stands");
+    site.build(unbuilt);
+    site.put(footing, water);
+    assertTrue(!givenGround(accepted(site)).contains(footing), "the channel stays");
+  }
+
+  /// Solves the wall and takes the answer, with no plan written.
+  private static Solved accepted(BridgeSite site) {
+    Solution solution = solved(site);
+    solution.storeFiles().forEach(store -> site.stores.put(store.name().filename(), store.data()));
+    site.files.put("solved", solution.data());
+    site.files.put("formation", solution.others().getFirst().data());
+    try {
+      return Solved.read(
+          solution.data(),
+          StructureRoles.ALL,
+          Wall.inputs(site.problem().element()),
+          solution.others().getFirst().data());
+    } catch (LoweringRefusal refused) {
+      throw new AssertionError(refused);
+    }
+  }
+
+  private static List<Position> givenGround(Solved solved) {
+    return solved.cells().stream()
+        .filter(cell -> cell.part() != null && cell.part().role().equals(StructureRoles.GROUND))
+        .map(SolvedCell::at)
+        .toList();
   }
 }

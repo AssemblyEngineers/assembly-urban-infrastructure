@@ -91,6 +91,15 @@ public final class HostSlots {
     return carried;
   }
 
+  /// The cells that the host's plan sets or clears one by one, apart from what lies along its line.
+  /// Each has the block that the solve expects there, or null where the cell may hold anything, and
+  /// the part that it is given, or null where it is cleared. At least one of the two is not null.
+  ///
+  /// @return the cells, ordered by x, then z, then y, each once
+  public List<SolvedCell> cells() {
+    return cells;
+  }
+
   /// @return the cells that the host's plan empties, which its forms do not show
   public List<Position> cleared() {
     var cleared = new ArrayList<Position>();
