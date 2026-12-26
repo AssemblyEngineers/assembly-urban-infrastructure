@@ -1715,6 +1715,59 @@ def a_keep_box_takes_bollards_with_the_snow_on_them(runtime, target):
             assert now[4, TOP + 2, z] == SNOW, z
 
 
+# Towers that stand on both sides of a carried road with a slot on their tops.
+LAMP_TOWERS = """bridge_type lamp_towers {
+  clear_over_deck = 0
+  guides = [{ name = edge side = both }]
+  supports = [
+    { name = tower part = tower every = 9 wide = 2 long = 2 side = both across = 3 rise = 3 }
+  ]
+  slots = [{ name = lamp follows = tower up = 1 }]
+}
+"""
+
+
+def bollards_on_turned_towers(runtime, target):
+    """The towers of a bridge that carries a road on a slant stand square to x and z, turned from
+    the line, and nothing else of the bridge runs along them. Their slot keeps its places, and each
+    part set there stands on the top of a tower."""
+    ae = runtime / "ae"
+    designs = {
+        "road": ("road.ae", ROAD_FILES),
+        "arch": ("bridge.ae", fixture_bridge.BRIDGE_FILES),
+        "lamps": ("lamps.ae", STRUCTURE_FILES),
+    }
+
+    def flat(x, y, z):
+        return "stone" if y <= -fixture_bridge.SOIL_DEPTH else "dirt" if y <= 0 else "air"
+
+    with private_site(target) as site:
+        arch = fixture_bridge.bridge("arch", ("carries = road", "type = lamp_towers"))
+        fixture_bridge.prepare(site, LAMP_TOWERS + arch)
+        declared = site / "site.ae"
+        low = "max = [31, 8, 31]"
+        assert low in declared.read_text()
+        declared.write_text(declared.read_text().replace(low, "max = [31, 31, 31]"))
+        (site / "road.ae").write_text(
+            "road road {\n  line = [[5, 14, 5], [26, 14, 26]]\n  radius = []\n  width = 5\n"
+            '  kit = "kits/road.aekit"\n}\n'
+        )
+        (site / "lamps.ae").write_text(
+            fixtures("lamps", "carries = arch", "slot = lamp", "part = bollard", "every = 1")
+        )
+        inputs = fixture_bridge.selectors(site, block_at=flat)
+        summaries = fixture_bridge.solve_and_accept(ae, site, inputs, designs)
+        cells, _ = planned(ae, site, inputs)
+
+    taken = r"(\d+) of \1 places take a part\." + re.escape(CHECKED)
+    assert re.fullmatch(taken, summaries["lamps"]), summaries["lamps"]
+    # Nothing but a tower stands over the road's deck.
+    towers = {at for at in cells["arch"] if at[1] > 14}
+    posts = [at for at, to in cells["lamps"].items() if to == BOLLARD]
+    assert len(posts) >= 8, sorted(posts)
+    assert all((x, y - 1, z) in towers for x, y, z in posts), (sorted(posts), sorted(towers))
+
+
 FIXTURE_CHECKS = (
     pylons_along_a_path,
     bollards_beside_a_road,
@@ -1759,4 +1812,5 @@ FIXTURE_CHECKS = (
     lamps_on_a_bent_road,
     lamps_on_decks_with_no_wall_at_the_edge,
     lamps_on_a_climbing_curve,
+    bollards_on_turned_towers,
 )

@@ -274,11 +274,19 @@ public record CheckMembers(
     }
   }
 
-  /// The blocks that a leg takes along x and z, either way round.
+  /// The rectangle of a leg that stands as its type writes it: `wide` by `thick` columns along x
+  /// and z, either way round.
   ///
   /// @param wide the offsets that its type gives it
   /// @param thick the stations that it covers
-  public record Size(int wide, int thick) {}
+  /// @param columns its columns, each at height 0
+  /// @param top the height of the highest block of each
+  public record Rectangle(int wide, int thick, Set<Position> columns, long top) {
+    /// Copies the set, in order.
+    public Rectangle {
+      columns = Collections.unmodifiableSet(new TreeSet<>(columns));
+    }
+  }
 
   /// One leg of a support.
   ///
@@ -298,8 +306,8 @@ public record CheckMembers(
   /// @param bearing what it stands on
   /// @param foot the height that its column reaches down to where no ground ends it sooner, for a
   ///   leg that ends in the air, or empty
-  /// @param size what each layer of its column has to measure, or empty for a leg that follows the
-  ///   line, where no rectangle of that size fits
+  /// @param rectangle where its column has to be whole, or empty for a leg that follows the line,
+  ///   where no rectangle of its size fits
   public record Support(
       Set<Position> cells,
       Set<Position> column,
@@ -313,7 +321,7 @@ public record CheckMembers(
       int entry,
       Bearing bearing,
       OptionalLong foot,
-      Optional<Size> size) {
+      Optional<Rectangle> rectangle) {
     /// Copies the collections.
     public Support {
       cells = Collections.unmodifiableSet(new TreeSet<>(cells));
@@ -322,7 +330,7 @@ public record CheckMembers(
       Objects.requireNonNull(part, "a part may be empty, not null");
       Objects.requireNonNull(bearing, "a support stands on something");
       Objects.requireNonNull(foot, "a foot may be empty, not null");
-      Objects.requireNonNull(size, "a size may be empty, not null");
+      Objects.requireNonNull(rectangle, "a rectangle may be empty, not null");
     }
 
     /// A leg that is not held to a size.

@@ -8,6 +8,7 @@ import static urban_infrastructure.authoring.check.CheckCells.plant;
 import static urban_infrastructure.authoring.check.CheckCells.up;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -29,10 +30,11 @@ final class CheckSupports {
   static final CheckRow KEPT_SIZE =
       new CheckRow(
           "supports_keep_their_size",
-          "Under its top, every layer of a leg is a rectangle of the size its type gives it, but"
-              + " where ground, the carried deck or another part holds a block, and where a leg"
-              + " that would stand in the road, stick out from under the deck, miss what it holds or"
-              + " take a column of another fixed support follows the line instead.",
+          "A leg is a rectangle of the size its type gives it, whole in each column from its top"
+              + " down to the ground that the column stands on, but where the carried deck or a part"
+              + " that ranks no lower holds a block, and where a leg that would stand in the road,"
+              + " stick out from under the deck, miss what it holds or take a column of another"
+              + " fixed support follows the line instead.",
           CheckSupports::wrongSize);
 
   private CheckSupports() {}
@@ -71,59 +73,71 @@ final class CheckSupports {
     return unsupported;
   }
 
-  /// The blocks under the top of a leg that leave it short of its size: of the rectangle of that
-  /// size, those that nothing holds, and every block of a leg whose columns span no such rectangle.
-  /// A block is held by a part of the structure that ranks no lower than the leg, by the carried
-  /// deck, or by the ground or other block of the world that stood there.
+  /// The blocks that leave a leg short of the rectangle of its size. A leg whose rectangle is not
+  /// of that size, or that has a block of its column outside it, fails with all its blocks. Each
+  /// column of the rectangle is followed from the top of the leg down: a block that nothing holds
+  /// is missing where what stands above it is the structure's, and below the ground that the column
+  /// stands on nothing is asked. A leg that sets no block has nothing to measure.
   static Set<Position> wrongSize(CheckCells cells) {
     var wrong = new TreeSet<Position>();
     for (CheckMembers.Support support : cells.members().supports()) {
-      support.size().ifPresent(size -> wrong.addAll(wrongSize(cells, support, size)));
+      support
+          .rectangle()
+          .filter(_ -> !support.cells().isEmpty())
+          .ifPresent(rectangle -> wrong.addAll(wrongSize(cells, support, rectangle)));
     }
     return wrong;
   }
 
-  private static List<Position> wrongSize(
-      CheckCells cells, CheckMembers.Support support, CheckMembers.Size size) {
-    var leg = new ArrayList<Position>(support.column());
-    leg.addAll(support.heads());
-    if (leg.isEmpty()) {
-      return leg;
-    }
-    LongSummaryStatistics x = leg.stream().mapToLong(Position::x).summaryStatistics();
-    LongSummaryStatistics y = leg.stream().mapToLong(Position::y).summaryStatistics();
-    LongSummaryStatistics z = leg.stream().mapToLong(Position::z).summaryStatistics();
-    long alongX = x.getMax() - x.getMin() + 1;
-    long alongZ = z.getMax() - z.getMin() + 1;
-    boolean sized =
-        alongX == size.wide() && alongZ == size.thick()
-            || alongX == size.thick() && alongZ == size.wide();
-    if (!sized) {
-      return leg;
+  private static Collection<Position> wrongSize(
+      CheckCells cells, CheckMembers.Support support, CheckMembers.Rectangle rectangle) {
+    if (!sized(rectangle, support.column())) {
+      return support.cells();
     }
 
     int rank = CheckCells.rank(support.entry());
+    long foot = support.foot().orElse(Long.MIN_VALUE);
     var missing = new ArrayList<Position>();
-    for (long height = y.getMin(); height <= y.getMax(); height++) {
-      for (long east = x.getMin(); east <= x.getMax(); east++) {
-        for (long south = z.getMin(); south <= z.getMax(); south++) {
-          var at = new Position(east, height, south);
-          if (!held(cells, at, rank)) {
-            missing.add(at);
-          }
-        }
+    for (Position column : rectangle.columns()) {
+      var at = new Position(column.x(), rectangle.top(), column.z());
+      while (at.y() >= foot && ofTheStructure(cells, at, rank)) {
+        at = up(at, -1);
+      }
+      if (at.y() >= foot && !heldByTheWorld(cells, at)) {
+        missing.add(at);
       }
     }
     return missing;
   }
 
-  /// Whether something that may take a block of a leg of a rank has this one. What the world holds
-  /// there counts even where a part of a lower rank is laid through it, as a brace is through rock.
-  private static boolean held(CheckCells cells, Position at, int rank) {
-    if (cells.set().containsKey(at) && cells.rank(at).orElse(rank) >= rank
-        || cells.request().carried().contains(at)) {
-      return true;
+  /// Whether the columns of a rectangle make one of its size, with every block of the leg's column
+  /// in them.
+  private static boolean sized(CheckMembers.Rectangle rectangle, Set<Position> column) {
+    Set<Position> columns = rectangle.columns();
+    if (columns.size() != rectangle.wide() * rectangle.thick()) {
+      return false;
     }
+    LongSummaryStatistics x = columns.stream().mapToLong(Position::x).summaryStatistics();
+    LongSummaryStatistics z = columns.stream().mapToLong(Position::z).summaryStatistics();
+    long alongX = x.getMax() - x.getMin() + 1;
+    long alongZ = z.getMax() - z.getMin() + 1;
+    boolean sides =
+        alongX == rectangle.wide() && alongZ == rectangle.thick()
+            || alongX == rectangle.thick() && alongZ == rectangle.wide();
+    return sides
+        && column.stream().allMatch(at -> columns.contains(new Position(at.x(), 0, at.z())));
+  }
+
+  /// Whether a part of the structure that may take a block of a leg of a rank, or the carried deck,
+  /// has this one.
+  private static boolean ofTheStructure(CheckCells cells, Position at, int rank) {
+    return cells.set().containsKey(at) && cells.rank(at).orElse(rank) >= rank
+        || cells.request().carried().contains(at);
+  }
+
+  /// Whether the world holds a block that the plan leaves at a place. It counts even where a part
+  /// of a lower rank is laid through it, as a brace is through rock.
+  private static boolean heldByTheWorld(CheckCells cells, Position at) {
     return !cells.removed().contains(at)
         && cells
             .block(at)

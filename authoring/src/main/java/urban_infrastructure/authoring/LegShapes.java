@@ -141,6 +141,14 @@ final class LegShapes {
     return shapes;
   }
 
+  /// The blocks of the rectangle of a leg and its footing before any move toward the line, which
+  /// only brings it nearer the line.
+  List<Position> rectangleBlocks(Supports.Across leg, Placed place) {
+    return square(leg, place, 0).pieces().stream()
+        .flatMap(piece -> piece.columns().stream())
+        .toList();
+  }
+
   /// A leg as the walk's stretches give it.
   private Shape following(Supports.Across leg, Placed place) {
     var pieces = new ArrayList<Piece>();

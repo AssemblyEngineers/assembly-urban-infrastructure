@@ -293,6 +293,10 @@ of a leg whose rectangle is not what the line's own stretches give, at the offse
 and at its own heights, but never in the deck or over it. On a slant that rectangle stays square to
 x and z under the cap.
 
+Each column of a rectangle runs down to the ground it stands on, whatever its neighbors do. Ground
+that rises into a leg leaves the columns it reaches shorter than the others, and a column may stand
+on a ledge over a hollow that its neighbors go down into.
+
 A support that rises past the deck has to stand beside it. Its columns run inward from `across`, so
 two columns beside the deck are `across = 2` with `wide = 2`. With `across = 1` one of them would
 stand in the edge of the deck.

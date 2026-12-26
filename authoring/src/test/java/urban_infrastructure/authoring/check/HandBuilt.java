@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.extension.api.Name;
@@ -366,14 +367,34 @@ final class HandBuilt {
     return this;
   }
 
-  /// Says that a leg of the first entry was built in the blocks given, each layer of which has to
-  /// measure a size.
+  /// Says that a leg of the first entry was built in the blocks given, which stands as a rectangle
+  /// of a size in the columns of those blocks and heads, up to the highest of them.
   HandBuilt sized(Set<Position> blocks, List<Position> heads, long wide, long thick) {
+    var columns = new HashSet<Position>();
+    long top = Long.MIN_VALUE;
+    for (Position block : Stream.concat(blocks.stream(), heads.stream()).toList()) {
+      columns.add(new Position(block.x(), 0, block.z()));
+      top = Math.max(top, block.y());
+    }
+    var rectangle = new CheckMembers.Rectangle((int) wide, (int) thick, columns, top);
+    return rectangled(blocks, blocks, heads, rectangle, OptionalLong.empty());
+  }
+
+  /// Says that a leg of the first entry was built that has to be whole in a rectangle.
+  ///
+  /// @param blocks those of its column and footing
+  /// @param column those of its column alone
+  HandBuilt rectangled(
+      Set<Position> blocks,
+      Set<Position> column,
+      List<Position> heads,
+      CheckMembers.Rectangle rectangle,
+      OptionalLong foot) {
     Position at = new Position(8, 10, 1);
     supports.add(
         new CheckMembers.Support(
             blocks,
-            blocks,
+            column,
             heads,
             at,
             8,
@@ -383,8 +404,8 @@ final class HandBuilt {
             "",
             0,
             CheckMembers.Bearing.ROCK,
-            OptionalLong.empty(),
-            Optional.of(new CheckMembers.Size((int) wide, (int) thick))));
+            foot,
+            Optional.of(rectangle)));
     return this;
   }
 

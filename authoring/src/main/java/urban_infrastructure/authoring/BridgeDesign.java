@@ -158,6 +158,9 @@ record BridgeDesign(
       columns.add(new Position(at.x() - 1, stations.getFirst().y(), at.z() - 1));
       columns.add(new Position(at.x() + 1, stations.getFirst().y(), at.z() + 1));
     }
+    for (Position at : asked.rectangles()) {
+      columns.add(new Position(at.x(), stations.getFirst().y(), at.z()));
+    }
     Box stretch = StructureBlocks.around(columns);
     Box site = problem.bounds();
     long drawn =

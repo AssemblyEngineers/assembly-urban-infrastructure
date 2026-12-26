@@ -56,6 +56,23 @@ final class LegShapesTest {
     };
   }
 
+  /// A walk that goes east on a slant for 20 stations and comes back a block to the south, so that
+  /// the way out and the way back share the columns of their offsets.
+  private static Supports.Walked hairpin() {
+    return new Supports.Walked() {
+      @Override
+      public List<Position> stretch(long across, int station) {
+        int x = station <= 20 ? station : 40 - station;
+        return List.of(new Position(x, 64, x / 2 + (station <= 20 ? across : 1 - across)));
+      }
+
+      @Override
+      public Side facing(int station) {
+        return station <= 20 ? Side.EAST : Side.WEST;
+      }
+    };
+  }
+
   private static Supports.Across across(long from, long to) {
     return new Supports.Across(from, to);
   }
@@ -269,5 +286,52 @@ final class LegShapesTest {
     assertTrue(legs.getFirst().oneByOne());
     assertTrue(legs.getLast().oneByOne());
     assertFalse(footing(legs.getFirst()).stream().noneMatch(footing(legs.getLast())::contains));
+  }
+
+  @Test
+  void movesACenterLegUnderTheDeckToWhicheverSideBringsItThere() {
+    var legs =
+        shapes(
+            east(1),
+            deck(-1, 0),
+            List.of(across(0, 0)),
+            List.of(),
+            new LegShapes.Placed(4, 2, 0),
+            UNDER);
+
+    assertTrue(legs.getFirst().oneByOne());
+    assertEquals(-1, legs.getFirst().move());
+  }
+
+  @Test
+  void letsTwoLegsWhoseOffsetsOverlapShareTheirColumns() {
+    var legs =
+        shapes(
+            east(1),
+            deck(-1, 1),
+            List.of(across(-2, -1), across(-1, 0)),
+            List.of(),
+            new LegShapes.Placed(2, 2, 0),
+            UNDER);
+
+    assertTrue(legs.getFirst().oneByOne());
+    assertTrue(legs.getLast().oneByOne());
+  }
+
+  @Test
+  void keepsALegOffTheLowerOfTwoRoadsThatPassOneColumn() {
+    // The road climbs one block a station, so the way back passes these columns far higher up.
+    var climbing = new Supports.Deck(new Supports.Across(-1, 1), station -> 100 + station);
+
+    var legs =
+        shapes(
+            hairpin(),
+            climbing,
+            List.of(across(-4, -1)),
+            List.of(),
+            new LegShapes.Placed(3, 2, 0),
+            104);
+
+    assertFalse(legs.getFirst().oneByOne());
   }
 }

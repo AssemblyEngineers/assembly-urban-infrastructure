@@ -12,14 +12,19 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.engine.plan.lower.EngineLowering;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.HostSlots;
 import urban_infrastructure.SolvedSlotPoint;
@@ -45,6 +50,17 @@ final class LegLayoutTest {
   /// A bridge type of these members, laid on a deck of a width.
   private static TypeLayout lay(
       String members, long width, List<Position> corners, List<Long> radii, Ground ground) {
+    TypeDeck deck = TypeDeck.section(new Name("deck_" + width));
+    return lay(members, corners, radii, ground, deck, List.of());
+  }
+
+  private static TypeLayout lay(
+      String members,
+      List<Position> corners,
+      List<Long> radii,
+      Ground ground,
+      TypeDeck deck,
+      List<TypeRequest.Gap> gaps) {
     var types = TypeText.read("bridge_type t {\n" + members + "\n}");
     StructureType read = StructureType.read(TypeSite.problem(types), new Name("t"), BRIDGE);
     var request =
@@ -54,8 +70,53 @@ final class LegLayoutTest {
             TypeSite.kit(),
             ground,
             TypeSite.ROLES,
-            TypeDeck.section(new Name("deck_" + width)));
+            deck,
+            gaps(gaps));
     return TypeLayout.lay(read, request);
+  }
+
+  /// Level ground at 40 that bears nothing in some columns, each at height 0.
+  private static Ground holed(Set<Position> holes) {
+    Ground level = Ground.level(40);
+    return new Ground() {
+      @Override
+      public OptionalLong bearing(long x, long z) {
+        return holes.contains(new Position(x, 0, z)) ? OptionalLong.empty() : level.bearing(x, z);
+      }
+
+      @Override
+      public long surface(long x, long z) {
+        return level.surface(x, z);
+      }
+
+      @Override
+      public Ground.Stand stand(Ground.SupportPlace place) {
+        return level.stand(place);
+      }
+
+      @Override
+      public int abutment(boolean atStart) {
+        return level.abutment(atStart);
+      }
+
+      @Override
+      public boolean fallsAway(long x, long z, long top) {
+        return level.fallsAway(x, z, top);
+      }
+    };
+  }
+
+  private static TypeRequest.Choices gaps(List<TypeRequest.Gap> gaps) {
+    TypeRequest.Choices none = TypeRequest.Choices.none();
+    return new TypeRequest.Choices(
+        none.span(),
+        none.top(),
+        none.topUp(),
+        none.topHeight(),
+        none.returns(),
+        none.lining(),
+        none.maxStep(),
+        gaps);
   }
 
   private static TypeLayout lay(String members, List<Position> corners) {
@@ -105,7 +166,9 @@ final class LegLayoutTest {
 
   /// Every layer of a leg is one rectangle of `wide` by `thick` blocks, either way round.
   private static void assertSized(CheckMembers.Support leg, int wide, int thick) {
-    assertEquals(Optional.of(new CheckMembers.Size(wide, thick)), leg.size(), leg.at().toString());
+    CheckMembers.Rectangle rectangle = leg.rectangle().orElseThrow();
+    assertEquals(
+        List.of(wide, thick), List.of(rectangle.wide(), rectangle.thick()), leg.at().toString());
     var layers = new HashMap<Long, Set<Position>>();
     for (Position at : leg.column()) {
       layers.computeIfAbsent(at.y(), _ -> new HashSet<>()).add(new Position(at.x(), 0, at.z()));
@@ -172,6 +235,44 @@ final class LegLayoutTest {
   }
 
   @Test
+  void notesTheGroundThatReachesTheTopOfACapOverATurnedLeg() {
+    String members =
+        "supports = [ { part = leg every = 12 side = both wide = 2 long = 6 cap = cap"
+            + " cap_deep = 2 } ]";
+    var slant = List.of(new Position(0, 64, 0), new Position(40, 64, 17));
+    var radii = List.of(0L, 0L);
+    TypeLayout level = lay(members, 9, slant, radii, Ground.level(40));
+    var walk = Supports.walked(TypeSite.line(slant, radii), TypeSite.engine(), TypeSite.ROLES);
+    // What the stretches of the line at the stations of the supports cover.
+    var stretches = new HashSet<Position>();
+    for (CheckMembers.Support leg : legs(level, 0)) {
+      for (int station = leg.firstStation(); station <= leg.lastStation(); station++) {
+        for (long across = -4; across <= 4; across++) {
+          walk.stretch(across, station).forEach(at -> stretches.add(column(at)));
+        }
+      }
+    }
+    Map<Position, String> blocks = blocks(level);
+    // The highest block of the cap in a column that only a turned leg has it in.
+    Position added =
+        blocks.entrySet().stream()
+            .filter(set -> "test:cap".equals(set.getValue()))
+            .map(Map.Entry::getKey)
+            .filter(at -> !stretches.contains(column(at)))
+            .filter(at -> !"test:cap".equals(blocks.get(new Position(at.x(), at.y() + 1, at.z()))))
+            .sorted()
+            .findFirst()
+            .orElseThrow();
+    Ground ground =
+        new TypeCells.Uneven(
+            (x, z) -> x == added.x() && z == added.z() ? added.y() : 40, 64, 0, false);
+
+    TypeLayout layout = lay(members, 9, slant, radii, ground);
+
+    assertTrue(layout.grounded().contains(added), added + " in " + layout.grounded());
+  }
+
+  @Test
   void keepsWhatTheCapAddsForATurnedLegUnderTheDeckOfAClimbingLine() {
     var corners = List.of(new Position(0, 64, 0), new Position(40, 104, 40));
 
@@ -231,7 +332,7 @@ final class LegLayoutTest {
 
     assertFalse(meet(legs(layout, 0), legs(layout, 1)));
     Stream.concat(legs(layout, 0).stream(), legs(layout, 1).stream())
-        .forEach(leg -> assertEquals(Optional.empty(), leg.size(), leg.part()));
+        .forEach(leg -> assertEquals(Optional.empty(), leg.rectangle(), leg.part()));
   }
 
   @Test
@@ -246,7 +347,56 @@ final class LegLayoutTest {
 
     assertFalse(meet(legs(layout, 0), legs(layout, 1)));
     Stream.concat(legs(layout, 0).stream(), legs(layout, 1).stream())
-        .forEach(leg -> assertEquals(Optional.empty(), leg.size(), leg.part()));
+        .forEach(leg -> assertEquals(Optional.empty(), leg.rectangle(), leg.part()));
+  }
+
+  @Test
+  void leavesTheRectanglesOfASupportWhoseLegsWouldFindNoBearingAlongTheLine() {
+    String leg = "{ part = leg at = 1/2 side = both across = 6 wide = 2 long = 10 rise = -8 }";
+    String pier = "{ part = pier at = 17/40 side = both across = 9 wide = 2 long = 2 rise = -8 }";
+    TypeLayout alone = lay("supports = [ " + leg + " ]", DIAGONAL);
+    TypeLayout both = lay("supports = [ " + leg + ",\n" + pier + " ]", DIAGONAL);
+    // The columns that one leg takes once it follows the line, and not as it is drawn: with no
+    // bearing there, it cannot follow.
+    var hole = new HashSet<Position>();
+    legs(both, 0).getFirst().column().forEach(at -> hole.add(column(at)));
+    legs(alone, 0).getFirst().column().forEach(at -> hole.remove(column(at)));
+    assertFalse(hole.isEmpty());
+    Ground ground = holed(hole);
+
+    TypeLayout layout =
+        lay("supports = [ " + leg + ",\n" + pier + " ]", 5, DIAGONAL, List.of(0L, 0L), ground);
+
+    assertEquals(2, legs(layout, 0).size());
+    legs(layout, 0)
+        .forEach(stands -> assertTrue(stands.rectangle().isPresent(), stands.at().toString()));
+  }
+
+  @Test
+  void followsTheLineUntilNoRectangleTakesAColumnOfAnotherFixedSupport() {
+    // Four fixed supports close together: what one of them follows the line for takes the column
+    // of the next, so it goes round more than once.
+    TypeLayout layout =
+        lay(
+            """
+            supports = [
+              { part = leg at = 1/20 side = left wide = 2 long = 5 within = 0 },
+              { part = leg at = 1/10 side = center wide = 2 long = 4 within = 0 rise = 3 },
+              { part = leg at = 3/20 side = both across = 2 wide = 4 long = 3 within = 4 },
+              { part = leg at = 7/20 side = both wide = 4 long = 2 within = 2 }
+            ]
+            """,
+            3,
+            List.of(new Position(-20, 64, -20), new Position(20, 64, 20)),
+            List.of(0L, 0L),
+            Ground.level(48));
+
+    var all = layout.members().supports();
+    for (CheckMembers.Support stands : all) {
+      var others = all.stream().filter(other -> other.entry() != stands.entry()).toList();
+      assertTrue(
+          stands.rectangle().isEmpty() || !meet(List.of(stands), others), stands.at().toString());
+    }
   }
 
   @Test
@@ -343,6 +493,123 @@ final class LegLayoutTest {
       var under = new Position(at.x(), at.y() - 3, at.z());
       assertTrue(legs.stream().anyMatch(leg -> heads(leg).contains(under)), at.toString());
     }
+  }
+
+  private static final String TOWERS =
+      """
+      guides = [ { name = edge side = both } ]
+      supports = [
+        { name = leg part = leg every = 12 side = both across = 3 wide = 2 long = 2 rise = 3 }
+      ]
+      slots = [ { name = lamp follows = leg up = 1 } ]
+      """;
+
+  private static Stream<Arguments> slantedDecks() {
+    // Nothing of a carried deck is in the sweep, so a slot over turned legs alone has no column to
+    // be placed from.
+    return Stream.of(
+        Arguments.of(TypeDeck.carried(5, 1), List.of()),
+        Arguments.of(TypeDeck.section(new Name("deck_5")), List.of(new TypeRequest.Gap(4, 32))));
+  }
+
+  @ParameterizedTest
+  @MethodSource("slantedDecks")
+  void keepsEveryPlaceOfASlotOnTurnedLegs(TypeDeck deck, List<TypeRequest.Gap> gaps) {
+    TypeLayout layout = lay(TOWERS, DIAGONAL, List.of(0L, 0L), Ground.level(40), deck, gaps);
+
+    var legs = legs(layout, 0);
+    var points = layout.line().pointLists().stream().flatMap(List::stream).toList();
+    int stations = legs.stream().mapToInt(leg -> leg.lastStation() - leg.firstStation() + 1).sum();
+    assertTrue(stations > 0);
+    assertEquals(stations, points.size());
+    for (SolvedSlotPoint point : points) {
+      var under = new Position(point.at().x(), point.at().y() - 1, point.at().z());
+      assertTrue(legs.stream().anyMatch(leg -> heads(leg).contains(under)), point.at().toString());
+    }
+  }
+
+  @Test
+  void placesTheSlotOfALegMovedUnderTheDeckOverItWhereItNowStands() {
+    // A leg as wide as the deck, whose rectangle reaches out from under it until it is moved.
+    TypeLayout layout =
+        lay(
+            """
+            supports = [ { name = leg part = leg at = 23/47 side = center wide = 5 long = 2 } ]
+            slots = [ { name = lamp follows = leg up = 1 } ]
+            """,
+            List.of(new Position(0, 64, 0), new Position(40, 64, 7)));
+
+    var heads = legs(layout, 0).stream().flatMap(leg -> heads(leg).stream()).toList();
+    var points = layout.line().pointLists().stream().flatMap(List::stream).toList();
+    assertEquals(2, points.size());
+    for (SolvedSlotPoint point : points) {
+      // The line runs more east than south, so the leg is 5 wide along z, and its slot is on the
+      // middle one of them.
+      var across =
+          heads.stream()
+              .filter(head -> head.x() == point.at().x())
+              .mapToLong(Position::z)
+              .summaryStatistics();
+      assertEquals(5, across.getCount(), point.at().toString());
+      assertEquals((across.getMin() + across.getMax()) / 2, point.at().z(), point.at().toString());
+    }
+  }
+
+  @Test
+  void keepsTheRectanglesOfTheButtressesOfAWallOnASlantThatRisePastIt() {
+    TypeCells wall =
+        TypeCells.on(
+            TypeSite.line(DIAGONAL, List.of(0L, 0L)),
+            StructureType.Kind.WALL,
+            "part = wall supports = [ { part = leg every = 12 side = right across = 1 wide = 2"
+                + " long = 4 rise = 30 } ]",
+            TypeDeck.none(),
+            Ground.level(40),
+            TypeRequest.Choices.none());
+
+    var legs = legs(wall.layout, 0);
+    assertFalse(legs.isEmpty());
+    legs.forEach(leg -> assertTrue(leg.rectangle().isPresent(), leg.at().toString()));
+  }
+
+  @Test
+  void savesABraceBlockByBlockWhereTheSweepWouldPutItsEndAwayFromTheTurnedLeg() {
+    var bridge = BridgeSite.straight("braced", 40);
+    bridge.types +=
+        """
+        bridge_type braced {
+          supports = [
+            { name = post part = pier at = 1/20 side = both within = 0 },
+            { name = bent part = bent at = 1/5 wide = 3 long = 3 side = both across = 3 within = 4 }
+          ]
+          braces = [ { brace = crossbeam from = bent to = bent to_side = opposite } ]
+        }
+        """;
+    bridge.bridge.put("path", List.of(new Position(-30, 64, -12), new Position(30, 64, 12)));
+    bridge.ground = (_, _) -> 54;
+    bridge.bounds = new Box(new Position(-48, 0, -32), new Position(47, 127, 31));
+    bridge.engine = forms -> EngineLowering.lower(bridge.bounds, forms);
+
+    bridge.solved();
+  }
+
+  @Test
+  void declaresTheBoxThatALongTurnedLegAtAnEndOfTheLineReaches() {
+    var bridge = BridgeSite.straight("anchored", 40);
+    bridge.types +=
+        """
+        bridge_type anchored {
+          supports = [
+            { part = anchorage at = 0 wide = 1 long = 10 side = both across = 1 rise = -1 },
+            { part = pier every = 9 }
+          ]
+        }
+        """;
+    bridge.bridge.put("path", List.of(new Position(-20, 64, -20), new Position(20, 64, 20)));
+    bridge.bridge.put("width", 3L);
+    bridge.ground = (_, _) -> 48;
+
+    bridge.solved();
   }
 
   @Test

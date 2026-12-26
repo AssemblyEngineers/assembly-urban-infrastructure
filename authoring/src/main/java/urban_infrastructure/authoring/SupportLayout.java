@@ -286,7 +286,7 @@ final class SupportLayout {
   /// Tells the check of one leg.
   ///
   /// @param foot the height a leg that ends in the air reaches down to, or empty
-  /// @param size what each layer of its column has to measure, or empty
+  /// @param rectangle where its column has to be whole, or empty
   private void tell(
       Placement place,
       int sign,
@@ -294,7 +294,7 @@ final class SupportLayout {
       Set<Position> stems,
       List<Position> heads,
       OptionalLong foot,
-      Optional<CheckMembers.Size> size) {
+      Optional<CheckMembers.Rectangle> rectangle) {
     TypeSpec.Support support = frame.spec.supports().get(place.entry());
     Position at = frame.request.line().stations().get(frame.first + place.planned());
     CheckMembers.Bearing bearing = CheckMembers.Bearing.valueOf(support.bearing().name());
@@ -313,18 +313,14 @@ final class SupportLayout {
             place.entry(),
             bearing,
             foot,
-            size));
+            rectangle));
   }
 
-  /// What a leg that stands as a rectangle measures.
-  private static CheckMembers.Size size(TypeSpec.Support support, LegShapes.Shape shape) {
-    long thick =
-        shape.pieces().stream()
-            .filter(LegShapes.Piece::stem)
-            .mapToInt(LegShapes.Piece::station)
-            .distinct()
-            .count();
-    return new CheckMembers.Size((int) support.wide(), (int) thick);
+  /// The rectangle of a leg that stands as one, whose highest block is at `top`.
+  private CheckMembers.Rectangle rectangle(
+      TypeSpec.Support support, LegShapes.Shape shape, long top) {
+    return new CheckMembers.Rectangle(
+        (int) support.wide(), Math.toIntExact(support.thick()), shape.stems(), frame.world(top));
   }
 
   /// A support's `across` where it stands, which a guide that changes across moves it from.
@@ -413,13 +409,13 @@ final class SupportLayout {
     blocks.addAll(stems);
     long named = frame.outward(sign, acrossUnder(place, support, sign)) + shape.move();
     legs.add(new Leg(place, sign, named, top, blocks, inRock, columns, shape.turn()));
-    Optional<CheckMembers.Size> size =
-        shape.rectangle() ? Optional.of(size(support, shape)) : Optional.empty();
+    Optional<CheckMembers.Rectangle> rectangle =
+        shape.rectangle() ? Optional.of(rectangle(support, shape, top)) : Optional.empty();
     OptionalLong foot =
         support.bearing() == Supports.Bearing.NONE
             ? OptionalLong.of(frame.world(top - support.down() + 1))
             : OptionalLong.empty();
-    tell(place, sign, blocks, stems, inRock, foot, size);
+    tell(place, sign, blocks, stems, inRock, foot, rectangle);
     stand(place, support, sign, shape.offsets(), lowest, top);
   }
 

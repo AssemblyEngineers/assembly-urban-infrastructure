@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.stream.IntStream;
+import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -75,6 +76,48 @@ class SupportLineTest {
       for (Position column : LegShapes.columns(along)) {
         assertTrue(placed.bearings().containsKey(column), "row " + row + " read " + column);
       }
+    }
+  }
+
+  @Test
+  void readsBothShapesWhereTheOtherFixedSupportCouldMoveWithinReach() {
+    // Far from the first where it is wanted, and able to stand where the first one is.
+    assertReadsTheGroundAlongTheFirst(
+        beside(5, SupportAsk.at(1, 2)), beside(8, new Supports.At(new Rational(4, 5), 16)));
+  }
+
+  @Test
+  void readsBothShapesWhereOnlyTheLegsAlongTheLineOfTheOtherReachIt() {
+    // No rectangle of the second reaches a rectangle of the first, but its legs do once they
+    // follow the line.
+    assertReadsTheGroundAlongTheFirst(
+        beside(4, SupportAsk.at(1, 2)), beside(6, SupportAsk.at(13, 20)));
+  }
+
+  /// Lays two fixed supports on a line at 45 degrees, and holds the search to having read the
+  /// ground under the columns that the first one takes once it follows the line.
+  private static void assertReadsTheGroundAlongTheFirst(Supports.Row one, Supports.Row two) {
+    var line =
+        TypeSite.line(List.of(new Position(0, 64, 0), new Position(40, 64, 40)), List.of(0L, 0L));
+    var ask = new SupportAsk(line, 64, 5, SupportTerrain.flat(40));
+    ask.rows.add(one);
+    ask.rows.add(two);
+    Supports.Question question = ask.question();
+    Supports.Row first = question.rows().getFirst();
+
+    var placed = ask.placed();
+
+    var shapes = new LegShapes(question.walk(), question.first(), question.last(), question.deck());
+    int wanted = placed.places().getFirst().station() - question.first();
+    int length = question.last() - question.first();
+    int from =
+        IntStream.rangeClosed(0, length)
+            .filter(start -> Places.middle(start, first.thick(), length) == wanted)
+            .findFirst()
+            .orElseThrow();
+    var along = shapes.along(first.legs(), new LegShapes.Placed(from, first.thick(), 0));
+    for (Position column : LegShapes.columns(along)) {
+      assertTrue(placed.bearings().containsKey(column), "read " + column);
     }
   }
 

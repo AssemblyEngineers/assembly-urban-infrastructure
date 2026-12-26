@@ -208,6 +208,26 @@ final class SupportRows {
     return cells;
   }
 
+  /// The blocks that the rectangle of a leg or its footing can take, wherever its support stands.
+  /// Where the line slants or bends a rectangle lies along x or z, so at an end of the stretch it
+  /// reaches past the first or last station, which [#reach] across the line does not count.
+  List<Position> rectangles() {
+    var blocks = new ArrayList<Position>();
+    for (Supports.Row row : rows()) {
+      for (int from = 0; from <= frame.length + 1 - row.thick(); from++) {
+        var place = new LegShapes.Placed(from, row.thick(), row.footingOut());
+        for (Supports.Across leg : row.at(from).legs()) {
+          try {
+            blocks.addAll(frame.shapes().rectangleBlocks(leg, place));
+          } catch (Refusal unlaid) {
+            // Nothing is built beside a line that cannot be laid.
+          }
+        }
+      }
+    }
+    return blocks;
+  }
+
   /// The least and the most that a guide's `across` comes to, its points counted.
   private long[] swing(TypeSpec.Guide guide) {
     if (guide.points().isEmpty()) {
