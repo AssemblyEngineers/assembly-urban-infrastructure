@@ -829,9 +829,10 @@ class Built:
         one = (name, "--component", "urban_infrastructure", "--solver", kind)
         return run(self.ae, self.site, "solve", *one, *self.inputs, expect=expect)[-1]["result"]
 
-    def build(self):
+    def build(self, *expected):
         """Solve, plan and write the plan into the capture. Give what it writes. The one finding a
-        plan may have is that an element had nothing left to write."""
+        plan may have, beside those of the causes expected, is that an element had nothing left to
+        write."""
         for name, (design, members) in self.designs.items():
             result = self.solve(name)
             assert result["outcome"] == "done", (name, result)
@@ -839,7 +840,7 @@ class Built:
         event = run(self.ae, self.site, "plan", *self.inputs)[-1]
         assert event["event"] == "finished", event
         causes = {found["cause"] for found in event["findings"]}
-        assert causes <= {"nothing_written", "sets_no_cells"}, event
+        assert causes <= {"nothing_written", "sets_no_cells", *expected}, event
         placed = {
             tuple(cell["at"]): cell.get("to", AIR)
             for cell in planned_cells(self.site / event["path"])
@@ -1025,7 +1026,6 @@ def lamps_give_way_to_bollards_in_tall_grass(runtime, target):
         assert all(world.now[at] == to for at, to in grass.items()), world.now
 
 
-# Each has a site of its own, so they can run side by side.
 # What stands in the cell under each place of a row of bollards, along z. A barrel, a crafting
 # table, a chest and a mod's crate carry a part, though no list names them. The mod's reeds give way
 # by what the registry says of them.
@@ -1096,11 +1096,36 @@ def bollards_on_blocks_of_every_kind(runtime, target):
         assert world.build() == {}
 
 
+def bollards_stay_on_blocks_that_nothing_holds_up(runtime, target):
+    """Where the blocks under a row hang in the air, the Engine does not say which of them give way,
+    so the mod's reeds carry too, and still do once the bollards stand on them."""
+    ae = runtime / "ae"
+    height = TOP + 6
+    path = f"path = [[3, {height}, 2], [3, {height}, 6]]"
+    under = {2: "garden:reeds", 6: "minecraft:barrel"}
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, fixtures("bollards", path, "part = bollard", "every = 4"))
+        world = Built(ae, site, BOLLARDS)
+        world.inputs = with_blocks_of_every_kind(site, world.inputs)
+        world.put({(3, height, z): {"block": b, "properties": {}} for z, b in under.items()})
+
+        summary = world.solve("bollards")["report"]["summary"]
+        assert summary == "2 of 2 places take a part." + CHECKED, summary
+        placed = world.build("built_in_air")
+        assert set(placed) == {(3, height + 1, z) for z in under}, placed
+
+        again = world.solve("bollards")["report"]["summary"]
+        assert again == summary, again
+        assert world.build("built_in_air") == {}
+
+
+# Each has a site of its own, so they can run side by side.
 FIXTURE_CHECKS = (
     pylons_along_a_path,
     bollards_beside_a_road,
     bollards_at_the_edge_of_the_site,
     bollards_on_blocks_of_every_kind,
+    bollards_stay_on_blocks_that_nothing_holds_up,
     bollards_leave_ground_that_holds_a_block,
     a_built_line_lowered_by_one_keeps_its_parts,
     bollards_along_a_tight_bend,
