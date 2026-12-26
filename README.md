@@ -2135,6 +2135,13 @@ Kit and Section act on the kit the element uses, whether its design names it or 
 A kit of a locked library, as the shipped kits are, opens read-only, and Section says why it can't
 add to one. Studio's own New kit still makes a kit while an element is selected.
 
+Studio's run widget offers the same Solve for the selected structure or fixtures, and says how its
+solve stands: Needs solve, Solving, Solve stopped, Solve failed or Solved. With nothing selected it
+solves the last one again. A solve belongs to the element it was started for, whatever is selected
+while it runs. A failure stands until the next solve of the element, or until its solved file is
+found in another state than when the failed solve began. The reason of a stop is in Studio's message
+of the stop, and Details in the widget's options opens the rest of it.
+
 Selecting a solved structure draws its last solve over the views, in three layers of the key, and
 along its line in the profile. Clearance gives the clear height over each road and water below, in
 the conflict color where it is less than the `clear_over_road` or `clear_over_water` that the design
@@ -2325,7 +2332,8 @@ and the discovery test copies it with the same helper.
 `studioHostTest` runs every host test. Besides the two above, those place bridges and fixtures from
 the toolbar and from the keyboard, open them again, solve a bridge of each form, a wall on a path of
 its own, a tunnel on a drawn path, lamps on a bridge and lamps on a short stretch of a road, draw a
-solved bridge beside an earthwork and read what the Inspector says of it. It needs a
+solved bridge beside an earthwork and read what the Inspector says of it. They also solve each kind
+from Studio's run widget. It needs a
 Studio that lets a tool with a pick be finished without its drawing, as the pinned one does.
 
 ```sh
