@@ -274,6 +274,9 @@ public final class BridgeTrial {
             Set.of(),
             Set.of(),
             Set.of(),
+            Set.of(),
+            Set.of(),
+            Optional.empty(),
             Set.of());
     CheckReport report = StructureCheck.run(request, layout.members());
     if (!report.failures().isEmpty()) {
