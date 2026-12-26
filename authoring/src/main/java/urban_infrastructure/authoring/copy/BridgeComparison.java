@@ -25,7 +25,8 @@ record BridgeComparison(
     List<Position> filled,
     Map<Position, BridgeTrial.Laid> drawn) {
   /// The checks of which a person can do nothing but leave the part out.
-  private static final List<String> UNHELPED = List.of("guides_are_continuous", "nothing_floats");
+  private static final List<String> UNHELPED =
+      List.of("deck_is_continuous", "guides_are_continuous", "nothing_floats");
 
   /// Whether the type draws a found block as it is.
   boolean same(Cell cell) {
@@ -173,8 +174,9 @@ record BridgeComparison(
     reason.append("The bridge was read, but no type from it can be built: ");
     reason.append(result.reason().orElseThrow());
     var advice = new StringBuilder();
-    if (UNHELPED.stream()
-        .anyMatch(row -> result.reason().orElseThrow().contains("the check " + row))) {
+    if (holes.isEmpty()
+        && UNHELPED.stream()
+            .anyMatch(row -> result.reason().orElseThrow().contains("the check " + row))) {
       advice.append(
           " Copy style can't read this part. Take it out of the box, or draw it by hand.");
     }
