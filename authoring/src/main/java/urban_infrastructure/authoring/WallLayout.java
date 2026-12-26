@@ -1,7 +1,9 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -59,6 +61,9 @@ final class WallLayout {
   /// The blocks that the columns of the body and of the returns have.
   private final Set<Position> solid = new HashSet<>();
 
+  /// The blocks of each column, at height 0, that the body, a return or the footing stands in.
+  private final Map<Position, Stack> stacks = new HashMap<>();
+
   /// The most offsets that the wall with its footing and coping covers side by side.
   private long width;
 
@@ -75,6 +80,26 @@ final class WallLayout {
 
   /// A column of blocks, at height 0, and its lowest and highest block.
   private record Run(Position column, long bottom, long high) {}
+
+  /// The steps of the batter on one side of a station: the offsets past the top's edge out to the
+  /// foot, and the offset of the footing beside the foot.
+  private record Side(int station, long edge, long foot, long beyond) {}
+
+  /// What one column of blocks holds, from its lowest block to its highest, and the offset and the
+  /// station that first asked for it.
+  private record Stack(long across, int station, long bottom, long high) {
+    Stack with(Stack other) {
+      return new Stack(across, station, Math.min(bottom, other.bottom), Math.max(high, other.high));
+    }
+  }
+
+  /// The four blocks beside a block, level with it.
+  private static final List<Position> BESIDE =
+      List.of(
+          new Position(-1, 0, 0),
+          new Position(1, 0, 0),
+          new Position(0, 0, -1),
+          new Position(0, 0, 1));
 
   private WallLayout(Frame frame) {
     this.frame = frame;
@@ -337,7 +362,7 @@ final class WallLayout {
     coping(copings);
     // Last, so that each footing knows the columns that stand beside it.
     if (parts.footing() != null) {
-      widen(floorsOfColumns, parts.footing());
+      widen(floorsOfColumns, parts);
     }
   }
 
@@ -440,6 +465,10 @@ final class WallLayout {
       }
       if (own.bottom() <= own.high()) {
         standing.merge(own.column(), own.bottom(), Math::min);
+        stacks.merge(
+            own.column(),
+            new Stack(column.across(), column.station(), own.bottom(), own.high()),
+            Stack::with);
         for (long height = own.bottom(); height <= own.high(); height++) {
           solid.add(new Position(own.column().x(), frame.world(height), own.column().z()));
         }
@@ -531,22 +560,29 @@ final class WallLayout {
         || blocks.contains(new Position(at.x(), at.y(), at.z() + 1));
   }
 
-  /// Lays the footing past the foot of the wall, at the front and at the back of each station.
-  private void widen(Map<Position, Long> floorsOfColumns, Part footing) {
+  /// Lays the footing past the foot of the wall, at the front and at the back of each station, and
+  /// joins it to the foot.
+  private void widen(Map<Position, Long> floorsOfColumns, Parts parts) {
     var columns = new ArrayList<Column>();
     var floorsOfFootings = new HashMap<Position, Long>();
+    var sides = new ArrayList<Side>();
     for (int k = 0; k <= frame.length; k++) {
       int station = frame.first + k;
       long top = top(station);
       long front = frame.right + reach(station, top, 1, wall.batter());
       long back = frame.left - reach(station, top, -1, wall.batterBack());
+      sides.add(new Side(station, frame.right, front, front + 1));
+      sides.add(new Side(station, frame.left, back, back - 1));
       for (long out = 1; out <= wall.footingOut(); out++) {
         base(front + out, front, station, floorsOfColumns, columns, floorsOfFootings);
         markFront(front + out, station);
         base(back - out, back, station, floorsOfColumns, columns, floorsOfFootings);
       }
     }
-    columns.forEach(column -> footing(column, floorsOfFootings, footing));
+    columns.forEach(column -> footing(column, floorsOfFootings, parts.footing()));
+    var raised = new ArrayDeque<Position>();
+    sides.forEach(side -> join(side, floorsOfColumns, floorsOfFootings, raised, parts));
+    settle(raised, parts);
   }
 
   /// Asks for the footing of a column beyond the foot of the wall, where every block of it has
@@ -599,10 +635,100 @@ final class WallLayout {
           single(column.across(), own, height, footing);
         }
       }
-      if (own.bottom() <= own.high() && !standing.containsKey(own.column())) {
-        footings.add(own.column());
+      if (own.bottom() <= own.high()) {
+        stacks.merge(
+            own.column(),
+            new Stack(column.across(), column.station(), own.bottom(), own.high()),
+            Stack::with);
+        if (!standing.containsKey(own.column())) {
+          footings.add(own.column());
+        }
       }
     }
+  }
+
+  /// Makes the footing and the foot of one side of a station one body: each step of the batter
+  /// comes up at least as high as the footing's courses beside the foot. A step that the ground
+  /// buries, or that is lower than those courses, so gets them, and no column between the wall and
+  /// its footing is left lower than both. A step that was left out stays so where its bearing is
+  /// higher than those courses. The columns that this adds to are noted in `raised`.
+  private void join(
+      Side side,
+      Map<Position, Long> floorsOfColumns,
+      Map<Position, Long> floorsOfFootings,
+      Deque<Position> raised,
+      Parts parts) {
+    OptionalLong courses = courses(side, floorsOfFootings);
+    if (courses.isEmpty()) {
+      return;
+    }
+    int out = Long.signum(side.foot() - side.edge());
+    for (long across = side.foot(); across != side.edge(); across -= out) {
+      for (Position at : frame.walk.stretch(across, side.station())) {
+        Position flat = flat(at);
+        Stack stack = stacks.get(flat);
+        if (stack == null) {
+          long floor = floorsOfColumns.getOrDefault(flat, floors[side.station() - frame.first]);
+          long bottom = above(at, floor).orElseThrow();
+          stack = new Stack(across, side.station(), bottom, bottom - 1);
+        }
+        if (raise(flat, stack, courses.getAsLong(), parts)) {
+          raised.add(flat);
+        }
+      }
+    }
+  }
+
+  /// A column that came up can leave the column beside it lower than what now stands on both sides
+  /// of that one, as on a slant or in a bend, where the columns of two stations meet. Such a column
+  /// of the wall comes up too.
+  private void settle(Deque<Position> raised, Parts parts) {
+    while (!raised.isEmpty()) {
+      Position next = raised.removeFirst();
+      for (Position step : BESIDE) {
+        var between = new Position(next.x() + step.x(), 0, next.z() + step.z());
+        var beyond = new Position(between.x() + step.x(), 0, between.z() + step.z());
+        Stack stack = stacks.get(between);
+        Stack far = stacks.get(beyond);
+        if (stack != null
+            && far != null
+            && raise(between, stack, Math.min(stacks.get(next).high(), far.high()), parts)) {
+          raised.add(between);
+        }
+      }
+    }
+  }
+
+  /// The highest block of the footing's courses beside the foot of one side, not counting how far
+  /// it comes up to a column of the wall on a slant. Empty where no footing is laid there.
+  private OptionalLong courses(Side side, Map<Position, Long> floorsOfFootings) {
+    return frame.walk.stretch(side.beyond(), side.station()).stream()
+        .filter(at -> floorsOfFootings.containsKey(flat(at)))
+        .mapToLong(at -> {
+          long bottom = above(at, floorsOfFootings.get(flat(at))).orElseThrow();
+          return Math.min(bottom + wall.footingDeep() - 1, top(at, side.station()));
+        })
+        .max();
+  }
+
+  /// Fills one column of blocks from what `stack` says it has up to a height, or to what a deck
+  /// leaves under it. It says whether it added a block.
+  private boolean raise(Position column, Stack stack, long asked, Parts parts) {
+    long to = Math.min(asked, top(column, stack.station()));
+    if (to <= stack.high()) {
+      return false;
+    }
+    var run = new Run(column, stack.bottom(), to);
+    for (long height = Math.max(stack.bottom(), stack.high() + 1); height <= to; height++) {
+      Part part = part(stack.station(), height, stack.bottom(), parts);
+      single(stack.across(), run, height, part);
+      solid.add(new Position(column.x(), frame.world(height), column.z()));
+    }
+    stacks.put(column, new Stack(stack.across(), stack.station(), stack.bottom(), to));
+    if (!footings.contains(column)) {
+      standing.merge(column, stack.bottom(), Math::min);
+    }
+    return true;
   }
 
   /// Notes the columns of a station that are an offset past the front of the wall.

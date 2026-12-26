@@ -24,6 +24,7 @@ layer y -60
 layer y -59
   4 ..........aaaaaaaaaaaaaaaaa
   5 ..........aaaaaaaaaaaaaaaaa
+  6 ..........aaaaaaaaaaaaaaaaa
   7 ..........aaaaaaaaaaaaaaaaa
   8 ..........aaaaaaaaaaaaaaaaa
   9 ..........aaaaaaaaaaaaaaaaa
@@ -31,11 +32,13 @@ layer y -59
  11 ..........aaaaaaaaaaaaaaaaa
  12 ..........aaaaaaaaaaaaaaaaa
  13 ..........aaaaaaaaaaaaaaaaa
+ 14 ..........aaaaaaaaaaaaaaaaa
  15 ..........aaaaaaaaaaaaaaaaa
  16 ..........aaaaaaaaaaaaaaaaa
 layer y -58
   4 ..........aaaaaaaaaaaaaaaaa
   5 ..........aaaaaaaaaaaaaaaaa
+  6 ..........aaaaaaaaaaaaaaaaa
   7 ..........aaaaaaaaaaaaaaaaa
   8 ..........aaaaaaaaaaaaaaaaa
   9 ..........aaaaaaaaaaaaaaaaa
@@ -43,6 +46,7 @@ layer y -58
  11 ..........aaaaaaaaaaaaaaaaa
  12 ..........aaaaaaaaaaaaaaaaa
  13 ..........aaaaaaaaaaaaaaaaa
+ 14 ..........aaaaaaaaaaaaaaaaa
  15 ..........aaaaaaaaaaaaaaaaa
  16 ..........aaaaaaaaaaaaaaaaa
 layer y -57

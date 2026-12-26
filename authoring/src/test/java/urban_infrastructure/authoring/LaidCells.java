@@ -90,7 +90,7 @@ final class LaidCells {
   }
 
   /// What a cell holds: the class of its part's role and its block.
-  private static String told(Part part) {
+  static String told(Part part) {
     return part.role().spatialClass() + " " + part.content().block();
   }
 }

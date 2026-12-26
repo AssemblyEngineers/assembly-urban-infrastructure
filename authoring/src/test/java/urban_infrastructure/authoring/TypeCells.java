@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -17,11 +18,19 @@ final class TypeCells {
   static final Ground BED = Ground.level(LINE - 10);
 
   private final Map<Position, String> cells;
+
+  /// The cells of the sweep and those that are laid one by one.
+  private final Map<Position, String> built;
+
   final TypeLayout layout;
 
   private TypeCells(Map<Position, String> cells, TypeLayout layout) {
     this.cells = cells;
     this.layout = layout;
+    this.built = new HashMap<>(cells);
+    layout.cells().stream()
+        .filter(cell -> cell.part() != null)
+        .forEach(cell -> built.put(cell.at(), LaidCells.told(cell.part())));
   }
 
   /// A bridge with a deck 5 wide, or a wall or a tunnel with no deck.
@@ -103,6 +112,15 @@ final class TypeCells {
   /// The runs of one column from the lowest up, as heights from the line's and the kit's name for
   /// the block, such as `-9..-1 pier, 0 deck`.
   String column(long station, long across) {
+    return runs(cells, station, across);
+  }
+
+  /// As [#column], with the blocks that are laid one by one, which is all the column holds.
+  String whole(long station, long across) {
+    return runs(built, station, across);
+  }
+
+  private static String runs(Map<Position, String> cells, long station, long across) {
     var runs = new ArrayList<String>();
     Optional<String> held = Optional.empty();
     long from = 0;
