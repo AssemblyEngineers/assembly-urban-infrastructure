@@ -16,6 +16,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.engine.plan.lower.EngineLowering;
@@ -605,23 +606,23 @@ final class LegLayoutTest {
             TypeDeck.carried(5, 1),
             List.of());
 
-    var legs = legs(layout, 0);
-    var points = layout.line().pointLists().stream().flatMap(List::stream).toList();
-    assertFalse(points.isEmpty());
-    for (SolvedSlotPoint point : points) {
-      // The footing reaches a station past the leg at each end.
-      assertTrue(
-          legs.stream()
-              .anyMatch(leg ->
-                  point.station() >= leg.firstStation() - 1
-                      && point.station() <= leg.lastStation() + 1),
-          point.toString());
-    }
+    // The footing reaches a station past the leg at each end.
+    var expected = new TreeSet<Integer>();
+    legs(layout, 0)
+        .forEach(leg ->
+            IntStream.rangeClosed(leg.firstStation() - 1, leg.lastStation() + 1)
+                .forEach(expected::add));
+    var stations =
+        layout.line().pointLists().stream()
+            .flatMap(List::stream)
+            .map(SolvedSlotPoint::station)
+            .collect(Collectors.toCollection(TreeSet::new));
+    assertEquals(expected, stations);
     assertGivenByTheEngine(layout);
   }
 
-  /// Each slot of a layout has places in the Engine's own slot, every one of them a place of the
-  /// solved file.
+  /// Each slot of a layout has places in the Engine's own slot, more than the one it is laid from,
+  /// and every one of them a place of the solved file.
   private static void assertGivenByTheEngine(TypeLayout layout) {
     var lowered = (Lowered) EngineLowering.lower(EngineSite.BOX, layout.forms());
     var slots = layout.line().sweep().slots();
@@ -630,7 +631,7 @@ final class LegLayoutTest {
       String name = slots.get(i).name().text();
       var file = layout.line().pointLists().get(i).stream().map(SolvedSlotPoint::at).toList();
       var engine = lowered.slots().get(slots.get(i).name()).points();
-      assertFalse(engine.isEmpty(), name);
+      assertTrue(engine.size() > 1, name + " " + engine);
       engine.forEach(point -> assertTrue(file.contains(point.at()), name + " " + point.at()));
     }
   }
