@@ -107,7 +107,7 @@ public final class StructureMembers {
   public static final Read TYPED = new Read.OfDigest(TYPE.name());
 
   /// The largest radius the Engine's walked path takes, 2 to the 25.
-  public static final long MAX_RADIUS = 33_554_432;
+  static final long MAX_RADIUS = 33_554_432;
 
   /// The type of a bridge that names none, a viaduct that fits any length. The component's library
   /// has it, as it has the two other defaults.

@@ -41,13 +41,13 @@ public final class Solved {
   public static final int MAX_BYTES = 16_777_216;
 
   /// The farthest x or z from 0, which is the farthest the Engine lays a walked sweep.
-  public static final int MAX_COORDINATE = 33_554_432;
+  static final int MAX_COORDINATE = 33_554_432;
 
   /// The lowest world height.
-  public static final int MIN_HEIGHT = -2048;
+  static final int MIN_HEIGHT = -2048;
 
   /// The highest world height.
-  public static final int MAX_HEIGHT = 2047;
+  static final int MAX_HEIGHT = 2047;
 
   /// The farthest a section, a slot or the end of a brace lies from the line or from what it
   /// follows.
@@ -61,7 +61,7 @@ public final class Solved {
   public static final int MAX_ENTRIES = 65_536;
 
   /// The most properties of a block state.
-  public static final int MAX_PROPERTIES = 64;
+  static final int MAX_PROPERTIES = 64;
 
   /// The height of a track of the drawing where it is not known.
   public static final int UNKNOWN_HEIGHT = 0x80000000;
