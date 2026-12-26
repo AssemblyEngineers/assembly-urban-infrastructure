@@ -30,14 +30,14 @@ class SolveWidgetHostTest {
 
   /// A structure of a kind, written into the site before it is opened. The wall stands along the
   /// terrace west of the gorge, and the tunnel is deep under the high terrace.
-  private record Structure(String kind, String name, String block) {
+  record Structure(String kind, String name, String block) {
     @Override
     public String toString() {
       return kind;
     }
   }
 
-  private static final Structure BRIDGE =
+  static final Structure BRIDGE =
       new Structure(
           "bridge",
           "bridge_1",
@@ -82,7 +82,7 @@ class SolveWidgetHostTest {
           """);
 
   /// A tunnel that runs above the level ground, where nothing covers it.
-  private static final Structure BARE_TUNNEL =
+  static final Structure BARE_TUNNEL =
       new Structure(
           "tunnel",
           "tunnel_1",
@@ -118,7 +118,7 @@ class SolveWidgetHostTest {
   @ParameterizedTest
   @MethodSource("kinds")
   void solvesTheSelectedStructureFromTheRunWidget(Structure structure) throws Exception {
-    write(structure);
+    write(temporary, structure);
     try (var window = HostWindow.open(temporary)) {
       var name = structure.name();
       select(window, name);
@@ -157,7 +157,7 @@ class SolveWidgetHostTest {
 
   @Test
   void keepsTheStandingOfASolveWithItsElement() throws Exception {
-    write(BRIDGE, WALL);
+    write(temporary, BRIDGE, WALL);
     try (var window = HostWindow.open(temporary)) {
       select(window, "bridge_1");
       awaitOffered(window, "bridge_1", "Needs solve");
@@ -179,7 +179,7 @@ class SolveWidgetHostTest {
 
   @Test
   void solvesTheLastStructureAgainWithNothingSelected() throws Exception {
-    write(WALL);
+    write(temporary, WALL);
     try (var window = HostWindow.open(temporary)) {
       select(window, "wall_1");
       awaitOffered(window, "wall_1", "Needs solve");
@@ -200,7 +200,7 @@ class SolveWidgetHostTest {
   /// The widget has the standing and the way to the reason, which is Studio's message of the stop.
   @Test
   void saysThatASolveStoppedAndOpensItsReason() throws Exception {
-    write(BARE_TUNNEL, WALL);
+    write(temporary, BARE_TUNNEL, WALL);
     try (var window = HostWindow.open(temporary)) {
       select(window, "tunnel_1");
       awaitOffered(window, "tunnel_1", "Needs solve");
@@ -232,7 +232,8 @@ class SolveWidgetHostTest {
         && Stream.of(container.getComponents()).anyMatch(child -> opened(child, words));
   }
 
-  private void write(Structure... structures) throws Exception {
+  /// Writes the structures into the site that the window will be opened on in `temporary`.
+  static void write(Path temporary, Structure... structures) throws Exception {
     var site = Files.createDirectories(temporary.resolve("site"));
     var design = new StringBuilder();
     for (var structure : structures) design.append(structure.block()).append('\n');
@@ -253,12 +254,12 @@ class SolveWidgetHostTest {
     return "path = [[2, -46, " + z + "], [29, -46, " + z + "]]";
   }
 
-  private static void select(HostWindow window, String element) throws Exception {
+  static void select(HostWindow window, String element) throws Exception {
     onEdt(() -> window.view.selectElementForTest(element));
   }
 
   /// The button of the run widget, or null while the toolbar hides it. On the event thread.
-  private static AbstractButton widget(HostWindow window) {
+  static AbstractButton widget(HostWindow window) {
     var found =
         HostWindow.all(
             window.view, AbstractButton.class, button -> "workspaceSolve".equals(button.getName()));
@@ -271,7 +272,7 @@ class SolveWidgetHostTest {
     return button == null ? "" : button.getAccessibleContext().getAccessibleName();
   }
 
-  private static void awaitWidget(HostWindow window, String words) throws Exception {
+  static void awaitWidget(HostWindow window, String words) throws Exception {
     try {
       window.await(() -> words.equals(says(window)), "the run widget saying " + words);
     } catch (AssertionError failure) {
@@ -280,8 +281,7 @@ class SolveWidgetHostTest {
   }
 
   /// Waits for the run widget to offer the module's own solve of the element with this standing.
-  private static void awaitOffered(HostWindow window, String element, String standing)
-      throws Exception {
+  static void awaitOffered(HostWindow window, String element, String standing) throws Exception {
     awaitWidget(window, "Solve " + element + ". " + standing);
     window.await(
         () ->
@@ -290,11 +290,11 @@ class SolveWidgetHostTest {
         "the module's solve on the run widget");
   }
 
-  private static void press(HostWindow window) throws Exception {
+  static void press(HostWindow window) throws Exception {
     onEdt(() -> widget(window).doClick());
   }
 
-  private static void accept(HostWindow window, String element) throws Exception {
+  static void accept(HostWindow window, String element) throws Exception {
     var solved = window.site.resolve("data/solved/" + element + ".solved");
     UrbanInfrastructureHostTest.startPreview(window);
     window.run("proposal.accept");
