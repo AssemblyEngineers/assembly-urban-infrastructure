@@ -643,6 +643,13 @@ def trees_and_gravel(runtime, target):
         gravel = {(x, y, z) for x in range(8, 13) for y in range(-46, -42) for z in range(22, 27)}
         assert all(built[at]["block"] == "minecraft:gravel" for at in gravel), "it rests"
         assert ground.accept() and ground.plan() == {}
+        # A second build and a third solve change nothing either, though the trees it felled are
+        # gone by then. Nothing is stale, so the solve names the tunnel.
+        assert ground.build() == {}
+        by_name = ("tube", "--component", "urban_infrastructure", "--solver", "tunnel")
+        third = run(ground.ae, ground.site, "solve", *by_name, *ground.inputs)[-1]["result"]
+        accept_solution(ground.site, third, "tube", STRUCTURE_FILES, "tunnel.ae")
+        assert ground.plan() == {}
 
         ground.write(tunnel(moved))
         ground.accept()

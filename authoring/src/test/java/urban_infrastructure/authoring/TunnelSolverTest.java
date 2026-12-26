@@ -353,6 +353,24 @@ final class TunnelSolverTest {
   }
 
   @Test
+  void aBuiltTunnelThatFelledATreeSolvesAgainWithoutAChange() {
+    BridgeSite site = tunnel();
+    for (long y = 66; y <= 78; y++) {
+      site.blocks.put(new Position(20, y, 0), "minecraft:oak_log");
+    }
+    site.blocks.put(new Position(20, 79, 0), "minecraft:oak_leaves");
+    Solution first = solved(site);
+    assertTrue(first.summary().contains("Trees felled: 1."), first.summary());
+    site.build(accept(site, first));
+    Map<Position, String> built = site.changes();
+
+    site.build(accept(site, solved(site)));
+    assertEquals(built, site.changes());
+    site.build(accept(site, solved(site)));
+    assertEquals(built, site.changes());
+  }
+
+  @Test
   void aLogWithoutLeavesIsBuilt() {
     BridgeSite site = tunnel();
     site.blocks.put(new Position(20, 67, 1), "minecraft:oak_log");

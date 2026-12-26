@@ -255,9 +255,8 @@ final class TunnelSurvey {
       return false;
     }
     if (VanillaTraits.logs().contains(block)) {
-      // A tree that an earlier solve felled no longer has its leaves. The record shows that the
-      // tunnel took it, so it grew.
-      if (grown.contains(at) || record.original(at).isPresent()) {
+      // A tree that the tunnel has felled no longer has its leaves. The tunnel took it, so it grew.
+      if (grown.contains(at) || record.felled(at, state)) {
         return false;
       }
       if (StructureClearing.grew(context, record, at)) {
