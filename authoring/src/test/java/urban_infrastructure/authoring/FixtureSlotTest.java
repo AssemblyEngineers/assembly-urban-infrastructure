@@ -139,6 +139,19 @@ final class FixtureSlotTest {
   }
 
   @Test
+  void aPartStandsOnACellOfTheHostThatIsStillWater() {
+    var site = lamps(wall(List.of()), "rail");
+    var water = new BlockState("minecraft:water", java.util.Map.of("level", "0"));
+    LongStream.iterate(0, x -> x <= 24, x -> x + 4)
+        .forEach(x -> site.states.put(at(x, 41, 0), water));
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(List.of(), FixtureSite.skips(solved, Fixtures.PART_ENTRY));
+    assertEquals(7, FixtureSite.set(solved, Fixtures.PART_TAG).size());
+  }
+
+  @Test
   void aPartKeepsOutOfACellThatTheHostClears() {
     // Right over the wall at 4, and higher up at 8, where the mast would pass through.
     var cleared = List.of(at(4, 42, 0), at(8, 44, 0));

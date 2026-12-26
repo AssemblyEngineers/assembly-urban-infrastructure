@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.CRC32;
 import org.assemblyengine.authoring.api.Problem;
@@ -24,9 +26,11 @@ import org.assemblyengine.authoring.api.StoreName;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.Fixtures;
 import urban_infrastructure.HostSlots;
 import urban_infrastructure.StructureMembers;
 
@@ -82,6 +86,10 @@ final class StructureRecord {
   /// not read.
   private final Optional<Set<Position>> writtenWet;
 
+  /// The cells that the last solve of fixtures set a part in, none where its solved file does not
+  /// read. The cells of its runs are not among them.
+  private final Set<Position> partCells;
+
   /// The cells that this solve sets a block in or clears.
   private final Set<Position> set = new HashSet<>();
 
@@ -97,7 +105,11 @@ final class StructureRecord {
     this.replaceable = replaceable;
     this.fixtures = fixtures;
     Set<Position> written = claimed(problem);
-    writtenWet = fixtures ? writtenWet(problem) : Optional.empty();
+    Optional<Map<Position, Part>> last = fixtures ? lastCells(problem) : Optional.empty();
+    writtenWet = last.map(cells -> where(cells, part -> waterlogged(part.content())));
+    partCells =
+        last.map(cells -> where(cells, part -> part.tag().equals(Fixtures.PART_TAG)))
+            .orElse(Set.of());
     GroundHistory read = history(problem, replaceable);
     rewatered = rewatered(read);
     Map<Position, BlockState> shown = turned(rewatered);
@@ -179,8 +191,8 @@ final class StructureRecord {
     return doubtful;
   }
 
-  /// The cells that the parts in the last solved file of fixtures are waterlogged in.
-  private static Optional<Set<Position>> writtenWet(Problem problem) {
+  /// What the last solved file of fixtures sets, by cell, empty where it does not read.
+  private static Optional<Map<Position, Part>> lastCells(Problem problem) {
     Element element = problem.element();
     var member = StructureMembers.SOLVED.name();
     if (!element.has(member) || !whole(element.dataFile(member))) {
@@ -192,19 +204,20 @@ final class StructureRecord {
     } catch (LoweringRefusal unreadable) {
       return Optional.empty();
     }
-    var wet = new HashSet<Position>();
+    var set = new HashMap<Position, Part>();
     for (Form form : last.forms()) {
       if (form instanceof Form.Cells cells) {
-        cells
-            .parts()
-            .forEach((at, part) -> {
-              if (waterlogged(part.content())) {
-                wet.add(at);
-              }
-            });
+        set.putAll(cells.parts());
       }
     }
-    return Optional.of(wet);
+    return Optional.of(set);
+  }
+
+  private static Set<Position> where(Map<Position, Part> cells, Predicate<Part> is) {
+    return cells.entrySet().stream()
+        .filter(cell -> is.test(cell.getValue()))
+        .map(Map.Entry::getKey)
+        .collect(Collectors.toSet());
   }
 
   /// Has the history shown its first block at each claimed cell that water has taken.
@@ -464,6 +477,11 @@ final class StructureRecord {
         .or(() ->
             Optional.ofNullable(originals.get(at))
                 .filter(state -> state.block().equals(history.originalBlock(at))));
+  }
+
+  /// Whether a part of fixtures, and not only a run, was in a cell as the last solve set it.
+  boolean hadPart(Position at) {
+    return partCells.contains(at);
   }
 
   /// Whether the block at a captured cell is the element's: one that was not there before it, or
