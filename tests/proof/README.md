@@ -2,10 +2,13 @@
 
 Urban Infrastructure is to be proven by 22 cases, and each has ground to stand on here. Five of them
 are [solved](#solved-cases) with the kind `bridge`, and one puts [every kind on one
-site](#everything-on-one-site). `planTest` also solves bridges on the ground of `piers-in-water` and
-`climbing-curve`, in [`fixture_bridge.py`](../fixture_bridge.py), and the structures of
-[`fixture/unplanned`](../../fixture/unplanned/) on the ground of `unplanned-structures`, in
-[`fixture_unplanned.py`](../fixture_unplanned.py). The others have ground and no design yet.
+site](#everything-on-one-site). `planTest` also solves on ground made for other cases: bridges on
+that of `piers-in-water` and `climbing-curve`, in [`fixture_bridge.py`](../fixture_bridge.py),
+fixtures on that of `lamps`, in [`fixture_fixtures.py`](../fixture_fixtures.py), the structures of
+[`fixture/unplanned`](../../fixture/unplanned/) on that of `unplanned-structures`, in
+[`fixture_unplanned.py`](../fixture_unplanned.py), walls on the terrain `cut`, in
+[`fixture_walls.py`](../fixture_walls.py), and a tunnel through the terrain `ridge`, in
+[`fixture_tunnels.py`](../fixture_tunnels.py).
 
 [`terrain.py`](terrain.py) makes the ground in code, so one checkout always gives the same bytes and
 CI needs no stored world. [`catalog.py`](catalog.py) maps each case to its terrain and box and gives
@@ -81,8 +84,18 @@ solves and plans again, and looks at the built blocks, in
 [`fixture_everything.py`](../fixture_everything.py). A comment in a design says where it leaves the
 line of the case and why.
 
-To add the next kind, such as culverts, write its elements in a `.ae` file of its own there, name
-each in `fits` of `grade.ae` and add to `fixture_everything.py` what its built blocks have to show.
+To add the next kind, such as culverts, conduits, locks or weirs:
+
+1. Write its elements in a `.ae` file of their own there, and name each in `fits` of `grade.ae`. A
+   `water_body` is declared and never solved, so the check counts it neither in the order of the
+   solve nor among the owners of cells. The check's capture says that it lies in plains, so that
+   Earthworks can dig one.
+2. Make room. The road's line in `road.ae` starts at x 28 because nothing carries a road over the
+   channel; with something there, start it at x 4 again. The area in `grade.ae` starts at x 26, and
+   the earthwork stops unless its areas hold every row of what it fits, so widen it to match. The
+   check takes the road's ends from `road.ae`.
+3. Add to `fixture_everything.py` what the new kind's built blocks have to show, and change there
+   what the site now has differently, such as how many lamps stand or where the bank is.
 
 ## Checks
 

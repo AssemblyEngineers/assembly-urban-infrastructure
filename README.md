@@ -2714,8 +2714,10 @@ and measures what they build, in [`tests/fixture_viaduct.py`](tests/fixture_viad
 proof cases](tests/proof/README.md#solved-cases) say.
 
 `planTest` puts a road, a bridge, a tunnel, a wall, lamps and an earthwork on [one
-site](tests/proof/README.md#everything-on-one-site), solves them in one run, builds them and holds
-the built blocks of each to what it has to leave the others, in
+site](tests/proof/README.md#everything-on-one-site), solves them in one run and builds the plan. In
+the built blocks it checks that the road is unbroken and clear, through the bore too, that the space
+a formation asks to have cleared holds only its element's blocks and the road's, that every lamp
+stands and that the earthwork's bank is behind the wall, in
 [`tests/fixture_everything.py`](tests/fixture_everything.py).
 
 `planTest` bores [tunnels](#tunnels) through ground of their own, in
