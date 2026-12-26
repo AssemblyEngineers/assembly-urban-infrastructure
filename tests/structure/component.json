@@ -4,5 +4,5 @@
   "entry": "fixture.structure.Engine",
   "exports": [],
   "requires": ["earthworks", "urban_infrastructure"],
-  "authoring": {"api": "0.2.7", "entry": "fixture.structure.authoring.Structures", "exports": []}
+  "authoring": {"api": "0.2.9", "entry": "fixture.structure.authoring.Structures", "exports": []}
 }

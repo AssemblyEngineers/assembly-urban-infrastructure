@@ -93,7 +93,7 @@ ext.runtimeDirectory = runtime
 // -E keeps PYTHONOPTIMIZE, which removes assert statements, from switching the checks off.
 def python = ['python3', '-E', '-B']
 ext.extensionApi = 'org.assemblyengine:extension-api:0.5.25'
-ext.authoringApi = 'org.assemblyengine:authoring-api:0.2.7'
+ext.authoringApi = 'org.assemblyengine:authoring-api:0.2.9'
 // The pin is the one place the Earthworks version is written. The authoring API compiled against
 // and the component installed in the fixture site both follow it.
 ext.earthworksAuthoringApi = "org.assemblyengine:earthworks-authoring:${enginePin.earthworks}"

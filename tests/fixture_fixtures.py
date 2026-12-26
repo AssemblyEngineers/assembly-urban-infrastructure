@@ -598,6 +598,34 @@ def snow_on_bollards_that_move(runtime, target):
         assert {at: placed.get(at) for at in snow} == dict.fromkeys(snow, AIR), placed
 
 
+def snow_that_falls_after_a_solve(runtime, target):
+    """Posts along a bank move by a block, and after their solve snow falls on the old ones and the
+    bank. The snow on the bank holds the snow beside it, so the solve does not get stale, but the
+    plan stops. Another solve by name takes the snow on the posts with them."""
+    ae = runtime / "ae"
+
+    def row(x):
+        path = f"path = [[{x}, {TOP}, 10], [{x}, {TOP}, 26]]"
+        return fixtures("bollards", path, "part = bollard", "every = 4")
+
+    bank = {(2, TOP + 1, z): "dirt" for z in range(10, 27)}
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, row(3))
+        world = Built(ae, site, BOLLARDS, bank)
+        posts = [at for at, now in world.build().items() if now["block"] == BOLLARD]
+
+        (site / "bridge.ae").write_text(row(4))
+        fixture_bridge.solve_and_accept(ae, site, world.inputs, BOLLARDS)
+        world.inputs = with_snow(site, world.inputs)
+        snow = snow_on(posts)
+        world.put(snow | snow_on(bank))
+        found = blocked(ae, site, world.inputs)
+        assert found == {("AE5004", "bollards"): sorted(snow)}, found
+
+        placed = world.build()
+        assert {at: placed.get(at) for at in snow} == dict.fromkeys(snow, AIR), placed
+
+
 def a_bridge_moved_from_under_a_players_blocks(runtime, target):
     """A torch, a fence and a plant of two blocks that stand on a built deck stop no solve when the
     bridge moves. The plan cannot be applied, and names them. A plant of the game is ground cover,
@@ -1641,6 +1669,7 @@ FIXTURE_CHECKS = (
     a_shed_at_the_end_of_a_bridge_that_moves,
     a_bridge_moved_in_water_that_has_risen,
     snow_on_bollards_that_move,
+    snow_that_falls_after_a_solve,
     blocks_on_built_lamps,
     a_carried_road_and_lamps_on_a_widened_bridge,
     lamps_on_a_moved_wall,

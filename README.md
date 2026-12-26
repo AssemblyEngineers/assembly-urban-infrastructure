@@ -121,7 +121,7 @@ Start with Git, a Java 25 JDK and Python 3.10 or newer as `python3`. The build u
 
 | Package repository | Modules |
 | --- | --- |
-| Assembly Engine | `extension-api:0.5.25`, `authoring-api:0.2.7` |
+| Assembly Engine | `extension-api:0.5.25`, `authoring-api:0.2.9` |
 | Assembly Studio | `studio-api:2.1.0`, `studio-testkit:2.1.0` (tests only) |
 | Earthworks | `earthworks-authoring:0.1.4`, `earthworks:0.1.4` (the component jar, for the offline site) |
 
@@ -710,9 +710,7 @@ the element's own that the plan takes away, which goes with that block: a box ov
 with the snow on them. What is kept is left for the plan to judge.
 
 Snow that falls or a plant that comes up after a solve may not make the solve stale. Where the plan
-then finds `AE5004` for it, solving the element again by name is refused for the same finding. Remove
-the block that the finding names by hand, or edit the element so that its solve changes, such as its
-`every` for fixtures, and solve again.
+then finds `AE5004` for it, solve the element again by name, and its plan takes the cover away.
 
 Clearing a structure's way is stricter: a solve stops where taking a tree, a plant or snow out of it
 would leave on nothing anything but plants, leaves and vines, such as planks on snow on a deck.
@@ -1230,7 +1228,7 @@ cells against `keep` and the protections. It also stops on an even width or one 
 kit with no role `deck` for a deck of its own and on a structure the Engine cannot plan.
 
 One solve gives the `solved` file and the `formation`, so the component declares authoring API
-0.2.7, and it requires `earthworks` for the format. The formation pins the block under the line at
+0.2.9, and it requires `earthworks` for the format. The formation pins the block under the line at
 the structure's first and last station, which gives an earthwork that lists the structure in
 `fits` ground to meet.
 
@@ -2835,7 +2833,7 @@ go last.
 
 Urban Infrastructure requires Earthworks, which requires the `vanilla_1_20_1` physics pack.
 The command below uses shell variables that the build does not read. Set `ENGINE` to an Engine
-installation that accepts extension API 0.5.25 and authoring API 0.2.7, `AE_VANILLA_PACK` to the
+installation that accepts extension API 0.5.25 and authoring API 0.2.9, `AE_VANILLA_PACK` to the
 pack's jar (the pinned runtime has it at `packs/vanilla-1.20.1/vanilla-1.20.1.jar`), and
 `EARTHWORKS_JAR` and `URBAN_INFRASTRUCTURE_JAR` to the absolute paths of the two component jars.
 Run this from the site directory.

@@ -4,5 +4,5 @@
   "entry": "fixture.walltunnel.Engine",
   "exports": [],
   "requires": ["earthworks", "urban_infrastructure"],
-  "authoring": {"api": "0.2.7", "entry": "fixture.walltunnel.authoring.WallsAndTunnels", "exports": []}
+  "authoring": {"api": "0.2.9", "entry": "fixture.walltunnel.authoring.WallsAndTunnels", "exports": []}
 }
