@@ -114,20 +114,39 @@ class CopyPatternTest {
   @Test
   void supportsAFixedDistanceApartStandThereAndAreNotMoved() {
     var site = deck();
-    for (int x : new int[] {7, 17, 27, 37}) {
-      site.fill(box(x, 1, -1, x + 1, 7, 0), "stone_bricks");
+    // Four long, so that the station of a support's middle is not its first.
+    for (int x : new int[] {5, 15, 25, 35}) {
+      site.fill(box(x, 1, -1, x + 3, 7, 0), "stone_bricks");
     }
 
     var proposal = proposal(site);
 
     assertTrue(
-        member(proposal, "supports").contains("every = 10 spacing = fixed start = 7"),
+        member(proposal, "supports").contains("every = 10 spacing = fixed start = 6"),
         member(proposal, "supports"));
     String summary = proposal.summary();
-    assertTrue(summary.contains("10 blocks apart, the first at station 7"), summary);
+    assertTrue(summary.contains("10 blocks apart, the first at station 6"), summary);
     assertFalse(summary.contains("No spacing puts"), summary);
     assertFalse(summary.contains("Missing,"), summary);
     assertFalse(summary.contains("Added,"), summary);
+  }
+
+  @Test
+  void supportsWithHaunchesAreNotWrittenWithAFixedSpacing() {
+    var site = deck();
+    for (int x : new int[] {7, 17, 27, 37}) {
+      site.fill(box(x, 1, -2, x + 1, 7, -2), "stone_bricks");
+      site.fill(box(x, 1, 2, x + 1, 7, 2), "stone_bricks");
+      site.fill(box(x, 5, -1, x + 1, 5, -1), "polished_andesite");
+      site.fill(box(x, 5, 1, x + 1, 5, 1), "polished_andesite");
+    }
+
+    var proposal = proposal(site);
+
+    assertFalse(
+        member(proposal, "supports").contains("spacing = fixed"), member(proposal, "supports"));
+    assertTrue(
+        proposal.summary().contains("A fixed spacing would stand them there"), proposal.summary());
   }
 
   @Test

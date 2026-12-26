@@ -1825,8 +1825,9 @@ The survey reads the blocks in a fixed order.
    of the kit.
 5. Spacings and fractions of the span are recovered. A support at every n stations stays `every`,
    with `spacing = fixed` and `start` where the supports stand a fixed distance apart that no even
-   spacing gives. One or two supports of a long span, and every support under an arch, become
-   fractions.
+   spacing gives. Supports with a section of the kit at them are spaced evenly even then, since a
+   section has no fixed spacing. One or two supports of a long span, and every support under an
+   arch, become fractions.
 
 A kit's sections and braces are turned to the way a bridge runs. What guides, supports, caps and
 walls are made of is laid as the kit writes it, so where such a block points some way (a stair, a

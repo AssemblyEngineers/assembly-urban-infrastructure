@@ -94,7 +94,11 @@ final class BridgeProposal {
     deck();
     guides.members(shape.members());
     var supports = new TypeSupports(shape, guides, roles, notes);
-    shape.supports().forEach(supports::add);
+    var dressed = new java.util.TreeSet<Integer>();
+    shape.ornaments().sections().forEach(found -> dressed.add(found.support()));
+    for (int index = 0; index < shape.supports().size(); index++) {
+      supports.add(shape.supports().get(index), dressed.contains(index));
+    }
     var abutments = supports.abutments(shape.abutments());
     int clear = clear();
     var braces = new TypeBraces(deck, guides, supports, kit, clear);

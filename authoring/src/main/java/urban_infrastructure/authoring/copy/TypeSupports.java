@@ -75,14 +75,17 @@ final class TypeSupports {
     return centered.get(support);
   }
 
-  void add(Support support) {
+  /// Writes the records of a support.
+  ///
+  /// @param dressed whether a section of the kit is drawn at its stations
+  void add(Support support, boolean dressed) {
     Leg leg = support.first();
     centered.add(!support.both() && leg.o() <= deck.right() && leg.to() >= deck.left());
     String word = word(support, held(leg));
     String role = roles.of(word, leg.block());
     String foot = leg.lower() == null ? null : roles.of("base", leg.lower().block());
     var own = new ArrayList<String>();
-    for (Place place : places(support)) {
+    for (Place place : places(support, dressed)) {
       Leg at = place.leg();
       // The lower part comes first, since a bridge draws the first of two that share their cells.
       if (foot != null) {
@@ -254,20 +257,26 @@ final class TypeSupports {
   private record Place(String written, Leg leg) {}
 
   /// Where a support's records stand: one record that repeats, where the legs are three or more at
-  /// an even spacing or at a fixed distance, else one at each leg's fraction of the length.
-  private List<Place> places(Support support) {
+  /// an even spacing or at a fixed distance, else one at each leg's fraction of the length. A
+  /// section has no fixed spacing, so legs that one stands at are not written with one.
+  private List<Place> places(Support support, boolean dressed) {
     List<Integer> starts = support.legs().stream().map(Leg::first).toList();
     int thick = support.first().thick();
     boolean inside = starts.getFirst() > 0 && starts.getLast() + thick <= length;
     if (!fractions && starts.size() >= 3 && inside) {
       int even = evenly(starts, thick);
-      if (even == 0) {
-        Optional<Place> apart = apart(support.first(), starts);
-        if (apart.isPresent()) {
-          return List.of(apart.get());
-        }
+      Optional<Place> apart = even > 0 ? Optional.empty() : apart(support.first(), starts);
+      if (apart.isPresent() && !dressed) {
+        notes.add(
+            "The supports stand "
+                + (starts.get(1) - starts.get(0))
+                + " blocks apart, the first at station "
+                + middleOf(support.first())
+                + ", which no even spacing does. They are written with spacing = fixed, so a new"
+                + " bridge counts those stations from the start of its path.");
+        return List.of(apart.get());
       }
-      int every = even > 0 ? even : nearly(starts);
+      int every = even > 0 ? even : nearly(starts, apart.isPresent());
       if (every > 0) {
         List<Long> places = Places.even(length, every, thick);
         spaced.put(
@@ -296,20 +305,18 @@ final class TypeSupports {
   /// that the line has room for, which no even spacing stands there. Empty where they do not.
   private Optional<Place> apart(Leg first, List<Integer> starts) {
     int every = starts.get(1) - starts.get(0);
-    int start = first.first() + (first.thick() - 1) / 2;
+    int start = middleOf(first);
     List<Integer> places =
         Places.fixed(length, every, start, first.thick()).stream().map(Long::intValue).toList();
     if (!places.equals(starts)) {
       return Optional.empty();
     }
-    notes.add(
-        "The supports stand "
-            + every
-            + " blocks apart, the first at station "
-            + start
-            + ", which no even spacing does. They are written with spacing = fixed, so a new bridge"
-            + " counts those stations from the start of its path.");
     return Optional.of(new Place("every = " + every + " spacing = fixed start = " + start, first));
+  }
+
+  /// The station of the middle of a leg as `start` counts it, of an even length the earlier one.
+  private static int middleOf(Leg leg) {
+    return leg.first() + (leg.thick() - 1) / 2;
   }
 
   /// The even spacing that stands supports at exactly these stations, of several the one nearest to
@@ -332,7 +339,9 @@ final class TypeSupports {
 
   /// The mean of spacings that differ by two at most, as an even spacing that moves the supports,
   /// else 0.
-  private int nearly(List<Integer> starts) {
+  ///
+  /// @param apart whether a fixed spacing would stand them where they are
+  private int nearly(List<Integer> starts, boolean apart) {
     var gaps = new ArrayList<Integer>();
     for (int i = 1; i < starts.size(); i++) {
       gaps.add(starts.get(i) - starts.get(i - 1));
@@ -351,7 +360,11 @@ final class TypeSupports {
             + starts.getFirst()
             + ". They are written as one every "
             + mean
-            + ", which a new bridge lays out from its own length.");
+            + ", which a new bridge lays out from its own length."
+            + (apart
+                ? " A fixed spacing would stand them there, and the sections at the supports cannot"
+                    + " follow one."
+                : ""));
     return mean;
   }
 
