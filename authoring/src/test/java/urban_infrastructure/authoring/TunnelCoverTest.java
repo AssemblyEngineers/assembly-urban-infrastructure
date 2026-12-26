@@ -281,6 +281,19 @@ final class TunnelCoverTest {
     assertStops(site, "has 1 block of ground over its lining at station 30", "path");
   }
 
+  @Test
+  void aCrossedRoadWithOpenAirUnderItNamesNothingOverTheCover() {
+    BridgeSite site = tunnel("std_covered", 73);
+    crossing(site, 75);
+    site.bridge.put("min_cover", 3L);
+
+    assertStops(
+        site,
+        "has 0 blocks of ground over its lining at station 30, at [30, 74, -3], and needs 3."
+            + " Move the line deeper.",
+        "path");
+  }
+
   private static void crossing(BridgeSite site, long surface) {
     site.road.put("line", List.of(new Position(30, surface, -20), new Position(30, surface, 20)));
     site.road.put("width", 1L);
