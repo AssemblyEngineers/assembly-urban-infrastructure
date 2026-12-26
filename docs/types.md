@@ -979,12 +979,20 @@ every column, and of the columns `footing_out` past the foot at the front and th
 foot the footing goes at least as deep as the column it widens, so that uphill of a wall it is cut
 into the ground. A return is as thick as the wall.
 
+The footing and the foot of the wall are one body. Each step of a batter comes up at least as high as
+the footing's courses beside the foot, so a step that is shallower than they are, or that the ground
+buries, has those courses all the same, and no column between the wall and its footing is lower than
+both columns beside it. Where such a step bears higher than those courses reach, it stays as it is.
+On a slant or in a bend, a column beside one that came up comes up too where it would be left lower
+than what is on both sides of it.
+
 A wall with a column, a return or a step of its batter included, under which nothing bears stops the
 solve and gives the station. One cell of the column's stretch with nothing under it is enough, as it
 leaves out a support. Where something bears there but too high for `least_courses`, the stop names
 that member of the type. Ground that stands at or above the wall's top does not end the wall, which
 is laid inside it. A step of a batter or a return that the ground buries that way is left out, and
-has no coping: coping is laid on a column that reaches the top, or at most `coping_out` beside one,
+has no coping. Where the wall has a footing, such a step of a batter still has the footing's courses,
+as said above. Coping is laid on a column that reaches the top, or at most `coping_out` beside one,
 where it joins the wall by a face. Where the top steps on a slant, a block of coping that would
 touch the wall by an edge only is left out.
 
