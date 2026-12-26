@@ -8,11 +8,12 @@ ground around them. A design can hold structure types today (`bridge_type`, `wal
 them so far: the [`bridge`](#bridges), on piers, bents or a beam, on an arch, between trusses or
 hung from cables, the [`wall`](#walls), which holds a cut, closes around the end of a passage or
 stands free, and the [`tunnel`](#tunnels), bored through rock or built as a covered box, and lined.
-The Engine part also holds
-[the members every kind of structure shares](#the-members-of-a-structure), and the authoring part
-[lays a type out](#laying-out-a-structure-type) for such a kind. The entry class of the authoring
-worker registers the solvers of the three and the tools that place them, and [that of
-Studio](#in-studio) the items a builder draws and solves with.
+The Engine part also holds [the members every kind of structure
+shares](#the-members-of-a-structure), and the authoring part [lays a type
+out](#laying-out-a-structure-type) for such a kind. The entry class of the authoring worker
+registers the solvers of the three, the tools that place them and the survey that [copies the
+style](#copy-style) of a built bridge, and [that of Studio](#in-studio) the items a builder draws
+and solves with.
 
 A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
 blocks that stay clear over a road and over water across its full width. The Engine shows editors
@@ -1795,6 +1796,81 @@ What Earthworks limits, it limits here:
   it keeps the shore by default, and where water touches an opening.
 * Trees over the box go by
   [Earthworks' rules](https://github.com/AssemblyEngineers/assembly-earthworks#landscape-work).
+
+## Copy style
+
+The authoring part offers one survey, `copy_style`. It reads a box around something built and
+proposes a kit and a bridge type that draw it again along another line. It never changes the box or
+the world. Nothing is written until the proposal is accepted: then the kit is at
+`data/kits/<name>.aekit` and the type is an element `<name>`, both the site's own to edit. It takes
+two settings.
+
+- `name`, required: the name of the kit and of the type. A name that an element or a kit of the site
+  already has stops the survey.
+- `kind`: `bridge`, `wall` or `tunnel`, where the guess is wrong. Only bridges are copied so far, and
+  a box that holds a wall or a tunnel stops and says so.
+
+The survey reads the blocks in a fixed order.
+
+1. The natural ground and what grows on it are removed, by Earthworks' natural tables and the
+   site's `extra_natural`, with water and bedrock.
+2. The deck is the widest long layer that can be walked, level or evenly climbing, and the line runs
+   along its middle. Copy style reads bridges along x or z so far. Where the deck leaves such a line,
+   on a slant or a bend, only a straight stretch of at least 12 blocks is read and the summary names
+   it, and a deck with no such stretch stops.
+3. What stands at most stations across the deck is its section, with a parapet where its edge
+   carries something.
+4. Everything else is read as a member along the line, a support that stands on the ground, a brace
+   between two of those, a section at the supports, or a small thing that repeats and becomes a part
+   of the kit.
+5. Spacings and fractions of the span are recovered. A support at every n stations stays `every`;
+   one or two supports of a long span, and every support under an arch, become fractions.
+
+A kit's sections and braces are turned to the way a bridge runs. What guides, supports, caps and
+walls are made of is laid as the kit writes it, so where such a block points some way (a stair, a
+log lying down), those parts are right for a line that runs the way the found one does, and the
+summary says so.
+
+The kit writes each block with the state it was found in, without the properties that follow a
+block's neighbors. A brace has a block for each slope that a line was seen at. A slope that none was
+seen at takes the block of the nearest one that was, of two the steeper, so that a longer or steeper
+bridge does not stop. The summary names each filled slope, and says where a block such as a chain
+cannot lie along it. Track rails on the deck are left out and counted.
+
+Before a proposal is offered, the survey lays it on the line that the bridge was found on, as a new
+bridge of the type would be, and runs the check of a bridge on it. A type that could not be read,
+could not stand or would fail the check stops the survey with a reason that names what in the bridge
+it comes from: a deck wider than 33, a support longer than 64, more than 64 braces, or a part that
+nothing holds. The summary counts the found blocks that the copy does not draw, the places where it
+draws a block and none was found, and the found blocks that it draws as another block or state, with
+cells for each.
+
+The summary also says what was read and what was not placed, with cells. Where a new bridge on the
+found line has to write more than the type and the kit, it says so: `max_grade` for a line steeper
+than 1 in 6, and `in_water = yes` where water stands beside what is built. What stands on the road
+and is not of the bridge, and the paving of a street below, are named and not copied. Where a
+support holds several blocks, is hollow or has an opening, the summary says what is drawn in its
+place. A box that cuts what is built says so. A box with nothing built in it, or with nothing that
+reads as a deck, stops with a reason. A block that the site's registry does not list stops at once
+with its position. A block whose states are not described fails the job when the Engine checks the
+proposal, which names the block and offers nothing.
+
+For a bridge that this component drew, solved and planned again with its own copy on the line that
+the summary names, level and along x or along z, the deck, the parapet and the supports under the
+water are the same cells with the same states, and ribs, cables and braces are within one block:
+every block of either has one of its own kind within a block of it in the other. The plan checks
+hold the shipped types to that. The pier, bent, truss and beam copies are the same cell for cell and
+state for state. The arch and suspension copies of those checks differ in under 2% of their cells,
+each within a block.
+
+What it does not do:
+
+- It reads one straight line along x or z. Of a bridge that slants or curves only a straight stretch
+  is read.
+- A structure built of blocks that are in the natural tables, such as stone, andesite, sandstone,
+  logs or leaves, is taken for ground there. The summary counts those that stand over open air, and a
+  deck that nothing else holds stops and names the logs and leaves under it.
+- It judges nothing about looks.
 
 ## Fixtures
 

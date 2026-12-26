@@ -1,0 +1,285 @@
+package urban_infrastructure.authoring.copy;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import org.assemblyengine.extension.api.kit.Kit;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Position;
+
+/// Writes a bridge as it was read into the text of a kit and the members of a bridge type, with
+/// what the summary says of each.
+final class BridgeProposal {
+  /// The blocks that give light, for the name of a part that has one.
+  private static final List<String> LIGHTS =
+      List.of("lantern", "torch", "lamp", "glowstone", "shroomlight", "froglight", "end_rod");
+
+  /// The clear blocks over the deck that a type keeps unless it says otherwise.
+  private static final int CLEAR = 4;
+
+  private final Shape shape;
+  private final Deck deck;
+  private final Roles roles = new Roles();
+  private final KitText kit;
+  private final Guides guides;
+  private final List<String> notes = new ArrayList<>();
+  private final List<String> sections = new ArrayList<>();
+  private final Map<String, String> slots = new LinkedHashMap<>();
+
+  /// The proposal's text.
+  ///
+  /// @param kit the kit file
+  /// @param type each member of the type with its value in the design's syntax
+  /// @param notes a line for each thing to know about it
+  /// @param trial the kit as the layout reads it
+  record Text(String kit, Map<String, String> type, List<String> notes, Kit trial) {
+    /// The text of one record of a member.
+    String record(String member, int index) {
+      var records = java.util.regex.Pattern.compile("\\{[^{}]*\\}").matcher(type.get(member));
+      for (int i = 0; records.find(); i++) {
+        if (i == index) {
+          return records.group();
+        }
+      }
+      return member;
+    }
+  }
+
+  private BridgeProposal(Shape shape) {
+    this.shape = shape;
+    this.deck = shape.deck();
+    this.guides = new Guides(deck, shape.length(), roles);
+    var built = new java.util.ArrayList<Position>();
+    shape.reading().grid().all().forEach(cell -> built.add(cell.where()));
+    this.kit = new KitText(roles, Grid.around(built));
+  }
+
+  /// @param usual the default state of each block, by its id
+  static Text write(Shape shape, String name, Function<String, BlockState> usual) {
+    BridgeProposal proposal = new BridgeProposal(shape);
+    proposal.asWritten(usual);
+    return proposal.write(name);
+  }
+
+  /// A kit's sections and braces are turned to the way the line runs, and what guides, supports,
+  /// caps and walls are made of is laid as written. Where the latter point some way, the summary
+  /// says for which line they are right.
+  private void asWritten(Function<String, BlockState> usual) {
+    var states = new ArrayList<BlockState>();
+    shape.members().forEach(member -> states.add(member.state()));
+    shape.abutments().forEach(abutment -> states.add(abutment.block()));
+    for (Support support : shape.supports()) {
+      for (Leg leg : support.legs()) {
+        states.add(leg.block());
+        if (leg.cap() != null) {
+          states.add(leg.cap().block());
+        }
+        if (leg.footing() != null) {
+          states.add(leg.footing().block());
+        }
+      }
+    }
+    if (states.stream().anyMatch(state -> Turned.directed(state, usual.apply(state.block())))) {
+      notes.add(
+          "Blocks with a direction in guides, supports, caps and walls are written as they stood,"
+              + " so they are right for a line that runs along "
+              + (shape.reading().course().eastward() ? "x" : "z")
+              + ", as the found one does.");
+    }
+  }
+
+  private Text write(String name) {
+    deck();
+    guides.members(shape.members());
+    var supports = new TypeSupports(shape, guides, roles, notes);
+    shape.supports().forEach(supports::add);
+    var abutments = supports.abutments(shape.abutments());
+    int clear = clear();
+    var braces = new TypeBraces(deck, guides, supports, kit, clear);
+    shape.braces().forEach(braces::add);
+    atSupports(supports);
+    parapet();
+    parts();
+    notes.addAll(kit.fill());
+
+    var type = new LinkedHashMap<String, String>();
+    put(type, "guides", guides.written());
+    put(type, "points", guides.points());
+    put(type, "supports", supports.records());
+    put(type, "sections", sections);
+    put(type, "braces", braces.records());
+    put(type, "slots", List.copyOf(slots.values()));
+    for (String field : abutments) {
+      String[] written = field.split(" = ", 2);
+      type.put(written[0], written[1]);
+    }
+    if (clear < CLEAR) {
+      type.put("clear_over_deck", Integer.toString(clear));
+    }
+    return new Text(kit.written(name), type, notes, kit.kit(name));
+  }
+
+  private static void put(Map<String, String> type, String member, List<String> records) {
+    if (!records.isEmpty()) {
+      type.put(member, "[\n    " + String.join(",\n    ", records) + "\n  ]");
+    }
+  }
+
+  private void deck() {
+    var cells = new java.util.TreeMap<Spot, String>();
+    BlockState middle = deck.section().get(new Spot(0, 0));
+    deck.section()
+        .forEach((spot, state) -> {
+          boolean edge = spot.o() == deck.left() || spot.o() == deck.right();
+          String word =
+              spot.dy() > 0
+                  ? "parapet"
+                  : spot.dy() == 0 && edge && !state.equals(middle) ? "curb" : "deck";
+          cells.put(spot, roles.of(word, state));
+        });
+    kit.section("deck_" + deck.width(), cells, deck.bay());
+  }
+
+  /// A section for what stands at all the stations of a support's legs, drawn where the type draws
+  /// those legs.
+  private void atSupports(TypeSupports supports) {
+    int count = 0;
+    for (Ornaments.AtSupport found : shape.ornaments().sections()) {
+      Support support = shape.supports().get(found.support());
+      int top = found.cells().keySet().stream().mapToInt(Spot::dy).max().orElse(0);
+      var cells = new java.util.TreeMap<Spot, String>();
+      found
+          .cells()
+          .forEach((spot, state) ->
+              cells.put(
+                  new Spot(spot.o(), spot.dy() - top),
+                  roles.of(top < 0 ? "haunch" : "trim", state)));
+      String name = (top < 0 ? "haunch_" : "trim_") + ++count;
+      kit.section(name, cells, 1);
+      notes.add(
+          "What stands at the stations of the supports besides them is the section "
+              + name
+              + " of the kit, "
+              + section(name, supports.drawn(support), top));
+    }
+  }
+
+  /// Writes the records that draw a section at the stations of a support's legs, and returns what
+  /// the summary says of them.
+  private String section(String name, List<Leg> legs, int height) {
+    int length = shape.length();
+    List<SectionPlaces> places = SectionPlaces.of(length, legs);
+    for (SectionPlaces place : places) {
+      String guide =
+          guides.stretch(
+              name + "_line",
+              new Fraction(place.from(), length),
+              new Fraction(place.to(), length),
+              height);
+      String spacing =
+          place.every() == 0
+              ? ""
+              : " every = "
+                  + place.every()
+                  + (place.thick() == 1 ? "" : " long = " + place.thick());
+      sections.add("{ section = " + name + " follows = " + guide + spacing + " }");
+    }
+    if (places.isEmpty()) {
+      return "which is not placed: no record of a type draws at just those stations.";
+    }
+    return places.stream().anyMatch(place -> place.every() > 0)
+        ? "drawn there. A new bridge of another length may draw it elsewhere or not at all."
+        : "drawn there.";
+  }
+
+  private void parapet() {
+    if (deck.parapet() > 0) {
+      String guide = guides.deck(deck.left(), 0);
+      slots.put(
+          "parapet", "{ name = parapet follows = " + guide + " up = " + deck.parapet() + " }");
+    }
+  }
+
+  private void parts() {
+    var names = new LinkedHashMap<String, Ornaments.Small>();
+    for (Ornaments.Small small : shape.ornaments().parts()) {
+      boolean lit =
+          small.pieces().stream()
+              .anyMatch(piece -> LIGHTS.stream().anyMatch(piece.state().block()::contains));
+      String name = Roles.named(names, lit ? "lamp" : "finial", small);
+      var cells = new ArrayList<String>();
+      for (Ornaments.Piece piece : small.pieces()) {
+        boolean head = LIGHTS.stream().anyMatch(piece.state().block()::contains);
+        String word = lit ? head ? "lamp_head" : "lamp_post" : "finial_block";
+        cells.add(
+            "{ at = ["
+                + piece.forward()
+                + ", "
+                + piece.up()
+                + ", "
+                + piece.right()
+                + "] role = "
+                + roles.of(word, piece.state())
+                + " }");
+      }
+      kit.part(name, cells);
+      slot(name, small);
+    }
+  }
+
+  private void slot(String name, Ornaments.Small small) {
+    var first = small.places().getFirst();
+    String guide = guides.deck(first.column(), first.height() - 1);
+    slots.put(name, "{ name = " + name + " follows = " + guide + " up = 1 }");
+    var stations =
+        small.places().stream().map(Ornaments.Place::station).distinct().sorted().toList();
+    Position at = shape.reading().line(first.station());
+    notes.add(
+        "A small thing stands in "
+            + small.places().size()
+            + " places, the first by ("
+            + at.x()
+            + ", "
+            + at.y()
+            + ", "
+            + at.z()
+            + "), at stations "
+            + stations
+            + ". It is the part "
+            + name
+            + " of the kit with the slot "
+            + name
+            + " in the type; a fixtures element places it.");
+  }
+
+  /// The clear blocks over the deck that the type keeps: the usual four, or what the found one
+  /// leaves where the type itself draws something lower over the road. Parts, things on the road
+  /// and blocks that no rule places are not drawn by it, and lower nothing.
+  private int clear() {
+    int clear = CLEAR;
+    Grid grid = shape.reading().grid();
+    for (Cell cell : grid.all()) {
+      int across = cell.at().o();
+      int height = cell.at().dy();
+      if (height > 0
+          && height <= clear
+          && across > deck.left()
+          && across < deck.right()
+          && !deck.section().containsKey(Spot.of(cell.at()))
+          && grid.drawn(cell.at())) {
+        clear = height - 1;
+      }
+    }
+    if (clear < CLEAR) {
+      notes.add(
+          "clear_over_deck is "
+              + clear
+              + ", not "
+              + CLEAR
+              + ": the type itself draws something that low over the road.");
+    }
+    return clear;
+  }
+}

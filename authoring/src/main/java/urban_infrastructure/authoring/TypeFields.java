@@ -7,7 +7,6 @@ import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
-import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.space.Box;
 
 /// The members of a type, or the fields of one of its records, with stops that name the type, the
@@ -17,23 +16,32 @@ final class TypeFields {
 
   private final Box site;
   private final Name type;
-  private final Element element;
-  private final RecordValue record;
+
+  /// The element's members, or the fields of one record.
+  private final TypeSource source;
+
   private final Name member;
   private final int row;
 
-  private TypeFields(
-      Box site, Name type, Element element, RecordValue record, Name member, int row) {
+  private TypeFields(Box site, Name type, TypeSource source, Name member, int row) {
     this.site = site;
     this.type = type;
-    this.element = element;
-    this.record = record;
+    this.source = source;
     this.member = member;
     this.row = row;
   }
 
   static TypeFields of(Box site, Name type, Element element) {
-    return new TypeFields(site, type, element, null, null, -1);
+    return of(site, type, TypeSource.of(element));
+  }
+
+  static TypeFields of(Box site, Name type, TypeSource source) {
+    return new TypeFields(site, type, source, null, -1);
+  }
+
+  /// The box that a stop about the type marks.
+  Box site() {
+    return site;
   }
 
   /// How many records a member has, at most 64.
@@ -44,14 +52,14 @@ final class TypeFields {
   /// The same for a member that takes another number of records.
   int count(String records, int most) {
     Name name = new Name(records);
-    int count = element.has(name) ? element.count(name) : 0;
+    int count = source.has(name) ? source.count(name) : 0;
     return checkedCount(name, count, most);
   }
 
   /// The same for a member that a type has to write.
   int requiredCount(String records) {
     Name name = new Name(records);
-    return checkedCount(name, element.count(name), MOST_RECORDS);
+    return checkedCount(name, source.count(name), MOST_RECORDS);
   }
 
   private int checkedCount(Name name, int count, int most) {
@@ -65,12 +73,11 @@ final class TypeFields {
   /// The fields of one record.
   TypeFields record(String records, int index) {
     Name name = new Name(records);
-    return new TypeFields(site, type, element, element.record(name, index), name, index);
+    return new TypeFields(site, type, source.record(name, index), name, index);
   }
 
   boolean has(String field) {
-    Name name = new Name(field);
-    return record == null ? element.has(name) : record.has(name);
+    return source.has(new Name(field));
   }
 
   long integer(String field, long fallback, long minimum, long maximum) {
@@ -84,8 +91,7 @@ final class TypeFields {
   }
 
   private long value(String field) {
-    Name name = new Name(field);
-    return record == null ? element.integer(name) : record.integer(name);
+    return source.integer(new Name(field));
   }
 
   private long inRange(String field, long value, long minimum, long maximum) {
@@ -102,8 +108,7 @@ final class TypeFields {
 
   /// A number that the design has to write, so there is no asking whether it did.
   Ratio requiredNumber(String field, long minimum, long maximum) {
-    Name name = new Name(field);
-    Rational written = record == null ? element.number(name) : record.number(name);
+    Rational written = source.number(new Name(field));
     Ratio value = Ratio.of(written);
     if (value.compareTo(Ratio.of(minimum)) < 0 || value.compareTo(Ratio.of(maximum)) > 0) {
       String text = written.numerator() + "/" + written.denominator();
@@ -122,14 +127,12 @@ final class TypeFields {
     if (!has(field)) {
       return fallback;
     }
-    Name name = new Name(field);
-    return record == null ? element.choice(name) : record.choice(name);
+    return source.choice(new Name(field));
   }
 
   /// A name that the design has to write, so there is no asking whether it did.
   Name required(String field) {
-    Name name = new Name(field);
-    return record == null ? element.name(name) : record.name(name);
+    return source.name(new Name(field));
   }
 
   Optional<Name> name(String field) {
@@ -146,7 +149,7 @@ final class TypeFields {
   /// A stop at a field of this record, or at a member of the type.
   Refusal stop(String field, String cause) {
     Name name = new Name(field);
-    if (record == null) {
+    if (member == null) {
       return refusal(cause).at(new StopSubject(type, name));
     }
     String where = "record " + (row + 1) + " of " + member.text() + ": ";

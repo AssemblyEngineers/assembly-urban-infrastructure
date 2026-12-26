@@ -223,14 +223,14 @@ def block_at(x, y, z):
     return "dirt" if y <= BANK_TOP else "air"
 
 
-def selectors(site, terrain=block_at):
+def selectors(site, terrain=block_at, chunks=CHUNKS):
     registry, snapshot = world(site)
     registries = site / ".ae/registry"
     listed = json.loads((registries / (registry + ".json")).read_bytes())
     listed["blocks"] |= shipped_kits.registry()
     listed["blocks"].setdefault("minecraft:water", family(False))
     captured = json.loads((site / ".ae/snapshots" / (snapshot + ".json")).read_bytes())
-    wide, deep = CHUNKS
+    wide, deep = chunks
     captured["box"] |= {"count_x": wide, "count_z": deep}
     captured["chunks"] = [chunk(x, z, {}, terrain) for z in range(deep) for x in range(wide)]
     return (

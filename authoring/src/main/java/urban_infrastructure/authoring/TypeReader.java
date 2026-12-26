@@ -13,6 +13,7 @@ import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.Box;
 import urban_infrastructure.StructureMembers;
 
 /// Reads a type element and checks what the Engine cannot: ranges, which fields belong together and
@@ -33,8 +34,11 @@ final class TypeReader {
   static TypeSpec read(Problem problem, Name name, StructureType.Kind kind) {
     Element element = problem.named(name);
     requireKind(problem, element, name, kind);
-    TypeFields type = TypeFields.of(problem.bounds(), name, element);
+    return read(TypeFields.of(problem.bounds(), name, element), name, kind);
+  }
 
+  /// The same for a type that is no element of the design yet, as a survey proposes one.
+  static TypeSpec read(TypeFields type, Name name, StructureType.Kind kind) {
     TypeSpec.Wall wall = kind == StructureType.Kind.WALL ? wall(type) : null;
     TypeSpec.Tunnel tunnel = kind == StructureType.Kind.TUNNEL ? tunnel(type) : null;
     List<TypeSpec.Support> supports =
@@ -71,7 +75,7 @@ final class TypeReader {
             tunnel);
     requireBraceEnds(type, spec);
     requireHeldGuides(type, spec);
-    requireDistinctNames(problem, spec);
+    requireDistinctNames(type.site(), spec);
     return spec;
   }
 
@@ -577,29 +581,29 @@ final class TypeReader {
 
   /// A guide with `side = both` names its columns with `_left` and `_right`, and a slot on one
   /// becomes two slots named that way. No two may come out alike.
-  private static void requireDistinctNames(Problem problem, TypeSpec spec) {
+  private static void requireDistinctNames(Box site, TypeSpec spec) {
     Set<String> sections = new HashSet<>();
     for (int i = 0; i < spec.guides().size(); i++) {
       TypeSpec.Guide guide = spec.guides().get(i);
-      requireNew(problem, spec, sections, guide.name().text(), guide.side(), "guides", i);
+      requireNew(site, spec, sections, guide.name().text(), guide.side(), "guides", i);
     }
     for (int i = 0; i < spec.supports().size(); i++) {
       TypeSpec.Support support = spec.supports().get(i);
       if (support.name().isPresent()) {
         String name = support.name().get().text();
-        requireNew(problem, spec, sections, name, support.side(), "supports", i);
+        requireNew(site, spec, sections, name, support.side(), "supports", i);
       }
     }
     Set<String> slots = new HashSet<>();
     for (int i = 0; i < spec.slots().size(); i++) {
       TypeSpec.Row row = spec.slots().get(i);
       TypeSpec.Aside side = spec.sideOf(row.follows());
-      requireNew(problem, spec, slots, row.name().text(), side, "slots", i);
+      requireNew(site, spec, slots, row.name().text(), side, "slots", i);
     }
   }
 
   private static void requireNew(
-      Problem problem,
+      Box site,
       TypeSpec spec,
       Set<String> taken,
       String name,
@@ -620,7 +624,7 @@ final class TypeReader {
                 + ": two have the name "
                 + full
                 + " once _left and _right are added.";
-        throw new Refusal(reason, problem.bounds())
+        throw new Refusal(reason, site)
             .at(new StopSubject(spec.name(), new Name(member), row, new Name("name")));
       }
     }

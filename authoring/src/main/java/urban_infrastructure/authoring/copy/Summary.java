@@ -1,0 +1,215 @@
+package urban_infrastructure.authoring.copy;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.TreeMap;
+import org.assemblyengine.authoring.api.Stop;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+
+/// What a survey says of what it found and of what it is unsure of, a line each.
+final class Summary {
+  /// The run that a bridge climbs one block in, unless it writes `max_grade`.
+  private static final int STEEPEST = 6;
+
+  /// The most places that a line names.
+  private static final int NAMED = 3;
+
+  private final List<String> lines = new ArrayList<>();
+  private final List<Stop> stops = new ArrayList<>();
+
+  private Summary() {}
+
+  /// The lines and the places of a proposal.
+  record Written(String text, List<Stop> stops) {}
+
+  static Written of(Shape shape, String name, List<String> notes, BridgeComparison compared) {
+    var summary = new Summary();
+    summary.found(shape, name);
+    summary.compared(compared);
+    notes.stream().distinct().forEach(summary.lines::add);
+    summary.curved(shape);
+    summary.differing(shape);
+    summary.others(shape);
+    summary.aside(shape);
+    summary.unplaced(shape);
+    return new Written(String.join("\n", summary.lines), summary.stops);
+  }
+
+  private void found(Shape shape, String name) {
+    var reading = shape.reading();
+    Deck deck = shape.deck();
+    Position from = reading.line(0);
+    Position to = reading.line(shape.length());
+    lines.add(
+        "Proposes the kit "
+            + name
+            + " and the bridge type "
+            + name
+            + " from the bridge that runs from "
+            + BoxReader.written(from)
+            + " to "
+            + BoxReader.written(to)
+            + ", "
+            + (shape.length() + 1)
+            + " blocks long. A new bridge takes the type with "
+            + drawn(deck)
+            + " and the kit.");
+    long climb = Math.abs(to.y() - from.y());
+    if (climb * STEEPEST > shape.length()) {
+      lines.add(
+          "The line climbs or falls "
+              + climb
+              + " in "
+              + shape.length()
+              + ", steeper than the 1 in "
+              + STEEPEST
+              + " that a bridge allows by itself, so a new bridge on it also writes max_grade = "
+              + climb
+              + "/"
+              + shape.length()
+              + ".");
+    }
+    lines.add(
+        "Deck "
+            + deck.width()
+            + " wide, its section repeating every "
+            + deck.bay()
+            + (deck.parapet() > 0 ? ", with a parapet " + deck.parapet() + " high." : "."));
+    lines.add(
+        "Kinds of support: "
+            + shape.supports().size()
+            + ", members along the line: "
+            + shape.members().size()
+            + ", braces: "
+            + shape.braces().size()
+            + ", walls under the ends: "
+            + shape.abutments().size()
+            + ".");
+  }
+
+  /// What a bridge names to draw the deck: its width, or for an even one, which a bridge cannot
+  /// write, the section.
+  private static String drawn(Deck deck) {
+    return deck.width() % 2 == 1 ? "width = " + deck.width() : "section = deck_" + deck.width();
+  }
+
+  private void compared(BridgeComparison compared) {
+    int drawn = compared.found() - compared.missing().size() - compared.different().size();
+    lines.add(
+        "Laid again on the line it was found on, the type draws "
+            + drawn
+            + " of the "
+            + compared.found()
+            + " blocks found as they are.");
+    found(
+        "Missing, found blocks that the type does not draw, also those named below: ",
+        compared.missing());
+    counted("Added, blocks that the type draws where none was found: ", compared.added());
+    if (!compared.filled().isEmpty()) {
+      place(
+          "Of those added, inside the supports, so that one which is hollow or has an opening is"
+              + " drawn solid: "
+              + compared.filled().size(),
+          compared.filled());
+    }
+    found(
+        "Different, found blocks that the type draws as another block or state: ",
+        compared.different());
+  }
+
+  /// Counts found blocks, all together and by their block.
+  private void found(String what, List<Cell> cells) {
+    if (!cells.isEmpty()) {
+      place(
+          what + cells.size() + " (" + byBlock(cells) + ")",
+          cells.stream().map(Cell::where).toList());
+    }
+  }
+
+  private static String byBlock(List<Cell> cells) {
+    var counts = new TreeMap<String, Integer>();
+    cells.forEach(cell -> counts.merge(cell.block(), 1, Integer::sum));
+    var named = new ArrayList<String>();
+    counts.forEach((block, count) -> named.add(count + " of " + block));
+    return String.join(", ", named);
+  }
+
+  private void counted(String what, List<Position> at) {
+    if (!at.isEmpty()) {
+      place(what + at.size(), at);
+    }
+  }
+
+  private void curved(Shape shape) {
+    if (shape.reading().curved()) {
+      lines.add(
+          "The deck leaves its line, and Copy style reads bridges along x or z so far. Only the"
+              + " stretch from "
+              + BoxReader.written(shape.reading().line(0))
+              + " to "
+              + BoxReader.written(shape.reading().line(shape.length()))
+              + " is read.");
+    }
+  }
+
+  private void differing(Shape shape) {
+    List<Position> differing = shape.reading().differing();
+    if (!differing.isEmpty()) {
+      place(
+          "Blocks of the deck that are not the one the section has at their place: "
+              + differing.size(),
+          differing);
+    }
+  }
+
+  private void others(Shape shape) {
+    List<Cell> others = shape.others();
+    if (others.isEmpty()) {
+      return;
+    }
+    place(
+        "Blocks of the supports that are not what their support is written with there, so drawn as"
+            + " that: "
+            + byBlock(others),
+        others.stream().map(Cell::where).toList());
+  }
+
+  private void aside(Shape shape) {
+    List<Cell> aside = shape.aside();
+    if (!aside.isEmpty()) {
+      place(
+          "Blocks of what stands on the road or is paved below, taken for no part of the bridge, so"
+              + " not copied: "
+              + aside.size()
+              + " ("
+              + byBlock(aside)
+              + ")",
+          aside.stream().map(Cell::where).toList());
+    }
+  }
+
+  /// The blocks that no rule placed, counted and named by their block.
+  private void unplaced(Shape shape) {
+    var left = new LinkedHashMap<String, List<Position>>();
+    var grid = shape.reading().grid();
+    grid.open()
+        .forEach(cell ->
+            left.computeIfAbsent(cell.block(), block -> new ArrayList<>()).add(cell.where()));
+    left.forEach((block, at) ->
+        place("Blocks of " + block + " that no rule places, so not copied: " + at.size(), at));
+    if (!grid.beyond().isEmpty()) {
+      place(
+          "Built blocks past the ends of the bridge, so not copied: " + grid.beyond().size(),
+          List.copyOf(grid.beyond()));
+    }
+  }
+
+  private void place(String what, List<Position> at) {
+    var named = at.stream().limit(NAMED).map(BoxReader::written).toList();
+    lines.add(what + ", for example at " + String.join(", ", named) + ".");
+    Box box = Grid.around(at);
+    stops.add(new Stop(what + ".", box));
+  }
+}

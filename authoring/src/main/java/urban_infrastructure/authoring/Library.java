@@ -9,9 +9,11 @@ import urban_infrastructure.Bridge;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.Tunnel;
 import urban_infrastructure.Wall;
+import urban_infrastructure.authoring.copy.CopyStyle;
 
 /// The entry the isolated authoring worker loads. It offers the solvers of a bridge, of a wall, of
-/// a tunnel and of fixtures, and the tools that place them.
+/// a tunnel and of fixtures, the tools that place them, and the survey that copies the style of
+/// something built.
 public final class Library implements Authoring {
   @Override
   public void register(AuthoringRegistry registry) {
@@ -30,5 +32,6 @@ public final class Library implements Authoring {
     WallTool.register(registry);
     TunnelTool.register(registry);
     FixturesTool.register(registry);
+    CopyStyle.register(registry);
   }
 }

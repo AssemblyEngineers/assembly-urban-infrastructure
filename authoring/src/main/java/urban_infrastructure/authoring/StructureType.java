@@ -29,6 +29,11 @@ public final class StructureType {
     this.spec = spec;
   }
 
+  /// A type that was read some other way than from an element.
+  static StructureType of(TypeSpec spec) {
+    return new StructureType(spec);
+  }
+
   /// Reads the type of a name.
   ///
   /// @param problem the solve
