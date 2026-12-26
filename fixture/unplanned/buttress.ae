@@ -1,0 +1,37 @@
+# A rampart walk on a wall that flying buttresses hold. The wall is a support that repeats, each
+# longer than the step between them, so that together they make one wall down to bearing. Piers
+# stand clear of one side, and from each a buttress leans up to a point high on the wall.
+bridge_type buttressed_walk {
+  abutment = wall
+  guides = [
+    # A corbel course under each edge of the walk.
+    { name = corbel side = both up = -1 part = band },
+    # A string course in each face of the wall, level with the tops of the piers.
+    { name = course side = both across = -1 up = -9 part = band },
+    # Builds nothing. The merlons stand on it.
+    { name = edge side = both },
+    # Builds nothing. The buttresses lean against the wall here.
+    { name = high side = right up = -2 }
+  ]
+  supports = [
+    { part = wall every = 4 long = 7 wide = 3 footing = footing },
+    { name = pier part = pier every = 8 side = right across = 5 rise = -9 footing = footing },
+    # A pinnacle on the outer column of each pier. It is as long as the pier, since a support's
+    # thickness decides how many bays fit a length.
+    { part = coping every = 8 side = right across = 5 wide = 1 long = 2 rise = -6 }
+  ]
+  sections = [
+    { part = coping follows = edge up = 2 every = 2 }
+  ]
+  braces = [
+    { brace = crossbeam joint = crossbeam_joint from = pier to = high },
+    { brace = post joint = crossbeam_joint from = pier to = high from_up = -1 to_up = -1 }
+  ]
+}
+
+# Across the flat middle of the workshop ground.
+bridge rampart {
+  path = [[16, 22, 44], [96, 22, 44]]
+  width = 5
+  type = buttressed_walk
+}

@@ -97,9 +97,36 @@ def assert_covered(blocks):
         assert blocks[(x, deck + 8, z)] == inner, (x, "nothing under the ridge")
 
 
+def assert_buttressed(blocks):
+    """A walk at y 22 along x, on a wall 3 wide about z 44 from the ground up. Eight piers stand
+    clear of it at z 50 and 51, and from each a buttress leans up to the wall 7 blocks higher, with
+    nothing under it."""
+    stations, walk, z, ground = range(16, 97), 22, 44, 6
+    for x in stations:
+        wall = [(x, y, z + across) for y in range(ground + 1, walk) for across in (-1, 0, 1)]
+        assert not [at for at in wall if at not in blocks], (x, "the wall has a hole")
+
+    piers = [x for x in stations if (x, ground + 1, z + 7) in blocks]
+    assert len(piers) == 16, piers
+    for x in piers:
+        column = range(ground + 1, walk)
+        top = max(y for y in column if blocks.get((x, y, z + 6)) == "stone_bricks")
+        assert top == 13, (x, top)
+        gap = [(x, y, z + across) for y in range(ground + 1, top + 1) for across in (2, 3, 4)]
+        assert not [at for at in gap if at in blocks], (x, "the pier does not stand clear")
+        # The leaning member climbs at each column between the pier and the wall.
+        steps = [
+            max(y for y in column if blocks.get((x, y, z + across), "").endswith("_stairs"))
+            for across in (6, 5, 4, 3, 2)
+        ]
+        assert steps == [15, 16, 17, 19, 20], (x, steps)
+        assert (x, 20, z + 1) in blocks, (x, "short of the wall")
+
+
 # Each structure: its design file, its element and what has to be true of its blocks.
 STRUCTURES = (
     ("covered.ae", "mill_crossing", assert_covered),
+    ("buttress.ae", "rampart", assert_buttressed),
 )
 
 
