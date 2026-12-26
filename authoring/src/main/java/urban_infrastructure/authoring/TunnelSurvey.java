@@ -49,6 +49,9 @@ final class TunnelSurvey {
   /// The lowest and the highest of [#cells] in each column, by the column at height 0.
   private final Map<Position, long[]> columns = new TreeMap<>(ORDER);
 
+  /// The highest block of the tunnel in each column that it stands a block in.
+  private final Map<Position, Long> blocks = new TreeMap<>(ORDER);
+
   /// The heights of the clear cells of each column, from the lowest.
   private final Map<Position, List<Long>> clear = new TreeMap<>(ORDER);
 
@@ -107,6 +110,10 @@ final class TunnelSurvey {
             .toList();
     for (Position at : all) {
       highest.merge(column(at), at.y(), Math::max);
+      var cell = lowered.cells().get(at);
+      if (cell != null && cell.part().isPresent()) {
+        blocks.merge(column(at), at.y(), Math::max);
+      }
     }
     for (Position at : cells) {
       columns.merge(
@@ -132,6 +139,12 @@ final class TunnelSurvey {
   /// The lowest and the highest cell of the tunnel in each column, by the column at height 0.
   Map<Position, long[]> columns() {
     return columns;
+  }
+
+  /// The highest block of the tunnel in each column that it stands one in, by the column at height
+  /// 0.
+  Map<Position, Long> blocks() {
+    return blocks;
   }
 
   /// The columns of the tunnel and of its portals, at height 0.

@@ -333,7 +333,7 @@ final class TunnelStructure extends StructureDesign {
     Box built = StructureBlocks.around(line.stations().subList(line.first(), line.last() + 1));
     Box site = problem.bounds();
     // A headwall goes down to whatever bears.
-    boolean founded = !stretch.ends().equals(TunnelEnds.NEITHER);
+    boolean founded = tunnel.portals() && !stretch.ends().equals(TunnelEnds.NEITHER);
     var min =
         new Position(
             Math.max(site.min().x(), built.min().x() - reach),
@@ -578,6 +578,7 @@ final class TunnelStructure extends StructureDesign {
         written,
         line,
         survey.reached(),
+        survey.blocks(),
         cover.columns().stream()
             .map(TunnelCover.Column::at)
             .collect(Collectors.toCollection(LinkedHashSet::new)),
@@ -670,7 +671,7 @@ final class TunnelStructure extends StructureDesign {
         left > 0
             ? ", with " + left + (left == 1 ? " station" : " stations") + " left to the approach"
             : "";
-    if (portal) {
+    if (portal && type.spec().tunnel().portals()) {
       return " The " + end + " portal stands at station " + station + " of the line" + after + ".";
     }
     if (!type.spec().tunnel().portals()) {

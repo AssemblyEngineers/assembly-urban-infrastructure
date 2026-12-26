@@ -150,7 +150,9 @@ final class TunnelLayout {
     }
     if (tunnel.portalSection().isPresent()) {
       drawnPortals(tunnel.portalSection().get(), outer);
-    } else if (tunnel.portalForm() != TypeSpec.Portal.FLUSH) {
+    } else if (tunnel.portalForm() == TypeSpec.Portal.FLUSH) {
+      mouthsAlone(outer);
+    } else {
       Part part =
           frame.structural(
               tunnel.portal().orElse(tunnel.lining().getFirst().part()),
@@ -172,6 +174,16 @@ final class TunnelLayout {
         portal(frame.last(), outer, across, part);
         built.add(new Built(frame.last(), 1, outer, across, across.top()));
       }
+    }
+  }
+
+  /// Takes note of the open ends of a flush type, which builds nothing there but has an approach.
+  private void mouthsAlone(Around outer) {
+    if (ends.near()) {
+      built.add(new Built(frame.first, -1, outer, outer, outer.top()));
+    }
+    if (ends.far()) {
+      built.add(new Built(frame.last(), 1, outer, outer, outer.top()));
     }
   }
 

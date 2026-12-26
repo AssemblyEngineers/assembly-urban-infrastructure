@@ -13,8 +13,9 @@ import org.assemblyengine.extension.api.space.Position;
 
 /// The ground that a tunnel asks of an earthwork at its portals. The approach, outside a portal, is
 /// cut to the level of the tunnel's floor, as wide as the portal, with a face toward the tunnel.
-/// The ground over the portal and behind it is held as it is, so that the slopes of that cut do not
-/// take the cover off the tunnel.
+/// The ground over the portal and behind it is held as it is, and so is the ground over every
+/// column where the tunnel stands above its floor, so that the slopes of that cut do not take the
+/// cover off the tunnel.
 ///
 /// The floor level is that of the block under the clear space. Under a carried road it is the block
 /// directly under the deck, which the road asks for too.
@@ -44,6 +45,7 @@ final class TunnelApproach {
   /// @param written the line with the stretch that the design gives
   /// @param built the same line with the stretch that is built
   /// @param own the columns of the tunnel, portals included, at height 0
+  /// @param blocks the highest block of the tunnel in each column that it stands one in
   /// @param covered the columns that a covered stretch asks for
   /// @param planned the surface blocks of each roadway that the tunnel passes under
   /// @param cover which stations are covered
@@ -54,6 +56,7 @@ final class TunnelApproach {
       StructureLine written,
       StructureLine built,
       Set<Position> own,
+      Map<Position, Long> blocks,
       Set<Position> covered,
       Set<Position> planned,
       TunnelCover cover,
@@ -144,10 +147,20 @@ final class TunnelApproach {
     }
     boolean fills = site.cover().covered(station - site.built().first());
     columns.forEach((column, line) -> {
-      if (site.own().contains(column) || held.contains(column) || site.covered().contains(column)) {
+      // A column before the portal that the tunnel writes in, as at the stair of a slanted mouth,
+      // is part of the approach: left out, an earthwork would slope it as it liked.
+      if (held.contains(column) || site.covered().contains(column)) {
         return;
       }
       long floor = site.floor(column, line);
+      // Where the tunnel stands above the floor, as its wall or roof does at the stair of a
+      // slanted mouth, the ground is its cover and is kept.
+      if (site.blocks().getOrDefault(column, floor) > floor) {
+        if (site.surface(column) >= floor) {
+          pins.put(column, new Pin(site.surface(column), allFaces()));
+        }
+        return;
+      }
       // Ground at the floor is pinned too, since it is what an earthwork leaves where it has cut,
       // and the next solve has to ask for the same. A covered portal is filled behind, and its pins
       // keep that fill out of the mouth: they are cut off on every side, so that the fill may end

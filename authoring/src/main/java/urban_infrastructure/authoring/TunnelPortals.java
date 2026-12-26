@@ -14,8 +14,8 @@ import urban_infrastructure.authoring.check.CheckBore;
 /// left out, or where a person could walk out of it.
 ///
 /// Both are read from the world as it was before the tunnel, which holds the ground in the tunnel's
-/// own cells, and no cell of a station before the one found is read for it. So a later solve finds
-/// the same station after the tunnel is built and after the approach is cut.
+/// own cells. A later solve finds the same station: a cut approach only lowers the ground that was
+/// too thin already, and [TunnelApproach] holds the ground over what is built.
 final class TunnelPortals {
   private TunnelPortals() {}
 
@@ -74,13 +74,12 @@ final class TunnelPortals {
     // is either covers each station without it.
     if (type.method().equals("bored")) {
       var probe = new Probe(context, written, request, type.flush(), minCover, crossed);
-      covered = covered(probe, covered);
+      // A cross-section of a slanted or curved line spans about this many stations, so the edge of
+      // the cover is ragged over them.
+      covered = covered(probe, covered, width(request, tunnel) + 2);
     }
     int near = covered.near();
     int far = covered.far();
-    if (!tunnel.portals()) {
-      return new Stretch(near, far, TunnelEnds.NEITHER, false, false);
-    }
     StructureLine found = along(written, near, far);
     var ends =
         new TunnelEnds(
@@ -92,42 +91,40 @@ final class TunnelPortals {
         nearCollar ? near - 1 : near, farCollar ? far + 1 : far, ends, nearCollar, farCollar);
   }
 
-  /// The part of a bored line that is built: from the first station with the cover at each end. A
-  /// line that never has it is built whole, and stops as it did.
-  private static Span covered(Probe probe, Span line) {
-    int first = line.near();
-    int last = line.far();
-    Optional<long[]> whole = probe.cover(first, last);
-    if (whole.isEmpty()) {
-      return line;
+  /// The part of a bored line that is built: from the first station at each end from which the
+  /// cover is there. What is left is laid by itself and looked at again, since its ribs and its
+  /// ends stand elsewhere than the whole line's. A line that never has the cover is built whole,
+  /// and stops as it did.
+  ///
+  /// @param ragged how many stations past one with the cover a thin one still belongs to the
+  ///   approach, and past which thin cover stops the tunnel
+  private static Span covered(Probe probe, Span line, long ragged) {
+    Span span = line;
+    while (true) {
+      Optional<long[]> cover = probe.cover(span.near(), span.far());
+      if (cover.isEmpty()) {
+        return span;
+      }
+      Span left = inner(cover.get(), span, probe.minCover(), ragged);
+      if (left.equals(span) || left.near() > left.far()) {
+        return span;
+      }
+      span = left;
     }
-    int near = first;
-    int far = last;
-    while (near <= last && whole.get()[near - first] < probe.minCover()) {
-      near++;
-    }
-    while (far >= first && whole.get()[far - first] < probe.minCover()) {
-      far--;
-    }
-    return near > far ? line : trimmed(probe, new Span(near, far));
   }
 
-  /// Leaves out a station more at an end while the end of what is left, laid by itself, is short of
-  /// cover: it has cells that the whole line gave to a station before it.
-  private static Span trimmed(Probe probe, Span span) {
+  /// A span without the thin stations at its ends.
+  private static Span inner(long[] cover, Span span, long minCover, long ragged) {
     int near = span.near();
     int far = span.far();
-    while (near < far) {
-      Optional<long[]> built = probe.cover(near, far);
-      if (built.isEmpty()) {
-        break;
+    for (int station = near; station <= far && station <= near + ragged; station++) {
+      if (cover[station - span.near()] < minCover) {
+        near = station + 1;
       }
-      if (built.get()[0] < probe.minCover()) {
-        near++;
-      } else if (built.get()[far - near] < probe.minCover()) {
-        far--;
-      } else {
-        break;
+    }
+    for (int station = far; station >= near && station >= far - ragged; station--) {
+      if (cover[station - span.near()] < minCover) {
+        far = station - 1;
       }
     }
     return new Span(near, far);
