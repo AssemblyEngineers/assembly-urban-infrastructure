@@ -30,7 +30,7 @@ import urban_infrastructure.SteppedHeights;
 record HostLine(LaidLine laid, List<Position> roadway) {
   static final Name LINE = new Name("line");
   private static final Name RADIUS = new Name("radius");
-  private static final Name WIDTH = new Name("width");
+  static final Name WIDTH = new Name("width");
 
   /// The farthest a corner of a line read without a site may lie from 0, the bound of the world
   /// that a tool's range line has too.
@@ -87,9 +87,17 @@ record HostLine(LaidLine laid, List<Position> roadway) {
   ///
   /// @throws Refusal when the named element cannot be read as a host of this site
   static HostLine read(Problem problem, Name host) {
-    Element element = problem.named(host);
-    requireWithin(problem.bounds(), element);
-    return read(element);
+    return read(problem.bounds(), problem.named(host));
+  }
+
+  /// As [#read(Problem, Name)], for an element that the caller already holds, such as the solve's
+  /// own target.
+  ///
+  /// @param site the bounds of the site
+  /// @throws Refusal when the element cannot be read as a host of this site
+  static HostLine read(Box site, Element host) {
+    requireWithin(site, host);
+    return read(host);
   }
 
   /// @throws Refusal when the element cannot be read as a host

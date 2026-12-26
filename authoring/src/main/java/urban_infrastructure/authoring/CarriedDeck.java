@@ -60,12 +60,22 @@ final class CarriedDeck {
     long width = width(problem, problem.element().element(StructureMembers.CARRIES.name()));
     List<Position> stations = line.stations();
     List<Path.BandCell> band = line.line().cells(width);
+    var stretch = new HashSet<Position>(surface(stations, band, line.first(), line.last()));
+    return new Cells(whole(line, width), stretch);
+  }
+
+  /// The surface blocks of the deck along the host's whole line.
+  ///
+  /// @param line the host's line, of which the stretch is not read
+  /// @param width the columns of its deck
+  static Set<Position> whole(StructureLine line, long width) {
+    List<Position> stations = line.stations();
+    List<Path.BandCell> band = line.line().cells(width);
     var whole = new HashSet<Position>(surface(stations, band, 0, stations.size() - 1));
     // A column that the line passes over twice keeps the deck at both heights.
     var laid = LaidLine.of(line.corners(), line.radii()).at(stations);
     whole.addAll(HostLine.crossings(laid, width));
-    var stretch = new HashSet<Position>(surface(stations, band, line.first(), line.last()));
-    return new Cells(whole, stretch);
+    return whole;
   }
 
   /// @param line the host's whole line and the stretch of it that the structure covers

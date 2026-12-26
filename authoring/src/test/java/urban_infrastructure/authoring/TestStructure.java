@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import earthworks.authoring.Refusal;
 import java.lang.reflect.Proxy;
+import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -91,7 +92,8 @@ final class TestStructure {
               return switch (method.getName()) {
                 case "count" -> ((List<?>) value).size();
                 case "record" -> record((Box) ((List<?>) value).get((int) arguments[1]));
-                default -> value;
+                // A solve reads each saved file from its start.
+                default -> value instanceof ByteBuffer file ? file.duplicate() : value;
               };
             });
   }

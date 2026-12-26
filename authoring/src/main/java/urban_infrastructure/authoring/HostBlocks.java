@@ -33,7 +33,11 @@ final class HostBlocks {
     if (!structure.has(carries)) {
       return Optional.empty();
     }
-    Element host = problem.named(structure.element(carries));
+    return formation(problem.named(structure.element(carries)));
+  }
+
+  /// The formation that a host keeps. None where it keeps none.
+  private static Optional<Formation.Decoded> formation(Element host) {
     try {
       return Optional.of(Formation.decode(host.dataFile(StructureMembers.FORMATION.name())));
     } catch (IllegalArgumentException | IllegalStateException none) {
@@ -45,7 +49,12 @@ final class HostBlocks {
   /// The cells of a carried deck that the host holds. A cell where somebody had built when the host
   /// was solved is not claimed, so it is not among them.
   static Set<Position> held(Problem problem, Set<Position> deck) {
-    return among(deck, holding(problem));
+    return among(deck, holding(formation(problem)));
+  }
+
+  /// The cells of a host's deck that it holds, whether or not the solve's target carries it.
+  static Set<Position> held(Element host, Set<Position> deck) {
+    return among(deck, holding(formation(host)));
   }
 
   /// A world with the host's block in each cell of its deck that it holds, and itself everywhere
@@ -53,7 +62,7 @@ final class HostBlocks {
   ///
   /// @throws earthworks.authoring.Refusal when the line of the host cannot be read
   static SnapshotWorld over(Problem problem, SnapshotWorld world) {
-    List<Formation.Claim> claims = holding(problem);
+    List<Formation.Claim> claims = holding(formation(problem));
     if (claims.isEmpty()) {
       return world;
     }
@@ -62,8 +71,8 @@ final class HostBlocks {
   }
 
   /// The claims of the host's formation that hold their cells, of its deck or not.
-  private static List<Formation.Claim> holding(Problem problem) {
-    return formation(problem).map(Formation.Decoded::claims).orElse(List.of()).stream()
+  private static List<Formation.Claim> holding(Optional<Formation.Decoded> formation) {
+    return formation.map(Formation.Decoded::claims).orElse(List.of()).stream()
         .filter(claim -> claim.holding() == Formation.Holding.HELD)
         .toList();
   }
