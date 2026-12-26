@@ -92,6 +92,29 @@ def a_beam_over_a_cellar(runtime, target):
     print("solved a bridge over a cellar twice")
 
 
+def a_beam_over_a_paved_cellar(runtime, target):
+    """A block that the site lists in `extra_natural` is ground over a cellar: paving stops the
+    bridge until the site lists it, and then the cellar under it is left alone."""
+    across = range(Z - 2, Z + 3)
+    paving = {(x, FLOOR, z): block("smooth_stone") for x in range(26, 31) for z in across}
+    walls = {
+        (x, y, z): block("cobblestone")
+        for x in range(26, 31) for y in range(FLOOR - 5, FLOOR) for z in across}
+    room = {
+        (x, y, z): block("air")
+        for x in range(27, 30) for y in range(FLOOR - 4, FLOOR - 1) for z in range(Z - 1, Z + 2)}
+    with private_site(target) as site:
+        ground = Ground(runtime, site, land)
+        ground.place(paving | walls | room)
+        ground.stops(
+            bridge(), "is neither known natural ground nor named in crosses", name="over.ae")
+        ground.write(
+            'settings earthworks {\n  extra_natural = [{ block = "minecraft:smooth_stone" }]\n}\n',
+            "settings.ae")
+        twice(ground, [("over.ae", bridge())], "over", "bridge")
+    print("solved a bridge over a cellar under listed paving twice")
+
+
 def a_beam_over_a_street(runtime, target):
     """A street on the valley floor, in the open, stops the bridge."""
     with private_site(target) as site:
@@ -142,6 +165,7 @@ BURIED_CHECKS = (
         for method in ("bored", "covered")
         for first in ("tunnel", "bridge")),
     a_beam_over_a_cellar,
+    a_beam_over_a_paved_cellar,
     a_beam_over_a_street,
     a_pier_over_a_tunnel,
     functools.partial(a_wall_over_a_tunnel, "tunnel"),
