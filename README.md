@@ -1595,17 +1595,35 @@ tree over its deck. A part that would use it is skipped until the structure is b
 again.
 
 A part may take the place of air, of natural ground and of plants, and of nothing else. Its lowest
-blocks each have to stand on a block that carries them, of the host or of the world. These carry:
+blocks each have to stand on a block that carries them, of the host or of the world. Every block
+carries, one of a kind that the extension does not know too, such as a barrel or a mod's crate.
+These carry no part:
 
-* natural ground and bedrock;
-* full blocks that people build with, such as stone, bricks, concrete, terracotta, wool, planks,
-  logs, glass, sea lanterns and blocks of metal;
-* a slab unless it is a bottom slab, and stairs that are upside down, which have full tops;
-* walls, fences, glass panes and iron bars, as parapets are made of.
+* air, water and lava;
+* plants, snow layers, leaves and vines, but not logs;
+* a block with nothing to stand on: a carpet, a torch, a rail, a button, a lever, a pressure plate,
+  a sign, a banner, redstone wire, tripwire, coral, a crop, a cobweb, powder snow, a portal, fire and
+  the like;
+* a block that gives way: one that the Engine's registry has as replaceable, such as a mod's grass
+  or fluid;
+* a bottom slab, and stairs that are not upside down;
+* farmland, which would turn to dirt, and a piston that faces up, which would push the part;
+* a block that falls, such as concrete powder or an anvil. Gravel and sand are natural ground and
+  carry.
 
-No other block carries, so a part is not stood on a torch, a lantern, a door, a flower pot or a
-block that the list does not cover. The check row asks by block id alone, and the solver also by the
-top of a slab or stairs.
+A part whose lowest block needs the block under it, such as a torch or a lantern, also needs that
+block to have a full top. Such a part is not stood on a chest, a bed, a door, a chain, a cauldron, a
+hopper or another block of the game with no full top. Natural ground, the full blocks that people
+commonly build with, walls, fences, panes and bars carry it as they carry any part, and a block of a
+mod is taken to have a full top.
+
+The solver asks the Engine whether a block gives way only of a block of the world that is not one of
+those last named. Where nothing holds up the ground there, as on a build that floats, the Engine
+does not say, and the block carries. A block that somebody uses is judged by what a part does to it:
+a part over a chest, a bed or a door does not change it, so it stands there. A post at its foot, as
+of the shipped kits, leaves a chest and a bed usable, and a full block there would hold a chest's lid
+shut. Keep parts off such a place with a `keep` box. The check row asks by block id alone, so it
+passes each block that the solver stands a part on.
 
 A part that takes a block of the ground asks what stood or hung on it. A plant that would be left
 with nothing to hold it is cleared. Any other block there, such as a torch, a rail or a ladder, keeps
