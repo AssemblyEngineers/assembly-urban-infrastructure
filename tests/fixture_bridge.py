@@ -557,9 +557,21 @@ def arches_solved_again_save_the_same_bytes(runtime, target):
         assert not differing, differing
 
 
+# std_bents with its one pier held at station 13 of the 27 between the ends.
+HELD_BENTS = """bridge_type held_bents {
+  guides = [{ name = edge side = both }]
+  supports = [
+    { part = leg at = 13/27 within = 0 side = both cap = cap cap_deep = 2 footing = footing }
+  ]
+  slots = [{ name = parapet follows = edge up = 1 }]
+}
+"""
+
+
 def a_built_block_in_the_way(runtime, target):
-    """A block that somebody built in a footing's cell stops the solve, which names the cell, and
-    one that changes a cell of a solved bridge stops the plan."""
+    """A pier moves off a block that somebody built in a footing's cell, and where it has no other
+    place the solve stops and names the cell. A block that changes a cell of a solved bridge stops
+    the plan."""
     ae = runtime / "ae"
     design = own("arch", 16, "type = std_bents")
     # The tree stands where the deck goes, so a plan clears it.
@@ -598,11 +610,32 @@ def a_built_block_in_the_way(runtime, target):
         summary = stopped["report"]["summary"]
         assert "changed since" in summary or "cannot replace" in summary, summary
 
-    # Never built, the block in the footing's cell is one that nobody named.
+    # Never built, the block in the footing's cell is one that nobody named. The pier stands a
+    # station on, the plan leaves the planks, and the built bridge solves again with nothing to
+    # plan.
     with private_site(target) as site:
         prepare(site, design)
-        built = with_hand_built(site, selectors(site, standing), {footing: planks})
-        stopped = run(ae, site, "solve", "--stale", *built, expect=1)[-1]["result"]
+        planked = with_hand_built(site, selectors(site, standing), {footing: planks})
+        summary = solve_and_accept(ae, site, planked, designs)["arch"]
+        moved = (
+            "The support wanted at station 13 stands at station 14: a block there is neither known"
+            " natural ground nor named in crosses.")
+        assert moved in summary, summary
+        cells, _ = planned(ae, site, planked)
+        assert footing not in cells["arch"] | cells[None]
+        built = settle_and_build(ae, site, planked, designs)
+        by_name = ("arch", "--component", "urban_infrastructure", "--solver", "bridge")
+        again = run(ae, site, "solve", *by_name, *built)[-1]["result"]
+        assert again["outcome"] == "done", again
+        accept_solution(site, again, "arch", BRIDGE_FILES, "bridge.ae")
+        event = run(ae, site, "plan", *built)[-1]
+        assert planned_cells(site / event["path"]) == [], event
+
+    # A pier that may not move has no other place.
+    with private_site(target) as site:
+        prepare(site, HELD_BENTS + own("arch", 16, "type = held_bents"))
+        planked = with_hand_built(site, selectors(site, standing), {footing: planks})
+        stopped = run(ae, site, "solve", "--stale", *planked, expect=1)[-1]["result"]
         summary = stopped["report"]["summary"]
         cell = "[{}, {}, {}]".format(*footing)
         named = f"the minecraft:oak_planks at {cell} is neither known natural ground"

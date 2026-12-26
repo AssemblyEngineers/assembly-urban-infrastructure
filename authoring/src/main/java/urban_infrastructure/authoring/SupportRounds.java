@@ -34,10 +34,18 @@ final class SupportRounds {
   static Outcome place(
       Function<Map<Integer, Integer>, Supports.Question> question,
       Function<Map<Integer, Integer>, Map<Ratio, Integer>> felt) {
+    return place(question, felt, SupportPlacement.Underground.UNKNOWN);
+  }
+
+  /// The same for a bridge, which knows what lets something buried below it be.
+  static Outcome place(
+      Function<Map<Integer, Integer>, Supports.Question> question,
+      Function<Map<Integer, Integer>, Map<Ratio, Integer>> felt,
+      SupportPlacement.Underground underground) {
     Map<Integer, Integer> known = Map.of();
     for (int round = 1; ; round++) {
       Supports.Question asked = question.apply(known);
-      var placement = new SupportPlacement(asked);
+      var placement = new SupportPlacement(asked, underground);
       Supports.Answer answer = placement.answer();
       Map<Integer, Integer> found = placement.moves();
       boolean settled = felt.apply(found).equals(felt.apply(known));

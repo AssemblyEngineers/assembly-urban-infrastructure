@@ -48,9 +48,13 @@ final class BridgeStructure extends StructureDesign {
     Map<Position, Long> ungapped = asked.ungapped();
     Set<Position> resting = resting(design, ungapped);
     Set<Integer> lying = lying(design, walk, ungapped, resting);
+    var underground =
+        new SupportPlacement.Underground(at -> buries(design, at), abutted(design, walk));
     this.placed =
         SupportRounds.place(
-            moves -> question(design, walk, asked.rows(moves), lying, resting), asked::felt);
+            moves -> question(design, walk, asked.rows(moves), lying, resting),
+            asked::felt,
+            underground);
   }
 
   /// Reads the bridge that the solve is of, over the world as it was before it.
@@ -328,6 +332,43 @@ final class BridgeStructure extends StructureDesign {
     NaturalGround.Kind kind =
         BridgeCheck.block(design, at).map(design.ground()::kindOf).orElse(NaturalGround.Kind.NONE);
     return kind == NaturalGround.Kind.ROCK || kind == NaturalGround.Kind.SOIL;
+  }
+
+  /// Whether a block is natural ground itself, so that what is built under it is buried: bedrock,
+  /// and the rock and soil that Earthworks knows, sand and gravel among them. Plants, leaves,
+  /// layers of snow and water are not.
+  private static boolean buries(BridgeDesign design, Position at) {
+    return grounded(design, at)
+        || BridgeCheck.block(design, at)
+            .filter(state -> state.block().equals(SupportBlocks.BEDROCK))
+            .isPresent();
+  }
+
+  /// The columns, at height 0, that the abutments stand in: those of the deck at the stations of
+  /// each abutment that the type gives.
+  private static Set<Position> abutted(BridgeDesign design, Supports.Walked walk) {
+    StructureLine line = design.line();
+    SupportRows asked = design.asked();
+    TypeSpec.Ends ends = design.type().spec().abutments();
+    int thick = Math.min(ABUTMENT, line.last() - line.first() + 1);
+    var stations = new ArrayList<Integer>();
+    for (int k = 0; k < thick; k++) {
+      if (ends.atStart()) {
+        stations.add(line.first() + k);
+      }
+      if (ends.atEnd()) {
+        stations.add(line.last() - k);
+      }
+    }
+    var columns = new HashSet<Position>();
+    for (int station : stations) {
+      for (long across = asked.left(); across <= asked.right(); across++) {
+        for (Position at : walk.stretch(across, station)) {
+          columns.add(new Position(at.x(), 0, at.z()));
+        }
+      }
+    }
+    return columns;
   }
 
   /// The question of where the supports go, with the guides where `rows` has them.

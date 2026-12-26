@@ -1,0 +1,173 @@
+"""Bridges and a wall over what lies under the ground, against the real runtime.
+
+A std_beam bridge crosses a narrow valley, with a tunnel or a cellar under the valley floor. What
+lies under natural ground is not in the bridge's way unless one of its supports or abutments stands
+over it, so the bridge solves again with no cell to plan. What shows in the open still stops it.
+"""
+
+import functools
+
+from fixture_acceptance import STRUCTURE_FILES, accept_solution
+from fixture_ae import run
+from fixture_publication import private_site
+from fixture_tunnels import Ground, block
+
+# The two plateaus and the floor of the valley between them, which is stone under three blocks of
+# soil like the ground around it.
+PLATEAU, FLOOR = -30, -36
+FLOOR_X = (23, 33)
+# The bridge runs toward +x along this z, and the tunnel toward +z under it.
+Z = 21
+TUNNEL_X = 28
+# The floor row of a tunnel is this far under the top of its lining.
+ROOF = 9
+
+
+def land(shaped):
+    shaped.ground(lambda x, _z: FLOOR if FLOOR_X[0] <= x <= FLOOR_X[1] else PLATEAU)
+
+
+def bridge(kind="std_beam"):
+    path = f"[[19, {PLATEAU + 1}, {Z}], [37, {PLATEAU + 1}, {Z}]]"
+    return f"bridge over {{\n  type = {kind}\n  path = {path}\n  width = 5\n}}\n"
+
+
+def tunnel(cover, method="bored", x=TUNNEL_X, surface=FLOOR):
+    """A tunnel with `cover` blocks of ground over its lining under `surface`."""
+    line = surface - cover - ROOF
+    kind = "" if method == "bored" else "  type = std_covered\n"
+    return (
+        f"tunnel tube {{\n{kind}  path = [[{x}, {line}, 4], [{x}, {line}, 44]]\n"
+        "  clear_width = 5\n}\n")
+
+
+WALL = (
+    f"wall holds {{\n  path = [[24, {FLOOR + 4}, {Z}], [32, {FLOOR + 4}, {Z}]]\n"
+    "  type = std_retaining\n}\n")
+
+
+def solve_again(ground, name, solver):
+    """Solve a structure that was built once more, though nothing may be stale, and plan nothing."""
+    by_name = (name, "--component", "urban_infrastructure", "--solver", solver)
+    result = run(ground.ae, ground.site, "solve", *by_name, *ground.inputs)[-1]["result"]
+    accept_solution(ground.site, result, name, STRUCTURE_FILES, name + ".ae")
+    ground.accept()
+    assert ground.plan() == {}
+
+
+def twice(ground, steps, name, solver):
+    """Solve and build each design in order, then solve the structure again with nothing to plan."""
+    for file, design in steps:
+        ground.write(design, file)
+        ground.accept()
+        ground.build()
+    solve_again(ground, name, solver)
+
+
+def a_beam_over_a_tunnel(method, first, runtime, target):
+    """A std_beam over a tunnel with two blocks of soil over its lining and no rock, the least that
+    the tunnel kind allows, built in either order."""
+    with private_site(target) as site:
+        ground = Ground(runtime, site, land)
+        steps = [("tunnel.ae", tunnel(2, method)), ("over.ae", bridge())]
+        if first == "bridge":
+            steps.reverse()
+        twice(ground, steps, "over", "bridge")
+    print(f"solved a bridge over a {method} tunnel twice, the {first} first")
+
+
+def a_beam_over_a_cellar(runtime, target):
+    """A cellar that somebody built under the valley floor is left alone."""
+    walls = {
+        (x, y, z)
+        for x in range(26, 31) for y in range(FLOOR - 5, FLOOR) for z in range(Z - 2, Z + 3)}
+    room = {
+        (x, y, z)
+        for x in range(27, 30) for y in range(FLOOR - 4, FLOOR - 1) for z in range(Z - 1, Z + 2)}
+    with private_site(target) as site:
+        ground = Ground(runtime, site, land)
+        ground.place({at: block("air" if at in room else "cobblestone") for at in walls})
+        twice(ground, [("over.ae", bridge())], "over", "bridge")
+        assert all(ground.now()[at]["block"] == "minecraft:cobblestone" for at in walls - room)
+    print("solved a bridge over a cellar twice")
+
+
+def a_beam_over_a_paved_cellar(runtime, target):
+    """A block that the site lists in `extra_natural` is ground over a cellar: paving stops the
+    bridge until the site lists it, and then the cellar under it is left alone."""
+    across = range(Z - 2, Z + 3)
+    paving = {(x, FLOOR, z): block("smooth_stone") for x in range(26, 31) for z in across}
+    walls = {
+        (x, y, z): block("cobblestone")
+        for x in range(26, 31) for y in range(FLOOR - 5, FLOOR) for z in across}
+    room = {
+        (x, y, z): block("air")
+        for x in range(27, 30) for y in range(FLOOR - 4, FLOOR - 1) for z in range(Z - 1, Z + 2)}
+    with private_site(target) as site:
+        ground = Ground(runtime, site, land)
+        ground.place(paving | walls | room)
+        ground.stops(
+            bridge(), "is neither known natural ground nor named in crosses", name="over.ae")
+        ground.write(
+            'settings earthworks {\n  extra_natural = [{ block = "minecraft:smooth_stone" }]\n}\n',
+            "settings.ae")
+        twice(ground, [("over.ae", bridge())], "over", "bridge")
+    print("solved a bridge over a cellar under listed paving twice")
+
+
+def a_beam_over_a_street(runtime, target):
+    """A street on the valley floor, in the open, stops the bridge."""
+    with private_site(target) as site:
+        ground = Ground(runtime, site, land)
+        ground.place({(x, FLOOR, z): block("cobblestone") for x in (28, 29) for z in range(8, 36)})
+        ground.stops(
+            bridge(), f"minecraft:cobblestone at [28, {FLOOR}, ",
+            "is neither known natural ground nor named in crosses", name="over.ae")
+    print("stopped a bridge over a street that it does not name")
+
+
+def a_pier_over_a_tunnel(runtime, target):
+    """A pier and an abutment that would go down into a tunnel stop, and name its lining: a std_beam
+    with the tunnel under its first end, and a pier in the middle that may not move."""
+    one_pier = (
+        "bridge_type one_pier {\n"
+        "  supports = [{ part = pier at = 1/2 within = 0 footing = footing }]\n}\n")
+    cases = (
+        (tunnel(2, x=19, surface=PLATEAU), bridge()),
+        (tunnel(2), one_pier + bridge("one_pier")),
+    )
+    for below, design in cases:
+        with private_site(target) as site:
+            ground = Ground(runtime, site, land)
+            ground.write(below)
+            ground.accept()
+            ground.build()
+            ground.stops(
+                design, "minecraft:cobblestone at [",
+                "is neither known natural ground nor named in crosses", name="over.ae")
+    print("stopped a pier and an abutment that would go down into a tunnel")
+
+
+def a_wall_over_a_tunnel(first, runtime, target):
+    """A wall across a tunnel with three blocks of rock over its lining stands on them."""
+    with private_site(target) as site:
+        ground = Ground(runtime, site, land)
+        steps = [("tunnel.ae", tunnel(6)), ("holds.ae", WALL)]
+        if first == "wall":
+            steps.reverse()
+        twice(ground, steps, "holds", "wall")
+    print(f"solved a wall over a tunnel twice, the {first} first")
+
+
+BURIED_CHECKS = (
+    *(
+        functools.partial(a_beam_over_a_tunnel, method, first)
+        for method in ("bored", "covered")
+        for first in ("tunnel", "bridge")),
+    a_beam_over_a_cellar,
+    a_beam_over_a_paved_cellar,
+    a_beam_over_a_street,
+    a_pier_over_a_tunnel,
+    functools.partial(a_wall_over_a_tunnel, "tunnel"),
+    functools.partial(a_wall_over_a_tunnel, "wall"),
+)

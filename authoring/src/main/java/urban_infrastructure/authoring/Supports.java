@@ -89,7 +89,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// | `no_bearing` | A column with nothing that bears under it |
 /// | `on_ground` | The ground takes every leg of a repeated support, or a cap over them is unheld. It leaves a support out where the deck lies on the ground at its stations |
 /// | `loose_cap` | A part of the cap that nothing would hold |
-/// | `unnamed` | A block that is neither known natural ground nor named in `crosses` |
+/// | `unnamed` | A block that is neither known natural ground nor named in `crosses`. Under a bridge, one that natural ground lies over is in the way of a support or an abutment that stands there, and of nothing else |
 /// | `spacing` | Moved to keep `least` or to mirror the others, or no layout keeps `least` |
 /// | `max_span` | Moved so that no span is longer than `max_span`, or a span no layout closes |
 /// | `clearance` | The structure itself does not clear a road or water |
@@ -131,7 +131,9 @@ public final class Supports {
   ///
   /// The structure itself comes first: it has to clear the roads and the water below it and take no
   /// block of one that `crosses` names, and every block under it has to be known natural ground or
-  /// named in `crosses`. Either refuses the question at once.
+  /// named in `crosses`. Either refuses the question at once. A bridge's own solve lets be what
+  /// natural ground lies over, outside the columns of its supports and abutments. A question does
+  /// not say which columns its abutments stand in, so here nothing is let be.
   ///
   /// The wanted places of a row are those of `docs/types.md`: even spacing at `every`, or at `span`
   /// where the structure has one, without the two ends, or the one place of `at`. A repeated
