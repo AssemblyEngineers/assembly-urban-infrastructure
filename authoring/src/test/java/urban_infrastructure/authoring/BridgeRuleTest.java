@@ -196,6 +196,27 @@ final class BridgeRuleTest {
     assertEquals(List.of(0L, 8L, 16L), cells.stations(16, 3, 5, "hand"));
   }
 
+  /// The stations that a section drawn with `every = 8` and these fields takes on a bridge.
+  private static List<Long> drawnAt(String spacing, long length) {
+    return bridge(
+            "guides = [ { name = g side = both across = 3 up = 2 } ]"
+                + " sections = [ { section = hand follows = g up = 1 every = 8 "
+                + spacing
+                + " } ]",
+            length)
+        .stations(length, 3, 5, "hand");
+  }
+
+  @Test
+  void aSectionAtAFixedSpacingStandsFromItsStartAsASupportDoes() {
+    String fromThree = "spacing = fixed start = 3 long = 2";
+
+    assertEquals(List.of(3L, 4L, 11L, 12L), drawnAt(fromThree, 16));
+    assertEquals(List.of(3L, 4L, 11L, 12L, 19L, 20L, 27L, 28L), drawnAt(fromThree, 30));
+    // Of three stations from station 0, the first would reach past the start of the structure.
+    assertEquals(List.of(7L, 8L, 9L), drawnAt("spacing = fixed long = 3", 16));
+  }
+
   // Supports and abutments
 
   @Test
