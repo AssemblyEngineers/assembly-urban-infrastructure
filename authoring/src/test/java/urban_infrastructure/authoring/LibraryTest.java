@@ -62,6 +62,6 @@ final class LibraryTest {
             .filter(ToolDeclaration.class::isInstance)
             .map(each -> ((ToolDeclaration) each).kinds().getFirst().text())
             .toList());
-    assertEquals(6, offered.size());
+    assertEquals(8, offered.size());
   }
 }
