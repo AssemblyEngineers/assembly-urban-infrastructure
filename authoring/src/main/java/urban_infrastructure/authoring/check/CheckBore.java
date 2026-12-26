@@ -20,13 +20,15 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param minCover the least solid blocks over the lining
 /// @param planned the blocks of the surface of each crossed roadway, which count as solid whether
 ///   they are built yet or not
+/// @param covered the columns that the tunnel asks an earthwork to cover, none for a bored one
 public record CheckBore(
     List<Column> columns,
     long height,
     List<Mouth> mouths,
     long reach,
     long minCover,
-    Set<Position> planned) {
+    Set<Position> planned,
+    List<Covered> covered) {
   /// What grows in a cave, fills less than its cell and holds up no ground.
   private static final Pattern GROWTH =
       Pattern.compile(
@@ -46,9 +48,21 @@ public record CheckBore(
     columns = List.copyOf(columns);
     mouths = List.copyOf(mouths);
     planned = Collections.unmodifiableSet(new LinkedHashSet<>(planned));
+    covered = List.copyOf(covered);
     if (height < 1) {
       throw new IllegalArgumentException("a clear space is a block high or more, not " + height);
     }
+  }
+
+  /// A tunnel that asks for no cover.
+  public CheckBore(
+      List<Column> columns,
+      long height,
+      List<Mouth> mouths,
+      long reach,
+      long minCover,
+      Set<Position> planned) {
+    this(columns, height, mouths, reach, minCover, planned, List.of());
   }
 
   /// Whether a block over the lining counts toward `min_cover`: it is solid, natural or built, and
@@ -70,6 +84,26 @@ public record CheckBore(
         && (CheckCells.air(state)
             || CheckCells.plant(state)
             || GROWTH.matcher(state.block()).matches());
+  }
+
+  /// What a covered column asks of an earthwork.
+  ///
+  /// @param at the column, at height 0
+  /// @param top the height of the ground it asks for
+  /// @param from the lowest cell of the opening, above `to` where it asks for none
+  /// @param to the highest cell of the opening
+  /// @param refilled the heights under the ground of the column that the earthwork fills again
+  public record Covered(Position at, long top, long from, long to, List<Long> refilled) {
+    /// Copies the heights and refuses a column without a place.
+    public Covered {
+      Objects.requireNonNull(at, "a covered column is somewhere");
+      refilled = List.copyOf(refilled);
+    }
+
+    /// A column with nothing to fill again under its ground.
+    public Covered(Position at, long top, long from, long to) {
+      this(at, top, from, to, List.of());
+    }
   }
 
   /// One column of the clear space on one pass of the line.

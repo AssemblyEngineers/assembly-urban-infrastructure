@@ -1,15 +1,20 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.Formation;
 import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.IntPredicate;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -36,7 +41,13 @@ final class TunnelSurvey {
   /// The lowest and the highest of them in each column, by the column at height 0.
   private final Map<Position, long[]> columns = new TreeMap<>(ORDER);
 
+  /// The heights of the clear cells of each column, from the lowest.
+  private final Map<Position, List<Long>> clear = new TreeMap<>(ORDER);
+
   private final Map<Position, Integer> stations;
+
+  /// The cells of each column that the last solve asked an earthwork to keep empty.
+  private Map<Position, Formation.Opening> opened = Map.of();
 
   /// The blocks of each crossed roadway's surface, built or not.
   private final Set<Position> planned = new HashSet<>();
@@ -69,6 +80,12 @@ final class TunnelSurvey {
           new long[] {at.y(), at.y()},
           (one, other) -> new long[] {Math.min(one[0], other[0]), Math.max(one[1], other[1])});
     }
+    for (Position at : bore) {
+      if (!context.carried().contains(at)) {
+        clear.computeIfAbsent(column(at), _ -> new ArrayList<>()).add(at.y());
+      }
+    }
+    clear.values().forEach(Collections::sort);
     this.stations = HostLine.firstStations(line.stations(), line.first(), line.last());
     this.roads = roads;
     roads.forEach(road -> planned.addAll(road.cells()));
@@ -76,6 +93,87 @@ final class TunnelSurvey {
 
   private static Position column(Position at) {
     return new Position(at.x(), 0, at.z());
+  }
+
+  /// The lowest and the highest cell of the tunnel in each column, by the column at height 0.
+  Map<Position, long[]> columns() {
+    return columns;
+  }
+
+  /// The heights of the clear cells of a column, from the lowest, none where it has none.
+  List<Long> clearAt(Position column) {
+    return clear.getOrDefault(column, List.of());
+  }
+
+  /// The station of the stretch that a column belongs to, counted from the first.
+  int stationFromFirst(Position column) {
+    return station(column) - line.first();
+  }
+
+  /// Tells what the last solve asked an earthwork to keep empty.
+  void opened(Map<Position, Formation.Opening> last) {
+    opened = last;
+  }
+
+  /// The highest natural rock or soil above a height in a column, which an earthwork leaves as it
+  /// is, empty where there is none.
+  OptionalLong ground(Position column, long above) {
+    for (long y = top(); y > above; y--) {
+      var at = new Position(column.x(), y, column.z());
+      if (natural(context.block(at))) {
+        return OptionalLong.of(y);
+      }
+    }
+    return OptionalLong.empty();
+  }
+
+  /// Whether an earthwork fills a cell over a covered column again: the tunnel built there, took
+  /// the half of a plant or had the earthwork keep it empty, where air or a plant stood before, and
+  /// natural ground is there now or lies over it.
+  ///
+  /// @param ground the highest natural rock or soil of the column
+  boolean refills(Position at, long ground) {
+    return filledSince(at) && (natural(record.now(at)) || at.y() < ground);
+  }
+
+  private boolean natural(Optional<BlockState> there) {
+    return there
+        .filter(CheckBore::covers)
+        .filter(state -> context.natural().test(state.block()))
+        .isPresent();
+  }
+
+  private boolean filledSince(Position at) {
+    if (context.block(at).filter(CheckBore::loose).isEmpty()) {
+      return false;
+    }
+    Formation.Opening last = opened.get(column(at));
+    return record.owns(at) || last != null && last.fromY() <= at.y() && at.y() <= last.toY();
+  }
+
+  /// How many solid blocks lie on each other directly over a height in a column once an earthwork
+  /// fills what it can, up to the surface of a crossed roadway or the first cell that is not solid.
+  long solidOver(Position column, long above, long ground) {
+    long count = 0;
+    for (long y = above + 1; y <= top(); y++) {
+      var at = new Position(column.x(), y, column.z());
+      boolean solid =
+          context.block(at).filter(CheckBore::covers).isPresent() || refills(at, ground);
+      if (planned.contains(at) || !solid) {
+        break;
+      }
+      count++;
+    }
+    return count;
+  }
+
+  /// The height of the lowest crossed roadway's surface above a height in a column, empty where
+  /// none passes over it.
+  OptionalLong deckOver(Position column, long above) {
+    return planned.stream()
+        .filter(at -> at.x() == column.x() && at.z() == column.z() && at.y() > above)
+        .mapToLong(Position::y)
+        .min();
   }
 
   /// Stops where a crossed roadway runs through the tunnel or under it, built or not, and at a
@@ -121,10 +219,12 @@ final class TunnelSurvey {
   }
 
   /// Stops where the tunnel runs through a void for more stations in a row than `most`. A station
-  /// is in a void when a cell of the tunnel there was air or held a liquid.
+  /// is in a void when a cell of the tunnel there was air or held a liquid. A covered station stops
+  /// nothing, since its earthwork puts the ground beside it.
   ///
+  /// @param covered whether a station, counted from the first of the stretch, is covered
   /// @throws Refusal naming the first void that is longer
-  void requireShortVoids(String subject, long most, String type) {
+  void requireShortVoids(String subject, long most, String type, IntPredicate covered) {
     var open = new boolean[line.stations().size()];
     for (Position at : cells) {
       if (context.block(at).filter(state -> empty(state.block())).isPresent()) {
@@ -133,7 +233,8 @@ final class TunnelSurvey {
     }
     int from = -1;
     for (int station = line.first(); station <= line.last() + 1; station++) {
-      boolean inVoid = station <= line.last() && open[station];
+      boolean inVoid =
+          station <= line.last() && open[station] && !covered.test(station - line.first());
       if (inVoid && from < 0) {
         from = station;
       } else if (!inVoid && from >= 0) {
@@ -143,6 +244,21 @@ final class TunnelSurvey {
         from = -1;
       }
     }
+  }
+
+  /// Which covered stations, counted from the first of the stretch, have a column with nothing
+  /// under the lowest cell of the tunnel.
+  boolean[] unfounded(IntPredicate covered) {
+    var unfounded = new boolean[line.last() - line.first() + 1];
+    columns.forEach((column, ends) -> {
+      var under = new Position(column.x(), ends[0] - 1, column.z());
+      int station = stationFromFirst(column);
+      if (covered.test(station)
+          && context.block(under).filter(state -> empty(state.block())).isPresent()) {
+        unfounded[station] = true;
+      }
+    });
+    return unfounded;
   }
 
   private Refusal voided(String subject, int from, int to, long most, String type) {
@@ -231,11 +347,42 @@ final class TunnelSurvey {
     return new Cover(longest, cut.map(BlockState::block).orElse(null));
   }
 
+  /// The cover of a covered column once its earthwork has run: the solid blocks that lie on each
+  /// other directly over the cell, without a gap, those that the earthwork [#refills] among them.
+  /// The surface of a crossed roadway is the last that counts. Nothing is passed over, since the
+  /// ground over a gap would hang over the open cut.
+  ///
+  /// @param ground the highest natural rock or soil of the column
+  Cover backfilled(Position roof, long ground) {
+    long count = 0;
+    for (long y = roof.y() + 1; y <= top(); y++) {
+      var above = new Position(roof.x(), y, roof.z());
+      if (planned.contains(above)) {
+        return new Cover(count + 1, null);
+      }
+      Optional<BlockState> there = context.block(above);
+      if (there.filter(CheckBore::covers).isEmpty() && !refills(above, ground)) {
+        return new Cover(count, cut(there, y < ground));
+      }
+      count++;
+    }
+    return new Cover(count, null);
+  }
+
+  /// What a stop says lies over a covered column's solid blocks: a block, a cave where ground lies
+  /// over the gap, or nothing where the gap is open above.
+  private static String cut(Optional<BlockState> there, boolean buried) {
+    if (there.filter(CheckBore::loose).isPresent()) {
+      return buried ? TunnelProfile.CAVE : null;
+    }
+    return there.map(BlockState::block).orElse(null);
+  }
+
   private int station(Position column) {
     return HostLine.nearest(column, stations);
   }
 
-  private long top() {
+  long top() {
     return context.problem().bounds().max().y();
   }
 
@@ -269,7 +416,7 @@ final class TunnelSurvey {
   }
 
   /// The cover of one column and what lies over it.
-  private record Cover(long blocks, String under) {}
+  record Cover(long blocks, String under) {}
 
   private Refusal refuse(String reason, Position at) {
     return new Refusal(reason, new Box(at, at)).at(line.source());

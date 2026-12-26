@@ -100,6 +100,9 @@ record StructureChanges(
         .filter(at -> hidVegetation(context, record, at))
         .forEach(at -> emptied.put(at, water.contains(at) ? WATER : AIR));
     halves.forEach(at -> emptied.put(at, wet(context, water, at) ? WATER : AIR));
+    halves.stream()
+        .filter(at -> context.design().givesUp(at) && !wet(context, water, at))
+        .forEach(record::giveUp);
     keepEmpty(context, set.keySet(), cells.keySet(), water, emptied);
     emptied.forEach(record::write);
 

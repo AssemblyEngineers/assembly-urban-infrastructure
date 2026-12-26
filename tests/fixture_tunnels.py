@@ -12,7 +12,7 @@ import json
 import math
 import shutil
 
-from fixture_acceptance import STRUCTURE_FILES, accept_solution
+from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import run, solve_stale
 from fixture_bridge import TREE_STATES, tree
 from fixture_capture import AIR, MIN_Y, canonical, family, planned_cells, save_capture
@@ -249,27 +249,31 @@ class Ground:
         results = solve_stale(self.ae, self.site, self.inputs)
         for name, result in results.items():
             assert result["outcome"] == "done" and result["refused"] is None, (name, result)
+            design = "tunnel.ae" if name == "tube" else name + ".ae"
             if name == "road":
-                accept_solution(self.site, result, name, ("formation", "solved"), "road.ae")
+                accept_solution(self.site, result, name, ("formation", "solved"), design)
+            elif name.startswith("grade"):
+                accept_solution(self.site, result, name, "solved", design)
             else:
-                accept_solution(self.site, result, name, STRUCTURE_FILES, "tunnel.ae")
+                accept_solution(self.site, result, name, STRUCTURE_FILES, design)
         return {name: result["report"]["summary"] for name, result in results.items()}
 
-    def plan(self, expected=()):
+    def plan(self, expected=(), notices=("AE5007",)):
         """The finished event of a plan and its cells. A notice that it writes nothing is no
-        finding, and neither is one of the expected codes and elements."""
+        finding, and neither is one of the expected codes and elements, or one of the codes in
+        `notices`."""
         event = run(self.ae, self.site, "plan", *self.inputs)[-1]
         findings = [
             one for one in event["findings"]
-            if one["code"] != "AE5007" and (one["code"], one.get("name")) not in expected]
+            if one["code"] not in notices and (one["code"], one.get("name")) not in expected]
         assert event["event"] == "finished" and findings == [], event
         cells = planned_cells(self.site / event["path"])
         self.owners = {
             tuple(cell["at"]): cell["owner"]["element"] for cell in cells if cell["owner"]}
         return {tuple(cell["at"]): (cell["from"], cell.get("to", AIR)) for cell in cells}
 
-    def build(self, expected=()):
-        cells = self.plan(expected)
+    def build(self, expected=(), notices=("AE5007",)):
+        cells = self.plan(expected, notices)
         standing = self.now()
         for at, (before, _) in cells.items():
             assert standing.get(at, AIR)["block"] == before["block"], (at, before, standing.get(at))
@@ -743,7 +747,285 @@ def over_itself(runtime, target):
     print("passed a tunnel over itself")
 
 
+# Covered tunnels. The flat ground of these has its grass at y = -30, its soil below it and its rock
+# from -33 down. A line at y is clear from y + 1 to y + 7, with its roof at y + 8 and y + 9, and so
+# needs ground up to y + 11.
+SURFACE = -30
+GROUND = {"minecraft:" + name for name in ("dirt", "grass_block", "gravel", "sand", "stone")}
+
+
+def flat(land):
+    land.ground(lambda x, z: SURFACE, lambda x, z: -33)
+
+
+def hollow(land):
+    """Flat ground with a dip of a block over the middle of the line."""
+    land.ground(lambda x, z: SURFACE - (1 if 24 <= x <= 39 else 0), lambda x, z: -34)
+
+
+def earthwork(name="grade", low=(0, -62, 0), high=(63, -12, 47), fits=("tube",)):
+    return (
+        f"earthwork {name} {{\n"
+        f"  areas = [{{ box = {{ min = {list(low)} max = {list(high)} }} }}]\n"
+        "  cut_slope = 1\n  fill_slope = 1\n  replant = none\n"
+        f"  fits = [{', '.join(fits)}]\n}}\n")
+
+
+def surface_of(world, x, z):
+    """The highest natural block of a column."""
+    return max(y for y in range(MIN_Y, 0) if world.get((x, y, z), AIR)["block"] in GROUND)
+
+
+def covered_ground(ground, points, width, roof_over_line=9):
+    """Every column over the clear space has its ground back: two natural blocks or more over the
+    roof, none below where it started, and nothing but ground between the roof and the surface."""
+    start, now = ground.start, ground.now()
+    for x, y, z in points:
+        column = (round(x), round(z))
+        top = surface_of(now, *column)
+        assert top >= surface_of(start, *column), ("the surface is restored", column, top)
+        roof = round(y) + roof_over_line
+        for over in (roof + 1, roof + 2):
+            assert now.get((column[0], over, column[1]), AIR)["block"] in GROUND, (column, over)
+
+
+# Once a fill is built, a plan that would put it again says that it leaves those cells.
+FILLED = ("AE5007", "AE5008")
+
+
+# Each covered line, its radii and where it moves to, straight, on a slant, curved, climbing and
+# climbing around a curve. The upper ends of the climbs lie so high that the earthwork raises the
+# ground over them. A climb moves clear of the columns it stood on, since a column that an
+# earthwork raised keeps its height for a box that stands there again.
+COVERED_LINES = {
+    "straight": (((4, -42, 24), (59, -42, 24)), (), ((4, -42, 32), (59, -42, 32))),
+    "slant": (((4, -42, 12), (59, -42, 34)), (), ((4, -42, 16), (59, -42, 38))),
+    "curve": (((6, -42, 36), (30, -42, 36), (30, -42, 8)), (10,),
+              ((10, -42, 38), (34, -42, 38), (34, -42, 10))),
+    "climb": (((4, -46, 8), (59, -39, 22)), (), ((4, -46, 28), (59, -39, 42))),
+    "climbing_curve": (
+        ((4, -45, 40), (18, -43, 40), (24, -43, 40), (24, -43, 30), (24, -40, 8)), (0, 6, 0),
+        ((34, -45, 40), (48, -43, 40), (54, -43, 40), (54, -43, 30), (54, -40, 8))),
+}
+
+
+def a_covered_line(shape, runtime, target):
+    """A covered tunnel and an earthwork over it are solved and built together, solved again with
+    the same answer, moved, which restores the ground it left, and moved back."""
+    path, radius, moved = COVERED_LINES[shape]
+    level = len({y for _, y, _ in path}) == 1
+    kit = ('kit = "urban_infrastructure:kits/modern_concrete.aekit"',) if shape == "slant" else ()
+
+    def design(line):
+        return tunnel(line, "type = std_covered", *kit, radius=radius)
+
+    with private_site(target) as site:
+        ground = Ground(runtime, site, flat)
+        ground.write(design(path))
+        ground.write(earthwork(), "grade.ae")
+        first = ground.accept()
+        assert first["tube"].startswith("A covered tunnel of std_covered"), first["tube"]
+        ground.build()
+        built = ground.now()
+        points = centerline(path, radius)
+        look(ground, points, 5, level)
+        covered_ground(ground, points, 5) if level else None
+
+        ground.accept()
+        assert ground.plan(notices=FILLED) == {}, "the earthwork solves to the same answer"
+
+        ground.write(design(moved))
+        ground.accept()
+        ground.build(notices=FILLED)
+        with private_site(target) as other:
+            alone = Ground(runtime, other, flat)
+            alone.write(design(moved))
+            alone.write(earthwork(), "grade.ae")
+            alone.accept()
+            alone.build()
+            left = differences(alone.now(), ground.now())
+            assert left == [], ("the old ground is back", len(left), left[:12])
+
+        ground.write(design(path))
+        ground.accept()
+        ground.build(notices=FILLED)
+        left = differences(built, ground.now())
+        assert left == [], ("moved back", len(left), left[:12])
+
+        if shape == "straight":
+            # Deleting the two leaves their blocks, and their solved files leave with them.
+            for name in ("tube", "grade"):
+                (site / ("tunnel.ae" if name == "tube" else name + ".ae")).unlink()
+                for file in (site / "data/solved").glob(name + ".*"):
+                    file.unlink()
+            assert ground.plan(notices=FILLED) == {}
+    print(f"covered a {shape} tunnel with an earthwork, moved it and moved it back")
+
+
+def a_box_under_shallow_ground(runtime, target):
+    """The tunnel alone plans the box and its clear space and leaves the ground over the roof. An
+    earthwork solved over the built tunnel leaves the same world as one solved with the tunnel
+    before either stood, and puts a block of ground over the dip."""
+    path = ((4, -41, 24), (59, -41, 24))
+    design = tunnel(path, "type = std_covered")
+    with private_site(target) as site:
+        ground = Ground(runtime, site, hollow)
+        ground.write(design)
+        ground.write(earthwork(), "grade.ae")
+        ground.accept()
+        ground.build()
+        together = ground.now()
+
+    with private_site(target) as site:
+        ground = Ground(runtime, site, hollow)
+        ground.write(design)
+        ground.accept()
+        alone = ground.build()
+        # Only natural ground is taken, and nothing over the roof.
+        assert all(before["block"] in NATURAL for before, _ in alone.values())
+        roof = -41 + 9
+        assert not [at for at in alone if at[1] > roof], "the ground over the roof stands"
+        look(ground, centerline(path), 5, True)
+
+        ground.write(earthwork(), "grade.ae")
+        ground.accept()
+        raised = ground.build(notices=FILLED)
+        covered_ground(ground, centerline(path), 5)
+        assert all(to["block"] in GROUND for _, to in raised.values()), raised
+        assert surface_of(ground.now(), 30, 24) == SURFACE
+        assert surface_of(ground.now(), 10, 24) == SURFACE
+        other = differences(together, ground.now())
+        assert other == [], ("the same answer over the built tunnel", len(other), other[:12])
+        ground.accept()
+        assert ground.plan(notices=FILLED) == {}
+    print("covered a box under shallow ground and solved the earthwork again over it")
+
+
+# Covered where the ground is thin, bored where it is not.
+EITHER_WAY = """tunnel_type either_way {
+  method = either
+  lining = [
+    { part = lining },
+    { part = lining where = roof },
+    { part = invert where = floor }
+  ]
+  rib = tunnel_rib
+}
+"""
+
+
+def hill(land):
+    """Flat ground a block lower than a covered tunnel needs, under a hill in the middle that rises
+    a block for each block."""
+    land.ground(lambda x, z: -32 + max(0, min(x - 15, 48 - x, 6)), lambda x, z: -36)
+
+
+def bored_between_two_covered_ends(runtime, target):
+    """A tunnel of a type that goes either way is covered at both ends and bored under the hill
+    between them. An earthwork at each portal fits it, with its edge where the tunnel asks nothing."""
+    path = ((4, -42, 24), (59, -42, 24))
+    design = EITHER_WAY + tunnel(path, "type = either_way")
+    with private_site(target) as site:
+        ground = Ground(runtime, site, hill)
+        ground.write(design)
+        ground.write(earthwork("grade", (0, -62, 8), (31, -12, 40)), "grade.ae")
+        ground.write(earthwork("grade_far", (32, -62, 8), (63, -12, 40)), "grade_far.ae")
+        summary = ground.accept()["tube"]
+        assert "Method by station: 0 to 11: covered, 12 to 43: bored, 44 to 55: covered." \
+            in summary, summary
+        cells = ground.build()
+        look(ground, centerline(path), 5, True)
+        now = ground.now()
+        for x in (4, 10, 15, 48, 59):
+            assert surface_of(now, x, 24) == -31, ("raised over a thin roof", x)
+        assert surface_of(now, 30, 24) == -26, "the hill stands"
+        assert cells
+        ground.accept()
+        assert ground.plan(notices=FILLED) == {}
+    print("covered both ends of a tunnel that is bored under a hill, with an earthwork at each")
+
+
+def one_opening_in_a_column(runtime, target):
+    """An earthwork that fits a covered tunnel and a second that crosses over it stops at
+    Earthworks' one opening in a column."""
+    def deep(land):
+        land.ground(lambda x, z: -22, lambda x, z: -30)
+
+    lower = tunnel(((4, -50, 24), (59, -50, 24)), "type = std_covered")
+    over = tunnel(((30, -36, 4), (30, -36, 44)), "type = std_covered").replace("tube", "over")
+    with private_site(target) as site:
+        ground = Ground(runtime, site, deep)
+        ground.write(lower)
+        ground.accept()
+        ground.write(over, "over.ae")
+        ground.accept()
+        ground.stops(earthwork(fits=("tube", "over")), "conflicts with an earlier opening",
+                     name="grade.ae")
+    print("stopped a second tunnel over a first at Earthworks' one opening in a column")
+
+
+def a_covered_road(runtime, target):
+    """A covered tunnel carries a road under shallow ground. An earthwork that fits the tunnel, or
+    the tunnel and the road, puts the ground back over both."""
+    road = ('road road {\n  line = [[4, -42, 24], [59, -42, 24]]\n  width = 5\n'
+            '  kit = "kits/road.aekit"\n}\n')
+    design = "tunnel tube {\n  carries = road\n  type = std_covered\n}\n"
+    with private_site(target) as site:
+        ground = Ground(runtime, site, flat, uses=ROADS)
+        ground.write(road, "road.ae")
+        ground.write(design)
+        ground.write(earthwork(), "grade.ae")
+        ground.accept()
+        ground.build()
+        points = [(x, -42, 24) for x in range(4, 60)]
+        look(ground, points, 5, True)
+        covered_ground(ground, points, 5)
+        ground.accept()
+        assert ground.plan(notices=FILLED) == {}
+
+        ground.write(earthwork(fits=("tube", "road")), "grade.ae")
+        ground.accept()
+        assert ground.plan(notices=FILLED) == {}, "fitting the road too changes nothing"
+    print("covered a road, with an earthwork that fits the tunnel, then the road too")
+
+
+def water_over_a_box(runtime, target):
+    """A pond over a box with cover enough is left as it is. Where the ground under it is thin, the
+    tunnel solves and the earthwork stops, since it keeps the shore."""
+    path = ((4, -42, 24), (59, -42, 24))
+
+    def pond(bed):
+        def shaped(land):
+            flat(land)
+            land.water((24, 39), (16, 32), SURFACE, lambda x, z: bed)
+
+        return shaped
+
+    for bed, stops in ((-31, False), (-33, True)):
+        with private_site(target) as site:
+            ground = Ground(runtime, site, pond(bed))
+            ground.write(tunnel(path, "type = std_covered"))
+            ground.accept()
+            ground.write(earthwork(), "grade.ae")
+            if stops:
+                ground.stops(earthwork(), "Keep the shore", name="grade.ae")
+                continue
+            ground.accept()
+            ground.build()
+            look(ground, centerline(path), 5, True)
+            water = {at for at, one in ground.start.items() if one["block"] == "minecraft:water"}
+            now = ground.now()
+            assert water and all(now[at]["block"] == "minecraft:water" for at in water)
+    print("left a pond over a box, and stopped the earthwork at one over a thin roof")
+
+
 TUNNEL_CHECKS = (
+    *(functools.partial(a_covered_line, shape) for shape in COVERED_LINES),
+    a_box_under_shallow_ground,
+    bored_between_two_covered_ends,
+    one_opening_in_a_column,
+    a_covered_road,
+    water_over_a_box,
     *(functools.partial(a_bored_line, shape) for shape in LINES),
     functools.partial(the_ridge, "own path"),
     functools.partial(the_ridge, "carried road"),

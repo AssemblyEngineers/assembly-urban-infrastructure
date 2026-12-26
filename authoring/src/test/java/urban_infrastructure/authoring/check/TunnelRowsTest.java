@@ -1,6 +1,8 @@
 package urban_infrastructure.authoring.check;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.check.HandBuilt.assertOnly;
 import static urban_infrastructure.authoring.check.HandBuilt.at;
 import static urban_infrastructure.authoring.check.HandBuilt.failed;
@@ -36,6 +38,8 @@ final class TunnelRowsTest {
       new ArrayList<>(
           List.of(
               new CheckBore.Mouth(at(0, 9, 0), -1, 0), new CheckBore.Mouth(at(10, 9, 0), 1, 0)));
+  private final Map<Position, CheckBore.Covered> covered = new HashMap<>();
+  private final Set<Position> flooded = new HashSet<>();
 
   private TunnelRowsTest bored() {
     for (long x = 0; x <= 10; x++) {
@@ -59,7 +63,7 @@ final class TunnelRowsTest {
     var cells = new HashMap<Position, LoweredCell>();
     lining.forEach(
         (where, part) -> cells.put(where, new LoweredCell(part.content(), Optional.of(part))));
-    var bore = new CheckBore(columns, 3, mouths, 5, 2, planned);
+    var bore = new CheckBore(columns, 3, mouths, 5, 2, planned, List.copyOf(covered.values()));
     var natural =
         Set.of(
             "minecraft:air",
@@ -84,7 +88,7 @@ final class TunnelRowsTest {
             Set.of(),
             Set.of(),
             Set.of(),
-            Set.of(),
+            flooded,
             Set.of(),
             Set.of(),
             Optional.of(bore)));
@@ -319,5 +323,129 @@ final class TunnelRowsTest {
     test.world.put(at(5, 15, 0), state("minecraft:gravel"));
 
     assertEquals(Map.of(), failed(test.check()));
+  }
+
+  @Test
+  void aThinColumnPassesWhereTheGroundItAsksForMakesUpTheCover() {
+    TunnelRowsTest test = tunnel().ground(14).cover(15);
+
+    assertEquals(Map.of(), failed(test.check()));
+  }
+
+  @Test
+  void aColumnThatAsksForTooLittleGroundFailsTheCover() {
+    TunnelRowsTest test = tunnel().ground(14).cover(15);
+    test.covered.put(at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 14, 10, 12));
+
+    assertOnly(test.check(), "cover", at(5, 13, 0));
+  }
+
+  @Test
+  void aColumnWithoutAnAskIsHeldToTheGroundThatStands() {
+    TunnelRowsTest test = tunnel().ground(14).cover(15);
+    test.covered.remove(at(5, 0, 0));
+
+    assertOnly(test.check(), "cover", at(5, 13, 0));
+  }
+
+  @Test
+  void waterOverTheRoofIsFilledOnlyWhereNoGroundLiesOverIt() {
+    TunnelRowsTest pond = tunnel().ground(13).cover(15);
+    pond.world.put(at(5, 14, 0), state("minecraft:water"));
+    assertEquals(Map.of(), failed(pond.check()));
+
+    TunnelRowsTest pocket = tunnel().ground(16).cover(17);
+    pocket.world.put(at(5, 14, 0), state("minecraft:water"));
+    assertOnly(pocket.check(), "cover", at(5, 13, 0));
+  }
+
+  @Test
+  void aCoveredColumnPassesNothingOverThatABoredOneDoes() {
+    TunnelRowsTest test = tunnel().ground(16);
+    test.world.put(at(5, 14, 0), state("minecraft:air"));
+    assertEquals(Map.of(), failed(test.check()));
+
+    test.cover(16);
+    assertOnly(test.check(), "cover", at(5, 13, 0));
+  }
+
+  @Test
+  void aLeafOrAPlantInACoveredColumnIsFilledLikeAir() {
+    for (String block : List.of("oak_leaves", "short_grass")) {
+      TunnelRowsTest test = tunnel().ground(14).cover(15);
+      test.world.put(at(5, 15, 0), state("minecraft:" + block));
+      assertEquals(Map.of(), failed(test.check()), block);
+    }
+  }
+
+  @Test
+  void waterThatTheTunnelLetIntoTheOpeningIsNoneOfAForeignBlock() {
+    TunnelRowsTest test = tunnel().ground(17).cover(17);
+    test.covered.put(at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 17, 10, 14));
+    test.flooded.add(at(5, 14, 0));
+    test.world.put(at(5, 14, 0), state("minecraft:water"));
+
+    assertFalse(failed(test.check()).containsKey("opening_kept"));
+  }
+
+  @Test
+  void theLowestCellOfAnOpeningIsLookedAt() {
+    TunnelRowsTest test = tunnel().ground(16).cover(16);
+    test.covered.put(at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 16, 8, 12));
+    test.lining.remove(at(5, 9, 0));
+    test.world.put(at(5, 8, 0), state("minecraft:stone_bricks"));
+
+    assertTrue(failed(test.check()).getOrDefault("opening_kept", List.of()).contains(at(5, 8, 0)));
+  }
+
+  @Test
+  void aBlockInTheOpeningThatIsNoneOfTheTunnelsFailsIt() {
+    TunnelRowsTest test = tunnel().ground(17).cover(17);
+    test.covered.put(at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 17, 10, 14));
+
+    assertOnly(test.check(), "opening_kept", at(5, 14, 0));
+  }
+
+  @Test
+  void aClearCellOutsideTheOpeningFailsIt() {
+    TunnelRowsTest test = tunnel().ground(16).cover(16);
+    test.covered.put(at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 16, 10, 11));
+
+    assertOnly(test.check(), "opening_kept", at(5, 12, 0));
+  }
+
+  @Test
+  void anOpeningOfOneBlockOrARoofOfOneFailsIt() {
+    TunnelRowsTest low = tunnel().ground(16).cover(16);
+    low.covered.put(at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 16, 12, 12));
+    assertEquals(Set.of("opening_kept"), failed(low.check()).keySet());
+
+    TunnelRowsTest roof = tunnel().ground(16).cover(16);
+    roof.covered.put(at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 13, 10, 12));
+    assertEquals(Set.of("cover", "opening_kept"), failed(roof.check()).keySet());
+  }
+
+  /// Ends the stone at a height, with air over it.
+  private TunnelRowsTest ground(long top) {
+    for (long x = 0; x <= 10; x++) {
+      for (long z = -2; z <= 2; z++) {
+        for (long y = top + 1; y <= 101; y++) {
+          world.put(at(x, y, z), state("minecraft:air"));
+        }
+      }
+    }
+    return this;
+  }
+
+  /// Asks for ground up to a height over every column, with the clear space open.
+  private TunnelRowsTest cover(long top) {
+    for (long x = 0; x <= 10; x++) {
+      for (long z = -2; z <= 2; z++) {
+        boolean open = Math.abs(z) < 2;
+        covered.put(
+            at(x, 0, z), new CheckBore.Covered(at(x, 0, z), top, open ? 10 : 1, open ? 12 : 0));
+      }
+    }
+    return this;
   }
 }

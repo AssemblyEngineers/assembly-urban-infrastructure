@@ -104,8 +104,15 @@ final class StructureRecord {
     if (fixtures) {
       showFirstWhereFilled(read, shown);
     }
+    showAirWhereFilledOver(read, written, shown);
     history = shown.isEmpty() ? read : history(new Reread(problem, shown), replaceable);
     originals.keySet().forEach(this::follow);
+    originals.keySet().stream()
+        .filter(at -> givenUp(history, at))
+        .forEach(at -> {
+          followed.put(at, AIR);
+          written.remove(at);
+        });
     if (fixtures) {
       originals.keySet().forEach(this::leaveNoHalfPlant);
     }
@@ -331,6 +338,37 @@ final class StructureRecord {
     if (!whole) {
       followed.put(at, AIR);
     }
+  }
+
+  /// Whether a cell held a half of a plant that the last solve gave up: the formation claims air
+  /// there, the history still names the plant, and the plant no longer stands.
+  private boolean givenUp(GroundHistory read, Position at) {
+    BlockState claimed = originals.get(at);
+    // Fixtures give up no half, and leave air at a lone one for a reason of their own.
+    if (fixtures || claimed == null || !claimed.block().equals(AIR.block())) {
+      return false;
+    }
+    String first = read.originalBlock(at);
+    return TwoBlockPlants.DRY.contains(first)
+        && now(at).filter(there -> there.block().equals(first)).isEmpty();
+  }
+
+  /// Has the history shown the air that it left in a given up upper half that something fills now,
+  /// such as the ground of an earthwork. It then lets the cell go as half of a plant that it owes,
+  /// and leaves what is there alone, where it would otherwise stop at a changed block.
+  private void showAirWhereFilledOver(
+      GroundHistory read, Set<Position> written, Map<Position, BlockState> shown) {
+    written.stream()
+        .filter(at -> givenUp(read, at) && givenUp(read, new Position(at.x(), at.y() - 1, at.z())))
+        .filter(at -> now(at).filter(there -> !there.block().equals(AIR.block())).isPresent())
+        .forEach(at -> shown.put(at, AIR));
+  }
+
+  /// Remembers both halves of a plant as air before the structure, where it gives up the upper one
+  /// to what an earthwork puts there. A plant comes back whole or not at all.
+  void giveUp(Position upper) {
+    followed.put(upper, AIR);
+    followed.put(new Position(upper.x(), upper.y() - 1, upper.z()), AIR);
   }
 
   private static boolean fluid(String block) {

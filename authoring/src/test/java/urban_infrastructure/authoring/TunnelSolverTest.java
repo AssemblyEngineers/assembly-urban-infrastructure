@@ -125,14 +125,6 @@ final class TunnelSolverTest {
   }
 
   @Test
-  void aCoveredTypeIsNotBuiltYet() {
-    BridgeSite site = tunnel();
-    site.bridge.put("type", "std_covered");
-
-    assertStops(site, "covered tunnels are not built yet", "type");
-  }
-
-  @Test
   void stopsAtTheStationWhereTheCoverIsThinnerThanMinCover() {
     BridgeSite site = tunnel();
     site.ground = (x, _) -> x == 30 ? 74 : 90;

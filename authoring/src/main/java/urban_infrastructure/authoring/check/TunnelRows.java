@@ -9,13 +9,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
 /// The rows of a tunnel, beside those of each structure: the lining closes the clear space, the
-/// clear space is empty, the ground over it is thick enough, no water or lava gets in and no block
-/// is left to fall.
+/// clear space is empty, the ground over it is thick enough, what a covered stretch asks of an
+/// earthwork is what it can keep, no water or lava gets in and no block is left to fall.
 final class TunnelRows {
   private static final Pattern FALLING =
       Pattern.compile(
@@ -40,8 +42,14 @@ final class TunnelRows {
               TunnelRows::open),
           new CheckRow(
               "cover",
-              "Over the lining lie as many solid blocks as min_cover asks.",
+              "Over the lining lie as many solid blocks as min_cover asks, where a covered column has"
+                  + " them once the ground is at the height it asks for.",
               TunnelRows::thin),
+          new CheckRow(
+              "opening_kept",
+              "Each covered column opens the clear space under a roof of two or more, and nothing in"
+                  + " the opening is anything but the tunnel's own cells or air.",
+              TunnelRows::unopened),
           new CheckRow(
               "liquid_kept_out",
               "No water or lava stands in the clear space or would run into it.",
@@ -187,13 +195,94 @@ final class TunnelRows {
     for (Position at : touched) {
       tops.merge(new Position(at.x(), 0, at.z()), at.y(), Math::max);
     }
+    Map<Position, CheckBore.Covered> asks = asks(cells);
     var thin = new ArrayList<Position>();
     tops.forEach((column, top) -> {
-      if (!covered(cells, column, top)) {
+      CheckBore.Covered ask = asks.get(column);
+      if (ask == null ? !covered(cells, column, top) : !backfilled(cells, ask, top)) {
         thin.add(new Position(column.x(), top, column.z()));
       }
     });
     return thin;
+  }
+
+  /// The cells of a covered column that an earthwork could not keep as its opening: a clear cell
+  /// outside the opening, anything in the opening that is no air and none of the tunnel's, and an
+  /// opening or a roof under two blocks high.
+  private static List<Position> unopened(CheckCells cells) {
+    Map<Position, CheckBore.Covered> asks = asks(cells);
+    var unopened = new TreeSet<Position>();
+    for (Position at : clear(cells)) {
+      CheckBore.Covered ask = asks.get(new Position(at.x(), 0, at.z()));
+      if (ask != null && (at.y() < ask.from() || at.y() > ask.to())) {
+        unopened.add(at);
+      }
+    }
+    for (CheckBore.Covered ask : asks.values()) {
+      if (ask.from() > ask.to()) {
+        continue;
+      }
+      if (ask.to() - ask.from() < 1 || ask.top() - ask.to() < 2) {
+        unopened.add(new Position(ask.at().x(), ask.from(), ask.at().z()));
+      }
+      for (long y = ask.from(); y <= ask.to(); y++) {
+        var at = new Position(ask.at().x(), y, ask.at().z());
+        boolean kept = cells.set().containsKey(at) || cells.request().flooded().contains(at);
+        if (!kept && !empty(cells, at)) {
+          unopened.add(at);
+        }
+      }
+    }
+    return List.copyOf(unopened);
+  }
+
+  private static Map<Position, CheckBore.Covered> asks(CheckCells cells) {
+    var asks = new TreeMap<Position, CheckBore.Covered>();
+    bore(cells).covered().forEach(column -> asks.put(column.at(), column));
+    return asks;
+  }
+
+  /// The highest natural rock or soil over a column's highest cell and no higher than it asks for,
+  /// which is what an earthwork leaves as it is.
+  private static long ground(CheckCells cells, CheckBore.Covered ask, long top) {
+    for (long y = ask.top(); y > top; y--) {
+      var at = new Position(ask.at().x(), y, ask.at().z());
+      Optional<BlockState> there = cells.block(at).filter(CheckBore::covers);
+      if (there.filter(state -> natural(cells, state)).isPresent()) {
+        return y;
+      }
+    }
+    return top;
+  }
+
+  private static boolean natural(CheckCells cells, BlockState state) {
+    return cells.request().world().natural().test(state.block());
+  }
+
+  /// Whether the ground over a covered column is as thick as is asked once an earthwork has run:
+  /// that many solid blocks lie on each other directly over its highest cell. What the earthwork
+  /// fills from the ground up to the height asked for counts as solid, and natural ground above
+  /// that height does not, since the earthwork cuts it. Nothing is passed over, since the ground
+  /// over a gap would hang over the open cut. The surface of a crossed roadway is the last block
+  /// that counts.
+  private static boolean backfilled(CheckCells cells, CheckBore.Covered ask, long top) {
+    long least = bore(cells).minCover();
+    long ground = ground(cells, ask, top);
+    long count = 0;
+    for (long y = top + 1; count < least; y++) {
+      var at = new Position(ask.at().x(), y, ask.at().z());
+      if (bore(cells).planned().contains(at)) {
+        return count + 1 >= least;
+      }
+      Optional<BlockState> there = cells.block(at);
+      boolean filled = y <= ask.top() && (y > ground || ask.refilled().contains(y));
+      boolean cut = y > ask.top() && there.filter(state -> natural(cells, state)).isPresent();
+      if (!filled && (cut || there.filter(CheckBore::covers).isEmpty())) {
+        return false;
+      }
+      count++;
+    }
+    return true;
   }
 
   /// Whether the ground over a column's highest cell is as thick as is asked: somewhere over it,

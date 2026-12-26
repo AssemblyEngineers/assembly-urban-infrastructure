@@ -7,7 +7,8 @@ import org.assemblyengine.extension.api.space.Position;
 /// belongs to has no entry, which is a `cover` of [#NONE].
 ///
 /// @param cover the first unbroken run of at least `min_cover` solid blocks over the lining, or the
-///   longest run where none is that long
+///   longest run where none is that long. Of a covered station it is the run from the roof up once
+///   its earthwork has run
 /// @param at the highest cell of the tunnel in the column that has that least, or null
 /// @param under what lies over that run there: a block, [#CAVE] or [#SKY], or null where it is a
 ///   road's surface or the top of the site

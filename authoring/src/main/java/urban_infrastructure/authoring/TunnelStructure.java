@@ -98,8 +98,17 @@ final class TunnelStructure extends StructureDesign {
   /// The clear space, empty until the layout is laid.
   private List<Position> bore = List.of();
 
+  /// What the last solve asked of an earthwork.
+  private final TunnelCover.Asked asked;
+
   /// The ground over the lining, once the site is looked at.
   private TunnelProfile profile;
+
+  /// The covered stretches, once the site is looked at.
+  private TunnelCover cover;
+
+  /// The covered stations with nothing under a column of theirs.
+  private boolean[] unfounded = new boolean[0];
 
   private TunnelStructure(
       Problem problem,
@@ -111,6 +120,7 @@ final class TunnelStructure extends StructureDesign {
       List<Supports.Below> crossed,
       long minCover) {
     this.problem = problem;
+    this.asked = TunnelCover.before(problem.element());
     this.crossed = crossed;
     this.minCover = minCover;
     this.line = line;
@@ -128,8 +138,6 @@ final class TunnelStructure extends StructureDesign {
     StructureLine line = StructureLine.read(problem);
     Name typeName = structure.elementOrDefault(StructureMembers.TYPE);
     StructureType type = StructureType.read(problem, typeName, StructureType.Kind.TUNNEL);
-    requireBored(structure, line, type);
-
     OptionalLong clearWidth = member(structure, line, Tunnel.CLEAR_WIDTH, 1, WIDEST);
     OptionalLong minCover = member(structure, line, Tunnel.MIN_COVER, 2, MOST_COVER);
     boolean carries = structure.has(StructureMembers.CARRIES.name());
@@ -179,19 +187,6 @@ final class TunnelStructure extends StructureDesign {
         carried,
         StructureCrossings.read(problem, Tunnel.CROSSES, line, ""),
         minCover.orElse(type.minCover()));
-  }
-
-  private static void requireBored(Element structure, StructureLine line, StructureType type) {
-    if (type.method().equals("covered")) {
-      throw refuse(
-          structure,
-          line,
-          StructureMembers.TYPE,
-          "The tunnel type "
-              + type.name().text()
-              + " is covered, and covered tunnels are not built yet. Use a bored type, such as"
-              + " std_bored.");
-    }
   }
 
   private static OptionalLong member(
@@ -364,7 +359,13 @@ final class TunnelStructure extends StructureDesign {
             List.of(mouth(line.first(), -1), mouth(line.last(), 1)),
             width + 2,
             minCover,
-            planned));
+            planned,
+            cover.columns().stream().map(TunnelStructure::covered).toList()));
+  }
+
+  private static CheckBore.Covered covered(TunnelCover.Column column) {
+    return new CheckBore.Covered(
+        column.at(), column.top(), column.from(), column.to(), column.refilled());
   }
 
   /// The stations within `near` of a column along x and z, in order along the line.
@@ -442,16 +443,33 @@ final class TunnelStructure extends StructureDesign {
     return carried;
   }
 
-  /// Stops at a build in the tunnel's way, at a void that is longer than the type allows and where
-  /// the ground over the lining is thinner than it has to be.
+  /// Stops at a build in the tunnel's way, at a void that is longer than a bored stretch may run
+  /// through, where the ground over the lining is thinner than it has to be and cannot be made up,
+  /// and where a covered stretch asks for what an earthwork cannot keep.
   @Override
   void requireSite(
       StructureContext context, StructureRecord record, TypeLayout layout, Lowered lowered) {
     var survey = new TunnelSurvey(context, record, crossed, bore, lowered);
     survey.requireClear(context.subject());
-    survey.requireShortVoids(context.subject(), type.spec().tunnel().maxVoid(), type.name().text());
-    profile = survey.profile(minCover);
+    TunnelProfile natural = survey.profile(minCover);
+    cover = TunnelCover.of(survey, natural, type.method(), minCover, asked);
+    survey.requireShortVoids(
+        context.subject(), type.spec().tunnel().maxVoid(), type.name().text(), cover::covered);
+    unfounded = survey.unfounded(cover::covered);
+    profile = cover.after(natural);
     requireCover(context);
+    cover.require(context.subject(), survey, line);
+  }
+
+  @Override
+  protected void claim(StructureFormation formation, TypeLayout layout, Lowered lowered) {
+    cover.claim(formation);
+  }
+
+  /// The half of a plant over the roof of a covered column, where an earthwork puts the ground.
+  @Override
+  boolean givesUp(Position half) {
+    return cover.over(half);
   }
 
   private void requireCover(StructureContext context) {
@@ -483,12 +501,15 @@ final class TunnelStructure extends StructureDesign {
     throw new Refusal(reason, new Box(above, above)).at(line.source());
   }
 
-  /// The length, the least cover and where it is, and the cover along the line.
+  /// The length, the least cover and where it is, and the cover along the line. Of a tunnel with a
+  /// covered stretch it also says the method of each stretch and the ground that it asks for, and
+  /// there the cover is what it is once an earthwork has put that ground.
   @Override
   protected String summary(TypeLayout layout, List<Position> felled) {
     int length = line.last() - line.first() + 1;
     int station = profile.thinnest();
-    return "A bored tunnel of "
+    return opening()
+        + " tunnel of "
         + type.name().text()
         + ", "
         + length
@@ -500,8 +521,52 @@ final class TunnelStructure extends StructureDesign {
         + StructureBlocks.told(profile.at()[station])
         + "."
         + (felled.isEmpty() ? "" : " Trees felled: " + felled.size() + ".")
+        + (cover.any() ? covering() : "")
         + " Cover by station: "
         + profile.told()
         + ".";
+  }
+
+  private String opening() {
+    if (!cover.any()) {
+      return "A bored";
+    }
+    return type.method().equals("covered") ? "A covered" : "A";
+  }
+
+  private String covering() {
+    var covering = new StringBuilder(" Method by station: ").append(cover.methods()).append('.');
+    String needed = cover.needed();
+    if (!needed.isEmpty()) {
+      covering
+          .append(" An earthwork that lists it in fits puts the ground over each covered stretch,")
+          .append(" up to Y by station: ")
+          .append(needed)
+          .append('.');
+    }
+    String over = stretches(unfounded);
+    if (!over.isEmpty()) {
+      covering.append(" Nothing is under the box at stations ").append(over).append('.');
+    }
+    return covering.toString();
+  }
+
+  /// The runs of stations that are marked, such as `3, 5 to 9`.
+  private static String stretches(boolean[] marked) {
+    var told = new StringBuilder();
+    int from = -1;
+    for (int station = 0; station <= marked.length; station++) {
+      boolean in = station < marked.length && marked[station];
+      if (in && from < 0) {
+        from = station;
+      } else if (!in && from >= 0) {
+        told.append(told.isEmpty() ? "" : ", ").append(from);
+        if (station - 1 > from) {
+          told.append(" to ").append(station - 1);
+        }
+        from = -1;
+      }
+    }
+    return told.toString();
   }
 }

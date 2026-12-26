@@ -937,9 +937,10 @@ cave over the roof are passed over, and the count starts anew above them. Water,
 that does not fill its cell and the top of the site end the count. `max_void` is about something
 else: the stations in a row where the bore itself runs through a void.
 
-The [`tunnel`](../README.md#tunnels) kind bores a type with `method = bored` or `either`. It does not
-build covered tunnels or portals yet, so a type with `method = covered` stops the solve and both ends
-are left flush.
+The [`tunnel`](../README.md#tunnels) kind bores a type with `method = bored`, builds a type with
+`method = covered` as a [box under restored ground](../README.md#covered-tunnels), and chooses
+between the two by station for `either`. It does not build portals yet, so both ends are left
+flush.
 
 ### Lining
 

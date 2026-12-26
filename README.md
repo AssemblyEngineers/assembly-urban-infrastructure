@@ -6,7 +6,7 @@ buildings, such as bridges, tunnels, retaining walls and sewers. It builds on
 ground around them. A design can hold structure types today (`bridge_type`, `wall_type` and
 `tunnel_type`), and [the library](#the-library) has 13 of them. Two kinds of structure build from
 them so far: the [`bridge`](#bridges), on piers, bents or a beam, on an arch, between trusses or
-hung from cables, and the [`tunnel`](#tunnels), bored through rock and lined. The Engine part also
+hung from cables, and the [`tunnel`](#tunnels), bored through rock or built as a covered box, and lined. The Engine part also
 holds
 [the members every kind of structure shares](#the-members-of-a-structure), and the authoring part
 [lays a type out](#laying-out-a-structure-type) for such a kind. The entry class of the authoring
@@ -1503,7 +1503,8 @@ ground where it stood.
 
 ## Tunnels
 
-A `tunnel` is a bore cut through rock under a line, lined, with the ground above left alone. It takes
+A `tunnel` is a lined passage under a line. It is bored through rock with the ground above left
+alone, or built as a [covered box](#covered-tunnels) with the ground put back over it. It takes
 [the members of a structure](#the-members-of-a-structure) and these.
 
 | Member | Type | Meaning |
@@ -1521,10 +1522,9 @@ tunnel adit {
 }
 ```
 
-`type` is a tunnel type, `std_bored` by default. Covered tunnels are not built yet, so a type with
-`method = covered` stops the solve, and one with `method = either` is bored all along and stops where
-the cover is too thin. Portals are not built yet either: both ends are left flush, whatever portal the
-type gives.
+`type` is a tunnel type, `std_bored` by default. Its `method` says how the tunnel is built:
+`bored`, `covered` or `either`. Portals are not built yet: both ends are left flush, whatever portal
+the type gives.
 
 The clear space starts one block over the line, so a path gives the floor that traffic stands on, and
 a tunnel that carries a road takes the road's heights. The lining goes round it in the layers of
@@ -1547,15 +1547,19 @@ length.
 The review gives the length, the least cover and where it is, and the cover by station, with stations
 counted from the start of the tunnel. Cover is the first run of at least `min_cover` solid blocks on
 each other over the lining, natural or built, or the longest run where none is that long. Air, logs,
-leaves, plants and what grows in a dry cave, such as vines, pointed dripstone and cobwebs, are passed
-over, and the count starts anew above them. Water, lava, any other block that does not fill its cell,
-such as a torch or a rail, and the top of the site end the count. The surface of a road in `crosses` counts whether it is built yet or
-not, and is the last block that does.
+leaves, plants and what grows in a dry cave, such as vines, pointed dripstone and cobwebs, are
+passed over, and the count starts anew above them. Water, lava, any other block that does not fill
+its cell, such as a torch or a rail, and the top of the site end the count. The surface of a road in
+`crosses` counts whether it is built yet or not, and is the last block that does. A covered station
+is given the cover it has once its earthwork has run: the solid blocks that lie on each other from
+the roof up. Nothing is passed over there, since the ground over a gap would hang over the open cut.
 
 A solve stops for these, and names the block or the stations:
 
-* a station with less cover than `min_cover`, water or an open pit over a thin roof among them.
-  The stop names what cut the count short
+* a station with less cover than `min_cover`, water or an open pit over a thin roof of a bore among
+  them. The stop names what cut the count short. A covered station stops only where no earthwork can
+  make the cover up: where natural ground lies over a gap above its roof, or where a road in
+  `crosses` passes too close over it
 * a block that somebody built where the lining or the clear space would be. Where such a block is
   ground on this site, list it in `extra_natural` of `settings earthworks`, which also makes it bear
   for supports across the site
@@ -1564,13 +1568,15 @@ A solve stops for these, and names the block or the stations:
 * a log that [no grown leaf touches](#trees-plants-and-the-ground-under-a-bridge) in the way
 * a cave or other void longer than the type's [`max_void`](docs/types.md#tunnel-types) stations, 32
   by default. A shorter one is lined straight through as a tube that stands by itself, and nothing
-  around it is filled
+  around it is filled. A covered station does not count, since its box stands by itself. The review
+  names the covered stations that have nothing under them
 * water or lava that would run into the finished tunnel, such as at a mouth. Water that the bore
   passes through is lined out, and a liquid that only stands against the lining stays. Lava in the way
   of the lining or the clear space stops the solve, since a structure may not replace it
 * a falling block that would be left with nothing under it. One that rests on the lining stays
 * a line that passes over itself with no block between the two clear spaces. Passes at one level
-  join into one wider room
+  join into one wider room. A covered stretch may not pass over itself at all
+* a covered column that needs ground above the top of the site
 
 The solver records what it cuts in
 `data/stores/urban_infrastructure/<name>/ground.aeground`, as for a
@@ -1584,6 +1590,86 @@ have to be rolled back before anything on the site can be planned again.
 
 An earthwork that fits a tunnel is not told to keep the ground over it. A pad or a cut that goes over
 the tunnel can leave less than `min_cover`, and the tunnel's next solve then stops at that station.
+
+### Covered tunnels
+
+A covered tunnel is a box in the ground with the ground put back over it, for a line too shallow to
+bore. A type with `method = covered`, such as `std_covered`, is covered all along. One with
+`method = either` is covered at each station with less cover than `min_cover` and bored at the
+others, and the review names each stretch and its method. The cover that decides is a bored
+station's, so it bores under a dry cave where the ground above the cave is thick enough.
+
+The tunnel lays the clear space and the lining as a bored one does, takes the same ground, and
+leaves what is over the roof resting on the box. From above the roof it takes only what cannot stay
+once the roof replaces the block under it: snow and plants, the upper half of a two-block plant among
+them. None of that comes back.
+
+The rest is an earthwork's. Solve the tunnel, then an
+[Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks) earthwork that lists it in
+`fits`, with `areas` around the covered stretches.
+
+```text
+tunnel underpass {
+  path = [[24, -42, 24], [80, -42, 24]]
+  clear_width = 5
+  type = std_covered
+}
+
+earthwork cover {
+  areas = [{ box = { min = [16, -62, 8] max = [96, -12, 40] } }]
+  fits = [underpass]
+}
+```
+
+The tunnel's `formation` asks the earthwork for two things in each column of a covered stretch:
+
+* The height of the ground. It is the column's natural ground, where the cover over the roof is
+  `min_cover` already, and else as much over the highest block of its station as makes up the cover.
+  It is counted from the roof up, so that logs, leaves and plants are no ground. A column that asks
+  for its ground as it is has a face on each side, so the earthwork changes nothing beside it. One
+  that asks for more has none, so the fill slopes down from it.
+* An opening over the clear space, which the earthwork keeps empty, so that solving it again over the
+  built tunnel gives the same answer.
+
+Under the surface of a road in `crosses` a column never asks for ground at or above the road. Where
+the cover is there already it asks for nothing, and where it lacks, for the ground directly under
+the road, which the road's own solve asks for too. So a box under a street solves together with the
+road and an earthwork that lists both in `fits`.
+
+The ground that an earthwork put over a box reads as ground from then on, since the tunnel can't tell
+it from any other. So a column that was raised keeps its height while the tunnel still stands on it,
+also after the tunnel moved partly along its own columns. With `method = either`, a station that was
+covered stays covered while its ground is no higher than the last solve asked for, also where
+`min_cover` or the line was lowered since. It is bored again once more ground lies over it than
+that, or with `method = bored`.
+
+What Earthworks limits, it limits here:
+
+* A column has one opening. A second tunnel that crosses over a covered one in the same columns
+  stops an earthwork that fits both. A tunnel cannot yet name another in `crosses`, so its own solve
+  does not see the other.
+* A row on an outer column of the areas has to be at the height of the ground there. To fit a tunnel
+  [at its ends only](https://github.com/AssemblyEngineers/assembly-earthworks#fit-a-structure-longer-than-its-earthworks),
+  give each end its own earthwork, whose edge lies where the tunnel is bored or asks for no more
+  than the ground.
+* Sand and gravel fall into air. Where either lies 4 to 8 blocks deep over a box that needs its
+  ground raised, the earthwork stops with "The soil can fall because it has no solid base".
+  Sand 4 deep solves with a `min_cover` of 3 or 4, as does any depth that needs no raise.
+* Some fill slopes of 2 and more stop an earthwork that is solved together with its tunnel, with
+  "The work would leave minecraft:grass_block without support.", since the box that would hold that
+  ground is not built yet. Use a fill slope of 1 or 3/2, or solve and build the tunnel first. Moving
+  such a tunnel stops the same way.
+* A covered line that climbs more steeply than the fill slope can follow stops the earthwork with
+  "The slopes cannot meet here". The default fill slope of 1/3 is flatter than a tunnel that climbs
+  1 in 2, which a fill slope of 1/2 or 1 follows.
+* A road that stands on the ground holds it at its own height. A tunnel that carries a road and
+  rises out of the ground is fitted by an earthwork that lists the tunnel alone in `fits`, since
+  with both it can stop with "conflicts with ground already fixed".
+* Water over a box stops nothing in the tunnel's solve, which stops for water that would run into the
+  clear space. An earthwork stops where it would have to fill standing water over a thin roof, since
+  it keeps the shore by default, and where water touches an opening.
+* Trees over the box go by
+  [Earthworks' rules](https://github.com/AssemblyEngineers/assembly-earthworks#landscape-work).
 
 ## Fixtures
 

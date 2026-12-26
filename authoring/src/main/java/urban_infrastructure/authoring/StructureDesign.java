@@ -95,6 +95,12 @@ public abstract class StructureDesign {
     return alsoNatural();
   }
 
+  /// Whether the plan takes the other half of a two-block plant, which the structure covers one
+  /// half of, without keeping it: the half that stands where an earthwork is asked to put ground.
+  boolean givesUp(Position half) {
+    return false;
+  }
+
   /// Whose rows the check runs. The others ask for what only a kind of this component can give.
   CheckKind check() {
     return CheckKind.STRUCTURE;
