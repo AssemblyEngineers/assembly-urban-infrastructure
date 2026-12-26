@@ -5,8 +5,10 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
@@ -16,9 +18,9 @@ import org.assemblyengine.extension.api.space.Side;
 /// and which part of a chain of `else` parts stands there and which way it faces.
 ///
 /// A part that reaches to neither side has no facing and stands anywhere. One that reaches to one
-/// side is turned toward the roadway, and keeps the way it faces where both sides have one. One
-/// that reaches to both stands only between two. A part that its place does not allow gives way to
-/// its `else`.
+/// side is turned toward the roadway, and where both sides have one, toward the nearer, the line's
+/// own road being the nearest of all. One that reaches to both stands only between two. A part that
+/// its place does not allow gives way to its `else`.
 final class FixtureFacing {
   private FixtureFacing() {}
 
@@ -30,8 +32,13 @@ final class FixtureFacing {
     BOTH
   }
 
-  /// Whether there is roadway on each side of a place, seen along the way its part would face.
-  record Sides(boolean left, boolean right) {}
+  /// How far the roadway is on each side of a place, seen along the way its part would face: the
+  /// blocks straight across to the nearest that counts, [#OWN] for the road of the line itself, or
+  /// [#NONE].
+  record Sides(int left, int right) {
+    static final int OWN = 0;
+    static final int NONE = Integer.MAX_VALUE;
+  }
 
   /// The part of a chain that stands, by its number in the chain, and its forward.
   record Choice(int part, Side forward) {}
@@ -71,24 +78,35 @@ final class FixtureFacing {
   /// @param forward the way a part faces there without this rule
   static Optional<Choice> choose(List<Reach> chain, Sides sides, Side forward) {
     for (int part = 0; part < chain.size(); part++) {
-      Reach reach = chain.get(part);
-      boolean own =
-          switch (reach) {
-            case NEITHER -> true;
-            case LEFT -> sides.left();
-            case RIGHT -> sides.right();
-            case BOTH -> sides.left() && sides.right();
-          };
-      if (own) {
-        return Optional.of(new Choice(part, forward));
-      }
-      // Turned around, a part that reaches to one side reaches to the other.
-      boolean turned = reach == Reach.LEFT && sides.right() || reach == Reach.RIGHT && sides.left();
-      if (turned) {
-        return Optional.of(new Choice(part, turnedAround(forward)));
+      Optional<Side> faced = faced(chain.get(part), sides, forward);
+      if (faced.isPresent()) {
+        return Optional.of(new Choice(part, faced.get()));
       }
     }
     return Optional.empty();
+  }
+
+  /// The forward a part has where a place allows it.
+  private static Optional<Side> faced(Reach reach, Sides sides, Side forward) {
+    return switch (reach) {
+      case NEITHER -> Optional.of(forward);
+      case LEFT -> toward(sides.left(), sides.right(), forward);
+      case RIGHT -> toward(sides.right(), sides.left(), forward);
+      case BOTH ->
+          Optional.of(forward)
+              .filter(_ -> sides.left() != Sides.NONE && sides.right() != Sides.NONE);
+    };
+  }
+
+  /// The forward of a part that reaches to one side. Turned around, it reaches to the other.
+  ///
+  /// @param own how far the roadway is on the side the part reaches to
+  /// @param other how far it is on the other side
+  private static Optional<Side> toward(int own, int other, Side forward) {
+    if (own == Sides.NONE && other == Sides.NONE) {
+      return Optional.empty();
+    }
+    return Optional.of(own <= other ? forward : turnedAround(forward));
   }
 
   private static Side turnedAround(Side forward) {
@@ -101,49 +119,48 @@ final class FixtureFacing {
     };
   }
 
-  /// A roadway by how far it reaches along each row and column of the site, at whatever height.
+  /// A roadway by the heights it has in each column of the site.
   static final class Roadway {
-    /// The least and the greatest z of the roadway at each x, and x at each z.
-    private final Map<Long, long[]> alongZ = new HashMap<>();
+    private final Map<Position, NavigableSet<Long>> heights = new HashMap<>();
+    private final int within;
 
-    private final Map<Long, long[]> alongX = new HashMap<>();
-
-    Roadway(Collection<Position> cells) {
+    /// @param cells the surface of the roadway
+    /// @param within how far from a place a roadway may be to count, across the line, and as much
+    ///   higher or lower
+    Roadway(Collection<Position> cells, int within) {
+      this.within = within;
       for (Position at : cells) {
-        widen(alongZ, at.x(), at.z());
-        widen(alongX, at.z(), at.x());
+        heights.computeIfAbsent(new Position(at.x(), 0, at.z()), _ -> new TreeSet<>()).add(at.y());
       }
     }
 
-    private static void widen(Map<Long, long[]> extents, long key, long value) {
-      long[] extent = extents.computeIfAbsent(key, _ -> new long[] {value, value});
-      extent[0] = Math.min(extent[0], value);
-      extent[1] = Math.max(extent[1], value);
-    }
-
-    /// The sides of a place that have roadway, looking straight across the line from it, however
-    /// far. Where the line itself is roadway, the side it is on has it: straight across from a
-    /// place outside a corner or past the end of a slant there may be none, with the road right
-    /// beside it.
+    /// How far the roadway is on each side of a place, looking straight across the line from it.
+    /// Where the line itself is roadway, the side it is on has it at any distance and height:
+    /// straight across from a place outside a corner or past the end of a slant there may be none,
+    /// with the road right beside it.
     ///
     /// @param forward the way the line runs at the place's station
     /// @param across how many blocks to the right of the line the place is
     /// @param onRoad whether the line at the place's station is a road
     Sides beside(Position at, Side forward, int across, boolean onRoad) {
       Position ahead = Walk.step(forward);
-      boolean left = beyond(at, ahead.z(), -ahead.x()) || onRoad && across > 0;
-      boolean right = beyond(at, -ahead.z(), ahead.x()) || onRoad && across < 0;
+      int left = onRoad && across > 0 ? Sides.OWN : nearest(at, ahead.z(), -ahead.x());
+      int right = onRoad && across < 0 ? Sides.OWN : nearest(at, -ahead.z(), ahead.x());
       return new Sides(left, right);
     }
 
-    /// Whether the roadway has a cell from a place on, going one way along x or z.
-    private boolean beyond(Position at, long east, long south) {
-      if (east == 0) {
-        long[] extent = alongZ.get(at.x());
-        return extent != null && (south > 0 ? extent[1] > at.z() : extent[0] < at.z());
+    /// How many blocks from a place the first cell of the roadway is that counts, going one way
+    /// along x or z.
+    private int nearest(Position at, long east, long south) {
+      for (int step = 1; step <= within; step++) {
+        var column = new Position(at.x() + step * east, 0, at.z() + step * south);
+        NavigableSet<Long> found = heights.get(column);
+        Long height = found == null ? null : found.ceiling(at.y() - within);
+        if (height != null && height <= at.y() + within) {
+          return step;
+        }
       }
-      long[] extent = alongX.get(at.z());
-      return extent != null && (east > 0 ? extent[1] > at.x() : extent[0] < at.x());
+      return Sides.NONE;
     }
   }
 }

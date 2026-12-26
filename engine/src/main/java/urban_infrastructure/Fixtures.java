@@ -58,6 +58,17 @@ public final class Fixtures {
   /// The value of [#FACES] for `line`, which it is when left out: parts face the way the line runs.
   public static final int FACES_LINE = 1;
 
+  /// How far from a place a roadway may be to count for `faces = road`, across the line and as much
+  /// higher or lower.
+  public static final Member ROAD_WITHIN =
+      Member.optional(new Name("road_within"), Member.Type.INTEGER);
+
+  /// The farthest [#ROAD_WITHIN] that may be written.
+  public static final int MAX_ROAD_WITHIN = 64;
+
+  /// What [#ROAD_WITHIN] is when left out.
+  public static final int DEFAULT_ROAD_WITHIN = 8;
+
   /// The value of [#SIDE] for `left`.
   public static final int SIDE_LEFT = 0;
 
@@ -184,6 +195,18 @@ public final class Fixtures {
                 .choice("road", "Road", "Toward the roadway.")
                 .choice("line", "Line", "The way the line runs.")
                 .defaultValue("line")
+                .build()));
+    declarations.add(
+        ROAD_WITHIN.withPresentation(
+            StructureMembers.facts(
+                    "Road within",
+                    "How far from a place a roadway may be to count, straight across the line, and"
+                        + " as much higher or lower. The road of the line itself always counts.")
+                .unit("blocks")
+                .minimum(1)
+                .maximum(MAX_ROAD_WITHIN)
+                .defaultValue(DEFAULT_ROAD_WITHIN)
+                .appliesWhen(FACES.name(), "road")
                 .build()));
     declarations.add(
         LINK.withPresentation(

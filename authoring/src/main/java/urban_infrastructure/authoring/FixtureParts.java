@@ -44,7 +44,22 @@ final class FixtureParts {
         FixtureFacing.chain(element.name(member), name -> otherwise(kit, name)).stream()
             .map(name -> FixturePart.read(problem, kit, name))
             .toList();
-    return new FixtureParts(chain, Optional.of(new FixtureFacing.Roadway(spots.roadway())));
+    var roadway = new FixtureFacing.Roadway(spots.roadway(), within(problem));
+    return new FixtureParts(chain, Optional.of(roadway));
+  }
+
+  /// How far from a place a roadway may be to count.
+  private static int within(Problem problem) {
+    Element element = problem.element();
+    Name member = Fixtures.ROAD_WITHIN.name();
+    long within = element.has(member) ? element.integer(member) : Fixtures.DEFAULT_ROAD_WITHIN;
+    if (within < 1 || within > Fixtures.MAX_ROAD_WITHIN) {
+      throw FixtureSpots.refusal(
+          problem,
+          member,
+          "needs a road_within from 1 to " + Fixtures.MAX_ROAD_WITHIN + ", not " + within + ".");
+    }
+    return (int) within;
   }
 
   private static Optional<Name> otherwise(Kit kit, Name part) {

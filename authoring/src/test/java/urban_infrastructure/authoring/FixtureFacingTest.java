@@ -18,13 +18,13 @@ import urban_infrastructure.authoring.FixtureFacing.Sides;
 
 /// The rules of `faces = road` on parts and roadways drawn for them.
 final class FixtureFacingTest {
-  private static final Sides BOTH = new Sides(true, true);
-  private static final Sides LEFT = new Sides(true, false);
-  private static final Sides RIGHT = new Sides(false, true);
-  private static final Sides NONE = new Sides(false, false);
+  private static final Sides BOTH = new Sides(3, 3);
+  private static final Sides LEFT = new Sides(3, Sides.NONE);
+  private static final Sides RIGHT = new Sides(Sides.NONE, 3);
+  private static final Sides NONE = new Sides(Sides.NONE, Sides.NONE);
 
   /// Two roadways along x, at z -4 to -2 and 2 to 4, with a median between them.
-  private static final Roadway STREET = new Roadway(rows(-4, -2, 2, 4));
+  private static final Roadway STREET = new Roadway(rows(-4, -2, 2, 4), 8);
 
   @Test
   void aPartReachesToTheSidesOfItsFootWhereItHasCells() {
@@ -44,20 +44,20 @@ final class FixtureFacingTest {
 
   @Test
   void aPlaceInAMedianHasRoadwayOnBothSides() {
-    assertEquals(BOTH, beside(STREET, at(5, 0, 0), Side.EAST));
+    assertEquals(new Sides(2, 2), beside(STREET, at(5, 40, 0), Side.EAST));
   }
 
   @Test
   void aPlaceAtAnOuterEdgeHasRoadwayOnOneSide() {
     // The right of a line that runs east is +z, and of one that runs west -z.
-    assertEquals(RIGHT, beside(STREET, at(5, 0, -6), Side.EAST));
-    assertEquals(LEFT, beside(STREET, at(5, 0, -6), Side.WEST));
-    assertEquals(LEFT, beside(STREET, at(5, 0, 6), Side.EAST));
+    assertEquals(new Sides(Sides.NONE, 2), beside(STREET, at(5, 40, -6), Side.EAST));
+    assertEquals(new Sides(2, Sides.NONE), beside(STREET, at(5, 40, -6), Side.WEST));
+    assertEquals(new Sides(2, Sides.NONE), beside(STREET, at(5, 40, 6), Side.EAST));
   }
 
   @Test
   void aPlacePastTheEndOfTheRoadwayHasNone() {
-    assertEquals(NONE, beside(STREET, at(80, 0, 0), Side.EAST));
+    assertEquals(NONE, beside(STREET, at(80, 40, 0), Side.EAST));
   }
 
   @Test
@@ -66,20 +66,54 @@ final class FixtureFacingTest {
     for (long z = 0; z <= 20; z++) {
       cells.add(at(3, 7, z));
     }
-    var road = new Roadway(cells);
+    var road = new Roadway(cells, 8);
 
     // The right of a line that runs south is -x.
-    assertEquals(LEFT, beside(road, at(0, 0, 5), Side.SOUTH));
-    assertEquals(RIGHT, beside(road, at(0, 0, 5), Side.NORTH));
+    assertEquals(LEFT, beside(road, at(0, 7, 5), Side.SOUTH));
+    assertEquals(RIGHT, beside(road, at(0, 7, 5), Side.NORTH));
+  }
+
+  @Test
+  void aRoadwayCountsAsFarAcrossAsRoadWithinSays() {
+    // The nearest cell is 2 blocks to the right.
+    Position at = at(5, 40, -6);
+
+    var near = new Roadway(rows(-4, -2, 2, 4), 2);
+    var short1 = new Roadway(rows(-4, -2, 2, 4), 1);
+
+    assertEquals(new Sides(Sides.NONE, 2), beside(near, at, Side.EAST));
+    assertEquals(NONE, beside(short1, at, Side.EAST));
+  }
+
+  @Test
+  void aRoadwayCountsAsMuchHigherOrLowerAsRoadWithinSays() {
+    var road = new Roadway(rows(-4, -2, 2, 4), 4);
+
+    for (long y : new long[] {36, 40, 44}) {
+      assertEquals(new Sides(Sides.NONE, 2), beside(road, at(5, y, -6), Side.EAST), "at " + y);
+    }
+    for (long y : new long[] {35, 45}) {
+      assertEquals(NONE, beside(road, at(5, y, -6), Side.EAST), "at " + y);
+    }
+  }
+
+  @Test
+  void theNearestCellInReachCountsInWhateverOrderTheCellsCome() {
+    // One 2 across is 20 higher, so the one 3 across is the nearest in reach.
+    var cells = List.of(at(0, 40, 7), at(0, 60, 2), at(0, 40, 3), at(0, 80, 3));
+
+    var road = new Roadway(cells, 8);
+
+    assertEquals(new Sides(Sides.NONE, 3), beside(road, at(0, 41, 0), Side.EAST));
   }
 
   @Test
   void theLineBesideAPlaceHasTheRoadWhereNoneIsStraightAcross() {
     // Outside the end of the roadway, 2 blocks to the right of its line.
-    Position past = at(80, 0, 2);
+    Position past = at(80, 40, 2);
 
-    assertEquals(LEFT, STREET.beside(past, Side.EAST, 2, true));
-    assertEquals(RIGHT, STREET.beside(past, Side.EAST, -2, true));
+    assertEquals(new Sides(Sides.OWN, Sides.NONE), STREET.beside(past, Side.EAST, 2, true));
+    assertEquals(new Sides(Sides.NONE, Sides.OWN), STREET.beside(past, Side.EAST, -2, true));
     assertEquals(NONE, STREET.beside(past, Side.EAST, 2, false));
     assertEquals(NONE, STREET.beside(past, Side.EAST, 0, true));
   }
@@ -98,9 +132,28 @@ final class FixtureFacingTest {
   }
 
   @Test
-  void aOneSidedPartKeepsItsSideBetweenTwoRoadways() {
+  void aOneSidedPartKeepsItsSideBetweenTwoRoadwaysEquallyNear() {
     assertEquals(Optional.of(new Choice(0, Side.EAST)), choose(BOTH, Reach.RIGHT));
     assertEquals(Optional.of(new Choice(0, Side.EAST)), choose(BOTH, Reach.LEFT));
+  }
+
+  @Test
+  void aOneSidedPartTurnsToTheNearerOfTwoRoadways() {
+    var left = new Sides(2, 3);
+    var right = new Sides(3, 2);
+
+    assertEquals(Optional.of(new Choice(0, Side.WEST)), choose(left, Reach.RIGHT));
+    assertEquals(Optional.of(new Choice(0, Side.EAST)), choose(left, Reach.LEFT));
+    assertEquals(Optional.of(new Choice(0, Side.EAST)), choose(right, Reach.RIGHT));
+    assertEquals(Optional.of(new Choice(0, Side.WEST)), choose(right, Reach.LEFT));
+  }
+
+  @Test
+  void theRoadOfTheLineIsNearerThanAnyOther() {
+    assertEquals(
+        Optional.of(new Choice(0, Side.WEST)), choose(new Sides(Sides.OWN, 1), Reach.RIGHT));
+    assertEquals(
+        Optional.of(new Choice(0, Side.WEST)), choose(new Sides(1, Sides.OWN), Reach.LEFT));
   }
 
   @Test

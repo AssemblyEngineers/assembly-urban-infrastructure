@@ -521,6 +521,9 @@ final class FixtureSolver implements Solver {
         " Runs left out: ",
         layout.runs().stream().flatMap(run -> run.skip().stream()).toList());
     text.append(StretchEnds.told(element, layout.spots().first(), layout.spots().last()));
+    if (element.has(Fixtures.ROAD_WITHIN.name()) && !FixtureSpots.facesRoad(element)) {
+      text.append(" road_within is not read, since faces is not road.");
+    }
     text.append(" Checked: ").append(String.join(", ", report.ran())).append('.');
     return text.toString();
   }
