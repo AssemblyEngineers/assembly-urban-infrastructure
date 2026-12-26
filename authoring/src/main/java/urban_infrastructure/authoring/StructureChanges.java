@@ -406,6 +406,10 @@ record StructureChanges(
         .filter(at -> !set.contains(at) && !cleared.contains(at))
         .filter(at -> !context.carried().contains(at) && holdsGround(context, at))
         .forEach(at -> emptied.put(at, water.contains(at) ? WATER : AIR));
+    context.design().heldEmpty().stream()
+        .filter(at -> !set.contains(at) && !cleared.contains(at) && !emptied.containsKey(at))
+        .filter(at -> context.block(at).filter(StructureChanges::air).isPresent())
+        .forEach(at -> emptied.put(at, water.contains(at) ? WATER : AIR));
   }
 
   /// Whether a cell held something before the structure that it may clear.

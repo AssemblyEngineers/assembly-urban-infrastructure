@@ -24,7 +24,7 @@ final class LockReport implements ReportContributor {
       ArrayList<Report> slots = new ArrayList<Report>();
       slots.add(new Report.Str(Lock.UPPER_GATE.text()));
       slots.add(new Report.Str(Lock.LOWER_GATE.text()));
-      report.put("open_slots", new Report.Arr(slots));
+      report.put("gate_slots", new Report.Arr(slots));
       report.put(
           "warning",
           new Report.Str(

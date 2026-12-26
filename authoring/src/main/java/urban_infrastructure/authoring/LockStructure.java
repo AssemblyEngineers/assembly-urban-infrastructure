@@ -1,13 +1,10 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Line;
-import earthworks.authoring.NaturalGround;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -144,33 +141,21 @@ final class LockStructure extends StructureDesign {
     return emptied();
   }
 
-  /// What the lock keeps empty, but for a part's block in a gate, which stays where it is.
   @Override
   List<Position> emptied() {
-    var emptied = new ArrayList<>(laid().emptied());
-    var parted = parted(emptied);
-    emptied.removeIf(parted::contains);
-    return emptied;
+    return new ArrayList<>(laid().emptied());
   }
 
-  /// The cells from a place of a gate slot up that hold a block no ground is made of, where an
-  /// element is bound to the lock. What the lock built itself reads here as what was there before
-  /// it, so such a block is a part's. What is bound is asked only where there is one.
-  private Set<Position> parted(List<Position> cells) {
+  /// The openings of the gates, so that an earthwork that fits the lock takes a part's block there
+  /// for the lock's own, above the water of an open gate too.
+  @Override
+  List<Position> heldEmpty() {
     var places = new ArrayList<SolvedSlotPoint>(laid().places(true));
     places.addAll(laid().places(false));
-    var natural = SupportWorld.naturalBlocks(NaturalGround.read(design.problem()));
-    var built =
-        cells.stream()
-            .filter(at -> places.stream().anyMatch(place -> over(at, place.at())))
-            .filter(at ->
-                StructureBlocks.block(design.world(), at)
-                    .filter(there -> !SupportBlocks.AIR.contains(there.block()))
-                    .filter(there -> !SupportBlocks.WATER.contains(there.block()))
-                    .filter(there -> !natural.test(there.block()))
-                    .isPresent())
-            .collect(Collectors.toSet());
-    return built.isEmpty() || design.problem().namedBy(ON).isEmpty() ? Set.of() : built;
+    return laid().emptied().stream()
+        .filter(at -> places.stream().anyMatch(place -> over(at, place.at())))
+        .filter(at -> at.y() <= design.top())
+        .toList();
   }
 
   private static boolean over(Position at, Position place) {
@@ -189,7 +174,7 @@ final class LockStructure extends StructureDesign {
 
   @Override
   protected void claim(StructureFormation formation, TypeLayout layout, Lowered lowered) {
-    LockFormation.claim(design, laid(), formation, new HashSet<>(emptied()));
+    LockFormation.claim(design, laid(), formation);
   }
 
   @Override

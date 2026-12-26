@@ -590,13 +590,13 @@ final class StructureRecord {
     }
   }
 
-  /// Has the history shown what the last solve set at each cell from a place of a slot up, where
-  /// something else stands there and an element is bound to the structure: the block of its part,
-  /// which the Engine gave the cell. What is bound is asked only then, since a solve records what
-  /// it asks about.
+  /// Has the history shown what the last solve set at each claimed cell from a place of a slot up,
+  /// air where it set nothing, when something else stands there and an element is bound to the
+  /// structure: the block of its part, which the Engine gave the cell. What is bound is asked only
+  /// then, since a solve records what it asks about.
   private void showAuthoredWherePartsStand(GroundHistory read, Optional<HostSlots> last) {
     var changed = new LinkedHashMap<Position, BlockState>();
-    last.map(StructureRecord::atSlots)
+    last.map(solved -> atSlots(solved, originals.keySet()))
         .orElse(Map.of())
         .forEach((at, set) -> {
           if (StructureBlocks.block(problem.world(), at)
@@ -610,20 +610,21 @@ final class StructureRecord {
     }
   }
 
-  /// What a solved file sets or clears at the places of its slots and over them.
-  private static Map<Position, BlockState> atSlots(HostSlots last) {
+  /// What a solved file sets at each of these cells that is at a place of its slots or over one,
+  /// air where it sets nothing there.
+  private static Map<Position, BlockState> atSlots(HostSlots last, Set<Position> claimed) {
     var places = new ArrayList<Position>();
     for (int i = 0; i < last.slots().size(); i++) {
       last.points(i).forEach(point -> places.add(point.at()));
     }
+    var parts = parts(last);
     var set = new LinkedHashMap<Position, BlockState>();
-    last.cleared().forEach(at -> set.put(at, AIR));
-    parts(last).forEach((at, part) -> set.put(at, part.content()));
-    set.keySet()
-        .removeIf(at ->
-            places.stream()
-                .noneMatch(
-                    place -> place.x() == at.x() && place.z() == at.z() && place.y() <= at.y()));
+    for (Position at : claimed) {
+      if (places.stream()
+          .anyMatch(place -> place.x() == at.x() && place.z() == at.z() && place.y() <= at.y())) {
+        set.put(at, parts.containsKey(at) ? parts.get(at).content() : AIR);
+      }
+    }
     return set;
   }
 

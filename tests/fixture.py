@@ -24,6 +24,7 @@ from fixture_guides import GUIDE_CHECKS
 from fixture_java import light_runtime
 from fixture_kits import KIT_CHECKS, no_kit_block_falls
 from fixture_library import LIBRARY_CHECKS, check_the_library_alone
+from fixture_locks import LOCK_CHECKS
 from fixture_parallel import run_checks
 from fixture_publication import private_site, staging_site
 from fixture_road import ROAD_FILES, check_deck, check_formation
@@ -300,6 +301,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *ROAD_TUNNEL_CHECKS,
         *WALL_WATER_CHECKS,
         *BURIED_CHECKS,
+        *LOCK_CHECKS,
         *LIBRARY_CHECKS,
         *DEPENDENT_CHECKS,
         *UNPLANNED_CHECKS,

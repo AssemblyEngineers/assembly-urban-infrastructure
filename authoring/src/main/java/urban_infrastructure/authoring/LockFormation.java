@@ -1,7 +1,6 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Formation;
-import java.util.Set;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -20,20 +19,14 @@ final class LockFormation {
   private final LockPlan plan;
   private final StructureFormation formation;
 
-  /// What the lock keeps empty in this solve.
-  private final Set<Position> emptied;
-
-  private LockFormation(
-      LockDesign design, LockPlan plan, StructureFormation formation, Set<Position> emptied) {
+  private LockFormation(LockDesign design, LockPlan plan, StructureFormation formation) {
     this.design = design;
     this.plan = plan;
     this.formation = formation;
-    this.emptied = emptied;
   }
 
-  static void claim(
-      LockDesign design, LockPlan plan, StructureFormation formation, Set<Position> emptied) {
-    var claim = new LockFormation(design, plan, formation, emptied);
+  static void claim(LockDesign design, LockPlan plan, StructureFormation formation) {
+    var claim = new LockFormation(design, plan, formation);
     plan.columns().forEach(claim::column);
   }
 
@@ -112,7 +105,7 @@ final class LockFormation {
 
   private boolean held(Position at) {
     return plan.cells().containsKey(at)
-        || emptied.contains(at)
+        || plan.emptied().contains(at)
             && StructureBlocks.block(design.world(), at)
                 .map(BlockState::block)
                 .filter(block -> !SupportBlocks.AIR.contains(block))

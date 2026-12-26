@@ -179,6 +179,12 @@ public abstract class StructureDesign {
     return DeckColumns.NONE;
   }
 
+  /// The cells among [#emptied] that the record claims though they are empty already, so that what
+  /// comes to stand there is read as the structure's.
+  List<Position> heldEmpty() {
+    return List.of();
+  }
+
   /// Whether water may run through the structure's cells once it is built.
   boolean runsWater() {
     return false;
