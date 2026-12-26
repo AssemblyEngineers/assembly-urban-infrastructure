@@ -507,6 +507,55 @@ final class FixtureWaterTest {
     assertEquals(null, written(site.solvedFile(), MIDDLE));
   }
 
+  /// A new post that somebody breaks later is no sign that the plan was not built while the others
+  /// stand.
+  @Test
+  void leavesAChannelAlongTheOldRowAfterOneNewPostIsBroken() {
+    FixtureSite site = causeway();
+    site.build(site.solved());
+    moveToTheSecondRow(site);
+    site.build(site.solved());
+    var post = new Position(6, 41, 10);
+    site.put(post, AIR);
+    cells(40, 0).forEach(at -> site.put(at, WATER));
+
+    Solved mended = site.solvedFile();
+
+    assertEquals("oak_fence", written(mended, post));
+    assertWritten(mended, cells(40, 0), null);
+  }
+
+  /// A plan is written from the bottom up, so a first stage can leave only the ground that it gives
+  /// back.
+  @Test
+  void leavesAChannelWhereOnlyTheGroundOfItsPlanHasBeenBuilt() {
+    FixtureSite site = causeway();
+    site.build(site.solved());
+    moveToTheSecondRow(site);
+    site.accept(site.solved());
+    cells(40, 0).forEach(at -> site.put(at, new BlockState("minecraft:stone", Map.of())));
+    site.put(MIDDLE, WATER);
+
+    assertEquals(null, written(site.solvedFile(), MIDDLE));
+  }
+
+  /// A line that comes back before any plan lays out on the ground that its plan writes where water
+  /// has taken the cells, so the first solve gives what the next one does.
+  @Test
+  void standsItsPostsAtOnceWhereItComesBackOverBrokenOnesBeforeThePlan() {
+    FixtureSite site = causeway();
+    site.build(site.solved());
+    moveToTheSecondRow(site);
+    site.accept(site.solved());
+    cells(40, 0).forEach(at -> site.put(at, WATER));
+    site.lamps.put("path", List.of(new Position(0, 39, 0), new Position(12L, 39, 0)));
+
+    Solved back = site.solvedFile();
+
+    assertEquals(List.of(), FixtureSite.skips(back, Fixtures.PART_ENTRY));
+    assertWritten(back, cells(40, 0), "oak_fence wet");
+  }
+
   /// Ground that water took before the plan was built is one that the history counts, so letting
   /// its cell go has to show the history the block with its states.
   @Test
@@ -544,6 +593,27 @@ final class FixtureWaterTest {
 
       assertEquals("stone", written(site.solvedFile(), post), plant);
     }
+  }
+
+  /// Grass that grows again where a post had taken it is no sign that the plan was built.
+  @Test
+  void takesNoPlantThatStandsAgainForASignOfItsPlan() {
+    FixtureSite site = FixtureSite.path(12);
+    site.lamps.put("path", List.of(new Position(0, 39, 0), new Position(12L, 39, 0)));
+    site.lamps.put("every", 6L);
+    var grass = new BlockState("minecraft:short_grass", Map.of());
+    var last = new Position(12, 40, 0);
+    // Two posts are sunk into the rock. The last stands on it, where it has taken grass.
+    site.ground = (x, z) -> z == 0 && x == 12 ? 39 : 40;
+    site.put(last, grass);
+    site.build(site.solved());
+    moveToTheSecondRow(site);
+    site.accept(site.solved());
+    site.put(new Position(0, 40, 0), WATER);
+    site.put(MIDDLE, AIR);
+    site.put(last, grass);
+
+    assertEquals("stone", written(site.solvedFile(), new Position(0, 40, 0)));
   }
 
   @Test

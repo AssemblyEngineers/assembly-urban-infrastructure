@@ -1043,20 +1043,28 @@ def a_channel_dug_where_ground_was_given_back(runtime, target):
     trench = {(x, TOP, z): "water" for x in (2, 4) for z in range(22, 31)}
     posts = [(3, TOP, z) for z in ROW]
     broken = posts[1]
-    for keep in ((), (keep_the_row(3, TOP),)):
+    # The last case breaks no old post, so that the history counts no ground of the old row. Its
+    # line moves to stand on the ground, and one of the new posts is broken as the channel is dug.
+    # That is no sign that the plan was not built.
+    for keep, mend in (((), False), ((keep_the_row(3, TOP),), False), ((), True)):
         with private_site(target) as site:
             fixture_bridge.prepare(site, bollard_row(TOP - 1, 3))
             world = Built(ae, site, BOLLARDS, trench)
             world.build()
-            world.put({broken: WATER})
-            (site / "bridge.ae").write_text(bollard_row(TOP - 1, 8, *keep))
+            if not mend:
+                world.put({broken: WATER})
+            (site / "bridge.ae").write_text(bollard_row(TOP if mend else TOP - 1, 8, *keep))
             placed = world.build()
             assert [placed[at]["block"] for at in posts] == ["minecraft:dirt"] * 3, placed
 
-            world.put({broken: WATER})
+            new = (8, TOP + 1 if mend else TOP, ROW[1])
+            dug = {at: WATER for at in posts} if mend else {broken: WATER}
+            world.put({**dug, new: AIR} if mend else dug)
             for _ in range(2):
                 placed = world.build()
-                assert broken not in placed and world.now[broken] == WATER, (keep, placed)
+                assert not set(dug) & set(placed), (keep, mend, placed)
+                assert all(world.now[at] == WATER for at in dug), (keep, mend, world.now)
+            assert world.now[new]["block"] != AIR["block"], (keep, mend, world.now[new])
 
 
 def ground_that_no_plan_gave_back(runtime, target):
@@ -1078,6 +1086,15 @@ def ground_that_no_plan_gave_back(runtime, target):
         placed = world.build()
         assert [placed.get(at, AIR)["block"] for at in posts] == ["minecraft:dirt"] * 3, placed
         assert world.build() == {}
+
+        # The line moves back before the plan of another move is built, over its broken posts.
+        (site / "bridge.ae").write_text(bollard_row(TOP - 1, 3))
+        world.accept()
+        row = [(8, TOP, z) for z in ROW]
+        world.put({at: WATER for at in row})
+        (site / "bridge.ae").write_text(bollard_row(TOP - 1, 8))
+        placed = world.build()
+        assert all(placed[at]["block"].endswith("_fence") for at in row), placed
 
 
 def lamps_give_way_to_bollards_in_tall_grass(runtime, target):

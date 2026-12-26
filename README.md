@@ -1540,22 +1540,28 @@ world shows that the plan was applied, and a channel dug there or a block put th
 plan shows as applied where a block that it took away, or put ground over, has given way to that
 result, none of those blocks still stands, and one of its new parts stands or none is missing. A new
 part is missing where its place is empty or holds what was there before. A plan shows as not applied
-where one of the blocks that it takes still stands and none of its ground or new parts is there, or
-where a new part is missing and it does not show as applied. A plan that is built in part, as
-`ae plan --stage` builds one, shows both, and then counts as neither. Snow and plants come and go by
-themselves, so they show nothing either way.
+where none of its ground or new parts is there, and either one of the blocks that it takes still
+stands or a new part is missing. A plan that is built in part, as `ae plan --stage` builds one, can
+show both an old block and its ground or a new part, and then counts as neither. Snow and plants
+come and go by themselves, so they show nothing either way.
 
 Ground is written back into a cell that has emptied only where water has filled it, so a hole that is
 left dry stays, also where the plan was not applied. Where the world shows neither, water brings the
 ground back into the next plan only in a cell whose ground water had taken before, and stays in any
 other. So the ground stays away where a plan that only took parts away was never built and somebody
-broke by hand every part that it took. It can also go the other way. A plan that was built reads as
-not applied where every one of its new parts has been broken, or where a block that it took stands
-there again and none of its ground or new parts does. That plan and every one after it, until one is
-built, then writes ground into a channel dug where ground was given back. And a new part that stands
-is by itself no result: where water had filled a sunk post's cell before its line moved and no other
-block shows the result, as with a single bollard, a channel dug in that cell is written over at every
-solve.
+broke by hand every part that it took. It can also go the other way, and the next plan then writes
+ground into a channel dug where ground was given back; under fixtures each later plan writes it
+again. That happens where a plan was built, neither ground nor a new part of it is there any more,
+and a new part is missing or a block that it took stands there again. It also happens where only a
+part of a plan is built, old blocks still stand, no new part does, and you dig out every cell that
+was given back, so build the whole plan before you dig. And a new part that stands is by itself no
+result: where water had filled a sunk post's cell before its line moved and no other block shows the
+result, as with a single bollard, a channel dug in that cell is written over at every solve. A bridge
+or a wall shows no new part, so where you take all of its old blocks down by hand in water before you
+build the plan that moves it, it can read as built and leave the water where ground was owed: build
+the plan instead. And where you let water into owed ground on both sides of a cell that the plan
+clears, the solve can stop on `water_unchanged`, though the plan would leave no water there: put
+ground back into the flooded cells and solve again.
 
 Ground that a solve has written into water counts from then on as what the cell is to hold. If the
 water then drains or freezes, or you put another block there, before the plan is built, the next

@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stop;
@@ -23,6 +25,7 @@ import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
+import urban_infrastructure.StructureForms;
 import urban_infrastructure.StructureRoles;
 import urban_infrastructure.Wall;
 import urban_infrastructure.authoring.check.CheckMembers;
@@ -945,6 +948,32 @@ final class WallSolveTest {
     for (int solve = 0; solve < 3; solve++) {
       accepted(site);
     }
+  }
+
+  /// A wall of blocks that hold water, as slabs and stairs do, moved back before any plan over a
+  /// cell that water has taken, sets its block there waterlogged.
+  @Test
+  void waterlogsItsBlockWhereItComesBackOverWaterBeforeThePlan() {
+    BridgeSite site = wall("std_retaining", 44);
+    blocks(site, accepted(site)).values().stream()
+        .flatMap(cell -> cell.part().stream())
+        .forEach(part -> site.defaults.put(part.content().block(), Map.of("waterlogged", "false")));
+    site.build(accepted(site));
+    site.bridge.put("path", List.of(new Position(0, 44, 20), new Position(16, 44, 20)));
+    Position broken = givenGround(accepted(site)).getFirst();
+    site.put(broken, new BlockState("minecraft:water", Map.of("level", "0")));
+    site.bridge.put("path", List.of(new Position(0, 44, 0), new Position(16, 44, 0)));
+
+    Solved back = accepted(site);
+
+    assertEquals("true", blocks(site, back).get(broken).state().property("waterlogged", "false"));
+  }
+
+  /// The blocks that the sweep and the parts of a solved file set, by cell.
+  private static Map<Position, LoweredCell> blocks(BridgeSite site, Solved solved) {
+    var laid = solved.cells().stream().filter(cell -> cell.expected() == null).toList();
+    var lowered = (Lowered) site.asLowered(StructureForms.forms(solved.line().sweep(), laid));
+    return lowered.cells();
   }
 
   /// Solves the wall and takes the answer, with no plan written.

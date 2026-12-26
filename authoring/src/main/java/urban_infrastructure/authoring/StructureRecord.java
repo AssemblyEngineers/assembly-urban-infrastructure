@@ -56,9 +56,9 @@ import urban_infrastructure.StructureRoles;
 /// dropped, as after an ordinary restoration, is written again only where the world shows that the
 /// plan was not applied.
 ///
-/// A solve that takes such a dropped cell for itself records the water that stands there. A block
-/// that the last solve set into water, over ground that the history counts, is taken as not yet
-/// built while the water stands.
+/// A solve of a structure that takes such a dropped cell for itself records the water that stands
+/// there. A block that the last solve set into water, over ground that the history counts, is taken
+/// as not yet built while the water stands.
 final class StructureRecord {
   private static final String FILE = "ground.aeground";
 
@@ -99,7 +99,7 @@ final class StructureRecord {
   /// it goes, so a cell that is taken out reads as captured from then on.
   private final Map<Position, BlockState> shown;
 
-  /// The cells of [#filled] whose ground only the claim remembers.
+  /// The cells of [#filled] whose ground only the claim remembers, none for fixtures.
   private final Set<Position> recalled = new HashSet<>();
 
   /// The block at each cell that this solve lets go, though the history's record still holds it.
@@ -279,15 +279,23 @@ final class StructureRecord {
       // No part of fixtures is put into water, so water is never the first block of its cell.
       String first = read.originalBlock(at);
       if (unbuilt && first.equals(WATER.block())) {
-        // The history no longer counts the cell, and only the claim remembers its ground.
-        first = originals.get(at).block();
-        recalled.add(at);
+        first = recall(at);
       }
       if (!first.equals(WATER.block()) && (fixtures || !StructureWater.washesAway(first))) {
         filled.put(at, there.get());
         shown.put(at, asFirst(read, at, first));
       }
     }
+  }
+
+  /// The ground of a cell that the history no longer counts, so that only the claim remembers it. A
+  /// structure's cell is recalled. Fixtures lay out on the ground that their plan writes, not on
+  /// the water there.
+  private String recall(Position at) {
+    if (!fixtures) {
+      recalled.add(at);
+    }
+    return originals.get(at).block();
   }
 
   /// Lets a cell go where another block stands in it than the one that it first held.
@@ -349,7 +357,7 @@ final class StructureRecord {
   /// applied, unless ground of the plan or a new part of it shows too: then it may be built in
   /// part, and nothing is known. With no such block it is applied where a block that it takes has
   /// given way to the result, and a new part stands or none is missing. Else it is not applied
-  /// where a new part is missing.
+  /// where a new part is missing, none stands and no ground of the plan shows.
   private Plan shownOf(List<SolvedCell> last) {
     var signs = EnumSet.noneOf(Sign.class);
     for (SolvedCell cell : last) {
@@ -364,7 +372,7 @@ final class StructureRecord {
     if (signs.contains(Sign.GONE) && (placed || !missing)) {
       return Plan.APPLIED;
     }
-    return missing ? Plan.NOT_APPLIED : Plan.UNKNOWN;
+    return missing && !placed && !signs.contains(Sign.GROUND) ? Plan.NOT_APPLIED : Plan.UNKNOWN;
   }
 
   /// Adds what a cell that holds a block shows. Air and water may be what somebody did to the cell
@@ -557,8 +565,13 @@ final class StructureRecord {
     return SupportBlocks.AIR.contains(block) || block.equals(WATER.block());
   }
 
-  /// The name of the block that was at a cell before the structure.
+  /// The name of the block that was at a cell before the structure. A recalled cell counts as the
+  /// water that stands there, as [#before] reads it.
   private String first(Position at) {
+    if (recalled.contains(at)) {
+      return WATER.block();
+    }
+
     BlockState now = followed.get(at);
     return now == null ? history.originalBlock(at) : now.block();
   }
@@ -645,7 +658,7 @@ final class StructureRecord {
     return Optional.ofNullable(followed.get(at))
         .or(() ->
             Optional.ofNullable(originals.get(at))
-                .filter(state -> state.block().equals(history.originalBlock(at))));
+                .filter(state -> state.block().equals(first(at))));
   }
 
   /// Whether a part of fixtures, and not only a run, was in a cell as the last solve set it.
