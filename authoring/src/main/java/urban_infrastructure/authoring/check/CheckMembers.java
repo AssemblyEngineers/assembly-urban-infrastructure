@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -83,11 +84,11 @@ public record CheckMembers(
   ///   what the wall carries
   public record Station(
       Set<Position> columns, long top, Set<Position> coped, Map<Position, Long> held) {
-    /// Copies the sets.
+    /// Copies the sets, in order.
     public Station {
-      columns = Set.copyOf(columns);
-      coped = Set.copyOf(coped);
-      held = Map.copyOf(held);
+      columns = Collections.unmodifiableSet(new TreeSet<>(columns));
+      coped = Collections.unmodifiableSet(new TreeSet<>(coped));
+      held = Collections.unmodifiableMap(new TreeMap<>(held));
     }
 
     /// The height of the highest block in one of the columns, its coping not counted.
@@ -102,10 +103,10 @@ public record CheckMembers(
   ///   wall turns back
   /// @param returns the highest block of each column of the return, its coping not counted
   public record End(Position behind, Set<Position> returns) {
-    /// Copies the set.
+    /// Copies the set, in order.
     public End {
       Objects.requireNonNull(behind, "an end has a cell behind it");
-      returns = Set.copyOf(returns);
+      returns = Collections.unmodifiableSet(new TreeSet<>(returns));
     }
   }
 
