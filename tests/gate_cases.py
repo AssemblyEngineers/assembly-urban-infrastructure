@@ -7,7 +7,15 @@ from typing import Callable
 
 from fixture_capture import AIR, GROUND_Y, SOIL_DEPTH
 from fixture_runtime import ROOT
-from gate_capture import DIRT, SAND, SOURCE, STONE, block_state, flat_capture
+from gate_capture import (
+    DIRT,
+    SAND,
+    SOURCE,
+    STONE,
+    block_state,
+    box_positions,
+    flat_capture,
+)
 from proof.catalog import CASES as PROOF_CASES
 import type_cases
 
@@ -373,6 +381,14 @@ DELETED_BRIDGE = viaduct(
     ),
 )
 
+def tower_water():
+    """The water that the two towers of the suspension bridge take the place of: under each of the
+    four legs a footing on the bed, and the leg from it to the surface."""
+    footings = (((x, -16, z), (x + 8, -16, z + 6)) for x in (41, 109) for z in (15, 27))
+    legs = (((x, -15, z), (x + 4, -1, z + 2)) for x in (43, 111) for z in (17, 29))
+    return tuple(at for box in (*footings, *legs) for at in box_positions(box))
+
+
 # The long spans of the shipped types over water. Neither the arch nor the truss puts anything into
 # the water. The towers of the suspension bridge stand in it, on footings in the bed.
 THROUGH_ARCH = Case(
@@ -412,6 +428,7 @@ SUSPENSION = Case(
         Camera("on the deck between the cables", (30, 9, 24), -90.0, -10.0),
         Camera("the bridge from over the water", (79, 20, -8), 0.0, 5.0),
     ),
+    water_displaced=tower_water(),
 )
 
 CASES = {

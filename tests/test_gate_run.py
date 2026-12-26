@@ -972,13 +972,15 @@ class CaseTest(unittest.TestCase):
                 self.assertTrue(case.cameras and case.wait_ticks > 0)
         self.assertEqual(LEAK, CASES["bank-leak"].expect)
 
-    def test_each_viaduct_case_stands_on_the_ground_and_in_the_box_of_its_proof_case(self):
+    def test_each_case_of_a_proof_stands_on_the_ground_and_in_the_box_of_its_proof_case(self):
         for name, proof in (
             ("portal-bents", "portal-bents"),
             ("road-below", "road-below"),
             ("low-soffit", "low-soffit"),
             ("low-soffit-setting", "low-soffit"),
             ("deleted-bridge", "deleted-bridge"),
+            ("through-arch", "through-arch"),
+            ("suspension", "through-arch"),
         ):
             with self.subTest(case=name):
                 case, ground = CASES[name], PROOF_CASES[proof]
@@ -987,7 +989,7 @@ class CaseTest(unittest.TestCase):
 
                 self.assertEqual(ground.box, case.box)
                 self.assertEqual(ground.world(), case.world())
-                self.assertTrue(case.water_diff_must_be_empty)
+                self.assertEqual(name != "suspension", case.water_diff_must_be_empty)
                 self.assertIn(f"bounds = {{ min = [{low}] max = [{high}] }}", site.read_text())
                 self.assertTrue(world_archive(case.world()))
 
@@ -999,6 +1001,16 @@ class CaseTest(unittest.TestCase):
         for at in case.water_displaced:
             self.assertEqual(SOURCE, pool.state(at))
             self.assertEqual(STONE, pool.state((at[0], at[1] - 1, at[2])))
+
+    def test_the_towers_of_the_suspension_bridge_stand_in_water_on_the_bed(self):
+        case = CASES["suspension"]
+        strait = Capture(case.world())
+
+        self.assertEqual(1152, len(set(case.water_displaced)))
+        for x, y, z in case.water_displaced:
+            self.assertEqual(SOURCE, strait.state((x, y, z)))
+            if y == -16:
+                self.assertNotEqual(SOURCE, strait.state((x, y - 1, z)))
 
     def test_no_sand_of_the_soft_pool_has_room_to_fall_and_no_cell_it_fills_holds_water(self):
         case = CASES["piers-in-water"]
