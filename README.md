@@ -218,7 +218,7 @@ The [test structure](#the-test-structure) has a solver of its own that calls the
 
 | Package | What to call |
 | --- | --- |
-| `urban_infrastructure` | `StructureMembers` for the members, their reads and the solved file's inputs, `Solved` for what the solver saved and `StructureForms` for the forms of a type's layout |
+| `urban_infrastructure` | `StructureMembers` for the members, their reads and the solved file's inputs, `Solved` for what the solver saved, `StructureForms` for the forms of a type's layout and `SteppedHeights` for the [steps of a climbing line](#steps-of-a-climbing-line) |
 | `urban_infrastructure.authoring` | `StructureSolver`, `StructureDesign` and `StructureFormation` to [solve a kind](#solving-a-kind-of-structure), `StructureLine`, `KeepOut` and `SolvedWriter`, with the stops below, `StructureType` and `TypeLayout` for [structure types](#laying-out-a-structure-type), and `Supports` for [where a support can stand](#where-a-support-can-stand) |
 | `urban_infrastructure.authoring.check` | `StructureCheck`, the [check](#check) of a solved structure's finished cells |
 
@@ -231,9 +231,16 @@ boxes throws an `IllegalArgumentException` when the inputs hold `carries`.
 
 `requireSteps` looks at the line before anything is laid. It cannot see what the Engine does with a
 sweep beside a slant or a sharp corner, so a solver also calls `requireDeckSteps` on the cells that
-`Problem.lower` gives for its deck. In its summary a solver adds `StructureLine.positionsTold`, which
-names the stations that [ends given as positions](#ends-given-as-positions) resolved to and is empty
-without one.
+`Problem.lower` gives for its deck. Before either, a solver that lays a deck of its own calls
+`StructureLine.stepped` with the deck's offsets, `Supports.walked` of the line and a function that
+gives the cells of the deck's surface as `Problem.lower` lays them along a line with other heights.
+It lays the line it gets back, which has its [steps](#steps-of-a-climbing-line) placed. In its summary a solver adds
+`StructureLine.positionsTold`, which names the stations that
+[ends given as positions](#ends-given-as-positions) resolved to and is empty without one.
+
+A road component places its steps with `SteppedHeights.place`, from its Engine part or its solver.
+The rule in the next sections is the one a structure that carries the road reads its line by, so a
+road that placed them another way would lie at other heights than its bridge.
 
 ### Solving a kind of structure
 
@@ -539,10 +546,15 @@ heights as follows.
   the one before it. A walk undoes a step that goes straight back, so laying the next leg can
   take cells out from before a corner. Between two diagonal legs this refuses a sharp turn of 90
   degrees to one side and takes the same turn to the other. A radius of 1 at the corner lays both.
-* Between two corners that lie on stations the height changes evenly from station to station,
-  worked out in whole numbers and rounded once to a whole block, with halves going up. A run on a
-  slant has a station for each step along x or z.
-* A corner that the line rounds has to have the same height as the corners on either side of it.
+* A corner that the line rounds, and so does not pass through, has the station nearest to it in
+  plan, the earlier one when two are as near, from the corner before it to the next one that the
+  line passes through.
+* Between two corners the height changes evenly from station to station, worked out in whole
+  numbers and rounded once to a whole block, with halves going up. A run on a slant has a station
+  for each step along x or z.
+* Where those heights would step the deck two blocks or more between two columns that share a side,
+  the heights are those of [the steps of a climbing line](#steps-of-a-climbing-line). The columns
+  are those of `Line.cells(width)`, each with its nearest station.
 
 A structure that crosses an element reads its roadway footprint, which comes from the same three
 members. The footprint is the columns of `Line.cells(width)`, each with the height of the
@@ -568,8 +580,10 @@ reach a reader, and which reads a kind [must not add](#reads-a-kind-must-not-add
 corners, no `radius` member, a number of radii other than one for each inner corner, no odd
 `width`, a line longer than a [structure's may be](#a-structures-line-and-stretch), a line that
 cannot be laid or that folds back on itself, a width that cannot be laid around the line's turns, or
-a rounded corner that climbs. A reader that takes the host from the solve's `Problem` also refuses a
-corner outside the site and a width wider than the site.
+a stretch from one corner that the line passes through to the next, such as arcs in a row, that
+passes over itself two blocks or more higher or lower. Where two such stretches cross, the line is
+read, and its deck has both heights there. A reader that takes the host from
+the solve's `Problem` also refuses a corner outside the site and a width wider than the site.
 `HostLine` does not apply a host's own limits, such as a steepest grade. A structure that carries
 the host applies its own, as [below](#a-structures-line-and-stretch).
 
@@ -673,7 +687,7 @@ claims.
 
 No road component exists yet, so the tests use their own, [`tests/road`](tests/road/), with the
 component id `roadfixture` and one kind, `road`. It is installed only in the offline
-fixture site and is never published.
+fixture site and is never published. It requires `urban_infrastructure` for `SteppedHeights`.
 
 It keeps `line`, `radius`, `width`, `kit` and two solved members that one solve gives. The
 `formation` is in Earthworks' format, which an earthwork reads when it lists the road in `fits`.
@@ -684,11 +698,13 @@ stretches that stand on nothing, with their boxes, and the cells to clear, as
 lowerer returns a span for each box, as [above](#what-a-carried-kind-declares), and a removal for
 each cell.
 
-It owns its deck, one walked sweep drawn from the kit's section `deck_` and the width, such as
-`deck_3`, so a structure that carries it builds only underneath. The paint `deck` is the surface
-and every other paint an edge. The section has to be one block thick under the whole width, and
-its blocks are not turned with the line. The fixture site's [road kit](fixture/data/kits/road.aekit)
-draws gray concrete with a smooth stone edge on each side.
+It owns its deck, drawn from the kit's section `deck_` and the width, such as `deck_3`, so a
+structure that carries it builds only underneath. The deck is one walked sweep, except on a road
+that climbs or falls beside a corner that it rounds. There each column is laid as a cell of its
+own at the height of its nearest station, since a sweep can give a column that of another. The
+paint `deck` is the surface and every other paint an edge. The section has to be one block thick
+under the whole width, and its blocks are not turned with the line. The fixture site's
+[road kit](fixture/data/kits/road.aekit) draws gray concrete with a smooth stone edge on each side.
 
 A station stands on the ground when the highest rock or soil block under the center of the deck
 has at most 2 cells between it and the deck, and is at most 8 blocks above the deck's
@@ -724,17 +740,18 @@ The road's solve stops, with the reason and the member at fault, when:
 * the width is even, below 3, above 65 or wider than the site
 * the line or a deck of that width cannot be laid, the line folds back on itself, or the deck
   leaves the site
-* a stretch both curves and climbs
 * a run is steeper than 1 in 6
 * a climbing run is on a slant instead of along x or z
 * a climb comes within half the deck width of a sharp turn
+* no heights keep the deck's steps to one block, which a larger radius, a narrower deck or less
+  grade helps with
 * the road comes back within its width of itself at another height
 * the kit has no section `deck_` and the width, or that section is not one block thick under the
   whole width
 * the ground under it was not captured
 
-The last three limits on climbs exist because one sweep gives each column the height of a station
-beside it. Without them some columns of the deck would get two blocks.
+The limits on a slant and a sharp turn exist because one sweep gives each column the height of a
+station beside it. Without them some columns of the deck would get two blocks.
 
 ## A structure's line and stretch
 
@@ -763,11 +780,10 @@ of it from a first to a last station. `StructureLine` and `KeepOut` in
   along x and along z, which is what a [solved file](docs/formats.md#limits) holds.
 * A carried line is the whole line of the host, however short the stretch. The first station is
   below the last, both on the line. A reversed pair is refused and not swapped.
-* A line that both curves and climbs is refused. For a carried line that refuses the whole host,
-  wherever the stretch is.
-* A run lies between two neighboring corners that lie on stations, and its grade is its rise or fall
-  over its number of stations. A run steeper than `max_grade`, with two neighboring stations in the
-  stretch, stops the solve. The grades are compared exactly.
+* A run lies between two neighboring corners, and its grade is its rise or fall over its number of
+  stations. A run steeper than `max_grade`, with two neighboring stations in the stretch, stops the
+  solve. The grades are compared exactly, and they are those of the line as drawn, not of its
+  [placed steps](#steps-of-a-climbing-line).
 * A deck may not step two blocks or more between two columns that share a side, or, for a bridge with
   `max_step`, more than that. It is checked twice, along the line and then in the cells the Engine
   gives the deck.
@@ -786,8 +802,8 @@ of it from a first to a last station. `StructureLine` and `KeepOut` in
     column than the stretch does, the column can fall outside the offsets and is not part of the
     deck.
   * A line that runs straight along x or z, no steeper than 1 in 1, has no step at any width.
-    Slants and sharp corners can. A deck that passes over or directly beside itself two or more
-    blocks higher or lower is refused when both passes are in the stretch.
+    Slants, curves and sharp corners can. A deck that passes over or directly beside itself two or
+    more blocks higher or lower is refused when both passes are in the stretch.
 * The second check takes the highest cell of each column. Beside a slant or a sharp corner the
   Engine can give a column the height of another station than the nearest one, so this can stop a
   deck that the first check passed. The stop names the two cells and the station nearest the
@@ -821,10 +837,64 @@ bridge crossing {
 * The first end has to resolve to a lower station than the last. Where it does not, the stop names
   both stations.
 * The summary of a solve names the station each position resolved to.
+* Where a road passes over itself, stations are the sure way to say which pass you mean. A position
+  there can stand for the other pass without a stop: the tools take it from the line as drawn, and
+  the solve looks for it on the line with its [steps](#steps-of-a-climbing-line) placed.
 * A position is a list of three integers, so a list of any other length stops the solve.
 
 What is saved holds the stations, not the positions, and it is stale once the host or a member of
 the element changes. So a position that is moved within one station asks for a new solve too.
+
+### Steps of a climbing line
+
+A line may curve and climb at once. Its path is laid level, and the deck climbs a whole block at
+chosen stations. Where the even grade already keeps every two columns that share a side within one
+block, the stations have its heights. Beside a curve, a sharp corner or a slant the columns of
+stations some way apart share a side, and the even grade can step two blocks between them. Each
+station then takes a height as close to the even grade as that rule lets it, the two ends of the
+line keep theirs, and a run that climbs does not fall on the way. Where the line only climbs, its
+level runs do not fall either, and where it only falls they do not rise, if heights allow that. A
+level run between a climb and a fall is held to neither.
+
+* For a bridge with `max_step`, read that many blocks where this rule says one.
+* Which columns count depends on the deck. A road laid cell by cell gives each column its nearest
+  station. A bridge that carries a road takes the road's heights and places nothing.
+* A bridge with a deck of its own holds the columns of its nearest stations to the rule, and also
+  the surface of its deck as the Engine lays it, with the columns it fills beside a bend. What the
+  deck's section draws above the surface, such as a wall, counts here, so a deck of its own can
+  have its steps at other stations than a road on the same line.
+* Columns whose stations are at most twice the deck's width apart are on one pass of the line. So
+  are columns farther apart when the line turns at one corner at most between their stations, as
+  inside a sharp turn, and those are held where heights allow it. A line that passes over itself
+  is refused as before.
+* Where no heights keep the rule the solve stops, names the two cells and says to climb over a
+  longer run, turn less sharply or narrow the deck.
+* Where two stations of different heights share a column at the edge of a turn, the column keeps
+  the lower deck and its parapet is 2 blocks tall.
+* The parapet's slot keeps the height of its station. On the inside of a turn some of its places
+  lie in the top block of the deck and not on it, where a higher station lies over that column.
+* A deck one block thick that steps shares only edges between one level and the next, and the Engine
+  holds a block by its faces. A bridge's own parapets join its levels. A carried deck with nothing
+  like them needs a support under every level stretch, or `ae plan` reports `AE4090` at the host:
+  choose a `span` no longer than the shortest stretch.
+
+`max_grade` is judged on the line as drawn, and the placed steps can lie closer together than that.
+The table says how far a station of a bridge with its own deck can lie from the even grade, in
+blocks. It was measured with `std_piers` on lines with one corner of 90 degrees or an S of two,
+sharp and with radii 1 to 32, turning either way, rising and falling. The decks were 1 to 33 wide,
+bare and with a wall over each edge, and the decks of the shipped kits, 5 to 9 wide.
+
+| Grade | 9 wide | 15 wide | 25 wide | 33 wide | Built |
+| --- | --- | --- | --- | --- | --- |
+| 1 in 8 | 0.5 | 0.9 | 1.5 | 2.0 | Every one |
+| 1 in 6 | 0.7 | 1.2 | 2.0 | 2.6 | Every one |
+| 1 in 4 | 1.0 | 2.0 | 3.1 | 4.1 | Every one |
+| 1 in 3 | 2.8 | 4.2 | 5.4 | 6.5 | Every one |
+| 1 in 2 | 7.5 | 9.0 | 10.5 | 10.0 | Every one up to 25 wide. 27 to 33 wide stop on some rounded corners |
+
+Half a block is rounding. At 1 in 6 a deck up to 5 wide stays within it, and a 9-wide one does on a
+corner of radius 6 or more. Other kinds of support, longer chains of turns and turns of other
+angles are held to the same rule and the same check, and were not measured.
 
 Each stop gives its reason, a box and, where one is at fault, the member and its entry. A line or a
 deck that cannot be laid is traced to one corner, or two neighboring ones, that fail by themselves.
