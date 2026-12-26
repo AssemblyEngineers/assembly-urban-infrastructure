@@ -2137,10 +2137,11 @@ add to one. Studio's own New kit still makes a kit while an element is selected.
 
 Studio's run widget offers the same Solve for the selected structure or fixtures, and says how its
 solve stands: Needs solve, Solving, Solve stopped, Solve failed or Solved. With nothing selected it
-solves the last one again. A solve belongs to the element it was started for, whatever is selected
-while it runs. A failure stands until the next solve of the element, or until its solved file is
-found in another state than when the failed solve began. The reason of a stop is in Studio's message
-of the stop, and Details in the widget's options opens the rest of it.
+solves the structure that was selected last, solved or not. A solve belongs to the element it was
+started for, whatever is selected while it runs. A failure stands until the next solve of the
+element, or until its solved file is found in another state than while the failed solve ran. The
+reason of a stop is in Studio's message of the stop, and Details in the widget's options opens the
+rest of it.
 
 Selecting a solved structure draws its last solve over the views, in three layers of the key, and
 along its line in the profile. Clearance gives the clear height over each road and water below, in

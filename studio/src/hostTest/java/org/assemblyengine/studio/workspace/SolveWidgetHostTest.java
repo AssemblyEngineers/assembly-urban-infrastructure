@@ -14,8 +14,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 import javax.swing.AbstractButton;
+import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JTextArea;
+import javax.swing.text.JTextComponent;
+import org.assemblyengine.studio.ui.Buttons;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -195,6 +198,77 @@ class SolveWidgetHostTest {
       assertEquals("wall_1", edt(() -> window.view.selectedElementForTest()));
       awaitWidget(window, "Solve wall_1. Solving. Wait for the current solve to finish.");
     }
+  }
+
+  /// The solve is pressed before Studio has read the edited structure again, and fails because the
+  /// text changes once more while Studio saves it.
+  @Test
+  void saysThatASolvePressedRightAfterAnEditFailed() throws Exception {
+    write(temporary, BRIDGE);
+    try (var window = HostWindow.open(temporary)) {
+      onEdt(() -> window.view.editorPanel().open(Path.of("widget.ae")));
+      window.await(() -> window.design("widget.ae").contains("width = 5"), "the text");
+      select(window, "bridge_1");
+      awaitOffered(window, "bridge_1", "Needs solve");
+      press(window);
+      accept(window, "bridge_1");
+      awaitOffered(window, "bridge_1", "Solved");
+
+      // One turn, so that the module has not read the edit when the solve starts.
+      onEdt(() -> {
+        type(window, "width = 5", "width = 7");
+        widget(window).doClick();
+      });
+      UrbanInfrastructureHostTest.startOfPreview(window);
+      InspectorSections.await(window, InspectorSections.FACTS, "Needs solving.");
+      window.await(
+          () -> {
+            if (!pressStart(window)) return false;
+            type(window, "width = 7", "width = 9");
+            return true;
+          },
+          "a started solve");
+
+      awaitOffered(window, "bridge_1", "Solve failed");
+      select(window, null);
+      select(window, "bridge_1");
+      awaitOffered(window, "bridge_1", "Solve failed");
+    }
+  }
+
+  /// Replaces words of the open design text, as typing over them does. On the event thread.
+  private static void type(HostWindow window, String words, String instead) {
+    var area =
+        HostWindow.all(
+                window.view.editorPanel(),
+                JTextComponent.class,
+                text -> text.getText().contains(words))
+            .getFirst();
+    area.setSelectionStart(area.getText().indexOf(words));
+    area.setSelectionEnd(area.getSelectionStart() + words.length());
+    area.replaceSelection(instead);
+  }
+
+  /// Presses the start of the waiting preview while it can be pressed, and says whether the preview
+  /// is gone. On the event thread.
+  private static boolean pressStart(HostWindow window) {
+    previews(window).stream()
+        .flatMap(card ->
+            HostWindow.all(
+                card,
+                AbstractButton.class,
+                button -> "Solve".equals(button.getText()) && !Buttons.isBlocked(button))
+                .stream())
+        .findFirst()
+        .ifPresent(AbstractButton::doClick);
+    return previews(window).isEmpty();
+  }
+
+  private static List<JPanel> previews(HostWindow window) {
+    return HostWindow.all(
+        window.view,
+        JPanel.class,
+        panel -> panel.getClass().getSimpleName().equals("SolvePreviewCard"));
   }
 
   /// The widget has the standing and the way to the reason, which is Studio's message of the stop.

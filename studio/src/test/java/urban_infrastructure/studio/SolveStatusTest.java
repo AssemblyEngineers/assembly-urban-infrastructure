@@ -274,6 +274,26 @@ class SolveStatusTest {
   }
 
   @Test
+  void withdrawsTheStatusWhenTheDesignFileOfTheStructureCannotBeRead() throws Exception {
+    select("arch", SolveState.CURRENT);
+
+    choose(new Workspace.Element("arch", Optional.of("gone.ae"), Map.of()));
+    settle();
+
+    assertEquals(Optional.empty(), last());
+  }
+
+  @Test
+  void withdrawsTheStatusWhenTheTextAboveTheStructureIsBroken() throws Exception {
+    select("arch", SolveState.CURRENT);
+
+    onUi(() -> context.setDesignBuffer(FILE, "post extra { size = 3; }\n" + DESIGN));
+    settle();
+
+    assertEquals(Optional.empty(), last());
+  }
+
+  @Test
   void publishesBeforeItHasTheActionsAskedAgain() throws Exception {
     select("arch", SolveState.ABSENT);
     solve();

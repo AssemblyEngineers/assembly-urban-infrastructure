@@ -2,6 +2,7 @@ package urban_infrastructure.studio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -83,6 +84,7 @@ class StructureSolvesTest {
   private final List<Job> started = new ArrayList<>();
   private final List<Jobs.Request> requests = new ArrayList<>();
   private final Map<String, Jobs.StopAge> stops = new HashMap<>();
+  private boolean refused;
   private int changes;
 
   private final StructureSolves solves =
@@ -90,6 +92,7 @@ class StructureSolvesTest {
           new Jobs() {
             @Override
             public Jobs.OwnedJob start(Jobs.Request request) {
+              if (refused) throw new IllegalStateException("The engine is unavailable.");
               requests.add(request);
               started.add(new Job());
               return started.getLast();
@@ -223,6 +226,35 @@ class StructureSolvesTest {
       assertEquals(Optional.of(SolveStanding.FAILED), standing("arch", SolveState.STALE));
       assertEquals(Optional.of(SolveStanding.FAILED), standing("arch", SolveState.STALE));
       assertEquals(Optional.of(SolveStanding.SOLVED), standing("arch", SolveState.CURRENT));
+    });
+  }
+
+  /// A solve pressed right after an edit starts before Studio has read the saved solve again.
+  @Test
+  void keepsAFailureOfASolveWhoseSavedSolveWasReadAgainWhileItRan() throws Exception {
+    onUi(() -> {
+      solves.start("bridge", "arch", SolveState.CURRENT);
+      standing("arch", null);
+      standing("arch", SolveState.STALE);
+      standing("arch", null);
+      standing("over", SolveState.CURRENT);
+      started.getLast().end("failed", false);
+
+      assertEquals(Optional.of(SolveStanding.FAILED), standing("arch", SolveState.STALE));
+      assertEquals(Optional.of(SolveStanding.SOLVED), standing("arch", SolveState.CURRENT));
+    });
+  }
+
+  @Test
+  void keepsAFailureWhenTheNextSolveIsRefused() throws Exception {
+    onUi(() -> {
+      solves.start("bridge", "arch", SolveState.CURRENT);
+      started.getLast().end("failed", false);
+      refused = true;
+
+      assertThrows(
+          IllegalStateException.class, () -> solves.start("bridge", "arch", SolveState.CURRENT));
+      assertEquals(Optional.of(SolveStanding.FAILED), standing("arch", SolveState.CURRENT));
     });
   }
 

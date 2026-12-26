@@ -25,14 +25,15 @@ final class StructureSolves implements Registration {
   private final Runnable changed;
   private final Set<Jobs.OwnedJob> held = new LinkedHashSet<>();
 
-  /// The structures whose last solve failed, each with the state of its saved solve when that one
-  /// began, or null until it is read.
+  /// The structures whose last solve failed, each with the state of its saved solve that the
+  /// failure is about, or null until one is read.
   private final Map<String, SolveState> failed = new HashMap<>();
 
   /// The job that has not ended, or null.
   private Jobs.OwnedJob running;
 
-  /// The element of that job and the state of its saved solve when it began, which may be null.
+  /// The element of that job and the state of its saved solve as last read for it, which may be
+  /// null.
   private String solving;
 
   private SolveState began;
@@ -48,12 +49,16 @@ final class StructureSolves implements Registration {
 
   /// How the solve of a structure stands: what its jobs say, and otherwise whether its saved solve
   /// is current. A failure stands until the next solve, or until the saved solve reads otherwise
-  /// than when that one began, as after another command has solved the structure.
+  /// than while that one ran, as after another command has solved the structure.
   ///
   /// @param saved the state of the saved solve, or null while Studio has not said it
   /// @return the standing, or empty when neither a job nor the saved solve says one
   Optional<SolveStanding> standing(String element, SolveState saved) {
-    if (running != null && element.equals(solving)) return Optional.of(SolveStanding.SOLVING);
+    if (running != null && element.equals(solving)) {
+      // A solve pressed right after an edit starts with the state from before it.
+      if (saved != null) began = saved;
+      return Optional.of(SolveStanding.SOLVING);
+    }
     retire(element, saved);
     if (failed.containsKey(element)) return Optional.of(SolveStanding.FAILED);
     // Studio keeps the stops. After an edit the stop is an earlier one, and the structure needs
