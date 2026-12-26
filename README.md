@@ -2066,8 +2066,8 @@ nothing for `flush`. [Types](docs/types.md#portals) says where a portal stands a
 of. The review names the station of the line at each portal and how many stations are left to the
 approach. A bored line may run well past the hill at both ends: what it leaves out there is the cut.
 
-Here a tunnel goes through a ridge that rises 16 blocks over its floor, with one earthwork over the
-whole of it:
+Here a tunnel goes through a ridge 16 blocks high that rises a block for every three, with one
+earthwork over the whole of it:
 
 ```text
 tunnel tube {
@@ -2084,11 +2084,13 @@ earthwork hill {
 Use one Area over the whole hill. The ground along the edge of an Area keeps its height, so where two
 Areas meet inside a hill, the rows beside the boundary often cannot be met and the earthwork stops.
 
-The Area also has to be wide. The portal stands where the hill covers the bore, so for this tunnel the
-cutting before it is about 11 blocks deep, and at the default `cut_slope` of 1/3 it takes three columns
-for each block of depth to climb back. The line above has 48 columns on each side. With 24 the
-earthwork stops with "The slopes cannot meet here"; a steeper `cut_slope`, such as 1, needs less
-room.
+The default slopes of 1/3 ask two things of the site:
+
+* The hill rises no more steeply than that. On a steeper one the earthwork stops with "The terrain
+  exceeds the Fill slope", and `cut_slope` and `fill_slope` have to be at least as steep as the hill.
+* The Area is wide enough for the cutting to climb back to the ground, which takes three columns for
+  each block of depth. The line above has 48 columns on each side. With 24 the earthwork stops with
+  "The slopes cannot meet here".
 
 The tunnel's `formation` asks an earthwork that lists it in `fits` for:
 
@@ -2124,8 +2126,8 @@ An earthwork gives back the ground of a tunnel's last cutting or fill only when 
 so a solve cannot read the hill that stood there. Where the design has changed and the tunnel would
 read such ground, the solve stops and names a block of it. Move the line clear of that ground, solve
 and build, then move it to where it should be, solve and build. Another kit does not stop it, and nor
-does raising the line of a bored tunnel. The stop goes by who wrote the ground, which a site knows
-once `ae apply` has built it.
+does solving a road again, or raising the line of a bored tunnel that is no wider than before. The
+stop goes by who wrote the ground, which a site knows once `ae apply` has built it.
 
 Three other cases to know:
 

@@ -1202,6 +1202,12 @@ def leaning(land):
     land.ground(top, lambda x, z: top(x, z) - 3)
 
 
+def gentle(land):
+    """A hill 16 high that rises a block for every three along x, as steep as the default slopes."""
+    top = lambda x, z: -56 + max(0, min(16, (x - 16) // 3, (112 - x) // 3))
+    land.ground(top, lambda x, z: top(x, z) - 3)
+
+
 def scarp(land):
     """A plateau between two cliffs of 26 blocks."""
     top = lambda x, z: -30 if 30 <= x <= 97 else -56
@@ -1350,6 +1356,17 @@ def a_road_through_portals(runtime, target):
         no_slot(ground, points)
         ground.accept()
         assert ground.plan(notices=FILLED) == {}, "the same answer over what stands"
+
+        # The road solved again over the cuttings saves another answer, which moves no portal.
+        for name, component, solver, members in (
+                ("road", "roadfixture", "formation", ("formation", "solved")),
+                ("tube", "urban_infrastructure", "tunnel", STRUCTURE_FILES)):
+            result = run(ground.ae, site, "solve", name, "--component", component,
+                         "--solver", solver, *ground.inputs)[-1]["result"]
+            assert result["outcome"] == "done", (name, result)
+            accept_solution(site, result, name, members, "tunnel.ae" if name == "tube" else "road.ae")
+        ground.accept()
+        assert ground.plan(notices=FILLED) == {}, "the same answer once both are solved again"
     print("built the portals of a tunnel that carries a road")
 
 
@@ -1402,6 +1419,29 @@ def a_built_tunnel_moved(runtime, target):
     print("moved a built tunnel")
 
 
+def the_readme_example(runtime, target):
+    """One earthwork over the whole of a hill, with the default slopes, as README has it."""
+    with private_site(target) as site:
+        ground = Ground(runtime, site, gentle, chunks=(8, 6))
+        ground.write(tunnel(((4, -56, 48), (123, -56, 48))))
+        ground.write(
+            "earthwork grade {\n"
+            "  areas = [{ box = { min = [0, -62, 0] max = [127, -12, 95] } }]\n"
+            "  fits = [tube]\n}\n", "grade.ae")
+        told = ground.accept()["tube"]
+        assert "The near portal stands at station 45" in told, told
+        assert "The far portal stands at station 75" in told, told
+        ground.build(notices=FILLED)
+        look(ground, [(x, -56, 48) for x in range(4 + 45, 4 + 75 + 1)], 5, True)
+        now = ground.now()
+        for x in (*range(4, 4 + 45), *range(4 + 75 + 1, 124)):
+            for up in range(1, CLEAR + 1):
+                assert (x, -56 + up, 48) not in now, ("in the approach", x, up)
+        ground.accept()
+        assert ground.plan(notices=FILLED) == {}, "the same answer over what stands"
+    print("built the README's tunnel example")
+
+
 def a_covered_mouth_over_low_ground(runtime, target):
     """A covered end over ground that lies under its floor stays open under the earthwork's fill,
     and the floor before it is filled up to the tunnel's."""
@@ -1426,6 +1466,7 @@ TUNNEL_CHECKS = (
     a_road_through_portals,
     a_built_tunnel_moved,
     a_covered_mouth_over_low_ground,
+    the_readme_example,
     *(functools.partial(a_covered_line, shape) for shape in COVERED_LINES),
     a_box_under_shallow_ground,
     under_tall_plants,
