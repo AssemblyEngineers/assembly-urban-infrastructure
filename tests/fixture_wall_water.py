@@ -11,6 +11,7 @@ import shutil
 import shipped_kits
 from fixture_acceptance import STRUCTURE_FILES
 from fixture_ae import run
+from fixture_apply import apply
 from fixture_capture import AIR, HEIGHT, planned_cells, save_capture
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
@@ -237,7 +238,7 @@ def a_dam_across_a_valley(runtime, target):
 
 def a_dam_one_block_short_of_the_side(runtime, target):
     """A dam that ends a block before the valley side reaches its level stops and names the end,
-    the first open cell and how many are open."""
+    the first open cell, how many are open and the level that would tie it."""
     capture, box = shaped((4, 3), valley)
     for end, path, first in (
         ("end", [(30, 5, 14), (30, 5, 33)], "[30, 5, 34]"),
@@ -249,9 +250,9 @@ def a_dam_one_block_short_of_the_side(runtime, target):
             reason = case.stopped()
             wanted = (
                 f"The {end} of the wall dam is open: {first} past it holds minecraft:air, the first"
-                " of 4 open cells there up to Y 5."
+                " of 4 open cells up to Y 5. Take the line on, or write water_level = 4."
             )
-            assert reason.startswith(wanted), reason
+            assert reason == wanted, reason
 
 
 SLANT_AND_CURVE = {
@@ -266,6 +267,51 @@ SLANT_AND_CURVE = {
         [(5, 13), (8, 12), (18, 12), (22, 14), (24, 18), (24, 30), (23, 33), (5, 33)],
     ),
 }
+
+
+def applied(case, *allowed):
+    """Plans with no finding but those of `allowed` and that an element writes nothing, applies the
+    plan against the scripted mod, so that the site has the receipt that says who wrote each block,
+    and takes what was planned into the capture."""
+    event = run(case.ae, case.site, "plan", *case.inputs)[-1]
+    assert event["event"] == "finished", event
+    assert {found["code"] for found in event["findings"]} <= {"AE5007", *allowed}, event
+    cells = planned_cells(case.site / event["path"])
+    placed = {tuple(cell["at"]): cell.get("to", AIR) for cell in cells}
+    if placed:
+        apply(case, event["plan_id"])
+        case.inputs = with_hand_built(case.site, case.inputs, placed)
+    return placed
+
+
+def a_lake_drawn_over_a_quay_and_past_its_ends(runtime, target):
+    """A lake whose outline runs over all three rows of a quay and past both ends, so that the water
+    the earthwork brings could get behind the quay. When the site is solved again after the apply,
+    neither end counts as open, since an element that follows the quay wrote what is there."""
+    capture, box = shaped((3, 3), lambda _x, _z: 0)
+    with private_site(target) as site:
+        (site / "data/kits").mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(
+            shipped_kits.KITS / "modern_concrete.aekit", site / "data/kits/modern_concrete.aekit"
+        )
+        case = Wet(runtime / "ae", site, capture, box)
+        quay = wall("quay", [(8, 0, 16), (28, 0, 16)], "type = std_quay", CONCRETE)
+        case.write("walls.ae", quay, ("quay",))
+        outline = [(7, 14), (29, 14), (29, 28), (7, 28)]
+        case.write(
+            "grade.ae",
+            grade(((2, -8, 8), (40, 8, 36)), ("quay", "pond")) + water_body("pond", outline, 0, 3),
+            ("grade",),
+            "solved",
+        )
+        case.solve()
+        applied(case, CUTS)
+        case.solve()
+        assert applied(case, CUTS) == {}
+        now = case.now()
+        assert_holds(now)
+        lake = water_of(now)
+        assert {(x, 0, z) for x in (7, 29) for z in (14, 15, 16)} <= lake, sorted(lake)[:8]
 
 
 def quays_on_a_slant_and_a_curve(runtime, target):
@@ -357,10 +403,8 @@ def a_kit_that_leaks(runtime, target):
             ("quay",),
         )
         reason = case.stopped()
-        assert reason.startswith("The wall quay cannot hold water: at ["), reason
-        assert "it has minecraft:stone_brick_wall, the part wall of the kit plain_stone" in reason, (
-            reason
-        )
+        assert reason.startswith("The wall quay cannot hold water: ["), reason
+        assert "has minecraft:stone_brick_wall, part wall of kit plain_stone" in reason, reason
 
 
 def a_rollback_gives_the_water_back(runtime, target):
@@ -427,6 +471,7 @@ def the_gate_case_of_a_dammed_valley(runtime, target):
 WALL_WATER_CHECKS = (
     a_lake_edged_by_a_quay,
     a_lake_that_ends_inside_the_quays_length,
+    a_lake_drawn_over_a_quay_and_past_its_ends,
     a_quay_with_a_front_footing_and_its_lake,
     a_dam_across_a_valley,
     a_dam_one_block_short_of_the_side,

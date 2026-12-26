@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Outcome;
@@ -80,7 +82,9 @@ final class WallSealTest {
   private static Stop stopped(BridgeSite site) {
     Outcome outcome = solve(site);
     assertTrue(outcome instanceof Stopped, outcome.toString());
-    return ((Stopped) outcome).stops().getFirst();
+    Stop stop = ((Stopped) outcome).stops().getFirst();
+    assertTrue(stop.reason().length() <= 200, stop.reason());
+    return stop;
   }
 
   private static void assertStop(Stop stop, String reason, Name element, String member) {
@@ -319,10 +323,8 @@ final class WallSealTest {
 
     assertStop(
         stop,
-        "The wall arch cannot hold water: at [0, 38, -1], station 0, it has test:brick_stairs, the"
-            + " part brick_stairs of the kit test, which water passes or which can fall. Every"
-            + " block of the columns under its top, up to Y 40, has to be a full block that neither"
-            + " falls nor is waterlogged. Use a kit that draws that part with such a block.",
+        "The wall arch cannot hold water: [0, 38, -1], station 0, has test:brick_stairs, part"
+            + " brick_stairs of kit test, which lets water by or falls. Use a full block.",
         new Name("held"),
         "part");
   }
@@ -332,7 +334,7 @@ final class WallSealTest {
     Stop stop = stopped(typed("part = white_concrete_powder coping = coping"));
 
     assertTrue(
-        stop.reason().contains("it has test:white_concrete_powder, the part white_concrete_powder"),
+        stop.reason().contains("has test:white_concrete_powder, part white_concrete_powder"),
         stop.reason());
   }
 
@@ -342,7 +344,7 @@ final class WallSealTest {
 
     Stop stop = stopped(site);
 
-    assertTrue(stop.reason().contains("it has test:iron_bars, the part iron_bars"), stop.reason());
+    assertTrue(stop.reason().contains("has test:iron_bars, part iron_bars"), stop.reason());
     assertEquals(
         new StopSubject(new Name("held"), new Name("courses"), 0, new Name("part")),
         stop.subject().orElseThrow());
@@ -360,9 +362,7 @@ final class WallSealTest {
     assertStop(
         stopped(site),
         "The end of the wall arch is open: [17, 40, -2] past it holds minecraft:air, the first of 3"
-            + " open cells there up to Y 40. Water would get around the wall. Take the line on to"
-            + " ground that reaches Y 40, or against blocks that stand there and hold water, such as"
-            + " a wall that is built.",
+            + " open cells up to Y 40. Take the line on, or write water_level = 39.",
         ARCH,
         "path");
 
@@ -399,15 +399,126 @@ final class WallSealTest {
     // Gravel that rests on something is ground, and gravel over a hole is not.
     BridgeSite gravel = quay();
     for (long y = GROUND - 2; y <= GROUND; y++) {
-      gravel.blocks.put(new Position(17, y, 0), "minecraft:gravel");
+      for (long z = -2; z <= 0; z++) {
+        gravel.blocks.put(new Position(17, y, z), "minecraft:gravel");
+      }
     }
     solved(gravel);
-    gravel.blocks.put(new Position(17, GROUND - 3, 0), "minecraft:air");
+    for (long z = -2; z <= 0; z++) {
+      gravel.blocks.put(new Position(17, GROUND - 3, z), "minecraft:air");
+    }
     assertTrue(
         stopped(gravel)
             .reason()
-            .contains("[17, 38, 0] past it holds minecraft:gravel, the first of 3"),
+            .contains("[17, 38, -2] past it holds minecraft:gravel, the first of 9"),
         stopped(gravel).reason());
+  }
+
+  @Test
+  void fallingBlocksThatAreNoNaturalGroundTieNoEnd() {
+    BridgeSite site = quay();
+    for (long y = GROUND - 2; y <= GROUND; y++) {
+      for (long z = -2; z <= 0; z++) {
+        site.blocks.put(new Position(17, y, z), "minecraft:white_concrete_powder");
+      }
+    }
+
+    assertTrue(
+        stopped(site).reason().contains("past it holds minecraft:white_concrete_powder"),
+        stopped(site).reason());
+  }
+
+  @Test
+  void anEndIsTiedWhereWaterFromTheFrontCannotGetBehindTheWall() {
+    // The front row past the end stands in a pool, and ground is behind it.
+    BridgeSite front = quay();
+    for (long y = GROUND - 2; y <= GROUND; y++) {
+      front.blocks.put(new Position(17, y, 0), "minecraft:water");
+    }
+    solved(front);
+    assertEquals(List.of(), front.asked);
+
+    // Water gets down from the front row to the back one, though no height is open in all three.
+    BridgeSite stair = quay();
+    stair.blocks.put(new Position(17, GROUND, 0), "minecraft:air");
+    stair.blocks.put(new Position(17, GROUND, -1), "minecraft:air");
+    stair.blocks.put(new Position(17, GROUND - 1, -1), "minecraft:air");
+    stair.blocks.put(new Position(17, GROUND - 1, -2), "minecraft:air");
+    assertTrue(stopped(stair).reason().contains("the first of 4"), stopped(stair).reason());
+
+    // It does not get up.
+    BridgeSite up = quay();
+    up.blocks.put(new Position(17, GROUND - 1, 0), "minecraft:air");
+    up.blocks.put(new Position(17, GROUND - 1, -1), "minecraft:air");
+    up.blocks.put(new Position(17, GROUND, -1), "minecraft:air");
+    up.blocks.put(new Position(17, GROUND, -2), "minecraft:air");
+    solved(up);
+  }
+
+  @Test
+  void anOpenCellThatAnElementFollowingTheWallWroteDoesNotOpenAnEnd() {
+    var poured = new ArrayList<Position>();
+    for (long y = GROUND - 2; y <= GROUND; y++) {
+      for (long z = -2; z <= 0; z++) {
+        poured.add(new Position(17, y, z));
+      }
+    }
+    BridgeSite site = quay();
+    solved(site);
+    assertEquals(List.of(), site.asked);
+    poured.forEach(at -> site.blocks.put(at, "minecraft:water"));
+
+    // Nobody built them, then an element that the wall does not come before, then the earthwork.
+    assertTrue(stopped(site).reason().contains("the first of 9"), stopped(site).reason());
+    poured.forEach(at -> site.builders.put(at, new Builder(new Name("other"), false)));
+    assertTrue(stopped(site).reason().contains("the first of 9"), stopped(site).reason());
+    poured.forEach(at -> site.builders.put(at, new Builder(new Name("grade"), true)));
+    site.asked.clear();
+    Solution solution = solved(site);
+
+    assertTrue(solution.summary().contains("sealed_face, ends_tied"), solution.summary());
+    assertEquals(
+        List.of(Set.copyOf(poured)), site.asked.stream().map(cells -> Set.copyOf(cells)).toList());
+  }
+
+  @Test
+  void whereNoLowerLevelTiesBothEndsTheStopSaysToHoldNothing() {
+    BridgeSite site = quay();
+    site.ground = (x, _) -> x > 16 ? GROUND - 8 : GROUND;
+
+    assertTrue(
+        stopped(site).reason().endsWith(", or write holds = nothing."), stopped(site).reason());
+    site.bridge.put("holds", 0);
+    solved(site);
+  }
+
+  @Test
+  void anEndIsJudgedDownToTheFootOfTheWall() {
+    BridgeSite site = quay();
+    // The wall stands three blocks deeper than the ground past its end.
+    site.ground = (x, z) -> x >= 0 && x <= 16 && z >= -2 && z <= 0 ? GROUND - 5 : GROUND;
+    solved(site);
+
+    for (long z = -2; z <= 0; z++) {
+      site.blocks.put(new Position(17, GROUND - 4, z), "minecraft:air");
+    }
+
+    assertTrue(
+        stopped(site).reason().contains("[17, 36, -2] past it holds minecraft:air"),
+        stopped(site).reason());
+  }
+
+  @Test
+  void whatIsUnderAColumnIsTightDownToTheFootOfTheColumnBesideIt() {
+    BridgeSite site = typed("part = wall least_courses = 3 bearing = none");
+    site.ground = (x, z) -> x >= 9 && x <= 16 && z >= -2 && z <= 0 ? GROUND - 6 : GROUND;
+    solved(site);
+
+    // Three blocks under the column at station 8, and higher than the foot of the one beside it.
+    site.blocks.put(new Position(8, GROUND - 4, 0), "minecraft:air");
+
+    assertTrue(
+        stopped(site).reason().contains("pass under it at [8, 36, 0]"), stopped(site).reason());
   }
 
   @Test
@@ -420,11 +531,13 @@ final class WallSealTest {
 
     BridgeSite open = site();
     open.bridge.putAll(site.bridge);
-    // Past the end at [16, 16] the slant goes on to [16, 17], and the ground is short there.
-    open.ground = (x, z) -> x == 16 && z == 17 ? GROUND - 1 : GROUND;
+    // Past the end at [16, 16] the three rows go on to these columns.
+    var beyond = Set.of(new Position(16, 0, 17), new Position(17, 0, 16), new Position(18, 0, 15));
+    open.ground = (x, z) -> beyond.contains(new Position(x, 0, z)) ? GROUND - 1 : GROUND;
     assertTrue(
         stopped(open).reason().startsWith("The end of the wall arch is open: [16, 40, 17]"),
         stopped(open).reason());
+    assertTrue(stopped(open).reason().contains("the first of 3"), stopped(open).reason());
   }
 
   @Test
@@ -443,8 +556,7 @@ final class WallSealTest {
     assertStop(
         stopped(site),
         "The wall arch cannot hold water: it would pass under it at [8, 37, 0], station 8, which"
-            + " holds minecraft:sand. What is under the wall has to be a full block that stays"
-            + " where it is. Move the wall to ground that is tight, or give its type a deeper"
+            + " holds minecraft:sand. Move the wall to tight ground, or give its type a deeper"
             + " bearing.",
         ARCH,
         "path");
@@ -544,6 +656,13 @@ final class WallSealTest {
             "chain_command_block")) {
       assertTrue(WallSealBlocks.seals(state(block, Map.of())), block);
     }
+    // A block that can be waterlogged can take water, but a double slab cannot.
+    var dry = Map.of("waterlogged", "false");
+    assertFalse(WallSealBlocks.seals(new BlockState("create:metal_girder", dry)));
+    assertTrue(
+        WallSealBlocks.seals(
+            new BlockState(
+                "create:andesite_slab", Map.of("waterlogged", "false", "type", "double"))));
     for (String block :
         List.of(
             "air",

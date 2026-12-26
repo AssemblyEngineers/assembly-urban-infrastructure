@@ -41,7 +41,8 @@ final class WallSealBlocks {
 
   private WallSealBlocks() {}
 
-  /// Whether a block fills its cell, so that no water gets into it or through it.
+  /// Whether a block fills its cell, so that no water gets into it or through it. A block that has
+  /// the property `waterlogged` can take water and so does not, a double slab aside.
   static boolean full(BlockState state) {
     String block = state.block();
     if (state.property("waterlogged", "false").equals("true")) {
@@ -49,6 +50,9 @@ final class WallSealBlocks {
     }
     if (block.endsWith(SLAB)) {
       return state.property("type", "").equals("double");
+    }
+    if (state.properties().containsKey("waterlogged")) {
+      return false;
     }
     return !OPEN.matcher(block).matches()
         && !VanillaTraits.waterloggable().contains(block)
