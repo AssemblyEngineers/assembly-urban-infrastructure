@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.SolverDeclaration;
+import org.assemblyengine.authoring.api.SurveyDeclaration;
 import org.assemblyengine.authoring.api.ToolDeclaration;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.authoring.check.StructureCheck;
@@ -37,7 +38,7 @@ final class LibraryTest {
   }
 
   @Test
-  void offersTheSolversAndToolsOfABridgeAndOfFixtures() {
+  void offersTheSolversAndToolsOfABridgeAndOfFixturesAndCopyStyle() {
     var offered = new ArrayList<Object>();
     new Library()
         .register(
@@ -62,6 +63,12 @@ final class LibraryTest {
             .filter(ToolDeclaration.class::isInstance)
             .map(each -> ((ToolDeclaration) each).kinds().getFirst().text())
             .toList());
-    assertEquals(4, offered.size());
+    assertEquals(
+        List.of("copy_style"),
+        offered.stream()
+            .filter(SurveyDeclaration.class::isInstance)
+            .map(each -> ((SurveyDeclaration) each).name().text())
+            .toList());
+    assertEquals(5, offered.size());
   }
 }

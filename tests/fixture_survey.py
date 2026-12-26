@@ -1,0 +1,463 @@
+"""Copy style against the real runtime: surveys of built structures through `ae serve`, which is the
+way a survey is run, and new bridges drawn with what they propose.
+
+The bents are the hand-built ones of the proof terrain `built_bridge`. A bridge of each shipped type
+is solved over wide water, built into the capture, surveyed and drawn again on the same line. The
+tolerances asserted here are the ones the README states.
+"""
+
+import json
+import shutil
+import subprocess
+import threading
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+from fixture_acceptance import accept_solution
+from fixture_ae import TIMEOUT, run, solve_stale
+from fixture_bridge import BRIDGE_FILES, CHECKED, bridge, solve_and_accept
+from fixture_capture import planned_cells, save_capture
+from fixture_kits import with_hand_built
+import fixture_long_spans as spans
+from fixture_parallel import on_private_site
+from proof import terrain as proof
+import shipped_kits
+
+COMPONENT = "urban_infrastructure"
+START_TIMEOUT = 120
+EMPTY = ("minecraft:air", "minecraft:water")
+
+
+class Serve:
+    """One `ae serve` of a site on stored inputs, spoken to over its standard streams."""
+
+    def __init__(self, ae, site, inputs):
+        self.site = site
+        self.process = subprocess.Popen(
+            [str(ae), "serve", *inputs], cwd=site, stdin=subprocess.PIPE, stdout=subprocess.PIPE
+        )
+        self.alarm = threading.Timer(TIMEOUT, self.process.kill)
+        self.alarm.start()
+        self.asked = 0
+        self.ask("initialize", {"processId": None, "rootUri": site.as_uri(), "capabilities": {}})
+        self.tell("initialized", {})
+
+    def tell(self, method, params, **more):
+        body = json.dumps({"jsonrpc": "2.0", "method": method, "params": params} | more).encode()
+        self.process.stdin.write(b"Content-Length: %d\r\n\r\n%s" % (len(body), body))
+        self.process.stdin.flush()
+
+    def read(self):
+        length = None
+        while line := self.process.stdout.readline().strip():
+            name, _, value = line.partition(b":")
+            if name.lower() == b"content-length":
+                length = int(value)
+        assert length is not None, "ae serve closed its output"
+        return json.loads(self.process.stdout.read(length))
+
+    def answer(self, method, params):
+        """The response to a request, past what the server sends of its own accord."""
+        self.asked += 1
+        self.tell(method, params, id=self.asked)
+        while True:
+            message = self.read()
+            if message.get("id") == self.asked and "method" not in message:
+                return message
+            if "id" in message and "method" in message:
+                reply = json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": None}).encode()
+                self.process.stdin.write(b"Content-Length: %d\r\n\r\n%s" % (len(reply), reply))
+                self.process.stdin.flush()
+
+    def ask(self, method, params):
+        message = self.answer(method, params)
+        assert "error" not in message, (method, message)
+        return message["result"]
+
+    def survey(self, survey, boxes, settings, path):
+        """Run a survey and give its result. A start is refused until the site has been read."""
+        params = {
+            "component": COMPONENT,
+            "survey": survey,
+            "boxes": [{"min": list(low), "max": list(high)} for low, high in boxes],
+            "settings": settings,
+            "path": path,
+        }
+        # A site that never reads, such as one with a finding, refuses every start.
+        until = time.monotonic() + START_TIMEOUT
+        while True:
+            message = self.answer("ae/job/start", params)
+            if "error" not in message:
+                return self.ask("ae/job/result", {"job": message["result"]["job"]})
+            assert message["error"]["message"] == "Content modified", message
+            assert time.monotonic() < until, message
+            time.sleep(0.2)
+
+    def close(self):
+        self.ask("shutdown", None)
+        self.tell("exit", None)
+        self.process.stdin.close()
+        self.process.wait(timeout=TIMEOUT)
+        self.alarm.cancel()
+
+
+@contextmanager
+def served(ae, site, inputs):
+    server = Serve(ae, site, inputs)
+    try:
+        yield server
+    finally:
+        if server.process.poll() is None:
+            server.close()
+        server.alarm.cancel()
+
+
+def copy_style(ae, site, inputs, box, name, **settings):
+    """Survey a box. The server takes its staged files away as it ends, so each data file is read
+    into its entry of the result."""
+    with served(ae, site, inputs) as server:
+        result = server.survey("copy_style", [box], {"name": name} | settings, f"{name}.ae")
+        # A job that stops or fails offers no edit at all.
+        for change in (result["edit"] or {}).get("documentChanges", []):
+            if change["kind"] == "dataFile":
+                change["text"] = file_of(change["oldUri"]).read_text()
+    return result
+
+
+def file_of(uri):
+    assert uri.startswith("file://"), uri
+    return Path(uri.removeprefix("file://"))
+
+
+def accept(result):
+    """Do what accepting a proposal does: move each staged data file into place and write the design
+    file."""
+    assert result["outcome"] == "done" and result.get("refused") is None, result
+    for change in result["edit"]["documentChanges"]:
+        if change["kind"] == "dataFile":
+            target = file_of(change["newUri"])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(change["text"])
+        else:
+            assert change["kind"] == "designFile", change
+            target = file_of(change["uri"])
+            text = target.read_text() if target.exists() else ""
+            target.write_text(applied(text, change["edits"]))
+
+
+def applied(text, edits):
+    """A text with edits at positions counted by line and character, the later ones first."""
+    lines = text.split("\n")
+
+    def offset(position):
+        before = sum(len(line) + 1 for line in lines[: position["line"]])
+        return before + position["character"]
+
+    spans_of = [
+        (offset(edit["range"]["start"]), offset(edit["range"]["end"]), edit["newText"])
+        for edit in edits
+    ]
+    for start, end, new in reversed(sorted(spans_of, key=lambda span: span[0])):
+        text = text[:start] + new + text[end:]
+    return text
+
+
+def proposed(result, name):
+    """The kit file and the type's text that a proposal would write."""
+    changes = result["edit"]["documentChanges"]
+    (kit,) = [change for change in changes if change["kind"] == "dataFile"]
+    assert kit["newUri"].endswith(f"/data/kits/{name}.aekit"), kit
+    (design,) = [change for change in changes if change["kind"] == "designFile"]
+    return kit["text"], "".join(edit["newText"] for edit in design["edits"])
+
+
+def deck_width(kit):
+    (width,) = [
+        int(line.split()[1].removeprefix("deck_"))
+        for line in kit.splitlines()
+        if line.startswith("section deck_")
+    ]
+    return width
+
+
+def stopped(result, *says):
+    """The reason of a job that offers nothing."""
+    assert result["outcome"] == "stopped", result
+    assert result["edit"] is None and result["files"] == [], result
+    summary = result["report"]["summary"]
+    for text in says:
+        assert text in summary, (text, summary)
+    return summary
+
+
+# The hand-built bents.
+
+BUILT = (
+    (proof.BUILT_X[0], -2, proof.BUILT_Z - 4),
+    (proof.BUILT_X[1], proof.BUILT_DECK + 1, proof.BUILT_Z + 4),
+)
+
+
+def proof_world(site, name, extra=()):
+    """Write a site over one proof terrain, and give the inputs of its capture."""
+    found = proof.TERRAINS[name]
+    low, high = found.box
+    for design in site.glob("*.ae"):
+        if design.is_file():
+            design.unlink()
+    (site / "site.ae").write_text(
+        f"site survey_{name} {{\n  language = 1\n"
+        '  uses = ["earthworks", "urban_infrastructure"]\n'
+        '  dimension = "minecraft:overworld"\n'
+        f"  bounds = {{ min = [{low[0]}, {low[1]}, {low[2]}]"
+        f" max = [{high[0]}, {high[1]}, {high[2]}] }}\n}}\n"
+    )
+    snapshot = found.snapshot()
+    listed = proof.registry(snapshot, (*found.extra_blocks, *extra))
+    # With the blocks of the shipped kits, so that a type written by hand draws too.
+    for block, entry in shipped_kits.registry().items():
+        listed["blocks"].setdefault(block, entry)
+    return (
+        "--registry",
+        save_capture(site / ".ae/registry", listed),
+        "--snapshot",
+        save_capture(site / ".ae/snapshots", snapshot),
+    )
+
+
+def copied_bridge(name, kit, line, width, *members):
+    (first, last), deck, z = line
+    path = f"path = [[{first}, {deck}, {z}], [{last}, {deck}, {z}]]"
+    return bridge(
+        name,
+        (path, f"width = {width}", f"type = {kit}", f'kit = "kits/{kit}.aekit"', *members),
+    )
+
+
+def built_bents(ae, site):
+    """A survey of the bents proposes a kit and a type, and a new bridge with them solves, passes
+    the check and plans with no finding."""
+    inputs = proof_world(site, "built_bridge")
+    result = copy_style(ae, site, inputs, BUILT, "bents")
+    kit, design = proposed(result, "bents")
+    accept(result)
+
+    line = ((proof.COPY_LINE[0], proof.COPY_LINE[1]), proof.COPY_DECK, proof.COPY_Z)
+    by_hand = copied_bridge("copied", "plain", line, 5).replace(
+        'type = plain\n  kit = "kits/plain.aekit"', "type = std_bents"
+    )
+    # The copy first, then a type written by hand in its place, on the same line.
+    for design_text in (copied_bridge("copied", "bents", line, deck_width(kit)), by_hand):
+        (site / "new.ae").write_text(design_text)
+        said = solve_and_accept(ae, site, inputs, {"copied": ("new.ae", BRIDGE_FILES)})["copied"]
+        assert said.endswith(CHECKED), said
+        event = run(ae, site, "plan", *inputs)[-1]
+        assert event["event"] == "finished" and event["findings"] == [], event
+    return result, kit, design
+
+
+# A bridge of each shipped type.
+
+# Each on ground of its own over the wide water of the long spans. The beam's line is short, since
+# its type allows no long span.
+SHIPPED = (
+    spans.Stand("piers", "std_piers", 8),
+    spans.Stand("bents", "std_bents", 24),
+    spans.Stand("arch", "std_arch", 40),
+    spans.Stand("truss", "std_truss", 56),
+    spans.Stand("hung", "std_suspension", 72, reach=9),
+    spans.Stand("beam", "std_beam", 88, first=56, last=70),
+)
+
+
+def cells_by_element(ae, site, inputs):
+    event = run(ae, site, "plan", *inputs)[-1]
+    assert event["event"] == "finished" and event["findings"] == [], event
+    cells = {}
+    for cell in planned_cells(site / event["path"]):
+        cells.setdefault((cell["owner"] or {}).get("element"), []).append(cell)
+    return cells
+
+
+def solve_stands(ae, site, inputs, designs):
+    results = solve_stale(ae, site, inputs)
+    assert sorted(results) == sorted(stand.name for stand in SHIPPED), results
+    # In the order the jobs ran, which is the order the bridges' store takes their files.
+    for name, result in results.items():
+        assert result["outcome"] == "done", (name, result)
+        accept_solution(site, result, name, BRIDGE_FILES, designs)
+
+
+# The height of the water over the long spans' bed: below it nothing stands but supports.
+UNDER_WATER = spans.DECK - 15
+
+
+def standing(cells):
+    return {
+        tuple(cell["at"]): cell["to"]
+        for cell in cells
+        if cell["to"]["block"] not in EMPTY
+    }
+
+
+def compare(first, second, stand):
+    """How far a copy's blocks are from the original's. The deck, what stands on its edges and what
+    stands under the water, which is only supports, have to be the same cells with the same blocks.
+    Every other block has to have one of its block within a block of it, both ways."""
+    def near(at, block, others):
+        x, y, z = at
+        return any(
+            others.get((x + dx, y + dy, z + dz), {}).get("block") == block
+            for dx in (-1, 0, 1)
+            for dy in (-1, 0, 1)
+            for dz in (-1, 0, 1)
+        )
+
+    def differing(one, other):
+        return sorted(at for at, to in one.items() if other.get(at, {}).get("block") != to["block"])
+
+    def deck(found):
+        return {
+            at: to
+            for at, to in found.items()
+            if spans.DECK <= at[1] <= spans.DECK + 1 and abs(at[2] - stand.z) <= 2
+        }
+
+    def under_water(found):
+        return {at: to for at, to in found.items() if at[1] <= UNDER_WATER}
+
+    return {
+        "supports": differing(under_water(first), under_water(second))
+        + differing(under_water(second), under_water(first)),
+        "cells": (len(first), len(second)),
+        "deck": differing(deck(first), deck(second)) + differing(deck(second), deck(first)),
+        "differing": (len(differing(first, second)), len(differing(second, first))),
+        "far": [at for at, to in first.items() if not near(at, to["block"], second)]
+        + [at for at, to in second.items() if not near(at, to["block"], first)],
+    }
+
+
+def shipped_copies(ae, site):
+    """Solve a bridge of each shipped type, build them, survey each and draw each copy on the same
+    line. Gives what was proposed and how far each copy is from its original."""
+    designs = {"bridge.ae": "".join(map(spans.design, SHIPPED))}
+    spans.prepare(site, designs)
+    inputs = spans.selectors(site)
+    solve_stands(ae, site, inputs, "bridge.ae")
+    originals = cells_by_element(ae, site, inputs)
+    placed = {
+        tuple(cell["at"]): cell["to"]
+        for stand in SHIPPED
+        for cell in originals[stand.name]
+    }
+    # The bridges now stand in the world as if built by hand, so their designs and solved files go.
+    spans.prepare(site, {})
+    for store in ("solved", "stores"):
+        shutil.rmtree(site / "data" / store, ignore_errors=True)
+    built = with_hand_built(site, inputs, placed)
+
+    offered = {}
+    for stand in SHIPPED:
+        box = (
+            (stand.first, -64, stand.z - stand.reach),
+            (stand.last, spans.DECK + 24, stand.z + stand.reach),
+        )
+        name = "copy_" + stand.name
+        result = copy_style(ae, site, built, box, name)
+        kit, design = proposed(result, name)
+        offered[stand.name] = (result, kit, design)
+        accept(result)
+
+    copies = []
+    for stand in SHIPPED:
+        line = ((stand.first, stand.last), spans.DECK, stand.z)
+        name = "copy_" + stand.name
+        width = deck_width(offered[stand.name][1])
+        copies.append(copied_bridge(stand.name, name, line, width, "in_water = yes"))
+    (site / "copies.ae").write_text("".join(copies))
+    solve_stands(ae, site, inputs, "copies.ae")
+    cells = cells_by_element(ae, site, inputs)
+    found = {
+        stand.name: compare(standing(originals[stand.name]), standing(cells[stand.name]), stand)
+        for stand in SHIPPED
+    }
+    return offered, found
+
+
+# Boxes that propose nothing, and the same box twice.
+
+
+def nothing_built(ae, site):
+    """An empty box and a box with only ground stop with a reason, and so do a box read as a kind
+    that is not copied yet and a name in use."""
+    inputs = proof_world(site, "built_bridge")
+    empty = ((0, 30, 0), (20, 40, 20))
+    stopped(copy_style(ae, site, inputs, empty, "air"), "Nothing built stands in the box")
+    ground = ((0, -8, 0), (20, 0, proof.BUILT_Z - 8))
+    stopped(copy_style(ae, site, inputs, ground, "ground"), "Nothing built stands in the box")
+    stopped(copy_style(ae, site, inputs, BUILT, "walled", kind="wall"), "only bridges so far")
+    accept(copy_style(ae, site, inputs, BUILT, "kept"))
+    stopped(copy_style(ae, site, inputs, BUILT, "kept"), "The name kept is taken")
+
+
+def same_twice(ae, site):
+    """The same box of the same snapshot gives the same bytes."""
+    inputs = proof_world(site, "built_bridge")
+    first = proposed(copy_style(ae, site, inputs, BUILT, "again"), "again")
+    second = proposed(copy_style(ae, site, inputs, BUILT, "again"), "again")
+    assert first == second, (first, second)
+
+
+RAIL = "minecraft:rail"
+
+
+def modded_block(ae, site):
+    """A block whose connections nothing describes stops the job, which names it. A rail on the deck
+    is left out instead."""
+    name = "gap"
+    found = proof.TERRAINS[name]
+    inputs = proof_world(site, name, (proof.MODDED, "minecraft:smooth_stone"))
+    deck = {
+        "block": "minecraft:smooth_stone",
+        "properties": {},
+    }
+    railing = {
+        "block": proof.MODDED,
+        "properties": {key: "false" for key in ("east", "north", "south", "waterlogged", "west")},
+    }
+    first, last = proof.GAP_LINE
+    placed = {
+        (x, proof.GAP_DECK, z): deck
+        for x in range(first, last + 1)
+        for z in range(proof.GAP_Z - 2, proof.GAP_Z + 3)
+    }
+    placed |= {
+        (x, proof.GAP_DECK + 1, z): railing
+        for x in range(first, last + 1)
+        for z in (proof.GAP_Z - 2, proof.GAP_Z + 2)
+    }
+    assert found.box[0][1] < proof.GAP_DECK
+    built = with_hand_built(site, inputs, placed)
+    box = ((first, -4, proof.GAP_Z - 3), (last, proof.GAP_DECK + 3, proof.GAP_Z + 3))
+    result = copy_style(ae, site, built, box, "lattice")
+    assert result["outcome"] == "failed", result
+    assert result["edit"] is None and result["files"] == [], result
+    summary = result["report"]["summary"]
+    assert "AE2601" in summary and proof.MODDED in summary, summary
+
+
+def shipped_types_copy(ae, site):
+    _, found = shipped_copies(ae, site)
+    for name, far in found.items():
+        assert not far["deck"], (name, far["deck"][:8])
+        assert not far["supports"], (name, far["supports"][:8])
+        assert not far["far"], (name, len(far["far"]), far["far"][:8])
+
+
+COPY_STYLE_CHECKS = tuple(
+    map(
+        on_private_site,
+        (built_bents, shipped_types_copy, nothing_built, same_twice, modded_block),
+    )
+)

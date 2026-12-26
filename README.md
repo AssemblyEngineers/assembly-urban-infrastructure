@@ -1482,6 +1482,59 @@ A plan is only made of the elements in the design, so deleting a built bridge le
 take one away, roll back the plans that built it, or move it elsewhere first, which gives back the
 ground where it stood.
 
+## Copy style
+
+The authoring part offers one survey, `copy_style`. It reads a box around something built and
+proposes a kit and a bridge type that draw it again along another line. It never changes the box or
+the world. Nothing is written until the proposal is accepted: then the kit is at
+`data/kits/<name>.aekit` and the type is an element `<name>`, both the site's own to edit. It takes
+two settings.
+
+- `name`, required: the name of the kit and of the type. A name that an element or a kit of the site
+  already has stops the survey.
+- `kind`: `bridge`, `wall` or `tunnel`, where the guess is wrong. Only bridges are copied so far, and
+  a box that holds a wall or a tunnel stops and says so.
+
+The survey reads the blocks in a fixed order.
+
+1. The natural ground and what grows on it are removed, by Earthworks' natural tables and the
+   site's `extra_natural`, with water and bedrock.
+2. The deck is the widest long layer that can be walked, level or evenly climbing, and the line runs
+   along its middle, along x, along z or on a slant.
+3. What stands at most stations across the deck is its section, with a parapet where its edge
+   carries something.
+4. Everything else is read as a member along the line, a support that stands on the ground, a brace
+   between two of those, a section at the supports, or a small thing that repeats and becomes a part
+   of the kit.
+5. Spacings and fractions of the span are recovered. A support at every n stations stays `every`;
+   one or two supports of a long span, and every support under an arch, become fractions.
+
+The kit writes each block with the state it was found in, without the properties that follow a
+block's neighbors. A brace has a block for each slope that a line was seen at. A slope that none was
+seen at takes the block of the nearest one that was, of two the steeper, so that a longer or steeper
+bridge does not stop. The summary names each filled slope, and says where a block such as a chain
+cannot lie along it. Track rails on the deck are left out and counted.
+
+The summary also says what was read and what was not placed, with cells. A box with nothing built in
+it, or with nothing that reads as a deck, stops with a reason. A block that the site's registry does
+not list stops at once with its position. A block whose states are not described fails the job when
+the Engine checks the proposal, which names the block and offers nothing.
+
+For a bridge that this component drew, solved and planned again with its own copy on the same line,
+the deck, the parapet and the support spacing are the same cells, and ribs, cables and braces are
+within one block: every block of either has one of its own kind within a block of it in the other.
+The plan checks hold the shipped types to that. The pier, bent, truss and beam copies are the same
+cell for cell. The arch and suspension copies differ in under 2% of their cells, each within a block.
+
+What it does not do:
+
+- It reads one straight line. A curved bridge is read along its longest straight stretch of at least
+  12 blocks, and the summary says so. A new bridge takes any line.
+- A structure built of blocks that are in the natural tables, such as stone, andesite, sandstone,
+  logs or leaves, is taken for ground there. The summary counts the stone and soil that stand over
+  open air, but not logs or leaves.
+- It judges nothing about looks.
+
 ## Fixtures
 
 A `fixtures` element stands one part of a kit, such as a lamp, a pylon or a bollard, again and
