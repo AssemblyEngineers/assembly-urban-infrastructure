@@ -132,6 +132,23 @@ class CopyPatternTest {
   }
 
   @Test
+  void supportsThatStopShortOfTheEndAreNotWrittenWithAFixedSpacing() {
+    var site = deck();
+    for (int x : new int[] {10, 18, 26}) {
+      site.fill(box(x, 1, -1, x + 1, 7, 0), "stone_bricks");
+    }
+
+    // A fixed spacing would stand a fourth at station 34.
+    var proposal = proposal(site);
+
+    assertFalse(
+        member(proposal, "supports").contains("spacing = fixed"), member(proposal, "supports"));
+    assertTrue(
+        proposal.summary().contains("No spacing puts the supports where they stand"),
+        proposal.summary());
+  }
+
+  @Test
   void supportsWithHaunchesAreNotWrittenWithAFixedSpacing() {
     var site = deck();
     for (int x : new int[] {7, 17, 27, 37}) {
