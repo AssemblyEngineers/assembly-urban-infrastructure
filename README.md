@@ -628,9 +628,9 @@ runs these, in this order. The third column says which checks run the row.
 | `fixed_supports_are_apart` | The columns of two supports of different parts at fixed places with a station of the line between them share no block. Two of one part merge, and so may two at neighboring stations, as on the inner side of a bend | Bridge |
 | `deck_is_continuous` | The deck covers every column of a station that is not in a gap and none of one that is, is in one piece where it has no gap, and has no hole and no step larger than `max_step` between columns that share a side. A hole is an area of at most 64 columns that the deck closes around. A structure with no deck of its own or carried fails | Bridge |
 | `clearance_below` | Nothing of the structure stands in the clear height over a roadway or a water, but that the columns of supports and abutments may stand in water. Their caps may not | Every structure |
-| `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that only gives back the structure's own block may be in a box or a roadway. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Every structure |
+| `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that only gives back the structure's own block may be in a box or a roadway, and so may the [snow and plants](#why-a-solve-stops) that go with what the plan takes or replaces. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Every structure |
 | `inside_declared_box` | Every cell that is set or cleared is inside the declared box, but for a cell that only gives back the structure's own block | Every structure |
-| `removals_allowed` | Only air, water, natural blocks and the structure's own cells are cleared | Every structure |
+| `removals_allowed` | Only air, water, natural blocks, the structure's own cells and the snow and plants that go with what the plan takes or replaces are cleared | Every structure |
 | `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. A source that forms so may not have air, flowing water or a block that water washes away beside or under it, unless a face between them holds the water back. No other block puts water where there is none or makes a source of flowing water. Only a column of a support or an abutment may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged. A block of fixtures that can be waterlogged may stand where water would form, and may hold the water of its own cell. The water of a part that stands already, and of a cell that a plan of fixtures leaves water in, is not judged | Every structure |
 
 A report sees only what these rows ask. The deck row does not see a notch in one side of a deck, or
@@ -675,18 +675,28 @@ Engine's rules: it cannot be applied where one would be left floating (`AE4090`)
 where one that falls, such as an anvil, would be left over a cell that is emptied (`AE4162`).
 Natural ground, plants and snow that hang on what a solve takes away go with it, for a structure and
 for fixtures, as snow on a lamp does when the lamp moves. A structure takes leaves, vines and a log
-that grown leaves touch in the same way, and fixtures leave those. Where rock, soil, leaves or logs
-touch a block that somebody built, face to face, they all stay with what stands on them, as soil does
-under a torch.
+that grown leaves touch in the same way. Fixtures leave those, but for a vine that leans on a block
+that the plan takes or replaces, which goes as below. Where rock, soil, leaves or logs touch a block
+that somebody built, face to face, they all stay with what stands on them, as soil does under a torch.
 
 Snow and the plants of natural ground go with the block they lean on, whatever stands beside them:
-those on a block that the plan takes or replaces, those that hang under it, vines and glow lichen on
-its side once no other face holds them, and what grew on these in turn, such as the rest of a cactus.
-They go even where the plan puts ground back that would carry them, since the Engine refuses a plan
-that writes the block under a plant and leaves the plant (`AE5004`). Where one of them held water, as
-kelp does, the water stays. Those in a `keep` box or a protection are left for the plan to judge.
+those on a block that the plan takes or replaces, those that hang under it, vines, glow lichen and
+sculk veins on its side once no other face holds them, and what grew on these in turn, such as the
+rest of a cactus. So do mangrove propagules, wither roses, frogspawn and the roots, sprouts and fungi
+of the Nether. Pointed dripstone, amethyst buds and the torchflower and pitcher crops stay, since
+people place them. Cover goes even where the plan puts ground back that would carry it, since the
+Engine refuses a plan that writes the block under a plant and leaves the plant (`AE5004`). Where one
+of them held water, as kelp does, the water stays.
+
+A protection keeps what is in it. A `keep` box keeps its cover too, but for the cover on a block of
+the element's own that the plan takes away, which goes with that block: a box over parts takes them
+with the snow on them. What is kept is left for the plan to judge.
+
 Snow that falls or a plant that comes up after a solve may not make the solve stale. Where the plan
-then finds `AE5004`, solve the element again by name.
+then finds `AE5004` for it, solving the element again by name is refused for the same finding. Remove
+the block that the finding names by hand, or edit the element so that its solve changes, such as its
+`every` for fixtures, and solve again.
+
 Clearing a structure's way is stricter: a solve stops where taking a tree, a plant or snow out of it
 would leave on nothing anything but plants, leaves and vines, such as planks on snow on a deck.
 
@@ -1590,10 +1600,10 @@ Two kinds of move need more than that. A structure never replaces a block that i
 move that puts one of its blocks where a part stands, as a raised deck does, stops the structure's
 solve at `cells_allowed`. A move that puts a support there can stop it sooner, with no layout,
 because the part is `neither known natural ground nor named in crosses`. Such a move takes two
-plans: one that takes the parts away with a `keep` box over them, and one that moves the structure
-and places them again. Where a new place lies over a block that is still built, as under a lowered
-deck, the part is skipped as `overlaps_built` until the plan has been applied and the fixtures are
-solved again.
+plans: one that takes the parts away with a `keep` box over them, which takes the [snow and
+plants](#why-a-solve-stops) on them too, and one that moves the structure and places them again. Where
+a new place lies over a block that is still built, as under a lowered deck, the part is skipped as
+`overlaps_built` until the plan has been applied and the fixtures are solved again.
 
 A block that somebody put on a part, such as a torch on a lamp, is counted in the fixtures' review
 in the same way when the part goes, and the plan judges it.
