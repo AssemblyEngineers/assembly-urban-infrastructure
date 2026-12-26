@@ -132,13 +132,17 @@ def a_wall_on_real_ground(runtime, target):
         first = world.build(wall(12))
         taken = {was for was, _ in first.values()}
         assert {"minecraft:grass_block", "minecraft:dirt", "minecraft:air"} <= taken, taken
-        assert not taken & {"minecraft:stone", "minecraft:water"}, taken
+        assert "minecraft:water" not in taken, taken
+        # A footing is level with the foot of the wall that it widens, so uphill of it the footing
+        # is cut a block into the rock. Nothing else takes rock.
+        rock = {to for was, to in first.values() if was == "minecraft:stone"}
+        assert rock == {"minecraft:cobblestone"}, rock
         assert not first.keys() & TREE.keys(), sorted(first.keys() & TREE.keys())
         lowest = {}
         for x, y, z in first:
             lowest[x, z] = min(y, lowest.get((x, z), y))
-        # Its columns end on the rock under each, not at the floor of the site as on the stand-in.
-        assert all(y > height(x, z) - SOIL for (x, z), y in lowest.items()), lowest
+        # Its columns end at the rock under each, not at the floor of the site as on the stand-in.
+        assert all(y >= height(x, z) - SOIL for (x, z), y in lowest.items()), lowest
         assert any(y == height(x, z) - SOIL + 1 for (x, z), y in lowest.items()), lowest
         assert any(y > height(x, z) for x, y, z in first), sorted(first)[:8]
 

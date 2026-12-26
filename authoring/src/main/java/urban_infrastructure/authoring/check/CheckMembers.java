@@ -3,6 +3,7 @@ package urban_infrastructure.authoring.check;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeSet;
@@ -15,14 +16,25 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param braces each straight line of a brace
 /// @param supports each leg of each support
 /// @param asked what the type and the structure ask of the cells where they are free to ask
+/// @param wall what the type and the structure ask of a wall, empty for any other structure
 public record CheckMembers(
-    List<Guide> guides, List<Brace> braces, List<Support> supports, Asked asked) {
+    List<Guide> guides,
+    List<Brace> braces,
+    List<Support> supports,
+    Asked asked,
+    Optional<Wall> wall) {
   /// Copies the lists.
   public CheckMembers {
     guides = List.copyOf(guides);
     braces = List.copyOf(braces);
     supports = List.copyOf(supports);
     Objects.requireNonNull(asked, "a check needs what is asked");
+    Objects.requireNonNull(wall, "a check needs a wall or none");
+  }
+
+  /// The members of a structure that is no wall.
+  public CheckMembers(List<Guide> guides, List<Brace> braces, List<Support> supports, Asked asked) {
+    this(guides, braces, supports, asked, Optional.empty());
   }
 
   /// The same held to what a type asks when it writes nothing.
@@ -33,6 +45,56 @@ public record CheckMembers(
   /// Nothing to hold the cells to.
   public static CheckMembers none() {
     return new CheckMembers(List.of(), List.of(), List.of());
+  }
+
+  /// What a wall's type and the structure ask of its cells.
+  ///
+  /// @param stations the top at each station, from the first to the last
+  /// @param ends each end at which the wall turns back where the ground behind it is low, none for
+  ///   a wall that never does
+  /// @param bearing what the wall stands on
+  /// @param leastCourses the fewest courses at a station, its coping not counted
+  /// @param maxStep the largest step of the top between two neighboring stations
+  /// @param coping whether the wall has a coping
+  /// @param copingOut how far the coping reaches past the wall
+  public record Wall(
+      List<Station> stations,
+      List<End> ends,
+      Bearing bearing,
+      long leastCourses,
+      long maxStep,
+      boolean coping,
+      long copingOut) {
+    /// Copies the lists.
+    public Wall {
+      stations = List.copyOf(stations);
+      ends = List.copyOf(ends);
+      Objects.requireNonNull(bearing, "a wall stands on something");
+    }
+  }
+
+  /// The top of a wall at one station.
+  ///
+  /// @param columns the columns under the top, each at height 0
+  /// @param top the height of its highest block there, its coping not counted
+  public record Station(Set<Position> columns, long top) {
+    /// Copies the set.
+    public Station {
+      columns = Set.copyOf(columns);
+    }
+  }
+
+  /// One end of a wall that turns back.
+  ///
+  /// @param behind the cell behind the end at the height that the ground there has to reach, or the
+  ///   wall turns back
+  /// @param returns the highest block of each column of the return, its coping not counted
+  public record End(Position behind, Set<Position> returns) {
+    /// Copies the set.
+    public End {
+      Objects.requireNonNull(behind, "an end has a cell behind it");
+      returns = Set.copyOf(returns);
+    }
   }
 
   /// What a column stands on to be held.

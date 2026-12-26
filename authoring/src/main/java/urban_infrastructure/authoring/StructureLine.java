@@ -97,6 +97,14 @@ public record StructureLine(
   ///
   /// @throws Refusal when the line or the stretch cannot be built as written
   public static StructureLine read(Problem problem) {
+    return read(problem, true);
+  }
+
+  /// Reads the line for a kind that may not build at its heights.
+  ///
+  /// @param graded whether `max_grade` holds the line, which it does where the heights of the line
+  ///   set what is built
+  static StructureLine read(Problem problem, boolean graded) {
     Element structure = problem.element();
     boolean own = structure.has(PATH);
     boolean carried = structure.has(CARRIES);
@@ -122,7 +130,9 @@ public record StructureLine(
     Rational limit = maxGrade(problem);
 
     Stretch stretch = own ? own(problem) : carried(problem);
-    requireGrades(structure, own, stretch, limit);
+    if (graded) {
+      requireGrades(structure, own, stretch, limit);
+    }
 
     LaidLine laid = stretch.laid();
     return new StructureLine(

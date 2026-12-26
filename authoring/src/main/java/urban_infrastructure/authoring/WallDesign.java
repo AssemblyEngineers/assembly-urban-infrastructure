@@ -1,0 +1,278 @@
+package urban_infrastructure.authoring;
+
+import earthworks.authoring.NaturalGround;
+import earthworks.authoring.Refusal;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.authoring.api.StopSubject;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.kit.Kit;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.StructureMembers;
+import urban_infrastructure.Wall;
+
+/// What a wall's design asks for, read and checked before anything is laid.
+///
+/// @param line the line and the stretch the wall covers
+/// @param type its type
+/// @param request the request for the type, over the ground of `terrain`
+/// @param terrain the ground of the world as it was before the wall
+/// @param keepOut the boxes the wall may not touch
+/// @param faces whether the wall holds ground at its back
+/// @param declared the box that the wall declares: the columns of its stretch, widened by how far
+///   its thickness, batter, footing, coping, returns and added shape reach, from the bottom of the
+///   site to its top
+/// @param world the world as it was before the wall
+record WallDesign(
+    Problem problem,
+    StructureLine line,
+    StructureType type,
+    TypeRequest request,
+    WallTerrain terrain,
+    KeepOut keepOut,
+    boolean faces,
+    Box declared,
+    SnapshotWorld world) {
+  /// The largest `max_step` that a wall may write.
+  private static final long MOST_STEP = 384;
+
+  /// How far what a kit section draws may reach past what the type gives, for the declared box.
+  private static final long SECTION_REACH = 64;
+
+  /// Reads the design of the solve's target.
+  ///
+  /// @throws Refusal when a member holds what a wall cannot be built from
+  static WallDesign read(Problem problem, SnapshotWorld world) {
+    Element structure = problem.element();
+    Name typeName = structure.elementOrDefault(StructureMembers.TYPE);
+    Kit kit = structure.kitOrDefault(StructureMembers.KIT);
+    Optional<String> kitPath =
+        structure.has(StructureMembers.KIT.name())
+            ? Optional.empty()
+            : Optional.of(StructureMembers.DEFAULT_KIT);
+    StructureType type = StructureType.read(problem, typeName, StructureType.Kind.WALL);
+    TypeSpec.Wall wall = type.spec().wall();
+    // A top that follows the ground takes nothing from the heights of the line.
+    StructureLine line =
+        StructureLine.read(
+            problem,
+            structure.has(StructureMembers.CARRIES.name()) || followsLine(structure, wall));
+    requireNoWater(structure, line, type);
+
+    boolean carries = structure.has(StructureMembers.CARRIES.name());
+    TypeDeck deck =
+        carries
+            ? TypeDeck.carried(
+                CarriedDeck.width(problem, structure.element(StructureMembers.CARRIES.name())), 1)
+            : TypeDeck.none();
+    TypeRequest.Choices choices = choices(structure, line, wall, carries);
+
+    NaturalGround natural = NaturalGround.read(problem);
+    var terrain =
+        new WallTerrain(
+            SupportWorld.of(world, natural, _ -> false, StructureBlocks.WORLD_BOTTOM),
+            natural,
+            problem.bounds(),
+            WallLayout.above(wall, choices));
+    KeepOut keepOut = KeepOut.read(problem);
+    var request =
+        new TypeRequest(
+                line,
+                problem::lower,
+                kit,
+                terrain,
+                new TypeRoles(Wall.BODY, Wall.SURFACE, Wall.EDGE, Wall.FIXTURE),
+                deck,
+                choices,
+                kitPath)
+            .keeping(keepOut);
+    boolean faces =
+        structure.has(Wall.FACES.name())
+            ? structure.choice(Wall.FACES.name()) == 1
+            : wall.facesBack();
+    return new WallDesign(
+        problem,
+        line,
+        type,
+        request,
+        terrain,
+        keepOut,
+        faces,
+        declared(problem.bounds(), line, type.spec(), choices),
+        world);
+  }
+
+  /// Whether the top is set from the line and does not follow the ground, as under what the wall
+  /// carries it always is.
+  boolean followsLine() {
+    return problem.element().has(StructureMembers.CARRIES.name())
+        || followsLine(problem.element(), type.spec().wall());
+  }
+
+  /// Whether the top of a wall is set from its line: with `top = line` or a `top_height`, its own
+  /// or its type's.
+  private static boolean followsLine(Element structure, TypeSpec.Wall wall) {
+    boolean line =
+        structure.has(Wall.TOP.name()) ? structure.choice(Wall.TOP.name()) == 1 : wall.topLine();
+    return line || structure.has(Wall.TOP_HEIGHT.name()) || wall.topHeight().isPresent();
+  }
+
+  /// A stop at a member of the wall, over the line.
+  Refusal refuse(Member member, String reason) {
+    return refuse(problem.element(), line, member.name(), reason);
+  }
+
+  private static Refusal refuse(Element structure, StructureLine line, Name member, String reason) {
+    var subject = new StopSubject(structure.name(), member);
+    return new Refusal(reason, StructureBlocks.around(line.stations())).at(subject);
+  }
+
+  /// A wall is no dam and no quay: one that is to hold water is not built.
+  private static void requireNoWater(Element structure, StructureLine line, StructureType type) {
+    boolean written = structure.has(Wall.HOLDS.name());
+    boolean holds =
+        written ? structure.choice(Wall.HOLDS.name()) == 1 : type.spec().wall().holdsWater();
+    if (!holds) {
+      return;
+    }
+    String reason =
+        "The wall "
+            + structure.name().text()
+            + " is to hold water, "
+            + (written ? "as it says itself" : "as its type " + type.name().text() + " says")
+            + ". A wall is no dam and no quay, and this kind does not build what holds water."
+            + " Use a type with holds = nothing.";
+    StopSubject subject =
+        written
+            ? new StopSubject(structure.name(), Wall.HOLDS.name())
+            : new StopSubject(type.name(), new Name("holds"));
+    throw new Refusal(reason, StructureBlocks.around(line.stations())).at(subject);
+  }
+
+  private static TypeRequest.Choices choices(
+      Element structure, StructureLine line, TypeSpec.Wall wall, boolean carries) {
+    Optional<String> top =
+        structure.has(Wall.TOP.name())
+            ? Optional.of(structure.choice(Wall.TOP.name()) == 1 ? "line" : "crest")
+            : Optional.empty();
+    OptionalLong topUp = number(structure, line, Wall.TOP_UP, 0, 384);
+    OptionalLong topHeight = number(structure, line, Wall.TOP_HEIGHT, 1, 384);
+    if (carries) {
+      for (Member member : List.of(Wall.TOP, Wall.TOP_UP, Wall.TOP_HEIGHT)) {
+        if (structure.has(member.name())) {
+          throw refuse(
+              structure,
+              line,
+              member.name(),
+              "The wall "
+                  + structure.name().text()
+                  + " has "
+                  + member.name().text()
+                  + " beside carries. Its top is directly under the deck of what it carries, so"
+                  + " leave "
+                  + member.name().text()
+                  + " out.");
+        }
+      }
+      // The deck is at the line's height, and a coping goes between it and the wall's top.
+      topHeight = OptionalLong.of(wall.coping().isPresent() ? -2 : -1);
+    } else if (structure.has(Wall.TOP_UP.name()) && followsLine(structure, wall)) {
+      throw refuse(
+          structure,
+          line,
+          Wall.TOP_UP.name(),
+          "The wall "
+              + structure.name().text()
+              + " has top_up, which raises a top that follows the ground, and its top is set from"
+              + " the line by top = line or top_height, its own or its type's. Leave top_up out.");
+    }
+    OptionalLong step = number(structure, line, Wall.MAX_STEP, 1, MOST_STEP);
+    return new TypeRequest.Choices(
+        OptionalLong.empty(),
+        top,
+        topUp,
+        topHeight,
+        number(structure, line, Wall.RETURNS, 0, 64),
+        Optional.empty(),
+        step.orElse(1),
+        List.of());
+  }
+
+  private static OptionalLong number(
+      Element structure, StructureLine line, Member member, long least, long most) {
+    if (!structure.has(member.name())) {
+      return OptionalLong.empty();
+    }
+    long written = structure.integer(member.name());
+    if (written < least || written > most) {
+      throw refuse(
+          structure,
+          line,
+          member.name(),
+          "The "
+              + member.name().text()
+              + " of "
+              + structure.name().text()
+              + " is "
+              + written
+              + ". Write from "
+              + least
+              + " to "
+              + most
+              + ", or leave it out.");
+    }
+    return OptionalLong.of(written);
+  }
+
+  private static Box declared(
+      Box site, StructureLine line, TypeSpec spec, TypeRequest.Choices choices) {
+    TypeSpec.Wall wall = spec.wall();
+    Ratio batter =
+        wall.batter().compareTo(wall.batterBack()) >= 0 ? wall.batter() : wall.batterBack();
+    long reach =
+        wall.thick()
+            + batter.times(site.max().y() - site.min().y()).floor()
+            + wall.footingOut()
+            + wall.copingOut()
+            + choices.returns().orElse(wall.returns())
+            + decoration(spec)
+            // A column beside a line that runs on a slant is not square to a station.
+            + 1;
+    List<Position> stations = line.stations().subList(line.first(), line.last() + 1);
+    Box stretch = StructureBlocks.around(stations);
+    var min =
+        new Position(
+            Math.max(site.min().x(), stretch.min().x() - reach),
+            Math.max(site.min().y(), StructureBlocks.WORLD_BOTTOM),
+            Math.max(site.min().z(), stretch.min().z() - reach));
+    var max =
+        new Position(
+            Math.min(site.max().x(), stretch.max().x() + reach),
+            site.max().y(),
+            Math.min(site.max().z(), stretch.max().z() + reach));
+    return new Box(min, max);
+  }
+
+  /// How far the guides, buttresses and sections of a type reach across.
+  private static long decoration(TypeSpec spec) {
+    long reach = 0;
+    for (TypeSpec.Guide guide : spec.guides()) {
+      reach = Math.max(reach, Math.abs(guide.across()) + guide.wide());
+    }
+    for (TypeSpec.Support support : spec.supports()) {
+      reach =
+          Math.max(
+              reach,
+              Math.abs(support.across())
+                  + support.wide()
+                  + Math.max(support.capOut(), support.footingOut()));
+    }
+    return spec.sections().isEmpty() ? reach : reach + SECTION_REACH;
+  }
+}

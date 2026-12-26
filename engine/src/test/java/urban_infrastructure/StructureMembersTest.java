@@ -145,6 +145,33 @@ final class StructureMembersTest {
   }
 
   @Test
+  void saysThatAWallDoesNotReadItsSection() {
+    var section =
+        Wall.kind().presentation().members().stream()
+            .filter(declaration -> declaration.member().name().equals(new Name("section")))
+            .findFirst()
+            .orElseThrow();
+
+    assertEquals(
+        "A wall does not read it: its type gives its cross-section.",
+        section.facts().description().orElseThrow());
+  }
+
+  @Test
+  void solvesAWallAsEveryStructureUnderItsOwnKind() {
+    assertEquals(new Name("wall"), Wall.inputs(structure(true)).kind());
+  }
+
+  /// The solver reads the place of a word, so the words of a wall are in this order, as its type's
+  /// are.
+  @Test
+  void theWordsOfAWallAreInTheOrderThatItsSolverReads() {
+    assertEquals(List.of("crest", "line"), Wall.TOP.choices());
+    assertEquals(List.of("none", "back"), Wall.FACES.choices());
+    assertEquals(List.of("nothing", "water"), Wall.HOLDS.choices());
+  }
+
+  @Test
   void asksForNoCarriedDigestOfAStructureOnAPathOfItsOwn() {
     SolvedInputs inputs = StructureMembers.inputs(KIND, structure(false));
 

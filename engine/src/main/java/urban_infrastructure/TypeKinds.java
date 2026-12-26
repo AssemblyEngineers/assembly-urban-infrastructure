@@ -249,6 +249,29 @@ final class TypeKinds {
                 .group(FOOT),
             0,
             64));
+    declarations.add(
+        choice(
+            "bearing",
+            facts("Stands on", "What the wall goes down to.")
+                .choice("rock", "Rock", "Rock three blocks deep.")
+                .choice("ground", "Firm ground", "One block of rock or soil that does not fall.")
+                .choice("none", "Any ground", "The first ground of any kind.")
+                .defaultValue("rock")
+                .group(FOOT),
+            "rock",
+            "ground",
+            "none"));
+    declarations.add(
+        integer(
+            "least_courses",
+            facts(
+                    "Least courses",
+                    "The fewest courses the wall has at a station. It goes deeper to reach them.")
+                .unit(BLOCKS)
+                .defaultValue(3)
+                .group(FOOT),
+            1,
+            384));
     return declarations;
   }
 

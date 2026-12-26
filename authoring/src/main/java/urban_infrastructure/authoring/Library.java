@@ -7,9 +7,10 @@ import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.extension.api.Name;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.Fixtures;
+import urban_infrastructure.Wall;
 
-/// The entry the isolated authoring worker loads. It offers the solvers of a bridge and of fixtures
-/// and the tools that place them.
+/// The entry the isolated authoring worker loads. It offers the solvers of a bridge, of a wall and
+/// of fixtures, and the tools that place them.
 public final class Library implements Authoring {
   @Override
   public void register(AuthoringRegistry registry) {
@@ -17,8 +18,12 @@ public final class Library implements Authoring {
         new SolverDeclaration(
             new Name("bridge"), List.of(Bridge.KIND), new StructureSolver(BridgeStructure::read)));
     registry.solver(
+        new SolverDeclaration(
+            new Name("wall"), List.of(Wall.KIND), new StructureSolver(WallStructure::read)));
+    registry.solver(
         new SolverDeclaration(new Name("fixtures"), List.of(Fixtures.KIND), new FixtureSolver()));
     BridgeTool.register(registry);
+    WallTool.register(registry);
     FixturesTool.register(registry);
   }
 }

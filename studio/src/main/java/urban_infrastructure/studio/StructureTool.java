@@ -25,6 +25,16 @@ record StructureTool(
               "bridge",
               "bridge"),
           new StructureTool(
+              "wall",
+              "Wall",
+              "Draw the front of a wall's top point by point, with the ground it holds on the left,"
+                  + " or pick a road for it to carry. A new wall's top follows the ground, not the"
+                  + " heights of the points. With top = line a point is the top under the coping,"
+                  + " and top_height counts from the points. A saved wall keeps its form.",
+              "protection",
+              "wall",
+              "wall"),
+          new StructureTool(
               "fixtures",
               "Fixtures",
               "Draw a line for lamps and other parts, or pick a bridge or a road to put them on."

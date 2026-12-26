@@ -75,6 +75,8 @@ final class HandBuilt {
   private final Set<Position> gaps = new HashSet<>();
   private Box declared = box(-1, -5, -2, 11, 20, 4);
   private long bottom = -64;
+  private CheckKind kind = CheckKind.BRIDGE;
+  private CheckMembers.Wall wall;
 
   private HandBuilt() {}
 
@@ -195,6 +197,13 @@ final class HandBuilt {
 
   HandBuilt abutmentsOn(CheckMembers.Bearing bearing) {
     abutments = bearing;
+    return this;
+  }
+
+  /// Runs the rows of a wall, held to what is asked of one.
+  HandBuilt asks(CheckMembers.Wall asked) {
+    kind = CheckKind.WALL;
+    wall = asked;
     return this;
   }
 
@@ -362,7 +371,7 @@ final class HandBuilt {
         new CheckWorld(snapshot(), NATURAL::contains, ROCK::contains, bottom, FIRM::contains);
     return StructureCheck.run(
         new CheckRequest(
-            CheckKind.BRIDGE,
+            kind,
             new KeepOut(ARCH, keep, protections),
             lowered,
             removed,
@@ -382,7 +391,8 @@ final class HandBuilt {
             guides,
             braces,
             supports,
-            new CheckMembers.Asked(clearOverDeck, floating, abutments, maxStep)));
+            new CheckMembers.Asked(clearOverDeck, floating, abutments, maxStep),
+            Optional.ofNullable(wall)));
   }
 
   private static final Set<String> ROCK = Set.of("minecraft:stone");
@@ -478,7 +488,7 @@ final class HandBuilt {
     return part(EDGE, "t600", "minecraft:stone_brick_wall");
   }
 
-  private static Role role(String name, SpatialClass spatial) {
+  static Role role(String name, SpatialClass spatial) {
     return new Role(new RoleName("urban_infrastructure:" + name), spatial, Scope.UNSCOPED);
   }
 
@@ -486,7 +496,7 @@ final class HandBuilt {
     return part(BODY, tag, "minecraft:stone_bricks");
   }
 
-  private static Part part(Role role, String tag, String block) {
+  static Part part(Role role, String tag, String block) {
     return Part.of(role, tag, state(block));
   }
 

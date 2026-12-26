@@ -1,0 +1,782 @@
+package urban_infrastructure.authoring;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import earthworks.authoring.Formation;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import org.assemblyengine.authoring.api.Outcome;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.Stop;
+import org.assemblyengine.authoring.api.StopSubject;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+import org.junit.jupiter.api.Test;
+import urban_infrastructure.Solved;
+import urban_infrastructure.StructureRoles;
+import urban_infrastructure.Wall;
+import urban_infrastructure.authoring.check.CheckMembers;
+
+/// The solve of a wall of the kind `wall`, whole, on the site of the bridge tests: rock up to y 40,
+/// and a wall along x at z 0 whose front is toward high z. The element is called `arch`.
+final class WallSolveTest {
+  private static final Name ARCH = new Name("arch");
+  private static final long GROUND = 40;
+
+  private static BridgeSite wall(String type, long height) {
+    var site = new BridgeSite();
+    site.bridge.put("path", List.of(new Position(0, height, 0), new Position(16, height, 0)));
+    site.bridge.put("type", type);
+    return site;
+  }
+
+  private static BridgeSite wall() {
+    return wall("std_retaining", GROUND);
+  }
+
+  private static Outcome solve(BridgeSite site) {
+    return new StructureSolver(WallStructure::read).solve(site.problem(), null);
+  }
+
+  private static Solution solved(BridgeSite site) {
+    Outcome outcome = solve(site);
+    if (outcome instanceof Stopped stopped) {
+      throw new AssertionError(stopped.summary());
+    }
+    return (Solution) outcome;
+  }
+
+  /// Solves the wall, takes the answer and writes its blocks into the site's world.
+  private static Solution built(BridgeSite site) {
+    Solution solution = solved(site);
+    try {
+      site.build(
+          Solved.read(
+              solution.data(),
+              StructureRoles.ALL,
+              Wall.inputs(site.problem().element()),
+              solution.others().getFirst().data()));
+    } catch (LoweringRefusal refused) {
+      throw new AssertionError(refused);
+    }
+    return solution;
+  }
+
+  private static Stop stopped(BridgeSite site) {
+    Outcome outcome = solve(site);
+    assertTrue(outcome instanceof Stopped, outcome.toString());
+    return ((Stopped) outcome).stops().getFirst();
+  }
+
+  private static void assertStop(Stop stop, String reason, Name element, String member) {
+    assertEquals(reason, stop.reason());
+    assertEquals(new StopSubject(element, new Name(member)), stop.subject().orElseThrow());
+  }
+
+  /// The heights of a column that the wall has a block in, lowest first.
+  private static String column(BridgeSite site, long x, long z) {
+    var heights = new StringBuilder();
+    for (Position at :
+        site.changes().keySet().stream()
+            .filter(at -> at.x() == x && at.z() == z)
+            .sorted()
+            .toList()) {
+      heights.append(heights.isEmpty() ? "" : " ").append(at.y());
+    }
+    return heights.toString();
+  }
+
+  private static BlockState water() {
+    return new BlockState("minecraft:water", Map.of());
+  }
+
+  @Test
+  void aWallOnLevelGroundGoesIntoItToHaveItsCourses() {
+    BridgeSite site = wall();
+
+    Solution solution = built(site);
+
+    // Three courses up to the ground, and the coping on them.
+    assertEquals("38 39 40 41", column(site, 8, 0));
+    assertEquals("38 39 40 41", column(site, 8, -1));
+    // The footing reaches one past the front and the back, as deep as the wall's own.
+    assertEquals("38", column(site, 8, 1));
+    assertEquals("38", column(site, 8, -2));
+    assertTrue(solution.summary().startsWith("Planned wall arch: 17 stations, its top at Y 40."));
+    assertTrue(solution.summary().contains("Checked: wall_unbroken, wall_courses, wall_returns,"));
+  }
+
+  @Test
+  void theLeastCoursesOfATypeSayHowDeepItGoes() {
+    BridgeSite site = wall("shallow", GROUND);
+    site.types += "wall_type shallow { part = wall least_courses = 1 }\n";
+
+    built(site);
+
+    assertEquals("40", column(site, 8, 0));
+  }
+
+  private static BridgeSite slant(String type, long toZ) {
+    var site = new BridgeSite();
+    site.bridge.put("path", List.of(new Position(11, 41, 30), new Position(28, 41, toZ)));
+    site.bridge.put("type", type);
+    site.bridge.put("returns", 0L);
+    site.bridge.put("max_step", 3L);
+    return site;
+  }
+
+  /// A slant over rock that falls 1 in 6 along x, `shelf` blocks of it over a cave, under `soil`.
+  private static BridgeSite cave(String type, long shelf, long soil) {
+    var site = new BridgeSite();
+    site.bridge.put("path", List.of(new Position(6, 41, 16), new Position(22, 41, 21)));
+    site.bridge.put("type", type);
+    site.ground = (x, _) -> GROUND + Math.floorDiv(x - 6, 6);
+    for (long x = -2; x <= 30; x++) {
+      long ground = site.ground.applyAsLong(x, 0);
+      for (long z = 4; z <= 34; z++) {
+        for (long y = ground - soil - shelf - 5; y <= ground - soil - shelf; y++) {
+          site.blocks.put(new Position(x, y, z), "minecraft:air");
+        }
+        for (long y = ground - soil + 1; y <= ground; y++) {
+          site.blocks.put(new Position(x, y, z), "minecraft:dirt");
+        }
+      }
+    }
+    return site;
+  }
+
+  /// Asserts that each column of blocks the wall has, which overhangs nothing, is one piece and
+  /// stands on a block.
+  private static void assertStands(BridgeSite site) {
+    var columns = new HashMap<Position, TreeSet<Long>>();
+    for (Position at : site.changes().keySet()) {
+      columns.computeIfAbsent(new Position(at.x(), 0, at.z()), _ -> new TreeSet<>()).add(at.y());
+    }
+    columns.forEach((column, heights) -> {
+      assertEquals(heights.last() - heights.first() + 1, heights.size(), column + " " + heights);
+      String under = site.block(column.x(), heights.first() - 1, column.z());
+      assertTrue(!under.endsWith(":air") && !under.endsWith(":water"), column + " over " + under);
+    });
+  }
+
+  @Test
+  void aFootingLeavesNoGapUnderAColumnThatItSharesOnASlant() {
+    // A hole under one column of the front. The footing behind it goes as deep, on cells that are
+    // also in the body of another station.
+    BridgeSite site = slant("std_retaining", 40);
+    site.ground = (x, z) -> x == 19 && z == 34 ? 30 : GROUND;
+
+    built(site);
+
+    assertEquals("31 32 33 34 35 36 37 38 39 40 41", column(site, 19, 33));
+    assertStands(site);
+  }
+
+  @Test
+  void onASlantOverACaveEachColumnGoesDownToItsOwnBearing() {
+    // A stretch of two blocks can bear on the shelf under one and far lower under the other.
+    for (long[] ground : new long[][] {{4, 1}, {5, 0}, {3, 3}}) {
+      for (String type : List.of("std_retaining", "std_headwall")) {
+        BridgeSite site = cave(type, ground[0], ground[1]);
+
+        built(site);
+
+        assertStands(site);
+      }
+    }
+  }
+
+  @Test
+  void aStepOfTheBatterOnASlantLeavesNoGapUnderTheNextStation() {
+    for (long toZ : new long[] {22, 25, 27}) {
+      BridgeSite site = slant("steep", toZ);
+      site.bridge.put("path", List.of(new Position(11, 41, 12), new Position(28, 41, toZ)));
+      site.bridge.put("max_step", 8L);
+      site.types += "wall_type steep { part = wall batter = 1/2 batter_back = 1/4 }\n";
+      site.ground = (x, _) -> 30 + Math.floorDiv((x - 11) * 3, 2);
+
+      built(site);
+
+      assertStands(site);
+    }
+  }
+
+  @Test
+  void copingThatWouldJoinByAnEdgeOnlyIsLeftOut() {
+    // A wide coping over a top that steps 3 at once on a slant.
+    BridgeSite site = slant("wide", 19);
+    site.bridge.put("path", List.of(new Position(6, 41, 12), new Position(30, 41, 19)));
+    site.types += "wall_type wide { part = wall coping = coping coping_out = 3 }\n";
+    site.ground = (x, z) -> GROUND + 3 * Math.floorDiv(x + z, 3);
+
+    built(site);
+  }
+
+  @Test
+  void theWallIsNotHeldToAGradeWhereItsTopFollowsTheGround() {
+    BridgeSite site = wall();
+    site.bridge.put("path", List.of(new Position(0, 40, 0), new Position(16, 46, 0)));
+
+    built(site);
+
+    assertEquals("38 39 40 41", column(site, 8, 0));
+    // A top set from the line takes its heights, so the line is held to max_grade.
+    for (var member : Map.of("top", 1, "top_height", 4L).entrySet()) {
+      BridgeSite set = wall();
+      set.bridge.put("path", List.of(new Position(0, 40, 0), new Position(16, 46, 0)));
+      set.bridge.put(member.getKey(), member.getValue());
+      String reason = stopped(set).reason();
+      assertTrue(reason.startsWith("The path of arch climbs "), reason);
+    }
+  }
+
+  @Test
+  void topUpBesideATopSetFromTheLineStops() {
+    BridgeSite line = wall();
+    line.bridge.put("top", 1);
+    BridgeSite height = wall();
+    height.bridge.put("top_height", 4L);
+    BridgeSite typed = wall("lined", GROUND);
+    typed.types += "wall_type lined { part = wall top = line }\n";
+    BridgeSite raised = wall("raised", GROUND);
+    raised.types += "wall_type raised { part = wall top_height = 2 }\n";
+
+    for (BridgeSite site : List.of(line, height, typed, raised)) {
+      site.bridge.put("top_up", 2L);
+
+      assertStop(
+          stopped(site),
+          "The wall arch has top_up, which raises a top that follows the ground, and its top is set"
+              + " from the line by top = line or top_height, its own or its type's. Leave top_up"
+              + " out.",
+          ARCH,
+          "top_up");
+    }
+    // Its own top = crest wins over the type's, and then top_up is read.
+    typed.bridge.put("top", 0);
+    built(typed);
+    assertEquals("40 41 42", column(typed, 8, 0));
+  }
+
+  @Test
+  void theSummarySaysWhereTheWallIsUnderTheGround() {
+    BridgeSite whole = wall("std_retaining", 36);
+    whole.bridge.put("top", 1);
+    BridgeSite part = wall();
+    part.bridge.put("top", 1);
+    part.ground = (x, _) -> x >= 8 ? GROUND + 4 : GROUND;
+    BridgeSite one = wall();
+    one.bridge.put("top", 1);
+    one.ground = (x, _) -> x == 8 ? GROUND + 4 : GROUND;
+    // Ground over the top that the coping takes the place of is not over the wall.
+    BridgeSite coped = wall();
+    coped.bridge.put("top", 1);
+    coped.ground = (_, _) -> GROUND + 1;
+
+    assertTrue(built(whole).summary().contains(" It is under the ground at stations 0 to 16."));
+    assertTrue(built(part).summary().contains(" It is under the ground at stations 8 to 16."));
+    assertTrue(built(one).summary().contains(" It is under the ground at station 8."));
+    assertTrue(!built(coped).summary().contains("under the ground"));
+    assertTrue(!built(wall()).summary().contains("under the ground"));
+  }
+
+  @Test
+  void aWallTooShortForTwoSupportsGetsTheOnesThatFit() {
+    for (long every : new long[] {2, 4}) {
+      BridgeSite site = wall("piers", GROUND);
+      site.bridge.put("path", List.of(new Position(0, 40, 0), new Position(2, 40, 0)));
+      site.types +=
+          "wall_type piers { part = wall supports = [{ part = pier every = "
+              + every
+              + " side = right across = 1 }] }\n";
+      site.bridge.put("top_height", 4L);
+
+      built(site);
+
+      // One pier of two stations, at the start, from the ground to the top of the wall.
+      assertEquals("41 42 43 44", column(site, 0, 1));
+      assertEquals("41 42 43 44", column(site, 1, 1));
+      assertEquals("", column(site, 2, 1));
+    }
+  }
+
+  @Test
+  void aColumnNearGroundThatMustBeRaisedIsHeldByItself() {
+    // A top at the ground asks nothing of the slopes in front; one 4 above it asks for a fill that
+    // runs around the ends of the wall.
+    BridgeSite level = wall("std_retaining", GROUND);
+    BridgeSite filled = wall("std_retaining", GROUND);
+    filled.bridge.put("top_height", 4L);
+
+    List<Formation.Row> low = rows(solved(level));
+    List<Formation.Row> high = rows(solved(filled));
+
+    assertTrue(low.contains(new Formation.Row(8, 1, 40, 0, 0)), low.toString());
+    assertTrue(high.contains(new Formation.Row(8, 1, 40, 0, 15)), high.toString());
+  }
+
+  @Test
+  void theGroundThatATopFollowsIsHeld() {
+    // A barrier is one block thick, and its crest is read from the columns in front and behind.
+    BridgeSite follows = wall("std_barrier", GROUND);
+    BridgeSite set = wall("std_barrier", GROUND);
+    set.bridge.put("top_height", 4L);
+
+    List<Formation.Row> held = rows(solved(follows));
+    List<Formation.Row> free = rows(solved(set));
+
+    for (int z : new int[] {-1, 1}) {
+      assertTrue(held.contains(new Formation.Row(8, z, 40, 0, 0)), held.toString());
+      assertTrue(free.stream().noneMatch(row -> row.z() == z), free.toString());
+    }
+  }
+
+  @Test
+  void theGroundUnderEveryColumnOfAWallIsHeld() {
+    for (String type : List.of("std_retaining", "std_barrier", "buttressed")) {
+      BridgeSite site = wall(type, GROUND);
+      site.types +=
+          "wall_type buttressed { part = wall supports = [{ part = pier every = 8 side = right"
+              + " across = 1 }] }\n";
+
+      Solution solution = built(site);
+
+      List<Formation.Row> rows = rows(solution);
+      // Held at the ground that was there, with a face where the earthwork slopes away from it.
+      for (Position at : site.changes().keySet()) {
+        assertTrue(
+            rows.stream()
+                .anyMatch(row -> row.x() == at.x() && row.z() == at.z() && row.topY() == GROUND),
+            type + " " + at + " " + rows);
+      }
+    }
+  }
+
+  private static void put(BridgeSite site, long x0, long x1, long y, long z, String block) {
+    for (long x = x0; x <= x1; x++) {
+      site.blocks.put(new Position(x, y, z), block);
+    }
+  }
+
+  @Test
+  void groundThatStandsInTheWayHoldsTheWater() {
+    // Water in front at the level of the ground, and a hole behind beside the footing. Where the
+    // wall is now, rock stood between the two.
+    BridgeSite site = wall();
+    put(site, -2, 18, 40, 1, "minecraft:water");
+    site.blocks.put(new Position(8, 38, -3), "minecraft:air");
+
+    built(site);
+  }
+
+  @Test
+  void aWallThatWouldLeadWaterDownToADryCellStops() {
+    // Water over a bank in front, a bank as high behind, and a hole through the foot of that one.
+    BridgeSite site = wall();
+    site.bridge.put("top_height", 3L);
+    put(site, -2, 18, 41, 1, "minecraft:stone");
+    put(site, -2, 18, 42, 1, "minecraft:water");
+    put(site, -2, 18, 41, -2, "minecraft:stone");
+    put(site, -2, 18, 42, -2, "minecraft:stone");
+    built(site);
+    site.blocks.put(new Position(8, 41, -2), "minecraft:air");
+    BridgeSite holed = wall();
+    holed.bridge.put("top_height", 3L);
+    holed.blocks.putAll(site.blocks);
+
+    String reason = stopped(holed).reason();
+
+    assertTrue(reason.startsWith("The wall arch would hold the water at [8, 42, 1]"), reason);
+    // Through the wall, down, and out under the bank by the block of the footing.
+    assertTrue(reason.contains("] back from [8, 41, -3]."), reason);
+  }
+
+  @Test
+  void waterIsNotFollowedAlongAWall() {
+    // Water against both sides of one end, so that nothing is held back there, and dry air behind
+    // the other end, where the ground in front holds the water.
+    BridgeSite site = wall();
+    site.bridge.put("top_height", 3L);
+    put(site, -2, 4, 41, 1, "minecraft:water");
+    put(site, -2, 4, 41, -2, "minecraft:water");
+    put(site, 5, 18, 41, 1, "minecraft:stone");
+
+    built(site);
+  }
+
+  @Test
+  void aTopRaisedOverTheGroundTurnsNothingBackOnLevelGround() {
+    BridgeSite site = wall();
+    site.bridge.put("top_up", 2L);
+
+    built(site);
+
+    assertEquals("", column(site, 0, -4));
+  }
+
+  @Test
+  void aWallSaysItselfWhetherItHasAFace() {
+    BridgeSite barrier = wall("std_barrier", GROUND);
+    barrier.bridge.put("faces", 1);
+    BridgeSite retaining = wall();
+    retaining.bridge.put("faces", 0);
+
+    assertTrue(rows(solved(barrier)).stream().anyMatch(row -> row.faceMask() != 0));
+    assertTrue(rows(solved(retaining)).stream().allMatch(row -> row.faceMask() == 0));
+  }
+
+  @Test
+  void theBearingOfATypeSaysWhatTheWallGoesDownTo() {
+    // Six blocks of sand over the rock: rock bears from under it, firm ground is no sand, and
+    // with no bearing asked the sand itself will do.
+    for (var expected :
+        Map.of("rock", "35 36 37 38 39 40", "ground", "35 36 37 38 39 40", "none", "38 39 40")
+            .entrySet()) {
+      BridgeSite site = wall("soft", GROUND);
+      site.types += "wall_type soft { part = wall bearing = " + expected.getKey() + " }\n";
+      for (long x = -4; x <= 20; x++) {
+        for (long z = -4; z <= 4; z++) {
+          for (long y = 35; y <= GROUND; y++) {
+            site.blocks.put(new Position(x, y, z), "minecraft:sand");
+          }
+        }
+      }
+
+      built(site);
+
+      assertEquals(expected.getValue(), column(site, 8, 0), expected.getKey());
+    }
+  }
+
+  @Test
+  void aWallAcrossADipGoesDownToBearingInTheDip() {
+    BridgeSite site = wall();
+    site.bridge.put("top", 1);
+    site.ground = (x, _) -> x >= 5 && x <= 9 ? 33 : GROUND;
+
+    built(site);
+
+    assertEquals("34 35 36 37 38 39 40 41", column(site, 7, 0));
+    assertEquals("38 39 40 41", column(site, 12, 0));
+    assertEquals("minecraft:stone", site.block(7, 33, 0));
+  }
+
+  @Test
+  void theCrestAndAHeightGiveTwoTopsOnOneLine() {
+    BridgeSite crest = wall("std_retaining", 44);
+    BridgeSite height = wall("std_retaining", 44);
+    height.bridge.put("top_height", 4L);
+
+    built(crest);
+    built(height);
+
+    assertEquals("38 39 40 41", column(crest, 8, 0));
+    assertEquals("41 42 43 44 45 46 47 48 49", column(height, 8, 0));
+  }
+
+  @Test
+  void aWallOverGroundThatBearsNothingStops() {
+    BridgeSite site = wall();
+    site.ground = (x, _) -> x == 7 ? -1 : GROUND;
+
+    assertStop(
+        stopped(site),
+        "The ground bears nothing under a column of the wall at station 7.",
+        ARCH,
+        "path");
+  }
+
+  @Test
+  void aWallThatCannotGoDownForItsCoursesStops() {
+    // Rock three deep over a cave, so that it bears at 40 and nowhere under the three courses.
+    BridgeSite site = wall();
+    site.ground = (x, _) -> x == 7 ? -1 : GROUND;
+    for (long z = -2; z <= 1; z++) {
+      for (long y = 38; y <= GROUND; y++) {
+        site.blocks.put(new Position(7, y, z), "minecraft:stone");
+      }
+    }
+
+    assertStop(
+        stopped(site),
+        "The type std_retaining cannot be laid out: nothing bears far enough under the top at"
+            + " station 7 for the wall to have its 3 courses there.",
+        new Name("std_retaining"),
+        "least_courses");
+  }
+
+  @Test
+  void aWallThroughAKeepBoxStops() {
+    BridgeSite site = wall();
+    site.bridge.put("keep", List.of(new Box(new Position(8, 39, 0), new Position(8, 39, 0))));
+
+    assertEquals(
+        "The structure arch would touch keep box 1, from [8, 39, 0] to [8, 39, 0].",
+        stopped(site).reason());
+  }
+
+  @Test
+  void aTopThatWouldStepTooFarStops() {
+    BridgeSite site = wall();
+    site.ground = (x, _) -> x >= 8 ? GROUND + 3 : GROUND;
+
+    assertStop(
+        stopped(site),
+        "The top of arch would step 3 blocks up from station 7 to station 8, and max_step is 1."
+            + " Write a larger max_step, set top = line or top_height, or move the line.",
+        ARCH,
+        "max_step");
+
+    site.bridge.put("max_step", 3L);
+    built(site);
+    assertEquals("38 39 40 41", column(site, 7, 0));
+    // The higher stations go down to the tops of the lower ones.
+    assertEquals("40 41 42 43 44", column(site, 8, 0));
+  }
+
+  @Test
+  void aWallWithOneCourseReachesDownToTheTopsBesideIt() {
+    BridgeSite site = wall("shallow", GROUND);
+    site.types += "wall_type shallow { part = wall least_courses = 1 }\n";
+    site.ground = (x, _) -> x >= 8 ? GROUND + 3 : GROUND;
+    site.bridge.put("max_step", 3L);
+
+    built(site);
+
+    assertEquals("40", column(site, 7, 0));
+    assertEquals("40 41 42 43", column(site, 8, 0));
+    assertEquals("43", column(site, 9, 0));
+  }
+
+  @Test
+  void aWallThatIsToHoldWaterStops() {
+    assertStop(
+        stopped(wall("std_quay", GROUND)),
+        "The wall arch is to hold water, as its type std_quay says. A wall is no dam and no quay,"
+            + " and this kind does not build what holds water. Use a type with holds = nothing.",
+        new Name("std_quay"),
+        "holds");
+
+    BridgeSite written = wall();
+    written.bridge.put("holds", 1);
+    assertStop(
+        stopped(written),
+        "The wall arch is to hold water, as it says itself. A wall is no dam and no quay, and this"
+            + " kind does not build what holds water. Use a type with holds = nothing.",
+        ARCH,
+        "holds");
+  }
+
+  @Test
+  void aWallBetweenWaterAndDryAirStops() {
+    BridgeSite site = wall();
+    site.bridge.put("top_height", 3L);
+    for (long x = -2; x <= 18; x++) {
+      for (long z = 1; z <= 3; z++) {
+        site.blocks.put(new Position(x, 41, z), "minecraft:water");
+      }
+    }
+
+    String reason = stopped(site).reason();
+
+    assertTrue(reason.startsWith("The wall arch would hold the water at ["), reason);
+    assertTrue(reason.contains("] back from ["), reason);
+  }
+
+  @Test
+  void aWallStandsInWaterThatItDoesNotHoldBack() {
+    BridgeSite site = wall();
+    for (long x = -8; x <= 24; x++) {
+      for (long z = -8; z <= 8; z++) {
+        for (long y = 41; y <= 42; y++) {
+          site.blocks.put(new Position(x, y, z), "minecraft:water");
+        }
+      }
+    }
+
+    built(site);
+
+    assertEquals("38 39 40 41", column(site, 8, 0));
+    assertEquals("minecraft:water", site.block(8, 41, 1));
+  }
+
+  @Test
+  void aNumberOutOfRangeStopsAtItsMember() {
+    for (var member :
+        Map.of("returns", 65L, "top_up", 385L, "top_height", 0L, "max_step", 0L).entrySet()) {
+      BridgeSite site = wall();
+      site.bridge.put(member.getKey(), member.getValue());
+
+      Stop stop = stopped(site);
+
+      assertTrue(
+          stop.reason().startsWith("The " + member.getKey() + " of arch is " + member.getValue()),
+          stop.reason());
+      assertEquals(member.getKey(), stop.subject().orElseThrow().member().text());
+    }
+  }
+
+  private static BridgeSite carrying() {
+    BridgeSite site = wall();
+    site.road.put("line", List.of(new Position(0, 46, 0), new Position(16, 46, 0)));
+    site.road.put("width", 3L);
+    site.bridge.remove("path");
+    site.bridge.put("carries", "road");
+    return site;
+  }
+
+  @Test
+  void aWallUnderARoadEndsDirectlyUnderItsDeck() {
+    BridgeSite site = carrying();
+
+    built(site);
+
+    // The coping is directly under the deck at y 46, and the road's cells are left alone.
+    assertEquals("41 42 43 44 45", column(site, 8, 0));
+    assertEquals("minecraft:air", site.block(8, 46, 0));
+  }
+
+  @Test
+  void aWallUnderARoadHasNoTopOfItsOwn() {
+    BridgeSite site = carrying();
+    site.bridge.put("top_height", 2L);
+
+    assertStop(
+        stopped(site),
+        "The wall arch has top_height beside carries. Its top is directly under the deck of what it"
+            + " carries, so leave top_height out.",
+        ARCH,
+        "top_height");
+  }
+
+  private static List<Formation.Row> rows(Solution solution) {
+    return Formation.decode(solution.others().getFirst().data()).rows();
+  }
+
+  @Test
+  void aRetainingWallAsksForAFaceAlongItsBackAndAColumnAtItsFooting() {
+    List<Formation.Row> rows = rows(solved(wall()));
+
+    // Behind the back at z -2 the ground comes up to the top, with the wall to the south of it.
+    assertTrue(rows.contains(new Formation.Row(8, -2, 40, 0, 8)), rows.toString());
+    // In front, the column that only the footing stands in is held at the ground that is there.
+    assertTrue(rows.contains(new Formation.Row(8, 1, 40, 0, 0)), rows.toString());
+    assertEquals(17, rows.stream().filter(row -> row.faceMask() != 0).count());
+  }
+
+  @Test
+  void theGroundBesideAReturnHasAFaceTowardItAndTheGroundUnderItIsHeld() {
+    BridgeSite site = wall();
+    site.ground = (_, z) -> z < -1 ? 30 : GROUND;
+
+    List<Formation.Row> rows = rows(solved(site));
+
+    // The returns are at x 0 and 1 and at x 15 and 16, from z -4 to -2. The ground held is
+    // between them, with a face toward each.
+    for (long z = -4; z <= -2; z++) {
+      int across = (int) z;
+      int north = z == -2 ? 8 : 0;
+      assertTrue(rows.contains(new Formation.Row(2, across, 40, 0, 1 | north)), rows.toString());
+      assertTrue(rows.contains(new Formation.Row(14, across, 40, 0, 2 | north)), rows.toString());
+    }
+    // A return's own columns have no face, and are held at the ground that is there, by
+    // themselves: the earthwork raises the ground around them.
+    assertTrue(rows.contains(new Formation.Row(0, -3, 30, 0, 15)), rows.toString());
+    assertTrue(rows.contains(new Formation.Row(16, -3, 30, 0, 15)), rows.toString());
+  }
+
+  @Test
+  void theCheckIsAskedWhatTheTypeAndTheWallAsk() {
+    BridgeSite site = wall("shallow", GROUND);
+    site.types +=
+        "wall_type shallow { part = wall coping = coping coping_out = 1 least_courses = 2"
+            + " bearing = ground returns = 2 }\n";
+    site.bridge.put("max_step", 4L);
+    var problem = site.problem();
+
+    var design = WallStructure.read(problem, StructureRecord.open(problem).before());
+    var asked = design.lay().members().wall().orElseThrow();
+
+    assertEquals(17, asked.stations().size());
+    assertEquals(40, asked.stations().get(3).top());
+    assertEquals(
+        Set.of(new Position(3, 0, 0), new Position(3, 0, -1)), asked.stations().get(3).columns());
+    assertEquals(CheckMembers.Bearing.GROUND, asked.bearing());
+    assertEquals(2, asked.leastCourses());
+    assertEquals(4, asked.maxStep());
+    assertTrue(asked.coping());
+    assertEquals(1, asked.copingOut());
+    assertEquals(2, asked.ends().size());
+    assertEquals(new Position(0, 40, -2), asked.ends().getFirst().behind());
+    assertEquals(
+        Set.of(
+            new Position(0, 40, -2),
+            new Position(0, 40, -3),
+            new Position(1, 40, -2),
+            new Position(1, 40, -3)),
+        asked.ends().getFirst().returns());
+  }
+
+  @Test
+  void aBarrierStandsFreeWithNoFace() {
+    BridgeSite site = wall("std_barrier", GROUND);
+
+    Solution solution = built(site);
+
+    assertEquals("41 42 43 44", column(site, 8, 0));
+    assertTrue(rows(solution).stream().allMatch(row -> row.faceMask() == 0));
+  }
+
+  @Test
+  void aHollowThatStaysOpenIsNamed() {
+    BridgeSite site = wall();
+    site.ground = (_, z) -> z < -1 ? 30 : GROUND;
+
+    Solution solution = built(site);
+
+    assertTrue(
+        solution
+            .summary()
+            .contains(
+                "The ground behind its start stays below its top past the return, so a hollow stays"
+                    + " open there."),
+        solution.summary());
+    // The wall turns back 3 behind each end.
+    assertTrue(column(site, 0, -4).endsWith("40 41"), column(site, 0, -4));
+    assertTrue(column(site, 16, -4).endsWith("40 41"), column(site, 16, -4));
+    assertEquals("", column(site, 0, -6));
+  }
+
+  @Test
+  void aHollowThatTheReturnClosesIsNotNamed() {
+    BridgeSite site = wall();
+    site.ground = (_, z) -> z < -1 && z >= -4 ? 30 : GROUND;
+
+    Solution solution = built(site);
+
+    assertTrue(!solution.summary().contains("hollow"), solution.summary());
+    assertTrue(column(site, 0, -4).endsWith("40 41"), column(site, 0, -4));
+  }
+
+  @Test
+  void aSecondSolveOfABuiltWallGivesTheSameAnswer() {
+    BridgeSite site = wall();
+    Solution first = built(site);
+    first.storeFiles().forEach(store -> site.stores.put(store.name().filename(), store.data()));
+    site.files.put("solved", first.data());
+    site.files.put("formation", first.others().getFirst().data());
+
+    Solution second = solved(site);
+
+    assertEquals(first.data(), second.data());
+    assertEquals(first.others().getFirst().data(), second.others().getFirst().data());
+  }
+}

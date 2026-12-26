@@ -1,7 +1,6 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.StructureType.Kind.WALL;
 import static urban_infrastructure.authoring.TypeCells.BED;
 import static urban_infrastructure.authoring.TypeCells.LINE;
@@ -13,6 +12,7 @@ import java.util.OptionalLong;
 import java.util.function.LongBinaryOperator;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import urban_infrastructure.SolvedCell;
 
 /// The rules of a wall that only show when the ground differs from column to column, or when the
 /// structure says something in place of its type.
@@ -79,30 +79,29 @@ final class WallRuleTest {
     assertEquals("-5..4 stone", cells.column(8, -1));
   }
 
-  /// The stretch of a station outside a corner is several cells, and the column goes down to the
-  /// lowest bearing under any of them.
+  /// The stretch of a station outside a corner is several cells, and each goes down to its own
+  /// bearing: one that the sweep of the stretch does not reach is set by itself.
   @Test
-  void aColumnGoesDownToTheLowestBearingUnderItsStretch() {
+  void eachBlockColumnOfAStretchGoesDownToItsOwnBearing() {
     StructureLine corner =
         TypeSite.line(
             List.of(new Position(0, 64, 0), new Position(8, 64, 0), new Position(8, 64, 8)),
             List.of(0L, 0L, 0L));
     Ground step = bed((x, z) -> x == 9 && z == -1 ? LINE - 12 : LINE - 10);
 
-    TypeLayout layout =
+    TypeCells cells =
         TypeCells.on(
-                corner,
-                WALL,
-                "part = stone top_height = 4",
-                TypeDeck.none(),
-                step,
-                TypeRequest.Choices.none())
-            .layout;
+            corner,
+            WALL,
+            "part = stone top_height = 4",
+            TypeDeck.none(),
+            step,
+            TypeRequest.Choices.none());
 
-    assertTrue(
-        layout.line().sweep().keys().stream()
-            .flatMap(key -> key.sections().stream())
-            .anyMatch(section -> section.across() == -1 && section.up() == -11));
+    assertEquals("-9..4 stone", cells.column(9, -1));
+    assertEquals(
+        List.of(new Position(9, LINE - 11, -1), new Position(9, LINE - 10, -1)),
+        cells.layout.cells().stream().map(SolvedCell::at).toList());
   }
 
   @Test

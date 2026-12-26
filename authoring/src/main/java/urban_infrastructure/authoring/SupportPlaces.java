@@ -84,11 +84,14 @@ final class SupportPlaces {
               + (frame.length + 1)
               + " stations of the structure");
     }
-    int previous = -1;
+    // A wall too short for two places of a record that would share their stations gets the ones
+    // that fit. A bridge leaves out only a place that is wanted twice.
+    long apart = frame.spec.kind() == StructureType.Kind.WALL ? support.thick() : 1;
+    long next = 0;
     for (long wanted : wanted(support)) {
-      if (wanted != previous) {
+      if (wanted >= next) {
         place(row, support, (int) wanted);
-        previous = (int) wanted;
+        next = wanted + apart;
       }
     }
   }

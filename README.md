@@ -4,13 +4,14 @@ Urban Infrastructure is an Assembly Engine extension for the things a city needs
 buildings, such as bridges, tunnels, retaining walls and sewers. It builds on
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks), which shapes the
 ground around them. A design can hold structure types today (`bridge_type`, `wall_type` and
-`tunnel_type`), and [the library](#the-library) has 13 of them. One kind of structure builds from
-them so far, the [`bridge`](#bridges), on piers, bents or a beam, on an arch, between trusses or
-hung from cables. The Engine part also holds
+`tunnel_type`), and [the library](#the-library) has 13 of them. Two kinds of structure build from
+them so far: the [`bridge`](#bridges), on piers, bents or a beam, on an arch, between trusses or
+hung from cables, and the [`wall`](#walls), which holds a cut, closes around the end of a passage
+or stands free. The Engine part also holds
 [the members every kind of structure shares](#the-members-of-a-structure), and the authoring part
 [lays a type out](#laying-out-a-structure-type) for such a kind. The entry class of the authoring
-worker registers the bridge's solver and tool, and [that of Studio](#in-studio) the items a builder
-draws and solves with.
+worker registers the solvers of a bridge and a wall and their tools, and [that of
+Studio](#in-studio) the items a builder draws and solves with.
 
 A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
 blocks that stay clear over a road and over water across its full width. The Engine shows editors
@@ -36,7 +37,7 @@ A structure that names no type has the default of its kind.
 | Wall | `std_retaining` |
 | Tunnel | `std_bored`, which is as wide as what it carries. A tunnel with a path of its own needs a [copy](#copy-a-type) with a `clear_width` |
 
-The wall and tunnel kinds don't exist yet. A kind declares its default on its `type` member, so the
+The tunnel kind doesn't exist yet. A kind declares its default on its `type` member, so the
 solver [finds it without the site naming it](docs/types.md#the-structure-and-its-type).
 
 The elements of a library share one set of names with the site's own, which is why the types begin
@@ -48,9 +49,9 @@ both, and the site has to rename its own.
 A locked library is not edited. To change a type, copy its element into a design file of the site,
 give the copy another name and change that. A copy is an ordinary element, and editing it leaves the
 structures that name the original current. The `bridge` kind solves a copy of a bridge type as it
-solves a shipped one. There is no wall or tunnel kind yet, so no structure of this component can
-name a copy of a wall or tunnel type: the Engine loads and checks it, and nothing is solved from it.
-From the site directory, with `DIGEST`
+solves a shipped one, and the `wall` kind a copy of a wall type. There is no tunnel kind yet, so no
+structure of this component can name a copy of a tunnel type: the Engine loads and checks it, and
+nothing is solved from it. From the site directory, with `DIGEST`
 set to what follows `sha256:` in the `libraries` entry of `ae.lock`, the types are in these files.
 
 ```sh
@@ -453,7 +454,7 @@ blocks from one up, as the pennant does. A `fixtures` element does this itself.
 
 A slot needs cells of the structure to stand on, so a bridge that carries another element has none
 along that element's deck: of the bridges above, only one on a `path` of its own has `parapet`.
-The wall and tunnel types have no kind of structure yet.
+The tunnel types have no kind of structure yet.
 
 ### Compatibility
 
@@ -471,7 +472,7 @@ other minor versions.
 
 ### Solving a kind of structure
 
-`StructureSolver` is the one way in that a bridge and the test wall are solved by. It reads what the
+`StructureSolver` is the one way in that a bridge, a wall and the test wall are solved by. It reads what the
 structure built before from the kind's store and reads the design over the ground as it was then.
 It lays the type out, lowers it and holds it to `keep` and the protections. Then it settles the
 water, clears trees and plants, gives back the ground of cells the structure holds no more, runs the
@@ -513,8 +514,8 @@ which the structure holds the host up. A bridge type and a tunnel type also lay 
 the deck with it. A wall type does not read it for its blocks, so a wall kind lowers its own top
 under the deck with `TypeRequest.Choices.topHeight`, which counts from the line: -1 for the deck,
 and -2 where the type has a coping. No row that [every structure](#check) runs asks whether a wall
-stands, so a wall kind brings its own: a row in `CheckKind` for a kind of this component, a refusal
-in `require` for one of another.
+stands, so a wall kind brings its own: a row in `CheckKind` for a kind of this component, as the
+[wall](#walls) does, a refusal in `require` for one of another.
 
 `claim` pins columns with `column`, cuts one off from its neighbor with `face` and keeps a band
 under one clear with `opening`. It cannot claim cells: the solve claims every cell that the
@@ -619,7 +620,7 @@ runs these, in this order. The third column says which checks run the row.
 
 | Row | What holds | Run for |
 | --- | --- | --- |
-| `supports_reach_bearing` | Every column of a support that stands on the ground and every abutment reaches its bearing with no gap under it, every cap is held, and a leg that ends in the air reaches as far down as its support says. [What holds a structure up](#what-holds-a-structure-up) says how | Bridge |
+| `supports_reach_bearing` | Every column of a support that stands on the ground and every abutment reaches its bearing with no gap under it, every cap is held, and a leg that ends in the air reaches as far down as its support says. [What holds a structure up](#what-holds-a-structure-up) says how | Bridge, wall |
 | `fixed_supports_on_bearing` | A support at a fixed place that stands on the ground, such as a springing, a tower or an anchorage, is on its bearing, or has it at the top of every one of its columns, where the ground holds it. None is missing otherwise | Bridge |
 | `nothing_floats` | Every cell shares a face with another on a path to a column of a support that stands on the ground or of an abutment, or is in a piece that lies directly on natural ground, rock or soil, and holds a cell of a deck. The path may run through the carried deck, as the Engine counts it. Ground that takes a column of a support counts as that column. A support with `bearing = none` counts only where its lowest block stands on firm ground. Any other loose part that lies on the ground floats here, though the Engine would let it be. A type with `floating = yes` is not held to this row | Bridge |
 | `guides_are_continuous` | Each run of a built guide, such as a rib, a cable or a chord, is in one piece and reaches what holds it up, or the rock in a column of that, and the guide it carries on from. It also reaches a support that a guide next to it along the line touches, where the two guides touch | Bridge |
@@ -631,7 +632,19 @@ runs these, in this order. The third column says which checks run the row.
 | `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that only gives back the structure's own block may be in a box or a roadway, and so may the [snow and plants](#why-a-solve-stops) that go with what the plan takes or replaces. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Every structure |
 | `inside_declared_box` | Every cell that is set or cleared is inside the declared box, but for a cell that only gives back the structure's own block | Every structure |
 | `removals_allowed` | Only air, water, natural blocks, the structure's own cells and the snow and plants that go with what the plan takes or replaces are cleared | Every structure |
-| `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. A source that forms so may not have air, flowing water or a block that water washes away beside or under it, unless a face between them holds the water back. No other block puts water where there is none or makes a source of flowing water. Only a column of a support or an abutment may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged. A block of fixtures that can be waterlogged may stand where water would form, and may hold the water of its own cell. The water of a part that stands already, and of a cell that a plan of fixtures leaves water in, is not judged | Every structure |
+| `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. A source that forms so may not have air, flowing water or a block that water washes away beside or under it, unless a face between them holds the water back. No other block puts water where there is none or makes a source of flowing water. Only a column of a support, an abutment or a [wall](#walls) may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged. A block of fixtures that can be waterlogged may stand where water would form, and may hold the water of its own cell. The water of a part that stands already, and of a cell that a plan of fixtures leaves water in, is not judged | Every structure |
+
+A [wall](#walls)'s check runs `supports_reach_bearing`, for its buttresses and piers, the rows of
+every structure and these.
+
+| Row | What holds |
+| --- | --- |
+| `wall_unbroken` | Every column under the top of the wall is whole from the top down to its lowest block, with no other block of the wall below a gap, and reaches down to the tops of the stations beside it |
+| `wall_courses` | Every column under the top has at least the `least_courses` of the type |
+| `wall_returns` | Where the ground behind an end is below the top, the wall turns back there as far as `returns` says |
+| `wall_top_continuous` | The top steps by no more than `max_step` from one station to the next |
+| `footing_on_bearing` | The lowest block of every column of the wall, its footing and returns included, stands on the type's `bearing` |
+| `no_hanging_cell` | Every column of the wall stands on a block, and every other cell the wall sets is joined to the ground through the cells of the structure |
 
 A report sees only what these rows ask. The deck row does not see a notch in one side of a deck, or
 a lane that is missing beside the line. A stretch that passes over itself at another height fails it,
@@ -708,6 +721,10 @@ its reason.
 | --- | --- | --- |
 | `supports_reach_bearing` | Design: the type stands the support on the ground, or says how far a hanging leg reaches | A support's `bearing` and `down`, a type's `abutment_bearing` |
 | `fixed_supports_on_bearing` | Design: the same, for a support at `at` | `bearing` |
+| `wall_unbroken`, `footing_on_bearing`, `no_hanging_cell` | Damage: a wall that hangs or has a gap | The type's `bearing` |
+| `wall_courses` | Design: the wall is shallower than the type asks | `least_courses` |
+| `wall_returns` | Design: the wall leaves open what it closes | `returns` |
+| `wall_top_continuous` | Design: the top is not the one asked for | `max_step`, `top`, `top_height` |
 | `nothing_floats` | Damage: a block that nothing holds | `floating` |
 | `guides_are_continuous` | Design: a guide that the type draws is broken or ends short | The type |
 | `braces_reach_both_ends` | Design: a brace ends short of what it joins | The type |
@@ -739,6 +756,15 @@ its reason.
 | A block that somebody changed in a cell of the built bridge | Damage | Put the block back, or roll back the plan that built the bridge |
 | A solved file without its store, or a store without its solved file | Damage: what the last plan took could not be given back | Put both back as they were |
 | A change of the site's height since the last solve | Can't be built: the store holds what the bridge took against the site's height | Put the height back |
+
+| Stop of a wall's solver, beside those a bridge has too | Reason | What changes it |
+| --- | --- | --- |
+| Ground under a column, a return or a step of a batter that bears nothing | Design | `bearing`, the line |
+| Nothing that bears far enough under the top for `least_courses` | Design | `least_courses`, `top`, the line |
+| A top that would step by more than `max_step` | Design | `max_step`, `top`, `top_height`, the line |
+| A wall that is to hold water, or that would hold water back from a dry cell | Can't be built: it is no dam | `holds`, the line |
+| `top`, `top_up` or `top_height` beside `carries` | Can't be built: the deck sets the top | Leave them out |
+| `top_up` beside `top = line` or `top_height`, the wall's or its type's | Can't be built: the line sets the top | Leave `top_up` out |
 
 #### What holds a structure up
 
@@ -1172,7 +1198,7 @@ of its own. The remedy is a component whose library has the kit, or `kit` writte
 A default `type` that no locked library has is `AE2344` too, with the cause `unknown_element`.
 `StructureMembers` names the [default type](#the-library) of each kind of structure, and no kind
 names one of the [shipped kits](#the-shipped-kits) as its default, apart from the
-[bridge](#bridges) and the [test wall and tunnel](#the-test-wall-and-tunnel).
+[bridge](#bridges), the [wall](#walls) and the [test wall and tunnel](#the-test-wall-and-tunnel).
 
 ### The test structure
 
@@ -1500,6 +1526,75 @@ A plan is only made of the elements in the design, so deleting a built bridge le
 take one away, roll back the plans that built it, or move it elsewhere first, which gives back the
 ground where it stood.
 
+## Walls
+
+A `wall` follows a line and holds something back or keeps something out. It takes [the members of a
+structure](#the-members-of-a-structure) and these.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `returns` | Integer | How far the wall turns back at an end where the ground behind falls away, 0 to 64, 0 for never. The type says when left out |
+| `top` | Word | `crest`, for a top that follows the ground, or `line`. The type says when left out |
+| `top_up` | Integer | How far the top is above the ground with `top = crest`, 0 to 384, refused where the top is set from the line. The type says when left out |
+| `top_height` | Integer | How far the top is above the line, 1 to 384. It wins over `top` and `top_up` |
+| `faces` | Word | `none`, for a wall that stands free, or `back`, for one that holds the ground behind it. The type says when left out |
+| `holds` | Word | `nothing` or `water`. The solve stops on `water`. The type says when left out |
+| `max_step` | Integer | The most blocks the top may step from one station to the next, 1 to 384, 1 by default |
+| `formation` | Data file | What the solver saved for earthworks, in Earthworks' format. The solver writes it |
+
+`type` is any wall type, `std_retaining` by default. `std_retaining` holds a steep cut or the edge of
+a terrace, `std_headwall` closes the ground around the end of a passage, and `std_barrier` stands
+free. `std_quay` and `std_dam` hold water, which this kind does not build: a solve with one of them
+stops. A bridge or tunnel type stops it too. `section` is not read. `kit` left out is the shipped
+plain stone.
+
+The line of a wall is the front of its top. The front is on the right, looking along the line, the
+thickness goes to the left, and the ground a wall holds is behind it, on the left. To turn a wall
+round, write its path the other way. [Wall types](docs/types.md#wall-types) gives the shape.
+
+The wall is unbroken from its top down to bearing along its whole length. Where the ground drops, it
+goes down to meet it, and where bearing is close under the top it goes into the ground for the
+type's `least_courses`. No course hangs. At an end behind which the ground stands below the top, it
+turns back by `returns` to close the hollow. Where the ground still stands below the top past the
+return, a wall with a face says in its summary that a hollow stays open there. Where the ground
+stands over the whole top, as it can with `top = line` or `top_height`, the summary says at which
+stations the wall is under the ground. A wall places no fill: an [earthwork](#earthworks-over-parts)
+does that.
+
+With `top = crest` the top follows the highest natural ground beside the wall at each station, and
+with `top_height` it is that far above the line. It steps in whole blocks, and a step of more than
+`max_step` from one station to the next stops the solve.
+
+A wall that carries an element ends directly under its deck, with the coping between, so it takes no
+`top`, `top_up` or `top_height`. It sets no cell of the deck or over it, and claims the deck along its
+stretch as [a carried kind declares](#what-a-carried-kind-declares).
+
+The wall's columns may stand in water, as a support's do, under the shared rules on water. A wall is
+no dam: where water on one side would reach a dry cell on the other if the wall were not there,
+straight across it and down through it, the solve stops and names both. Ground that stood between
+holds that water, and water is not followed along a wall.
+
+The formation asks an earthwork that lists the wall in `fits` for a face along the back of a wall
+with `faces = back`, so that the ground slopes away from it. A wall with `faces = none` asks for no
+face. The formation also holds the columns that the wall and its supports stand in at the ground
+that is there, and those beside the top where it follows the ground, so that the earthwork neither
+digs under the wall nor buries it deeper. Its slopes meet those columns, except near ground that the
+wall asks to have raised or lowered: there a column is held by itself, and the earthwork may end in
+a step against it. The wall's own cells are claimed, so the earthwork can be solved again once the
+wall is built and gives the same answer.
+
+A wall declares a box: the columns of its stretch, widened by how far its thickness, batter,
+footing, coping, returns and added shape reach, from the bottom of the world to the top of the site.
+
+One tool, `wall`, draws the path of a wall along the front of its top, or picks a road for it to
+carry and takes its stations, as [the bridge's tool](#bridges) does. It writes nothing beside them,
+so a new wall is a `std_retaining` with the plain stone kit. What the height of a point means is for
+the wall to say. A wall with `top = crest`, as a new one has, follows the ground, and the points do
+not set its top. With `top = line` a point is the highest block of the wall there, under its coping,
+and `top_height` counts from the points. The path is held to `max_grade`, 1 in 6 where the wall
+writes none, only where the top takes its heights from the points: with `top = line`, `top_height`
+or `carries`.
+
 ## Fixtures
 
 A `fixtures` element stands one part of a kit, such as a lamp, a pylon or a bollard, again and
@@ -1768,9 +1863,10 @@ The Studio module adds one toolbar group, and each item is also an action in the
 | Item | What it does |
 | --- | --- |
 | Bridge | Draws the path of a bridge, or picks a road for it to carry and the stations it spans |
+| Wall | Draws the path of a [wall](#walls), or picks a road for it to carry and the stations it spans |
 | Fixtures | Draws a line for [fixtures](#fixtures), or picks a bridge or a road to put them on, and the stations they span |
-| Kit | Opens the kit of the selected bridge or fixtures. With neither selected, it runs Studio's New kit |
-| Section | Adds a section to the kit of the selected bridge or fixtures. With neither selected, to the open kit |
+| Kit | Opens the kit of the selected bridge, wall or fixtures. With none selected, it runs Studio's New kit |
+| Section | Adds a section to the kit of the selected bridge, wall or fixtures. With none selected, to the open kit |
 | Solve | Solves the selected structure or fixtures |
 | Solve stale | Runs Studio's solve of everything out of date |
 
@@ -1787,7 +1883,7 @@ clicked. Faces is the line that an earthwork slopes away from. A structure that 
 solve is drawn muted. All of it comes from the [drawing section](docs/formats.md#drawing-section) of
 the solved file, so a kind that writes one is drawn without a change to the Studio module. A solved
 file that cannot be drawn says why in the Inspector: it is larger than 512 MiB, unreadable, damaged
-or of another version.
+or of another version. A wall's solve writes no drawing yet, so selecting one draws nothing.
 
 A new bridge takes either form. Placing points gives it a `path`. Picking a road gives it `carries`,
 and two stations narrow it to the stretch between them. Studio does not finish a new bridge with
@@ -1825,6 +1921,10 @@ once it has taken stations, it also refuses a pick that it couldn't write them o
 for stations typed on a road, and stays as it was. Cancel the tool and open it again to make that
 pick. The tools don't show the stations that saved positions stand for, since the tool API gives a
 range no starting value. The summary of a solve names them.
+
+A new wall takes either form too, and its stretch is saved as a bridge's is. A saved wall keeps its
+form in the same way. One that has no line yet takes no road when it has a `top`, a `top_up`, a
+`top_height` or a `radius`, since a carried wall ends directly under the deck.
 
 A saved bridge that has no line yet takes no road when it has a `width`, a `section` or a `radius`,
 and no path when it has an end of a stretch, as a station or a position. No bridge takes a road that
@@ -1948,9 +2048,9 @@ in a checkout named `assembly-urban-infrastructure` beside its own, or in the di
 and the discovery test copies it with the same helper.
 
 `studioHostTest` runs every host test. Besides the two above, those place bridges and fixtures from
-the toolbar and from the keyboard, open them again, solve a bridge of each form, lamps on a bridge
-and lamps on a short stretch of a road, draw a solved bridge beside an earthwork and read what the
-Inspector says of it. It needs a
+the toolbar and from the keyboard, open them again, solve a bridge of each form, a wall on a path of
+its own, lamps on a bridge and lamps on a short stretch of a road, draw a solved bridge beside an
+earthwork and read what the Inspector says of it. It needs a
 Studio that lets a tool with a pick be finished without its drawing, as the pinned one does.
 
 ```sh
@@ -2118,6 +2218,11 @@ of its deck, one that keeps its supports off a road it crosses, one with an eart
 an open span between them, one whose changed `span` moves a pier off a kept box, and an arch and a
 suspension bridge that each fell a tree in the way of a rib or a tower and then move away. Without
 the bridge that carries it, the road's span over the gorge blocks the plan.
+
+[`tests/fixture_walls.py`](tests/fixture_walls.py) builds walls of the kind `wall`: the three types
+on the steep cut of the proof cases, walls across a dip, through a pond and a tree, under a road and
+with an earthwork behind them, and lines of four shapes that are moved and taken out. It judges what
+the plans leave in the world by itself: every column that holds wall blocks is whole down to rock.
 
 In [`tests/fixture_wall.py`](tests/fixture_wall.py) `planTest` builds the test wall on a slope with
 grass, a tree and a pond beside it, moves it and then moves it away from the slope. Every cell it
@@ -2449,8 +2554,8 @@ go last.
 | --- | --- | --- |
 | `AE_RUNTIME` | `engineTest`, `fixtureSite`, `planTest`, `proofTest`, the live gate | Absolute path of the Engine installation to use instead of the pinned `path`. It must be the pinned revision |
 | `AE_PLAN_MAX_HEAP` | The runtime's `ae plan`, in `planTest`, `proofTest` and the live gate | Java heap limit for planning, such as `4g`. When it is unset the launcher uses `6g`, and `proofTest` and the live gate pass `2g` |
-| `AE_REAL_TERRAIN_CACHE` | `proofTest` | Folder of the [real cuts](tests/proof/README.md#real-cuts), as `-PrealTerrainCache` gives it |
-| `AE_REAL_TERRAIN` | `proofTest` | `absent` skips the real cuts, as `-PrealTerrain=absent` does |
+| `AE_REAL_TERRAIN_CACHE` | `planTest`, `proofTest` | Folder of the [real cuts](tests/proof/README.md#real-cuts), as `-PrealTerrainCache` gives it |
+| `AE_REAL_TERRAIN` | `planTest`, `proofTest` | `absent` skips the real cuts, as `-PrealTerrain=absent` does |
 | `AE_STUDIO_RUNTIMES` | The Studio installer, when provisioning | Directory to install runtimes in, as `-PengineRuntimes` gives it. When it is set, set `AE_RUNTIME` too |
 | `AE_URBAN_INFRASTRUCTURE_FIXTURE` | Studio's tests, and the [host tests here](#testing-the-studio-module) | Directory of a built fixture site of this repository. The host tests here set it to `build/fixture` |
 | `ORG_GRADLE_PROJECT_githubPackagesUsername` | Gradle | GitHub username for the package repositories, instead of the user property |

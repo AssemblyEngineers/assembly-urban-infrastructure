@@ -25,6 +25,13 @@ public interface Ground {
     return bearing(x, z);
   }
 
+  /// The height of the highest block at or under a height that a wall with some bearing stands on,
+  /// empty when there is none. Ground that does not say answers as for any height, and a wall goes
+  /// no higher than it asked, so it goes into such ground where it has to.
+  default OptionalLong bearing(long x, long z, Supports.Bearing bearing, long height) {
+    return bearing(x, z, bearing);
+  }
+
   /// Whether the deck lies directly on natural ground at a station of the line, which bears it
   /// there as a support does.
   default boolean liesUnder(int station) {

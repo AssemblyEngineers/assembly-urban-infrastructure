@@ -222,6 +222,20 @@ tasks.named('fixtureSite') {
         [laneJar.get().asFile.absolutePath, pennantJar.get().asFile.absolutePath]
     } as CommandLineArgumentProvider)
 }
+
+// The cuts of real worlds are kept outside the checkout. A property names another folder for them
+// or says that there are none, and otherwise the environment decides.
+def realCuts = { Exec task ->
+    def cache = providers.gradleProperty('realTerrainCache')
+    def real = providers.gradleProperty('realTerrain')
+    if (cache.isPresent()) {
+        task.environment 'AE_REAL_TERRAIN_CACHE', file(cache.get()).absolutePath
+    }
+    if (real.isPresent()) {
+        task.environment 'AE_REAL_TERRAIN', real.get()
+    }
+}
+
 tasks.register('planTest', Exec) {
     group = 'verification'
     description = 'Solves and plans the fixture kinds, and checks that the loader refuses a clock.'
@@ -233,6 +247,7 @@ tasks.register('planTest', Exec) {
     environment 'AE_PLAN_WORKERS', Math.max(1, gradle.startParameter.maxWorkerCount.intdiv(4) * 3)
     // -PplanPart=1/2 runs every second check, so that two machines can share them.
     environment 'AE_PLAN_PART', providers.gradleProperty('planPart').getOrElse('')
+    realCuts(it)
     argumentProviders.add({
         [fixtureDirectory.get().asFile.absolutePath,
          componentJar.get().asFile.absolutePath,
@@ -251,21 +266,12 @@ tasks.register('writeTypeGoldens', Exec) {
     } as CommandLineArgumentProvider)
 }
 
-// The cuts of real worlds are kept outside the checkout. A property names another folder for them
-// or says that there are none, and otherwise the environment decides.
 tasks.register('proofTest', Exec) {
     group = 'verification'
     description = 'Plans an empty design over the ground of every proof case.'
     dependsOn 'fixtureSite'
     commandLine python + ['tests/proof_sites.py', runtime]
-    def cache = providers.gradleProperty('realTerrainCache')
-    def real = providers.gradleProperty('realTerrain')
-    if (cache.isPresent()) {
-        environment 'AE_REAL_TERRAIN_CACHE', file(cache.get()).absolutePath
-    }
-    if (real.isPresent()) {
-        environment 'AE_REAL_TERRAIN', real.get()
-    }
+    realCuts(it)
     argumentProviders.add({
         [fixtureDirectory.get().asFile.absolutePath]
     } as CommandLineArgumentProvider)

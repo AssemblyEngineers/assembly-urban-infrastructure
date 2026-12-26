@@ -29,6 +29,9 @@ final class CheckCells {
 
   private static final int DECK = 900;
 
+  /// The rank of a wall's own body, which a deck's parts have too, in another class.
+  private static final int WALL = 900;
+
   /// The same for a brace: the rank of the first record of braces, the rank below which no brace
   /// is, and that of the first record's joint. A later record ranks one lower, its joint too.
   private static final int FIRST_BRACE = 400;
@@ -141,6 +144,14 @@ final class CheckCells {
               ? Optional.of(new Held(rank, !tag.group(2).isEmpty()))
               : Optional.empty();
         });
+  }
+
+  /// Whether the cell set at a place is one of a wall's own body, its coping and footing included.
+  boolean wall(Position at) {
+    return tag(at)
+        .map(tag -> Integer.parseInt(tag.group(1)))
+        .filter(rank -> rank == WALL)
+        .isPresent();
   }
 
   /// Whether the cell set at a place is one of a brace or of a joint.

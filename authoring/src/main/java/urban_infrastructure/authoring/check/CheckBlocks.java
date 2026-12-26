@@ -229,7 +229,9 @@ final class CheckBlocks {
     if (is.equals(was) && !forms) {
       return false;
     }
-    boolean column = cells.support(at).filter(of -> !of.cap()).isPresent();
+    boolean column =
+        cells.support(at).filter(of -> !of.cap()).isPresent()
+            || cells.request().kind() == CheckKind.WALL && cells.wall(at);
     if ((forms || holdsWater(was)) && !column && !wettable(cells, at, was, is)) {
       return true;
     }

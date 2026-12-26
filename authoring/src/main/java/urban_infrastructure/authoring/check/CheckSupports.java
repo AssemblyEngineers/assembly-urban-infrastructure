@@ -146,7 +146,7 @@ final class CheckSupports {
   }
 
   /// Whether a block is natural ground that the plan leaves where it is.
-  private static boolean onGround(CheckCells cells, Position at) {
+  static boolean onGround(CheckCells cells, Position at) {
     return !cells.removed().contains(at)
         && cells.block(at).filter(state -> solid(cells, state)).isPresent();
   }

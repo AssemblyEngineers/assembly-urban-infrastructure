@@ -218,7 +218,9 @@ record TypeSpec(
       long topUp,
       OptionalLong topHeight,
       boolean facesBack,
-      boolean holdsWater) {
+      boolean holdsWater,
+      Supports.Bearing bearing,
+      long leastCourses) {
     Wall {
       courses = List.copyOf(courses);
     }

@@ -34,7 +34,8 @@ class ToolbarScreenshotTest {
   private static Rectangle moduleItems(HostWindow window) {
     var first = window.button("bridge");
     var area = SwingUtilities.convertRectangle(first.getParent(), first.getBounds(), window.view);
-    for (var id : new String[] {"fixtures", "new-kit", "new-section", "solve", "solve-stale"}) {
+    for (var id :
+        new String[] {"wall", "fixtures", "new-kit", "new-section", "solve", "solve-stale"}) {
       var button = window.button(id);
       area.add(
           SwingUtilities.convertRectangle(button.getParent(), button.getBounds(), window.view));
