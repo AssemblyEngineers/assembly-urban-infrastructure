@@ -17,7 +17,8 @@ final class HeldBlocks {
   private static final Pattern STANDING =
       Pattern.compile(
           "minecraft:((.*_)?(rail|carpet|pressure_plate|sign|banner|door|candle|coral|coral_fan"
-              + "|torch|cake)|(soul_)?lantern|wheat|carrots|potatoes|beetroots|(attached_)?(melon|pumpkin)_stem"
+              + "|torch|cake)|(soul_)?lantern|wheat|carrots|potatoes|beetroots"
+              + "|(attached_)?(melon|pumpkin)_stem"
               + "|nether_wart|torchflower_crop|pitcher_crop|redstone_wire|repeater|comparator"
               + "|snow|sea_pickle|twisting_vines(_plant)?|nether_sprouts"
               + "|(crimson|warped)_(fungus|roots)|wither_rose)");

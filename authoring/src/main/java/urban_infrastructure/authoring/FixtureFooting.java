@@ -58,7 +58,8 @@ final class FixtureFooting {
               + "|lectern|grindstone|stonecutter|enchanting_table|end_portal_frame|daylight_detector"
               + "|(calibrated_)?sculk_sensor|sculk_shrieker|ladder|repeater|comparator|cocoa"
               + "|flower_pot|potted_.*|(small|medium|large)_amethyst_bud|amethyst_cluster"
-              + "|turtle_egg|sniffer_egg|sea_pickle|conduit|decorated_pot|pointed_dripstone|chorus_plant)");
+              + "|turtle_egg|sniffer_egg|sea_pickle|conduit|decorated_pot|pointed_dripstone"
+              + "|chorus_plant)");
 
   private FixtureFooting() {}
 
