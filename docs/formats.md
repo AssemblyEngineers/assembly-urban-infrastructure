@@ -112,7 +112,7 @@ read, so a damaged file cannot ask for more memory than its size accounts for.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | magic | 4 bytes | `AEUI` in ASCII |
-| version | byte | 4 |
+| version | byte | 5 |
 | solver revision | integer, from 1 | Raised when a solver gives another answer to the same question. Nothing is refused for it. It tells a person why two files differ |
 | kind | name | The kind of the structure, which its own digest does not cover |
 | own digest | digest | The structure's own members, from `Element.digest()` |
@@ -207,6 +207,7 @@ With the flag come these fields:
 | slots | list | See below |
 | braces | list | See below |
 | supports | list | See below |
+| lanes | flag, then a list with the flag | See below |
 
 The line is always walked, one face at a time, and lies at one height. Slopes are in the keys.
 
@@ -231,8 +232,16 @@ sections says so:
 * Before it, there is one at station 0.
 * After it, there is one at the station after its last.
 
+A line may have no key with sections at all, only the one at station 0. So a road that lost its whole
+width to a crossing still has its line, its slots and its lanes, and the lowerer lays nothing along
+it.
+
 A slot is five integers: its name, the column across, the height above, the spacing, and the section
-it follows. No two slots have one name, and one of the keys has the section. Then comes a list of
+it follows. No two slots have one name, and one of the keys has the section. A slot that has no place
+left may follow none, with -1 for the section and an empty list of points. It keeps its name in the
+file, so a `fixtures` element can say that the slot has no places, where a name that the file lacks
+is a mistake in the design. The lowerer passes such a slot over, and one with points and no section
+breaks the format. Then comes a list of
 the slot's points along the line, each with its station, then x, z and y, as integers, and the way
 the line runs there as a byte: 0 north, 1 east, 2 south, 3 west. The points are those the Engine
 gives the slot: one at each station that the spacing divides and that has the section. A structure
@@ -277,6 +286,40 @@ Nothing is built from a support: the review and the plan's report use it.
 They are sorted by entry, then by planned station, then by side, and no two agree in all three. The
 reason is a word and not a number, so a new one needs no new version. A reader shows one it does not
 know as it is.
+
+The lanes are the columns that traffic drives on. A host whose width is more than its lanes, such as
+a street with sidewalks or a median, saves them so that lamps and signs know which columns to keep
+clear and which way to face. The three cases differ:
+
+| Flag | List | Meaning |
+| --- | --- | --- |
+| 0 | None | The host says nothing, and its whole `width` about its line is roadway |
+| 1 | Empty | The host has no lanes, such as a towpath |
+| 1 | Not empty | These columns are the lanes, and no other column of the host is |
+
+An entry is a run of columns beside each other along x that have one height:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| z | integer | The row |
+| first x, last x | 2 integers | The first and the last column, both of the run. The last is not lower than the first |
+| y | integer | The world height of the block that is driven on |
+
+They are world columns and not places across the line, because places across it miss columns or name
+one twice beside a bend and on a slant, and a taper or a crossing takes single columns. The runs are
+sorted by z and then by the first x. No column is in two runs, and two runs of one row that touch have
+different heights, so one set of columns has one encoding. Each value has the range of its axis in the
+[limits](#limits), and the list has no limit but the file's.
+
+A column belongs to the station nearest to it in plan, the earlier one when two are as near, as for
+the [carried boxes](#carried-boxes). So the file names no station here, and neither a name nor a
+direction of travel: a median is where the columns between two lanes are missing, and a lamp faces
+the sides on which it finds lanes. The reader checks the rules above and lays no line, so it doesn't
+notice a lane outside the host's deck. The lowerer lays nothing from the lanes.
+
+Only what stands beside or over traffic reads the lanes. A bridge that names the host in `crosses`
+keeps the host's whole width free, since a pier on a sidewalk is in somebody's way too, and `carries`
+takes the whole deck.
 
 ### Cells
 
