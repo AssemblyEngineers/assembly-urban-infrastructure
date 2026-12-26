@@ -140,10 +140,7 @@ final class FixtureFooting {
   }
 
   private static boolean plant(String block) {
-    boolean foliage =
-        VanillaTraits.foliage().contains(block)
-            && !VanillaTraits.leaves().contains(block)
-            && !NO_SOIL.contains(block);
+    boolean foliage = VanillaTraits.foliage().contains(block) && !NO_SOIL.contains(block);
     return foliage || GROWN.matcher(block).matches();
   }
 
