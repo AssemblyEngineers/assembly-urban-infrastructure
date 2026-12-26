@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import earthworks.authoring.Formation;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -247,6 +248,40 @@ final class LockSolveTest {
     assertEquals("water", block(planned, 10, 59, 0));
   }
 
+  private static Formation.Claim claim(Solution solution, Position at) {
+    return Formation.decode(solution.others().getFirst().data()).claims().stream()
+        .filter(claim -> claim.x() == at.x() && claim.z() == at.z())
+        .filter(claim -> claim.fromY() <= at.y() && at.y() <= claim.toY())
+        .findFirst()
+        .orElseThrow();
+  }
+
+  @Test
+  void theWallsAndTheSolidGatesSealInTheFormation() {
+    Solution solution = LockSite.straight().solved();
+
+    // A wall beside the chamber, a cell of each gate and the sill under one, up to the upper level.
+    assertTrue(claim(solution, at(5, 64, 3)).sealing());
+    assertTrue(claim(solution, at(0, 63, 0)).sealing());
+    assertTrue(claim(solution, at(10, 60, 0)).sealing());
+    assertTrue(claim(solution, at(10, 58, 0)).sealing());
+    assertTrue(!claim(solution, at(0, 63, 0)).spill());
+  }
+
+  @Test
+  void anOpenGateIsASpillInTheFormation() {
+    var site = LockSite.straight();
+    site.lock.put("gates", 1);
+
+    Solution solution = site.solved();
+
+    // The empty opening over the lower water and the water under it.
+    assertTrue(claim(solution, at(0, 63, 0)).spill());
+    assertTrue(claim(solution, at(10, 59, 0)).spill());
+    assertTrue(!claim(solution, at(0, 63, 0)).sealing());
+    assertTrue(claim(solution, at(5, 64, 3)).sealing());
+  }
+
   @Test
   void aBlockInAGateWithNothingBoundStops() {
     var site = LockSite.straight();
@@ -405,6 +440,20 @@ final class LockSolveTest {
         "path",
         "The water at both ends of the lock step stands at Y 64. A lock steps from one level to"
             + " another, so it needs two.");
+  }
+
+  @Test
+  void aNamedBodyThatDoesNotReachItsGateStopsThoughWaterStandsThere() {
+    var site = dug();
+    site.channel("far_water", 40, 60, 60, false);
+    site.lock.put("lower", "far_water");
+
+    String reason = site.stopped().summary();
+
+    assertTrue(
+        reason.startsWith(
+            "The lower water of step, far_water at Y 60, does not reach the gate below the lock"),
+        reason);
   }
 
   @Test
