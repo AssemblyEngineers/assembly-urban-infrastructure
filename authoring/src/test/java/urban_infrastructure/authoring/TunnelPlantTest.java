@@ -130,6 +130,27 @@ final class TunnelPlantTest {
     }
   }
 
+  /// A box that stands on tall grass takes the upper half with its floor, and an earthwork fills
+  /// the ground under the box, the lower half with it.
+  @Test
+  void aPlantUnderTheFloorIsGivenUpToTheGroundThatFillsItsLowerHalf() {
+    var fitted = new Fitted(tunnel("std_covered", 72));
+    for (long z = -3; z <= 3; z++) {
+      fitted.plant(20, z, "tall_grass");
+    }
+    fitted.line(0, END, 75, 0);
+    Formation.Decoded claimed = fitted.change("on the plants");
+    for (long z = -3; z <= 3; z++) {
+      assertTrue(fitted.site.block(20, 74, z).startsWith("test:"), "" + z);
+      assertEquals("minecraft:stone", fitted.site.block(20, 73, z), "" + z);
+      assertEquals("minecraft:air", original(claimed, 20, 73, z), "" + z);
+    }
+    fitted.line(0, END, 76, 0);
+    fitted.change("raised");
+    fitted.line(0, END, 75, 40);
+    fitted.change("moved away");
+  }
+
   /// A plant of two blocks at every height around a box whose line is raised, lowered, shortened,
   /// moved and taken away, with the earthwork run after a change or left out.
   @Test
@@ -350,7 +371,7 @@ final class TunnelPlantTest {
         for (long y = row.topY(); y > 25; y--) {
           var at = new Position(row.x(), y, row.z());
           if (site.now(at).block().startsWith("test:")) {
-            break;
+            continue;
           }
           if (open.contains(at)) {
             continue;

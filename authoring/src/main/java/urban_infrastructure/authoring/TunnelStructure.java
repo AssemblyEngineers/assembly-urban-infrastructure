@@ -463,7 +463,7 @@ final class TunnelStructure extends StructureDesign {
     cover.claim(formation);
   }
 
-  /// The plants over the roof of a covered column and those in part of its clear space.
+  /// The plants of which a covered column sets one half.
   @Override
   boolean givesUp(Position half) {
     return cover.givesUp(half);

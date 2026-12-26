@@ -1043,6 +1043,35 @@ def under_tall_plants(runtime, target):
     print("covered tall plants, raised, shortened, lowered and took the tunnel away")
 
 
+def hillside_of_tall_plants(runtime, target):
+    """A level line out of a hillside with tall plants on it stands on them at some stations, where
+    the floor takes their upper halves and an earthwork fills the ground over their lower ones.
+    Once the line is raised, a lower half that the floor leaves is empty for one plan, and the
+    earthwork fills it in the next."""
+
+    def surface(x, z):
+        return -44 + max(0, min(22, (x - 26) // 3))
+
+    columns = [(x, z, TALL_PLANTS[i % 2])
+               for i, x in enumerate(range(5, 60, 3)) for z in range(18, 32, 2)]
+    with private_site(target) as site:
+        ground = Ground(
+            runtime, site, lambda land: land.ground(surface, lambda x, z: surface(x, z) - 4))
+        ground.place({
+            (x, surface(x, z) + up, z): {"block": name, "properties": {"half": half}}
+            for x, z, name in columns for up, half in ((1, "lower"), (2, "upper"))})
+        ground.write(earthwork(), "grade.ae")
+        for label, y, plans in (("out of the hill", -41, 1), ("raised by one", -40, 2)):
+            ground.write(tunnel(((22, y, 24), (58, y, 24)), "type = std_covered"))
+            for _ in range(plans):
+                ground.accept()
+                ground.build(notices=FILLED)
+                assert half_plants(ground.now()) == [], (label, half_plants(ground.now()))
+            ground.accept()
+            assert ground.plan(notices=FILLED) == {}, (label, "solves to the same answer")
+    print("covered tall plants on a hillside, solved again and raised the tunnel")
+
+
 def water_over_a_box(runtime, target):
     """A pond over a box with cover enough is left as it is. Where the ground under it is thin, the
     tunnel solves and the earthwork stops, since it keeps the shore."""
@@ -1077,6 +1106,7 @@ TUNNEL_CHECKS = (
     *(functools.partial(a_covered_line, shape) for shape in COVERED_LINES),
     a_box_under_shallow_ground,
     under_tall_plants,
+    hillside_of_tall_plants,
     bored_between_two_covered_ends,
     one_opening_in_a_column,
     a_covered_road,

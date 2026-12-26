@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.stream.LongStream;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.space.Box;
@@ -59,8 +60,8 @@ final class TunnelCover {
   private final boolean[] covered;
   private final List<Column> columns;
 
-  /// The lowest cell of each column of a covered station, by the column at height 0.
-  private final Map<Position, Long> floors;
+  /// The columns of the covered stations, each at height 0.
+  private final Set<Position> footprint;
 
   /// The highest ground asked for at each station, [TunnelProfile#NONE] where none is.
   private final long[] tops;
@@ -71,12 +72,12 @@ final class TunnelCover {
   private TunnelCover(
       boolean[] covered,
       List<Column> columns,
-      Map<Position, Long> floors,
+      Set<Position> footprint,
       long[] tops,
       TunnelProfile fitted) {
     this.covered = covered;
     this.columns = List.copyOf(columns);
-    this.floors = floors;
+    this.footprint = footprint;
     this.tops = tops;
     this.fitted = fitted;
   }
@@ -154,7 +155,6 @@ final class TunnelCover {
   private static TunnelCover fit(
       TunnelSurvey survey, boolean[] covered, long minCover, Map<Position, Formation.Row> before) {
     var roofs = new HashMap<Position, Long>();
-    var floors = new HashMap<Position, Long>();
     var highest = new long[covered.length];
     Arrays.fill(highest, Long.MIN_VALUE);
     survey
@@ -162,7 +162,6 @@ final class TunnelCover {
         .forEach((column, ends) -> {
           int station = survey.stationFromFirst(column);
           if (covered[station]) {
-            floors.put(column, ends[0]);
             roofs.put(column, ends[1]);
             highest[station] = Math.max(highest[station], ends[1]);
           }
@@ -196,7 +195,7 @@ final class TunnelCover {
       tops[station] = tops[station] == TunnelProfile.NONE ? top : Math.max(tops[station], top);
     }
     var fitted = new TunnelProfile(cover, at, under);
-    return new TunnelCover(covered, columns, floors, tops, fitted);
+    return new TunnelCover(covered, columns, roofs.keySet(), tops, fitted);
   }
 
   /// What a column needs of an earthwork for its cover, with the highest cell of the column and of
@@ -277,14 +276,12 @@ final class TunnelCover {
     return false;
   }
 
-  /// Whether the tunnel gives up the plant that has a half in a cell which it does not set. In a
-  /// column of a covered station it does, but for a half under the floor. A half over the roof is
-  /// where an earthwork puts the ground. A half in the clear space has the other one in the floor
-  /// or the roof, and an earthwork takes no plant into an opening of which the tunnel claims a
-  /// part.
+  /// Whether the tunnel gives up the plant that has a half in a cell which it does not set, as it
+  /// does in every column of a covered station. A half over the roof or under the floor is where an
+  /// earthwork puts the ground. A half in the clear space has the other one in the floor or the
+  /// roof, and an earthwork takes no plant into an opening of which the tunnel claims a part.
   boolean givesUp(Position half) {
-    Long floor = floors.get(new Position(half.x(), 0, half.z()));
-    return floor != null && half.y() > floor;
+    return footprint.contains(new Position(half.x(), 0, half.z()));
   }
 
   /// The columns of the covered stations.
