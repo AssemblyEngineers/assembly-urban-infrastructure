@@ -153,6 +153,10 @@ final class FixtureSite {
   /// The solved file of `arch`, or null when it has not been solved.
   ByteBuffer arch;
 
+  /// The solved file of `road`, or null where it has none. A road without one has no member for it,
+  /// and one with no bytes is not solved.
+  ByteBuffer roadFile;
+
   /// What makes the digest of the carried element.
   String hosted = "as written";
 
@@ -310,7 +314,7 @@ final class FixtureSite {
 
   Problem problem() {
     Element fixtures = element("lamps", lamps, files);
-    Element host = element("road", road, null);
+    Element host = element("road", road, saved(roadFile));
     Element structure = element("arch", Map.of(), arch == null ? Map.of() : Map.of("solved", arch));
     Setting none = setting(null);
     return proxy(
@@ -336,6 +340,13 @@ final class FixtureSite {
               case "lower" -> lowering(forms(arguments[0]));
               default -> throw new AssertionError(name);
             });
+  }
+
+  private static Map<String, ByteBuffer> saved(ByteBuffer file) {
+    if (file == null) {
+      return null;
+    }
+    return file.hasRemaining() ? Map.of("solved", file) : Map.of();
   }
 
   private Optional<BlockState> defaultState(String block) {

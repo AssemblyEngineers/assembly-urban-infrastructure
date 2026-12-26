@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
+import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -58,7 +59,8 @@ import urban_infrastructure.StructureRoles;
 /// @param cleared the cells the host of the slot empties
 /// @param roadway the surface of the road that the line is carried by, or none. At a slot it is
 ///   only read with `faces = road`: that of the road the host carries, or else the host's own deck,
-///   without the columns of the slot's places
+///   without the columns of the slot's places. A host that saved its lanes has those and nothing
+///   else
 /// @param source the member that gives the places, which a stop about them names
 record FixtureSpots(
     List<Position> corners,
@@ -135,6 +137,11 @@ record FixtureSpots(
         walk(
             problem, flat(line.corners()), line.radii(), line.first(), line.last(), problem::lower);
     var beside = new Beside(problem, walk, flat(line.corners()), line.radii());
+    Optional<Set<Position>> lanes =
+        element.has(CARRIES)
+            ? laneCells(problem, savedLanes(problem, element.element(CARRIES)))
+            : Optional.empty();
+    Optional<Set<Position>> laneColumns = lanes.map(FixtureSpots::columns);
     var spots = new ArrayList<Spot>();
     for (long at = (line.first() + every - 1) / every * every; at <= line.last(); at += every) {
       int station = (int) at;
@@ -142,6 +149,10 @@ record FixtureSpots(
         Optional<Position> laid = beside.cell(across, station);
         Position cell = laid.orElseGet(() -> estimate(walk.station(station), across));
         long height = line.stations().get(station).y() + 1;
+        boolean onRoad =
+            laneColumns
+                .map(found -> found.contains(column(walk.station(station).at())))
+                .orElseGet(() -> element.has(CARRIES));
         spots.add(
             new Spot(
                 station,
@@ -150,7 +161,7 @@ record FixtureSpots(
                 new Position(cell.x(), height, cell.z()),
                 walk.station(station).facing(),
                 laid.isEmpty(),
-                element.has(CARRIES)));
+                onRoad));
       }
     }
     if (spots.isEmpty()) {
@@ -170,7 +181,9 @@ record FixtureSpots(
     Set<Position> roadway = Set.of();
     if (element.has(CARRIES)) {
       // StructureLine has read the host, so this does not fail.
-      roadway = new TreeSet<>(HostLine.read(problem, element.element(CARRIES)).roadway());
+      roadway =
+          lanes.orElseGet(
+              () -> new TreeSet<>(HostLine.read(problem, element.element(CARRIES)).roadway()));
     }
     return new FixtureSpots(
         flat(line.corners()),
@@ -351,6 +364,7 @@ record FixtureSpots(
     Name host = element.element(CARRIES);
     HostSlots slots = slots(problem, host);
     List<Row> rows = rows(problem, host, slots);
+    requirePlaces(problem, host, slots, rows);
     var line = slots.line();
 
     var corners = new ArrayList<Position>();
@@ -365,8 +379,11 @@ record FixtureSpots(
     // Only the line's own cells are asked of this walk, which takes no lowering.
     Walk walk = walk(problem, corners, line.sweep().radii(), from, to, problem::lower);
     Map<Position, LoweredCell> laid = lowered(problem, host, slots);
-    Set<Position> roadway = facesRoad(element) ? roadway(slots, rows, laid, walk) : Set.of();
-    Set<Position> columns = roadway.stream().map(FixtureSpots::column).collect(Collectors.toSet());
+    Set<Position> roadway = Set.of();
+    if (facesRoad(element)) {
+      roadway = laneCells(problem, slots.lanes()).orElseGet(() -> roadway(slots, rows, laid, walk));
+    }
+    Set<Position> columns = columns(roadway);
     var spots = new ArrayList<Spot>();
     for (Row row : rows) {
       for (SolvedSlotPoint point : slots.points(row.slot())) {
@@ -496,10 +513,7 @@ record FixtureSpots(
           CARRIES,
           "carries " + host.text() + ", which is not solved. Solve " + host.text() + " first.");
     } catch (LoweringRefusal unreadable) {
-      throw refusal(
-          problem,
-          CARRIES,
-          "cannot read the solved file of " + host.text() + ". Solve " + host.text() + " again.");
+      throw unreadable(problem, host);
     }
     return slots;
   }
@@ -539,6 +553,71 @@ record FixtureSpots(
                   : " does not have. Its slots are " + String.join(", ", names) + "."));
     }
     return rows;
+  }
+
+  /// Refuses a slot that has no place left, as of a road that a crossing took the whole width of.
+  /// One side of a slot that the host has on each side may be empty.
+  private static void requirePlaces(Problem problem, Name host, HostSlots slots, List<Row> rows) {
+    if (rows.stream().anyMatch(row -> !slots.points(row.slot()).isEmpty())) return;
+
+    throw refusal(
+        problem,
+        SLOT,
+        "has no place for a part: slot "
+            + problem.element().name(SLOT).text()
+            + " of "
+            + host.text()
+            + " has no places.");
+  }
+
+  /// The lanes in the solved file of the host that a line is carried by. A host that keeps no
+  /// solved file of this format, or has none yet, says nothing of lanes.
+  private static Optional<List<Box>> savedLanes(Problem problem, Name host) {
+    ByteBuffer file;
+    try {
+      file = problem.named(host).dataFile(SOLVED);
+    } catch (IllegalArgumentException | IllegalStateException none) {
+      return Optional.empty();
+    }
+    if (file.remaining() < Integer.BYTES || file.getInt(file.position()) != Solved.MAGIC) {
+      return Optional.empty();
+    }
+    try {
+      return HostSlots.read(file).lanes();
+    } catch (LoweringRefusal unreadable) {
+      throw unreadable(problem, host);
+    }
+  }
+
+  /// The cells of the runs of the lanes, or nothing where a host says nothing of lanes. A run may
+  /// be far longer than the site, so only what a part could see of one is kept.
+  private static Optional<Set<Position>> laneCells(Problem problem, Optional<List<Box>> lanes) {
+    Box site = problem.bounds();
+    long seen = Fixtures.MAX_ROAD_WITHIN;
+    return lanes.map(runs -> {
+      var cells = new TreeSet<Position>();
+      for (Box run : runs) {
+        Position from = run.min();
+        if (from.z() < site.min().z() - seen || from.z() > site.max().z() + seen) continue;
+
+        long last = Math.min(run.max().x(), site.max().x() + seen);
+        for (long x = Math.max(from.x(), site.min().x() - seen); x <= last; x++) {
+          cells.add(new Position(x, from.y(), from.z()));
+        }
+      }
+      return cells;
+    });
+  }
+
+  private static Set<Position> columns(Set<Position> cells) {
+    return cells.stream().map(FixtureSpots::column).collect(Collectors.toSet());
+  }
+
+  private static Refusal unreadable(Problem problem, Name host) {
+    return refusal(
+        problem,
+        CARRIES,
+        "cannot read the solved file of " + host.text() + ". Solve " + host.text() + " again.");
   }
 
   /// The spacing that `every` asks for, or 0 for every place of the slot.

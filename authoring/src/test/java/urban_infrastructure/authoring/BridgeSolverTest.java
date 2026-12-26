@@ -40,6 +40,8 @@ import org.junit.jupiter.api.Test;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
+import urban_infrastructure.SolvedInputs;
+import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SteppedHeights;
 import urban_infrastructure.StructureForms;
 import urban_infrastructure.StructureRoles;
@@ -617,6 +619,23 @@ final class BridgeSolverTest {
     site.bridge.put("width", 3L);
 
     assertEquals("3 spans, the longest 12 stations.", layout(site.solved()));
+  }
+
+  /// A pier on a sidewalk is in somebody's way too, so a road that says it has no lanes at all
+  /// keeps its whole width free under `crosses`.
+  @Test
+  void keepsItsSupportsOffTheWholeWidthOfACrossedRoadWhateverItsLanes() {
+    BridgeSite site = overARoad();
+    site.bridge.put("crosses", List.of("road"));
+    site.bridge.put("span", 13L);
+    site.bridge.put("width", 3L);
+    ByteBuffer silent = site.solved().data();
+    var inputs = new SolvedInputs(new Name("road"), SolvedExample.digest(1));
+    SolvedLine line = SolvedWriter.withLanes(SolvedExample.curvedLine(), Set.of());
+
+    site.roadFiles.put("solved", SolvedWriter.write(1, inputs, null, line, List.of()));
+
+    assertEquals(silent, site.solved().data());
   }
 
   @Test
