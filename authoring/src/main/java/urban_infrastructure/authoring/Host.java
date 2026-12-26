@@ -23,7 +23,7 @@ import org.assemblyengine.extension.api.space.Position;
 ///
 /// Stations count from the start of the line, and each has the height of the deck's surface there,
 /// with the steps of a climbing line placed as the structures that carry or cross the element place
-/// them.
+/// them. A host lays [#deck]. A structure that passes over another one is told its [#surface].
 public final class Host {
   private final Element element;
   private final StructureLine line;
@@ -80,20 +80,32 @@ public final class Host {
     return width;
   }
 
-  /// The blocks of the deck's surface in order of x, then z, then y, as
-  /// [Supports.Below.Kind#ROADWAY] takes them. A column under one pass of the line has one block,
-  /// at the height of the station nearest to it. A column under several, where the line passes over
-  /// itself or bends sharply, has a block at the height of each.
+  /// The blocks of the deck as a structure that carries the element takes it, one block thick, in
+  /// order of x, then z, then y. They are what a host lays: one block in each column of
+  /// `Line.cells(width)`, at the height of the station nearest to it in plan, or of the earlier one
+  /// when two are as near.
+  ///
+  /// Where the line passes over itself at another height, a column can have a second block. A
+  /// structure claims only one block of a column, so a host that asks to be carried refuses such a
+  /// line, as the README says of what a carried kind declares.
+  public List<Position> deck() {
+    var deck = new TreeSet<Position>(HostLine.ROADWAY_ORDER);
+    deck.addAll(CarriedDeck.whole(line, width));
+    return List.copyOf(deck);
+  }
+
+  /// The roadway of the element, for [Supports.Below.Kind#ROADWAY]: what a structure that passes
+  /// over it keeps clear of. In order of x, then z, then y. It is not what a host lays. Beside a
+  /// sharp corner, as where the line passes over itself, a column can have the heights of both legs
+  /// here, and [#deck] has one block there.
   public List<Position> surface() {
     return surface;
   }
 
-  /// The blocks of the deck that the element claims as held in its formation, in order. They are
-  /// its own, whatever stands there before and after it is built, so a solver counts them among
-  /// what the site owns, as in `SupportWorld.of(problem.world(), ground, claimed::contains,
-  /// bottom)`. It is empty for an element that keeps no formation or that was never solved.
-  ///
-  /// The deck is one block thick, as a structure that carries the element takes it.
+  /// The blocks of [#deck] that the element claims as held in its formation, in order. They are its
+  /// own, whatever stands there before and after it is built, so a solver counts them among what
+  /// the site owns, as in `SupportWorld.of(problem.world(), ground, claimed::contains, bottom)`. It
+  /// is empty for an element that keeps no formation or that was never solved.
   public Set<Position> claimed() {
     Set<Position> held = HostBlocks.held(element, CarriedDeck.whole(line, width));
     return Collections.unmodifiableSet(new TreeSet<>(held));

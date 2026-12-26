@@ -39,7 +39,7 @@ record HostLine(LaidLine laid, List<Position> roadway) {
           new Position(-30_000_000, -30_000_000, -30_000_000),
           new Position(30_000_000, 30_000_000, 30_000_000));
 
-  private static final Comparator<Position> ROADWAY_ORDER =
+  static final Comparator<Position> ROADWAY_ORDER =
       Comparator.comparingLong(Position::x)
           .thenComparingLong(Position::z)
           .thenComparingLong(Position::y);

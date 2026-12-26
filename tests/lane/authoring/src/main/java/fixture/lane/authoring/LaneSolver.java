@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.assemblyengine.authoring.api.DesignEdit;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.Job;
@@ -60,6 +61,10 @@ final class LaneSolver implements Solver {
     if (road.width() < 5) {
       return stopped(problem, "A lane is 5 or more wide.");
     }
+    List<Position> deck = road.deck();
+    if (stacked(deck)) {
+      return stopped(problem, "A lane does not come back within its width at another height.");
+    }
 
     List<Position> stations = road.line().stations();
     List<Integer> found = found(problem, stations);
@@ -110,6 +115,17 @@ final class LaneSolver implements Solver {
       summary.add("The ground carries the whole lane.");
     }
     return solved(problem, road, found, gap, String.join(" ", summary), edits);
+  }
+
+  /// Whether two blocks of a deck lie over one another, where a structure claims only one of them.
+  private static boolean stacked(List<Position> deck) {
+    var columns = new TreeSet<Position>();
+    for (Position at : deck) {
+      if (!columns.add(new Position(at.x(), 0, at.z()))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// The lane's own line and deck. The library can't know which member of the caller gives them, so
@@ -213,11 +229,12 @@ final class LaneSolver implements Solver {
       List<DesignEdit> edits) {
     List<Position> stations = road.line().stations();
     ByteBuffer digest = problem.element().digest();
-    var data = ByteBuffer.allocate(1 + digest.remaining() + 12 + 16 * road.surface().size());
+    List<Position> deck = road.deck();
+    var data = ByteBuffer.allocate(1 + digest.remaining() + 12 + 16 * deck.size());
     data.put((byte) 2).put(digest);
     data.putInt(gap.map(Run::first).orElse(-1)).putInt(gap.map(Run::last).orElse(-1));
-    data.putInt(road.surface().size());
-    for (Position cell : road.surface()) {
+    data.putInt(deck.size());
+    for (Position cell : deck) {
       put(data, cell);
       data.putInt(found.get(nearest(stations, cell)) & HUNG);
     }

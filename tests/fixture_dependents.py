@@ -216,6 +216,27 @@ def a_lane_that_stops_at_its_type(runtime, target):
     print("stopped a lane at its type")
 
 
+# A lane that turns back over its own first leg, 4 blocks higher.
+OVER_ITSELF = f"""lane causeway {{
+  line = [[2, {DECK}, 8], [28, {DECK}, 8], [28, {DECK}, 24], [14, {DECK}, 24], [14, {DECK + 6}, 2]]
+  width = 5
+  over = std_bents
+}}
+"""
+
+
+def a_lane_that_comes_back_over_itself_stops(runtime, target):
+    """A structure claims one block of a column, so a lane refuses a deck that has two."""
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        use(site, "lanefixture", OVER_ITSELF)
+        result = run(ae, site, "solve", *SOLVE_LANE, *selectors(site), expect=1)[-1]["result"]
+        assert result["outcome"] == "stopped", result
+        reason = "A lane does not come back within its width at another height."
+        assert result["report"]["summary"] == reason, result["report"]
+    print("stopped a lane over itself")
+
+
 # A lane that climbs 4 blocks along its first leg and into its curve, then runs level to the north.
 CURVE = """lane causeway {{
   line = [[4, -36, 40], [40, -32, 40], [40, -32, 4]]
@@ -305,6 +326,49 @@ def a_lane_on_a_curve_asks_for_a_bridge_and_a_tunnel(runtime, target):
         print("asked for, built and solved again a bridge of", over, "and a tunnel:", summary)
 
 
+# A lane 9 wide with a corner that it does not round and a climb after it. Beside the corner its
+# roadway has the heights of both legs, and its deck one.
+CORNER = """lane causeway {
+  line = [[4, -36, 40], [40, -36, 40], [40, -30, 4]]
+  radius = [0]
+  width = 9
+  over = std_piers
+}
+"""
+
+
+def valley_around_a_corner(x, z):
+    """The height of the ground: a shelf under the start of the lane and one under its end, and a
+    valley between them that holds its corner."""
+    if x < 12:
+        return -37
+    return -31 if z < 12 else -52
+
+
+def a_lane_with_a_sharp_corner_and_a_climb(runtime, target):
+    """Its lane lays the deck that a structure carries, one block in each column, so its bridge
+    claims every block that hangs and the plan has no finding."""
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        land = Ground(
+            runtime, site, lambda shaped: shaped.ground(valley_around_a_corner), chunks=(3, 3),
+            top=-8, uses=(*USES, "lanefixture"))
+        land.write(CORNER, "design.ae")
+        finished = run(ae, site, "solve", "--stale", *land.inputs)[-1]
+        (result,) = finished["review"]
+        assert result["outcome"] == "done", result
+        accept_with_edits(site, result, "causeway")
+        results = solve_stale(ae, site, land.inputs)
+        assert list(results) == ["causeway_bridge"], results
+        assert results["causeway_bridge"]["outcome"] == "done", results
+        accept_solution(
+            site, results["causeway_bridge"], "causeway_bridge", BRIDGE_FILES, "design.ae")
+        land.plan()
+        columns = [(x, z) for (x, _, z), owner in land.owners.items() if owner == "causeway"]
+        assert columns and len(columns) == len(set(columns)), len(columns) - len(set(columns))
+    print("planned a lane around a sharp corner and up after it")
+
+
 def pennants_on_a_bridge(runtime, target):
     """A part kind of another component stands its part at each place of a bridge's slot."""
     ae = runtime / "ae"
@@ -331,6 +395,8 @@ DEPENDENT_CHECKS = (
     a_lane_that_proposes_its_bridge,
     a_lane_over_soil_on_bedrock,
     a_lane_that_stops_at_its_type,
+    a_lane_that_comes_back_over_itself_stops,
     a_lane_on_a_curve_asks_for_a_bridge_and_a_tunnel,
+    a_lane_with_a_sharp_corner_and_a_climb,
     pennants_on_a_bridge,
 )

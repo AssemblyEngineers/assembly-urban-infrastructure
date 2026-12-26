@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -156,6 +157,82 @@ final class HostTest {
     long dx = station.x() - cell.x();
     long dz = station.z() - cell.z();
     return dx * dx + dz * dz;
+  }
+
+  /// North from a corner that the line does not round, and climbing after it.
+  private static final Map<String, Object> CORNER_CLIMB =
+      road(List.of(at(0, 70, 0), at(20, 70, 0), at(20, 76, -36)), List.of(), 9);
+
+  @Test
+  void givesTheDeckThatAStructureCarriesBesideASharpCornerWithAClimbAfterIt() {
+    Problem problem = carrying(CORNER_CLIMB);
+    Host host = Host.read(problem, problem.named(ROAD));
+
+    List<Position> deck = host.deck();
+
+    assertEquals(CarriedDeck.cells(problem, StructureLine.read(problem)).whole(), Set.copyOf(deck));
+    assertEquals(deck.size(), columns(deck).size(), "one block in a column");
+    assertEquals(columns(host.surface()), columns(deck));
+    assertTrue(host.surface().size() > deck.size(), "the roadway has both legs' heights");
+    for (Position cell : deck) {
+      assertEquals(nearestHeight(host, cell), cell.y(), cell.toString());
+    }
+  }
+
+  private static Set<Position> columns(List<Position> cells) {
+    var columns = new TreeSet<Position>();
+    for (Position cell : cells) {
+      columns.add(at(cell.x(), 0, cell.z()));
+    }
+    return columns;
+  }
+
+  /// The height of the station nearest to a cell in plan, the earlier of two as near.
+  private static long nearestHeight(Host host, Position cell) {
+    Position nearest = host.line().stations().getFirst();
+    for (Position station : host.line().stations()) {
+      if (apart(station, cell) < apart(nearest, cell)) {
+        nearest = station;
+      }
+    }
+    return nearest.y();
+  }
+
+  /// The blocks a host claims are those of its deck, and a formation that also holds the other
+  /// heights of the roadway claims none of those.
+  @Test
+  void claimsNoBlockOfTheRoadwayThatIsNotOfTheDeck() {
+    Host bare = read(CORNER_CLIMB);
+    var both = new TreeSet<Position>(bare.surface());
+    both.addAll(bare.deck());
+    var claiming = new HashMap<>(CORNER_CLIMB);
+    claiming.put(
+        "formation",
+        formation(claims -> {
+          for (Position cell : columns(List.copyOf(both))) {
+            List<Position> here =
+                both.stream().filter(at -> at.x() == cell.x() && at.z() == cell.z()).toList();
+            claims.hold(x(cell), z(cell), y(here.getFirst()), y(here.getLast()), STONE);
+          }
+        }));
+
+    Set<Position> claimed = read(claiming).claimed();
+
+    assertEquals(Set.copyOf(bare.deck()), claimed);
+  }
+
+  @Test
+  void givesTheRoadwayAndTheDeckInOrderOfXThenZThenY() {
+    Comparator<Position> order =
+        Comparator.comparingLong(Position::x)
+            .thenComparingLong(Position::z)
+            .thenComparingLong(Position::y);
+    for (Map<String, Object> road : List.of(CURVED_CLIMBING, CORNER_CLIMB)) {
+      Host host = read(road);
+
+      assertEquals(host.surface().stream().sorted(order).toList(), host.surface());
+      assertEquals(host.deck().stream().sorted(order).toList(), host.deck());
+    }
   }
 
   @Test
