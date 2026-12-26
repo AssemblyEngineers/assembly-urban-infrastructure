@@ -4,7 +4,9 @@ between them, bollards beside a road and lamps in a bridge's parapet slot, which
 import json
 import re
 import shutil
+from types import SimpleNamespace
 
+import fixture_apply
 import fixture_bridge
 import fixture_viaduct
 from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
@@ -17,6 +19,7 @@ from fixture_runtime import ROOT
 from fixture_wall import Walled, cells_of_capture, differences, wall
 from proof.catalog import CASES as PROOF_CASES
 import shipped_kits
+import type_goldens
 
 # How the review of solved fixtures ends: the rows of the check that ran.
 CHECKED = (
@@ -1553,6 +1556,186 @@ def lamps_on_a_climbing_curve(runtime, target):
         assert deck_toward(1) and not deck_toward(-1), ((x, y, z), (dx, dz))
 
 
+# The stand-in road as a street: the kit draws its lanes as the surface and its walks and median as
+# the edge. Each deck of a width has its own section.
+STREET_KIT = """kit street {
+  version = 1
+  roles = {
+    deck = "minecraft:gray_concrete"
+    curb = "minecraft:smooth_stone"
+  }
+  legend = { d = deck c = curb }
+}
+
+section deck_7 {
+  bay = 1
+  at = [3, 0]
+  rows = ["ccdddcc"]
+}
+
+section deck_13 {
+  bay = 1
+  at = [6, 0]
+  rows = ["cccdddddddccc"]
+}
+
+section deck_21 {
+  bay = 1
+  at = [10, 0]
+  rows = ["ccdddddddcccdddddddcc"]
+}
+"""
+# The highest ground of the flat site of the street checks. A level road lays its deck in it, so that
+# a part on a walk stands on something before the road is built.
+STREET_Y = -51
+
+
+def flat(x, y, z):
+    """Ground whose highest block lies at `STREET_Y`."""
+    if y <= STREET_Y - 3:
+        return "stone"
+    return "dirt" if y <= STREET_Y else "air"
+
+
+def street_site(site, corners, width, design, radius=(), street="yes"):
+    """A flat site of 32 by 32 with a street of the stand-in road, and a design of fixtures beside
+    it or none. Give the inputs."""
+    fixture_bridge.prepare(site, design)
+    if not design:
+        (site / "bridge.ae").unlink()
+    (site / "data/kits/street.aekit").write_text(STREET_KIT)
+    line = ", ".join(f"[{x}, {y}, {z}]" for x, y, z in corners)
+    (site / "road.ae").write_text(
+        f"road road {{\n  line = [{line}]\n  radius = {list(radius)}\n  width = {width}\n"
+        f'  kit = "kits/street.aekit"\n  street = {street}\n}}\n'
+    )
+    return fixture_bridge.selectors(site, block_at=flat)
+
+
+def lanes_of(site):
+    """The columns of the lanes that the road saved."""
+    return type_goldens.lanes(solved_payload(site, "road", "solved"))
+
+
+def surface(cells):
+    """The cells that a plan of the road writes the surface of its deck in."""
+    return sorted(at for at, block in cells["road"].items() if block == "minecraft:gray_concrete")
+
+
+STREET_AND_LAMPS = {"road": ("road.ae", ROAD_FILES), "lamps": ("bridge.ae", STRUCTURE_FILES)}
+
+
+def lamps_on_the_sidewalks_of_a_street(runtime, target):
+    """A road 13 wide with sidewalks 3 wide: the lamps stand on both and face the lanes, clear of
+    them. Without the lanes the whole width would be roadway, and no lamp would stand."""
+    ae = runtime / "ae"
+    members = ("carries = road", "part = lamp_single", "faces = road", "every = 8")
+    design = fixtures("lamps", *members, "side = both", "offset = 5")
+    corners = ((2, STREET_Y, 16), (30, STREET_Y, 16))
+    head = shipped_kits.block_of(shipped_kits.read("plain_stone").roles["lamp_head"])[0]
+
+    with private_site(target) as site:
+        inputs = street_site(site, corners, 13, design)
+        summaries = fixture_bridge.solve_and_accept(ae, site, inputs, STREET_AND_LAMPS)
+        assert summaries["lamps"] == "8 of 8 places take a part." + CHECKED, summaries
+        cells, _ = planned(ae, site, inputs)
+        assert surface(cells) == sorted(lanes_of(site))
+        assert {z for _, _, z in surface(cells)} == set(range(13, 20)), surface(cells)
+        found = cells["lamps"]
+        posts = {(x, z) for x, y, z in found if y == STREET_Y + 1}
+        assert posts == {(x, z) for x in (2, 10, 18, 26) for z in (11, 21)}, sorted(posts)
+        heads = {(x, y, z) for (x, y, z), block in found.items() if block == head}
+        assert heads == {(x, STREET_Y + 5, z) for x in (2, 10, 18, 26) for z in (12, 20)}, heads
+
+        solved_again_over_what_stands(ae, site, inputs, STREET_AND_LAMPS, summaries)
+
+
+def two_armed_lamps_on_the_median_of_an_avenue(runtime, target):
+    """An avenue 21 wide with lanes at -8 to -2 and at 2 to 8 from its line: a lamp with two heads
+    stands on the median and reaches over both sides."""
+    ae = runtime / "ae"
+    members = ("carries = road", "part = lamp_double", "faces = road", "every = 8")
+    design = fixtures("lamps", *members)
+    corners = ((2, STREET_Y, 16), (30, STREET_Y, 16))
+    head = shipped_kits.block_of(shipped_kits.read("plain_stone").roles["lamp_head"])[0]
+
+    with private_site(target) as site:
+        inputs = street_site(site, corners, 21, design)
+        summaries = fixture_bridge.solve_and_accept(ae, site, inputs, STREET_AND_LAMPS)
+        assert summaries["lamps"] == "4 of 4 places take a part." + CHECKED, summaries
+        cells, _ = planned(ae, site, inputs)
+        across = {z - 16 for _, _, z in surface(cells)}
+        assert across == set(range(-8, -1)) | set(range(2, 9)), sorted(across)
+        assert surface(cells) == sorted(lanes_of(site))
+        heads = {(x, z) for (x, _, z), block in cells["lamps"].items() if block == head}
+        assert heads == {(x, z) for x in (2, 10, 18, 26) for z in (15, 17)}, sorted(heads)
+
+
+def the_lanes_of_a_street_are_the_columns_it_laid(runtime, target):
+    """A street that climbs on a slant and one with a bend: the lanes are the columns of the surface
+    that the plan writes, each at its height."""
+    ae = runtime / "ae"
+    slant = ((2, STREET_Y, 6), (28, STREET_Y + 4, 20))
+    bend = ((3, STREET_Y, 6), (24, STREET_Y, 6), (24, STREET_Y, 28))
+
+    climbing = set(range(STREET_Y, STREET_Y + 5))
+    for corners, radius, heights in ((slant, (), climbing), (bend, (8,), {STREET_Y})):
+        with private_site(target) as site:
+            inputs = street_site(site, corners, 7, "", radius)
+            fixture_bridge.solve_and_accept(ae, site, inputs, {"road": ("road.ae", ROAD_FILES)})
+            event = run(ae, site, "plan", *inputs)[-1]
+            # The climb stands on nothing, which the stand-in road gives no span for.
+            assert event["event"] == "finished", event
+            assert {found["cause"] for found in event["findings"]} <= {"built_in_air"}, event
+            laid = surface(
+                {
+                    "road": {
+                        tuple(cell["at"]): cell.get("to", AIR)["block"]
+                        for cell in planned_cells(site / event["path"])
+                    }
+                }
+            )
+            assert laid and laid == sorted(lanes_of(site)), (corners, laid, lanes_of(site))
+            assert len({(x, z) for x, _, z in laid}) == len(laid), (corners, "one height a column")
+            assert {y for _, y, _ in laid} == heights, (corners, laid)
+
+
+def a_road_that_a_crossing_took_keeps_its_names(runtime, target):
+    """A road that lost every column: its slot is found and has no places, its plan writes no block
+    and can be applied, and the lanes it saved are none."""
+    ae = runtime / "ae"
+    members = ("carries = road", "slot = lamps", "part = lamp_single", "faces = road")
+    design = fixtures("lamps", *members)
+    corners = ((2, STREET_Y, 16), (30, STREET_Y, 16))
+
+    with private_site(target) as site:
+        inputs = street_site(site, corners, 13, "", street="taken")
+        fixture_bridge.solve_and_accept(ae, site, inputs, {"road": ("road.ae", ROAD_FILES)})
+        assert lanes_of(site) == []
+        assert type_goldens.slots(solved_payload(site, "road", "solved")) == [
+            ("lamps", 0, 1, 8, [])
+        ]
+        (site / "bridge.ae").write_text(design)
+        by_name = ("lamps", "--component", "urban_infrastructure", "--solver", "fixtures")
+        lamps = run(ae, site, "solve", *by_name, *inputs, expect=1)[-1]["result"]
+        said = "The element lamps has no place for a part: slot lamps of road has no places."
+        assert lamps["outcome"] == "stopped" and lamps["report"]["summary"] == said, lamps
+
+        # A plan with no cell cannot be applied, so a bollard of its own stands beside the road.
+        line = f"path = [[2, {STREET_Y}, 4], [10, {STREET_Y}, 4]]"
+        (site / "bridge.ae").write_text(fixtures("post", line, "part = bollard", "every = 8"))
+        posts = {"post": ("bridge.ae", STRUCTURE_FILES)}
+        fixture_bridge.solve_and_accept(ae, site, inputs, posts)
+        event = run(ae, site, "plan", *inputs)[-1]
+        assert event["event"] == "finished", event
+        # The road sets no cell, and nothing else is found about it.
+        found = [(found["cause"], found["name"]) for found in event["findings"]]
+        assert found == [("sets_no_cells", "road")], event
+        owners = {cell["owner"]["element"] for cell in planned_cells(site / event["path"])}
+        assert owners == {"post"}, owners
+        fixture_apply.apply(SimpleNamespace(ae=ae, site=site, inputs=inputs), event["plan_id"])
+
+
 # Each has a site of its own, so they can run side by side.
 def unsupported_cover(world):
     """The snow and poppies of a capture that have air under them."""
@@ -1813,4 +1996,8 @@ FIXTURE_CHECKS = (
     lamps_on_decks_with_no_wall_at_the_edge,
     lamps_on_a_climbing_curve,
     bollards_on_turned_towers,
+    lamps_on_the_sidewalks_of_a_street,
+    two_armed_lamps_on_the_median_of_an_avenue,
+    the_lanes_of_a_street_are_the_columns_it_laid,
+    a_road_that_a_crossing_took_keeps_its_names,
 )

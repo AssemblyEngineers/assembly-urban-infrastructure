@@ -129,7 +129,8 @@ record Course(Design design, int[] knots, List<Position> stations, List<Position
                 + STATIONS_PER_BLOCK
                 + ".");
       }
-      if (rise != 0 && low.x() != high.x() && low.z() != high.z()) {
+      // A street lays its deck cell by cell, so a slant gives no column two heights.
+      if (rise != 0 && design.street() == 0 && low.x() != high.x() && low.z() != high.z()) {
         throw design.refuseRun(
             from,
             to,

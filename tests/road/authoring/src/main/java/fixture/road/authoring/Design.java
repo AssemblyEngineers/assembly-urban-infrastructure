@@ -1,5 +1,6 @@
 package fixture.road.authoring;
 
+import fixture.road.Engine;
 import fixture.road.Profile;
 import java.util.List;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -14,7 +15,8 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param corners the corners, with their heights
 /// @param radii the radius at every corner, 0 at both ends
 /// @param width the deck width
-record Design(Name road, List<Position> corners, List<Long> radii, long width) {
+/// @param street the word of [Engine#STREET] that the road writes, 0 for none
+record Design(Name road, List<Position> corners, List<Long> radii, long width, int street) {
   private static final Name LINE = new Name("line");
   private static final Name RADIUS = new Name("radius");
   private static final Name WIDTH = new Name("width");
@@ -23,14 +25,19 @@ record Design(Name road, List<Position> corners, List<Long> radii, long width) {
   /// Reads the members, refusing what no line can be laid from.
   static Design read(Element road, Box bounds) {
     List<Position> corners = road.positions(LINE);
-    var written = new Design(road.name(), corners, List.of(), 0);
+    var written = new Design(road.name(), corners, List.of(), 0, 0);
     written.checkCorners(bounds);
 
     List<Long> inner = road.has(RADIUS) ? road.integers(RADIUS) : List.of();
     written.checkRadii(road.has(RADIUS), inner);
 
     var design =
-        new Design(road.name(), corners, Profile.radii(corners.size(), inner), road.integer(WIDTH));
+        new Design(
+            road.name(),
+            corners,
+            Profile.radii(corners.size(), inner),
+            road.integer(WIDTH),
+            Engine.street(road));
     design.checkWidth(bounds);
     return design;
   }

@@ -1,11 +1,12 @@
 dependencies {
     // The road's authoring part shares the height rule of its own Engine part.
     compileOnly project(':roadEngine')
-    // The road's steps are placed by the rule in this component's Engine part.
-    compileOnly project(':engine')
+    // The road's steps are placed by the rule in this component's Engine part, and a street's solved
+    // file is written by its authoring part.
+    compileOnly project(':engine'), project(':authoring')
     compileOnly rootProject.authoringApi, rootProject.extensionApi
     compileOnly(rootProject.earthworksAuthoringApi) { transitive = false }
-    testImplementation project(':roadEngine'), project(':engine')
+    testImplementation project(':roadEngine'), project(':engine'), project(':authoring')
     testImplementation rootProject.authoringApi, rootProject.extensionApi
     testImplementation(rootProject.earthworksAuthoringApi) { transitive = false }
     testImplementation platform("org.junit:junit-bom:${rootProject.junitVersion}")

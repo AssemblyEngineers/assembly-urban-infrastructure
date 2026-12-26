@@ -108,7 +108,8 @@ final class RoadSolver implements Solver {
 
     var formation = Formation.builder();
     var firstStations = course.firstStations();
-    for (Position column : course.columns()) {
+    boolean taken = design.street() == Engine.TAKEN;
+    for (Position column : taken ? List.<Position>of() : course.columns()) {
       int station = course.stationOf(column, firstStations);
       if (stands[station]) {
         // The pinned cell is the ground directly under the deck.
@@ -121,8 +122,12 @@ final class RoadSolver implements Solver {
     }
 
     var cleared = new ArrayList<Position>();
-    GroundHistory history = claim(problem, design, formation, cleared);
-    ByteBuffer solved = solvedFrom(road, Spans.of(course, stands), cleared);
+    Map<Position, LoweredCell> deck = taken ? Map.of() : laidDeck(problem);
+    GroundHistory history = claim(problem, design, formation, deck, cleared);
+    ByteBuffer solved =
+        design.street() > 0
+            ? StreetFile.of(road, design, course, bytes(formation), deck, cleared, history)
+            : solvedFrom(road, Spans.of(course, stands), cleared);
     String summary = count + " of " + stations.size() + " stations stand on the ground.";
     return new Solution(
         new Name("formation"),
@@ -134,22 +139,29 @@ final class RoadSolver implements Solver {
         List.of(new SolvedMember(new Name("solved"), solved)));
   }
 
+  /// The cells of the deck as the Engine lays them.
+  private static Map<Position, LoweredCell> laidDeck(Problem problem) {
+    try {
+      Lowering deck = problem.lower(List.of(Engine.deck(problem.element())));
+      return ((Lowered) deck).cells();
+    } catch (LoweringRefusal impossible) {
+      throw new IllegalStateException("The solver took a road that cannot be laid", impossible);
+    }
+  }
+
   /// Claims the deck's cells in the formation. A road that is built keeps them as its own, and the
   /// history says what each held before the road, which a claim has to name. Where the deck covers
   /// the lower half of a plant of two blocks, the upper is claimed too and added to `cleared`,
   /// since a history takes both halves or neither.
   private static GroundHistory claim(
-      Problem problem, Design design, Formation.Builder formation, List<Position> cleared) {
+      Problem problem,
+      Design design,
+      Formation.Builder formation,
+      Map<Position, LoweredCell> cells,
+      List<Position> cleared) {
     Element road = problem.element();
     var store = new StoreName(Optional.of(road.name()), "ground.aeground");
     GroundHistory history = GroundHistory.open(problem, new Name("solved"), store, SolvedFrom.TALL);
-    Lowering deck;
-    try {
-      deck = problem.lower(List.of(Engine.deck(road)));
-    } catch (LoweringRefusal impossible) {
-      throw new IllegalStateException("The solver took a road that cannot be laid", impossible);
-    }
-    Map<Position, LoweredCell> cells = ((Lowered) deck).cells();
     cells.entrySet().stream()
         .filter(cell -> cell.getValue().part().isPresent())
         .sorted(Map.Entry.comparingByKey(ORDER))

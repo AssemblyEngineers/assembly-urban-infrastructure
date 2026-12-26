@@ -27,7 +27,10 @@ import org.assemblyengine.extension.api.lowering.Place;
 import org.assemblyengine.extension.api.lowering.Section;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.SteppedHeights;
+import urban_infrastructure.StructureForms;
 
 /// Registers the stand-in road: a host with a line, for the offline tests to carry and grade. It is
 /// never published.
@@ -40,6 +43,13 @@ public final class Engine implements Component {
 
   /// The kit whose section draws the deck.
   public static final Name KIT = new Name("kit");
+
+  /// Whether the road is a street, which saves the columns of its surface as its lanes: `no`, the
+  /// word at 0, `yes`, or [#TAKEN]. The kit draws the walks and the median of a street as its edge.
+  public static final Name STREET = new Name("street");
+
+  /// The word `taken` of [#STREET]: a crossing took the whole width, so the road lays no block.
+  public static final int TAKEN = 2;
 
   /// The role of the surface of the deck.
   public static final Role SURFACE = role("deck", SpatialClass.SURFACE);
@@ -59,6 +69,7 @@ public final class Engine implements Component {
                 Member.optional(RADIUS, Member.Type.INTEGERS),
                 new Member(WIDTH, Member.Type.INTEGER),
                 Member.kitFile(KIT),
+                Member.optional(Member.choice(STREET, "no", "yes", "taken")),
                 Member.solvedDataFile(FORMATION),
                 Member.solvedDataFile(SOLVED)),
             List.of(),
@@ -70,6 +81,17 @@ public final class Engine implements Component {
   /// files that the lowerer asks for.
   public static Form deck(Element road) throws LoweringRefusal {
     return Deck.deck(road);
+  }
+
+  /// Which word of [#STREET] the road writes, 0 for none.
+  public static int street(Element road) {
+    return road.has(STREET) ? road.choice(STREET) : 0;
+  }
+
+  /// What a street's solved file was solved from, as its solver saves it and its lowerer compares
+  /// it.
+  public static SolvedInputs inputs(Element road) {
+    return new SolvedInputs(new Name("road"), road.digest()).with(KIT, road.dataFileDigest(KIT));
   }
 
   private static Role role(String name, SpatialClass spatial) {
@@ -84,10 +106,14 @@ public final class Engine implements Component {
   /// sweep climbs by a key at each station where the road's height changes. A road that climbs
   /// round a curve lays its deck cell by cell. Beside the deck it returns a span for each box of
   /// the deck that the solver found standing on nothing, and a removal for each half of a plant
-  /// that the deck leaves.
+  /// that the deck leaves. A street lays what its solver saved in this repository's format, and no
+  /// span.
   private static final class Deck implements Lowerer {
     @Override
     public List<Form> lower(Element road) throws LoweringRefusal {
+      if (street(road) > 0) {
+        return lowerStreet(road);
+      }
       List<Form> solved = requireSolved(road);
       var forms = new ArrayList<Form>();
       forms.add(deck(road));
@@ -95,6 +121,20 @@ public final class Engine implements Component {
         forms.add(form);
       }
       return forms;
+    }
+
+    /// The forms of a street's solved file.
+    private static List<Form> lowerStreet(Element road) throws LoweringRefusal {
+      ByteBuffer saved;
+      ByteBuffer formation;
+      try {
+        formation = road.dataFile(FORMATION);
+        saved = road.dataFile(SOLVED);
+      } catch (IllegalStateException unsolved) {
+        throw new LoweringRefusal("missing_solution");
+      }
+      Solved solved = Solved.read(saved, List.of(SURFACE, EDGE), inputs(road), formation);
+      return StructureForms.forms(road, solved);
     }
 
     /// The deck's form from the members alone, which the solver lays too.
@@ -127,7 +167,9 @@ public final class Engine implements Component {
         throw unlayable();
       }
       List<Section> deck = section(road, width);
-      if (Profile.climbsRound(corners, radii)) {
+      // A street saves its cells and lanes, which a climb on a slant gives one height only this
+      // way.
+      if (Profile.climbsRound(corners, radii) || street(road) > 0) {
         return columns(cells, heights, band, deck, half);
       }
 
