@@ -1,0 +1,45 @@
+# A covered bridge: boarded sides outside the deck, posts up to a plate on each side, a ridge over
+# the middle and a pair of rafters from the plates to the ridge every 4 stations, each with a tie
+# beam and a king post. The kit's `roof` section lies along the ridge.
+bridge_type covered_rafters {
+  max_span = 32
+  abutment = pier
+  guides = [
+    { name = boards side = both across = 1 up = 2 deep = 3 part = boards },
+    { name = plate side = both across = 1 up = 5 part = frame },
+    { name = ridge up = 9 part = frame },
+    # A stringer under each side of the deck.
+    { name = stringer side = both across = -1 base = soffit up = -1 part = frame },
+    # Builds nothing. The king posts stand on it, level with the tie beams.
+    { name = middle up = 5 },
+    # Build nothing. The boards of a gable run between them, a row for each height over the tie
+    # beam, each a column further in. A brace from the plate that was moved up and in would have to
+    # touch the plate still, and these need only reach the rafters.
+    { name = gable1 side = both across = -1 up = 6 },
+    { name = gable2 side = both across = -2 up = 7 },
+    { name = gable3 side = both across = -3 up = 8 }
+  ]
+  sections = [
+    { section = roof follows = ridge }
+  ]
+  braces = [
+    { brace = post from = boards to = plate every = 4 },
+    { brace = rafter joint = rafter_joint from = plate to = ridge every = 4 },
+    { brace = tie from = plate to = plate to_side = opposite every = 4 },
+    { brace = gable from = gable1 to = gable1 to_side = opposite at = 0 },
+    { brace = gable from = gable2 to = gable2 to_side = opposite at = 0 },
+    { brace = gable from = gable3 to = gable3 to_side = opposite at = 0 },
+    { brace = gable from = gable1 to = gable1 to_side = opposite at = 1 },
+    { brace = gable from = gable2 to = gable2 to_side = opposite at = 1 },
+    { brace = gable from = gable3 to = gable3 to_side = opposite at = 1 },
+    { brace = post from = middle to = ridge every = 4 }
+  ]
+}
+
+# Over the stream, from bank to bank.
+bridge mill_crossing {
+  path = [[184, 8, 120], [211, 8, 120]]
+  width = 7
+  type = covered_rafters
+  kit = "kits/timber.aekit"
+}

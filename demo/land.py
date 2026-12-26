@@ -1,0 +1,56 @@
+"""The ground of the demo world: one plot for each stop, side by side."""
+
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tests"))
+
+from proof.terrain import Land  # noqa: E402
+
+CHUNKS = (17, 11)
+BASE = 7
+RIVER = (166, 233)
+STREAM = (190, 205)
+LAKE = (166, 221)
+
+
+def ramp(value, low, high):
+    """0 at `low` and below, 1 at `high` and above, straight between."""
+    return min(1.0, max(0.0, (value - low) / (high - low)))
+
+
+def ridge(value, low, high, slope):
+    """1 between `low` and `high`, falling to 0 over `slope` blocks on both sides."""
+    return min(ramp(value, low - slope, low), 1 - ramp(value, high, high + slope))
+
+
+def surface(x, z):
+    # The hillside of the straight climb: a hollow, then a slope up to the far end.
+    along = -6 * ridge(x, 44, 60, 18) + 16 * ramp(x, 70, 126)
+    height = along * ridge(z, 12, 34, 10) * (1 - ramp(x, 134, 144))
+    # The hillside of the curved climb rises along its second leg.
+    up = -4 * ridge(x, 40, 84, 14) * ridge(z, 62, 90, 8)
+    up += 17 * ramp(z, 104, 146) * ridge(x, 86, 108, 18)
+    height += up
+    # The two banks of the gorge, the far one higher.
+    side = ridge(z, 14, 34, 10)
+    height += 8 * ridge(x, 146, 158, 4) * side + 14 * ridge(x, 242, 262, 8) * side
+    height -= 7 * ridge(x, 176, 226, 16) * side
+    # Banks that slope down to the river and the stream.
+    height -= 6 * ridge(x, *RIVER, 12) * ridge(z, 58, 102, 4)
+    height -= 6 * ridge(x, *STREAM, 7) * ridge(z, 106, 133, 4)
+    height -= 3 * ridge(x, *LAKE, 6) * ridge(z, 138, 166, 5)
+    return BASE + round(height)
+
+
+def shape(land):
+    land.ground(surface)
+    land.water(RIVER, (58, 102), 0, lambda x, _z: -2 - min(5, x - RIVER[0], RIVER[1] - x))
+    land.water(STREAM, (106, 133), 0, lambda x, _z: -2)
+    land.water(LAKE, (138, 166), 3, lambda _x, _z: 0)
+
+
+def world():
+    land = Land(*CHUNKS)
+    shape(land)
+    return land.snapshot()

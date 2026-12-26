@@ -1,0 +1,27 @@
+# A bridge that floats: no support, no abutment and nothing under the deck. A bowstring arch stands
+# over each side, tied by the girder at the deck's height, with hangers between them and beams across
+# the two arches where they are high enough to walk under.
+bridge_type floating_bowstring {
+  floating = yes
+  abutments = none
+  guides = [
+    { name = girder side = both across = 1 part = beam },
+    { name = arch side = both across = 1 up = 1 share_middle = 1/5 deep = 2 part = rib },
+    { name = rail side = both }
+  ]
+  braces = [
+    { brace = hanger from = arch to = girder every = 4 },
+    { brace = crossbeam joint = crossbeam_joint from = arch to = arch to_side = opposite every = 8 clear_over_deck = 4 }
+  ]
+  slots = [
+    { name = parapet follows = rail up = 1 }
+  ]
+}
+
+# Over the lake, touching nothing.
+bridge sky_walk {
+  path = [[170, 11, 152], [217, 11, 152]]
+  width = 7
+  type = floating_bowstring
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}

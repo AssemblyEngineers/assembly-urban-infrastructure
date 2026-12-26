@@ -1,0 +1,6 @@
+# From a low bank to a high one, 6 blocks up over a gorge.
+bridge gorge_arch {
+  path = [[150, 16, 24], [250, 22, 24]]
+  width = 7
+  type = std_arch
+}

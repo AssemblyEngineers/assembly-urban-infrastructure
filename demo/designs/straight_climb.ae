@@ -1,0 +1,6 @@
+# Up a hillside in one straight run, 16 blocks over 112 stations.
+bridge hill_run {
+  path = [[16, 8, 24], [128, 24, 24]]
+  width = 7
+  type = std_piers
+}
