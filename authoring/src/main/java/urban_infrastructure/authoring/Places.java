@@ -95,7 +95,12 @@ public final class Places {
   /// The middle of the first is `start` stations along, for an even length the earlier of its two
   /// middle stations, and each next one exactly `every` further. A place where the whole thing does
   /// not lie on the stretch has none.
-  static List<Long> fixed(long length, long every, long start, long thick) {
+  ///
+  /// @param length the number of the stretch's last station
+  /// @param every the spacing
+  /// @param start the station of the first one's middle
+  /// @param thick how many stations each thing covers
+  public static List<Long> fixed(long length, long every, long start, long thick) {
     // A spacing past the length leaves one place at most, and a far greater one would overflow.
     long step = Math.min(every, length + 1);
     var places = new ArrayList<Long>();

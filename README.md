@@ -1823,8 +1823,10 @@ The survey reads the blocks in a fixed order.
 4. Everything else is read as a member along the line, a support that stands on the ground, a brace
    between two of those, a section at the supports, or a small thing that repeats and becomes a part
    of the kit.
-5. Spacings and fractions of the span are recovered. A support at every n stations stays `every`;
-   one or two supports of a long span, and every support under an arch, become fractions.
+5. Spacings and fractions of the span are recovered. A support at every n stations stays `every`,
+   with `spacing = fixed` and `start` where the supports stand a fixed distance apart that no even
+   spacing gives. One or two supports of a long span, and every support under an arch, become
+   fractions.
 
 A kit's sections and braces are turned to the way a bridge runs. What guides, supports, caps and
 walls are made of is laid as the kit writes it, so where such a block points some way (a stair, a

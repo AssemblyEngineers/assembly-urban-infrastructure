@@ -3,6 +3,7 @@ package urban_infrastructure.authoring.copy;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 import urban_infrastructure.authoring.Places;
 import urban_infrastructure.words.SupportStations;
@@ -253,13 +254,20 @@ final class TypeSupports {
   private record Place(String written, Leg leg) {}
 
   /// Where a support's records stand: one record that repeats, where the legs are three or more at
-  /// an even spacing, else one at each leg's fraction of the length.
+  /// an even spacing or at a fixed distance, else one at each leg's fraction of the length.
   private List<Place> places(Support support) {
     List<Integer> starts = support.legs().stream().map(Leg::first).toList();
     int thick = support.first().thick();
     boolean inside = starts.getFirst() > 0 && starts.getLast() + thick <= length;
     if (!fractions && starts.size() >= 3 && inside) {
-      int every = every(starts, thick);
+      int even = evenly(starts, thick);
+      if (even == 0) {
+        Optional<Place> apart = apart(support.first(), starts);
+        if (apart.isPresent()) {
+          return List.of(apart.get());
+        }
+      }
+      int every = even > 0 ? even : nearly(starts);
       if (every > 0) {
         List<Long> places = Places.even(length, every, thick);
         spaced.put(
@@ -284,9 +292,29 @@ final class TypeSupports {
         : new Fraction(2L * start + thick - 1, 2L * length);
   }
 
-  /// The spacing that stands supports at these stations: the one that does so exactly and is
-  /// nearest to the found spacing, else the mean of spacings that differ by two at most, else 0.
-  private int every(List<Integer> starts, int thick) {
+  /// The record of legs that stand a fixed distance apart, from the first one found to the last
+  /// that the line has room for, which no even spacing stands there. Empty where they do not.
+  private Optional<Place> apart(Leg first, List<Integer> starts) {
+    int every = starts.get(1) - starts.get(0);
+    int start = first.first() + (first.thick() - 1) / 2;
+    List<Integer> places =
+        Places.fixed(length, every, start, first.thick()).stream().map(Long::intValue).toList();
+    if (!places.equals(starts)) {
+      return Optional.empty();
+    }
+    notes.add(
+        "The supports stand "
+            + every
+            + " blocks apart, the first at station "
+            + start
+            + ", which no even spacing does. They are written with spacing = fixed, so a new bridge"
+            + " counts those stations from the start of its path.");
+    return Optional.of(new Place("every = " + every + " spacing = fixed start = " + start, first));
+  }
+
+  /// The even spacing that stands supports at exactly these stations, of several the one nearest to
+  /// the found spacing, or 0.
+  private int evenly(List<Integer> starts, int thick) {
     int best = 0;
     long off = Long.MAX_VALUE;
     for (int every = Math.max(1, thick); every <= length; every++) {
@@ -299,9 +327,12 @@ final class TypeSupports {
         best = every;
       }
     }
-    if (best > 0) {
-      return best;
-    }
+    return best;
+  }
+
+  /// The mean of spacings that differ by two at most, as an even spacing that moves the supports,
+  /// else 0.
+  private int nearly(List<Integer> starts) {
     var gaps = new ArrayList<Integer>();
     for (int i = 1; i < starts.size(); i++) {
       gaps.add(starts.get(i) - starts.get(i - 1));

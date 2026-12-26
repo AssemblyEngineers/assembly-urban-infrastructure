@@ -112,6 +112,25 @@ class CopyPatternTest {
   }
 
   @Test
+  void supportsAFixedDistanceApartStandThereAndAreNotMoved() {
+    var site = deck();
+    for (int x : new int[] {7, 17, 27, 37}) {
+      site.fill(box(x, 1, -1, x + 1, 7, 0), "stone_bricks");
+    }
+
+    var proposal = proposal(site);
+
+    assertTrue(
+        member(proposal, "supports").contains("every = 10 spacing = fixed start = 7"),
+        member(proposal, "supports"));
+    String summary = proposal.summary();
+    assertTrue(summary.contains("10 blocks apart, the first at station 7"), summary);
+    assertFalse(summary.contains("No spacing puts"), summary);
+    assertFalse(summary.contains("Missing,"), summary);
+    assertFalse(summary.contains("Added,"), summary);
+  }
+
+  @Test
   void haunchesGoWithSupportsThatAreMovedToAnEvenSpacing() {
     var site = deck();
     for (int x : new int[] {10, 18, 26}) {
