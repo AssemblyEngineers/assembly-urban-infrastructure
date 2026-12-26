@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -56,7 +57,8 @@ import urban_infrastructure.StructureRoles;
 /// @param host the blocks the host of the slot sets, by their cells
 /// @param cleared the cells the host of the slot empties
 /// @param roadway the surface of the road that the line is carried by, or none. At a slot it is
-///   only read with `faces = road`: that of the road the host carries, or else the host's own deck
+///   only read with `faces = road`: that of the road the host carries, or else the host's own deck,
+///   without the columns of the slot's places
 /// @param source the member that gives the places, which a stop about them names
 record FixtureSpots(
     List<Position> corners,
@@ -363,7 +365,7 @@ record FixtureSpots(
     // Only the line's own cells are asked of this walk, which takes no lowering.
     Walk walk = walk(problem, corners, line.sweep().radii(), from, to, problem::lower);
     Map<Position, LoweredCell> laid = lowered(problem, host, slots);
-    Set<Position> roadway = facesRoad(element) ? roadway(slots, laid) : Set.of();
+    Set<Position> roadway = facesRoad(element) ? roadway(slots, rows, laid, walk) : Set.of();
     Set<Position> columns = roadway.stream().map(FixtureSpots::column).collect(Collectors.toSet());
     var spots = new ArrayList<Spot>();
     for (Row row : rows) {
@@ -616,13 +618,14 @@ record FixtureSpots(
         cells.put(at, cell.state());
       }
     });
-    return Map.copyOf(cells);
+    return Collections.unmodifiableMap(new TreeMap<>(cells));
   }
 
   /// The surface of the roadway of a host: that of the road it carries, over the stations it
-  /// covers, or else its own deck between the edges, which is what of its surface no edge stands
-  /// on.
-  private static Set<Position> roadway(HostSlots slots, Map<Position, LoweredCell> laid) {
+  /// covers, or else its own deck between the edges. The columns of the slot's places are none of
+  /// it, so that a part stands beside the roadway on a deck with no wall too.
+  private static Set<Position> roadway(
+      HostSlots slots, List<Row> rows, Map<Position, LoweredCell> laid, Walk walk) {
     var roadway = new HashSet<Position>();
     for (Box box : slots.carried()) {
       for (long x = box.min().x(); x <= box.max().x(); x++) {
@@ -632,13 +635,77 @@ record FixtureSpots(
       }
     }
     if (slots.carried().isEmpty()) {
-      laid.forEach((at, cell) -> {
-        if (isOf(cell, SpatialClass.SURFACE) && !underAnEdge(laid, at)) {
-          roadway.add(at);
-        }
-      });
+      roadway.addAll(deck(laid, walk));
     }
-    return Set.copyOf(roadway);
+
+    var places = new HashSet<Position>();
+    for (Row row : rows) {
+      for (SolvedSlotPoint point : slots.points(row.slot())) {
+        places.add(column(point.at()));
+      }
+    }
+    roadway.removeIf(at -> places.contains(column(at)));
+    return Collections.unmodifiableSet(new TreeSet<>(roadway));
+  }
+
+  /// The surface of a host's own deck that no edge stands on and that can be reached from the line
+  /// without crossing an edge, so a walkway outside a wall is none of it. On each side of each
+  /// station the way starts at the first such block straight across, so that a barrier on the line
+  /// has the deck on both its sides.
+  private static Set<Position> deck(Map<Position, LoweredCell> laid, Walk walk) {
+    var open = new HashSet<Position>();
+    var columns = new HashMap<Position, List<Position>>();
+    laid.forEach((at, cell) -> {
+      if (isOf(cell, SpatialClass.SURFACE) && !underAnEdge(laid, at)) {
+        open.add(at);
+        columns.computeIfAbsent(column(at), _ -> new ArrayList<>()).add(at);
+      }
+    });
+
+    var reached = new HashSet<Position>();
+    for (int station = 0; station < walk.stations(); station++) {
+      for (int side : new int[] {-1, 1}) {
+        reached.addAll(firstAcross(columns, walk.station(station), side));
+      }
+    }
+    var next = new ArrayDeque<>(reached);
+    while (!next.isEmpty()) {
+      for (Position beside : beside(next.remove())) {
+        if (open.contains(beside) && reached.add(beside)) {
+          next.add(beside);
+        }
+      }
+    }
+    return reached;
+  }
+
+  /// The blocks of the first column that has any, going from a station's cell to one side of it.
+  private static List<Position> firstAcross(
+      Map<Position, List<Position>> columns, Path.Cell station, int side) {
+    Position ahead = Walk.step(station.facing());
+    for (int across = 0; across <= Solved.MAX_OFFSET; across++) {
+      var column =
+          new Position(
+              station.at().x() - side * across * ahead.z(),
+              0,
+              station.at().z() + side * across * ahead.x());
+      if (columns.containsKey(column)) {
+        return columns.get(column);
+      }
+    }
+    return List.of();
+  }
+
+  /// The cells next to a block: one over along x or z, level with it or a step up or down.
+  private static List<Position> beside(Position at) {
+    var beside = new ArrayList<Position>();
+    for (long up = -1; up <= 1; up++) {
+      for (Side side : List.of(Side.NORTH, Side.SOUTH, Side.EAST, Side.WEST)) {
+        Position step = Walk.step(side);
+        beside.add(new Position(at.x() + step.x(), at.y() + up, at.z() + step.z()));
+      }
+    }
+    return beside;
   }
 
   /// Whether an edge stands on a block, right on it or on more of the structure's blocks on it: at
@@ -684,7 +751,7 @@ record FixtureSpots(
     return (int) Math.max(-Solved.MAX_OFFSET, Math.min(Solved.MAX_OFFSET, across));
   }
 
-  private static Refusal refusal(Problem problem, Name member, String words) {
+  static Refusal refusal(Problem problem, Name member, String words) {
     Element element = problem.element();
     return new Refusal("The element " + element.name().text() + " " + words, problem.bounds())
         .at(new StopSubject(element.name(), member));
