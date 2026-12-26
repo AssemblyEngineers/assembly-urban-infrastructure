@@ -19,7 +19,7 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
 /// A wall's rule on water beyond the shared one: an ordinary wall is not built to be tight, so it
-/// may not be all that holds water.
+/// may not be all that holds water. A wall that holds water is held to [WallSeal] instead.
 ///
 /// It is where its own blocks take the place of the whole bank between water and a dry open cell
 /// beyond. That is judged straight across a piece of it, the body or a return, square to that
@@ -96,7 +96,8 @@ final class WallWater {
     }
   }
 
-  private static boolean body(Part part) {
+  /// Whether a part is one of a wall's own body.
+  static boolean body(Part part) {
     return part.role().spatialClass() == SpatialClass.BODY && BODY.matcher(part.tag()).matches();
   }
 

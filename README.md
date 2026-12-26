@@ -4,14 +4,15 @@ Urban Infrastructure is an Assembly Engine extension for the things a city needs
 buildings, such as bridges, tunnels, retaining walls and sewers. It builds on
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks), which shapes the
 ground around them. A design can hold structure types today (`bridge_type`, `wall_type` and
-`tunnel_type`), and [the library](#the-library) has 13 of them. Three kinds of structure build from
-them so far: the [`bridge`](#bridges), on piers, bents or a beam, on an arch, between trusses or
-hung from cables, the [`wall`](#walls), which holds a cut, closes around the end of a passage or
-stands free, and the [`tunnel`](#tunnels), bored through rock or built as a covered box, and lined.
-The Engine part also holds
-[the members every kind of structure shares](#the-members-of-a-structure), and the authoring part
-[lays a type out](#laying-out-a-structure-type) for such a kind. The entry class of the authoring
-worker registers the solvers of the three and the tools that place them, and [that of
+`tunnel_type`), and [the library](#the-library) has 13 of them. Three kinds of structure
+build from them so far: the [`bridge`](#bridges), on piers, bents or a beam, on an arch,
+between trusses or hung from cables, the [`wall`](#walls), which holds a cut, closes around
+the end of a passage, stands free or, as a quay or a dam, [holds
+water](#walls-that-hold-water), and the [`tunnel`](#tunnels), bored through rock or built as
+a covered box, and lined. The Engine part also holds [the members every kind of structure
+shares](#the-members-of-a-structure), and the authoring part [lays a type
+out](#laying-out-a-structure-type) for such a kind. The entry class of the authoring worker
+registers the solvers of the three and the tools that place them, and [that of
 Studio](#in-studio) the items a builder draws and solves with.
 
 A `settings urban_infrastructure` block takes `clear_over_road` (4) and `clear_over_water` (6), the
@@ -637,7 +638,7 @@ runs these, in this order. The third column says which checks run the row.
 | `cells_allowed` | No cell is in a keep box, a protection or a roadway below, or is a block of the carried deck or one the snapshot lacks, whether it is set or cleared. A cell that only gives back the structure's own block may be in a box or a roadway, and so may the [snow and plants](#why-a-solve-stops) that go with what the plan takes or replaces. A cell that is set takes only air, water, a natural block or the structure's own. A waterlogged block that somebody built is none of these | Every structure |
 | `inside_declared_box` | Every cell that is set or cleared is inside the declared box, but for a cell that only gives back the structure's own block | Every structure |
 | `removals_allowed` | Only air, water, natural blocks, the structure's own cells and the snow and plants that go with what the plan takes or replaces are cleared | Every structure |
-| `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. A source that forms so may not have air, flowing water or a block that water washes away beside or under it, unless a face between them holds the water back. No other block puts water where there is none or makes a source of flowing water. Only a column of a support, an abutment or a [wall](#walls) may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged. A block of fixtures that can be waterlogged may stand where water would form, and may hold the water of its own cell. The water of a part that stands already, and of a cell that a plan of fixtures leaves water in, is not judged | Every structure |
+| `water_unchanged` | No water is cleared but the structure's own, and no cell that is set or cleared gains water. A block that can be waterlogged is waterlogged exactly where it keeps a source or the game would make one there, and a cleared cell where the game would make one holds water. A source that forms so may not have air, flowing water or a block that water washes away beside or under it, unless a face between them holds the water back. No other block puts water where there is none or makes a source of flowing water. Only a column of a support, an abutment or a [wall](#walls), and a part of a [wall that holds water](#walls-that-hold-water) that can be waterlogged, may take the place of water or stand where it would form, so a guide, a brace or a cap there fails even where it is waterlogged. A block of fixtures that can be waterlogged may stand where water would form, and may hold the water of its own cell. The water of a part that stands already, and of a cell that a plan of fixtures leaves water in, is not judged | Every structure |
 
 A [wall](#walls)'s check runs `supports_reach_bearing`, for its buttresses and piers, the rows of
 every structure and these.
@@ -650,6 +651,8 @@ every structure and these.
 | `wall_top_continuous` | The top steps by no more than `max_step` from one station to the next |
 | `footing_on_bearing` | The lowest block of every column of the wall, its footing and returns included, stands on the type's `bearing` |
 | `no_hanging_cell` | Every column of the wall stands on a block, and every other cell the wall sets is joined to the ground through the cells of the structure |
+| `sealed_face` | Every column under the top of a wall that holds water is a block that holds water back from its lowest to the level, with ground under it, and each column shares a face with the next |
+| `ends_tied` | Past each end of a wall that holds water, it meets ground or a block that holds water back, up to the level |
 
 A report sees only what these rows ask. The deck row does not see a notch in one side of a deck, or
 a lane that is missing beside the line. A stretch that passes over itself at another height fails it,
@@ -765,8 +768,10 @@ its reason.
 | Ground under a column, a return or a step of a batter that bears nothing | Design | `bearing`, the line |
 | Nothing that bears far enough under the top for `least_courses` | Design | `least_courses`, `top`, the line |
 | A top that would step by more than `max_step` | Design | `max_step`, `top`, `top_height`, the line |
-| A wall that is to hold water | Can't be built: this kind does not build what holds water | `holds`, the type |
-| A wall whose own blocks would be all that holds water back from an open cell | Can't be built: an ordinary wall is not built to be tight | The line, or leave some of the bank |
+| A wall whose own blocks would be all that holds water back from an open cell | Can't be built: an ordinary wall is not built to be tight | The line, `holds`, or leave some of the bank |
+| A cell that water passes under the top of a wall that holds water, or under it | Design | The kit, `bearing`, the line |
+| An end of a wall that holds water that is open | Design | The line |
+| A `water_level` above what the wall can hold, or on a wall that holds no water | Can't be built | `water_level`, the wall's height, `holds` |
 | `top`, `top_up` or `top_height` beside `carries` | Can't be built: the deck sets the top | Leave them out |
 | `top_up` beside `top = line` or `top_height`, the wall's or its type's | Can't be built: the line sets the top | Leave `top_up` out |
 
@@ -1557,15 +1562,15 @@ structure](#the-members-of-a-structure) and these.
 | `top_up` | Integer | How far the top is above the ground with `top = crest`, 0 to 384, refused where the top is set from the line. The type says when left out |
 | `top_height` | Integer | How far the top is above the line, 1 to 384. It wins over `top` and `top_up` |
 | `faces` | Word | `none`, for a wall that stands free, or `back`, for one that holds the ground behind it. The type says when left out |
-| `holds` | Word | `nothing` or `water`. The solve stops on `water`. The type says when left out |
+| `holds` | Word | `nothing` or `water`. With `water` the wall [holds water](#walls-that-hold-water). The type says when left out |
+| `water_level` | Integer | The height of the highest water block a wall that holds water holds. Left out, it is the block under its coping |
 | `max_step` | Integer | The most blocks the top may step from one station to the next, 1 to 384, 1 by default |
 | `formation` | Data file | What the solver saved for earthworks, in Earthworks' format. The solver writes it |
 
 `type` is any wall type, `std_retaining` by default. `std_retaining` holds a steep cut or the edge of
-a terrace, `std_headwall` closes the ground around the end of a passage, and `std_barrier` stands
-free. `std_quay` and `std_dam` hold water, which this kind does not build: a solve with one of them
-stops. A bridge or tunnel type stops it too. `section` is not read. `kit` left out is the shipped
-plain stone.
+a terrace, `std_headwall` closes the ground around the end of a passage, `std_barrier` stands free,
+and `std_quay` and `std_dam` [hold water](#walls-that-hold-water). A bridge or tunnel type stops a
+wall. `section` is not read. `kit` left out is the shipped plain stone.
 
 The line of a wall is the front of its top. The front is on the right, looking along the line, the
 thickness goes to the left, and the ground a wall holds is behind it, on the left. To turn a wall
@@ -1597,9 +1602,11 @@ stops when its own blocks take the place of the whole bank between water and an 
 since it's then all that holds the water, and an ordinary wall isn't built to be tight. That is
 judged square to the wall, and to each return by its own line, through the blocks of that piece
 alone, and down through those where there was open space before. The stop names the water and the
-cell. Holding water takes a type with `holds = water`. Where some natural bank is left between, the
-wall solves. Water is not followed along a wall or a return, so what only the end of a return holds
-back stops nothing.
+cell. A wall that [holds water](#walls-that-hold-water) is held to other rules. Where some natural
+bank is left between, the wall solves. Water is not followed along a wall or a return, so what only
+the end of a return holds back stops nothing. A wall's plan says in
+`reports/urban_infrastructure.wall.json` how many blocks it takes away, as `blocks_removed`, and how
+many cells of water, as `water_replaced`.
 
 The formation asks an earthwork that lists the wall in `fits` for a face along the back of a wall
 with `faces = back`, so that the ground slopes away from it. A wall with `faces = none` asks nothing
@@ -1624,6 +1631,63 @@ not set its top. With `top = line` a point is the highest block of the wall ther
 and `top_height` counts from the points. The path is held to `max_grade`, 1 in 6 where the wall
 writes none, only where the top takes its heights from the points: with `top = line`, `top_height`
 or `carries`.
+
+### Walls that hold water
+
+With `holds = water`, which the type or the wall can say, a wall is built to have water against it,
+as a quay or a dam is. It holds water up to `water_level`, or up to the block under its coping at its
+lowest station when that is left out, and the highest block without a coping. A `water_level` above
+that stops the solve, which gives the most it can be.
+
+What holds the water is every cell of the columns under the top, from the lowest block of each up to
+that level:
+
+* Each is a full block that neither falls nor is waterlogged. A kit that draws a slab, stairs, a wall
+  block, bars or gravel there stops the solve, which names the part and the block. A batter, a footing
+  past the foot, a return and a coping are not part of it, and one of those blocks that can be
+  waterlogged is written waterlogged where it stands in water.
+* What is under it, down to the lowest block of the column beside it, is a full block, or sand or
+  gravel that rests on something. The wall goes at least one block into the ground.
+* Past both ends it meets natural ground or a full block that stands there, such as a wall that is
+  built, up to the level. A wall that is only planned is not seen, so build it first. An open end stops
+  the solve, which names the end, the first open cell and how many are open.
+
+The finished columns are what the check rows `sealed_face` and `ends_tied` read. The formation
+declares them as sealing, so a water body of an earthwork that lists the wall in `fits` takes them
+as its bank. With `top = crest`, a wall that holds water and faces back measures its top from the
+ground behind it alone, since a lake may be dug in front, and its formation does not hold the column
+in front of its top.
+
+```
+water_body pond {
+  shape = lake
+  points = [[5, 0, 17], [31, 0, 17], [31, 0, 28], [5, 0, 28]]
+  level = 0
+  depth = 3
+}
+earthwork grade {
+  areas = [{ box = { min = [2, -8, 8] max = [40, 8, 36] } }]
+  cut_slope = 1
+  fill_slope = 1
+  fits = [quay, pond]
+}
+```
+
+This is a lake in front of a `std_quay` along z 16 from x 8 to 28. A column of the wall that stands
+to the water level or above gets no water, so the lake's outline may run over the wall. `std_quay`
+has nothing past its face, so a lake may end short of the quay's ends or run past them.
+
+A type that you write can give a wall that holds water a footing past its face. Where such a wall
+faces back, the formation holds that ground at the top of the footing, so a lake reaches over it to
+the face. This has a cost. An earthwork that lists the wall cuts that ground down to the footing,
+lake or no lake. A lake in front of it has to run past both ends of the wall, because a column over
+the footing that the lake does not cover has nothing at the water level, and Earthworks stops there.
+A wall with `faces = none` holds its footing at the ground, and with `top = crest` the columns
+beside its top too, so water reaches its face only where it stands higher than that ground, as
+behind a dam. A dam has a solid crest.
+
+The review gives the level the wall holds, and how many cells held flowing water where it stands.
+Moving or deleting a wall that holds water lets the water out, and nothing warns of that yet.
 
 ## Tunnels
 
@@ -2682,6 +2746,7 @@ python3 -E -B tests/gate.py run post
 | `bank-leak` | Clears one cell of a bank that holds water | Passes when water runs out and the Engine refuses the rollback |
 | `types` | Applies the 52 structures of [the golden results](#the-golden-results-of-the-built-in-types), side by side on flat ground, and rolls them back | Passes with an empty water diff |
 | `piers-in-water` | Applies two bridges whose piers of walls stand on full footings, one in a pool over bare rock and one over a bed soft with sand, beside a trunk in the water, and rolls them back | Passes when the footings' cells alone lose their water, only the named walls and trunk cells come to hold it, no water moves and the rollback gives back every cell |
+| `dammed-valley` | Applies a dam across a valley and the lake behind it, over a pool that the dam takes, and rolls them back | Passes when the pool's cells alone lose their water, only the lake's cells come to hold it, no water moves and the rollback gives back every cell |
 | `portal-bents` | Applies a viaduct on portal bents over the road and river of a valley, and rolls it back | Passes with an empty water diff |
 | `road-below` | Applies a viaduct that leaves out the bent that would stand in a wide road, and rolls it back | Passes with an empty water diff |
 | `low-soffit`, `low-soffit-setting` | Applies a low viaduct over a road that the line one block higher, or a site that asks for 3 clear blocks, lets through, and rolls it back | Passes with an empty water diff |

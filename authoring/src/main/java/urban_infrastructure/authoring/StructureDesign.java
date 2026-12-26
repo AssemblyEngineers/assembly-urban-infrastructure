@@ -14,6 +14,7 @@ import urban_infrastructure.StructureMembers;
 import urban_infrastructure.authoring.check.CheckBore;
 import urban_infrastructure.authoring.check.CheckClearance;
 import urban_infrastructure.authoring.check.CheckKind;
+import urban_infrastructure.authoring.check.CheckMembers;
 import urban_infrastructure.authoring.check.CheckReport;
 
 /// One element of a kind of structure, read and ready for the shared solve of [StructureSolver]. A
@@ -145,6 +146,11 @@ public abstract class StructureDesign {
   /// @param part whether a part of the structure makes it, not the clearing of a block
   String spillAdvice(boolean part) {
     return "Move the " + word() + (part ? ", or use a kit of full blocks." : ".");
+  }
+
+  /// What the check is told of the laid structure.
+  CheckMembers members(TypeLayout layout) {
+    return layout.members();
   }
 
   /// The deck of the element the structure carries. The shared solve works it out for every kind,

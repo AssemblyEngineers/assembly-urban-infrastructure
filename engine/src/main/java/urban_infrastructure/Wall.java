@@ -10,6 +10,7 @@ import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.MemberPresentation.Declaration;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
+import org.assemblyengine.extension.api.ReportDeclaration;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Lowerer;
@@ -60,8 +61,15 @@ public final class Wall {
   public static final Member HOLDS =
       Member.optional(Member.choice(new Name("holds"), "nothing", "water"));
 
+  /// The height of the highest block of water that a wall that holds water must hold, the block
+  /// under its coping when left out.
+  public static final Member WATER_LEVEL =
+      Member.optional(new Name("water_level"), Member.Type.INTEGER);
+
   /// The largest step between the tops of two neighboring stations, 1 when left out.
   public static final Member MAX_STEP = Member.optional(new Name("max_step"), Member.Type.INTEGER);
+
+  private static final Name REPORT = new Name("wall");
 
   private Wall() {}
 
@@ -75,6 +83,7 @@ public final class Wall {
 
   static void register(Registry registry) {
     registry.elementKind(kind());
+    registry.report(new ReportDeclaration(KIND, REPORT, new TakenCells()));
   }
 
   static ElementKind kind() {
@@ -161,9 +170,18 @@ public final class Wall {
         HOLDS.withPresentation(
             MemberPresentation.builder()
                 .label("Holds water")
-                .description("Whether the wall holds water, which this kind does not build.")
-                .choice("nothing", "No", "It is no dam and no quay.")
-                .choice("water", "Yes", "The solve stops: it is the work of a dam or a quay.")
+                .description(
+                    "Whether the wall holds water, as a quay or a dam does. Left out, the type says.")
+                .choice("nothing", "No", "It holds no water back.")
+                .choice("water", "Yes", "It seals, and both its ends tie into ground that holds.")
+                .build()));
+    declarations.add(
+        WATER_LEVEL.withPresentation(
+            MemberPresentation.builder()
+                .label("Water level")
+                .description(
+                    "The Y of the highest block of water the wall holds. Left out, it is the block"
+                        + " under the coping.")
                 .build()));
     declarations.add(
         MAX_STEP.withPresentation(

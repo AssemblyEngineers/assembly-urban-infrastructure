@@ -1,0 +1,14 @@
+earthwork grade {
+  areas = [{ box = { min = [24, -10, 6] max = [54, 14, 42] } }]
+  cut_slope = 1
+  fill_slope = 1
+  replant = none
+  shoreline = change
+  fits = [dam, pond]
+}
+water_body pond {
+  shape = lake
+  points = [[34, 0, 14], [45, 0, 14], [45, 0, 34], [34, 0, 34]]
+  level = 5
+  depth = 6
+}

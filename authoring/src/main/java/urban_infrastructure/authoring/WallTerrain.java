@@ -22,15 +22,27 @@ final class WallTerrain implements Ground {
   /// fallen away.
   private final long above;
 
+  /// Whether the wall holds water. Such a wall goes a block into the ground at the least.
+  private final boolean holds;
+
+  private final boolean crestBehind;
   private final SupportColumns rock;
   private final SupportColumns firm;
   private final Map<Position, Long> surfaces = new HashMap<>();
 
-  WallTerrain(SupportWorld world, NaturalGround natural, Box site, long above) {
+  WallTerrain(
+      SupportWorld world,
+      NaturalGround natural,
+      Box site,
+      long above,
+      boolean holds,
+      boolean crestBehind) {
     this.world = world;
     this.natural = natural;
     this.site = site;
     this.above = above;
+    this.holds = holds;
+    this.crestBehind = crestBehind;
     this.rock = new SupportColumns(world, false);
     this.firm = new SupportColumns(world, true);
   }
@@ -40,14 +52,24 @@ final class WallTerrain implements Ground {
     return bearing(x, z, Supports.Bearing.ROCK);
   }
 
+  /// Whether a top that follows the ground follows only the ground behind the wall, as for one that
+  /// holds ground and water: the ground in front of it is dug out for the water.
+  boolean crestBehind() {
+    return crestBehind;
+  }
+
   /// As a buttress beside the wall stands: on the bearing under the surface of its column.
   @Override
   public OptionalLong bearing(long x, long z, Supports.Bearing bearing) {
-    return bearing(x, z, bearing, surface(x, z));
+    return under(x, z, bearing, surface(x, z));
   }
 
   @Override
   public OptionalLong bearing(long x, long z, Supports.Bearing bearing, long height) {
+    return under(x, z, bearing, holds ? Math.min(height, surface(x, z) - 1) : height);
+  }
+
+  private OptionalLong under(long x, long z, Supports.Bearing bearing, long height) {
     long from = Math.min(height, site.max().y());
     if (bearing == Supports.Bearing.NONE) {
       return ground(x, z, from);
@@ -86,7 +108,8 @@ final class WallTerrain implements Ground {
     return world.block(at).filter(this::solid).isPresent();
   }
 
-  private boolean solid(BlockState state) {
+  /// Whether a block is natural rock or soil.
+  boolean solid(BlockState state) {
     if (SupportBlocks.BEDROCK.equals(state.block())) {
       return true;
     }

@@ -609,25 +609,6 @@ final class WallSolveTest {
   }
 
   @Test
-  void aWallThatIsToHoldWaterStops() {
-    assertStop(
-        stopped(wall("std_quay", GROUND)),
-        "The wall arch is to hold water, as its type std_quay says. A wall is no dam and no quay,"
-            + " and this kind does not build what holds water. Use a type with holds = nothing.",
-        new Name("std_quay"),
-        "holds");
-
-    BridgeSite written = wall();
-    written.bridge.put("holds", 1);
-    assertStop(
-        stopped(written),
-        "The wall arch is to hold water, as it says itself. A wall is no dam and no quay, and this"
-            + " kind does not build what holds water. Use a type with holds = nothing.",
-        ARCH,
-        "holds");
-  }
-
-  @Test
   void aWallBetweenWaterAndDryAirStops() {
     BridgeSite site = wall();
     site.bridge.put("top_height", 3L);
