@@ -36,7 +36,14 @@ class ToolbarScreenshotTest {
     var area = SwingUtilities.convertRectangle(first.getParent(), first.getBounds(), window.view);
     for (var id :
         new String[] {
-          "wall", "tunnel", "fixtures", "new-kit", "new-section", "solve", "solve-stale"
+          "wall",
+          "tunnel",
+          "fixtures",
+          "new-kit",
+          "copy-style",
+          "new-section",
+          "solve",
+          "solve-stale"
         }) {
       var button = window.button(id);
       area.add(

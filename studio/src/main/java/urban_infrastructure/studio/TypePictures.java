@@ -1,7 +1,6 @@
 package urban_infrastructure.studio;
 
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.studio.api.Contributions;
@@ -42,7 +41,7 @@ final class TypePictures implements Registration {
         draw(files.readDesignText(file), pictures);
       }
       for (String folder : LockedLibraries.folders(files).values()) {
-        for (String file : libraryDesigns(files, folder)) {
+        for (String file : LockedLibraries.designs(files, folder)) {
           draw(files.readText(file), pictures);
         }
       }
@@ -50,14 +49,6 @@ final class TypePictures implements Registration {
       return null;
     }
     return pictures;
-  }
-
-  private static List<String> libraryDesigns(SiteFiles files, String folder) {
-    try {
-      return files.list(folder).stream().filter(file -> file.endsWith(".ae")).toList();
-    } catch (Exception unfetched) {
-      return List.of();
-    }
   }
 
   private static void draw(String text, Map<String, Contributions.Picture> pictures) {

@@ -138,13 +138,14 @@ class UrbanInfrastructureStudioTest {
             "tunnel",
             "fixtures",
             "new-kit",
+            "copy-style",
             "new-section",
             "solve",
             "solve-stale"),
         group.actionIds());
     assertEquals(List.of("bridge", "wall", "tunnel", "fixtures"), List.copyOf(tools.keySet()));
     assertEquals(
-        List.of("new-kit", "new-section", "solve", "solve-stale"),
+        List.of("new-kit", "copy-style", "new-section", "solve", "solve-stale"),
         onUi(() -> context.actions().stream().map(Contributions.Action::id).toList()));
   }
 

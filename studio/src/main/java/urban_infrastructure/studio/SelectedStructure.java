@@ -49,6 +49,20 @@ record SelectedStructure(String name, String kind) {
     return new Found(null, other || whole && depth == 0);
   }
 
+  /// A token and where it stands in its text.
+  record Token(String text, int start, int end) {}
+
+  /// The tokens of the text as far as it reads, each with its place.
+  static List<Token> tokens(String text) {
+    var tokens = new ArrayList<Token>();
+    var matcher = TOKEN.matcher(text);
+    while (matcher.lookingAt()) {
+      tokens.add(new Token(matcher.group(1), matcher.start(1), matcher.end(1)));
+      matcher.region(matcher.end(), text.length());
+    }
+    return tokens;
+  }
+
   /// Adds the tokens of the text, and says whether they reach its end.
   static boolean tokenize(String text, List<String> tokens) {
     var matcher = TOKEN.matcher(text);

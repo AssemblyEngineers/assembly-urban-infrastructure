@@ -2399,6 +2399,7 @@ The Studio module adds one toolbar group, and each item is also an action in the
 | Tunnel | Draws the path of a [tunnel](#tunnels), or picks a road for it to carry and the stations it covers |
 | Fixtures | Draws a line for [fixtures](#fixtures), or picks a bridge or a road to put them on, and the stations they span |
 | Kit | Opens the kit of the selected structure or fixtures. With none selected, it runs Studio's New kit |
+| Copy style | Surveys a built bridge into a kit and a type of the site, as [Copy style](#copy-style) says |
 | Section | Adds a section to the kit of the selected structure or fixtures. With none selected, to the open kit |
 | Solve | Solves the selected structure or fixtures |
 | Solve stale | Runs Studio's solve of everything out of date |
@@ -2406,6 +2407,18 @@ The Studio module adds one toolbar group, and each item is also an action in the
 Kit and Section act on the kit the element uses, whether its design names it or it is the default.
 A kit of a locked library, as the shipped kits are, opens read-only, and Section says why it can't
 add to one. Studio's own New kit still makes a kit while an element is selected.
+
+Copy style asks for the name of the kit and the type, with the first of `style_1`, `style_2` and on
+that is free filled in. With elements selected it also asks whether the box goes around them or is
+drawn, and otherwise the box is drawn. Studio runs the survey, with its progress and Cancel, and
+opens the proposal for review: the kit opens read-only in the kit editor, the type shows as text and
+the survey's notes are under Details. The survey guesses the kind of structure, and only bridges are
+read so far. The type goes into the design file of the selected element, or else the site's first
+design file, or `styles.ae` on a site with none. Once the proposal is accepted, a bridge that was
+the one bridge selected when Copy style began is offered the new type and kit, as a change to
+review. A survey that stops has Show for each place, and its report and Details give the reason.
+Studio knows where a bridge is once it has been solved, so it refuses a box around one that never
+was.
 
 Studio's run widget offers the same Solve for the selected structure or fixtures, and says how its
 solve stands: Needs solve, Solving, Solve stopped, Solve failed or Solved. With nothing selected it
@@ -2606,7 +2619,9 @@ and the discovery test copies it with the same helper.
 the toolbar and from the keyboard, open them again, solve a bridge of each form, a wall on a path of
 its own, a tunnel on a drawn path, lamps on a bridge and lamps on a short stretch of a road, draw a
 solved bridge beside an earthwork and read what the Inspector says of it. They also solve each kind
-from Studio's run widget. It needs a
+from Studio's run widget. Copy style
+surveys the built bents and a deck with a modded parapet, on two more sites that
+[`tests/studio_host_site.py`](tests/studio_host_site.py) writes beside the first. It needs a
 Studio that lets a tool with a pick be finished without its drawing, as the pinned one does.
 
 ```sh

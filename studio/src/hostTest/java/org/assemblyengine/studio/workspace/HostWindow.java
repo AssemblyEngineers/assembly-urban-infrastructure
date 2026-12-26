@@ -64,7 +64,8 @@ final class HostWindow implements AutoCloseable {
             (title, dialog) -> dialogs.add(dialog),
             null,
             null,
-            (name, fingerprint) -> asked.add(name));
+            (name, fingerprint) -> asked.add(name),
+            dialogs::add);
     view =
         edt(() -> {
           StudioTheme.install(theme);
@@ -88,8 +89,25 @@ final class HostWindow implements AutoCloseable {
 
   /// Opens the window and waits for both modules and the first check of the design.
   static HostWindow open(Path temporary, Theme theme) throws Exception {
+    return open(temporary, theme, Path.of(System.getProperty("urban_infrastructure.site")));
+  }
+
+  /// Opens a window on a copy of one of the sites beside the usual one, which `studioHostSite`
+  /// writes for Copy style to survey.
+  static HostWindow openBeside(Path temporary, Theme theme, String name) throws Exception {
+    return open(temporary, theme, beside(name));
+  }
+
+  /// The site beside the usual one that has this name.
+  static Path beside(String name) {
+    var usual = Path.of(System.getProperty("urban_infrastructure.site"));
+    return usual.resolveSibling(usual.getFileName() + "-" + name);
+  }
+
+  /// Opens the window on a copy of the site at `source`.
+  static HostWindow open(Path temporary, Theme theme, Path source) throws Exception {
     var site = temporary.resolve("site");
-    copy(Path.of(System.getProperty("urban_infrastructure.site")), site);
+    copy(source, site);
     var preferences =
         new StudioPreferences(temporary.resolve("state").resolve("preferences.properties"));
     preferences.setEnginePath(Path.of(System.getProperty("urban_infrastructure.ae")));
@@ -114,7 +132,7 @@ final class HostWindow implements AutoCloseable {
     await(() -> view.extensionSession().loadedModules().size() == 2, "both modules");
   }
 
-  private static void copy(Path source, Path destination) throws IOException {
+  static void copy(Path source, Path destination) throws IOException {
     try (var files = Files.walk(source)) {
       for (var file : files.toList()) {
         var target = destination.resolve(source.relativize(file).toString());

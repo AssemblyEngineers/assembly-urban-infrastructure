@@ -17,8 +17,8 @@ import org.assemblyengine.studio.api.Viewport;
 import org.assemblyengine.studio.api.Workspace;
 
 /// The entry Studio loads for each open site. It offers the drawing tools of the structures, kits
-/// and sections, and solves, and draws the last solve of the selected structure. Only the host
-/// accepts edits to the site.
+/// and sections, Copy style and solves, and draws the last solve of the selected structure. Only
+/// the host accepts edits to the site.
 public final class UrbanInfrastructureStudio implements StudioModule {
   private static final Set<String> KINDS =
       StructureTool.ALL.stream().map(StructureTool::kind).collect(Collectors.toUnmodifiableSet());
@@ -37,6 +37,8 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   /// The member of every kind here that names its kit.
   private static final String KIT = "kit";
 
+  private static final String COPY_STYLE = "copy-style";
+
   /// The id of the action that solves, which the solve status names for Studio's run widget.
   private static final String SOLVE = "solve";
 
@@ -48,6 +50,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
 
   private StudioContext context;
   private StructureSolves solves;
+  private StyleSurvey styles;
   private StructureView view;
   private StructureInspector inspector;
   private TypePictures pictures;
@@ -91,6 +94,8 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   private void register() {
     solves = new StructureSolves(context.jobs(), this::solvesChanged);
     keep(solves);
+    styles = new StyleSurvey(context, this::solvesChanged);
+    keep(styles);
     // The Inspector's "Show" marks and frames what the view draws, and the view tells it what it
     // read, so each is reached through this module.
     inspector =
@@ -120,6 +125,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   private void designChanged() {
     read(context.selection().current());
     pictures.refresh();
+    styles.designChanged();
   }
 
   private void solvesChanged() {
@@ -161,7 +167,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
         true);
   }
 
-  /// The items that draw nothing: kits, sections and solves.
+  /// The items that draw nothing: kits, Copy style, sections and solves.
   private List<Contributions.Action> actions() {
     // Studio sets an id that ends in `.section` apart, with the commands that cut a view.
     return List.of(
@@ -172,6 +178,14 @@ public final class UrbanInfrastructureStudio implements StudioModule {
             "block-pack",
             "kit.open",
             "kit.new"),
+        action(
+            COPY_STYLE,
+            "Copy style",
+            "Copy a bridge that is built in the world into a kit and a type. Only bridges are read"
+                + " so far, and the survey guesses the kind.",
+            "copy",
+            this::jobRunning,
+            () -> styles.ask()),
         kit(
             "new-section",
             "Section",
@@ -258,9 +272,20 @@ public final class UrbanInfrastructureStudio implements StudioModule {
         id, title, description, Optional.of(icon), Optional.empty(), unavailable, run);
   }
 
-  private Optional<String> solveUnavailable() {
+  /// Studio runs one job of an extension at a time.
+  private Optional<String> jobRunning() {
     if (solves.running()) {
       return Optional.of("Wait for the current solve to finish.");
+    }
+    return styles.running()
+        ? Optional.of("Wait for the current survey to finish.")
+        : Optional.empty();
+  }
+
+  private Optional<String> solveUnavailable() {
+    var job = jobRunning();
+    if (job.isPresent()) {
+      return job;
     }
     if (reading) {
       return Optional.of(READING);
@@ -370,6 +395,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     }
     view = null;
     inspector = null;
+    styles = null;
     pictures = null;
     selected = null;
     saved = null;

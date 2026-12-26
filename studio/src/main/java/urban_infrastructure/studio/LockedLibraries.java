@@ -1,6 +1,7 @@
 package urban_infrastructure.studio;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -33,6 +34,15 @@ final class LockedLibraries {
       folders.put(entry.group(1), ".ae/libraries/" + entry.group(2));
     }
     return folders;
+  }
+
+  /// The design files of a library's folder, or none while it is not fetched.
+  static List<String> designs(SiteFiles files, String folder) {
+    try {
+      return files.list(folder).stream().filter(file -> file.endsWith(".ae")).toList();
+    } catch (Exception unfetched) {
+      return List.of();
+    }
   }
 
   /// Where the data file that a design names is: `library:path` under a locked library's `data`,
