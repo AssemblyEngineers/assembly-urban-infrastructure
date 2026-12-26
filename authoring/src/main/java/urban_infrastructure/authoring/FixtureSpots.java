@@ -410,7 +410,7 @@ record FixtureSpots(
         List.copyOf(spots),
         true,
         blocks(laid),
-        Set.copyOf(slots.cleared()),
+        Collections.unmodifiableSet(new TreeSet<>(slots.cleared())),
         roadway,
         new StopSubject(element.name(), SLOT));
   }
