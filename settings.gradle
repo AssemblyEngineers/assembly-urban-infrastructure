@@ -21,3 +21,10 @@ project(':structureAuthoring').projectDir = file('tests/structure/authoring')
 include 'wallTunnelEngine', 'wallTunnelAuthoring'
 project(':wallTunnelEngine').projectDir = file('tests/wall_tunnel/engine')
 project(':wallTunnelAuthoring').projectDir = file('tests/wall_tunnel/authoring')
+
+// A lane that asks for its own bridge, built against the published jars as a component outside this
+// repository is, and a part kind that binds to a structure's slot.
+include 'laneEngine', 'laneAuthoring', 'pennantEngine'
+project(':laneEngine').projectDir = file('tests/lane/engine')
+project(':laneAuthoring').projectDir = file('tests/lane/authoring')
+project(':pennantEngine').projectDir = file('tests/pennant')

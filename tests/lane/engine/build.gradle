@@ -1,0 +1,18 @@
+apply from: rootProject.file('tests/published.gradle')
+
+dependencies {
+    compileOnly rootProject.extensionApi
+    compileOnly "org.assemblyengine:urban-infrastructure:${rootProject.version}"
+}
+
+def authoringJar = project(':laneAuthoring').tasks.named('jar', Jar).flatMap { it.archiveFile }
+tasks.register('laneJar', Jar) {
+    archiveFileName = 'lanefixture.jar'
+    destinationDirectory = rootProject.layout.buildDirectory.dir('fixture-components')
+    from rootProject.file('tests/lane/component.json')
+    from sourceSets.main.output
+    from(authoringJar) {
+        into 'META-INF/assembly'
+        rename { 'authoring.jar' }
+    }
+}

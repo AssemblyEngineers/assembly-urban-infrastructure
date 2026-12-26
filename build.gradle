@@ -208,6 +208,15 @@ tasks.register('fixtureSite', Exec) {
          wallTunnelJar.get().asFile.absolutePath]
     } as CommandLineArgumentProvider)
 }
+// The lane and the pennant, the two dependents whose checks are in tests/fixture_dependents.py.
+def laneJar = fixtureComponents.map { it.file('lanefixture.jar') }
+def pennantJar = fixtureComponents.map { it.file('pennantfixture.jar') }
+tasks.named('fixtureSite') {
+    dependsOn ':laneEngine:laneJar', ':pennantEngine:pennantJar'
+    argumentProviders.add({
+        [laneJar.get().asFile.absolutePath, pennantJar.get().asFile.absolutePath]
+    } as CommandLineArgumentProvider)
+}
 tasks.register('planTest', Exec) {
     group = 'verification'
     description = 'Solves and plans the fixture kinds, and checks that the loader refuses a clock.'

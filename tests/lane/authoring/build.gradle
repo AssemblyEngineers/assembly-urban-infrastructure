@@ -1,0 +1,8 @@
+apply from: rootProject.file('tests/published.gradle')
+
+dependencies {
+    // The one dependency a solver writes. Its POM brings the component jar, Earthworks' authoring
+    // library and the Engine's APIs.
+    compileOnly "org.assemblyengine:urban-infrastructure-authoring:${rootProject.version}"
+    compileOnly project(':laneEngine')
+}

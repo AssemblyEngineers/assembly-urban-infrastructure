@@ -1,0 +1,8 @@
+{
+  "id": "lanefixture",
+  "api": "0.5.25",
+  "entry": "fixture.lane.Engine",
+  "exports": [],
+  "requires": ["urban_infrastructure"],
+  "authoring": {"api": "0.2.7", "entry": "fixture.lane.authoring.Lanes", "exports": []}
+}

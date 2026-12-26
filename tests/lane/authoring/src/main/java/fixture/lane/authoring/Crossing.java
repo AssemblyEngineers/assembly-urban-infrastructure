@@ -1,0 +1,108 @@
+package fixture.lane.authoring;
+
+import earthworks.authoring.NaturalGround;
+import fixture.lane.Engine;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.Stop;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.authoring.KeepOut;
+import urban_infrastructure.authoring.StructureLine;
+import urban_infrastructure.authoring.StructureType;
+import urban_infrastructure.authoring.SupportWorld;
+import urban_infrastructure.authoring.Supports;
+import urban_infrastructure.authoring.TypeDeck;
+import urban_infrastructure.authoring.TypeLayout;
+import urban_infrastructure.authoring.TypeRequest;
+import urban_infrastructure.authoring.TypeRoles;
+
+/// Tries the bridge a lane is about to propose: whether its supports can stand, and whether its
+/// type lays out along the stretch. The rows are those of `std_bents`, a bent every 12 stations,
+/// which a caller writes itself since no library gives the rows of a type.
+final class Crossing {
+  private Crossing() {}
+
+  /// Empty when a bridge of the lane's type fits the stretch.
+  static Optional<Stopped> fit(Problem problem, StructureLine line, long width) {
+    var roles = new TypeRoles(Engine.BODY, Engine.DECK, Engine.EDGE, Engine.FIXTURE);
+    Supports.Walked walk = Supports.walked(line, problem::lower, roles);
+    Supports.Question question = question(problem, line, walk, width);
+    return switch (Supports.place(question)) {
+      case Supports.Answer.Refused refused -> Optional.of(stopped(refused));
+      case Supports.Answer.Placed placed -> {
+        StructureType type =
+            StructureType.read(
+                problem, problem.element().element(Engine.OVER.name()), StructureType.Kind.BRIDGE);
+        TypeLayout.lay(
+            type,
+            new TypeRequest(
+                    line,
+                    problem::lower,
+                    problem.element().kit(Engine.KIT.name()),
+                    Supports.ground(question, placed),
+                    roles,
+                    TypeDeck.carried(width, 1),
+                    TypeRequest.Choices.none())
+                .keeping(KeepOut.read(problem)));
+        yield Optional.empty();
+      }
+    };
+  }
+
+  private static Supports.Question question(
+      Problem problem, StructureLine line, Supports.Walked walk, long width) {
+    long half = width / 2;
+    long deck = line.stations().getFirst().y();
+    var columns = new HashMap<Position, Long>();
+    for (int station = line.first(); station <= line.last(); station++) {
+      for (long across = -half; across <= half; across++) {
+        for (Position at : walk.stretch(across, station)) {
+          columns.put(new Position(at.x(), 0, at.z()), deck);
+        }
+      }
+    }
+    var bent =
+        new Supports.Row(
+            List.of(new Supports.Across(-half, -half + 1), new Supports.Across(half - 1, half)),
+            1,
+            1,
+            2,
+            new Supports.Every(12, 6),
+            station -> deck - 3,
+            Optional.of(
+                new Supports.Cap(new Supports.Across(-half, half), 2, station -> deck - 1)));
+    return new Supports.Question(
+        walk,
+        line.first(),
+        line.last(),
+        List.of(bent),
+        OptionalLong.empty(),
+        OptionalLong.empty(),
+        1,
+        1,
+        // The carried deck is one block thick, so its surface is its lowest and highest block.
+        columns,
+        columns,
+        4,
+        2,
+        false,
+        List.of(),
+        KeepOut.read(problem),
+        SupportWorld.of(problem.world(), NaturalGround.read(problem), own -> false, -64));
+  }
+
+  private static Stopped stopped(Supports.Answer.Refused refused) {
+    var stops = new ArrayList<Stop>();
+    for (Supports.Rejection rejection : refused.rejections()) {
+      String reason =
+          "No bridge fits: " + rejection.reason() + " at station " + rejection.station() + ".";
+      stops.add(new Stop(reason, rejection.box()));
+    }
+    return new Stopped("No bridge of this type can stand here.", stops);
+  }
+}

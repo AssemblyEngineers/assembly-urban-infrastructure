@@ -13,6 +13,7 @@ from fixture_long_spans import LONG_SPAN_CHECKS
 from fixture_ae import run, selectors, solve_stale
 from fixture_capture import AIR, planned_cells
 from fixture_carried import CARRIED_CHECKS
+from fixture_dependents import DEPENDENT_CHECKS
 from fixture_ends import ENDS_CHECKS
 from fixture_fixtures import FIXTURE_CHECKS
 from fixture_fixtures_earthwork import FIXTURE_EARTHWORK_CHECKS
@@ -81,7 +82,7 @@ def check_lock(site, jars):
             raise ValueError(f"The installed {name} component differs from the requested jar")
 
 
-def install(runtime, target, component, earthworks, post, road, structure, walls):
+def install(runtime, target, component, earthworks, post, road, structure, walls, *dependents):
     """Publish the fixture site once the real loader has accepted every component.
 
     The loader holds each component to the bytecode allow-list as it adds it, so a forbidden class
@@ -96,6 +97,7 @@ def install(runtime, target, component, earthworks, post, road, structure, walls
         "structurefixture": structure,
         "walltunnelfixture": walls,
     }
+    jars.update(zip(("lanefixture", "pennantfixture"), dependents))
     with staging_site(target) as site:
         for name in ("site.ae", "settings.ae", "types.ae", "post.ae", "road.ae", "structure.ae"):
             shutil.copyfile(FIXTURE / name, site / name)
@@ -283,6 +285,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *ENDS_CHECKS,
         *WALL_CHECKS,
         *LIBRARY_CHECKS,
+        *DEPENDENT_CHECKS,
         verify_solve_and_plan,
         verify_type_names,
         verify_earthwork_follows_road,

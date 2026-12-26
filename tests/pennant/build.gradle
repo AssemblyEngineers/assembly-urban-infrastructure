@@ -1,0 +1,13 @@
+dependencies { compileOnly rootProject.extensionApi }
+
+// Nothing here ships, so no jar of this project goes beside the component in build/libs.
+tasks.withType(Jar).configureEach {
+    destinationDirectory = layout.buildDirectory.dir('libs')
+}
+
+tasks.register('pennantJar', Jar) {
+    archiveFileName = 'pennantfixture.jar'
+    destinationDirectory = rootProject.layout.buildDirectory.dir('fixture-components')
+    from rootProject.file('tests/pennant/component.json')
+    from sourceSets.main.output
+}

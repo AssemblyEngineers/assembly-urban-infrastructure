@@ -1,0 +1,30 @@
+// For a fixture that is built as a component outside this repository is: against the jars in the
+// folder the build publishes to, and against no project of this component.
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                url = rootProject.layout.buildDirectory.dir('api-repository')
+                // The POM alone, so that the build shows what the POM asks for.
+                metadataSources {
+                    mavenPom()
+                    artifact()
+                    ignoreGradleMetadataRedirection()
+                }
+            }
+        }
+        filter {
+            includeModule('org.assemblyengine', 'urban-infrastructure')
+            includeModule('org.assemblyengine', 'urban-infrastructure-authoring')
+        }
+    }
+}
+
+def publish = [':engine', ':authoring'].collect { "$it:publishAllPublicationsToStagingRepository" }
+tasks.withType(JavaCompile).configureEach { dependsOn publish }
+tasks.withType(Javadoc).configureEach { dependsOn publish }
+
+// Nothing here ships, so no jar of this project goes beside the component in build/libs.
+tasks.withType(Jar).configureEach {
+    destinationDirectory = layout.buildDirectory.dir('libs')
+}
