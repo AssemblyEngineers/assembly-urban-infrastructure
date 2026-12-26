@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
 import earthworks.authoring.NaturalGround;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -19,7 +20,8 @@ import urban_infrastructure.authoring.SupportWorld;
 
 /// Reads the boxes of a survey and parts what was built in them from the ground: what Earthworks'
 /// natural tables hold, with what grows on it, water and bedrock are the ground, and every other
-/// block was built.
+/// block was built. A box is read deeper where something built in it goes on through its floor,
+/// since a box that ends above the ground would cut the supports.
 final class BoxReader {
   /// The most cells that the boxes may hold.
   static final long MOST_CELLS = 8_000_000;
@@ -110,10 +112,13 @@ final class BoxReader {
   }
 
   /// The boxes as far as they lie within the site, which is what the snapshot holds of them.
+  private final List<Box> drawn;
+
+  /// The drawn boxes, deeper where what is built in them goes on through their floor.
   private final List<Box> boxes;
 
-  private BoxReader(SurveyProblem problem, Job job, List<Box> boxes) {
-    this.boxes = boxes;
+  private BoxReader(SurveyProblem problem, Job job, List<Box> drawn) {
+    this.drawn = drawn;
     this.problem = problem;
     this.job = job;
     Setting listed = problem.setting(new Name("earthworks"), new Name("extra_natural"));
@@ -128,6 +133,56 @@ final class BoxReader {
                 || NaturalGround.soil().contains(block)
                 || growing.contains(block)
                 || extra.contains(block));
+    this.boxes = deepened(CopyStyle.watch(job, problem.boxes().getFirst()));
+  }
+
+  /// Each drawn box over the same area, its floor as deep as something built goes on through it. A
+  /// box stays short of that where the site ends, where the snapshot does not hold its whole area,
+  /// or where the boxes would then hold more cells than are read.
+  private List<Box> deepened(Runnable watch) {
+    long cells = drawn.stream().mapToLong(BoxReader::cells).sum();
+    var deepened = new ArrayList<Box>();
+    for (Box box : drawn) {
+      long area = cells(box) / (box.max().y() - box.min().y() + 1);
+      long floor = box.min().y();
+      while (floor > problem.bounds().min().y()
+          && cells + area <= MOST_CELLS
+          && goesThrough(box, floor)
+          && layerSeen(box, floor - 1)) {
+        watch.run();
+        floor--;
+        cells += area;
+      }
+      deepened.add(new Box(new Position(box.min().x(), floor, box.min().z()), box.max()));
+    }
+    return deepened;
+  }
+
+  /// Whether something built at a height of a box stands on something built that no drawn box
+  /// holds.
+  private boolean goesThrough(Box box, long y) {
+    for (long x = box.min().x(); x <= box.max().x(); x++) {
+      for (long z = box.min().z(); z <= box.max().z(); z++) {
+        var below = new Position(x, y - 1, z);
+        if (stands(new Position(x, y, z))
+            && drawn.stream().noneMatch(other -> holds(other, below))
+            && stands(below)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private boolean layerSeen(Box box, long y) {
+    for (long x = box.min().x(); x <= box.max().x(); x++) {
+      for (long z = box.min().z(); z <= box.max().z(); z++) {
+        if (seen(new Position(x, y, z)).isEmpty()) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   static Read read(SurveyProblem problem, Job job) {
@@ -173,14 +228,18 @@ final class BoxReader {
 
   private Read read() {
     long looked = 0;
-    for (Box box : boxes) {
+    for (int i = 0; i < boxes.size(); i++) {
+      Box box = boxes.get(i);
       for (long x = box.min().x(); x <= box.max().x(); x++) {
         for (long z = box.min().z(); z <= box.max().z(); z++) {
           for (long y = box.min().y(); y <= box.max().y(); y++) {
             if (++looked % CHECKED == 0 && job.cancelled()) {
               throw new Unreadable("The survey was cancelled.", box);
             }
-            take(new Position(x, y, z));
+            var at = new Position(x, y, z);
+            if (y >= drawn.get(i).min().y() || !taken(i, at)) {
+              take(at);
+            }
           }
         }
       }
@@ -196,6 +255,12 @@ final class BoxReader {
         floor,
         at -> seen(at).orElse("minecraft:air"),
         this::rock);
+  }
+
+  /// Whether another box reads a cell that box `i` was deepened to, so that it is counted once.
+  private boolean taken(int i, Position at) {
+    return drawn.stream().anyMatch(box -> holds(box, at))
+        || boxes.subList(0, i).stream().anyMatch(box -> holds(box, at));
   }
 
   /// Looks for what is built past the faces of the boxes, against a built block in them. A box that
@@ -220,8 +285,12 @@ final class BoxReader {
 
   /// Whether something built stands at a place outside the boxes.
   private boolean goesOn(Position next) {
-    return boxes.stream().noneMatch(box -> holds(box, next))
-        && seen(next).filter(block -> !air(block) && !natural.test(block)).isPresent();
+    return boxes.stream().noneMatch(box -> holds(box, next)) && stands(next);
+  }
+
+  /// Whether the snapshot holds a built block at a place.
+  private boolean stands(Position at) {
+    return seen(at).filter(block -> !air(block) && !natural.test(block)).isPresent();
   }
 
   private static boolean holds(Box box, Position at) {
@@ -359,9 +428,10 @@ final class BoxReader {
 
   private List<String> notes() {
     var notes = new java.util.ArrayList<String>();
-    if (!boxes.equals(problem.boxes())) {
+    if (!drawn.equals(problem.boxes())) {
       notes.add("A box reaches past the site's bounds. Only what lies within them is read.");
     }
+    deeper().ifPresent(notes::add);
     if (rails > 0) {
       notes.add(
           "Blocks of track rail left out: "
@@ -399,6 +469,36 @@ final class BoxReader {
               + "). They are taken for ground and are not copied.");
     }
     return notes;
+  }
+
+  /// How much deeper the boxes were read than they were given, or nothing where none was.
+  private Optional<String> deeper() {
+    long most = 0;
+    long lowest = Long.MAX_VALUE;
+    int count = 0;
+    for (int i = 0; i < boxes.size(); i++) {
+      long by = drawn.get(i).min().y() - boxes.get(i).min().y();
+      if (by > 0) {
+        most = Math.max(most, by);
+        lowest = Math.min(lowest, boxes.get(i).min().y());
+        count++;
+      }
+    }
+    if (count == 0) {
+      return Optional.empty();
+    }
+    String what = count == 1 ? "the box, so it was" : count + " boxes, so they were";
+    String upTo = count == 1 ? "" : "up to ";
+    return Optional.of(
+        "What is built goes on through the floor of "
+            + what
+            + " read "
+            + upTo
+            + most
+            + (most == 1 ? " block" : " blocks")
+            + " deeper, down to y = "
+            + lowest
+            + ".");
   }
 
   private static String floorCut(List<Position> floor) {

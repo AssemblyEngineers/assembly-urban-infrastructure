@@ -2281,7 +2281,17 @@ two settings.
 - `name`, required: the name of the kit and of the type. A name that an element or a kit of the site
   already has stops the survey.
 - `kind`: `bridge`, `wall` or `tunnel`, where the guess is wrong. Only bridges are copied so far, and
-  a box that holds a wall or a tunnel stops and says so.
+  a box that holds a wall or a tunnel stops and says so. Studio asks only for the name and the area,
+  so there the way past a wrong guess is to draw the box around the bridge alone, with its deck and
+  its supports. A caller that starts the survey itself, from the command line through `ae serve`, can
+  pass `kind`.
+
+A box need not reach the ground. Where something built goes on through the floor of a box, as the
+supports do under a box drawn from the deck, the survey reads that box deeper over the same area
+until nothing built goes on below it, and the summary says how much deeper. It never reads a box
+wider or higher. It stops short where the site's bounds or the snapshot end, or where the boxes
+would hold more than the 8 million blocks that are read. Where it then sees that what is built goes
+on below, the summary says that the floor of the box cuts it.
 
 The survey reads the blocks in a fixed order.
 

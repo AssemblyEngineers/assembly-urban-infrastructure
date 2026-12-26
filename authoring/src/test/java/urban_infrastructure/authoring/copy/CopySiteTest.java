@@ -305,7 +305,8 @@ class CopySiteTest {
 
   @Test
   void aBoxWhoseFloorCutsTheSupportsSaysSoInAStopToo() {
-    var site = bridge(ground(), 8).surveyed(box(0, 5, -10, 40, 14, 10));
+    var site = bridge(ground(), 8).bounded(box(-32, 5, -32, 63, 64, 31));
+    site.surveyed(box(0, 5, -10, 40, 14, 10));
 
     String said = summary(site);
 

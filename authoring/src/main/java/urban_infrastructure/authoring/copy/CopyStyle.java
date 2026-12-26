@@ -161,7 +161,7 @@ public final class CopyStyle {
   }
 
   /// Ends the survey once its job is cancelled.
-  private static Runnable watch(Job job, Box box) {
+  static Runnable watch(Job job, Box box) {
     return () -> {
       if (job.cancelled()) {
         throw new Unreadable("The survey was cancelled.", box);

@@ -33,7 +33,8 @@ final class SurveySite {
   private final Map<String, String> settings = new LinkedHashMap<>(Map.of("name", "made"));
   private final Set<String> elements = new java.util.HashSet<>();
   private Box bounds = box(-32, -64, -32, 63, 64, 31);
-  private Box surveyed = box(0, -8, -8, 40, 16, 8);
+  private List<Box> surveyed = List.of(box(0, -8, -8, 40, 16, 8));
+  private Box missing;
 
   static Box box(long x, long y, long z, long toX, long toY, long toZ) {
     return new Box(new Position(x, y, z), new Position(toX, toY, toZ));
@@ -102,8 +103,14 @@ final class SurveySite {
     return this;
   }
 
-  SurveySite surveyed(Box box) {
-    surveyed = box;
+  SurveySite surveyed(Box... boxes) {
+    surveyed = List.of(boxes);
+    return this;
+  }
+
+  /// A part of the site that the snapshot does not hold.
+  SurveySite without(Box box) {
+    missing = box;
     return this;
   }
 
@@ -124,6 +131,15 @@ final class SurveySite {
     return declared.getFirst().surveyor().survey(problem(), job);
   }
 
+  private static boolean within(Box box, Position at) {
+    return at.x() >= box.min().x()
+        && at.x() <= box.max().x()
+        && at.y() >= box.min().y()
+        && at.y() <= box.max().y()
+        && at.z() >= box.min().z()
+        && at.z() <= box.max().z();
+  }
+
   static Job job() {
     return fake(Job.class, (proxy, method, arguments) -> false);
   }
@@ -133,7 +149,7 @@ final class SurveySite {
         SurveyProblem.class,
         (proxy, method, arguments) ->
             switch (method.getName()) {
-              case "boxes" -> List.of(surveyed);
+              case "boxes" -> surveyed;
               case "bounds" -> bounds;
               case "settings" -> record();
               case "world" -> world();
@@ -179,6 +195,9 @@ final class SurveySite {
         SnapshotWorld.class,
         (proxy, method, arguments) -> {
           var at = new Position((int) arguments[0], (int) arguments[1], (int) arguments[2]);
+          if (missing != null && within(missing, at)) {
+            throw new IllegalStateException("the snapshot does not hold " + at);
+          }
           BlockState state = blocks.getOrDefault(at, new BlockState("minecraft:air", Map.of()));
           return switch (method.getName()) {
             case "block" -> state.block();
