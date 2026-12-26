@@ -2713,6 +2713,11 @@ solve and that the solve gives the reason.
 and measures what they build, in [`tests/fixture_viaduct.py`](tests/fixture_viaduct.py) and as [the
 proof cases](tests/proof/README.md#solved-cases) say.
 
+`planTest` puts a road, a bridge, a tunnel, a wall, lamps and an earthwork on [one
+site](tests/proof/README.md#everything-on-one-site), solves them in one run, builds them and holds
+the built blocks of each to what it has to leave the others, in
+[`tests/fixture_everything.py`](tests/fixture_everything.py).
+
 `planTest` bores [tunnels](#tunnels) through ground of their own, in
 [`tests/fixture_tunnels.py`](tests/fixture_tunnels.py): straight, on a slant, curved, climbing and
 climbing around a curve, each built, solved again, moved and moved back. It bores the ridge of the
