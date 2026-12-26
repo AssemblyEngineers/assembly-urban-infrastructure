@@ -96,8 +96,9 @@ public abstract class StructureDesign {
     return alsoNatural();
   }
 
-  /// Whether the plan takes the other half of a two-block plant, which the structure covers one
-  /// half of, without keeping it: the half that stands where an earthwork is asked to put ground.
+  /// Whether the plan takes a two-block plant, which the structure covers one half of, without
+  /// keeping it, told by the other half. Such a plant stands where an earthwork is asked to put
+  /// ground, or to keep part of it clear.
   boolean givesUp(Position half) {
     return false;
   }

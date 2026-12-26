@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -48,6 +49,13 @@ final class TwoBlockPlants {
       }
     }
     return halves;
+  }
+
+  /// Both cells of each plant that has a half in one of some cells.
+  static List<Position> wholePlants(StructureContext context, List<Position> halves) {
+    return halves.stream()
+        .flatMap(at -> Stream.concat(Stream.of(at), partners(context, at).stream()))
+        .toList();
   }
 
   /// Whether a cell holds water, or the half of a plant whose other half does. The tree clearing
