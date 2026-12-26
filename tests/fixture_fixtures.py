@@ -1306,7 +1306,8 @@ def on_the_street(site, design):
 
 
 def solved_again_over_what_stands(ae, site, inputs, designs, summaries):
-    """Build the plan and solve again: the same answer, so that the next plan has no cell."""
+    """Build the plan and solve again: the same answer, so that the next plan has no cell. Give the
+    built inputs."""
     built = build(ae, site, inputs)
     assert fixture_bridge.solve_and_accept(ae, site, built, designs) == summaries
     event = run(ae, site, "plan", *built)[-1]
@@ -1314,6 +1315,7 @@ def solved_again_over_what_stands(ae, site, inputs, designs, summaries):
     assert {found["cause"] for found in event["findings"]} <= {"nothing_written", "sets_no_cells"}
     left = planned_cells(site / event["path"])
     assert left == [], (len(left), left[:4])
+    return built
 
 
 def lamps_on_a_street(runtime, target):
@@ -1597,7 +1599,7 @@ def flat(x, y, z):
     return "dirt" if y <= STREET_Y else "air"
 
 
-def street_site(site, corners, width, design, radius=(), street="yes"):
+def street_site(site, corners, width, design, radius=(), street="yes", more=""):
     """A flat site of 32 by 32 with a street of the stand-in road, and a design of fixtures beside
     it or none. Give the inputs."""
     fixture_bridge.prepare(site, design)
@@ -1607,7 +1609,7 @@ def street_site(site, corners, width, design, radius=(), street="yes"):
     line = ", ".join(f"[{x}, {y}, {z}]" for x, y, z in corners)
     (site / "road.ae").write_text(
         f"road road {{\n  line = [{line}]\n  radius = {list(radius)}\n  width = {width}\n"
-        f'  kit = "kits/street.aekit"\n  street = {street}\n}}\n'
+        f'  kit = "kits/street.aekit"\n  street = {street}\n{more}}}\n'
     )
     return fixture_bridge.selectors(site, block_at=flat)
 
@@ -1951,6 +1953,120 @@ def bollards_on_turned_towers(runtime, target):
     assert all((x, y - 1, z) in towers for x, y, z in posts), (sorted(posts), sorted(towers))
 
 
+# Lamps along the walks of a street 13 wide, whose posts stand in columns 11 and 21.
+ON_BOTH_WALKS = ("carries = road", "faces = road", "every = 8", "side = both", "offset = 5")
+
+
+def heads_over(cells, columns):
+    """Whether the lamps' heads are five over the lanes of a street along x, in the columns given,
+    every 8 blocks from x 2."""
+    head = shipped_kits.block_of(shipped_kits.read("plain_stone").roles["lamp_head"])[0]
+    heads = {(x, y, z) for (x, y, z), block in cells.items() if block == head}
+    expected = {(x, STREET_Y + 6, z) for x in (2, 10, 18, 26) for z in columns}
+    assert heads == expected, sorted(heads)
+
+
+def lamps_on_raised_walks_and_a_raised_median(runtime, target):
+    """Walks and a median one block over the lanes: a lamp beside the line, or on it, stands on top
+    of them, in the plan of a road that is not built and again over the built one."""
+    ae = runtime / "ae"
+    corners = ((2, STREET_Y, 16), (30, STREET_Y, 16))
+    single = fixtures("lamps", *ON_BOTH_WALKS, "part = lamp_single")
+    on_median = ("carries = road", "faces = road", "every = 8", "part = lamp_double")
+
+    for width, design, posts, heads, places in (
+        (13, single, (11, 21), (12, 20), 8),
+        (21, fixtures("lamps", *on_median), (16,), (15, 17), 4),
+    ):
+        with private_site(target) as site:
+            inputs = street_site(site, corners, width, design, street="raised")
+            summaries = fixture_bridge.solve_and_accept(ae, site, inputs, STREET_AND_LAMPS)
+            said = f"{places} of {places} places take a part." + CHECKED
+            assert summaries["lamps"] == said, summaries
+            cells, _ = planned(ae, site, inputs)
+            raised = {z for _, y, z in cells["road"] if y == STREET_Y + 1}
+            assert set(posts) <= raised, (posts, sorted(raised))
+            assert min(y for _, y, _ in cells["lamps"]) == STREET_Y + 2
+            heads_over(cells["lamps"], heads)
+            solved_again_over_what_stands(ae, site, inputs, STREET_AND_LAMPS, summaries)
+
+
+def lamps_at_slots_that_follow_no_section(runtime, target):
+    """A street that lays its deck cell by cell has slots that follow no section, with places
+    inside its raised walks: the lamps stand on the walks and face the lanes. A keep box over the
+    row takes it out, after which the element can be deleted."""
+    ae = runtime / "ae"
+    members = ("carries = road", "slot = lamps", "part = lamp_single", "faces = road")
+    design = fixtures("lamps", *members)
+    corners = ((2, STREET_Y, 16), (30, STREET_Y, 16))
+
+    with private_site(target) as site:
+        inputs = street_site(site, corners, 13, design, street="raised")
+        summaries = fixture_bridge.solve_and_accept(ae, site, inputs, STREET_AND_LAMPS)
+        slots = type_goldens.slots(solved_payload(site, "road", "solved"))
+        assert [(name, across, len(places)) for name, across, _, _, places in slots] == [
+            ("lamps_left", -5, 4),
+            ("lamps_right", 5, 4),
+        ], slots
+        assert summaries["lamps"] == "8 of 8 places take a part." + CHECKED, summaries
+        cells, _ = planned(ae, site, inputs)
+        assert min(y for _, y, _ in cells["lamps"]) == STREET_Y + 2
+        heads_over(cells["lamps"], (12, 20))
+        built = solved_again_over_what_stands(ae, site, inputs, STREET_AND_LAMPS, summaries)
+
+        box = f"{{ min = [0, {STREET_Y}, 0] max = [31, {STREET_Y + 10}, 31] }}"
+        (site / "bridge.ae").write_text(fixtures("lamps", *members, f"keep = [{{ box = {box} }}]"))
+        row = {"lamps": ("bridge.ae", STRUCTURE_FILES)}
+        fixture_bridge.solve_and_accept(ae, site, built, row)
+        emptied = build(ae, site, built, allowed=("nothing_written",))
+        now = cells_of_capture(site, emptied[3])
+        assert [now[at] for at in cells["lamps"]] == [AIR] * len(cells["lamps"])
+
+        (site / "bridge.ae").unlink()
+        (site / "data/solved/lamps.solved").unlink()
+        (site / "data/solved/lamps.formation").unlink()
+        shutil.rmtree(site / "data/stores/urban_infrastructure/lamps")
+        event = run(ae, site, "plan", *emptied)[-1]
+        assert event["event"] == "finished", event
+        assert planned_cells(site / event["path"]) == [], event
+
+
+def a_crossing_breaks_a_raised_walk(runtime, target):
+    """Another road wins eight stations of a street with raised walks. The first place past the
+    break stands on the walk and faces the lanes, and a sign with its board low over them is still
+    kept out of the clear height."""
+    ae = runtime / "ae"
+    low = ("carries = road", 'kit = "kits/signs.aekit"', "part = sign", "faces = road", "every = 8")
+    design = fixtures("lamps", *ON_BOTH_WALKS, "part = lamp_single")
+    design += fixtures("signs", *low, "side = both", "offset = 4")
+    designs = STREET_AND_LAMPS | {"signs": ("bridge.ae", STRUCTURE_FILES)}
+    corners = ((2, STREET_Y, 16), (30, STREET_Y, 16))
+
+    with private_site(target) as site:
+        crossed = "  crossed = [12, 19]\n"
+        inputs = street_site(site, corners, 13, design, street="raised", more=crossed)
+        (site / "data/kits/signs.aekit").write_text(SIGN_KIT)
+        summaries = fixture_bridge.solve_and_accept(ae, site, inputs, designs)
+        assert not [at for at in lanes_of(site) if 14 <= at[0] <= 21]
+        lamps = "6 of 8 places take a part. Skipped: no_roadway_there 2."
+        assert summaries["lamps"].startswith(lamps), summaries
+        signs = "0 of 8 places take a part. Skipped: in_roadway 6, no_roadway_there 2."
+        assert summaries["signs"].startswith(signs), summaries
+
+        event = run(ae, site, "plan", *inputs)[-1]
+        assert event["event"] == "finished", event
+        found = [(found["cause"], found["name"]) for found in event["findings"]]
+        assert found == [("sets_no_cells", "signs")], event
+        cells = {
+            tuple(cell["at"]): cell.get("to", AIR)["block"]
+            for cell in planned_cells(site / event["path"])
+            if cell["owner"]["element"] == "lamps"
+        }
+        head = shipped_kits.block_of(shipped_kits.read("plain_stone").roles["lamp_head"])[0]
+        past = {at for at, block in cells.items() if block == head and at[0] == 26}
+        assert past == {(26, STREET_Y + 6, 12), (26, STREET_Y + 6, 20)}, sorted(cells)
+
+
 FIXTURE_CHECKS = (
     pylons_along_a_path,
     bollards_beside_a_road,
@@ -2000,4 +2116,7 @@ FIXTURE_CHECKS = (
     two_armed_lamps_on_the_median_of_an_avenue,
     the_lanes_of_a_street_are_the_columns_it_laid,
     a_road_that_a_crossing_took_keeps_its_names,
+    lamps_on_raised_walks_and_a_raised_median,
+    lamps_at_slots_that_follow_no_section,
+    a_crossing_breaks_a_raised_walk,
 )

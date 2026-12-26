@@ -45,11 +45,20 @@ public final class Engine implements Component {
   public static final Name KIT = new Name("kit");
 
   /// Whether the road is a street, which saves the columns of its surface as its lanes: `no`, the
-  /// word at 0, `yes`, or [#TAKEN]. The kit draws the walks and the median of a street as its edge.
+  /// word at 0, `yes`, [#TAKEN] or [#RAISED]. The kit draws the walks and the median of a street as
+  /// its edge.
   public static final Name STREET = new Name("street");
 
   /// The word `taken` of [#STREET]: a crossing took the whole width, so the road lays no block.
   public static final int TAKEN = 2;
+
+  /// The word `raised` of [#STREET]: a street with a second block on its walks and median, and a
+  /// slot along each walk.
+  public static final int RAISED = 3;
+
+  /// The first and the last station of a street where another road wins, so that it lays nothing
+  /// there.
+  public static final Name CROSSED = new Name("crossed");
 
   /// The role of the surface of the deck.
   public static final Role SURFACE = role("deck", SpatialClass.SURFACE);
@@ -69,7 +78,8 @@ public final class Engine implements Component {
                 Member.optional(RADIUS, Member.Type.INTEGERS),
                 new Member(WIDTH, Member.Type.INTEGER),
                 Member.kitFile(KIT),
-                Member.optional(Member.choice(STREET, "no", "yes", "taken")),
+                Member.optional(Member.choice(STREET, "no", "yes", "taken", "raised")),
+                Member.optional(CROSSED, Member.Type.INTEGERS),
                 Member.solvedDataFile(FORMATION),
                 Member.solvedDataFile(SOLVED)),
             List.of(),

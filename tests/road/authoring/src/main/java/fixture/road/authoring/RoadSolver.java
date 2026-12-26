@@ -11,6 +11,7 @@ import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -123,6 +124,9 @@ final class RoadSolver implements Solver {
 
     var cleared = new ArrayList<Position>();
     Map<Position, LoweredCell> deck = taken ? Map.of() : laidDeck(problem);
+    if (design.street() > 0) {
+      deck = streetDeck(design, course, deck);
+    }
     GroundHistory history = claim(problem, design, formation, deck, cleared);
     ByteBuffer solved =
         design.street() > 0
@@ -137,6 +141,29 @@ final class RoadSolver implements Solver {
         List.of(history.encode(solved), ground.found().file()),
         List.of(),
         List.of(new SolvedMember(new Name("solved"), solved)));
+  }
+
+  /// What a street lays of its deck: nothing at the stations where another road wins, and with
+  /// raised walks a second block on each cell of the walks and the median.
+  private static Map<Position, LoweredCell> streetDeck(
+      Design design, Course course, Map<Position, LoweredCell> deck) {
+    var firstStations = course.firstStations();
+    var cells = new LinkedHashMap<Position, LoweredCell>();
+    deck.entrySet().stream()
+        .sorted(Map.Entry.comparingByKey(ORDER))
+        .forEach(cell -> {
+          Position at = cell.getKey();
+          var column = new Position(at.x(), 0, at.z());
+          if (design.crossedAt(course.stationOf(column, firstStations))) return;
+
+          cells.put(at, cell.getValue());
+          boolean walk =
+              cell.getValue().part().filter(part -> part.role().equals(Engine.EDGE)).isPresent();
+          if (walk && design.street() == Engine.RAISED) {
+            cells.put(new Position(at.x(), at.y() + 1, at.z()), cell.getValue());
+          }
+        });
+    return cells;
   }
 
   /// The cells of the deck as the Engine lays them.
