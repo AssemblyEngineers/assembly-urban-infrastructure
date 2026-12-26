@@ -114,12 +114,6 @@ final class FixtureSolver implements Solver {
     cells.addAll(changes.cells());
 
     Map<Position, LoweredCell> lowered = checked(layout, watered.lowered());
-    Set<Position> removed = changes.removed();
-    var own = new HashSet<Position>();
-    Stream.concat(lowered.keySet().stream(), removed.stream())
-        .filter(at -> record.owns(at) || record.wetted(at))
-        .forEach(own::add);
-    own.addAll(changes.cover());
     List<CheckClearance> roads =
         spots.roadway().isEmpty()
             ? List.of()
@@ -130,7 +124,7 @@ final class FixtureSolver implements Solver {
                 CheckKind.FIXTURES,
                 limits.keepOut(),
                 lowered,
-                removed,
+                changes.removed(),
                 declared(problem, layout),
                 new CheckWorld(
                     before,
@@ -142,7 +136,7 @@ final class FixtureSolver implements Solver {
                 Set.of(),
                 spots.host().keySet(),
                 Set.of(),
-                own,
+                own(record, changes, lowered.keySet()),
                 changes.cleared(),
                 changes.flooded(),
                 Stream.concat(watered.standing().stream(), changes.flooded().stream())
@@ -168,6 +162,18 @@ final class FixtureSolver implements Solver {
         List.of(record.encode(file)),
         List.of(),
         List.of(new SolvedMember(StructureMembers.FORMATION.name(), formation)));
+  }
+
+  /// The cells that the check counts as the element's own: those it lays or takes away where the
+  /// ground history says that it built or wetted them, and the cover that goes with them.
+  private static Set<Position> own(
+      StructureRecord record, FixtureChanges changes, Set<Position> laid) {
+    var own = new HashSet<Position>();
+    Stream.concat(laid.stream(), changes.removed().stream())
+        .filter(at -> record.owns(at) || record.wetted(at))
+        .forEach(own::add);
+    own.addAll(changes.cover());
+    return own;
   }
 
   /// The spots that have been found to pour water out.
