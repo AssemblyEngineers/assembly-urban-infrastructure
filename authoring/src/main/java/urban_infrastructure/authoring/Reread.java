@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.ElementArea;
 import org.assemblyengine.authoring.api.ElementAreaPath;
@@ -56,6 +57,16 @@ record Reread(Problem problem, Map<Position, BlockState> shown) implements Probl
   @Override
   public Lowering lower(List<Form> forms) {
     return problem.lower(forms);
+  }
+
+  @Override
+  public Set<Position> ownBlocks(List<Position> positions) {
+    return problem.ownBlocks(positions);
+  }
+
+  @Override
+  public List<Name> namedBy(Name member) {
+    return problem.namedBy(member);
   }
 
   @Override

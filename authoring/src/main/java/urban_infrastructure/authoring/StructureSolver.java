@@ -210,7 +210,8 @@ public final class StructureSolver implements Solver {
         given(design.summary(layout, changes.trees()), "StructureDesign.summary()")
             + given(design.positionsTold(problem.element()), "StructureDesign.positionsTold()")
             + given(design.checked(report), "StructureDesign.checked()")
-            + StructureBlocks.unsupported(problem.world(), changes.unsupported());
+            + StructureBlocks.unsupported(problem.world(), changes.unsupported())
+            + StructureBlocks.kept(problem.world(), changes.kept());
     return solution(summary, file, formation, record.encode(file));
   }
 

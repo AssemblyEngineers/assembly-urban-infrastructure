@@ -15,11 +15,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Lowering;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -703,6 +705,176 @@ final class BridgeRecordTest {
     assertEquals(
         Set.of(low, high),
         expecting(again).stream().map(SolvedCell::at).collect(Collectors.toSet()));
+  }
+
+  /// A bridge whose every block is a log, with one trunk where a pier of it stands.
+  private static BridgeSite pierInATrunk() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.relaid = BridgeRecordTest::ofLogs;
+    trunk(site, 16, 0, 41, 66);
+    site.blocks.put(new Position(16, 67, 0), "minecraft:oak_leaves");
+    return site;
+  }
+
+  private static void moveTo(BridgeSite site, long z) {
+    site.bridge.put("path", List.of(new Position(0, 64, z), new Position(40, 64, z)));
+  }
+
+  /// The cells of the trunk at x 16 that still hold a log.
+  private static List<Long> logs(BridgeSite site) {
+    return LongStream.rangeClosed(41, 66)
+        .filter(y -> site.block(16, y, 0).equals("minecraft:oak_log"))
+        .boxed()
+        .toList();
+  }
+
+  @Test
+  void asksNothingOfTheEngineBeforeAPlanIsBuilt() {
+    BridgeSite site = pierInATrunk();
+    site.accept(site.solved());
+
+    site.accept(site.solved());
+
+    assertEquals(List.of(), site.askedOwn);
+  }
+
+  @Test
+  void takesItsLogsAlongAfterAMoveThatWasNeverBuilt() {
+    BridgeSite site = built(pierInATrunk());
+    moveTo(site, 10);
+    site.accept(site.solved());
+    moveTo(site, 20);
+
+    site.build(site.accept(site.solved()));
+
+    assertEquals(List.of(), logs(site));
+  }
+
+  @Test
+  void leavesItsLogsInATrunkThatAnEarthworkMayPutBack() {
+    BridgeSite site = built(pierInATrunk());
+    site.fittedBy.add(new Name("land"));
+    moveTo(site, 10);
+
+    Solution moved = site.solved();
+    site.build(site.accept(moved));
+
+    assertTrue(
+        logs(site).containsAll(LongStream.rangeClosed(41, 63).boxed().toList()),
+        logs(site).toString());
+    assertTrue(moved.summary().contains(" blocks of its own stay in the trunk"), moved.summary());
+    // A log that stays is where it first was, so no claim owes it to anybody.
+    assertEquals(
+        List.of(),
+        Formation.decode(moved.others().getFirst().data()).claims().stream()
+            .filter(claim -> claim.x() == 16 && claim.z() == 0 && claim.fromY() <= 50)
+            .filter(claim -> claim.toY() >= 50 && claim.holding() == Formation.Holding.OWED)
+            .toList());
+  }
+
+  @Test
+  void takesItsLogsAlongWhereItsPlanWasBuiltInPart() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.relaid = BridgeRecordTest::ofLogs;
+    trunk(site, 16, 0, 41, 66);
+    site.blocks.put(new Position(16, 67, 0), "minecraft:oak_leaves");
+    site.build(site.accept(site.solved()));
+    // The part past x 20 is not built, so some cells of the plan still show the air that was there.
+    site.changes().keySet().stream().filter(at -> at.x() > 20).forEach(site::demolish);
+    moveTo(site, 20);
+
+    site.build(site.accept(site.solved()));
+
+    assertEquals(List.of(), logs(site));
+  }
+
+  @Test
+  void leavesTheLogsThatTheEngineCannotTellWhereItsPlanWasBuiltInPart() {
+    BridgeSite site = built(pierInATrunk());
+    site.changes().keySet().stream().filter(at -> at.x() > 20).forEach(site::demolish);
+    site.receipts = false;
+    moveTo(site, 20);
+
+    site.build(site.accept(site.solved()));
+
+    assertEquals("minecraft:oak_log", site.block(16, 64, 0), "the deck's cell is a trunk's");
+  }
+
+  @Test
+  void solvesAgainOverALogOfItsOwnThatSomebodyTookOutOfATrunk() {
+    BridgeSite site = built(pierInATrunk());
+    var taken = new Position(16, 64, 0);
+    site.put(taken, new BlockState("minecraft:air", Map.of()));
+
+    site.build(site.accept(site.solved()));
+    String again = site.block(16, 64, 0);
+    moveTo(site, 20);
+    site.build(site.accept(site.solved()));
+
+    assertEquals("minecraft:oak_log", again);
+    assertEquals(List.of(), logs(site));
+  }
+
+  @Test
+  void keepsItsClaimOnATrunkWhoseLeafItsHostClaims() throws IOException {
+    BridgeSite site = carrying();
+    var claims = Formation.builder();
+    // A trunk in a pier's column, with a leaf over it that the road claims as part of its deck.
+    trunk(site, 16, 0, 48, 57);
+    site.blocks.put(new Position(16, 58, 0), "minecraft:oak_leaves");
+    claims.hold(16, 0, 58, 58, new BlockState("minecraft:oak_leaves", Map.of()));
+    var bytes = new ByteArrayOutputStream();
+    claims.writeTo(bytes);
+    site.roadFiles.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+    Solved solved = site.accept(site.solved());
+    site.build(solved);
+    var felled = new Position(16, 52, 0);
+
+    Solution again = site.solved();
+
+    assertEquals("minecraft:oak_log", claimed(again, felled));
+  }
+
+  @Test
+  void claimsAirOverATreeInTheCellsThatItEmptiesOnceItIsLowered() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    trunk(site, 12, 0, 41, 68);
+    site.blocks.put(new Position(12, 69, 0), "minecraft:oak_leaves");
+    site.bridge.put("path", List.of(new Position(0, 66, 0), new Position(40, 66, 0)));
+    built(site);
+    moveTo(site, 0);
+
+    Solution lowered = site.solved();
+
+    assertEquals("minecraft:air", claimed(lowered, new Position(12, 66, 0)));
+  }
+
+  @Test
+  void claimsAirWhereItsDeckTookTheLeavesAndVinesOfAFelledTree() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    trunk(site, 12, 0, 41, 63);
+    var leaf = new Position(13, 64, 0);
+    var vine = new Position(14, 64, 0);
+    site.blocks.put(new Position(12, 64, 0), "minecraft:oak_leaves");
+    site.blocks.put(leaf, "minecraft:oak_leaves");
+    site.blocks.put(vine, "minecraft:vine");
+    built(site);
+
+    Solution again = site.solved();
+
+    assertEquals("minecraft:air", claimed(again, leaf));
+    assertEquals("minecraft:air", claimed(again, vine));
+  }
+
+  @Test
+  void claimsAirOverAFelledTreeInTheBuiltPartOfItsPlan() {
+    BridgeSite site = built(pierInATrunk());
+    site.changes().keySet().stream().filter(at -> at.x() > 20).forEach(site::demolish);
+    var deck = new Position(16, 64, 0);
+
+    Solution again = site.solved();
+
+    assertEquals("minecraft:air", claimed(again, deck));
   }
 
   /// A kit every block of which is a log.

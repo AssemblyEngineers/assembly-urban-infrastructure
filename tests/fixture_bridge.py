@@ -7,7 +7,9 @@ worlds of the gate case and of the proof case `piers-in-water`.
 """
 
 import json
+from types import SimpleNamespace
 
+import fixture_apply
 from fixture_acceptance import accept_solution, solved_payload
 from fixture_ae import run, solve_stale
 from fixture_capture import (
@@ -841,6 +843,66 @@ def a_tree_only_the_bridge_felled(runtime, target):
             settle_and_build(ae, site, inputs, designs)
 
 
+def its_own_logs_in_a_felled_trunk(runtime, target):
+    """Piers of logs stand in the trunks of trees of the kind that they felled. Where a trunk block
+    was there already, no plan wrote it, so it reads as the tree's. The bridge knows it for its own
+    by the blocks that a plan of its wrote beside it, which only the receipts of an apply tell. So
+    it takes the logs along after a move that was solved and never built, and it sets a log again
+    that somebody took out."""
+    ae = runtime / "ae"
+    designs = {"arch": ("bridge.ae", BRIDGE_FILES)}
+
+    def piers(z):
+        return own("arch", z, "type = std_piers", 'kit = "kits/logs.aekit"', first=3, last=44)
+
+    def solve(site, inputs, design):
+        (site / "bridge.ae").write_text(design)
+        solve_and_accept(ae, site, inputs, designs)
+
+    def build(site, inputs, design):
+        solve(site, inputs, design)
+        event = run(ae, site, "plan", *inputs)[-1]
+        assert event["event"] == "finished" and event["findings"] == [], event
+        placed = {tuple(c["at"]): c.get("to", AIR) for c in planned_cells(site / event["path"])}
+        fixture_apply.apply(SimpleNamespace(ae=ae, site=site, inputs=inputs), event["plan_id"])
+        return with_hand_built(site, inputs, placed)
+
+    standing = tree(12, 10, bowl_top(12), 14) | tree(20, 10, bowl_top(20), 14)
+    trunks = sorted(at for at, block in standing.items() if block == "oak_log")
+
+    def logs(site, inputs):
+        captured = json.loads((site / ".ae/snapshots" / (inputs[3] + ".json")).read_bytes())
+        return [at for at in trunks if block_in(captured, at) == "minecraft:oak_log"]
+
+    with private_site(target) as site:
+        prepare(site, piers(10))
+        declared = site / "site.ae"
+        narrow = "max = [31, 8, 31]"
+        assert narrow in declared.read_text()
+        declared.write_text(declared.read_text().replace(narrow, "max = [47, 8, 31]"))
+        kit = (shipped_kits.KITS / "plain_stone.aekit").read_text()
+        for role, block in (("pier", "stone_bricks"), ("footing", "cobblestone")):
+            line = f'{role} = "minecraft:{block}"'
+            assert line in kit, line
+            kit = kit.replace(line, f'{role} = "minecraft:oak_log"')
+        (site / "data/kits").mkdir(parents=True, exist_ok=True)
+        (site / "data/kits/logs.aekit").write_text(kit.replace("kit plain_stone ", "kit logs "))
+        inputs = selectors(site, standing, bowl, chunks_x=3)
+
+        inputs = build(site, inputs, piers(10))
+        of_piers = logs(site, inputs)
+        assert of_piers, "no pier stands in a trunk"
+
+        taken = of_piers[len(of_piers) // 2]
+        inputs = with_hand_built(site, inputs, {taken: AIR})
+        inputs = build(site, inputs, piers(10))
+        assert logs(site, inputs) == of_piers, (taken, logs(site, inputs))
+
+        solve(site, inputs, piers(17))
+        inputs = build(site, inputs, piers(26))
+        assert not logs(site, inputs), logs(site, inputs)
+
+
 def block_in(snapshot, at):
     """The block that a capture holds at a position."""
     x, y, z = at
@@ -1574,6 +1636,7 @@ BRIDGE_CHECKS = (
     changes_under_torches,
     a_tree_an_earthwork_felled_too,
     a_tree_only_the_bridge_felled,
+    its_own_logs_in_a_felled_trunk,
     arches_solved_again_save_the_same_bytes,
     open_ends_and_legs_in_the_air,
     a_low_beam_and_a_gap,

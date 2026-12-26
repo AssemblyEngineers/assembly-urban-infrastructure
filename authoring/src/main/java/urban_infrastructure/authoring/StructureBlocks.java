@@ -79,6 +79,22 @@ final class StructureBlocks {
         + ". The plan judges them.";
   }
 
+  /// What a summary adds where logs of the element's own stay in the trunk of a felled tree, for an
+  /// earthwork that fits it to find there. Empty where there is none.
+  ///
+  /// @param cells the cells of those logs, in the order that says which is first
+  static String kept(SnapshotWorld world, List<Position> cells) {
+    if (cells.isEmpty()) {
+      return "";
+    }
+    Position at = cells.getFirst();
+    String first = block(world, at).orElseThrow().block() + " at " + told(at);
+    String where = " in the trunk of a felled tree, which an earthwork may put back, ";
+    return cells.size() == 1
+        ? " 1 block of its own stays" + where + "the " + first + "."
+        : " " + cells.size() + " blocks of its own stay" + where + "the first the " + first + ".";
+  }
+
   /// A cell as a reason names it.
   static String told(Position at) {
     return "[" + at.x() + ", " + at.y() + ", " + at.z() + "]";

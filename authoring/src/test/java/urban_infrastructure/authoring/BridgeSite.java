@@ -7,11 +7,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
@@ -85,6 +87,18 @@ final class BridgeSite {
 
   /// The blocks that accepted plans have written, with their states.
   private final Map<Position, BlockState> built = new HashMap<>();
+
+  /// What accepted plans last wrote in each cell that they changed, as the Engine's index has it.
+  private final Map<Position, BlockState> wrote = new HashMap<>();
+
+  /// Whether the Engine has the receipts that it tells the bridge's own blocks from.
+  boolean receipts = true;
+
+  /// The elements that name the structure in `fits`, as the Engine tells them.
+  final List<Name> fittedBy = new ArrayList<>();
+
+  /// The cells asked about as the bridge's own, a list for each question.
+  final List<List<Position>> askedOwn = new ArrayList<>();
 
   /// The properties that the Engine's lowering gives a block beyond what the kit says, by id. A
   /// part of such a block lowers to it, where the others lower to a stand-in.
@@ -191,18 +205,23 @@ final class BridgeSite {
   void build(Solved solved) {
     var laid = solved.cells().stream().filter(cell -> cell.expected() == null).toList();
     var lowered = (Lowered) asLowered(StructureForms.forms(solved.line().sweep(), laid));
-    lowered
-        .cells()
-        .forEach((at, cell) -> cell.part().ifPresent(part -> built.put(at, cell.state())));
+    lowered.cells().forEach((at, cell) -> cell.part().ifPresent(part -> write(at, cell.state())));
     for (SolvedCell cell : solved.cells()) {
       if (cell.expected() == null) {
         continue;
       }
       assert state(cell.at()).block().equals(cell.expected().block()) : cell.at();
-      built.put(
+      write(
           cell.at(),
           cell.part() == null ? new BlockState("minecraft:air", Map.of()) : cell.part().content());
     }
+  }
+
+  private void write(Position at, BlockState state) {
+    if (!state(at).equals(state)) {
+      wrote.put(at, state);
+    }
+    built.put(at, state);
   }
 
   /// Puts a block in a cell of the world as it now is, as the game or a player does.
@@ -299,6 +318,8 @@ final class BridgeSite {
               case "world" -> snapshot();
               case "lower" -> asLowered(forms(arguments[0]));
               case "builders" -> answered((List<?>) arguments[0]);
+              case "ownBlocks" -> own((List<?>) arguments[0]);
+              case "namedBy" -> List.copyOf(fittedBy);
               default -> throw new AssertionError(name);
             });
   }
@@ -313,6 +334,14 @@ final class BridgeSite {
     var answered = new LinkedHashMap<Position, Builder>();
     cells.stream().filter(builders::containsKey).forEach(at -> answered.put(at, builders.get(at)));
     return answered;
+  }
+
+  private Set<Position> own(List<?> positions) {
+    List<Position> cells = positions.stream().map(Position.class::cast).toList();
+    askedOwn.add(cells);
+    return cells.stream()
+        .filter(at -> receipts && state(at).equals(wrote.get(at)))
+        .collect(Collectors.toCollection(LinkedHashSet::new));
   }
 
   @SuppressWarnings("unchecked")

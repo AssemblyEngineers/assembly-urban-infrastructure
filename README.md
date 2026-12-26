@@ -1581,7 +1581,9 @@ either, since an earthwork would cut the hill back from it.
 
 The formation also claims every cell that the bridge fills, with the block that was there before,
 so that an earthwork that lists the bridge in `fits` can be solved again once the bridge is built.
-Such an earthwork is solved after it.
+Such an earthwork is solved after it. Where that block was a log, a leaf or a vine and the bridge
+has felled or cut it, the claim is air. It stays the block where the carried element claims a block
+of the same tree, so that the earthwork finds the tree whole.
 
 The lowerer lays out nothing. It reads the two saved files and refuses with `missing_solution` or
 `stale_solution`. `ae plan` reports for each bridge the supports placed, moved and left out, the
@@ -1610,7 +1612,8 @@ cannot be told apart from it and goes with it, as with Earthworks.
 
 A felled tree, a plant cleared from the room over the deck and a cut leaf do not come back when the
 bridge later moves, and neither does a log or leaf of that tree in a cell where the bridge built. An
-earthwork that felled the same tree puts all of it back, those cells with the rest. One that is
+earthwork that felled the same tree puts all of it back, those cells with the rest, but a tree
+whose leaves the bridge only cut comes back with holes where they were. An earthwork that is
 added after the bridge is built did not fell it and brings nothing of it back, not even a bare
 trunk. For that the bridge has to be solved again between its plan and the earthwork's first solve.
 `ae solve --stale` does it in that order. An earthwork that is solved alone before then still saves
@@ -1620,6 +1623,16 @@ snow from the crown of a felled tree. Of a plant of two blocks that it covers on
 the other too, and leaves water there where the plant stood in water. Snow or another natural block
 that the plan would leave on nothing is cleared. Only what the bridge set counts as its own, so a
 tree or a plant that has come to stand on it since is cleared like any other.
+
+A log of the bridge's own where a log of the same kind stood, as with piers of logs in a felled
+trunk, looks like the tree's. The bridge knows it for its own once the last plan looks built.
+Before that, after a move that was never built or a plan that was applied in part, it goes by what
+the Engine's receipts say the bridge's plans wrote, and by the blocks beside those where the trunk
+block stood already. Without the receipts such a log stays where it is.
+
+Where such a log is the very block that the trunk had there, an earthwork that puts the tree back
+writes nothing in its cell. So while an earthwork lists the bridge in `fits`, the log stays when
+the bridge moves away, and the review says how many stay and names the first.
 
 The solver keeps the ground that the bridge covers in
 `data/stores/urban_infrastructure/<name>/ground.aeground`, in Earthworks' format, bound to the

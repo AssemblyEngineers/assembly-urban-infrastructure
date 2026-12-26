@@ -20,6 +20,7 @@ import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Firmness;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -43,19 +44,24 @@ import urban_infrastructure.StructureRoles;
 /// @param unsupported the blocks that are not the structure's and that would lose what holds them,
 ///   the first of them by x, then z, then y in front. They stay, and the plan judges them
 /// @param cover the cells of the [snow and plants][GroundCover] that go with what the plan writes
+/// @param kept the logs of the structure's own that stay, where an earthwork may put a tree back
 record StructureChanges(
     List<SolvedCell> cells,
     Set<Position> cleared,
     Set<Position> flooded,
     List<Position> trees,
     List<Position> unsupported,
-    Set<Position> cover) {
+    Set<Position> cover,
+    List<Position> kept) {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
           .thenComparingLong(Position::z)
           .thenComparingLong(Position::y);
 
   private static final BlockState AIR = new BlockState("minecraft:air", Map.of());
+
+  /// The member in which an earthwork names the structures that it fits.
+  private static final Name FITS = new Name("fits");
 
   /// What stands for a block that the host of a carried deck is still to lay: any whole block.
   private static final BlockState LAID = new BlockState("minecraft:stone", Map.of());
@@ -122,8 +128,10 @@ record StructureChanges(
       }
     }
     requireOwnBlocksOffTheCarriedDeck(context, changes.restorations());
+    var trunk = new TreeMap<Position, BlockState>(ORDER);
     giveBack(record, cells, changes.restorations());
-    takeItsOwnLogs(context, record, cells, set.keySet());
+    takeItsOwnLogs(context, record, cells, set.keySet(), trunk);
+    List<Position> kept = leftInTrunks(context, record, cells, trunk);
     // Plants go before the Engine is asked, so that it sees them gone, and again after for those on
     // what rested on nothing.
     var cover = new TreeSet<Position>(ORDER);
@@ -134,7 +142,7 @@ record StructureChanges(
     cleared.addAll(cover);
     flood(cells, flooded, water);
     return new StructureChanges(
-        List.copyOf(cells.values()), cleared, flooded, trees, unsupported, cover);
+        List.copyOf(cells.values()), cleared, flooded, trees, unsupported, cover, kept);
   }
 
   /// Takes the [plants][GroundCover] on what the plan takes or replaces, but for those on the
@@ -234,11 +242,14 @@ record StructureChanges(
 
   /// Takes the logs of the structure's own that the history lets go, as part of a felled tree,
   /// which does not come back. An earthwork that felled the same tree puts them back with the rest.
+  ///
+  /// @param trunk takes the cells that hold the very block of their trunk, for [#leftInTrunks]
   private static void takeItsOwnLogs(
       StructureContext context,
       StructureRecord record,
       Map<Position, SolvedCell> cells,
-      Set<Position> set) {
+      Set<Position> set,
+      Map<Position, BlockState> trunk) {
     for (Position at : record.leftOfItsOwn(set)) {
       if (cells.containsKey(at) || context.carried().contains(at)) {
         continue;
@@ -249,9 +260,35 @@ record StructureChanges(
               .world()
               .blockState(
                   Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z()));
+      if (record.heldBefore(at, log)) {
+        trunk.put(at, log);
+      } else {
+        record.owe(at, log);
+        cells.put(at, new SolvedCell(at, log, null));
+      }
+    }
+  }
+
+  /// Empties the felled cells that still hold the very block of their trunk, unless an earthwork
+  /// fits the structure. Such an earthwork takes the block for the trunk and writes nothing there,
+  /// so to take it would leave the tree that comes back with a gap, which stops the earthwork's
+  /// solve for good. A cell that stays is owed to nobody, since it holds what it first held.
+  ///
+  /// @return the cells of the logs that stay
+  private static List<Position> leftInTrunks(
+      StructureContext context,
+      StructureRecord record,
+      Map<Position, SolvedCell> cells,
+      Map<Position, BlockState> trunk) {
+    // Asked only where the answer counts, since an element that comes to fit makes the file stale.
+    if (!trunk.isEmpty() && !context.problem().namedBy(FITS).isEmpty()) {
+      return List.copyOf(trunk.keySet());
+    }
+    trunk.forEach((at, log) -> {
       record.owe(at, log);
       cells.put(at, new SolvedCell(at, log, null));
-    }
+    });
+    return List.of();
   }
 
   /// Refuses a carried deck that lies on blocks of the structure's own, as when a structure on its
