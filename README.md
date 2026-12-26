@@ -1989,8 +1989,7 @@ tunnel adit {
 ```
 
 `type` is a tunnel type, `std_bored` by default. Its `method` says how the tunnel is built:
-`bored`, `covered` or `either`. Portals are not built yet: both ends are left flush, whatever portal
-the type gives.
+`bored`, `covered` or `either`. Each open end gets the type's [portal](#tunnel-portals).
 
 The clear space starts one block over the line, so a path gives the floor that traffic stands on, and
 a tunnel that carries a road takes the road's heights. The lining goes round it in the layers of
@@ -2024,9 +2023,9 @@ the roof up. Nothing is passed over there, since the ground over a gap would han
 A solve stops for these, and names the block or the stations:
 
 * a station with less cover than `min_cover`, water or an open pit over a thin roof of a bore among
-  them. The stop names what cut the count short. A covered station stops only where no earthwork can
-  make the cover up: where natural ground lies over a gap above its roof, or where a road in
-  `crosses` passes too close over it
+  them, but for the [approach](#tunnel-portals) at a bored end. The stop names what cut the count
+  short. A covered station stops only where no earthwork can make the cover up: where natural ground
+  lies over a gap above its roof, or where a road in `crosses` passes too close over it
 * a block that somebody built where the lining or the clear space would be. Where such a block is
   ground on this site, list it in `extra_natural` of `settings earthworks`, which also makes it bear
   for supports across the site
@@ -2057,6 +2056,64 @@ have to be rolled back before anything on the site can be planned again.
 
 An earthwork that fits a tunnel is not told to keep the ground over it. A pad or a cut that goes over
 the tunnel can leave less than `min_cover`, and the tunnel's next solve then stops at that station.
+
+### Tunnel portals
+
+Each open end of a tunnel gets a headwall, a collar or the drawn `portal_section` of its type, or
+nothing for `flush`. [Types](docs/types.md#portals) says where a portal stands and what it is made
+of. The review names the station of the line at each portal and how many stations are left to the
+approach. A bored line may run well past the hill at both ends: what it leaves out there is the cut.
+
+```text
+tunnel tube {
+  path = [[4, -56, 24], [123, -56, 24]]
+  clear_width = 5
+}
+
+earthwork west {
+  areas = [{ box = { min = [0, -62, 0] max = [63, -12, 47] } }]
+  cut_slope = 1
+  fill_slope = 1
+  fits = [tube]
+}
+
+earthwork east {
+  areas = [{ box = { min = [64, -62, 0] max = [127, -12, 47] } }]
+  cut_slope = 1
+  fill_slope = 1
+  fits = [tube]
+}
+```
+
+The tunnel's `formation` asks an earthwork that lists it in `fits` for:
+
+* The ground over each portal and behind it as it is, as wide as the portal, so that nothing there is
+  cut.
+* The floor level over the approach, and two stations past a portal where no station was left out. It
+  is the line for a path of its own and a block under the deck for a carried road. The faces are on
+  the sides of the tunnel and of the held ground, and the earthwork's slopes widen the cutting from
+  there.
+* At a covered end, the earthwork fills behind the portal and keeps the mouth open. The tunnel asks
+  only where the ground is at the floor or higher.
+
+The station of each portal does not move when the tunnel is built or when the approach is cut: it is
+read from the ground as it was before the tunnel, in the columns that the tunnel holds.
+
+What the Areas have to hold:
+
+* The cutting. An outer column of an Area keeps its height, so between the approach and the edge of
+  the Area there must be room for the cut to climb back to the ground: a difference of `h` blocks at
+  `cut_slope` `s` takes `h / s` columns. Without it, the earthwork stops with "The slopes cannot
+  meet here".
+* A boundary between two Areas goes where the hill stays as it is, between the portals and past the
+  ground they hold, or the rows beside it cannot be met.
+* A cliff that stays needs `cut_slope` and `fill_slope` of at least its height, such as 32. Where the
+  ground before it is already at the floor, leave the earthwork out.
+
+A tunnel that is moved a little, onto its own cutting, is solved with that cutting in the ground,
+since the earthwork gives it back only when the move is built. Its portals can then stand further in,
+or the earthwork stops with "The slopes cannot meet here". Move the line clear of the old cutting, or
+roll back the plans that built the portals before you solve again.
 
 ### Covered tunnels
 

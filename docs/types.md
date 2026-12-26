@@ -1078,8 +1078,7 @@ else: the stations in a row where the bore itself runs through a void.
 
 The [`tunnel`](../README.md#tunnels) kind bores a type with `method = bored`, builds a type with
 `method = covered` as a [box under restored ground](../README.md#covered-tunnels), and chooses
-between the two by station for `either`. It does not build portals yet, so both ends are left
-flush.
+between the two by station for `either`, and builds a [portal](#portals) at each open end.
 
 ### Lining
 
@@ -1163,10 +1162,29 @@ the earthwork outside. A `collar` is a ring around the mouth one block longer th
 tunnel that comes out of a cliff. `flush` ends the lining at the ground and builds nothing more. The
 solver finds where a portal stands, so a type cannot say.
 
+A bored end is left out from the end of the line inward up to the first station from which the type's
+`min_cover` is there. Those stations are the approach: they get no lining, rib, light or slot, and
+ribs, lights and slots are spaced over what is built. A station short of cover within the clear width
+and two of the mouth belongs to the approach as well, since the edge of the cover is ragged on a
+slant or a bend. Thinner cover further in stops the solve, and so does a line that never reaches the
+cover. A covered end is the end of the line, since its earthwork gives the cover. A type with
+`method = either` covers a thin station, so its ends are the ends of the line too.
+
+An end gets a portal where stations were left out, or where the two blocks straight ahead of the
+line there, from the floor up, are not solid. An end that faces ground gets none. A `collar` stands
+one station further out than the first station with cover, where the line has one there, and that
+station needs no cover.
+
+A headwall reaches `portal_out` past the lining on each side and `portal_up` over the roof. Its
+columns beside the clear space go down to [bearing](#words) on `rock` with three courses or more, as
+the columns of a wall do, and its lintel lies on them. The mouth stays as wide and as high as the
+clear space. Past an end that carries a road, nothing of a portal stands over the deck up to the
+clear height.
+
 These three are short ways to write common portals. A type with `portal_section` draws any other from
 a section of the kit, and gives no `portal`, `portal_form`, `portal_up` or `portal_out`.
 
-* The section is drawn at each mouth, over the first and the last `portal_long` stations of the
+* The section is drawn at each open end, over the first and the last `portal_long` stations of the
   structure, with its `at` cell on the line, as a lining's `section` has it. A `portal_long` of more
   stations than the structure has stops the solve.
 * It may reach outside the lining on every side. Its cells over the clear space have to be empty, or
