@@ -1,0 +1,324 @@
+package org.assemblyengine.studio.workspace;
+
+import static org.assemblyengine.studio.workspace.HostWindow.action;
+import static org.assemblyengine.studio.workspace.HostWindow.edt;
+import static org.assemblyengine.studio.workspace.HostWindow.onEdt;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+import java.awt.Component;
+import java.awt.Container;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+import javax.swing.AbstractButton;
+import javax.swing.JPopupMenu;
+import javax.swing.JTextArea;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+/// Studio's run widget on each kind of structure of the built module: what it says of the selected
+/// one, and the module's solve that it starts.
+@Timeout(240)
+class SolveWidgetHostTest {
+  @TempDir Path temporary;
+
+  /// A structure of a kind, written into the site before it is opened. The wall stands along the
+  /// terrace west of the gorge, and the tunnel is deep under the high terrace.
+  private record Structure(String kind, String name, String block) {
+    @Override
+    public String toString() {
+      return kind;
+    }
+  }
+
+  private static final Structure BRIDGE =
+      new Structure(
+          "bridge",
+          "bridge_1",
+          """
+          bridge bridge_1 {
+            path = [[2, -46, 25], [29, -46, 25]]
+            width = 5
+          }
+          """);
+
+  private static final Structure WALL =
+      new Structure(
+          "wall",
+          "wall_1",
+          """
+          wall wall_1 {
+            path = [[4, -46, 23], [4, -46, 30]]
+          }
+          """);
+
+  private static final Structure TUNNEL =
+      new Structure(
+          "tunnel",
+          "tunnel_1",
+          """
+          tunnel tunnel_1 {
+            path = [[31, -58, 26], [21, -58, 26]]
+            clear_width = 5
+          }
+          """);
+
+  private static final Structure FIXTURES =
+      new Structure(
+          "fixtures",
+          "fixtures_1",
+          """
+          fixtures fixtures_1 {
+            path = [[2, -46, 27], [29, -46, 27]]
+            every = 8
+            part = lamp_single
+          }
+          """);
+
+  /// A tunnel that runs above the level ground, where nothing covers it.
+  private static final Structure BARE_TUNNEL =
+      new Structure(
+          "tunnel",
+          "tunnel_1",
+          """
+          tunnel tunnel_1 {
+            path = [[2, -46, 26], [12, -46, 26]]
+            clear_width = 5
+          }
+          """);
+
+  private static final String STOPPED_AT = "tunnel_1 has 0 blocks of ground over its lining";
+  private static final String REMEDY = "Move the line deeper.";
+
+  /// One for each kind that the module draws, which a kind added to the toolbar has to join.
+  static Stream<Structure> kinds() {
+    return Stream.of(BRIDGE, WALL, TUNNEL, FIXTURES);
+  }
+
+  @Test
+  void hasACaseForEveryKindThatTheModuleDraws() throws Exception {
+    try (var window = HostWindow.open(temporary)) {
+      var tools =
+          edt(() -> {
+            var items = window.view.workspaceToolbar().extensionGroups().getLast().commands();
+            var ids = items.stream().map(item -> item.id()).toList();
+            return ids.subList(0, ids.indexOf(action("new-kit")));
+          });
+
+      assertEquals(kinds().map(structure -> action(structure.kind())).toList(), tools);
+    }
+  }
+
+  @ParameterizedTest
+  @MethodSource("kinds")
+  void solvesTheSelectedStructureFromTheRunWidget(Structure structure) throws Exception {
+    write(structure);
+    try (var window = HostWindow.open(temporary)) {
+      var name = structure.name();
+      select(window, name);
+      awaitOffered(window, name, "Needs solve");
+
+      press(window);
+      UrbanInfrastructureHostTest.startOfPreview(window);
+      awaitWidget(window, "Solve " + name + ". Solving. Wait for the current solve to finish.");
+
+      accept(window, name);
+      awaitOffered(window, name, "Solved");
+    }
+  }
+
+  @Test
+  void needsSolvingAfterAMemberIsEditedAndIsSolvedAgainAfterUndo() throws Exception {
+    try (var window = HostWindow.open(temporary)) {
+      window.press("bridge");
+      draw(window, 25);
+      select(window, "bridge_1");
+      awaitOffered(window, "bridge_1", "Needs solve");
+      press(window);
+      accept(window, "bridge_1");
+      awaitOffered(window, "bridge_1", "Solved");
+
+      window.press("bridge");
+      draw(window, 27);
+      select(window, "bridge_1");
+      awaitOffered(window, "bridge_1", "Needs solve");
+
+      window.run("edit.undo-workspace-edit");
+      window.await(() -> window.design("post.ae").contains(path(25)), "the path as it was");
+      awaitOffered(window, "bridge_1", "Solved");
+    }
+  }
+
+  @Test
+  void keepsTheStandingOfASolveWithItsElement() throws Exception {
+    write(BRIDGE, WALL);
+    try (var window = HostWindow.open(temporary)) {
+      select(window, "bridge_1");
+      awaitOffered(window, "bridge_1", "Needs solve");
+      press(window);
+      UrbanInfrastructureHostTest.startOfPreview(window);
+
+      select(window, "wall_1");
+      awaitWidget(window, "Solve wall_1. Needs solve. Wait for the current solve to finish.");
+      select(window, "bridge_1");
+      awaitWidget(window, "Solve bridge_1. Solving. Wait for the current solve to finish.");
+      select(window, "wall_1");
+      accept(window, "bridge_1");
+
+      awaitOffered(window, "wall_1", "Needs solve");
+      select(window, "bridge_1");
+      awaitOffered(window, "bridge_1", "Solved");
+    }
+  }
+
+  @Test
+  void solvesTheLastStructureAgainWithNothingSelected() throws Exception {
+    write(WALL);
+    try (var window = HostWindow.open(temporary)) {
+      select(window, "wall_1");
+      awaitOffered(window, "wall_1", "Needs solve");
+      press(window);
+      accept(window, "wall_1");
+      awaitOffered(window, "wall_1", "Solved");
+
+      select(window, null);
+      awaitWidget(window, "Solve wall_1. Selects wall_1 and solves it.");
+      window.run("solve.last-element");
+
+      UrbanInfrastructureHostTest.startOfPreview(window);
+      assertEquals("wall_1", edt(() -> window.view.selectedElementForTest()));
+      awaitWidget(window, "Solve wall_1. Solving. Wait for the current solve to finish.");
+    }
+  }
+
+  /// The widget has the standing and the way to the reason, which is Studio's message of the stop.
+  @Test
+  void saysThatASolveStoppedAndOpensItsReason() throws Exception {
+    write(BARE_TUNNEL, WALL);
+    try (var window = HostWindow.open(temporary)) {
+      select(window, "tunnel_1");
+      awaitOffered(window, "tunnel_1", "Needs solve");
+      press(window);
+      UrbanInfrastructureHostTest.startPreview(window);
+      awaitOffered(window, "tunnel_1", "Solve stopped");
+      select(window, "wall_1");
+      awaitOffered(window, "wall_1", "Needs solve");
+      select(window, "tunnel_1");
+      awaitOffered(window, "tunnel_1", "Solve stopped");
+      window.await(() -> window.shows(STOPPED_AT), "the reason of the stop");
+      assertFalse(edt(() -> opened(window.view, REMEDY)));
+
+      details(window);
+
+      window.await(() -> opened(window.view, REMEDY), "the reason in the details of the stop");
+      assertFalse(Files.exists(window.site.resolve("data/solved/tunnel_1.solved")));
+    }
+  }
+
+  /// Whether the details of one of Studio's messages stand open with these words, wherever the dock
+  /// has put the message.
+  private static boolean opened(Component root, String words) {
+    if (root instanceof JTextArea text
+        && "designMessageRaw".equals(text.getName())
+        && text.isVisible()
+        && text.getText().contains(words)) return true;
+    return root instanceof Container container
+        && Stream.of(container.getComponents()).anyMatch(child -> opened(child, words));
+  }
+
+  private void write(Structure... structures) throws Exception {
+    var site = Files.createDirectories(temporary.resolve("site"));
+    var design = new StringBuilder();
+    for (var structure : structures) design.append(structure.block()).append('\n');
+    Files.writeString(site.resolve("widget.ae"), design);
+  }
+
+  /// Draws the path of a bridge at this Z with the tool that is starting, and waits until the
+  /// drawing is in the design.
+  private static void draw(HostWindow window, int z) throws Exception {
+    window.await(() -> window.view.toolsForTest().session().tool() != null, "the drawing tool");
+    window.typePoint("2, -46, " + z);
+    window.typePoint("29, -46, " + z);
+    window.run("tools.commit");
+    window.awaitDesign("post.ae", path(z));
+  }
+
+  private static String path(int z) {
+    return "path = [[2, -46, " + z + "], [29, -46, " + z + "]]";
+  }
+
+  private static void select(HostWindow window, String element) throws Exception {
+    onEdt(() -> window.view.selectElementForTest(element));
+  }
+
+  /// The button of the run widget, or null while the toolbar hides it. On the event thread.
+  private static AbstractButton widget(HostWindow window) {
+    var found =
+        HostWindow.all(
+            window.view, AbstractButton.class, button -> "workspaceSolve".equals(button.getName()));
+    return found.isEmpty() ? null : found.getFirst();
+  }
+
+  /// What the run widget is read out as: its command, the standing and any reason it is held back.
+  private static String says(HostWindow window) {
+    var button = widget(window);
+    return button == null ? "" : button.getAccessibleContext().getAccessibleName();
+  }
+
+  private static void awaitWidget(HostWindow window, String words) throws Exception {
+    try {
+      window.await(() -> words.equals(says(window)), "the run widget saying " + words);
+    } catch (AssertionError failure) {
+      throw new AssertionError(edt(() -> says(window)) + " " + failure.getMessage(), failure);
+    }
+  }
+
+  /// Waits for the run widget to offer the module's own solve of the element with this standing.
+  private static void awaitOffered(HostWindow window, String element, String standing)
+      throws Exception {
+    awaitWidget(window, "Solve " + element + ". " + standing);
+    window.await(
+        () ->
+            widget(window).isEnabled()
+                && action("solve").equals(widget(window).getClientProperty("studio.actionId")),
+        "the module's solve on the run widget");
+  }
+
+  private static void press(HostWindow window) throws Exception {
+    onEdt(() -> widget(window).doClick());
+  }
+
+  private static void accept(HostWindow window, String element) throws Exception {
+    var solved = window.site.resolve("data/solved/" + element + ".solved");
+    UrbanInfrastructureHostTest.startPreview(window);
+    window.run("proposal.accept");
+    window.await(() -> Files.exists(solved), "the accepted solution");
+    window.await(() -> !window.view.editorPanel().isBusy(), "the editor");
+  }
+
+  /// Chooses Details from the run widget's options.
+  private static void details(HostWindow window) throws Exception {
+    var menus = new ArrayList<JPopupMenu>();
+    onEdt(() -> window.view.workspaceToolbar().solvePopupDisplayForTest(menus::add));
+    // One turn, since a refresh between two would close the menu.
+    onEdt(() -> {
+      window.view.run("solve.options");
+      var items =
+          List.of(menus.getLast().getComponents()).stream()
+              .map(AbstractButton.class::cast)
+              .toList();
+      items.stream()
+          .filter(item -> "Details".equals(item.getText()))
+          .findFirst()
+          .orElseThrow(
+              () -> new AssertionError(items.stream().map(AbstractButton::getText).toList()))
+          .doClick();
+    });
+  }
+}
