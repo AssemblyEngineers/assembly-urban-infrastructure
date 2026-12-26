@@ -2171,15 +2171,17 @@ and moves with the structure. Where the structure's own block fills the place, t
 first free block over it, at most 3 up. A slot with `side = both` gives the two slots `_left` and
 `_right`, and `slot` without either uses both.
 
-A solve sees what is built and the structure in `carries`, built or not. A part planned together
-with a road, a bridge or other fixtures that are not built yet does not see them. Where two of them
-want a cell, in one design file the element written later takes it. If their blocks differ, both get
-the warning `AE3006`, unless one names the other, as fixtures name what is in their `carries`. The
-same block from both gives no finding there. Across two files the plan stops with `AE3004`, whatever
-the blocks. So build the other element first: leave the parts out of the design until it is built,
-then add them and solve, and they skip the places it takes. Two fixtures elements that come near
-each other are built the same way, one after the other. If one plan has already built both, roll it
-back, put `data/` back as it was before they were solved, and build them one at a time.
+A solve sees what is built and the structure in `carries`, built or not. Of a road that saved no
+[lanes](#members-of-a-host) it sees beside the line only what is built, and keeps parts and runs out
+of the clear height over its whole width. A part planned together with a road, a bridge or other
+fixtures that are not built yet does not see them. Where two of them want a cell, in one design file
+the element written later takes it. If their blocks differ, both get the warning `AE3006`, unless
+one names the other, as fixtures name what is in their `carries`. The same block from both gives no
+finding there. Across two files the plan stops with `AE3004`, whatever the blocks. So build the
+other element first: leave the parts out of the design until it is built, then add them and solve,
+and they skip the places it takes. Two fixtures elements that come near each other are built the
+same way, one after the other. If one plan has already built both, roll it back, put `data/` back as
+it was before they were solved, and build them one at a time.
 
 As for a bridge, a block that somebody changes in a cell of a part or a run, once a solve of it has
 been accepted, stops the next solve with `This block changed since the Saved solution was accepted`,
@@ -2226,9 +2228,11 @@ a new place lies over a block that is still built, as under a lowered deck, the 
 A block that somebody put on a part, such as a torch on a lamp, is counted in the fixtures' review
 in the same way when the part goes, and the plan judges it.
 
-A cell that the structure's plan clears is the structure's too, such as where a bridge cuts back a
-tree over its deck. A part that would use it is skipped until the structure is built and solved
-again.
+At a slot, a cell that the structure's plan clears is the structure's too, such as where a bridge
+cuts back a tree over its deck. A part that would use it is skipped until the structure is built and
+solved again. So it is beside the line for a row with a place in one of the structure's blocks. Any
+other row beside the line sees such a cell as it stands: a part may take ground or a plant there that
+the structure will clear, and a run through one is left out until the structure is built.
 
 A part may take the place of air, of natural ground and of plants, and of nothing else. Its lowest
 blocks each have to stand on a block that carries them, of the host or of the world. Every block
@@ -2312,8 +2316,8 @@ checked against any road. A slot is checked against one only with `faces = road`
 
 Where the host of a slot fills a place, the part stands on top of the host's blocks, up to 3 blocks
 higher. So does a part beside the line of a host that saved [its lanes](#members-of-a-host), such as
-on a raised walk or median. Where one place of such a row lies in a block of the host, every place of
-the row is judged with the host's blocks, whether or not they are built.
+on a raised walk or median. Beside such a line every part, arm and run keeps out of the host's blocks
+and can stand on them, built or not, as over the built host.
 
 ### Parts that face the road
 

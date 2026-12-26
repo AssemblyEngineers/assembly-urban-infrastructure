@@ -1724,8 +1724,9 @@ def a_road_that_a_crossing_took_keeps_its_names(runtime, target):
         assert lamps["outcome"] == "stopped" and lamps["report"]["summary"] == said, lamps
 
         # A plan with no cell cannot be applied, so a bollard of its own stands beside the road.
-        line = f"path = [[2, {STREET_Y}, 4], [10, {STREET_Y}, 4]]"
-        (site / "bridge.ae").write_text(fixtures("post", line, "part = bollard", "every = 8"))
+        # Its lanes are none, so a row beside its line lowers a host that lays nothing.
+        row = fixtures("post", "carries = road", "part = bollard", "every = 8")
+        (site / "bridge.ae").write_text(row)
         posts = {"post": ("bridge.ae", STRUCTURE_FILES)}
         fixture_bridge.solve_and_accept(ae, site, inputs, posts)
         event = run(ae, site, "plan", *inputs)[-1]
@@ -2067,6 +2068,28 @@ def a_crossing_breaks_a_raised_walk(runtime, target):
         assert past == {(26, STREET_Y + 6, 12), (26, STREET_Y + 6, 20)}, sorted(cells)
 
 
+def a_run_keeps_out_of_a_raised_walk_at_a_bend(runtime, target):
+    """Beside a bend no place of a row lies in the raised walk, and a straight run from one post to
+    the next would cut its corner. The run is left out before the street is built as after, with the
+    row in the road's own design file."""
+    ae = runtime / "ae"
+    members = ("carries = road", "part = bollard", "every = 8", "side = left", "offset = 8")
+    corners = ((2, STREET_Y, 10), (20, STREET_Y, 10), (20, STREET_Y, 30))
+    designs = {"road": ("road.ae", ROAD_FILES), "lamps": ("road.ae", STRUCTURE_FILES)}
+
+    with private_site(target) as site:
+        inputs = street_site(site, corners, 13, "", (8,), street="raised")
+        road = site / "road.ae"
+        road.write_text(road.read_text() + fixtures("lamps", *members, "link = cable"))
+        summaries = fixture_bridge.solve_and_accept(ae, site, inputs, designs)
+        said = "5 of 5 places take a part. Runs left out: meets_block 2." + CHECKED
+        assert summaries["lamps"] == said, summaries
+        cells, _ = planned(ae, site, inputs)
+        walk = {at for at in cells["road"] if at[1] == STREET_Y + 1}
+        assert walk and not walk & set(cells["lamps"]), sorted(walk & set(cells["lamps"]))
+        solved_again_over_what_stands(ae, site, inputs, designs, summaries)
+
+
 FIXTURE_CHECKS = (
     pylons_along_a_path,
     bollards_beside_a_road,
@@ -2119,4 +2142,5 @@ FIXTURE_CHECKS = (
     lamps_on_raised_walks_and_a_raised_median,
     lamps_at_slots_that_follow_no_section,
     a_crossing_breaks_a_raised_walk,
+    a_run_keeps_out_of_a_raised_walk_at_a_bend,
 )
