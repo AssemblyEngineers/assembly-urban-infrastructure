@@ -62,6 +62,8 @@ final class FixtureFootingTest {
     assertCarries(false, POST, "mangrove_propagule", "bamboo_sapling", "twisting_vines_plant");
     assertCarries(false, POST, "sculk_vein", "frogspawn", "powder_snow", "nether_portal");
     assertCarries(false, POST, "end_portal", "end_gateway", "fire", "soul_fire", "lava");
+    assertCarries(false, POST, "crimson_roots", "warped_roots", "nether_sprouts");
+    assertCarries(false, POST, "light", "structure_void");
   }
 
   @Test

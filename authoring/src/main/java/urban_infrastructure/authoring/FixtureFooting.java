@@ -37,7 +37,9 @@ final class FixtureFooting {
               + "|wheat|carrots|potatoes|beetroots|(torchflower|pitcher)_crop|nether_wart"
               + "|(attached_)?(melon|pumpkin)_stem|(crimson|warped)_fungus|wither_rose"
               + "|mangrove_propagule|bamboo_sapling|(twisting|weeping)_vines(_plant)?|sculk_vein"
-              + "|frogspawn|cobweb|powder_snow|(nether|end)_portal|end_gateway|(soul_)?fire|lava)");
+              + "|frogspawn|cobweb|powder_snow|(nether|end)_portal|end_gateway|(soul_)?fire|lava"
+              // These five give way, which the Engine cannot say where nothing holds them up.
+              + "|(crimson|warped)_roots|nether_sprouts|light|structure_void)");
 
   /// The blocks that a part over them would change: farmland turns to dirt under a block, and a
   /// block that a piston is moving is not there to stay.

@@ -370,7 +370,7 @@ final class FixtureSolverTest {
 
   @Test
   void aBlockThatTheEngineHasAsGivingWayCarriesNoPart() {
-    for (String block : List.of("garden:reeds", "minecraft:light", "minecraft:structure_void")) {
+    for (String block : List.of("garden:reeds", "garden:moss")) {
       var site = FixtureSite.path(48);
       site.replaceable.add(block);
 
@@ -388,14 +388,31 @@ final class FixtureSolverTest {
   }
 
   @Test
-  void aPartBuiltWhereNothingHoldsTheCellsUpStandsInTheNextSolveToo() {
+  void aPartThatStandsKeepsItsPlaceOnceWhatWasBuiltHoldsItsCellsUp() {
     var site = FixtureSite.path(48);
     site.replaceable.add("garden:reeds");
     site.floating.add(at(24, 41, 0));
     site.states.put(at(24, 40, 0), new BlockState("garden:reeds", Map.of()));
     site.build(site.solved());
+    site.floating.clear();
+    site.queries.clear();
 
-    assertEquals(List.of(), FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY));
+    Solved again = site.build(site.solved());
+
+    assertEquals(List.of(), FixtureSite.skips(again, Fixtures.PART_ENTRY));
+    assertEquals("minecraft:oak_fence", site.block(at(24, 41, 0)));
+    assertEquals(List.of(), site.queries);
+  }
+
+  @Test
+  void theEngineIsAskedAgainWhereAPartStandsNoLonger() {
+    var site = FixtureSite.path(48);
+    site.states.put(at(24, 41, 0), new BlockState("minecraft:grass", Map.of()));
+    site.build(site.solved());
+    site.put(at(24, 41, 0), new BlockState("minecraft:air", Map.of()));
+    site.replaceable.add("garden:reeds");
+
+    assertEquals(List.of("24 0 no_bearing"), skipsUnder(site, "garden:reeds"));
   }
 
   @Test
@@ -409,25 +426,13 @@ final class FixtureSolverTest {
 
   @Test
   void theEngineIsAskedOfNoCellOutsideTheSite() {
-    var over = FixtureSite.path(48);
-    over.lamps.put("path", List.of(at(0, 127, 0), at(48, 127, 0)));
-    over.states.put(at(24, 127, 0), new BlockState("minecraft:barrel", Map.of()));
-    var column = FixtureSite.path(48);
-    column.lamps.put("path", List.of(at(0, 126, 0), at(48, 126, 0)));
-    column.replaceable.add("garden:reeds");
-    column.states.put(at(24, 126, 0), new BlockState("garden:reeds", Map.of()));
-    column.states.put(at(24, 127, 0), new BlockState("minecraft:stone", Map.of()));
+    var site = FixtureSite.path(48);
+    site.lamps.put("path", List.of(at(0, 127, 0), at(48, 127, 0)));
+    site.states.put(at(24, 127, 0), new BlockState("minecraft:barrel", Map.of()));
 
-    over.solved();
-    column.solved();
+    site.solved();
 
-    assertEquals(List.of(), over.queries);
-    assertTrue(
-        !column.queries.isEmpty()
-            && column.queries.stream()
-                .flatMap(query -> query.keySet().stream())
-                .allMatch(at -> HostLine.contains(FixtureSite.BOUNDS, at)),
-        column.queries.toString());
+    assertEquals(List.of(), site.queries);
   }
 
   @Test

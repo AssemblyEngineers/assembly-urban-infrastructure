@@ -1602,8 +1602,8 @@ These carry no part:
 * air, water and lava;
 * plants, snow layers, leaves and vines, but not logs;
 * a block with nothing to stand on: a carpet, a torch, a rail, a button, a lever, a pressure plate,
-  a sign, a banner, redstone wire, tripwire, coral, a crop, a cobweb, powder snow, a portal, fire and
-  the like;
+  a sign, a banner, redstone wire, tripwire, coral, a crop, a cobweb, powder snow, a portal, fire,
+  crimson and warped roots, nether sprouts, the light block, the structure void and the like;
 * a block that gives way: one that the Engine's registry has as replaceable, such as a mod's grass
   or fluid;
 * a bottom slab, and stairs that are not upside down;
@@ -1618,8 +1618,8 @@ commonly build with, walls, fences, panes and bars carry it as they carry any pa
 mod is taken to have a full top.
 
 The solver asks the Engine whether a block gives way only of a block of the world that is not one of
-those last named. Where nothing holds up the ground there, as on a build that floats, the Engine
-does not say, and the block carries. A block that somebody uses is judged by what a part does to it:
+those last named, and not where the part already stands on it. Where nothing holds up the ground
+there, as on a build that floats, the Engine does not say, and the block carries. A block that somebody uses is judged by what a part does to it:
 a part over a chest, a bed or a door does not change it, so it stands there. A post at its foot, as
 of the shipped kits, leaves a chest and a bed usable, and a full block there would hold a chest's lid
 shut. Keep parts off such a place with a `keep` box. The check row asks by block id alone, so it
