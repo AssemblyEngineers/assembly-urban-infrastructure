@@ -205,9 +205,13 @@ class SupportGroundTest {
     assertEquals(false, world.owned(new Position(2, 40, 0)));
   }
 
+  private static SupportWorld flatWorld() {
+    return flatWorld(_ -> false);
+  }
+
   /// A world of dirt on bedrock at its lowest height, with a shaft of air down to it at x 24 and
   /// 25.
-  private static SupportWorld flatWorld() {
+  private static SupportWorld flatWorld(Predicate<Position> owned) {
     var blocks =
         snapshot(
             _ -> true,
@@ -216,7 +220,25 @@ class SupportGroundTest {
               String name = at.y() == -64 ? "bedrock" : at.y() <= 54 && !shaft ? "dirt" : "air";
               return new BlockState("minecraft:" + name, Map.of());
             });
-    return SupportWorld.of(blocks, earthworks(), _ -> false, -64);
+    return SupportWorld.of(blocks, earthworks(), owned, -64);
+  }
+
+  @Test
+  void asksTheCallerNothingAboutACellBelowTheWorld() {
+    // As a caller whose predicate reads the capture, which has no cell down there.
+    Predicate<Position> capture =
+        at -> {
+          if (at.y() < -64) {
+            throw new IllegalStateException("Unknown cell at " + at);
+          }
+          return false;
+        };
+    SupportWorld world = flatWorld(capture);
+
+    var placed = SupportAsk.straight(60, world).bents().placed();
+
+    assertEquals(List.of(13, 25, 35, 47), stations(placed));
+    assertEquals(false, world.owned(new Position(0, -65, 0)));
   }
 
   @Test

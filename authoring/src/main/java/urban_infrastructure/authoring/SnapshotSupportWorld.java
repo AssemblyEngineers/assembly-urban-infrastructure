@@ -49,8 +49,9 @@ record SnapshotSupportWorld(
     return block(at).filter(state -> naturalBlocks.test(state.block())).isPresent();
   }
 
+  /// The caller's predicate reads the capture, which has no cell below the world.
   @Override
   public boolean owned(Position at) {
-    return ownedCells.test(at);
+    return at.y() >= bottom && ownedCells.test(at);
   }
 }

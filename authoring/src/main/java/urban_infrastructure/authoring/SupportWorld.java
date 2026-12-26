@@ -49,7 +49,8 @@ public interface SupportWorld {
   ///
   /// @param snapshot the solve's view of the world, `problem.world()`
   /// @param ground Earthworks' natural ground, with what the site adds to it
-  /// @param owned whether the site built the block at a cell
+  /// @param owned whether the site built the block at a cell. It is asked for no cell below
+  ///   `bottom`, where a snapshot holds none
   /// @param bottom the lowest height of the world, -64 in the overworld of 1.20. What lies below it
   ///   bears, as the independent check takes it
   static SupportWorld of(
