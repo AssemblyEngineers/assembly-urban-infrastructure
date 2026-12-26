@@ -39,21 +39,31 @@ final class SupportStates {
     for (Support support : supports) {
       var cap = caps.get(support);
       int station = cap == null ? support.planned() : station(line, support, cap);
+      // The mark of each leg, or -1, and where the drawing says that a moved one stands.
+      var own = new int[support.legs().size()];
+      for (int i = 0; i < own.length; i++) {
+        SolvedRecords.Support leg = support.legs().get(i);
+        own[i] = find(drawing.marks(), leg, taken);
+        if (own[i] < 0) continue;
+        taken[own[i]] = true;
+        if (leg.outcome() == Drawing.Mark.MOVED) station = drawing.marks().get(own[i]).station();
+      }
+
       boolean capped = line.caps().stream().anyMatch(found -> found.entry() == support.entry());
-      List<SupportWords.Told> told = tell(drawing, support, station, cap != null, capped);
-      for (SolvedRecords.Support leg : support.legs()) {
-        int i = find(drawing.marks(), leg, taken);
-        if (i < 0) continue;
-        taken[i] = true;
-        Drawing.Mark mark = drawing.marks().get(i);
+      List<SupportWords.Told> told = tell(support, station, cap != null, capped);
+      for (int i = 0; i < own.length; i++) {
+        if (own[i] < 0) continue;
+        int side = support.legs().get(i).side();
         String sentence =
             told.stream()
-                .filter(said -> said.side() == 0 || said.side() == leg.side())
+                .filter(said -> said.side() == 0 || said.side() == side)
                 .map(SupportWords.Told::sentence)
                 .findFirst()
                 .orElse("");
+        Drawing.Mark mark = drawing.marks().get(own[i]);
         marks.set(
-            i, cap == null ? with(mark, sentence) : standing(drawing, mark, station, sentence));
+            own[i],
+            cap == null ? with(mark, sentence) : standing(drawing, mark, station, sentence));
       }
     }
     return new Drawing(
@@ -160,11 +170,11 @@ final class SupportStates {
     return support.planned() + before + after;
   }
 
+  /// @param station where it stands, the planned station when it did not move
   /// @param capped whether the supports of the entry have a cap
   private static List<SupportWords.Told> tell(
-      Drawing drawing, Support support, int station, boolean onCap, boolean capped) {
+      Support support, int station, boolean onCap, boolean capped) {
     List<SupportWords.Leg> legs = new ArrayList<>();
-    int moved = station;
     for (SolvedRecords.Support leg : support.legs()) {
       SupportWords.Fate fate =
           switch (leg.outcome()) {
@@ -175,22 +185,13 @@ final class SupportStates {
                     : SupportWords.Fate.LEFT_OUT;
             default -> SupportWords.Fate.MOVED;
           };
-      if (fate == SupportWords.Fate.MOVED) {
-        // Only the drawing says where a support was moved to.
-        moved =
-            drawing.marks().stream()
-                .filter(mark -> mark.moved() && mark.planned() == support.planned())
-                .mapToInt(Drawing.Mark::station)
-                .findFirst()
-                .orElse(station);
-      }
       String why =
           leg.reason().equals(IN_THE_GROUND)
               ? ReasonWords.onGround(capped)
               : ReasonWords.support(leg.reason());
       legs.add(new SupportWords.Leg(leg.side(), fate, why));
     }
-    return SupportWords.tell(new SupportWords.Support(support.planned(), moved, legs, onCap, ""));
+    return SupportWords.tell(new SupportWords.Support(support.planned(), station, legs, onCap, ""));
   }
 
   private static int find(List<Drawing.Mark> marks, SolvedRecords.Support leg, boolean[] taken) {

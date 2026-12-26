@@ -37,6 +37,33 @@ public final class UnevenBridges {
     return solve("two caps on rock", site);
   }
 
+  /// Two entries that want a support at one station, which a keep box moves to two others.
+  public static Solve twoAtOneStation() {
+    BridgeSite site = BridgeSite.straight("mine", 84);
+    site.types =
+        TypeSources.library()
+            + """
+            bridge_type mine {
+              guides = [{ name = edge side = both }]
+              supports = [
+                { part = pier every = 15 long = 4 cap = cap cap_deep = 2
+                  footing = footing bearing = ground },
+                { part = pier at = 1/3 within = 4 long = 4 cap = cap cap_deep = 2 cap_out = 1
+                  side = both }
+              ]
+            }
+            """;
+    // It carries a road from its second column.
+    site.road.put("line", List.of(new Position(-1, 64, 0), new Position(87, 64, 0)));
+    site.road.put("width", 5L);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+    site.bridge.put("from", 1L);
+    site.bridge.put("keep", List.of(new Box(new Position(31, 0, 0), new Position(33, 51, 9))));
+    return solve("two entries at one station", site);
+  }
+
   /// Every type at some lengths over grounds that step, slope across and rise to the deck, with a
   /// keep box here and there. Those that have no layout are left out.
   public static List<Solve> everyType() {

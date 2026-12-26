@@ -108,6 +108,20 @@ final class InspectorReviewTest {
   }
 
   @Test
+  void tellsTwoSupportsWantedAtOneStationWhereEachStands() throws Exception {
+    var solve = UnevenBridges.twoAtOneStation();
+
+    var said = review(solve.review());
+    assertTrue(
+        said.containsAll(
+            List.of(
+                "The support wanted at station 31 stands at station 29: a keep box is in the way.",
+                "The support wanted at station 31 stands at station 30: a keep box is in the way.")),
+        said::toString);
+    assertEquals(said, findings(report(solve)));
+  }
+
+  @Test
   void saysOfEveryTypeOverUnevenGroundWhatTheReviewSays() throws Exception {
     var solves = UnevenBridges.everyType();
     var told = new ArrayList<String>();
