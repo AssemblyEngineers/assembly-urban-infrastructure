@@ -1,0 +1,34 @@
+# A stone bridge that has lost its middle. Two arches still stand, at the ends, and a stub of the
+# next one reaches out past each pier toward the other. Of the middle pier a stump is left, and the
+# far pier has lost its foot and hangs in the air. The bridge says where the deck is gone, with
+# `gaps`: its type only has to stop its own arches short of there.
+bridge_type ruined_arches {
+  abutment = wall
+  guides = [
+    { name = first side = both across = -1 base = soffit up = -8 up_middle = -1 to = 1/4 deep = 2 part = rib },
+    { name = stub_near side = both across = -1 base = soffit from = 1/4 to = 3/8 up = -8 up_middle = -3 up_end = -1 deep = 2 part = rib },
+    { name = stub_far side = both across = -1 base = soffit from = 5/8 to = 3/4 up = -1 up_middle = -3 up_end = -8 deep = 2 part = rib },
+    { name = last side = both across = -1 base = soffit up = -8 up_middle = -1 from = 3/4 deep = 2 part = rib },
+    # Builds nothing. The spandrel posts reach up to it.
+    { name = under side = both across = -1 base = soffit up = -1 }
+  ]
+  supports = [
+    { part = pier at = 1/4 long = 3 wide = 3 footing = footing },
+    # The stump of the middle pier stands on rock and stops short of the deck.
+    { part = pier at = 1/2 long = 3 wide = 3 rise = -7 footing = footing },
+    # The far pier ends in the air.
+    { part = pier at = 3/4 long = 3 wide = 3 bearing = none down = 11 }
+  ]
+  braces = [
+    { brace = post from = first to = under every = 4 },
+    { brace = post from = last to = under every = 4 }
+  ]
+}
+
+# Across the wide gap of the workshop ground, broken over its middle.
+bridge old_crossing {
+  path = [[16, 7, 91], [95, 7, 91]]
+  width = 5
+  gaps = [{ from = 28 to = 50 }]
+  type = ruined_arches
+}

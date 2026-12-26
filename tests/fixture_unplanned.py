@@ -210,12 +210,43 @@ def assert_floating(blocks):
     assert not over_the_road, over_the_road
 
 
+def assert_broken(blocks):
+    """A deck 5 wide at y 7 from x 16 to 95 about z 91, gone from x 44 to 66. Under the gap a stump
+    stands on the floor at y -10 and ends in the air, and the pier beyond the gap ends above it."""
+    z, floor = 91, -10
+    for x in range(16, 96):
+        deck = [(x, 7, z + across) in blocks for across in range(-2, 3)]
+        assert all(deck) != (44 <= x <= 66) and any(deck) == all(deck), (x, deck)
+    assert not [at for at in blocks if 44 <= at[0] <= 66 and at[1] >= 7], "the gap is not open"
+
+    def heights(x):
+        return {y for bx, y, at_z in blocks if bx == x and at_z == z}
+
+    # The stump rises from the floor to 6 blocks under the soffit, and air is left over it.
+    stump = [x for x in range(44, 67) if any(y > floor for y in heights(x))]
+    assert stump == [54, 55, 56], stump
+    assert all(heights(x) >= set(range(floor, 1)) and max(heights(x)) == 0 for x in stump)
+
+    # The near pier stands on rock. The far one hangs, with nothing between it and the floor.
+    near, far = range(35, 38), range(74, 77)
+    assert all(heights(x) >= set(range(floor, 7)) for x in near), [sorted(heights(x)) for x in near]
+    below = [(x, y, z + across) for x in far for y in range(floor + 1, -4) for across in range(-3, 4)]
+    assert not [at for at in below if at in blocks], "the far pier reaches down"
+    assert all(heights(x) >= set(range(-4, 7)) for x in far), [sorted(heights(x)) for x in far]
+
+    # A stub of an arch reaches out past each pier, past the end of the deck.
+    for side in (-1, 1):
+        for tip in (46, 65):
+            assert (tip, 6, z + side) in blocks and (tip, 7, z + side) not in blocks, (tip, side)
+
+
 # Each structure: its design file, its element and what has to be true of its blocks.
 STRUCTURES = (
     ("covered.ae", "mill_crossing", assert_covered),
     ("buttress.ae", "rampart", assert_buttressed),
     ("fan.ae", "gorge_crossing", assert_fan),
     ("floating.ae", "sky_walk", assert_floating),
+    ("broken.ae", "old_crossing", assert_broken),
 )
 
 
