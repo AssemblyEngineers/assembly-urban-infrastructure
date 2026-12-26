@@ -14,6 +14,7 @@ import shutil
 
 from fixture_acceptance import STRUCTURE_FILES, accept_solution, solved_payload
 from fixture_ae import run, solve_stale
+import fixture_apply
 from fixture_bridge import TREE_STATES, tree
 from fixture_capture import AIR, MIN_Y, canonical, family, planned_cells, save_capture
 from fixture_kits import with_hand_built
@@ -271,16 +272,21 @@ class Ground:
             one for one in event["findings"]
             if one["code"] not in notices and (one["code"], one.get("name")) not in expected]
         assert event["event"] == "finished" and findings == [], event
+        self.planned = event["plan_id"]
         cells = planned_cells(self.site / event["path"])
         self.owners = {
             tuple(cell["at"]): cell["owner"]["element"] for cell in cells if cell["owner"]}
         return {tuple(cell["at"]): (cell["from"], cell.get("to", AIR)) for cell in cells}
 
-    def build(self, expected=(), notices=("AE5007",)):
+    def build(self, expected=(), notices=("AE5007",), receipts=False):
+        """Plan and put the cells into the capture. With `receipts`, the plan is applied first,
+        with `ae apply`, so that the site knows who built each block."""
         cells = self.plan(expected, notices)
         standing = self.now()
         for at, (before, _) in cells.items():
             assert standing.get(at, AIR)["block"] == before["block"], (at, before, standing.get(at))
+        if receipts and cells:
+            fixture_apply.apply(self, self.planned)
         self.inputs = with_hand_built(
             self.site, self.inputs, {at: to for at, (_, to) in cells.items()})
         return cells
@@ -1179,6 +1185,11 @@ def lowland(land):
     land.ground(lambda x, z: -56, lambda x, z: -59)
 
 
+def sunken(land):
+    """Flat ground three under the floor of a line at y -56."""
+    land.ground(lambda x, z: -59, lambda x, z: -61)
+
+
 def saddle(land):
     """A hill that rises a block for every two along x."""
     top = lambda x, z: -56 + max(0, min(16, (x - 20) // 2, (107 - x) // 2))
@@ -1328,10 +1339,7 @@ def a_road_through_portals(runtime, target):
             design = earthwork(name, (low, -62, 0), (high, -12, 63), fits=("road", "tube"))
             ground.write(design, name + ".ae")
         ground.accept()
-        # The road asks to be carried where it runs deep in the hill, and was solved before the
-        # earthwork cut the ground beside the portals.
-        deep = (("AE4173", "road"),)
-        ground.build(deep, notices=FILLED)
+        ground.build(notices=FILLED, receipts=True)
         now = ground.now()
         for x in range(4, 124):
             for z in range(22, 27):
@@ -1341,13 +1349,83 @@ def a_road_through_portals(runtime, target):
         no_gap(ground, points, (40.0, -56.0, 24.0), 5, CLEAR)
         no_slot(ground, points)
         ground.accept()
-        assert ground.plan(deep, notices=FILLED) == {}, "the same answer over what stands"
+        assert ground.plan(notices=FILLED) == {}, "the same answer over what stands"
     print("built the portals of a tunnel that carries a road")
+
+
+def a_built_tunnel_moved(runtime, target):
+    """A tunnel moved a little over the cutting of its last build stops and says what works, which
+    gives what a site that had never been cut gives. A raise solves as it is."""
+    def line(z, y=-56):
+        return tunnel(((4, y, z), (123, y, z)))
+
+    def works(ground, name="tunnel.ae"):
+        ground.write(line(36), name)
+        for name, low, high in (("grade", 0, 63), ("grade_far", 64, 127)):
+            ground.write(earthwork(name, (low, -62, 0), (high, -12, 111)), name + ".ae")
+
+    def settle(ground):
+        ground.accept()
+        ground.build(notices=FILLED, receipts=True)
+
+    def alone(z, y=-56):
+        with private_site(target) as other:
+            ground = Ground(runtime, other, saddle, chunks=(8, 7))
+            works(ground)
+            ground.write(line(z, y))
+            settle(ground)
+            return ground.now()
+
+    with private_site(target) as site:
+        ground = Ground(runtime, site, saddle, chunks=(8, 7))
+        works(ground)
+        settle(ground)
+
+        ground.write(line(38))
+        stopped = run(ground.ae, site, "solve", "tube", "--component", "urban_infrastructure",
+                      "--solver", "tunnel", *ground.inputs, expect=1)[-1]["result"]
+        assert stopped["outcome"] == "stopped", stopped
+        told = stopped["report"]["summary"]
+        assert "was cut or filled for the last build of this tunnel" in told, told
+        assert "Move the line clear of that ground, solve and build" in told, told
+
+        for z in (84, 38):
+            ground.write(line(z))
+            settle(ground)
+        left = differences(alone(38), ground.now())
+        assert left == [], ("by way of a clear place", len(left), left[:12])
+
+        ground.write(line(38, -54))
+        settle(ground)
+        left = differences(alone(38, -54), ground.now())
+        assert left == [], ("raised", len(left), left[:12])
+    print("moved a built tunnel")
+
+
+def a_covered_mouth_over_low_ground(runtime, target):
+    """A covered end over ground that lies under its floor stays open under the earthwork's fill,
+    and the floor before it is filled up to the tunnel's."""
+    with private_site(target) as site:
+        ground = Ground(runtime, site, sunken)
+        ground.write(tunnel(((22, -56, 24), (41, -56, 24)), "type = std_covered"))
+        ground.write(earthwork(low=(0, -62, 0), high=(63, -12, 47)), "grade.ae")
+        ground.accept()
+        ground.build(notices=FILLED)
+        now = ground.now()
+        for x, z in [(x, z) for x in (20, 21, 42, 43) for z in range(22, 27)]:
+            for up in range(1, CLEAR + 1):
+                assert (x, -56 + up, z) not in now, ("before the mouth", x, up, z)
+            assert (x, -56, z) in now, ("no floor before the mouth", x, z)
+        ground.accept()
+        assert ground.plan(notices=FILLED) == {}, "the same answer over what stands"
+    print("kept a covered mouth open over low ground")
 
 
 TUNNEL_CHECKS = (
     *(functools.partial(portals, shape) for shape in PORTAL_CASES),
     a_road_through_portals,
+    a_built_tunnel_moved,
+    a_covered_mouth_over_low_ground,
     *(functools.partial(a_covered_line, shape) for shape in COVERED_LINES),
     a_box_under_shallow_ground,
     under_tall_plants,
