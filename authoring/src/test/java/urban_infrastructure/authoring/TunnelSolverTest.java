@@ -230,6 +230,25 @@ final class TunnelSolverTest {
   }
 
   @Test
+  void whatGrowsInACaveIsPassedOver() {
+    for (String grown :
+        List.of("vine", "cobweb", "pointed_dripstone", "large_amethyst_bud", "sculk_vein")) {
+      BridgeSite site = tunnel();
+      fill(site, 75, 79, "minecraft:" + grown);
+
+      solved(site);
+    }
+  }
+
+  @Test
+  void whatSomebodyPutInACaveEndsTheCount() {
+    BridgeSite site = tunnel();
+    fill(site, 75, 79, "minecraft:torch");
+
+    assertStops(site, "Above that is minecraft:torch. Move the line deeper.", "path");
+  }
+
+  @Test
   void waterInACaveEndsTheCount() {
     BridgeSite site = tunnel();
     fill(site, 74, 79, "minecraft:air");

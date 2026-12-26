@@ -27,12 +27,17 @@ public record CheckBore(
     long reach,
     long minCover,
     Set<Position> planned) {
-  /// The blocks that fill less than their cell and hold up no ground.
-  private static final Pattern LOOSE =
+  /// What grows in a cave, fills less than its cell and holds up no ground.
+  private static final Pattern GROWTH =
       Pattern.compile(
           "minecraft:(cobweb|vine|pointed_dripstone|(small|medium|large)_amethyst_bud"
-              + "|amethyst_cluster|sculk_vein|(.*_)?torch|(soul_)?fire|.*_carpet|(.*_)?rail"
-              + "|.*_sign|.*_banner|ladder|lever|.*_button|.*_pressure_plate|redstone_wire)");
+              + "|amethyst_cluster|sculk_vein)");
+
+  /// The blocks that somebody put there, which fill less than their cell and hold up no ground.
+  private static final Pattern FITTINGS =
+      Pattern.compile(
+          "minecraft:((.*_)?torch|(soul_)?fire|.*_carpet|(.*_)?rail|.*_sign|.*_banner|ladder"
+              + "|lever|.*_button|.*_pressure_plate|redstone_wire)");
 
   /// Copies the lists and checks the sizes.
   ///
@@ -53,13 +58,18 @@ public record CheckBore(
         && !CheckCells.holdsWater(state)
         && !state.block().equals("minecraft:lava")
         && !CheckCells.plant(state)
-        && !LOOSE.matcher(state.block()).matches();
+        && !GROWTH.matcher(state.block()).matches()
+        && !FITTINGS.matcher(state.block()).matches();
   }
 
   /// Whether the cover count passes over a block and starts anew above it: air, as in a dry cave,
-  /// or a plant such as the crown of a tree that stands there.
+  /// what grows in one, or a plant such as the crown of a tree that stands there. A block that
+  /// holds water is none of these, since the water is what matters over a roof.
   public static boolean loose(BlockState state) {
-    return CheckCells.air(state) || CheckCells.plant(state);
+    return !CheckCells.holdsWater(state)
+        && (CheckCells.air(state)
+            || CheckCells.plant(state)
+            || GROWTH.matcher(state.block()).matches());
   }
 
   /// One column of the clear space on one pass of the line.

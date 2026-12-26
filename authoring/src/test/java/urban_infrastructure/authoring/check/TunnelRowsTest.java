@@ -169,6 +169,20 @@ final class TunnelRowsTest {
   }
 
   @Test
+  void dripstoneIsPassedOverAndWaterInItEndsTheCount() {
+    TunnelRowsTest dry = tunnel();
+    dry.world.put(at(5, 14, 0), state("minecraft:pointed_dripstone"));
+
+    assertEquals(Map.of(), failed(dry.check()));
+
+    TunnelRowsTest wet = tunnel();
+    wet.world.put(
+        at(5, 14, 0), new BlockState("minecraft:pointed_dripstone", Map.of("waterlogged", "true")));
+
+    assertOnly(wet.check(), "cover", at(5, 13, 0));
+  }
+
+  @Test
   void airLeavesAndPlantsUpToTheSkyOverOneBlockAreNoCover() {
     for (String block : List.of("air", "oak_leaves", "short_grass")) {
       TunnelRowsTest test = tunnel();

@@ -1547,9 +1547,9 @@ length.
 The review gives the length, the least cover and where it is, and the cover by station, with stations
 counted from the start of the tunnel. Cover is the first run of at least `min_cover` solid blocks on
 each other over the lining, natural or built, or the longest run where none is that long. Air, logs,
-leaves and plants, as in a dry cave over the roof, are passed over, and the count starts anew above
-them. Water, lava, any other block that does not fill its cell, such as a torch or a rail, and the
-top of the site end the count. The surface of a road in `crosses` counts whether it is built yet or
+leaves, plants and what grows in a dry cave, such as vines, pointed dripstone and cobwebs, are passed
+over, and the count starts anew above them. Water, lava, any other block that does not fill its cell,
+such as a torch or a rail, and the top of the site end the count. The surface of a road in `crosses` counts whether it is built yet or
 not, and is the last block that does.
 
 A solve stops for these, and names the block or the stations:
