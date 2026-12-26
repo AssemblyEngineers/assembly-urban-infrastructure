@@ -25,8 +25,10 @@ import urban_infrastructure.authoring.check.Tight;
 
 /// The blocks of a lock over its ground.
 ///
-/// Every column of a wall, of a head wall and under a gate goes down to bearing from below the
-/// lower of the two beds, so nothing passes under it. A head wall runs out from a gate until the
+/// Every column of a wall and of a head wall goes down to bearing from below the lower of the two
+/// beds, so nothing passes under it. A sill goes as deep as the walls beside it: an earthwork digs
+/// down to the sill of an open gate and puts soil under what it digs, so the ground under a gate
+/// column is not the same after the lock is built as before. A head wall runs out from a gate until the
 /// water of its side cannot get past its end, as at the end of a wall that holds water.
 final class LockPlan {
   static final Comparator<Position> ORDER =
@@ -122,10 +124,15 @@ final class LockPlan {
     for (long u = 0; u <= shape.length(); u++) {
       Kind kind =
           !shape.gateRow(u) ? Kind.CHAMBER : u < shape.gate() ? Kind.UPPER_GATE : Kind.LOWER_GATE;
+      long sill =
+          kind == Kind.CHAMBER
+              ? design.floor()
+              : Math.min(
+                  bearing(shape.column(u, shape.left(u) - 1)),
+                  bearing(shape.column(u, shape.right(u) + 1)));
       for (long v = shape.left(u); v <= shape.right(u); v++) {
         Position column = shape.column(u, v);
-        long bottom = kind == Kind.CHAMBER ? design.floor() : bearing(column);
-        columns.put(column, new Held(kind, bottom, surface(column)));
+        columns.put(column, new Held(kind, sill, surface(column)));
         reaches(v);
       }
     }
@@ -198,7 +205,6 @@ final class LockPlan {
   private List<Position> untied(boolean upper, int side, long edge) {
     long plane = upper ? 0 : shape.length();
     long inward = upper ? 1 : -1;
-    long level = upper ? design.ends().upper().level() : design.chamberLevel();
     LockEnds.Water water = upper ? design.ends().upper() : design.ends().lower();
     Position before = shape.column(plane - inward, edge + side);
     if (water.body().filter(body -> body.covers(before)).isPresent()) {
@@ -228,7 +234,7 @@ final class LockPlan {
     return EndWater.around(
         new EndWater.End(inside, past, front, back),
         bottom,
-        level,
+        water.level(),
         at -> columns.containsKey(new Position(at.x(), 0, at.z())) && at.y() <= design.top(),
         this::tight);
   }
