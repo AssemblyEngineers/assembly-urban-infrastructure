@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -29,6 +30,72 @@ final class BridgeCheck {
           .thenComparingLong(Position::y);
 
   private BridgeCheck() {}
+
+  /// What somebody built that the laid bridge goes into, or leaves no natural ground over, where it
+  /// lays something lower than its deck: a cap, a rib or a brace. The look under the deck stops at
+  /// the deck's own lowest blocks, so it can let such a block be. A block that nothing natural lies
+  /// over is at fault only where the bridge would take it: under the deck that look has stopped for
+  /// it already, and beside the deck the bridge may pass over it. Each support has looked at its
+  /// own columns, and what `crosses` names keeps its own rules. The blocks come in the order in
+  /// which one of them is told.
+  ///
+  /// @param ground whether the block at a cell is natural ground itself
+  static List<Position> builtUnder(
+      BridgeDesign design,
+      Supports.Question question,
+      Predicate<Position> ground,
+      Lowered lowered) {
+    var lowest = new HashMap<Position, Long>();
+    var passed = new HashSet<Position>();
+    var laid = new HashSet<Position>();
+    lowered
+        .cells()
+        .forEach((at, cell) ->
+            cell.part()
+                .ifPresent(part -> {
+                  var column = new Position(at.x(), 0, at.z());
+                  laid.add(at);
+                  lowest.merge(column, at.y(), Math::min);
+                  if (supportColumn(part)) {
+                    passed.add(column);
+                  }
+                }));
+    design
+        .crossed()
+        .forEach(below -> below.cells().forEach(at -> passed.add(new Position(at.x(), 0, at.z()))));
+
+    var columns =
+        new SupportColumns(
+            SupportWorld.of(
+                design.world(),
+                design.ground(),
+                design.hostSet()::contains,
+                StructureBlocks.WORLD_BOTTOM));
+    var found = new ArrayList<Position>();
+    lowest.forEach((column, low) -> {
+      long deck = deckOver(question, column);
+      if (low < deck && !passed.contains(column)) {
+        columns
+            .baredDownTo(column.x(), column.z(), deck - 1, low, ground, laid::contains)
+            .forEach(y -> found.add(new Position(column.x(), y, column.z())));
+      }
+    });
+    found.sort(SupportJudge.FIRST);
+    return found;
+  }
+
+  /// The height of the deck's lowest block in a column, or beside the deck that of the line at the
+  /// nearest station.
+  private static long deckOver(Supports.Question question, Position column) {
+    Long deck = question.lowest().get(column);
+    if (deck != null) {
+      return deck;
+    }
+
+    int station = question.first() + SupportPlacement.station(question, column);
+    Position line = question.walk().stretch(0, station).getFirst();
+    return question.lowest().getOrDefault(new Position(line.x(), 0, line.z()), line.y());
+  }
 
   /// The surface of any water within the clear height under the deck and what hangs from it, as the
   /// cells of the plan and the carried deck have them. What the solver asked of [Supports] is not

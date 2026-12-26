@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -46,8 +47,16 @@ final class SupportJudge {
   /// The support cannot stand there.
   ///
   /// @param leaves whether a repeated support can be left out for it
-  record Barred(String reason, Optional<Name> crossed, boolean leaves, Box box)
+  /// @param built the first of the built blocks in its way, for the reason `unnamed`
+  record Barred(
+      String reason, Optional<Name> crossed, boolean leaves, Box box, Optional<Position> built)
       implements Verdict {}
+
+  /// The order in which one of several built blocks is told.
+  static final Comparator<Position> FIRST =
+      Comparator.comparingLong(Position::x)
+          .thenComparingLong(Position::z)
+          .thenComparingLong(Position::y);
 
   /// A cell of something `crosses` names.
   private record Named(long height, Supports.Below below) {}
@@ -68,9 +77,8 @@ final class SupportJudge {
   /// Whether water bars no support: `in_water`, or true to ask what it would let stand.
   private final boolean inWater;
 
-  /// The heights of what is built under natural ground below the structure, by the column at height
-  /// 0, as [SupportPlacement] finds them. It is in the way of a support that stands there.
-  private final Map<Position, List<Long>> buried;
+  /// What of the ground covers something built.
+  private final SupportPlacement.Underground underground;
 
   private final int length;
   private final Map<Position, List<Named>> named = new HashMap<>();
@@ -80,12 +88,12 @@ final class SupportJudge {
       SupportColumns columns,
       SupportColumns firm,
       boolean inWater,
-      Map<Position, List<Long>> buried) {
+      SupportPlacement.Underground underground) {
     this.question = question;
     this.columns = columns;
     this.firm = firm;
     this.inWater = inWater;
-    this.buried = buried;
+    this.underground = underground;
     this.length = question.last() - question.first();
     for (Supports.Below below : question.below()) {
       for (Position at : below.cells()) {
@@ -216,11 +224,8 @@ final class SupportJudge {
     }
     if (!cap) {
       endsOverWater(trial, block, bottom, top, read);
-      // A leg or a footing stands in the column, whatever height its own blocks end at.
-      for (long y : buried.getOrDefault(column(block), List.of())) {
-        trial.unnamed.add(new Position(block.x(), y, block.z()));
-      }
     }
+    underneath(trial, block, bottom, cap);
 
     List<Named> there = named.getOrDefault(column(block), List.of());
     for (long y : read.built()) {
@@ -235,6 +240,41 @@ final class SupportJudge {
     read.trees().stream()
         .filter(y -> y >= bottom && y <= top)
         .forEach(y -> trial.trees.add(new Position(block.x(), y, block.z())));
+  }
+
+  /// What is built under one column of a support or of its cap and is in its way. The column is
+  /// looked at here because it may be beside the deck, in a gap of it or over a road that `crosses`
+  /// names, where the look under the deck says nothing. A leg or a footing stands in its column, so
+  /// nothing built may be anywhere under the deck there, whatever height its own blocks end at. A
+  /// cap may not take what covers a built block, nor go under it, and one over something that
+  /// `crosses` names passes over it as the deck does.
+  private void underneath(Trial trial, Position block, long bottom, boolean cap) {
+    Position column = column(block);
+    List<Named> there = named.getOrDefault(column, List.of());
+    if (cap && !there.isEmpty()) {
+      return;
+    }
+
+    Long deck = question.lowest().get(column);
+    long from = deck == null ? trial.read : deck;
+    List<Long> built =
+        downToRock(block.x(), block.z(), from).built().stream()
+            .filter(y -> deck == null || y < deck)
+            .toList();
+    for (long y : cap ? underground.bared(column, bottom, from, built) : built) {
+      if (there.stream().noneMatch(one -> one.height() == y)) {
+        trial.unnamed.add(new Position(block.x(), y, block.z()));
+      }
+    }
+  }
+
+  /// A column as the look under the deck reads it.
+  private SupportColumns.Column downToRock(long x, long z, long from) {
+    try {
+      return columns.below(x, z, from);
+    } catch (SupportColumns.Uncaptured rockless) {
+      return firm.under(x, z, from);
+    }
   }
 
   /// A leg that ends in the air keeps the clear height over water, as it does over a road. One that
@@ -494,14 +534,15 @@ final class SupportJudge {
 
     Verdict verdict(List<OptionalLong> footings) {
       if (bar != null) {
-        return new Barred(bar, crossed, true, box());
+        return new Barred(bar, crossed, true, box(), Optional.empty());
       }
       // Something built that crosses does not name bars the place, and leaves no support out.
       if (!unnamed.isEmpty()) {
-        return new Barred("unnamed", Optional.empty(), false, around(unnamed));
+        Optional<Position> first = unnamed.stream().min(FIRST);
+        return new Barred("unnamed", Optional.empty(), false, around(unnamed), first);
       }
       if (fault != null) {
-        return new Barred(fault, faulted, false, box());
+        return new Barred(fault, faulted, false, box(), Optional.empty());
       }
       return new Standing(footings, bearings, List.copyOf(trees), box());
     }

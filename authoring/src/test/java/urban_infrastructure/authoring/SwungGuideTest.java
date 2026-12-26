@@ -74,6 +74,15 @@ final class SwungGuideTest {
   }
 
   @Test
+  void knowsWhatIsBuriedWhenTheSupportsArePlacedAgain() {
+    BridgeSite site = keep(site(IN, "", 0));
+    // Under the rock beneath the deck, away from every pier.
+    site.blocks.put(new Position(8, 39, 0), "minecraft:cobblestone");
+
+    assertEquals(Set.of(-9L, 9L), standing(site, site.solved(), 40));
+  }
+
+  @Test
   void stopsAtThePierThatTheGuideTakesOverSomethingBuilt() {
     BridgeSite site = keep(site(IN, "", 0));
     planks(site, 40, 9);

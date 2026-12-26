@@ -6,13 +6,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
-import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Name;
-import org.assemblyengine.extension.api.space.BlockState;
-import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedSupport;
@@ -24,6 +21,10 @@ import urban_infrastructure.words.SupportWords;
 final class BridgeWords {
   private BridgeWords() {}
 
+  /// The most code points of a stop that names a built block beside another reason, where shorter
+  /// words can keep it there.
+  private static final int LONGEST = 200;
+
   /// The stop for a bridge that has no layout, with each thing that stands in its way.
   ///
   /// @param widest the length of the span that was too long, where the reason is `max_span`
@@ -33,20 +34,19 @@ final class BridgeWords {
     var stops = new ArrayList<Stop>();
     for (SupportPlacement.Stopping stopping : stoppings) {
       Supports.Rejection rejection = stopping.rejection();
+      String opening =
+          "The bridge " + name + " has no layout: at station " + rejection.station() + ", ";
+      String cause =
+          built(design, stopping)
+              .or(() -> tooLow(stopping))
+              .orElseGet(() -> why(design, rejection.reason(), rejection.crossed()));
+      String span =
+          rejection.reason().equals("max_span") && widest.isPresent()
+              ? ": one span would be " + widest.getAsLong() + " stations"
+              : "";
       String reason =
-          "The bridge "
-              + name
-              + " has no layout: at station "
-              + rejection.station()
-              + ", "
-              + built(design, rejection)
-                  .or(() -> tooLow(stopping))
-                  .orElseGet(() -> why(design, rejection.reason(), rejection.crossed()))
-              + (rejection.reason().equals("max_span") && widest.isPresent()
-                  ? ": one span would be " + widest.getAsLong() + " stations"
-                  : "")
-              + "."
-              + advice(design, rejection.reason(), stopping.still());
+          opening + cause + span + "." + advice(design, rejection.reason(), stopping.still());
+      reason = withBlockInTheWay(design, stopping, reason, opening, span);
       Optional<StopSubject> subject = subject(design, rejection.reason());
       stops.add(new Stop(reason, rejection.box(), subject));
     }
@@ -91,35 +91,43 @@ final class BridgeWords {
         + elsewhere;
   }
 
-  /// The words for something built that `crosses` does not name, with the first such block and its
-  /// cell.
-  private static Optional<String> built(BridgeDesign design, Supports.Rejection rejection) {
-    if (!rejection.reason().equals("unnamed")) {
+  /// The words for something built that `crosses` does not name, with a block that is at fault and
+  /// its cell.
+  private static Optional<String> built(BridgeDesign design, SupportPlacement.Stopping stopping) {
+    if (!stopping.rejection().reason().equals("unnamed")) {
       return Optional.empty();
     }
-    Box box = rejection.box();
-    Predicate<String> natural = SupportWorld.naturalBlocks(design.ground());
-    for (long x = box.min().x(); x <= box.max().x(); x++) {
-      for (long z = box.min().z(); z <= box.max().z(); z++) {
-        for (long y = box.min().y(); y <= box.max().y(); y++) {
-          var at = new Position(x, y, z);
-          Optional<String> block =
-              BridgeCheck.block(design, at)
-                  .map(BlockState::block)
-                  .filter(id -> !SupportBlocks.AIR.contains(id) && !natural.test(id))
-                  .filter(_ -> !design.hostSet().contains(at));
-          if (block.isPresent()) {
-            return Optional.of(
-                "the "
-                    + block.get()
-                    + " at "
-                    + BridgeCheck.told(at)
-                    + " is neither known natural ground nor named in crosses");
-          }
-        }
-      }
+    return stopping
+        .built()
+        .map(at ->
+            "the " + blockAt(design, at) + " is neither known natural ground nor named in crosses");
+  }
+
+  /// A stop for the whole layout with the built block that took a place from it, where one did. The
+  /// reason itself names no cause there. Where the sentence would be too long with the type's own
+  /// words for `max_span`, the shorter ones take their place.
+  private static String withBlockInTheWay(
+      BridgeDesign design,
+      SupportPlacement.Stopping stopping,
+      String reason,
+      String opening,
+      String span) {
+    String word = stopping.rejection().reason();
+    if (stopping.built().isEmpty() || !word.equals("spacing") && !word.equals("max_span")) {
+      return reason;
     }
-    return Optional.empty();
+
+    String block = " In the way: " + blockAt(design, stopping.built().get()) + ".";
+    String told = reason + block;
+    return word.equals("max_span") && told.codePointCount(0, told.length()) > LONGEST
+        ? opening + ReasonWords.support(word) + span + "." + block
+        : told;
+  }
+
+  /// A block and its cell, as `minecraft:stone at [1, 2, 3]`.
+  private static String blockAt(BridgeDesign design, Position at) {
+    String block = BridgeCheck.block(design, at).orElseThrow().block();
+    return block + " at " + BridgeCheck.told(at);
   }
 
   /// The words for a reason, with what this bridge knows of it filled in.

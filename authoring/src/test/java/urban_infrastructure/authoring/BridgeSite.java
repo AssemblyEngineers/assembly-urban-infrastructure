@@ -65,6 +65,10 @@ final class BridgeSite {
   java.util.function.UnaryOperator<Lowering> relaid = lowered -> lowered;
 
   final Map<String, Long> settings = new HashMap<>();
+
+  /// The blocks that the site lists in `extra_natural`.
+  final List<String> extraNatural = new ArrayList<>();
+
   final Map<Position, String> blocks = new HashMap<>();
 
   /// The blocks with states of their own, such as the halves of a tall plant.
@@ -269,7 +273,8 @@ final class BridgeSite {
               // As on a host without a registry, which Earthworks' history allows.
               case "defaultBlockState" -> throw new UnsupportedOperationException(name);
               case "protections" -> protections;
-              case "setting" -> none;
+              case "setting" ->
+                  ((Name) arguments[1]).text().equals("extra_natural") ? listed() : none;
               case "world" -> snapshot();
               case "lower" -> asLowered(forms(arguments[0]));
               case "builders" -> answered((List<?>) arguments[0]);
@@ -445,6 +450,19 @@ final class BridgeSite {
         };
       }
     };
+  }
+
+  private Setting listed() {
+    return proxy(
+        Setting.class,
+        (name, arguments) ->
+            switch (name) {
+              case "has" -> !extraNatural.isEmpty();
+              case "count" -> extraNatural.size();
+              case "record" ->
+                  proxy(RecordValue.class, (_, _) -> extraNatural.get((Integer) arguments[0]));
+              default -> throw new AssertionError(name);
+            });
   }
 
   private static Setting setting(Long blocks) {

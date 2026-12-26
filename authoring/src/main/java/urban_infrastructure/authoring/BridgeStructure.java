@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Predicate;
@@ -38,6 +39,10 @@ final class BridgeStructure extends StructureDesign {
   private static final int ABUTMENT = 1;
 
   private final BridgeDesign design;
+
+  /// What the bridge knows of the ground over what is built below it.
+  private final SupportPlacement.Underground underground;
+
   private final SupportRounds.Outcome placed;
 
   BridgeStructure(BridgeDesign design) {
@@ -48,7 +53,7 @@ final class BridgeStructure extends StructureDesign {
     Map<Position, Long> ungapped = asked.ungapped();
     Set<Position> resting = resting(design, ungapped);
     Set<Integer> lying = lying(design, walk, ungapped, resting);
-    var underground =
+    this.underground =
         new SupportPlacement.Underground(at -> buries(design, at), abutted(design, walk));
     this.placed =
         SupportRounds.place(
@@ -94,6 +99,27 @@ final class BridgeStructure extends StructureDesign {
     return placed.stops().isEmpty()
         ? Optional.empty()
         : Optional.of(BridgeWords.refused(design, placed.stops(), placed.widest()));
+  }
+
+  /// The same stop as that of the look under the deck, for what only the laid bridge shows.
+  @Override
+  Optional<Stopped> stoppedAsLaid(Lowered lowered) {
+    Supports.Question question = placed.question();
+    List<Position> met = BridgeCheck.builtUnder(design, question, underground.ground(), lowered);
+    if (met.isEmpty()) {
+      return Optional.empty();
+    }
+
+    Position first = met.getFirst();
+    var rejection =
+        new Supports.Rejection(
+            "unnamed",
+            SupportJudge.around(met),
+            question.first() + SupportPlacement.station(question, first),
+            Optional.empty());
+    var stopping =
+        new SupportPlacement.Stopping(rejection, "", Optional.empty(), Optional.of(first));
+    return Optional.of(BridgeWords.refused(design, List.of(stopping), OptionalLong.empty()));
   }
 
   @Override

@@ -135,10 +135,14 @@ public final class StructureSolver implements Solver {
       layout = closed;
       lowered = (Lowered) problem.lower(layout.forms());
     }
-    KeepOut keepOut = given(design.keepOut(), "StructureDesign.keepOut()");
-    Optional<Refusal> met = keepOut.met(lowered.cells().keySet());
+    Optional<Stopped> met = design.stoppedAsLaid(lowered);
     if (met.isPresent()) {
-      return met.get().stopped();
+      return met.get();
+    }
+    KeepOut keepOut = given(design.keepOut(), "StructureDesign.keepOut()");
+    Optional<Refusal> kept = keepOut.met(lowered.cells().keySet());
+    if (kept.isPresent()) {
+      return kept.get().stopped();
     }
     design.require(layout, lowered);
     design.requireSite(context, record, layout, lowered);

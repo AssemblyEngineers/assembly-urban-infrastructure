@@ -122,6 +122,11 @@ public abstract class StructureDesign {
   /// The refusals that come before the keep boxes.
   void requireLaid(TypeLayout layout, Lowered lowered) {}
 
+  /// Why the laid structure may not be built, where the kind knows only once it sees all the cells.
+  Optional<Stopped> stoppedAsLaid(Lowered lowered) {
+    return Optional.empty();
+  }
+
   /// The layout with what the kind adds once it sees what the Engine lowers the layout to, or the
   /// same layout.
   ///

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.function.Predicate;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -138,6 +139,37 @@ final class SupportColumns {
       note(at, state, water, built, trees);
     }
     return new Column(bearing, water, built, trees);
+  }
+
+  /// The heights that hold something built in one column, the highest first, from `from` down to
+  /// the first natural ground under `low`, or to where the site ends. Of those that no natural
+  /// ground lies over, only the ones that `taken` holds are given.
+  ///
+  /// @param ground whether the block at a cell is natural ground itself
+  List<Long> baredDownTo(
+      long x, long z, long from, long low, Predicate<Position> ground, Predicate<Position> taken) {
+    var bared = new ArrayList<Long>();
+    boolean covered = false;
+    for (long y = from; y > from - DEEPEST; y--) {
+      var at = new Position(x, y, z);
+      Optional<BlockState> held = world.block(at);
+      if (held.isEmpty()) {
+        break;
+      }
+      if (ground.test(at)) {
+        if (y < low) {
+          break;
+        }
+        covered = true;
+      }
+
+      var built = new ArrayList<Long>();
+      note(at, held.get(), new ArrayList<>(), built, new ArrayList<>());
+      if (!built.isEmpty() && (covered || taken.test(at))) {
+        bared.add(y);
+      }
+    }
+    return bared;
   }
 
   /// A waterlogged block that somebody built is something built, not water.

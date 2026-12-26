@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -54,15 +55,50 @@ final class SupportPlacement {
   /// @param abutments the columns, at height 0, that the abutments stand in
   record Underground(Predicate<Position> ground, Set<Position> abutments) {
     static final Underground UNKNOWN = new Underground(_ -> false, Set.of());
+
+    /// Of the heights of a column that hold something built, the highest first, those with no
+    /// natural ground between them and the block at `low`: all of those at it or above it, and
+    /// every one below it down to the highest natural ground there.
+    List<Long> uncovered(Position column, long low, List<Long> built) {
+      if (built.isEmpty()) {
+        return built;
+      }
+
+      long cover = highest(column, low - 1, built.getLast());
+      return built.stream().filter(y -> y > cover).toList();
+    }
+
+    /// Of those [#uncovered], the ones that natural ground lies over, below `from`: a structure
+    /// whose lowest block is at `low` takes what covers them, or goes under them.
+    List<Long> bared(Position column, long low, long from, List<Long> built) {
+      if (built.isEmpty()) {
+        return built;
+      }
+
+      long top = highest(column, from, built.getLast());
+      return uncovered(column, low, built).stream().filter(y -> y < top).toList();
+    }
+
+    /// The height of the highest natural ground in a column from `from` down to over `above`, or
+    /// the lowest long where there is none.
+    private long highest(Position column, long from, long above) {
+      return LongStream.iterate(from, y -> y > above, y -> y - 1)
+          .filter(y -> ground.test(new Position(column.x(), y, column.z())))
+          .findFirst()
+          .orElse(Long.MIN_VALUE);
+    }
   }
 
   /// One thing that stops a bridge.
   ///
   /// @param still the reason that a support kept out for water could still not stand for with
   ///   `in_water`, empty when it could, and for anything else
-  record Stopping(Supports.Rejection rejection, String still, Optional<Room> room) {
+  /// @param built a built block that is at fault: the one that a rejection for `unnamed` is for, or
+  ///   one that took a place from a layout that keeps the least distance or `max_span`
+  record Stopping(
+      Supports.Rejection rejection, String still, Optional<Room> room, Optional<Position> built) {
     Stopping(Supports.Rejection rejection, String still) {
-      this(rejection, still, Optional.empty());
+      this(rejection, still, Optional.empty(), Optional.empty());
     }
   }
 
@@ -96,9 +132,8 @@ final class SupportPlacement {
 
   private final Map<Position, Long> bearings = new TreeMap<>();
 
-  /// The heights of the buried blocks that [#inTheWay] let be, by the column at height 0. A support
-  /// that stands in one of these columns goes down through them.
-  private final Map<Position, List<Long>> buried = new HashMap<>();
+  /// The built blocks that took a place from a support.
+  private final Set<Position> taken = new TreeSet<>(SupportJudge.FIRST);
 
   private OptionalLong widest = OptionalLong.empty();
   private final Map<Integer, Integer> moves = new TreeMap<>();
@@ -116,8 +151,8 @@ final class SupportPlacement {
     this.length = question.last() - question.first();
     this.columns = new SupportColumns(question.world());
     this.firm = new SupportColumns(question.world(), true);
-    this.judge = new SupportJudge(question, columns, firm, question.inWater(), buried);
-    this.wading = new SupportJudge(question, columns, firm, true, buried);
+    this.judge = new SupportJudge(question, columns, firm, question.inWater(), underground);
+    this.wading = new SupportJudge(question, columns, firm, true, underground);
   }
 
   /// The length in stations of the span that was too long, once [#answer] has refused a layout for
@@ -179,15 +214,26 @@ final class SupportPlacement {
   }
 
   private void reject(String reason, Box box, int station, Optional<Name> crossed) {
+    reject(reason, box, station, crossed, Optional.empty());
+  }
+
+  private void reject(
+      String reason, Box box, int station, Optional<Name> crossed, Optional<Position> built) {
     var rejection = new Supports.Rejection(reason, box, question.first() + station, crossed);
     if (!rejections.contains(rejection)) {
       rejections.add(rejection);
-      stops.add(new Stopping(rejection, ""));
+      stops.add(new Stopping(rejection, "", Optional.empty(), built));
     }
   }
 
   /// The station of the line nearest to a column.
   private int station(Position at) {
+    return station(question, at);
+  }
+
+  /// The station nearest to a column, counted from the first of the structure.
+  static int station(Supports.Question question, Position at) {
+    int length = question.last() - question.first();
     int nearest = 0;
     long best = Long.MAX_VALUE;
     for (int k = 0; k <= length; k++) {
@@ -204,8 +250,8 @@ final class SupportPlacement {
     return nearest;
   }
 
-  /// Looks under every column of the structure: it has to clear the water and the roads below, and
-  /// nothing built may be in its way there that `crosses` does not name.
+  /// Looks under every column of the deck and what hangs from it: it has to clear the water and the
+  /// roads below, and nothing built may be in its way there that `crosses` does not name.
   private void clearance() {
     var named = new HashMap<Position, List<Supports.Below>>();
     var heights = new HashMap<Position, List<Long>>();
@@ -265,31 +311,29 @@ final class SupportPlacement {
         tooLow(fault, cells);
       } else {
         reject(
-            fault.reason(), SupportJudge.around(cells), station(cells.getFirst()), fault.crossed());
+            fault.reason(),
+            SupportJudge.around(cells),
+            station(cells.getFirst()),
+            fault.crossed(),
+            fault.reason().equals("unnamed")
+                ? cells.stream().min(SupportJudge.FIRST)
+                : Optional.empty());
       }
     }
   }
 
-  /// The heights under the structure in one column at which something built is in its way: each
-  /// with no natural ground between it and the structure, and in a column of an abutment every one.
-  /// The others are buried, since the structure touches neither that ground nor what is under it,
-  /// and go to [#buried] for the supports.
+  /// The heights under the deck and what hangs from it in one column at which something built is in
+  /// its way: each with no natural ground between it and them, and in a column of an abutment every
+  /// one. The others are under ground that the deck leaves. A support and its cap look at their own
+  /// columns, and the bridge looks at what else it lays lower once that is laid.
   ///
-  /// @param low the height of the lowest block of the structure in the column
+  /// @param low the height of the lowest block of the deck, or of what hangs from it, in the column
   /// @param built the heights of the column that hold something built, the highest first
   private List<Long> inTheWay(Position column, long low, List<Long> built) {
     List<Long> under = built.stream().filter(y -> y < low).toList();
-    if (under.isEmpty() || underground.abutments().contains(column)) {
-      return under;
-    }
-
-    long ground =
-        LongStream.iterate(low - 1, y -> y > under.getLast(), y -> y - 1)
-            .filter(y -> underground.ground().test(new Position(column.x(), y, column.z())))
-            .findFirst()
-            .orElse(Long.MIN_VALUE);
-    buried.put(column, under.stream().filter(y -> y < ground).toList());
-    return under.stream().filter(y -> y > ground).toList();
+    return underground.abutments().contains(column)
+        ? under
+        : underground.uncovered(column, low, under);
   }
 
   /// Rejects the bridge for coming too near what is below it, and tells the place where the fewest
@@ -317,7 +361,8 @@ final class SupportPlacement {
             question.first() + station(worst),
             fault.crossed());
     rejections.add(rejection);
-    stops.add(new Stopping(rejection, "", Optional.of(new Room(clearOver(worst), needed))));
+    var room = Optional.of(new Room(clearOver(worst), needed));
+    stops.add(new Stopping(rejection, "", room, Optional.empty()));
   }
 
   /// The clear blocks between a block below and the lowest block of the structure in its column,
@@ -421,6 +466,7 @@ final class SupportPlacement {
       switch (verdict) {
         case SupportJudge.Standing standing -> free.put(place, standing);
         case SupportJudge.Barred barred -> {
+          barred.built().ifPresent(taken::add);
           if (barred.leaves()) {
             bars.add(barred.reason());
           } else {
@@ -555,7 +601,7 @@ final class SupportPlacement {
     // Something unnamed is reported where it is, which may be beside the support's own station.
     int station =
         barred.reason().equals("unnamed") ? station(barred.box().min()) : middle(support, from);
-    reject(barred.reason(), barred.box(), station, barred.crossed());
+    reject(barred.reason(), barred.box(), station, barred.crossed(), barred.built());
   }
 
   private Supports.Answer layout(List<List<Wanted>> rows) {
@@ -810,7 +856,7 @@ final class SupportPlacement {
               .findFirst()
               .orElseThrow();
       int station = middle(question.rows().get(first.row()), first.wanted());
-      reject("spacing", structure(0, length), station, Optional.empty());
+      reject("spacing", structure(0, length), station, Optional.empty(), takenNear(station));
       return;
     }
 
@@ -819,7 +865,19 @@ final class SupportPlacement {
     // shortest longest span stands for them.
     long[] gap = outOfReach(rows).orElseGet(() -> widestOfShortest(rows, loose.get()));
     widest = OptionalLong.of(gap[1] - gap[0] + 1);
-    reject("max_span", structure((int) gap[0], (int) gap[1]), (int) gap[0], Optional.empty());
+    int station = (int) gap[0];
+    reject(
+        "max_span",
+        structure(station, (int) gap[1]),
+        station,
+        Optional.empty(),
+        takenNear(station));
+  }
+
+  /// The built block nearest along the line to a station among those that took a place from a
+  /// support, which a stop for the whole layout names.
+  private Optional<Position> takenNear(int station) {
+    return taken.stream().min(Comparator.comparingInt(at -> Math.abs(station(at) - station)));
   }
 
   /// The first stretch longer than max_span that no support can stand or reach into, from any of

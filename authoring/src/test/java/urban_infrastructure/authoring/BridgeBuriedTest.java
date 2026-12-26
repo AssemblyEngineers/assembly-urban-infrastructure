@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Solution;
@@ -26,6 +28,88 @@ final class BridgeBuriedTest {
         supports = [{ part = pier at = 1/2 within = 0 footing = footing }]
       }
       """;
+
+  /// Types whose supports, caps and ribs reach columns that the look under the deck does not.
+  private static final String REACHING =
+      """
+      bridge_type beside {
+        supports = [
+          { part = pier at = 1/2 within = 0 side = both across = 5 wide = 2 rise = 2 bearing = ground footing = footing }
+        ]
+      }
+      bridge_type ringed {
+        supports = [
+          { part = pier at = 1/2 within = 0 side = both across = 5 wide = 2 rise = 2 footing = footing footing_out = 2 }
+        ]
+      }
+      bridge_type stub {
+        supports = [{ part = pier at = 1/2 within = 0 rise = -7 bearing = ground footing = footing }]
+      }
+      bridge_type soiled {
+        supports = [{ part = pier at = 1/2 within = 0 bearing = ground footing = footing }]
+      }
+      bridge_type capped {
+        supports = [{ part = leg at = 1/2 within = 0 side = both cap = cap cap_deep = 2 footing = footing }]
+      }
+      bridge_type ribbed {
+        guides = [{ name = rib over = span up = -12 up_middle = -2 deep = 3 part = rib }]
+        supports = [{ part = pier every = 14 long = 3 footing = footing }]
+      }
+      bridge_type open_ended {
+        abutments = start
+        supports = [{ part = pier every = 16 footing = footing }]
+      }
+      """;
+
+  private static BridgeSite reaching(String type, long length, long width) {
+    BridgeSite site = BridgeSite.straight(type, length);
+    site.types = TypeSources.all() + REACHING;
+    site.bridge.put("width", width);
+    return site;
+  }
+
+  /// The same over rock to a height with dirt on it.
+  private static BridgeSite soiled(String type, long length, long width, long rock, long top) {
+    BridgeSite site = reaching(type, length, width);
+    site.ground = (_, _) -> rock;
+    fill(site, -4, length + 4, rock + 1, top, -14, 14, "minecraft:dirt");
+    return site;
+  }
+
+  private static void fill(
+      BridgeSite site,
+      long fromX,
+      long toX,
+      long fromY,
+      long toY,
+      long fromZ,
+      long toZ,
+      String block) {
+    for (long x = fromX; x <= toX; x++) {
+      for (long y = fromY; y <= toY; y++) {
+        for (long z = fromZ; z <= toZ; z++) {
+          site.blocks.put(new Position(x, y, z), block);
+        }
+      }
+    }
+  }
+
+  private static void assertStopsOverBuilt(BridgeSite site) {
+    String summary = site.stopped().summary();
+    assertTrue(
+        summary.contains("the " + CELLAR + " at [") && summary.contains("] is neither known"),
+        summary);
+  }
+
+  /// The lowest block that a built bridge sets or takes in a column.
+  private static long lowestLaid(BridgeSite site, long x, long z) {
+    site.build(site.accept(site.solved()));
+    return site.changes().keySet().stream()
+        .filter(at -> at.x() == x && at.z() == z)
+        .mapToLong(Position::y)
+        .min()
+        .orElseThrow();
+  }
 
   private static BridgeSite piers() {
     return BridgeSite.straight("std_piers", 40);
@@ -208,5 +292,133 @@ final class BridgeBuriedTest {
     cellar(site, 13, 39, 0);
 
     assertEquals(bare.solved().summary(), site.solved().summary());
+  }
+
+  @Test
+  void stopsOverWhatIsBuriedUnderALegBesideTheDeck() {
+    BridgeSite site = soiled("beside", 40, 5, 30, 40);
+    fill(site, 14, 26, 36, 38, -12, -8, CELLAR);
+
+    assertStopsOverBuilt(site);
+  }
+
+  @Test
+  void stopsOverWhatIsBuriedUnderTheRingOfAFootingBesideTheDeck() {
+    BridgeSite site = soiled("ringed", 40, 5, 30, 40);
+    fill(site, 14, 26, 36, 38, -12, -8, CELLAR);
+
+    assertStopsOverBuilt(site);
+  }
+
+  @Test
+  void stopsAPierInAGapOfTheDeckOverWhatIsBuried() {
+    BridgeSite site = soiled("stub", 40, 5, 30, 40);
+    site.bridge.put("gaps", List.of(Map.of("from", 17L, "to", 23L)));
+    fill(site, 14, 26, 36, 38, -12, 12, CELLAR);
+
+    assertStopsOverBuilt(site);
+  }
+
+  @Test
+  void stopsAPierOnSoilOverATunnelWhoseRoadCrossesNames() {
+    BridgeSite site = soiled("soiled", 40, 5, 28, 40);
+    fill(site, 16, 24, 32, 38, -14, 14, CELLAR);
+    fill(site, 17, 23, 33, 37, -14, 14, "minecraft:air");
+    fill(site, 17, 23, 32, 32, -14, 14, "minecraft:gray_concrete");
+    site.road.put("line", List.of(new Position(20, 32, -14), new Position(20, 32, 14)));
+    site.road.put("width", 7L);
+    site.bridge.put("crosses", List.of("road"));
+
+    assertStopsOverBuilt(site);
+  }
+
+  @Test
+  void keepsOneBlockOfGroundBetweenACapAndWhatIsBuriedUnderIt() {
+    long low = lowestLaid(soiled("capped", 40, 9, 30, 62), 20, 0);
+    BridgeSite covered = soiled("capped", 40, 9, 30, 62);
+    cellar(covered, 20, low - 2, 0);
+    BridgeSite bare = soiled("capped", 40, 9, 30, 62);
+    cellar(bare, 20, low - 1, 0);
+
+    assertEquals(soiled("capped", 40, 9, 30, 62).solved().summary(), covered.solved().summary());
+    assertStopsAt(bare, "[20, " + (low - 1) + ", 0]");
+  }
+
+  @Test
+  void movesASupportWhoseCapWouldReachDownToWhatIsBuried() {
+    BridgeSite site = soiled("std_bents", 40, 9, 30, 62);
+    cellar(site, 13, 61, 0);
+
+    Solution solution = site.solved();
+
+    assertTrue(solution.summary().contains("neither known natural ground"), solution.summary());
+  }
+
+  @ParameterizedTest
+  @ValueSource(longs = {-1, 1})
+  void stopsARibThatWouldLieOnOrGoThroughWhatIsBuried(long from) {
+    long low = lowestLaid(soiled("ribbed", 42, 5, 30, 62), 4, 0);
+    BridgeSite site = soiled("ribbed", 42, 5, 30, 62);
+    cellar(site, 4, low + from, 0);
+
+    assertStopsAt(site, "[4, " + (low + from) + ", 0]");
+  }
+
+  @Test
+  void letsWhatIsBuriedUnderARibBeWhereGroundLiesBetween() {
+    long low = lowestLaid(soiled("ribbed", 42, 5, 30, 62), 4, 0);
+    BridgeSite site = soiled("ribbed", 42, 5, 30, 62);
+    cellar(site, 4, low - 2, 0);
+
+    assertEquals(soiled("ribbed", 42, 5, 30, 62).solved().summary(), site.solved().summary());
+  }
+
+  @Test
+  void stopsOverAStreetWithACellarUnderItAndNamesTheStreet() {
+    BridgeSite site = piers();
+    cellar(site, 4, 36, 0);
+    cellar(site, 4, 41, 0);
+
+    assertStopsAt(site, "[4, 41, 0]");
+  }
+
+  @Test
+  void letsWhatIsBuriedUnderAnEndWithoutAnAbutmentBe() {
+    BridgeSite site = reaching("open_ended", 40, 3);
+    cellar(site, 40, 39, 0);
+
+    assertEquals(reaching("open_ended", 40, 3).solved().summary(), site.solved().summary());
+  }
+
+  @Test
+  void takesABlockThatTheSiteListsForGroundOverWhatIsBuried() {
+    BridgeSite site = piers();
+    cellar(site, 4, 39, 0);
+    site.blocks.put(new Position(4, 40, 0), "minecraft:smooth_stone");
+    assertStopsAt(site, "[4, 39, 0]");
+
+    site.extraNatural.add("minecraft:smooth_stone");
+
+    assertEquals(piers().solved().summary(), site.solved().summary());
+  }
+
+  /// Two tunnels that leave every pier a free place and no two of them a layout.
+  @ParameterizedTest
+  @ValueSource(strings = {"std_piers", "covered_bridge"})
+  void namesABlockThatTookAPlaceWhereNoLayoutIsLeft(String type) {
+    boolean piered = type.equals("std_piers");
+    BridgeSite site = soiled(type, piered ? 38 : 42, 5, 30, 54);
+    if (piered) {
+      fill(site, 2, 6, 44, 50, -14, 14, CELLAR);
+      fill(site, 14, 20, 44, 50, -14, 14, CELLAR);
+    } else {
+      fill(site, 4, 8, 44, 50, -14, 14, CELLAR);
+    }
+
+    String summary = site.stopped().summary();
+
+    assertTrue(summary.contains(" In the way: " + CELLAR + " at ["), summary);
+    assertTrue(summary.contains(piered ? "the least distance" : "max_span"), summary);
+    assertTrue(summary.codePointCount(0, summary.length()) <= 200, summary);
   }
 }
