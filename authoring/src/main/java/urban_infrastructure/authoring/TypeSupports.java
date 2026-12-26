@@ -130,6 +130,12 @@ public final class TypeSupports {
     return rows;
   }
 
+  /// The deck as a question takes it: the offsets of its columns and the height of its surface at a
+  /// station of the request's line.
+  public Supports.Deck deck() {
+    return asked.deck();
+  }
+
   /// The type's `max_span`, or empty.
   public OptionalLong maxSpan() {
     return maxSpan;
