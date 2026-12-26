@@ -3,12 +3,17 @@ package urban_infrastructure.authoring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import earthworks.authoring.Formation;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -64,6 +69,9 @@ final class BridgeBuriedTest {
       }
       bridge_type overhung_once {
         supports = [{ part = pier at = 1/2 within = 0 cap = cap cap_out = 3 cap_deep = 2 footing = footing }]
+      }
+      bridge_type propped {
+        supports = [{ part = leg at = 1/2 within = 0 side = both across = 4 wide = 1 long = 1 cap = cap cap_deep = 2 footing = footing }]
       }
       bridge_type open_ended {
         abutments = start
@@ -468,6 +476,79 @@ final class BridgeBuriedTest {
     fill(site, 20, 20, low, low + 1, 4, 4, "minecraft:dirt");
 
     assertStopsAt(site, "[20, " + (low - 1) + ", 4]");
+  }
+
+  /// A road in a cut under the cap, with walls in the soil beside it and a roof over it that stands
+  /// in the open below the cap.
+  @Test
+  void letsACapPassOverTheLiningOfARoadThatCrossesNames() {
+    BridgeSite site = reaching("propped", 40, 9);
+    for (long z : new long[] {-2, 2}) {
+      fill(site, 10, 30, 41, 45, z, z, CELLAR);
+      fill(site, 10, 30, 46, 46, z, z, "minecraft:dirt");
+    }
+    fill(site, 10, 30, 45, 45, -1, 1, CELLAR);
+    fill(site, 10, 30, 40, 40, -1, 1, "minecraft:gray_concrete");
+    site.road.put("line", List.of(new Position(10, 40, 0), new Position(30, 40, 0)));
+    site.road.put("width", 3L);
+    site.bridge.put("crosses", List.of("road"));
+
+    site.solved();
+  }
+
+  /// The road that the bridge carries comes back under station 7, where the rib cuts through the
+  /// soil over it.
+  @Test
+  void letsARibPassOverTheRoadThatItsBridgeCarries() throws IOException {
+    long low = lowestLaid(loopingBack(), 7, 0);
+    BridgeSite site = loopingBack();
+    fill(site, 5, 9, 45, low - 1, -2, 2, "minecraft:air");
+
+    site.solved();
+  }
+
+  /// A bridge over the first 40 stations of a road that comes back under it at height 44.
+  private static BridgeSite loopingBack() throws IOException {
+    BridgeSite site = soiled("ribbed", 40, 5, 40, 62);
+    site.road.put(
+        "line",
+        List.of(
+            new Position(0, 64, 0),
+            new Position(60, 64, 0),
+            new Position(60, 44, 60),
+            new Position(7, 44, 60),
+            new Position(7, 44, -20)));
+    site.road.put("width", 5L);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+    site.bridge.put("from", 0L);
+    site.bridge.put("to", 40L);
+    fill(site, 5, 9, 44, 44, -10, 10, "minecraft:gray_concrete");
+
+    var formation = Formation.builder();
+    for (int x = 5; x <= 9; x++) {
+      for (int z = -10; z <= 10; z++) {
+        formation.hold(x, z, 44, 44, new BlockState("minecraft:gray_concrete", Map.of()));
+      }
+    }
+    var bytes = new ByteArrayOutputStream();
+    formation.writeTo(bytes);
+    site.roadFiles.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+    return site;
+  }
+
+  /// The judge of the support sees it before the layout does, so the support can go elsewhere.
+  @Test
+  void movesASupportOffWhereItsCapPastTheDeckWouldTakeWhatCoversACellar() {
+    long low = lowestLaid(soiled("overhung", 40, 5, 30, 39), 13, 4);
+    BridgeSite site = soiled("overhung", 40, 5, 30, 39);
+    cellar(site, 13, low - 1, 4);
+    fill(site, 13, 13, low, low + 1, 4, 4, "minecraft:dirt");
+
+    String summary = site.solved().summary();
+
+    assertTrue(summary.contains("The support wanted at station 14 stands at station 15"), summary);
   }
 
   @Test
