@@ -1322,8 +1322,8 @@ bridge_type stayed_fan {
 ```
 
 The pylon stands a third of the way along, and each cable is a brace from the top of a leg to a
-girder, `reach` of the length along from it. A negative `reach` goes back. The legs stand two columns
-out from the girders, so that a cable never comes over the road.
+girder, `reach` of the length along from it. A negative `reach` goes back. The legs stand outside the
+girders, so that a cable never comes over the road.
 
 ### A bridge that floats
 
