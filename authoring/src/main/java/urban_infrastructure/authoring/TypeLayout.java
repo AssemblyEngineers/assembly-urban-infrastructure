@@ -2,11 +2,13 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.IntToLongFunction;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -71,7 +73,7 @@ public final class TypeLayout {
       long surfaceReach) {
     this.line = line;
     this.cells = List.copyOf(cells);
-    this.deckTags = Set.copyOf(deckTags);
+    this.deckTags = Collections.unmodifiableSet(new TreeSet<>(deckTags));
     this.clear = List.copyOf(clear);
     this.braceLines = List.copyOf(braces.lines());
     this.lineCells = List.copyOf(braces.saved());
@@ -186,7 +188,7 @@ public final class TypeLayout {
   /// The tags that a bridge's own deck is laid under.
   static Set<String> ownDeckTags() {
     String tag = PartClasses.tag(PartClasses.DECK);
-    return Set.of(tag, Emitter.odd(tag));
+    return Collections.unmodifiableSet(new TreeSet<>(List.of(tag, Emitter.odd(tag))));
   }
 
   /// The blocks of a tunnel's clear space, which the solver records as ground it removes. Empty for
@@ -232,7 +234,7 @@ public final class TypeLayout {
             .lay(List.of(), Map.of());
     tunnel.build();
     List<Position> clear = tunnel.space();
-    new SectionLayout(frame, guides, tunnel::clear, Set.copyOf(clear)).lay();
+    new SectionLayout(frame, guides, tunnel::clear, new TreeSet<>(clear)).lay();
     return finish(frame, guides, List.of(), null, tunnel, clear, Map.of());
   }
 
@@ -355,7 +357,7 @@ public final class TypeLayout {
     if (frame.hostDeck.isEmpty()) {
       return List.of();
     }
-    Set<Position> space = Set.copyOf(clear);
+    Set<Position> space = new HashSet<>(clear);
     Set<Position> places =
         slots.points().stream()
             .flatMap(List::stream)

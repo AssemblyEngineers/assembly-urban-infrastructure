@@ -1,9 +1,11 @@
 package urban_infrastructure.authoring.check;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.TreeSet;
 import org.assemblyengine.extension.api.space.Position;
 
 /// What a layout says it built and joined, which the rows hold against the finished cells. Every
@@ -75,9 +77,9 @@ public record CheckMembers(
       List<Crossing> crossings) {
     /// Copies the collections.
     public Guide {
-      cells = Set.copyOf(cells);
-      meets = meets.stream().map(Set::copyOf).toList();
-      partners = partners.stream().map(Set::copyOf).toList();
+      cells = Collections.unmodifiableSet(new TreeSet<>(cells));
+      meets = meets.stream().map(CheckMembers::ordered).toList();
+      partners = partners.stream().map(CheckMembers::ordered).toList();
       crossings = List.copyOf(crossings);
     }
 
@@ -104,8 +106,8 @@ public record CheckMembers(
   public record Crossing(Set<Position> stands, Set<Position> cells) {
     /// Copies the collections.
     public Crossing {
-      stands = Set.copyOf(stands);
-      cells = Set.copyOf(cells);
+      stands = Collections.unmodifiableSet(new TreeSet<>(stands));
+      cells = Collections.unmodifiableSet(new TreeSet<>(cells));
     }
   }
 
@@ -133,9 +135,9 @@ public record CheckMembers(
       if (blocks.isEmpty()) {
         throw new IllegalArgumentException("a brace line has a block");
       }
-      first = Set.copyOf(first);
-      last = Set.copyOf(last);
-      joints = Set.copyOf(joints);
+      first = Collections.unmodifiableSet(new TreeSet<>(first));
+      last = Collections.unmodifiableSet(new TreeSet<>(last));
+      joints = Collections.unmodifiableSet(new TreeSet<>(joints));
       Objects.requireNonNull(clearOverDeck, "a line has a clear height or none of its own");
     }
 
@@ -183,8 +185,8 @@ public record CheckMembers(
       OptionalLong foot) {
     /// Copies the collections.
     public Support {
-      cells = Set.copyOf(cells);
-      column = Set.copyOf(column);
+      cells = Collections.unmodifiableSet(new TreeSet<>(cells));
+      column = Collections.unmodifiableSet(new TreeSet<>(column));
       heads = List.copyOf(heads);
       Objects.requireNonNull(part, "a part may be empty, not null");
       Objects.requireNonNull(bearing, "a support stands on something");
@@ -231,5 +233,12 @@ public record CheckMembers(
         boolean beside) {
       this(cells, column, heads, at, firstStation, lastStation, fixed, beside, "", 0, Bearing.ROCK);
     }
+  }
+
+  /// The blocks of a set in the order of their positions. A check stops at the first block that
+  /// answers, and reads the world up to there, so its sets must not differ in order from one start
+  /// of the JVM to the next, as those of `Set.copyOf` do.
+  private static Set<Position> ordered(Set<Position> blocks) {
+    return Collections.unmodifiableSet(new TreeSet<>(blocks));
   }
 }

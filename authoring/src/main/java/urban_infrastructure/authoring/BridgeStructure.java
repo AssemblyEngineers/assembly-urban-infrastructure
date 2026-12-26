@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
@@ -131,7 +132,7 @@ final class BridgeStructure extends StructureDesign {
   List<CheckClearance> roads() {
     var roads = new ArrayList<CheckClearance>();
     for (Supports.Below road : design.crossed()) {
-      roads.add(new CheckClearance(Set.copyOf(road.cells()), design.clearOverRoad()));
+      roads.add(new CheckClearance(new TreeSet<>(road.cells()), design.clearOverRoad()));
     }
     return roads;
   }
@@ -153,7 +154,7 @@ final class BridgeStructure extends StructureDesign {
     var stations = line.stations().subList(line.first(), line.last() + 1);
     List<TypeRequest.Gap> gaps = design.request().choices().gaps();
     if (gaps.isEmpty()) {
-      return new DeckColumns(Set.copyOf(stations), Set.of());
+      return new DeckColumns(new TreeSet<>(stations), Set.of());
     }
 
     var abreast =

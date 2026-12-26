@@ -1,7 +1,10 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.VanillaTraits;
+import java.util.Collections;
+import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import org.assemblyengine.extension.api.space.BlockState;
 
 /// The blocks that the support rules tell apart by their ids.
@@ -16,15 +19,18 @@ final class SupportBlocks {
   static final Set<String> AIR =
       Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air");
 
-  /// Water, and the plants and columns that are always water.
+  /// Water, and the plants and columns that are always water. In order, since a history is given
+  /// them as a list.
   static final Set<String> WATER =
-      Set.of(
-          "minecraft:water",
-          "minecraft:bubble_column",
-          "minecraft:kelp",
-          "minecraft:kelp_plant",
-          "minecraft:seagrass",
-          "minecraft:tall_seagrass");
+      Collections.unmodifiableSet(
+          new TreeSet<>(
+              List.of(
+                  "minecraft:water",
+                  "minecraft:bubble_column",
+                  "minecraft:kelp",
+                  "minecraft:kelp_plant",
+                  "minecraft:seagrass",
+                  "minecraft:tall_seagrass")));
 
   private SupportBlocks() {}
 

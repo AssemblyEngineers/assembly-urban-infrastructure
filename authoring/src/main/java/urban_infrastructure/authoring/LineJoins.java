@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -116,7 +117,7 @@ final class LineJoins {
   }
 
   private boolean loose(BraceLine line, Position end) {
-    Set<Position> own = Set.copyOf(taken(line));
+    Set<Position> own = new HashSet<>(taken(line));
     return !unlined.test(end)
         && Closing.beside(end).stream()
             .noneMatch(next ->

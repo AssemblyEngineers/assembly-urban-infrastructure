@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.TreeSet;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.authoring.check.CheckMembers;
 
@@ -160,7 +161,7 @@ final class Members {
               line.blocks(),
               blocks(on.first()),
               blocks(on.last()),
-              Set.copyOf(line.jointBlocks()),
+              new TreeSet<>(line.jointBlocks()),
               beside,
               on.clearOverDeck()));
     }

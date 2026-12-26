@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +30,7 @@ record AnsweredGround(
       stands.put(List.of(place.row(), place.wanted()), stand);
     }
     return new AnsweredGround(
-        Map.copyOf(stands),
+        Collections.unmodifiableMap(stands),
         answer.bearings(),
         answer.ground(),
         answer.rested(),

@@ -2,9 +2,11 @@ package urban_infrastructure.authoring;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -37,15 +39,18 @@ final class HeldBlocks {
   /// Blocks that lie against each side they name with a property.
   private static final Pattern SPREAD = Pattern.compile("minecraft:(vine|glow_lichen|sculk_vein)");
 
-  /// The step from a cell to the one on each of its sides.
+  /// The step from a cell to the one on each of its sides, by the side's name. The sides are tried
+  /// in this order, which is the order of the blocks that a stop names.
   private static final Map<String, Position> STEPS =
-      Map.of(
-          "down", new Position(0, -1, 0),
-          "up", new Position(0, 1, 0),
-          "east", new Position(1, 0, 0),
-          "west", new Position(-1, 0, 0),
-          "south", new Position(0, 0, 1),
-          "north", new Position(0, 0, -1));
+      Collections.unmodifiableMap(
+          new TreeMap<>(
+              Map.of(
+                  "down", new Position(0, -1, 0),
+                  "up", new Position(0, 1, 0),
+                  "east", new Position(1, 0, 0),
+                  "west", new Position(-1, 0, 0),
+                  "south", new Position(0, 0, 1),
+                  "north", new Position(0, 0, -1))));
 
   private static final Map<String, String> OPPOSITE =
       Map.of(

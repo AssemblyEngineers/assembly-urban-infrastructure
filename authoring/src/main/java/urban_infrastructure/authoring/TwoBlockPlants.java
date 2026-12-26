@@ -1,8 +1,10 @@
 package urban_infrastructure.authoring;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -19,15 +21,17 @@ final class TwoBlockPlants {
   /// Those that grow on dry ground, which the tree clearing takes whole. Earthworks allows one half
   /// of them to be written where it is told that the structure replaces them.
   static final Set<String> DRY =
-      Set.of(
-          "minecraft:tall_grass",
-          "minecraft:large_fern",
-          "minecraft:sunflower",
-          "minecraft:lilac",
-          "minecraft:rose_bush",
-          "minecraft:peony",
-          "minecraft:pitcher_plant",
-          "minecraft:small_dripleaf");
+      Collections.unmodifiableSet(
+          new TreeSet<>(
+              List.of(
+                  "minecraft:tall_grass",
+                  "minecraft:large_fern",
+                  "minecraft:sunflower",
+                  "minecraft:lilac",
+                  "minecraft:rose_bush",
+                  "minecraft:peony",
+                  "minecraft:pitcher_plant",
+                  "minecraft:small_dripleaf")));
 
   private TwoBlockPlants() {}
 

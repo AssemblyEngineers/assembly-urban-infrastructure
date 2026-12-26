@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Lowering;
@@ -146,7 +149,7 @@ record FixtureSpots(
     Set<Position> roadway = Set.of();
     if (element.has(CARRIES)) {
       // StructureLine has read the host, so this does not fail.
-      roadway = Set.copyOf(HostLine.read(problem, element.element(CARRIES)).roadway());
+      roadway = new TreeSet<>(HostLine.read(problem, element.element(CARRIES)).roadway());
     }
     return new FixtureSpots(
         flat(line.corners()),
@@ -382,7 +385,7 @@ record FixtureSpots(
         List.copyOf(spots),
         true,
         hostCells(problem, host, slots),
-        Set.copyOf(slots.cleared()),
+        Collections.unmodifiableSet(new TreeSet<>(slots.cleared())),
         Set.of(),
         new StopSubject(element.name(), SLOT));
   }
@@ -587,7 +590,7 @@ record FixtureSpots(
             cells.put(at, cell.state());
           }
         });
-    return Map.copyOf(cells);
+    return Collections.unmodifiableMap(new TreeMap<>(cells));
   }
 
   private static Walk walk(

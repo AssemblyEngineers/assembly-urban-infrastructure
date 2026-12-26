@@ -4,7 +4,9 @@ import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -318,7 +320,13 @@ final class FixtureSolver implements Solver {
     places.forEach(place -> set.putAll(place.cells()));
     List<FixtureRuns.Run> runs = List.of();
     if (link.isPresent()) {
-      runs = FixtureRuns.join(places, world, limits, Set.copyOf(set.keySet()), pouring.runs());
+      runs =
+          FixtureRuns.join(
+              places,
+              world,
+              limits,
+              Collections.unmodifiableSet(new LinkedHashSet<>(set.keySet())),
+              pouring.runs());
       for (FixtureRuns.Run run : runs) {
         run.cells().forEach(at -> set.put(at, link.get()));
       }

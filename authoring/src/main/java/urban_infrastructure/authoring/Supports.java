@@ -1,12 +1,15 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Refusal;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.IntToLongFunction;
@@ -431,9 +434,9 @@ public final class Supports {
       Objects.requireNonNull(maxSpan, "a question has max_span or none");
       require(span.isEmpty() || span.getAsLong() >= 1, "span is at least 1");
       require(startAbutment >= 0 && endAbutment >= 0, "an abutment's length is 0 or more");
-      lowest = Map.copyOf(lowest);
+      lowest = Collections.unmodifiableMap(new TreeMap<>(lowest));
       require(!lowest.isEmpty(), "a structure has columns");
-      highest = Map.copyOf(highest);
+      highest = Collections.unmodifiableMap(new TreeMap<>(highest));
       require(
           highest.keySet().equals(lowest.keySet()), "each column has a lowest and a highest block");
       for (Map.Entry<Position, Long> column : lowest.entrySet()) {
@@ -445,8 +448,8 @@ public final class Supports {
       below = List.copyOf(below);
       Objects.requireNonNull(keepOut, "a question needs the boxes to keep off");
       Objects.requireNonNull(world, "a question needs the world");
-      grounded = Set.copyOf(grounded);
-      resting = Set.copyOf(resting);
+      grounded = Collections.unmodifiableSet(new TreeSet<>(grounded));
+      resting = Collections.unmodifiableSet(new TreeSet<>(resting));
     }
 
     /// A question of a structure that does not lie on the ground.
@@ -512,9 +515,9 @@ public final class Supports {
       /// Copies the collections.
       public Placed {
         places = List.copyOf(places);
-        bearings = Map.copyOf(bearings);
-        ground = Map.copyOf(ground);
-        rested = Set.copyOf(rested);
+        bearings = Collections.unmodifiableMap(new TreeMap<>(bearings));
+        ground = Collections.unmodifiableMap(new TreeMap<>(ground));
+        rested = Collections.unmodifiableSet(new TreeSet<>(rested));
       }
     }
 

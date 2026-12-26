@@ -1,9 +1,12 @@
 package urban_infrastructure.authoring.check;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -157,24 +160,24 @@ public record CheckRequest(
     Objects.requireNonNull(keepOut, "a check needs the boxes to keep out of");
     Objects.requireNonNull(declared, "a check needs the box the solver declared");
     Objects.requireNonNull(world, "a check needs the world");
-    cells = Map.copyOf(cells);
-    removed = Set.copyOf(removed);
+    cells = Collections.unmodifiableMap(new TreeMap<>(cells));
+    removed = Collections.unmodifiableSet(new TreeSet<>(removed));
     roads = List.copyOf(roads);
     water = List.copyOf(water);
-    deckColumns = Set.copyOf(deckColumns);
+    deckColumns = Collections.unmodifiableSet(new TreeSet<>(deckColumns));
     if (kind.needsDeck() && deckColumns.isEmpty()) {
       throw new IllegalArgumentException("a check of this kind needs the columns of its deck");
     }
-    carried = Set.copyOf(carried);
-    carriedStretch = Set.copyOf(carriedStretch);
+    carried = Collections.unmodifiableSet(new TreeSet<>(carried));
+    carriedStretch = Collections.unmodifiableSet(new TreeSet<>(carriedStretch));
     if (!carried.containsAll(carriedStretch)) {
       throw new IllegalArgumentException(
           "the deck of the stretch is not part of the whole carried deck");
     }
-    own = Set.copyOf(own);
-    cleared = Set.copyOf(cleared);
-    flooded = Set.copyOf(flooded);
-    left = Set.copyOf(left);
-    gapColumns = Set.copyOf(gapColumns);
+    own = Collections.unmodifiableSet(new TreeSet<>(own));
+    cleared = Collections.unmodifiableSet(new TreeSet<>(cleared));
+    flooded = Collections.unmodifiableSet(new TreeSet<>(flooded));
+    left = Collections.unmodifiableSet(new TreeSet<>(left));
+    gapColumns = Collections.unmodifiableSet(new TreeSet<>(gapColumns));
   }
 }
