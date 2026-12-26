@@ -62,7 +62,7 @@ class MembersTest {
     var scenes = bridge();
     for (long x = 0; x <= 40; x++) {
       // Up to a tower, down in a flat curve to the next and down again.
-      long top = x <= 10 ? 20 + x : x >= 30 ? 60 - x : 24 + (x - 20) * (x - 20) * 6 / 100;
+      long top = x <= 10 ? 20 + x : x >= 30 ? 60 - x : 25 + (x - 20) * (x - 20) * 5 / 100;
       scenes.set(x, top, 7, Scenes.DARK);
     }
 

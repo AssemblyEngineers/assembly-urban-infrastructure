@@ -54,12 +54,25 @@ record Member(BlockState state, int o, int wide, int first, int[] top, int deep)
     return lowest() == highest();
   }
 
+  /// The height of its lowest cell at a station it runs at: its depth under the highest, and as far
+  /// down as fills to a lower neighbor, as the Engine joins a climb.
+  int bottomAt(int station) {
+    int low = topAt(station);
+    if (runsAt(station - 1)) {
+      low = Math.min(low, topAt(station - 1));
+    }
+    if (runsAt(station + 1)) {
+      low = Math.min(low, topAt(station + 1));
+    }
+    return low - deep + 1;
+  }
+
   /// Whether a place is one of its blocks.
   boolean holds(At at) {
     return runsAt(at.t())
         && at.o() >= o
         && at.o() <= to()
         && at.dy() <= topAt(at.t())
-        && at.dy() > topAt(at.t()) - deep;
+        && at.dy() >= bottomAt(at.t());
   }
 }

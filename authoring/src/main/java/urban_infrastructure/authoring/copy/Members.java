@@ -329,19 +329,10 @@ final class Members {
     return cell != null && cell.grounded() && cell.block().equals(lane.block());
   }
 
-  /// Takes the blocks of a member: its depth at each station, and below that what fills down to a
-  /// lower neighbor, as the Engine joins a climb.
+  /// Takes the blocks of a member.
   private void claim(Lane lane, Member member) {
     for (int station = member.first(); station <= member.last(); station++) {
-      int high = member.topAt(station);
-      int low = high;
-      if (member.runsAt(station - 1)) {
-        low = Math.min(low, member.topAt(station - 1));
-      }
-      if (member.runsAt(station + 1)) {
-        low = Math.min(low, member.topAt(station + 1));
-      }
-      for (int height = high; height > low - member.deep(); height--) {
+      for (int height = member.topAt(station); height >= member.bottomAt(station); height--) {
         if (holds(lane, station, height)) {
           grid.claim(new At(station, lane.o(), height));
         }

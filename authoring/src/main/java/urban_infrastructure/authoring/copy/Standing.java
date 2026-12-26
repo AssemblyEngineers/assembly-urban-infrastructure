@@ -276,6 +276,13 @@ final class Standing {
             .max()
             .orElse(deck.soffit() - 1);
     rows.values().forEach(row -> row.forEach(cell -> grid.claim(cell.at())));
+    // What is of its block above something that lies on it is the support's too.
+    for (Cell cell : grid.open()) {
+      At at = cell.at();
+      if (shape.inside(cell) && at.dy() <= top && cell.block().equals(block.block())) {
+        grid.claim(at);
+      }
+    }
     legs.add(
         new Leg(
             shape.left,
