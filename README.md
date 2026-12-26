@@ -2234,9 +2234,14 @@ python3 -E -B tests/gate.py run post
 | `road-below` | Applies a viaduct that leaves out the bent that would stand in a wide road, and rolls it back | Passes with an empty water diff |
 | `low-soffit`, `low-soffit-setting` | Applies a low viaduct over a road that the line one block higher, or a site that asks for 3 clear blocks, lets through, and rolls it back | Passes with an empty water diff |
 | `deleted-bridge` | Applies a road on a bridge, takes the bridge out of the design, plans and tries to apply, and rolls back | Passes when the plan without the bridge is blocked with the one error for the road's uncarried span, `ae apply` refuses it, no cell changes and the water diff is empty |
+| `through-arch` | Applies an arch of the type `std_arch` from bank to bank of a strait 108 blocks wide, and rolls it back | Passes with an empty water diff |
+| `truss` | Applies a bridge of the type `std_truss` over a channel 60 wide, and rolls it back | Passes with an empty water diff |
+| `suspension` | Applies a bridge of the type `std_suspension` over the strait, with its two towers in the water, and rolls it back | Passes when the cells of the towers' legs and footings alone lose their water, no water moves and the rollback gives back every cell |
 
-The cases from `portal-bents` on are the gate of the viaduct. Each stands on the ground of a [proof
-case](tests/proof/README.md#solved-cases), and `planTest` measures what their plans build.
+The cases from `portal-bents` to `deleted-bridge` are the gate of the viaduct. Each stands on the
+ground of a [proof case](tests/proof/README.md#solved-cases), and `planTest` measures what their
+plans build. The last three and `piers-in-water` are the gate of the long spans, and `planTest`
+measures those three too.
 
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
 ticks run with no player online, so run it after changing the harness. Its rollback is refused
