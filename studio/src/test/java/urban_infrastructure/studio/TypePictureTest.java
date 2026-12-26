@@ -105,6 +105,13 @@ final class TypePictureTest {
   }
 
   @Test
+  void drawsASupportFromStationZeroAndNoneThatReachesPastTheLastOne() {
+    // 2 long where the type leaves long out, so the one at 96 would reach past the picture. The
+    // one at 0 is drawn moved in.
+    assertEquals(List.of(0.0, 47.0), supportEdges("every = 48 spacing = fixed"));
+  }
+
+  @Test
   void standsAnAbutmentOnlyWhereTheTypeHasOne() {
     // The left edge of each filled block: the abutments, then the deck.
     Function<String, List<Double>> edges =

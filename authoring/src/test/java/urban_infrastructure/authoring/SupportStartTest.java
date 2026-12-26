@@ -113,6 +113,8 @@ final class SupportStartTest {
   void takesASpacingFarPastTheLineForOnePlace() {
     assertEquals(List.of(5L), Places.fixed(48, Long.MAX_VALUE, 5, 1));
     assertEquals(List.of(), Places.fixed(48, Long.MAX_VALUE, 0, 3));
+    // One station longer than the line: there is no second place, not even at the last station.
+    assertEquals(List.of(0L), Places.fixed(48, 49, 0, 1));
   }
 
   @Test
@@ -206,6 +208,51 @@ final class SupportStartTest {
                     + " way."),
         solution.summary());
     assertEquals(List.of(17, 20), covered(site, solution).get(1));
+  }
+
+  /// The stations that each pier covers once a bridge of a type with this record of `supports` is
+  /// solved.
+  private static List<List<Integer>> solved(BridgeSite site, String record) {
+    site.types =
+        TypeSources.library() + "bridge_type plain { supports = [{ part = pier " + record + " }] }";
+    return covered(site, site.solved());
+  }
+
+  private static List<List<Integer>> solved(String record) {
+    return solved(BridgeSite.straight("plain", 48), record);
+  }
+
+  @Test
+  void countsFromTheFirstStationWhereATypeLeavesStartOut() {
+    assertEquals(
+        List.of(List.of(0, 1), List.of(12, 13), List.of(24, 25), List.of(36, 37)),
+        solved("every = 12 spacing = fixed"));
+  }
+
+  @Test
+  void spreadsEvenSpacingThatATypeWritesOutAsItDoesWithout() {
+    var without = solved("every = 12");
+
+    assertEquals(List.of(List.of(16, 17), List.of(31, 32)), without);
+    assertEquals(without, solved("every = 12 spacing = even"));
+  }
+
+  @Test
+  void countsFromTheFirstStationOfTheStructureOnAStretchOfACarriedRoad() {
+    BridgeSite site = BridgeSite.straight("plain", 40);
+    // The stretch starts 20 stations along the road, and a saved station counts from the road's
+    // start.
+    site.road.put("line", List.of(new Position(-20, 64, 0), new Position(60, 64, 0)));
+    site.road.put("width", 3L);
+    site.bridge.remove("path");
+    site.bridge.remove("width");
+    site.bridge.put("carries", "road");
+    site.bridge.put("from", 20L);
+    site.bridge.put("to", 60L);
+
+    assertEquals(
+        List.of(List.of(25, 26), List.of(37, 38), List.of(49, 50)),
+        solved(site, "every = 12 spacing = fixed start = 5"));
   }
 
   /// The first and last station of each support of a wall along a straight line.
