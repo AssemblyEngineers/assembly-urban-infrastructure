@@ -134,6 +134,24 @@ final class CarriedSlantTest {
     assertSameAnswer(first, site.solved());
   }
 
+  /// The deck past a bridge's ends is the road's too. Here the rock reaches over it, and the road
+  /// has yet to cut it at the first solve.
+  @Test
+  void aBridgeAlongAPartOfItsRoadSolvesTheSameOverTheBuiltRoad() {
+    var from = new Position(0, DECK, 0);
+    var to = new Position(48, DECK, 24);
+    var site = new Carried("std_truss", from, to, 7, DECK + 1, 11);
+    site.site.bridge.put("from", 5L);
+    site.site.bridge.put("to", 38L);
+    Solution first = site.solved();
+
+    site.road.forEach(site::put);
+    assertSameAnswer(first, site.solved());
+
+    site.build(first);
+    assertSameAnswer(first, site.solved());
+  }
+
   private static LongBinaryOperator aroundEnds(List<Position> line, long rock, long reach) {
     Position start = line.getFirst();
     Position end = line.getLast();
