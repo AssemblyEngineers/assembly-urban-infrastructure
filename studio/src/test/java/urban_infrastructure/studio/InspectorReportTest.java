@@ -99,6 +99,41 @@ final class InspectorReportTest {
     assertEquals(List.of("No support stands."), sentences(report.result()));
   }
 
+  /// A support that stands on stations 14 and 15, and one wanted at 26 whose legs the ground takes,
+  /// on a line with the given stretches of their cap.
+  private static List<String> besideASupportThatStands(SolvedRecords.Cap... caps) {
+    var marks =
+        List.of(
+            new Drawing.Mark(14, 14, 14, 0, 0, 0, "", 50, 63),
+            new Drawing.Mark(26, 26, 26, 0, 0, Drawing.Mark.SKIPPED, "on_ground", 0, 0));
+    var drawing = new Drawing(0, List.of(), Map.of(), marks, List.of(), List.of());
+    var supports =
+        List.of(
+            new SolvedRecords.Support(0, 14, 0, SolvedRecords.STANDS, "", 14, 2),
+            new SolvedRecords.Support(0, 26, 0, SolvedRecords.LEFT_OUT, "on_ground", 0, 0));
+    var line = new SolvedRecords.Line(0, 40, supports, List.of(caps));
+    var facts =
+        SolvedFacts.of("arch", drawing, new SolvedRecords(Optional.empty(), Optional.of(line)));
+    return sentences(
+        of("bridge", Optional.empty(), Workspace.SolveState.CURRENT, facts).findings());
+  }
+
+  @Test
+  void givesASupportWithNoCapOfItsOwnNoneThatAStandingSupportIsUnder() {
+    assertEquals(
+        List.of("The support wanted at station 26 is left out: the ground takes every leg."),
+        besideASupportThatStands(new SolvedRecords.Cap(0, 14, 15)));
+  }
+
+  @Test
+  void tellsOfACapThatRunsOnFromTheCapOfAStandingSupport() {
+    assertEquals(
+        List.of(
+            "The support wanted at station 26 stands at station 16. It rests on rock, which takes"
+                + " every leg."),
+        besideASupportThatStands(new SolvedRecords.Cap(0, 14, 17)));
+  }
+
   @Test
   void foldsAwayTheStationsOfManySupports() {
     var legs = new ArrayList<Leg>();
