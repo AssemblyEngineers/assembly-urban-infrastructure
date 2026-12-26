@@ -83,10 +83,16 @@ final class EndWaterTest {
   }
 
   @Test
+  void waterIsNotFollowedOutOfTheColumnsPastTheEnd() {
+    // The only way back is through the column five past the end.
+    assertEquals(List.of(), around("4,0,2", "5,0,2", "5,1,2", "5,2,2", "4,2,2"));
+  }
+
+  @Test
   void aCellThatTheWallSetsStopsNoWater() {
     // The middle row is all the wall's own, as a return past an end is, and nothing else holds.
     var own = in("1,1,2", "2,1,2", "3,1,2", "4,1,2");
-    var tight = in("1,0,1", "1,0,3").or(at -> at.y() != 2);
+    var tight = own.or(at -> at.y() != 2);
 
     assertEquals(8, EndWater.around(end(3), 1, 3, own, tight).size());
   }
