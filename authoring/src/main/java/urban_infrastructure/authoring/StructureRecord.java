@@ -20,6 +20,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.CRC32;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StoreFile;
@@ -152,9 +153,9 @@ final class StructureRecord {
     showAirWhereFilledOver(read, written);
     if (runs) {
       showAirWhereWaterRuns(written);
-      showAuthoredWherePartsStand(read, last);
+      showAuthoredWherePartsStand(seen(read), last);
     }
-    history = shown.isEmpty() ? read : history(new Reread(problem, shown), replaceable);
+    history = seen(read);
     letGo.forEach((at, there) -> {
       originals.remove(at);
       written.remove(at);
@@ -196,7 +197,8 @@ final class StructureRecord {
 
   /// The record of a structure that water may run through once it is built, and whose slots parts
   /// may stand in. Water that flows in a cell of its own stops nothing and is as the air it left
-  /// there, and so is a part's block at a place of a slot.
+  /// there. A block that a bound part built at a place of a slot, or over one, is as what the
+  /// structure set there.
   ///
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
   static StructureRecord ofRunningWater(Problem problem, List<String> more) {
@@ -590,24 +592,82 @@ final class StructureRecord {
     }
   }
 
+  /// The history as it reads the world with [#shown] in place of the captured blocks.
+  private GroundHistory seen(GroundHistory read) {
+    return shown.isEmpty() ? read : history(new Reread(problem, shown), replaceable);
+  }
+
   /// Has the history shown what the last solve set at each claimed cell from a place of a slot up,
-  /// air where it set nothing, when something else stands there and an element is bound to the
-  /// structure: the block of its part, which the Engine gave the cell. What is bound is asked only
-  /// then, since a solve records what it asks about.
-  private void showAuthoredWherePartsStand(GroundHistory read, Optional<HostSlots> last) {
-    var changed = new LinkedHashMap<Position, BlockState>();
-    last.map(solved -> atSlots(solved, originals.keySet()))
-        .orElse(Map.of())
-        .forEach((at, set) -> {
-          if (StructureBlocks.block(problem.world(), at)
-              .filter(there -> !there.block().equals(set.block()) && !accounts(read, at, there))
-              .isPresent()) {
-            changed.put(at, set);
-          }
-        });
-    if (!changed.isEmpty() && !problem.namedBy(ON).isEmpty()) {
-      shown.putAll(changed);
+  /// air where it set nothing, when a part that is bound to the structure built what stands there:
+  /// the Engine gave that cell to the part. Which element built a block is known from the receipts
+  /// of the applied plans. It is asked only where the history would stop, since a solve records
+  /// what it asks about.
+  ///
+  /// @throws earthworks.authoring.Refusal at any other block that the history would stop at there
+  private void showAuthoredWherePartsStand(GroundHistory seen, Optional<HostSlots> last) {
+    Map<Position, BlockState> set =
+        last.map(solved -> atSlots(solved, originals.keySet())).orElse(Map.of());
+    var changed = new LinkedHashMap<Position, Refusal>();
+    set.keySet().stream()
+        .filter(at -> now(at).isPresent())
+        .sorted(FixtureChanges.ORDER)
+        .forEach(at -> stopAt(seen, at).ifPresent(stop -> changed.put(at, stop)));
+    if (changed.isEmpty()) {
+      return;
     }
+    Map<Position, Builder> built = problem.builders(List.copyOf(changed.keySet()));
+    List<Name> bound = built.isEmpty() ? List.of() : problem.namedBy(ON);
+    List<Position> others =
+        changed.keySet().stream()
+            .filter(at -> !built.containsKey(at) || !bound.contains(built.get(at).element()))
+            .toList();
+    if (!others.isEmpty()) {
+      throw inGateColumns(others, set.get(others.getFirst()), changed.get(others.getFirst()));
+    }
+    changed.keySet().forEach(at -> shown.put(at, set.get(at)));
+  }
+
+  /// Why the history stops at the block that stands at a cell, empty where it does not.
+  private static Optional<Refusal> stopAt(GroundHistory history, Position at) {
+    try {
+      history.verifyPredecessor(at);
+      return Optional.empty();
+    } catch (Refusal changed) {
+      return Optional.of(changed);
+    }
+  }
+
+  /// The stop at blocks in the gate columns of a lock that are not known to be a part's, which says
+  /// how to go on.
+  ///
+  /// @param cells the cells that hold them, the first of which is told
+  /// @param set what the lock set at the first
+  /// @param history the stop of the history there, whose subject this one takes
+  private Refusal inGateColumns(List<Position> cells, BlockState set, Refusal history) {
+    Position first = cells.getFirst();
+    String more = cells.size() == 1 ? "" : ", the first of " + cells.size() + " such blocks there,";
+    String back =
+        set.block().equals(AIR.block()) ? "Clear that cell" : "Put " + set.block() + " back there";
+    var stop =
+        new Refusal(
+            "The lock "
+                + problem.element().name().text()
+                + " has "
+                + now(first).orElseThrow().block()
+                + " at "
+                + StructureBlocks.told(first)
+                + more
+                + " in a gate column. It is neither what the lock set there nor known to be built by"
+                + " a part that is bound to the lock, so the solve does not write over it. "
+                + back
+                + (cells.size() == 1 ? "" : ", and do the same at each of the others")
+                + ". A part's blocks are known while the part is in the design and the site holds"
+                + " the receipt of the plan that placed them. For the blocks of a part that you"
+                + " took out of the design, roll that plan back, or restore the lock's blocks by"
+                + " hand.",
+            StructureBlocks.around(cells));
+    history.stopped().stops().getFirst().subject().ifPresent(stop::at);
+    return stop;
   }
 
   /// What a solved file sets at each of these cells that is at a place of its slots or over one,

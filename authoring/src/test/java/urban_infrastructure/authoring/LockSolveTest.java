@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Solution;
@@ -29,6 +30,8 @@ final class LockSolveTest {
   private static final String SOLID =
       " Checked: clearance_below, cells_allowed, inside_declared_box, removals_allowed,"
           + " chamber_closed, upper_gate_seals, lower_gate_seals, waters_apart, water_as_stated.";
+
+  private static final BlockState IRON = new BlockState("minecraft:iron_block", Map.of());
 
   private static Position at(long x, long y, long z) {
     return new Position(x, y, z);
@@ -221,15 +224,16 @@ final class LockSolveTest {
     var site = LockSite.straight();
     site.build(site.accept(site.solved()));
     assertEquals(0, site.asked, "a solid lock with nothing in its gates");
-    site.bound.add("top_leaf");
-    var iron = new BlockState("minecraft:iron_block", Map.of());
-    site.put(at(0, 63, 0), iron);
-    site.put(at(0, 64, 0), iron);
+    assertEquals(List.of(), site.queried, "nothing stands there that the lock did not set");
+    part(site, "top_leaf", at(0, 63, 0), at(0, 64, 0));
 
-    Map<Position, BlockState> planned = LockSite.planned(site.accept(site.solved()));
+    Solved solved = site.accept(site.solved());
+    Map<Position, BlockState> planned = LockSite.planned(solved);
 
     assertEquals("minecraft:dark_oak_planks", planned.get(at(0, 63, 0)).block());
     assertEquals("minecraft:dark_oak_planks", planned.get(at(0, 64, 0)).block());
+    assertEquals(List.of(at(0, 63, 0), at(0, 64, 0)), site.queried.getFirst());
+    assertEquals(planned, LockSite.planned(site.accept(site.solved())), "and it stays settled");
   }
 
   @Test
@@ -237,15 +241,115 @@ final class LockSolveTest {
     var site = LockSite.straight();
     site.lock.put("gates", 1);
     site.build(site.accept(site.solved()));
-    site.bound.add("low_leaf");
-    var iron = new BlockState("minecraft:iron_block", Map.of());
     // One cell that the lock filled with water, and one that it left empty.
-    site.put(at(10, 59, 0), iron);
-    site.put(at(10, 61, 0), iron);
+    part(site, "low_leaf", at(10, 59, 0), at(10, 61, 0));
 
     Map<Position, BlockState> planned = LockSite.planned(site.accept(site.solved()));
 
     assertEquals("water", block(planned, 10, 59, 0));
+  }
+
+  @Test
+  void aBlockThatNoBoundPartBuiltStopsAndIsNamed() {
+    var site = LockSite.straight();
+    site.build(site.accept(site.solved()));
+    part(site, "top_leaf", at(0, 63, 0));
+    // The same block as the part's, placed by hand.
+    site.put(at(0, 64, 0), IRON);
+
+    var stopped = site.stopped();
+
+    assertEquals(
+        "The lock step has minecraft:iron_block at [0, 64, 0] in a gate column. It is neither what"
+            + " the lock set there nor known to be built by a part that is bound to the lock, so the"
+            + " solve does not write over it. Put minecraft:dark_oak_planks back there. A part's"
+            + " blocks are known while the part is in the design and the site holds the receipt of"
+            + " the plan that placed them. For the blocks of a part that you took out of the design,"
+            + " roll that plan back, or restore the lock's blocks by hand.",
+        stopped.summary());
+    assertEquals(new Box(at(0, 64, 0), at(0, 64, 0)), stopped.stops().getFirst().box());
+  }
+
+  @Test
+  void theBlockOfAnElementThatIsNotBoundToTheLockStops() {
+    var site = LockSite.straight();
+    site.build(site.accept(site.solved()));
+    part(site, "top_leaf", at(0, 63, 0));
+    site.bound.clear();
+
+    String reason = site.stopped().summary();
+
+    assertTrue(
+        reason.startsWith("The lock step has minecraft:iron_block at [0, 63, 0] in a gate"),
+        reason);
+  }
+
+  @Test
+  void theStopCountsTheBlocksThatArePlacedByHandAndLeavesOutAPartsOwn() {
+    var site = LockSite.straight();
+    site.lock.put("gates", 1);
+    site.build(site.accept(site.solved()));
+    part(site, "low_leaf", at(10, 59, 0));
+    site.put(at(10, 61, 0), IRON);
+    site.put(at(10, 62, 0), IRON);
+
+    String reason = site.stopped().summary();
+
+    assertTrue(
+        reason.startsWith(
+            "The lock step has minecraft:iron_block at [10, 61, 0], the first of 2 such blocks"
+                + " there, in a gate column."),
+        reason);
+    assertTrue(reason.contains(" Clear that cell, and do the same at each of the others."), reason);
+  }
+
+  @Test
+  void aBrokenBlockOfAGateStopsWithTheBlockToPutBack() {
+    var site = LockSite.straight();
+    site.build(site.accept(site.solved()));
+    site.put(at(0, 63, 0), LockSite.AIR);
+
+    String reason = site.stopped().summary();
+
+    assertTrue(reason.startsWith("The lock step has minecraft:air at [0, 63, 0]"), reason);
+    assertTrue(reason.contains(" Put minecraft:dark_oak_planks back there."), reason);
+  }
+
+  @Test
+  void waterThatRunsWhereAGateStoodStopsWithTheBlockToPutBack() {
+    var site = LockSite.straight();
+    site.build(site.accept(site.solved()));
+    site.put(at(0, 63, 0), new BlockState("minecraft:water", Map.of("level", "1")));
+
+    String reason = site.stopped().summary();
+
+    assertTrue(reason.startsWith("The lock step has minecraft:water at [0, 63, 0]"), reason);
+    assertTrue(reason.contains(" Put minecraft:dark_oak_planks back there."), reason);
+  }
+
+  @Test
+  void aLockWhosePlanWasRolledBackAsksNobodyWhoBuiltItsGates() {
+    var site = LockSite.straight();
+    Solved first = site.accept(site.solved());
+    Map<Position, BlockState> before = new LinkedHashMap<>();
+    LockSite.planned(first).keySet().forEach(at -> before.put(at, site.now(at)));
+    site.build(first);
+    before.forEach(site::put);
+    site.bound.add("top_leaf");
+
+    Solved again = site.accept(site.solved());
+
+    assertEquals(LockSite.planned(first), LockSite.planned(again));
+    assertEquals(List.of(), site.queried);
+  }
+
+  /// Binds a part and puts its blocks, of which the Engine then knows that the part built them.
+  private static void part(LockSite site, String name, Position... cells) {
+    site.bound.add(name);
+    for (Position at : cells) {
+      site.put(at, IRON);
+      site.builders.put(at, new Builder(new Name(name), true));
+    }
   }
 
   private static Formation.Claim claim(Solution solution, Position at) {
@@ -286,11 +390,14 @@ final class LockSolveTest {
   void aBlockInAGateWithNothingBoundStops() {
     var site = LockSite.straight();
     site.build(site.accept(site.solved()));
-    site.put(at(0, 63, 0), new BlockState("minecraft:iron_block", Map.of()));
+    site.put(at(0, 63, 0), IRON);
 
     String reason = site.stopped().summary();
 
-    assertTrue(reason.startsWith("This block changed since"), reason);
+    assertTrue(
+        reason.startsWith("The lock step has minecraft:iron_block at [0, 63, 0] in a gate"),
+        reason);
+    assertEquals(0, site.asked);
   }
 
   @Test

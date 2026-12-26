@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Lowering;
@@ -96,6 +97,12 @@ final class LockSite {
 
   /// How often a solve has asked what names the lock.
   int asked;
+
+  /// The cells that another element of the design built, as the Engine answers for them.
+  final Map<Position, Builder> builders = new HashMap<>();
+
+  /// The cells that a solve has asked who built, a list for each question.
+  final List<List<Position>> queried = new ArrayList<>();
 
   /// What the solve gets in place of what was lowered.
   UnaryOperator<Lowering> relaid = lowered -> lowered;
@@ -236,7 +243,7 @@ final class LockSite {
               }
               case "bounds" -> bounds;
               case "stranded" -> List.of();
-              case "builders" -> Map.of();
+              case "builders" -> answered((List<?>) arguments[0]);
               case "storeFile" ->
                   Optional.ofNullable(stores.get(((StoreName) arguments[0]).filename()))
                       .map(ByteBuffer::duplicate);
@@ -247,6 +254,14 @@ final class LockSite {
               case "lower" -> lowered(arguments[0]);
               default -> throw new AssertionError(name);
             });
+  }
+
+  private Map<Position, Builder> answered(List<?> positions) {
+    List<Position> cells = positions.stream().map(Position.class::cast).toList();
+    queried.add(cells);
+    var answered = new LinkedHashMap<Position, Builder>();
+    cells.stream().filter(builders::containsKey).forEach(at -> answered.put(at, builders.get(at)));
+    return answered;
   }
 
   private Element other(String name, Map<String, Element> types) {

@@ -15,9 +15,9 @@ from fixture_bridge import TREE_STATES, tree
 from fixture_capture import planned_cells
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
-from fixture_wall_water import CUTS, WATER, Wet, assert_holds, solid, water_of
+from fixture_wall_water import CUTS, WATER, Wet, applied, assert_holds, solid, water_of
 from fixture_walls import built_cells, shaped
-from gate_capture import block_state
+from gate_capture import SOURCE, block_state
 from gate_cases import CASES
 from gate_engine import Plan, planned_elements
 from gate_run import check_plan
@@ -30,6 +30,7 @@ STONE_LOCK = {
     "gate": "minecraft:dark_oak_planks",
 }
 CONCRETE = 'kit = "kits/modern_concrete.aekit"'
+IRON = "minecraft:iron_block"
 
 
 def channel(name, points, level, depth, width=3):
@@ -139,6 +140,10 @@ class Canal:
 
     def now(self):
         return self.case.now()
+
+    def put(self, blocks):
+        """Stand blocks in the world by hand, each with its content."""
+        self.case.inputs = with_hand_built(self.site, self.case.inputs, blocks)
 
 
 def block(now, at):
@@ -407,20 +412,25 @@ def water_flowing_in_an_open_lock(runtime, target):
 
 def parts_in_the_gate_slots(runtime, target):
     """A part of another component takes the cells of each gate, whether it is bound before the
-    lock is built or after, and the lock solves again over its blocks."""
-    parts = "".join(
+    lock is built or after. Its plan is applied, so the Engine says who built each block: the lock
+    solves again over them and stays settled. A block of the same kind that somebody places beside
+    them stops it, and so do the blocks of a part that is taken out of the design, until the lock's
+    own stand there again."""
+    top, low = (
         f"shutter {name} {{\n  on = step\n  slot = {slot}\n  high = {high}\n}}\n"
-        for name, slot, high in (("top_leaf", "upper_gate", 2), ("low_leaf", "lower_gate", 8))
+        for name, slot, high in (("top_leaf", "upper_gate", 1), ("low_leaf", "lower_gate", 8))
     )
-    filled = {(24, y, w) for y in (-1, 0) for w in range(14, 19)}
-    filled |= {(34, y, w) for y in range(-7, 1) for w in range(14, 19)}
+    # The upper part leaves the upper row of its gate to the lock.
+    beside = (24, 0, 16)
+    lower = [(34, y, w) for y in range(-7, 1) for w in range(14, 19)]
+    filled = {(24, -1, w) for w in range(14, 19)} | set(lower)
     for gates in ("solid", "none"):
         for before in (True, False):
             with private_site(target) as site:
                 canal = Canal(runtime, site)
                 lines = ("upper = head_water", "lower = tail_water", f"gates = {gates}")
                 design = canal.waters() + lock("step", canal.path(), *lines)
-                canal.write(design + (parts if before else ""))
+                canal.write(design + (top + low if before else ""))
                 settings = site / "site.ae"
                 uses = settings.read_text()
                 settings.write_text(
@@ -430,16 +440,42 @@ def parts_in_the_gate_slots(runtime, target):
                 print("parts, gates", gates, "bound before", before, flush=True)
                 if not before:
                     canal.build()
-                    canal.write(design + parts)
-                summaries, _ = canal.build()
+                    canal.write(design + top + low)
+                summaries = canal.case.solve()
+                applied(canal.case, CUTS)
                 if gates == "none" and "step" in summaries:
                     assert "Bound to it: low_leaf, top_leaf." in summaries["step"], summaries
-                # Once the parts stand, the lock and the earthwork solve again over them.
-                canal.case.solve()
-                canal.case.plan(CUTS)
+                assert_settled(canal)
                 now = canal.now()
-                missing = [at for at in filled if block(now, at) != "minecraft:iron_block"]
+                missing = [at for at in filled if block(now, at) != IRON]
                 assert not missing, (gates, before, sorted(missing)[:8])
+
+                lock_there = now[beside]
+                canal.put({beside: block_state(IRON)})
+                reason = canal.case.stopped()
+                told = f"The lock step has {IRON} at [24, 0, 16] in a gate column."
+                assert reason.startswith(told), reason
+                canal.put({beside: lock_there})
+                assert_settled(canal)
+
+                canal.write(design + top)
+                reason = canal.case.stopped()
+                told = f"The lock step has {IRON} at [34, -7, 14], the first of 40 such blocks"
+                assert reason.startswith(told), reason
+                # Water under the lower level, and the lock's gate or nothing over it.
+                above = STONE_LOCK["gate"] if gates == "solid" else "minecraft:air"
+                for at in lower:
+                    water = gates == "none" and at[1] <= -canal.drop
+                    canal.put({at: SOURCE if water else block_state(above)})
+                assert_settled(canal)
+
+
+def assert_settled(canal):
+    """One stale run takes the world as it stands, and then nothing is left to plan or to solve."""
+    canal.case.solve()
+    again = canal.case.planned(CUTS)
+    assert not again, sorted(again.items())[:8]
+    assert canal.case.solve() == {}
 
 
 def a_cave_sand_and_a_tree_in_the_way(runtime, target):
