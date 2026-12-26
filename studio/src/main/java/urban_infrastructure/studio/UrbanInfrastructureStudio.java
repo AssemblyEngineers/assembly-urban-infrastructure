@@ -37,6 +37,12 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   /// The member of every kind here that names its kit.
   private static final String KIT = "kit";
 
+  /// The id of the action that solves, which the solve status names for Studio's run widget.
+  private static final String SOLVE = "solve";
+
+  /// The solve state that the selection has of a structure.
+  private static final String SOLVED = "solved";
+
   /// What this module has registered, the latest first, which is the order it is released in.
   private final Deque<Registration> registrations = new ArrayDeque<>();
 
@@ -48,6 +54,11 @@ public final class UrbanInfrastructureStudio implements StudioModule {
 
   /// The one selected structure as last read, or null.
   private SelectedStructure selected;
+
+  /// The state of its saved solve, or null while Studio has not said it. Studio takes the state
+  /// back while it checks a changed design, so what it last said of the same element stands until
+  /// then.
+  private Workspace.SolveState saved;
 
   /// Whether the first read of a newly selected element is still out.
   private boolean reading;
@@ -112,8 +123,25 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   }
 
   private void solvesChanged() {
-    context.refreshActionAvailability();
+    publish();
     inspector.render();
+  }
+
+  /// Tells Studio how the solve of the selected structure stands, or takes that back, and then has
+  /// it ask the actions again. Studio refines the standing with what the Engine says.
+  private void publish() {
+    context.publishSolveStatus(solveStatus());
+    context.refreshActionAvailability();
+  }
+
+  private Optional<Contributions.SolveStatus> solveStatus() {
+    if (selected == null) return Optional.empty();
+    String name = selected.name();
+    return solves
+        .standing(name, saved)
+        .map(standing ->
+            new Contributions.SolveStatus(
+                name, standing, Optional.of(SOLVE), Optional.empty(), Optional.empty()));
   }
 
   private void keep(Registration registration) {
@@ -164,12 +192,12 @@ public final class UrbanInfrastructureStudio implements StudioModule {
   /// The toolbar's Solve, which the Inspector's button runs too.
   private Contributions.Action solve() {
     return action(
-        "solve",
+        SOLVE,
         "Solve",
         "Propose the blocks of the selected structure. Review them before accepting.",
         "solve",
         this::solveUnavailable,
-        () -> solves.start(selected.kind(), selected.name()));
+        () -> solves.start(selected.kind(), selected.name(), saved));
   }
 
   /// An item that runs one of Studio's kit commands: `onSelected` on the kit of the selected
@@ -277,7 +305,8 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     }
     view.keepOnly(name);
     reading = !name.equals(landed);
-    context.refreshActionAvailability();
+    if (reading) saved = null;
+    publish();
     var files = context.siteFiles();
     read =
         context
@@ -297,6 +326,8 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     var structure = found.structure();
     boolean type = structure != null && structure.kind().equals(TYPE);
     if (type) structure = null;
+    var state = element.solved().get(SOLVED);
+    if (state != null) saved = state;
     show(name, structure, found.read() ? null : BROKEN_TEXT);
     if (!found.read()) {
       inspector.follow(null);
@@ -305,7 +336,6 @@ public final class UrbanInfrastructureStudio implements StudioModule {
       showNothing();
       if (type) inspector.followType();
     } else {
-      var state = element.solved().get("solved");
       inspector.follow(
           new StructureInspector.Selected(
               name,
@@ -328,7 +358,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     selected = structure;
     unread = problem;
     reading = false;
-    context.refreshActionAvailability();
+    publish();
   }
 
   @Override
@@ -342,6 +372,7 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     inspector = null;
     pictures = null;
     selected = null;
+    saved = null;
     reading = false;
     landed = null;
     unread = null;

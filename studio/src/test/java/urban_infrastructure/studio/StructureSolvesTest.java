@@ -5,20 +5,23 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
+import org.assemblyengine.studio.api.Contributions.SolveStanding;
 import org.assemblyengine.studio.api.Jobs;
 import org.assemblyengine.studio.api.Registration;
+import org.assemblyengine.studio.api.Workspace.SolveState;
 import org.junit.jupiter.api.Test;
 
 /// The handle of a solve, against jobs that end as the test says.
 class StructureSolvesTest {
   /// One job, and the proposal it ends with when it has one.
-  private static final class Job implements Jobs.OwnedJob {
+  static final class Job implements Jobs.OwnedJob {
     private final List<Consumer<Jobs.Update>> followers = new ArrayList<>();
     private final List<Consumer<String>> decisions = new ArrayList<>();
     private Jobs.Update update = new Jobs.Update("pending", "Waiting", -1);
@@ -79,16 +82,29 @@ class StructureSolvesTest {
 
   private final List<Job> started = new ArrayList<>();
   private final List<Jobs.Request> requests = new ArrayList<>();
+  private final Map<String, Jobs.StopAge> stops = new HashMap<>();
   private int changes;
 
   private final StructureSolves solves =
       new StructureSolves(
-          request -> {
-            requests.add(request);
-            started.add(new Job());
-            return started.getLast();
+          new Jobs() {
+            @Override
+            public Jobs.OwnedJob start(Jobs.Request request) {
+              requests.add(request);
+              started.add(new Job());
+              return started.getLast();
+            }
+
+            @Override
+            public Optional<Jobs.StopAge> latestStop(String element) {
+              return Optional.ofNullable(stops.get(element));
+            }
           },
           () -> changes++);
+
+  private Optional<SolveStanding> standing(String element, SolveState saved) {
+    return solves.standing(element, saved);
+  }
 
   private static void onUi(Runnable work) throws Exception {
     SwingUtilities.invokeAndWait(work);
@@ -96,7 +112,7 @@ class StructureSolvesTest {
 
   @Test
   void startsTheSolverOfTheKindForTheElement() throws Exception {
-    onUi(() -> solves.start("bridge", "arch"));
+    onUi(() -> solves.start("bridge", "arch", null));
 
     assertEquals("bridge", requests.getFirst().jobId());
     assertEquals(Map.of("element", "arch"), requests.getFirst().arguments());
@@ -107,7 +123,7 @@ class StructureSolvesTest {
   @Test
   void releasesAJobThatEndsWithoutAProposalAfterItsListenersHaveHeard() throws Exception {
     onUi(() -> {
-      solves.start("bridge", "arch");
+      solves.start("bridge", "arch", null);
       started.getFirst().end("running", false);
       assertTrue(solves.running());
       started.getFirst().end("stopped", false);
@@ -122,7 +138,7 @@ class StructureSolvesTest {
   @Test
   void keepsAProposalUntilTheBuilderDecides() throws Exception {
     onUi(() -> {
-      solves.start("bridge", "arch");
+      solves.start("bridge", "arch", null);
       started.getFirst().end("done", true);
     });
     onUi(() -> {
@@ -135,11 +151,87 @@ class StructureSolvesTest {
   }
 
   @Test
+  void saysTheStandingOfTheSavedSolveWhileNoJobSaysOne() {
+    assertEquals(Optional.empty(), standing("arch", null));
+    assertEquals(Optional.of(SolveStanding.SOLVED), standing("arch", SolveState.CURRENT));
+    for (var state : List.of(SolveState.ABSENT, SolveState.STALE, SolveState.INVALID)) {
+      assertEquals(Optional.of(SolveStanding.NEEDS_SOLVE), standing("arch", state), state.name());
+    }
+  }
+
+  @Test
+  void saysSolvingOfTheElementOfTheJobAloneAndOnlyUntilItEnds() throws Exception {
+    onUi(() -> {
+      solves.start("bridge", "arch", SolveState.ABSENT);
+
+      assertEquals(Optional.of(SolveStanding.SOLVING), standing("arch", null));
+      assertEquals(Optional.of(SolveStanding.SOLVED), standing("over", SolveState.CURRENT));
+      started.getFirst().end("done", true);
+      assertEquals(Optional.of(SolveStanding.NEEDS_SOLVE), standing("arch", SolveState.ABSENT));
+    });
+  }
+
+  @Test
+  void saysStoppedOnlyWhileStudioKeepsAStopOfTheDesignAsItIs() {
+    stops.put("arch", Jobs.StopAge.CURRENT);
+
+    assertEquals(Optional.of(SolveStanding.STOPPED), standing("arch", SolveState.CURRENT));
+    assertEquals(Optional.of(SolveStanding.STOPPED), standing("arch", null));
+    assertEquals(Optional.of(SolveStanding.SOLVED), standing("over", SolveState.CURRENT));
+    stops.put("arch", Jobs.StopAge.EARLIER);
+    assertEquals(Optional.of(SolveStanding.NEEDS_SOLVE), standing("arch", SolveState.STALE));
+  }
+
+  @Test
+  void keepsAFailureOfItsElementUntilTheNextSolve() throws Exception {
+    for (var end : List.of("failed", "legacy-store")) {
+      onUi(() -> {
+        solves.start("bridge", "arch", SolveState.CURRENT);
+        started.getLast().end(end, false);
+        stops.put("arch", Jobs.StopAge.CURRENT);
+
+        assertEquals(Optional.of(SolveStanding.FAILED), standing("arch", SolveState.CURRENT), end);
+        assertEquals(Optional.of(SolveStanding.SOLVED), standing("over", SolveState.CURRENT), end);
+        stops.clear();
+        solves.start("bridge", "arch", SolveState.CURRENT);
+        started.getLast().end("cancelled", false);
+        assertEquals(Optional.of(SolveStanding.SOLVED), standing("arch", SolveState.CURRENT), end);
+      });
+    }
+  }
+
+  /// Another command can solve the structure, such as Studio's own solve of everything out of date.
+  @Test
+  void forgetsAFailureOnceTheSavedSolveReadsOtherwiseThanWhenItBegan() throws Exception {
+    onUi(() -> {
+      solves.start("bridge", "arch", SolveState.ABSENT);
+      started.getLast().end("failed", false);
+
+      assertEquals(Optional.of(SolveStanding.FAILED), standing("arch", null));
+      assertEquals(Optional.of(SolveStanding.FAILED), standing("arch", SolveState.ABSENT));
+      assertEquals(Optional.of(SolveStanding.SOLVED), standing("arch", SolveState.CURRENT));
+      assertEquals(Optional.of(SolveStanding.NEEDS_SOLVE), standing("arch", SolveState.ABSENT));
+    });
+  }
+
+  @Test
+  void takesTheFirstReadStateForASolveThatBeganWithout() throws Exception {
+    onUi(() -> {
+      solves.start("bridge", "arch", null);
+      started.getLast().end("failed", false);
+
+      assertEquals(Optional.of(SolveStanding.FAILED), standing("arch", SolveState.STALE));
+      assertEquals(Optional.of(SolveStanding.FAILED), standing("arch", SolveState.STALE));
+      assertEquals(Optional.of(SolveStanding.SOLVED), standing("arch", SolveState.CURRENT));
+    });
+  }
+
+  @Test
   void closesEveryJobItStillHolds() throws Exception {
     onUi(() -> {
-      solves.start("bridge", "arch");
+      solves.start("bridge", "arch", null);
       started.getFirst().end("done", true);
-      solves.start("bridge", "over");
+      solves.start("bridge", "over", null);
 
       solves.close();
 
