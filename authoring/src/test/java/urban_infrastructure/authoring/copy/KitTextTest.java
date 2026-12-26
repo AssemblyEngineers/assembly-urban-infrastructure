@@ -21,6 +21,18 @@ class KitTextTest {
   }
 
   @Test
+  void theBlocksOfRolesAndOfBracesAreBothListed() {
+    var roles = new Roles();
+    var kit = kit(roles);
+    roles.of("deck", Scenes.block("stone"));
+    kit.brace("web", List.of(seen(Band.FLAT, "iron_bars")));
+
+    var blocks = kit.blocks();
+
+    assertEquals(List.of(Scenes.block("stone"), Scenes.block("iron_bars")), blocks);
+  }
+
+  @Test
   void aSlopeNeverSeenTakesTheNearestSeenBlockAndOfTwoTheSteeper() {
     var kit = kit(new Roles());
     kit.brace("web", List.of(seen(Band.FLAT, "stone"), seen(Band.DIAGONAL, "iron_bars")));

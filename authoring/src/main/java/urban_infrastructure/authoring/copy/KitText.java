@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring.copy;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -210,7 +211,7 @@ final class KitText {
 
   /// Each block that [#written] writes, with the states it is written with.
   List<BlockState> blocks() {
-    var blocks = new java.util.ArrayList<BlockState>();
+    var blocks = new ArrayList<BlockState>();
     roles.all().values().forEach(block -> blocks.add(Turned.read(block)));
     braces
         .values()
