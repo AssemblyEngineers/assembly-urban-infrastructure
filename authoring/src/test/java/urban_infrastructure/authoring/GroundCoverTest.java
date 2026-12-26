@@ -366,6 +366,21 @@ final class GroundCoverTest {
   }
 
   @Test
+  void leavesCoverInAKeepBoxOverABlockThatTheElementReplaces() {
+    world.put(ON, block("snow"));
+    var cells = new HashMap<Position, SolvedCell>();
+
+    take(
+        cells,
+        Map.of(GROUND, DIRT),
+        Set.of(),
+        boxed(List.of(new Box(ON, ON)), List.of()),
+        _ -> true);
+
+    assertEquals(Set.of(), cells.keySet());
+  }
+
+  @Test
   void leavesCoverInAProtectionThoughTheElementsOwnBlockGoes() {
     world.put(ON, block("snow"));
 
