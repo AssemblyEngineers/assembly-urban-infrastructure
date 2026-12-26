@@ -71,19 +71,26 @@ record FixtureWorld(
   }
 
   /// Whether a part's lowest block, `foot`, can stand on the block at the cell under it: one that
-  /// [carries][FixtureFooting] it and, for a block of the world that is not listed there, that does
-  /// not give way.
+  /// [carries][FixtureFooting] it, with something under it where it [falls][FixtureFooting#falls],
+  /// and, for a block of the world that is not listed there, that does not give way.
   boolean bears(Position under, BlockState foot) {
-    if (host.containsKey(under)) {
-      return FixtureFooting.carries(ground, host.get(under), foot);
-    }
-    if (cleared.contains(under)) {
+    boolean hosted = host.containsKey(under);
+    if (!hosted && cleared.contains(under)) {
       return false;
     }
-    return block(under)
+    return (hosted ? Optional.of(host.get(under)) : block(under))
         .filter(state -> FixtureFooting.carries(ground, state, foot))
-        .filter(state -> FixtureFooting.listed(ground, state.block()) || !givesWay.test(under))
+        .filter(state -> !FixtureFooting.falls(state) || rests(under))
+        .filter(state ->
+            hosted || FixtureFooting.listed(ground, state.block()) || !givesWay.test(under))
         .isPresent();
+  }
+
+  /// Whether a falling block at a cell stays there: on a block of the host, or on one of the world
+  /// that does not give way.
+  private boolean rests(Position at) {
+    var below = new Position(at.x(), at.y() - 1, at.z());
+    return host.containsKey(below) || !cleared.contains(below) && !givesWay.test(below);
   }
 
   /// Which blocks fixtures may replace and remove, by their ids: natural ground and plants.

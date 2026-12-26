@@ -80,9 +80,11 @@ final class FixtureFootingTest {
 
   @Test
   void aBlockThatFallsAndIsNoGroundCarriesNothing() {
-    assertCarries(false, POST, "white_concrete_powder", "anvil", "chipped_anvil", "damaged_anvil");
+    assertCarries(false, POST, "anvil", "chipped_anvil", "damaged_anvil");
     assertCarries(false, POST, "dragon_egg", "suspicious_sand", "suspicious_gravel");
-    assertCarries(true, POST, "gravel", "red_sand");
+    assertCarries(true, POST, "gravel", "red_sand", "white_concrete_powder");
+    assertTrue(FixtureFooting.falls(block("minecraft:light_gray_concrete_powder")));
+    assertEquals(false, FixtureFooting.falls(block("minecraft:white_concrete")));
   }
 
   @Test
@@ -182,7 +184,15 @@ final class FixtureFootingTest {
   @Test
   void theCheckPassesEveryBlockThatCarries() {
     for (String name :
-        List.of("barrel", "copper_grate", "chest", "piston", "oak_trapdoor", "lantern", "stone")) {
+        List.of(
+            "barrel",
+            "copper_grate",
+            "chest",
+            "piston",
+            "oak_trapdoor",
+            "lantern",
+            "stone",
+            "gray_concrete_powder")) {
       assertTrue(FixtureFooting.solid(GROUND).test("minecraft:" + name), name);
     }
     assertTrue(FixtureFooting.solid(GROUND).test("garden:crate"));

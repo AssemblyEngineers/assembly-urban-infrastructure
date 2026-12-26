@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 import org.assemblyengine.extension.api.space.BlockState;
 
 /// Which blocks carry a part. Every block does but one that is known not to: one with nothing to
-/// stand on, one that the part would damage or change, and one that falls. A block of a kind that
+/// stand on, one that the part would damage or change, and some that fall. A block of a kind that
 /// is not named here carries.
 ///
 /// A solver can ask the Engine whether a block gives way to a falling one, which [FixtureWorld]
@@ -45,11 +45,12 @@ final class FixtureFooting {
   /// block that a piston is moving is not there to stay.
   private static final Pattern CHANGED = Pattern.compile("minecraft:(farmland|moving_piston)");
 
-  /// The blocks that fall and are not natural ground, which no part stands on.
+  /// The blocks that fall, are not natural ground and carry nothing.
   private static final Pattern FALLING =
-      Pattern.compile(
-          "minecraft:((.*_)?concrete_powder|(chipped_|damaged_)?anvil|dragon_egg"
-              + "|suspicious_(sand|gravel))");
+      Pattern.compile("minecraft:((chipped_|damaged_)?anvil|dragon_egg|suspicious_(sand|gravel))");
+
+  /// The blocks that fall and carry a part where they rest on something, as gravel carries one.
+  private static final Pattern POWDER = Pattern.compile("minecraft:(.*_)?concrete_powder");
 
   /// The boxes whose lid a part over them would keep shut, where they face up.
   private static final Pattern SHULKER_BOX = Pattern.compile("minecraft:(.*_)?shulker_box");
@@ -115,6 +116,11 @@ final class FixtureFooting {
       return !state.property("type", unsaid).equals("bottom");
     }
     return !state.block().endsWith("_stairs") || !state.property("half", unsaid).equals("bottom");
+  }
+
+  /// Whether a block carries only where something is under it, which [FixtureWorld] looks at.
+  static boolean falls(BlockState state) {
+    return POWDER.matcher(state.block()).matches();
   }
 
   private static boolean inTheWay(BlockState state) {

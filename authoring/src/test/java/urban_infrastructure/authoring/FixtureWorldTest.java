@@ -58,6 +58,35 @@ final class FixtureWorldTest {
   }
 
   @Test
+  void aPowderOfTheHostStaysWhereTheHostLeavesSomethingUnderIt() {
+    var held = new Position(0, 40, 0);
+    var hollow = new Position(1, 40, 0);
+    var powder = new BlockState("minecraft:red_concrete_powder", Map.of());
+    var host =
+        Map.of(
+            held,
+            powder,
+            new Position(0, 39, 0),
+            new BlockState("minecraft:stone", Map.of()),
+            hollow,
+            powder);
+    var world =
+        new FixtureWorld(
+            null,
+            NaturalGround.read(FixtureSite.path(48).problem()),
+            host,
+            Set.of(new Position(1, 39, 0)),
+            _ -> List.of(),
+            _ -> {
+              throw new AssertionError("asked");
+            });
+    var post = new BlockState("minecraft:oak_fence", Map.of());
+
+    assertEquals(true, world.bears(held, post));
+    assertEquals(false, world.bears(hollow, post));
+  }
+
+  @Test
   void aRoadKeepsItsSurfaceAndTheClearHeightOverIt() {
     var surface = new Position(0, 40, 0);
     var limits =

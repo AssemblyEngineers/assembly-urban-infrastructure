@@ -1609,8 +1609,8 @@ These carry no part:
 * a bottom slab, and stairs that are not upside down;
 * farmland, which would turn to dirt, a piston that faces up, which would push the part, and a
   shulker box that faces up, which the part would keep shut;
-* a block that falls, such as concrete powder or an anvil. Gravel and sand are natural ground and
-  carry.
+* an anvil, the dragon egg and suspicious sand and gravel, which fall. Gravel and sand are natural
+  ground and carry, and concrete powder carries as they do where it rests on something.
 
 A part whose lowest block needs the block under it, such as a torch or a lantern, also needs that
 block to have a full top. Such a part is not stood on a chest, a bed, a door, a chain, a cauldron, a

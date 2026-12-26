@@ -436,6 +436,20 @@ final class FixtureSolverTest {
   }
 
   @Test
+  void concretePowderCarriesAPartWhereItRestsOnSomething() {
+    var powder = "minecraft:gray_concrete_powder";
+    var hung = FixtureSite.path(48);
+    hung.states.put(at(24, 39, 0), new BlockState("minecraft:air", Map.of()));
+    var soft = FixtureSite.path(48);
+    soft.replaceable.add("garden:reeds");
+    soft.states.put(at(24, 39, 0), new BlockState("garden:reeds", Map.of()));
+
+    assertEquals(List.of(), skipsUnder(FixtureSite.path(48), powder));
+    assertEquals(List.of("24 0 no_bearing"), skipsUnder(hung, powder));
+    assertEquals(List.of("24 0 no_bearing"), skipsUnder(soft, powder));
+  }
+
+  @Test
   void theEngineIsAskedOfNoBlockThatIsListed() {
     var site = FixtureSite.path(48);
 
