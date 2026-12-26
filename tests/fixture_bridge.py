@@ -980,6 +980,65 @@ def nothing_to_bridge(runtime, target):
             planned(ae, site, inputs)
 
 
+# Piers 2 long, exactly 7 stations apart from station 3 of a line that starts at x 2.
+FROM_A_START = """bridge_type from_a_start {
+  abutments = none
+  supports = [{ part = pier every = 7 spacing = fixed start = 3 }]
+}
+"""
+# Over stations 3 and 4, 10 and 11, 17 and 18, 24 and 25.
+FROM_A_START_AT = (5, 6, 12, 13, 19, 20, 26, 27)
+
+
+def stepped_top(x):
+    """The height of the highest block of ground that goes up and down every few blocks."""
+    return FLOOR + (0, 4, 1, 6, 2, 5)[x // 6 % 6]
+
+
+def stepped(x, y, z):
+    top = stepped_top(x)
+    if y <= top - SOIL_DEPTH:
+        return "stone"
+    return "dirt" if y <= top else "air"
+
+
+def supports_from_a_start(runtime, target):
+    """A viaduct with `spacing = fixed` over uneven ground is solved, planned and built in the
+    simulated world. Its piers stand where their start and spacing have them, and neither a second
+    solve nor its plan has anything more to write."""
+    ae = runtime / "ae"
+    designs = {"arch": ("bridge.ae", BRIDGE_FILES)}
+    with private_site(target) as site:
+        prepare(site, FROM_A_START + own("arch", 16, "type = from_a_start"))
+        inputs = selectors(site, block_at=stepped)
+        summaries = solve_and_accept(ae, site, inputs, designs)
+        assert summaries["arch"].endswith(CHECKED), summaries
+
+        event = run(ae, site, "plan", *inputs)[-1]
+        assert event["event"] == "finished" and event["findings"] == [], event
+        records = planned_cells(site / event["path"])
+        placed = {tuple(one["at"]): one.get("to", AIR) for one in records}
+        piers = {}
+        for x, y, _ in (at for at, to in placed.items() if to != AIR):
+            if y < DECK:
+                piers.setdefault(x, set()).add(y)
+        assert tuple(sorted(piers)) == FROM_A_START_AT, sorted(piers)
+        # A pier 2 long stands on the higher of the two columns of ground under it.
+        for first, second in zip(FROM_A_START_AT[::2], FROM_A_START_AT[1::2]):
+            foot = max(stepped_top(first), stepped_top(second)) + 1
+            assert min(piers[first]) <= foot and max(piers[first]) == DECK - 1, (first, piers)
+            assert min(piers[second]) <= foot and max(piers[second]) == DECK - 1, (second, piers)
+
+        built = with_hand_built(site, inputs, placed)
+        assert solve_and_accept(ae, site, built, designs) == summaries
+        event = run(ae, site, "plan", *built)[-1]
+        assert event["event"] == "finished", event
+        # The plan says that the bridge writes nothing.
+        assert [one["code"] for one in event["findings"]] == ["AE5007"], event["findings"]
+        more = [one for one in planned_cells(site / event["path"]) if one["kind"] != "confirm"]
+        assert more == [], more[:8]
+
+
 # The deck blocks of the default kit at the height of the deck: its curbs and what lies between.
 DECK_BLOCKS = ("minecraft:polished_andesite_slab", "minecraft:stone_bricks")
 CLIMB = PROOF_CASES["climbing-curve"]
@@ -1203,6 +1262,7 @@ BRIDGE_CHECKS = (
     crossing_a_road,
     earthworks_at_the_abutments,
     a_changed_span,
+    supports_from_a_start,
     a_moved_pier,
     a_moved_arch_and_a_moved_suspension_bridge,
     a_built_block_in_the_way,
