@@ -150,11 +150,7 @@ final class TypeReader {
   private static TypeSpec.Support support(TypeFields fields, boolean bridge) {
     long every = fields.integer("every", 0, 1, SPACING);
     Ratio at = fields.number("at", 0, 1);
-    if ((every == 0) == (at == null)) {
-      throw fields.stop("at", "a support has exactly one of every and at");
-    }
-    fields.only("least", every > 0, "every");
-    fields.only("within", at != null, "at");
+    requirePlaces(fields, every, at);
     long least = every == 0 ? 0 : fields.integer("least", (every + 1) / 2, 1, every);
 
     Optional<Name> to = fields.name("to");
@@ -192,6 +188,8 @@ final class TypeReader {
         fields.name("name"),
         fields.required("part"),
         every,
+        fields.choice("spacing", 0) == 1,
+        fields.integer("start", 0, 0, SPACING),
         at,
         least,
         fields.integer("within", 4, 0, SPACING),
@@ -211,6 +209,18 @@ final class TypeReader {
         fields.integer("footing_deep", 1, 1, 64),
         bearing,
         down);
+  }
+
+  /// Refuses what says where a support stands and does not go together.
+  private static void requirePlaces(TypeFields fields, long every, Ratio at) {
+    if ((every == 0) == (at == null)) {
+      throw fields.stop("at", "a support has exactly one of every and at");
+    }
+    fields.only("least", every > 0, "every");
+    fields.only("within", at != null, "at");
+    fields.only("spacing", every > 0, "every");
+    fields.only("start", every > 0, "every");
+    fields.only("start", fields.choice("spacing", 0) == 1, "spacing = fixed");
   }
 
   private static List<TypeSpec.Guide> guides(

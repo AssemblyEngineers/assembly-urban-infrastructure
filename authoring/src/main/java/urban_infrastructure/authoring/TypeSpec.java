@@ -68,6 +68,8 @@ record TypeSpec(
   /// A record of `supports`.
   ///
   /// @param every the spacing of repeated supports, 0 for one written with `at`
+  /// @param fixed whether repeated ones stand exactly `every` apart from `start`, not evenly
+  /// @param start the station of the first one's middle when `fixed`, 0 otherwise
   /// @param at the place of a single support, or null
   /// @param hasRise whether `rise` or `share_rise` is not 0
   /// @param bearing what its legs stand on, rock where its kind does not say
@@ -76,6 +78,8 @@ record TypeSpec(
       Optional<Name> name,
       Name part,
       long every,
+      boolean fixed,
+      long start,
       Ratio at,
       long least,
       long within,

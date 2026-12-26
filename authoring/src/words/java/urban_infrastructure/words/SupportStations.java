@@ -22,6 +22,8 @@ public final class SupportStations {
 
   /// The first station of a support with this middle. Two can have the same one, and only for a
   /// support at the middle of the structure, so the one that the solver takes there is taken first.
+  /// With `spacing = fixed` the solver can want the other one, which a solved file does not tell
+  /// apart.
   ///
   /// @param middle a station that [#middle] gives for some first station
   /// @param thick how many stations it covers

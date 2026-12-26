@@ -249,6 +249,32 @@ final class TypeStopTest {
         .map(Arguments::of);
   }
 
+  /// The words for where repeated supports start, where they don't belong.
+  static Stream<Arguments> starts() {
+    return Stream.of(
+            bridge(
+                "supports = [{ part = p at = 0 spacing = fixed }]",
+                "record 1 of supports: spacing is written, which belongs only with every",
+                field("supports", 0, "spacing")),
+            bridge(
+                "supports = [{ part = p at = 0 start = 5 }]",
+                "record 1 of supports: start is written, which belongs only with every",
+                field("supports", 0, "start")),
+            bridge(
+                "supports = [{ part = p every = 6 start = 5 }]",
+                "record 1 of supports: start is written, which belongs only with spacing = fixed",
+                field("supports", 0, "start")),
+            bridge(
+                "supports = [{ part = p every = 6 spacing = even start = 0 }]",
+                "record 1 of supports: start is written, which belongs only with spacing = fixed",
+                field("supports", 0, "start")),
+            bridge(
+                "supports = [{ part = p every = 6 spacing = fixed start = 4097 }]",
+                "record 1 of supports: start is 4097, outside 0 to 4096",
+                field("supports", 0, "start")))
+        .map(Arguments::of);
+  }
+
   /// Braces, and what two records may not say together.
   static Stream<Arguments> braces() {
     return Stream.of(
@@ -568,6 +594,7 @@ final class TypeStopTest {
   @ParameterizedTest
   @MethodSource({
     "values",
+    "starts",
     "points",
     "braces",
     "wallsAndTunnels",

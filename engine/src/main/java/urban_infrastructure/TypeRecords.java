@@ -268,6 +268,18 @@ final class TypeRecords {
                 .unit(STATIONS),
             1,
             MAX_SPACING));
+    fields.add(spacing());
+    fields.add(
+        integer(
+            "start",
+            facts(
+                    "First station",
+                    "With spacing = fixed, the station of the first one's middle, counted from the"
+                        + " start of the line.")
+                .unit(STATIONS)
+                .defaultValue(0),
+            0,
+            MAX_SPACING));
     fields.add(
         number(
             "at",
@@ -513,15 +525,7 @@ final class TypeRecords {
             facts("Every", "Repeats it at this spacing. " + once).unit(STATIONS),
             1,
             MAX_SPACING));
-    fields.add(
-        choice(
-            "spacing",
-            facts("Spacing", "How every is laid out.")
-                .choice("even", "Even", "A whole number of equal bays, the same from either end.")
-                .choice("fixed", "Fixed", "Exactly every, counted from the start.")
-                .defaultValue("even"),
-            "even",
-            "fixed"));
+    fields.add(spacing());
     fields.add(
         integer(
             "start",
@@ -562,6 +566,18 @@ final class TypeRecords {
             "above",
             "below"));
     return fields;
+  }
+
+  /// How `every` is laid out, for supports and braces.
+  private static Declaration spacing() {
+    return choice(
+        "spacing",
+        facts("Spacing", "How every is laid out.")
+            .choice("even", "Even", "A whole number of equal bays, the same from either end.")
+            .choice("fixed", "Fixed", "Exactly every, counted from the start.")
+            .defaultValue("even"),
+        "even",
+        "fixed");
   }
 
   private static MemberPresentation.Builder base() {

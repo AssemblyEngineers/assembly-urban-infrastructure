@@ -91,6 +91,22 @@ final class Places {
     return value.compareTo(Ratio.ZERO) < 0 ? Ratio.ZERO.minus(value) : value;
   }
 
+  /// The first station of each thing of a row that counts from the start of a stretch, in order.
+  /// The middle of the first is `start` stations along, for an even length the earlier of its two
+  /// middle stations, and each next one exactly `every` further. A place where the whole thing does
+  /// not lie on the stretch has none.
+  static List<Long> fixed(long length, long every, long start, long thick) {
+    // A spacing past the length leaves one place at most, and a far greater one would overflow.
+    long step = Math.min(every, length + 1);
+    var places = new ArrayList<Long>();
+    for (long from = start - (thick - 1) / 2; from <= length + 1 - thick; from += step) {
+      if (from >= 0) {
+        places.add(from);
+      }
+    }
+    return places;
+  }
+
   /// The first station of each thing of an even row over a stretch, in order.
   static List<Long> even(long length, long every, long thick) {
     long bays = bays(length, every, thick);

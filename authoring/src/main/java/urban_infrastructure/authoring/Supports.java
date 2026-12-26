@@ -257,13 +257,22 @@ public final class Supports {
   /// Where a support of a row is wanted.
   public sealed interface Spacing {}
 
-  /// Repeated at about `every` stations.
+  /// Repeated at about `every` stations, spread evenly, or at exactly `every` from a `start`.
   ///
   /// @param least the closest two of them may come
-  public record Every(long every, long least) implements Spacing {
+  /// @param start the station of the first one's middle, counted from the structure's first, for an
+  ///   even length the earlier of its two middle stations. Empty for supports spread evenly
+  public record Every(long every, long least, OptionalLong start) implements Spacing {
     /// Checks the values.
     public Every {
       require(least >= 1 && least <= every, "least is from 1 to every");
+      Objects.requireNonNull(start, "a repeated support has a start or none");
+      require(start.orElse(0) >= 0, "start is 0 or more");
+    }
+
+    /// Supports spread evenly.
+    public Every(long every, long least) {
+      this(every, least, OptionalLong.empty());
     }
   }
 

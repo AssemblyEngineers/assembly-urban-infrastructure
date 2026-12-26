@@ -101,11 +101,14 @@ final class SupportPlaces {
       return List.of(fixed(support, length));
     }
 
+    long every = frame.request.choices().span().orElse(support.every());
+    if (support.fixed()) {
+      return Places.fixed(length, every, support.start(), thick);
+    }
     boolean wall = frame.spec.kind() == StructureType.Kind.WALL;
     if (wall && length < support.least()) {
       return List.of(Places.block(Ratio.of(length, 2), length, thick));
     }
-    long every = frame.request.choices().span().orElse(support.every());
     List<Long> places = Places.even(length, every, thick);
     // A bridge has nothing that repeats at its two ends.
     return wall ? places : places.subList(1, places.size() - 1);
