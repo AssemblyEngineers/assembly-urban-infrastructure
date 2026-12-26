@@ -140,6 +140,104 @@ final class FixtureRoadFacingTest {
   }
 
   @Test
+  void aPartWithoutBlocksLeavesItsPlaceOutWithAReason() {
+    var skipped = List.of("0 2 no_blocks", "8 2 no_blocks", "16 2 no_blocks");
+    var named = street("nothing", "right", 8);
+    var along = street("nothing", "right", 8);
+    along.lamps.remove("faces");
+    var otherwise = street("lantern", "right", 24);
+
+    assertEquals(skipped, FixtureSite.skips(named.solvedFile(), Fixtures.PART_ENTRY));
+    assertEquals(skipped, FixtureSite.skips(along.solvedFile(), Fixtures.PART_ENTRY));
+    // Past both roadways the lantern has road on one side only, and gives way to nothing.
+    assertEquals(skipped, FixtureSite.skips(otherwise.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
+  @Test
+  void aTwoSidedPartWithNoElseIsSkippedWhereOnlyOneSideHasARoad() {
+    var site = street("pylon", "both", 8);
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(
+        List.of("0 1 no_roadway_there", "8 1 no_roadway_there", "16 1 no_roadway_there"),
+        FixtureSite.skips(solved, Fixtures.PART_ENTRY));
+    assertEquals(
+        List.of(8L),
+        FixtureSite.set(solved, Fixtures.PART_TAG).stream()
+            .filter(at -> at.y() == 41)
+            .map(Position::z)
+            .distinct()
+            .toList());
+  }
+
+  @Test
+  void anElseThatLeadsInACircleEndsAsASkip() {
+    var site = street("seesaw", "left", 8);
+
+    assertEquals(
+        List.of("0 1 no_roadway_there", "8 1 no_roadway_there", "16 1 no_roadway_there"),
+        FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
+  @Test
+  void aBollardStandsWithNoRoadAndASignDoesNot() {
+    var bollard = FixtureSite.path(8);
+    bollard.lamps.put("faces", Fixtures.FACES_ROAD);
+    var sign = FixtureSite.path(8);
+    sign.lamps.put("faces", Fixtures.FACES_ROAD);
+    sign.lamps.put("part", "sign");
+
+    assertEquals(List.of(), FixtureSite.skips(bollard.solvedFile(), Fixtures.PART_ENTRY));
+    assertEquals(
+        List.of("0 0 no_roadway_there"), FixtureSite.skips(sign.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
+  @Test
+  void withoutFacesOrWithFacesLineThePartsFaceTheWayTheLineRuns() {
+    var left = street("arms", "left", 8);
+    left.lamps.remove("faces");
+    var line = street("sign", "right", 24);
+    line.lamps.put("faces", Fixtures.FACES_LINE);
+
+    assertEquals(List.of(-9L, -7L), boards(left.solvedFile(), -8));
+    assertEquals(List.of(25L), boards(line.solvedFile(), 24));
+  }
+
+  @Test
+  void aSlotOfAStructureOnItsOwnPathFacesTheDeckBetweenItsEdges() {
+    var site = parapets(structure(Optional.empty()), "arms");
+
+    Solved solved = site.solvedFile();
+
+    // The parapets stand at z -2 and 2, so each side gives way to a sign turned inward.
+    assertEquals(List.of(-1L), boards(solved, -2));
+    assertEquals(List.of(1L), boards(solved, 2));
+  }
+
+  @Test
+  void atAStepTheDeckUnderAParapetIsNoRoadway() {
+    // Past each parapet its column goes on a step lower, with two blocks of deck under the wall.
+    var site = parapets(structure(Optional.empty(), 3), "arms");
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(List.of(-1L), boards(solved, -2));
+    assertEquals(List.of(1L), boards(solved, 2));
+  }
+
+  @Test
+  void aSlotOfAStructureThatCarriesARoadFacesThatRoadAndNotItsOwnBlocks() {
+    var road = new Box(new Position(0, 40, 6), new Position(LENGTH, 40, 8));
+    var site = parapets(structure(Optional.of(road)), "sign");
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(List.of(-1L), boards(solved, -2));
+    assertEquals(List.of(3L), boards(solved, 2));
+  }
+
+  @Test
   void aPartOverTheDeckIsInTheRoadwayOfPartsThatFaceTheRoadButNotAtItsOwnPlace() {
     // The nose reaches a block along the line, over the deck between two places. The last place is
     // at the end of the deck, past which there is none.

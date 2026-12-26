@@ -95,11 +95,14 @@ final class FixtureSite {
           Map.entry("arms", post(new Position(0, 4, -1), new Position(0, 4, 1))),
           // Two such parts that give way to one another.
           Map.entry("seesaw", post(new Position(0, 4, -1), new Position(0, 4, 1))),
-          Map.entry("swing", post(new Position(0, 4, -1), new Position(0, 4, 1))));
+          Map.entry("swing", post(new Position(0, 4, -1), new Position(0, 4, 1))),
+          // The same again, which gives way to nothing: its `else` has no blocks.
+          Map.entry("lantern", post(new Position(0, 4, -1), new Position(0, 4, 1))),
+          Map.entry("nothing", List.of()));
 
   /// The `else` of the parts of the kit that have one.
   private static final Map<String, String> ELSE =
-      Map.of("arms", "sign", "seesaw", "swing", "swing", "seesaw");
+      Map.of("arms", "sign", "seesaw", "swing", "swing", "seesaw", "lantern", "nothing");
 
   private static List<Position> post(Position... boards) {
     var cells = new ArrayList<Position>();
