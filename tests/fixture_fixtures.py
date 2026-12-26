@@ -410,13 +410,13 @@ def moving_a_built_bridge(runtime, target):
     with private_site(target) as site:
         lamps, first = lamps_built_on_a_bridge(ae, site)
         stood = cells_of_capture(site, first[3])
-        snow = snow_on((x, y, z) for x, y, z in lamps if y == DECK + 6)
+        snow = snow_on(lamps)
         snowed = with_hand_built(site, with_snow(site, first), snow)
 
         (site / "bridge.ae").write_text(fixture_bridge.own("arch", 14))
         summaries = fixture_bridge.solve_and_accept(ae, site, snowed, LAMPS_ON_ARCH)
-        # The snow over the heads at z 15 is over the new deck, where the bridge clears it anyway.
-        # The snow over the heads at z 19 hangs on the lamps alone, and is counted with them.
+        # The snow over the lamps on one side is over the new deck, where the bridge clears it anyway.
+        # The snow over those on the other hangs on them alone, and is counted with them.
         said = left_on_nothing(len(lamps) + len(snow) // 2, "dark_oak_fence", (2, DECK + 2, 14))
         assert summaries["arch"].endswith(said), summaries
         assert summaries["lamps"] == "8 of 8 places take a part." + CHECKED, summaries
