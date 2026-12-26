@@ -28,9 +28,9 @@ import urban_infrastructure.SolvedSupport;
 /// ground under it, its supports and the clear heights over roads and water. A kind adds the tracks
 /// and lines that are its own. Nothing here decides anything of the structure.
 ///
-/// The blocks are those of the world before the structure. The ground is read in one column at each
-/// station, from the line down, inside the box the solve declares. Some of those cells are read for
-/// nothing else, so a change to one of them makes the solve stale.
+/// The blocks are those of the world that the solve reads the ground from. The ground is read in
+/// one column at each station, from the line down, inside the box the solve declares. Some of those
+/// cells are read for nothing else, so a change to one of them makes the solve stale.
 ///
 /// A gap is a stretch of stations where the structure has no deck. No clear height is given there.
 final class StructureDrawing {

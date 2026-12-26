@@ -392,7 +392,7 @@ The body is one height for each station, as integers, each the world height of a
 | --- | --- |
 | `deck_top` | The top block of the deck under the middle of the line |
 | `soffit` | The lowest block of the deck there |
-| `ground` | The highest rock or soil block in the column of the station, from the deck down. Where the ground reaches the deck's top or rises over it, the deck's top. Not known where the solver found none down to the bottom of the box it declares |
+| `ground` | The highest rock or soil block in the column of the station, from the deck down. Where the ground reaches the deck's top or rises over it, the deck's top. A cell of a carried deck that the host claims to hold is no ground here either, so under such a deck the height stays below those cells. Not known where the solver found none down to the bottom of the box it declares |
 
 A station with no deck has not known for `deck_top` and `soffit`.
 
