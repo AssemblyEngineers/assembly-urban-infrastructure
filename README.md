@@ -1983,7 +1983,7 @@ The tunnel's `formation` asks the earthwork for two things in each column of a c
 A road in `crosses` asks for the ground under itself in each column where it stands on the ground,
 whether or not it is built. In such a column of a covered station the tunnel asks for the same, the
 ground directly under the deck, and states its opening there, also before the road is built. So does
-a bored column with at most 16 blocks between its lining and the deck, since an earthwork lays soil
+a bored column with at most 15 blocks between its lining and the deck, since an earthwork lays soil
 and rock down from a height that it holds. So an earthwork that lists both in `fits` keeps the road's
 ground out of the box, and the road may be built before the tunnel or solved together with it. The
 tunnel reads the road's saved `formation`, and a road that has none counts as one with air under it.
@@ -2002,7 +2002,10 @@ What Earthworks limits, it limits here:
 
 * A column has one opening. A second tunnel that crosses over a covered one in the same columns
   stops an earthwork that fits both. A tunnel cannot yet name another in `crosses`, so its own solve
-  does not see the other.
+  does not see the other. A bored tunnel with at most 15 blocks under a road states openings too, so
+  another tunnel above or below it in those columns, or anything else with an opening there, stops
+  the earthwork with "conflicts with an earlier opening", and a second pass of its own line stops its
+  solve with "is clear twice in the column".
 * A row on an outer column of the areas has to be at the height of the ground there. To fit a tunnel
   [at its ends only](https://github.com/AssemblyEngineers/assembly-earthworks#fit-a-structure-longer-than-its-earthworks),
   give each end its own earthwork, whose edge lies where the tunnel is bored or asks for no more
@@ -2025,10 +2028,17 @@ What Earthworks limits, it limits here:
   since a column beside the road states a height before the road's slope is there. Build the road
   first, with an earthwork that lists it alone in `fits`, and add the tunnel to `fits` after.
 * With `method = either`, the ground that a road was built on counts as cover, so a station under a
-  road that was built first can be bored where it is covered when the two are solved together. Under
-  the road itself the earthwork still keeps out of it, down to 16 blocks under the deck. Beside the
-  road it does not: under the slopes of an embankment of six blocks a bore still takes rock, and no
-  check says so. Use a covered type under an embankment.
+  road that was built first can be bored where it is covered when the two are solved together.
+* A bored tunnel, `std_bored` as much as `either_way`, can get an earthwork's ground into its bore
+  where a road raises the ground, also by a single block. Its columns under the road keep the
+  earthwork out, with at most 15 blocks between lining and deck. Those beside the road, under its
+  slopes, and those farther down ask for nothing. What decides it is the depth of the soil beside the
+  road: under a roof of two blocks, the natural ground over the lining has to be at least the soil's
+  depth less 2, and where the clear space reaches above the original ground it is never safe. No
+  check sees such a block: the row `opening_kept` judges the tunnel's own plan only, where a cell
+  that the tunnel clears is air whatever an earthwork plans into it. The second solve can stop for
+  good at the changed block. A covered type is the way out when it is chosen before the tunnel is
+  first built.
 * A road that holds its ground at another height than directly under its deck stops the earthwork
   with "conflicts with ground already fixed". The stop's box is at the column.
 * Water over a box stops nothing in the tunnel's solve, which stops for water that would run into the
