@@ -742,6 +742,29 @@ final class BridgeSolverTest {
   }
 
   @Test
+  void stopsASectionOfTheTypeThatTheKitLacks() {
+    for (String guide :
+        new String[] {"{ name = head up = -2 }", "{ name = head over = span up = -2 }"}) {
+      BridgeSite site = BridgeSite.straight("headed", 40).valley(40);
+      site.lacking = new String[] {"gone"};
+      site.types +=
+          """
+          bridge_type headed {
+            guides = [ %s ]
+            sections = [ { section = gone follows = head every = 8 } ]
+            supports = [ { part = pier every = 8 } ]
+          }
+          """
+              .formatted(guide);
+
+      Stopped stopped = site.stopped();
+
+      assertTrue(stopped.summary().contains("has no section gone"), stopped.summary());
+      assertEquals("sections", stopped.stops().getFirst().subject().orElseThrow().member().text());
+    }
+  }
+
+  @Test
   void stopsASpanBelowOne() {
     BridgeSite site = BridgeSite.straight("std_piers", 40).valley(40);
     site.bridge.put("span", 0L);

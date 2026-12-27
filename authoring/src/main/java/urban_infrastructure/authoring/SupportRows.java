@@ -67,9 +67,13 @@ final class SupportRows {
 
   /// Lays the deck of a request, which the rows are measured from.
   ///
-  /// @throws Refusal when the deck cannot be drawn, as `TypeLayout` throws it
+  /// @throws Refusal when the kit lacks a name of the type or the deck cannot be drawn, as
+  ///   `TypeLayout` throws it
   static SupportRows of(StructureType type, TypeRequest request) {
-    return new SupportRows(new Frame(type.spec(), request));
+    var frame = new Frame(type.spec(), request);
+    // The rows draw the type's sections, and a kit throws for a section it lacks.
+    KitNames.require(frame);
+    return new SupportRows(frame);
   }
 
   List<Supports.Row> rows() {
