@@ -1,7 +1,7 @@
 # Through a ridge on a slant, with the far mouth in a bend. The earthwork digs both ways in.
 tunnel slanted_bore {
   path = [[6, 7, 384], [88, 7, 412], [130, 7, 392]]
-  radius = [16]
+  radius = [40]
   clear_width = 7
   type = std_bored
 }

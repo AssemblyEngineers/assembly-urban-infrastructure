@@ -176,7 +176,7 @@ STOPS = (
         "modern concrete",
         "ASS-221",
         (136, 271, 352, 463),
-        "Sand on this side, gravel on the other. Do the slopes and both mouths look tidy?",
+        "One side is sand and the other gravel. Do the slopes and both mouths look tidy?",
         (
             View("the sandy mouth", (146, 24, 398), (178, 12, 408)),
             View("the gravel mouth", (258, 24, 398), (226, 12, 408)),
