@@ -2030,11 +2030,12 @@ What Earthworks limits, it limits here:
 * With `method = either`, the ground that a road was built on counts as cover, so a station under a
   road that was built first can be bored where it is covered when the two are solved together.
 * A bored tunnel, `std_bored` as much as `either_way`, can get an earthwork's ground into its bore
-  where a road raises the ground, also by a single block. Its columns under the road keep the
+  where a road raises or cuts the ground, also by a single block. Its columns under the road keep the
   earthwork out, with at most 15 blocks between lining and deck. Those beside the road, under its
   slopes, and those farther down ask for nothing. What decides it is the depth of the soil beside the
-  road: under a roof of two blocks, the natural ground over the lining has to be at least the soil's
-  depth less 2, and where the clear space reaches above the original ground it is never safe. No
+  road: under a roof of two blocks, the natural ground over the lining, or what a cut leaves of it,
+  has to be at least the soil's depth less 2, and where the clear space reaches above the original
+  ground it is never safe. No
   check sees such a block: the row `opening_kept` judges the tunnel's own plan only, where a cell
   that the tunnel clears is air whatever an earthwork plans into it. The second solve can stop for
   good at the changed block. A covered type is the way out when it is chosen before the tunnel is
