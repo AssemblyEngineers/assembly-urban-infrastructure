@@ -11,6 +11,7 @@ import earthworks.authoring.Refusal;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.stream.IntStream;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -599,6 +600,77 @@ final class BridgeRuleTest {
     assertEquals(LINE + 3, line.pointLists().getFirst().getFirst().at().y());
     assertEquals(-2, line.pointLists().getFirst().getFirst().at().z());
     assertEquals(2, line.pointLists().getLast().getFirst().at().z());
+  }
+
+  /// The stations of the places of a slot along a guide, on a bridge `length` long, and those of
+  /// the cells that the Engine lays it from, with the spacing that the Engine's slot has.
+  private static Placed lamps(String slot, long length) {
+    var line =
+        bridge(
+                "guides = [ { name = g across = 6 part = g up = 1 } ]"
+                    + " slots = [ { name = s follows = g up = 1 "
+                    + slot
+                    + " } ]",
+                length)
+            .layout
+            .line();
+    var engine = line.sweep().slots().getFirst();
+    Name follows = engine.follows().orElseThrow();
+    var named =
+        IntStream.rangeClosed(0, (int) length)
+            .filter(station ->
+                LaidCells.sections(line.sweep().keys(), station).stream()
+                    .anyMatch(section -> section.name().equals(Optional.of(follows))))
+            .boxed()
+            .toList();
+    return new Placed(
+        line.pointLists().getFirst().stream().map(SolvedSlotPoint::station).toList(),
+        named,
+        engine.every());
+  }
+
+  private record Placed(List<Integer> points, List<Integer> named, long every) {}
+
+  @Test
+  void aSlotWithASpacingStandsWhereASectionOfThatSpacingDoes() {
+    Placed fixed = lamps("every = 10 spacing = fixed start = 1", 30);
+    Placed even = lamps("every = 8 spacing = even", 27);
+
+    assertEquals(List.of(1, 11, 21), fixed.points());
+    assertEquals(List.of(0, 9, 18, 27), even.points());
+    assertEquals(List.of(0L, 9L, 18L, 27L), drawnAt("spacing = even", 27));
+    // The Engine is given those cells alone, and is asked for every one.
+    for (Placed placed : List.of(fixed, even)) {
+      assertEquals(1, placed.every());
+    }
+    assertEquals(List.of(1, 11, 21), fixed.named());
+    assertEquals(List.of(0, 9, 18, 27), even.named());
+  }
+
+  @Test
+  void aSlotWithoutASpacingCountsFromTheStartOfTheLineAsBefore() {
+    assertEquals(List.of(0, 8, 16, 24), lamps("every = 8", 27).points());
+    assertEquals(8, lamps("every = 8", 27).every());
+  }
+
+  @Test
+  void aCarriedStructureLaysASlotWithASpacingOutOverItself() {
+    var line =
+        TypeCells.on(
+                TypeSite.stretch(30, 7, 23),
+                BRIDGE,
+                "abutment = abutment guides = [ { name = g across = 4 part = g } ]"
+                    + " slots = [ { name = s follows = g up = 1 every = 5 spacing = fixed"
+                    + " start = 2 } ]",
+                TypeDeck.carried(5, 1),
+                BED,
+                TypeRequest.Choices.none())
+            .layout
+            .line();
+
+    assertEquals(
+        List.of(9, 14, 19),
+        line.pointLists().getFirst().stream().map(SolvedSlotPoint::station).toList());
   }
 
   @Test

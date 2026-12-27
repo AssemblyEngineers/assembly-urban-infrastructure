@@ -409,13 +409,18 @@ final class TypeReader {
     int count = type.count("slots");
     for (int i = 0; i < count; i++) {
       TypeFields fields = type.record("slots", i);
+      long every = fields.integer("every", 0, 1, SPACING);
+      requireFixedStart(fields, every);
       slots.add(
           new TypeSpec.Row(
               fields.required("name"),
               fields.required("follows"),
               fields.integer("across", 0, -ACROSS, ACROSS),
               fields.integer("up", 0, -UP, UP),
-              fields.integer("every", 1, 1, SPACING)));
+              Math.max(every, 1),
+              fields.has("spacing"),
+              fields.choice("spacing", 0) == 1,
+              fields.integer("start", 0, 0, SPACING)));
     }
     return slots;
   }

@@ -9,6 +9,7 @@ import java.util.function.Function;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.authoring.Places;
 
 /// Writes a bridge as it was read into the text of a kit and the members of a bridge type, with
 /// what the summary says of each.
@@ -350,7 +351,17 @@ final class BridgeProposal {
   private void slot(String name, Ornaments.Small small) {
     var first = small.places().getFirst();
     String guide = guides.deck(first.column(), first.height() - 1);
-    slots.put(name, "{ name = " + name + " follows = " + guide + " up = 1 }");
+    int mirrored = deck.left() + deck.right() - first.column();
+    String spacing =
+        spacing(
+            small.places().stream()
+                .filter(place -> place.height() == first.height())
+                .filter(place -> place.column() == first.column() || place.column() == mirrored)
+                .map(Ornaments.Place::station)
+                .distinct()
+                .sorted()
+                .toList());
+    slots.put(name, "{ name = " + name + " follows = " + guide + " up = 1" + spacing + " }");
     var stations =
         small.places().stream().map(Ornaments.Place::station).distinct().sorted().toList();
     Position at = shape.reading().line(first.station());
@@ -370,6 +381,29 @@ final class BridgeProposal {
             + " of the kit with the slot "
             + name
             + " in the type; a fixtures element places it.");
+  }
+
+  /// The fields of a slot's spacing for the stations where its thing stands: an even spacing that
+  /// gives just those, else a fixed one where they are one distance apart, else none. Fewer than
+  /// three say no spacing.
+  private String spacing(List<Integer> stations) {
+    if (stations.size() < 3) {
+      return "";
+    }
+    int length = shape.length();
+    List<Long> wanted = stations.stream().map(Integer::longValue).toList();
+    int bays = stations.size() - 1;
+    int near = Math.max(1, (length + bays / 2) / bays);
+    if (Places.even(length, near, 1).equals(wanted)) {
+      return " every = " + near + " spacing = even";
+    }
+    int gap = stations.get(1) - stations.get(0);
+    for (int i = 2; i < stations.size(); i++) {
+      if (stations.get(i) - stations.get(i - 1) != gap) {
+        return "";
+      }
+    }
+    return " every = " + gap + " spacing = fixed start = " + stations.getFirst();
   }
 
   /// The clear blocks over the deck that the type keeps: the usual four, or what the found one

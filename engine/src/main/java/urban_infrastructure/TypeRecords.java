@@ -262,11 +262,23 @@ final class TypeRecords {
     fields.add(
         integer(
             "every",
-            facts("Every", "The spacing of its places, counted from the start of the line.")
+            facts(
+                    "Every",
+                    "The spacing of its places, counted from the start of the line unless spacing is"
+                        + " given.")
                 .unit(STATIONS)
                 .defaultValue(1),
             1,
             MAX_SPACING));
+    fields.add(
+        choice(
+            "spacing",
+            facts("Spacing", "How every is laid out over the structure.")
+                .choice("even", "Even", "A whole number of equal bays, the same from either end.")
+                .choice("fixed", "Fixed", "Exactly every, counted from the start."),
+            "even",
+            "fixed"));
+    fields.add(firstStation());
     return records(
         "slots",
         "Slot",

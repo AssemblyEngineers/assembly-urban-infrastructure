@@ -254,4 +254,40 @@ class CopyBentTest {
     assertFalse(text.type().toString().contains("into_deck"), text.type().toString());
     assertTrue(proposal.summary().contains("Blocks of the deck"), proposal.summary());
   }
+
+  /// Lamps on a deck 41 long at some stations, on both sides.
+  private static BridgeProposal.Text lamps(int... stations) {
+    var site = new SurveySite().fill(box(0, -8, -8, 40, 0, 8), "stone");
+    site.fill(box(0, 8, -4, 40, 8, 4), "smooth_stone");
+    for (int x : stations) {
+      site.fill(box(x, 9, -4, x, 9, -4), "lantern");
+      site.fill(box(x, 9, 4, x, 9, 4), "lantern");
+    }
+    return written(site.surveyed(box(0, -8, -8, 40, 16, 8)));
+  }
+
+  @Test
+  void aSmallThingAtOneSpacingGetsItInItsSlot() {
+    var fixed = lamps(1, 11, 21, 31).type().get("slots");
+    var even = lamps(0, 10, 20, 30, 40).type().get("slots");
+    var uneven = lamps(1, 11, 18, 31).type().get("slots");
+    var two = lamps(5, 25).type().get("slots");
+
+    assertTrue(fixed.contains("up = 1 every = 10 spacing = fixed start = 1 }"), fixed);
+    assertTrue(even.contains("up = 1 every = 10 spacing = even }"), even);
+    assertFalse(uneven.contains("every"), uneven);
+    assertFalse(two.contains("every"), two);
+  }
+
+  @Test
+  void aTypeWithASpacedSlotIsBuiltOnItsOwnLine() {
+    var site = bents();
+    for (int x : new int[] {1, 11, 21, 31}) {
+      site.fill(box(x, 9, -4, x, 9, -4), "lantern");
+      site.fill(box(x, 9, 4, x, 9, 4), "lantern");
+    }
+
+    assertTrue(written(site).type().get("slots").contains("spacing = fixed"));
+    bridge(site, 40);
+  }
 }

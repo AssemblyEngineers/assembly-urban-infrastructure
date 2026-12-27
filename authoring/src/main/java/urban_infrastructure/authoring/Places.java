@@ -112,6 +112,11 @@ public final class Places {
     return places;
   }
 
+  /// The first station of each thing of a row with either spacing.
+  static List<Long> spaced(long length, long every, boolean fixed, long start, long thick) {
+    return fixed ? fixed(length, every, start, thick) : even(length, every, thick);
+  }
+
   /// The first station of each thing of an even row over a stretch, in order.
   ///
   /// @param length the number of the stretch's last station

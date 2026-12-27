@@ -183,9 +183,7 @@ final class SectionLayout {
           "long is " + thick + ", more than the structure is long");
     }
     List<Long> places =
-        record.fixed()
-            ? Places.fixed(frame.length, record.every(), record.start(), thick)
-            : Places.even(frame.length, record.every(), thick);
+        Places.spaced(frame.length, record.every(), record.fixed(), record.start(), thick);
     for (long from : places) {
       for (long k = from; k < from + thick; k++) {
         drawn[(int) k] = true;

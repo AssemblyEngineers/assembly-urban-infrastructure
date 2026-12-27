@@ -209,7 +209,24 @@ record TypeSpec(
       OptionalLong clearOverDeck) {}
 
   /// A record of `slots`.
-  record Row(Name name, Name follows, long across, long up, long every) {}
+  ///
+  /// @param spaced whether `every` is laid out over the structure, not counted from the start of
+  ///   the line
+  /// @param fixed whether the places then stand exactly `every` apart from `start`, not evenly
+  record Row(
+      Name name,
+      Name follows,
+      long across,
+      long up,
+      long every,
+      boolean spaced,
+      boolean fixed,
+      long start) {
+    /// The same slot with a place at every station that it is given.
+    Row atEach() {
+      return new Row(name, follows, across, up, 1, false, false, 0);
+    }
+  }
 
   /// What only a wall type says.
   record Wall(

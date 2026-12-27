@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -70,11 +71,15 @@ final class SlotLayout {
     Optional<TypeSpec.Guide> guide = frame.spec.guide(row.follows());
     long move = sign < 0 ? -row.across() : row.across();
     List<Spot> spots = guide.isPresent() ? along(guide.get(), sign) : upon(row.follows(), sign);
+    if (row.spaced()) {
+      spots = atPlaces(row, spots);
+    }
     if (spots.isEmpty()) {
       return;
     }
 
-    if (guide.isPresent() && row.across() == 0) {
+    // A slot that is laid out over the structure names the cells of its places and no others.
+    if (guide.isPresent() && row.across() == 0 && !row.spaced()) {
       String own = Frame.sided(guide.get().name(), guide.get().side(), sign);
       boolean built =
           guide.get().part().isPresent()
@@ -92,7 +97,16 @@ final class SlotLayout {
       }
     }
 
-    addFromColumns(index, row, name, move, spots);
+    addFromColumns(index, row.spaced() ? row.atEach() : row, name, move, spots);
+  }
+
+  /// Those of the stations that a section with the same spacing would be drawn at.
+  private List<Spot> atPlaces(TypeSpec.Row row, List<Spot> spots) {
+    var places =
+        new HashSet<>(Places.spaced(frame.length, row.every(), row.fixed(), row.start(), 1));
+    return spots.stream()
+        .filter(spot -> places.contains((long) spot.station() - frame.first))
+        .toList();
   }
 
   /// Adds a slot whose places are each named from a column of the sweep.

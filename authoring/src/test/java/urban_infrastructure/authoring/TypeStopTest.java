@@ -273,6 +273,14 @@ final class TypeStopTest {
                 "record 1 of supports: start is 4097, outside 0 to 4096",
                 field("supports", 0, "start")),
             bridge(
+                "slots = [{ name = s follows = a spacing = even }]",
+                "record 1 of slots: spacing is written, which belongs only with every",
+                field("slots", 0, "spacing")),
+            bridge(
+                "slots = [{ name = s follows = a every = 6 start = 5 }]",
+                "record 1 of slots: start is written, which belongs only with spacing = fixed",
+                field("slots", 0, "start")),
+            bridge(
                 "sections = [{ section = s follows = a spacing = fixed }]",
                 "record 1 of sections: spacing is written, which belongs only with every",
                 field("sections", 0, "spacing")),
