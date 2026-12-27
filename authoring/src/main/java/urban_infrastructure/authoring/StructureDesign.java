@@ -233,6 +233,11 @@ public abstract class StructureDesign {
   void requireSite(
       StructureContext context, StructureRecord record, TypeLayout layout, Lowered lowered) {}
 
+  /// Whether the solve may take over the cells that an element that follows the structure built in.
+  boolean takesFromFollowers() {
+    return true;
+  }
+
   /// What a tunnel asks of its clear space, for a check of its kind.
   Optional<CheckBore> bore() {
     return Optional.empty();

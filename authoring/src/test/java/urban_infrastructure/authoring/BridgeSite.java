@@ -137,6 +137,9 @@ final class BridgeSite {
   /// The cells that another element of the design built, as the Engine answers for them.
   final Map<Position, Builder> builders = new HashMap<>();
 
+  /// The block that stood in a cell before the design first built there, as the Engine tells it.
+  final Map<Position, BlockState> firstBlocks = new HashMap<>();
+
   /// The cells asked about, a list for each question.
   final List<List<Position>> asked = new ArrayList<>();
 
@@ -320,6 +323,7 @@ final class BridgeSite {
               case "builders" -> answered((List<?>) arguments[0]);
               case "ownBlocks" -> own((List<?>) arguments[0]);
               case "namedBy" -> List.copyOf(fittedBy);
+              case "firstBlocks" -> first((List<?>) arguments[0]);
               default -> throw new AssertionError(name);
             });
   }
@@ -334,6 +338,15 @@ final class BridgeSite {
     var answered = new LinkedHashMap<Position, Builder>();
     cells.stream().filter(builders::containsKey).forEach(at -> answered.put(at, builders.get(at)));
     return answered;
+  }
+
+  private Map<Position, BlockState> first(List<?> positions) {
+    var first = new LinkedHashMap<Position, BlockState>();
+    positions.stream()
+        .map(Position.class::cast)
+        .filter(firstBlocks::containsKey)
+        .forEach(at -> first.put(at, firstBlocks.get(at)));
+    return first;
   }
 
   private Set<Position> own(List<?> positions) {

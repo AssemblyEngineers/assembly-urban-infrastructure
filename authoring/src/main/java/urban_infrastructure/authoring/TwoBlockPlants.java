@@ -39,6 +39,11 @@ final class TwoBlockPlants {
 
   private TwoBlockPlants() {}
 
+  /// Whether a block is one half of such a plant.
+  static boolean is(String block) {
+    return block.equals(TALL_SEAGRASS) || DRY.contains(block);
+  }
+
   /// The cells that hold the other half of a plant that the structure covers one half of.
   ///
   /// @param set the cells that the structure sets
@@ -90,7 +95,7 @@ final class TwoBlockPlants {
   /// The cell of the other half of the plant at a cell, or none.
   private static List<Position> partners(StructureContext context, Position at) {
     String plant = before(context, at);
-    if (!plant.equals(TALL_SEAGRASS) && !DRY.contains(plant)) {
+    if (!is(plant)) {
       return List.of();
     }
     return List.of(

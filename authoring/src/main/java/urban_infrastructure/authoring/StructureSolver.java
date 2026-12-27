@@ -106,7 +106,7 @@ public final class StructureSolver implements Solver {
       }
       met.problem = problem;
       met.replaces = design.replaces();
-      met.ground = context.ground();
+      met.ground = design.takesFromFollowers() ? context.ground() : null;
       return solve(context, record, followers, met);
     } catch (Refusal refused) {
       return refused.stopped();

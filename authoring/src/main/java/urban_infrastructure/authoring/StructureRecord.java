@@ -26,6 +26,7 @@ import java.util.stream.Stream;
 import java.util.zip.CRC32;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StoreFile;
@@ -311,6 +312,23 @@ final class StructureRecord {
     } catch (LoweringRefusal unreadable) {
       return false;
     }
+  }
+
+  /// The block that the last solve built at each of these cells, along its line or by itself. None
+  /// where it cleared a cell, gave ground back or set nothing.
+  static Map<Position, BlockState> lastBuilt(Problem problem, List<Position> cells) {
+    Optional<HostSlots> last = cells.isEmpty() ? Optional.empty() : lastSolved(problem);
+    var built = new HashMap<Position, BlockState>();
+    if (last.isPresent() && problem.lower(last.get().forms()) instanceof Lowered lowered) {
+      for (Position at : cells) {
+        LoweredCell cell = lowered.cells().get(at);
+        if (cell != null
+            && cell.part().filter(part -> !part.role().equals(StructureRoles.GROUND)).isPresent()) {
+          built.put(at, cell.state());
+        }
+      }
+    }
+    return built;
   }
 
   /// What a solved file sets, by cell.
@@ -867,7 +885,8 @@ final class StructureRecord {
 
     Map<Position, BlockState> kit = setBy(last);
     Map<Position, BlockState> set = plan == Plan.NOT_APPLIED ? Map.of() : kit;
-    Map<Position, BlockState> taken = takenBy(plan == Plan.APPLIED ? Optional.empty() : last);
+    // Of a plan that is built, no cell holds a block that it takes, or it would not count as built.
+    Map<Position, BlockState> taken = takenBy(last);
     taken.values().retainAll(new HashSet<>(kit.values()));
     var silent =
         doubtful.stream()

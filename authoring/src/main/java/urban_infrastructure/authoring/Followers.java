@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -18,14 +19,18 @@ import urban_infrastructure.SolvedCell;
 
 /// The blocks of elements that follow a structure, such as its fixtures, which stand where its
 /// solve wants to work. Those elements are solved after it and give the blocks up in the same plan,
-/// so the structure reads each such cell as holding what was there before them.
+/// so the structure reads each such cell as holding what stood there before the design built in it.
+/// Where it holds the cell already, it reads what its last solve built there, which is what its
+/// history takes. It reads the cell as bare where that solve built nothing, and where the Engine
+/// does not know the block.
 ///
-/// The Engine says who built a block, and an answer makes the solved file stale once it no longer
-/// holds. So the question is asked only of cells that have stopped a solve.
+/// The Engine says who built a block and what stood there first, and an answer makes the solved
+/// file stale once it no longer holds. So the questions are asked only of cells that have stopped a
+/// solve.
 final class Followers {
   private final Problem problem;
 
-  /// What each cell of a follower's block held before it.
+  /// What the solve reads at each cell of a follower's block.
   private final Map<Position, BlockState> shown = new TreeMap<>(FixtureChanges.ORDER);
 
   private final HashSet<Position> asked = new HashSet<>();
@@ -38,7 +43,7 @@ final class Followers {
     Problem problem;
     List<String> replaces;
 
-    /// Null until the solve has read its design.
+    /// Null until the solve has read its design, and where it takes nothing from followers.
     NaturalGround ground;
 
     final List<Position> used = new ArrayList<>();
@@ -89,11 +94,34 @@ final class Followers {
     List<Position> open = cells.stream().filter(asked::add).sorted(FixtureChanges.ORDER).toList();
     int before = shown.size();
     if (!open.isEmpty()) {
-      problem.builders(open).entrySet().stream()
-          .filter(built -> built.getValue().followsTarget())
-          .forEach(built -> shown.put(built.getKey(), bare(built.getKey())));
+      showWithout(
+          problem.builders(open).entrySet().stream()
+              .filter(built -> built.getValue().followsTarget())
+              .map(Map.Entry::getKey)
+              .toList());
     }
     return shown.size() > before;
+  }
+
+  /// Shows each of these cells without the follower's block in it. The ground under a part is read
+  /// from the Engine, so that the structure remembers it and gives it back once it moves on. It
+  /// remembers the ground of a cell that it holds already, and writes that back only where it reads
+  /// something else, so it must not read the Engine's answer there.
+  private void showWithout(List<Position> theirs) {
+    if (theirs.isEmpty()) {
+      return;
+    }
+    StructureRecord record = StructureRecord.open(problem);
+    Map<Boolean, List<Position>> held =
+        theirs.stream().collect(Collectors.partitioningBy(at -> record.claimedAt(at) != null));
+    Map<Position, BlockState> first =
+        held.get(false).isEmpty() ? Map.of() : problem.firstBlocks(held.get(false));
+    Map<Position, BlockState> built = StructureRecord.lastBuilt(problem, held.get(true));
+    theirs.forEach(at -> {
+      BlockState stood = record.claimedAt(at) == null ? first.get(at) : built.get(at);
+      // Half of a plant of two blocks is no ground, and its other half may not be asked about.
+      shown.put(at, stood == null || TwoBlockPlants.is(stood.block()) ? bare(at) : stood);
+    });
   }
 
   /// A block that a follower put into water took its place, so the water is still there.
@@ -105,7 +133,8 @@ final class Followers {
     return new BlockState(wet ? "minecraft:water" : "minecraft:air", Map.of());
   }
 
-  /// A cell that expects the block that is there, where the solve read a follower's cell as bare.
+  /// A cell that expects the block that is there, where the solve read a follower's cell without
+  /// it.
   SolvedCell guarded(SolvedCell cell) {
     if (cell.expected() == null || !shown.containsKey(cell.at())) {
       return cell;

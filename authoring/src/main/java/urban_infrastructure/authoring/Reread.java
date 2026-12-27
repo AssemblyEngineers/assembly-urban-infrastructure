@@ -77,6 +77,11 @@ record Reread(Problem problem, Map<Position, BlockState> shown) implements Probl
   }
 
   @Override
+  public Map<Position, BlockState> firstBlocks(List<Position> positions) {
+    return problem.firstBlocks(positions);
+  }
+
+  @Override
   public List<Name> namedBy(Name member) {
     return problem.namedBy(member);
   }

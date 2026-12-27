@@ -2515,18 +2515,21 @@ what holds them, the fixtures' solve takes the parts from their old places with 
 plants that rest on them, and one plan moves both. Accept the two together. With only the bridge
 accepted, `ae plan` refuses, since the fixtures are stale.
 
-A structure never replaces a block that somebody else built, so it asks the Engine who built a
-block that stands in its way. Where an element that follows the structure did, as fixtures do
-through `carries`, the structure takes the cell and the fixtures give the block up in the same
-plan. Fixtures ask the same of a cell that their host empties, so that a lamp can come down to
-where a deck was. A bridge or a wall with parts on it, or a tunnel with parts in its bore, is so
-raised, lowered or moved with one `ae solve --stale` and one plan. Where that solve is accepted and
-the plan is not applied, or applied in part, the next one goes on from what stands: a cell that the
-parts' accepted solve claims, and in which the host's block still stands, is read as one that the
-host has yet to give up. A part whose new place is still
-rock or soil that the move takes out, as where a tunnel moves sideways, is skipped as
-`overlaps_built` until that plan has been applied, as parts planned with a new tunnel are. Anybody
-else's block still stops the solve and is named.
+A structure never replaces a block that somebody else built, so it asks the Engine who built a block
+that stands in its way. Where an element that follows the structure did, as fixtures do through
+`carries`, the structure takes the cell and the fixtures give the block up in the same plan. Where
+the Engine knows which block stood in such a cell before the design first built there, the structure
+reads that block, so the ground under a lamp or a bollard comes back once the structure moves on.
+Otherwise, and for a half of a plant of two blocks, it reads the cell as air, or as water where the
+part's block holds water. Fixtures ask the same of a cell that their host empties, so that a lamp
+can come down to where a deck was. A bridge or a wall with parts on it, or a tunnel with parts in
+its bore, is so raised, lowered or moved with one `ae solve --stale` and one plan. Where that solve
+is accepted and the plan is not applied, or applied in part, the next one goes on from what stands:
+a cell that the parts' accepted solve claims, and in which the host's block still stands, is read as
+one that the host has yet to give up. A part whose new place is still rock or soil that the move
+takes out, as where a tunnel moves sideways, is skipped as `overlaps_built` until that plan has been
+applied, as parts planned with a new tunnel are. Anybody else's block still stops the solve and is
+named. A lock takes no block over, and holds what is bound to it to [its own rules](#locks).
 
 The Engine knows who built a block from what `ae apply` records. Where it cannot tell, a move that
 puts a block of the structure where a part stands, as a raised deck does, stops the structure's

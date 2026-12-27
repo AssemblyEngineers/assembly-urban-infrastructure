@@ -65,6 +65,12 @@ final class LockStructure extends StructureDesign {
     return "lock";
   }
 
+  /// A lock has its own rule for the parts bound to it, and their blocks in its floor stop it.
+  @Override
+  boolean takesFromFollowers() {
+    return false;
+  }
+
   @Override
   protected SolvedInputs inputs() {
     return Lock.inputs(design.problem().element());
