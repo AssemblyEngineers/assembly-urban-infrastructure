@@ -475,6 +475,20 @@ final class TunnelRowsTest {
     assertEquals(Map.of(), failed(test.check()));
   }
 
+  /// A bored column that asks for the ground of a road keeps the cover that stands, over a cave
+  /// too. A covered column is held to the ground that an earthwork leaves.
+  @Test
+  void onlyABoredColumnThatAsksForGroundPassesACaveOverItsRoof() {
+    TunnelRowsTest test = tunnel().ground(17);
+    test.world.put(at(5, 14, 0), state("minecraft:air"));
+    var place = at(5, 0, 0);
+    test.covered.put(place, new CheckBore.Covered(place, 17, 10, 12, List.of(), true, true));
+    assertEquals(Map.of(), failed(test.check()));
+
+    test.covered.put(place, new CheckBore.Covered(place, 17, 10, 12, List.of(), true));
+    assertOnly(test.check(), "cover", at(5, 13, 0));
+  }
+
   /// Ends the stone at a height, with air over it.
   private TunnelRowsTest ground(long top) {
     for (long x = 0; x <= 10; x++) {

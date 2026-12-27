@@ -54,9 +54,10 @@ final class TunnelRows {
               TunnelRows::thin),
           new CheckRow(
               "opening_kept",
-              "Each covered column that asks for ground opens its clear space under a roof of two or"
-                  + " more, and nothing in the clear space of a covered column is anything but the"
-                  + " tunnel's own cells or air.",
+              "Each column that asks for ground, of a covered station or of a bore under a road,"
+                  + " opens its clear space under a roof of two or more. In the tunnel's own plan"
+                  + " the clear space of these and of every covered column holds only its cells and"
+                  + " air; what an earthwork plans there is not seen.",
               TunnelRows::unopened),
           new CheckRow(
               "liquid_kept_out",
@@ -269,16 +270,20 @@ final class TunnelRows {
     var thin = new ArrayList<Position>();
     tops.forEach((column, top) -> {
       CheckBore.Covered ask = asks.get(column);
-      if (ask == null ? !covered(cells, column, top) : !backfilled(cells, ask, top)) {
+      // What stands over a bored column is enough, over a dry cave too.
+      boolean stands = (ask == null || ask.bored()) && covered(cells, column, top);
+      if (!stands && (ask == null || !backfilled(cells, ask, top))) {
         thin.add(new Position(column.x(), top, column.z()));
       }
     });
     return thin;
   }
 
-  /// The cells of a covered column that an earthwork could not keep as its opening: a clear cell
+  /// The cells of a listed column that an earthwork could not keep as its opening: a clear cell
   /// outside the opening, an opening or a roof under two blocks high, and, of a column that asks
-  /// for nothing too, anything in the clear space that is no air and none of the tunnel's.
+  /// for nothing too, anything that the tunnel's own plan leaves in the clear space that is no air
+  /// and none of the tunnel's. A cell that the tunnel clears counts as air, whatever an earthwork
+  /// plans into it.
   private static List<Position> unopened(CheckCells cells) {
     Map<Position, CheckBore.Covered> asks = asks(cells);
     var unopened = new TreeSet<Position>();

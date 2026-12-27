@@ -37,9 +37,9 @@ import urban_infrastructure.StructureMembers;
 final class TunnelCover {
   private static final String COVERED = "covered";
 
-  /// The most blocks between a bored column and the deck of a road over it at which the earthwork
-  /// that lays the road's ground may still write into the column: the soil that it lays under a
-  /// height, and what it raised the ground by.
+  /// How far over the highest cell of a bored column the deck of a road may lie, 15 blocks between
+  /// them, for the column to ask for its ground. The earthwork that lays that ground may write this
+  /// far down: the soil that it lays under a height, and what it raised the ground by.
   private static final long REACH = 16;
 
   private static final String EITHER = "either";
@@ -56,8 +56,17 @@ final class TunnelCover {
   ///   [TunnelSurvey#refills] tells
   /// @param asks whether it asks anything of an earthwork. One that does not is still judged by the
   ///   check as a covered one, as it was here.
+  /// @param bored whether the column is of a bored station, which asks only for the ground of a
+  ///   road over it, and holds its cover also where the world as it stands has it
   record Column(
-      Position at, long top, boolean faced, long from, long to, List<Long> refilled, boolean asks) {
+      Position at,
+      long top,
+      boolean faced,
+      long from,
+      long to,
+      List<Long> refilled,
+      boolean asks,
+      boolean bored) {
     boolean open() {
       return from <= to;
     }
@@ -225,14 +234,14 @@ final class TunnelCover {
     List<Long> clear = survey.clearAt(column);
     if (deck.isEmpty()
         || !survey.onGround(column, deck.getAsLong())
-        || deck.getAsLong() - roof.y() < 2
         || deck.getAsLong() - roof.y() > REACH
         // An earthwork keeps no opening of one block.
         || clear.size() < 2
         || clear.getLast() == roof.y()) {
       return Optional.empty();
     }
-    return Optional.of(column(survey, roof, deck.getAsLong() - 1, false));
+    long top = deck.getAsLong() - 1;
+    return Optional.of(column(survey, roof, top, false, refilled(survey, roof, top), true, true));
   }
 
   /// Whether a row may be of a column that was bored: it has an opening and states the ground under
@@ -297,7 +306,7 @@ final class TunnelCover {
   }
 
   private static Column column(TunnelSurvey survey, Position roof, long top, boolean faced) {
-    return column(survey, roof, top, faced, refilled(survey, roof, top), true);
+    return column(survey, roof, top, faced, refilled(survey, roof, top), true, false);
   }
 
   private static Column column(
@@ -306,12 +315,13 @@ final class TunnelCover {
       long top,
       boolean faced,
       List<Long> refilled,
-      boolean asks) {
+      boolean asks,
+      boolean bored) {
     var at = new Position(roof.x(), 0, roof.z());
     List<Long> clear = survey.clearAt(at);
     long from = clear.isEmpty() ? 1 : clear.getFirst();
     long to = clear.isEmpty() ? 0 : clear.getLast();
-    return new Column(at, top, faced, from, to, refilled, asks);
+    return new Column(at, top, faced, from, to, refilled, asks, bored);
   }
 
   /// A column that asks nothing, with what an earthwork refills of the cover that it needs.
@@ -328,7 +338,7 @@ final class TunnelCover {
     }
     long from = clear.isEmpty() ? 1 : clear.get(low);
     long to = clear.isEmpty() ? 0 : clear.getLast();
-    return new Column(at, roof.y(), false, from, to, refilled, false);
+    return new Column(at, roof.y(), false, from, to, refilled, false, false);
   }
 
   /// The heights over a roof, up to a height, that an earthwork fills again.

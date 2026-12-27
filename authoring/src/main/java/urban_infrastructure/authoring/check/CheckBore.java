@@ -20,7 +20,8 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param minCover the least solid blocks over the lining
 /// @param planned the blocks of the surface of each crossed roadway, which count as solid whether
 ///   they are built yet or not
-/// @param covered the columns of the covered stations, none for a bored tunnel
+/// @param covered the columns of the covered stations, and those of bored ones that ask for the
+///   ground of a road over them
 /// @param road the line that the tunnel is on, whose carried deck past an end is the road's
 public record CheckBore(
     List<Column> columns,
@@ -89,7 +90,8 @@ public record CheckBore(
             || GROWTH.matcher(state.block()).matches());
   }
 
-  /// One column of a covered station and what it asks of an earthwork.
+  /// One column that asks something of an earthwork or is judged as one that could: every column of
+  /// a covered station, and a column of a bored one close under a road.
   ///
   /// @param at the column, at height 0
   /// @param top the height of the ground it asks for
@@ -98,15 +100,21 @@ public record CheckBore(
   /// @param refilled the heights under the ground of the column that the earthwork fills again
   /// @param asks whether it asks for anything. One that does not, such as one whose cover a road
   ///   completes, has no ground cut over it and no opening.
+  /// @param bored whether the station is bored, so that cover which stands there now counts
   public record Covered(
-      Position at, long top, long from, long to, List<Long> refilled, boolean asks) {
+      Position at, long top, long from, long to, List<Long> refilled, boolean asks, boolean bored) {
     /// Copies the heights and refuses a column without a place.
     public Covered {
       Objects.requireNonNull(at, "a covered column is somewhere");
       refilled = List.copyOf(refilled);
     }
 
-    /// A column with nothing to fill again under its ground.
+    /// A column of a covered station.
+    public Covered(Position at, long top, long from, long to, List<Long> refilled, boolean asks) {
+      this(at, top, from, to, refilled, asks, false);
+    }
+
+    /// A column of a covered station with nothing to fill again under its ground.
     public Covered(Position at, long top, long from, long to) {
       this(at, top, from, to, List.of(), true);
     }

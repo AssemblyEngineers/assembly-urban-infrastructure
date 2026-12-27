@@ -97,6 +97,9 @@ final class BridgeSite {
   /// The same for the road.
   final Map<String, ByteBuffer> roadFiles = new HashMap<>();
 
+  /// And for the lane.
+  final Map<String, ByteBuffer> laneFiles = new HashMap<>();
+
   final List<Box> protections = new ArrayList<>();
 
   /// The cells of the world that a solve has read.
@@ -248,7 +251,7 @@ final class BridgeSite {
     Map<String, Element> named = TypeText.read(types);
     Element structure = element("arch", bridge, files);
     Element host = element("road", road, roadFiles);
-    Element other = element(laneName, lane, Map.of());
+    Element other = element(laneName, lane, laneFiles);
     Setting none = setting(null);
     return proxy(
         Problem.class,

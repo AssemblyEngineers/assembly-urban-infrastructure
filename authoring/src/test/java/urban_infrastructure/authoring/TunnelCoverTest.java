@@ -285,9 +285,13 @@ final class TunnelCoverTest {
   /// Gives the crossed road a formation that asks for the ground under its deck, as a road that
   /// stands on the ground there does.
   static void standing(BridgeSite site, long surface) {
+    standing(site.roadFiles, 30, surface);
+  }
+
+  private static void standing(Map<String, ByteBuffer> files, int x, long surface) {
     var formation = Formation.builder();
     for (int z = -20; z <= 20; z++) {
-      formation.column(30, z, Math.toIntExact(surface - 1), 9);
+      formation.column(x, z, Math.toIntExact(surface - 1), 9);
     }
     var bytes = new ByteArrayOutputStream();
     try {
@@ -295,7 +299,7 @@ final class TunnelCoverTest {
     } catch (IOException impossible) {
       throw new UncheckedIOException(impossible);
     }
-    site.roadFiles.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+    files.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
   }
 
   /// The tunnel states what the road states, with its own opening, before the ground under the road
@@ -448,6 +452,86 @@ final class TunnelCoverTest {
     crossing(deeper, 90);
     standing(deeper, 90);
     assertEquals(List.of(), formation(solved(deeper)).rows());
+  }
+
+  /// A road over a bore makes its columns ask for the ground, which takes nothing from the cover
+  /// that they hold over a dry cave: one that the bore runs through, its roof over the lining, or a
+  /// hollow two high on the roof.
+  @Test
+  void aBoredTunnelUnderARoadSolvesOverADryCave() {
+    for (List<Long> cave : List.of(List.of(60L, 78L), List.of(74L, 75L))) {
+      BridgeSite site = tunnel("std_bored", 82);
+      crossing(site, 85);
+      standing(site, 85);
+      for (long x = 20; x <= 36; x++) {
+        for (long z = -5; z <= 5; z++) {
+          for (long y = cave.getFirst(); y <= cave.getLast(); y++) {
+            site.blocks.put(new Position(x, y, z), "minecraft:air");
+          }
+        }
+      }
+
+      Solution first = solved(site);
+      assertEquals(5, formation(first).openings().size(), cave.toString());
+      site.build(accept(site, first));
+      earthwork(site, formation(first));
+      assertEquals(asked(first), asked(solved(site)), cave.toString());
+    }
+  }
+
+  @Test
+  void aColumnUnderEachOfTwoRoadsThatStandAsksForItsGround() {
+    BridgeSite site = tunnel("std_covered", 73);
+    crossing(site, 75);
+    standing(site, 75);
+    site.lane.put("line", List.of(new Position(10, 76, -20), new Position(10, 76, 20)));
+    site.lane.put("width", 1L);
+    site.bridge.put("crosses", List.of("road", "lane"));
+    standing(site.laneFiles, 10, 76);
+
+    Formation.Decoded asked = formation(solved(site));
+
+    assertEquals(7, asked.rows().stream().filter(row -> row.x() == 30 && row.topY() == 74).count());
+    assertEquals(7, asked.rows().stream().filter(row -> row.x() == 10 && row.topY() == 75).count());
+  }
+
+  @Test
+  void aRoadWithADamagedFormationCountsAsOneWithAirUnderIt() {
+    BridgeSite site = tunnel("std_covered", 73);
+    crossing(site, 78);
+    String none = asked(solved(site));
+    site.roadFiles.put("formation", ByteBuffer.wrap(new byte[] {1, 2, 3}));
+
+    assertEquals(none, asked(solved(site)));
+  }
+
+  /// Ground that lies over a gap is more than an earthwork can fill up to the road, so the column
+  /// has the cover that stands on its roof and not the depth of the deck.
+  @Test
+  void aColumnUnderARoadThatNoEarthworkCanFillTellsTheCoverThatStands() {
+    BridgeSite site = tunnel("std_covered", 80);
+    crossing(site, 82);
+    standing(site, 82);
+    for (long x = 0; x <= END; x++) {
+      for (long z = -3; z <= 3; z++) {
+        site.blocks.put(new Position(x, 76, z), "minecraft:air");
+      }
+    }
+
+    String summary = solved(site).summary();
+
+    assertTrue(summary.contains("Cover by station: 0 to 40: 2."), summary);
+  }
+
+  /// A deck on the lining leaves a bore one block of cover, and a tunnel needs two at least, so no
+  /// such column reaches an earthwork.
+  @Test
+  void aBoreWithARoadDirectlyOnItsRoofStopsForItsCover() {
+    BridgeSite site = tunnel("std_bored", 90);
+    crossing(site, 74);
+    standing(site, 74);
+
+    assertStops(site, "has 1 block of ground over its lining at station 30", "path");
   }
 
   @Test
