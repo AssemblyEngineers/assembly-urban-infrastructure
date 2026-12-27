@@ -28,13 +28,18 @@ public enum CheckKind {
     rows = Stream.of(before, CheckRows.EACH, after).flatMap(List::stream).toList();
   }
 
-  /// The rows that run for this kind, in the order a report lists them.
-  List<CheckRow> rows() {
-    return this == LOCK
-        ? rows.stream()
-            .filter(row -> !row.name().equals("water_unchanged") || LockRows.ROWS.contains(row))
-            .toList()
-        : rows;
+  /// The rows that run for a request of this kind, in the order a report lists them.
+  List<CheckRow> rows(CheckRequest request) {
+    boolean guarded = request.bore().flatMap(CheckBore::guard).isPresent();
+    return rows.stream()
+        .filter(row -> guarded || !row.name().equals(TunnelRows.GUARD_ROW))
+        .filter(row -> this != LOCK || supersedes(row))
+        .toList();
+  }
+
+  /// Whether a lock runs a row: of the two of one name it runs its own.
+  private static boolean supersedes(CheckRow row) {
+    return !row.name().equals("water_unchanged") || LockRows.ROWS.contains(row);
   }
 
   /// Whether a request of this kind has to give what a tunnel asks of its clear space.

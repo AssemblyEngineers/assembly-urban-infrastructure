@@ -34,9 +34,9 @@ final class TunnelGuard {
 
   private TunnelGuard() {}
 
-  /// The box around the clear space and every block of the lining and its ribs, a block larger on
-  /// each side and cut to the site. The portals and the approaches are outside it, but for what
-  /// that block takes in.
+  /// The box around the clear space and every block of the lining and its ribs, with nothing added
+  /// to any side and cut to the site. It is straight, so around a slanted or curved line it also
+  /// takes in blocks that are no part of the tunnel.
   ///
   /// @param clear the clear space that the layout made
   /// @param laid the blocks that the Engine lowers the tunnel to
@@ -63,13 +63,13 @@ final class TunnelGuard {
     }
     return new Box(
         new Position(
-            Math.max(site.min().x(), x0 - 1),
-            Math.max(site.min().y(), y0 - 1),
-            Math.max(site.min().z(), z0 - 1)),
+            Math.max(site.min().x(), x0),
+            Math.max(site.min().y(), y0),
+            Math.max(site.min().z(), z0)),
         new Position(
-            Math.min(site.max().x(), x1 + 1),
-            Math.min(site.max().y(), y1 + 1),
-            Math.min(site.max().z(), z1 + 1)));
+            Math.min(site.max().x(), x1),
+            Math.min(site.max().y(), y1),
+            Math.min(site.max().z(), z1)));
   }
 
   private static boolean lining(LoweredCell cell) {
@@ -103,10 +103,11 @@ final class TunnelGuard {
     return List.copyOf(allowed);
   }
 
-  /// The edit that the tunnel's solution offers: its protection brought up to date, or taken out
-  /// where the tunnel asks for none.
+  /// The edit that the solution of a tunnel with `guard` offers: its protection brought up to date,
+  /// or taken out where the tunnel says `none`. A tunnel without `guard` offers none and is not
+  /// asked about here.
   ///
-  /// @param box the box to protect, empty where the tunnel asks for no protection
+  /// @param box the box to protect, empty where the tunnel says `none`
   /// @throws Refusal when the protection's name is that of an element that the solve knows of
   static List<DesignEdit> edits(Problem problem, Optional<Box> box) {
     Name tunnel = problem.element().name();
@@ -123,8 +124,8 @@ final class TunnelGuard {
                   + tunnel.text()
                   + " cannot propose its protection, since "
                   + name.text()
-                  + " is the name of an element of the site. Rename that element, or set guard of"
-                  + " the tunnel to none.",
+                  + " is the name of an element of the site. Rename that element, or take guard out"
+                  + " of the tunnel.",
               box.get())
           .at(new StopSubject(tunnel, Tunnel.GUARD.name()));
     }

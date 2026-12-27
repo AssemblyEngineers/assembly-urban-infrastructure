@@ -8,8 +8,10 @@ stands high over it. `pennantfixture` has a part kind, which a design binds to a
 
 import json
 import re
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
-from fixture_acceptance import STRUCTURE_FILES, accept_solution
+from fixture_acceptance import STRUCTURE_FILES, accept_solution, digest
 from fixture_ae import run, solve_stale
 from fixture_bridge import BRIDGE_FILES, DECK, ground, own, planned, selectors, solve_and_accept
 from fixture_capture import AIR, MIN_Y, family, planned_cells, save_capture
@@ -52,6 +54,33 @@ def design_changes(result):
     return [one for one in result["edit"]["documentChanges"] if one["kind"] == "designFile"]
 
 
+def offset(text, position):
+    """The index in an ASCII text of a line and character, both counted from 0."""
+    lines = text.splitlines(keepends=True)
+    return sum(map(len, lines[: position["line"]])) + position["character"]
+
+
+def accept_with_edits(site, result, element):
+    """Accept a solve that proposes design edits beside its solved file: what `accept_solution`
+    takes, and then each edited design file, while it still holds what the solver read."""
+    changes = design_changes(result)
+    others = [one for one in result["edit"]["documentChanges"] if one["kind"] != "designFile"]
+    edit = {**result["edit"], "documentChanges": others}
+    accept_solution(site, {**result, "edit": edit}, element, "solved", "design.ae")
+    for change in changes:
+        path = Path(unquote(urlsplit(change["uri"]).path))
+        assert digest(path.read_bytes()) == change["fingerprint"], change
+        text = path.read_text()
+        assert text.isascii(), text
+        spans = [
+            (offset(text, one["range"]["start"]), offset(text, one["range"]["end"]), one["newText"])
+            for one in change["edits"]
+        ]
+        for start, end, new in sorted(spans, reverse=True):
+            text = text[:start] + new + text[end:]
+        path.write_text(text)
+
+
 def solved_lane(ae, site, inputs, stations):
     """Solve the lane by name, which proposes nothing that the design lacks, and accept it."""
     result = run(ae, site, "solve", *SOLVE_LANE, *inputs)[-1]["result"]
@@ -77,7 +106,7 @@ def a_lane_that_proposes_its_bridge(runtime, target):
         summary = result["report"]["summary"]
         over_the_gorge = "Stations 2 to 25 need the bridge causeway_bridge."
         assert summary == over_the_gorge, summary
-        accept_solution(site, result, "causeway", "solved", "design.ae")
+        accept_with_edits(site, result, "causeway")
 
         written = (site / "design.ae").read_text()
         assert written.startswith(LANE), written
@@ -166,7 +195,7 @@ def a_lane_over_soil_on_bedrock(runtime, target):
         inputs = with_bedrock(site, selectors(site, block_at=on_one_layer_of_bedrock))
         result = run(ae, site, "solve", *SOLVE_LANE, *inputs)[-1]["result"]
         assert result["outcome"] == "done" and len(design_changes(result)) == 1, result
-        accept_solution(site, result, "causeway", "solved", "design.ae")
+        accept_with_edits(site, result, "causeway")
         solve_and_accept(ae, site, inputs, {"causeway_bridge": ("design.ae", BRIDGE_FILES)})
         planned(ae, site, inputs)
     print("bridged a lane over soil on one layer of bedrock")
@@ -273,7 +302,7 @@ def a_lane_on_a_curve_asks_for_a_bridge_and_a_tunnel(runtime, target):
             assert sorted(finished["pending"]) == ["causeway_bridge", "causeway_tunnel"], finished
             summary = result["report"]["summary"]
             assert asked.fullmatch(summary), (over, summary)
-            accept_solution(site, result, "causeway", "solved", "design.ae")
+            accept_with_edits(site, result, "causeway")
             written = (site / "design.ae").read_text()
             for kind, type_ in (("bridge", over), ("tunnel", "std_bored")):
                 block = written.split(f"{kind} causeway_{kind} {{")[1].split("}")[0]
@@ -284,12 +313,6 @@ def a_lane_on_a_curve_asks_for_a_bridge_and_a_tunnel(runtime, target):
             for name, _, _, members in CURVE_SOLVES[1:]:
                 assert results[name]["outcome"] == "done", (over, name, results[name])
                 accept_solution(site, results[name], name, members, "design.ae")
-            # The bridge was solved before the tunnel's protection was in the design.
-            again = solve_stale(ae, site, land.inputs)
-            assert list(again) == ["causeway_bridge"], again
-            assert again["causeway_bridge"]["outcome"] == "done", again
-            accept_solution(
-                site, again["causeway_bridge"], "causeway_bridge", BRIDGE_FILES, "design.ae")
             planned_first = land.plan()
             assert set(land.owners.values()) == {"causeway", "causeway_bridge", "causeway_tunnel"}
             decks = {at[1] for at, owner in land.owners.items() if owner == "causeway"}
@@ -334,7 +357,7 @@ def a_lane_with_a_sharp_corner_and_a_climb(runtime, target):
         finished = run(ae, site, "solve", "--stale", *land.inputs)[-1]
         (result,) = finished["review"]
         assert result["outcome"] == "done", result
-        accept_solution(site, result, "causeway", "solved", "design.ae")
+        accept_with_edits(site, result, "causeway")
         results = solve_stale(ae, site, land.inputs)
         assert list(results) == ["causeway_bridge"], results
         assert results["causeway_bridge"]["outcome"] == "done", results

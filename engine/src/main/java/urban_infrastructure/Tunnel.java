@@ -35,7 +35,8 @@ public final class Tunnel {
   /// The elements the tunnel passes under.
   public static final Member CROSSES = Member.optional(Member.elements(new Name("crosses")));
 
-  /// Whether the solve proposes a protection around the bore: `bore`, the default, or `none`.
+  /// What the tunnel asks of a protection around its bore. With `bore` the solve proposes one and
+  /// keeps it up to date, with `none` it offers to remove it, and left out it does neither.
   public static final Member GUARD =
       Member.optional(Member.choice(new Name("guard"), "bore", "none"));
 
@@ -116,16 +117,16 @@ public final class Tunnel {
                 .description(
                     "A protection is one straight box, so around a long slanted or curved line it"
                         + " also takes in ground that has nothing to do with the tunnel. Left out,"
-                        + " the bore.")
+                        + " the solve neither proposes one nor removes one.")
                 .choice(
                     "bore",
                     "The bore",
-                    "The solve proposes a protection around the bore and its lining. It stays when"
-                        + " the tunnel is deleted.")
+                    "The solve proposes a protection around the bore and its lining and keeps it up"
+                        + " to date. It stays when the tunnel is deleted.")
                 .choice(
                     "none",
                     "None",
-                    "No protection, and the one that the solve proposed before is taken out.")
+                    "The solve offers to remove the protection that it proposed before.")
                 .build()));
   }
 

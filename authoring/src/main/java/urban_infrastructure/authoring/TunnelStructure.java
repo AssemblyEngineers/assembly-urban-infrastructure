@@ -48,8 +48,8 @@ final class TunnelStructure extends StructureDesign {
   /// The fewest courses of a headwall, as of a wall that does not say.
   private static final long COURSES = 3;
 
-  /// The place of `none` among the choices of `guard`.
-  private static final int NO_GUARD = 1;
+  /// The place of `bore` among the choices of `guard`.
+  private static final int BORE = 0;
 
   private static final Comparator<Position> COLUMNS =
       Comparator.comparingLong(Position::x).thenComparingLong(Position::z);
@@ -143,8 +143,8 @@ final class TunnelStructure extends StructureDesign {
   /// The stations left out of the tunnel where the carried road stands over lower ground.
   private boolean[] hanging = new boolean[0];
 
-  /// The box of the protection around the bore, empty until [#protect] and where the tunnel asks
-  /// for none.
+  /// The box of the protection around the bore, empty until [#protect] and unless the tunnel asks
+  /// for one.
   private Optional<Box> guard = Optional.empty();
 
   private TunnelStructure(
@@ -430,17 +430,16 @@ final class TunnelStructure extends StructureDesign {
   @Override
   void protect(Lowered lowered) {
     Element structure = problem.element();
-    boolean none =
-        structure.has(Tunnel.GUARD.name()) && structure.choice(Tunnel.GUARD.name()) == NO_GUARD;
-    guard =
-        none
-            ? Optional.empty()
-            : Optional.of(TunnelGuard.box(layout.clear(), lowered.cells(), problem.bounds()));
+    if (structure.has(Tunnel.GUARD.name()) && structure.choice(Tunnel.GUARD.name()) == BORE) {
+      guard = Optional.of(TunnelGuard.box(layout.clear(), lowered.cells(), problem.bounds()));
+    }
   }
 
   @Override
   List<DesignEdit> edits() {
-    return TunnelGuard.edits(problem, guard);
+    return problem.element().has(Tunnel.GUARD.name())
+        ? TunnelGuard.edits(problem, guard)
+        : List.of();
   }
 
   /// The columns of the clear space that the layout made, and the two ends of the line. A column

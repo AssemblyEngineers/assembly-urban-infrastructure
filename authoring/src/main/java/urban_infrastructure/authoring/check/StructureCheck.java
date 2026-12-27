@@ -35,7 +35,7 @@ public final class StructureCheck {
     var cells = new CheckCells(request, members);
     var ran = new ArrayList<String>();
     var failures = new ArrayList<CheckFailure>();
-    for (CheckRow row : request.kind().rows()) {
+    for (CheckRow row : request.kind().rows(request)) {
       ran.add(row.name());
       List<Position> failing = List.copyOf(new TreeSet<>(row.failing().apply(cells)));
       if (!failing.isEmpty()) {

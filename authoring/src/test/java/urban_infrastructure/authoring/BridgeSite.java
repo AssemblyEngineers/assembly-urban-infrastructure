@@ -143,6 +143,9 @@ final class BridgeSite {
   /// The elements that name this one in a member, by the member.
   final Map<String, List<Name>> namers = new HashMap<>();
 
+  /// The members that a solve asked for the namers of.
+  final Set<String> namersAsked = new HashSet<>();
+
   /// The site's bounds, which are also what the snapshot holds unless `captured` is given.
   Box bounds = BOUNDS;
 
@@ -320,7 +323,7 @@ final class BridgeSite {
               }
               case "world" -> snapshot();
               case "lower" -> asLowered(forms(arguments[0]));
-              case "namedBy" -> namers.getOrDefault(((Name) arguments[0]).text(), List.of());
+              case "namedBy" -> named((Name) arguments[0]);
               case "builders" -> answered((List<?>) arguments[0]);
               case "ownBlocks" -> own((List<?>) arguments[0]);
               case "firstBlocks" -> first((List<?>) arguments[0]);
@@ -330,6 +333,11 @@ final class BridgeSite {
 
   private long cleared(String setting) {
     return settings.getOrDefault(setting, setting.equals("clear_over_road") ? 4L : 6L);
+  }
+
+  private List<Name> named(Name member) {
+    namersAsked.add(member.text());
+    return namers.getOrDefault(member.text(), List.of());
   }
 
   private Map<Position, Builder> answered(List<?> positions) {

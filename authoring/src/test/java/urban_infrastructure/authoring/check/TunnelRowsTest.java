@@ -190,6 +190,16 @@ final class TunnelRowsTest {
   }
 
   @Test
+  void theRowOfTheProtectionRunsOnlyWhereTheTunnelHasOne() {
+    TunnelRowsTest test = tunnel();
+
+    assertFalse(test.check().ran().contains("guard_holds_lining"));
+
+    test.guard = Optional.of(HandBuilt.box(0, 9, -2, 10, 13, 2));
+    assertTrue(test.check().ran().contains("guard_holds_lining"));
+  }
+
+  @Test
   void aHoleInTheLiningFailsIt() {
     TunnelRowsTest test = tunnel();
     test.lining.remove(at(5, 11, -2));

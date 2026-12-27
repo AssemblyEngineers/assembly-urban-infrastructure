@@ -28,6 +28,9 @@ final class TunnelRows {
 
   private static final String LAVA = "minecraft:lava";
 
+  /// The row of the protection, which runs only where the solve proposes one.
+  static final String GUARD_ROW = "guard_holds_lining";
+
   static final List<CheckRow> ROWS =
       List.of(
           new CheckRow(
@@ -74,7 +77,7 @@ final class TunnelRows {
               "Each portal leaves the mouth as wide and as high as the clear space.",
               TunnelRows::narrowed),
           new CheckRow(
-              "guard_holds_lining",
+              GUARD_ROW,
               "The protection that the solve proposes holds every block of the lining.",
               TunnelRows::unguarded));
 
@@ -86,11 +89,7 @@ final class TunnelRows {
 
   /// The blocks of the lining that are outside the protection.
   private static List<Position> unguarded(CheckCells cells) {
-    Optional<Box> guard = bore(cells).guard();
-    if (guard.isEmpty()) {
-      return List.of();
-    }
-    Box box = guard.get();
+    Box box = bore(cells).guard().orElseThrow();
     return cells.set().keySet().stream()
         .filter(cells::lining)
         .filter(at -> !holds(box, at))

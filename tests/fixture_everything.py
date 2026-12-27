@@ -180,14 +180,9 @@ def everything_on_one_site(runtime, target):
         reads = read_by_each(site)
         summaries = solve(ae, site, inputs)
         assert_built_after_what_it_reads(list(summaries), reads)
-        # The tunnel's solve protects its bore, which leaves the solves that do not stand in that
-        # box stale.
-        solve(ae, site, inputs)
 
         # The same start gives the same solved files and stores.
-        other = prepare(again)
-        solve(ae, again, other)
-        solve(ae, again, other)
+        solve(ae, again, prepare(again))
         first, second = saved(site), saved(again)
         assert sorted(first) == sorted(second), sorted(set(first) ^ set(second))
         differing = [file for file in first if first[file] != second[file]]

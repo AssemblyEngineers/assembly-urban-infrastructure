@@ -251,14 +251,7 @@ class Ground:
         return stop
 
     def accept(self):
-        """Solve every pending element and take the results. Gives each summary.
-
-        A new or moved protection leaves other solves stale, so those are solved and taken too."""
-        summaries, protected = self.take()
-        return summaries | self.take()[0] if protected else summaries
-
-    def take(self):
-        """One solve of what is pending, and whether it changed the design."""
+        """Solve every pending element and take the results. Gives each summary."""
         results = solve_stale(self.ae, self.site, self.inputs)
         for name, result in results.items():
             assert result["outcome"] == "done" and result["refused"] is None, (name, result)
@@ -269,11 +262,7 @@ class Ground:
                 accept_solution(self.site, result, name, "solved", design)
             else:
                 accept_solution(self.site, result, name, STRUCTURE_FILES, design)
-        summaries = {name: result["report"]["summary"] for name, result in results.items()}
-        changed = any(
-            change["kind"] == "designFile"
-            for result in results.values() for change in result["edit"]["documentChanges"])
-        return summaries, changed
+        return {name: result["report"]["summary"] for name, result in results.items()}
 
     def plan(self, expected=(), notices=("AE5007",)):
         """The finished event of a plan and its cells. A notice that it writes nothing is no
