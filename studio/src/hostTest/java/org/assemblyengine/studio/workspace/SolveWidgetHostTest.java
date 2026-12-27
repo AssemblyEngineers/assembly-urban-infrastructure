@@ -84,6 +84,34 @@ class SolveWidgetHostTest {
           }
           """);
 
+  /// A lock dug into the floor of the gorge, where the ground holds both its waters. The two water
+  /// bodies come with it, since the site has no water at two levels for it to step between.
+  private static final Structure LOCK =
+      new Structure(
+          "lock",
+          "lock_1",
+          """
+          water_body upper_water {
+            shape = channel
+            width = 3
+            points = [[4, 0, 16], [8, 0, 16]]
+            level = -58
+            depth = 1
+          }
+          water_body lower_water {
+            shape = channel
+            width = 3
+            points = [[19, 0, 16], [26, 0, 16]]
+            level = -59
+            depth = 1
+          }
+          lock lock_1 {
+            path = [[9, 0, 16], [18, 0, 16]]
+            upper = upper_water
+            lower = lower_water
+          }
+          """);
+
   /// A tunnel that runs above the level ground, where nothing covers it.
   static final Structure BARE_TUNNEL =
       new Structure(
@@ -101,7 +129,7 @@ class SolveWidgetHostTest {
 
   /// One for each kind that the module draws, which a kind added to the toolbar has to join.
   static Stream<Structure> kinds() {
-    return Stream.of(BRIDGE, WALL, TUNNEL, FIXTURES);
+    return Stream.of(BRIDGE, WALL, TUNNEL, FIXTURES, LOCK);
   }
 
   @Test

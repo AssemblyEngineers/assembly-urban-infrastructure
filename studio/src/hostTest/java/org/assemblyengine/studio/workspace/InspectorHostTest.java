@@ -62,8 +62,8 @@ class InspectorHostTest {
               "The support wanted at station 20 is left out: a keep box is in the way.",
               "[Show]",
               "Supports at stations 7 and 11.",
-              "Sections in its kit: deck_5, deck_7, deck_9, wall_face, bore, culvert and"
-                  + " conduit."),
+              "Sections in its kit: deck_5, deck_7, deck_9, wall_face, bore, culvert,"
+                  + " conduit and lock."),
           InspectorSections.shown(window, FACTS));
 
       InspectorSections.press(window, FACTS, "Show: The support wanted at station 20");

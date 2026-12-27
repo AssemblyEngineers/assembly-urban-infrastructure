@@ -39,6 +39,7 @@ class ToolbarScreenshotTest {
           "wall",
           "tunnel",
           "fixtures",
+          "lock",
           "new-kit",
           "copy-style",
           "new-section",
