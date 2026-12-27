@@ -1,0 +1,16 @@
+# Written by `python3 -B tests/wall_type_cases.py`.
+earthwork fill_straight {
+  areas = [{ box = { min = [2, -8, 1] max = [45, 31, 44] } }]
+  cut_slope = 1
+  fill_slope = 1/2
+  replant = none
+  fits = [retaining_straight]
+}
+
+earthwork fill_shaped {
+  areas = [{ box = { min = [2, -8, 49] max = [45, 31, 92] } }]
+  cut_slope = 1
+  fill_slope = 1/2
+  replant = none
+  fits = [retaining_shaped]
+}

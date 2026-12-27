@@ -27,6 +27,7 @@ import gate_run
 from gate_sandbox import Sandbox, write_private
 from gate_save import world_archive
 from proof.catalog import CASES as PROOF_CASES
+import wall_type_cases
 
 AT = (7, -60, 7)
 BESIDE = (8, -60, 7)
@@ -982,6 +983,9 @@ class CaseTest(unittest.TestCase):
             ("through-arch", "through-arch"),
             ("suspension", "through-arch"),
             ("climbing-curve", "climbing-curve"),
+            ("hollow-wall", "hollow-wall"),
+            ("wall-and-earthwork", "wall-and-earthwork"),
+            ("quay-and-dam", "quay-and-dam"),
         ):
             with self.subTest(case=name):
                 case, ground = CASES[name], PROOF_CASES[proof]
@@ -990,7 +994,9 @@ class CaseTest(unittest.TestCase):
 
                 self.assertEqual(ground.box, case.box)
                 self.assertEqual(ground.world(), case.world())
-                self.assertEqual(name != "suspension", case.water_diff_must_be_empty)
+                self.assertEqual(
+                    name not in ("suspension", "quay-and-dam"), case.water_diff_must_be_empty
+                )
                 self.assertIn(f"bounds = {{ min = [{low}] max = [{high}] }}", site.read_text())
                 self.assertTrue(world_archive(case.world()))
 
@@ -1012,6 +1018,21 @@ class CaseTest(unittest.TestCase):
             self.assertEqual(SOURCE, strait.state((x, y, z)))
             if y == -16:
                 self.assertNotEqual(SOURCE, strait.state((x, y - 1, z)))
+
+    def test_the_dam_of_the_walls_stands_where_its_reservoir_holds_water(self):
+        case = CASES["quay-and-dam"]
+        ground = Capture(case.world())
+
+        self.assertEqual(130, len(set(case.water_displaced)))
+        for at in case.water_displaced:
+            self.assertEqual(SOURCE, ground.state(at))
+
+    def test_the_written_wall_types_are_those_of_their_ground(self):
+        written = wall_type_cases.files() | {"walk.txt": wall_type_cases.walk()}
+
+        for name, text in written.items():
+            with self.subTest(file=name):
+                self.assertEqual(text, (wall_type_cases.DESIGNS / name).read_text())
 
     def test_the_truss_crosses_a_channel_full_of_water(self):
         case = CASES["truss"]

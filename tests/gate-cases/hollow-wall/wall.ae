@@ -1,0 +1,5 @@
+wall hollow {
+  path = [[23, 10, 16], [23, 10, 31]]
+  type = std_retaining
+  top = line
+}

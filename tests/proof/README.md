@@ -1,9 +1,9 @@
 # Ground for the proof cases
 
 Urban Infrastructure is to be proven by 22 cases, and each has ground to stand on here. Five of them
-are [solved](#solved-cases) with the kind `bridge`, and one puts [every kind on one
-site](#everything-on-one-site). `planTest` also solves on ground made for other cases: bridges on
-that of `piers-in-water` and `climbing-curve`, in [`fixture_bridge.py`](../fixture_bridge.py),
+are [solved](#solved-cases) with the kind `bridge`, three with the kind `wall`, and one puts [every
+kind on one site](#everything-on-one-site). `planTest` also solves on ground made for other cases:
+bridges on that of `piers-in-water` and `climbing-curve`, in [`fixture_bridge.py`](../fixture_bridge.py),
 fixtures on that of `lamps`, in [`fixture_fixtures.py`](../fixture_fixtures.py), the structures of
 [`fixture/unplanned`](../../fixture/unplanned/) on that of `unplanned-structures`, in
 [`fixture_unplanned.py`](../fixture_unplanned.py), walls on the terrain `cut`, in
@@ -63,6 +63,9 @@ the built blocks, in [`fixture_viaduct.py`](../fixture_viaduct.py). It measures 
 built, 9 columns wide over the valley and 15 over the wide road. That a rollback gives back every
 cell is for the live gate to show.
 
+The last three are of walls. `planTest` measures them in
+[`fixture_wall_gate.py`](../fixture_wall_gate.py).
+
 | Case | What the built blocks show |
 | --- | --- |
 | `portal-bents` | Eight bents at 12-block centers, each with two legs 2 by 2 at the edges of the deck, unbroken down to stone with two more under it, under a crosshead 2 deep across the deck. In the columns of the road nothing of the bridge stands from the road's surface up to the deck. A footing may reach under the road |
@@ -70,6 +73,9 @@ cell is for the live gate to show.
 | `low-soffit` | On the line of the case the solve stops and writes nothing. The same line one block higher has 5 and 4 clear. With `clear_over_road = 3` in the gate case `low-soffit-setting` it has 4 and 3, the figures of the table |
 | `deleted-bridge` | With the bridge out of the design, the road it carried has one error, `AE4173` for stations 10 to 97. The plan is blocked and `ae apply` refuses it, both before anything is built, when it has the two roads' cells to write, and after the build |
 | `through-arch` | Two ribs, each 3 deep and more where it is steep, over a deck 7 wide. Beams stand under the deck every 8 stations from one end to the other, and hangers every 4 from x 27 to 131, where the ribs are over the deck. The ribs come up through the deck so near its ends that only the ends have posts, so this case shows no spacing of posts. No block is in the water. The line is a station shorter at each end than the points of the case, at which length those spacings come out even. [`fixture_long_gate.py`](../fixture_long_gate.py) measures it |
+| `hollow-wall` | A `std_retaining` wall on the line of the case, its top at Y 10. Every column of it is unbroken down to at least three courses of rock, and where the pocket of soil lies under its crust it goes through both. Water that reaches into the hollow behind it stays between the two returns, which without them would run to the front and along the whole hollow |
+| `wall-and-earthwork` | The wall and an earthwork that lists it in `fits`, with a fill slope of 4, the slope of the cut face itself, since Earthworks takes no steeper ground than that. It raises the column against the wall from 2 below its top to level with it, and the ground behind only rises from there. The hill stands as it was: the earthwork cuts nothing |
+| `quay-and-dam` | A `std_quay` and a `std_dam` on their lines. The dam takes the 130 cells of water where the back of its footing and its lower courses stand, no other water of the capture changes, and no water gets past either |
 
 The stop of `low-soffit` comes from the search for places for the supports, before the independent
 check runs. It names station 14, the box of the road's blocks under the deck on its higher side and

@@ -1,0 +1,8 @@
+# Makes the ground behind the wall up to its top and lets it down to the field, 1 block for 2.
+earthwork grade {
+  areas = [{ box = { min = [16, -8, 0] max = [47, 31, 47] } }]
+  cut_slope = 1
+  fill_slope = 1/2
+  replant = none
+  fits = [terrace]
+}

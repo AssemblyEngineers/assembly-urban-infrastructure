@@ -1,0 +1,6 @@
+site urban_infrastructure_wall_and_earthwork {
+  language = 1
+  uses = ["earthworks", "urban_infrastructure"]
+  dimension = "minecraft:overworld"
+  bounds = { min = [0, -64, 0] max = [47, 31, 79] }
+}

@@ -1,0 +1,5 @@
+wall terrace {
+  path = [[20, 4, 12], [20, 4, 35]]
+  type = std_retaining
+  top = line
+}
