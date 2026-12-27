@@ -61,6 +61,13 @@ class StructureToolTest {
   }
 
   @Test
+  void givesEachKindAnIconOfItsOwn() {
+    var icons = StructureTool.ALL.stream().map(StructureTool::icon).collect(Collectors.toSet());
+
+    assertEquals(StructureTool.ALL.size(), icons.size());
+  }
+
+  @Test
   void namesAnAuthoringToolThatPlacesItsKind() {
     var declared = authoring();
 
