@@ -28,8 +28,9 @@ import urban_infrastructure.authoring.check.CheckMembers;
 /// are claimed by the solve, as every structure's are.
 ///
 /// A wall that holds water and faces back has its water in front. The column in front of its top is
-/// left to the earthwork, and a footing past its front is held at its own top where that is under
-/// the ground, so that a lake reaches the face.
+/// left to the earthwork, as is each step of its batter that the ground buries, and a footing past
+/// its front is held at its own top where that is under the ground, so that a lake reaches the
+/// face.
 final class WallFormation {
   private static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x).thenComparingLong(Position::z);
@@ -155,6 +156,10 @@ final class WallFormation {
       StructureFormation formation) {
     var columns = new TreeSet<Position>(ORDER);
     columns.addAll(layout.wallColumns());
+    // Held, a buried step of the batter would keep the ground over it between a lake and the face.
+    if (design.holds() && design.faces()) {
+      columns.removeAll(layout.wallSteps());
+    }
     if (!design.followsLine()) {
       crest(design, columns);
     }

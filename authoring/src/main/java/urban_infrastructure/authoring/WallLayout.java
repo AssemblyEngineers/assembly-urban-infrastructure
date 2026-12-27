@@ -52,6 +52,9 @@ final class WallLayout {
   /// The columns, at height 0, past the front of the wall that a footing was asked for.
   private final Set<Position> front = new LinkedHashSet<>();
 
+  /// The columns, at height 0, past the front of the top that only the join fills.
+  private final Set<Position> steps = new LinkedHashSet<>();
+
   /// The columns, at height 0, of the returns.
   private final Set<Position> turned = new LinkedHashSet<>();
 
@@ -789,6 +792,9 @@ final class WallLayout {
     }
     stacks.put(column, new Stack(stack.across(), stack.station(), stack.bottom(), to));
     if (!footings.contains(column)) {
+      if (!standing.containsKey(column) && stack.across() > frame.right) {
+        steps.add(column);
+      }
       standing.merge(column, stack.bottom(), Math::min);
     }
     return true;
@@ -804,6 +810,12 @@ final class WallLayout {
   /// Those of the footings that are past the front of the wall.
   List<Position> toes() {
     return front.stream().filter(footings::contains).toList();
+  }
+
+  /// The columns, at height 0, past the front of the top that only the join fills: the steps of the
+  /// batter that the ground buries, and the slots it closes between them.
+  Set<Position> steps() {
+    return steps;
   }
 
   /// The columns, at height 0, of the returns.

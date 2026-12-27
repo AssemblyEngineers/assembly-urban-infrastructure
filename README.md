@@ -1811,8 +1811,8 @@ run the line into ground that rises above the level.
 The finished columns are what the check rows `sealed_face` and `ends_tied` read. The formation
 declares them as sealing, so a water body of an earthwork that lists the wall in `fits` takes them
 as its bank. With `top = crest`, a wall that holds water and faces back measures its top from the
-ground behind it alone, since a lake may be dug in front, and its formation does not hold the column
-in front of its top.
+ground behind it alone, since a lake may be dug in front, and its formation holds neither the column
+in front of its top nor a step of its batter that the ground buries.
 
 ```
 water_body pond {

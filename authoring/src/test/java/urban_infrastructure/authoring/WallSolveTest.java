@@ -237,6 +237,38 @@ final class WallSolveTest {
     }
   }
 
+  /// A wall with water in front holds the ground before its line no higher than it stands itself,
+  /// also over a step of its batter that the ground buries, so that a lake reaches its face.
+  @Test
+  void theGroundInFrontOfAQuayIsNotHeldOverItsBuriedSteps() {
+    for (String batter : List.of("1/2", "1")) {
+      for (long toZ : List.of(30L, 35L)) {
+        BridgeSite site = slant("quay", toZ);
+        site.types +=
+            "wall_type quay { part = wall thick = 3 batter = "
+                + batter
+                + " coping = coping footing = footing footing_deep = 2 faces = back holds = water }\n";
+        Solution first = built(site);
+        var tops = new HashMap<Position, Long>();
+        site.changes()
+            .keySet()
+            .forEach(at -> tops.merge(new Position(at.x(), 0, at.z()), at.y(), Math::max));
+
+        for (Formation.Row row : rows(first)) {
+          var column = new Position(row.x(), 0, row.z());
+          if (row.z() > 30 + (row.x() - 11) * (toZ - 30) / 17.0) {
+            assertTrue(tops.getOrDefault(column, Long.MIN_VALUE) >= row.topY(), batter + " " + row);
+          }
+        }
+
+        keep(site, first);
+        Solution again = solved(site);
+        assertEquals(first.data(), again.data(), batter + " " + toZ);
+        assertEquals(first.others().getFirst().data(), again.others().getFirst().data());
+      }
+    }
+  }
+
   /// Asserts that each column of blocks the wall has, which overhangs nothing, is one piece and
   /// stands on a block.
   private static void assertStands(BridgeSite site) {

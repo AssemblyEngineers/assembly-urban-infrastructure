@@ -63,6 +63,7 @@ public final class TypeLayout {
   private final CheckMembers members;
   private final List<Long> wallTops;
   private final List<Position> wallToes;
+  private final List<Position> wallSteps;
   private final List<Position> wallReturns;
   private final List<Position> wallColumns;
   private final long wallWidth;
@@ -106,6 +107,7 @@ public final class TypeLayout {
     this.members = members;
     this.wallTops = List.copyOf(wallTops);
     this.wallToes = wall == null ? List.of() : List.copyOf(wall.toes());
+    this.wallSteps = wall == null ? List.of() : List.copyOf(wall.steps());
     this.wallReturns = wall == null ? List.of() : List.copyOf(wall.returnColumns());
     this.wallColumns = wall == null ? List.of() : List.copyOf(wall.columns());
     this.wallWidth = wall == null ? 0 : wall.width();
@@ -134,6 +136,7 @@ public final class TypeLayout {
     this.members = members;
     this.wallTops = List.of();
     this.wallToes = List.of();
+    this.wallSteps = List.of();
     this.wallReturns = List.of();
     this.wallColumns = List.of();
     this.wallWidth = 0;
@@ -157,6 +160,7 @@ public final class TypeLayout {
     this.members = from.members;
     this.wallTops = from.wallTops;
     this.wallToes = from.wallToes;
+    this.wallSteps = from.wallSteps;
     this.wallReturns = from.wallReturns;
     this.wallColumns = from.wallColumns;
     this.wallWidth = from.wallWidth;
@@ -246,6 +250,12 @@ public final class TypeLayout {
   /// The columns, at height 0, past a wall's front that only its footing stands in.
   List<Position> wallToes() {
     return wallToes;
+  }
+
+  /// The columns, at height 0, past a wall's front that only the steps of its batter are in, which
+  /// the ground buries.
+  List<Position> wallSteps() {
+    return wallSteps;
   }
 
   /// The columns, at height 0, of a wall's returns.

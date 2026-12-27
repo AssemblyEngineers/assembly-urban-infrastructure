@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.BiPredicate;
 import java.util.function.LongBinaryOperator;
+import java.util.stream.LongStream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -208,6 +209,34 @@ final class WallRuleTest {
       assertEquals("-10..-8 footing", cells.whole(8, across), "offset " + across);
       assertTrue(cells.layout.wallColumns().contains(new Position(8, 0, across)));
     }
+    assertEquals(List.of(1L, 2L, 3L, 4L, 5L), offsets(cells.layout.wallSteps()));
+  }
+
+  /// The steps that the ground buries are listed apart from the footing past them, whose ground the
+  /// formation of a quay holds.
+  @Test
+  void theBuriedStepsOfAQuayAreNotItsToes() {
+    assertBuriedSteps("1/2", 3);
+    assertBuriedSteps("1", 7);
+  }
+
+  private static void assertBuriedSteps(String batter, long reach) {
+    Ground level = new TypeCells.Uneven((_, _) -> LINE - 8, LINE, 0, false);
+
+    TypeCells cells =
+        wall(
+            "top = line thick = 3 batter = "
+                + batter
+                + " footing = footing footing_deep = 2 faces = back holds = water",
+            level);
+
+    assertEquals(
+        LongStream.rangeClosed(1, reach).boxed().toList(), offsets(cells.layout.wallSteps()));
+    assertEquals(List.of(reach + 1), offsets(cells.layout.wallToes()));
+  }
+
+  private static List<Long> offsets(List<Position> columns) {
+    return columns.stream().filter(at -> at.x() == 8).map(Position::z).sorted().toList();
   }
 
   @Test
