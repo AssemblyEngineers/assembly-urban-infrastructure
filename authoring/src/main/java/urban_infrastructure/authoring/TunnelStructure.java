@@ -132,6 +132,9 @@ final class TunnelStructure extends StructureDesign {
   /// The covered stations with nothing under a column of theirs.
   private boolean[] unfounded = new boolean[0];
 
+  /// The stations left out of the tunnel where the carried road stands over lower ground.
+  private boolean[] hanging = new boolean[0];
+
   private TunnelStructure(
       Problem problem,
       StructureLine line,
@@ -569,6 +572,7 @@ final class TunnelStructure extends StructureDesign {
         type.name().text(),
         station -> cover.covered(station) || stretch.collar(station));
     unfounded = survey.unfounded(cover::covered);
+    hanging = overLowerGround();
     profile = cover.after(natural);
     requireCover(context);
     cover.require(context.subject(), survey, line);
@@ -577,6 +581,28 @@ final class TunnelStructure extends StructureDesign {
             .filter(column -> stretch.collar(survey.stationFromFirst(column)))
             .collect(Collectors.toCollection(LinkedHashSet::new));
     approach = TunnelApproach.of(site(context, survey), layout.mouths());
+  }
+
+  /// The stations left to the approach with air under the carried road's deck. The tunnel answers
+  /// for the road there, so nothing else says that it is in the air.
+  private boolean[] overLowerGround() {
+    var over = new boolean[written.stations().size()];
+    if (!(request.deck() instanceof TypeDeck.Carried deck)) {
+      return over;
+    }
+    Map<Position, Integer> first = HostLine.firstStations(written.stations(), 0, over.length - 1);
+    for (Path.BandCell cell : written.line().cells(deck.width())) {
+      Position at = cell.at();
+      int station = HostLine.nearest(at, first);
+      boolean left =
+          station >= written.first() && station < line.first()
+              || station > line.last() && station <= written.last();
+      long floor = written.stations().get(station).y() - 1;
+      if (left && request.ground().surface(at.x(), at.z()) < floor) {
+        over[station] = true;
+      }
+    }
+    return over;
   }
 
   /// What the last solve asked, without the ground that was held at the portals where a type is
@@ -680,9 +706,21 @@ final class TunnelStructure extends StructureDesign {
         + (felled.isEmpty() ? "" : " Trees felled: " + felled.size() + ".")
         + (cover.any() ? covering() : "")
         + portalsTold()
+        + hangingTold()
         + " Cover by station: "
         + profile.told()
         + ".";
+  }
+
+  /// What fills under a carried road that is over lower ground outside the portals.
+  private String hangingTold() {
+    String over = stretches(hanging);
+    return over.isEmpty()
+        ? ""
+        : " The road is over lower ground at stations "
+            + over
+            + ". An earthwork that lists the tunnel in fits fills under the deck there; without one"
+            + " it stands in the air.";
   }
 
   /// The station of the line at each end, and how many stations past it are left to the approach.

@@ -218,6 +218,26 @@ final class TunnelPortalSolveTest {
   }
 
   @Test
+  void aCarriedRoadOverLowerGroundOutsideThePortalsIsTold() {
+    for (long ground : new long[] {63, 62}) {
+      BridgeSite site = cliff();
+      site.road.put("line", List.of(new Position(0, 64, 0), new Position(END, 64, 0)));
+      site.road.put("width", 5L);
+      site.bridge.remove("path");
+      site.bridge.remove("clear_width");
+      site.bridge.put("carries", "road");
+      site.ground = (x, _) -> x < 10 ? ground : 90;
+
+      String told = solved(site).summary();
+
+      String over =
+          "The road is over lower ground at stations 0 to 9. An earthwork that lists the tunnel in"
+              + " fits fills under the deck there";
+      assertEquals(ground < 63, told.contains(over), told);
+    }
+  }
+
+  @Test
   void aHeadwallThatIsNarrowLowOrOpenOverItsMouthFailsItsRow() {
     BridgeSite whole = cliff();
     String headwall = "portal_walls";

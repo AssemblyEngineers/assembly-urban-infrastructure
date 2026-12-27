@@ -2105,7 +2105,8 @@ The tunnel's `formation` asks an earthwork that lists it in `fits` for:
   out of the mouth.
 
 A tunnel that leaves out an approach of its own choice still answers for a road that asks to be
-carried over it.
+carried over it. Where the road is over lower ground there, the review names the stations: an
+earthwork that fits the tunnel fills under the deck.
 
 While the design stays as it is, building the tunnel and cutting its approach do not move a portal:
 its station is read from the ground as it was before the tunnel, in the columns that the tunnel
