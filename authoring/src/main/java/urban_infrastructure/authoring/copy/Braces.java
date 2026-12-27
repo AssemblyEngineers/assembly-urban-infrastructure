@@ -32,6 +32,9 @@ final class Braces {
     private final NavigableSet<Integer> stations = new TreeSet<>();
     private final List<Bracing.Seen> lines = new ArrayList<>();
     private final List<BlockState> joints = new ArrayList<>();
+
+    /// Those of its lines that are across and that no support holds.
+    private final List<Across> across = new ArrayList<>();
   }
 
   private Braces(Grid grid, Anchors anchors) {
@@ -61,12 +64,14 @@ final class Braces {
       int station,
       Band band,
       List<BlockState> joints) {
-    Held held =
-        found.computeIfAbsent(
-            new Kind(role, ends, over, Turned.written(block)), kind -> new Held());
+    Held held = held(new Kind(role, ends, over, Turned.written(block)));
     held.stations.add(station);
     held.lines.add(new Bracing.Seen(band, block));
     held.joints.addAll(joints);
+  }
+
+  private Held held(Kind kind) {
+    return found.computeIfAbsent(kind, key -> new Held());
   }
 
   /// A line across the deck at one station and height.
@@ -143,7 +148,12 @@ final class Braces {
         }
       }
     }
-    rest.values().forEach(line -> note(line, ends(line)));
+    rest.values()
+        .forEach(line -> {
+          Bracing.Ends ends = ends(line);
+          note(line, ends);
+          held(new Kind("crossbeam", ends, 0, Turned.written(line.block()))).across.add(line);
+        });
   }
 
   private void note(Across line, Bracing.Ends ends) {
@@ -279,11 +289,30 @@ final class Braces {
       int[] to = anchors.stretch(kind.ends().to(), length);
       int[] stretch = {Math.max(from[0], to[0]), Math.min(from[1], to[1])};
       BlockState joint = held.joints.isEmpty() ? null : usual(held.joints);
+      Bracing.Crosshead crosshead = crosshead(held);
       for (Bracing.Places places : places(kind, held, stretch)) {
-        records.add(new Bracing(kind.role(), kind.ends(), places, held.lines, joint));
+        records.add(new Bracing(kind.role(), kind.ends(), places, held.lines, joint, crosshead));
       }
     });
     return records;
+  }
+
+  /// The lines of a kind as a crosshead: across with no support holding them, level, at every
+  /// station of a support and at no other. Null for other kinds.
+  private Bracing.Crosshead crosshead(Held held) {
+    if (held.across.isEmpty()) {
+      return null;
+    }
+    // The columns are those of the kind's ends. The height can differ where a member climbs.
+    Across first = held.across.getFirst();
+    boolean level = held.across.stream().allMatch(line -> line.height() == first.height());
+    var stations = List.copyOf(held.stations);
+    for (int i = 0; level && i < anchors.supports().size(); i++) {
+      if (anchors.supports().get(i).stations().equals(stations)) {
+        return new Bracing.Crosshead(i, first.from(), first.to(), first.height(), first.block());
+      }
+    }
+    return null;
   }
 
   private List<Bracing.Places> places(Kind kind, Held held, int[] stretch) {

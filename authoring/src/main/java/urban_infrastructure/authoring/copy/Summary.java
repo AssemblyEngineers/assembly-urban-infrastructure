@@ -27,12 +27,13 @@ final class Summary {
   static Written of(
       Shape shape,
       String name,
+      int braces,
       List<String> notes,
       BridgeComparison compared,
       BoxReader.Read read) {
     var summary = new Summary();
     summary.lacking(shape, compared);
-    summary.found(shape, name);
+    summary.found(shape, name, braces);
     summary.compared(compared);
     notes.stream().distinct().forEach(summary.lines::add);
     summary.curved(shape);
@@ -97,7 +98,7 @@ final class Summary {
     }
   }
 
-  private void found(Shape shape, String name) {
+  private void found(Shape shape, String name, int braces) {
     var reading = shape.reading();
     Deck deck = shape.deck();
     Position from = reading.line(0);
@@ -143,7 +144,7 @@ final class Summary {
             + ", members along the line: "
             + shape.members().size()
             + ", braces: "
-            + shape.braces().size()
+            + braces
             + ", walls under the ends: "
             + shape.abutments().size()
             + ".");

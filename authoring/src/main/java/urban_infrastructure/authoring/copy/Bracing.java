@@ -11,7 +11,14 @@ import org.assemblyengine.extension.api.space.BlockState;
 /// @param places where it is laid
 /// @param lines the slopes of the lines seen, with the block seen in each
 /// @param joint the block of the joints beside its lines, or null
-record Bracing(String role, Ends ends, Places places, List<Seen> lines, BlockState joint) {
+/// @param crosshead its lines as a crosshead, where they are one, or null
+record Bracing(
+    String role,
+    Ends ends,
+    Places places,
+    List<Seen> lines,
+    BlockState joint,
+    Crosshead crosshead) {
   /// @param fromColumn the column of the first end, as an offset to the right of the line
   /// @param fromUp how far the first end is above what it is on
   /// @param where `any`, or `above` or `below` where the line is only laid with the first end over
@@ -38,4 +45,13 @@ record Bracing(String role, Ends ends, Places places, List<Seen> lines, BlockSta
 
   /// The block of a line of one slope.
   record Seen(Band band, BlockState block) {}
+
+  /// Lines across the deck that no support holds and that lie at every station of a support and at
+  /// no other.
+  ///
+  /// @param support the support
+  /// @param from the leftmost column of each line, as an offset to the right of the line
+  /// @param to the rightmost one
+  /// @param height their height over the deck's surface
+  record Crosshead(int support, int from, int to, int height, BlockState block) {}
 }

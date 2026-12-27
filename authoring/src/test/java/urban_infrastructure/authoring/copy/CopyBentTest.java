@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static urban_infrastructure.authoring.copy.SurveySite.box;
 
@@ -28,11 +29,14 @@ class CopyBentTest {
     return site.surveyed(box(0, -8, -8, 40, 16, 8));
   }
 
+  private static BridgeProposal.Text written(SurveySite site) {
+    var scene = BoxReader.read(site.problem(), SurveySite.job()).scene();
+    return BridgeProposal.write(Shape.of(scene, () -> {}), "made", scene.usual());
+  }
+
   /// The proposed type and kit solved on a line over flat ground, `length` being its last station.
-  private static BridgeTrial.Result bridge(int length) {
-    var scene = BoxReader.read(bents().problem(), SurveySite.job()).scene();
-    Shape shape = Shape.of(scene, () -> {});
-    var text = BridgeProposal.write(shape, "made", scene.usual());
+  private static BridgeTrial.Result bridge(SurveySite site, int length) {
+    var text = written(site);
     var result =
         BridgeTrial.run(
             new BridgeTrial.Proposal(
@@ -97,7 +101,7 @@ class CopyBentTest {
     var lengths = List.of(25, 40, 61);
     for (int i = 0; i < lengths.size(); i++) {
       int length = lengths.get(i);
-      var bridge = bridge(length);
+      var bridge = bridge(bents(), length);
       // Each column of each leg, low down, and the haunch under the deck.
       for (int across : new int[] {-3, -2, 2}) {
         assertEquals(wanted.get(i), stations(bridge, length, 3, across), length + " at " + across);
@@ -105,5 +109,87 @@ class CopyBentTest {
       assertEquals(wanted.get(i), stations(bridge, length, 7, -1), "haunch of " + length);
       assertTrue(stations(bridge, length, 3, 1).isEmpty(), "" + length);
     }
+  }
+
+  /// Lines across between the two legs, at each of these stations.
+  private static SurveySite across(SurveySite site, int height, int... stations) {
+    for (int x : stations) {
+      site.fill(box(x, height, -1, x, height, 1), "polished_deepslate");
+    }
+    return site;
+  }
+
+  @Test
+  void aCrossheadAtTheBentsGoesWithThemOnALineOfAnyLength() {
+    var site = across(bents(), 5, 5, 6, 17, 18, 29, 30);
+
+    var proposal = (SurveyProposal) site.survey();
+
+    assertTrue(proposal.summary().contains("braces: 0,"), proposal.summary());
+    var text = written(site);
+    assertFalse(text.type().containsKey("braces"), text.type().toString());
+    // With the haunch it is one section of the kit.
+    assertTrue(text.kit().contains("section crosshead_1 "), text.kit());
+    assertFalse(text.kit().contains("section haunch_"), text.kit());
+    for (int length : new int[] {25, 40, 61}) {
+      var bridge = bridge(site, length);
+      var bents = stations(bridge, length, 3, -3);
+      for (int across = -1; across <= 1; across++) {
+        assertEquals(bents, stations(bridge, length, 5, across), length + " at " + across);
+      }
+      assertEquals(bents, stations(bridge, length, 7, -1), "haunch of " + length);
+    }
+  }
+
+  @Test
+  void aLineAcrossThatIsNotAtJustTheBentsStaysABrace() {
+    // Under the deck at all three bents and halfway besides, and lower down at two of the bents.
+    var site = across(across(bents(), 7, 5, 6, 11, 12, 17, 18, 23, 24, 29, 30), 3, 5, 6, 17, 18);
+
+    var text = written(site);
+
+    assertTrue(text.type().get("braces").contains("crossbeam"), text.type().toString());
+    assertFalse(text.kit().contains("crosshead"), text.kit());
+    var bridge = bridge(site, 40);
+    assertEquals(List.of(5, 6, 11, 12, 17, 18, 23, 24, 29, 30), stations(bridge, 40, 7, 0));
+    assertEquals(List.of(5, 6, 17, 18), stations(bridge, 40, 3, 0));
+  }
+
+  @Test
+  void aCrossheadGoesWithTheSupportsItStandsAtAmongOthers() {
+    // Between the bents, legs of their own with a line across from one to the other.
+    var site = bents();
+    for (int x : new int[] {11, 23, 35}) {
+      site.fill(box(x, 1, -4, x, 7, -4), "stone_bricks");
+      site.fill(box(x, 1, 3, x, 7, 3), "stone_bricks");
+      site.fill(box(x, 3, -3, x, 3, 2), "polished_deepslate");
+    }
+
+    var text = written(site);
+
+    assertTrue(text.kit().contains("section crosshead_"), text.kit());
+    for (int length : new int[] {40, 61}) {
+      var bridge = bridge(site, length);
+      assertEquals(stations(bridge, length, 3, -4), stations(bridge, length, 3, 0), "of " + length);
+    }
+  }
+
+  @Test
+  void aCrossheadAtSupportsOfAnEvenSpacingStaysBraces() {
+    // A section of an even spacing would draw at the two ends of the line as well.
+    var site = new SurveySite().fill(box(0, -8, -8, 40, 0, 8), "stone");
+    site.fill(box(0, 8, -4, 40, 8, 4), "smooth_stone");
+    for (int x : new int[] {10, 20, 30}) {
+      site.fill(box(x, 1, -3, x, 7, -2), "stone_bricks");
+      site.fill(box(x, 1, 2, x, 7, 2), "stone_bricks");
+    }
+    across(site.surveyed(box(0, -8, -8, 40, 16, 8)), 5, 10, 20, 30);
+
+    var text = written(site);
+
+    assertFalse(text.type().get("supports").contains("fixed"), text.type().toString());
+    assertTrue(text.type().get("braces").contains("crossbeam"), text.type().toString());
+    assertFalse(text.kit().contains("crosshead"), text.kit());
+    assertEquals(List.of(10, 20, 30), stations(bridge(site, 40), 40, 5, 0));
   }
 }

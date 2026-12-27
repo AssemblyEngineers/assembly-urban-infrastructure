@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -35,12 +36,14 @@ final class BridgeProposal {
   /// @param notes a line for each thing to know about it
   /// @param trial the kit as the layout reads it
   /// @param blocks each block of the kit, with the states it is written with
+  /// @param braces the braces that were found, without those written as part of a section
   record Text(
       String kit,
       Map<String, String> type,
       List<String> notes,
       Kit trial,
-      List<BlockState> blocks) {
+      List<BlockState> blocks,
+      int braces) {
     /// The text of one record of a member.
     String record(String member, int index) {
       var records = java.util.regex.Pattern.compile("\\{[^{}]*\\}").matcher(type.get(member));
@@ -104,8 +107,25 @@ final class BridgeProposal {
     var abutments = supports.abutments(shape.abutments());
     int clear = clear();
     var braces = new TypeBraces(deck, guides, supports, kit, clear);
-    shape.braces().forEach(braces::add);
-    atSupports(supports);
+    var crossheads = new LinkedHashMap<List<Integer>, Map<Spot, BlockState>>();
+    int kept = 0;
+    for (Bracing bracing : shape.braces()) {
+      // At supports of a fixed spacing, which a section can say, a crosshead is part of the
+      // section.
+      Bracing.Crosshead head = bracing.crosshead();
+      if (head == null || supports.fixedSpacing(shape.supports().get(head.support())).isEmpty()) {
+        braces.add(bracing);
+        kept++;
+        continue;
+      }
+      var cells =
+          crossheads.computeIfAbsent(
+              shape.supports().get(head.support()).stations(), stations -> new TreeMap<>());
+      for (int across = head.from(); across <= head.to(); across++) {
+        cells.put(new Spot(across, head.height()), head.block());
+      }
+    }
+    atSupports(supports, crossheads);
     parapet();
     parts();
     notes.addAll(kit.fill());
@@ -124,7 +144,7 @@ final class BridgeProposal {
     if (clear < CLEAR) {
       type.put("clear_over_deck", Integer.toString(clear));
     }
-    return new Text(kit.written(name), type, notes, kit.kit(name), kit.blocks());
+    return new Text(kit.written(name), type, notes, kit.kit(name), kit.blocks(), kept);
   }
 
   private static void put(Map<String, String> type, String member, List<String> records) {
@@ -149,20 +169,43 @@ final class BridgeProposal {
   }
 
   /// A section for what stands at all the stations of a support's legs, drawn where the type draws
-  /// those legs.
-  private void atSupports(TypeSupports supports) {
-    int count = 0;
+  /// those legs. A crosshead is in the section of what else stands at its stations.
+  ///
+  /// @param crossheads the cells of the crossheads at each list of stations
+  private void atSupports(
+      TypeSupports supports, Map<List<Integer>, Map<Spot, BlockState>> crossheads) {
+    var sections = new ArrayList<Ornaments.AtSupport>();
+    var headed = new java.util.HashSet<Integer>();
     for (Ornaments.AtSupport found : shape.ornaments().sections()) {
+      var head = crossheads.remove(shape.supports().get(found.support()).stations());
+      var cells = new TreeMap<>(found.cells());
+      if (head != null) {
+        cells.putAll(head);
+        headed.add(sections.size());
+      }
+      sections.add(new Ornaments.AtSupport(found.support(), cells));
+    }
+    crossheads.forEach((stations, cells) -> {
+      for (int i = 0; i < shape.supports().size(); i++) {
+        if (shape.supports().get(i).stations().equals(stations)) {
+          headed.add(sections.size());
+          sections.add(new Ornaments.AtSupport(i, cells));
+          return;
+        }
+      }
+    });
+
+    for (int count = 0; count < sections.size(); count++) {
+      Ornaments.AtSupport found = sections.get(count);
       Support support = shape.supports().get(found.support());
       int top = found.cells().keySet().stream().mapToInt(Spot::dy).max().orElse(0);
-      var cells = new java.util.TreeMap<Spot, String>();
+      String word = headed.contains(count) ? "crosshead" : top < 0 ? "haunch" : "trim";
+      var cells = new TreeMap<Spot, String>();
       found
           .cells()
           .forEach((spot, state) ->
-              cells.put(
-                  new Spot(spot.o(), spot.dy() - top),
-                  roles.of(top < 0 ? "haunch" : "trim", state)));
-      String name = (top < 0 ? "haunch_" : "trim_") + ++count;
+              cells.put(new Spot(spot.o(), spot.dy() - top), roles.of(word, state)));
+      String name = word + "_" + (count + 1);
       kit.section(name, cells, 1);
       notes.add(
           "What stands at the stations of the supports besides them is the section "

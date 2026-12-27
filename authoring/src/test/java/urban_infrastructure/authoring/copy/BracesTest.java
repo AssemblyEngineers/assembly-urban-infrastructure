@@ -57,6 +57,38 @@ class BracesTest {
     assertEquals(-1, braces.getFirst().ends().fromUp());
   }
 
+  /// A deck on piers at its edges at stations 12 and 36, with a girder further in on each side that
+  /// steps down by `step` half way, and a line across from girder to girder at both stations.
+  private static List<Bracing> crossGirders(int step) {
+    var scenes = new Scenes(0).deck(0, 48, 20, 10, 8);
+    for (int z : new int[] {4, 16}) {
+      scenes.fill(0, 23, 18, 19, z, z, Scenes.DARK);
+      scenes.fill(24, 48, 18 - step, 19 - step, z, z, Scenes.DARK);
+    }
+    for (int x : new int[] {12, 36}) {
+      scenes.fill(x, x, 1, 19, 2, 2, Scenes.STONE).fill(x, x, 1, 19, 18, 18, Scenes.STONE);
+    }
+    scenes.fill(12, 12, 18, 18, 5, 15, Scenes.WALL);
+    scenes.fill(36, 36, 18 - step, 18 - step, 5, 15, Scenes.WALL);
+    return read(scenes).stream().filter(brace -> brace.role().equals("crossbeam")).toList();
+  }
+
+  @Test
+  void aLineAcrossAtEveryStationOfASupportIsACrossheadWhereItIsLevel() {
+    var braces = crossGirders(0);
+
+    assertTrue(!braces.isEmpty(), braces.toString());
+    assertTrue(braces.stream().allMatch(brace -> brace.crosshead() != null), braces.toString());
+  }
+
+  @Test
+  void aLineAcrossThatClimbsWithItsGirdersIsNoCrosshead() {
+    var braces = crossGirders(1);
+
+    assertTrue(!braces.isEmpty(), braces.toString());
+    assertTrue(braces.stream().allMatch(brace -> brace.crosshead() == null), braces.toString());
+  }
+
   @Test
   void readsALineThatNoSpacingLaysAtItsFraction() {
     var scenes = chords().fill(12, 12, 21, 29, 7, 7, Scenes.WALL);

@@ -113,7 +113,7 @@ public final class CopyStyle {
             read,
             clearance(problem, "clear_over_water"),
             clearance(problem, "clear_over_road")));
-    Summary.Written summary = Summary.of(shape, name, notes, compared, read);
+    Summary.Written summary = Summary.of(shape, name, text.braces(), notes, compared, read);
 
     var members = new ArrayList<Edit>();
     text.type().forEach((member, value) -> members.add(new Edit(new Name(member), value)));

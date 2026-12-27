@@ -2310,8 +2310,11 @@ The survey reads the blocks in a fixed order.
    with `spacing = fixed` and `start` where the supports stand a fixed distance apart that no even
    spacing gives. Supports whose middles stand at the same stations are written with the same places,
    and a section of the kit at supports of a fixed spacing is written with that spacing, so the legs
-   of a bent and what is on them stay together on a line of any length. One or two supports of a long
-   span, and every support under an arch, become fractions.
+   of a bent and what is on them stay together on a line of any length. A line across the deck that
+   no support holds, level and at every station of such a support and at no other, is part of that
+   section and no brace, so a crosshead that reaches past its legs stays on them. At supports of an
+   even spacing it stays a brace, which on a line of another length can stand away from them. One or
+   two supports of a long span, and every support under an arch, become fractions.
 
 A kit's sections and braces are turned to the way a bridge runs. What guides, supports, caps and
 walls are made of is laid as the kit writes it, so where such a block points some way (a stair, a
