@@ -67,7 +67,7 @@ class SolveWidgetHostTest {
           "tunnel_1",
           """
           tunnel tunnel_1 {
-            path = [[31, -58, 26], [21, -58, 26]]
+            path = [[31, -58, 25], [21, -58, 25]]
             clear_width = 5
           }
           """);
@@ -119,7 +119,7 @@ class SolveWidgetHostTest {
           "tunnel_1",
           """
           tunnel tunnel_1 {
-            path = [[2, -46, 26], [12, -46, 26]]
+            path = [[2, -46, 25], [12, -46, 25]]
             clear_width = 5
           }
           """);

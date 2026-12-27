@@ -354,13 +354,13 @@ class UrbanInfrastructureHostTest {
     try (var window = HostWindow.open(temporary)) {
       TOOLBAR.start(window, "tunnel", "Tunnel");
       opened(window);
-      window.typePoint("31, -58, 26");
-      window.typePoint("21, -58, 26");
+      window.typePoint("31, -58, 25");
+      window.typePoint("21, -58, 25");
       window.run("tools.commit");
       window.awaitDesign(
           "post.ae",
           "tunnel tunnel_1 {",
-          "path = [[31, -58, 26], [21, -58, 26]]",
+          "path = [[31, -58, 25], [21, -58, 25]]",
           "clear_width = 5");
 
       solveAndAccept(window, "tunnel_1");
