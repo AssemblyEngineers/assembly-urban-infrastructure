@@ -720,13 +720,19 @@ final class WallLayout {
         up != null
             && up.high() >= Math.min(low, top(between, up.station()))
             && up.high() <= low
-            && coped.containsKey(one)
-            && coped.containsKey(other)
+            && copedOnTop(one)
+            && copedOnTop(other)
             && coped.getOrDefault(between, Long.MIN_VALUE) <= up.high();
     if (capped) {
       cope(between, up);
     }
     return raised || capped;
+  }
+
+  /// Whether the coping of a column lies on the column, not only over it from beside.
+  private boolean copedOnTop(Position column) {
+    Long height = coped.get(column);
+    return height != null && height == stacks.get(column).high() + 1;
   }
 
   /// What a column holds. Where it holds nothing, an empty stack of it from its bearing, or none

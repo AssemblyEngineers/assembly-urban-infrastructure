@@ -305,6 +305,47 @@ final class WallRuleTest {
     }
   }
 
+  /// In the corner between a wall and its return on a slant, the coping of both hangs over columns
+  /// of footing. The column between two of those gets none, though both are under some.
+  @Test
+  void noCopingLandsOnTheFootingBesideAReturn() {
+    StructureLine diagonal =
+        TypeSite.line(List.of(new Position(12, 64, 12), new Position(24, 64, 24)), List.of(0L, 0L));
+    Ground falling = new TypeCells.Uneven((_, _) -> LINE - 8, LINE - 4, 0, true);
+
+    TypeLayout layout =
+        TypeCells.on(
+                diagonal,
+                WALL,
+                // The `battered_retaining` of docs/types.md.
+                """
+                part = wall top = line thick = 2 batter = 1/8
+                courses = [
+                  { part = band deep = 1 from = top every = 5 },
+                  { part = plinth deep = 2 from = foot }
+                ]
+                coping = coping coping_out = 1 footing = footing footing_deep = 2 returns = 4
+                faces = back
+                guides = [{ name = crown side = right base = top }]
+                slots = [{ name = coping follows = crown up = 2 every = 1 }]
+                """,
+                TypeDeck.none(),
+                falling,
+                TypeRequest.Choices.none())
+            .layout;
+
+    var coping = new ArrayList<String>();
+    for (long x = 4; x <= 32; x++) {
+      for (long z = 4; z <= 32; z++) {
+        String column = TypeCells.lowered(layout, x, z);
+        if (column.contains("coping") && !column.endsWith("1 coping")) {
+          coping.add(x + " " + z + ": " + column);
+        }
+      }
+    }
+    assertEquals(List.of(), coping);
+  }
+
   private static final String COPED = "part = stone coping = coping footing = footing top_up = 1";
 
   private static TypeCells slanted(String members, Ground ground) {
