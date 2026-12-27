@@ -65,7 +65,8 @@ class CopyStyleTest {
   @Test
   void aCrossheadBetweenLegsThatAreNotMirroredIsLaidAcrossTheLine() {
     var site = ground().fill(box(0, 8, -8, 40, 8, 8), "smooth_stone");
-    for (int x : new int[] {9, 19, 29}) {
+    // 10 and 11 apart: no spacing gives them, so the lines across stay braces.
+    for (int x : new int[] {9, 19, 30}) {
       site.fill(box(x, 1, -5, x + 1, 7, -4), "polished_deepslate");
       site.fill(box(x, 1, 2, x + 1, 7, 3), "polished_deepslate");
       site.fill(box(x, 7, -6, x + 1, 7, 6), "polished_deepslate");

@@ -324,8 +324,8 @@ final class TypeSupports {
 
   /// How all the supports whose middles stand at these stations are laid out, with what the summary
   /// says of them. Three legs or more that stand within the line are repeated: at an even spacing
-  /// that stands them there, else at a fixed one that does, else at an even spacing that moves them
-  /// a little.
+  /// that stands them there, else at a fixed one where they are one distance apart, else at an even
+  /// spacing that moves them a little.
   private Spacing spacing(List<Integer> middles) {
     var group = supports.stream().filter(support -> middles(support).equals(middles)).toList();
     boolean inside =
@@ -340,17 +340,20 @@ final class TypeSupports {
       return new Spacing(even, false);
     }
     int every = middles.get(1) - middles.get(0);
-    if (group.stream().allMatch(support -> fixed(support, every))) {
-      notes.add(
-          "The supports stand "
-              + every
-              + " blocks apart, the first at station "
-              + middles.getFirst()
-              + ", which no even spacing does. They are written with spacing = fixed, so a new"
-              + " bridge counts those stations from the start of its path.");
-      return new Spacing(every, true);
+    for (int i = 2; i < middles.size(); i++) {
+      if (middles.get(i) - middles.get(i - 1) != every) {
+        return nearly(group, middles);
+      }
     }
-    return nearly(group, middles);
+    notes.add(
+        "The supports stand "
+            + every
+            + " blocks apart, the first at station "
+            + middles.getFirst()
+            + ", which no even spacing does. They are written with spacing = fixed, so a new"
+            + " bridge counts those stations from the start of its path."
+            + further(group, every));
+    return new Spacing(every, true);
   }
 
   /// The first station of each support of an even spacing but the two at the ends.
@@ -359,14 +362,23 @@ final class TypeSupports {
     return places.subList(1, Math.max(1, places.size() - 1)).stream().map(Long::intValue).toList();
   }
 
-  /// Whether the legs of a support stand a fixed distance apart, from the first one found to the
-  /// last that the line has room for.
-  private boolean fixed(Support support, int every) {
-    Leg first = support.first();
-    return Places.fixed(length, every, middleOf(first), first.thick()).stream()
-        .map(Long::intValue)
-        .toList()
-        .equals(starts(support));
+  /// What the summary says of the places that a fixed spacing has on this line past the last
+  /// support that was found, or nothing where it has none.
+  private String further(List<Support> group, int every) {
+    var more = new java.util.TreeSet<Integer>();
+    for (Support support : group) {
+      Leg first = support.first();
+      Places.fixed(length, every, middleOf(first), first.thick()).stream()
+          .map(Long::intValue)
+          .filter(from -> !starts(support).contains(from))
+          .forEach(from -> more.add(from + (first.thick() - 1) / 2));
+    }
+    if (more.isEmpty()) {
+      return "";
+    }
+    return " It goes on to the end of the line, so on this one it also stands supports at "
+        + (more.size() == 1 ? "station " + more.first() : "stations " + more)
+        + ", where none was found.";
   }
 
   private static List<Integer> starts(Support support) {

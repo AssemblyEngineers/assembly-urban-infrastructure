@@ -132,20 +132,19 @@ class CopyPatternTest {
   }
 
   @Test
-  void supportsThatStopShortOfTheEndAreNotWrittenWithAFixedSpacing() {
+  void supportsThatStopShortOfTheEndAreNotMovedForTheRoomThatIsLeft() {
     var site = deck();
     for (int x : new int[] {10, 18, 26}) {
       site.fill(box(x, 1, -1, x + 1, 7, 0), "stone_bricks");
     }
 
-    // A fixed spacing would stand a fourth at station 34.
+    // A fixed spacing stands a fourth at station 34. An even one would move all of them.
     var proposal = proposal(site);
 
-    assertFalse(
-        member(proposal, "supports").contains("spacing = fixed"), member(proposal, "supports"));
     assertTrue(
-        proposal.summary().contains("No spacing puts the supports where they stand"),
-        proposal.summary());
+        member(proposal, "supports").contains("every = 8 spacing = fixed start = 10"),
+        member(proposal, "supports"));
+    assertTrue(proposal.summary().contains("supports at station 34, where"), proposal.summary());
   }
 
   @Test
@@ -194,7 +193,8 @@ class CopyPatternTest {
   @Test
   void haunchesGoWithSupportsThatAreMovedToAnEvenSpacing() {
     var site = deck();
-    for (int x : new int[] {10, 18, 26}) {
+    // 8 and 9 apart, which no spacing gives.
+    for (int x : new int[] {10, 18, 27}) {
       site.fill(box(x, 1, -2, x + 1, 7, -2), "stone_bricks");
       site.fill(box(x, 1, 2, x + 1, 7, 2), "stone_bricks");
       // Below the deck, so that nothing but its support holds it.

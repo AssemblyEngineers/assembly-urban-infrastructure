@@ -290,4 +290,37 @@ class CopyBentTest {
     assertTrue(written(site).type().get("slots").contains("spacing = fixed"));
     bridge(site, 40);
   }
+
+  /// Piers at some stations of a deck 41 long.
+  private static SurveySite piers(int... stations) {
+    var site = new SurveySite().fill(box(0, -8, -8, 40, 0, 8), "stone");
+    site.fill(box(0, 8, -4, 40, 8, 4), "smooth_stone");
+    for (int x : stations) {
+      site.fill(box(x, 1, -3, x, 7, -2), "stone_bricks");
+      site.fill(box(x, 1, 2, x, 7, 2), "stone_bricks");
+    }
+    return site.surveyed(box(0, -8, -8, 40, 16, 8));
+  }
+
+  @Test
+  void piersOneDistanceApartAreNotMovedForTheRoomThatIsLeftPastThem() {
+    var site = piers(10, 19, 28);
+
+    var proposal = (SurveyProposal) site.survey();
+    var text = written(site);
+
+    assertTrue(
+        text.type().get("supports").contains("every = 9 spacing = fixed start = 10"),
+        text.type().get("supports"));
+    assertTrue(proposal.summary().contains("supports at station 37, where"), proposal.summary());
+    assertEquals(List.of(10, 19, 28, 37), stations(bridge(site, 40), 40, 3, -3));
+  }
+
+  @Test
+  void piersThatAFixedSpacingStandsAsFoundSayNothingMore() {
+    var proposal = (SurveyProposal) piers(5, 17, 29).survey();
+
+    assertTrue(proposal.summary().contains("spacing = fixed"), proposal.summary());
+    assertFalse(proposal.summary().contains("where none was found"), proposal.summary());
+  }
 }
