@@ -429,7 +429,7 @@ final class StepBlocksTest {
             text("plain_stone")
                 .replace("\"cdddc\"", "\"ddddd\"")
                 .replace("lamp_head = ", "tread_step = \"minecraft:glowstone\"\n    lamp_head = ")
-                .replace("d = deck ", "d = deck t = tread_step ")
+                .replace("d = deck\n", "d = deck\n    t = tread_step\n")
                 .replace("\"p.......p\",\n    \"cdddddddc\"", "\"p.......p\",\n    \"ctttttttc\""));
 
     Built without = build(EngineSite.straight(30, 5, 0), 5, narrow, 1);
@@ -570,7 +570,7 @@ final class StepBlocksTest {
   private static String thick(String kit) {
     String deck = "\"p...p\",\n    \"cdddc\"";
     return kit.replace(deck, deck + ",\n    \"xyyyx\"")
-        .replace("d = deck ", "d = deck x = fascia y = body ")
+        .replace("d = deck\n", "d = deck\n    x = fascia\n    y = body\n")
         .replace(
             "lamp_head = ",
             """
