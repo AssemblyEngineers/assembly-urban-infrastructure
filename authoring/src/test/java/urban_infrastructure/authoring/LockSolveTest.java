@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
@@ -16,11 +18,16 @@ import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.lowering.Slot;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.extension.api.space.Side;
 import org.junit.jupiter.api.Test;
+import urban_infrastructure.Lock;
 import urban_infrastructure.Solved;
+import urban_infrastructure.SolvedInputs;
+import urban_infrastructure.SolvedLine;
 
 /// The solve of a lock, whole, on [LockSite]: every stop, every row of its check, and what it
 /// writes. The straight site has its gates at x 0 and x 10, its upper water at Y 64 over a bed at Y
@@ -29,7 +36,8 @@ import urban_infrastructure.Solved;
 final class LockSolveTest {
   private static final String SOLID =
       " Checked: clearance_below, cells_allowed, inside_declared_box, removals_allowed,"
-          + " chamber_closed, upper_gate_seals, lower_gate_seals, waters_apart, water_as_stated.";
+          + " chamber_closed, upper_gate_seals, lower_gate_seals, waters_apart, water_as_stated,"
+          + " water_unchanged.";
 
   private static final BlockState IRON = new BlockState("minecraft:iron_block", Map.of());
 
@@ -443,8 +451,12 @@ final class LockSolveTest {
     assertStop(
         site,
         "path",
-        "The path of step is too short: between gates 1 thick there is no chamber. Make it 2"
+        "The path of step is too short: between gates 1 thick there is no chamber. Make it 3"
             + " blocks long at the least, along x or z.");
+
+    site.lock.put("path", List.of(at(0, 64, 0), at(2, 64, 0)));
+    site.channel("tail_water", 3, 30, 60, false);
+    site.solved();
   }
 
   @Test
@@ -718,6 +730,322 @@ final class LockSolveTest {
     site.protections.add(new Box(at(4, 40, -5), at(6, 80, 5)));
 
     assertTrue(site.stopped().summary().contains("protect"), site.stopped().summary());
+  }
+
+  @Test
+  void aPartsBlockAnywhereInTheWaterwayStopsNothing() {
+    for (int gates : new int[] {0, 1}) {
+      var site = LockSite.straight();
+      site.types = "\nlock_type thick { gate_thick = 2 }\n";
+      site.lock.put("type", "thick");
+      site.lock.put("gates", gates);
+      site.build(site.accept(site.solved()));
+      // Both rows of the upper gate, which an open lock leaves empty here and of which only the
+      // first has places of the slot, and a cell of the chamber's water.
+      part(site, "top_leaf", at(0, 63, 0), at(1, 63, 0), at(3, 59, 0));
+
+      Map<Position, BlockState> planned = planned(site);
+
+      // Of a cell that was empty before an open lock, the plan says nothing.
+      String there = gates == 0 ? "dark_oak_planks" : null;
+      assertEquals(there, block(planned, 1, 63, 0), "gates " + gates);
+      assertEquals("water", block(planned, 3, 59, 0), "gates " + gates);
+    }
+  }
+
+  /// Why the solve stops at a block that the history takes for changed.
+  private static final String CHANGED = "This block changed since the Saved solution was accepted.";
+
+  @Test
+  void aBlockInTheChamberThatNoBoundPartBuiltStopsAsBefore() {
+    var site = LockSite.straight();
+    site.build(site.accept(site.solved()));
+    site.bound.add("top_leaf");
+    site.put(at(5, 59, 0), IRON);
+
+    Stop stop = site.stopped().stops().getFirst();
+
+    assertTrue(stop.reason().startsWith(CHANGED), stop.reason());
+    assertEquals(new Box(at(5, 59, 0), at(5, 59, 0)), stop.box());
+  }
+
+  @Test
+  void aBoundPartsBlockInTheFloorStillStops() {
+    var site = LockSite.straight();
+    site.build(site.accept(site.solved()));
+    part(site, "top_leaf", at(5, 58, 0));
+
+    Stop stop = site.stopped().stops().getFirst();
+
+    assertTrue(stop.reason().startsWith(CHANGED), stop.reason());
+    assertEquals(new Box(at(5, 58, 0), at(5, 58, 0)), stop.box());
+    assertEquals(List.of(), site.queried, "the floor is nobody's to build in");
+  }
+
+  @Test
+  void thePlantsOverALockAreClearedAndKeptInItsRecord() {
+    var site = LockSite.straight();
+    var grass = new BlockState("minecraft:grass", Map.of());
+    site.put(at(5, 61, 0), grass);
+    site.put(at(5, 61, 1), new BlockState("minecraft:poppy", Map.of()));
+    site.put(at(5, 61, -1), new BlockState("minecraft:snow", Map.of("layers", "1")));
+    site.put(at(5, 61, 3), grass);
+
+    Solution solution = site.solved();
+    Map<Position, BlockState> planned = LockSite.planned(site.accept(solution));
+
+    for (long z = -1; z <= 1; z++) {
+      assertEquals("air", block(planned, 5, 61, z), "z " + z);
+    }
+    assertEquals("stone_bricks", block(planned, 5, 61, 3));
+    assertEquals(grass, claim(solution, at(5, 61, 0)).original());
+  }
+
+  @Test
+  void sandBanksThatHoldTheWaterSolve() {
+    var site = dug();
+    var sand = new BlockState("minecraft:sand", Map.of());
+    for (long x = -10; x <= 14; x++) {
+      for (long z = 2; z <= 12; z++) {
+        for (long y = 59; y <= site.ground.applyAsLong(x, z); y++) {
+          site.blocks.put(at(x, y, z), sand);
+          site.blocks.put(at(x, y, -z), sand);
+        }
+      }
+    }
+
+    site.solved();
+  }
+
+  @Test
+  void aPointInANamedWaterStopsWithTheLandBesideIt() {
+    var site = LockSite.straight();
+    site.lock.put("path", List.of(at(-2, 64, 0), at(10, 64, 0)));
+    assertStop(
+        site,
+        "path",
+        "The first point of the path of step, at [-2, 64, 0], lies in the water of head_water. Each"
+            + " point of a lock's path has to be on land beside its water: move this one to"
+            + " [0, 64, 0].");
+
+    site.lock.put("path", List.of(at(0, 64, 0), at(11, 64, 0)));
+    assertStop(
+        site,
+        "path",
+        "The last point of the path of step, at [11, 64, 0], lies in the water of tail_water. Each"
+            + " point of a lock's path has to be on land beside its water: move this one to"
+            + " [10, 64, 0].");
+  }
+
+  /// The straight site under a hill from gate to gate.
+  private static LockSite hill() {
+    var site = dug();
+    site.ground = (x, _) -> x < 0 ? 64 : x <= 10 ? 70 : 60;
+    return site;
+  }
+
+  @Test
+  void aHillOverTheLockIsTakenFromTheChamberAndFromOverTheGates() {
+    Map<Position, BlockState> planned = planned(hill());
+
+    for (long x : new long[] {0, 5, 10}) {
+      assertEquals("air", block(planned, x, 66, 0), "x " + x);
+      assertEquals("air", block(planned, x, 70, 0), "x " + x);
+    }
+  }
+
+  @Test
+  void waterOfNeitherSideOverOrBesideTheCutFailsItsRow() {
+    var over = hill();
+    over.blocks.put(at(5, 70, 0), LockSite.WATER);
+    var beside = hill();
+    beside.blocks.put(at(5, 68, 3), LockSite.WATER);
+    // Lower than the upper level, but with no way to either water.
+    var buried = hill();
+    buried.blocks.put(at(5, 62, 0), LockSite.WATER);
+
+    for (var each :
+        Map.of(over, "[5, 70, 0]", beside, "[5, 68, 3]", buried, "[5, 62, 0]").entrySet()) {
+      String reason = each.getKey().stopped().summary();
+      assertTrue(reason.contains(" fail the check water_unchanged."), reason);
+      assertTrue(reason.contains(each.getValue()), reason);
+    }
+  }
+
+  @Test
+  void waterThatRunsIntoTheCutFromOneOfTheTwoDoesNotFail() {
+    var site = hill();
+    for (long x = 0; x <= 3; x++) {
+      site.blocks.put(at(x, 64, 0), LockSite.WATER);
+    }
+
+    site.solved();
+  }
+
+  @Test
+  void aHeadWallRunsOnWhileItsWaterLiesBeforeTheNextColumn() {
+    var site = LockSite.straight();
+    site.channels.put(
+        "head_water", new LockSite.Channel(List.of(at(-20, 0, 0), at(-1, 0, 0)), 13, 64, 2, false));
+
+    Map<Position, BlockState> planned = planned(site);
+
+    assertEquals("stone_bricks", block(planned, 0, 63, -6));
+    assertEquals("stone_bricks", block(planned, 0, 63, 6));
+  }
+
+  @Test
+  void theWallsOfASlantStandOutFromEveryStepOfItsWater() {
+    for (long aside : new long[] {-3, 3}) {
+      var site = LockSite.straight();
+      site.lock.put("path", List.of(at(0, 64, 0), at(10, 64, aside)));
+      site.channels.put(
+          "tail_water",
+          new LockSite.Channel(List.of(at(11, 0, aside), at(30, 0, aside)), 3, 60, 2, true));
+      site.dig();
+
+      Map<Position, BlockState> planned = planned(site);
+
+      planned.forEach((where, state) -> {
+        if (where.y() != 59 || !state.block().equals("minecraft:water")) {
+          return;
+        }
+        for (long x = Math.max(0, where.x() - 2); x <= Math.min(10, where.x() + 2); x++) {
+          for (long z = where.z() - 2; z <= where.z() + 2; z++) {
+            assertTrue(
+                planned.containsKey(at(x, 59, z)), where + " has nothing at " + at(x, 59, z));
+          }
+        }
+      });
+    }
+  }
+
+  @Test
+  void theWaterOfASlantOneBlockWideStaysConnected() {
+    var site = LockSite.straight();
+    site.lock.put("clear_width", 1L);
+    site.lock.put("path", List.of(at(0, 64, 0), at(10, 64, 3)));
+    site.channels.put(
+        "tail_water", new LockSite.Channel(List.of(at(11, 0, 3), at(30, 0, 3)), 3, 60, 2, true));
+    site.dig();
+
+    Map<Position, BlockState> planned = planned(site);
+
+    for (long x = 1; x < 9; x++) {
+      long column = x;
+      assertTrue(
+          planned.keySet().stream()
+              .filter(at -> at.x() == column && at.y() == 59)
+              .filter(at -> block(planned, at.x(), 59, at.z()).equals("water"))
+              .anyMatch(at -> "water".equals(block(planned, at.x() + 1, 59, at.z()))),
+          "x " + x);
+    }
+  }
+
+  @Test
+  void theGateSlotsAreNamedAndFaceFromTheUpperWaterToTheLower() {
+    var site = LockSite.straight();
+    site.lock.put("path", List.of(at(10, 64, 0), at(0, 64, 0)));
+
+    SolvedLine line = site.accept(site.solved()).line();
+
+    List<Slot> slots = line.sweep().slots();
+    assertEquals(
+        List.of(Lock.UPPER_GATE, Lock.LOWER_GATE), slots.stream().map(Slot::name).toList());
+    for (int slot = 0; slot < 2; slot++) {
+      assertEquals(5, line.points(slot).size());
+      line.points(slot).forEach(point -> assertEquals(Side.EAST, point.facing()));
+    }
+  }
+
+  @Test
+  void bothWatersAreInputsOfTheSolvedFile() {
+    SolvedInputs inputs = Lock.inputs(LockSite.straight().problem().element());
+
+    var members = new ArrayList<Name>();
+    for (int i = 0; i < inputs.size(); i++) {
+      members.add(inputs.member(i));
+    }
+    assertTrue(members.containsAll(List.of(Lock.UPPER.name(), Lock.LOWER.name())), "" + members);
+  }
+
+  @Test
+  void theCopingIsTheSectionsOwnWhereItDrawsOne() {
+    var site = LockSite.straight();
+    site.kit.put("coping", "minecraft:smooth_stone");
+
+    Map<Position, BlockState> planned = planned(site);
+
+    assertEquals("smooth_stone", block(planned, 5, 65, 3));
+    assertEquals("stone_bricks", block(planned, 5, 64, 3));
+  }
+
+  @Test
+  void aSillGoesAsDeepAsTheDeeperOfTheWallsBesideIt() {
+    var site = LockSite.straight();
+    for (long y = 50; y <= 56; y++) {
+      site.blocks.put(at(0, y, 3), LockSite.AIR);
+    }
+
+    Map<Position, BlockState> planned = planned(site);
+
+    assertEquals("polished_andesite", block(planned, 0, 50, 0));
+  }
+
+  @Test
+  void theWaterOfTheWorldIsFoundAcrossTheWidthAndToItsDeepestBed() {
+    var side = LockSite.straight();
+    side.lock.remove("lower");
+    side.put(at(11, 59, 1), LockSite.WATER);
+    side.put(at(11, 60, 1), LockSite.WATER);
+    assertTrue(side.solved().summary().contains(" down to Y 60. "), side.solved().summary());
+
+    side.put(at(11, 59, 0), LockSite.WATER);
+    side.put(at(11, 60, 0), LockSite.WATER);
+    side.put(at(11, 58, 0), LockSite.WATER);
+    side.put(at(11, 57, 0), LockSite.WATER);
+    assertTrue(side.solved().summary().contains(" its floor at Y 56,"), side.solved().summary());
+  }
+
+  @Test
+  void flowingWaterAloneIsNoWaterAtAnEnd() {
+    var site = LockSite.straight();
+    site.lock.remove("lower");
+    var flowing = new BlockState("minecraft:water", Map.of("level", "1"));
+    site.put(at(11, 59, 0), flowing);
+    site.put(at(11, 60, 0), flowing);
+
+    String reason = site.stopped().summary();
+
+    assertTrue(reason.startsWith("No water is past the last point"), reason);
+  }
+
+  @Test
+  void aHoleInTheFloorFailsTheChamberRow() {
+    var site = dug();
+    site.blocks.put(at(5, 58, 0), LockSite.AIR);
+
+    String reason = failing(site, at(5, 58, 0)::equals, null);
+
+    assertTrue(reason.contains("chamber_closed"), reason);
+    assertTrue(reason.contains("[5, 58, 0]"), reason);
+  }
+
+  @Test
+  void waterThatThePlanTakesOutsideTheLockFailsItsRow() {
+    var site = dug();
+    site.blocks.put(at(5, 60, 8), LockSite.WATER);
+    site.relaid =
+        lowering -> {
+          var cells = new LinkedHashMap<Position, LoweredCell>(((Lowered) lowering).cells());
+          cells.put(at(5, 60, 8), new LoweredCell(LockSite.AIR, Optional.empty()));
+          return new Lowered(cells, Map.of());
+        };
+
+    String reason = site.stopped().summary();
+
+    assertTrue(reason.contains("water_as_stated"), reason);
+    assertTrue(reason.contains("[5, 60, 8]"), reason);
   }
 
   @Test

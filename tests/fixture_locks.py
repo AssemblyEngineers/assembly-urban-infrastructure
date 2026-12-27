@@ -206,7 +206,7 @@ def built_in_one_run(runtime, target, members=(), blocks=STONE_LOCK, **shape):
             f"it steps water from Y 0 (water_body head_water) down to Y {-canal.drop}"
             " (water_body tail_water)"
         ) in summaries["step"], summaries["step"]
-        assert "waters_apart, water_as_stated." in summaries["step"], summaries["step"]
+        assert "waters_apart, water_as_stated, water_unchanged." in summaries["step"], summaries["step"]
 
 
 def a_lock_one_block_down(runtime, target):
@@ -519,6 +519,68 @@ def somebodys_block_in_the_way(runtime, target):
         assert "[29, -4, 13]" in reason, reason
 
 
+def a_lock_through_plants(runtime, target):
+    """Grass, a flower and snow lie over the chamber and the walls. The lock takes them, and those
+    it stood on come back when its upper gate moves away from them."""
+    plants = {
+        "grass": block_state("minecraft:grass"),
+        "poppy": block_state("minecraft:poppy"),
+        "snow": block_state("minecraft:snow", layers="1"),
+    }
+    # Over the chamber, and where only the longer lock reaches, each on the ground there.
+    over = {
+        (27, -2, 16): "grass",
+        (28, -3, 15): "poppy",
+        (29, -4, 17): "snow",
+        (30, -5, 12): "grass",
+    }
+    left = {(23, 1, 13): "grass", (23, 1, 19): "poppy", (23, 1, 12): "snow"}
+
+    def shape(land):
+        for (u, y, w), name in (over | left).items():
+            land.fill((u, u), (y, y), (w, w), plants[name])
+
+    with private_site(target) as site:
+        canal = Canal(runtime, site, shape=shape)
+        lines = ("upper = head_water", "lower = tail_water")
+
+        def design(start):
+            return canal.waters(upper_end=start - 1) + lock("step", canal.path(start), *lines)
+
+        canal.write(design(23))
+        canal.build()
+        now = canal.now()
+        planted = over | left
+        still = [at for at, name in planted.items() if block(now, at) == f"minecraft:{name}"]
+        assert not still, still
+        assert_holds(now)
+        canal.write(design(24))
+        canal.build()
+        now = canal.now()
+        back = {at: block(now, at) for at in left}
+        assert back == {at: f"minecraft:{name}" for at, name in left.items()}, back
+        assert_holds(now)
+
+
+def a_lock_between_banks_of_sand(runtime, target):
+    """The top of the ground is sand, as beside a river."""
+
+    def shape(land):
+        sand = {"block": "minecraft:sand", "properties": {}}
+        for u in range(64):
+            top = max(-6, min(0, 24 - u))
+            land.fill((u, u), (top - 3, top), (0, 31), sand)
+
+    with private_site(target) as site:
+        canal = Canal(runtime, site, shape=shape)
+        lines = ("upper = head_water", "lower = tail_water")
+        canal.write(canal.waters() + lock("step", canal.path(), *lines))
+        canal.build()
+        now = canal.now()
+        assert_holds(now)
+        assert_gates_and_chamber(canal, now, -6)
+
+
 def the_gate_cases_of_a_lock(runtime, target):
     """The gate cases `lock` and `open-lock`, planned: each stays in its box, the cells that come to
     hold water under the solid lock are the ones it names, and the open lock writes water inside its
@@ -577,5 +639,7 @@ LOCK_CHECKS = (
     two_locks_with_a_pound_between,
     a_cave_sand_and_a_tree_in_the_way,
     somebodys_block_in_the_way,
+    a_lock_through_plants,
+    a_lock_between_banks_of_sand,
     the_gate_cases_of_a_lock,
 )
