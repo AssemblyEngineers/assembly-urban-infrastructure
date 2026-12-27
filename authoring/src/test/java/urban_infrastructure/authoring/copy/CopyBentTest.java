@@ -365,6 +365,31 @@ class CopyBentTest {
   }
 
   @Test
+  void theFirstLineCountsLegsThatWereNeverReadAsSupports() {
+    var proposal = (SurveyProposal) unlike(37, 3, 1, 9, 17, 25, 33).survey();
+
+    assertTrue(
+        proposal
+            .summary()
+            .startsWith(
+                "The copy does not stand on its legs as this bridge does: 4 of"
+                    + " the 8 legs are missing"),
+        proposal.summary());
+  }
+
+  @Test
+  void aMissingPostThatDoesNotReachTheDeckIsNoLeg() {
+    // A post on a rock beside a bent, which is no footing of it and is not drawn.
+    var site = unlike(37, 2, 2, 9, 17, 25, 33).fill(box(9, 1, 0, 9, 2, 0), "stone");
+    site.fill(box(9, 3, 0, 9, 5, 0), "iron_block");
+
+    var proposal = (SurveyProposal) site.survey();
+
+    assertTrue(proposal.summary().contains("3 of minecraft:iron_block"), proposal.summary());
+    assertFalse(proposal.summary().contains("does not stand on its legs"), proposal.summary());
+  }
+
+  @Test
   void aCrossheadOfTwoSupportsAtTheSameStationsIsWrittenOnce() {
     var site = new SurveySite().fill(box(0, -8, -8, 40, 0, 8), "stone");
     site.fill(box(0, 8, -4, 40, 8, 4), "smooth_stone");

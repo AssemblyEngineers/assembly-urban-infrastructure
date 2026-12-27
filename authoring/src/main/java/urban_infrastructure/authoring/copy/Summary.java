@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring.copy;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.TreeMap;
@@ -15,6 +16,10 @@ final class Summary {
 
   /// The most places that a line names.
   private static final int NAMED = 3;
+
+  /// The fewest blocks high that a column which was not read as a support is counted as a leg: less
+  /// is a footing or a kerb.
+  private static final int LEAST_LEG = 3;
 
   private final List<String> lines = new ArrayList<>();
   private final List<Stop> stops = new ArrayList<>();
@@ -47,7 +52,8 @@ final class Summary {
   }
 
   /// The legs that the copy does not have where they were found, which comes before all else. A leg
-  /// is one of those when half its blocks or more are missing there.
+  /// that was read is one of those when half its blocks or more are missing there; one that was
+  /// never read as a support, when its column is missing.
   private void lacking(Shape shape, BridgeComparison compared) {
     var missing = new java.util.HashSet<Position>();
     compared.missing().forEach(cell -> missing.add(cell.where()));
@@ -59,6 +65,7 @@ final class Summary {
         .forEach(cell ->
             stations.computeIfAbsent(cell.at().t(), station -> new ArrayList<>()).add(cell));
     var lacking = new ArrayList<Position>();
+    var read = new java.util.HashSet<Position>();
     int legs = 0;
     Deck deck = shape.deck();
     for (Support support : shape.supports()) {
@@ -76,6 +83,7 @@ final class Summary {
                 .forEach(cell -> held.add(cell.where()));
           }
           legs++;
+          read.addAll(held);
           var gone = held.stream().filter(missing::contains).toList();
           if (!gone.isEmpty() && 2 * gone.size() >= held.size()) {
             lacking.add(gone.getFirst());
@@ -83,6 +91,10 @@ final class Summary {
         }
       }
     }
+    missing.removeAll(read);
+    var unread = unread(shape, missing);
+    lacking.addAll(unread);
+    legs += unread.size();
     if (!lacking.isEmpty()) {
       place(
           "The copy does not stand on its legs as this bridge does: "
@@ -96,6 +108,52 @@ final class Summary {
               + " somewhere else in it",
           lacking);
     }
+  }
+
+  /// One block of each leg that was not read as a support: of the missing blocks that stand on the
+  /// ground below the deck's surface, the columns that are side by side are one leg where one of
+  /// them is high enough and reaches the deck.
+  private static List<Position> unread(Shape shape, java.util.Set<Position> missing) {
+    var columns = new TreeMap<At, List<Cell>>();
+    for (Cell cell : shape.reading().grid().all()) {
+      At at = cell.at();
+      if (cell.grounded() && at.dy() < 0 && missing.contains(cell.where())) {
+        columns.computeIfAbsent(new At(at.t(), at.o(), 0), of -> new ArrayList<>()).add(cell);
+      }
+    }
+    var legs = new ArrayList<Position>();
+    while (!columns.isEmpty()) {
+      var leg = new ArrayList<At>(List.of(columns.firstKey()));
+      var cells = new ArrayList<List<Cell>>(List.of(columns.remove(columns.firstKey())));
+      for (int i = 0; i < leg.size(); i++) {
+        At at = leg.get(i);
+        for (At next :
+            List.of(
+                new At(at.t() - 1, at.o(), 0),
+                new At(at.t() + 1, at.o(), 0),
+                new At(at.t(), at.o() - 1, 0),
+                new At(at.t(), at.o() + 1, 0))) {
+          var held = columns.remove(next);
+          if (held != null) {
+            leg.add(next);
+            cells.add(held);
+          }
+        }
+      }
+      if (cells.stream().anyMatch(column -> carries(shape, column))) {
+        legs.add(cells.getFirst().getFirst().where());
+      }
+    }
+    return legs;
+  }
+
+  /// Whether a column is high enough for a leg and something is built from its top up to the deck.
+  private static boolean carries(Shape shape, List<Cell> column) {
+    At top = column.stream().map(Cell::at).max(Comparator.comparingInt(At::dy)).orElseThrow();
+    Grid grid = shape.reading().grid();
+    return column.size() >= LEAST_LEG
+        && java.util.stream.IntStream.rangeClosed(top.dy() + 1, shape.deck().soffit())
+            .allMatch(up -> grid.get(top.t(), top.o(), up) != null);
   }
 
   private void found(Shape shape, String name, int braces) {
