@@ -145,8 +145,9 @@ it is part of is the one over it.
   stands on it. Slots keep their places.
 * Two decks are of one pass of the line where their places along it are close together. Where the
   line passes over or beside itself, the deck of the other pass is no step, however near its height.
-* A gap takes blocks away and changes none, so a block beside a gap is as on the whole deck, except
-  where a brace of an arch crosses the deck.
+* A gap takes blocks away and changes none, so a block beside a gap is as on the whole deck. Two
+  kinds of block can differ, with step roles or without: one that a brace crosses, and one that two
+  stations share.
 * Over a step of more than one block, only the blocks that the deck already has change. No block is
   added where a column has none.
 * Only a bridge with a deck of its own has it. The edge of a carried deck is the host's.
