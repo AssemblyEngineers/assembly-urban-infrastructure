@@ -55,7 +55,7 @@ record StructureTool(
               "Lock",
               "Draw a lock with two points, from its upper gate on the upper water to its lower gate"
                   + " on the lower water.",
-              "lock-file",
+              "canal-lock",
               "lock",
               "lock"));
 }
