@@ -1,0 +1,9 @@
+# The cut face in front of the ground climbs 4 blocks a column, and Earthworks takes no steeper
+# ground than its fill slope, so that is 4 here.
+earthwork grade {
+  areas = [{ box = { min = [16, -8, 40] max = [47, 31, 79] } }]
+  cut_slope = 1
+  fill_slope = 4
+  replant = none
+  fits = [terrace]
+}

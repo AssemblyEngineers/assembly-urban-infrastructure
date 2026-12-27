@@ -1,0 +1,43 @@
+# Written by `python3 -B tests/wall_type_cases.py`. Each wall, the x and z of the ground
+# it has to itself, a command that puts a spectator south of it, looking north, and what
+# to look at there.
+
+retaining_straight (std_retaining, plain_stone): x 0 to 47, z 0 to 47
+  tp @s 24 14 46 180.0 30.0
+  The face from the field, then the terrace behind it and the two returns.
+
+retaining_shaped (std_retaining, modern_concrete): x 0 to 47, z 48 to 95
+  tp @s 24 14 94 180.0 30.0
+  The bend in the face and along the top, seen from the field.
+
+headwall_straight (std_headwall, plain_stone): x 48 to 79, z 0 to 47
+  tp @s 64 14 46 180.0 30.0
+  The face, and at both ends the returns that go back into the mound.
+
+headwall_shaped (std_headwall, modern_concrete): x 48 to 79, z 48 to 95
+  tp @s 64 14 94 180.0 30.0
+  The same on a slant: the face steps back block by block.
+
+quay_straight (std_quay, plain_stone): x 80 to 111, z 0 to 47
+  tp @s 96 14 46 180.0 30.0
+  Walk the top. Look down the face into the lake and at the coping.
+
+quay_shaped (std_quay, modern_concrete): x 80 to 111, z 48 to 95
+  tp @s 96 14 94 180.0 30.0
+  The same on a slant. It has no footing, so it keeps notches (ASS-552).
+
+dam_straight (std_dam, plain_stone): x 112 to 159, z 0 to 47
+  tp @s 136 18 46 180.0 30.0
+  The dry face from the valley floor, then the water from the top.
+
+dam_shaped (std_dam, modern_concrete): x 112 to 159, z 48 to 95
+  tp @s 136 18 94 180.0 30.0
+  The bend of the face and the top, and the water against its back.
+
+barrier_straight (std_barrier, plain_stone): x 160 to 191, z 0 to 47
+  tp @s 176 14 46 180.0 30.0
+  The top steps up the hill. Walk beside it on the road.
+
+barrier_shaped (std_barrier, modern_concrete): x 160 to 191, z 48 to 95
+  tp @s 176 14 94 180.0 30.0
+  The corner of the yard, from inside it and from the road.

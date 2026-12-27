@@ -1757,8 +1757,9 @@ slopes of the earthwork meet those columns, except near ground that the wall ask
 lowered: there a column is held by itself, and the earthwork may end in a step against it. A wall
 with `faces = none` holds no ground, so each of those columns is held by itself: the earthwork leads
 no slope away from it, moves no ground on its account, and where it cuts or fills beside the wall
-for something else, it may end in a step against it. The wall's own cells are claimed, so the
-earthwork can be solved again once the wall is built and gives the same answer.
+for something else, it may end in a step against it. The wall's own cells are claimed, so an
+earthwork solved by itself once the wall is built gives the same answer. After the wall is solved
+again, as `ae solve --stale` does, the answer holds another digest of it and the plan stays empty.
 
 A wall declares a box: the columns of its stretch, widened by how far its thickness, batter,
 footing, coping, returns and added shape reach, from the bottom of the world to the top of the site.
@@ -3143,6 +3144,13 @@ a formation asks to have cleared holds only its element's blocks and the road's,
 stands and that the earthwork's bank is behind the wall, in
 [`tests/fixture_everything.py`](tests/fixture_everything.py).
 
+`planTest` builds the designs of the [wall gate](#live-gates) and of the case `wall-types` in the
+simulated world, in [`tests/fixture_wall_gate.py`](tests/fixture_wall_gate.py). It solves each in two
+sites to the same bytes, holds the water of the whole capture to the cells the case names, and solves
+each element again with the walls standing, which gives the same answer. The record of the world that
+the Engine saves before an answer is not the same as before the build, and neither is the ground the
+walls keep in their store.
+
 `planTest` bores [tunnels](#tunnels) through ground of their own, in
 [`tests/fixture_tunnels.py`](tests/fixture_tunnels.py): straight, on a slant, curved, climbing and
 climbing around a curve, each built, solved again, moved and moved back. It bores the ridge of the
@@ -3341,6 +3349,11 @@ python3 -E -B tests/gate.py run post
 | `truss` | Applies a bridge of the type `std_truss` over a channel 60 wide, and rolls it back | Passes with an empty water diff |
 | `suspension` | Applies a bridge of the type `std_suspension` over the strait, with its two towers in the water, and rolls it back | Passes when the cells of the towers' legs and footings alone lose their water, no water moves and the rollback gives back every cell |
 | `climbing-curve` | Applies a bridge that climbs 1 in 6 around a curve, with lamps on its parapets, and rolls it back | Passes with an empty water diff |
+| `hollow-wall` | Applies a wall along the front of a cut, over a pocket of soil that does not bear it, with returns that close the hollow behind it, and rolls it back | Passes with an empty water diff |
+| `wall-and-earthwork` | Applies a wall in front of a steep cut and the earthwork that brings the ground behind it up to its top, and rolls them back | Passes with an empty water diff |
+| `wall-and-fill` | Applies a wall on flat ground and the earthwork that makes the ground behind it, held at its top and sloping down to the field, and rolls them back | Passes with an empty water diff |
+| `quay-and-dam` | Applies a quay along a lake and a dam in place of the earth bank of a reservoir, and rolls them back | Passes when the water under the back of the dam alone goes, no other cell gains or loses water, no water moves and the rollback gives back every cell |
+| `wall-types` | Applies the five built-in wall types, each as a straight wall in plain stone and a slanted or bent one in modern concrete, on ground that gives each its job, with an earthwork behind each retaining wall, and rolls them back. `walk.txt` beside [the design](tests/gate-cases/wall-types/) says where each stands and what to look at | Passes with an empty water diff |
 
 The cases from `portal-bents` to `deleted-bridge` are the gate of the viaduct. Each stands on the
 ground of a [proof case](tests/proof/README.md#solved-cases), and `planTest` measures what their

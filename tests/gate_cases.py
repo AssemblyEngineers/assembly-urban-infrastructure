@@ -19,6 +19,7 @@ from gate_capture import (
 from proof.catalog import CASES as PROOF_CASES
 from proof.terrain import Land
 import type_cases
+import wall_type_cases
 
 DESIGNS = ROOT / "tests/gate-cases"
 # What a case expects of its run: to pass every check, or to leak and be refused its rollback.
@@ -545,6 +546,112 @@ CLIMBING_CURVE = Case(
     ),
 )
 
+def wall_case(name, designs, cameras, **changes):
+    """A case of the wall gate, on the ground of the proof case of that name. Each waits a
+    minute of game time, long enough for water that the plan let loose to run."""
+    proof = PROOF_CASES[name]
+    return Case(
+        name=name,
+        designs=tuple(DESIGNS / name / design for design in designs),
+        world=proof_world(name),
+        box=proof.box,
+        wait_ticks=1200,
+        cameras=cameras,
+        **changes,
+    )
+
+
+# A wall along the front of a cut, over a pocket of soil that does not bear it, with a hollow behind
+# it that its returns close. `planTest` follows it down to the rock and floods the hollow.
+HOLLOW_WALL = wall_case(
+    "hollow-wall",
+    ("site.ae", "wall.ae"),
+    (
+        Camera("the face of the wall", (12, 10, 23), -90.0, 5.0),
+        Camera("the closed hollow behind it", (34, 20, 23), 90.0, 45.0),
+        Camera("the south end and the open hollow past it", (34, 18, 38), 135.0, 40.0),
+    ),
+    water_diff_must_be_empty=True,
+)
+
+# A wall in front of a steep cut and an earthwork behind it that lists it in `fits`, which brings
+# the ground up to the wall's top.
+WALL_AND_EARTHWORK = wall_case(
+    "wall-and-earthwork",
+    ("site.ae", "wall.ae", "grade.ae"),
+    (
+        Camera("the face of the wall", (12, 10, 60), -90.0, 5.0),
+        Camera("the ground behind the wall", (40, 26, 60), 90.0, 45.0),
+        Camera("the ground from the south", (34, 24, 84), 165.0, 40.0),
+    ),
+    water_diff_must_be_empty=True,
+)
+
+
+def meadow_world():
+    """Flat grass over its soil and rock."""
+    land = Land(3, 3)
+    land.ground(lambda _x, _z: 0)
+    return land.snapshot()
+
+
+# A wall on flat ground and an earthwork behind it that lists it in `fits`, which makes the ground
+# that the wall holds up. `planTest` reads the slope of that ground in the built blocks.
+WALL_AND_FILL = Case(
+    name="wall-and-fill",
+    designs=tuple(DESIGNS / "wall-and-fill" / name for name in ("site.ae", "wall.ae", "grade.ae")),
+    world=meadow_world,
+    box=((16, -8, 0), (47, 31, 47)),
+    water_diff_must_be_empty=True,
+    wait_ticks=1200,
+    cameras=(
+        Camera("the face of the wall", (8, 4, 23), -90.0, 5.0),
+        Camera("the ground behind the wall", (40, 14, 23), 90.0, 35.0),
+        Camera("the slope from the south", (26, 12, 46), 170.0, 25.0),
+    ),
+)
+
+
+# A quay with a lake before it and a dam in place of the earth bank of a reservoir. The back of the
+# dam's footing and batter stands in the water, and no other water changes. `planTest` holds the
+# plan of the same world and designs to the same cells.
+QUAY_AND_DAM = wall_case(
+    "quay-and-dam",
+    ("site.ae", "quay.ae", "dam.ae"),
+    (
+        Camera("the quay from the lake", (26, 8, 24), -90.0, 20.0),
+        Camera("the quay from the land", (56, 14, 24), 90.0, 30.0),
+        Camera("the dry face of the dam", (84, 14, 80), 90.0, 15.0),
+        Camera("the reservoir against the dam", (40, 20, 80), -90.0, 30.0),
+    ),
+    water_diff_must_be_empty=False,
+    # The back of the footing of the dam that goes from z 96 to 64 stands in the water of x 57 to
+    # 59, and a block further at its upper course.
+    water_displaced=tuple(
+        (x, y, z) for x in (57, 58, 59) for y in (1, 2) for z in range(70, 91)
+    )
+    + tuple((x, 2, z) for x in (58, 59) for z in (69, 91)),
+)
+
+
+# The five built-in wall types, each as a straight and a slanted or bent wall, to walk. Each holds
+# what its type is for, an earthwork fills behind each retaining wall, and no water changes.
+# `tests/gate-cases/wall-types/walk.txt` says where each stands.
+WALL_TYPES = Case(
+    name="wall-types",
+    designs=tuple(
+        wall_type_cases.DESIGNS / name for name in ("site.ae", "walls.ae", "grade.ae")
+    ),
+    world=wall_type_cases.world,
+    box=wall_type_cases.box(),
+    water_diff_must_be_empty=True,
+    wait_ticks=1200,
+    cameras=tuple(
+        Camera(bay.name, wall_type_cases.camera_position(bay), 180.0, 30.0)
+        for bay in wall_type_cases.bays()
+    ),
+)
+
 CASES = {
     case.name: case
     for case in (
@@ -566,5 +673,10 @@ CASES = {
         TRUSS,
         SUSPENSION,
         CLIMBING_CURVE,
+        HOLLOW_WALL,
+        WALL_AND_EARTHWORK,
+        WALL_AND_FILL,
+        QUAY_AND_DAM,
+        WALL_TYPES,
     )
 }

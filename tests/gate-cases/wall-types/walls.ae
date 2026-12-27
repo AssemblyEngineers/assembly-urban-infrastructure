@@ -1,0 +1,65 @@
+# Written by `python3 -B tests/wall_type_cases.py`.
+wall retaining_straight {
+  path = [[14, 4, 28], [33, 4, 28]]
+  type = std_retaining
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+  top = line
+}
+
+wall retaining_shaped {
+  path = [[13, 4, 79], [22, 4, 73], [34, 4, 73]]
+  type = std_retaining
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+  top = line
+}
+
+wall headwall_straight {
+  path = [[54, 5, 28], [73, 5, 28]]
+  type = std_headwall
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+  top = line
+}
+
+wall headwall_shaped {
+  path = [[54, 5, 79], [73, 5, 74]]
+  type = std_headwall
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+  top = line
+}
+
+wall quay_straight {
+  path = [[86, 0, 28], [105, 0, 28]]
+  type = std_quay
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+wall quay_shaped {
+  path = [[86, 0, 79], [105, 0, 74]]
+  type = std_quay
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+wall dam_straight {
+  path = [[122, 8, 28], [150, 8, 28]]
+  type = std_dam
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+wall dam_shaped {
+  path = [[122, 8, 79], [136, 8, 72], [150, 8, 79]]
+  type = std_dam
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+wall barrier_straight {
+  path = [[166, 0, 28], [185, 0, 28]]
+  type = std_barrier
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+wall barrier_shaped {
+  path = [[169, 0, 62], [169, 0, 78], [186, 0, 78]]
+  type = std_barrier
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+  radius = [6]
+}

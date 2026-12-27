@@ -1,0 +1,7 @@
+# Written by `python3 -B tests/wall_type_cases.py`.
+site urban_infrastructure_wall_types {
+  language = 1
+  uses = ["earthworks", "urban_infrastructure"]
+  dimension = "minecraft:overworld"
+  bounds = { min = [0, -64, 0] max = [191, 31, 95] }
+}

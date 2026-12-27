@@ -1,0 +1,5 @@
+wall quay {
+  path = [[40, 2, 8], [40, 2, 39]]
+  type = std_quay
+  top = line
+}
