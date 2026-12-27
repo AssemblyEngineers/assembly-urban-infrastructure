@@ -197,8 +197,7 @@ final class StructureRecord {
 
   /// The record of a structure that water may run through once it is built, and whose slots parts
   /// may stand in. Water that flows in a cell of its own stops nothing and is as the air it left
-  /// there. A block that a bound part built at a place of a slot, or over one, is as what the
-  /// structure set there.
+  /// there. A block that a bound part built in the waterway is as what the structure set there.
   ///
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
   static StructureRecord ofRunningWater(Problem problem, List<String> more) {
@@ -597,16 +596,17 @@ final class StructureRecord {
     return shown.isEmpty() ? read : history(new Reread(problem, shown), replaceable);
   }
 
-  /// Has the history shown what the last solve set at each claimed cell from a place of a slot up,
-  /// air where it set nothing, when a part that is bound to the structure built what stands there:
-  /// the Engine gave that cell to the part. Which element built a block is known from the receipts
-  /// of the applied plans. It is asked only where the history would stop, since a solve records
-  /// what it asks about.
+  /// Has the history shown what the last solve set at each claimed cell of its waterway, air where
+  /// it set nothing, when a part that is bound to the structure built what stands there: the Engine
+  /// gave that cell to the part. Which element built a block is known from the receipts of the
+  /// applied plans. It is asked only where the history would stop, since a solve records what it
+  /// asks about.
   ///
-  /// @throws earthworks.authoring.Refusal at any other block that the history would stop at there
+  /// @throws earthworks.authoring.Refusal at any other block that the history would stop at in a
+  ///   gate column
   private void showAuthoredWherePartsStand(GroundHistory seen, Optional<HostSlots> last) {
     Map<Position, BlockState> set =
-        last.map(solved -> atSlots(solved, originals.keySet())).orElse(Map.of());
+        last.map(solved -> waterway(solved, originals.keySet())).orElse(Map.of());
     var changed = new LinkedHashMap<Position, Refusal>();
     set.keySet().stream()
         .filter(at -> now(at).isPresent())
@@ -617,14 +617,17 @@ final class StructureRecord {
     }
     Map<Position, Builder> built = problem.builders(List.copyOf(changed.keySet()));
     List<Name> bound = built.isEmpty() ? List.of() : problem.namedBy(ON);
-    List<Position> others =
-        changed.keySet().stream()
-            .filter(at -> !built.containsKey(at) || !bound.contains(built.get(at).element()))
-            .toList();
+    var others = new ArrayList<Position>();
+    for (Position at : changed.keySet()) {
+      if (built.containsKey(at) && bound.contains(built.get(at).element())) {
+        shown.put(at, set.get(at));
+      } else if (inGateColumn(last.orElseThrow(), at)) {
+        others.add(at);
+      }
+    }
     if (!others.isEmpty()) {
       throw inGateColumns(others, set.get(others.getFirst()), changed.get(others.getFirst()));
     }
-    changed.keySet().forEach(at -> shown.put(at, set.get(at)));
   }
 
   /// Why the history stops at the block that stands at a cell, empty where it does not.
@@ -670,22 +673,36 @@ final class StructureRecord {
     return stop;
   }
 
-  /// What a solved file sets at each of these cells that is at a place of its slots or over one,
-  /// air where it sets nothing there.
-  private static Map<Position, BlockState> atSlots(HostSlots last, Set<Position> claimed) {
-    var places = new ArrayList<Position>();
-    for (int i = 0; i < last.slots().size(); i++) {
-      last.points(i).forEach(point -> places.add(point.at()));
-    }
-    var parts = parts(last);
+  /// What a solved file sets at each of these cells that is one of its waterway, air where it sets
+  /// nothing there. The waterway is what lies over the floor of a lock and the sills of its gates.
+  private static Map<Position, BlockState> waterway(HostSlots last, Set<Position> claimed) {
+    Map<Position, Part> parts = parts(last);
+    Predicate<Part> bed = part -> part.tag().equals(LockParts.BED_TAG);
+    Set<Position> columns =
+        where(parts, bed).stream()
+            .map(at -> new Position(at.x(), 0, at.z()))
+            .collect(Collectors.toSet());
     var set = new LinkedHashMap<Position, BlockState>();
     for (Position at : claimed) {
-      if (places.stream()
-          .anyMatch(place -> place.x() == at.x() && place.z() == at.z() && place.y() <= at.y())) {
-        set.put(at, parts.containsKey(at) ? parts.get(at).content() : AIR);
+      Part part = parts.get(at);
+      if (columns.contains(new Position(at.x(), 0, at.z())) && (part == null || !bed.test(part))) {
+        set.put(at, part == null ? AIR : part.content());
       }
     }
     return set;
+  }
+
+  /// Whether a cell is at a place of the solved file's slots or over one.
+  private static boolean inGateColumn(HostSlots last, Position at) {
+    for (int i = 0; i < last.slots().size(); i++) {
+      for (var point : last.points(i)) {
+        Position place = point.at();
+        if (place.x() == at.x() && place.z() == at.z() && place.y() <= at.y()) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /// Has the history shown the air that it left in a given up half that something else fills now,

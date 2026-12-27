@@ -30,6 +30,10 @@ import urban_infrastructure.StructureRoles;
 record LockParts(Part wall, Part floor, Part sill, Part gate, Part coping, Part water) {
   private static final String TAG = "lock";
 
+  /// The tag of the floor and the sills, by which a later solve knows the waterway over them in the
+  /// solved file.
+  static final String BED_TAG = "bed";
+
   /// @param heading the way the path runs, which turns the blocks as a section turns them
   static LockParts read(Problem problem, Side heading) {
     Element structure = problem.element();
@@ -53,14 +57,18 @@ record LockParts(Part wall, Part floor, Part sill, Part gate, Part coping, Part 
     var parts =
         new LockParts(
             wall,
-            required(problem, painted, "floor", section, member),
-            required(problem, painted, "sill", section, member),
+            bed(required(problem, painted, "floor", section, member)),
+            bed(required(problem, painted, "sill", section, member)),
             required(problem, painted, "gate", section, member),
             painted.getOrDefault("coping", wall),
             Part.of(
                 StructureRoles.BODY, TAG, new BlockState("minecraft:water", Map.of("level", "0"))));
     parts.requireSealing(problem, kit, member);
     return parts;
+  }
+
+  private static Part bed(Part painted) {
+    return Part.of(StructureRoles.BODY, BED_TAG, painted.content());
   }
 
   private static Map<String, Part> painted(
