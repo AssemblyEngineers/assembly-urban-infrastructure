@@ -1883,7 +1883,8 @@ run solves the lock and then the earthwork, before anything is built.
 The path is straight, along an axis or on a slant, where the chamber steps to one side as it goes and
 the gates stay square to the longer direction. A path with a bend stops. It may be drawn from either
 end, since the upper end is the one with the higher water. The height of a point only picks the water
-where one lies above another.
+where one lies above another. Each point is on land beside its water. For a point that lies in a named
+water body the solve stops and says where the land begins.
 
 With `upper` or `lower` the level, bed and width of that water are read from the design, so the lock
 solves before the body is dug. The body has to reach the column just past the point, on the side away
@@ -1901,6 +1902,9 @@ that stands higher than the land around the lock needs its banks built first. Th
 chamber floor has to be solid too: over a cave there, the earthwork that fits the lock stops, saying
 that it would fill part of an existing cave. Move the lock off it.
 
+The lock takes the grass, flowers, snow and other plants where it stands, and they come back when it
+moves off them.
+
 Deleting a lock from the design leaves its blocks in the world, and an earthwork over them then stops
 at them as at anything built. To take a built lock out, roll back the plan that built it with
 `ae rollback` first, and delete it then. That does not work for an open lock that water already runs
@@ -1908,7 +1912,9 @@ through, as [below](#gate-slots).
 
 The walls, sills and gates seal in the formation, so an earthwork that lists the lock and both bodies
 in `fits` takes them as the banks between the two waters. The check reads `chamber_closed`,
-`upper_gate_seals`, `lower_gate_seals`, `waters_apart` and `water_as_stated`.
+`upper_gate_seals`, `lower_gate_seals`, `waters_apart`, `water_as_stated` and `water_unchanged`. The
+last one stops a lock whose cut would take or let in water that is neither of the two, such as a pond
+over the chamber.
 
 ### Gate slots
 
@@ -1923,7 +1929,8 @@ then has nothing to hold it, and runs out of the lower end once the lock is buil
 solves, and its summary and the plan report say so and name the empty slots. The two gate rows are
 skipped. The earthwork takes the openings as spills. Once water has run into an open lock, `ae
 rollback` of its plan on a sandbox fails with `expectation_failed` at the cells the water reached,
-and changes nothing.
+and changes nothing. The next plan of a lock without gates keeps listing these cells, to write air
+over the water, and applying it changes nothing for good, since the water runs in again.
 
 Where an opening goes below the surface of the lower water, the lock writes water there, since the
 game would make sources of those cells, and a rollback would leave them behind. The cells above are
@@ -1936,9 +1943,9 @@ its summary names what is bound and says that a slot no part fills is open, so l
 solid lock does not become stale when a part is added. An open one does, since its warning asks what
 is bound.
 
-Once a bound part's blocks have been applied to the world, the lock solves over them. It knows them
-from the receipts of the plans that `ae` applied to the site, so it needs those receipts and the
-part still in the design. Any other block that is placed or broken in a gate opening, or above one,
+Once a bound part's blocks have been applied to the world, the lock solves over them, in its gates
+and in its chamber. It knows them from the receipts of the plans that `ae` applied to the site, so it
+needs those receipts and the part still in the design. Any other block that is placed or broken in a gate opening, or above one,
 stops the next solve, even one of the same kind as the part's. The stop names the block and says
 what belongs there.
 
