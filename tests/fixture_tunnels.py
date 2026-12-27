@@ -1511,6 +1511,17 @@ def parts_in_a_bore_leave_its_tunnel_solvable(runtime, target):
         accept_solution(site, result, "tube", STRUCTURE_FILES, "tunnel.ae")
         ground.accept()
         assert not stood & set(build()), "the plan changes a post"
+
+        # Two moves that nobody builds, the first of which puts the lining where posts stand.
+        for z in (17, 22):
+            ground.write(design.replace(", 16]", f", {z}]"))
+            ground.accept()
+        ground.write(design.replace(", 16]", ", 8]"))
+        ground.accept()
+        build()
+        now = ground.now()
+        lost = {at for at in stood if ground.start.get(at) != now.get(at)}
+        assert not lost, ("the rock under the posts did not come back", sorted(lost))
     print("solved a tunnel again with posts built in its bore")
 
 

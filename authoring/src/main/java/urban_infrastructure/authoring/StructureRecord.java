@@ -1081,6 +1081,17 @@ final class StructureRecord {
     return partCells.contains(at);
   }
 
+  /// Whether the history takes what a claimed cell holds for its own doing, so that no solve stops
+  /// there for a block that somebody changed.
+  boolean accountsFor(Position at) {
+    try {
+      history.verifyPredecessor(at);
+      return true;
+    } catch (Refusal changed) {
+      return false;
+    }
+  }
+
   /// The block that the last formation claims as the one before the element at a cell that it
   /// claims.
   BlockState claimedAt(Position at) {

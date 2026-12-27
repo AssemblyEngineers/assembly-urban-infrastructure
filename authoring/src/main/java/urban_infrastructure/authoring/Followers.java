@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.NaturalGround;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -112,6 +113,10 @@ final class Followers {
   /// from the Engine, so that the structure remembers it and gives it back once it moves on. It
   /// remembers the ground of a cell that it holds already, and writes that back only where it reads
   /// something else, so it must not read the Engine's answer there.
+  ///
+  /// A cell that it holds reads bare wherever its record accounts for that, and otherwise as what
+  /// its last solve built there. That solve may never have been built. A record that took its block
+  /// for one that stood would find it gone in the next solve, and give up the ground for changed.
   private void showWithout(List<Position> theirs) {
     if (theirs.isEmpty()) {
       return;
@@ -121,12 +126,24 @@ final class Followers {
         theirs.stream().collect(Collectors.partitioningBy(at -> record.claimedAt(at) != null));
     Map<Position, BlockState> first =
         held.get(false).isEmpty() ? Map.of() : problem.firstBlocks(held.get(false));
-    Map<Position, BlockState> built = StructureRecord.lastBuilt(problem, held.get(true));
+    Map<Position, BlockState> built = builtWhereBareIsAChange(held.get(true));
     theirs.forEach(at -> {
       BlockState stood = record.claimedAt(at) == null ? first.get(at) : built.get(at);
       // Half of a plant of two blocks is no ground, and its other half may not be asked about.
       shown.put(at, stood == null || TwoBlockPlants.is(stood.block()) ? bare(at) : stood);
     });
+  }
+
+  /// What the last solve built in the cells that the record does not take bare.
+  private Map<Position, BlockState> builtWhereBareIsAChange(List<Position> claimed) {
+    if (claimed.isEmpty()) {
+      return Map.of();
+    }
+    var bare = new HashMap<Position, BlockState>();
+    claimed.forEach(at -> bare.put(at, bare(at)));
+    StructureRecord record = StructureRecord.open(new Reread(problem, bare));
+    return StructureRecord.lastBuilt(
+        problem, claimed.stream().filter(at -> !record.accountsFor(at)).toList());
   }
 
   /// A block that a follower put into water took its place, so the water is still there.
