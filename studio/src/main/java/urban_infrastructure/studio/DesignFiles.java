@@ -9,6 +9,13 @@ final class DesignFiles {
   /// How far below the site's root design files are looked for.
   private static final int DEPTH = 8;
 
+  /// Name endings of files that stand beside designs. Studio has no question for what an entry is,
+  /// so an entry is listed to find out. Listing a file is harmful in a Studio that does not ask for
+  /// its type first: Java then closes a descriptor twice, which can be another thread's file by
+  /// then (JDK-8392711).
+  private static final List<String> FILES =
+      List.of(".lock", ".md", ".txt", ".json", ".toml", ".yml", ".yaml", ".png", ".zip", ".jar");
+
   private DesignFiles() {}
 
   /// The site's own design files. A library's are not among them.
@@ -45,6 +52,7 @@ final class DesignFiles {
   }
 
   private static boolean isDirectory(SiteFiles files, String entry) {
+    if (FILES.stream().anyMatch(entry::endsWith)) return false;
     try {
       files.list(entry);
       return true;
