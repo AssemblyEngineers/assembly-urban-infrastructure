@@ -38,6 +38,11 @@ public record CheckBore(
     Road road,
     Set<Position> uncovered,
     List<Portal> portals) {
+  private static final Pattern FALLING =
+      Pattern.compile(
+          "minecraft:((red_|suspicious_)?sand|(suspicious_)?gravel|.*_concrete_powder"
+              + "|(chipped_|damaged_)?anvil)");
+
   /// What grows in a cave, fills less than its cell and holds up no ground.
   private static final Pattern GROWTH =
       Pattern.compile(
@@ -88,6 +93,11 @@ public record CheckBore(
       long minCover,
       Set<Position> planned) {
     this(columns, height, mouths, reach, minCover, planned, List.of(), Road.NONE);
+  }
+
+  /// Whether a block falls where nothing is left under it.
+  public static boolean falls(BlockState state) {
+    return FALLING.matcher(state.block()).matches();
   }
 
   /// Whether a block over the lining counts toward `min_cover`: it is solid, natural or built, and

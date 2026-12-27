@@ -12,7 +12,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
@@ -21,10 +20,6 @@ import org.assemblyengine.extension.api.space.Position;
 /// clear space is empty, the ground over it is thick enough, what a covered stretch asks of an
 /// earthwork is what it can keep, no water or lava gets in and no block is left to fall.
 final class TunnelRows {
-  private static final Pattern FALLING =
-      Pattern.compile(
-          "minecraft:((red_|suspicious_)?sand|(suspicious_)?gravel|.*_concrete_powder"
-              + "|(chipped_|damaged_)?anvil)");
 
   private static final BlockState AIR = new BlockState("minecraft:air", Map.of());
 
@@ -476,7 +471,7 @@ final class TunnelRows {
     for (Position at : cells.removed()) {
       if (!clear.contains(at)
           && !cells.request().own().contains(at)
-          && cells.block(at).filter(TunnelRows::falls).isPresent()) {
+          && cells.block(at).filter(CheckBore::falls).isPresent()) {
         fallen.add(at);
       }
     }
@@ -487,15 +482,11 @@ final class TunnelRows {
       if (!cells.set().containsKey(above)
           && !emptied.contains(above)
           && empty(cells, at)
-          && cells.block(above).filter(TunnelRows::falls).isPresent()) {
+          && cells.block(above).filter(CheckBore::falls).isPresent()) {
         fallen.add(above);
       }
     }
     return List.copyOf(fallen);
-  }
-
-  private static boolean falls(BlockState state) {
-    return FALLING.matcher(state.block()).matches();
   }
 
   /// Whether a cell is empty once the plan is applied.

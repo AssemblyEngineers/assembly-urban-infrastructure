@@ -2065,6 +2065,8 @@ Each open end of a tunnel gets a headwall, a collar or the drawn `portal_section
 nothing for `flush`. [Types](docs/types.md#portals) says where a portal stands and what it is made
 of. The review names the station of the line at each portal and how many stations are left to the
 approach. A bored line may run well past the hill at both ends: what it leaves out there is the cut.
+A headwall or a collar reaches `portal_out` further to each side than the lining, so a line near the
+edge of the site needs that room.
 
 Here a tunnel goes through a ridge 16 blocks high that rises a block for every three, with one
 earthwork over the whole of it:
@@ -2104,8 +2106,13 @@ The tunnel's `formation` asks an earthwork that lists it in `fits` for:
 * At a covered end, the earthwork fills behind the portal. The floor level before it keeps that fill
   out of the mouth.
 
-The tunnel also empties the way in just past each mouth. Without an earthwork there is a short notch
-there.
+The approach just past each mouth is the earthwork's to empty. Where the tunnel asks it for the floor
+level, or for nothing, the tunnel takes no block there, so a torch, a fence, a tree or sand standing
+there stays, and without an earthwork the ground stands as it was right up to the mouth. The tunnel
+empties only the blocks of the way in that lie under ground it asks to keep, as at the stair of a
+slanted mouth or in a bend, and a block that somebody built there stops the solve. A column of those
+stays as it is where one of them is sand or gravel, or where sand or gravel above would be left on
+nothing.
 
 A tunnel that leaves out an approach of its own choice still answers for a road that asks to be
 carried over it. Where the road is over lower ground there, the review names the stations: an

@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -120,8 +121,7 @@ final class TunnelStructure extends StructureDesign {
   /// The clear space, empty until the layout is laid.
   private List<Position> bore = List.of();
 
-  /// The bore and the way in at each mouth, where the ground over a mouth on a slant or a bend
-  /// would else be kept in front of it.
+  /// The bore, and once the site is known what [TunnelWayIn] finds of the way in at each mouth.
   private List<Position> emptied = List.of();
 
   /// What the last solve asked of an earthwork.
@@ -386,11 +386,7 @@ final class TunnelStructure extends StructureDesign {
   protected TypeLayout lay() {
     layout = TypeLayout.lay(type, request, stretch.ends());
     bore = layout.clear();
-    emptied =
-        Stream.concat(
-                bore.stream(), layout.mouths().stream().flatMap(mouth -> mouth.way().stream()))
-            .distinct()
-            .toList();
+    emptied = bore;
     return layout;
   }
 
@@ -411,7 +407,7 @@ final class TunnelStructure extends StructureDesign {
     return Stream.concat(ALSO_NATURAL.stream(), VanillaTraits.foliage().stream().sorted()).toList();
   }
 
-  /// A tree that reaches into the bore or a way in is felled whole.
+  /// A tree that reaches into what is emptied is felled whole.
   @Override
   List<Position> headroom() {
     return emptied;
@@ -599,6 +595,16 @@ final class TunnelStructure extends StructureDesign {
             .filter(column -> stretch.collar(survey.stationFromFirst(column)))
             .collect(Collectors.toCollection(LinkedHashSet::new));
     approach = TunnelApproach.of(site(context, survey), layout.mouths());
+    List<Position> wayIn =
+        TunnelWayIn.emptied(
+            context,
+            layout.mouths(),
+            lowered.cells().keySet(),
+            new HashSet<>(bore),
+            approach,
+            cover);
+    survey.requireUnbuilt(context.subject(), wayIn);
+    emptied = Stream.concat(bore.stream(), wayIn.stream()).distinct().toList();
   }
 
   /// The stations left to the approach with air under the carried road's deck. The tunnel answers

@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -41,8 +42,9 @@ final class TunnelApproach {
   /// How many stations from a portal show which way its line runs there.
   private static final int NEAR = 8;
 
-  /// One column that is asked for: the height of its ground and the sides it is cut off on.
-  private record Pin(long top, EnumSet<Formation.Side> faces) {}
+  /// One column that is asked for: the height of its ground, the sides it is cut off on, and
+  /// whether its ground is kept as it stands rather than brought to the floor's level.
+  private record Pin(long top, EnumSet<Formation.Side> faces, boolean kept) {}
 
   /// What is looked at to find the columns.
   ///
@@ -125,7 +127,7 @@ final class TunnelApproach {
               || site.planned().stream()
                   .anyMatch(at -> at.x() == column.x() && at.z() == column.z());
       if (!under && surface >= site.floor(column, line)) {
-        pins.put(column, new Pin(surface, allFaces()));
+        pins.put(column, new Pin(surface, allFaces(), true));
       }
     });
   }
@@ -200,7 +202,7 @@ final class TunnelApproach {
       // slanted mouth, the ground is its cover and is kept.
       if (site.blocks().getOrDefault(column, floor) > floor) {
         if (site.surface(column) >= floor) {
-          pins.put(column, new Pin(site.surface(column), allFaces()));
+          pins.put(column, new Pin(site.surface(column), allFaces(), true));
         }
         return;
       }
@@ -208,7 +210,7 @@ final class TunnelApproach {
       // last build under a line that has since been raised, which an earthwork gives back, or it
       // would let a fill into the mouth. A covered portal is filled behind, and its pins keep that
       // fill out: they are cut off on every side, so that the fill may end in a step beside them.
-      pins.put(column, new Pin(floor, fills ? allFaces() : faces(site, held, column)));
+      pins.put(column, new Pin(floor, fills ? allFaces() : faces(site, held, column), false));
     });
   }
 
@@ -277,6 +279,16 @@ final class TunnelApproach {
       }
     }
     found.forEach(columns::putIfAbsent);
+  }
+
+  /// The height up to which the ground of a column is asked to stay as it stands, which is below
+  /// all ground where the floor level is asked for. Empty where nothing is asked.
+  OptionalLong kept(Position column) {
+    Pin pin = pins.get(column);
+    if (pin == null) {
+      return OptionalLong.empty();
+    }
+    return OptionalLong.of(pin.kept() ? pin.top() : Long.MIN_VALUE);
   }
 
   /// Asks the earthwork for each column.

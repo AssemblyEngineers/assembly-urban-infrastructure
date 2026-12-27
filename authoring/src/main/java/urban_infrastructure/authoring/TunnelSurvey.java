@@ -260,7 +260,14 @@ final class TunnelSurvey {
         }
       }
     }
-    for (Position at : all) {
+    requireUnbuilt(subject, all);
+  }
+
+  /// Stops at a block that somebody built in one of some cells.
+  ///
+  /// @throws Refusal at the first such block of them
+  void requireUnbuilt(String subject, Iterable<Position> taken) {
+    for (Position at : taken) {
       Optional<BlockState> there = context.block(at);
       if (there.filter(state -> built(at, state)).isPresent()) {
         String block = there.orElseThrow().block();

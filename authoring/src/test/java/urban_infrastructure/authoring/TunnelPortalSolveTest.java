@@ -217,8 +217,116 @@ final class TunnelPortalSolveTest {
     }
   }
 
+  /// The clear space just past a mouth is the earthwork's to empty, so sand that lies on the hill
+  /// there keeps what holds it.
   @Test
-  void aTreeInTheWayInIsFelledWhole() {
+  void aHillOfSandBeforeAMouthLeavesItsSandOnSomething() {
+    for (boolean carries : new boolean[] {false, true}) {
+      for (long run : new long[] {1, 2}) {
+        for (long deep = 1; deep <= 4; deep++) {
+          BridgeSite site = tunnel("std_bored");
+          if (carries) {
+            carried(site);
+          }
+          site.ground = (x, _) -> Math.clamp(64 + x / run, 64, 90);
+          sanded(site, deep);
+
+          solved(site);
+        }
+      }
+    }
+  }
+
+  /// A slanted mouth keeps ground over part of the way in, and the tunnel empties under it only
+  /// where it takes no sand and leaves none on nothing. The deepest sand here reaches into the way
+  /// in itself.
+  @Test
+  void aHillOfSandOverASlantedMouthLeavesItsSandOnSomething() {
+    for (long deep = 1; deep <= 14; deep++) {
+      BridgeSite site = slanted();
+      sanded(site, deep);
+
+      solved(site);
+    }
+  }
+
+  @Test
+  void somebodysBlockUnderTheGroundKeptOverASlantedMouthStops() {
+    BridgeSite site = slanted();
+    site.blocks.put(new Position(12, 68, 2), "minecraft:oak_planks");
+
+    assertStops(site, "runs into the minecraft:oak_planks at [12, 68, 2]", "path");
+  }
+
+  /// A torch beside the road just before the mouth stands in the clear space, whether it was there
+  /// before the first solve or was set after the build.
+  @Test
+  void aTorchBesideAStraightMouthStaysAndChangesNothing() {
+    var at = new Position(9, 65, 2);
+    var torch = new BlockState("minecraft:torch", Map.of());
+    BridgeSite bare = cliff();
+    Solution before = solved(bare);
+    bare.build(accept(bare, before));
+    Solution after = solved(bare);
+    BridgeSite site = cliff();
+    site.put(at, torch);
+
+    Solution first = solved(site);
+    assertEquals(before.data(), first.data());
+    site.build(accept(site, first));
+    assertEquals(torch.block(), site.now(at).block());
+
+    BridgeSite later = cliff();
+    later.build(accept(later, solved(later)));
+    later.put(at, torch);
+    Solution second = solved(later);
+    assertEquals(after.data(), second.data());
+    assertEquals(asked(before), asked(second));
+    later.build(accept(later, second));
+    assertEquals(torch.block(), later.now(at).block());
+  }
+
+  /// A clear width wider than the carried road reaches over what stands along that road, and the
+  /// tunnel leaves it outside its portal.
+  @Test
+  void aFenceAlongACarriedRoadBeforeAMouthStays() {
+    for (long width : new long[] {7, 9}) {
+      BridgeSite site = cliff();
+      carried(site);
+      site.bridge.put("clear_width", width);
+      var fence = new java.util.ArrayList<Position>();
+      for (long x = 0; x < 9; x++) {
+        fence.add(new Position(x, 65, -3));
+        fence.add(new Position(x, 65, 3));
+      }
+      fence.forEach(at -> site.blocks.put(at, "minecraft:oak_fence"));
+
+      site.build(accept(site, solved(site)));
+
+      for (Position at : fence) {
+        assertEquals("minecraft:oak_fence", site.now(at).block(), width + " " + at);
+      }
+    }
+  }
+
+  /// Where a line climbs into its hill, the floor asked for a column can stand as high as the foot
+  /// of the way in over it, and that block is the earthwork's as well.
+  @Test
+  void aFloorAskedUnderAClimbingMouthIsNotEmptied() {
+    BridgeSite site = tunnel("std_bored");
+    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(48, 70, 2)));
+    site.bridge.put("clear_width", 6L);
+    site.ground = (x, _) -> x < 14 ? 56 : Math.clamp(66 + 12 * (x - 14), 66, 95);
+    var at = new Position(12, 66, 1);
+    site.blocks.put(at, "minecraft:stone");
+
+    site.build(accept(site, solved(site)));
+
+    assertEquals("minecraft:stone", site.now(at).block());
+  }
+
+  @Test
+  void aTreeInTheWayInIsLeftToTheEarthwork() {
     BridgeSite site = cliff();
     for (long y = 65; y <= 78; y++) {
       site.blocks.put(new Position(7, y, 0), "minecraft:oak_log");
@@ -227,18 +335,16 @@ final class TunnelPortalSolveTest {
 
     Solution solution = solved(site);
 
-    assertTrue(solution.summary().contains("Trees felled: 1."), solution.summary());
+    assertFalse(solution.summary().contains("Trees felled"), solution.summary());
+    site.build(accept(site, solution));
+    assertEquals("minecraft:oak_log", site.now(new Position(7, 65, 0)).block());
   }
 
   @Test
   void aCarriedRoadOverLowerGroundOutsideThePortalsIsTold() {
     for (long ground : new long[] {63, 62}) {
       BridgeSite site = cliff();
-      site.road.put("line", List.of(new Position(0, 64, 0), new Position(END, 64, 0)));
-      site.road.put("width", 5L);
-      site.bridge.remove("path");
-      site.bridge.remove("clear_width");
-      site.bridge.put("carries", "road");
+      carried(site);
       site.ground = (x, _) -> x < 10 ? ground : 90;
 
       String told = solved(site).summary();
@@ -269,6 +375,34 @@ final class TunnelPortalSolveTest {
       var stopped =
           (Stopped) new StructureSolver(TunnelStructure::read).solve(site.problem(), null);
       assertTrue(stopped.summary().contains(headwall), at + " " + stopped.summary());
+    }
+  }
+
+  /// Gives the tunnel the line of a road 5 wide to carry, in place of its own path.
+  private static void carried(BridgeSite site) {
+    site.road.put("line", List.of(new Position(0, 64, 0), new Position(END, 64, 0)));
+    site.road.put("width", 5L);
+    site.bridge.remove("path");
+    site.bridge.remove("clear_width");
+    site.bridge.put("carries", "road");
+  }
+
+  /// A tunnel whose near mouth stands on a slant in a hill that rises along its line.
+  private static BridgeSite slanted() {
+    BridgeSite site = tunnel("std_bored");
+    site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(END, 64, 14)));
+    site.ground = (x, _) -> Math.clamp(64 + x, 64, 90);
+    return site;
+  }
+
+  private static void sanded(BridgeSite site, long deep) {
+    for (long x = -20; x <= 60; x++) {
+      for (long z = -25; z <= 40; z++) {
+        long top = site.ground.applyAsLong(x, z);
+        for (long y = top; y > top - deep; y--) {
+          site.blocks.put(new Position(x, y, z), "minecraft:sand");
+        }
+      }
     }
   }
 
