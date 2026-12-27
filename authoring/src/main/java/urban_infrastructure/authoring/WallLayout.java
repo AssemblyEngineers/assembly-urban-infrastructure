@@ -761,7 +761,7 @@ final class WallLayout {
     long floor = floorsOfColumns.getOrDefault(column, floors[station - frame.first]);
     OptionalLong bottom = above(column, floor);
     // Ground that has come up since the wall was last solved, as where an earthwork has filled in
-    // behind it, does not lift a column that the wall had then: solving it again changes nothing.
+    // behind it, does not lift a column that the wall had then. A changed wall remembers none.
     OptionalLong had =
         frame.request.ground() instanceof WallTerrain terrain
             ? terrain.written(column.x(), column.z())

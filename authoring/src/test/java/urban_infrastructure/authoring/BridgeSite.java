@@ -80,6 +80,9 @@ final class BridgeSite {
   /// What the carried element has saved, so that a test can have it solved again.
   String hostSaved = "";
 
+  /// What the type has saved, so that a test can have it changed under the same name.
+  String typeSaved = "";
+
   /// The blocks that accepted plans have written, with their states.
   private final Map<Position, BlockState> built = new HashMap<>();
 
@@ -455,7 +458,8 @@ final class BridgeSite {
               member
                   + members.get(member)
                   + arguments.length
-                  + (member.equals("carries") ? hostSaved : ""));
+                  + (member.equals("carries") ? hostSaved : "")
+                  + (member.equals("type") ? typeSaved : ""));
       case "count" -> value == null ? 0 : ((List<?>) value).size();
       default -> {
         if (value == null) {

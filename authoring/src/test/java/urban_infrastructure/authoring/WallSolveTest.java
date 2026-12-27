@@ -1,15 +1,21 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Consumer;
+import java.util.function.LongBinaryOperator;
+import java.util.function.Supplier;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Outcome;
@@ -235,6 +241,283 @@ final class WallSolveTest {
         keep(site, next);
       }
     }
+  }
+
+  /// Asserts that a wall that is built, changed and solved again is as the changed wall solved
+  /// alone on the same first ground, in its blocks and in the ground that it holds.
+  private static void assertAsFresh(
+      Supplier<BridgeSite> wall, Consumer<BridgeSite> change, String told) {
+    BridgeSite site = wall.get();
+    keep(site, built(site));
+    change.accept(site);
+    Solution next = built(site);
+    BridgeSite fresh = wall.get();
+    change.accept(fresh);
+    Solution alone = built(fresh);
+
+    assertEquals(fresh.changes(), site.changes(), told);
+    assertEquals(rows(alone), rows(next), told);
+  }
+
+  /// Moves every corner of a wall's own line.
+  private static Consumer<BridgeSite> moved(long x, long y, long z) {
+    return site ->
+        site.bridge.put(
+            "path",
+            ((List<?>) site.bridge.get("path"))
+                .stream()
+                    .map(Position.class::cast)
+                    .map(at -> new Position(at.x() + x, at.y() + y, at.z() + z))
+                    .toList());
+  }
+
+  /// A wall of the type `steep`, which has a batter and a footing and whatever more is given.
+  private static Supplier<BridgeSite> steep(
+      String more, LongBinaryOperator ground, Position... path) {
+    return () -> {
+      var site = new BridgeSite();
+      site.bridge.put("path", List.of(path));
+      site.bridge.put("type", "steep");
+      site.bridge.put("max_step", 8L);
+      site.types += "wall_type steep { part = wall batter = 1/2 footing = footing " + more + " }\n";
+      site.ground = ground;
+      return site;
+    };
+  }
+
+  /// Ground that falls toward x 10 from both sides.
+  private static long valley(long x, long z) {
+    return 34 + Math.min(10, Math.abs(x - 10));
+  }
+
+  @Test
+  void aDamThatIsRaisedComesOutAsOneSolvedAfresh() {
+    LongBinaryOperator flat = (_, _) -> GROUND;
+    LongBinaryOperator valley = WallSolveTest::valley;
+    for (var raised : Map.of(valley, new long[] {40, 1}, flat, new long[] {38, 2}).entrySet()) {
+      long height = raised.getValue()[0];
+      Supplier<BridgeSite> dam =
+          () -> {
+            BridgeSite site = wall("std_dam", height);
+            site.bridge.put(
+                "path", List.of(new Position(0, height, 0), new Position(20, height, 0)));
+            site.ground = raised.getKey();
+            return site;
+          };
+
+      assertAsFresh(dam, moved(0, raised.getValue()[1], 0), "from " + height);
+    }
+  }
+
+  @Test
+  void aWallThatIsMovedOverUnevenGroundComesOutAsOneSolvedAfresh() {
+    Supplier<BridgeSite> corner =
+        steep(
+            "",
+            (x, _) -> x >= 10 ? 34 : GROUND,
+            new Position(0, 39, 0),
+            new Position(12, 39, 0),
+            new Position(12, 39, 9));
+    Supplier<BridgeSite> rounded =
+        () -> {
+          BridgeSite site = corner.get();
+          site.bridge.put("radius", List.of(3L));
+          return site;
+        };
+
+    assertAsFresh(rounded, moved(-3, 0, 0), "3 along");
+    assertAsFresh(rounded, moved(0, 0, 3), "3 across");
+  }
+
+  /// Changes what a type of the site says, under the same name.
+  private static Consumer<BridgeSite> saved(String from, String to) {
+    return site -> {
+      site.types = site.types.replace(from, to);
+      site.typeSaved = to;
+    };
+  }
+
+  @Test
+  void aWallWhoseTypeIsChangedComesOutAsOneSolvedAfresh() {
+    Supplier<BridgeSite> diagonal =
+        steep(
+            "bearing = rock",
+            WallSolveTest::valley,
+            new Position(0, 40, 0),
+            new Position(11, 40, 11));
+    Supplier<BridgeSite> earthy =
+        () -> {
+          BridgeSite site = diagonal.get();
+          for (long x = -16; x <= 40; x++) {
+            for (long z = -30; z <= 30; z++) {
+              long top = valley(x, z);
+              for (long y = top - 2; y <= top; y++) {
+                site.blocks.put(new Position(x, y, z), "minecraft:dirt");
+              }
+            }
+          }
+          return site;
+        };
+    Supplier<BridgeSite> slant =
+        steep(
+            "least_courses = 6",
+            WallSolveTest::valley,
+            new Position(0, 40, 0),
+            new Position(16, 40, 6));
+
+    assertAsFresh(earthy, saved("bearing = rock", "bearing = ground"), "another bearing");
+    assertAsFresh(slant, saved("least_courses = 6", "least_courses = 2"), "fewer courses");
+    assertAsFresh(slant, site -> site.bridge.put("type", "std_headwall"), "another type");
+  }
+
+  @Test
+  void aWallGivenAHigherTopComesOutAsOneSolvedAfresh() {
+    Supplier<BridgeSite> straight =
+        steep("", WallSolveTest::valley, new Position(0, 40, 0), new Position(16, 40, 0));
+    Supplier<BridgeSite> low =
+        () -> {
+          BridgeSite site = straight.get();
+          site.bridge.put("top_height", 1L);
+          return site;
+        };
+
+    assertAsFresh(low, site -> site.bridge.put("top_height", 3L), "3 over the line");
+  }
+
+  /// Heaps stone on the ground behind a wall from (0, 0) to (13, 5), 3 high, where there is air
+  /// that the wall has not written, and in a column that the wall holds no higher than it holds it.
+  private static void heapBehind(BridgeSite site, Solution solution) {
+    var wall = new HashSet<>(site.changes().keySet());
+    var held = new HashMap<Position, Long>();
+    rows(solution).forEach(row -> held.put(new Position(row.x(), 0, row.z()), (long) row.topY()));
+    for (long x = -8; x <= 22; x++) {
+      for (long z = -14; z <= 14 && 13 * z < 5 * x; z++) {
+        long ground = site.ground.applyAsLong(x, z);
+        for (long y = ground + 1; y <= ground + 3; y++) {
+          var at = new Position(x, y, z);
+          if (!wall.contains(at)
+              && y <= held.getOrDefault(new Position(x, 0, z), y)
+              && site.block(x, y, z).equals("minecraft:air")) {
+            site.put(at, new BlockState("minecraft:stone", Map.of()));
+          }
+        }
+      }
+    }
+  }
+
+  /// A slant over ground that falls 1 in 4, grass and two blocks of dirt over rock. Fill behind it
+  /// ties the returns in sooner, so its body changes, and the footing behind x 3 is then deeper
+  /// than a wall built there afresh would have it. Another kit moves no block of it either.
+  @Test
+  void aColumnStaysAsDeepThoughFillBehindTheWallChangesItsBody() {
+    for (String kit : List.of("kit", "another")) {
+      var site = new BridgeSite();
+      site.bridge.put("path", List.of(new Position(0, 42, 0), new Position(13, 42, 5)));
+      site.bridge.put("type", "deep");
+      site.types +=
+          "wall_type deep { part = wall thick = 2 batter_back = 1/8 coping = coping coping_out = 2"
+              + " footing = footing footing_deep = 2 returns = 3 least_courses = 4 top_height = 6"
+              + " faces = back }\n";
+      site.ground = (x, _) -> GROUND - Math.floorDiv(x, 4);
+      for (long x = -20; x <= 34; x++) {
+        for (long z = -24; z <= 30; z++) {
+          long top = site.ground.applyAsLong(x, z);
+          site.blocks.put(new Position(x, top, z), "minecraft:grass_block");
+          site.blocks.put(new Position(x, top - 1, z), "minecraft:dirt");
+          site.blocks.put(new Position(x, top - 2, z), "minecraft:dirt");
+        }
+      }
+      Solution first = built(site);
+      keep(site, first);
+      heapBehind(site, first);
+      site.kitFile = kit;
+
+      Solution next = built(site);
+
+      assertNotEquals(first.data(), next.data(), kit);
+      assertEquals("test:footing", site.block(3, 38, -1), kit);
+      assertEquals("test:footing", site.block(3, 39, -1), kit);
+      assertEquals("test:wall", site.block(3, 40, -1), kit);
+    }
+  }
+
+  /// A step of the batter on a corner, over a cliff: a column that only closes the wall goes as
+  /// deep as the footing that was in it, to the block.
+  @Test
+  void aColumnThatClosesAWallIsAsDeepAgainWhenItIsSolvedAgain() {
+    Supplier<BridgeSite> corner =
+        steep(
+            "thick = 3 batter_back = 1/4 footing_deep = 2 coping = coping",
+            (x, _) -> x >= 10 ? 34 : GROUND,
+            new Position(0, 40, 0),
+            new Position(12, 40, 0),
+            new Position(12, 40, 9));
+    BridgeSite site = corner.get();
+    site.bridge.put("radius", List.of(3L));
+    Solution first = built(site);
+    keep(site, first);
+
+    Solution next = solved(site);
+
+    assertEquals(first.data(), next.data());
+  }
+
+  /// The depths that a wall with a footing and a top set by its type remembers once it is built
+  /// over a cliff, with more members of the type.
+  private static Map<Position, Long> remembered(String more) {
+    var site = new BridgeSite();
+    site.bridge.put("path", List.of(new Position(0, 40, 0), new Position(11, 40, 11)));
+    site.bridge.put("type", "own");
+    site.bridge.put("top_height", 4L);
+    site.types += "wall_type own { part = wall footing = footing " + more + " }\n";
+    site.ground = (x, _) -> x >= 6 ? 34 : GROUND;
+    keep(site, built(site));
+    return StructureRecord.lowestOfWall(site.problem());
+  }
+
+  @Test
+  void theDepthThatAWallRemembersIsNotThatOfItsSupports() {
+    Map<Position, Long> bare = remembered("");
+
+    assertFalse(bare.isEmpty());
+    assertEquals(
+        bare, remembered("supports = [{ part = pier every = 8 side = right across = 3 }]"));
+  }
+
+  /// The wall of [#steep] on a corner, under a road of width 3 along the line that it had itself.
+  private static BridgeSite underACorner() {
+    BridgeSite site = steep("", (x, _) -> x >= 10 ? 34 : GROUND).get();
+    site.road.put(
+        "line", List.of(new Position(0, 40, 0), new Position(12, 40, 0), new Position(12, 40, 9)));
+    site.road.put("radius", List.of(3L));
+    site.road.put("width", 3L);
+    site.bridge.remove("path");
+    site.bridge.put("carries", "road");
+    return site;
+  }
+
+  @Test
+  void aWallUnderARoadRemembersItsDepthOnlyWhileTheRoadIsAsItWas() {
+    BridgeSite site = underACorner();
+    keep(site, built(site));
+    assertFalse(StructureRecord.lowestOfWall(site.problem()).isEmpty());
+
+    site.hostSaved = "solved again";
+
+    assertTrue(StructureRecord.lowestOfWall(site.problem()).isEmpty());
+  }
+
+  @Test
+  void aWallUnderARoadThatIsRaisedComesOutAsOneSolvedAfresh() {
+    Consumer<BridgeSite> raised =
+        site -> {
+          site.road.put(
+              "line",
+              List.of(new Position(0, 41, 0), new Position(12, 41, 0), new Position(12, 41, 9)));
+          site.hostSaved = "raised";
+        };
+
+    assertAsFresh(WallSolveTest::underACorner, raised, "raised 1");
   }
 
   /// A wall with water in front holds the ground before its line no higher than it stands itself,

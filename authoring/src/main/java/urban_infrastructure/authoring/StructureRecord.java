@@ -35,9 +35,11 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.HostSlots;
+import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.StructureRoles;
+import urban_infrastructure.Wall;
 
 /// The ground that a structure or fixtures have built over, kept in this component's store with
 /// Earthworks' `GroundHistory`, and the world as it was before them.
@@ -262,11 +264,13 @@ final class StructureRecord {
   }
 
   /// The lowest block that a wall had of its own in each column when it was last solved, by the
-  /// column at height 0. Its supports are not counted.
+  /// column at height 0. Its supports are not counted. There is none where the wall has been
+  /// changed since, so that it comes out as a fresh one.
   static Map<Position, Long> lowestOfWall(Problem of) {
     var lowest = new HashMap<Position, Long>();
     var wall = PartClasses.tag(PartClasses.WALL);
     lastSolved(of)
+        .filter(_ -> solvedAsItIs(of.element()))
         .ifPresent(last ->
             parts(last)
                 .forEach((at, part) -> {
@@ -275,6 +279,19 @@ final class StructureRecord {
                   }
                 }));
     return lowest;
+  }
+
+  /// Whether a wall's solved file was made from the element, the type and the carried element as
+  /// they are now. The kit is left aside: it says which blocks are laid, not where.
+  private static boolean solvedAsItIs(Element wall) {
+    try {
+      return Solved.sameDesign(
+          wall.dataFile(StructureMembers.SOLVED.name()),
+          Wall.inputs(wall),
+          StructureMembers.KIT.name());
+    } catch (LoweringRefusal unreadable) {
+      return false;
+    }
   }
 
   /// What a solved file sets, by cell.
