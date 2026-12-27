@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.assemblyengine.authoring.api.DesignEdit;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Stopped;
@@ -95,6 +96,14 @@ public abstract class StructureDesign {
   /// @throws earthworks.authoring.Refusal when it cannot be found out
   boolean prepare(StructureContext context) {
     return false;
+  }
+
+  /// The edits of the design that the solution offers with its files. The solve asks once, of a
+  /// design that passed.
+  ///
+  /// @throws earthworks.authoring.Refusal when an edit that the kind wants cannot be offered
+  List<DesignEdit> edits() {
+    return List.of();
   }
 
   /// The boxes in which the structure holds up the element it carries, to be saved.
@@ -237,6 +246,10 @@ public abstract class StructureDesign {
   boolean takesFromFollowers() {
     return true;
   }
+
+  /// Settles the protection that the kind proposes, from the finished blocks. The solve calls it
+  /// before [#bore] and [#edits], which tell of it.
+  void protect(Lowered lowered) {}
 
   /// What a tunnel asks of its clear space, for a check of its kind.
   Optional<CheckBore> bore() {

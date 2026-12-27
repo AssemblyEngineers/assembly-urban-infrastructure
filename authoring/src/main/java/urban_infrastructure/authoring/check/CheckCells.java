@@ -36,6 +36,9 @@ final class CheckCells {
   /// The rank of a tunnel's portal, below its lining and ribs.
   private static final int PORTAL = 200;
 
+  /// The rank of a tunnel's ribs. Its lining is above a portal and no higher than this.
+  private static final int RIB = 290;
+
   /// The same for a brace: the rank of the first record of braces, the rank below which no brace
   /// is, and that of the first record's joint. A later record ranks one lower, its joint too.
   private static final int FIRST_BRACE = 400;
@@ -169,6 +172,12 @@ final class CheckCells {
   boolean portal(Position at) {
     OptionalInt rank = rank(at);
     return rank.isPresent() && rank.getAsInt() == PORTAL;
+  }
+
+  /// Whether the cell set at a place is one of a tunnel's lining or ribs.
+  boolean lining(Position at) {
+    OptionalInt rank = rank(at);
+    return rank.isPresent() && rank.getAsInt() > PORTAL && rank.getAsInt() <= RIB;
   }
 
   /// Whether the cell set at a place is one of a brace or of a joint.

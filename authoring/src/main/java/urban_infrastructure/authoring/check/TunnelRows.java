@@ -14,6 +14,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
 /// The rows of a tunnel, beside those of each structure: the lining closes the clear space, the
@@ -71,12 +72,38 @@ final class TunnelRows {
           new CheckRow(
               "mouth_open",
               "Each portal leaves the mouth as wide and as high as the clear space.",
-              TunnelRows::narrowed));
+              TunnelRows::narrowed),
+          new CheckRow(
+              "guard_holds_lining",
+              "The protection that the solve proposes holds every block of the lining.",
+              TunnelRows::unguarded));
 
   private TunnelRows() {}
 
   private static CheckBore bore(CheckCells cells) {
     return cells.request().bore().orElseThrow();
+  }
+
+  /// The blocks of the lining that are outside the protection.
+  private static List<Position> unguarded(CheckCells cells) {
+    Optional<Box> guard = bore(cells).guard();
+    if (guard.isEmpty()) {
+      return List.of();
+    }
+    Box box = guard.get();
+    return cells.set().keySet().stream()
+        .filter(cells::lining)
+        .filter(at -> !holds(box, at))
+        .toList();
+  }
+
+  private static boolean holds(Box box, Position at) {
+    return at.x() >= box.min().x()
+        && at.x() <= box.max().x()
+        && at.y() >= box.min().y()
+        && at.y() <= box.max().y()
+        && at.z() >= box.min().z()
+        && at.z() <= box.max().z();
   }
 
   /// The cells that have to be clear and are not.

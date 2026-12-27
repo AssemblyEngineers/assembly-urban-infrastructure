@@ -21,6 +21,7 @@ import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.authoring.KeepOut;
@@ -45,6 +46,7 @@ final class TunnelRowsTest {
   private CheckBore.Road road = new CheckBore.Road(List.of(), 0, 0, 0);
   private final Set<Position> uncovered = new HashSet<>();
   private final List<CheckBore.Portal> portals = new ArrayList<>();
+  private Optional<Box> guard = Optional.empty();
 
   private TunnelRowsTest bored() {
     for (long x = 0; x <= 10; x++) {
@@ -95,7 +97,8 @@ final class TunnelRowsTest {
             List.copyOf(covered.values()),
             road,
             uncovered,
-            portals);
+            portals,
+            guard);
     var natural =
         Set.of(
             "minecraft:air",
@@ -171,6 +174,19 @@ final class TunnelRowsTest {
     test.lining.put(at(5, 14, 0), HandBuilt.part("t"));
 
     assertEquals(Map.of(), failed(test.check()));
+  }
+
+  @Test
+  void aBlockOfTheLiningOutsideTheProtectionFailsIt() {
+    TunnelRowsTest test = tunnel();
+    test.lining.put(at(5, 13, 0), HandBuilt.part("t280"));
+    test.lining.put(at(5, 9, 0), HandBuilt.part("t200"));
+    test.guard = Optional.of(HandBuilt.box(0, 10, -2, 10, 13, 2));
+
+    assertEquals(Map.of(), failed(test.check()), "a portal's block may stand outside");
+
+    test.guard = Optional.of(HandBuilt.box(0, 9, -2, 10, 12, 2));
+    assertOnly(test.check(), "guard_holds_lining", at(5, 13, 0));
   }
 
   @Test

@@ -94,9 +94,6 @@ final class BridgeSite {
   /// Whether the Engine has the receipts that it tells the bridge's own blocks from.
   boolean receipts = true;
 
-  /// The elements that name the structure in `fits`, as the Engine tells them.
-  final List<Name> fittedBy = new ArrayList<>();
-
   /// The cells asked about as the bridge's own, a list for each question.
   final List<List<Position>> askedOwn = new ArrayList<>();
 
@@ -142,6 +139,9 @@ final class BridgeSite {
 
   /// The cells asked about, a list for each question.
   final List<List<Position>> asked = new ArrayList<>();
+
+  /// The elements that name this one in a member, by the member.
+  final Map<String, List<Name>> namers = new HashMap<>();
 
   /// The site's bounds, which are also what the snapshot holds unless `captured` is given.
   Box bounds = BOUNDS;
@@ -320,9 +320,9 @@ final class BridgeSite {
               }
               case "world" -> snapshot();
               case "lower" -> asLowered(forms(arguments[0]));
+              case "namedBy" -> namers.getOrDefault(((Name) arguments[0]).text(), List.of());
               case "builders" -> answered((List<?>) arguments[0]);
               case "ownBlocks" -> own((List<?>) arguments[0]);
-              case "namedBy" -> List.copyOf(fittedBy);
               case "firstBlocks" -> first((List<?>) arguments[0]);
               default -> throw new AssertionError(name);
             });

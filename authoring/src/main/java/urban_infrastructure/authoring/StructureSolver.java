@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
+import org.assemblyengine.authoring.api.DesignEdit;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweringRefused;
@@ -216,6 +217,7 @@ public final class StructureSolver implements Solver {
     // Before the check, which finds the same cells and does not say what to change.
     design.requireWater(lowered, water.filledParts());
     water.spill().ifPresent(spill -> StructureWater.refuseSpill(context, spill));
+    design.protect(lowered);
     CheckReport report =
         StructureCheck.run(
             request(context, record, layout, lowered, changes), design.members(layout));
@@ -243,7 +245,7 @@ public final class StructureSolver implements Solver {
             + given(design.checked(report), "StructureDesign.checked()")
             + StructureBlocks.unsupported(Reread.captured(problem), changes.unsupported())
             + StructureBlocks.kept(problem.world(), changes.kept());
-    return solution(summary, file, formation, record.encode(file));
+    return solution(summary, file, formation, record.encode(file), design.edits());
   }
 
   /// What the check is asked about the finished cells.
@@ -316,16 +318,21 @@ public final class StructureSolver implements Solver {
     return ByteBuffer.wrap(payload.toByteArray());
   }
 
-  /// One answer: the solved file, the formation beside it and the store that is bound to the file.
+  /// One answer: the solved file, the formation beside it, the store that is bound to the file and
+  /// the edits of the design that the kind wants.
   private static Solution solution(
-      String summary, ByteBuffer file, ByteBuffer formation, StoreFile store) {
+      String summary,
+      ByteBuffer file,
+      ByteBuffer formation,
+      StoreFile store,
+      List<DesignEdit> edits) {
     return new Solution(
         StructureMembers.SOLVED.name(),
         file,
         summary,
         List.of(),
         List.of(store),
-        List.of(),
+        edits,
         List.of(new SolvedMember(StructureMembers.FORMATION.name(), formation)));
   }
 

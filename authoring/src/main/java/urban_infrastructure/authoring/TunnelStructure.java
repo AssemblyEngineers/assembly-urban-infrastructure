@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.assemblyengine.authoring.api.DesignEdit;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -46,6 +47,9 @@ final class TunnelStructure extends StructureDesign {
 
   /// The fewest courses of a headwall, as of a wall that does not say.
   private static final long COURSES = 3;
+
+  /// The place of `none` among the choices of `guard`.
+  private static final int NO_GUARD = 1;
 
   private static final Comparator<Position> COLUMNS =
       Comparator.comparingLong(Position::x).thenComparingLong(Position::z);
@@ -138,6 +142,10 @@ final class TunnelStructure extends StructureDesign {
 
   /// The stations left out of the tunnel where the carried road stands over lower ground.
   private boolean[] hanging = new boolean[0];
+
+  /// The box of the protection around the bore, empty until [#protect] and where the tunnel asks
+  /// for none.
+  private Optional<Box> guard = Optional.empty();
 
   private TunnelStructure(
       Problem problem,
@@ -419,6 +427,22 @@ final class TunnelStructure extends StructureDesign {
     return CheckKind.TUNNEL;
   }
 
+  @Override
+  void protect(Lowered lowered) {
+    Element structure = problem.element();
+    boolean none =
+        structure.has(Tunnel.GUARD.name()) && structure.choice(Tunnel.GUARD.name()) == NO_GUARD;
+    guard =
+        none
+            ? Optional.empty()
+            : Optional.of(TunnelGuard.box(layout.clear(), lowered.cells(), problem.bounds()));
+  }
+
+  @Override
+  List<DesignEdit> edits() {
+    return TunnelGuard.edits(problem, guard);
+  }
+
   /// The columns of the clear space that the layout made, and the two ends of the line. A column
   /// has one record for each pass of the line beside it, so that a line that passes over itself is
   /// looked at on each level.
@@ -455,7 +479,8 @@ final class TunnelStructure extends StructureDesign {
             cover.columns().stream().map(TunnelStructure::covered).toList(),
             new CheckBore.Road(line.stations(), line.first(), line.last(), Closing.reach(width)),
             uncovered,
-            portals(layout)));
+            portals(layout),
+            guard));
   }
 
   /// What the check is told of the portals.
@@ -732,6 +757,7 @@ final class TunnelStructure extends StructureDesign {
         + (cover.any() ? covering() : "")
         + portalsTold()
         + hangingTold()
+        + guard.map(box -> TunnelGuard.told(problem.element().name(), box)).orElse("")
         + " Cover by station: "
         + profile.told()
         + ".";

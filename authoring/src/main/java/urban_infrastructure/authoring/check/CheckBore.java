@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
 /// What a tunnel asks of its finished cells. The columns are those of the clear space that the
@@ -27,6 +28,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param uncovered the columns, at height 0, that ask for no cover, those of a collar that stands
 ///   out of the ground
 /// @param portals the portals of the tunnel, none for one with flush ends
+/// @param guard the box of the protection that the solve proposes, empty where it proposes none
 public record CheckBore(
     List<Column> columns,
     long height,
@@ -37,7 +39,8 @@ public record CheckBore(
     List<Covered> covered,
     Road road,
     Set<Position> uncovered,
-    List<Portal> portals) {
+    List<Portal> portals,
+    Optional<Box> guard) {
   private static final Pattern FALLING =
       Pattern.compile(
           "minecraft:((red_|suspicious_)?sand|(suspicious_)?gravel|.*_concrete_powder"
@@ -66,12 +69,39 @@ public record CheckBore(
     Objects.requireNonNull(road, "a tunnel is on a line");
     uncovered = Collections.unmodifiableSet(new LinkedHashSet<>(uncovered));
     portals = List.copyOf(portals);
+    Objects.requireNonNull(guard, "a tunnel without a protection has an empty one");
     if (height < 1) {
       throw new IllegalArgumentException("a clear space is a block high or more, not " + height);
     }
   }
 
-  /// A tunnel with flush ends.
+  /// A tunnel with no protection.
+  public CheckBore(
+      List<Column> columns,
+      long height,
+      List<Mouth> mouths,
+      long reach,
+      long minCover,
+      Set<Position> planned,
+      List<Covered> covered,
+      Road road,
+      Set<Position> uncovered,
+      List<Portal> portals) {
+    this(
+        columns,
+        height,
+        mouths,
+        reach,
+        minCover,
+        planned,
+        covered,
+        road,
+        uncovered,
+        portals,
+        Optional.empty());
+  }
+
+  /// A tunnel with flush ends and no protection.
   public CheckBore(
       List<Column> columns,
       long height,
@@ -84,7 +114,8 @@ public record CheckBore(
     this(columns, height, mouths, reach, minCover, planned, covered, road, Set.of(), List.of());
   }
 
-  /// A tunnel that asks for no cover and whose line has nothing past its ends.
+  /// A tunnel that asks for no cover, whose line has nothing past its ends and which has no
+  /// protection.
   public CheckBore(
       List<Column> columns,
       long height,

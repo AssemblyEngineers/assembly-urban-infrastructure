@@ -86,6 +86,7 @@ final class TunnelTest {
             "clear_width",
             "min_cover",
             "crosses",
+            "guard",
             "solved",
             "formation"),
         members);

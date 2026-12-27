@@ -916,7 +916,7 @@ final class BridgeRecordTest {
     LongStream.rangeClosed(41, 66).forEach(y -> site.plants.put(new Position(16, y, 0), lying));
     site.blocks.put(new Position(16, 67, 0), "minecraft:oak_leaves");
     built(site);
-    site.fittedBy.add(new Name("land"));
+    site.namers.put("fits", List.of(new Name("land")));
     moveTo(site, 10);
 
     site.build(site.accept(site.solved()));
@@ -1223,7 +1223,7 @@ final class BridgeRecordTest {
   @Test
   void leavesItsLogsInATrunkThatAnEarthworkMayPutBack() {
     BridgeSite site = built(pierInATrunk());
-    site.fittedBy.add(new Name("land"));
+    site.namers.put("fits", List.of(new Name("land")));
     moveTo(site, 10);
 
     Solution moved = site.solved();
