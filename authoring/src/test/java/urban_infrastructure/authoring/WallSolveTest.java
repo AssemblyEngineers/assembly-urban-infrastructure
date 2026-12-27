@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -156,6 +157,84 @@ final class WallSolveTest {
       }
     }
     return site;
+  }
+
+  /// A wall of std_retaining with its top set from a line 4 over flat ground: grass, two blocks of
+  /// dirt under it and stone from there down.
+  private static BridgeSite terrace(Position... path) {
+    var site = new BridgeSite();
+    site.bridge.put("path", List.of(path));
+    site.bridge.put("type", "std_retaining");
+    site.bridge.put("top", 1);
+    site.ground = (x, z) -> GROUND;
+    layer(site, GROUND, "minecraft:grass_block");
+    layer(site, GROUND - 1, "minecraft:dirt");
+    layer(site, GROUND - 2, "minecraft:dirt");
+    return site;
+  }
+
+  private static void layer(BridgeSite site, long y, String block) {
+    for (long z = 0; z <= 56; z++) {
+      put(site, -8, 56, y, z, block);
+    }
+  }
+
+  /// Gives the site the files of a solve, as the next one finds them.
+  private static void keep(BridgeSite site, Solution solution) {
+    solution.storeFiles().forEach(store -> site.stores.put(store.name().filename(), store.data()));
+    site.files.put("solved", solution.data());
+    site.files.put("formation", solution.others().getFirst().data());
+  }
+
+  /// Brings stone up behind a built wall, as an earthwork does: it turns the ground under the new
+  /// surface into stone and fills 2 above it, in every cell that the wall has not written, and in a
+  /// column that the wall holds no higher than it holds it.
+  private static void fillBehind(BridgeSite site, Solution solution, Position... path) {
+    var wall = site.changes().keySet();
+    var held = new HashMap<Position, Long>();
+    rows(solution).forEach(row -> held.put(new Position(row.x(), 0, row.z()), (long) row.topY()));
+    for (long x = path[0].x(); x <= path[path.length - 1].x(); x++) {
+      for (int k = 1; k < path.length; k++) {
+        Position from = path[k - 1];
+        Position to = path[k];
+        if (x < from.x() || x > to.x()) {
+          continue;
+        }
+        long line =
+            from.z() + Math.floorDiv((to.z() - from.z()) * (x - from.x()), to.x() - from.x());
+        for (long z = line - 12; z <= line; z++) {
+          for (long y = GROUND - 2; y <= GROUND + 3; y++) {
+            var at = new Position(x, y, z);
+            if (!wall.contains(at) && y <= held.getOrDefault(new Position(x, 0, z), y)) {
+              site.put(at, new BlockState("minecraft:stone", Map.of()));
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  void theGroundThatComesUpBehindAWallChangesNothingInIt() {
+    var slant = new Position[] {new Position(13, 44, 31), new Position(34, 44, 26)};
+    var bend =
+        new Position[] {
+          new Position(13, 44, 31), new Position(22, 44, 25), new Position(34, 44, 25)
+        };
+    var straight = new Position[] {new Position(13, 44, 26), new Position(34, 44, 26)};
+    for (Position[] path : List.of(slant, bend, straight)) {
+      BridgeSite site = terrace(path);
+      Solution first = built(site);
+      keep(site, first);
+      fillBehind(site, first, path);
+      for (int again = 0; again < 2; again++) {
+        Solution next = solved(site);
+
+        assertEquals(first.data(), next.data(), Arrays.toString(path));
+        assertEquals(first.others().getFirst().data(), next.others().getFirst().data());
+        keep(site, next);
+      }
+    }
   }
 
   /// Asserts that each column of blocks the wall has, which overhangs nothing, is one piece and

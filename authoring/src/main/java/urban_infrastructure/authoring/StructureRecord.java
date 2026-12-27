@@ -261,6 +261,22 @@ final class StructureRecord {
     }
   }
 
+  /// The lowest block that a wall had of its own in each column when it was last solved, by the
+  /// column at height 0. Its supports are not counted.
+  static Map<Position, Long> lowestOfWall(Problem of) {
+    var lowest = new HashMap<Position, Long>();
+    var wall = PartClasses.tag(PartClasses.WALL);
+    lastSolved(of)
+        .ifPresent(last ->
+            parts(last)
+                .forEach((at, part) -> {
+                  if (part.tag().equals(wall)) {
+                    lowest.merge(new Position(at.x(), 0, at.z()), at.y(), Math::min);
+                  }
+                }));
+    return lowest;
+  }
+
   /// What a solved file sets, by cell.
   private static Map<Position, Part> parts(HostSlots last) {
     var set = new HashMap<Position, Part>();

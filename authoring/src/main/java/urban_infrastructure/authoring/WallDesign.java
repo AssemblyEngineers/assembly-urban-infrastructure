@@ -99,7 +99,8 @@ record WallDesign(
             problem.bounds(),
             WallLayout.above(wall, choices),
             holds,
-            holds && faces);
+            holds && faces,
+            StructureRecord.lowestOfWall(problem));
     KeepOut keepOut = KeepOut.read(problem);
     var request =
         new TypeRequest(line, problem::lower, kit, terrain, roles, deck, choices, kitPath)

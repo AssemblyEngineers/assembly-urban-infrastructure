@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.util.List;
+import java.util.Map;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -77,7 +78,8 @@ record LockDesign(
             problem.bounds(),
             0,
             false,
-            false);
+            false,
+            Map.of());
     return new LockDesign(
         problem,
         ends,

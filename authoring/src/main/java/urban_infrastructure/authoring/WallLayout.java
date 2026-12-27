@@ -736,6 +736,17 @@ final class WallLayout {
     }
     long floor = floorsOfColumns.getOrDefault(column, floors[station - frame.first]);
     OptionalLong bottom = above(column, floor);
+    // Ground that has come up since the wall was last solved, as where an earthwork has filled in
+    // behind it, does not lift a column that the wall had then: solving it again changes nothing.
+    OptionalLong had =
+        frame.request.ground() instanceof WallTerrain terrain
+            ? terrain.written(column.x(), column.z())
+            : OptionalLong.empty();
+    if (bottom.isPresent()
+        && had.isPresent()
+        && frame.world(bottom.getAsLong()) > had.getAsLong()) {
+      bottom = above(column, had.getAsLong() - frame.base - 1);
+    }
     return bottom.isEmpty()
         ? Optional.empty()
         : Optional.of(new Stack(across, station, bottom.getAsLong(), bottom.getAsLong() - 1));

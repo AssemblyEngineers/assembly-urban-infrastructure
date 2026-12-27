@@ -26,6 +26,10 @@ final class WallTerrain implements Ground {
   private final boolean holds;
 
   private final boolean crestBehind;
+
+  /// The lowest block of its own that the wall had in each column when it was last solved.
+  private final Map<Position, Long> written;
+
   private final SupportColumns rock;
   private final SupportColumns firm;
   private final Map<Position, Long> surfaces = new HashMap<>();
@@ -36,13 +40,15 @@ final class WallTerrain implements Ground {
       Box site,
       long above,
       boolean holds,
-      boolean crestBehind) {
+      boolean crestBehind,
+      Map<Position, Long> written) {
     this.world = world;
     this.natural = natural;
     this.site = site;
     this.above = above;
     this.holds = holds;
     this.crestBehind = crestBehind;
+    this.written = written;
     this.rock = new SupportColumns(world, false);
     this.firm = new SupportColumns(world, true);
   }
@@ -67,6 +73,13 @@ final class WallTerrain implements Ground {
   @Override
   public OptionalLong bearing(long x, long z, Supports.Bearing bearing, long height) {
     return under(x, z, bearing, holds ? Math.min(height, surface(x, z) - 1) : height);
+  }
+
+  /// The lowest block of its own that the wall had in a column when it was last solved, empty where
+  /// it had none.
+  OptionalLong written(long x, long z) {
+    Long lowest = written.get(new Position(x, 0, z));
+    return lowest == null ? OptionalLong.empty() : OptionalLong.of(lowest);
   }
 
   private OptionalLong under(long x, long z, Supports.Bearing bearing, long height) {
