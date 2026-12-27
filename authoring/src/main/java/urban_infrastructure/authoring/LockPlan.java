@@ -159,6 +159,11 @@ final class LockPlan {
     rightmost = Math.max(rightmost, v);
   }
 
+  /// What the lock takes for water getting no further past its own blocks.
+  Tight tight() {
+    return tight;
+  }
+
   long leftmost() {
     return leftmost;
   }

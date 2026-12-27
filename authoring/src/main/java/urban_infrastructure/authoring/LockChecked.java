@@ -61,7 +61,8 @@ final class LockChecked {
         around,
         water,
         at -> planned(design.ends().upper(), at) || planned(design.ends().lower(), at),
-        state -> WallSealBlocks.full(state) && !WallSealBlocks.falls(state));
+        state -> WallSealBlocks.full(state) && !WallSealBlocks.falls(state),
+        plan.tight());
   }
 
   private static void opening(

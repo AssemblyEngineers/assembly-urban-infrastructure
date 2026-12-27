@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
@@ -35,7 +36,11 @@ final class LockRows {
               "water_as_stated",
               "The water that changes is the water the lock states: in the chamber and in open"
                   + " gates, and what its own blocks take the place of.",
-              LockRows::unstated));
+              LockRows::unstated),
+          new CheckRow(
+              "water_unchanged",
+              "No water but the upper and the lower is taken out by the lock's cut or runs into it.",
+              LockRows::opened));
 
   /// How far under the chamber's floor the upper water is followed.
   private static final long DEPTH = 64;
@@ -108,7 +113,7 @@ final class LockRows {
         if (!lock.around().contains(column)
             || at.y() < lock.floor() - DEPTH
             || slots.contains(at)
-            || !lock.planned().test(at) && holds(cells, lock, at)
+            || !lock.planned().test(at) && stops(cells, lock, at)
             || !reached.add(at)) {
           continue;
         }
@@ -147,6 +152,56 @@ final class LockRows {
     return failing;
   }
 
+  /// Water of neither side that the plan takes out, or that would run into a cell it leaves empty.
+  /// Only water that stays where it is counts: what flows comes back from where it flows from.
+  private static List<Position> opened(CheckCells cells) {
+    CheckLock lock = cells.members().lock().orElseThrow();
+    var apart = new HashSet<Position>();
+    return cells.removed().stream()
+        .filter(cut -> !cells.set().containsKey(cut))
+        .flatMap(cut ->
+            Stream.concat(Stream.of(cut, CheckCells.up(cut, 1)), CheckCells.beside(cut).stream()))
+        .distinct()
+        .filter(at -> !cells.set().containsKey(at) && !cells.request().own().contains(at))
+        .filter(at -> cells.block(at).filter(LockRows::standing).isPresent())
+        .filter(at -> apart.contains(at) || !joins(cells, lock, at, apart))
+        .toList();
+  }
+
+  /// Whether water is of one of the two sides: it is no higher than the upper level, and through
+  /// water it joins what stands past a gate or what a named body fills.
+  ///
+  /// @param apart the water already found to join neither, which this adds to
+  private static boolean joins(
+      CheckCells cells, CheckLock lock, Position from, Set<Position> apart) {
+    var next = new ArrayList<>(List.of(from));
+    var reached = new HashSet<>(next);
+    for (int i = 0; i < next.size() && from.y() <= lock.level(); i++) {
+      Position at = next.get(i);
+      if (lock.upstream().contains(at)
+          || lock.downstream().contains(column(at))
+          || lock.planned().test(at)) {
+        return true;
+      }
+      for (Position face : CheckCells.faces(at)) {
+        if (face.y() <= lock.level() && wet(cells, face) && reached.add(face)) {
+          next.add(face);
+        }
+      }
+    }
+    apart.addAll(reached);
+    return false;
+  }
+
+  private static boolean standing(BlockState state) {
+    return CheckCells.holdsWater(state)
+        && (!state.block().equals("minecraft:water") || source(state));
+  }
+
+  private static boolean wet(CheckCells cells, Position at) {
+    return cells.block(at).filter(CheckCells::holdsWater).isPresent();
+  }
+
   private static Optional<BlockState> finished(CheckCells cells, Position at) {
     LoweredCell set = cells.set().get(at);
     if (set != null) {
@@ -157,6 +212,14 @@ final class LockRows {
 
   private static boolean holds(CheckCells cells, CheckLock lock, Position at) {
     return finished(cells, at).filter(lock.seals()).isPresent();
+  }
+
+  /// Whether water gets no further at a cell on its way round: a block of the lock that seals, or
+  /// past them what the head walls were tied into.
+  private static boolean stops(CheckCells cells, CheckLock lock, Position at) {
+    return cells.set().containsKey(at)
+        ? holds(cells, lock, at)
+        : lock.tight().at(cell -> finished(cells, cell), at);
   }
 
   private static boolean source(BlockState state) {

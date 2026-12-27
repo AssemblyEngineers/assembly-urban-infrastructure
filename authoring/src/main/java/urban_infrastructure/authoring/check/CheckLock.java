@@ -24,7 +24,8 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param around the columns that the upper water is followed through
 /// @param water the cells that hold water once the lock is built, those it writes or finds there
 /// @param planned whether a water_body is going to put water into a cell
-/// @param seals whether a block holds water back for as long as it stands
+/// @param seals whether a block of the lock holds water back for as long as it stands
+/// @param tight whether water gets no further at a cell past the lock's blocks
 public record CheckLock(
     Set<Position> columns,
     Set<Position> chamber,
@@ -39,7 +40,8 @@ public record CheckLock(
     Set<Position> around,
     Set<Position> water,
     Predicate<Position> planned,
-    Predicate<BlockState> seals) {
+    Predicate<BlockState> seals,
+    Tight tight) {
   /// Copies the sets.
   public CheckLock {
     columns = ordered(columns);
@@ -53,6 +55,7 @@ public record CheckLock(
     water = ordered(water);
     Objects.requireNonNull(planned, "a lock needs the planned water");
     Objects.requireNonNull(seals, "a lock needs the blocks that hold water");
+    Objects.requireNonNull(tight, "a lock needs the ground that holds water");
   }
 
   private static Set<Position> ordered(Set<Position> cells) {
