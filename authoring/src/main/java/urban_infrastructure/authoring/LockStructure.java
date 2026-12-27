@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Line;
+import earthworks.authoring.VanillaTraits;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -123,6 +124,12 @@ final class LockStructure extends StructureDesign {
     List<List<SolvedSlotPoint>> points = List.of(laid.places(true), laid.places(false));
     int stations = laid.stations().size();
     return new SolvedLine(stations, 0, stations - 1, sweep, points, List.of());
+  }
+
+  /// The plants that grow over the site, which the plan gives back when the lock goes.
+  @Override
+  List<String> replaces() {
+    return VanillaTraits.foliage().stream().sorted().toList();
   }
 
   /// Water runs through open gates, and past parts that do not close them.
