@@ -127,24 +127,24 @@ def a_beam_over_a_street(runtime, target):
 
 
 def a_pier_over_a_tunnel(runtime, target):
-    """A pier and an abutment that would go down into a tunnel stop, and name its lining: a std_beam
-    with the tunnel under its first end, and a pier in the middle that may not move."""
+    """An abutment and a pier that would go down into a tunnel stop: a std_beam with the tunnel
+    under its first end, which names the lining, and a pier in the middle that may not move, which
+    the tunnel's protection stops."""
     one_pier = (
         "bridge_type one_pier {\n"
         "  supports = [{ part = pier at = 1/2 within = 0 footing = footing }]\n}\n")
+    lining = ("minecraft:cobblestone at [", "is neither known natural ground nor named in crosses")
     cases = (
-        (tunnel(2, x=19, surface=PLATEAU), bridge()),
-        (tunnel(2), one_pier + bridge("one_pier")),
+        (tunnel(2, x=19, surface=PLATEAU), bridge(), lining),
+        (tunnel(2), one_pier + bridge("one_pier"), ("a box the site protects is in the way",)),
     )
-    for below, design in cases:
+    for below, design, words in cases:
         with private_site(target) as site:
             ground = Ground(runtime, site, land)
             ground.write(below)
             ground.accept()
             ground.build()
-            ground.stops(
-                design, "minecraft:cobblestone at [",
-                "is neither known natural ground nor named in crosses", name="over.ae")
+            ground.stops(design, *words, name="over.ae")
     print("stopped a pier and an abutment that would go down into a tunnel")
 
 

@@ -196,6 +196,38 @@ class FixtureAcceptanceTest(unittest.TestCase):
             self.accept()
         self.assertFalse((self.site / "data").exists())
 
+    def offer_edit(self):
+        """A design edit of the same solve, which appends to the file that declares the element."""
+        end = {"line": 0, "character": len("design")}
+        edit = {
+            "kind": "designFile",
+            "uri": self.design.as_uri(),
+            "version": None,
+            "fingerprint": digest(b"design"),
+            "edits": [{"range": {"start": end, "end": end}, "newText": " and more"}],
+        }
+        self.result["edit"]["documentChanges"].append(edit)
+        return edit
+
+    def test_writes_a_design_edit_with_the_solution(self):
+        self.offer_edit()
+        self.accept()
+        self.assertEqual(b"solution", self.target.read_bytes())
+        self.assertEqual(b"design and more", self.design.read_bytes())
+
+    def test_moves_nothing_when_a_design_edit_is_wrong(self):
+        edit = self.offer_edit()
+        for field, value in (
+            ("fingerprint", digest(b"older design")),
+            ("uri", self.staged.as_uri()),
+            ("uri", (self.site.parent / "other.ae").as_uri()),
+        ):
+            with self.subTest(field=field, value=value), patch.dict(edit, {field: value}):
+                with self.assertRaises(ValueError):
+                    self.accept()
+                self.assertFalse((self.site / "data").exists())
+                self.assertEqual(b"design", self.design.read_bytes())
+
     def test_reads_the_payload_after_the_job_data_header(self):
         self.target.parent.mkdir(parents=True)
         self.target.write_bytes(b"AEJOBDAT\1" + struct.pack(">I", 2) + b"{}" + b"payload")

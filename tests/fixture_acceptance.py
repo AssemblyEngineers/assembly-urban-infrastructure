@@ -92,20 +92,46 @@ def solved_move(site, stage, change, design, target, staged):
     return payload, target
 
 
+def design_move(site, change):
+    """What one design edit writes, as `(text, design file)`, while the file holds what the solver
+    read. A position counts characters, so the file has to be ASCII."""
+    path = Path(unquote(urlsplit(change["uri"]).path, errors="strict"))
+    require(path.suffix == ".ae" and path.is_relative_to(site), f"Expected a design file: {path}")
+    offer_path(change["uri"], path)
+    held = path.read_bytes()
+    require(digest(held) == change["fingerprint"], "The design changed")
+    text = held.decode("ascii")
+    lines = text.splitlines(keepends=True)
+
+    def offset(position):
+        return sum(map(len, lines[: position["line"]])) + position["character"]
+
+    spans = [
+        (offset(one["range"]["start"]), offset(one["range"]["end"]), one["newText"])
+        for one in change["edits"]
+    ]
+    for start, end, text_of_span in sorted(spans, reverse=True):
+        text = text[:start] + text_of_span + text[end:]
+    return text.encode(), path
+
+
 def accept_solution(site, result, element, member, design=None):
     """Move the solver's staged files to the element's solved members and its solver's store.
 
     A solve offers a solved file for each member it answers for and, from a solver that keeps a
-    store, that store's files too. Every offer is checked before any file is moved, so an element's
-    offer is taken whole or not at all. `member` is the member the offer holds, or all of them in
-    the Engine's order: the one the solution names first, then the others by name. `design` is the
-    file that declares the element, when it is not named after it.
+    store, that store's files too. It may also propose design edits, such as the protection around a
+    tunnel, which are written with them. Every offer is checked before any file is moved, so an
+    element's offer is taken whole or not at all. `member` is the member the offer holds, or all of
+    them in the Engine's order: the one the solution names first, then the others by name. `design`
+    is the file that declares the element, when it is not named after it.
     """
     site = site.resolve(strict=True)
     require(result["outcome"] == "done" and result["refused"] is None, "Expected a completed solve")
     require(re.fullmatch("[a-f0-9]{64}", result["job"]), "Invalid job id")
     members = (member,) if isinstance(member, str) else tuple(member)
-    changes = result["edit"]["documentChanges"]
+    offered = result["edit"]["documentChanges"]
+    designs = [one for one in offered if one["kind"] == "designFile"]
+    changes = [one for one in offered if one["kind"] != "designFile"]
     files, stores = changes[: len(members)], changes[len(members) :]
     require(len(files) == len(members), f"Expected a solved file for each of {members}")
 
@@ -124,6 +150,7 @@ def accept_solution(site, result, element, member, design=None):
     ]
     for store in stores:
         moves += store_moves(site, stage, files[0], store, element)
+    moves += [design_move(site, one) for one in designs]
     pending = site / ".ae/accept.pending"
     for payload, target in moves:
         target.parent.mkdir(parents=True, exist_ok=True)

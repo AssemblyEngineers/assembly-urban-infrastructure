@@ -54,8 +54,9 @@ final class TunnelGuardTest {
             .summary()
             .contains(
                 " The protection arch_guard covers the bore and its lining, a box of 43 by 13 by"
-                    + " 9 blocks from [-1, 62, -4] to [41, 74, 4], and it stays when the tunnel is"
-                    + " deleted."),
+                    + " 9 blocks from [-1, 62, -4] to [41, 74, 4]. It stays when the tunnel is"
+                    + " deleted, and a plan then stops until it is deleted too or no longer allows"
+                    + " arch."),
         solution.summary());
   }
 

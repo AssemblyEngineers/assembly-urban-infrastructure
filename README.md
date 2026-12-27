@@ -1997,6 +1997,7 @@ alone, or built as a [covered box](#covered-tunnels) with the ground put back ov
 | `clear_width` | Integer | The width of the clear space, 1 to 65, in place of the type's. Without either, it is the width of the carried deck, so a tunnel with a path of its own needs one |
 | `min_cover` | Integer | The least solid blocks over the lining, 2 to 384, in place of the type's |
 | `crosses` | Elements | Elements with the [members of a host](#members-of-a-host) that the tunnel passes under |
+| `guard` | `bore` or `none` | Whether the solve proposes a [protection around the bore](#the-protection-around-a-bore), `bore` by default |
 | `formation` | Data file | What the solver saved for earthworks, in Earthworks' format. The solver writes it |
 
 ```text
@@ -2077,6 +2078,46 @@ have to be rolled back before anything on the site can be planned again.
 
 An earthwork that fits a tunnel is not told to keep the ground over it. A pad or a cut that goes over
 the tunnel can leave less than `min_cover`, and the tunnel's next solve then stops at that station.
+
+### The protection around a bore
+
+A tunnel's solve offers a `protection` with the solved file, and accepting the solve writes it. Its
+name is the tunnel's with `_guard` at the end. It is one box around the clear space, the lining and
+the ribs from portal to portal, one block larger on each side and cut to the site's bounds. The
+portals and approaches are outside it, but for what that one block takes in.
+
+```text
+protection adit_guard {
+  box = { min = [23, -2, 10] max = [197, 10, 22] }
+  allows = [adit]
+}
+```
+
+A protection holds out of the plan every element that it does not list in `allows`. The solve lists
+the tunnel, the elements that it names or that name it (`carries`, `crosses`, an earthwork's `fits`,
+fixtures and whatever stands `on` it) and every element with a built block in the box, so accepting a
+tunnel does not stop what stands there. Anything added later that has to build in the box, such as
+lamps inside the bore that do not name the tunnel, goes into `allows` by hand, and so does a part
+that was solved into the box and is not built yet.
+
+The next solve of the tunnel finds the block by its name. It sets `box` again, keeps every name
+that `allows` has and adds the new ones, so a moved line moves the protection and never adds a
+second one. A box that was changed by hand is set back then. The solve is refused when the name
+belongs to something else, and when the new box would overlap a protection that has no `allows`,
+one block of margin included. Two protections that both have `allows` may overlap, as those of two
+tunnels side by side do.
+
+The protection is a part of the design, so it stays when the tunnel or another element that it lists
+is deleted, and a plan then stops with `AE2490`. Delete the protection too, or take the name out of
+`allows`, and take `allows` itself out when no name is left.
+
+A new or changed box leaves stale every other solve on the site that does not stand in its `allows`
+and asks for the protections, as structures, fixtures and earthworks do. Solve them again. Those whose
+work is outside the box come out as before.
+
+One straight box around a long slanted or curved line takes in much ground that has nothing to do
+with the tunnel. `guard = none` leaves the tunnel without one, and the next solve offers to remove
+`adit_guard`.
 
 ### Tunnel portals
 

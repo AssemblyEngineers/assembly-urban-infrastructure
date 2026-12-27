@@ -147,7 +147,10 @@ final class TunnelGuard {
         + StructureBlocks.told(min)
         + " to "
         + StructureBlocks.told(max)
-        + ", and it stays when the tunnel is deleted.";
+        + ". It stays when the tunnel is deleted, and a plan then stops until it is deleted too or"
+        + " no longer allows "
+        + tunnel.text()
+        + ".";
   }
 
   private static Name name(Name tunnel) {
