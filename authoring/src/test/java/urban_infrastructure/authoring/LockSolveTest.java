@@ -835,6 +835,16 @@ final class LockSolveTest {
         "The last point of the path of step, at [11, 64, 0], lies in the water of tail_water. Each"
             + " point of a lock's path has to be on land beside its water: move this one to"
             + " [10, 64, 0].");
+
+    site.lock.put("path", List.of(at(0, 64, 0), at(10, 64, 0)));
+    site.lock.remove("lower");
+    site.channel("head_water", -20, 30, 64, false);
+    assertStop(
+        site,
+        "path",
+        "The first point of the path of step, at [0, 64, 0], lies in the water of head_water. Each"
+            + " point of a lock's path has to be on land beside its water: move the path out of"
+            + " it.");
   }
 
   /// The straight site under a hill from gate to gate.
@@ -870,6 +880,17 @@ final class LockSolveTest {
       assertTrue(reason.contains(" fail the check water_unchanged."), reason);
       assertTrue(reason.contains(each.getValue()), reason);
     }
+  }
+
+  @Test
+  void aLockThatMovesAwayIsNotHeldToTheWaterBesideTheCellsItGivesBack() {
+    var site = hill();
+    site.build(site.accept(site.solved()));
+    // Beside a cell of the wall's ground that the lock as built never opened.
+    site.blocks.put(at(5, 68, 3), LockSite.WATER);
+    site.lock.put("clear_width", 3L);
+
+    site.solved();
   }
 
   @Test

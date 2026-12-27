@@ -97,6 +97,10 @@ record LockEnds(Water upper, Water lower, Position from, Position to) {
       row += inward;
     }
     Position land = shape.column(row, shape.middle(row));
+    String move =
+        row < 0 || row > shape.length()
+            ? "move the path out of it"
+            : "move this one to " + told(new Position(land.x(), point.y(), land.z()));
     String reason =
         "The "
             + which
@@ -106,8 +110,8 @@ record LockEnds(Water upper, Water lower, Position from, Position to) {
             + told(point)
             + ", lies in the water of "
             + over.get().body().name().text()
-            + ". Each point of a lock's path has to be on land beside its water: move this one to "
-            + told(new Position(land.x(), point.y(), land.z()))
+            + ". Each point of a lock's path has to be on land beside its water: "
+            + move
             + ".";
     throw refuse(problem, point, point, reason);
   }
