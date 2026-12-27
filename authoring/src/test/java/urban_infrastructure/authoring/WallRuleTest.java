@@ -507,6 +507,69 @@ final class WallRuleTest {
     assertTrue(column.endsWith("-6 stone"), column);
   }
 
+  private static TypeCells angled(long x, long z, String members, Ground ground) {
+    StructureLine line =
+        TypeSite.line(List.of(new Position(0, 64, 0), new Position(x, 64, z)), List.of(0L, 0L));
+    return TypeCells.on(line, WALL, members, TypeDeck.none(), ground, TypeRequest.Choices.none());
+  }
+
+  /// A slot can have nothing in it, where no step and no footing of either side reaches it. It
+  /// comes up all the same.
+  @Test
+  void aSlotWithNothingInItIsClosed() {
+    Ground falling = new TypeCells.Uneven((_, _) -> LINE - 10, LINE - 8, 0, true);
+
+    TypeLayout layout = angled(12, 12, COPED, falling).layout;
+
+    assertEquals("-9 footing", TypeCells.lowered(layout, 3, -1));
+  }
+
+  /// The closing starts from the columns of the footing as it does from the wall's, so a column
+  /// that lies between two of the footing comes up with them.
+  @Test
+  void aSlotBetweenTwoColumnsOfTheFootingIsClosed() {
+    TypeLayout layout = wall("coping = coping footing = footing top_up = 1", valley()).layout;
+
+    assertEquals("-12 footing", TypeCells.lowered(layout, 7, -2));
+    assertEquals("-12 footing", TypeCells.lowered(layout, 9, -2));
+    assertEquals("-13 footing, -12 stone", TypeCells.lowered(layout, 8, -2));
+  }
+
+  /// The floor of a column that is closed is that of the station beside it, not of one farther back
+  /// where the ground is lower.
+  @Test
+  void aClosedColumnGoesNoDeeperThanItsOwnStation() {
+    Ground climbing =
+        new TypeCells.Uneven(
+            (x, _) -> LINE - 10 + Math.floorDiv(2 * x, 3),
+            (x, _) -> LINE - 8 + Math.floorDiv(2 * x, 3),
+            0,
+            true);
+
+    TypeLayout layout = angled(12, 12, COPED, climbing).layout;
+
+    assertEquals("-8 footing", TypeCells.lowered(layout, 3, -1));
+  }
+
+  /// Where the footing's courses beside a foot are not level, as on a slant on sloping ground, a
+  /// step of the batter comes up to the highest of them.
+  @Test
+  void aStepComesUpToTheHigherOfTheFootingsCoursesBesideIt() {
+    Ground slope = new TypeCells.Uneven((_, z) -> LINE - 10 + z, (_, z) -> LINE - 8 + z, 0, true);
+
+    TypeLayout layout =
+        angled(
+                16,
+                11,
+                "part = stone thick = 4 batter = 1/2 batter_back = 1/8 top = line coping = coping"
+                    + " footing = footing footing_out = 2 footing_deep = 3 returns = 0",
+                slope)
+            .layout;
+
+    assertEquals("-5..-3 footing, -2 stone", TypeCells.lowered(layout, 4, 6));
+    assertEquals("-3..-2 footing", TypeCells.lowered(layout, 5, 6));
+  }
+
   /// A column of the coping's overhang can have its coping over a gap already, where its footing
   /// ends far under it. It gets no second one.
   @Test
