@@ -18,16 +18,16 @@ import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Name;
-import org.assemblyengine.extension.api.lowering.Slot;
+import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Lock;
+import urban_infrastructure.LockForms;
 import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedInputs;
-import urban_infrastructure.SolvedLine;
 
 /// The solve of a lock, whole, on [LockSite]: every stop, every row of its check, and what it
 /// writes. The straight site has its gates at x 0 and x 10, its upper water at Y 64 over a bed at Y
@@ -855,6 +855,17 @@ final class LockSolveTest {
   }
 
   @Test
+  void theChamberIsKeptClearOfAnEarthworksGroundUpToTheHill() {
+    Solution solution = hill().solved();
+
+    var rows = Formation.decode(solution.others().getFirst().data()).rows();
+
+    var chamber = rows.stream().filter(row -> row.x() == 5 && row.z() == 0).findFirst();
+    assertEquals(58, chamber.orElseThrow().topY());
+    assertEquals(12, chamber.orElseThrow().clearAbove());
+  }
+
+  @Test
   void aHillOverTheLockIsTakenFromTheChamberAndFromOverTheGates() {
     Map<Position, BlockState> planned = planned(hill());
 
@@ -880,17 +891,6 @@ final class LockSolveTest {
       assertTrue(reason.contains(" fail the check water_unchanged."), reason);
       assertTrue(reason.contains(each.getValue()), reason);
     }
-  }
-
-  @Test
-  void aLockThatMovesAwayIsNotHeldToTheWaterBesideTheCellsItGivesBack() {
-    var site = hill();
-    site.build(site.accept(site.solved()));
-    // Beside a cell of the wall's ground that the lock as built never opened.
-    site.blocks.put(at(5, 68, 3), LockSite.WATER);
-    site.lock.put("clear_width", 3L);
-
-    site.solved();
   }
 
   @Test
@@ -968,14 +968,27 @@ final class LockSolveTest {
     var site = LockSite.straight();
     site.lock.put("path", List.of(at(10, 64, 0), at(0, 64, 0)));
 
-    SolvedLine line = site.accept(site.solved()).line();
+    Solved solved = site.accept(site.solved());
 
-    List<Slot> slots = line.sweep().slots();
-    assertEquals(
-        List.of(Lock.UPPER_GATE, Lock.LOWER_GATE), slots.stream().map(Slot::name).toList());
+    // The names that the lowerer gives the slots, not only those of the saved line.
+    var names = new ArrayList<Name>();
+    for (Form form : LockForms.forms(solved.line(), solved.cells())) {
+      if (form instanceof Form.Sweep sweep) {
+        sweep.slots().forEach(slot -> names.add(slot.name()));
+      }
+    }
+    assertEquals(List.of(Lock.UPPER_GATE, Lock.LOWER_GATE), names);
     for (int slot = 0; slot < 2; slot++) {
-      assertEquals(5, line.points(slot).size());
-      line.points(slot).forEach(point -> assertEquals(Side.EAST, point.facing()));
+      // Over the sill, which is at the bed of the slot's water.
+      long over = slot == 0 ? 63 : 59;
+      assertEquals(5, solved.line().points(slot).size());
+      solved
+          .line()
+          .points(slot)
+          .forEach(point -> {
+            assertEquals(Side.EAST, point.facing());
+            assertEquals(over, point.at().y());
+          });
     }
   }
 
@@ -1019,6 +1032,8 @@ final class LockSolveTest {
     side.lock.remove("lower");
     side.put(at(11, 59, 1), LockSite.WATER);
     side.put(at(11, 60, 1), LockSite.WATER);
+    // Water far under that column is not the one at the end.
+    side.put(at(11, 20, 1), LockSite.WATER);
     assertTrue(side.solved().summary().contains(" down to Y 60. "), side.solved().summary());
 
     side.put(at(11, 59, 0), LockSite.WATER);

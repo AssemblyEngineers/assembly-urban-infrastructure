@@ -158,7 +158,7 @@ final class LockRows {
     CheckLock lock = cells.members().lock().orElseThrow();
     var apart = new HashSet<Position>();
     return cells.removed().stream()
-        .filter(cut -> !cells.set().containsKey(cut) && !cells.givesBack(cut))
+        .filter(cut -> !cells.set().containsKey(cut))
         .flatMap(cut ->
             Stream.concat(Stream.of(cut, CheckCells.up(cut, 1)), CheckCells.beside(cut).stream()))
         .distinct()
