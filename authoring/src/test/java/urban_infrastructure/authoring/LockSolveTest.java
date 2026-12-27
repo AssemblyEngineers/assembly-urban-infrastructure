@@ -1048,8 +1048,9 @@ final class LockSolveTest {
   @Test
   void waterThatRunsIntoTheCutFromTheLowerWaterDoesNotFail() {
     var site = hill();
-    for (long x = 8; x <= 10; x++) {
-      site.blocks.put(at(x, 60, 0), LockSite.WATER);
+    // Past the lower gate, where the lock takes nothing: the water joins the lower side alone.
+    for (long x = 8; x <= 11; x++) {
+      site.blocks.put(at(x, 62, 0), LockSite.WATER);
     }
 
     site.solved();

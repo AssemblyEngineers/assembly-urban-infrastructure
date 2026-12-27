@@ -383,10 +383,9 @@ final class LockPlan {
     return List.of(new Position(first.x(), y, first.z()), new Position(last.x(), y, last.z()));
   }
 
-  /// The box around every column, from the lowest footing to the top or the highest ground, and
-  /// around some cells over that.
-  Box declared(List<Position> over) {
-    var all = new ArrayList<>(over);
+  /// The box around every column, from the lowest footing to the top or the highest ground.
+  Box declared() {
+    var all = new ArrayList<Position>();
     columns.forEach((column, held) -> {
       all.add(new Position(column.x(), held.bottom(), column.z()));
       all.add(new Position(column.x(), Math.max(design.top(), held.surface()), column.z()));

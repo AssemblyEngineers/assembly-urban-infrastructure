@@ -1945,9 +1945,16 @@ is bound.
 
 Once a bound part's blocks have been applied to the world, the lock solves over them, in its gates
 and in its chamber. It knows them from the receipts of the plans that `ae` applied to the site, so it
-needs those receipts and the part still in the design. Any other block that is placed or broken in a gate opening, or above one,
-stops the next solve, even one of the same kind as the part's. The stop names the block and says
-what belongs there.
+needs those receipts and the part still in the design. Any other block that is placed or broken in a
+gate opening or in the chamber stops the next solve, even one of the same kind as the part's. That
+holds up to the walls' top, or up to the ground that the lock took there if that was higher. In a
+gate column the stop names the block and says what belongs there, and in the chamber it says that the
+block has changed, and where.
+
+Higher than that over a gate or the chamber, natural ground such as stone or dirt is taken without a
+word, as a hill over the lock is, and other blocks stay. What is put on top of a wall stays too,
+except in a cell where the lock took a plant. There a new plant is cleared again, and any other block
+stops the next solve.
 
 Taking a part out of the design leaves its blocks standing, and the lock then stops at them. Put the
 lock's own blocks back where the part stood: its gate blocks in a solid lock, and in an open one

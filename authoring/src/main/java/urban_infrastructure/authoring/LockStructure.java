@@ -99,7 +99,7 @@ final class LockStructure extends StructureDesign {
 
   @Override
   protected Box declared() {
-    return laid().declared(emptied());
+    return laid().declared();
   }
 
   @Override
