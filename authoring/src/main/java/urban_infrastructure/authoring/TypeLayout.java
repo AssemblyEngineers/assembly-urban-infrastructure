@@ -18,6 +18,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
@@ -71,6 +72,9 @@ public final class TypeLayout {
   /// What a bridge closes the steps of a carried deck with, null where there is none.
   private final Part steps;
 
+  /// The block that each step block of the bridge's own deck stands in place of.
+  private final Map<Position, BlockState> unstepped;
+
   private TypeLayout(
       SolvedLine line,
       List<SolvedCell> cells,
@@ -84,7 +88,8 @@ public final class TypeLayout {
       List<Long> wallTops,
       WallLayout wall,
       long surfaceReach,
-      Part steps) {
+      Part steps,
+      Map<Position, BlockState> unstepped) {
     this.line = line;
     this.cells = List.copyOf(cells);
     this.deckTags = Collections.unmodifiableSet(new TreeSet<>(deckTags));
@@ -102,6 +107,7 @@ public final class TypeLayout {
     this.wallWidth = wall == null ? 0 : wall.width();
     this.surfaceReach = surfaceReach;
     this.steps = steps;
+    this.unstepped = unstepped;
     this.grounded = supports == null ? List.of() : List.copyOf(supports.grounded());
   }
 
@@ -129,6 +135,7 @@ public final class TypeLayout {
     this.grounded = List.of();
     this.surfaceReach = 0;
     this.steps = null;
+    this.unstepped = Map.of();
   }
 
   private TypeLayout(TypeLayout from, List<SolvedCell> cells) {
@@ -150,6 +157,12 @@ public final class TypeLayout {
     this.grounded = from.grounded;
     this.surfaceReach = from.surfaceReach;
     this.steps = from.steps;
+    this.unstepped = from.unstepped;
+  }
+
+  /// The block that each step block of the bridge's own deck stands in place of.
+  Map<Position, BlockState> unstepped() {
+    return unstepped;
   }
 
   /// Whether there is a block for under the steps of a carried deck. A type without a support, a
@@ -449,15 +462,16 @@ public final class TypeLayout {
       cells.addAll(joins);
     }
     addLineCells(cells, braces.saved());
-    if (!frame.request.choices().gaps().isEmpty()) {
-      SolvedLine swept = line;
-      unbroken(frame)
-          .ifPresent(
-              ungapped -> DeckGaps.settle(frame, ungapped, swept.sweep(), braces.cells(), cells));
-    }
-    if (frame.spec.kind() == StructureType.Kind.BRIDGE
+    // A deck with gaps takes each block of the deck without them, its step blocks among those, so
+    // none is placed on the cut deck. That is done only where no deck without gaps can be laid.
+    Map<Position, BlockState> unstepped = Map.of();
+    Optional<TypeLayout> ungapped =
+        frame.request.choices().gaps().isEmpty() ? Optional.empty() : unbroken(frame);
+    if (ungapped.isPresent()) {
+      DeckGaps.settle(frame, ungapped.get(), line.sweep(), braces.cells(), cells);
+    } else if (frame.spec.kind() == StructureType.Kind.BRIDGE
         && frame.request.deck() instanceof TypeDeck.Own own) {
-      StepBlocks.set(frame, own, line.sweep(), cells);
+      unstepped = StepBlocks.set(frame, own, line.sweep(), cells);
     }
     CheckMembers members =
         switch (frame.spec.kind()) {
@@ -478,7 +492,8 @@ public final class TypeLayout {
         tops(frame, wall),
         wall,
         frame.surfaceReach(),
-        stepPart(frame));
+        stepPart(frame),
+        unstepped);
   }
 
   /// The block of a bridge under the steps of a carried deck: that of the first support with a cap,

@@ -125,20 +125,24 @@ final class StepBlocks {
   ///
   /// @param sweep the finished sweep
   /// @param cells the cells saved so far, in which this replaces and adds
-  static void set(Frame frame, TypeDeck.Own own, Form.Sweep sweep, List<SolvedCell> cells) {
+  /// @return the block that each step block stands in place of
+  static Map<Position, BlockState> set(
+      Frame frame, TypeDeck.Own own, Form.Sweep sweep, List<SolvedCell> cells) {
     List<Position> stations = frame.request.line().stations();
+    var replaced = new TreeMap<Position, BlockState>(ORDER);
     if (stations.stream().allMatch(at -> at.y() == stations.getFirst().y())) {
-      return;
+      return replaced;
     }
     var blocks = new StepBlocks(frame);
     Map<String, Long> rows = blocks.rows(own.section());
     if (rows.isEmpty()) {
-      return;
+      return replaced;
     }
 
-    Map<Position, Part> steps = blocks.steps(rows, sweep, cells);
+    Map<Position, Part> steps = blocks.steps(rows, sweep, cells, replaced);
     cells.removeIf(cell -> steps.containsKey(cell.at()));
     steps.forEach((at, part) -> cells.add(new SolvedCell(at, null, part)));
+    return replaced;
   }
 
   /// The roles of a section that have a step role, each with the lowest row it is drawn in.
@@ -188,7 +192,10 @@ final class StepBlocks {
   /// The blocks that stand at a step, each with its part as it is to be. A role's blocks are those
   /// that the sweep sets otherwise when the role is drawn with its step role's block.
   private Map<Position, Part> steps(
-      Map<String, Long> rows, Form.Sweep sweep, List<SolvedCell> cells) {
+      Map<String, Long> rows,
+      Form.Sweep sweep,
+      List<SolvedCell> cells,
+      Map<Position, BlockState> replaced) {
     var steps = new TreeMap<Position, Part>(ORDER);
     // The plan of a bridge that the Engine does not lower is refused, so nothing is changed.
     Lowering lowering =
@@ -207,13 +214,19 @@ final class StepBlocks {
           .forEach((at, stepped) -> {
             LoweredCell before = plain.get(at);
             LoweredCell now = built.get(at);
-            if (before == null || before.state().equals(stepped.state()) || now == null) {
+            // What is saved over the sweep stays, as beside a gap of a bridge that cannot be laid
+            // out without its gaps.
+            if (before == null
+                || before.state().equals(stepped.state())
+                || now == null
+                || !now.state().equals(before.state())) {
               return;
             }
 
             if (stepsDownBeside(at, row, surfaces)) {
               Part part = now.part().orElseThrow();
               steps.put(at, Part.of(part.role(), part.tag(), block));
+              replaced.put(at, now.state());
             }
           });
     });

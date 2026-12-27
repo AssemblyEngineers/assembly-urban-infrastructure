@@ -269,6 +269,97 @@ final class StepBlocksTest {
     }
   }
 
+  /// The blocks of a deck with a gap are those of the deck without it. Each of these put a step
+  /// block where the other deck has none while the step blocks were placed on the cut deck.
+  @Test
+  void aGapPutsNoStepBlockWhereTheDeckWithoutItHasNone() {
+    String truss = EngineSite.builtIn("std_truss");
+    var wide =
+        EngineSite.line(
+            List.of(at(10, 100, 60), at(37, 108, 46), at(52, 111, 36), at(60, 114, 19)),
+            List.of(0L, 3L, 3L, 0L));
+    String plain = text("plain_stone");
+
+    assertStepsOfTheDeckWithoutTheGap(
+        truss,
+        EngineSite.line(
+            List.of(at(20, 100, 40), at(45, 105, 29), at(52, 103, 45)), List.of(0L, 3L, 0L)),
+        5,
+        text("modern_concrete"),
+        1,
+        new TypeRequest.Gap(13, 14));
+    var sixteen = new TypeRequest.Gap(16, 19);
+    assertStepsOfTheDeckWithoutTheGap(truss, wide, 9, plain, 1, sixteen);
+    // The curb of the block of the deck, so that only the role tells the two apart.
+    String alike = plain.replaceFirst("(?m)^ *curb = .*", "    curb = \"minecraft:stone_bricks\"");
+    assertStepsOfTheDeckWithoutTheGap(truss, wide, 9, alike, 1, sixteen);
+    assertStepsOfTheDeckWithoutTheGap(
+        EngineSite.builtIn("std_piers"),
+        EngineSite.line(
+            List.of(at(60, 110, 30), at(49, 104, 50), at(27, 109, 38), at(14, 102, 23)),
+            List.of(0L, 3L, 0L, 0L)),
+        5,
+        thick(plain),
+        1,
+        new TypeRequest.Gap(8, 9));
+    assertStepsOfTheDeckWithoutTheGap(
+        EngineSite.builtIn("std_arch"),
+        EngineSite.line(
+            List.of(at(0, 100, 0), at(13, 121, 28), at(-3, 100, 35), at(-20, 110, 29)),
+            List.of(0L, 3L, 6L, 0L)),
+        5,
+        tall(plain),
+        2,
+        new TypeRequest.Gap(16, 18));
+  }
+
+  /// Where two stations share a block, the deck with a gap can have it of the other one, and the
+  /// Engine takes the higher of the two tags over a cell saved there.
+  @Test
+  void aGapKeepsAStepBlockThatTwoStationsShare() {
+    assertStepsOfTheDeckWithoutTheGap(
+        EngineSite.builtIn("std_piers"),
+        EngineSite.line(List.of(at(0, 100, 0), at(-19, 106, 15)), List.of(0L, 0L)),
+        5,
+        text("plain_stone"),
+        1,
+        new TypeRequest.Gap(18, 19));
+  }
+
+  /// Holds that the step roles of a kit change no block of a deck with a gap that they do not
+  /// change so in the deck without it, among the blocks that are alike in both without step roles.
+  private static void assertStepsOfTheDeckWithoutTheGap(
+      String source,
+      StructureLine line,
+      long width,
+      String text,
+      long maxStep,
+      TypeRequest.Gap gap) {
+    Kit kit = read(text);
+    Kit without = read(text.replaceAll("(?m)^ *[a-z]+_step = .*\n", ""));
+    Built whole = build(source, line, width, kit, maxStep);
+    Built bare = build(source, line, width, without, maxStep);
+    Built gapped = build(source, line, width, kit, maxStep, List.of(gap));
+    Built gappedBare = build(source, line, width, without, maxStep, List.of(gap));
+
+    var unlike = new ArrayList<Position>();
+    var stepped = new ArrayList<Position>();
+    gappedBare.cells.forEach((where, cell) -> {
+      LoweredCell other = bare.cells.get(where);
+      if (DeckGaps.deck(cell) && other != null && other.state().equals(cell.state())) {
+        var placed = gapped.cells.get(where).state();
+        if (!placed.equals(whole.cells.get(where).state())) {
+          unlike.add(where);
+        }
+        if (!placed.equals(cell.state())) {
+          stepped.add(where);
+        }
+      }
+    });
+    assertEquals(List.of(), unlike, source);
+    assertFalse(stepped.isEmpty(), source);
+  }
+
   /// A level leg, a climb and a level leg that passes over the first one, as many blocks up as
   /// `max_step` allows a step to be. Both decks are level about the crossing, and each is a pass of
   /// the line and not a step of the other. Where the passes are fewer blocks apart than the deck is
@@ -540,7 +631,8 @@ final class StepBlocksTest {
       long maxStep,
       List<TypeRequest.Gap> gaps) {
     var types = TypeText.read(source);
-    var type = StructureType.read(TypeSite.problem(types), new Name("std_piers"), BRIDGE);
+    var name = new Name(types.keySet().iterator().next());
+    var type = StructureType.read(TypeSite.problem(types), name, BRIDGE);
     var choices =
         new TypeRequest.Choices(
             OptionalLong.empty(),
@@ -578,6 +670,22 @@ final class StepBlocksTest {
                 fascia_step = "minecraft:smooth_stone"
                 body = "minecraft:cobblestone"
                 body_step = "minecraft:glowstone"
+                lamp_head = \
+            """);
+  }
+
+  /// A kit whose deck of 5 wide is three rows high, with its curb and fascia of the deck's block.
+  private static String tall(String kit) {
+    String deck = "\"p...p\",\n    \"cdddc\"";
+    return kit.replace(deck, "\"p...p\",\n    \"x...x\",\n    \"cdddc\"")
+        .replace("d = deck\n", "d = deck\n    x = fascia\n")
+        .replaceFirst("(?m)^ *curb = .*", "    curb = \"minecraft:stone_bricks\"")
+        .replace(
+            "lamp_head = ",
+            """
+            fascia = "minecraft:stone_bricks"
+                fascia_step = "minecraft:smooth_stone"
+                deck_step = "minecraft:glowstone"
                 lamp_head = \
             """);
   }

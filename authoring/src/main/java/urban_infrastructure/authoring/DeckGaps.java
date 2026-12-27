@@ -10,6 +10,7 @@ import java.util.TreeMap;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureForms;
@@ -114,7 +115,8 @@ final class DeckGaps {
   ///
   /// @param whole the same layout with no gap
   /// @param sweep the finished sweep
-  /// @param braced the blocks of the braces, which stay theirs
+  /// @param braced the blocks of the braces, which stay theirs, save where the sweep has there the
+  ///   block of the deck that a step block of `whole` stands in place of
   /// @param cells the cells saved so far, in which this replaces and adds
   static void settle(
       Frame frame,
@@ -130,8 +132,17 @@ final class DeckGaps {
     drawn.forEach((at, cell) -> {
       LoweredCell there = now.get(at);
       boolean unlike = there == null || deck(there) && !there.state().equals(cell.state());
-      if (deck(cell) && unlike && !frame.gapped(at) && !braced.contains(at)) {
-        other.put(at, new SolvedCell(at, null, cell.part().orElseThrow()));
+      boolean braces =
+          braced.contains(at)
+              && !(there != null && there.state().equals(whole.unstepped().get(at)));
+      if (deck(cell) && unlike && !frame.gapped(at) && !braces) {
+        Part part = cell.part().orElseThrow();
+        // Where two forms set one block, the Engine takes the higher tag, over a single cell too.
+        // So a step block is saved under the tag that the cut sweep has there.
+        if (there != null && whole.unstepped().containsKey(at)) {
+          part = Part.of(part.role(), there.part().orElseThrow().tag(), part.content());
+        }
+        other.put(at, new SolvedCell(at, null, part));
       }
     });
     cells.removeIf(cell -> other.containsKey(cell.at()));
