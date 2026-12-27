@@ -563,19 +563,21 @@ def a_lock_through_plants(runtime, target):
 
 
 def a_lock_between_banks_of_sand(runtime, target):
-    """The top of the ground is sand, as beside a river."""
+    """A river in the world, its bed and banks of sand, with a lock between its two reaches."""
 
     def shape(land):
         sand = {"block": "minecraft:sand", "properties": {}}
         for u in range(64):
             top = max(-6, min(0, 24 - u))
             land.fill((u, u), (top - 3, top), (0, 31), sand)
+        land.fill((2, 23), (-1, 0), (15, 17), SOURCE)
+        land.fill((35, 60), (-7, -6), (15, 17), SOURCE)
 
     with private_site(target) as site:
         canal = Canal(runtime, site, shape=shape)
-        lines = ("upper = head_water", "lower = tail_water")
-        canal.write(canal.waters() + lock("step", canal.path(), *lines))
-        canal.build()
+        canal.write(lock("step", canal.path()), grade=False)
+        summaries, _ = canal.build()
+        assert "it steps water from Y 0 down to Y -6." in summaries["step"], summaries["step"]
         now = canal.now()
         assert_holds(now)
         assert_gates_and_chamber(canal, now, -6)
