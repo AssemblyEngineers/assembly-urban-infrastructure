@@ -33,6 +33,7 @@ from fixture_staleness import STALENESS_CHECKS
 from fixture_steps import STEP_CHECKS
 from fixture_structure import STRUCTURE_CHECKS
 from fixture_survey import COPY_STYLE_CHECKS
+from fixture_tunnel_moves import MOVED_TUNNEL_CHECKS
 from fixture_tunnel_roads import ROAD_TUNNEL_CHECKS
 from fixture_tunnels import TUNNEL_CHECKS, verify_tunnel_types
 from fixture_unplanned import UNPLANNED_CHECKS
@@ -301,6 +302,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *WALL_KIND_CHECKS,
         *TUNNEL_CHECKS,
         *ROAD_TUNNEL_CHECKS,
+        *MOVED_TUNNEL_CHECKS,
         *WALL_WATER_CHECKS,
         *BURIED_CHECKS,
         *LOCK_CHECKS,

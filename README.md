@@ -2128,10 +2128,21 @@ What the Areas have to hold:
 
 An earthwork gives back the ground of a tunnel's last cutting or fill only when the change is built,
 so a solve cannot read the hill that stood there. Where the design has changed and the tunnel would
-read such ground, the solve stops and names a block of it. Move the line clear of that ground, solve
-and build, then move it to where it should be, solve and build. Another kit does not stop it, and nor
-does solving a road again, or raising the line of a bored tunnel that is no wider than before. The
-stop goes by who wrote the ground, which a site knows once `ae apply` has built it.
+read such ground, the solve stops and names a block of it. A line moved aside, a line made longer and
+a type with other lamps or ribs can all stop this way. To go on:
+
+1. Move the line clear of that ground and of the slopes beside it, solve and build.
+2. Move it to where it should be, solve and build.
+
+Another kit does not stop it, and nor does solving a road again, or raising the line of a bored tunnel
+that is no wider than before. The stop goes by who wrote the ground, which a site knows once
+`ae apply` has built it.
+
+Some changes go through with no message and keep part of the old cutting: its slopes stay cut, and
+where a line on bare stone is lowered, the portals can also come out other than the hill asks. This
+is known to happen when a line is moved by little after a change that was solved and not built, and
+when a line on bare stone is moved by little or lowered. Look over the slopes and the portals after
+such a change. The same two steps put it right.
 
 Three other cases to know:
 
