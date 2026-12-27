@@ -1,11 +1,14 @@
 package urban_infrastructure.authoring;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -49,6 +52,24 @@ final class TwoBlockPlants {
       }
     }
     return halves;
+  }
+
+  /// The cells just over some cells that hold the upper half of a dry plant whose lower half is in
+  /// one of them. A structure that keeps the one cell empty takes the other too.
+  static List<Position> upperHalves(SnapshotWorld world, Collection<Position> cells) {
+    Set<Position> taken = new HashSet<>(cells);
+    return cells.stream()
+        .map(at -> new Position(at.x(), at.y() + 1, at.z()))
+        .filter(over -> !taken.contains(over) && upperHalf(world, over))
+        .toList();
+  }
+
+  private static boolean upperHalf(SnapshotWorld world, Position at) {
+    Position under = new Position(at.x(), at.y() - 1, at.z());
+    Optional<String> plant =
+        StructureBlocks.block(world, at).map(BlockState::block).filter(DRY::contains);
+    return plant.isPresent()
+        && StructureBlocks.block(world, under).map(BlockState::block).equals(plant);
   }
 
   /// Both cells of each plant that has a half in one of some cells.

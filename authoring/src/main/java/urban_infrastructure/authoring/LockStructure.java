@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -44,6 +45,9 @@ final class LockStructure extends StructureDesign {
 
   /// The laid lock, null before it is laid.
   private LockPlan plan;
+
+  /// The cells that the lock keeps empty, null before they are asked for.
+  private List<Position> emptied;
 
   LockStructure(LockDesign design) {
     this.design = design;
@@ -95,7 +99,7 @@ final class LockStructure extends StructureDesign {
 
   @Override
   protected Box declared() {
-    return laid().declared();
+    return laid().declared(emptied());
   }
 
   @Override
@@ -148,25 +152,46 @@ final class LockStructure extends StructureDesign {
     return emptied();
   }
 
+  /// The cells of the lock's cut, the cell of a plant on ground that the lock takes at or over the
+  /// walls' top, and the upper halves of the plants of two blocks that reach out of these.
   @Override
   List<Position> emptied() {
-    return new ArrayList<>(laid().emptied());
+    if (emptied == null) {
+      var cells = new TreeSet<Position>(LockPlan.ORDER);
+      cells.addAll(laid().emptied());
+      cells.addAll(plantsOnTakenGround());
+      cells.addAll(TwoBlockPlants.upperHalves(design.world(), cells));
+      emptied = List.copyOf(cells);
+    }
+    return emptied;
   }
 
-  /// The openings of the gates, so that an earthwork that fits the lock takes a part's block there
-  /// for the lock's own, above the water of an open gate too.
+  /// The plants on the highest ground of a column where the lock takes that ground.
+  private List<Position> plantsOnTakenGround() {
+    var plants = new ArrayList<Position>();
+    laid()
+        .columns()
+        .forEach((column, held) -> {
+          Position ground = new Position(column.x(), held.surface(), column.z());
+          Position over = new Position(column.x(), held.surface() + 1, column.z());
+          boolean taken = laid().cells().containsKey(ground) || laid().emptied().contains(ground);
+          if (held.surface() >= design.top()
+              && taken
+              && StructureBlocks.block(design.world(), over)
+                  .filter(state -> VanillaTraits.foliage().contains(state.block()))
+                  .isPresent()) {
+            plants.add(over);
+          }
+        });
+    return plants;
+  }
+
+  /// The whole waterway, air or not. The record then knows each of its cells from the first solve
+  /// on, so a block that somebody puts there stops the next one, and an earthwork that fits the
+  /// lock takes a part's block there for the lock's own.
   @Override
   List<Position> heldEmpty() {
-    var places = new ArrayList<SolvedSlotPoint>(laid().places(true));
-    places.addAll(laid().places(false));
-    return laid().emptied().stream()
-        .filter(at -> places.stream().anyMatch(place -> over(at, place.at())))
-        .filter(at -> at.y() <= design.top())
-        .toList();
-  }
-
-  private static boolean over(Position at, Position place) {
-    return at.x() == place.x() && at.z() == place.z() && at.y() >= place.y();
+    return emptied();
   }
 
   @Override

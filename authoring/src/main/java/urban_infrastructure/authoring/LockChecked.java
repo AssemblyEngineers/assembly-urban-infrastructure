@@ -94,7 +94,7 @@ final class LockChecked {
         boolean wet =
             planned(upper, at)
                 || StructureBlocks.block(design.world(), at)
-                    .filter(state -> state.block().equals("minecraft:water"))
+                    .filter(state -> SupportBlocks.WATER.contains(state.block()))
                     .isPresent();
         if (wet) {
           cells.add(at);

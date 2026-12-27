@@ -14,9 +14,11 @@ import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
+import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -896,6 +898,172 @@ final class LockSolveTest {
   @Test
   void waterThatRunsIntoTheCutFromOneOfTheTwoDoesNotFail() {
     var site = hill();
+    for (long x = 0; x <= 3; x++) {
+      site.blocks.put(at(x, 64, 0), LockSite.WATER);
+    }
+
+    site.solved();
+  }
+
+  private static BlockState half(String plant, String half) {
+    return new BlockState("minecraft:" + plant, Map.of("half", half));
+  }
+
+  /// The plants of two blocks on the ground of a lock, by the cell of the lower half: over the
+  /// upper gate, the chamber, a wall and the lower gate.
+  private static Map<Position, String> tallPlants(long ground) {
+    return Map.of(
+        at(0, ground + 1, 0), "peony",
+        at(5, ground + 1, 0), "tall_grass",
+        at(5, ground + 1, 3), "lilac",
+        at(10, ground + 1, 1), "large_fern");
+  }
+
+  /// Moves the straight lock and its two waters to another z.
+  private static void move(LockSite site, long z) {
+    site.lock.put("path", List.of(at(0, 64, z), at(10, 64, z)));
+    site.channels.put(
+        "head_water", new LockSite.Channel(List.of(at(-20, 0, z), at(-1, 0, z)), 3, 64, 2, false));
+    site.channels.put(
+        "tail_water", new LockSite.Channel(List.of(at(11, 0, z), at(30, 0, z)), 3, 60, 2, false));
+  }
+
+  private static Map<Position, BlockState> rebuild(LockSite site) {
+    Solved solved = site.accept(site.solved());
+    site.build(solved);
+    return LockSite.planned(solved);
+  }
+
+  /// The ground is level with the upper water, then with the walls' top, then a hill over them.
+  @Test
+  void tallPlantsOnTheGroundAreTakenWithTheLockAndComeBackWhenItMoves() {
+    for (long ground : new long[] {64, 65, 70}) {
+      var site = LockSite.straight();
+      site.ground = (x, _) -> x <= 10 ? ground : 60;
+      Map<Position, String> plants = tallPlants(ground);
+      plants.forEach((lower, plant) -> {
+        site.blocks.put(lower, half(plant, "lower"));
+        site.blocks.put(at(lower.x(), lower.y() + 1, lower.z()), half(plant, "upper"));
+      });
+      // Over a wall that stops under the ground, nothing is touched.
+      Position untouched = at(5, ground + 1, 3);
+      Predicate<Position> taken = lower -> ground < 70 || !lower.equals(untouched);
+
+      for (int gates : new int[] {0, 1, 0}) {
+        site.lock.put("gates", gates);
+        rebuild(site);
+        for (Position lower : plants.keySet()) {
+          for (long y = lower.y(); y <= lower.y() + 1; y++) {
+            Position where = at(lower.x(), y, lower.z());
+            String there = site.now(where).block();
+            assertEquals(
+                !taken.test(lower), there.equals("minecraft:" + plants.get(lower)), where + there);
+          }
+        }
+      }
+
+      for (long z : new long[] {20, 0, 20}) {
+        move(site, z);
+        rebuild(site);
+      }
+      plants.forEach((lower, plant) -> {
+        Position upper = at(lower.x(), lower.y() + 1, lower.z());
+        assertEquals(half(plant, "lower"), site.now(lower), ground + " at " + lower);
+        assertEquals(half(plant, "upper"), site.now(upper), ground + " at " + upper);
+      });
+    }
+  }
+
+  @Test
+  void aBoundPartAsThickAsItsGateOrReachingIntoTheChamberStopsNothing() {
+    for (int gates : new int[] {0, 1}) {
+      for (int thick = 1; thick <= 3; thick++) {
+        for (int chamber : new int[] {0, 1}) {
+          String how = "gates " + gates + " thick " + thick + " chamber " + chamber;
+          for (int rows = 1; rows <= thick + 1; rows++) {
+            boundPartSolves(gates, thick, chamber, 0, rows, 63, how + " upper " + rows);
+          }
+          boundPartSolves(gates, thick, chamber, 11 - thick, 11, 59, how + " lower");
+        }
+      }
+    }
+  }
+
+  /// Solves a built lock again with a part's block in some rows of it, from a height up to 65.
+  private static void boundPartSolves(
+      int gates, int thick, int chamber, int from, int to, int bottom, String how) {
+    var site = LockSite.straight();
+    site.types = "\nlock_type t { gate_thick = " + thick + " }\n";
+    site.lock.put("type", "t");
+    site.lock.put("gates", gates);
+    site.lock.put("chamber", chamber);
+    site.build(site.accept(site.solved()));
+    site.dig();
+    var cells = new ArrayList<Position>();
+    for (long x = from; x < to; x++) {
+      for (long z = -2; z <= 2; z++) {
+        for (long y = bottom; y <= 65; y++) {
+          cells.add(at(x, y, z));
+        }
+      }
+    }
+    part(site, "leaf", cells.toArray(Position[]::new));
+
+    Outcome outcome = site.solve();
+
+    assertTrue(
+        outcome instanceof Solution,
+        () -> how + ": " + (outcome instanceof Stopped stopped ? stopped.summary() : outcome));
+  }
+
+  @Test
+  void aStoneThatSomebodyPutsInAnEmptyCellOfTheChamberStopsTheSolve() {
+    var site = LockSite.straight();
+    site.build(site.accept(site.solved()));
+    site.put(at(5, 63, 0), LockSite.STONE);
+
+    Stop stop = site.stopped().stops().getFirst();
+
+    assertTrue(stop.reason().startsWith(CHANGED), stop.reason());
+    assertEquals(new Box(at(5, 63, 0), at(5, 63, 0)), stop.box());
+  }
+
+  @Test
+  void aPondWhereTheChamberGoesStopsWithWhatToDo() {
+    var site = LockSite.straight();
+    site.ground = (x, _) -> x <= 0 ? 64 : x <= 10 ? 62 : 60;
+    for (long x = 3; x <= 6; x++) {
+      for (long z = -1; z <= 1; z++) {
+        site.blocks.put(at(x, 61, z), LockSite.WATER);
+        site.blocks.put(at(x, 62, z), LockSite.WATER);
+      }
+    }
+
+    String reason = site.stopped().summary();
+
+    assertTrue(reason.contains(" fail the check water_unchanged."), reason);
+    assertTrue(reason.contains(" Drain that water or move the lock. Cells ["), reason);
+  }
+
+  @Test
+  void waterThatRunsIntoTheCutFromTheLowerWaterDoesNotFail() {
+    var site = hill();
+    for (long x = 8; x <= 10; x++) {
+      site.blocks.put(at(x, 60, 0), LockSite.WATER);
+    }
+
+    site.solved();
+  }
+
+  /// The upper water is a river of the world, which has sea plants all along the row at the gate.
+  @Test
+  void theSeaPlantsOfARiverAreItsWater() {
+    var site = hill();
+    site.lock.remove("upper");
+    for (long z = -1; z <= 1; z++) {
+      site.blocks.put(at(-1, 63, z), new BlockState("minecraft:kelp_plant", Map.of()));
+      site.blocks.put(at(-1, 64, z), new BlockState("minecraft:seagrass", Map.of()));
+    }
     for (long x = 0; x <= 3; x++) {
       site.blocks.put(at(x, 64, 0), LockSite.WATER);
     }

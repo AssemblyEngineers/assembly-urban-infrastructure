@@ -40,7 +40,8 @@ final class LockRows {
           new CheckRow(
               "water_unchanged",
               "No water but the upper and the lower is taken out by the lock's cut or runs into it.",
-              LockRows::opened));
+              LockRows::opened,
+              _ -> "Drain that water or move the lock."));
 
   /// How far under the chamber's floor the upper water is followed.
   private static final long DEPTH = 64;
