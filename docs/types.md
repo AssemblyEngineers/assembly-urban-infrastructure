@@ -640,8 +640,9 @@ With `into_deck = yes` a record reaches into the bridge's own deck: a cell that 
 both reach, below the row of the deck's surface, is the record's. A crosshead whose upper course
 lies in the deck is one. It never takes a cell of the surface row or of anything above it, and it
 says nothing of a carried deck, whose cells are the host's. A guide that runs inside the deck builds
-nothing there, so the record takes that cell from the deck too. A bridge's [gaps](../README.md#bridges)
-take the deck away and leave what the record had of it.
+nothing there, so the record takes that cell from the deck too. A cell of air in such a section
+clears the deck's underside there. A bridge's [gaps](../README.md#bridges) take the deck away and
+leave what the record had of it.
 
 A section of air clears the blocks of brace lines that it reaches, since it comes before them in
 [which cell wins](#which-cell-wins). It does not clear the [joints](#joints) of those lines, which
@@ -881,8 +882,9 @@ With `spacing` written, the places are over the structure's own stations and are
 record of [`sections`](#sections) with the same `every`, `spacing` and `start` stands: `even`
 divides the structure into equal bays with a place at each end, and `fixed` stands them `every`
 apart from `start`. The Engine is then given the cells of those places alone, as a slot with a
-spacing of 1. So a `fixtures` element may have any `every`, which it still counts from the start of
-the line.
+spacing of 1. A `fixtures` element that names such a slot takes every place with `every = 1`, or with
+`every` left out. A larger `every` still counts from the start of the line and not from `start`, so
+it takes only the places at its multiples, and the solve stops where there is none.
 
 A slot that follows a guide with `side = both` becomes two of the Engine's slots, with `_left` and
 `_right` added to its name. A `fixtures` element that names the slot without either uses both.

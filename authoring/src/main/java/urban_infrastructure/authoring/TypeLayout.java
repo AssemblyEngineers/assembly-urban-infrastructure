@@ -491,6 +491,7 @@ public final class TypeLayout {
     }
     addLineCells(cells, braces.saved());
     Map<Position, BlockState> unstepped = settleDeck(frame, line, braces, cells);
+    DeckShares.take(frame, line.sweep(), cells);
     CheckMembers members =
         switch (frame.spec.kind()) {
           case BRIDGE -> Members.of(frame, drawn, supports, braces);

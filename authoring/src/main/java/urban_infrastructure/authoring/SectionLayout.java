@@ -68,6 +68,9 @@ final class SectionLayout {
         takeFromDeck(shape);
       }
       shape.claim(frame.columns, rank, null, 0);
+      if (record.intoDeck()) {
+        reach(shape, rank);
+      }
     }
   }
 
@@ -86,6 +89,17 @@ final class SectionLayout {
                       && height <= Math.min(run.top(), under)
                       && frame.columns.rank(across, station, height) == PartClasses.DECK);
       given.forEach(cell -> frame.intoDeck.addAll(frame.blocks(across, station, cell.bottom())));
+    });
+  }
+
+  /// Notes the cells that a record with `into_deck` got, for [DeckShares].
+  private void reach(Shape shape, int rank) {
+    shape.forEach((across, station, _) -> {
+      for (Columns.Span span : frame.columns.at(across, station)) {
+        if (span.rank() == rank) {
+          frame.reaching.claim(across, station, span.bottom(), span.top(), span.part(), rank, null);
+        }
+      }
     });
   }
 

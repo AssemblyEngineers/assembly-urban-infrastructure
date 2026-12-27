@@ -22,7 +22,7 @@ import urban_infrastructure.StructureForms;
 /// the deck is left in a gap. Where the bridge cannot be laid out without its gaps, a block of the
 /// deck that two sections share may be the other one's.
 final class DeckGaps {
-  private static final Comparator<Position> ORDER =
+  static final Comparator<Position> ORDER =
       Comparator.comparingLong(Position::x)
           .thenComparingLong(Position::z)
           .thenComparingLong(Position::y);
@@ -182,7 +182,7 @@ final class DeckGaps {
     return lower(frame, List.of(Emitter.sweep(frame, columns, List.of(), List.of())));
   }
 
-  private static Map<Position, LoweredCell> lower(Frame frame, List<Form> forms) {
+  static Map<Position, LoweredCell> lower(Frame frame, List<Form> forms) {
     return frame.request.lower().apply(forms) instanceof Lowered lowered
         ? lowered.cells()
         : Map.of();

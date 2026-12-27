@@ -252,8 +252,8 @@ final class BoxReader {
   }
 
   /// Whether rock or soil lies under a piece, or the ground around it is at its height or higher:
-  /// in more than half of the columns within reach of it. The face of a cliff beside a support
-  /// raises the ground to one side of it only, and the support goes on down through the air.
+  /// in half or more of the columns within reach of it. The face of a cliff beside a support raises
+  /// the ground to one side of it only, and the support goes on down through the air.
   private boolean inGround(List<Position> piece, Box box) {
     long y = piece.getFirst().y();
     if (piece.stream().anyMatch(at -> bears(new Position(at.x(), y - 1, at.z())))) {

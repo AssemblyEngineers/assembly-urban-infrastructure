@@ -1006,7 +1006,43 @@ bridge_type low_beam {
   supports = [{ name = post part = pier every = 9 side = both across = 3 long = 1 wide = 1 rise = 3 }]
   braces = [{ brace = crossbeam from = post to = post to_side = opposite }]
 }
+bridge_type headed {
+  abutments = none
+  guides = [{ name = edge side = both }, { name = middle }]
+  sections = [
+    { section = head follows = middle up = -2 every = 9 spacing = fixed start = 4 into_deck = yes }
+  ]
+  slots = [{ name = posts follows = edge up = 1 every = 9 spacing = fixed start = 4 }]
+}
 """
+# A deck with a row under its surface, and a crosshead whose upper course lies in that row.
+HEADED_DECK = """section deck_5 {
+  bay = 1
+  at = [2, 1]
+  rows = [
+    "p...p",
+    "cdddc",
+    "ddddd"
+  ]
+}
+section head {
+  bay = 1
+  at = [2, 1]
+  rows = [
+    "ggggg",
+    "ggggg"
+  ]
+}
+"""
+
+
+def headed_kit():
+    """The plain stone kit with `HEADED_DECK` in place of its deck 5 wide."""
+    kit = (shipped_kits.KITS / "plain_stone.aekit").read_text()
+    kit = kit.replace("kit plain_stone {", "kit headed {")
+    start = kit.index("section deck_5 {")
+    end = kit.index("\n}\n", start) + 3
+    return kit[:start] + HEADED_DECK + kit[end:]
 
 
 def open_ends_and_legs_in_the_air(runtime, target):
@@ -1038,18 +1074,32 @@ def open_ends_and_legs_in_the_air(runtime, target):
 
 def a_low_beam_and_a_gap(runtime, target):
     """A beam two blocks over the road where the type asks for no more, and a deck with a gap where
-    the bridge asks for one."""
+    the bridge asks for one. On a slanted line, a crosshead with `into_deck` takes every block that
+    it shares with the deck, and fixtures take every place of a slot with `spacing`."""
     ae = runtime / "ae"
     with private_site(target) as site:
         prepare(
             site,
             OWN_TYPES
             + own("gantry", 16, "type = low_beam")
-            + own("gap", 26, "gaps = [{ from = 4 to = 5 }]", first=5, last=25),
+            + own("gap", 26, "gaps = [{ from = 4 to = 5 }]", first=5, last=25)
+            + bridge(
+                "skew",
+                (
+                    f"path = [[2, {DECK}, 4], [29, {DECK}, 10]]",
+                    "width = 5",
+                    "type = headed",
+                    'kit = "kits/headed.aekit"',
+                ),
+            )
+            + "fixtures lamps {\n  carries = skew\n  slot = posts\n  part = lamp_single\n}\n",
         )
+        (site / "data/kits/headed.aekit").write_text(headed_kit())
         inputs = selectors(site)
-        designs = {name: ("bridge.ae", BRIDGE_FILES) for name in ("gantry", "gap")}
-        solve_and_accept(ae, site, inputs, designs)
+        designs = {name: ("bridge.ae", BRIDGE_FILES) for name in ("gantry", "gap", "skew", "lamps")}
+        summaries = solve_and_accept(ae, site, inputs, designs)
+        # The slot has a place on each side at stations 4, 13, 22 and 31.
+        assert summaries["lamps"].startswith("8 of 8 places take a part."), summaries
 
         cells, _ = planned(ae, site, inputs)
         over = {z for x, y, z in cells["gantry"] if y == DECK + 3}
@@ -1057,6 +1107,14 @@ def a_low_beam_and_a_gap(runtime, target):
         deck = columns(cells["gap"], DECK)
         assert not deck & {(x, z) for x in (9, 10) for z in range(24, 29)}, sorted(deck)
         assert {(8, 26), (11, 26)} <= deck, sorted(deck)
+
+        head = "minecraft:dark_oak_planks"
+        courses = [
+            {(x, z) for (x, y, z), (_, to) in cells["skew"].items() if y == level and to == head}
+            for level in (DECK - 2, DECK - 1)
+        ]
+        # The lower course is under the deck, so it shows what the upper one has to take.
+        assert courses[0] and courses[1] == courses[0], sorted(courses[0] ^ courses[1])
 
 
 def nothing_to_bridge(runtime, target):
