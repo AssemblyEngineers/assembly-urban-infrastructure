@@ -5,12 +5,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.IntStream;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Lowering;
@@ -32,8 +32,8 @@ import urban_infrastructure.StructureForms;
 
 /// What stands at the edge of a step of a bridge's own deck. A kit may give a role of the deck's
 /// section a second one, its step role, with `_step` after the name. Where the deck steps, each
-/// block of the role that stands higher than the role does in a lower column beside it takes the
-/// step role's block, as the kit writes it. `docs/types.md` states the rule.
+/// block of the role whose own deck is higher than a deck beside it takes the step role's block, as
+/// the kit writes it. `docs/types.md` states the rule.
 ///
 /// The Engine lays a section over a station's whole stretch, and beside a bend also fills the holes
 /// between sections, so which block is of which role and which column it is in are read from its
@@ -104,11 +104,12 @@ final class StepBlocks {
                   + frame.kit()
                   + " has the role "
                   + step.text()
-                  + " and no section of it draws a role "
+                  + ", no section of it draws a role "
                   + role
-                  + ", so "
+                  + ", and the type of this bridge does not name "
                   + step.text()
-                  + " would never be drawn. Draw "
+                  + ". A role whose name ends in _step is the step role of the role named before"
+                  + " it, so a role that other structures use needs another name. Otherwise draw "
                   + role
                   + " in the deck's section, or take "
                   + step.text()
@@ -206,20 +207,11 @@ final class StepBlocks {
           .forEach((at, stepped) -> {
             LoweredCell before = plain.get(at);
             LoweredCell now = built.get(at);
-            // Where two sections share a block, the Engine can fill one of another role otherwise.
-            boolean ofTheRole =
-                before != null
-                    && !before.state().equals(stepped.state())
-                    && stepped.part().orElseThrow().content().equals(block);
-            if (!ofTheRole
-                || now == null
-                || !DeckGaps.deck(now)
-                || !now.state().equals(before.state())) {
+            if (before == null || before.state().equals(stepped.state()) || now == null) {
               return;
             }
 
-            OptionalLong lower = lowerBeside(at, surfaces);
-            if (lower.isPresent() && at.y() > lower.getAsLong() + row) {
+            if (stepsDownBeside(at, row, surfaces)) {
               Part part = now.part().orElseThrow();
               steps.put(at, Part.of(part.role(), part.tag(), block));
             }
@@ -299,41 +291,51 @@ final class StepBlocks {
     return surfaces;
   }
 
-  /// The height of the lowest deck that steps down from the deck at a block, empty where none does.
-  /// Where the line passes over itself a column holds two decks, so a column beside is read at the
-  /// height nearest to this one, and a deck further down than a step may be is another pass.
-  private OptionalLong lowerBeside(Position at, Map<Position, TreeSet<Long>> surfaces) {
-    TreeSet<Long> own = surfaces.get(column(at));
-    Long under = own == null ? null : own.floor(at.y());
-    if (under == null) {
-      return OptionalLong.empty();
-    }
-    long level = top(own, under);
-    long most = frame.request.choices().maxStep();
-    return SIDES.stream()
-        .map(side -> surfaces.get(new Position(at.x() + side.x(), 0, at.z() + side.z())))
-        .filter(Objects::nonNull)
-        .mapToLong(beside -> nearest(beside, level))
-        .filter(beside -> beside < level && level - beside <= most)
-        .min();
+  /// Whether a deck beside the deck of a block is lower than it. The block's own deck is the
+  /// highest surface of its column that the block can stand in a row of, which for a course under
+  /// the surface is over the block. The deck beside is the highest surface block that the column
+  /// beside has of the same pass.
+  ///
+  /// @param row the lowest row that the block's role is drawn in
+  private boolean stepsDownBeside(Position at, long row, Map<Position, TreeSet<Long>> surfaces) {
+    Position column = column(at);
+    TreeSet<Long> own = surfaces.get(column);
+    Long level = own == null ? null : own.floor(at.y() - row);
+    return level != null
+        && SIDES.stream()
+            .map(side -> new Position(at.x() + side.x(), 0, at.z() + side.z()))
+            .anyMatch(beside -> {
+              OptionalLong deck =
+                  surfaces.getOrDefault(beside, new TreeSet<>()).stream()
+                      .mapToLong(Long::longValue)
+                      .filter(height -> samePass(column, level, beside, height))
+                      .max();
+              return deck.isPresent() && deck.getAsLong() < level;
+            });
   }
 
-  /// The top of the unbroken run of surface blocks that holds the one at `from`.
-  private static long top(TreeSet<Long> heights, long from) {
-    long top = from;
-    while (heights.contains(top + 1)) {
-      top++;
-    }
-    return top;
+  /// Whether two decks are of one pass of the line, and not of passes over or beside each other:
+  /// whether their stations are near each other along it. Across a deck and around a bend, the
+  /// stations of columns side by side are apart by less than twice its width and a few more.
+  private boolean samePass(Position one, long level, Position other, long height) {
+    long near = 2 * (frame.right - frame.left + 1) + 16;
+    return Math.abs(station(one, level) - station(other, height)) <= near;
   }
 
-  /// Of the tops of a column's runs, the one nearest to a height, and of two as near the higher.
-  private static long nearest(TreeSet<Long> heights, long level) {
-    return heights.stream()
-        .filter(height -> !heights.contains(height + 1))
+  /// The station of a deck at a height in a column: the nearest one, with a block of height counted
+  /// as eight in plan, so that a pass further down is not taken for it.
+  private int station(Position column, long level) {
+    List<Position> stations = frame.request.line().stations();
+    return IntStream.rangeClosed(frame.first, frame.last())
+        .boxed()
         .min(
-            Comparator.<Long>comparingLong(height -> Math.abs(height - level))
-                .thenComparing(Comparator.reverseOrder()))
+            Comparator.comparingLong(station -> {
+              Position at = stations.get(station);
+              long x = at.x() - column.x();
+              long y = 8 * (at.y() - level);
+              long z = at.z() - column.z();
+              return x * x + y * y + z * z;
+            }))
         .orElseThrow();
   }
 

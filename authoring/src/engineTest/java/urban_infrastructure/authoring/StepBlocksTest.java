@@ -17,8 +17,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.engine.core.Outcome;
@@ -30,6 +33,7 @@ import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /// What stands at the edge of a step of a bridge's own deck, read from the blocks that the Engine
@@ -215,32 +219,94 @@ final class StepBlocksTest {
     assertEquals(2 * 5, changed.size());
   }
 
-  /// A level leg, a climb and a level leg that passes over the first one. The level deck beside the
-  /// lower pass is a pass of the line further down and not a step.
+  /// A tight, steep turn where a step may be of two blocks leaves a column beside the joining cells
+  /// with a surface block over and under them and none level with them. That column's deck is the
+  /// higher block, so no step is there.
   @Test
-  void aDeckFurtherDownThanAStepIsNoStep() {
-    StructureLine over =
+  void aColumnIsReadAtTheHighestBlockOfItsDeck() {
+    StructureLine winding =
         EngineSite.line(
-            List.of(
-                EngineSite.at(0, 100, 0),
-                EngineSite.at(40, 100, 0),
-                EngineSite.at(40, 110, 40),
-                EngineSite.at(20, 110, 40),
-                EngineSite.at(20, 110, -20)),
-            List.of(0L, 0L, 0L, 0L, 0L));
+            List.of(at(0, 100, 0), at(0, 128, -26), at(35, 121, -9), at(45, 132, 12)),
+            List.of(0L, 12L, 1L, 0L));
 
-    Built built = build(over, 5, ShippedKitTest.shipped("plain_stone"), 1);
+    Built built = build(winding, 5, ShippedKitTest.shipped("modern_concrete"), 2);
 
     var stepped =
         built.cells.entrySet().stream()
-            .filter(cell -> cell.getValue().state().block().equals(STEPS.get("plain_stone")))
+            .filter(cell -> "double".equals(cell.getValue().state().properties().get("type")))
             .map(Map.Entry::getKey)
             .toList();
     assertFalse(stepped.isEmpty());
     assertEquals(
+        List.of(), stepped.stream().filter(at -> built.lowerBeside(at).isEmpty()).toList());
+  }
+
+  /// A fascia and a body are courses under the surface, so the deck that a block of them belongs to
+  /// lies over it. A top slab of the fascia beside a lower deck would leave half a block of air.
+  @Test
+  void aCourseUnderTheSurfaceChangesInTheColumnsOfAStep() {
+    Kit kit = read(thick(text("plain_stone")));
+    var lines =
+        List.of(
+            path(List.of(at(0, 100, 0), at(36, 106, 0)), 0),
+            path(List.of(at(0, 100, 0), at(24, 104, 0), at(24, 110, 32)), 6));
+
+    for (StructureLine line : lines) {
+      Built built = build(line, 5, kit, 1);
+
+      var changed = new TreeSet<String>();
+      built.cells.forEach((where, cell) -> {
+        String block = cell.state().block();
+        if (block.equals("minecraft:smooth_stone") || block.equals("minecraft:glowstone")) {
+          assertTrue(built.lowerBeside(where).isPresent(), where.toString());
+          changed.add(block);
+        } else if (built.is(where, "minecraft:smooth_stone_slab", "top")) {
+          OptionalLong lower = built.lowerBeside(where);
+          assertTrue(lower.isEmpty() || where.y() < lower.getAsLong(), where.toString());
+        }
+      });
+      assertEquals(Set.of("minecraft:smooth_stone", "minecraft:glowstone"), changed);
+    }
+  }
+
+  /// A level leg, a climb and a level leg that passes over the first one, as many blocks up as
+  /// `max_step` allows a step to be. Both decks are level about the crossing, and each is a pass of
+  /// the line and not a step of the other. Where the passes are fewer blocks apart than the deck is
+  /// half as wide, the station nearest a column of the lower deck in a straight line is one of the
+  /// upper pass.
+  @ParameterizedTest
+  @CsvSource({"8, 5", "3, 9"})
+  void aDeckOfAnotherPassIsNoStep(long apart, long width) {
+    String text = text("plain_stone");
+    if (width == 5) {
+      text = thick(text);
+    }
+    Kit kit = read(text);
+    Kit without = read(text.replaceAll("(?m)^ *[a-z]+_step = .*\n", ""));
+    StructureLine over =
+        path(
+            List.of(
+                at(0, 100, 0),
+                at(40, 100, 0),
+                at(40, 100 + apart, 35),
+                at(20, 100 + apart, 35),
+                at(20, 100 + apart, -30)),
+            0);
+
+    Built before = build(over, width, without, apart);
+    Built after = build(over, width, kit, apart);
+
+    var changed =
+        after.cells.entrySet().stream()
+            .filter(
+                cell -> !cell.getValue().state().equals(before.cells.get(cell.getKey()).state()))
+            .map(Map.Entry::getKey)
+            .toList();
+    assertFalse(changed.isEmpty());
+    assertEquals(
         List.of(),
-        stepped.stream()
-            .filter(at -> Math.abs(at.x() - 20) <= 10 && Math.abs(at.z()) <= 10)
+        changed.stream()
+            .filter(at -> Math.abs(at.x() - 20) <= 8 && Math.abs(at.z()) <= 8)
             .toList());
   }
 
@@ -310,7 +376,27 @@ final class StepBlocksTest {
         assertThrows(Refusal.class, () -> build(EngineSite.straight(30, 0, 0), 7, kit, 1));
 
     String reason = refused.getMessage();
-    assertTrue(reason.contains("crub_step") && reason.contains("a role crub,"), reason);
+    assertTrue(reason.contains("no section of it draws a role crub,"), reason);
+    assertTrue(reason.contains("the type of this bridge does not name crub_step."), reason);
+    assertEquals(
+        Optional.of(TestStructure.subject("kit")), refused.stopped().stops().getFirst().subject());
+  }
+
+  /// A carried deck is the host's, so nothing of a kit is drawn at its steps.
+  @Test
+  void aCarriedDeckAsksForNoStepRole() {
+    Kit kit = variant("plain_stone", "curb_step", "crub_step = \"minecraft:stone_bricks\"");
+
+    TypeLayout layout =
+        EngineSite.lay(
+            EngineSite.builtIn("std_piers"),
+            BRIDGE,
+            EngineSite.straight(30, 5, 0),
+            TypeDeck.carried(5, 1),
+            GROUND,
+            kit);
+
+    assertFalse(layout.forms().isEmpty());
   }
 
   /// A step role whose role no section draws stops nothing where a part of the kit paints it or the
@@ -458,11 +544,11 @@ final class StepBlocksTest {
     var choices =
         new TypeRequest.Choices(
             OptionalLong.empty(),
-            java.util.Optional.empty(),
+            Optional.empty(),
             OptionalLong.empty(),
             OptionalLong.empty(),
             OptionalLong.empty(),
-            java.util.Optional.empty(),
+            Optional.empty(),
             maxStep,
             gaps);
     var request =
@@ -477,6 +563,23 @@ final class StepBlocksTest {
     TypeLayout layout =
         TypeLayout.lay(type, request.along(DeckLayout.stepped(type.spec(), request)));
     return Built.of(layout);
+  }
+
+  /// A kit with a course under the deck of 5 wide, a fascia at its edges and a body between them,
+  /// each with its step role.
+  private static String thick(String kit) {
+    String deck = "\"p...p\",\n    \"cdddc\"";
+    return kit.replace(deck, deck + ",\n    \"xyyyx\"")
+        .replace("d = deck ", "d = deck x = fascia y = body ")
+        .replace(
+            "lamp_head = ",
+            """
+            fascia = "minecraft:smooth_stone_slab[type=top]"
+                fascia_step = "minecraft:smooth_stone"
+                body = "minecraft:cobblestone"
+                body_step = "minecraft:glowstone"
+                lamp_head = \
+            """);
   }
 
   private static String text(String name) {

@@ -122,14 +122,20 @@ the foot of a wall, the lining of a tunnel and the cap of a support change heigh
 A kit may give a role of a bridge's deck section a second one, its step role, with `_step` after the
 name, such as `curb_step` beside `curb`. It says what stands at the edge where the deck steps. A curb
 that is a top slab leaves a half block of air under itself over the lower level, and a full block as
-`curb_step` closes it.
+`curb_step` closes it:
+
+```text
+curb = "minecraft:polished_andesite_slab[type=top]"
+curb_step = "minecraft:polished_andesite"
+```
 
 A column of the deck has a step where a column that shares a side with it has a lower surface, read
 from the blocks as they are built. A column that the section gives no surface has none. In such a
-column, each block of `curb` that stands higher than `curb` does in the lowest of those takes
-`curb_step`. Where the section draws the role in several rows, its lowest row counts. So over a step
-of one block the column's own curb changes, and the cell that joins the climb, level with the lower
-curb, stays. Over a step of more blocks, the joining cells above the lower curb change too.
+column, each block of `curb` takes `curb_step` where the deck it is part of is higher than the one
+beside it. Over a step of one block that is the column's own curb, and the cell that joins the climb,
+level with the lower curb, stays. Over a step of more blocks, the joining cells above the lower curb
+change too. A role under the surface, such as a fascia, changes in the same columns, since the deck
+it is part of is the one over it.
 
 * It is decided for each column, not for each station. In a bend one station has several columns at
   the outer edge, and only those beside the lower level change.
@@ -137,19 +143,24 @@ curb, stays. Over a step of more blocks, the joining cells above the lower curb 
   looks the same every way, such as a full block.
 * It is a block of the deck's edge like the one it replaces, to the check and to everything that
   stands on it. Slots keep their places.
-* Where the line passes over itself, a deck further down than `max_step` lets a step be
-  is another pass of the line and not a step.
-* A gap takes blocks away and changes none, so a block beside a gap is as on the whole deck.
+* Two decks are of one pass of the line where their places along it are close together. Where the
+  line passes over or beside itself, the deck of the other pass is no step, however near its height.
+* A gap takes blocks away and changes none, so a block beside a gap is as on the whole deck, except
+  where a brace of an arch crosses the deck.
 * Over a step of more than one block, only the blocks that the deck already has change. No block is
   added where a column has none.
 * Only a bridge with a deck of its own has it. The edge of a carried deck is the host's.
 * A kit without a step role is drawn as without this rule, and so is a level line.
-* A role whose own name ends in `_step` and that a section draws is drawn like any other. Where the
-  same section also draws the role it names before the `_step`, it is that role's step role too.
+* `_step` at the end of a role name is taken, for every role of the kit, also one that a wall or
+  another type sharing the kit uses. Where a section of a bridge's deck draws the role named before
+  the `_step`, the role is that role's step role. A role that ends in `_step` and that a section
+  draws is still drawn like any other.
 
-A step role that would never be drawn stops the solve of a bridge with a deck of its own: no section
-or part of the kit draws it, the type does not name it, and no section of the kit draws the role it
-belongs to. A section without the role is fine where another section of the kit has it.
+A step role that nothing would draw for a bridge stops the solve of one with a deck of its own: no
+section or part of the kit draws it, the bridge's type does not name it, and no section of the kit
+draws the role it belongs to. A wall or another type with the same kit may name it, and the bridge
+stops all the same, so a role that only they use needs a name that does not end in `_step`. A section
+without the role is fine where another section of the kit has it.
 
 ### Places along the line
 
