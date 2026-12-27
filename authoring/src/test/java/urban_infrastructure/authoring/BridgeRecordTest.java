@@ -730,6 +730,182 @@ final class BridgeRecordTest {
         .toList();
   }
 
+  /// A stone bridge that felled a trunk at x 16 and moved on, and a trunk of logs set where that
+  /// one stood: none of them is a log that the bridge set.
+  @Test
+  void leavesTheLogsThatSomebodySetsWhereATrunkThatItFelledStood() {
+    for (long by : new long[] {1, 2}) {
+      BridgeSite site = BridgeSite.straight("std_piers", 40);
+      trunk(site, 16, 0, 41, 66);
+      site.blocks.put(new Position(16, 67, 0), "minecraft:oak_leaves");
+      built(site);
+      moveTo(site, by);
+      site.build(site.accept(site.solved()));
+      List<Long> put =
+          LongStream.rangeClosed(41, 66)
+              .filter(y -> site.block(16, y, 0).equals("minecraft:air"))
+              .boxed()
+              .toList();
+      var log = new BlockState("minecraft:oak_log", Map.of());
+      put.forEach(y -> site.put(new Position(16, y, 0), log));
+
+      Outcome outcome = site.solve();
+
+      assertFalse(put.isEmpty(), "moved by " + by);
+      // The solve stops at a log that is in its way, and plans over none of the others.
+      if (outcome instanceof Stopped stopped) {
+        assertTrue(stopped.summary().contains("minecraft:oak_log"), stopped.summary());
+      } else {
+        site.build(site.accept((Solution) outcome));
+        assertTrue(logs(site).containsAll(put), "moved by " + by + ": " + logs(site));
+      }
+    }
+  }
+
+  /// A tree grows beside a pier. A move fells it, is never built, and another follows. By two the
+  /// move sets logs of its own where the tree stands, and by three it only fells the tree, which
+  /// stands in the way of its deck.
+  @Test
+  void leavesATreeThatGrewBesideItsPiersWhereAMoveWasNeverBuilt() {
+    for (long by : new long[] {2, 3}) {
+      long x = by == 2 ? 16 : 17;
+      BridgeSite site = built(pierInATrunk());
+      // Over the footing, which reaches the cell below.
+      trunk(site, x, 2, 42, 66);
+      site.blocks.put(new Position(x, 67, 2), "minecraft:oak_leaves");
+      moveTo(site, by);
+      site.accept(site.solved());
+      moveTo(site, 20);
+
+      site.build(site.accept(site.solved()));
+
+      assertEquals(
+          LongStream.rangeClosed(42, 66).boxed().toList(),
+          LongStream.rangeClosed(42, 66)
+              .filter(y -> site.block(x, y, 2).equals("minecraft:oak_log"))
+              .boxed()
+              .toList(),
+          "moved by " + by);
+    }
+  }
+
+  /// Once a move is built, what somebody sets where the logs of the bridge's own stood is theirs.
+  @Test
+  void leavesTheLogsThatSomebodySetsBackOnceItsMoveIsBuilt() {
+    BridgeSite site = built(pierInATrunk());
+    moveTo(site, 10);
+    site.build(site.accept(site.solved()));
+    var log = new BlockState("minecraft:oak_log", Map.of());
+    List<Long> put =
+        LongStream.rangeClosed(42, 60)
+            .filter(y -> site.block(16, y, 0).equals("minecraft:air"))
+            .boxed()
+            .toList();
+    put.forEach(y -> site.put(new Position(16, y, 0), log));
+
+    site.build(site.accept(site.solved()));
+
+    assertFalse(put.isEmpty());
+    assertTrue(logs(site).containsAll(put), logs(site).toString());
+  }
+
+  /// The trunks of a tree wider than the piers, so that most logs of the piers touch no block that
+  /// a plan wrote.
+  @Test
+  void takesItsLogsThatTouchOnlyOthersOfItsOwn() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.relaid = BridgeRecordTest::ofLogs;
+    for (long x = 15; x <= 18; x++) {
+      for (long z = -1; z <= 2; z++) {
+        trunk(site, x, z, 41, 66);
+        site.blocks.put(new Position(x, 67, z), "minecraft:oak_leaves");
+      }
+    }
+    built(site);
+    moveTo(site, 10);
+    site.accept(site.solved());
+    moveTo(site, 20);
+
+    site.build(site.accept(site.solved()));
+
+    var left = new ArrayList<Position>();
+    for (long x = 15; x <= 18; x++) {
+      for (long z = -1; z <= 2; z++) {
+        for (long y = 41; y <= 62; y++) {
+          if (site.block(x, y, z).equals("minecraft:oak_log")) {
+            left.add(new Position(x, y, z));
+          }
+        }
+      }
+    }
+    assertEquals(List.of(), left);
+  }
+
+  @Test
+  void expectsTheAirWhereALogThatSomebodyTookOutOfATrunkWas() {
+    BridgeSite site = built(pierInATrunk());
+    var at = new Position(16, 50, 0);
+    site.put(at, new BlockState("minecraft:air", Map.of()));
+    moveTo(site, 20);
+
+    Solved moved = site.accept(site.solved());
+
+    // A plan that expected the log there would not apply.
+    assertEquals(
+        List.of(),
+        moved.cells().stream()
+            .filter(cell -> cell.at().equals(at) && cell.expected() != null)
+            .filter(cell -> !cell.expected().block().equals("minecraft:air"))
+            .toList());
+  }
+
+  @Test
+  void stopsAtWaterThatSomebodySetsWhereALogOfItsOwnStoodInATrunk() {
+    BridgeSite site = built(pierInATrunk());
+    var at = new Position(16, 52, 0);
+    site.put(at, new BlockState("minecraft:water", Map.of("level", "0")));
+
+    Outcome outcome = site.solve();
+
+    assertTrue(outcome instanceof Stopped, () -> "solved: " + ((Solution) outcome).summary());
+  }
+
+  /// A trunk that lay another way than the logs of the bridge's piers is not the block that the
+  /// bridge set, so its own log goes, though an earthwork fits.
+  @Test
+  void takesItsLogFromATrunkThatLayAnotherWayThoughAnEarthworkFits() {
+    BridgeSite site = BridgeSite.straight("std_piers", 40);
+    site.relaid = BridgeRecordTest::ofLogs;
+    var lying = new BlockState("minecraft:oak_log", Map.of("axis", "x"));
+    LongStream.rangeClosed(41, 66).forEach(y -> site.plants.put(new Position(16, y, 0), lying));
+    site.blocks.put(new Position(16, 67, 0), "minecraft:oak_leaves");
+    built(site);
+    site.fittedBy.add(new Name("land"));
+    moveTo(site, 10);
+
+    site.build(site.accept(site.solved()));
+
+    assertEquals(List.of(), logs(site));
+  }
+
+  @Test
+  void keepsItsClaimOnATrunkThatTouchesABlockOfItsHostsAtAnEdge() throws IOException {
+    BridgeSite site = carrying();
+    var claims = Formation.builder();
+    trunk(site, 16, 0, 48, 57);
+    site.blocks.put(new Position(16, 58, 0), "minecraft:oak_leaves");
+    // The host's block touches the trunk at a corner only, and the crown at an edge.
+    claims.hold(17, 1, 58, 58, new BlockState("minecraft:oak_leaves", Map.of()));
+    var bytes = new ByteArrayOutputStream();
+    claims.writeTo(bytes);
+    site.roadFiles.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+    site.build(site.accept(site.solved()));
+
+    Solution again = site.solved();
+
+    assertEquals("minecraft:oak_log", claimed(again, new Position(16, 52, 0)));
+  }
+
   private static final Builder LAMPS = new Builder(new Name("lamps"), true);
 
   /// A fence that an element put into a cell, as the Engine tells it.
@@ -759,6 +935,52 @@ final class BridgeRecordTest {
     Outcome outcome = site.solve();
 
     assertTrue(outcome instanceof Solution, () -> ((Stopped) outcome).summary() + " " + site.asked);
+  }
+
+  @Test
+  void leavesTheWaterWhereAFollowersBlockStoodInIt() {
+    Position at =
+        built(overWater("std_piers")).changes().keySet().stream()
+            .filter(cell -> cell.y() >= 36 && cell.y() <= 40)
+            .min(FixtureChanges.ORDER)
+            .orElseThrow();
+    BridgeSite site = overWater("std_piers");
+    site.put(at, new BlockState("minecraft:oak_fence", Map.of("waterlogged", "true")));
+    site.builders.put(at, LAMPS);
+    built(site);
+    site.builders.clear();
+    moveTo(site, 30);
+
+    site.build(site.accept(site.solved()));
+
+    assertEquals("minecraft:water", site.block(at.x(), at.y(), at.z()));
+  }
+
+  @Test
+  void namesTheFollowersBlockThatClearingATreeWouldLeaveOnNothing() {
+    BridgeSite site = pierInATrunk();
+    var lamp = new Position(20, 65, 0);
+    fence(site, lamp, LAMPS);
+    site.stranded = (_, _) -> List.of(lamp);
+
+    Stopped stopped = site.stopped();
+
+    assertTrue(
+        stopped.summary().contains("the minecraft:oak_fence at [20, 65, 0]"), stopped.summary());
+  }
+
+  @Test
+  void namesTheFollowersBlockThatAMoveWouldLeaveOnNothing() {
+    BridgeSite site = built(BridgeSite.straight("std_piers", 40));
+    var lamp = new Position(20, 65, 10);
+    fence(site, lamp, LAMPS);
+    moveTo(site, 10);
+    site.stranded = (_, _) -> List.of(lamp);
+
+    Solution solution = site.solved();
+
+    assertTrue(
+        solution.summary().contains("the minecraft:oak_fence at [20, 65, 10]"), solution.summary());
   }
 
   @Test

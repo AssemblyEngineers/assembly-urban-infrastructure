@@ -25,6 +25,12 @@ import org.assemblyengine.extension.api.space.Position;
 /// Earthworks' history reads the world only through its problem, so this is what tells it to take a
 /// block for the one it recorded.
 record Reread(Problem problem, Map<Position, BlockState> shown) implements Problem {
+  /// The world as it was captured, for a message that names what stands in a cell which the solve
+  /// reads as something else.
+  static SnapshotWorld captured(Problem problem) {
+    return problem instanceof Reread reread ? captured(reread.problem()) : problem.world();
+  }
+
   @Override
   public SnapshotWorld world() {
     return new Shown(problem.world(), shown);

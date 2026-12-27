@@ -1627,8 +1627,13 @@ tree or a plant that has come to stand on it since is cleared like any other.
 A log of the bridge's own where a log of the same kind stood, as with piers of logs in a felled
 trunk, looks like the tree's. The bridge knows it for its own once the last plan looks built.
 Before that, after a move that was never built or a plan that was applied in part, it goes by what
-the Engine's receipts say the bridge's plans wrote, and by the blocks beside those where the trunk
-block stood already. Without the receipts such a log stays where it is.
+the Engine's receipts say the bridge's plans wrote. A plan writes nothing where the trunk block
+stood already, so such a log counts only where the last solve can still tell that the bridge set
+that block there, and a plan wrote a block beside it. It can tell where its plan sets the block
+there and was applied at least in part, or takes it out of the cell, was not applied in full and
+sets such a block somewhere else. A bridge of a kit without such logs never takes one. Any other
+log stays where it is, also one of the bridge's own from further back, and so does every such log
+without the receipts.
 
 Where such a log is the very block that the trunk had there, an earthwork that puts the tree back
 writes nothing in its cell. So while an earthwork lists the bridge in `fits`, the log stays when
@@ -2515,7 +2520,10 @@ block that stands in its way. Where an element that follows the structure did, a
 through `carries`, the structure takes the cell and the fixtures give the block up in the same
 plan. Fixtures ask the same of a cell that their host empties, so that a lamp can come down to
 where a deck was. A bridge or a wall with parts on it, or a tunnel with parts in its bore, is so
-raised, lowered or moved with one `ae solve --stale` and one plan. A part whose new place is still
+raised, lowered or moved with one `ae solve --stale` and one plan. Where that solve is accepted and
+the plan is not applied, or applied in part, the next one goes on from what stands: a cell that the
+parts' accepted solve claims, and in which the host's block still stands, is read as one that the
+host has yet to give up. A part whose new place is still
 rock or soil that the move takes out, as where a tunnel moves sideways, is skipped as
 `overlaps_built` until that plan has been applied, as parts planned with a new tunnel are. Anybody
 else's block still stops the solve and is named.

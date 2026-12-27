@@ -93,9 +93,6 @@ final class StructureRecord {
   /// and that the structure has built in all the same, as [#builtInPlace] tells.
   private final Set<Position> inPlace;
 
-  /// The cells that the last formation owes a block of a tree.
-  private final Set<Position> owedTrees = new HashSet<>();
-
   /// The block that is captured at each cell of a felled tree that has been emptied since the
   /// structure built in it. The history is shown the block that the last solve set there.
   private final Map<Position, BlockState> emptied = new HashMap<>();
@@ -167,7 +164,9 @@ final class StructureRecord {
     GroundHistory read = history(problem, replaceable);
     rewatered = rewatered(read);
     shown = turned(rewatered);
-    showFirst(read, last.map(HostSlots::cells).orElse(List.of()));
+    List<SolvedCell> lastCells = last.map(HostSlots::cells).orElse(List.of());
+    Plan plan = shownOf(lastCells);
+    showFirst(read, lastCells, plan);
     showAirWhereFilledOver(read, written);
     if (!fixtures) {
       showBuiltWhereEmptied(read, written, last);
@@ -195,7 +194,7 @@ final class StructureRecord {
     boolean built =
         written.stream().anyMatch(this::changed) && written.stream().noneMatch(this::stillAir);
     standing = built ? written : Set.of();
-    inPlace = fixtures ? Set.of() : builtInPlace(last);
+    inPlace = fixtures ? Set.of() : builtInPlace(last, plan);
   }
 
   /// Loads the record of the solve's target, or starts an empty one for a structure never solved.
@@ -335,10 +334,9 @@ final class StructureRecord {
   /// Has the history shown its first block at each claimed cell that water has taken, or that is
   /// let go. Water takes a cell of fixtures, one that the last solve set a block into water at, and
   /// one that it gave ground back in where its plan was not applied.
-  private void showFirst(GroundHistory read, List<SolvedCell> last) {
+  private void showFirst(GroundHistory read, List<SolvedCell> last, Plan plan) {
     Set<Position> gaveBack = gaveBack(last);
     Set<Position> intoWater = setIntoWater(last);
-    Plan plan = shownOf(last);
     for (Position at : originals.keySet()) {
       Optional<BlockState> there = StructureBlocks.block(problem.world(), at);
       if (there.isEmpty()) {
@@ -797,11 +795,24 @@ final class StructureRecord {
     }
     Map<Position, BlockState> set = setBy(last);
     for (Position at : gone) {
-      if (set.containsKey(at)) {
-        emptied.put(at, now(at).orElseThrow());
+      BlockState there = now(at).orElseThrow();
+      if (set.containsKey(at) && (AIR.block().equals(there.block()) || waters(last, set, at))) {
+        emptied.put(at, there);
         shown.put(at, set.get(at));
       }
     }
+  }
+
+  /// Whether the last solve's plan puts water in a cell, so that water there may be its own: in a
+  /// waterlogged block, which leaves it behind, or alone.
+  private static boolean waters(
+      Optional<HostSlots> last, Map<Position, BlockState> set, Position at) {
+    return waterlogged(set.get(at))
+        || last.get().cells().stream()
+            .anyMatch(cell ->
+                cell.at().equals(at)
+                    && cell.part() != null
+                    && WATER.block().equals(cell.part().content().block()));
   }
 
   private boolean airAsBefore(GroundHistory read, Position at) {
@@ -836,10 +847,13 @@ final class StructureRecord {
   /// The cells of the record that show the block of a tree as it was before the structure, outside
   /// [#standing], and that the structure has built in. The Engine says where the structure's plan
   /// wrote the block. A plan writes nothing where the block that the structure sets is there
-  /// already, so such a cell counts where the Engine says that a plan wrote a block beside it, or
-  /// beside another such cell that touches it. So does a cell that the last formation owes, which
-  /// the last solve had already taken for felled.
-  private Set<Position> builtInPlace(Optional<HostSlots> last) {
+  /// already, so such a cell counts only where the last solve can tell that a solve set that very
+  /// block there, and the Engine says that a plan wrote a block beside it, or beside another such
+  /// cell that touches it. The last solve can tell where its plan was built, in full or in part,
+  /// and sets the block there. Where its plan is not built, it can tell where the plan takes the
+  /// block out of the cell and sets that very block elsewhere, so that a kit without such logs
+  /// never takes one.
+  private Set<Position> builtInPlace(Optional<HostSlots> last, Plan plan) {
     List<Position> doubtful =
         originals.keySet().stream()
             .filter(at -> !standing.contains(at) && showsItsTree(at))
@@ -851,12 +865,13 @@ final class StructureRecord {
       return Set.of();
     }
 
-    Map<Position, BlockState> set = setBy(last);
+    Map<Position, BlockState> kit = setBy(last);
+    Map<Position, BlockState> set = plan == Plan.NOT_APPLIED ? Map.of() : kit;
+    Map<Position, BlockState> taken = takenBy(plan == Plan.APPLIED ? Optional.empty() : last);
+    taken.values().retainAll(new HashSet<>(kit.values()));
     var silent =
         doubtful.stream()
-            .filter(at ->
-                owedTrees.contains(at)
-                    || set.containsKey(at) && set.get(at).block().equals(first(at)))
+            .filter(at -> has(set, at) || has(taken, at))
             .collect(Collectors.toCollection(LinkedHashSet::new));
     var asked = new TreeSet<Position>(FixtureChanges.ORDER);
     asked.addAll(doubtful);
@@ -877,6 +892,21 @@ final class StructureRecord {
       }
     }
     return found;
+  }
+
+  /// Whether a plan has at a cell the very block that stands there, states and all.
+  private boolean has(Map<Position, BlockState> plan, Position at) {
+    return plan.containsKey(at) && now(at).filter(plan.get(at)::equals).isPresent();
+  }
+
+  /// The blocks that a solved file takes out of their cells and leaves empty.
+  private static Map<Position, BlockState> takenBy(Optional<HostSlots> last) {
+    var taken = new HashMap<Position, BlockState>();
+    last.ifPresent(file ->
+        file.cells().stream()
+            .filter(cell -> cell.part() == null && cell.expected() != null)
+            .forEach(cell -> taken.put(cell.at(), cell.expected())));
+    return taken;
   }
 
   /// Whether a cell holds a block of a tree, and it is the block that was there before.
@@ -948,9 +978,6 @@ final class StructureRecord {
         originals.put(at, claim.original());
         if (claim.holding() == Formation.Holding.HELD) {
           cells.add(at);
-        } else if (claim.holding() == Formation.Holding.OWED
-            && SupportBlocks.tree(claim.original())) {
-          owedTrees.add(at);
         }
       }
     }
@@ -1017,6 +1044,12 @@ final class StructureRecord {
   /// Whether a part of fixtures, and not only a run, was in a cell as the last solve set it.
   boolean hadPart(Position at) {
     return partCells.contains(at);
+  }
+
+  /// The block that the last formation claims as the one before the element at a cell that it
+  /// claims.
+  BlockState claimedAt(Position at) {
+    return originals.get(at);
   }
 
   /// Whether this is the very block, states and all, that the cell held before the structure.

@@ -205,6 +205,54 @@ final class FixtureSlotTest {
   }
 
   @Test
+  void solvesAgainWhereItsAcceptedPartStandsWhereItsHostStillDoes() {
+    var site = onALoweredWall();
+    site.builders.put(at(4, 42, 0), new Builder(new Name("arch"), false));
+    site.accept(site.solved());
+
+    // Nothing is built yet, so the host's block still stands where the accepted part goes.
+    assertTrue(FixtureSite.set(site.solvedFile(), Fixtures.PART_TAG).contains(at(4, 42, 0)));
+    // With the host back as it was, which keeps the block there, the part is no longer wanted
+    // there.
+    site.arch = wall(List.of(at(4, 42, 0)));
+    site.solved();
+  }
+
+  @Test
+  void stopsAtABlockOfAnotherElementInACellThatItsAcceptedPartClaims() {
+    var site = onALoweredWall();
+    var at = at(4, 42, 0);
+    site.builders.put(at, new Builder(new Name("arch"), false));
+    site.accept(site.solved());
+    site.blocks.put(at, "minecraft:gold_block");
+    site.builders.put(at, new Builder(new Name("posts"), false));
+
+    assertTrue(site.stopped().summary().contains("minecraft:gold_block"));
+  }
+
+  @Test
+  void aPartStaysInACellOfItsOwnThatItsHostComesToEmpty() {
+    var site = lamps(wall(List.of()), "rail");
+    site.lamps.put("to", 8L);
+    site.build(site.solved());
+    site.arch = wall(List.of(), 0, List.of(at(4, 42, 0)));
+
+    assertEquals(List.of(), FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
+  @Test
+  void aPartKeepsOutOfGroundThatItsHostTakesAway() {
+    var given = at(4, 42, 0);
+    var site = lamps(wall(List.of(), "minecraft:dirt", 0, List.of(given)), "rail");
+    site.blocks.put(given, "minecraft:dirt");
+    site.lamps.put("to", 8L);
+    site.builders.put(given, new Builder(new Name("arch"), false));
+
+    assertEquals(
+        List.of("4 0 overlaps_built"), FixtureSite.skips(site.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
+  @Test
   void aCellThatTheHostClearsCarriesNoPart() {
     var under = at(4, 40, -1);
     var wall =
@@ -534,7 +582,7 @@ final class FixtureSlotTest {
     var line = new SolvedLine(stations, 0, stations - 1, sweep, List.copyOf(rows), List.of());
     var cells = new ArrayList<SolvedCell>();
     more.forEach(at -> cells.add(new SolvedCell(at, null, added)));
-    cleared.forEach(at -> cells.add(new SolvedCell(at, stone.content(), null)));
+    cleared.forEach(at -> cells.add(new SolvedCell(at, added.content(), null)));
     var inputs = new SolvedInputs(new Name("wall_of_another"), digest("wall"));
     return SolvedWriter.write(1, inputs, null, line, cells);
   }

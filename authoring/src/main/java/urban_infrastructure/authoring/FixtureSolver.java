@@ -71,17 +71,18 @@ final class FixtureSolver implements Solver {
 
     /// Those of all cells that the parts take.
     Set<Position> laid = Set.of();
-
-    StructureRecord record;
   }
 
   @Override
   public Outcome solve(Problem problem, Job job) {
     try {
+      Map<Position, BlockState> held = heldByHost(problem);
       var first = new Reached();
-      Outcome outcome = solve(problem, Set.of(), first);
-      Set<Position> given = givenUp(problem, first);
-      return given.isEmpty() ? outcome : solve(bare(problem, given), given, new Reached());
+      Outcome outcome = solve(as(problem, held), held.keySet(), first);
+      Set<Position> given = givenUp(problem, held, first);
+      return given.size() == held.size()
+          ? outcome
+          : solve(bare(problem, given, held), given, new Reached());
     } catch (Refusal refused) {
       return refused.stopped();
     } catch (SolvedWriter.TooLarge | SolvedWriter.Unlayable unwritable) {
@@ -98,19 +99,55 @@ final class FixtureSolver implements Solver {
       List<FixtureRuns.Run> runs,
       Map<Position, Part> set) {}
 
-  /// The problem with nothing in these cells.
-  private static Problem bare(Problem problem, Set<Position> cells) {
-    var shown = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);
-    cells.forEach(at -> shown.put(at, new BlockState("minecraft:air", Map.of())));
-    return new Reread(problem, shown);
+  /// The problem that shows these blocks at their cells.
+  private static Problem as(Problem problem, Map<Position, BlockState> shown) {
+    return shown.isEmpty() ? problem : new Reread(problem, shown);
   }
 
-  /// The cells that the host empties which the fixtures may stand in all the same: those of its own
-  /// blocks that it takes down, such as a deck that comes down. The Engine says whose a block is,
-  /// and is asked only about the cells that a part would take.
-  private static Set<Position> givenUp(Problem problem, Reached first) {
+  /// The problem with nothing in these cells, but for those of `held`, which show their own blocks.
+  private static Problem bare(
+      Problem problem, Set<Position> cells, Map<Position, BlockState> held) {
+    var shown = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);
+    cells.forEach(at -> shown.put(at, new BlockState("minecraft:air", Map.of())));
+    shown.putAll(held);
+    return as(problem, shown);
+  }
+
+  /// The cells that the fixtures' last formation claims and in which a block of the host stands all
+  /// the same, each with the block that the formation claims as the first one there. So it is where
+  /// fixtures that moved down were accepted and are not built: their new places are where the
+  /// host's old blocks stand until its plan takes them away. That is no change of the ground, so
+  /// every solve reads such a cell as it was before the fixtures. The Engine says whose a block is,
+  /// and is asked only about the claimed cells that hold a block which the history does not know.
+  private static Map<Position, BlockState> heldByHost(Problem problem) {
+    var held = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);
+    if (!problem.element().has(StructureMembers.CARRIES.name())) {
+      return held;
+    }
+
+    StructureRecord record = StructureRecord.ofFixtures(problem);
+    List<Position> unknown = record.foreign(List.of(), NaturalGround.read(problem));
+    if (!unknown.isEmpty()) {
+      Name host = problem.element().element(StructureMembers.CARRIES.name());
+      problem
+          .builders(unknown.stream().sorted(FixtureChanges.ORDER).toList())
+          .forEach((at, builder) -> {
+            if (builder.element().equals(host)) {
+              held.put(at, record.claimedAt(at));
+            }
+          });
+    }
+    return held;
+  }
+
+  /// The cells that the host empties which the fixtures may stand in all the same: those of `held`,
+  /// and those of its own blocks that it takes down, such as a deck that comes down. The Engine
+  /// says whose a block is, and is asked only about the cells that a part would take.
+  private static Set<Position> givenUp(
+      Problem problem, Map<Position, BlockState> held, Reached first) {
+    var given = new LinkedHashSet<>(held.keySet());
     if (first.refused.isEmpty()) {
-      return Set.of();
+      return given;
     }
     NaturalGround ground = NaturalGround.read(problem);
     Map<Position, BlockState> taken = FixtureSpots.taken(problem);
@@ -120,21 +157,24 @@ final class FixtureSolver implements Solver {
                 taken.containsKey(at) && ground.kindOf(taken.get(at)) == NaturalGround.Kind.NONE)
             .collect(Collectors.toCollection(LinkedHashSet::new));
     if (blocks.isEmpty()) {
-      return Set.of();
+      return given;
     }
 
     var tried = new Reached();
+    var all = new LinkedHashSet<>(given);
+    all.addAll(blocks);
     try {
-      solve(bare(problem, blocks), blocks, tried);
+      solve(bare(problem, all, held), all, tried);
     } catch (Refusal refused) {
       // As far as it got, it says which cells the parts would take.
     }
-    var given = new LinkedHashSet<Position>();
+    // A record of its own, since a solve finishes the history of the one that it has.
+    StructureRecord own = StructureRecord.ofFixtures(problem);
     var asked = new ArrayList<Position>();
     blocks.stream()
         .filter(tried.laid::contains)
         .forEach(at -> {
-          if (first.record.wrote(at)) {
+          if (own.wrote(at)) {
             given.add(at);
           } else {
             asked.add(at);
@@ -155,7 +195,6 @@ final class FixtureSolver implements Solver {
 
   private static Outcome solve(Problem problem, Set<Position> given, Reached reached) {
     StructureRecord record = StructureRecord.ofFixtures(problem);
-    reached.record = record;
     SnapshotWorld before = record.before();
     FixtureSpots read = FixtureSpots.read(problem);
     FixtureSpots spots = given.isEmpty() ? read : read.givenUp(given);
@@ -222,7 +261,7 @@ final class FixtureSolver implements Solver {
 
     String summary =
         summary(element, layout, report)
-            + StructureBlocks.unsupported(problem.world(), changes.unsupported());
+            + StructureBlocks.unsupported(Reread.captured(problem), changes.unsupported());
 
     ByteBuffer formation = FixtureFormation.of(layout, world, record, problem.bounds().max().y());
     ByteBuffer file =

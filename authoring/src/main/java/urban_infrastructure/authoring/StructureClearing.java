@@ -238,7 +238,9 @@ final class StructureClearing {
             + " cannot clear its "
             + (heldByTree(context, gone, at) ? "trees" : "plants or snow")
             + ": the "
-            + block
+            // What stands there, which may be a block of a follower that the solve reads as bare.
+            + Reread.captured(context.problem())
+                .block(Math.toIntExact(at.x()), Math.toIntExact(at.y()), Math.toIntExact(at.z()))
             + " at "
             + StructureBlocks.told(at)
             + " would be left on nothing.";
