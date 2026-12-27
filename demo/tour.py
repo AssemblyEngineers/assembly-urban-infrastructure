@@ -142,7 +142,7 @@ STOPS = (
         "modern concrete",
         "ASS-219",
         (0, 135, 288, 351),
-        "Do walls, ribs and lights stay even in both bends? The mouths have no portals yet.",
+        "Do the mouths look finished? The fence and the torch before the first one have to stay.",
         (
             View("from outside", (8, 14, 296), (28, 11, 308)),
             View("inside", (34, 8, 308), (62, 10, 312), True),
@@ -157,6 +157,30 @@ STOPS = (
         (
             View("from the corner", (244, 24, 344), (206, 12, 320)),
             View("along the foot", (156, 8, 328), (204, 13, 321), True),
+        ),
+    ),
+    Stop(
+        "Slanted tunnel",
+        "plain stone",
+        "ASS-221",
+        (0, 135, 352, 463),
+        "One mouth is on a slant and the other in a bend. Do both look built on purpose?",
+        (
+            View("the slanted mouth", (8, 22, 392), (42, 12, 396)),
+            View("the mouth in the bend", (124, 22, 392), (92, 12, 408)),
+            View("inside", (50, 8, 398), (80, 10, 409), True),
+        ),
+    ),
+    Stop(
+        "Tunnel in sand and gravel",
+        "modern concrete",
+        "ASS-221",
+        (136, 271, 352, 463),
+        "Sand on this side, gravel on the other. Do the slopes and both mouths look tidy?",
+        (
+            View("the sandy mouth", (146, 24, 398), (178, 12, 408)),
+            View("the gravel mouth", (258, 24, 398), (226, 12, 408)),
+            View("inside", (190, 8, 408), (215, 10, 408), True),
         ),
     ),
 )
@@ -285,9 +309,7 @@ def functions(version, seen=()):
         "list": list_menu(version, seen),
         "click": [],
         "where": [],
-        "good": [
-            tell(text("Saved: looks good. ", "green"), text("Type in chat to add a remark."))
-        ],
+        "good": [tell(text("Saved: looks good. ", "green"), text("Type in chat to add a remark."))],
         "off": [
             tell(
                 text("Saved: something's off. ", "red"),

@@ -1,0 +1,14 @@
+# Through a ridge of sand on one side and gravel on the other, over rock.
+tunnel sand_bore {
+  path = [[142, 7, 408], [262, 7, 408]]
+  clear_width = 7
+  type = std_bored
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+earthwork sand_ridge {
+  areas = [{ box = { min = [136, -20, 368] max = [271, 60, 447] } }]
+  fits = [sand_bore]
+  cut_slope = 1
+  fill_slope = 1
+}
