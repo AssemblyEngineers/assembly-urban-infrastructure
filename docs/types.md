@@ -993,6 +993,10 @@ the two returns of a short wall, which is the ground that they hold. A wall with
 laid as its stations ask, so a quay or a barrier on a slant can keep such a notch. On broken ground the
 columns beside one another can stand at very different heights, and those steps stay.
 
+The blocks that join and close are checked as the rest of the wall is. Where somebody has put
+something in the place of one of them, a torch, a chest or a rail say, the solve stops at
+`cells_allowed` and names the cell.
+
 A wall with a column, a return or a step of its batter included, under which nothing bears stops the
 solve and gives the station. One cell of the column's stretch with nothing under it is enough, as it
 leaves out a support. Where something bears there but too high for `least_courses`, the stop names
