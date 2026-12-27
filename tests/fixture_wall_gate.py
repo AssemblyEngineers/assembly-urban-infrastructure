@@ -190,6 +190,14 @@ def under_top(cells, columns):
     return {at: block for at, block in cells.items() if (at[0], at[2]) in columns}
 
 
+def assert_built(now, walled, columns):
+    """The wall was built in every one of `columns`, and each stands on bearing."""
+    built = under_top(walled, columns)
+    missing = columns - columns_of(built).keys()
+    assert not missing, sorted(missing)[:8]
+    assert_stands(now, built)
+
+
 def the_gate_case_of_a_hollow_wall(runtime, target):
     """The wall is unbroken from its top to the rock, every column of it has at least three solid
     courses on three courses of rock, and its returns close the hollow behind it."""
@@ -247,9 +255,8 @@ def the_gate_case_of_a_wall_and_its_earthwork(runtime, target):
     elements = {"terrace": WALL, "grade": EARTHWORK}
     (front, crest, first), (_, _, last) = PROOF_CASES["wall-and-earthwork"].points["line"]
     with built_gate(runtime, target, "wall-and-earthwork", elements) as built:
-        assert_stands(built.now, under_top(built.walled(), set(
-            product((front, front + 1), range(first, last + 1))
-        )))
+        line = set(product((front, front + 1), range(first, last + 1)))
+        assert_built(built.now, built.walled(), line)
         behind = front + 2
         for z in range(first + 2, last - 1):
             was = [ground_height(built.before, x, z) for x in range(behind, behind + 15)]
@@ -276,9 +283,8 @@ def the_gate_case_of_a_wall_and_its_fill(runtime, target):
     # footing is the wall's, so a plan over the built wall warns that the earthwork skips it.
     skipped = ("AE5008",)
     with built_gate(runtime, target, "wall-and-fill", elements, skipped) as built:
-        assert_stands(built.now, under_top(built.walled(), set(
-            product((front, front + 1), range(first, last + 1))
-        )))
+        line = set(product((front, front + 1), range(first, last + 1)))
+        assert_built(built.now, built.walled(), line)
         behind = front + 2
         away = range(behind, behind + 14)
         rows = range(first + 4, last - 3)
@@ -369,12 +375,15 @@ def the_gate_case_of_the_wall_types(runtime, target):
             # Only the terraces change anything but their walls.
             earth = set(changed.values()) - blocks
             assert earth <= (EARTH if bay.type == "std_retaining" else set()), (bay.name, earth)
-            footed = {
-                column
-                for column, heights in columns_of(own).items()
-                if heights[0] <= wall_type_cases.surface(*column)
-            }
-            assert_stands(built.now, under_top(own, footed))
+            stands = set(columns_of(own))
+            if bay.type == "std_quay":
+                # The coping past its face hangs over the water and stands on nothing.
+                stands = {
+                    column
+                    for column, heights in columns_of(own).items()
+                    if heights[0] <= wall_type_cases.surface(*column)
+                }
+            assert_stands(built.now, under_top(own, stands))
             JOBS[bay.type](bay, built, own, water)
 
 
@@ -383,9 +392,12 @@ def stations(bay):
     return range(bay.points[0][0], bay.points[-1][0] + 1)
 
 
-def top_at(own, x, z):
+def top_at(bay, own, x):
     """The top of the wall at a column of its line, which a slant may leave a block to one side."""
-    return max(at[1] for at in own if at[0] == x and abs(at[2] - z) <= 1)
+    aside = 0 if bay.shape == "straight" else 1
+    heights = [at[1] for at in own if at[0] == x and abs(at[2] - bay.front(x)) <= aside]
+    assert heights, (bay.name, x)
+    return max(heights)
 
 
 def turns_back(bay, own):
@@ -402,7 +414,7 @@ def holds_a_terrace(bay, built, own, water):
     assert turns_back(bay, own), bay.name
     for x in stations(bay):
         front = bay.front(x)
-        assert top_at(own, x, front) == crest + 1, (bay.name, x)
+        assert top_at(bay, own, x) == crest + 1, (bay.name, x)
         assert ground_height(built.now, x, bay.z + 2) == 0, (bay.name, x)
         assert ground_height(built.now, x, front + 4) == 0, (bay.name, x)
     # Between the returns, behind the wall.
@@ -418,7 +430,7 @@ def holds_a_mound(bay, built, own, water):
     assert turns_back(bay, own), bay.name
     for x in stations(bay):
         front = bay.front(x)
-        assert top_at(own, x, front) == top, (bay.name, x)
+        assert top_at(bay, own, x) == top, (bay.name, x)
         assert ground_height(built.now, x, front + 4) == 0, (bay.name, x)
     crown = ground_height(built.now, bay.center, bay.z + 14)
     assert crown > top, (bay.name, crown)
@@ -434,7 +446,7 @@ def edges_a_lake(bay, built, own, water):
             (x, level, z) in water and {(x, level, z - 1), (x, level, z - 2)} & own.keys()
             for z in range(front, front + 3)
         ), (bay.name, x)
-        assert top_at(own, x, front) == wall_type_cases.SHORE_Y + 1, (bay.name, x)
+        assert top_at(bay, own, x) == wall_type_cases.SHORE_Y + 1, (bay.name, x)
 
 
 def holds_a_reservoir(bay, built, own, water):
@@ -446,7 +458,7 @@ def holds_a_reservoir(bay, built, own, water):
         behind = max(z for z in range(bay.z, front) if (x, level, z) in water)
         assert {(x, level, behind + 1), (x, level, behind + 2)} & own.keys(), (bay.name, x, behind)
     for x in stations(bay):
-        assert top_at(own, x, bay.front(x)) == wall_type_cases.DAM_TOP + 1, (bay.name, x)
+        assert top_at(bay, own, x) == wall_type_cases.DAM_TOP + 1, (bay.name, x)
     past = [
         at
         for at in water
@@ -466,7 +478,7 @@ def stands_free(bay, built, own, water):
             front = bay.front(x)
             sides = {ground_height(built.now, x, z) for z in (front - 1, front + 1)}
             assert len(sides) == 1, (bay.name, x, sides)
-            tops.append(top_at(own, x, front))
+            tops.append(top_at(bay, own, x))
             assert tops[-1] == sides.pop() + 4, (bay.name, x, tops)
         assert tops == sorted(tops) and tops[0] < tops[-1], (bay.name, tops)
         assert all(higher - lower <= 1 for lower, higher in zip(tops, tops[1:])), (bay.name, tops)

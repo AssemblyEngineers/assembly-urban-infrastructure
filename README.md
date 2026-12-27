@@ -3144,12 +3144,12 @@ a formation asks to have cleared holds only its element's blocks and the road's,
 stands and that the earthwork's bank is behind the wall, in
 [`tests/fixture_everything.py`](tests/fixture_everything.py).
 
-`planTest` builds the designs of the [wall gate](#live-gates) and of the case `wall-types` in the
-simulated world, in [`tests/fixture_wall_gate.py`](tests/fixture_wall_gate.py). It solves each in two
-sites to the same bytes, holds the water of the whole capture to the cells the case names, and solves
-each element again with the walls standing, which gives the same answer. The record of the world that
-the Engine saves before an answer is not the same as before the build, and neither is the ground the
-walls keep in their store.
+`planTest` builds the designs of the [gate of the walls](#live-gates) in the simulated world, in
+[`tests/fixture_wall_gate.py`](tests/fixture_wall_gate.py). It solves each in two sites to the same
+bytes, holds the water of the whole capture to the cells the case names, and solves each element
+again with the walls standing, which gives the same answer. Only an earthwork solved after its wall
+holds another digest of the wall. The record of the world that the Engine saves before an answer is
+not the same as before the build, and neither is the ground the walls keep in their store.
 
 `planTest` bores [tunnels](#tunnels) through ground of their own, in
 [`tests/fixture_tunnels.py`](tests/fixture_tunnels.py): straight, on a slant, curved, climbing and
@@ -3361,7 +3361,8 @@ plans build. `through-arch`, `truss`, `suspension` and `piers-in-water` are the 
 spans, and `planTest` measures the first three too: the arch's ribs, the web of the truss, the
 hangers and beams of each, and that both sides are alike. `climbing-curve` belongs to the gate of
 the fixtures, and `planTest` holds the steps of its deck and the place of every lamp on the same
-line.
+line. The cases from `hollow-wall` to `wall-types` are the gate of the walls, and `planTest` measures
+what each builds.
 
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
 ticks run with no player online, so run it after changing the harness. Its rollback is refused
