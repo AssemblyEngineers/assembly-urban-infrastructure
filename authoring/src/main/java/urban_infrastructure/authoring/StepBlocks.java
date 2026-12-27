@@ -56,6 +56,10 @@ final class StepBlocks {
 
   private final Frame frame;
 
+  /// The stations found for decks so far, each by its column with the deck's height as y. The same
+  /// few are asked for again by every role and side, and each is looked for along the whole line.
+  private final Map<Position, Integer> found = new TreeMap<>(ORDER);
+
   private StepBlocks(Frame frame) {
     this.frame = frame;
   }
@@ -318,8 +322,13 @@ final class StepBlocks {
         && SIDES.stream()
             .map(side -> new Position(at.x() + side.x(), 0, at.z() + side.z()))
             .anyMatch(beside -> {
+              TreeSet<Long> heights = surfaces.get(beside);
+              // With no block that low there is no step, whatever pass the blocks are of.
+              if (heights == null || heights.first() >= level) {
+                return false;
+              }
               OptionalLong deck =
-                  surfaces.getOrDefault(beside, new TreeSet<>()).stream()
+                  heights.stream()
                       .mapToLong(Long::longValue)
                       .filter(height -> samePass(column, level, beside, height))
                       .max();
@@ -338,15 +347,19 @@ final class StepBlocks {
   /// The station of a deck at a height in a column: the nearest one, with a block of height counted
   /// as eight in plan, so that a pass further down is not taken for it.
   private int station(Position column, long level) {
+    return found.computeIfAbsent(new Position(column.x(), level, column.z()), this::nearest);
+  }
+
+  private int nearest(Position deck) {
     List<Position> stations = frame.request.line().stations();
     return IntStream.rangeClosed(frame.first, frame.last())
         .boxed()
         .min(
             Comparator.comparingLong(station -> {
               Position at = stations.get(station);
-              long x = at.x() - column.x();
-              long y = 8 * (at.y() - level);
-              long z = at.z() - column.z();
+              long x = at.x() - deck.x();
+              long y = 8 * (at.y() - deck.y());
+              long z = at.z() - deck.z();
               return x * x + y * y + z * z;
             }))
         .orElseThrow();
