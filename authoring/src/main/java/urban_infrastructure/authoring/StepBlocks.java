@@ -316,24 +316,43 @@ final class StepBlocks {
   /// @param row the lowest row that the block's role is drawn in
   private boolean stepsDownBeside(Position at, long row, Map<Position, TreeSet<Long>> surfaces) {
     Position column = column(at);
-    TreeSet<Long> own = surfaces.get(column);
-    Long level = own == null ? null : own.floor(at.y() - row);
-    return level != null
-        && SIDES.stream()
-            .map(side -> new Position(at.x() + side.x(), 0, at.z() + side.z()))
-            .anyMatch(beside -> {
-              TreeSet<Long> heights = surfaces.get(beside);
-              // With no block that low there is no step, whatever pass the blocks are of.
-              if (heights == null || heights.first() >= level) {
-                return false;
-              }
-              OptionalLong deck =
-                  heights.stream()
-                      .mapToLong(Long::longValue)
-                      .filter(height -> samePass(column, level, beside, height))
-                      .max();
-              return deck.isPresent() && deck.getAsLong() < level;
-            });
+    Long level = ownDeck(surfaces.get(column), at.y() - row);
+    if (level == null) {
+      return false;
+    }
+    // A deck beside is a step down where the block also stands over its row of the role.
+    long below = Math.min(level, at.y() - row);
+    return SIDES.stream()
+        .map(side -> new Position(at.x() + side.x(), 0, at.z() + side.z()))
+        .anyMatch(beside -> {
+          TreeSet<Long> heights = surfaces.get(beside);
+          // With no block that low there is no step, whatever pass the blocks are of.
+          if (heights == null || heights.first() >= below) {
+            return false;
+          }
+          OptionalLong deck =
+              heights.stream()
+                  .mapToLong(Long::longValue)
+                  .filter(height -> samePass(column, level, beside, height))
+                  .max();
+          return deck.isPresent() && deck.getAsLong() < below;
+        });
+  }
+
+  /// The height of the surface that a block belongs to, or null where its column has none. It is
+  /// the highest one at or under `highest`, where the block is in a row of its role. A cell that
+  /// joins a climb of two blocks or more can hang further under its deck, and then it is the next
+  /// one over.
+  private Long ownDeck(TreeSet<Long> heights, long highest) {
+    if (heights == null) {
+      return null;
+    }
+    Long at = heights.floor(highest);
+    if (at != null) {
+      return at;
+    }
+    Long over = heights.higher(highest);
+    return over != null && over < highest + frame.request.choices().maxStep() ? over : null;
   }
 
   /// Whether two decks are of one pass of the line, and not of passes over or beside each other:

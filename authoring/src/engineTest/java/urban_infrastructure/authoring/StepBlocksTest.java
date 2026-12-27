@@ -269,6 +269,28 @@ final class StepBlocksTest {
     }
   }
 
+  /// With steps of two blocks the cells that join a fascia hang two rows under their deck, and the
+  /// lowest of them stands over the fascia of the lower column.
+  @Test
+  void aCellThatJoinsACourseUnderATallerStepChangesToo() {
+    Built built = build(EngineSite.straight(16, 32, 0), 5, read(thick(text("plain_stone"))), 2);
+
+    assertTrue(built.stepColumns() > 0);
+    assertEquals(List.of(), built.slabsOverALowerDeck("minecraft:smooth_stone_slab"));
+  }
+
+  /// A curb drawn on the deck and again under it. Its lowest row says which surface the lower one
+  /// belongs to, the one over it.
+  @Test
+  void aRoleDrawnInTwoRowsIsReadFromItsLowestOne() {
+    String deck = "\"p...p\",\n    \"cdddc\"";
+    Kit kit = read(text("plain_stone").replace(deck, "\"c...c\",\n    \"ddddd\",\n    \"c...c\""));
+
+    Built built = build(EngineSite.straight(30, 5, 0), 5, kit, 1);
+
+    assertEquals(List.of(), built.slabsOverALowerDeck("minecraft:polished_andesite_slab"));
+  }
+
   /// The blocks of a deck with a gap are those of the deck without it. Each of these put a step
   /// block where the other deck has none while the step blocks were placed on the cut deck.
   @Test
@@ -580,6 +602,17 @@ final class StepBlocksTest {
       return cell != null
           && cell.state().block().equals(block)
           && half.equals(cell.state().properties().get("type"));
+    }
+
+    /// The top slabs of a block that stand beside a lower deck, at its height or over it.
+    List<Position> slabsOverALowerDeck(String block) {
+      return cells.keySet().stream()
+          .filter(where -> is(where, block, "top"))
+          .filter(where -> {
+            OptionalLong lower = lowerBeside(where);
+            return lower.isPresent() && where.y() >= lower.getAsLong();
+          })
+          .toList();
     }
 
     long stepColumns() {
