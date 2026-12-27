@@ -480,17 +480,7 @@ public final class TypeLayout {
       cells.addAll(joins);
     }
     addLineCells(cells, braces.saved());
-    // A deck with gaps takes each block of the deck without them, its step blocks among those, so
-    // none is placed on the cut deck. That is done only where no deck without gaps can be laid.
-    Map<Position, BlockState> unstepped = Map.of();
-    Optional<TypeLayout> ungapped =
-        frame.request.choices().gaps().isEmpty() ? Optional.empty() : unbroken(frame);
-    if (ungapped.isPresent()) {
-      DeckGaps.settle(frame, ungapped.get(), line.sweep(), braces.cells(), cells);
-    } else if (frame.spec.kind() == StructureType.Kind.BRIDGE
-        && frame.request.deck() instanceof TypeDeck.Own own) {
-      unstepped = StepBlocks.set(frame, own, line.sweep(), cells);
-    }
+    Map<Position, BlockState> unstepped = settleDeck(frame, line, braces, cells);
     CheckMembers members =
         switch (frame.spec.kind()) {
           case BRIDGE -> Members.of(frame, drawn, supports, braces);
@@ -513,6 +503,25 @@ public final class TypeLayout {
         stepPart(frame),
         unstepped,
         tunnel == null ? List.of() : tunnel.mouths());
+  }
+
+  /// Settles the blocks of the deck beside its gaps and at its steps. A deck with gaps takes each
+  /// block of the deck without them, its step blocks among those, so none is placed on the cut
+  /// deck. That is done only where no deck without gaps can be laid.
+  ///
+  /// @param cells the cells saved so far, in which this replaces and adds
+  /// @return the block that each step block placed here stands in place of
+  private static Map<Position, BlockState> settleDeck(
+      Frame frame, SolvedLine line, BraceLayout braces, List<SolvedCell> cells) {
+    Optional<TypeLayout> ungapped =
+        frame.request.choices().gaps().isEmpty() ? Optional.empty() : unbroken(frame);
+    if (ungapped.isPresent()) {
+      DeckGaps.settle(frame, ungapped.get(), line.sweep(), braces.cells(), cells);
+    } else if (frame.spec.kind() == StructureType.Kind.BRIDGE
+        && frame.request.deck() instanceof TypeDeck.Own own) {
+      return StepBlocks.set(frame, own, line.sweep(), cells);
+    }
+    return Map.of();
   }
 
   /// The block of a bridge under the steps of a carried deck: that of the first support with a cap,
