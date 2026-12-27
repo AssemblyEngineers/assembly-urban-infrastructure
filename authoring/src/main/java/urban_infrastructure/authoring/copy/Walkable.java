@@ -17,7 +17,8 @@ final class Walkable {
   static NavigableSet<Position> deck(Scene scene) {
     var left = Scene.positions();
     for (Position at : scene.built().keySet()) {
-      if (!scene.built().containsKey(new Position(at.x(), at.y() + 1, at.z()))) {
+      if (scene.drawn().test(at)
+          && !scene.built().containsKey(new Position(at.x(), at.y() + 1, at.z()))) {
         left.add(at);
       }
     }

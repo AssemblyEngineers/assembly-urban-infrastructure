@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -21,10 +22,32 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param built the blocks somebody built, by position
 /// @param world what a cell of the world is, also outside the boxes
 /// @param usual the default state of each block of `built`, by its id
+/// @param drawn whether a place is in a box as it was drawn, and not under one that was read
+///   deeper. The deck is looked for and the kind of the thing is judged from those alone
 record Scene(
     NavigableMap<Position, BlockState> built,
     Function<Position, Ground> world,
-    Function<String, BlockState> usual) {
+    Function<String, BlockState> usual,
+    Predicate<Position> drawn) {
+  /// A scene of boxes that were read as they were drawn.
+  Scene(
+      NavigableMap<Position, BlockState> built,
+      Function<Position, Ground> world,
+      Function<String, BlockState> usual) {
+    this(built, world, usual, at -> true);
+  }
+
+  /// The scene with what was built in the boxes as they were drawn and nothing under them.
+  Scene above() {
+    var above = Scene.<BlockState>byPosition();
+    built.forEach((at, state) -> {
+      if (drawn.test(at)) {
+        above.put(at, state);
+      }
+    });
+    return new Scene(above, world, usual);
+  }
+
   /// The order of every collection of positions of a survey.
   static int compare(Position a, Position b) {
     int x = Long.compare(a.x(), b.x());

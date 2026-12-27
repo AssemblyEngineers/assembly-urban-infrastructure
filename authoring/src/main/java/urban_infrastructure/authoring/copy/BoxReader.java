@@ -1,14 +1,18 @@
 package urban_infrastructure.authoring.copy;
 
 import earthworks.authoring.NaturalGround;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
+import java.util.NavigableSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.LongStream;
 import org.assemblyengine.authoring.api.Job;
 import org.assemblyengine.authoring.api.SurveyProblem;
 import org.assemblyengine.extension.api.Name;
@@ -20,11 +24,14 @@ import urban_infrastructure.authoring.SupportWorld;
 
 /// Reads the boxes of a survey and parts what was built in them from the ground: what Earthworks'
 /// natural tables hold, with what grows on it, water and bedrock are the ground, and every other
-/// block was built. A box is read deeper where something built in it goes on through its floor,
-/// since a box that ends above the ground would cut the supports.
+/// block was built. A box that ends above the ground would cut the supports, so what is joined to
+/// the deck in it is followed on through its floor. Nothing else under a box is read.
 final class BoxReader {
   /// The most cells that the boxes may hold.
   static final long MOST_CELLS = 8_000_000;
+
+  /// How far around a block at the floor of a box the ground is looked at.
+  private static final int GROUND_REACH = 3;
 
   /// The stations between two looks at whether the job was cancelled.
   private static final int CHECKED = 4096;
@@ -75,6 +82,7 @@ final class BoxReader {
   /// @param floor the built blocks at the floor of the boxes that go on under it
   /// @param world the block of a cell, also outside the boxes, air where the snapshot holds none
   /// @param rock whether a block is rock to the site, as the solver takes it
+  /// @param deeper how much deeper the boxes were read than they were given, or empty
   record Read(
       Scene scene,
       List<String> notes,
@@ -83,10 +91,16 @@ final class BoxReader {
       NavigableMap<Position, String> resting,
       List<Position> floor,
       Function<Position, String> world,
-      Predicate<String> rock) {
-    /// What a stop of the survey adds of a box whose floor cuts, or nothing.
+      Predicate<String> rock,
+      String deeper) {
+    /// What a stop of the survey adds of a box that was read deeper, or nothing.
+    String depthHint() {
+      return deeper.isEmpty() ? "" : " " + deeper;
+    }
+
+    /// What a stop of the survey adds of the floors of the boxes, or nothing.
     String floorHint() {
-      return floor.isEmpty() ? "" : " " + floorCut(floor);
+      return depthHint() + (floor.isEmpty() ? "" : " " + floorCut(floor));
     }
 
     /// What a stop of the survey adds, since the notes of a summary are then never read.
@@ -114,11 +128,15 @@ final class BoxReader {
   /// The boxes as far as they lie within the site, which is what the snapshot holds of them.
   private final List<Box> drawn;
 
-  /// The drawn boxes, deeper where what is built in them goes on through their floor.
+  /// The built blocks under the drawn boxes that are read with them.
+  private final NavigableSet<Position> under;
+
+  /// The drawn boxes, each as deep as the blocks under it that are read.
   private final List<Box> boxes;
 
-  private BoxReader(SurveyProblem problem, Job job, List<Box> drawn) {
+  private BoxReader(SurveyProblem problem, Job job, List<Box> drawn, NavigableSet<Position> under) {
     this.drawn = drawn;
+    this.under = under;
     this.problem = problem;
     this.job = job;
     Setting listed = problem.setting(new Name("earthworks"), new Name("extra_natural"));
@@ -133,45 +151,161 @@ final class BoxReader {
                 || NaturalGround.soil().contains(block)
                 || growing.contains(block)
                 || extra.contains(block));
-    this.boxes = deepened(CopyStyle.watch(job, problem.boxes().getFirst()));
+    this.boxes = drawn.stream().map(this::deepened).toList();
   }
 
-  /// Each drawn box over the same area, its floor as deep as something built goes on through it. A
-  /// box stays short of that where the site ends, where the snapshot does not hold its whole area,
-  /// or where the boxes would then hold more cells than are read.
-  private List<Box> deepened(Runnable watch) {
+  /// A drawn box down to the lowest block under it that is read.
+  private Box deepened(Box box) {
+    long floor =
+        under.stream()
+            .filter(at -> inArea(box, at))
+            .mapToLong(Position::y)
+            .reduce(box.min().y(), Math::min);
+    return new Box(new Position(box.min().x(), floor, box.min().z()), box.max());
+  }
+
+  /// The built blocks under the drawn boxes that carry what is in them: found a layer at a time,
+  /// each joined to one of the layer over it, from what is joined to the deck within the boxes. It
+  /// stays short of that where the site ends, where the snapshot does not hold the whole area of a
+  /// box, or where the boxes would then hold more cells than are read.
+  private NavigableSet<Position> below(Scene scene, Runnable watch) {
+    NavigableSet<Position> joined = joined(scene);
     long cells = drawn.stream().mapToLong(BoxReader::cells).sum();
-    var deepened = new ArrayList<Box>();
+    var below = Scene.positions();
     for (Box box : drawn) {
       long area = cells(box) / (box.max().y() - box.min().y() + 1);
-      long floor = box.min().y();
-      while (floor > problem.bounds().min().y()
-          && cells + area <= MOST_CELLS
-          && goesThrough(box, floor)
-          && layerSeen(box, floor - 1)) {
+      Set<Position> layer = followed(joined, box, box.min().y());
+      for (long y = box.min().y() - 1;
+          !layer.isEmpty()
+              && y >= problem.bounds().min().y()
+              && cells + area <= MOST_CELLS
+              && layerSeen(box, y);
+          y--) {
         watch.run();
-        floor--;
+        layer = layerUnder(box, layer, y);
+        // What another box holds is read as drawn, and followed on as from that box.
+        for (Box other : drawn) {
+          if (other.min().y() == y) {
+            Set<Position> down = followed(layer, other, y);
+            layer.removeIf(at -> holds(other, at) && !down.contains(at));
+          }
+        }
+        layer.stream()
+            .filter(at -> drawn.stream().noneMatch(other -> holds(other, at)))
+            .forEach(below::add);
         cells += area;
       }
-      deepened.add(new Box(new Position(box.min().x(), floor, box.min().z()), box.max()));
     }
-    return deepened;
+    return below;
   }
 
-  /// Whether something built at a height of a box stands on something built that no drawn box
-  /// holds.
-  private boolean goesThrough(Box box, long y) {
-    for (long x = box.min().x(); x <= box.max().x(); x++) {
-      for (long z = box.min().z(); z <= box.max().z(); z++) {
-        var below = new Position(x, y - 1, z);
-        if (stands(new Position(x, y, z))
-            && drawn.stream().noneMatch(other -> holds(other, below))
-            && stands(below)) {
-          return true;
+  /// The built blocks in the drawn boxes that are joined to the deck.
+  private NavigableSet<Position> joined(Scene scene) {
+    NavigableSet<Position> joined = Scene.positions();
+    joined.addAll(Walkable.deck(scene));
+    var next = new ArrayDeque<Position>(joined);
+    while (!next.isEmpty()) {
+      Position at = next.remove();
+      for (int dy = -1; dy <= 1; dy++) {
+        for (Position side : around(at, at.y() + dy)) {
+          if (!joined.contains(side)
+              && drawn.stream().anyMatch(box -> holds(box, side))
+              && stands(side)) {
+            joined.add(side);
+            next.add(side);
+          }
         }
       }
     }
-    return false;
+    return joined;
+  }
+
+  /// The places at a height that a block joins: the one over, at or under it and the four beside
+  /// that. A block that touches by a corner of the area only, as a shaft may touch a pier, is not
+  /// joined.
+  private static List<Position> around(Position at, long y) {
+    return List.of(
+        new Position(at.x(), y, at.z()),
+        new Position(at.x() - 1, y, at.z()),
+        new Position(at.x() + 1, y, at.z()),
+        new Position(at.x(), y, at.z() - 1),
+        new Position(at.x(), y, at.z() + 1));
+  }
+
+  /// The blocks at the floor of a box that are followed down: those given, but for each piece of
+  /// them that already stands in the ground, so that a box that reaches the ground is read as
+  /// drawn.
+  private Set<Position> followed(Set<Position> blocks, Box box, long y) {
+    var left = Scene.positions();
+    blocks.stream().filter(at -> at.y() == y && holds(box, at)).forEach(left::add);
+    var followed = Scene.positions();
+    while (!left.isEmpty()) {
+      var piece = new ArrayList<Position>(List.of(left.pollFirst()));
+      for (int i = 0; i < piece.size(); i++) {
+        around(piece.get(i), y).stream().filter(left::remove).forEach(piece::add);
+      }
+      if (!inGround(piece, box)) {
+        followed.addAll(piece);
+      }
+    }
+    return followed;
+  }
+
+  /// Whether rock or soil lies under a piece, or the ground around it is at its height or higher:
+  /// in more than half of the columns within reach of it. The face of a cliff beside a support
+  /// raises the ground to one side of it only, and the support goes on down through the air.
+  private boolean inGround(List<Position> piece, Box box) {
+    long y = piece.getFirst().y();
+    if (piece.stream().anyMatch(at -> bears(new Position(at.x(), y - 1, at.z())))) {
+      return true;
+    }
+    var columns = Scene.positions();
+    for (Position at : piece) {
+      for (int dx = -GROUND_REACH; dx <= GROUND_REACH; dx++) {
+        for (int dz = -GROUND_REACH; dz <= GROUND_REACH; dz++) {
+          columns.add(new Position(at.x() + dx, y, at.z() + dz));
+        }
+      }
+    }
+    columns.removeAll(piece);
+    long high =
+        columns.stream()
+            .filter(column ->
+                LongStream.rangeClosed(y, box.max().y())
+                    .anyMatch(up -> bears(new Position(column.x(), up, column.z()))))
+            .count();
+    return high * 2 >= columns.size();
+  }
+
+  private boolean bears(Position at) {
+    Ground ground = ground(at);
+    return ground == Ground.ROCK || ground == Ground.SOIL;
+  }
+
+  /// The built blocks of a layer within a box's area that touch one of the layer over it, and those
+  /// of the layer that touch these.
+  private Set<Position> layerUnder(Box box, Set<Position> over, long y) {
+    var layer = Scene.positions();
+    var next = new ArrayDeque<Position>();
+    var from = new ArrayList<Position>(over);
+    while (!from.isEmpty() || !next.isEmpty()) {
+      Position at = from.isEmpty() ? next.remove() : from.removeLast();
+      for (Position side : around(at, y)) {
+        if (inArea(box, side) && !layer.contains(side) && stands(side)) {
+          layer.add(side);
+          next.add(side);
+        }
+      }
+    }
+    return layer;
+  }
+
+  /// Whether a place lies within the area of a box, at any height.
+  private static boolean inArea(Box box, Position at) {
+    return at.x() >= box.min().x()
+        && at.x() <= box.max().x()
+        && at.z() >= box.min().z()
+        && at.z() <= box.max().z();
   }
 
   private boolean layerSeen(Box box, long y) {
@@ -201,7 +335,20 @@ final class BoxReader {
               + " that are read. Put the box close around the structure.",
           problem.boxes().getFirst());
     }
-    return new BoxReader(problem, job, boxes).read();
+    var reader = new BoxReader(problem, job, boxes, Scene.positions());
+    Read asDrawn = reader.read();
+    NavigableSet<Position> below =
+        reader.below(asDrawn.scene(), CopyStyle.watch(job, problem.boxes().getFirst()));
+    if (below.isEmpty()) {
+      return asDrawn;
+    }
+    var deeper = new BoxReader(problem, job, boxes, below);
+    try {
+      return deeper.read();
+    } catch (Unreadable unreadable) {
+      throw new Unreadable(
+          unreadable.getMessage() + " " + deeper.deeper().orElseThrow(), unreadable.box());
+    }
   }
 
   private static Optional<Box> within(Box box, Box site) {
@@ -237,7 +384,7 @@ final class BoxReader {
               throw new Unreadable("The survey was cancelled.", box);
             }
             var at = new Position(x, y, z);
-            if (y >= drawn.get(i).min().y() || !taken(i, at)) {
+            if (y >= drawn.get(i).min().y() || under.contains(at) && !taken(i, at)) {
               take(at);
             }
           }
@@ -245,7 +392,12 @@ final class BoxReader {
       }
     }
     cut();
-    var scene = new Scene(built, this::ground, block -> usual(block).orElseThrow());
+    var scene =
+        new Scene(
+            built,
+            this::ground,
+            block -> usual(block).orElseThrow(),
+            at -> drawn.stream().anyMatch(box -> holds(box, at)));
     return new Read(
         scene,
         notes(),
@@ -254,7 +406,8 @@ final class BoxReader {
         resting,
         floor,
         at -> seen(at).orElse("minecraft:air"),
-        this::rock);
+        this::rock,
+        deeper().orElse(""));
   }
 
   /// Whether another box reads a cell that box `i` was deepened to, so that it is counted once.
@@ -274,18 +427,17 @@ final class BoxReader {
               new Position(at.x(), at.y(), at.z() - 1),
               new Position(at.x(), at.y(), at.z() + 1),
               new Position(at.x(), at.y() + 1, at.z()));
-      if (around.stream().anyMatch(this::goesOn)) {
+      if (around.stream()
+          .anyMatch(next -> boxes.stream().noneMatch(box -> holds(box, next)) && stands(next))) {
         cut.add(at);
       }
-      if (goesOn(new Position(at.x(), at.y() - 1, at.z()))) {
+      var below = new Position(at.x(), at.y() - 1, at.z());
+      if (!under.contains(below)
+          && drawn.stream().noneMatch(box -> holds(box, below))
+          && stands(below)) {
         floor.add(at);
       }
     }
-  }
-
-  /// Whether something built stands at a place outside the boxes.
-  private boolean goesOn(Position next) {
-    return boxes.stream().noneMatch(box -> holds(box, next)) && stands(next);
   }
 
   /// Whether the snapshot holds a built block at a place.
@@ -490,7 +642,7 @@ final class BoxReader {
     String what = count == 1 ? "the box, so it was" : count + " boxes, so they were";
     String upTo = count == 1 ? "" : "up to ";
     return Optional.of(
-        "What is built goes on through the floor of "
+        "What is joined to the deck goes on through the floor of "
             + what
             + " read "
             + upTo

@@ -2286,12 +2286,17 @@ two settings.
   its supports. A caller that starts the survey itself, from the command line through `ae serve`, can
   pass `kind`.
 
-A box need not reach the ground. Where something built goes on through the floor of a box, as the
-supports do under a box drawn from the deck, the survey reads that box deeper over the same area
-until nothing built goes on below it, and the summary says how much deeper. It never reads a box
-wider or higher. It stops short where the site's bounds or the snapshot end, or where the boxes
-would hold more than the 8 million blocks that are read. Where it then sees that what is built goes
-on below, the summary says that the floor of the box cuts it.
+A box need not reach the ground. Where something joined to the deck goes on through the floor of a
+box, as the supports do under a box drawn from the deck, the survey follows it down over the same
+area, a layer at a time, until nothing joined to it goes on below. It takes nothing else from under
+the box, and it looks for the deck, and judges whether the box holds a wall or a tunnel, among the
+blocks of the box as it was drawn. What already stands in the ground at the floor, with rock or soil
+under it or around it, is not followed, so a box that reaches the ground is read as drawn. A shaft,
+a tunnel or a well that a support touches under a floor above the ground is followed like a part of
+the support. The summary, and every stop, says how much deeper a box was read. The survey never
+reads a box wider or higher. It stops short where the site's bounds or the snapshot end, or where
+the boxes would hold more than the 8 million blocks that are read. Where it then sees that what is
+built goes on below, it says that the floor of the box cuts it.
 
 The survey reads the blocks in a fixed order.
 

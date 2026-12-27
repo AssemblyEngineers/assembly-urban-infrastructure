@@ -34,21 +34,27 @@ final class KindFinder {
 
   private KindFinder() {}
 
-  static Kind find(Scene scene) {
+  /// What the blocks in the boxes as they were drawn hold. Whether one of those stands on the
+  /// ground is known from all that was read, so that a box whose floor is above the ground holds
+  /// the same kind of thing as one that reaches it.
+  static Kind find(Scene read) {
+    Scene scene = read.above();
     if (scene.built().isEmpty()) {
       throw new IllegalArgumentException("a scene with nothing built has no kind");
     }
     NavigableSet<Position> layer = Walkable.deck(scene);
-    if (tunnel(scene, layer)) {
+    NavigableSet<Position> grounded = read.grounded();
+    grounded.removeIf(read.drawn().negate());
+    if (tunnel(scene, grounded, layer)) {
       return Kind.TUNNEL;
     }
-    return wall(scene, layer) ? Kind.WALL : Kind.BRIDGE;
+    return wall(scene, grounded, layer) ? Kind.WALL : Kind.BRIDGE;
   }
 
   /// Whether much of the walkable layer is in a bore: a floor on the ground with something built
   /// over it, or a roof with open air under it down to a floor that was built on the ground.
-  private static boolean tunnel(Scene scene, NavigableSet<Position> layer) {
-    var grounded = scene.grounded();
+  private static boolean tunnel(
+      Scene scene, NavigableSet<Position> grounded, NavigableSet<Position> layer) {
     var along = layer.stream().mapToLong(Position::x).summaryStatistics();
     var across = layer.stream().mapToLong(Position::z).summaryStatistics();
     boolean eastward = along.getMax() - along.getMin() >= across.getMax() - across.getMin();
@@ -99,8 +105,8 @@ final class KindFinder {
 
   /// Whether nearly every column of the built blocks stands on the ground, up to a height a person
   /// cannot step over, so that nothing is spanned.
-  private static boolean wall(Scene scene, NavigableSet<Position> layer) {
-    var grounded = scene.grounded();
+  private static boolean wall(
+      Scene scene, NavigableSet<Position> grounded, NavigableSet<Position> layer) {
     int standing = 0;
     for (Position at : layer) {
       int height = 0;

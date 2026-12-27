@@ -85,7 +85,8 @@ public final class CopyStyle {
           "The box holds what looks like a "
               + word
               + ". Copy style copies only bridges so far. If you meant a bridge, draw the box around"
-              + " it alone, with its deck and its supports.",
+              + " it alone, with its deck and its supports."
+              + read.depthHint(),
           problem);
     }
     Runnable watch = watch(job, problem.boxes().getFirst());
@@ -98,7 +99,7 @@ public final class CopyStyle {
       // What was left out of the reading may be why.
       throw new Unreadable(unreadable.getMessage() + read.hints(), unreadable.box());
     }
-    Optional<SurveyOutcome> unheld = unheld(problem, text.blocks(), scene);
+    Optional<SurveyOutcome> unheld = unheld(problem, text.blocks(), scene, read.depthHint());
     if (unheld.isPresent()) {
       return unheld.get();
     }
@@ -132,7 +133,7 @@ public final class CopyStyle {
   ///
   /// @param blocks each block with the states the kit writes of it, which is what it is judged by
   private static Optional<SurveyOutcome> unheld(
-      SurveyProblem problem, List<BlockState> blocks, Scene scene) {
+      SurveyProblem problem, List<BlockState> blocks, Scene scene, String depthHint) {
     var names = new TreeSet<String>();
     blocks.stream()
         .filter(block -> !problem.kitTakes(block))
@@ -151,7 +152,8 @@ public final class CopyStyle {
                   + name
                   + " at "
                   + BoxReader.written(first)
-                  + ". A block that joins its neighbors needs a block pack that says how.",
+                  + ". A block that joins its neighbors needs a block pack that says how."
+                  + depthHint,
               new Box(first, first)));
     }
     return stops.isEmpty()
