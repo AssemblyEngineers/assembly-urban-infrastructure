@@ -387,6 +387,69 @@ final class BridgeRuleTest {
     assertEquals("-9..-6 pier, -5 deck, -4..-1 pier", cells.column(8, 4));
   }
 
+  /// A bridge on a deck two blocks thick under its surface height, or with a rail and a girder.
+  private static TypeCells onDeck(String deck, String members, TypeRequest.Choices choices) {
+    return TypeCells.of(
+        BRIDGE,
+        "abutment = abutment " + members,
+        16,
+        TypeDeck.section(new Name(deck)),
+        TypeCells.BED,
+        choices);
+  }
+
+  @Test
+  void aSectionThatReachesIntoTheDeckTakesItsCellsUnderTheSurface() {
+    String section = "guides = [ { name = g } ] sections = [ { section = hand follows = g up = -2";
+
+    TypeCells held = onDeck("deep_5", section + " } ]", TypeRequest.Choices.none());
+    TypeCells reaching =
+        onDeck("deep_5", section + " into_deck = yes } ]", TypeRequest.Choices.none());
+
+    assertEquals("-2 hand, -1..0 deck", held.column(8, 1));
+    assertEquals("-2..-1 hand, 0 deck", reaching.column(8, 1));
+  }
+
+  @Test
+  void aSectionThatReachesIntoTheDeckTakesNeitherTheSurfaceNorWhatStandsOnIt() {
+    TypeCells cells =
+        onDeck(
+            "full_5",
+            "guides = [ { name = g }, { name = low across = -1 up = -2 part = low } ] sections = ["
+                + " { part = light follows = g across = -1 up = -2 into_deck = yes },"
+                + " { part = light follows = g across = 2 up = 1 into_deck = yes },"
+                + " { part = light follows = g across = 1 into_deck = yes },"
+                + " { part = light follows = g up = -1 into_deck = yes } ]",
+            TypeRequest.Choices.none());
+
+    assertEquals("0 deck, 1 rail", cells.column(8, 2));
+    assertEquals("-1 beam, 0 deck", cells.column(8, 1));
+    assertEquals("-1 light, 0 deck", cells.column(8, 0));
+    // A guide's cell is not the deck's to give.
+    assertEquals("-2 low, -1 beam, 0 deck", cells.column(8, -1));
+  }
+
+  @Test
+  void aGapDoesNotPutTheDeckBackWhereASectionReachedIntoIt() {
+    TypeCells cells =
+        onDeck(
+            "deep_5",
+            "floating = yes guides = [ { name = g } ]"
+                + " sections = [ { section = hand follows = g up = -2 into_deck = yes } ]",
+            new TypeRequest.Choices(
+                OptionalLong.empty(),
+                Optional.empty(),
+                OptionalLong.empty(),
+                OptionalLong.empty(),
+                OptionalLong.empty(),
+                Optional.empty(),
+                1,
+                List.of(new TypeRequest.Gap(3, 4))));
+
+    assertEquals("-2..-1 hand, 0 deck", cells.column(8, 1));
+    assertEquals("-2..-1 hand", cells.column(3, 1));
+  }
+
   /// Which of a brace and a column wins is for the Engine to say, by their tags, and the plan tests
   /// hold it to that.
   @Test

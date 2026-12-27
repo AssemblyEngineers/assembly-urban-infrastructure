@@ -613,6 +613,7 @@ block, such as a light.
 | `spacing` | `even`, `fixed` | `even` | How `every` is laid out |
 | `start` | Integer, 0 to 4096 | 0 | With `spacing = fixed`, the station of the first one's middle |
 | `long` | Integer, 1 to 64 | 1 | How many stations each one covers when it has `every` |
+| `into_deck` | `no`, `yes` | `no` | Whether it takes the place of a bridge's deck under its surface. Bridges only |
 
 A record has exactly one of `section` and `part`. One with `part` sets one block at each station it
 is drawn at, at the guide's height there, moved by `across` and `up`. It is as a section of one
@@ -633,6 +634,13 @@ spacing that a bridge sets with its `span`.
 A guide with `side = both` gets the section as it is drawn on the right and mirrored left to right on the left.
 Only the grid is mirrored, not the states of its blocks. A section whose blocks have a left and a
 right hand needs two guides, one on each side, and a kit section for each.
+
+With `into_deck = yes` a record reaches into the bridge's own deck: a cell that it and the deck
+both reach, below the row of the deck's surface, is the record's. A crosshead whose upper course
+lies in the deck is one. It never takes a cell of the surface row or of anything above it, and it
+says nothing of a carried deck, whose cells are the host's. A guide that runs inside the deck builds
+nothing there, so the record takes that cell from the deck too. A bridge's [gaps](../README.md#bridges)
+take the deck away and leave what the record had of it.
 
 A section of air clears the blocks of brace lines that it reaches, since it comes before them in
 [which cell wins](#which-cell-wins). It does not clear the [joints](#joints) of those lines, which
@@ -892,7 +900,9 @@ Where two parts of one structure reach the same cell, the first of these that ha
 6. Braces, in the order they are written
 7. The [joints](#joints) of the braces, in the order they are written
 
-So a tower passes through its cable and a crossbeam ends at the rib without either being cut.
+So a tower passes through its cable and a crossbeam ends at the rib without either being cut. A
+bridge's section with [`into_deck = yes`](#sections) goes before the deck in the cells under the
+surface.
 
 The deck of a host belongs to another element, and the Engine reports two elements that set one
 cell. So cells of a host's deck are left out of the structure, and a brace line that would take one

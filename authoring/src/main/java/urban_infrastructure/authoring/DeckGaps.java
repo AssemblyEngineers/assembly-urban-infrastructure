@@ -69,6 +69,8 @@ final class DeckGaps {
     var drawn = new TreeMap<Position, LoweredCell>(ORDER);
     drawn.putAll(lower(frame.wholeDeck));
     drawn.keySet().removeIf(frame::gapped);
+    // A section reached into the deck there, so the deck is not wanted back.
+    drawn.keySet().removeAll(frame.intoDeck);
     while (true) {
       Map<Position, LoweredCell> swept = lower(frame.columns);
       var missing = new TreeMap<Position, LoweredCell>(drawn);

@@ -24,6 +24,7 @@ final class ProposedType {
           Map.entry("bearing", List.of("rock", "ground", "none")),
           Map.entry("to_side", List.of("same", "opposite")),
           Map.entry("spacing", List.of("even", "fixed")),
+          Map.entry("into_deck", List.of("no", "yes")),
           Map.entry("where", List.of("any", "above", "below")),
           Map.entry("abutments", List.of("both", "start", "end", "none")),
           Map.entry("abutment_bearing", List.of("rock", "ground")));

@@ -37,13 +37,15 @@ final class BridgeProposal {
   /// @param trial the kit as the layout reads it
   /// @param blocks each block of the kit, with the states it is written with
   /// @param braces the braces that were found, without those written as part of a section
+  /// @param inDeck the blocks of the deck that a section draws there in the deck's place
   record Text(
       String kit,
       Map<String, String> type,
       List<String> notes,
       Kit trial,
       List<BlockState> blocks,
-      int braces) {
+      int braces,
+      List<Position> inDeck) {
     /// The text of one record of a member.
     String record(String member, int index) {
       var records = java.util.regex.Pattern.compile("\\{[^{}]*\\}").matcher(type.get(member));
@@ -125,6 +127,7 @@ final class BridgeProposal {
         cells.put(new Spot(across, head.height()), head.block());
       }
     }
+    List<Position> inDeck = inDeck(supports, crossheads);
     atSupports(supports, crossheads);
     parapet();
     parts();
@@ -144,7 +147,7 @@ final class BridgeProposal {
     if (clear < CLEAR) {
       type.put("clear_over_deck", Integer.toString(clear));
     }
-    return new Text(kit.written(name), type, notes, kit.kit(name), kit.blocks(), kept);
+    return new Text(kit.written(name), type, notes, kit.kit(name), kit.blocks(), kept, inDeck);
   }
 
   private static void put(Map<String, String> type, String member, List<String> records) {
@@ -166,6 +169,48 @@ final class BridgeProposal {
           cells.put(spot, roles.of(word, state));
         });
     kit.section("deck_" + deck.width(), cells, deck.bay());
+  }
+
+  /// Adds to the crossheads what goes up into the deck at a support of a fixed spacing: the blocks
+  /// under the deck's surface that are not the ones of its section, and that are alike at every
+  /// station of the support and at no other.
+  ///
+  /// @return where those blocks are
+  private List<Position> inDeck(
+      TypeSupports supports, Map<List<Integer>, Map<Spot, BlockState>> crossheads) {
+    var alike = new LinkedHashMap<String, List<Cell>>();
+    for (Cell cell : shape.reading().grid().all()) {
+      Spot spot = Spot.of(cell.at());
+      BlockState usual = deck.section().get(spot);
+      if (spot.dy() < 0 && usual != null && !usual.equals(cell.state())) {
+        String key = spot.o() + " " + spot.dy() + " " + Turned.written(cell.state());
+        alike.computeIfAbsent(key, k -> new ArrayList<>()).add(cell);
+      }
+    }
+
+    var fixed =
+        shape.supports().stream()
+            .filter(support -> supports.fixedSpacing(support).isPresent())
+            .map(Support::stations)
+            .toList();
+    var found = new ArrayList<Position>();
+    for (List<Cell> cells : alike.values()) {
+      List<Integer> stations = cells.stream().map(cell -> cell.at().t()).toList();
+      if (fixed.contains(stations)) {
+        Cell first = cells.getFirst();
+        crossheads
+            .computeIfAbsent(stations, key -> new TreeMap<>())
+            .put(Spot.of(first.at()), first.state());
+        cells.forEach(cell -> found.add(cell.where()));
+      }
+    }
+    return found;
+  }
+
+  /// Whether a section has a block where the deck's own section has one under its surface.
+  private boolean reaches(Map<Spot, BlockState> cells) {
+    return cells.keySet().stream()
+        .anyMatch(spot -> spot.dy() < 0 && deck.section().containsKey(spot));
   }
 
   /// A section for what stands at all the stations of a support's legs, drawn where the type draws
@@ -207,13 +252,14 @@ final class BridgeProposal {
               cells.put(new Spot(spot.o(), spot.dy() - top), roles.of(word, state)));
       String name = word + "_" + (count + 1);
       kit.section(name, cells, 1);
+      boolean reaches = reaches(found.cells());
       notes.add(
           "What stands at the stations of the supports besides them is the section "
               + name
               + " of the kit, "
               + supports
                   .fixedSpacing(support)
-                  .map(spacing -> section(name, support, spacing, top))
+                  .map(spacing -> section(name, support, spacing, top, reaches))
                   .orElseGet(() -> section(name, supports.drawn(support), top)));
     }
   }
@@ -221,7 +267,8 @@ final class BridgeProposal {
   /// Writes the record that draws a section along the whole line at the places of supports of a
   /// fixed spacing, which it follows on a line of any length, and returns what the summary says of
   /// it.
-  private String section(String name, Support support, String spacing, int height) {
+  private String section(
+      String name, Support support, String spacing, int height, boolean reaches) {
     String guide = guides.stretch(name + "_line", Fraction.NONE, new Fraction(1, 1), height);
     int thick = support.first().thick();
     sections.add(
@@ -232,6 +279,7 @@ final class BridgeProposal {
             + " "
             + spacing
             + (thick == 1 ? "" : " long = " + thick)
+            + (reaches ? " into_deck = yes" : "")
             + " }");
     return "drawn there.";
   }

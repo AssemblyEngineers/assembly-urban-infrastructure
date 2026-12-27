@@ -64,8 +64,29 @@ final class SectionLayout {
       if (record.section().isPresent()) {
         shape.join();
       }
+      if (record.intoDeck()) {
+        takeFromDeck(shape);
+      }
       shape.claim(frame.columns, rank, null, 0);
     }
+  }
+
+  /// Gives up the deck's cells below its surface that a record with `into_deck` reaches, so that
+  /// the record gets them when it claims its own. The surface row and what stands on it stay the
+  /// deck's.
+  private void takeFromDeck(Shape shape) {
+    shape.forEach((across, station, run) -> {
+      long under = frame.line(station) - 1;
+      List<Columns.Span> given =
+          frame.columns.release(
+              across,
+              station,
+              height ->
+                  height >= run.bottom()
+                      && height <= Math.min(run.top(), under)
+                      && frame.columns.rank(across, station, height) == PartClasses.DECK);
+      given.forEach(cell -> frame.intoDeck.addAll(frame.blocks(across, station, cell.bottom())));
+    });
   }
 
   /// What a record draws at a station, from its `at` cell: the section of the kit it names, or one

@@ -155,6 +155,25 @@ final class TypeRecords {
 
   /// Kit sections, or single blocks, drawn along guides.
   static Declaration sections(Name group) {
+    return sections(group, sectionFields());
+  }
+
+  /// The sections of a bridge, which can also reach into its deck.
+  static Declaration bridgeSections(Name group) {
+    var fields = sectionFields();
+    fields.add(
+        choice(
+            "into_deck",
+            facts("Into the deck", "Whether it takes the place of the deck under its surface.")
+                .choice("no", "No", "The deck keeps every cell it has.")
+                .choice("yes", "Yes", "Takes the deck's cells below the surface where it reaches.")
+                .defaultValue("no"),
+            "no",
+            "yes"));
+    return sections(group, fields);
+  }
+
+  private static List<Declaration> sectionFields() {
     var fields = new ArrayList<Declaration>();
     fields.add(
         kitSection(
@@ -187,6 +206,10 @@ final class TypeRecords {
                 .defaultValue(1),
             1,
             64));
+    return fields;
+  }
+
+  private static Declaration sections(Name group, List<Declaration> fields) {
     return records(
         "sections",
         "Section",

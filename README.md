@@ -2313,8 +2313,11 @@ The survey reads the blocks in a fixed order.
    of a bent and what is on them stay together on a line of any length. A line across the deck that
    no support holds, level and at every station of such a support and at no other, is part of that
    section and no brace, so a crosshead that reaches past its legs stays on them. At supports of an
-   even spacing it stays a brace, which on a line of another length can stand away from them. One or
-   two supports of a long span, and every support under an arch, become fractions.
+   even spacing it stays a brace, which on a line of another length can stand away from them. Where
+   such a crosshead goes up into the deck, with blocks under the surface that the deck's section has
+   otherwise at every station of those supports and at no other, they are written into the same
+   section, which then has `into_deck = yes`. One or two supports of a long span, and every support
+   under an arch, become fractions.
 
 A kit's sections and braces are turned to the way a bridge runs. What guides, supports, caps and
 walls are made of is laid as the kit writes it, so where such a block points some way (a stair, a

@@ -161,6 +161,7 @@ record TypeSpec(
   /// @param every the spacing, 0 for every station
   /// @param fixed whether the places stand exactly `every` apart from `start`, not evenly
   /// @param start the station of the first one's middle when `fixed`, 0 otherwise
+  /// @param intoDeck whether it takes a bridge's own deck's cells below the surface
   record Drawn(
       Optional<Name> section,
       Optional<Name> part,
@@ -170,7 +171,8 @@ record TypeSpec(
       long every,
       boolean fixed,
       long start,
-      long thick) {}
+      long thick,
+      boolean intoDeck) {}
 
   /// When a brace is laid, by the heights of its ends.
   enum Where {

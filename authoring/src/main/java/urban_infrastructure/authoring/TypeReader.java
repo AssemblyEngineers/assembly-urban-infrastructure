@@ -62,7 +62,7 @@ final class TypeReader {
             kind,
             supports,
             guides,
-            sections(type),
+            sections(type, bridge),
             braces(type, kind),
             slots(type),
             maxSpan,
@@ -335,7 +335,7 @@ final class TypeReader {
         TypeSpec.Join.values()[fields.choice("join", 0)]);
   }
 
-  private static List<TypeSpec.Drawn> sections(TypeFields type) {
+  private static List<TypeSpec.Drawn> sections(TypeFields type, boolean bridge) {
     var sections = new ArrayList<TypeSpec.Drawn>();
     int count = type.count("sections");
     for (int i = 0; i < count; i++) {
@@ -358,7 +358,8 @@ final class TypeReader {
               every,
               fields.choice("spacing", 0) == 1,
               fields.integer("start", 0, 0, SPACING),
-              fields.integer("long", 1, 1, 64)));
+              fields.integer("long", 1, 1, 64),
+              bridge && fields.choice("into_deck", 0) == 1));
     }
     return sections;
   }

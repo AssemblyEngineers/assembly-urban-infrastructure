@@ -192,4 +192,66 @@ class CopyBentTest {
     assertFalse(text.kit().contains("crosshead"), text.kit());
     assertEquals(List.of(10, 20, 30), stations(bridge(site, 40), 40, 5, 0));
   }
+
+  /// Bents whose crosshead is two courses high, the upper one in the lower course of the deck.
+  private static SurveySite intoTheDeck(int... stations) {
+    var site = new SurveySite().fill(box(0, -8, -8, 40, 0, 8), "stone");
+    site.fill(box(0, 7, -4, 40, 8, 4), "smooth_stone");
+    for (int x : stations) {
+      site.fill(box(x, 1, -3, x, 5, -2), "stone_bricks");
+      site.fill(box(x, 1, 2, x, 5, 2), "stone_bricks");
+      site.fill(box(x, 6, -3, x, 7, 2), "polished_deepslate");
+    }
+    return site.surveyed(box(0, -8, -8, 40, 16, 8));
+  }
+
+  /// The stations at which a bridge has a block of a name at a height and an offset.
+  private static List<Integer> of(
+      BridgeTrial.Result bridge, int length, int y, int across, String block) {
+    return stations(bridge, length, y, across).stream()
+        .filter(station ->
+            bridge.cells().get(new Position(station, y, across)).toString().contains(block))
+        .toList();
+  }
+
+  @Test
+  void aCrossheadThatGoesUpIntoTheDeckIsDrawnThereAsWell() {
+    var site = intoTheDeck(5, 17, 29);
+
+    var proposal = (SurveyProposal) site.survey();
+    var text = written(site);
+
+    assertTrue(text.type().get("sections").contains("into_deck = yes"), text.type().toString());
+    assertFalse(proposal.summary().contains("Blocks of the deck"), proposal.summary());
+    for (int length : new int[] {40, 61}) {
+      var bridge = bridge(site, length);
+      var bents = stations(bridge, length, 3, -3);
+      for (int y : new int[] {6, 7}) {
+        assertEquals(bents, of(bridge, length, y, 0, "deepslate"), length + " at " + y);
+      }
+      // The deck keeps its surface, and its lower course between the bents.
+      assertTrue(of(bridge, length, 8, 0, "deepslate").isEmpty(), "" + length);
+      assertEquals(length + 1 - bents.size(), of(bridge, length, 7, 0, "smooth_stone").size());
+    }
+  }
+
+  @Test
+  void aCrossheadUnderTheDeckSaysNothingOfIt() {
+    var text = written(across(bents(), 5, 5, 6, 17, 18, 29, 30));
+
+    assertFalse(text.type().get("sections").contains("into_deck"), text.type().toString());
+  }
+
+  @Test
+  void blocksInTheDeckThatAreNotAtJustTheSupportsStayTheDecks() {
+    // Another block at the three bents and halfway between the first two besides.
+    var site = intoTheDeck(5, 17, 29);
+    site.fill(box(11, 7, -3, 11, 7, 2), "polished_deepslate");
+
+    var proposal = (SurveyProposal) site.survey();
+    var text = written(site);
+
+    assertFalse(text.type().toString().contains("into_deck"), text.type().toString());
+    assertTrue(proposal.summary().contains("Blocks of the deck"), proposal.summary());
+  }
 }

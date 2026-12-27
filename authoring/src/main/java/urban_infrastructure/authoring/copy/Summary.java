@@ -27,17 +27,17 @@ final class Summary {
   static Written of(
       Shape shape,
       String name,
-      int braces,
+      BridgeProposal.Text text,
       List<String> notes,
       BridgeComparison compared,
       BoxReader.Read read) {
     var summary = new Summary();
     summary.lacking(shape, compared);
-    summary.found(shape, name, braces);
+    summary.found(shape, name, text.braces());
     summary.compared(compared);
     notes.stream().distinct().forEach(summary.lines::add);
     summary.curved(shape);
-    summary.differing(shape);
+    summary.differing(shape, text.inDeck());
     summary.others(shape);
     summary.aside(shape, compared);
     summary.unplaced(shape, compared);
@@ -215,8 +215,11 @@ final class Summary {
     }
   }
 
-  private void differing(Shape shape) {
-    List<Position> differing = shape.reading().differing();
+  /// @param drawn the blocks of the deck that a section of the type draws as they are
+  private void differing(Shape shape, List<Position> drawn) {
+    var covered = new java.util.HashSet<>(drawn);
+    List<Position> differing =
+        shape.reading().differing().stream().filter(at -> !covered.contains(at)).toList();
     if (!differing.isEmpty()) {
       place(
           "Blocks of the deck that are not the one the section has at their place: "

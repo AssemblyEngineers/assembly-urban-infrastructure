@@ -50,7 +50,7 @@ final class TypeKinds {
             TypeRecords.bridgeSupports(SHAPE),
             TypeRecords.bridgeGuides(SHAPE),
             TypeRecords.points(SHAPE),
-            TypeRecords.sections(SHAPE),
+            TypeRecords.bridgeSections(SHAPE),
             TypeRecords.bridgeBraces(SHAPE),
             TypeRecords.slots(SHAPE, TypeRecords.GUIDE_OR_SUPPORT),
             integer(

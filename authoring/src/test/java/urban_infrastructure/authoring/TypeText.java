@@ -56,7 +56,8 @@ final class TypeText {
           "abutments", List.of("both", "start", "end", "none"),
           "abutment_bearing", List.of("rock", "ground"),
           "bearing", List.of("rock", "ground", "none"),
-          "floating", List.of("no", "yes"));
+          "floating", List.of("no", "yes"),
+          "into_deck", List.of("no", "yes"));
 
   private static final List<String> LAYER_SIDES = List.of("all", "roof", "walls", "floor");
 
