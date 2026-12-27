@@ -370,6 +370,7 @@ public final class TypeLayout {
     tunnel.build();
     List<Position> clear = withTheDeck(frame, tunnel.space());
     leaveTheRoad(frame, clear);
+    tunnel.leaveTheWayIn(clear);
     new SectionLayout(frame, guides, tunnel::clear, new TreeSet<>(clear)).lay();
     return finish(frame, guides, List.of(), null, null, tunnel, clear, Map.of());
   }

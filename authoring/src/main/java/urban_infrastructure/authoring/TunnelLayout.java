@@ -4,6 +4,7 @@ import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,11 @@ final class TunnelLayout {
 
   /// The portals that were built, in the order of their ends.
   private final List<Built> built = new ArrayList<>();
+
+  /// The blocks of the way in at the near end and at the far one.
+  private List<Position> nearWay = List.of();
+
+  private List<Position> farWay = List.of();
 
   /// A portal as it was built at one end, with offsets from the line and heights from the line's.
   ///
@@ -109,17 +115,22 @@ final class TunnelLayout {
   /// The blocks of the clear space, which nothing of the tunnel takes. They are read from the
   /// Engine's lowering, which also fills the holes beside a bend between offsets side by side.
   List<Position> space() {
+    return space(frame.first, frame.last());
+  }
+
+  /// The blocks of the clear space of the stations from one to another, at the Engine's lowering.
+  private List<Position> space(int from, int to) {
     var space = new Columns();
     var stone = new BlockState("minecraft:stone", Map.of());
     Part part = Part.of(frame.request.roles().body(), PartClasses.tag(PartClasses.LINING), stone);
-    for (int station = frame.first; station <= frame.last(); station++) {
+    for (int station = from; station <= to; station++) {
       for (long across = frame.left; across <= frame.right; across++) {
         int bottom = Math.toIntExact(floor(station));
         int top = Math.toIntExact(crown(station));
         space.claim(across, station, bottom, top, part, PartClasses.LINING, null);
       }
     }
-    var sweep = Emitter.sweep(frame, space, List.of(), List.of());
+    var sweep = Emitter.sweep(frame, space, from, to, List.of(), List.of());
     if (frame.request.lower().apply(List.of(sweep)) instanceof Lowered lowered) {
       return lowered.cells().keySet().stream()
           .sorted(
@@ -130,6 +141,30 @@ final class TunnelLayout {
     }
     throw frame.stop(
         "clear_height", -1, "clear_height", "the clear space reaches outside the site");
+  }
+
+  /// Leaves each mouth its way in: what is clear space on the line just past an open end takes no
+  /// lining, portal or closing block, though on a bend or a slant those of the end reach it.
+  ///
+  /// @param clear the blocks of the clear space
+  void leaveTheWayIn(List<Position> clear) {
+    int reach = Closing.reach(frame.right - frame.left + 1);
+    int stations = frame.request.line().stations().size();
+    var taken = new HashSet<Position>(clear);
+    if (ends.near() && frame.first > 0) {
+      nearWay =
+          space(Math.max(0, frame.first - reach), frame.first - 1).stream()
+              .filter(at -> !taken.contains(at))
+              .toList();
+    }
+    if (ends.far() && frame.last() < stations - 1) {
+      farWay =
+          space(frame.last() + 1, Math.min(stations - 1, frame.last() + reach)).stream()
+              .filter(at -> !taken.contains(at))
+              .toList();
+    }
+    frame.reserved.addAll(nearWay);
+    frame.reserved.addAll(farWay);
   }
 
   /// The box that the clear space and the rows of a carried deck make, which the first layer goes
@@ -211,7 +246,8 @@ final class TunnelLayout {
               portal.across().left(),
               portal.across().right(),
               portal.inside().top(),
-              mouth));
+              mouth,
+              new LinkedHashSet<>(portal.sign() < 0 ? nearWay : farWay)));
     }
     return mouths;
   }

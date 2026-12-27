@@ -192,10 +192,18 @@ public record CheckBore(
   /// @param end the line's cell there
   /// @param dx the way out of the end along x
   /// @param dz the way out of the end along z
-  public record Mouth(Position end, long dx, long dz) {
-    /// Refuses a mouth without a cell.
+  /// @param way the cells of the clear space on the line just past the end, which on a bend do not
+  ///   all lie that way from it
+  public record Mouth(Position end, long dx, long dz, Set<Position> way) {
+    /// Refuses a mouth without a cell, and copies the way in.
     public Mouth {
       Objects.requireNonNull(end, "a mouth is at a cell");
+      way = Collections.unmodifiableSet(new LinkedHashSet<>(way));
+    }
+
+    /// An end with nothing of its way in that the way out does not tell.
+    public Mouth(Position end, long dx, long dz) {
+      this(end, dx, dz, Set.of());
     }
   }
 }

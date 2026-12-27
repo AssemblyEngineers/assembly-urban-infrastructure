@@ -218,6 +218,19 @@ final class TunnelPortalSolveTest {
   }
 
   @Test
+  void aTreeInTheWayInIsFelledWhole() {
+    BridgeSite site = cliff();
+    for (long y = 65; y <= 78; y++) {
+      site.blocks.put(new Position(7, y, 0), "minecraft:oak_log");
+    }
+    site.blocks.put(new Position(7, 79, 0), "minecraft:oak_leaves");
+
+    Solution solution = solved(site);
+
+    assertTrue(solution.summary().contains("Trees felled: 1."), solution.summary());
+  }
+
+  @Test
   void aCarriedRoadOverLowerGroundOutsideThePortalsIsTold() {
     for (long ground : new long[] {63, 62}) {
       BridgeSite site = cliff();

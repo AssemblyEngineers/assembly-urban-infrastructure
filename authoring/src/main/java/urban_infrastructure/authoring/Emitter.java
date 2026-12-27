@@ -38,6 +38,12 @@ final class Emitter {
 
   /// The walked sweep that gives the cells of some columns, over the structure's stations.
   static Form.Sweep sweep(Frame frame, Columns columns, List<Slot> slots, List<Brace> braces) {
+    return sweep(frame, columns, frame.first, frame.last(), slots, braces);
+  }
+
+  /// As [#sweep(Frame, Columns, List, List)], over the stations of the line from one to another.
+  static Form.Sweep sweep(
+      Frame frame, Columns columns, int from, int to, List<Slot> slots, List<Brace> braces) {
     // Nothing may have asked for the line of an offset yet, and asking is what stops the solve when
     // the Engine could not lay it.
     for (long across : columns.offsets()) {
@@ -46,7 +52,7 @@ final class Emitter {
     int stations = frame.walk.stations();
     var sections = new ArrayList<List<Section>>(stations);
     for (int station = 0; station < stations; station++) {
-      boolean inside = station >= frame.first && station <= frame.last();
+      boolean inside = station >= from && station <= to;
       sections.add(inside ? checked(frame, columns.sections(station)) : List.of());
     }
 
@@ -58,8 +64,8 @@ final class Emitter {
         keyed[station - 1] = true;
       }
     }
-    if (frame.last() < stations - 1) {
-      keyed[frame.last() + 1] = true;
+    if (to < stations - 1) {
+      keyed[to + 1] = true;
     }
 
     var keys = new ArrayList<Key>();

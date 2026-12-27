@@ -16,6 +16,8 @@ import org.assemblyengine.extension.api.space.Position;
 /// @param roof the height of the highest block of the lining, from the line's
 /// @param mouth the cells of the clear space at the station and a block out of it, none of which
 ///   the portal may take
+/// @param way the cells of the clear space on the line just past the portal that are not the
+///   tunnel's own, which nothing of the tunnel takes and the solve empties
 record TunnelMouth(
     int station,
     int sign,
@@ -24,8 +26,10 @@ record TunnelMouth(
     long portalLeft,
     long portalRight,
     long roof,
-    Set<Position> mouth) {
+    Set<Position> mouth,
+    Set<Position> way) {
   TunnelMouth {
     mouth = Collections.unmodifiableSet(new LinkedHashSet<>(mouth));
+    way = Collections.unmodifiableSet(new LinkedHashSet<>(way));
   }
 }

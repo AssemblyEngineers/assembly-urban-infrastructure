@@ -2104,6 +2104,9 @@ The tunnel's `formation` asks an earthwork that lists it in `fits` for:
 * At a covered end, the earthwork fills behind the portal. The floor level before it keeps that fill
   out of the mouth.
 
+The tunnel also empties the way in just past each mouth. Without an earthwork there is a short notch
+there.
+
 A tunnel that leaves out an approach of its own choice still answers for a road that asks to be
 carried over it. Where the road is over lower ground there, the review names the stations: an
 earthwork that fits the tunnel fills under the deck.

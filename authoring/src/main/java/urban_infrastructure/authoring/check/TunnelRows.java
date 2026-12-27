@@ -204,7 +204,8 @@ final class TunnelRows {
         .anyMatch(mouth -> {
           long x = next.x() - mouth.end().x();
           long z = next.z() - mouth.end().z();
-          return Math.max(Math.abs(x), Math.abs(z)) <= reach && x * mouth.dx() + z * mouth.dz() > 0;
+          return mouth.way().contains(next)
+              || Math.max(Math.abs(x), Math.abs(z)) <= reach && x * mouth.dx() + z * mouth.dz() > 0;
         });
   }
 

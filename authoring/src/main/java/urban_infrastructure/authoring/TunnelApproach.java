@@ -238,6 +238,12 @@ final class TunnelApproach {
   /// that station's height.
   private static void add(
       Map<Position, Long> columns, StructureLine line, long wide, int one, int other) {
+    // A tight bend may not hold the band, which is as wide on each side as the portal's wider one.
+    var level = line.corners().stream().map(at -> new Position(at.x(), 0, at.z())).toList();
+    var path = new Path(level, line.radii(), Path.Laying.WALKED);
+    if (!path.fitsAt(-wide) || !path.fitsAt(wide)) {
+      throw Walk.unlayable(path.fitsAt(-wide) ? wide : -wide, line.corners());
+    }
     List<Path.BandCell> band = line.line().cells(2 * wide + 1);
     int first = Math.min(one, other);
     int last = Math.max(one, other);

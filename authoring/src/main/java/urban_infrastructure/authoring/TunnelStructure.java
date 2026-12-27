@@ -120,6 +120,10 @@ final class TunnelStructure extends StructureDesign {
   /// The clear space, empty until the layout is laid.
   private List<Position> bore = List.of();
 
+  /// The bore and the way in at each mouth, where the ground over a mouth on a slant or a bend
+  /// would else be kept in front of it.
+  private List<Position> emptied = List.of();
+
   /// What the last solve asked of an earthwork.
   private final TunnelCover.Asked asked;
 
@@ -382,12 +386,17 @@ final class TunnelStructure extends StructureDesign {
   protected TypeLayout lay() {
     layout = TypeLayout.lay(type, request, stretch.ends());
     bore = layout.clear();
+    emptied =
+        Stream.concat(
+                bore.stream(), layout.mouths().stream().flatMap(mouth -> mouth.way().stream()))
+            .distinct()
+            .toList();
     return layout;
   }
 
   @Override
   List<Position> emptied() {
-    return bore;
+    return emptied;
   }
 
   /// What the game makes and hardly anybody builds with. The tunnel takes these as it takes rock,
@@ -402,10 +411,10 @@ final class TunnelStructure extends StructureDesign {
     return Stream.concat(ALSO_NATURAL.stream(), VanillaTraits.foliage().stream().sorted()).toList();
   }
 
-  /// A tree that reaches into the bore is felled whole.
+  /// A tree that reaches into the bore or a way in is felled whole.
   @Override
   List<Position> headroom() {
-    return bore;
+    return emptied;
   }
 
   @Override
@@ -442,7 +451,7 @@ final class TunnelStructure extends StructureDesign {
         new CheckBore(
             columns,
             tunnel.clearHeight(),
-            List.of(mouth(line.first(), -1), mouth(line.last(), 1)),
+            List.of(mouth(layout, line.first(), -1), mouth(layout, line.last(), 1)),
             width + 2,
             minCover,
             planned,
@@ -460,6 +469,9 @@ final class TunnelStructure extends StructureDesign {
     var taken = new LinkedHashSet<Position>();
     layout.clear().forEach(at -> taken.add(new Position(at.x(), 0, at.z())));
     carried.whole().forEach(at -> taken.add(new Position(at.x(), 0, at.z())));
+    layout
+        .mouths()
+        .forEach(mouth -> mouth.way().forEach(at -> taken.add(new Position(at.x(), 0, at.z()))));
     Supports.Walked walk = Supports.walked(line, problem::lower, request.roles());
     TypeSpec.Tunnel tunnel = type.spec().tunnel();
     long width = TunnelPortals.width(request, tunnel);
@@ -540,9 +552,15 @@ final class TunnelStructure extends StructureDesign {
 
   /// The end at a station, `out` being -1 at the near one and 1 at the far one, with the way out of
   /// it as the layout takes it.
-  private CheckBore.Mouth mouth(int station, int out) {
+  private CheckBore.Mouth mouth(TypeLayout layout, int station, int out) {
     Closing.End end = Closing.end(line, station, out);
-    return new CheckBore.Mouth(end.at(), end.dx(), end.dz());
+    Set<Position> way =
+        layout.mouths().stream()
+            .filter(mouth -> mouth.sign() == out)
+            .findFirst()
+            .map(TunnelMouth::way)
+            .orElse(Set.of());
+    return new CheckBore.Mouth(end.at(), end.dx(), end.dz(), way);
   }
 
   @Override

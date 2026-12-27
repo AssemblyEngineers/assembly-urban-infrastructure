@@ -58,6 +58,7 @@ final class TunnelPortalCover {
         }
       }
     }
+    cover.removeAll(mouth.way());
     Optional<CheckMembers.Wall> wall =
         headwall
             ? Optional.of(
