@@ -628,7 +628,8 @@ is `start` stations from the first station of the structure and each next one is
 further, a place where the whole of its `long` stations would reach past either end has none, and of
 an even `long` the station at `start` is the earlier of the two middle ones. So a section with the
 `every`, `spacing`, `start` and `long` of a fixed support stands at the places that the type wants
-that support, on a line of any length. It does not follow a support that the solve moves, or a
+that support, on a line of any length. `long` left out is 2 for a support and 1 for a section, so
+such a section writes it. It does not follow a support that the solve moves, or a
 spacing that a bridge sets with its `span`.
 
 A guide with `side = both` gets the section as it is drawn on the right and mirrored left to right on the left.

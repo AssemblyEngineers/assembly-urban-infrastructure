@@ -2314,7 +2314,11 @@ The survey reads the blocks in a fixed order.
 5. Spacings and fractions of the span are recovered. A support at every n stations stays `every`,
    with `spacing = fixed` and `start` where the supports stand a fixed distance apart that no even
    spacing gives. A fixed spacing goes on to the end of the line. Where room is left past the last
-   support that was found, the copy stands another there and the summary names its station. Supports
+   support that was found, the copy stands another there and the summary names its station. Where
+   the copy could not be built with that further support, the fixed spacing is not used, and the
+   supports are moved to an even one. Each leg is written by itself, at its fraction of the length,
+   where the legs of a bent have room for different numbers of those further places, and where their
+   lengths differ from odd to even and no one distance stands them where they were found. Supports
    whose middles stand at the same stations are written with the same places,
    and a section of the kit at supports of a fixed spacing is written with that spacing, so the legs
    of a bent and what is on them stay together on a line of any length. A line across the deck that

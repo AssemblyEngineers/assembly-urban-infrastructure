@@ -323,4 +323,87 @@ class CopyBentTest {
     assertTrue(proposal.summary().contains("spacing = fixed"), proposal.summary());
     assertFalse(proposal.summary().contains("where none was found"), proposal.summary());
   }
+
+  /// Bents from each of these stations on a line of `length`, the left leg `left` stations long and
+  /// the right one `right`, each reaching the same way about the station given.
+  private static SurveySite unlike(int length, int left, int right, int... middles) {
+    var site = new SurveySite().fill(box(0, -8, -8, length, 0, 8), "stone");
+    site.fill(box(0, 8, -4, length, 8, 4), "smooth_stone");
+    for (int middle : middles) {
+      int from = middle - (left - 1) / 2;
+      site.fill(box(from, 1, -3, from + left - 1, 7, -3), "stone_bricks");
+      int other = middle - (right - 1) / 2;
+      site.fill(box(other, 1, 2, other + right - 1, 7, 2), "stone_bricks");
+    }
+    return site.surveyed(box(0, -8, -8, length, 16, 8));
+  }
+
+  /// The stations of legs of `thick` about each of these.
+  private static List<Integer> legs(int thick, int... middles) {
+    return IntStream.of(middles)
+        .flatMap(middle -> IntStream.range(middle - (thick - 1) / 2, middle + thick / 2 + 1))
+        .boxed()
+        .toList();
+  }
+
+  @Test
+  void legsOfAnOddAndAnEvenLengthAreNotMovedApart() {
+    int[] middles = {8, 16, 24, 32, 40, 49, 57};
+
+    var bridge = bridge(unlike(62, 2, 3, middles), 62);
+
+    assertEquals(legs(2, middles), stations(bridge, 62, 3, -3));
+    assertEquals(legs(3, middles), stations(bridge, 62, 3, 2));
+  }
+
+  @Test
+  void aLegWithRoomForOneMoreThanTheOtherOfItsBentStandsNoneWhereNoneWasFound() {
+    var bridge = bridge(unlike(34, 2, 1, 6, 13, 20, 27), 34);
+
+    assertEquals(legs(2, 6, 13, 20, 27), stations(bridge, 34, 3, -3));
+    assertEquals(legs(1, 6, 13, 20, 27), stations(bridge, 34, 3, 2));
+  }
+
+  @Test
+  void aCrossheadOfTwoSupportsAtTheSameStationsIsWrittenOnce() {
+    var site = new SurveySite().fill(box(0, -8, -8, 40, 0, 8), "stone");
+    site.fill(box(0, 8, -4, 40, 8, 4), "smooth_stone");
+    for (int x : new int[] {5, 17, 29}) {
+      // The legs are not mirrored, so each side is a support of its own, with a haunch of its own.
+      site.fill(box(x, 1, -3, x + 1, 7, -3), "stone_bricks");
+      site.fill(box(x, 1, 2, x + 1, 7, 2), "stone_bricks");
+      site.fill(box(x, 7, -4, x + 1, 7, -4), "polished_andesite");
+      site.fill(box(x, 7, 3, x + 1, 7, 3), "polished_andesite");
+    }
+    across(site.surveyed(box(0, -8, -8, 40, 16, 8)), 5, 5, 6, 17, 18, 29, 30);
+
+    var text = written(site);
+
+    assertTrue(text.kit().contains("section crosshead_1 "), text.kit());
+    assertFalse(text.kit().contains("section crosshead_2 "), text.kit());
+  }
+
+  @Test
+  void aFixedSpacingWhoseFurtherSupportWouldLeaveSomethingInTheAirIsNotUsed() {
+    // A paved square under a bridge, drawn with it, is read as the deck, and what stands on it as
+    // towers and a line between them that nothing of a further tower would hold up.
+    var site = new SurveySite().fill(box(-6, -30, -14, 33, -2, 14), "stone");
+    site.fill(box(-6, -1, -14, 33, -1, 14), "stone_bricks");
+    site.fill(box(-6, 0, -14, 33, 0, 14), "gray_concrete");
+    site.fill(box(0, 10, -3, 27, 10, 3), "smooth_stone");
+    site.fill(box(0, 11, -3, 27, 11, -3), "stone_brick_wall");
+    site.fill(box(0, 11, 3, 27, 11, 3), "stone_brick_wall");
+    for (int x : new int[] {6, 12, 18}) {
+      site.fill(box(x, 1, -2, x + 2, 9, -2), "stone_bricks");
+      site.fill(box(x, 1, 2, x + 2, 9, 2), "stone_bricks");
+      site.fill(box(x, 5, -1, x + 2, 5, 1), "iron_block");
+    }
+
+    var outcome = site.surveyed(box(-2, -29, -10, 29, 16, 10)).survey();
+
+    assertTrue(outcome instanceof SurveyProposal, outcome.toString());
+    String summary = ((SurveyProposal) outcome).summary();
+    assertFalse(summary.contains("spacing = fixed"), summary);
+    assertTrue(summary.contains("as one every 6"), summary);
+  }
 }

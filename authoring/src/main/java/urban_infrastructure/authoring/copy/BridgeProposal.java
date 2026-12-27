@@ -46,7 +46,8 @@ final class BridgeProposal {
       Kit trial,
       List<BlockState> blocks,
       int braces,
-      List<Position> inDeck) {
+      List<Position> inDeck,
+      boolean goesOn) {
     /// The text of one record of a member.
     String record(String member, int index) {
       var records = java.util.regex.Pattern.compile("\\{[^{}]*\\}").matcher(type.get(member));
@@ -70,9 +71,14 @@ final class BridgeProposal {
 
   /// @param usual the default state of each block, by its id
   static Text write(Shape shape, String name, Function<String, BlockState> usual) {
+    return write(shape, name, usual, true);
+  }
+
+  /// @param mayGoOn whether a fixed spacing may stand supports past the last one found
+  static Text write(Shape shape, String name, Function<String, BlockState> usual, boolean mayGoOn) {
     BridgeProposal proposal = new BridgeProposal(shape);
     proposal.asWritten(usual);
-    return proposal.write(name);
+    return proposal.write(name, mayGoOn);
   }
 
   /// A kit's sections and braces are turned to the way the line runs, and what guides, supports,
@@ -102,10 +108,10 @@ final class BridgeProposal {
     }
   }
 
-  private Text write(String name) {
+  private Text write(String name, boolean mayGoOn) {
     deck();
     guides.members(shape.members());
-    var supports = new TypeSupports(shape, guides, roles, notes);
+    var supports = new TypeSupports(shape, guides, roles, notes, mayGoOn);
     shape.supports().forEach(supports::add);
     var abutments = supports.abutments(shape.abutments());
     int clear = clear();
@@ -148,7 +154,15 @@ final class BridgeProposal {
     if (clear < CLEAR) {
       type.put("clear_over_deck", Integer.toString(clear));
     }
-    return new Text(kit.written(name), type, notes, kit.kit(name), kit.blocks(), kept, inDeck);
+    return new Text(
+        kit.written(name),
+        type,
+        notes,
+        kit.kit(name),
+        kit.blocks(),
+        kept,
+        inDeck,
+        supports.goesOn());
   }
 
   private static void put(Map<String, String> type, String member, List<String> records) {

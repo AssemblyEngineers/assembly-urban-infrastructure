@@ -104,7 +104,17 @@ public final class CopyStyle {
       return unheld.get();
     }
     watch.run();
-    BridgeComparison compared = BridgeComparison.of(shape, name, text, read);
+    BridgeComparison compared;
+    try {
+      compared = BridgeComparison.of(shape, name, text, read);
+    } catch (Unreadable unreadable) {
+      if (!text.goesOn()) {
+        throw unreadable;
+      }
+      // What a fixed spacing stands past the last support found may be held up by nothing.
+      text = BridgeProposal.write(shape, name, scene.usual(), false);
+      compared = BridgeComparison.of(shape, name, text, read);
+    }
     var notes = new ArrayList<>(read.notes());
     notes.addAll(text.notes());
     notes.addAll(

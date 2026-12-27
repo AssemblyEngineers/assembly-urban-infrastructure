@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 import urban_infrastructure.authoring.Places;
 import urban_infrastructure.words.SupportStations;
@@ -57,7 +59,14 @@ final class TypeSupports {
   /// The legs of each support that one spacing draws, at the places of that spacing.
   private final java.util.Map<Support, List<Leg>> spaced = new java.util.LinkedHashMap<>();
 
-  TypeSupports(Shape shape, Guides guides, Roles roles, List<String> notes) {
+  /// Whether a fixed spacing may stand supports past the last one found.
+  private final boolean mayGoOn;
+
+  /// Whether one does.
+  private boolean goesOn;
+
+  TypeSupports(Shape shape, Guides guides, Roles roles, List<String> notes, boolean mayGoOn) {
+    this.mayGoOn = mayGoOn;
     this.deck = shape.deck();
     this.length = shape.length();
     this.members = shape.members();
@@ -68,6 +77,11 @@ final class TypeSupports {
     this.fractions =
         java.util.stream.IntStream.range(0, members.size())
             .anyMatch(i -> guides.member(i).startsWith("rib"));
+  }
+
+  /// Whether a fixed spacing stands a support past the last one that was found.
+  boolean goesOn() {
+    return goesOn;
   }
 
   List<String> records() {
@@ -345,6 +359,29 @@ final class TypeSupports {
         return nearly(group, middles);
       }
     }
+    return fixed(group, middles, every);
+  }
+
+  /// One fixed spacing for supports that stand one distance apart. Past the last one found it goes
+  /// on to the end of the line, where a longer leg may have no room for a place that a shorter one
+  /// has: the two would then not stay together, and each leg is written by itself.
+  private Spacing fixed(List<Support> group, List<Integer> middles, int every) {
+    var more = group.stream().map(support -> further(support, every)).distinct().toList();
+    if (more.size() > 1) {
+      return EACH;
+    }
+    String goingOn = "";
+    if (!more.getFirst().isEmpty()) {
+      if (!mayGoOn) {
+        return nearly(group, middles);
+      }
+      goesOn = true;
+      Set<Integer> at = more.getFirst();
+      goingOn =
+          " It goes on to the end of the line, so on this one it also stands supports at "
+              + (at.size() == 1 ? "station " + at.iterator().next() : "stations " + at)
+              + ", where none was found.";
+    }
     notes.add(
         "The supports stand "
             + every
@@ -352,7 +389,7 @@ final class TypeSupports {
             + middles.getFirst()
             + ", which no even spacing does. They are written with spacing = fixed, so a new"
             + " bridge counts those stations from the start of its path."
-            + further(group, every));
+            + goingOn);
     return new Spacing(every, true);
   }
 
@@ -362,23 +399,15 @@ final class TypeSupports {
     return places.subList(1, Math.max(1, places.size() - 1)).stream().map(Long::intValue).toList();
   }
 
-  /// What the summary says of the places that a fixed spacing has on this line past the last
-  /// support that was found, or nothing where it has none.
-  private String further(List<Support> group, int every) {
-    var more = new java.util.TreeSet<Integer>();
-    for (Support support : group) {
-      Leg first = support.first();
-      Places.fixed(length, every, middleOf(first), first.thick()).stream()
-          .map(Long::intValue)
-          .filter(from -> !starts(support).contains(from))
-          .forEach(from -> more.add(from + (first.thick() - 1) / 2));
-    }
-    if (more.isEmpty()) {
-      return "";
-    }
-    return " It goes on to the end of the line, so on this one it also stands supports at "
-        + (more.size() == 1 ? "station " + more.first() : "stations " + more)
-        + ", where none was found.";
+  /// The middles at which a fixed spacing stands a support on this line past those that were found.
+  private Set<Integer> further(Support support, int every) {
+    var more = new TreeSet<Integer>();
+    Leg first = support.first();
+    Places.fixed(length, every, middleOf(first), first.thick()).stream()
+        .map(Long::intValue)
+        .filter(from -> !starts(support).contains(from))
+        .forEach(from -> more.add(from + (first.thick() - 1) / 2));
+    return more;
   }
 
   private static List<Integer> starts(Support support) {
@@ -412,7 +441,10 @@ final class TypeSupports {
       gaps.add(middles.get(i) - middles.get(i - 1));
     }
     var spread = gaps.stream().mapToInt(Integer::intValue).summaryStatistics();
-    if (spread.getMax() - spread.getMin() > 2) {
+    // An even spacing gives a leg of an odd length other places than one of an even length, which
+    // would part the legs of a bent.
+    long parities = group.stream().map(support -> support.first().thick() % 2).distinct().count();
+    if (spread.getMax() - spread.getMin() > 2 || parities > 1) {
       return EACH;
     }
     int mean = (int) Math.round(spread.getAverage());
