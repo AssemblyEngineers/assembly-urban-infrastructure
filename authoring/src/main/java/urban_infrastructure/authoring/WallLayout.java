@@ -3,13 +3,14 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.Refusal;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableSet;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeSet;
@@ -62,7 +63,10 @@ final class WallLayout {
   private final Set<Position> solid = new HashSet<>();
 
   /// The blocks of each column, at height 0, that the body, a return or the footing stands in.
-  private final Map<Position, Stack> stacks = new HashMap<>();
+  private final Map<Position, Stack> stacks = new LinkedHashMap<>();
+
+  /// The height of the highest coping on each column of blocks that has some.
+  private final Map<Position, Long> coped = new HashMap<>();
 
   /// The most offsets that the wall with its footing and coping covers side by side.
   private long width;
@@ -519,6 +523,7 @@ final class WallLayout {
         if (blocks.stream().anyMatch(at -> joins(held, at))) {
           layCoping(column, blocks, part);
           held.addAll(blocks);
+          blocks.forEach(at -> coped.merge(flat(at), at.y() - frame.base, Math::max));
           next.remove();
           joined = true;
         }
@@ -580,9 +585,8 @@ final class WallLayout {
       }
     }
     columns.forEach(column -> footing(column, floorsOfFootings, parts.footing()));
-    var raised = new ArrayDeque<Position>();
-    sides.forEach(side -> join(side, floorsOfColumns, floorsOfFootings, raised, parts));
-    settle(raised, parts);
+    sides.forEach(side -> join(side, floorsOfColumns, floorsOfFootings, parts));
+    settle(floorsOfColumns, parts);
   }
 
   /// Asks for the footing of a column beyond the foot of the wall, where every block of it has
@@ -651,12 +655,11 @@ final class WallLayout {
   /// comes up at least as high as the footing's courses beside the foot. A step that the ground
   /// buries, or that is lower than those courses, so gets them, and no column between the wall and
   /// its footing is left lower than both. A step that was left out stays so where its bearing is
-  /// higher than those courses. The columns that this adds to are noted in `raised`.
+  /// higher than those courses.
   private void join(
       Side side,
       Map<Position, Long> floorsOfColumns,
       Map<Position, Long> floorsOfFootings,
-      Deque<Position> raised,
       Parts parts) {
     OptionalLong courses = courses(side, floorsOfFootings);
     if (courses.isEmpty()) {
@@ -666,37 +669,86 @@ final class WallLayout {
     for (long across = side.foot(); across != side.edge(); across -= out) {
       for (Position at : frame.walk.stretch(across, side.station())) {
         Position flat = flat(at);
-        Stack stack = stacks.get(flat);
-        if (stack == null) {
-          long floor = floorsOfColumns.getOrDefault(flat, floors[side.station() - frame.first]);
-          long bottom = above(at, floor).orElseThrow();
-          stack = new Stack(across, side.station(), bottom, bottom - 1);
-        }
-        if (raise(flat, stack, courses.getAsLong(), parts)) {
-          raised.add(flat);
+        long to = courses.getAsLong();
+        stack(flat, across, side.station(), floorsOfColumns)
+            .ifPresent(stack -> raise(flat, stack, to, parts));
+      }
+    }
+  }
+
+  /// Closes the slots and notches that the walk leaves where columns do not step together. On a
+  /// slant or in a bend the columns of two stations, or of the wall and a return, can leave one
+  /// between them that is lower than both: a slot of ground inside the foot, or a notch in the face
+  /// or the top. It comes up to the lower of the two, with the coping where they have it, and no
+  /// higher than the top of its own station, so a top that follows the ground still steps with it.
+  /// The ground does not come into it: a wall is solved again over what an earthwork has made
+  /// around it, and has to come out the same.
+  private void settle(Map<Position, Long> floorsOfColumns, Parts parts) {
+    var waiting = new ArrayDeque<Position>(stacks.keySet());
+    while (!waiting.isEmpty()) {
+      Position one = waiting.removeFirst();
+      for (Position step : BESIDE) {
+        var between = new Position(one.x() + step.x(), 0, one.z() + step.z());
+        var other = new Position(between.x() + step.x(), 0, between.z() + step.z());
+        if (stacks.containsKey(other) && close(between, one, other, floorsOfColumns, parts)) {
+          waiting.add(between);
         }
       }
     }
   }
 
-  /// A column that came up can leave the column beside it lower than what now stands on both sides
-  /// of that one, as on a slant or in a bend, where the columns of two stations meet. Such a column
-  /// of the wall comes up too.
-  private void settle(Deque<Position> raised, Parts parts) {
-    while (!raised.isEmpty()) {
-      Position next = raised.removeFirst();
-      for (Position step : BESIDE) {
-        var between = new Position(next.x() + step.x(), 0, next.z() + step.z());
-        var beyond = new Position(between.x() + step.x(), 0, between.z() + step.z());
-        Stack stack = stacks.get(between);
-        Stack far = stacks.get(beyond);
-        if (stack != null
-            && far != null
-            && raise(between, stack, Math.min(stacks.get(next).high(), far.high()), parts)) {
-          raised.add(between);
-        }
-      }
+  /// Brings the column between two up to the lower of them. It says whether it added a block.
+  private boolean close(
+      Position between,
+      Position one,
+      Position other,
+      Map<Position, Long> floorsOfColumns,
+      Parts parts) {
+    long low = Math.min(stacks.get(one).high(), stacks.get(other).high());
+    Stack beside = stacks.get(one);
+    boolean raised =
+        stack(between, beside.across(), beside.station(), floorsOfColumns)
+            .filter(stack -> raise(between, stack, low, parts))
+            .isPresent();
+    // The coping of the two goes on over it, also where it needed no block, as under a deep footing
+    // that fills it.
+    Stack up = stacks.get(between);
+    boolean capped =
+        up != null
+            && up.high() >= Math.min(low, top(between, up.station()))
+            && up.high() <= low
+            && coped.containsKey(one)
+            && coped.containsKey(other)
+            && coped.getOrDefault(between, Long.MIN_VALUE) <= up.high();
+    if (capped) {
+      cope(between, up);
     }
+    return raised || capped;
+  }
+
+  /// What a column holds. Where it holds nothing, an empty stack of it from its bearing, or none
+  /// where nothing bears: a step that the ground buries was not held to having bearing.
+  private Optional<Stack> stack(
+      Position column, long across, int station, Map<Position, Long> floorsOfColumns) {
+    Stack held = stacks.get(column);
+    if (held != null) {
+      return Optional.of(held);
+    }
+    long floor = floorsOfColumns.getOrDefault(column, floors[station - frame.first]);
+    OptionalLong bottom = above(column, floor);
+    return bottom.isEmpty()
+        ? Optional.empty()
+        : Optional.of(new Stack(across, station, bottom.getAsLong(), bottom.getAsLong() - 1));
+  }
+
+  /// Lays the coping on a column.
+  private void cope(Position column, Stack stack) {
+    Part part = frame.structural(wall.coping().get(), PartClasses.WALL, "coping", -1, "coping");
+    frame.loose.merge(
+        new Position(column.x(), frame.world(stack.high() + 1), column.z()),
+        new Spare.Held(PartClasses.WALL, stack.across(), part),
+        Spare::winner);
+    coped.put(column, stack.high() + 1);
   }
 
   /// The highest block of the footing's courses beside the foot of one side, not counting how far

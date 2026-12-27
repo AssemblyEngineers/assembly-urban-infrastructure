@@ -981,10 +981,16 @@ into the ground. A return is as thick as the wall.
 
 The footing and the foot of the wall are one body. Each step of a batter comes up at least as high as
 the footing's courses beside the foot, so a step that is shallower than they are, or that the ground
-buries, has those courses all the same, and no column between the wall and its footing is lower than
-both columns beside it. Where such a step bears higher than those courses reach, it stays as it is.
-On a slant or in a bend, a column beside one that came up comes up too where it would be left lower
-than what is on both sides of it.
+buries, has those courses all the same. Where such a step bears higher than those courses reach, it
+stays as it is.
+
+The stations of a slanted or bent line, and those of a return, do not step together, so they can leave
+one column between two others that is lower than both: a slot of ground inside the foot, or a notch in
+the face or the top. In a wall with a footing that column comes up to the lower of the two, with coping
+where both of them have it, and no higher than the top of its own station, so a top that follows the
+ground still steps with it. Where nothing bears under it, it stays open. A wall without a footing is
+laid as its stations ask, so a quay or a barrier on a slant can keep such a notch. On broken ground the
+columns beside one another can stand at very different heights, and those steps stay.
 
 A wall with a column, a return or a step of its batter included, under which nothing bears stops the
 solve and gives the station. One cell of the column's stretch with nothing under it is enough, as it

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.function.BiPredicate;
 import java.util.function.LongBinaryOperator;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.space.Position;
@@ -151,7 +152,7 @@ final class WallRuleTest {
   /// The batter comes down to one course in the soil five out, between the foot and the footing.
   @Test
   void aStepShallowerThanTheFootingGetsItsCourses() {
-    TypeCells cells = wall(WIDE_FOOT, SOIL);
+    TypeCells cells = wall(WIDE_FOOT + " coping = coping", SOIL);
 
     assertEquals("-10..-8 footing, -7..-6 stone", cells.whole(8, 3));
     for (long across = 4; across <= 7; across++) {
@@ -170,6 +171,15 @@ final class WallRuleTest {
     assertEquals("-10..-7 footing", cells.whole(8, 5));
     assertEquals("-10..-7 footing", cells.whole(8, -4));
     assertEquals("-10..-7 footing", cells.whole(8, -5));
+
+    // With a back battered as the front is, more than one step of it has to come up.
+    TypeCells both =
+        wall(
+            WIDE_FOOT
+                .replace("footing_deep = 3", "footing_deep = 4")
+                .replace("batter_back = 1/8", "batter_back = 1/2"),
+            SOIL);
+    assertEquals("-10..-7 footing", both.whole(8, -7));
   }
 
   @Test
@@ -189,10 +199,11 @@ final class WallRuleTest {
   void aStepThatTheGroundBuriesGetsTheFootingsCourses() {
     Ground buried =
         new TypeCells.Uneven(
-            (_, _) -> LINE - 11, (_, z) -> z >= 1 && z <= 5 ? LINE : LINE - 8, 0, false);
+            (_, _) -> LINE - 11, (_, z) -> z == -4 || z >= 1 && z <= 5 ? LINE : LINE - 8, 0, false);
 
     TypeCells cells = wall(WIDE_FOOT, buried);
 
+    assertEquals("-10..-8 footing", cells.whole(8, -4));
     for (long across = 1; across <= 7; across++) {
       assertEquals("-10..-8 footing", cells.whole(8, across), "offset " + across);
       assertTrue(cells.layout.wallColumns().contains(new Position(8, 0, across)));
@@ -218,7 +229,7 @@ final class WallRuleTest {
   void aColumnBetweenTwoThatCameUpComesUpToo() {
     Ground pit = new TypeCells.Uneven((x, _) -> x == 8 ? LINE - 13 : LINE - 11, LINE - 8, 0, false);
 
-    TypeCells cells = wall(WIDE_FOOT, pit);
+    TypeCells cells = wall(WIDE_FOOT + " coping = coping", pit);
 
     assertEquals("-10..-8 footing", cells.whole(7, 5));
     assertEquals("-12..-10 footing, -9..-8 stone", cells.whole(8, 5));
@@ -263,6 +274,156 @@ final class WallRuleTest {
       Long over = deck.get(new Position(at.x(), 0, at.z()));
       assertTrue(over == null || at.y() <= over - 2, at + " under a deck at " + over);
     }
+  }
+
+  private static final String COPED = "part = stone coping = coping footing = footing top_up = 1";
+
+  private static TypeCells slanted(String members, Ground ground) {
+    StructureLine line =
+        TypeSite.line(List.of(new Position(0, 64, 0), new Position(16, 64, 7)), List.of(0L, 0L));
+    return TypeCells.on(line, WALL, members, TypeDeck.none(), ground, TypeRequest.Choices.none());
+  }
+
+  /// On a slant the stairs of the wall's back and of its return meet with a column between them
+  /// that neither has, where the footing would be all there is.
+  @Test
+  void aSlantedReturnMeetsItsWallWithNoSlot() {
+    Ground falling = new TypeCells.Uneven((_, _) -> LINE - 11, LINE - 8, 0, true);
+
+    TypeLayout layout = slanted(COPED, falling).layout;
+
+    String corner = TypeCells.lowered(layout, 14, 4);
+    assertEquals(TypeCells.lowered(layout, 13, 4), corner);
+    assertEquals(TypeCells.lowered(layout, 15, 4), corner);
+    assertTrue(layout.wallColumns().contains(new Position(14, 0, 4)));
+  }
+
+  /// What an earthwork brings up or digs out beside a wall changes nothing in such a column, since
+  /// the wall is solved again over it and has to come out the same.
+  @Test
+  void theGroundOverACornerChangesNothingInIt() {
+    Ground falling = new TypeCells.Uneven((_, _) -> LINE - 11, LINE - 8, 0, true);
+    String corner =
+        TypeCells.lowered(
+            slanted(COPED.replace("top_up = 1", "top = line"), falling).layout, 14, 4);
+
+    for (long surface : new long[] {LINE - 10, LINE - 7, LINE + 3}) {
+      Ground made =
+          new TypeCells.Uneven(
+              (_, _) -> LINE - 11, (x, z) -> x == 14 && z == 4 ? surface : LINE - 8, 0, true);
+
+      assertEquals(
+          corner,
+          TypeCells.lowered(
+              slanted(COPED.replace("top_up = 1", "top = line"), made).layout, 14, 4));
+    }
+  }
+
+  /// A column lower than both beside it because the ground it follows dips there is no notch.
+  @Test
+  void aTopThatFollowsADipIsNotFilled() {
+    Ground dip =
+        new TypeCells.Uneven(
+            (_, _) -> LINE - 13, (x, _) -> x == 8 ? LINE - 10 : LINE - 8, 0, false);
+
+    TypeCells cells = wall("part = stone thick = 1 footing = footing top_up = 1", dip);
+
+    assertEquals("-12 footing, -11..-9 stone", cells.whole(8, 0));
+    assertEquals("-12 footing, -11..-7 stone", cells.whole(7, 0));
+  }
+
+  /// A footing deep enough to reach the top fills the corner of itself, and the coping goes on over
+  /// it.
+  @Test
+  void aCornerThatTheFootingFillsIsCoped() {
+    Ground falling = new TypeCells.Uneven((_, _) -> LINE - 11, LINE - 8, 0, true);
+
+    TypeLayout layout = slanted(COPED + " footing_deep = 4", falling).layout;
+
+    assertEquals("-10..-7 footing, -6 coping", TypeCells.lowered(layout, 14, 4));
+  }
+
+  @Test
+  void aCornerOverNothingStaysOpen() {
+    Ground shaft =
+        new Falling((x, z) -> x == 14 && z == 4, (_, _) -> LINE - 11, (_, _) -> LINE - 8);
+
+    TypeLayout layout = slanted(COPED, shaft).layout;
+
+    assertEquals("", TypeCells.lowered(layout, 14, 4));
+  }
+
+  /// A valley along the line, that falls one block for each station toward its middle.
+  private static Ground valley() {
+    LongBinaryOperator crest = (x, _) -> LINE - 12 + Math.min(10, Math.abs(x - 8));
+    return new Falling((_, _) -> false, (x, z) -> crest.applyAsLong(x, z) - 2, crest);
+  }
+
+  /// Closing the slot in one column can leave another beside it, which is closed as well.
+  @Test
+  void aColumnThatIsClosedCanCloseTheNext() {
+    TypeLayout layout =
+        slanted(
+                "part = stone thick = 4 batter = 1/2 batter_back = 1/8 top = line coping = coping"
+                    + " footing = footing footing_out = 2 footing_deep = 3 returns = 0",
+                valley())
+            .layout;
+
+    String column = TypeCells.lowered(layout, 12, 1);
+    assertTrue(column.endsWith("-6 stone"), column);
+  }
+
+  /// A column of the coping's overhang can have its coping over a gap already, where its footing
+  /// ends far under it. It gets no second one.
+  @Test
+  void aColumnThatHasCopingGetsNoneUnderIt() {
+    TypeCells cells =
+        wall("part = stone thick = 3 coping = coping coping_out = 1 footing = footing", valley());
+
+    String column = cells.whole(8, -3);
+    assertEquals(column.indexOf("coping"), column.lastIndexOf("coping"), column);
+  }
+
+  /// Ground that falls away where it is under a wall's top, with nothing that bears in some
+  /// columns.
+  private record Falling(
+      BiPredicate<Long, Long> nothing, LongBinaryOperator bed, LongBinaryOperator crest)
+      implements Ground {
+    @Override
+    public OptionalLong bearing(long x, long z) {
+      return nothing.test(x, z) ? OptionalLong.empty() : OptionalLong.of(bed.applyAsLong(x, z));
+    }
+
+    @Override
+    public long surface(long x, long z) {
+      return crest.applyAsLong(x, z);
+    }
+
+    @Override
+    public Stand stand(SupportPlace place) {
+      return Stand.here();
+    }
+
+    @Override
+    public int abutment(boolean atStart) {
+      return 1;
+    }
+
+    @Override
+    public boolean fallsAway(long x, long z, long height) {
+      return surface(x, z) < height;
+    }
+  }
+
+  /// A step that the ground buries need not have bearing, and then gets no footing course either.
+  @Test
+  void aBuriedStepOverNothingStaysOut() {
+    Ground buried =
+        new Falling((_, z) -> z == 2, (_, _) -> LINE - 11, (_, z) -> z == 2 ? LINE : LINE - 8);
+
+    TypeCells cells = wall(WIDE_FOOT, buried);
+
+    assertEquals("", cells.whole(8, 2));
   }
 
   @Test

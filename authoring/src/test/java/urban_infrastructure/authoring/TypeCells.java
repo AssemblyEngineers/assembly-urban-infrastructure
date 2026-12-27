@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.LongBinaryOperator;
+import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -118,6 +119,18 @@ final class TypeCells {
   /// As [#column], with the blocks that are laid one by one, which is all the column holds.
   String whole(long station, long across) {
     return runs(built, station, across);
+  }
+
+  /// The runs of one column of a line of any shape, by the column's x and z, with the sweep lowered
+  /// as the Engine lays it.
+  static String lowered(TypeLayout layout, long x, long z) {
+    var cells = new HashMap<Position, String>();
+    Lowered swept = (Lowered) TypeSite.engine().apply(List.of(layout.forms().getFirst()));
+    swept.cells().forEach((at, cell) -> cells.put(at, LaidCells.told(cell.part().orElseThrow())));
+    layout.cells().stream()
+        .filter(cell -> cell.part() != null)
+        .forEach(cell -> cells.put(cell.at(), LaidCells.told(cell.part())));
+    return runs(cells, x, z);
   }
 
   private static String runs(Map<Position, String> cells, long station, long across) {
