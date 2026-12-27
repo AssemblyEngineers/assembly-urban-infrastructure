@@ -1,9 +1,9 @@
 {
   "id": "urban_infrastructure",
-  "api": "0.5.25",
+  "api": "0.5.26",
   "entry": "urban_infrastructure.Engine",
   "exports": ["urban_infrastructure"],
   "requires": ["earthworks"],
-  "authoring": {"api": "0.2.11", "entry": "urban_infrastructure.authoring.Library", "exports": ["urban_infrastructure.authoring", "urban_infrastructure.authoring.check"]},
-  "studio": {"api": "2.2.0", "entry": "urban_infrastructure.studio.UrbanInfrastructureStudio"}
+  "authoring": {"api": "0.2.12", "entry": "urban_infrastructure.authoring.Library", "exports": ["urban_infrastructure.authoring", "urban_infrastructure.authoring.check"]},
+  "studio": {"api": "2.2.1", "entry": "urban_infrastructure.studio.UrbanInfrastructureStudio"}
 }
