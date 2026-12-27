@@ -110,7 +110,9 @@ public record KeepOut(Name structure, List<Box> keep, List<Box> protections) {
                 + described(box)
                 + ", which the structure "
                 + structure.text()
-                + " would touch.";
+                + " would touch. If "
+                + structure.text()
+                + " belongs there, it can be listed in the allows of that protection.";
         return Optional.of(new Refusal(reason, box));
       }
     }

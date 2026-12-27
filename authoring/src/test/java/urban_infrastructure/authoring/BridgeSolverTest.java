@@ -814,7 +814,7 @@ final class BridgeSolverTest {
     assertEquals("keep", member(keep));
     assertEquals(
         "The site protects the box from [20, 64, -1] to [20, 65, 1], which the structure arch would"
-            + " touch.",
+            + " touch. If arch belongs there, it can be listed in the allows of that protection.",
         protection.summary());
     assertEquals(Optional.empty(), protection.stops().getFirst().subject());
   }
