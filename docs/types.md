@@ -988,7 +988,8 @@ The stations of a slanted or bent line, and those of a return, do not step toget
 one column between two others that is lower than both: a slot of ground inside the foot, or a notch in
 the face or the top. In a wall with a footing that column comes up to the lower of the two, with coping
 where both of them have it, and no higher than the top of its own station, so a top that follows the
-ground still steps with it. Where nothing bears under it, it stays open. A wall without a footing is
+ground still steps with it. Where nothing bears under it, it stays open. So does the space between
+the two returns of a short wall, which is the ground that they hold. A wall without a footing is
 laid as its stations ask, so a quay or a barrier on a slant can keep such a notch. On broken ground the
 columns beside one another can stand at very different heights, and those steps stay.
 

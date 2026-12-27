@@ -305,13 +305,55 @@ final class WallRuleTest {
     }
   }
 
+  private static final Ground FALLING = new TypeCells.Uneven((_, _) -> LINE - 8, LINE - 4, 0, true);
+
+  /// The returns of a wall of 5 stations stand one column apart. That column is the ground they
+  /// hold, not a slot, so it has its footing and nothing over it.
+  @Test
+  void theSpaceBetweenTheReturnsOfAShortWallStaysOpen() {
+    TypeCells cells =
+        TypeCells.of(
+            WALL,
+            "part = stone top = line coping = coping footing = footing",
+            4,
+            TypeDeck.none(),
+            FALLING,
+            TypeRequest.Choices.none());
+
+    assertEquals("-7 footing", cells.whole(2, -2));
+    assertEquals("", cells.whole(2, -3));
+    assertEquals("", cells.whole(2, -4));
+    assertEquals("-7 footing, -6..0 stone, 1 coping", cells.whole(1, -3));
+    assertEquals("-7 footing, -6..0 stone, 1 coping", cells.whole(3, -3));
+  }
+
+  /// On this slant a slot of the end return is closed beside the space between the two returns. It
+  /// is part of that return from then on, so the closing does not go on from it across that space.
+  @Test
+  void aClosedSlotOfAReturnDoesNotCarryItOverToTheOtherReturn() {
+    StructureLine line =
+        TypeSite.line(List.of(new Position(0, 64, 0), new Position(4, 64, 3)), List.of(0L, 0L));
+
+    TypeLayout layout =
+        TypeCells.on(
+                line,
+                WALL,
+                "part = stone top = line thick = 3 coping = coping footing = footing returns = 4",
+                TypeDeck.none(),
+                FALLING,
+                TypeRequest.Choices.none())
+            .layout;
+
+    assertEquals("-7 footing", TypeCells.lowered(layout, 4, -1));
+    assertEquals("-7 footing", TypeCells.lowered(layout, 4, -2));
+  }
+
   /// In the corner between a wall and its return on a slant, the coping of both hangs over columns
   /// of footing. The column between two of those gets none, though both are under some.
   @Test
   void noCopingLandsOnTheFootingBesideAReturn() {
     StructureLine diagonal =
         TypeSite.line(List.of(new Position(12, 64, 12), new Position(24, 64, 24)), List.of(0L, 0L));
-    Ground falling = new TypeCells.Uneven((_, _) -> LINE - 8, LINE - 4, 0, true);
 
     TypeLayout layout =
         TypeCells.on(
@@ -330,7 +372,7 @@ final class WallRuleTest {
                 slots = [{ name = coping follows = crown up = 2 every = 1 }]
                 """,
                 TypeDeck.none(),
-                falling,
+                FALLING,
                 TypeRequest.Choices.none())
             .layout;
 

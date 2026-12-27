@@ -58,6 +58,10 @@ final class WallLayout {
   /// The columns, at height 0, of the returns.
   private final Set<Position> turned = new LinkedHashSet<>();
 
+  /// The returns that each column of a return is in: 1 for the one at the start, 2 for the one at
+  /// the end.
+  private final Map<Position, Integer> returnsOf = new HashMap<>();
+
   /// The lowest block that the body or a return has in each column, at height 0, that one stands
   /// in.
   private final Map<Position, Long> standing = new HashMap<>();
@@ -684,8 +688,9 @@ final class WallLayout {
   /// between them that is lower than both: a slot of ground inside the foot, or a notch in the face
   /// or the top. It comes up to the lower of the two, with the coping where they have it, and no
   /// higher than the top of its own station, so a top that follows the ground still steps with it.
-  /// The ground does not come into it: a wall is solved again over what an earthwork has made
-  /// around it, and has to come out the same.
+  /// What lies between a column of one return and a column of the other is not a slot. The ground
+  /// does not come into it: a wall is solved again over what an earthwork has made around it, and
+  /// has to come out the same.
   private void settle(Map<Position, Long> floorsOfColumns, Parts parts) {
     var waiting = new ArrayDeque<Position>(stacks.keySet());
     while (!waiting.isEmpty()) {
@@ -707,6 +712,16 @@ final class WallLayout {
       Position other,
       Map<Position, Long> floorsOfColumns,
       Parts parts) {
+    int of = returnsOf.getOrDefault(one, 0);
+    int against = returnsOf.getOrDefault(other, 0);
+    // The ground between the two returns of a short wall is what they hold, not a slot.
+    if (of != 0 && against != 0 && (of & against) == 0) {
+      return false;
+    }
+    // A column that only a slot of one return adds is part of that return.
+    if ((of & against) != 0 && !standing.containsKey(between)) {
+      returnsOf.merge(between, of & against, (a, b) -> a | b);
+    }
     long low = Math.min(stacks.get(one).high(), stacks.get(other).high());
     Stack beside = stacks.get(one);
     boolean raised =
@@ -891,6 +906,7 @@ final class WallLayout {
           stands.add(across);
           for (Position at : frame.walk.stretch(across, station)) {
             turned.add(flat(at));
+            returnsOf.merge(flat(at), start ? 1 : 2, (a, b) -> a | b);
           }
         }
       }
