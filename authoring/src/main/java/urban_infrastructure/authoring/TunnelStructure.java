@@ -209,7 +209,8 @@ final class TunnelStructure extends StructureDesign {
                     problem.bounds(),
                     0,
                     false,
-                    false),
+                    false,
+                    Map.of()),
                 new TypeRoles(
                     StructureRoles.BODY,
                     StructureRoles.SURFACE,
