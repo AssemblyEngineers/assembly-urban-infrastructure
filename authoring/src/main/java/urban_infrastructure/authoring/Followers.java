@@ -26,7 +26,7 @@ import urban_infrastructure.SolvedCell;
 ///
 /// The Engine says who built a block and what stood there first, and an answer makes the solved
 /// file stale once it no longer holds. So the questions are asked only of cells that have stopped a
-/// solve.
+/// solve, and of those where a plan that was not built gives ground back.
 final class Followers {
   private final Problem problem;
 
@@ -58,6 +58,11 @@ final class Followers {
       stopped.stops().forEach(stop -> addCells(met, stop.box()));
       // A record of its own, since the solve may have finished the history of the one it had.
       return StructureRecord.open(problem, replaces).foreign(List.copyOf(met), ground);
+    }
+
+    /// Those where a plan that was not built gives ground back and another block stands.
+    List<Position> owed() {
+      return ground == null ? List.of() : StructureRecord.open(problem, replaces).notGivenBack();
     }
 
     private static void addCells(Set<Position> cells, Box box) {

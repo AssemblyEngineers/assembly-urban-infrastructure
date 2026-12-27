@@ -1162,6 +1162,27 @@ final class BridgeRecordTest {
     assertEquals("minecraft:stone", site.block(at.x(), at.y(), at.z()));
   }
 
+  /// A move that was not built still owes the ground of a bore that a follower's block stands in,
+  /// so the solve after it gives that ground back as the first one did.
+  @Test
+  void owesTheGroundUnderAFollowersBlockThoughTheMoveWasNotBuilt() {
+    BridgeSite site = TunnelCoverTest.tunnel("std_bored", 84);
+    site.build(TunnelCoverTest.accept(site, bored(site)));
+    Position at =
+        site.changes().entrySet().stream()
+            .filter(cell -> cell.getValue().equals("minecraft:air"))
+            .map(Map.Entry::getKey)
+            .min(FixtureChanges.ORDER)
+            .orElseThrow();
+    fence(site, at, LAMPS);
+    site.bridge.put("path", List.of(new Position(0, 64, 20), new Position(40, 64, 20)));
+    TunnelCoverTest.accept(site, bored(site));
+
+    site.build(TunnelCoverTest.accept(site, bored(site)));
+
+    assertEquals("minecraft:stone", site.block(at.x(), at.y(), at.z()));
+  }
+
   private static Solution bored(BridgeSite site) {
     Outcome outcome = new StructureSolver(TunnelStructure::read).solve(site.problem(), null);
     assertTrue(outcome instanceof Solution, () -> ((Stopped) outcome).summary() + " " + site.asked);

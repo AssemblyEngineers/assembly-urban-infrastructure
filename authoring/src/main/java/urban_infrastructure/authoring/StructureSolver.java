@@ -78,9 +78,12 @@ public final class StructureSolver implements Solver {
     while (true) {
       var met = new Followers.Met();
       Outcome outcome = attempt(followers, met);
-      // A block of an element that follows may be what stopped the solve. That element gives its
-      // blocks up, so the solve is made again without them.
-      if (!(outcome instanceof Stopped stopped) || !followers.find(met.cells(stopped))) {
+      // A block of an element that follows may be what stopped the solve. It may also stand where
+      // a plan that was not built gives ground back, which a solve that passes it by forgets. That
+      // element gives its blocks up, so the solve is made again without them.
+      boolean stoppedAtOne =
+          outcome instanceof Stopped stopped && followers.find(met.cells(stopped));
+      if (!stoppedAtOne && !followers.find(met.owed())) {
         return outcome;
       }
     }

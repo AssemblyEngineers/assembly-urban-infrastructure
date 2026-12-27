@@ -331,6 +331,22 @@ final class StructureRecord {
     return built;
   }
 
+  /// The claimed cells where the last solve gave ground back and another block stands, though the
+  /// world does not show that its plan was applied. A solve that passes such a cell by lets its
+  /// ground go.
+  List<Position> notGivenBack() {
+    List<SolvedCell> last = lastSolved(problem).map(HostSlots::cells).orElse(List.of());
+    if (shownOf(last) == Plan.APPLIED) {
+      return List.of();
+    }
+    return last.stream()
+        .filter(StructureRecord::givesGround)
+        .filter(cell -> originals.containsKey(cell.at()))
+        .filter(cell -> !now(cell.at()).equals(Optional.of(cell.part().content())))
+        .map(SolvedCell::at)
+        .toList();
+  }
+
   /// What a solved file sets, by cell.
   private static Map<Position, Part> parts(HostSlots last) {
     var set = new HashMap<Position, Part>();
