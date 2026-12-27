@@ -348,6 +348,28 @@ final class WallRuleTest {
     assertEquals("-7 footing", TypeCells.lowered(layout, 4, -2));
   }
 
+  /// A buttress of a slanted wall stands where the closing of a slot would lay the wall's block,
+  /// and keeps the cell.
+  @Test
+  void aClosedSlotTakesNoCellFromASupport() {
+    StructureLine line =
+        TypeSite.line(List.of(new Position(0, 64, 0), new Position(8, 64, 7)), List.of(0L, 0L));
+
+    TypeLayout layout =
+        TypeCells.on(
+                line,
+                WALL,
+                "part = stone top = line thick = 1 batter = 1/2 coping = coping footing = footing"
+                    + " footing_deep = 2 returns = 3"
+                    + " supports = [{ part = pier every = 4 side = right across = 1 }]",
+                TypeDeck.none(),
+                FALLING,
+                TypeRequest.Choices.none())
+            .layout;
+
+    assertEquals("-7..-6 footing, -5..0 pier, 1 coping", TypeCells.lowered(layout, 7, 5));
+  }
+
   /// In the corner between a wall and its return on a slant, the coping of both hangs over columns
   /// of footing. The column between two of those gets none, though both are under some.
   @Test

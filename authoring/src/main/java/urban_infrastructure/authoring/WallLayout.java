@@ -781,7 +781,7 @@ final class WallLayout {
     Part part = frame.structural(wall.coping().get(), PartClasses.WALL, "coping", -1, "coping");
     frame.loose.merge(
         new Position(column.x(), frame.world(stack.high() + 1), column.z()),
-        new Spare.Held(PartClasses.WALL, stack.across(), part),
+        new Spare.Held(PartClasses.CLOSING, stack.across(), part),
         Spare::winner);
     coped.put(column, stack.high() + 1);
   }
@@ -805,11 +805,12 @@ final class WallLayout {
     if (to <= stack.high()) {
       return false;
     }
-    var run = new Run(column, stack.bottom(), to);
     for (long height = Math.max(stack.bottom(), stack.high() + 1); height <= to; height++) {
+      var at = new Position(column.x(), frame.world(height), column.z());
       Part part = part(stack.station(), height, stack.bottom(), parts);
-      single(stack.across(), run, height, part);
-      solid.add(new Position(column.x(), frame.world(height), column.z()));
+      frame.loose.merge(
+          at, new Spare.Held(PartClasses.CLOSING, stack.across(), part), Spare::winner);
+      solid.add(at);
     }
     stacks.put(column, new Stack(stack.across(), stack.station(), stack.bottom(), to));
     if (!footings.contains(column)) {

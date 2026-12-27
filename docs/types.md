@@ -1037,6 +1037,8 @@ wall does. Where two bands meet, the later record wins.
 * A guide has no `over`, and a type has no `max_span`, since a wall stands on the ground along its
   whole length.
 * A wall's own body comes first in [which cell wins](#which-cell-wins), as a bridge's deck does.
+  The blocks that [join its footing to its foot and close its slots](#wall-types) come last, so a
+  support, a guide or a section keeps each cell that it has.
 
 ## Tunnel types
 

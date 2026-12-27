@@ -21,6 +21,11 @@ final class PartClasses {
   static final int LINING = 280;
   static final int PORTAL = 200;
 
+  /// The blocks that join a wall's footing to its foot and close its slots, below everything else
+  /// that its type builds, so that they never take a cell of it. This rank decides cells alone:
+  /// their parts are tagged as the wall's body is.
+  static final int CLOSING = 100;
+
   /// The joints of the braces. The Engine gives a joint way to every other block of its sweep,
   /// whatever their ranks, and ranks it against air alone, so it is above any part that a section
   /// of the kit could clear space with.
