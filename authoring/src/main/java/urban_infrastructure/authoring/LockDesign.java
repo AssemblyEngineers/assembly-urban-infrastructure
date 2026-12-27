@@ -66,7 +66,7 @@ record LockDesign(
               + " is too short: between gates "
               + type.gateThick()
               + " thick there is no chamber. Make it "
-              + (2 * type.gateThick())
+              + (2 * type.gateThick() + 1)
               + " blocks long at the least, along x or z.");
     }
     NaturalGround natural = NaturalGround.read(problem);

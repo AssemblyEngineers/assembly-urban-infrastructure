@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import earthworks.authoring.Refusal;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -42,6 +43,9 @@ record LockEnds(Water upper, Water lower, Position from, Position to) {
     LockShape shape = LockShape.between(first, last, width, 1, 1);
     Reach start = reach(problem, world, shape, first, -1, upper, lower);
     Reach end = reach(problem, world, shape, last, shape.length() + 1, upper, lower);
+    List<Member> waters = Stream.concat(upper.stream(), lower.stream()).toList();
+    requireOnLand(problem, shape, waters, first, 0, 1, "first");
+    requireOnLand(problem, shape, waters, last, shape.length(), -1, "last");
     Water atStart = water(problem, start, "first");
     Water atEnd = water(problem, end, "last");
     if (atStart.level() == atEnd.level()) {
@@ -69,6 +73,57 @@ record LockEnds(Water upper, Water lower, Position from, Position to) {
     return problem.element().has(member)
         ? Optional.of(new Member(member, WaterAt.body(problem, member)))
         : Optional.empty();
+  }
+
+  /// A point in a named water would put its gate in the water. The stop says where along the path
+  /// the land begins.
+  ///
+  /// @param u the row of the point
+  /// @param inward the step in `u` toward the other point
+  private static void requireOnLand(
+      Problem problem,
+      LockShape shape,
+      List<Member> waters,
+      Position point,
+      long u,
+      long inward,
+      String which) {
+    Optional<Member> over = over(shape, waters, u);
+    if (over.isEmpty()) {
+      return;
+    }
+    long row = u;
+    while (row >= 0 && row <= shape.length() && over(shape, waters, row).isPresent()) {
+      row += inward;
+    }
+    Position land = shape.column(row, shape.middle(row));
+    String reason =
+        "The "
+            + which
+            + " point of the path of "
+            + name(problem)
+            + ", at "
+            + told(point)
+            + ", lies in the water of "
+            + over.get().body().name().text()
+            + ". Each point of a lock's path has to be on land beside its water: move this one to "
+            + told(new Position(land.x(), point.y(), land.z()))
+            + ".";
+    throw refuse(problem, point, point, reason);
+  }
+
+  /// The first of some waters that lies over the row `u` of the chamber's width.
+  private static Optional<Member> over(LockShape shape, List<Member> waters, long u) {
+    long half = shape.width() / 2;
+    for (long v = shape.middle(u) - half; v <= shape.middle(u) + half; v++) {
+      Position column = shape.column(u, v);
+      for (Member water : waters) {
+        if (water.body().covers(column)) {
+          return Optional.of(water);
+        }
+      }
+    }
+    return Optional.empty();
   }
 
   /// What is past one point, in the columns at `u` that the chamber's width could take on either
