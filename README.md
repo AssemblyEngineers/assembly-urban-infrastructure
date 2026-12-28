@@ -2568,7 +2568,9 @@ draws a block and none was found, and the found blocks that it draws as another 
 cells for each.
 
 Where the type laid on the found line lacks legs, or has them in another place, the summary says so
-in its first line. The summary also says what was read and what was not placed, with cells. Where a
+in its first line for a path of two points. Where the grade changes, the first line gives the path
+and the warning follows the description of the bridge. The summary also says what was read and
+what was not placed, with cells. Where a
 new bridge on the found line has to write more than the type and the kit, it says so: `max_grade`
 for a line steeper than 1 in 6, and `in_water = yes` where water stands beside what is built. What
 stands on the road and is not of the bridge, and the paving of a street below, are named and not

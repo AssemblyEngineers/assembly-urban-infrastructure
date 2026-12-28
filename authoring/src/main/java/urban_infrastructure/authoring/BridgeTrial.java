@@ -99,6 +99,16 @@ public final class BridgeTrial {
     public int last() {
       return Math.toIntExact(corners.getLast().x());
     }
+
+    /// The height at the first station.
+    public long startHeight() {
+      return corners.getFirst().y();
+    }
+
+    /// The height at the last station.
+    public long endHeight() {
+      return corners.getLast().y();
+    }
   }
 
   /// How the blocks of a part are turned to the way a line runs.

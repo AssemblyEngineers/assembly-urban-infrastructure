@@ -37,9 +37,16 @@ final class DeckPath {
       if (counts[last] == 2) {
         return List.of(0, last);
       }
-      if (counts[start + 1] > MOST_POINTS) {
-        throw uneven(reading, start + 1);
+    }
+
+    // A grade that reaches the end can need an extra point when cut short. Only use a
+    // prefix to locate the fault once the whole deck has proved too long to describe.
+    if (counts[last] > MOST_POINTS) {
+      int station = 1;
+      while (counts[station] <= MOST_POINTS) {
+        station++;
       }
+      throw uneven(reading, station);
     }
 
     var points = new ArrayList<Integer>();

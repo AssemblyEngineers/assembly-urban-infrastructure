@@ -8,6 +8,8 @@ import static urban_infrastructure.authoring.copy.SurveySite.box;
 import java.util.List;
 import org.assemblyengine.authoring.api.Stopped;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /// Heights are followed after the reader has settled the surface and trimmed its ends.
 class DeckPathTest {
@@ -64,9 +66,60 @@ class DeckPathTest {
   }
 
   @Test
+  void aSingleBlockStandingOnTheDeckLeavesItsHeightAlone() {
+    var scene = new Scenes(0).deck(0, 40, 8, 10, 2);
+    scene.set(18, 9, 10, Scenes.STONE);
+
+    var shape = Shape.of(scene.scene(), () -> {});
+
+    assertEquals(List.of(0, 40), shape.points());
+    assertEquals(8, shape.reading().line(18).y());
+  }
+
+  /// Fourteen alternating grades followed by a longer climb. Cutting the last climb short would
+  /// need a seventeenth point, even though the complete path fits in sixteen.
+  @ParameterizedTest
+  @CsvSource({"6, 1, 16", "12, 2, 24"})
+  void aLongLastClimbFitsEvenWhenAPrefixNeedsTooManyPoints(int run, int rise, int tail) {
+    int start = 14 * run;
+    var heights = new int[start + tail + 1];
+    for (int station = 0; station < start; station++) {
+      boolean climbing = station / run % 2 == 0;
+      int step = station % run;
+      int distance = climbing ? step : run - step;
+      heights[station] = 70 + (int) Math.round((double) rise * distance / run);
+    }
+    for (int step = 0; step <= tail; step++) {
+      heights[start + step] = step < tail / 2 ? 70 : 71;
+    }
+
+    var path = points(heights);
+
+    assertEquals(16, path.size());
+    assertEquals(0, path.getFirst());
+    assertEquals(start + tail, path.getLast());
+  }
+
+  @Test
+  void aShortZigzagStopsForDensityEvenWithinThePointLimit() {
+    var stop = assertInstanceOf(Stopped.class, zigzag(10).survey());
+
+    assertTrue(stop.summary().contains("uneven from station 1"), stop.summary());
+  }
+
+  @Test
   void aDeckThatTurnsAtEveryStationOffersNothing() {
-    var site = new SurveySite().fill(box(0, -8, -8, 40, 0, 8), "stone");
-    for (int station = 0; station <= 40; station++) {
+    var stop = assertInstanceOf(Stopped.class, zigzag(40).survey());
+
+    assertTrue(stop.summary().contains("uneven from station 16"), stop.summary());
+    assertTrue(
+        stop.summary().contains("around a stretch that is level or climbs evenly"), stop.summary());
+  }
+
+  /// A deck that changes direction at every station.
+  private static SurveySite zigzag(int last) {
+    var site = new SurveySite().fill(box(0, -8, -8, last, 0, 8), "stone");
+    for (int station = 0; station <= last; station++) {
       int height = 8 + station % 2;
       site.fill(box(station, height, -2, station, height, 2), "smooth_stone");
       for (int edge : List.of(-2, 2)) {
@@ -74,10 +127,6 @@ class DeckPathTest {
       }
     }
 
-    var stop = assertInstanceOf(Stopped.class, site.survey());
-
-    assertTrue(stop.summary().contains("uneven from station 16"), stop.summary());
-    assertTrue(
-        stop.summary().contains("around a stretch that is level or climbs evenly"), stop.summary());
+    return site;
   }
 }

@@ -47,19 +47,24 @@ class CopyBentTest {
                 length,
                 8,
                 8,
-                new BridgeTrial.Terrain() {
-                  @Override
-                  public Optional<String> ground(Position at) {
-                    return at.y() <= 0 ? Optional.of("minecraft:stone") : Optional.empty();
-                  }
-
-                  @Override
-                  public boolean rock(String block) {
-                    return true;
-                  }
-                }));
+                flatGround()));
     assertEquals(Optional.empty(), result.reason());
     return result;
+  }
+
+  /// Flat stone at height zero under the trial.
+  private static BridgeTrial.Terrain flatGround() {
+    return new BridgeTrial.Terrain() {
+      @Override
+      public Optional<String> ground(Position at) {
+        return at.y() <= 0 ? Optional.of("minecraft:stone") : Optional.empty();
+      }
+
+      @Override
+      public boolean rock(String block) {
+        return true;
+      }
+    };
   }
 
   /// The stations at which a block stands at a height and an offset from the line.
@@ -68,6 +73,27 @@ class CopyBentTest {
         .filter(station -> bridge.cells().containsKey(new Position(station, y, across)))
         .boxed()
         .toList();
+  }
+
+  @Test
+  void aTrialBetweenTwoEndsKeepsItsOriginalHeightAccessors() {
+    var text = written(bents());
+
+    var proposal =
+        new BridgeTrial.Proposal(
+            new Name("made"),
+            text.type(),
+            text.trial(),
+            new Name("deck_9"),
+            40,
+            8L,
+            11L,
+            flatGround());
+
+    assertEquals(40, proposal.last());
+    assertEquals(8L, proposal.startHeight());
+    assertEquals(11L, proposal.endHeight());
+    assertEquals(List.of(new Position(0, 8, 0), new Position(40, 11, 0)), proposal.corners());
   }
 
   @Test
