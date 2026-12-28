@@ -1,14 +1,28 @@
-"""Raise a structure, lower it and take it out after the game turns covered soil to dirt."""
+"""Change a structure, change it back and take it out after the game turns covered soil to dirt."""
 
 import json
 
 from fixture_capture import AIR, save_capture
+from fixture_conduits import conduit
+from fixture_culverts import ACROSS, BOX, GRADED, banked, channel_with, culvert, site_of
 from fixture_fixtures import STREET_KIT, fixtures
 from fixture_locks import Canal, channel, lock
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
-from fixture_take_out import NOTICES, Standing, assert_world, bridge, dyke, kind, removed, tube
+from fixture_take_out import (
+    NOTICES,
+    Standing,
+    assert_world,
+    bridge,
+    dyke,
+    kind,
+    removed,
+    run_water,
+    tube,
+)
+from fixture_wall_water import WATER
 from fixture_walls import Cased, shaped
+from fixture_weirs import SOURCE
 from proof.terrain import DIRT, GRASS, STURDY, block_state
 
 MYCELIUM = block_state("minecraft:mycelium", snowy="false")
@@ -69,8 +83,18 @@ def build(built):
     return summaries, set(changes)
 
 
-def round_trip(built, declare, turns=False):
-    """Leave a mixture of unchanged and turned cells, then check the same ground both ways."""
+def dry(world, ran):
+    """The world without the water that ran into the cells of `ran`."""
+    return {
+        at: AIR if at in ran and content["block"] == WATER and content != SOURCE else content
+        for at, content in world.items()
+    }
+
+
+def round_trip(built, declare, turns=False, water=None):
+    """Leave a mixture of unchanged and turned cells, then check the same ground both ways. Where
+    `water` is a box, every plan is applied against the scripted mod, the water then runs in the
+    box and stands there for the next step."""
     # The synthetic registry knows grass. Mycelium has the same properties and sturdy faces.
     case = built.case
     folder = case.site / ".ae/registry"
@@ -80,16 +104,25 @@ def round_trip(built, declare, turns=False):
     case.inputs = (case.inputs[0], save_capture(folder, registry), *case.inputs[2:])
 
     start = built.now()
-    written, turned = set(), set()
+    written, turned, ran = set(), set(), set()
     for step, height in (("first", 0), ("up", 1), ("back", 0), ("out", 0)):
         declare(height, step == "out")
-        summaries, changes = build(built)
+        if water:
+            # The receipt of the apply says who wrote each block beside the water.
+            summaries = built.case.solve()
+            changes = set(built.deliver())
+            assert changes, summaries
+        else:
+            summaries, changes = build(built)
         written.update(changes)
         if "lamps" in summaries and step != "out":
             assert summaries["lamps"].startswith("4 of 4 places take a part."), summaries
+        if water:
+            ran |= run_water(built, water)
+            assert ran, "no water ran"
 
         now = built.now()
-        soil = covered(now)
+        soil = covered(dry(now, ran))
         if turns:
             if step == "first":
                 assert set(soil.values()) == SOIL, soil
@@ -105,10 +138,10 @@ def round_trip(built, declare, turns=False):
         if step == "first":
             first = now
         if step in ("back", "out"):
-            expected = (first if step == "back" else start).copy()
+            expected = dry(first if step == "back" else start, ran)
             for at in turned - written:
                 expected[at] = DIRT
-            assert_world(built.now(), expected)
+            assert_world(dry(built.now(), ran), expected)
 
 
 def a_bridge_over_turned_soil(runtime, target):
@@ -200,10 +233,94 @@ def a_lock_over_mixed_soil(runtime, target):
         round_trip(built, declare)
 
 
+def a_culvert_through_mixed_soil(runtime, target):
+    """A stream held by a standing bank, with the earthwork around the barrel. The barrel gets one
+    block higher and comes down again."""
+
+    def bank(land):
+        for x, z in land.columns():
+            top = MYCELIUM if (x + z) % 3 == 0 else GRASS
+            if 20 <= z <= 28:
+                land.fill((x, x), (-2, 2), (z, z), DIRT)
+                land.fill((x, x), (3, 3), (z, z), top)
+            elif not 30 <= x <= 32:
+                land.column(x, z, 0, 0, top)
+
+    with private_site(target) as site:
+        case = site_of(runtime, site, channel_with(bank))
+        built = Standing(case, "grade", None, ())
+
+        def declare(height, out):
+            design = culvert(ACROSS, f"clear_height = {3 + height}")
+            built.declare(removed(design) if out else design, ("pipe",))
+            (site / "ground.ae").write_text(banked(GRADED, ("pipe",), 8))
+
+        round_trip(built, declare, water=BOX)
+
+
+def a_weir_over_mixed_soil(runtime, target):
+    """Dig the canal first, each water level with its ground. The README says "A weir can move
+    sideways between two dug channels", so the weir and both channels move one block aside and
+    back. It does not move downstream, where "the first plan can leave ground across the channel".
+    The take-out follows "Move one of them in the same solve" for the waters that only the weir
+    keeps apart."""
+    with private_site(target) as site:
+        height = lambda x, z: max(-6, min(0, 24 - x))
+        canal = Canal(runtime, site, shape=mixed_surface(height))
+        box = ((0, -20, 0), (63, 12, 31))
+        built = Standing(canal.case, "grade", box, ("step",))
+
+        def waters(side, tail):
+            z = 16 + side
+            return channel("head_water", [(8, z), (23, z)], 0, 2) + channel(
+                "tail_water", [(tail, z), (55, z)], -6, 2
+            )
+
+        canal.write(waters(0, 26), locks=())
+        built.settle()
+
+        def declare(side, out):
+            z = 16 + side
+            design = (
+                f"weir step {{\n  path = [[24, 0, {z}], [30, 0, {z}]]\n"
+                "  upper = head_water\n  lower = tail_water\n}\n"
+            )
+            canal.write(waters(side, 26 if out else 25) + (removed(design) if out else design))
+            if out:
+                earth = site / "ground.ae"
+                text = earth.read_text()
+                earth.write_text(
+                    text.replace("replant = none", "replant = none\n  shoreline = change")
+                )
+
+        round_trip(built, declare, water=box)
+
+
+def a_conduit_under_mixed_soil(runtime, target):
+    """One straight run with a shaft at either end, one block up and back. It meets no other
+    conduit: where conduits that met move apart, "those cells stay as air, or as lining, where
+    ground stood". A conduit places no water."""
+    with private_site(target) as site:
+        height = lambda x, z: 0
+        capture, box = shaped((4, 2), height, mixed_surface(height))
+        case = Cased(runtime / "ae", site, capture, box)
+        built = Standing(case, "grade", ((0, -20, 0), (63, 12, 31)), ("sewer",))
+
+        def declare(rise, out):
+            path = ((8, rise - 13, 16), (56, rise - 13, 16))
+            design = conduit("sewer", path, "shafts = [0, 48]")
+            built.declare(removed(design) if out else design, ("sewer",))
+
+        round_trip(built, declare)
+
+
 TURNED_CHECKS = (
     a_bridge_over_turned_soil,
     a_retaining_wall_over_mixed_soil,
     a_tunnel_over_mixed_soil,
     lamps_over_turned_soil,
     a_lock_over_mixed_soil,
+    a_culvert_through_mixed_soil,
+    a_weir_over_mixed_soil,
+    a_conduit_under_mixed_soil,
 )
