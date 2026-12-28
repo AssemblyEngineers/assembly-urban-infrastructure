@@ -15,6 +15,7 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.Solved;
+import urban_infrastructure.StructureRoles;
 
 /// A weir that is the spillway of a dam, on [WeirSite]. The dam of type `std_dam` runs along z at x
 /// 0 from z -12 to 12, 4 thick from x 0 to 3, its top at Y 64. Water stands at Y 64 before it and
@@ -297,6 +298,40 @@ final class WeirDamTest {
           }
         });
     return site;
+  }
+
+  @Test
+  void takingOutASpillwayGivesBackTheAirWhereWaterRan() {
+    var site = WeirSite.dammed();
+    Solution solution = site.solved();
+    var opening = site.accept(solution);
+    var empty =
+        opening.cells().stream()
+            .filter(
+                cell -> cell.part() != null && cell.part().role().equals(StructureRoles.WATERWAY))
+            .filter(cell -> cell.expected() == null && site.now(cell.at()).equals(WeirSite.AIR))
+            .map(cell -> cell.at())
+            .toList();
+    assertFalse(empty.isEmpty());
+    site.buildDam(site.acceptDam(site.solvedDam()));
+    site.build(opening);
+    var flowing = new BlockState("minecraft:water", Map.of("level", "1"));
+    empty.forEach(at -> site.put(at, flowing));
+    site.weir.put("remove", 1);
+
+    var claims = Formation.decode(site.solved().others().getFirst().data()).claims();
+    for (Position cell : empty) {
+      assertTrue(
+          claims.stream()
+              .anyMatch(claim ->
+                  claim.holding() == Formation.Holding.GIVING_BACK
+                      && claim.original().equals(WeirSite.AIR)
+                      && claim.x() == cell.x()
+                      && claim.z() == cell.z()
+                      && claim.fromY() <= cell.y()
+                      && claim.toY() >= cell.y()),
+          cell.toString());
+    }
   }
 
   @Test
