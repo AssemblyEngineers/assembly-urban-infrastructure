@@ -2058,6 +2058,10 @@ that it would fill part of an existing cave. Move the lock off it.
 The lock takes the grass, flowers, snow and other plants where it stands, and they come back when it
 moves off them.
 
+After water has run, an open lock moved downstream between two channels that are water bodies dug by
+Earthworks takes a second solve and plan, and is dry until then: the first plan puts ground back in
+the upper channel, and the second opens it.
+
 Deleting a lock from the design leaves its blocks in the world, and an earthwork over them then stops
 at them as at anything built. [Take a built lock out](#taking-a-structure-out) before you delete it.
 That works for an open lock that water runs through too.
@@ -2662,6 +2666,8 @@ waters that are water bodies dug by Earthworks, a change then does this.
 
 * Between two channels, a narrower or wider weir, a longer floor, and an upper or lower level one
   block down apply as before.
+* Between two channels, a weir moved downstream takes a second solve and plan, and is dry until then:
+  the first plan puts ground back in the upper channel where the crest was, and the second opens it.
 * Between two channels, a weir moved upstream or sideways stops in the earthwork, with
   `shoreline = change` too.
 * A spillway can be made wider. Moving or narrowing it stops in the earthwork.
