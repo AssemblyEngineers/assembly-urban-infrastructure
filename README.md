@@ -1398,7 +1398,8 @@ first. Take a built structure out in this order:
 2. Run `ae solve --stale`. The structure lays nothing, and its summary says how many blocks go
    back. An earthwork that lists it in `fits` is solved in the same run.
 3. Plan, read the plan and apply it.
-4. Run `ae solve --stale` and `ae plan` once more. The plan writes nothing.
+4. Run `ae solve --stale` and `ae plan` once more, before you design anything new in the place.
+   The plan writes nothing.
 5. Delete the element, take its name out of every `fits`, and delete
    `data/solved/<name>.solved`, `data/solved/<name>.formation` and
    `data/stores/urban_infrastructure/<name>/`.
