@@ -57,6 +57,9 @@ final class BridgeSite {
 
   String laneName = "lane";
 
+  /// The members of the other elements of the bridge's kind, by name.
+  final Map<String, Map<String, Object>> peers = new java.util.TreeMap<>();
+
   /// How the forms of a solve become cells. The stand-in lays level straight lines only.
   Function<List<Form>, Lowering> engine = BridgeSite::lower;
 
@@ -299,6 +302,10 @@ final class BridgeSite {
                   default -> wanted.equals(laneName) ? other : named.get(wanted);
                 };
               }
+              case "peers" ->
+                  peers.entrySet().stream()
+                      .map(peer -> element(peer.getKey(), peer.getValue(), Map.of()))
+                      .toList();
               case "bounds" -> bounds;
               case "stranded" ->
                   stranded.apply(

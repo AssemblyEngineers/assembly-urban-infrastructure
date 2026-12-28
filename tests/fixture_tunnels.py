@@ -1371,6 +1371,50 @@ def a_road_through_portals(runtime, target):
     print("built the portals of a tunnel that carries a road")
 
 
+def road_ridge(land):
+    """A hill 20 high that rises a block for each block along x, over a road's deck at y -46."""
+    top = lambda x, z: -47 + max(0, min(20, x - 23, 104 - x))
+    land.ground(top, lambda x, z: top(x, z) - 3)
+
+
+def a_road_through_a_ridge(runtime, target):
+    """A covered tunnel whose ends are both deep in the hill that its road runs through has its
+    portals from the first solve, before anything has cut the road's way in. A bored one that takes
+    the road on from it has none between the two."""
+    road = ('road road {\n  line = [[4, -46, 24], [123, -46, 24]]\n  width = 5\n'
+            '  kit = "kits/road.aekit"\n}\n')
+    whole = "tunnel tube {\n  carries = road\n  type = std_covered\n  from = 32\n  to = 88\n}\n"
+    bored = "tunnel next {\n  carries = road\n  from = 60\n  to = 88\n}\n"
+    # The road counts only what stands on the ground before the cut as not to be carried.
+    notices = (*FILLED, "AE4173")
+    for design, more in ((whole, ""), (whole.replace("to = 88", "to = 59"), bored)):
+        with private_site(target) as site:
+            ground = Ground(runtime, site, road_ridge, chunks=(8, 4), uses=ROADS)
+            ground.write(road, "road.ae")
+            ground.write(design)
+            fits = ("road", "tube")
+            if more:
+                ground.write(more, "next.ae")
+                fits += ("next",)
+            ground.write(earthwork(high=(127, -12, 63), fits=fits, cut=2, fill=2), "grade.ae")
+            told = " ".join(ground.accept().values())
+            assert "The near portal stands at station 32" in told, told
+            assert "The far portal stands at station 88" in told, told
+            joined = told.count("gets no portal, since another tunnel goes on from there")
+            assert joined == (2 if more else 0), told
+            ground.build(notices=notices)
+            built = ground.now()
+            look(ground, [(x, -46, 24) for x in range(36, 93)], 5, True)
+            # The tunnel asks for two stations past each mouth, and this road for none in the hill.
+            for x in range(34, 95):
+                for z in range(22, 27):
+                    for up in range(1, CLEAR + 1):
+                        assert (x, -46 + up, z) not in built, ("over the road", x, up, z)
+            ground.accept()
+            assert ground.plan(notices=notices) == {}, "the same answer over what stands"
+    print("built the portals of a road's tunnels deep in a ridge")
+
+
 def a_built_tunnel_moved(runtime, target):
     """A tunnel moved a little over the cutting of its last build stops and says what works, which
     gives what a site that had never been cut gives. A raise solves as it is."""
@@ -1528,6 +1572,7 @@ def parts_in_a_bore_leave_its_tunnel_solvable(runtime, target):
 TUNNEL_CHECKS = (
     *(functools.partial(portals, shape) for shape in PORTAL_CASES),
     a_road_through_portals,
+    a_road_through_a_ridge,
     a_built_tunnel_moved,
     a_covered_mouth_over_low_ground,
     the_readme_example,

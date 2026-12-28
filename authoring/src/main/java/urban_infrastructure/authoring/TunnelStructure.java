@@ -792,12 +792,16 @@ final class TunnelStructure extends StructureDesign {
           ? " The " + end + " mouth is at station " + station + " of the line" + after + "."
           : "";
     }
+    int next = station + (end.equals("near") ? -1 : 1);
+    boolean joined = next >= 0 && next < line.stations().size();
     return " The "
         + end
         + " end, at station "
         + station
-        + " of the line, faces ground and gets no"
-        + " portal.";
+        + " of the line, "
+        + (joined
+            ? "gets no portal, since another tunnel goes on from there."
+            : "faces ground and gets no portal.");
   }
 
   private String opening() {

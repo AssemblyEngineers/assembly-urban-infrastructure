@@ -4,18 +4,23 @@ import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
+import urban_infrastructure.StructureMembers;
+import urban_infrastructure.Tunnel;
 import urban_infrastructure.authoring.check.CheckBore;
 
 /// Where the portals of a tunnel stand. A bored end is left out from the end of the line to the
 /// first station that has the cover the tunnel asks for, and the portal stands there. Every other
 /// end is the end of the line. An end gets its portal where it is open: onto the stations that were
-/// left out, or where a person could walk out of it.
+/// left out, where the carried road runs on into the open, or where a person could walk out of it.
 ///
-/// Both are read from the world as it was before the tunnel, which holds the ground in the tunnel's
-/// own cells. A later solve finds the same station: a cut approach only lowers the ground that was
-/// too thin already, and [TunnelApproach] holds the ground over what is built.
+/// The station and the last of these are read from the world as it was before the tunnel, which
+/// holds the ground in the tunnel's own cells. A later solve finds the same station: a cut approach
+/// only lowers the ground that was too thin already, and [TunnelApproach] holds the ground over
+/// what is built.
 final class TunnelPortals {
   private TunnelPortals() {}
 
@@ -146,11 +151,20 @@ final class TunnelPortals {
         x * 2 > z ? Long.signum(end.dx()) : 0, 0, z * 2 > x ? Long.signum(end.dz()) : 0);
   }
 
-  /// Whether a tunnel can be walked out of at an end: neither of the two blocks straight ahead of
-  /// the line there, from the floor up, is solid natural ground. An end that faces ground is
-  /// buried, and a portal there would be of no use. A fence or a post before a mouth is not ground.
+  /// Whether a tunnel can be walked out of at an end: the road that it carries runs on there and no
+  /// other tunnel takes it from there, or neither of the two blocks straight ahead of the line,
+  /// from the floor up, is solid natural ground. An end that faces ground is buried, and a portal
+  /// there would be of no use. A fence or a post before a mouth is not ground.
+  ///
+  /// Where the road runs on the ground is not looked at. It is rock before the road's cutting is
+  /// built and air after it, so a portal that went by it would come with the second solve and
+  /// rebuild what stands.
   private static boolean open(
       StructureContext context, StructureLine line, TypeSpec.Tunnel tunnel, int station, int sign) {
+    int next = station + sign;
+    if (next >= 0 && next < line.stations().size()) {
+      return !goesOn(context.problem(), line, next);
+    }
     Position out = out(line, station, sign);
     Position end = line.stations().get(station);
     for (long up = 1; up <= Math.min(2, tunnel.clearHeight()); up++) {
@@ -162,6 +176,16 @@ final class TunnelPortals {
       }
     }
     return true;
+  }
+
+  /// Whether another tunnel carries the same road over a station. The design answers it, so it
+  /// holds before either tunnel is built.
+  private static boolean goesOn(Problem problem, StructureLine line, int station) {
+    Name carries = StructureMembers.CARRIES.name();
+    Name road = problem.element().element(carries);
+    return problem.peers(Tunnel.KIND).stream()
+        .filter(other -> other.has(carries) && other.element(carries).equals(road))
+        .anyMatch(other -> StretchEnds.covers(other, line.stations(), station));
   }
 
   private record Span(int near, int far) {}

@@ -1225,9 +1225,11 @@ slant or a bend. Thinner cover further in stops the solve, and so does a line th
 cover. A covered end is the end of the line, since its earthwork gives the cover. A type with
 `method = either` covers a thin station, so its ends are the ends of the line too.
 
-An end gets a portal where stations were left out, or where the two blocks straight ahead of the
-line there, from the floor up, are not solid natural ground, so a fence or a post before a mouth does
-not take its portal away. An end that faces ground gets none. A `collar` stands one station further
+An end gets a portal where stations were left out, where the road that the tunnel carries runs on past
+it, or where the two blocks straight ahead of the line there, from the floor up, are not solid natural
+ground, so a fence or a post before a mouth does not take its portal away. Any other end faces ground
+and gets none, and neither does an end where another tunnel carries the same road on from the next
+station: the two are one bore. A `collar` stands one station further
 out than the first station with cover, where the line has one there, and that station needs no
 cover.
 

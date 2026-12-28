@@ -2215,6 +2215,13 @@ While the design stays as it is, building the tunnel and cutting its approach do
 its station is read from the ground as it was before the tunnel, in the columns that the tunnel
 holds. Another earthwork that fills the approach moves it out.
 
+A tunnel over a part of a road has a portal at each end that the road runs on from, however deep in
+the hill that end is, so the first solve gives what the cutting of the road will need. Such a tunnel
+is solved again when another tunnel of the site is added, changed or taken away, since one that takes
+the road on from the next station leaves no portal between the two. The end of a `path`, and one at
+the end of its road, goes by the ground before it. Where it faces rock that something else cuts away
+later, the next solve gives it a portal.
+
 What the Areas have to hold:
 
 * The cutting and the embankment. An outer column of an Area keeps its height, so between the

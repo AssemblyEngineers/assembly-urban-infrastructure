@@ -513,6 +513,7 @@ final class TunnelSolverTest {
                 new Position(40, 64, 0),
                 new Position(40, 64, 5),
                 new Position(4, 64, 5)));
+    withoutPortals(site);
     site.bridge.put("from", 0L);
     site.bridge.put("to", 30L);
 
@@ -526,6 +527,7 @@ final class TunnelSolverTest {
   @Test
   void aSlantedRoadThatGoesOnStraightHasItsMouthAlongTheLine() {
     BridgeSite site = carrying(List.of(new Position(-20, 64, 40), new Position(64, 64, 4)));
+    withoutPortals(site);
     site.road.put("width", 1L);
     site.bridge.put("from", 15L);
     site.bridge.put("to", 65L);
@@ -760,6 +762,20 @@ final class TunnelSolverTest {
     site.bridge.remove("clear_width");
     site.bridge.put("carries", "road");
     return site;
+  }
+
+  /// Gives the tunnel ends that show where its own walls stop, with no headwall over them.
+  private static void withoutPortals(BridgeSite site) {
+    site.types +=
+        """
+
+        tunnel_type open_ends {
+          clear_height = 7
+          portal_form = flush
+          lining = [ { part = lining }, { part = lining where = roof } ]
+        }
+        """;
+    site.bridge.put("type", "open_ends");
   }
 
   /// Past an end nothing of the tunnel stands over the deck of the road: every block over the deck

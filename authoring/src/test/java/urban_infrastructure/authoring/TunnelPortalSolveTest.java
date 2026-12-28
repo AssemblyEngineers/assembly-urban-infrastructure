@@ -446,6 +446,123 @@ final class TunnelPortalSolveTest {
     assertTrue(!part(site, new Position(0, 75, 6)));
   }
 
+  /// The cutting of the road is rock at the first solve and air at the next, and the portals must
+  /// not come with it. So the road decides, whatever stands before the ends.
+  @Test
+  void aRoadThatRunsOnPutsAPortalAtEachEndBeforeItsCuttingIsBuilt() {
+    for (String type : List.of("std_covered", "std_bored")) {
+      BridgeSite site = runningOn(type);
+      Solution before = solved(site);
+      assertTrue(
+          before.summary().contains("The near portal stands at station 12 of the line."),
+          before.summary());
+      assertTrue(
+          before.summary().contains("The far portal stands at station 28 of the line."),
+          before.summary());
+
+      BridgeSite cut = runningOn(type);
+      emptied(cut, 0, 11);
+      emptied(cut, 29, END);
+      Solution after = solved(cut);
+
+      assertEquals(before.summary(), after.summary());
+      site.build(accept(site, before));
+      cut.build(accept(cut, after));
+      assertEquals(parts(site), parts(cut));
+      assertTrue(parts(site).stream().anyMatch(at -> at.x() == 12 && at.z() == 6));
+    }
+  }
+
+  /// Where the road ends with the tunnel, nothing leads on, and the ground decides.
+  @Test
+  void aRoadThatEndsInTheHillGetsNoPortalThere() {
+    BridgeSite site = runningOn("std_covered");
+    site.bridge.remove("to");
+
+    Solution solution = solved(site);
+
+    assertTrue(
+        solution.summary().contains("The near portal stands at station 12 of the line."),
+        solution.summary());
+    assertTrue(
+        solution.summary().contains("The far end, at station 40 of the line, faces ground"),
+        solution.summary());
+  }
+
+  /// Two tunnels end to end are one bore, and stay one when the neighbor's clear space is built.
+  @Test
+  void anEndWhereAnotherTunnelGoesOnGetsNoPortal() {
+    for (boolean built : new boolean[] {false, true}) {
+      for (boolean position : new boolean[] {false, true}) {
+        BridgeSite site = runningOn("std_covered");
+        site.peers.put("next", next(position));
+        if (built) {
+          emptied(site, 29, 40);
+        }
+
+        Solution solution = solved(site);
+
+        assertTrue(
+            solution.summary().contains("The near portal stands at station 12 of the line."),
+            solution.summary());
+        assertTrue(
+            solution.summary().contains("The far end, at station 28 of the line, gets no portal"),
+            solution.summary());
+      }
+    }
+  }
+
+  @Test
+  void aTunnelFurtherOnOrOfAnotherRoadLeavesThePortal() {
+    for (var change : Map.<String, Object>of("from", 30L, "carries", "lane").entrySet()) {
+      BridgeSite site = runningOn("std_covered");
+      Map<String, Object> next = next(false);
+      next.put(change.getKey(), change.getValue());
+      site.peers.put("next", next);
+
+      assertTrue(
+          solved(site).summary().contains("The far portal stands at station 28 of the line."),
+          change.toString());
+    }
+  }
+
+  /// A tunnel that takes the road on from station 29.
+  private static Map<String, Object> next(boolean position) {
+    var next = new java.util.HashMap<String, Object>();
+    next.put("carries", "road");
+    if (position) {
+      next.put("from_at", List.of(29L, 64L, 1L));
+    } else {
+      next.put("from", 29L);
+    }
+    return next;
+  }
+
+  private static void emptied(BridgeSite site, long from, long to) {
+    for (long x = from; x <= to; x++) {
+      for (long y = 65; y <= 71; y++) {
+        for (long z = -2; z <= 2; z++) {
+          site.blocks.put(new Position(x, y, z), "minecraft:air");
+        }
+      }
+    }
+  }
+
+  /// A tunnel over a part of its road, with both ends deep in the hill.
+  private static BridgeSite runningOn(String type) {
+    BridgeSite site = tunnel(type);
+    carried(site);
+    site.bridge.put("from", 12L);
+    site.bridge.put("to", 28L);
+    return site;
+  }
+
+  private static Set<Position> parts(BridgeSite site) {
+    return site.changes().keySet().stream()
+        .filter(at -> part(site, at))
+        .collect(Collectors.toSet());
+  }
+
   @Test
   void anEndThatOpensIntoAirGetsAPortal() {
     BridgeSite site = tunnel("std_bored");

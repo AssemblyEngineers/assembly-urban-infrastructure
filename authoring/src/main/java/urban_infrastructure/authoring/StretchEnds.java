@@ -137,6 +137,27 @@ final class StretchEnds {
     return new Position(numbers.get(0), numbers.get(1), numbers.get(2));
   }
 
+  /// Whether another structure is asked to cover a station of the line that it carries, as its own
+  /// design has it.
+  ///
+  /// @param stations one cell for each station of that line, in station order
+  static boolean covers(Element structure, List<Position> stations, int station) {
+    long from = end(structure, FROM, FROM_AT, 0, stations);
+    long to = end(structure, TO, TO_AT, stations.size() - 1, stations);
+    return from <= station && station <= to;
+  }
+
+  private static long end(
+      Element structure, Name member, Name position, long otherwise, List<Position> stations) {
+    if (structure.has(position)) {
+      List<Long> at = structure.integers(position);
+      return at.size() == 3
+          ? nearest(new Position(at.get(0), at.get(1), at.get(2)), stations)
+          : otherwise;
+    }
+    return structure.has(member) ? structure.integer(member) : otherwise;
+  }
+
   /// The refusal for two ends that leave no stretch, where at least one is a position: the first
   /// does not resolve to a lower station than the last. It names both stations.
   static Refusal unordered(Problem problem, Name host, int first, int last, Box box) {
