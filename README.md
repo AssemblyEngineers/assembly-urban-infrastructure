@@ -2525,6 +2525,10 @@ straight stretch it reads, at least 12 blocks along x or z. It tries the type on
 checks the wall before offering it. The summary counts blocks left out, added or drawn in
 another state.
 
+The survey looks for open space under the deck. A bridge with a roof can still have that space.
+A roof over a room or a tunnel can look like a deck. Where the space is enclosed and the copy
+matches fewer than 85 blocks in 100, the survey gives the counts and asks for `kind`.
+
 The survey reads the blocks of a bridge in a fixed order.
 
 1. The natural ground and what grows on it are removed, by Earthworks' natural tables and the

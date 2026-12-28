@@ -315,10 +315,15 @@ final class WallProposal {
       notes.add(other);
     }
     String points =
-        String.join(", ", path.stream().map(line::world).map(BoxReader::written).toList());
+        String.join(
+            ", ",
+            path.stream()
+                .map(line::world)
+                .map(at -> "[" + at.x() + ", " + at.y() + ", " + at.z() + "]")
+                .toList());
     notes.add(
         (line.curved() ? "Only the straight stretch is read. " : "")
-            + "Draw the path ["
+            + "Draw the path = ["
             + points
             + "] with top = "
             + type.get("top")
@@ -347,7 +352,9 @@ final class WallProposal {
         .anyMatch(state -> Turned.directed(state, read.scene().usual().apply(state.block())))) {
       notes.add("Blocks of the wall keep their direction. Use a line that runs the same way.");
     }
-    notes.addAll(read.notes());
+    read.notes().stream()
+        .map(note -> note.replace(BoxReader.BRIDGE_WATER_HINT, ""))
+        .forEach(notes::add);
     return new Summary.Written(String.join("\n", notes), List.of());
   }
 }

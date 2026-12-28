@@ -27,6 +27,10 @@ import urban_infrastructure.authoring.SupportWorld;
 /// block was built. A box that ends above the ground would cut the supports, so what is joined to
 /// the deck in it is followed on through its floor. Nothing else under a box is read.
 final class BoxReader {
+  /// This setting belongs only to a bridge. Other kinds use the water observation alone.
+  static final String BRIDGE_WATER_HINT =
+      " A new bridge on this line writes in_water = yes where its supports stand in water.";
+
   /// The most cells that the boxes may hold.
   static final long MOST_CELLS = 8_000_000;
 
@@ -617,8 +621,8 @@ final class BoxReader {
       notes.add(
           "Water stands beside what is built, the first at "
               + written(wet)
-              + ". A new bridge on this line writes in_water = yes where its supports stand in"
-              + " water.");
+              + "."
+              + BRIDGE_WATER_HINT);
     }
     if (!hanging.isEmpty()) {
       var held = new java.util.ArrayList<String>();

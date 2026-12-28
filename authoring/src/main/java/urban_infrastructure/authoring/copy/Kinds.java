@@ -20,7 +20,9 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
       var piece = joined(scene, left);
       if (longEnough(piece) && piece.built().keySet().stream().anyMatch(scene.drawn())) {
         var kind = KindFinder.find(piece);
-        if (kind == KindFinder.Kind.BRIDGE && split(read, piece, choices, asked == null)) {
+        if (kind == KindFinder.Kind.BRIDGE
+            && (corner(read, piece, choices, watch)
+                || split(read, piece, choices, asked == null))) {
           continue;
         }
         choices.add(new Kinds(kind, read.with(piece), ""));
@@ -53,6 +55,45 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
             + ". Only the "
             + chosen.kind.name().toLowerCase(java.util.Locale.ROOT)
             + " is copied.");
+  }
+
+  /// A wall can touch a bridge at one corner without sharing any of its stations. A long grounded
+  /// stretch beyond the deck's end counts separately from the span.
+  private static boolean corner(
+      BoxReader.Read read, Scene scene, ArrayList<Kinds> choices, Runnable watch) {
+    var layer = Walkable.deck(scene);
+    var xs = layer.stream().mapToLong(Position::x).summaryStatistics();
+    var zs = layer.stream().mapToLong(Position::z).summaryStatistics();
+    boolean x = span(xs) >= span(zs);
+    var along = x ? xs : zs;
+    var across = x ? zs : xs;
+    var wall = Scene.<BlockState>byPosition();
+    var bridge = Scene.<BlockState>byPosition();
+    scene
+        .built()
+        .forEach((at, state) -> {
+          long u = x ? at.x() : at.z();
+          long v = x ? at.z() : at.x();
+          boolean beyond = u < along.getMin() || u > along.getMax();
+          boolean aside = v < across.getMin() || v > across.getMax();
+          (beyond && aside ? wall : bridge).put(at, state);
+        });
+    if (wall.isEmpty()) {
+      return false;
+    }
+    var piece = new Scene(wall, scene.world(), scene.usual(), scene.drawn());
+    if (!longEnough(piece)
+        || KindFinder.find(piece) != KindFinder.Kind.WALL
+        || WallLine.find(read.with(piece), watch) == null) {
+      return false;
+    }
+    choices.add(new Kinds(KindFinder.Kind.WALL, read.with(piece), ""));
+    choices.add(
+        new Kinds(
+            KindFinder.Kind.BRIDGE,
+            read.with(new Scene(bridge, scene.world(), scene.usual(), scene.drawn())),
+            ""));
+    return true;
   }
 
   /// A long strip of ground-bearing columns can touch the deck along its whole edge. Count the

@@ -70,7 +70,7 @@ record WallLine(
     columns.forEach((at, column) ->
         rows.computeIfAbsent(x ? at.x() : at.z(), key -> new TreeMap<>())
             .put(x ? at.z() : at.x(), column));
-    Strip strip = longest(rows, watch);
+    Strip strip = crown(rows, watch);
     if (strip == null || strip.length() < Straight.LEAST_STRETCH) {
       return null;
     }
@@ -100,17 +100,73 @@ record WallLine(
     if (standing * 2 <= heights.size() || common.high - common.low >= 49) {
       return null;
     }
+    strip = trim(rows, strip, common, heights);
     return oriented(read, rows, strip, common, heights, x);
   }
 
+  /// The footing can run past the end of the top and be a longer strip. Prefer a higher strip on
+  /// the same leg where the body stands under it. Keep a deck that goes on at the same height so
+  /// the continuity test can see the span.
+  private static Strip crown(TreeMap<Long, TreeMap<Long, Column>> rows, Runnable watch) {
+    var strip = longest(rows, watch, false);
+    if (strip == null || strip.length() < Straight.LEAST_STRETCH) {
+      return strip;
+    }
+    var body = longest(rows, watch, true);
+    if (body != null
+        && body.length() >= Straight.LEAST_STRETCH
+        && body.length() < strip.length()
+        && body.high > strip.high
+        && body.across != strip.across) {
+      return body;
+    }
+    return strip;
+  }
+
+  /// At a corner the other leg can share the coping for several stations. Keep the straight body up
+  /// to the first cross row that belongs to that leg.
+  private static Strip trim(
+      TreeMap<Long, TreeMap<Long, Column>> rows, Strip strip, Edges common, List<Integer> heights) {
+    int width = Math.toIntExact(common.high - common.low + 1);
+    int first = 0;
+    int last = heights.size() - 1;
+    while (last > first && wider(rows.get(strip.first + last), common, width)) {
+      last--;
+    }
+    while (first < last && wider(rows.get(strip.first + first), common, width)) {
+      first++;
+    }
+    if (last - first + 1 < Straight.LEAST_STRETCH) {
+      return strip;
+    }
+    long high = heights.get(last);
+    heights.subList(last + 1, heights.size()).clear();
+    heights.subList(0, first).clear();
+    return new Strip(strip.first + first, strip.first + last, strip.across, high);
+  }
+
+  /// A cross row that runs far beyond the coping on one side belongs to a turning leg.
+  private static boolean wider(TreeMap<Long, Column> row, Edges common, int width) {
+    if (!row.containsKey(common.low)) {
+      return false;
+    }
+    long high = row.get(common.low).high;
+    return row.values().stream().filter(col -> col.high == high).count() > width + 2
+        && row.size() >= Straight.LEAST_STRETCH;
+  }
+
   /// Follow one column at a time through neighboring rows, where the top can step one block.
-  private static Strip longest(TreeMap<Long, TreeMap<Long, Column>> rows, Runnable watch) {
+  private static Strip longest(
+      TreeMap<Long, TreeMap<Long, Column>> rows, Runnable watch, boolean tall) {
     var runs = new TreeMap<Long, Strip>();
     Strip best = null;
     for (var row : rows.entrySet()) {
       watch.run();
       long u = row.getKey();
       for (var cell : row.getValue().entrySet()) {
+        if (tall && cell.getValue().high - cell.getValue().low < 2) {
+          continue;
+        }
         long v = cell.getKey();
         long top = cell.getValue().high;
         Strip previous = runs.get(v);

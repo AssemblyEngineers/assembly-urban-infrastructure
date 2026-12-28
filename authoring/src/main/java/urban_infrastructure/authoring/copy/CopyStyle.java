@@ -95,10 +95,14 @@ public final class CopyStyle {
               + read.depthHint(),
           problem);
     }
+    boolean enclosed;
     Shape shape;
     BridgeProposal.Text text;
     try {
       shape = Shape.of(scene, watch);
+      enclosed =
+          !problem.settings().has(KIND)
+              && BridgeEvidence.enclosed(shape, scene, problem.boxes().getFirst());
       text = BridgeProposal.write(shape, name, scene.usual());
     } catch (Unreadable unreadable) {
       if (!problem.settings().has(KIND) && unreadable.getMessage().contains("lies on the ground")) {
@@ -117,11 +121,14 @@ public final class CopyStyle {
       compared = BridgeComparison.of(shape, name, text, read);
     } catch (Unreadable unreadable) {
       if (!text.goesOn()) {
-        throw unreadable;
+        throw BridgeEvidence.explain(unreadable, problem.settings().has(KIND));
       }
       // What a fixed spacing stands past the last support found may be held up by nothing.
       text = BridgeProposal.write(shape, name, scene.usual(), false);
       compared = BridgeComparison.of(shape, name, text, read);
+    }
+    if (enclosed) {
+      BridgeEvidence.requireFit(compared, problem.boxes().getFirst());
     }
     var notes = new ArrayList<>(read.notes());
     if (!selected.other().isEmpty()) {

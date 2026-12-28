@@ -227,7 +227,7 @@ final class CopyWallTest {
             .decode(proposal.files().getFirst().data().duplicate())
             .toString();
     var path =
-        java.util.regex.Pattern.compile("\\((-?\\d+), (-?\\d+), (-?\\d+)\\)")
+        java.util.regex.Pattern.compile("\\[(-?\\d+), (-?\\d+), (-?\\d+)\\]")
             .matcher(
                 proposal
                     .summary()
