@@ -215,8 +215,8 @@ the banks are too uneven for the slopes, or that a box of the earthwork reaches 
 `clear over water`, means that an end of the arch is too close to the water. Move the ends of the
 path back onto dry ground.
 
-A proposal changes nothing until someone accepts it, and `ae` can't accept one. Open the site folder
-in Studio. It asks you once to allow the module of this extension. Run `Solve everything out of date`
+A proposal changes nothing until someone accepts it. Studio does this; `ae` has no command for it yet.
+Open the site folder in Studio. It asks you once to allow the module of this extension. Run `Solve everything out of date`
 from the command palette, press Solve, then press Accept in Review. Studio writes what the solver
 saved under `data/`.
 
