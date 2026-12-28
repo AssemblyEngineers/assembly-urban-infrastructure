@@ -154,7 +154,19 @@ final class TunnelParts {
             .equals(stations)) {
       return " every = " + step + " spacing = fixed start = " + stations.getFirst();
     }
-    int every = even(stations, 0, last);
-    return every == 0 ? null : " every = " + every + " spacing = even";
+    int bays = stations.size() - 1 + (from > 0 ? 1 : 0) + (to < last ? 1 : 0);
+    int usual = Math.max(2, Math.round((float) last / bays));
+    for (int every : List.of(usual, usual - 1, usual + 1)) {
+      if (every >= 2
+          && every <= 4096
+          && Places.even(last, every, 1).stream()
+              .map(Long::intValue)
+              .filter(i -> i >= from && i <= to)
+              .toList()
+              .equals(stations)) {
+        return " every = " + every + " spacing = even";
+      }
+    }
+    return null;
   }
 }

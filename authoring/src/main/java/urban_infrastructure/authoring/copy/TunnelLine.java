@@ -134,9 +134,11 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
 
     /// A wider opening can include a side room. Continue the earlier center only where the previous
     /// passage fits inside the new opening.
-    private java.util.Optional<TunnelLine> room(Map<Long, List<TunnelLine>> active, Sample sample) {
+    private java.util.Optional<TunnelLine> room(
+        Map<Long, List<TunnelLine>> active, Sample sample, long u) {
       return active.values().stream()
           .flatMap(List::stream)
+          .filter(line -> line.along + line.rows.size() == u)
           .filter(line -> Math.abs(line.rows.getLast().floor - sample.opening.floor) <= 1)
           .filter(line ->
               Math.abs(line.center - sample.center) * 2
@@ -160,7 +162,7 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
                   .filter(line -> Math.abs(line.rows.getLast().floor - sample.opening.floor) <= 1)
                   .findFirst();
           if (run.isEmpty()) {
-            run = room(active, sample);
+            run = room(active, sample, u);
           }
           TunnelLine line;
           if (run.isPresent()) {
@@ -191,7 +193,7 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
   private boolean blocked(Scene scene, int station, int sign) {
     var row = rows.get(station);
     for (int z = -(row.width - 1) / 2; z <= row.width / 2; z++) {
-      for (int y = 1; y <= row.height; y++) {
+      for (int y = 1; y <= Math.min(row.height, 2); y++) {
         if (!scene.built().containsKey(world(new Position(station + sign, row.floor + y, z)))) {
           return false;
         }
@@ -200,18 +202,65 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
     return true;
   }
 
-  /// Keep the passage and its lining separate from a bridge above it. A portal can reach farther on
-  /// either side, but only at an end.
-  boolean includes(Position at) {
+  /// At each end keep only the face connected to the opening in that plane. A bridge above the
+  /// tunnel can touch it elsewhere without being part of the mouth.
+  java.util.Set<Position> face(Scene scene, int station) {
+    var row = rows.get(station);
+    var cells = Scene.positions();
+    var next = new java.util.ArrayDeque<Position>();
+    int left = -(row.width - 1) / 2;
+    int right = row.width / 2;
+    for (int z = left - 1; z <= right + 1; z++) {
+      for (int y = 0; y <= row.height + 1; y++) {
+        if (z < left || z > right || y == 0 || y == row.height + 1) {
+          next.add(new Position(station, row.floor + y, z));
+        }
+      }
+    }
+    while (!next.isEmpty()) {
+      var at = next.remove();
+      var world = world(at);
+      if (!scene.built().containsKey(world) || !cells.add(world)) {
+        continue;
+      }
+      for (int step : List.of(-1, 1)) {
+        next.add(new Position(station, at.y() + step, at.z()));
+        next.add(new Position(station, at.y(), at.z() + step));
+      }
+    }
+    return cells;
+  }
+
+  /// The usual roof depth at the center, excluding the ends. The supports of a bridge can stand on
+  /// it at a few stations without increasing the depth of the lining.
+  int roofDepth(Scene scene) {
+    var depths = new ArrayList<Integer>();
+    for (int i = 1; i < rows.size() - 1; i++) {
+      var row = rows.get(i);
+      int depth = 0;
+      while (scene
+          .built()
+          .containsKey(world(new Position(i, row.floor + row.height + depth + 1, 0)))) {
+        depth++;
+      }
+      depths.add(depth);
+    }
+    return Tally.most(depths);
+  }
+
+  /// Away from the ends, count the lining separately from a span above it.
+  boolean includes(Position at, java.util.Set<Position> mouths, int roofDepth) {
     var local = local(at);
     if (local.x() < 0 || local.x() >= rows.size()) {
       return false;
     }
+    if (local.x() == 0 || local.x() == rows.size() - 1) {
+      return mouths.contains(at);
+    }
     var row = rows.get((int) local.x());
-    int extra = local.x() == 0 || local.x() == rows.size() - 1 ? 64 : 4;
-    return local.y() >= row.floor - extra
-        && local.y() <= row.floor + row.height + extra
-        && Math.abs(local.z()) <= row.width / 2 + extra;
+    return local.y() >= row.floor - 4
+        && local.y() <= row.floor + row.height + roofDepth
+        && Math.abs(local.z()) <= row.width / 2 + 4;
   }
 
   Opening opening() {

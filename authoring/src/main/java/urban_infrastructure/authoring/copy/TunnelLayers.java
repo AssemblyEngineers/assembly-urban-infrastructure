@@ -48,7 +48,7 @@ final class TunnelLayers {
 
   /// A tunnel type always requires a lining. Where a section is needed, keep the plain inner layer
   /// as the default and give the tunnel itself the drawn lining in the trial.
-  Optional<Name> write() {
+  Optional<Name> write(Scene scene, boolean east) {
     var blocks = new TreeMap<>(lining);
     while (!blocks.isEmpty() && layer(blocks)) {
       // Each successful layer removes at least one cell.
@@ -58,9 +58,12 @@ final class TunnelLayers {
       return Optional.empty();
     }
     var section = new TreeMap<Spot, String>();
-    lining.forEach(
-        (spot, block) -> section.put(spot, kit.roles().of("lining", Turned.read(block))));
-    kit.section("lining", section, 1);
+    lining.forEach((spot, block) -> {
+      var state = Turned.read(block);
+      var turned = Turned.of(state, scene.usual().apply(state.block()), east);
+      section.put(spot, kit.roles().of("lining", turned));
+    });
+    kit.lining("lining", section);
     reach =
         lining.keySet().stream()
             .mapToInt(spot -> Math.max(left - spot.o(), spot.o() - right))

@@ -51,6 +51,20 @@ public final class TunnelTrial {
   /// Read the proposed members with the same reader as a solve.
   public static Result run(Proposal proposal) {
     try {
+      for (int i = 1; i < proposal.corners().size(); i++) {
+        Position from = proposal.corners().get(i - 1);
+        Position to = proposal.corners().get(i);
+        long rise = Math.abs(to.y() - from.y());
+        long run = to.x() - from.x();
+        if (rise * 6 > run) {
+          return refused(
+              "The path climbs or falls "
+                  + rise
+                  + " in "
+                  + run
+                  + ", steeper than the default max_grade of 1/6.");
+        }
+      }
       var fields =
           TypeFields.of(proposal.site(), proposal.name(), ProposedType.of(proposal.members()));
       var type =
@@ -111,6 +125,10 @@ public final class TunnelTrial {
     var layout = TypeLayout.lay(type, request, new TunnelEnds(proposal.near(), proposal.far()));
     var lowered = (Lowered) StraightLowering.lower(layout.forms());
     var bore = bore(type, request, layout, lowered);
+    if (bore.covered().stream().anyMatch(column -> column.top() > proposal.site().max().y())) {
+      return refused(
+          "The tunnel needs ground over its roof above the top of the site. Move the line deeper.");
+    }
     var tests =
         new CheckRequest(
             CheckKind.TUNNEL,

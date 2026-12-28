@@ -157,10 +157,22 @@ final class KitText {
   /// @param cells the role at each place, by offset across and height
   /// @param bay the number of stations after which it repeats
   void section(String name, Map<Spot, String> cells, int bay) {
+    section(name, cells, bay, false);
+  }
+
+  /// A tunnel lining has its anchor on the path even when all its blocks are above it.
+  void lining(String name, Map<Spot, String> cells) {
+    section(name, cells, 1, true);
+  }
+
+  private void section(String name, Map<Spot, String> cells, int bay, boolean includePath) {
     drawn.put(name, cells);
     int left = Math.min(0, cells.keySet().stream().mapToInt(Spot::o).min().orElse(0));
     int right = Math.max(0, cells.keySet().stream().mapToInt(Spot::o).max().orElse(0));
     int low = cells.keySet().stream().mapToInt(Spot::dy).min().orElse(0);
+    if (includePath) {
+      low = Math.min(0, low);
+    }
     int high = Math.max(0, cells.keySet().stream().mapToInt(Spot::dy).max().orElse(0));
     var rows = new java.util.ArrayList<String>();
     for (int dy = high; dy >= low; dy--) {

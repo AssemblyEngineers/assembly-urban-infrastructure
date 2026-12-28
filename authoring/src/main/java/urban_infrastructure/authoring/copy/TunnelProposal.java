@@ -35,6 +35,7 @@ final class TunnelProposal {
   private boolean near;
   private boolean far;
   private Optional<Name> section = Optional.empty();
+  private java.util.Set<Spot> liningSection = java.util.Set.of();
 
   private TunnelProposal(BoxReader.Read read, TunnelLine line, Box box) {
     this.read = read;
@@ -51,11 +52,15 @@ final class TunnelProposal {
       rows.add(new TreeMap<>());
     }
     var scene = read.scene();
+    var mouths = line.face(scene, 0);
+    mouths.addAll(line.face(scene, last));
     scene
         .built()
         .forEach((at, state) -> {
           var local = line.local(at);
-          if (local.x() >= 0 && local.x() <= last) {
+          if (local.x() >= 0
+              && local.x() <= last
+              && (local.x() != 0 && local.x() != last || mouths.contains(at))) {
             int i = (int) local.x();
             var spot = new Spot(Math.toIntExact(local.z()), Math.toIntExact(local.y() - floors[i]));
             var kept = Turned.of(state, scene.usual().apply(state.block()), true);
@@ -221,7 +226,8 @@ final class TunnelProposal {
           "The tunnel has no continuous lining to copy along the straight stretch.", box);
     }
     var layers = new TunnelLayers(lining, left, right, height, kit, type);
-    section = layers.write();
+    section = layers.write(read.scene(), line.east());
+    liningSection = lining.keySet();
     portals(first, end, layers);
     TunnelParts.lights(rows, lining, rings, from, to, left, right, height, kit, type);
     method(layers);
@@ -324,27 +330,49 @@ final class TunnelProposal {
     return false;
   }
 
-  /// A single missing face block backed by rock is an opening, not a second lining layer.
+  /// A hole in a face that otherwise lines the opening exposes rock. A bore whose wall or roof is
+  /// rock throughout has no hole on that side.
   private long openings() {
     long total = 0;
+    for (int z : List.of(left - 1, right + 1)) {
+      for (int y = 1; y <= height; y++) {
+        total += openings(new Spot(z, y));
+      }
+    }
+    for (int z = left; z <= right; z++) {
+      total += openings(new Spot(z, 0));
+      total += openings(new Spot(z, height + 1));
+    }
+    return total;
+  }
+
+  private long openings(Spot spot) {
+    int built = 0;
+    int rock = 0;
     for (int i = 0; i <= last; i++) {
-      var row = rows.get(i);
-      for (int z : List.of(left - 1, right + 1)) {
-        for (int y = 1; y <= height; y++) {
-          var spot = new Spot(z, y);
-          if (row.containsKey(spot)
-              || !row.containsKey(new Spot(z, y - 1))
-              || !row.containsKey(new Spot(z, y + 1))) {
-            continue;
-          }
-          var at = line.world(new Position(i, floors[i] + y, z));
-          if (read.scene().world().apply(at) == Ground.ROCK) {
-            total++;
-          }
+      if (rows.get(i).containsKey(spot)) {
+        built++;
+      } else {
+        var at = line.world(new Position(i, floors[i] + spot.dy(), spot.o()));
+        if (read.scene().world().apply(at) == Ground.ROCK) {
+          rock++;
         }
       }
     }
-    return total;
+    return built > 0 ? rock : 0;
+  }
+
+  /// A drawn lining rotates with the line. Roles of layers, portals and fittings are laid as
+  /// written. Compare a drawn section in its own coordinates.
+  private boolean same(Position at, BlockState state, BlockState drawn) {
+    if (section.isEmpty() || line.east() || at.x() == 0 && near || at.x() == last && far) {
+      return drawn.equals(state);
+    }
+    var spot = new Spot((int) at.z(), (int) at.y() - floors[(int) at.x()]);
+    if (!liningSection.contains(spot)) {
+      return drawn.equals(state);
+    }
+    return drawn.equals(Turned.of(state, read.scene().usual().apply(state.block()), false));
   }
 
   /// Count every difference on the found line, including extra blocks in side rooms.
@@ -378,7 +406,7 @@ final class TunnelProposal {
     found.forEach((at, state) -> {
       if (!drawn.containsKey(at)) {
         missing.put(line.world(at), state.block());
-      } else if (!drawn.get(at).equals(state)) {
+      } else if (!same(at, state, drawn.get(at))) {
         changed.put(line.world(at), Turned.written(state));
       }
     });

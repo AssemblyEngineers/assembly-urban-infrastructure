@@ -192,6 +192,10 @@ final class CopyTunnelTest {
 
     var copy = assertInstanceOf(SurveyProposal.class, site.survey());
     assertTrue(copy.summary().contains("also holds a bridge"), copy.summary());
+    assertTrue(copy.elements().getFirst().members().toString().contains("flush"), copy::toString);
+    assertTrue(
+        copy.summary().contains("leaves out 0, draws 0 more and draws 0 in another state"),
+        copy.summary());
   }
 
   @Test
@@ -216,6 +220,11 @@ final class CopyTunnelTest {
     var result = site.survey();
     var copy = assertInstanceOf(SurveyProposal.class, result, result::toString);
     assertTrue(copy.summary().contains("method = bored"), copy.summary());
+    var kit =
+        java.nio.charset.StandardCharsets.UTF_8
+            .decode(copy.files().getFirst().data().duplicate())
+            .toString();
+    assertEquals(6, kit.lines().filter(row -> row.trim().startsWith("\"")).count(), kit);
     assertTrue(copy.summary().contains("section = lining"), copy.summary());
   }
 
@@ -251,5 +260,102 @@ final class CopyTunnelTest {
 
     var stop = assertInstanceOf(Stopped.class, site.survey());
     assertTrue(stop.summary().contains("1 opening to rock"), stop.summary());
+  }
+
+  @Test
+  void separatedStretchesCannotMakeOneLongPassage() {
+    for (var gap : List.of(box(8, 0, -3, 32, 5, 3), box(10, 0, -3, 34, 5, 3))) {
+      var site = bore().fill(gap, "air").setting("kind", "tunnel");
+
+      var stop = assertInstanceOf(Stopped.class, site.survey());
+      assertTrue(stop.summary().contains("12 stations"), stop.summary());
+    }
+  }
+
+  @Test
+  void aWindowAboveTheFloorIsNoMouth() {
+    var site =
+        bore()
+            .fill(box(0, 1, -2, 0, 4, 2), "stone_bricks")
+            .fill(box(40, 1, -2, 40, 4, 2), "stone_bricks")
+            .fill(box(0, 4, 1, 0, 4, 1), "air");
+
+    assertInstanceOf(Stopped.class, site.survey());
+  }
+
+  @Test
+  void openingsOfSeveralBlocksAndInTheRoofAreCounted() {
+    for (var gap : List.of(box(12, 2, 3, 12, 3, 3), box(12, 5, 0, 12, 5, 0))) {
+      var site = bore().fill(gap, "stone");
+
+      var stop = assertInstanceOf(Stopped.class, site.survey());
+      assertTrue(stop.summary().contains("to rock"), stop.summary());
+    }
+  }
+
+  @Test
+  void aRunTooSteepForTheDefaultGradeStops() throws IOException {
+    var site = built("covered", kit("plain_stone"), 0, 6, Map.of());
+
+    var result = site.survey();
+    var stop = assertInstanceOf(Stopped.class, result, result::toString);
+    assertTrue(stop.summary().contains("max_grade"), stop.summary());
+  }
+
+  @Test
+  void aRoofWithoutRoomForCoverStops() {
+    var site = bore().bounded(box(-32, -64, -32, 63, 6, 31));
+
+    var result = site.survey();
+    var stop = assertInstanceOf(Stopped.class, result, result::toString);
+    assertTrue(stop.summary().contains("top of the site"), stop.summary());
+  }
+
+  @Test
+  void aSouthboundSectionTurnsAnEastFacingStairBackToNorth() {
+    var site =
+        new SurveySite()
+            .bounded(box(-32, -64, -32, 63, 64, 63))
+            .surveyed(box(-8, -8, 0, 8, 16, 40))
+            .fill(box(-8, -8, 0, 8, -1, 40), "stone")
+            .fill(box(-3, 0, 0, 3, 5, 40), "stone_bricks")
+            .fill(box(-2, 1, 0, 2, 4, 40), "air")
+            .fill(box(-3, 3, 0, -3, 3, 40), "oak_stairs", Map.of("facing", "east"));
+
+    var copy = assertInstanceOf(SurveyProposal.class, site.survey());
+    var kit =
+        java.nio.charset.StandardCharsets.UTF_8
+            .decode(copy.files().getFirst().data().duplicate())
+            .toString();
+    assertTrue(!kit.contains("facing=east"), kit);
+    assertTrue(copy.summary().contains("draws 0 in another state"), copy.summary());
+  }
+
+  @Test
+  void evenLampsKeepTheirSpacingBetweenThePortals() throws IOException {
+    var fields =
+        Map.of(
+            "clear_width",
+            "7",
+            "clear_height",
+            "7",
+            "method",
+            "covered",
+            "lining",
+            "[{ part = lining }, { part = lining where = roof }, { part = invert where = floor }]",
+            "portal",
+            "portal",
+            "guides",
+            "[{ name = roof base = crown up = 1 }]",
+            "sections",
+            "[{ part = lamp_light follows = roof every = 5 }]");
+    var site = built("covered", kit("plain_stone"), 0, 0, fields);
+
+    var copy = assertInstanceOf(SurveyProposal.class, site.survey());
+    assertTrue(
+        copy.elements().getFirst().members().toString().contains("spacing = even"), copy::toString);
+    assertTrue(
+        copy.summary().contains("leaves out 0, draws 0 more and draws 0 in another state"),
+        copy.summary());
   }
 }

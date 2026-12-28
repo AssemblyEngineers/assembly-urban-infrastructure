@@ -594,6 +594,30 @@ section shell {
     return placed, copied
 
 
+def copied_tunnel_roof(ae, site):
+    """The section of a roof alone leaves room for its anchor at the floor of the passage."""
+    from fixture_tunnels import tunnel
+    from fixture_walls import Cased, shaped
+
+    capture, bounds = shaped((3, 3), lambda x, z: 18)
+    case = Cased(ae, site, capture, bounds)
+    path = [(8, 0, 16), (38, 0, 16)]
+    cells = {(x, y, z): {"block": "minecraft:air" if y < 5 else "minecraft:stone_bricks",
+                         "properties": {}}
+             for x in range(8, 39) for z in range(14, 19) for y in range(1, 6)}
+    inputs = with_hand_built(site, case.inputs, cells)
+    result = copy_style(ae, site, inputs, ((8, -6, 8), (38, 16, 24)), "copied")
+    assert result["outcome"] == "done", result
+    assert "section = lining" in result["report"]["summary"], result
+    accept(result)
+    case.write("tunnel.ae", tunnel(path, "type = copied", 'kit = "kits/copied.aekit"',
+                                  "section = lining", width=5), ("tube",))
+    case.solve()
+    planned = case.planned()
+    assert all(planned[at]["block"] == state["block"] for at, state in cells.items())
+    return planned
+
+
 def nothing_built(ae, site):
     """An empty box and a box with only ground stop with a reason, and so do a box read as a kind
     that is not copied yet and a name in use."""
@@ -689,6 +713,7 @@ COPY_STYLE_CHECKS = tuple(
             copied_wall,
             copied_tunnel,
             copied_tunnel_section,
+            copied_tunnel_roof,
             built_bents,
             humped_bridge,
             shipped_types_copy,

@@ -68,8 +68,11 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
     var tunnel = TunnelLine.find(read, watch);
     if (tunnel != null) {
       var inside = Scene.<BlockState>byPosition();
+      var mouths = tunnel.face(scene, 0);
+      mouths.addAll(tunnel.face(scene, tunnel.rows().size() - 1));
+      int depth = tunnel.roofDepth(scene);
       for (var at : scene.built().keySet()) {
-        if (tunnel.includes(at)) {
+        if (tunnel.includes(at, mouths, depth)) {
           inside.put(at, scene.built().get(at));
           left.remove(at);
         }
