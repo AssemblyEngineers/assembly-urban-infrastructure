@@ -43,7 +43,8 @@ class UrbanInfrastructureHostTest {
           new Item("copy-style", "Copy style"),
           new Item("new-section", "Section"),
           new Item("solve", "Solve"),
-          new Item("solve-stale", "Solve stale"));
+          new Item("solve-stale", "Solve stale"),
+          new Item("see-into", "See into tunnel"));
 
   private record Item(String id, String title) {}
 

@@ -82,7 +82,7 @@ final class DrawingFileTest {
         List.of(
             List.of(new Drawing.Position(102, 68, -14), new Drawing.Position(107, 68, -14)),
             List.of(new Drawing.Position(105, 68, -22), new Drawing.Position(105, 68, -17))),
-        drawing.faces());
+        drawing.lines("face"));
   }
 
   /// A letter of the kind's name is changed, so that the reader does not know it. The word that
@@ -100,7 +100,7 @@ final class DrawingFileTest {
 
     assertEquals(marks, drawing.marks().size());
     assertEquals(bands, drawing.bands().size());
-    assertEquals(faces, drawing.faces().size());
+    assertEquals(faces, drawing.lines("face").size());
   }
 
   @Test

@@ -3446,6 +3446,7 @@ The Studio module adds one toolbar group, and each item is also an action in the
 | Section | Adds a section to the kit of the selected structure or fixtures. With none selected, to the open kit |
 | Solve | Solves the selected structure or fixtures |
 | Solve stale | Runs Studio's solve of everything out of date |
+| See into tunnel | Opens the profile of the selected tunnel or conduit and sees through the ground to it |
 
 Kit and Section act on the kit the element uses, whether its design names it or it is the default.
 A kit of a locked library, as the shipped kits are, opens read-only, and Section says why it can't
@@ -3472,16 +3473,25 @@ element, or until its solved file is found in another state than while the faile
 reason of a stop is in Studio's message of the stop, and Details in the widget's options opens the
 rest of it.
 
-Selecting a solved structure draws its last solve over the views, in three layers of the key, and
-along its line in the profile. Clearance gives the clear height over each road and water below, in
-the conflict color where it is less than the `clear_over_road` or `clear_over_water` that the design
-writes now, or, where it writes none, than the one the last solve used. Supports puts a box on each
-leg, shows moved and left out ones apart, and takes the camera to one that was left out when it is
-clicked. Faces is the line that an earthwork slopes away from. A structure that changed since its
-solve is drawn muted. All of it comes from the [drawing section](docs/formats.md#drawing-section) of
-the solved file, so a kind that writes one is drawn without a change to the Studio module. A solved
-file that cannot be drawn says why in the Inspector: it is larger than 512 MiB, unreadable, damaged
-or of another version. A wall's solve writes no drawing yet, so selecting one draws nothing.
+Selecting a solved structure draws its last solve over the views, in layers of the key, and along
+its line in the profile. A structure that changed since its solve is drawn muted. All of it comes
+from the [drawing section](docs/formats.md#drawing-section) of the solved file. A solved file that
+cannot be drawn says why in the Inspector: it is larger than 512 MiB, unreadable, damaged or of
+another version. A wall's solve writes no drawing yet, so selecting one draws nothing.
+
+| Layer | What it shows | Drawn of |
+| --- | --- | --- |
+| Clearance | The clear height over each road and water below, in the conflict color where it is less than the `clear_over_road` or `clear_over_water` that the design writes now, or, where it writes none, than the one the last solve used | Bridges |
+| Supports | A box on each leg. Moved and left out ones are told apart, and a click on one that was left out takes the camera to it | Bridges |
+| Faces | The line that an earthwork slopes away from | Bridges, tunnels, conduits |
+| Openings | The outline of each box that the earthwork keeps empty | Tunnels, conduits |
+| Cover | A line on the ground over the lining, with the figure where there is least. A stretch with no block to spare over `min_cover` is dashed and has its own figure | Tunnels, conduits |
+| Protection | The dashed outline of the box that is proposed for a bore | Tunnels and conduits with `guard = bore` |
+
+Of a tunnel or conduit the profile shows the lining, the floor, the ground over it, the least ground
+it is to have, and a marker for each thin stretch, portal, rib, shaft and junction. See into tunnel,
+in the toolbar, opens the profile and lets the preview see through the ground to the selected one,
+until another structure is shown.
 
 A new bridge takes either form. Placing points gives it a `path`. Picking a road gives it `carries`,
 and two stations narrow it to the stretch between them. Studio does not finish a new bridge with
@@ -3533,8 +3543,7 @@ and kit. A saved tunnel with a path keeps what it writes, and gets a `clear_widt
 only where it writes neither one nor a `type` that might. It takes no road when it has a `path` or a
 `radius`; its `clear_width`, `section` and `type` can stand beside `carries`. A point is picked where
 you click, so a tunnel drawn on the open ground stops for want of cover until you lower it in the
-Inspector or the text. Studio draws nothing over the views for a solved tunnel, since its solved
-file has no drawing section yet.
+Inspector or the text.
 
 A saved bridge that has no line yet takes no road when it has a `width`, a `section` or a `radius`,
 and no path when it has an end of a stretch, as a station or a position. No bridge takes a road that

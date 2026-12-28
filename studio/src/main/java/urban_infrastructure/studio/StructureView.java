@@ -36,6 +36,9 @@ final class StructureView implements Registration {
   /// The element that what is shown or said is of, or null.
   private String followed;
 
+  /// Open while see-through to the structure shown is asked for.
+  private Registration seeing = () -> {};
+
   private ShownStructure shown;
   private Registration read = () -> {};
 
@@ -139,7 +142,11 @@ final class StructureView implements Registration {
     if (Objects.equals(shown, next)) return;
     removeLayers();
     profile.show(next);
+    if (next == null) {
+      seeing.close();
+    }
     shown = next;
+    context.refreshActionAvailability();
     if (next == null) return;
 
     boolean captioned = false;
@@ -155,6 +162,22 @@ final class StructureView implements Registration {
       Viewport.Overlay snapshot = drawn;
       layers.add(context.overlay(layer.id(), () -> snapshot));
     }
+  }
+
+  /// Why there is no tunnel or conduit to see into, or empty when one is shown.
+  Optional<String> seeIntoUnavailable() {
+    return shown != null && shown.drawing().tracks().containsKey("roof")
+        ? Optional.empty()
+        : Optional.of("Select a solved tunnel or conduit.");
+  }
+
+  /// Opens the profile and asks the preview to see through the ground to the structure shown, until
+  /// another one is shown.
+  void seeInto() {
+    if (seeIntoUnavailable().isPresent()) return;
+    seeing.close();
+    seeing = context.camera().seeThrough(shown.name());
+    context.showProfile();
   }
 
   /// Marks a station in the profile and, given a point, moves the camera to look at it.
@@ -184,6 +207,7 @@ final class StructureView implements Registration {
     read.close();
     read = () -> {};
     removeLayers();
+    seeing.close();
     feed.close();
     notice.close();
   }

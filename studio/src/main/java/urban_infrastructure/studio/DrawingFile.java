@@ -10,12 +10,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.zip.CRC32;
 
 /// Reads the drawing section of a solved file, and nothing else of it. The file may be stale, since
 /// Studio draws the last solve of a structure that was changed. `docs/formats.md` gives the layout
 /// and what is checked.
 final class DrawingFile {
+  /// The kinds of line that this module draws.
+  private static final Set<String> LINES =
+      Set.of("face", "opening", "protection", "portal", "rib", "shaft", "junction");
+
   private static final byte[] ENVELOPE = "AEJOBDAT".getBytes(StandardCharsets.US_ASCII);
   private static final int MAGIC = 0x41455549;
   private static final int VERSION = 6;
@@ -139,13 +144,13 @@ final class DrawingFile {
     var tracks = new HashMap<String, List<OptionalInt>>();
     var marks = new ArrayList<Drawing.Mark>();
     var bands = new ArrayList<Drawing.Band>();
-    var faces = new ArrayList<List<Drawing.Position>>();
+    var lines = new ArrayList<Drawing.Line>();
     int entries = readTracks(stations.size(), tracks);
     entries += readMarks(marks);
     entries += readBands(bands);
-    entries += readLines(faces);
+    entries += readLines(lines);
     require(!strings.isEmpty() || !stations.isEmpty() || entries > 0);
-    return new Drawing(first, stations, tracks, marks, bands, faces);
+    return new Drawing(first, stations, tracks, marks, bands, lines);
   }
 
   private void readStrings() {
@@ -243,21 +248,21 @@ final class DrawingFile {
     return count;
   }
 
-  private int readLines(List<List<Drawing.Position>> faces) {
+  private int readLines(List<Drawing.Line> lines) {
     int count = count(MAX_LINES);
     for (int i = 0; i < count; i++) {
       String kind = strings.get(word(0, strings.size() - 1));
       int end = bodyEnd();
-      if (kind.equals("face")) {
+      if (LINES.contains(kind)) {
         int positions = word(2, MAX_POSITIONS);
-        var face = new ArrayList<Drawing.Position>();
+        var line = new ArrayList<Drawing.Position>();
         for (int at = 0; at < positions; at++) {
           int x = word(-MAX_COORDINATE, MAX_COORDINATE + 1);
           int z = word(-MAX_COORDINATE, MAX_COORDINATE + 1);
           int y = word(MIN_HEIGHT, MAX_HEIGHT + 1);
-          face.add(new Drawing.Position(x, y, z));
+          line.add(new Drawing.Position(x, y, z));
         }
-        faces.add(List.copyOf(face));
+        lines.add(new Drawing.Line(kind, line));
         require(data.position() == end);
       }
       data.position(end);

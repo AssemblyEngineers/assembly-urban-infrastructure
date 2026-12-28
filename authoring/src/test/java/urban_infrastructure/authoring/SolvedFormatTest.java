@@ -1051,6 +1051,26 @@ final class SolvedFormatTest {
   }
 
   @Test
+  void keepsTheKindsOfLineThatTellTheMostWhereThereAreTooMany() {
+    SolvedDrawing drawing = SolvedExample.drawing();
+    List<Position> upright = List.of(new Position(0, 60, 0), new Position(0, 61, 0));
+    var lines = new ArrayList<SolvedDrawing.Line>();
+    for (int i = 0; i < Solved.MAX_LINES; i++) {
+      lines.add(new SolvedDrawing.Line("fixture", upright));
+    }
+    lines.add(new SolvedDrawing.Line("rib", upright));
+    lines.add(new SolvedDrawing.Line("protection", upright));
+
+    List<SolvedDrawing.Line> kept =
+        DrawnSolve.of(written(withLists(drawing, drawing.marks(), drawing.bands(), lines))).lines();
+
+    assertEquals(Solved.MAX_LINES, kept.size());
+    assertEquals(
+        List.of("protection", "rib"),
+        kept.stream().map(SolvedDrawing.Line::kind).filter(k -> !k.equals("fixture")).toList());
+  }
+
+  @Test
   void leavesOutADrawingThatWouldMakeTheFileTooLarge() {
     SolvedDrawing drawing = SolvedExample.drawing();
     var lines = new ArrayList<SolvedDrawing.Line>();

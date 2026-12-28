@@ -354,7 +354,9 @@ public final class StructureSolver implements Solver {
             layout.line(),
             open,
             given(design.carried(layout), "StructureDesign.carried()"),
-            given(design.drawing(layout, lowered), "StructureDesign.drawing()"));
+            given(
+                design.drawing(layout, lowered, formation.duplicate()),
+                "StructureDesign.drawing()"));
     // Positions are of every carried structure, so the solve names their stations for each kind.
     String summary =
         given(design.summary(layout, changes.trees()), "StructureDesign.summary()")

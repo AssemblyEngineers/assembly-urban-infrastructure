@@ -115,6 +115,19 @@ final class InspectorReportTest {
   }
 
   @Test
+  void saysNothingOfSupportsForAKindThatHasNone() {
+    var drawing = new Drawing(0, List.of(), Map.of(), List.of(), List.of(), List.of());
+    var records = new SolvedRecords(Optional.empty(), Optional.empty());
+    SolvedFacts facts = SolvedFacts.of("arch", drawing, records);
+
+    for (String kind : List.of("tunnel", "conduit", "wall", "culvert")) {
+      var report = of(kind, Optional.empty(), Workspace.SolveState.CURRENT, facts);
+
+      assertEquals(List.of(), sentences(report.result()), kind);
+    }
+  }
+
+  @Test
   void saysThatNoSupportStands() {
     var report = report(Workspace.SolveState.CURRENT, new Leg(9, 9, 0, Drawing.Mark.SKIPPED));
 

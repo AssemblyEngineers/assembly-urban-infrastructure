@@ -4,6 +4,7 @@ import earthworks.authoring.GroundHistory;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -944,6 +945,29 @@ final class ConduitStructure extends StructureDesign {
                 + " stretch, or the line deeper.");
       }
     }
+  }
+
+  @Override
+  SolvedDrawing drawing(TypeLayout layout, Lowered lowered, ByteBuffer formation) {
+    var drawn = new TunnelDrawing(design.line());
+    drawn.ribs(lowered.cells());
+    drawn.shafts(network.shafts(design.name()), shafts.clear());
+    drawn.junctions(junctions());
+    drawn.formation(formation);
+    return drawn.drawing(profile, minCover, shape.clear());
+  }
+
+  /// The blocks of the passage where this conduit is open to another.
+  private List<Position> junctions() {
+    var theirs = new HashSet<Position>(network.opened());
+    for (ConduitShape other : shapes) {
+      if (!other.name().equals(design.name())) {
+        theirs.addAll(other.clear());
+      }
+    }
+    return shape.clear().stream()
+        .filter(at -> theirs.contains(at) || Closing.beside(at).stream().anyMatch(theirs::contains))
+        .toList();
   }
 
   @Override

@@ -4,6 +4,7 @@ import earthworks.authoring.Formation;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -704,6 +705,16 @@ final class TunnelStructure extends StructureDesign {
         deck,
         minCover,
         neighbors);
+  }
+
+  @Override
+  SolvedDrawing drawing(TypeLayout layout, Lowered lowered, ByteBuffer formation) {
+    var drawn = new TunnelDrawing(line);
+    drawn.portals(layout.mouths());
+    drawn.ribs(lowered.cells());
+    guard.ifPresent(drawn::protection);
+    drawn.formation(formation);
+    return drawn.drawing(profile, minCover, layout.clear());
   }
 
   @Override

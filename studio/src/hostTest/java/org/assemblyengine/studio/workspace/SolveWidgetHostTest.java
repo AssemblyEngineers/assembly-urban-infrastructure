@@ -51,7 +51,7 @@ class SolveWidgetHostTest {
           }
           """);
 
-  private static final Structure WALL =
+  static final Structure WALL =
       new Structure(
           "wall",
           "wall_1",
@@ -61,7 +61,7 @@ class SolveWidgetHostTest {
           }
           """);
 
-  private static final Structure TUNNEL =
+  static final Structure TUNNEL =
       new Structure(
           "tunnel",
           "tunnel_1",
@@ -72,7 +72,7 @@ class SolveWidgetHostTest {
           }
           """);
 
-  private static final Structure CONDUIT =
+  static final Structure CONDUIT =
       new Structure(
           "conduit",
           "conduit_1",
@@ -96,7 +96,7 @@ class SolveWidgetHostTest {
 
   /// A lock dug into the floor of the gorge, where the ground holds both its waters. The two water
   /// bodies come with it, since the site has no water at two levels for it to step between.
-  private static final Structure LOCK =
+  static final Structure LOCK =
       new Structure(
           "lock",
           "lock_1",
@@ -123,7 +123,7 @@ class SolveWidgetHostTest {
           """);
 
   /// A culvert on the floor of the gorge, in a channel that the design digs with it.
-  private static final Structure CULVERT =
+  static final Structure CULVERT =
       new Structure(
           "culvert",
           "culvert_1",
@@ -142,7 +142,7 @@ class SolveWidgetHostTest {
           """);
 
   /// A weir dug into the floor of the gorge, as the lock is. The two water bodies come with it.
-  private static final Structure WEIR =
+  static final Structure WEIR =
       new Structure(
           "weir",
           "weir_1",

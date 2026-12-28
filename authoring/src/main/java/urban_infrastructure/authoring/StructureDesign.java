@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -92,6 +93,13 @@ public abstract class StructureDesign {
   /// and nothing is built from it. [SolvedDrawing#NONE] draws nothing.
   protected SolvedDrawing drawing(TypeLayout layout, Lowered lowered) {
     return SolvedDrawing.NONE;
+  }
+
+  /// [#drawing(TypeLayout,Lowered)] for a kind that also draws what it asks of an earthwork.
+  ///
+  /// @param formation the formation that the solve saves
+  SolvedDrawing drawing(TypeLayout layout, Lowered lowered, ByteBuffer formation) {
+    return drawing(layout, lowered);
   }
 
   // The rest no kind of another component can say yet.

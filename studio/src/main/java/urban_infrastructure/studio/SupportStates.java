@@ -73,7 +73,7 @@ final class SupportStates {
         drawing.tracks(),
         marks,
         drawing.bands(),
-        drawing.faces());
+        drawing.lines());
   }
 
   private static List<Support> supports(SolvedRecords.Line line) {

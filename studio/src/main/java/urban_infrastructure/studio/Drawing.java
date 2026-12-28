@@ -1,8 +1,10 @@
 package urban_infrastructure.studio;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.function.IntPredicate;
 
 /// What a solved file gives Studio to draw, which `docs/formats.md` calls its drawing section. Only
 /// the kinds that this module draws are kept.
@@ -12,19 +14,27 @@ import java.util.OptionalInt;
 /// @param tracks the height at each station, by the kind of the track
 /// @param marks the supports, one for each leg
 /// @param bands the roads and water below the structure
-/// @param faces the lines that an earthwork slopes away from, in world coordinates
+/// @param lines the lines of the kinds that this module draws, in world coordinates
 record Drawing(
     int first,
     List<Column> stations,
     Map<String, List<OptionalInt>> tracks,
     List<Mark> marks,
     List<Band> bands,
-    List<List<Position>> faces) {
+    List<Line> lines) {
   /// The column of a station.
   record Column(int x, int z) {}
 
   /// A corner of a block.
   record Position(int x, int y, int z) {}
+
+  /// A line of one of the kinds, whose positions are corners of blocks or blocks as
+  /// `docs/formats.md` says for the kind.
+  record Line(String kind, List<Position> positions) {
+    Line {
+      positions = List.copyOf(positions);
+    }
+  }
 
   /// One leg of a support.
   ///
@@ -88,7 +98,12 @@ record Drawing(
     tracks = Map.copyOf(tracks);
     marks = List.copyOf(marks);
     bands = List.copyOf(bands);
-    faces = List.copyOf(faces);
+    lines = List.copyOf(lines);
+  }
+
+  /// The positions of each line of one kind.
+  List<List<Position>> lines(String kind) {
+    return lines.stream().filter(line -> line.kind().equals(kind)).map(Line::positions).toList();
   }
 
   int last() {
@@ -116,5 +131,53 @@ record Drawing(
       }
     }
     return OptionalInt.empty();
+  }
+
+  /// The first and last station of each run of stations that have something.
+  List<int[]> runs(IntPredicate present) {
+    var runs = new ArrayList<int[]>();
+    int[] run = null;
+    for (int station = first; station <= last(); station++) {
+      if (!present.test(station)) {
+        run = null;
+      } else if (run == null) {
+        run = new int[] {station, station};
+        runs.add(run);
+      } else {
+        run[1] = station;
+      }
+    }
+    return runs;
+  }
+
+  /// The blocks of ground over the lining at a station of a tunnel or conduit.
+  OptionalInt cover(int station) {
+    OptionalInt ground = height("cover", station);
+    OptionalInt roof = height("roof", station);
+    return ground.isPresent() && roof.isPresent()
+        ? OptionalInt.of(ground.getAsInt() - roof.getAsInt())
+        : OptionalInt.empty();
+  }
+
+  /// Whether the ground over the lining has no block to spare at a station.
+  boolean thin(int station) {
+    OptionalInt ground = height("cover", station);
+    OptionalInt needed = height("cover_needed", station);
+    return ground.isPresent() && needed.isPresent() && ground.getAsInt() <= needed.getAsInt();
+  }
+
+  /// The station whose column is nearest to a block's, the earlier of two that are as near.
+  int nearestStation(Position at) {
+    int nearest = first;
+    long least = Long.MAX_VALUE;
+    for (int station = first; station <= last(); station++) {
+      long x = column(station).x() - (long) at.x();
+      long z = column(station).z() - (long) at.z();
+      if (x * x + z * z < least) {
+        least = x * x + z * z;
+        nearest = station;
+      }
+    }
+    return nearest;
   }
 }

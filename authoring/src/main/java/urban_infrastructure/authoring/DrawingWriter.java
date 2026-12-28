@@ -44,6 +44,11 @@ final class DrawingWriter {
       Comparator.comparing(SolvedDrawing.Line::kind)
           .thenComparing(SolvedDrawing.Line::positions, DrawingWriter::compare);
 
+  /// The kinds of line by how much they tell, the least first. Where there are too many lines, a
+  /// kind that stands later here stays longer, and one that is not here is left out first.
+  private static final List<String> LINES_KEPT =
+      List.of("rib", "opening", "face", "junction", "shaft", "portal", "protection");
+
   /// The bands with the least room to spare come first.
   private static final Comparator<SolvedDrawing.Band> BANDS_KEPT =
       Comparator.<SolvedDrawing.Band>comparingLong(band -> band.found() - band.asked())
@@ -106,7 +111,11 @@ final class DrawingWriter {
         drawing.lines().stream()
             .filter(line -> line.positions().size() <= Solved.MAX_POSITIONS)
             .toList();
-    lines(data, kept(held, LINE_ORDER, Solved.MAX_LINES, LINE_ORDER));
+    Comparator<SolvedDrawing.Line> telling =
+        Comparator.<SolvedDrawing.Line>comparingInt(line -> LINES_KEPT.indexOf(line.kind()))
+            .reversed()
+            .thenComparing(LINE_ORDER);
+    lines(data, kept(held, telling, Solved.MAX_LINES, LINE_ORDER));
     return lists.toByteArray();
   }
 

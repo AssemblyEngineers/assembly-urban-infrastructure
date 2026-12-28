@@ -267,6 +267,8 @@ final class TypeSite {
                       !left.contains(((Name) arguments[0]).text());
                   case "role" -> block((Name) arguments[0]);
                   case "brace" -> parts((Name) arguments[0], (KitPainter) arguments[1]);
+                  case "hasPart" -> !left.contains(((Name) arguments[0]).text());
+                  case "part" -> single((Name) arguments[0], (KitPainter) arguments[1]);
                   case "section" ->
                       switch (((Name) arguments[0]).text()) {
                         case "turned" -> turned(arguments, 0);
@@ -290,6 +292,11 @@ final class TypeSite {
 
   private static Brace.Parts parts(Name brace, KitPainter painter) {
     return new Brace.Parts(painter.paint(brace, block(brace)).orElseThrow());
+  }
+
+  /// A part of one block, at its origin.
+  private static Map<Position, Part> single(Name name, KitPainter painter) {
+    return Map.of(new Position(0, 0, 0), painter.paint(name, block(name)).orElseThrow());
   }
 
   /// One block on the `at` cell, or `up` over it, named for the heading, rise and run it was asked

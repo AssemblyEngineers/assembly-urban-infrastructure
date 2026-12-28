@@ -1,6 +1,5 @@
 package urban_infrastructure.authoring;
 
-import earthworks.authoring.Formation;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -66,34 +65,8 @@ final class BridgeDrawing {
     Set<Position> alongX = new LinkedHashSet<>();
     Set<Position> alongZ = new LinkedHashSet<>();
     for (BridgeFormation.Face face : BridgeFormation.faces(design)) {
-      long y = face.top() + 1L;
-      Formation.Side side = face.side();
-      if (side == Formation.Side.NORTH || side == Formation.Side.SOUTH) {
-        long z = side == Formation.Side.NORTH ? face.z() : face.z() + 1L;
-        alongX.add(new Position(face.x(), y, z));
-      } else {
-        long x = side == Formation.Side.WEST ? face.x() : face.x() + 1L;
-        alongZ.add(new Position(x, y, face.z()));
-      }
+      FormationDrawing.add(face.x(), face.top() + 1L, face.z(), face.side(), alongX, alongZ);
     }
-    var lines = new ArrayList<SolvedDrawing.Line>(runs(alongX, 1, 0));
-    lines.addAll(runs(alongZ, 0, 1));
-    return lines;
-  }
-
-  /// Joins the sides that follow one another, each given by the corner it starts at.
-  private static List<SolvedDrawing.Line> runs(Set<Position> starts, int x, int z) {
-    var lines = new ArrayList<SolvedDrawing.Line>();
-    for (Position start : starts) {
-      if (starts.contains(new Position(start.x() - x, start.y(), start.z() - z))) {
-        continue;
-      }
-      Position end = new Position(start.x() + x, start.y(), start.z() + z);
-      while (starts.contains(end)) {
-        end = new Position(end.x() + x, end.y(), end.z() + z);
-      }
-      lines.add(new SolvedDrawing.Line("face", List.of(start, end)));
-    }
-    return lines;
+    return FormationDrawing.joined(alongX, alongZ);
   }
 }

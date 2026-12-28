@@ -102,7 +102,7 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<Fi
       if (subject.readable()) spillway(subject.dam(), result);
     } else if (facts != null && subject.kind().equals("fixtures")) {
       facts.records().line().ifPresent(line -> fixtures(line, findings, result));
-    } else if (facts != null && facts.drawing() != null) {
+    } else if (facts != null && subject.kind().equals("bridge") && facts.drawing() != null) {
       supports(facts.drawing(), findings, result);
     }
     carries(subject).ifPresent(result::add);

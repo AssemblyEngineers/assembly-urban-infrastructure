@@ -31,8 +31,10 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.lowering.Anchor;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -318,9 +320,11 @@ final class BridgeSite {
                 };
               }
               case "peers" ->
-                  peers.entrySet().stream()
-                      .map(peer -> element(peer.getKey(), peer.getValue(), Map.of()))
-                      .toList();
+                  ((Name) arguments[0]).text().equals("tunnel_type")
+                      ? List.copyOf(named.values())
+                      : peers.entrySet().stream()
+                          .map(peer -> element(peer.getKey(), peer.getValue(), Map.of()))
+                          .toList();
               case "bounds" -> bounds;
               case "stranded" ->
                   stranded.apply(
@@ -440,6 +444,14 @@ final class BridgeSite {
 
   /// The cells of the sweep's sections and of the cells beside it, and the points of its slots.
   static Lowering lower(List<Form> forms) {
+    // A stamp alone turns a part of the kit, as a conduit does for a shaft.
+    if (forms.getFirst() instanceof Form.Stamp stamp
+        && stamp.origin() instanceof Anchor.At anchor) {
+      Part part = stamp.parts().values().iterator().next();
+      return new Lowered(
+          Map.of(anchor.position(), new LoweredCell(part.content(), java.util.Optional.of(part))),
+          Map.of());
+    }
     var sweep = (Form.Sweep) forms.getFirst();
     Function<List<Form>, Lowering> engine = TypeSite.engine();
     var bare =

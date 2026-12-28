@@ -3,6 +3,7 @@ package urban_infrastructure.studio;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.BiFunction;
@@ -17,6 +18,10 @@ final class StructureLayers {
   private static final String SUPPORT = "cad-role-1";
   private static final String LEFT_OUT = "cad-plan-held";
   private static final String FACE = "cad-role-3";
+  private static final String OPENING = "cad-role-2";
+  private static final String COVER = "cad-role-4";
+  private static final String THIN = "cad-role-5";
+  private static final String PROTECTION = "cad-protection";
 
   private static final String STROKE = "stroke-selection";
   private static final String CAPTION = "ui-caption";
@@ -38,7 +43,10 @@ final class StructureLayers {
       List.of(
           new Layer("clearance", StructureLayers::clearance),
           new Layer("supports", StructureLayers::supports),
-          new Layer("faces", (shown, _) -> faces(shown)));
+          new Layer("faces", (shown, _) -> faces(shown)),
+          new Layer("openings", (shown, _) -> openings(shown)),
+          new Layer("cover", StructureLayers::cover),
+          new Layer("protection", (shown, _) -> protection(shown)));
 
   private StructureLayers() {}
 
@@ -177,7 +185,7 @@ final class StructureLayers {
   private static Viewport.Overlay faces(ShownStructure shown) {
     var drawn = new Drawn();
     String color = shown.color(FACE);
-    for (List<Drawing.Position> face : shown.drawing().faces()) {
+    for (List<Drawing.Position> face : shown.drawing().lines("face")) {
       drawn.legend.put("Earthwork face", color);
       for (int i = 1; i < face.size(); i++) {
         drawn.primitives.add(
@@ -185,6 +193,118 @@ final class StructureLayers {
       }
     }
     return drawn.overlay();
+  }
+
+  // Openings and protection
+
+  /// The outline of each box that the earthwork keeps empty, with one label for them all.
+  private static Viewport.Overlay openings(ShownStructure shown) {
+    var drawn = new Drawn();
+    String color = shown.color(OPENING);
+    for (List<Drawing.Position> box : shown.drawing().lines("opening")) {
+      if (drawn.primitives.isEmpty()) {
+        drawn.legend.put("Earthwork opening", color);
+        drawn.primitives.add(new Viewport.Label(over(box), "Opening", color, CAPTION));
+      }
+      drawn.primitives.add(outline(box, color, Viewport.LineStyle.SOLID));
+    }
+    return drawn.overlay();
+  }
+
+  /// The dashed outline of the box that is proposed for a bore, with its label.
+  private static Viewport.Overlay protection(ShownStructure shown) {
+    var drawn = new Drawn();
+    String color = shown.color(PROTECTION);
+    for (List<Drawing.Position> box : shown.drawing().lines("protection")) {
+      drawn.legend.put("Protection box", color);
+      drawn.primitives.add(outline(box, color, Viewport.LineStyle.DASHED));
+      drawn.primitives.add(new Viewport.Label(over(box), "Protection", color, CAPTION));
+    }
+    return drawn.overlay();
+  }
+
+  private static Viewport.Outline outline(
+      List<Drawing.Position> box, String color, Viewport.LineStyle style) {
+    return new Viewport.Outline(
+        corner(box.getFirst()), corner(box.getLast()), color, STROKE, style);
+  }
+
+  /// The middle of the top of a box.
+  private static Point over(List<Drawing.Position> box) {
+    Drawing.Position min = box.getFirst();
+    Drawing.Position max = box.getLast();
+    return new Point((min.x() + max.x()) / 2.0, max.y(), (min.z() + max.z()) / 2.0);
+  }
+
+  // Cover
+
+  /// Along a tunnel or conduit, a line on top of the ground that is over its lining, with the
+  /// figure where there is least of it. A stretch with no block to spare is dashed, with a line
+  /// down to the lining and its own figure, and a click on it marks its station.
+  private static Viewport.Overlay cover(ShownStructure shown, Picker picker) {
+    var drawn = new Drawn();
+    Drawing drawing = shown.drawing();
+    String color = shown.color(COVER);
+    int least = -1;
+    for (int[] run : drawing.runs(station -> drawing.cover(station).isPresent())) {
+      drawn.legend.put("Cover", color);
+      for (int station = run[0]; station <= run[1]; station++) {
+        if (least < 0 || drawing.cover(station).getAsInt() < drawing.cover(least).getAsInt()) {
+          least = station;
+        }
+        boolean spare = !drawing.thin(station);
+        if (spare && station < run[1] && !drawing.thin(station + 1)) {
+          drawn.primitives.add(
+              new Viewport.Line(
+                  ground(drawing, station), ground(drawing, station + 1), color, STROKE));
+        }
+      }
+    }
+    if (least >= 0 && !drawing.thin(least)) {
+      String figure = "Cover: " + blocks(drawing.cover(least).getAsInt());
+      drawn.primitives.add(new Viewport.Label(ground(drawing, least), figure, color, CAPTION));
+    }
+    for (int[] run : drawing.runs(drawing::thin)) {
+      drawn.primitives.add(thin(shown, run, picker));
+      drawn.legend.put("Thin cover", shown.color(THIN));
+    }
+    return drawn.overlay();
+  }
+
+  /// A run of stations with no block of cover to spare.
+  private static Viewport.Pickable thin(ShownStructure shown, int[] run, Picker picker) {
+    Drawing drawing = shown.drawing();
+    String color = shown.color(THIN);
+    int middle = (run[0] + run[1]) / 2;
+    var parts = new ArrayList<Viewport.Primitive>();
+    // To the stations before and after, so that the line has no break where it turns thin.
+    int from = Math.max(run[0] - 1, drawing.first());
+    int to = Math.min(run[1] + 1, drawing.last());
+    for (int station = from; station < to; station++) {
+      if (drawing.cover(station).isPresent() && drawing.cover(station + 1).isPresent()) {
+        parts.add(dashed(ground(drawing, station), ground(drawing, station + 1), color));
+      }
+    }
+    Drawing.Column column = drawing.column(middle);
+    double lining = drawing.height("roof", middle).orElse(0) + 1.0;
+    if (drawing.cover(middle).orElse(0) > 0) {
+      parts.add(dashed(center(column, lining), ground(drawing, middle), color));
+    }
+    String figure = "Thin cover: " + blocks(drawing.cover(middle).orElse(0));
+    parts.add(new Viewport.Label(ground(drawing, middle), figure, color, CAPTION));
+    return new Viewport.Pickable(
+        parts,
+        "Mark station " + middle + " in the profile, " + figure.toLowerCase(Locale.ROOT),
+        () -> picker.pick(middle, Optional.empty()));
+  }
+
+  static String blocks(int count) {
+    return count == 1 ? "1 block" : count + " blocks";
+  }
+
+  /// The top of the ground over the middle of a station's column.
+  private static Point ground(Drawing drawing, int station) {
+    return center(drawing.column(station), drawing.height("cover", station).orElse(0) + 1.0);
   }
 
   private static Point corner(Drawing.Position at) {

@@ -47,7 +47,8 @@ class ToolbarScreenshotTest {
           "copy-style",
           "new-section",
           "solve",
-          "solve-stale"
+          "solve-stale",
+          "see-into"
         }) {
       var button = window.button(id);
       area.add(

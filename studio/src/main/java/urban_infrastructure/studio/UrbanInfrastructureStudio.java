@@ -200,7 +200,14 @@ public final class UrbanInfrastructureStudio implements StudioModule {
             "Solve everything that is out of date. Review the results before accepting them.",
             "stale",
             Optional::empty,
-            () -> context.jobs().solveOutOfDate()));
+            () -> context.jobs().solveOutOfDate()),
+        action(
+            "see-into",
+            "See into tunnel",
+            "Open the profile of the selected tunnel or conduit and see through the ground to it.",
+            "section",
+            () -> view.seeIntoUnavailable(),
+            () -> view.seeInto()));
   }
 
   /// The toolbar's Solve, which the Inspector's button runs too.

@@ -6,15 +6,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
-import java.util.function.IntPredicate;
 import java.util.function.IntUnaryOperator;
 import org.assemblyengine.studio.api.Jobs;
 import org.assemblyengine.studio.api.ProfileSource;
 import org.assemblyengine.studio.api.Registration;
 
 /// The structure along its line: its deck, the ground, the roads and water below with the clear
-/// height over each, and its supports. Distances are blocks from the structure's first station, so
-/// that a station covers the block from its number less the first one.
+/// height over each, and its supports, or of a tunnel or conduit its lining, the ground over it and
+/// what stands along it. Distances are blocks from the structure's first station, so that a station
+/// covers the block from its number less the first one.
 ///
 /// Studio reads and subscribes on the event thread, where every change is made.
 final class StructureProfile implements ProfileSource {
@@ -38,9 +38,12 @@ final class StructureProfile implements ProfileSource {
     var drawnMarkers = new ArrayList<Marker>();
     if (next != null) {
       deck(next, drawnLines, drawnBands);
+      bore(next, drawnLines, drawnBands);
       ground(next, drawnLines);
       crossings(next, drawnBands, drawnMarkers);
       supports(next.drawing(), drawnMarkers);
+      thinCover(next.drawing(), drawnMarkers);
+      uprights(next.drawing(), drawnMarkers);
     }
     lines = List.copyOf(drawnLines);
     bands = List.copyOf(drawnBands);
@@ -64,7 +67,7 @@ final class StructureProfile implements ProfileSource {
   private static void deck(ShownStructure shown, List<Line> lines, List<Band> bands) {
     Drawing drawing = shown.drawing();
     String label = shown.stale() ? "Deck, last solve" : "Deck";
-    for (int[] run : runs(drawing, station -> both(drawing, station))) {
+    for (int[] run : drawing.runs(station -> both(drawing, station))) {
       var top = steps(drawing, run, station -> drawing.height("deck_top", station).orElse(0) + 1);
       var under = steps(drawing, run, station -> drawing.height("soffit", station).orElse(0));
       lines.add(new Line(label, top, shown.color("text-primary")));
@@ -72,34 +75,99 @@ final class StructureProfile implements ProfileSource {
     }
   }
 
+  /// The ground under a bridge, or over a tunnel or conduit with the least that is to be there.
   private static void ground(ShownStructure shown, List<Line> lines) {
+    level(shown, "ground", "Ground", "earth-fill-muted", lines);
+    level(shown, "cover", "Ground", "earth-fill-muted", lines);
+    level(shown, "cover_needed", "Least cover", "cad-role-5", lines);
+  }
+
+  /// A line on top of the blocks of one track.
+  private static void level(
+      ShownStructure shown, String track, String label, String color, List<Line> lines) {
     Drawing drawing = shown.drawing();
-    for (int[] run : runs(drawing, station -> drawing.height("ground", station).isPresent())) {
-      var top = steps(drawing, run, station -> drawing.height("ground", station).orElse(0) + 1);
-      lines.add(new Line("Ground", top, shown.color("earth-fill-muted")));
+    for (int[] run : drawing.runs(station -> drawing.height(track, station).isPresent())) {
+      var top = steps(drawing, run, station -> drawing.height(track, station).orElse(0) + 1);
+      lines.add(new Line(label, top, shown.color(color)));
+    }
+  }
+
+  /// A tunnel's or conduit's lining over its clear space, and the floor of that space.
+  private static void bore(ShownStructure shown, List<Line> lines, List<Band> bands) {
+    Drawing drawing = shown.drawing();
+    String label = shown.stale() ? "Lining, last solve" : "Lining";
+    for (int[] run : drawing.runs(station -> cleared(drawing, station))) {
+      var top = steps(drawing, run, station -> drawing.height("roof", station).orElse(0) + 1);
+      var under =
+          steps(drawing, run, station -> drawing.height("clear_top", station).orElse(0) + 1);
+      var floor = steps(drawing, run, station -> drawing.height("clear_bottom", station).orElse(0));
+      lines.add(new Line(label, top, shown.color("text-primary")));
+      bands.add(new Band("Lining depth", top, under, shown.color("text-secondary")));
+      lines.add(new Line("Floor", floor, shown.color("text-primary")));
+    }
+  }
+
+  private static boolean cleared(Drawing drawing, int station) {
+    return drawing.height("roof", station).isPresent()
+        && drawing.height("clear_top", station).isPresent()
+        && drawing.height("clear_bottom", station).isPresent();
+  }
+
+  /// A marker for each stretch with no block of cover to spare, from the lining to the ground.
+  private static void thinCover(Drawing drawing, List<Marker> markers) {
+    for (int[] run : drawing.runs(drawing::thin)) {
+      int middle = (run[0] + run[1]) / 2;
+      int roof = drawing.height("roof", middle).orElse(0);
+      int ground = drawing.height("cover", middle).orElse(roof);
+      var box = cells(drawing, run[0], run[1], roof, ground);
+      markers.add(
+          new Marker(
+              "cover:" + run[0],
+              middle - drawing.first() + 0.5,
+              roof + 1.0,
+              ground + 1.0,
+              "Thin cover " + middle + ": " + StructureLayers.blocks(ground - roof),
+              MarkerState.WARNING,
+              Optional.of(box)));
+    }
+  }
+
+  /// A marker for each portal, rib, shaft and junction, up the blocks that it has.
+  private static void uprights(Drawing drawing, List<Marker> markers) {
+    var alike = new HashMap<String, Integer>();
+    for (Drawing.Line line : drawing.lines()) {
+      String label =
+          switch (line.kind()) {
+            case "portal" -> "Portal";
+            case "rib" -> "Rib";
+            case "shaft" -> "Shaft";
+            case "junction" -> "Junction";
+            default -> null;
+          };
+      if (label == null) continue;
+      Drawing.Position low = line.positions().getFirst();
+      Drawing.Position high = line.positions().getLast();
+      int station = drawing.nearestStation(low);
+      String id = line.kind() + ":" + station;
+      int nth = alike.merge(id, 1, Integer::sum);
+      markers.add(
+          new Marker(
+              nth == 1 ? id : id + ":" + nth,
+              station - drawing.first() + 0.5,
+              low.y(),
+              high.y() + 1.0,
+              label + " " + station,
+              MarkerState.NORMAL,
+              Optional.of(
+                  new Jobs.Box(
+                      new Jobs.Cell(low.x(), low.y(), low.z()),
+                      new Jobs.Cell(high.x(), high.y(), high.z())))));
     }
   }
 
   private static boolean both(Drawing drawing, int station) {
     return drawing.height("deck_top", station).isPresent()
         && drawing.height("soffit", station).isPresent();
-  }
-
-  /// The first and last station of each run of stations that have something.
-  private static List<int[]> runs(Drawing drawing, IntPredicate present) {
-    var runs = new ArrayList<int[]>();
-    int[] run = null;
-    for (int station = drawing.first(); station <= drawing.last(); station++) {
-      if (!present.test(station)) {
-        run = null;
-      } else if (run == null) {
-        run = new int[] {station, station};
-        runs.add(run);
-      } else {
-        run[1] = station;
-      }
-    }
-    return runs;
   }
 
   /// A level step for each station of a run.
@@ -143,26 +211,30 @@ final class StructureProfile implements ProfileSource {
               surface + band.found(),
               shown.clearance(band),
               shown.tooLow(band) ? MarkerState.WARNING : MarkerState.NORMAL,
-              Optional.of(cells(drawing, band))));
+              Optional.of(
+                  cells(
+                      drawing,
+                      band.first(),
+                      band.last(),
+                      band.surface(),
+                      band.surface() + Math.max(band.found(), 1)))));
     }
   }
 
-  /// The cells that are clear over a road or water, for Studio to frame.
-  private static Jobs.Box cells(Drawing drawing, Drawing.Band band) {
+  /// The cells over the columns of some stations between two heights, for Studio to frame.
+  private static Jobs.Box cells(Drawing drawing, int first, int last, int low, int high) {
     int minX = Integer.MAX_VALUE;
     int minZ = Integer.MAX_VALUE;
     int maxX = Integer.MIN_VALUE;
     int maxZ = Integer.MIN_VALUE;
-    for (int station = band.first(); station <= band.last(); station++) {
+    for (int station = first; station <= last; station++) {
       Drawing.Column column = drawing.column(station);
       minX = Math.min(minX, column.x());
       minZ = Math.min(minZ, column.z());
       maxX = Math.max(maxX, column.x());
       maxZ = Math.max(maxZ, column.z());
     }
-    return new Jobs.Box(
-        new Jobs.Cell(minX, band.surface(), minZ),
-        new Jobs.Cell(maxX, band.surface() + Math.max(band.found(), 1), maxZ));
+    return new Jobs.Box(new Jobs.Cell(minX, low, minZ), new Jobs.Cell(maxX, high, maxZ));
   }
 
   /// One marker for the legs of a support that fared alike.

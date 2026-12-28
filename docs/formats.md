@@ -466,6 +466,17 @@ The body is one height for each station, as integers, each the world height of a
 
 A station with no deck has not known for `deck_top` and `soffit`.
 
+A tunnel and a conduit have these instead. All are not known at a station that the solve has no
+least cover for, and `clear_bottom` and `clear_top` at a station with no clear block.
+
+| Kind | The height at a station |
+| --- | --- |
+| `roof` | The highest block of the lining in the column with the least ground over it |
+| `cover` | The highest block of the ground that is counted over `roof`, so `cover` less `roof` is the number of blocks of cover, and `cover` is `roof` where there is none |
+| `cover_needed` | `roof` and the least cover, which `min_cover` or the type gives. A station whose `cover` is not over this has no block to spare |
+| `clear_bottom` | The lowest block of the clear space |
+| `clear_top` | The highest one |
+
 #### Marks
 
 The one kind is `support`, one mark for each [support](#line) of the line, so one for each leg.
@@ -510,12 +521,28 @@ before the cells are known.
 #### Lines
 
 A body is a list of positions, each x, z and y as integers, which Studio joins with straight
-segments. They are corners of blocks and not blocks, so x and z reach one past the range of a block,
-and y from -2,048 to 2,048.
+segments. x and z reach one past the range of a block, and y from -2,048 to 2,048.
+
+The positions of `face`, `opening` and `protection` are corners of blocks.
 
 | Kind | The line |
 | --- | --- |
-| `face` | Where an earthwork that fits a bridge slopes away from an abutment: the side of the columns that the [formation](#aeui) faces toward the span, at the top of the block it holds. A straight run of sides is one line of two positions |
+| `face` | Where an earthwork that fits the structure slopes away from it: a side that the [formation](#aeui) faces, at the top of the block it holds. A straight run of sides is one line of two positions. Of a bridge these are the sides of the abutments toward the span. Of another kind a side between two columns held at one height is left out |
+| `opening` | A box that the earthwork keeps empty of ground: two opposite corners of it. The boxes cover the openings of the formation and its claims that are kept open |
+| `protection` | The box of the protection around a bore: two opposite corners of it |
+
+The positions of the other kinds are blocks, and Studio draws through the middle of each. Each line
+is upright, from a lower block to a higher one of one column.
+
+| Kind | The line |
+| --- | --- |
+| `portal` | A portal of a tunnel, at the station it stands at, from the line's block to the roof |
+| `rib` | A rib of a tunnel or conduit, at the station in its middle |
+| `shaft` | A shaft of a conduit, in its middle column, from the floor to the highest block it keeps clear |
+| `junction` | A stretch where a conduit's passage is open to another's, at the station in its middle |
+
+Where a structure has more lines than a list holds, `rib` lines are left out first, then `opening`,
+`face`, `junction`, `shaft`, `portal` and `protection`.
 
 #### What Studio reads
 
