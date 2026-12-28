@@ -48,7 +48,7 @@ final class BridgeEvidence {
     if (buried * 2 > shape.length() + 1) {
       throw new Unreadable(
           "The box holds what looks like a tunnel. The space under the roof"
-              + " is enclosed in the ground. Copy style copies bridges and walls so far."
+              + " is enclosed in the ground. Draw the box around a straight stretch of the passage."
               + " To read a bridge here, give kind = bridge.",
           box);
     }

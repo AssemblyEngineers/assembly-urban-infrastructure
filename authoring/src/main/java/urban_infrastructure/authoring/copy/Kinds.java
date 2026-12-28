@@ -15,18 +15,7 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
     var left = Scene.positions();
     left.addAll(scene.built().keySet());
     var choices = new ArrayList<Kinds>();
-    var tunnel = TunnelLine.find(scene, watch);
-    if (tunnel != null) {
-      var inside = Scene.<BlockState>byPosition();
-      for (var at : scene.built().keySet()) {
-        if (tunnel.includes(at)) {
-          inside.put(at, scene.built().get(at));
-          left.remove(at);
-        }
-      }
-      var piece = new Scene(inside, scene.world(), scene.usual(), scene.drawn());
-      choices.add(new Kinds(KindFinder.Kind.TUNNEL, read.with(piece), ""));
-    }
+    boolean tunnel = takeTunnel(read, watch, left, choices);
     while (!left.isEmpty()) {
       watch.run();
       var piece = joined(scene, left);
@@ -41,7 +30,7 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
       }
     }
     if (choices.stream().map(Kinds::kind).distinct().count() < 2) {
-      if (asked == null && tunnel != null) {
+      if (asked == null && tunnel) {
         return new Kinds(KindFinder.Kind.TUNNEL, read, "");
       }
       return new Kinds(asked == null ? KindFinder.find(scene) : asked, read, "");
@@ -70,6 +59,25 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
             + ". Only the "
             + chosen.kind.name().toLowerCase(java.util.Locale.ROOT)
             + " is copied.");
+  }
+
+  /// Count the lining separately from a span overhead, even when it touches the roof.
+  private static boolean takeTunnel(
+      BoxReader.Read read, Runnable watch, NavigableSet<Position> left, ArrayList<Kinds> choices) {
+    var scene = read.scene();
+    var tunnel = TunnelLine.find(read, watch);
+    if (tunnel != null) {
+      var inside = Scene.<BlockState>byPosition();
+      for (var at : scene.built().keySet()) {
+        if (tunnel.includes(at)) {
+          inside.put(at, scene.built().get(at));
+          left.remove(at);
+        }
+      }
+      var piece = new Scene(inside, scene.world(), scene.usual(), scene.drawn());
+      choices.add(new Kinds(KindFinder.Kind.TUNNEL, read.with(piece), ""));
+    }
+    return tunnel != null;
   }
 
   /// A wall can touch a bridge at one corner without sharing any of its stations. A long grounded

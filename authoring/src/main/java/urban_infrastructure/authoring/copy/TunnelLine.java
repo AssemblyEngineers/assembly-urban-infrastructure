@@ -3,6 +3,7 @@ package urban_infrastructure.authoring.copy;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -20,9 +21,10 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
 
   /// Look in both directions. A floor or a roof must be built, so a natural cave needs no scan
   /// through the rock. A bridge over open ground has no enclosing sides.
-  static TunnelLine find(Scene scene, Runnable watch) {
-    var east = new Search(scene, true);
-    var south = new Search(scene, false);
+  static TunnelLine find(BoxReader.Read read, Runnable watch) {
+    var scene = read.scene();
+    var east = new Search(read, true);
+    var south = new Search(read, false);
     int checked = 0;
     for (Position at : scene.built().keySet()) {
       if (++checked % 4096 == 0) {
@@ -53,11 +55,13 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
 
   private static final class Search {
     private final Scene scene;
+    private final BoxReader.Read read;
     private final boolean east;
     private final TreeMap<Long, List<Sample>> stations = new TreeMap<>();
 
-    Search(Scene scene, boolean east) {
-      this.scene = scene;
+    Search(BoxReader.Read read, boolean east) {
+      this.read = read;
+      this.scene = read.scene();
       this.east = east;
     }
 
@@ -66,7 +70,9 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
     }
 
     private boolean clear(Position at) {
-      return scene.drawn().test(at) && scene.world().apply(at) == Ground.OPEN;
+      return scene.drawn().test(at)
+          && scene.world().apply(at) == Ground.OPEN
+          && !read.world().apply(at).equals("minecraft:water");
     }
 
     private boolean solid(Position at) {
@@ -92,7 +98,10 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
       if (gap < 3 || gap > 65 || !solid(end) || sign < 0 && scene.built().containsKey(end)) {
         return;
       }
-      long floor = Math.min(start.y(), end.y());
+      across(u, v, Math.min(start.y(), end.y()), gap);
+    }
+
+    private void across(long u, long v, long floor, int gap) {
       long mid = floor + gap / 2;
       if (!solid(at(u, v - 1, mid))) {
         return;
@@ -104,10 +113,35 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
       if (width > 65 || !solid(at(u, v + width, mid))) {
         return;
       }
+      // Between the piers of a wide bridge the ground can look like a floor. A bore
+      // with a natural floor also has rock to a side or over its lining.
+      if (ground(at(u, v, floor))
+          && !ground(at(u, v - 1, mid))
+          && !ground(at(u, v + width, mid))
+          && !ground(at(u, v, floor + gap + 1))) {
+        return;
+      }
       var opening = new Opening(floor, width, gap - 1);
       stations
           .computeIfAbsent(u, key -> new ArrayList<>())
           .add(new Sample(v + (east ? (width - 1) / 2 : width / 2), opening));
+    }
+
+    private boolean ground(Position at) {
+      var value = scene.world().apply(at);
+      return value == Ground.ROCK || value == Ground.SOIL;
+    }
+
+    /// A wider opening can include a side room. Continue the earlier center only where the previous
+    /// passage fits inside the new opening.
+    private java.util.Optional<TunnelLine> room(Map<Long, List<TunnelLine>> active, Sample sample) {
+      return active.values().stream()
+          .flatMap(List::stream)
+          .filter(line -> Math.abs(line.rows.getLast().floor - sample.opening.floor) <= 1)
+          .filter(line ->
+              Math.abs(line.center - sample.center) * 2
+                  <= sample.opening.width - line.rows.getFirst().width)
+          .max(Comparator.comparingInt(line -> line.rows.size()));
     }
 
     /// Follow the same center, allowing a single step in height. A wider side room still belongs to
@@ -125,6 +159,9 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
                   .filter(line -> line.center == sample.center)
                   .filter(line -> Math.abs(line.rows.getLast().floor - sample.opening.floor) <= 1)
                   .findFirst();
+          if (run.isEmpty()) {
+            run = room(active, sample);
+          }
           TunnelLine line;
           if (run.isPresent()) {
             line = run.orElseThrow();
@@ -133,7 +170,7 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
             line = new TunnelLine(east, u, sample.center, new ArrayList<>(List.of(sample.opening)));
             runs.add(line);
           }
-          next.computeIfAbsent(sample.center, key -> new ArrayList<>()).add(line);
+          next.computeIfAbsent(line.center, key -> new ArrayList<>()).add(line);
         }
         active = next;
       }

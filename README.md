@@ -2570,15 +2570,15 @@ What Earthworks limits, it limits here:
 ## Copy style
 
 The authoring part offers one survey, `copy_style`. It reads a box around something built and
-proposes a kit and a bridge or wall type that draw it again along another line. It never changes the box or
+proposes a kit and a bridge, wall or tunnel type that draw it again along another line. It never changes the box or
 the world. Nothing is written until the proposal is accepted: then the kit is at
 `data/kits/<name>.aekit` and the type is an element `<name>`, both the site's own to edit. It takes
 two settings.
 
 - `name`, required: the name of the kit and of the type. A name that an element or a kit of the site
   already has stops the survey.
-- `kind`: `bridge`, `wall` or `tunnel`, where the guess is wrong. The survey copies bridges and walls.
-  A box that holds a tunnel stops and says so. Where a box holds a wall and a bridge, the survey
+- `kind`: `bridge`, `wall` or `tunnel`, where the guess is wrong. The survey copies all three.
+  Where a box holds two kinds, the survey
   takes the one with more blocks and names the other. Studio asks only for the name and the area,
   so there the way past a wrong guess is to draw the box around the structure alone. A caller that starts the survey itself, from the command line through `ae serve`, can
   pass `kind`.
@@ -2606,6 +2606,18 @@ station. Otherwise it follows that path. Where a wall bends or slants, the surve
 straight stretch it reads, at least 12 blocks along x or z. It tries the type on that line and
 checks the wall before offering it. The summary counts blocks left out, added or drawn in
 another state.
+
+For a tunnel, include the floor, roof and both sides of a straight stretch of at least 12
+stations along x or z. A mouth is optional. The survey takes the most common clear width and
+height. It reads the layers of the lining, regular ribs and lights, and a portal where it sees
+a built face around a mouth. It leaves out niches and side rooms. Where the cross section needs
+a drawing, the summary gives the `section` to set on the tunnel. Use the path in the summary
+with the new type and kit.
+
+The survey chooses `covered` when most stations lack the ground a bored tunnel needs over its
+roof. You can change the method. The survey tries the layout and checks the tunnel before
+offering it. It counts the missing, added and changed blocks. A carriageway belongs to the road
+through the tunnel. The copy draws the lining floor alone. Use `carries` for the road.
 
 The survey looks for open space under the deck. A bridge with a roof can still have that space.
 A roof over a room or a tunnel can look like a deck. Where the space is enclosed and the copy
@@ -3097,7 +3109,7 @@ The Studio module adds one toolbar group, and each item is also an action in the
 | Culvert | Draws the path of a [culvert](#culverts) along the water. It picks no road |
 | Fixtures | Draws a line for [fixtures](#fixtures), or picks a bridge or a road to put them on, and the stations they span |
 | Kit | Opens the kit of the selected structure or fixtures. With none selected, it runs Studio's New kit |
-| Copy style | Surveys a built bridge or wall into a kit and a type of the site, as [Copy style](#copy-style) says |
+| Copy style | Surveys a built bridge, wall or tunnel into a kit and a type of the site, as [Copy style](#copy-style) says |
 | Section | Adds a section to the kit of the selected structure or fixtures. With none selected, to the open kit |
 | Solve | Solves the selected structure or fixtures |
 | Solve stale | Runs Studio's solve of everything out of date |

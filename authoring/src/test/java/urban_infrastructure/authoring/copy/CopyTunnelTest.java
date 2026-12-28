@@ -69,7 +69,8 @@ final class CopyTunnelTest {
     for (int x = 0; x <= LAST; x++) {
       for (int z = -10; z <= 10; z++) {
         var at = world(new Position(x, 0, z), turn);
-        site.fill(box(at.x(), -8, at.z(), at.x(), -2, at.z()), "stone");
+        int base = !covered && x == LAST ? rise - 2 : -2;
+        site.fill(box(at.x(), -8, at.z(), at.x(), base, at.z()), "stone");
         if (!covered) {
           site.fill(box(at.x(), 10 + rise, at.z(), at.x(), 18, at.z()), "stone");
         }
@@ -100,7 +101,7 @@ final class CopyTunnelTest {
             assertEquals("tunnel_type", copy.elements().getFirst().kind().text(), label);
             assertTrue(
                 copy.summary().contains("leaves out 0, draws 0 more and draws 0 in another state"),
-                label);
+                kind + " " + palette + " " + turn + " " + rise + " " + copy.summary());
             assertEquals(copy, site.survey());
           }
         }
@@ -140,5 +141,115 @@ final class CopyTunnelTest {
         assertEquals(copy, site.survey());
       }
     }
+  }
+
+  private static SurveySite bore() {
+    return new SurveySite()
+        .fill(box(0, -8, -8, 40, -1, 8), "stone")
+        .fill(box(0, 0, -3, 40, 0, 3), "stone_bricks")
+        .fill(box(0, 1, -3, 40, 4, -3), "stone_bricks")
+        .fill(box(0, 1, 3, 40, 4, 3), "stone_bricks")
+        .fill(box(0, 5, -3, 40, 5, 3), "stone_bricks");
+  }
+
+  @Test
+  void aSideRoomDoesNotChangeThePassage() {
+    var site =
+        bore().fill(box(18, 1, 3, 20, 4, 3), "air").fill(box(18, 1, 6, 20, 4, 6), "stone_bricks");
+
+    var copy = assertInstanceOf(SurveyProposal.class, site.survey());
+    assertTrue(copy.summary().contains("Niches and side rooms"), copy.summary());
+    assertTrue(copy.summary().contains("path = [[0, 0, 0], [40, 0, 0]]"), copy.summary());
+  }
+
+  @Test
+  void aDifferentBlockInTheCrossSectionGetsASection() {
+    var site = bore().fill(box(0, 3, -3, 40, 3, -3), "polished_andesite");
+
+    var copy = assertInstanceOf(SurveyProposal.class, site.survey());
+    assertTrue(copy.summary().contains("section = lining"), copy.summary());
+    assertTrue(copy.summary().contains("leaves out 0, draws 0 more"), copy.summary());
+  }
+
+  @Test
+  void aPavedStripIsNamedAsACarriageway() {
+    var site =
+        bore()
+            .fill(box(0, -1, -3, 40, -1, 3), "stone_bricks")
+            .fill(box(0, 0, -1, 40, 0, 1), "gray_concrete");
+
+    var copy = assertInstanceOf(SurveyProposal.class, site.survey());
+    assertTrue(copy.summary().contains("floor alone"), copy.summary());
+    assertTrue(copy.summary().contains("carries"), copy.summary());
+  }
+
+  @Test
+  void aBridgeAboveTheBoreIsCountedSeparately() {
+    var site = bore().fill(box(0, 11, -2, 40, 11, 2), "smooth_stone");
+    for (int station : List.of(12, 26)) {
+      site.fill(box(station, 6, -2, station, 10, 2), "stone_bricks");
+    }
+
+    var copy = assertInstanceOf(SurveyProposal.class, site.survey());
+    assertTrue(copy.summary().contains("also holds a bridge"), copy.summary());
+  }
+
+  @Test
+  void aNaturalCaveIsNotATunnel() {
+    var site =
+        new SurveySite()
+            .fill(box(0, -8, -8, 40, 10, 8), "stone")
+            .fill(box(0, 1, -2, 40, 4, 2), "air");
+
+    var reason = assertInstanceOf(Stopped.class, site.survey()).summary();
+    assertTrue(reason.contains("bridge, wall or tunnel"), reason);
+  }
+
+  @Test
+  void aBuiltRoofInRockGivesAPassageWithoutAMouth() {
+    var site =
+        new SurveySite()
+            .fill(box(0, -8, -8, 40, 10, 8), "stone")
+            .fill(box(0, 1, -2, 40, 4, 2), "air")
+            .fill(box(0, 5, -2, 40, 5, 2), "stone_bricks");
+
+    var result = site.survey();
+    var copy = assertInstanceOf(SurveyProposal.class, result, result::toString);
+    assertTrue(copy.summary().contains("method = bored"), copy.summary());
+    assertTrue(copy.summary().contains("section = lining"), copy.summary());
+  }
+
+  @Test
+  void aShortStretchIsRefused() {
+    var site = bore().surveyed(box(0, -8, -8, 10, 16, 8)).setting("kind", "tunnel");
+
+    var reason = assertInstanceOf(Stopped.class, site.survey()).summary();
+    assertTrue(reason.contains("12 stations"), reason);
+  }
+
+  @Test
+  void twoDifferentPortalsTakeTheLargerFace() throws IOException {
+    var site =
+        built("covered", kit("plain_stone"), 0, 0, Map.of())
+            .fill(box(0, -1, -7, 0, 11, -4), "gray_concrete")
+            .fill(box(0, -1, 4, 0, 11, 7), "gray_concrete")
+            .fill(box(0, 8, -3, 0, 11, 3), "gray_concrete")
+            .fill(box(0, -1, -3, 0, 0, 3), "gray_concrete")
+            .fill(box(0, 1, -7, 0, 11, -7), "gray_concrete")
+            .fill(box(0, 12, -7, 0, 12, 7), "gray_concrete");
+
+    var result = site.survey();
+
+    var copy = assertInstanceOf(SurveyProposal.class, result, result::toString);
+    assertTrue(copy.summary().contains("other portal"), copy.summary());
+    assertTrue(copy.summary().contains("smooth_stone"), copy.summary());
+  }
+
+  @Test
+  void aGapToRockIsCounted() {
+    var site = bore().fill(box(12, 2, 3, 12, 2, 3), "stone");
+
+    var stop = assertInstanceOf(Stopped.class, site.survey());
+    assertTrue(stop.summary().contains("1 opening to rock"), stop.summary());
   }
 }

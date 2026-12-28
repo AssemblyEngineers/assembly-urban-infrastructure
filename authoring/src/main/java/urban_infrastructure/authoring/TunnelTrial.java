@@ -131,11 +131,21 @@ public final class TunnelTrial {
             Set.of(),
             Optional.of(bore),
             Set.of());
+    return checked(tests, layout, lowered);
+  }
+
+  /// Use the same independent rows as a solve and retain the non-air cells of the layout.
+  private static Result checked(CheckRequest tests, TypeLayout layout, Lowered lowered) {
     var report = StructureCheck.run(tests, layout.members());
     if (!report.failures().isEmpty()) {
       var failure = report.failures().getFirst();
       return refused(
-          "The tunnel would fail the check " + failure.row() + ". " + failure.sentence());
+          "The tunnel would fail the check "
+              + failure.row()
+              + ". "
+              + failure.sentence()
+              + " First at "
+              + failure.cells().getFirst());
     }
 
     var cells = new LinkedHashMap<Position, BlockState>();
@@ -211,7 +221,17 @@ public final class TunnelTrial {
           }
         });
     return tops.entrySet().stream()
-        .map(entry -> new CheckBore.Covered(entry.getKey(), entry.getValue() + least, 1, 0))
+        .map(entry ->
+            new CheckBore.Covered(
+                entry.getKey(),
+                entry.getValue() + least,
+                1,
+                0,
+                java.util.stream.LongStream.rangeClosed(
+                        entry.getValue() + 1, entry.getValue() + least)
+                    .boxed()
+                    .toList(),
+                true))
         .toList();
   }
 
@@ -228,6 +248,9 @@ public final class TunnelTrial {
 
     @Override
     public String block(int x, int y, int z) {
+      if (y > proposal.site().max().y() || y < proposal.site().min().y()) {
+        throw new IllegalStateException("outside the captured height");
+      }
       return proposal.world().apply(new Position(x, y, z));
     }
 

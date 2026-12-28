@@ -1122,6 +1122,11 @@ wall does. Where two bands meet, the later record wins.
 
 ## Tunnel types
 
+[Copy style](../README.md#copy-style) can write a tunnel type and kit from a built tunnel.
+Use the path in the summary. Where the lining has an irregular cross section, set the named
+`section` on the tunnel itself. The type's `lining` gives the default for a tunnel without
+that setting.
+
 ```text
 tunnel_type brick_bore {
   method = bored

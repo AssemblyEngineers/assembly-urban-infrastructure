@@ -522,6 +522,78 @@ def copied_wall(ae, site):
     return placed, copied
 
 
+def copied_tunnel(ae, site):
+    """Plan a bore, survey its built cells and plan the copy on the same line and ground."""
+    from fixture_tunnels import tunnel
+    from fixture_walls import Cased, shaped
+
+    capture, bounds = shaped((3, 3), lambda x, z: 18)
+    case = Cased(ae, site, capture, bounds)
+    path = [(8, 0, 16), (38, 0, 16)]
+    case.write("tunnel.ae", tunnel(path, "type = std_bored", width=7), ("tube",))
+    case.solve()
+    placed = case.planned()
+    inputs = with_hand_built(site, case.inputs, placed)
+    survey = ((8, -6, 8), (38, 16, 24))
+    result = copy_style(ae, site, inputs, survey, "copied")
+    assert result["outcome"] == "done", result
+    kit, design = proposed(result, "copied")
+    assert "tunnel_type copied" in design, design
+    assert proposed(copy_style(ae, site, inputs, survey, "copied"), "copied") == (kit, design)
+    accept(result)
+    case.write("tunnel.ae", tunnel(path, "type = copied", 'kit = "kits/copied.aekit"',
+                                       width=7), ("tube",))
+    case.solve()
+    copied = case.planned()
+    assert copied == placed, (design, result["report"]["summary"],
+                              sorted(placed.keys() ^ copied.keys())[:10])
+    return placed, copied
+
+
+def copied_tunnel_section(ae, site):
+    """A row of another block in one wall needs a section on the tunnel itself."""
+    from fixture_tunnels import tunnel
+    from fixture_walls import Cased, shaped
+
+    capture, bounds = shaped((3, 3), lambda x, z: 18)
+    case = Cased(ae, site, capture, bounds)
+    path = [(8, 0, 16), (38, 0, 16)]
+    kit = site / "data/kits/irregular.aekit"
+    kit.parent.mkdir(parents=True, exist_ok=True)
+    kit.write_text("""kit irregular {
+  version = 1
+  roles = { lining = "minecraft:stone_bricks" band = "minecraft:polished_andesite" }
+  legend = { l = lining b = band }
+}
+section shell {
+  bay = 1
+  at = [2, 4]
+  rows = ["lllll", "l...l", "b...l", "l...l", "lllll"]
+}
+""")
+    (site / "type.ae").write_text("""tunnel_type original {
+  clear_height = 3
+  lining = [{ part = lining }]
+  portal_form = flush
+}
+""")
+    case.write("tunnel.ae", tunnel(path, "type = original", 'kit = "kits/irregular.aekit"',
+                                  "section = shell", width=3), ("tube",))
+    case.solve()
+    placed = case.planned()
+    inputs = with_hand_built(site, case.inputs, placed)
+    result = copy_style(ae, site, inputs, ((8, -6, 8), (38, 16, 24)), "copied")
+    assert result["outcome"] == "done", result
+    assert "section = lining" in result["report"]["summary"], result
+    accept(result)
+    case.write("tunnel.ae", tunnel(path, "type = copied", 'kit = "kits/copied.aekit"',
+                                  "section = lining", width=3), ("tube",))
+    case.solve()
+    copied = case.planned()
+    assert placed == copied, result["report"]["summary"]
+    return placed, copied
+
+
 def nothing_built(ae, site):
     """An empty box and a box with only ground stop with a reason, and so do a box read as a kind
     that is not copied yet and a name in use."""
@@ -615,6 +687,8 @@ COPY_STYLE_CHECKS = tuple(
         on_private_site,
         (
             copied_wall,
+            copied_tunnel,
+            copied_tunnel_section,
             built_bents,
             humped_bridge,
             shipped_types_copy,

@@ -69,7 +69,7 @@ final class TunnelProposal {
   static SurveyOutcome of(
       SurveyProblem problem, BoxReader.Read read, String name, Runnable watch, String other) {
     var box = problem.boxes().getFirst();
-    var line = TunnelLine.find(read.scene(), watch);
+    var line = TunnelLine.find(read, watch);
     if (line == null) {
       throw new Unreadable(
           "The box holds what looks like a tunnel, but no clear straight stretch"
@@ -98,8 +98,13 @@ final class TunnelProposal {
             .stream()
             .map(i -> new Position(i, floors[i], 0))
             .toList();
-    readShape();
-    roles.all().keySet().forEach(kit::letter);
+    carriageway();
+    try {
+      readShape();
+      roles.all().keySet().forEach(kit::letter);
+    } catch (Unreadable failure) {
+      throw new Unreadable(failure.getMessage() + read.hints(), failure.box());
+    }
     var unheld = CopyStyle.unheld(problem, kit.blocks(), read.scene(), read.depthHint());
     if (unheld.isPresent()) {
       return unheld.get();
@@ -127,6 +132,16 @@ final class TunnelProposal {
               + read.floorHint(),
           box);
     }
+    long holes = openings();
+    if (holes > 0) {
+      throw new Unreadable(
+          "The lining has "
+              + holes
+              + (holes == 1 ? " opening" : " openings")
+              + " to rock. The tunnel layout closes the opening, so the copy cannot leave it open."
+              + read.hints(),
+          box);
+    }
     return CopyStyle.offered(
         name, "tunnel_type", type, kit.written(name), summary(name, path, result.cells(), other));
   }
@@ -142,6 +157,36 @@ final class TunnelProposal {
     return new Box(
         new Position(Math.min(p.x(), q.x()), p.y(), Math.min(p.z(), q.z())),
         new Position(Math.max(p.x(), q.x()), q.y(), Math.max(p.z(), q.z())));
+  }
+
+  /// A raised strip of paving differs from the floor at its edges and leaves the same material
+  /// under it. Keep the floor cells in the layout and count the road as a change.
+  private void carriageway() {
+    int paved = 0;
+    for (var row : rows) {
+      String floor = row.get(new Spot(left - 1, 0));
+      if (floor == null || !floor.equals(row.get(new Spot(right + 1, 0)))) {
+        continue;
+      }
+      String middle = row.get(new Spot(0, 0));
+      if (middle == null || middle.equals(floor) || !floor.equals(row.get(new Spot(0, -1)))) {
+        continue;
+      }
+      paved++;
+    }
+    if (paved * 2 <= rows.size()) {
+      return;
+    }
+    notes.add("The copy draws the floor alone. A road goes through the tunnel with carries.");
+    for (var row : rows) {
+      for (int z = left; z <= right; z++) {
+        var at = new Spot(z, 0);
+        var below = row.get(new Spot(z, -1));
+        if (below != null) {
+          row.put(at, below);
+        }
+      }
+    }
   }
 
   /// The end faces are read separately. A portal takes one station out of the ring spacing.
@@ -206,7 +251,11 @@ final class TunnelProposal {
     if (rim.isEmpty()) {
       return null;
     }
-    String block = Tally.most(rim.stream().map(row::get).toList());
+    var face =
+        row.keySet().stream()
+            .filter(at -> at.o() < left - 1 || at.o() > right + 1 || at.dy() > height + 1)
+            .toList();
+    String block = Tally.most((face.isEmpty() ? rim : face).stream().map(row::get).toList());
     var cells = row.keySet().stream().filter(at -> block.equals(row.get(at))).toList();
     int reach =
         cells.stream().mapToInt(at -> Math.max(left - at.o(), at.o() - right)).max().orElse(0);
@@ -243,7 +292,7 @@ final class TunnelProposal {
     for (int i = 0; i <= last; i++) {
       for (int z = left; z <= right; z++) {
         var at = new Position(i, floors[i] + layers.top() + 1, z);
-        if (!ground(at) || !ground(new Position(i, at.y() + 1, z))) {
+        if (!covered(at)) {
           thin++;
           break;
         }
@@ -254,9 +303,48 @@ final class TunnelProposal {
     notes.add("The copy uses method = " + method + ". You can change it to suit the ground.");
   }
 
-  private boolean ground(Position local) {
-    var value = read.scene().world().apply(line.world(local));
-    return value == Ground.ROCK || value == Ground.SOIL;
+  /// A dry gap over the roof is passed over, as in the bore survey. Water ends the search.
+  private boolean covered(Position local) {
+    int depth = 0;
+    for (long y = local.y(); y <= read.site().max().y(); y++) {
+      var at = line.world(new Position(local.x(), y, local.z()));
+      String block = read.world().apply(at);
+      if (read.rock().test(block) || earthworks.authoring.NaturalGround.soil().contains(block)) {
+        if (++depth >= 2) {
+          return true;
+        }
+      } else if (block.equals("minecraft:air")
+          || block.equals("minecraft:cave_air")
+          || read.scene().world().apply(at) == Ground.PLANT) {
+        depth = 0;
+      } else {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /// A single missing face block backed by rock is an opening, not a second lining layer.
+  private long openings() {
+    long total = 0;
+    for (int i = 0; i <= last; i++) {
+      var row = rows.get(i);
+      for (int z : List.of(left - 1, right + 1)) {
+        for (int y = 1; y <= height; y++) {
+          var spot = new Spot(z, y);
+          if (row.containsKey(spot)
+              || !row.containsKey(new Spot(z, y - 1))
+              || !row.containsKey(new Spot(z, y + 1))) {
+            continue;
+          }
+          var at = line.world(new Position(i, floors[i] + y, z));
+          if (read.scene().world().apply(at) == Ground.ROCK) {
+            total++;
+          }
+        }
+      }
+    }
+    return total;
   }
 
   /// Count every difference on the found line, including extra blocks in side rooms.
@@ -305,6 +393,15 @@ final class TunnelProposal {
             + " more and draws "
             + changed.size()
             + " in another state.");
+    if (added > 0) {
+      var extra = Scene.<String>byPosition();
+      drawn.forEach((at, state) -> {
+        if (!found.containsKey(at)) {
+          extra.put(line.world(at), state.block());
+        }
+      });
+      lines.add("Added are " + BoxReader.Read.named(extra) + ".");
+    }
     if (!missing.isEmpty()) {
       lines.add("Left out are " + BoxReader.Read.named(missing) + ".");
     }
@@ -314,6 +411,10 @@ final class TunnelProposal {
     if (!read.data().isEmpty()) {
       lines.add(
           "Blocks that can hold data are left out, " + BoxReader.Read.named(read.data()) + ".");
+    }
+    if (kit.blocks().stream()
+        .anyMatch(state -> Turned.directed(state, read.scene().usual().apply(state.block())))) {
+      lines.add("Blocks of the lining keep their direction. Use a line that runs the same way.");
     }
     lines.addAll(notes);
     read.notes().stream()

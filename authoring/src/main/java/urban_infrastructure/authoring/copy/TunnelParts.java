@@ -53,7 +53,7 @@ final class TunnelParts {
     }
     for (int x = left - 1; x <= right + 1; x++) {
       if (!block.equals(row.get(new Spot(x, 0)))
-          || !block.equals(row.get(new Spot(x, height + 1)))) {
+          || x != 0 && !block.equals(row.get(new Spot(x, height + 1)))) {
         return null;
       }
     }
@@ -102,10 +102,14 @@ final class TunnelParts {
           continue;
         }
         if (rings.contains(i)
+            && entry.getValue().equals(kit.roles().all().get(type.get("rib")))
             && at.o() >= left - 1
             && at.o() <= right + 1
             && at.dy() >= 0
             && at.dy() <= height + 1) {
+          continue;
+        }
+        if (!lining.containsKey(at) && (at.o() < left - 1 || at.o() > right + 1)) {
           continue;
         }
         places
