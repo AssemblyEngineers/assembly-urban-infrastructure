@@ -193,10 +193,10 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
   private boolean blocked(Scene scene, int station, int sign) {
     var row = rows.get(station);
     for (int z = -(row.width - 1) / 2; z <= row.width / 2; z++) {
-      for (int y = 1; y <= Math.min(row.height, 2); y++) {
-        if (!scene.built().containsKey(world(new Position(station + sign, row.floor + y, z)))) {
-          return false;
-        }
+      var floor = world(new Position(station + sign, row.floor + 1, z));
+      var above = new Position(floor.x(), floor.y() + 1, floor.z());
+      if (!scene.built().containsKey(floor) && !scene.built().containsKey(above)) {
+        return false;
       }
     }
     return true;

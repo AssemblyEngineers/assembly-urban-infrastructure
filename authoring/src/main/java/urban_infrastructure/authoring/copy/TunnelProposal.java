@@ -35,7 +35,7 @@ final class TunnelProposal {
   private boolean near;
   private boolean far;
   private Optional<Name> section = Optional.empty();
-  private java.util.Set<Spot> liningSection = java.util.Set.of();
+  private final java.util.Set<Position> liningSection = Scene.positions();
 
   private TunnelProposal(BoxReader.Read read, TunnelLine line, Box box) {
     this.read = read;
@@ -128,7 +128,8 @@ final class TunnelProposal {
                 this::before,
                 read.rock(),
                 read.natural(),
-                site()));
+                site()),
+            liningSection::add);
     if (result.reason().isPresent()) {
       throw new Unreadable(
           "The box holds what looks like a tunnel, but the copy cannot be built"
@@ -227,7 +228,6 @@ final class TunnelProposal {
     }
     var layers = new TunnelLayers(lining, left, right, height, kit, type);
     section = layers.write(read.scene(), line.east());
-    liningSection = lining.keySet();
     portals(first, end, layers);
     TunnelParts.lights(rows, lining, rings, from, to, left, right, height, kit, type);
     method(layers);
@@ -249,7 +249,9 @@ final class TunnelProposal {
   /// A mouth has an opening to the outside and a face of one material around its rim.
   private Face portal(int station, int sign) {
     var beyond = line.world(new Position(station + sign, floors[station] + 1, 0));
-    if (read.scene().world().apply(beyond) != Ground.OPEN) {
+    var above = new Position(beyond.x(), beyond.y() + 1, beyond.z());
+    if (read.scene().world().apply(beyond) != Ground.OPEN
+        || read.scene().world().apply(above) != Ground.OPEN) {
       return null;
     }
     var row = rows.get(station);
@@ -365,11 +367,7 @@ final class TunnelProposal {
   /// A drawn lining rotates with the line. Roles of layers, portals and fittings are laid as
   /// written. Compare a drawn section in its own coordinates.
   private boolean same(Position at, BlockState state, BlockState drawn) {
-    if (section.isEmpty() || line.east() || at.x() == 0 && near || at.x() == last && far) {
-      return drawn.equals(state);
-    }
-    var spot = new Spot((int) at.z(), (int) at.y() - floors[(int) at.x()]);
-    if (!liningSection.contains(spot)) {
+    if (line.east() || !liningSection.contains(at)) {
       return drawn.equals(state);
     }
     return drawn.equals(Turned.of(state, read.scene().usual().apply(state.block()), false));

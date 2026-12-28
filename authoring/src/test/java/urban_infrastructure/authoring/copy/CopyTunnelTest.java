@@ -274,13 +274,35 @@ final class CopyTunnelTest {
 
   @Test
   void aWindowAboveTheFloorIsNoMouth() {
-    var site =
-        bore()
-            .fill(box(0, 1, -2, 0, 4, 2), "stone_bricks")
-            .fill(box(40, 1, -2, 40, 4, 2), "stone_bricks")
-            .fill(box(0, 4, 1, 0, 4, 1), "air");
+    for (int y : List.of(2, 4)) {
+      var site =
+          bore()
+              .fill(box(0, 1, -2, 0, 4, 2), "stone_bricks")
+              .fill(box(40, 1, -2, 40, 4, 2), "stone_bricks")
+              .fill(box(0, y, 1, 0, y, 1), "air");
 
-    assertInstanceOf(Stopped.class, site.survey());
+      var result = site.survey();
+
+      assertInstanceOf(Stopped.class, result, result::toString);
+    }
+  }
+
+  @Test
+  void aFittingOverADrawnSectionKeepsItsDirection() {
+    var site =
+        new SurveySite()
+            .bounded(box(-32, -64, -32, 63, 64, 63))
+            .surveyed(box(-8, -8, 0, 8, 16, 40))
+            .fill(box(-8, -8, 0, 8, -1, 40), "stone")
+            .fill(box(-3, 0, 0, 3, 5, 40), "stone_bricks")
+            .fill(box(-2, 1, 0, 2, 4, 40), "air")
+            .fill(box(-3, 3, 0, -3, 3, 40), "polished_andesite")
+            .fill(box(0, 5, 11, 0, 5, 11), "oak_stairs", Map.of("facing", "east"));
+
+    var copy = assertInstanceOf(SurveyProposal.class, site.survey());
+
+    assertTrue(copy.summary().contains("section = lining"), copy.summary());
+    assertTrue(copy.summary().contains("draws 0 in another state"), copy.summary());
   }
 
   @Test

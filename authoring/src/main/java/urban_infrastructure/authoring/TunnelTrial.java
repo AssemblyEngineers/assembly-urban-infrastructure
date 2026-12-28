@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Lowered;
@@ -50,6 +51,12 @@ public final class TunnelTrial {
 
   /// Read the proposed members with the same reader as a solve.
   public static Result run(Proposal proposal) {
+    return run(proposal, at -> {});
+  }
+
+  /// Report the cells that the drawn lining actually won after the layout settles overlaps.
+  /// Fittings and ribs that replace a section cell keep their own orientation.
+  public static Result run(Proposal proposal, Consumer<Position> drawnLining) {
     try {
       for (int i = 1; i < proposal.corners().size(); i++) {
         Position from = proposal.corners().get(i - 1);
@@ -69,7 +76,7 @@ public final class TunnelTrial {
           TypeFields.of(proposal.site(), proposal.name(), ProposedType.of(proposal.members()));
       var type =
           StructureType.of(TypeReader.read(fields, proposal.name(), StructureType.Kind.TUNNEL));
-      return build(proposal, type);
+      return build(proposal, type, drawnLining);
     } catch (Refusal refusal) {
       return refused(refusal.stopped().stops().getFirst().reason());
     } catch (LaidLine.Unlayable failure) {
@@ -83,6 +90,11 @@ public final class TunnelTrial {
 
   /// Use the tunnel's own layout, including the ground a headwall must reach.
   static Result build(Proposal proposal, StructureType type) {
+    return build(proposal, type, at -> {});
+  }
+
+  private static Result build(
+      Proposal proposal, StructureType type, Consumer<Position> drawnLining) {
     var line = TrialLine.of(proposal.name(), proposal.corners());
     var world = new Bare(proposal);
     var check =
@@ -149,11 +161,16 @@ public final class TunnelTrial {
             Set.of(),
             Optional.of(bore),
             Set.of());
-    return checked(tests, layout, lowered);
+    return checked(tests, layout, lowered, proposal.section().isPresent(), drawnLining);
   }
 
   /// Use the same independent rows as a solve and retain the non-air cells of the layout.
-  private static Result checked(CheckRequest tests, TypeLayout layout, Lowered lowered) {
+  private static Result checked(
+      CheckRequest tests,
+      TypeLayout layout,
+      Lowered lowered,
+      boolean section,
+      Consumer<Position> drawnLining) {
     var report = StructureCheck.run(tests, layout.members());
     if (!report.failures().isEmpty()) {
       var failure = report.failures().getFirst();
@@ -167,11 +184,17 @@ public final class TunnelTrial {
     }
 
     var cells = new LinkedHashMap<Position, BlockState>();
+    String lining = PartClasses.tag(PartClasses.LINING);
+    String odd = Emitter.odd(lining);
     lowered
         .cells()
         .forEach((at, cell) -> {
           if (cell.part().isPresent() && !Closing.air(cell.part().orElseThrow())) {
             cells.put(at, cell.state());
+            String tag = cell.part().orElseThrow().tag();
+            if (section && (tag.equals(lining) || tag.equals(odd))) {
+              drawnLining.accept(at);
+            }
           }
         });
     return new Result(cells, Optional.empty());
