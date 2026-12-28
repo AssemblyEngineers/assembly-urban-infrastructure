@@ -1230,7 +1230,7 @@ it, or where the two blocks straight ahead of the line there, from the floor up,
 ground, so a fence or a post before a mouth does not take its portal away. Any other end faces ground
 and gets none, and neither does an end where, by its design, another tunnel carries the same road on
 from the next station: the two are one bore. A bored tunnel can leave its first stations to its
-approach there, and its summary then says how to write its end. A `collar` stands one station further
+approach there, and its summary then says so. A `collar` stands one station further
 out than the first station with cover, where the line has one there, and that station needs no
 cover.
 

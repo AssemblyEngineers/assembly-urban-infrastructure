@@ -552,9 +552,9 @@ final class TunnelPortalSolveTest {
     }
   }
 
-  /// The other tunnel goes by this one's design, so it is this one that says what to write.
+  /// The other tunnel goes by this one's design, so it is this one that says where it is built.
   @Test
-  void aBoredTunnelThatStartsFurtherOnSaysHowItsNeighborGetsAPortal() {
+  void aBoredTunnelThatStartsFurtherOnSaysSoBesideAnother() {
     for (boolean beside : new boolean[] {true, false}) {
       BridgeSite site = runningOn("std_bored");
       if (beside) {
@@ -577,10 +577,31 @@ final class TunnelPortalSolveTest {
       assertEquals(
           beside,
           summary.contains(
-              "By the design another tunnel meets it at station 11. Where that one is built up to"
-                  + " there, it has no portal. Write from = 16 here"),
+              "By the design another tunnel meets it at station 11, but it is built only from"
+                  + " station 16."),
           summary);
     }
+  }
+
+  /// The same at the far end.
+  @Test
+  void aBoredTunnelThatEndsEarlierSaysSoBesideAnother() {
+    BridgeSite site = runningOn("std_bored");
+    site.peers.put("next", next(false));
+    for (long x = 25; x <= 28; x++) {
+      for (long y = 65; y <= site.bounds.max().y(); y++) {
+        for (long z = site.bounds.min().z(); z <= site.bounds.max().z(); z++) {
+          site.blocks.put(new Position(x, y, z), "minecraft:air");
+        }
+      }
+    }
+
+    String summary = solved(site).summary();
+
+    assertTrue(
+        summary.contains(
+            "another tunnel meets it at station 29, but it is built only up to station 24."),
+        summary);
   }
 
   /// The near end goes by the last station of the tunnel before it.

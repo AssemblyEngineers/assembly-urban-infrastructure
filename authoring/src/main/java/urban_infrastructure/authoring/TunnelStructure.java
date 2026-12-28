@@ -783,21 +783,20 @@ final class TunnelStructure extends StructureDesign {
     return endTold("near", line.first(), line.first() - written.first(), stretch.ends().near())
         + endTold("far", line.last(), written.last() - line.last(), stretch.ends().far())
         + neighborTold("from", line.first(), written.first(), -1)
-        + neighborTold("to", line.last(), written.last(), 1);
+        + neighborTold("up to", line.last(), written.last(), 1);
   }
 
-  /// What to change where this tunnel leaves stations to its approach right beside another one.
-  /// That one goes by the design, so where it is built up to this one it has no portal on the open
-  /// stations between them. Whether it is cannot be read here.
-  private String neighborTold(String member, int built, int asked, int sign) {
+  /// That stations lie open between this tunnel and one that its design lets it meet. A solve
+  /// cannot read the type or the kit of that one, so nothing is said of how it ends there.
+  private String neighborTold(String side, int built, int asked, int sign) {
     return built != asked && neighbors.cover(asked + sign)
         ? " By the design another tunnel meets it at station "
             + (asked + sign)
-            + ". Where that one is built up to there, it has no portal. Write "
-            + member
-            + " = "
+            + ", but it is built only "
+            + side
+            + " station "
             + built
-            + " here to give it one."
+            + "."
         : "";
   }
 
