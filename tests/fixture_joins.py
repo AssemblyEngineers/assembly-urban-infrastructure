@@ -15,6 +15,7 @@ LINES = {
     "shallow": (((4, 24), (59, 32)), (), 28, (1, 0, 28)),
     "slant2": (((8, 10), (54, 33)), (), 34, (2, 1, 83)),
     "bend": (((6, 36), (30, 36), (30, 6)), (14,), 26, (0, -1, -31)),
+    "uturn": (((4, 10), (60, 10), (60, 26), (4, 26)), (8, 8), 14, (1, 0, 18)),
     "hairpin": (((4, 10), (60, 10), (60, 28), (4, 28)), (8, 8), 30, (0, 1, 19)),
 }
 TYPES = {"bridge": "  type = std_bents\n", "tunnel": "  type = std_covered\n", "wall": "",
@@ -246,6 +247,8 @@ JOIN_CHECKS = (
     functools.partial(both_at_once, "slant2", "arch-tunnel"),
     functools.partial(refused, "slant2", "truss-tunnel"),
     doubled_back,
+    # The offsets at the tunnel's end stop where the far bend of the road can lay no more.
+    functools.partial(both_at_once, "uturn", "tunnel-bridge"),
     functools.partial(one_after_the_other, "axis", "tunnel-tunnel"),
     functools.partial(moved_away, "axis", "tunnel-bridge", 0),
     functools.partial(moved_away, "axis", "tunnel-bridge", 1),

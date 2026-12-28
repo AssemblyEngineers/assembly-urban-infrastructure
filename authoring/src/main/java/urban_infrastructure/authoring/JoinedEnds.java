@@ -326,8 +326,11 @@ final class JoinedEnds {
           .forEach(column -> narrowest.putIfAbsent(column, reach));
     }
 
+    /// A side goes no wider past an offset that cannot be laid, at a bend anywhere along the line,
+    /// so that the face is never asked to fill an offset that was passed over.
     private void add(long across) {
-      if (!walk.fitsAt(across)) {
+      long laid = across < 0 ? -left : right;
+      if (Math.abs(across) > laid + 1 || !walk.fitsAt(across)) {
         return;
       }
       try {
