@@ -3590,6 +3590,7 @@ python3 -E -B tests/gate.py run post
 | `moved-lamps` | Applies a bridge with lamps, moves it two blocks to the side, so that the arms of the old and the new lamps meet, applies that too, and rolls both back | Passes as `moved-bridge` does |
 | `built-since-solving` | Solves the same viaduct with a capture that lacks a house, in a world where the house stands, and tries to apply the plan | Passes when a plan from the capture with the house is blocked as stale, the world refuses the other one, and no cell changes |
 | `street-lamps` | Applies every part of both shipped kits: lamps on the median and the edges of a street and in a plaza, bollards, and fence posts with a rail. The fixture kit adds pylons with a wire. Rolls it back | Passes with an empty water diff |
+| `ridge-tunnel` | Applies a tunnel bored through a ridge past its cave, with a portal and an earthwork at each face and a protection around it, and one covered over beyond the ridge. Rolls them back | Passes with an empty water diff |
 | `lamps-taken-out` | Applies the bridge and lamps of `climbing-curve`, takes the bridge out with `remove = yes`, applies that too, and rolls both back | Passes when every cell is as at the start after the take-out and one more plan writes nothing |
 | `piers-taken-out` | Does the same with a bridge whose footings take the place of a pool's water | Passes as above, with the pool's water back |
 | `hollow-wall` | Applies a wall along the front of a cut, over a pocket of soil that does not bear it, with returns that close the hollow behind it, and rolls it back | Passes with an empty water diff |
@@ -3602,10 +3603,11 @@ The cases from `portal-bents` to `deleted-bridge` are the gate of the viaduct. E
 ground of a [proof case](tests/proof/README.md#solved-cases), and `planTest` measures what their
 plans build. `through-arch`, `truss`, `suspension` and `piers-in-water` are the gate of the long
 spans, and `planTest` measures the first three too: the arch's ribs, the web of the truss, the
-hangers and beams of each, and that both sides are alike. `climbing-curve`,
-`moved-lamps` and `street-lamps` belong to the gate of the fixtures. `planTest` holds the steps of
-the deck of `climbing-curve` and the place of every lamp on the same line. The cases from `hollow-wall` to `wall-types` are the gate of the walls, and `planTest` measures
-what each builds.
+hangers and beams of each, and that both sides are alike. `climbing-curve`, `moved-lamps` and
+`street-lamps` belong to the gate of the fixtures. `ridge-tunnel` is the gate of the tunnels.
+`planTest` holds the steps of the deck of `climbing-curve` and the place of every lamp on the same
+line. The cases from `hollow-wall` to `wall-types` are the gate of the walls, and `planTest`
+measures what each builds.
 
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid
 ticks run with no player online, so run it after changing the harness. Its rollback is refused

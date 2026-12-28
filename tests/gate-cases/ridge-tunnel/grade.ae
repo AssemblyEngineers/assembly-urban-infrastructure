@@ -1,0 +1,18 @@
+# The ground at each portal, with slopes that let the faces of the ridge stand. One raises a terrace
+# beside its portal, and the other sinks one.
+earthwork grade_near {
+  areas = [{ box = { min = [0, -62, 0] max = [47, 47, 63] } }]
+  pads = [{ box = { min = [8, -62, 28] max = [20, 47, 40] } level = 3 }]
+  cut_slope = 32
+  fill_slope = 32
+  replant = none
+  fits = [bore]
+}
+earthwork grade_far {
+  areas = [{ box = { min = [173, -62, 0] max = [223, 47, 63] } }]
+  pads = [{ box = { min = [212, -62, 32] max = [220, 47, 48] } level = -3 }]
+  cut_slope = 32
+  fill_slope = 32
+  replant = none
+  fits = [bore, covered]
+}

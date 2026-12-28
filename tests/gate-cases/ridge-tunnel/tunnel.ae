@@ -1,0 +1,14 @@
+# Bored through the ridge from face to face, past the cave. Its lights are in the roof.
+tunnel bore {
+  path = [[8, 0, 16], [215, 0, 16]]
+  clear_width = 7
+  type = std_bored
+  guard = bore
+}
+# Under the plain beyond the ridge, in a cut that the earthwork fills again.
+tunnel covered {
+  path = [[208, -14, 28], [208, -14, 59]]
+  clear_width = 5
+  type = std_covered
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}

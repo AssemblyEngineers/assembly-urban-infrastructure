@@ -610,6 +610,27 @@ MOVED_LAMPS = Case(
     moves_to=DESIGNS / "moved-lamps/moved/bridge.ae",
 )
 
+# Both ways to build a tunnel: one bored through the ridge past its cave, with a portal and an
+# earthwork at each face and a protection around it, and one covered over beyond the ridge.
+RIDGE_TUNNEL = Case(
+    name="ridge-tunnel",
+    designs=tuple(
+        DESIGNS / "ridge-tunnel" / name for name in ("site.ae", "tunnel.ae", "grade.ae")
+    ),
+    world=proof_world("ridge-tunnel"),
+    box=PROOF_CASES["ridge-tunnel"].box,
+    water_diff_must_be_empty=True,
+    wait_ticks=1200,
+    cameras=(
+        Camera("the near portal", (10, 4, 16), -90.0, 0.0),
+        Camera("inside the bore", (40, 2, 16), -90.0, 0.0),
+        Camera("where the cave was crossed", (60, 2, 16), -90.0, 0.0),
+        Camera("inside the covered tunnel", (208, -12, 32), 0.0, 0.0),
+    ),
+    # The protection that the solve adds to the design.
+    writes_nothing=("bore_guard",),
+)
+
 HOUSE = PROOF_CASES["built-since-solving"].points["house_box"]
 PLANKS = block_state("minecraft:oak_planks")
 BUILT_SINCE_SOLVING = replace(
@@ -769,6 +790,7 @@ CASES = {
         STREET_LAMPS,
         MOVED_BRIDGE,
         MOVED_LAMPS,
+        RIDGE_TUNNEL,
         BUILT_SINCE_SOLVING,
         LAMPS_TAKEN_OUT,
         PIERS_TAKEN_OUT,
