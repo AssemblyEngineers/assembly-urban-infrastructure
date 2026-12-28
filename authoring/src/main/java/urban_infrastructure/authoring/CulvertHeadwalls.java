@@ -32,8 +32,8 @@ final class CulvertHeadwalls {
 
   /// @param open the clear space, which the headwalls leave clear and do not stand before
   static void lay(CulvertDesign design, CulvertPlan plan, List<Position> open) {
-    var ends = new CulvertEnds(design.line());
-    for (int station : new int[] {0, design.line().stations().size() - 1}) {
+    var ends = new CulvertEnds(design.course());
+    for (int station : new int[] {0, design.course().line().stations().size() - 1}) {
       Position out = ends.out(station);
       var mouth = new HashSet<Position>();
       for (Position at : open) {
@@ -46,7 +46,7 @@ final class CulvertHeadwalls {
 
   private static void wall(
       CulvertDesign design, CulvertPlan plan, int station, Position out, Set<Position> mouth) {
-    Position at = design.line().stations().get(station);
+    Position at = design.course().line().stations().get(station);
     long floor = plan.water().floors().get(station);
     long half = (plan.width() + 1) / 2 + BESIDE;
     // The front of a wall is to the right of its path, so this way along it puts the front out.

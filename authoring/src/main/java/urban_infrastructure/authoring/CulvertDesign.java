@@ -7,6 +7,8 @@ import static urban_infrastructure.StructureMembers.MAX_GRADE;
 import static urban_infrastructure.StructureMembers.TO;
 import static urban_infrastructure.StructureMembers.TO_AT;
 
+import earthworks.authoring.CornerRadii;
+import earthworks.authoring.Line;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.util.HashMap;
@@ -39,6 +41,7 @@ import urban_infrastructure.StructureRoles;
 /// @param wall the walls, the roof and the benches beside a narrow channel
 /// @param invert the floor
 /// @param channel the water body that the culvert names, if it names one
+/// @param course where the barrel is laid
 /// @param world the world, with what other elements built over it left out of what is not water
 /// @param roads the roadways that the culvert passes under
 /// @param onGround the cells of those roadways under which the road asks for ground
@@ -49,6 +52,7 @@ record CulvertDesign(
     Part wall,
     Part invert,
     Optional<Channel> channel,
+    CulvertCourse course,
     SnapshotWorld world,
     NaturalGround natural,
     KeepOut keepOut,
@@ -57,6 +61,7 @@ record CulvertDesign(
   private static final String TAG = "culvert";
   private static final Name POINTS_WIDTH = new Name("width");
   private static final Name SHAPE = new Name("shape");
+  private static final Name POINTS = new Name("points");
   private static final long MOST_WIDE = 64;
   private static final long MOST_HIGH = 32;
 
@@ -84,13 +89,21 @@ record CulvertDesign(
   ///
   /// @param water its level, its bed and the columns it covers
   /// @param width how wide the channel is
-  record Channel(WaterAt.Body water, long width) {}
+  /// @param points the points of its line
+  /// @param radii the radius at each of them
+  /// @param line the line, as Earthworks lays it
+  record Channel(
+      WaterAt.Body water, long width, List<Position> points, List<Long> radii, Line line) {}
 
   static CulvertDesign read(Problem problem, SnapshotWorld before) {
     requireOwnPath(problem);
     StructureLine line = StructureLine.read(problem, false);
     Map<String, Part> blocks = blocks(problem, heading(line));
     Optional<Channel> channel = channel(problem);
+    CulvertCourse course =
+        channel
+            .map(body -> CulvertCourse.alongChannel(problem, line, body))
+            .orElseGet(() -> CulvertCourse.alongPath(line));
     SnapshotWorld world = CulvertWorld.of(problem, before);
     NaturalGround natural = NaturalGround.read(problem);
     List<Supports.Below> roads = StructureCrossings.read(problem, Culvert.CROSSES, line, "");
@@ -101,6 +114,7 @@ record CulvertDesign(
         blocks.get("wall"),
         blocks.get("invert"),
         channel,
+        course,
         world,
         natural,
         KeepOut.read(problem),
@@ -117,7 +131,7 @@ record CulvertDesign(
     return refuse(problem, member, reason);
   }
 
-  private static Refusal refuse(Problem problem, Name member, String reason) {
+  static Refusal refuse(Problem problem, Name member, String reason) {
     Element structure = problem.element();
     Name subject = structure.has(member) ? member : StructureMembers.PATH.name();
     var refusal = new Refusal(reason, problem.bounds());
@@ -305,6 +319,10 @@ record CulvertDesign(
               + " is a lake. A culvert serves a channel: name one with shape = channel, or leave"
               + " channel out.");
     }
-    return Optional.of(new Channel(water, body.integer(POINTS_WIDTH)));
+    // The body's footprint was read from these, so they give a line.
+    List<Position> points = body.positions(POINTS);
+    List<Long> radii = CornerRadii.read(body, points.size(), "Water body points", problem.bounds());
+    var line = new Line(points, radii);
+    return Optional.of(new Channel(water, body.integer(POINTS_WIDTH), points, radii, line));
   }
 }

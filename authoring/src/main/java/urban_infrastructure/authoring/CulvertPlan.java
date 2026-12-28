@@ -65,7 +65,7 @@ record CulvertPlan(
     requireFall(design, water.floors());
     long width = width(design, water);
     long height = height(design, water.deepest());
-    var columns = joined(design.line(), band(design, width));
+    var columns = joined(design.course().line(), band(design, width));
     var space = new Space();
     var plan =
         new CulvertPlan(
@@ -162,7 +162,7 @@ record CulvertPlan(
   private static void requireFall(CulvertDesign design, List<Long> floors) {
     long fall = floors.getFirst() - floors.getLast();
     long flow = Long.signum(fall);
-    List<Position> stations = design.line().stations();
+    List<Position> stations = design.course().line().stations();
     for (int i = 1; i < floors.size(); i++) {
       long step = floors.get(i) - floors.get(i - 1);
       if (step == 0) {
@@ -195,7 +195,7 @@ record CulvertPlan(
 
   private static Map<Position, CulvertColumn> band(CulvertDesign design, long width) {
     try {
-      return CulvertColumn.band(design.line(), width);
+      return design.course().band(width);
     } catch (IllegalArgumentException _) {
       throw design.refuse(
           StructureMembers.PATH.name(),
@@ -260,7 +260,7 @@ record CulvertPlan(
   /// Lays the floor, the roof and the walls. No wall stands past either end, where the water goes
   /// on.
   private void line(CulvertDesign design) {
-    var past = new CulvertEnds(design.line());
+    var past = new CulvertEnds(design.course());
     for (CulvertColumn column : columns.values()) {
       long floor = floor(column);
       set.put(column.at(floor), design.invert());

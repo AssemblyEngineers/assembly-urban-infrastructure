@@ -43,7 +43,7 @@ final class CulvertFormation {
     var tops = new TreeMap<Position, Long>(LockPlan.ORDER);
     // A coping or a footing that reaches in front of a headwall is claimed with the other writes,
     // and asks no ground there: earth up to it would lie in the channel.
-    var ends = new CulvertEnds(design.line());
+    var ends = new CulvertEnds(design.course());
     plan.set().keySet().stream()
         .filter(at -> !ends.past(column(at)))
         .forEach(at -> tops.merge(column(at), at.y(), Math::max));
@@ -103,7 +103,7 @@ final class CulvertFormation {
   private void seal() {
     var cells = new ArrayList<Position>();
     for (Position at : plan.set().keySet()) {
-      int station = CulvertColumn.nearest(design.line().stations(), column(at));
+      int station = CulvertColumn.nearest(design.course().line().stations(), column(at));
       CulvertColumn in = plan.columns().get(column(at));
       long level = plan.water().levels().get(in == null ? station : in.station());
       if (at.y() <= level) {

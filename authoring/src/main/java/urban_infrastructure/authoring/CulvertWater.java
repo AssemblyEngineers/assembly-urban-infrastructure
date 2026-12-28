@@ -10,7 +10,6 @@ import java.util.function.BiPredicate;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import org.assemblyengine.extension.api.space.Position;
-import urban_infrastructure.Culvert;
 import urban_infrastructure.StructureMembers;
 
 /// The water that a culvert carries: what its `channel` says of itself, or what the world holds
@@ -54,39 +53,20 @@ record CulvertWater(long width, long first, long last, List<Long> floors, List<L
   }
 
   private static CulvertWater named(CulvertDesign design, CulvertDesign.Channel channel) {
-    List<Position> stations = design.line().stations();
     WaterAt.Body water = channel.water();
-    for (Position end : List.of(stations.getFirst(), stations.getLast())) {
-      if (!water.covers(end)) {
-        throw design.refuse(
-            Culvert.CHANNEL.name(),
-            "The path of "
-                + design.name()
-                + " ends at X "
-                + end.x()
-                + ", Z "
-                + end.z()
-                + ", where "
-                + water.name().text()
-                + " has no water. Put both ends of the path in the channel.");
-      }
-    }
     var floors = new ArrayList<Long>();
     var levels = new ArrayList<Long>();
-    stations.forEach(_ -> {
-      floors.add(water.bed());
-      levels.add(water.level());
-    });
-    // The path may run beside the middle of its channel, so the banks are found in its footprint.
-    Search search = Search.about(design);
-    Sample banks =
-        sample(
-                search.columns(),
-                stations.size() / 2,
-                at -> Optional.of(water.level()).filter(_ -> water.covers(at)),
-                (at, _) -> water.covers(at))
-            .orElseThrow(() -> noWater(design, stations.get(stations.size() / 2)));
-    return new CulvertWater(channel.width(), banks.first(), banks.last(), floors, levels);
+    design
+        .course()
+        .line()
+        .stations()
+        .forEach(_ -> {
+          floors.add(water.bed());
+          levels.add(water.level());
+        });
+    // The barrel is laid along the channel's line, so its columns are those of that line's band.
+    long width = channel.width();
+    return new CulvertWater(width, -((width - 1) / 2), width / 2, floors, levels);
   }
 
   private static CulvertWater measured(CulvertDesign design) {

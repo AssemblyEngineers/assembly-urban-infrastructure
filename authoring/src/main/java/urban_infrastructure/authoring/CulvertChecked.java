@@ -12,7 +12,7 @@ final class CulvertChecked {
   private CulvertChecked() {}
 
   static CheckCulvert of(CulvertDesign design, CulvertPlan plan) {
-    List<Position> stations = design.line().stations();
+    List<Position> stations = design.course().line().stations();
     int last = stations.size() - 1;
     var floor = new HashSet<Position>();
     var start = new HashSet<Position>();
@@ -34,7 +34,7 @@ final class CulvertChecked {
       Position at = stations.get(i);
       floors.add(new Position(at.x(), plan.water().floors().get(i), at.z()));
     }
-    var past = new CulvertEnds(design.line());
+    var past = new CulvertEnds(design.course());
     var beyond = new HashSet<Position>();
     for (Position at : plan.wet()) {
       for (Position beside :
