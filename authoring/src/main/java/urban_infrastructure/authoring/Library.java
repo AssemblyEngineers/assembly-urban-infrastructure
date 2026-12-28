@@ -15,10 +15,12 @@ import urban_infrastructure.Wall;
 import urban_infrastructure.Weir;
 import urban_infrastructure.authoring.copy.CopyStyle;
 
-/// The entry the isolated authoring worker loads. It offers the solvers of a bridge, of a wall, of
-/// a tunnel and of fixtures, the tools that place them, and the survey that copies the style of
-/// something built.
+/// The entry the isolated authoring worker loads. It offers a solver for each kind of structure,
+/// the tools that place them, and the survey that copies the style of something built.
 public final class Library implements Authoring {
+  /// Makes the entry, which holds nothing.
+  public Library() {}
+
   @Override
   public void register(AuthoringRegistry registry) {
     registry.solver(

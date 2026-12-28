@@ -33,6 +33,7 @@ public record KeepOut(Name structure, List<Box> keep, List<Box> protections) {
   private static final Name KEEP = StructureMembers.KEEP.name();
   private static final Name BOX = StructureMembers.BOX.name();
 
+  /// Copies the lists.
   public KeepOut {
     keep = List.copyOf(keep);
     protections = List.copyOf(protections);

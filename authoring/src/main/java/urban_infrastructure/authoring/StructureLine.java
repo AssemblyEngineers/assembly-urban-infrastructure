@@ -84,6 +84,7 @@ public record StructureLine(
           new Position(0, 0, -1),
           new Position(0, 0, 1));
 
+  /// Copies the lists.
   public StructureLine {
     corners = List.copyOf(corners);
     radii = List.copyOf(radii);

@@ -452,8 +452,11 @@ public final class Supports {
 
     /// What a crossed thing is.
     public enum Kind {
+      /// A road, which needs `clear_over_road` above it.
       ROADWAY,
+      /// Water, which needs `clear_over_water` above it.
       WATER,
+      /// Something built that is no road.
       BUILT
     }
   }

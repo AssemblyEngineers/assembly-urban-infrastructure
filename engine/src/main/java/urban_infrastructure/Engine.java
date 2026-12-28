@@ -16,6 +16,9 @@ import org.assemblyengine.extension.api.TakeOutDeclaration;
 /// of structure type and the kinds `bridge`, `wall`, `fixtures`, `tunnel`, `lock`, `culvert`,
 /// `weir` and `conduit`.
 public final class Engine implements Component {
+  /// Makes the entry, which holds nothing.
+  public Engine() {}
+
   /// The blocks that stay clear over a road where a site sets no `clear_over_road`.
   public static final long CLEAR_OVER_ROAD = 4;
 

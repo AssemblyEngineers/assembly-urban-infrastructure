@@ -55,6 +55,7 @@ public record CheckMembers(
         Optional.of(weir));
   }
 
+  /// What the check is told of a structure that is no lock, culvert or weir.
   public CheckMembers(
       List<Guide> guides,
       List<Brace> braces,

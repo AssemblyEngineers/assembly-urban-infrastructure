@@ -19,8 +19,11 @@ import urban_infrastructure.StructureMembers;
 public final class StructureType {
   /// The three kinds of type.
   public enum Kind {
+    /// A `bridge_type`.
     BRIDGE,
+    /// A `wall_type`.
     WALL,
+    /// A `tunnel_type`.
     TUNNEL
   }
 
