@@ -53,7 +53,7 @@ final class SharedSolveTest {
           "SupportRows",
           "Supports");
 
-  /// What Copy style reads and writes of a bridge, the only kind that it copies so far.
+  /// What Copy style reads and writes of a bridge, including how it tells one from a wall.
   private static final Set<String> COPIED =
       Set.of(
           "Aside",
@@ -63,12 +63,14 @@ final class SharedSolveTest {
           "DeckPath",
           "DeckReader",
           "KindFinder",
+          "Kinds",
           "Shape",
           "Siting",
           "Summary",
           "TypeBraces",
           "TypeSupports",
           "Walkable",
+          "WallProposal",
           "Webs",
           "package-info");
 

@@ -71,11 +71,23 @@ final class WallProposal {
               + read.floorHint(),
           box);
     }
-    return proposal.write(problem, name, other);
+    var chosen = proposal.fit(name, true);
+    if (proposal.deep > 0 && proposal.loss(chosen.result) > 0) {
+      var plain = new WallProposal(read, line, box, watch);
+      var alternative = plain.fit(name, false);
+      if (plain.loss(alternative.result) < proposal.loss(chosen.result)) {
+        proposal = plain;
+        chosen = alternative;
+      }
+    }
+    return proposal.offer(problem, name, other, chosen);
   }
 
-  private SurveyOutcome write(SurveyProblem problem, String name, String other) {
-    edges();
+  private record Fit(List<Position> path, WallTrial.Result result) {}
+
+  /// Read each candidate afresh. The footing changes where courses and the batter begin.
+  private Fit fit(String name, boolean footing) {
+    edges(footing);
     var rows = profiles.stream().map(profile -> profile.rows(profile.top(coping), deep)).toList();
     WallCourses.write(rows, roles, type);
     if (!type.containsKey("part")) {
@@ -97,28 +109,35 @@ final class WallProposal {
       type.put("bearing", "ground");
     }
     WallButtresses.write(profiles, line.thick(), coping, deep, returns, roles, type);
-    var path = path();
+    var path = path(false);
+    var result = trial(name, path);
+    if (returns > 0 && type.get("top").equals("crest") && loss(result) > 0) {
+      var crest = new LinkedHashMap<>(type);
+      var straight = path(true);
+      var alternate = trial(name, straight);
+      if (loss(alternate) < loss(result)) {
+        path = straight;
+        result = alternate;
+      } else {
+        type.clear();
+        type.putAll(crest);
+      }
+    }
+    return new Fit(path, result);
+  }
+
+  private SurveyOutcome offer(SurveyProblem problem, String name, String other, Fit fit) {
+    var result = fit.result;
+    var path = fit.path;
     roles.all().keySet().forEach(kit::letter);
     var unheld = CopyStyle.unheld(problem, kit.blocks(), read.scene(), read.depthHint());
     if (unheld.isPresent()) {
       return unheld.get();
     }
 
-    watch.run();
-    var result =
-        WallTrial.run(
-            new WallTrial.Proposal(
-                new Name(name),
-                type,
-                kit.kit(name),
-                path,
-                this::before,
-                read.rock(),
-                read.natural()));
     if (result.reason().isPresent()) {
       throw new Unreadable(
-          "The box holds what looks like a wall, but the copy cannot be built"
-              + " there. "
+          "The box holds what looks like a wall, but the copy cannot be built there. "
               + result.reason().orElseThrow()
               + read.floorHint(),
           box);
@@ -127,8 +146,42 @@ final class WallProposal {
         name, "wall_type", type, kit.written(name), summary(name, path, result.cells(), other));
   }
 
+  /// Compare possible layouts on the same ground, including blocks in a different state.
+  private long loss(WallTrial.Result result) {
+    if (result.reason().isPresent()) {
+      return Long.MAX_VALUE;
+    }
+    return result.cells().keySet().stream().filter(at -> !found.containsKey(at)).count()
+        + found.entrySet().stream()
+            .filter(entry -> !entry.getValue().equals(result.cells().get(entry.getKey())))
+            .count();
+  }
+
+  private WallTrial.Result trial(String name, List<Position> path) {
+    watch.run();
+    return WallTrial.run(
+        new WallTrial.Proposal(
+            new Name(name),
+            type,
+            kit.kit(name),
+            path,
+            this::before,
+            read.rock(),
+            read.natural(),
+            site()));
+  }
+
+  /// Transform the site's opposite corners, accounting for a line that runs in reverse.
+  private Box site() {
+    Position p = line.local(read.site().min());
+    Position q = line.local(read.site().max());
+    return new Box(
+        new Position(Math.min(p.x(), q.x()), p.y(), Math.min(p.z(), q.z())),
+        new Position(Math.max(p.x(), q.x()), q.y(), Math.max(p.z(), q.z())));
+  }
+
   /// Read the parts that bracket the body before counting its rows.
-  private void edges() {
+  private void edges(boolean footingAllowed) {
     var crowns = new ArrayList<String>();
     var feet = new ArrayList<String>();
     var overhangs = new ArrayList<Integer>();
@@ -148,7 +201,7 @@ final class WallProposal {
       type.put("coping", roles.of("coping", Turned.read(Tally.most(crowns))));
       type.put("coping_out", Integer.toString(Tally.most(overhangs)));
     }
-    if (feet.size() * 2 > line.length()) {
+    if (footingAllowed && feet.size() * 2 > line.length()) {
       String footing = Tally.most(feet);
       deep =
           Tally.most(
@@ -179,7 +232,7 @@ final class WallProposal {
   }
 
   /// A crest must agree at every station. Otherwise draw the line at the top of the body.
-  private List<Position> path() {
+  private List<Position> path(boolean forceLine) {
     var heights = new int[line.length()];
     var offsets = new ArrayList<Long>();
     for (int i = 0; i < line.length(); i++) {
@@ -192,12 +245,13 @@ final class WallProposal {
       offsets.add(top - crest);
     }
     long up = offsets.getFirst();
-    if (up >= 0 && up <= 384 && offsets.stream().allMatch(offset -> offset == up)) {
+    if (!forceLine && up >= 0 && up <= 384 && offsets.stream().allMatch(offset -> offset == up)) {
       type.put("top", "crest");
       type.put("top_up", Long.toString(up));
       return List.of(
           new Position(0, heights[0], 0), new Position(line.length() - 1, heights[0], 0));
     }
+    type.remove("top_up");
     type.put("top", "line");
     var grid = new Grid(heights);
     return DeckPath.of(
@@ -217,13 +271,13 @@ final class WallProposal {
 
   /// Use the same ground that the trial sees, including the ground taken by the foot of a dam.
   private long surface(int station, int across) {
-    for (int y = 383; y >= -64; y--) {
+    for (long y = read.site().max().y(); y >= read.site().min().y(); y--) {
       String block = before(new Position(station, y, across));
       if (read.rock().test(block) || earthworks.authoring.NaturalGround.soil().contains(block)) {
         return y;
       }
     }
-    return -65;
+    return read.site().min().y() - 1;
   }
 
   /// Remove the wall from the snapshot. A wall holding water goes into the ground by at least one
@@ -246,13 +300,13 @@ final class WallProposal {
   private Summary.Written summary(
       String name, List<Position> path, Map<Position, BlockState> drawn, String other) {
     var missing = Scene.<String>byPosition();
-    int changed = 0;
+    var changed = Scene.<String>byPosition();
     for (var entry : found.entrySet()) {
       var laid = drawn.get(entry.getKey());
       if (laid == null) {
         missing.put(line.world(entry.getKey()), entry.getValue().block());
       } else if (!Turned.written(laid).equals(Turned.written(entry.getValue()))) {
-        changed++;
+        changed.put(line.world(entry.getKey()), Turned.written(entry.getValue()));
       }
     }
     int added = (int) drawn.keySet().stream().filter(at -> !found.containsKey(at)).count();
@@ -277,10 +331,13 @@ final class WallProposal {
             + ", draws "
             + added
             + " more and draws "
-            + changed
+            + changed.size()
             + " in another state.");
     if (!missing.isEmpty()) {
       notes.add("Left out are " + BoxReader.Read.named(missing) + ".");
+    }
+    if (!changed.isEmpty()) {
+      notes.add("Changed blocks include " + BoxReader.Read.named(changed) + ".");
     }
     if (!read.data().isEmpty()) {
       notes.add(

@@ -74,7 +74,11 @@ final class WallProfile {
   /// A footing widens both sides. The block under the front of the body is its material.
   String footing() {
     int bottom = bottom(0);
-    return at(1, bottom) != null && at(-thick, bottom) != null ? at(0, bottom) : null;
+    String block = at(0, bottom);
+    if (block == null || at(1, bottom) == null || at(-thick, bottom) == null) {
+      return null;
+    }
+    return block;
   }
 
   int depth(String footing, int top) {

@@ -23,8 +23,8 @@ import urban_infrastructure.authoring.check.CheckRequest;
 import urban_infrastructure.authoring.check.CheckWorld;
 import urban_infrastructure.authoring.check.StructureCheck;
 
-/// Tries a wall on the found line. As in [BridgeTrial], x counts stations and z measures distance
-/// to the right. The wall's own layout and water rules run before the independent check.
+/// Tries a wall on the found line. Here x counts stations and z measures distance to the right. The
+/// wall's own layout and water rules run before the independent check.
 public final class WallTrial {
   private WallTrial() {}
 
@@ -36,7 +36,30 @@ public final class WallTrial {
       List<Position> corners,
       Function<Position, String> world,
       Predicate<String> rock,
-      Predicate<String> natural) {}
+      Predicate<String> natural,
+      Box site) {
+    /// A trial on an open site around a synthetic wall.
+    public Proposal(
+        Name name,
+        Map<String, String> members,
+        Kit kit,
+        List<Position> corners,
+        Function<Position, String> world,
+        Predicate<String> rock,
+        Predicate<String> natural) {
+      this(
+          name,
+          members,
+          kit,
+          corners,
+          world,
+          rock,
+          natural,
+          new Box(
+              new Position(-512, StructureBlocks.WORLD_BOTTOM, -512),
+              new Position(corners.getLast().x() + 512, 383, 512)));
+    }
+  }
 
   /// The cells of the wall, or the first reason the wall cannot be built.
   public record Result(Map<Position, BlockState> cells, Optional<String> reason) {}
@@ -56,13 +79,16 @@ public final class WallTrial {
 
   /// Read the same members as a solve and use the wall's own step placement for a line top.
   private static Result build(Proposal proposal) {
-    var line = BridgeTrial.line(proposal.name(), proposal.corners());
-    var site =
-        new Box(
-            new Position(-512, StructureBlocks.WORLD_BOTTOM, -512),
-            new Position(line.last() + 512, 383, 512));
-    var fields = TypeFields.of(site, proposal.name(), ProposedType.of(proposal.members()));
+    var fields =
+        TypeFields.of(proposal.site(), proposal.name(), ProposedType.of(proposal.members()));
     var type = StructureType.of(TypeReader.read(fields, proposal.name(), StructureType.Kind.WALL));
+    return build(proposal, type);
+  }
+
+  /// The same trial with a type already read from the site's library.
+  static Result build(Proposal proposal, StructureType type) {
+    var line = TrialLine.of(proposal.name(), proposal.corners());
+    var site = proposal.site();
     var wall = type.spec().wall();
     var roles = new TypeRoles(Wall.BODY, Wall.SURFACE, Wall.EDGE, Wall.FIXTURE);
     var choices = TypeRequest.Choices.none();

@@ -93,10 +93,12 @@ final class BoxReader {
       Function<Position, String> world,
       Predicate<String> rock,
       Predicate<String> natural,
+      Box site,
       String deeper) {
     /// Read one structure from a box with other kinds in it.
     Read with(Scene piece) {
-      return new Read(piece, notes, growth, data, resting, floor, world, rock, natural, deeper);
+      return new Read(
+          piece, notes, growth, data, resting, floor, world, rock, natural, site, deeper);
     }
 
     /// What a stop of the survey adds of a box that was read deeper, or nothing.
@@ -414,6 +416,7 @@ final class BoxReader {
         at -> seen(at).orElse("minecraft:air"),
         this::rock,
         natural,
+        problem.bounds(),
         deeper().orElse(""));
   }
 

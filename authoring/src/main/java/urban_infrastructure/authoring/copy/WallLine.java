@@ -163,7 +163,15 @@ record WallLine(
     int side = -Integer.signum(highGround != 0 ? highGround : highWater);
     int direction = side == 0 ? 1 : x ? side : -side;
     long front = (x ? direction : -direction) > 0 ? high : low;
-    boolean curved = strip.length() < rows.size();
+    boolean curved =
+        strip.length() < rows.size()
+            || rows.values().stream()
+                .anyMatch(row ->
+                    row.containsKey(strip.across)
+                        && row.values().stream()
+                                .filter(column -> column.high == row.get(strip.across).high)
+                                .count()
+                            > edges.high - edges.low + 1 + 2 * thick);
     return new WallLine(
         x,
         direction,
@@ -205,7 +213,7 @@ record WallLine(
 
   /// The highest ground or water in a column next to the wall. A dry column has no water level.
   static long surface(BoxReader.Read read, Position at, boolean water) {
-    for (long y = 383; y >= -64; y--) {
+    for (long y = read.site().max().y(); y >= read.site().min().y(); y--) {
       var spot = new Position(at.x(), y, at.z());
       if (water) {
         if (read.world().apply(spot).equals("minecraft:water")) {
@@ -218,7 +226,7 @@ record WallLine(
         }
       }
     }
-    return -65;
+    return read.site().min().y() - 1;
   }
 
   int length() {

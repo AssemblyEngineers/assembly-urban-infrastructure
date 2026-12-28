@@ -149,7 +149,12 @@ final class KindFinder {
     for (var at : layer) {
       long station = x ? at.x() : at.z();
       stations.add(station);
-      if (scene.built().containsKey(higher(at, -1))) {
+      Position below = at;
+      while (scene.built().containsKey(below)) {
+        below = higher(below, -1);
+      }
+      Ground ground = scene.world().apply(below);
+      if (ground == Ground.ROCK || ground == Ground.SOIL) {
         solid.add(station);
       }
     }

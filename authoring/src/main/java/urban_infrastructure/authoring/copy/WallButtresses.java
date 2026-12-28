@@ -31,14 +31,10 @@ final class WallButtresses {
           continue;
         }
         var profile = profiles.get(i);
-        int top = profile.top(coping);
-        int column = edge + side;
-        int high = Math.min(top, profile.highest(column));
-        String block = profile.at(column, high);
-        if (block != null
-            && high - profile.bottom(column) >= Math.max(2, deep)
-            && profile.at(column, profile.bottom(column) + deep) != null) {
-          places.put(i, new Column(block, high - top));
+        String batter = type.get(side > 0 ? "batter" : "batter_back");
+        var support = protrusion(profile, edge, side, deep, coping, batter);
+        if (support != null) {
+          places.put(i, support);
         }
       }
       if (places.size() >= 2 && places.size() * 2 < profiles.size()) {
@@ -48,6 +44,27 @@ final class WallButtresses {
     if (!supports.isEmpty()) {
       type.put("supports", "[" + String.join(", ", supports) + "]");
     }
+  }
+
+  /// Find the highest block past the fitted face, ignoring the footing and the face itself.
+  private static Column protrusion(
+      WallProfile profile, int edge, int side, int deep, boolean coping, String batter) {
+    int top = profile.top(coping);
+    String[] ratio = batter.split("/");
+    int num = Integer.parseInt(ratio[0]);
+    int den = ratio.length == 1 ? 1 : Integer.parseInt(ratio[1]);
+    for (int offset = 1; offset <= 33; offset++) {
+      int column = edge + side * offset;
+      int high = Math.min(top, profile.highest(column));
+      String block = profile.at(column, high);
+      if (block == null) {
+        break;
+      }
+      if ((top - high) * num / den < offset && high - profile.bottom(column) >= Math.max(2, deep)) {
+        return new Column(block, high - top);
+      }
+    }
+    return null;
   }
 
   /// A fixed interval writes its first station. Adjacent stations of a single support count toward
@@ -76,7 +93,10 @@ final class WallButtresses {
       }
     }
     var profile = profiles.get(first);
-    int high = profile.highest(edge + side);
+    int high = profile.top(false) + column.rise;
+    if (!column.block.equals(profile.at(edge + side, high))) {
+      high--;
+    }
     int wide = 1;
     while (wide < 33 && column.block.equals(profile.at(edge + side * (wide + 1), high))) {
       wide++;

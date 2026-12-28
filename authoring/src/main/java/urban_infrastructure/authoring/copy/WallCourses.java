@@ -43,8 +43,8 @@ final class WallCourses {
     }
 
     var records = new ArrayList<String>();
-    write(top, "top", roles, records);
-    write(foot, "foot", roles, records);
+    write(top, "top", roles, records, length);
+    write(foot, "foot", roles, records, length);
     if (!records.isEmpty()) {
       members.put("courses", "[" + String.join(", ", records) + "]");
     }
@@ -81,8 +81,19 @@ final class WallCourses {
     return bands;
   }
 
+  /// A repeat must account for each occurrence through the last row, including a partial band.
+  private static boolean complete(Band first, List<Band> rest, int every, int length) {
+    for (int at = first.offset + every; at < length; at += every) {
+      if (!rest.contains(new Band(first.block, at, Math.min(first.deep, length - at)))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /// A repeating band is one record. A gap in the sequence ends the repeat.
-  private static void write(List<Band> bands, String end, Roles roles, List<String> records) {
+  private static void write(
+      List<Band> bands, String end, Roles roles, List<String> records, int length) {
     while (!bands.isEmpty()) {
       Band first = bands.removeFirst();
       int every = 0;
@@ -92,7 +103,7 @@ final class WallCourses {
           break;
         }
       }
-      if (every > first.deep && every <= 384) {
+      if (every > first.deep && every <= 384 && complete(first, bands, every, length)) {
         int period = every;
         bands.removeIf(next ->
             first.block.equals(next.block)

@@ -19,7 +19,11 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
       watch.run();
       var piece = joined(scene, left);
       if (longEnough(piece) && piece.built().keySet().stream().anyMatch(scene.drawn())) {
-        choices.add(new Kinds(KindFinder.find(piece), read.with(piece), ""));
+        var kind = KindFinder.find(piece);
+        if (kind == KindFinder.Kind.BRIDGE && split(read, piece, choices, asked == null)) {
+          continue;
+        }
+        choices.add(new Kinds(kind, read.with(piece), ""));
       }
     }
     if (choices.stream().map(Kinds::kind).distinct().count() < 2) {
@@ -49,6 +53,76 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
             + ". Only the "
             + chosen.kind.name().toLowerCase(java.util.Locale.ROOT)
             + " is copied.");
+  }
+
+  /// A long strip of ground-bearing columns can touch the deck along its whole edge. Count the
+  /// strip separately from the span and its piers. A roof bounded by walls on both sides and at
+  /// both ends encloses a room.
+  private static boolean split(
+      BoxReader.Read read, Scene scene, ArrayList<Kinds> choices, boolean guessing) {
+    var layer = Walkable.deck(scene);
+    var xs = layer.stream().mapToLong(Position::x).summaryStatistics();
+    var zs = layer.stream().mapToLong(Position::z).summaryStatistics();
+    boolean x = xs.getMax() - xs.getMin() >= zs.getMax() - zs.getMin();
+    var rows = new java.util.TreeMap<Long, Long>();
+    var columns = new java.util.TreeMap<Long, Long>();
+    for (Position at : layer) {
+      long u = x ? at.x() : at.z();
+      long v = x ? at.z() : at.x();
+      if (standing(scene, at)) {
+        rows.merge(u, 1L, Long::sum);
+        columns.merge(v, 1L, Long::sum);
+      }
+    }
+    long length = span(x ? xs : zs);
+    long width = span(x ? zs : xs);
+    var full = columns.keySet().stream().filter(v -> columns.get(v) == length).toList();
+    if (full.size() < 2) {
+      return false;
+    }
+    if (full.getLast() - full.getFirst() + 1 > full.size()) {
+      if (guessing && rows.values().stream().filter(count -> count == width).count() >= 2) {
+        throw new Unreadable(
+            "The box holds an enclosed building. Look for a bridge, wall or tunnel.",
+            Grid.around(new ArrayList<>(layer)));
+      }
+      return false;
+    }
+    if (width - full.size() < 2) {
+      return false;
+    }
+    var wall = Scene.<BlockState>byPosition();
+    var bridge = Scene.<BlockState>byPosition();
+    scene
+        .built()
+        .forEach((at, state) -> {
+          long v = x ? at.z() : at.x();
+          (full.contains(v) ? wall : bridge).put(at, state);
+        });
+    choices.add(
+        new Kinds(
+            KindFinder.Kind.WALL,
+            read.with(new Scene(wall, scene.world(), scene.usual(), scene.drawn())),
+            ""));
+    choices.add(
+        new Kinds(
+            KindFinder.Kind.BRIDGE,
+            read.with(new Scene(bridge, scene.world(), scene.usual(), scene.drawn())),
+            ""));
+    return true;
+  }
+
+  private static long span(java.util.LongSummaryStatistics axis) {
+    return axis.getMax() - axis.getMin() + 1;
+  }
+
+  private static boolean standing(Scene scene, Position at) {
+    var below = at;
+    while (scene.built().containsKey(below)) {
+      below = new Position(at.x(), below.y() - 1, at.z());
+    }
+    var ground = scene.world().apply(below);
+    return at.y() - below.y() >= 3 && (ground == Ground.ROCK || ground == Ground.SOIL);
   }
 
   /// A pillar or tower can have many blocks without making a line of its own.
