@@ -2622,9 +2622,12 @@ gives its lake back there. The next solve and plan take them out.
 Where a weir or an open lock moves or is taken out, a water source that somebody set and that then
 hangs on nothing stays, as a block does. Flowing water that loses its support goes.
 
-Two limits remain for a rollback.
+Three limits remain for a rollback.
 
 * Water that drains or changes its level while the rollback runs can fail it.
+* A plan that cuts a spillway's opening through a dam that already stands, as moving the spillway
+  does, can't be rolled back once water runs in the opening. The rollback is refused and changes
+  nothing. Move the spillway back or [take it out](#taking-a-structure-out) in the design.
 * A plan that was applied before the structure had an open waterway can't be rolled back over
   running water. Solving the structure again by name gives it the waterway for the plans that
   follow, and does not change what was applied.
@@ -3940,6 +3943,7 @@ python3 -E -B tests/gate.py run post
 | `quay-and-dam` | Applies a quay along a lake and a dam in place of the earth bank of a reservoir, and rolls them back | Passes when the water under the back of the dam alone goes, no other cell gains or loses water, no water moves and the rollback gives back every cell |
 | `wall-types` | Applies the five built-in wall types, each as a straight wall in plain stone and a slanted or bent one in modern concrete, on ground that gives each its job, with an earthwork behind each retaining wall, and rolls them back. `walk.txt` beside [the design](tests/gate-cases/wall-types/) says where each stands and what to look at | Passes with an empty water diff |
 | `weir` | Applies a weir and the two channels it stands between, waits 12000 ticks and rolls them back | Passes when water runs, none of it changes outside the walled drop and the rollback gives back every planned cell |
+| `canal` | Applies a canal that goes down a hill through a lock and then a weir, with the earthwork that digs its three channels, waits 12000 ticks and rolls them back | Passes when water runs, none of it changes outside the walled drop of the weir and the rollback gives back every cell |
 | `spillway` | Applies a dam with a weir in it, the lake behind it and the pool below, waits 12000 ticks and rolls them back | Passes when water runs, none of it changes outside the dam's opening and the walled face, and the rollback gives back every planned cell |
 
 The cases from `portal-bents` to `deleted-bridge` are the gate of the viaduct. Each stands on the
