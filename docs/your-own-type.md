@@ -90,10 +90,15 @@ bridge_type wide_piers {
 `handrail` is a second guide, 3 blocks above the deck, and `part = beam` builds it in the kit's beam
 block. A `brace` is a straight run of blocks from one guide to another, here a post every 4 stations.
 
-This one solves. Over water, it prints a warning that two piers moved:
+This one solves, and two piers moved to keep out of the river. `ae` prints only where it put the
+proposal. What the solver did stands there, and Review in Studio shows it too:
+
+```sh
+grep -o '"summary":"[^"]*"' .ae/jobs/<job>/result.json
+```
 
 ```text
-river_bridge done 3 spans, the longest 18 stations. The support wanted at station 18 stands at station 16: a support would stand in water, and in_water is not yes. ...
+"summary":"3 spans, the longest 18 stations. The support wanted at station 18 stands at station 16: a support would stand in water, and in_water is not yes. ...
 ```
 
 `ae` moves a pier a few blocks to keep it out of the river. Set `in_water = yes` on the bridge if it
@@ -192,7 +197,7 @@ bridge river_bridge {
 }
 ```
 
-Again keep the earthwork. Solving warns that the pylon moved out of the water.
+Again keep the earthwork. The summary says that the pylon moved out of the water.
 
 A walled walk on flying buttresses, from [`buttress.ae`](../fixture/unplanned/buttress.ae). Its wall
 goes down to the ground along the whole line, so it wants dry land. Replace all of `bridge.ae` with

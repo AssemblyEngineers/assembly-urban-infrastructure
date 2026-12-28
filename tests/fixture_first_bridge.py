@@ -23,7 +23,7 @@ import shipped_kits
 UNPLANNED = ROOT / "fixture/unplanned"
 # The copy of std_piers, which the page says does not stand in this river.
 STOPS = "wide_piers 0"
-# The one after it, whose warning the page quotes.
+# The one after it, whose summary the page quotes.
 WARNS = "wide_piers 1"
 
 
@@ -133,10 +133,11 @@ def plans(name, ae, site):
     assert sorted(results) == sorted(element for _, element in declared), results
     kinds = {element: kind for kind, element in declared}
     if name == WARNS:
-        said, = blocks("docs/your-own-type.md", "river_bridge done ")
-        quoted = said.removeprefix("river_bridge done ").removesuffix(" ...\n")
-        summary = results["river_bridge"]["report"]["summary"]
-        assert summary.startswith(quoted), summary
+        said, = blocks("docs/your-own-type.md", '"summary":"')
+        saved = (site / ".ae/jobs" / results["river_bridge"]["job"] / "result.json").read_text()
+        assert said.removesuffix(" ...\n") in saved, saved
+    if name == "fan":
+        assert "stands at station" in results["river_bridge"]["report"]["summary"], results
     # In the order the jobs ran, which is the order the bridge's store takes its files.
     for element, result in results.items():
         assert result["outcome"] == "done", (name, element, result)

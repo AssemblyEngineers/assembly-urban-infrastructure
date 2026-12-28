@@ -129,7 +129,8 @@ ae component add \
 It prints an `added:` line for `vanilla_1_20_1`, `earthworks` and `urban_infrastructure`, and writes
 `ae.lock`. The first of the three files came with `ae`.
 
-If it stops with `AE8006 unknown_requirement`, one of the three jars is missing from the command.
+If it stops with `AE8006 unknown_requirement`, the jar of the vanilla pack or of Earthworks is
+missing from the command. If the `added:` line for `urban_infrastructure` is missing, its jar is.
 
 ### Fetch the world
 
@@ -146,9 +147,9 @@ Make the file `servers.json` in the site folder.
 }
 ```
 
-Use the port and key of your server, and for `sites` what `pwd` prints. `"sandbox": true` says that this is a
-world for trying things, so `ae apply` does not first ask what you looked at. The file holds your
-key, so don't share it.
+Use the port and key of your server, and for `sites` what `pwd -P` prints. `"sandbox": true` says
+that this is a world for trying things, so `ae apply` does not first ask what you looked at. The
+file holds your key, so don't share it.
 
 ```sh
 ae info --servers servers.json --server sandbox
@@ -377,7 +378,7 @@ Lines, curves and grades, for [every structure along a line](#a-structures-line-
   can stop, so give it steeper ones.
 * No shipped bridge type paints road markings.
 * A deck needs 6 clear blocks over water and 4 over a road, unless the site [sets other heights](#bridges).
-* A road under the bridge has to be named in `crosses`. Anything else built under the deck stops it.
+* A road or tunnel under the bridge has to be named in `crosses`. Anything else built between the ground and the deck stops it.
 * A suspension bridge needs 10 stations and an arch needs 6. Both look [heavy when short](#arch-truss-and-suspension-bridges).
 * [Some bends](#arch-truss-and-suspension-bridges) stop a type whose supports or hangers can't go round them.
 
@@ -504,7 +505,8 @@ Both define the same names, so a design goes from one to the other by changing `
 
 * the roles and braces that the [built-in types](docs/types.md#the-built-in-types) use, the roles
   `deck`, `curb`, `parapet`, `gate`, `lamp_post` and `lamp_head`, and the brace `hanger_joint`
-* the sections `deck_5`, `deck_7`, `deck_9`, `wall_face`, `bore`, `culvert` and `conduit`
+* the sections `deck_5`, `deck_7`, `deck_9`, `wall_face`, `bore`, `culvert`, `conduit`, `lock` and
+  `weir`
 * the parts `lamp_single`, `lamp_double` and `bollard`. The first is a lamp with its head on an arm
   to one side and the second has an arm to each side, with `lamp_single` as its `else`, so that
   [fixtures that face the road](#parts-that-face-the-road) put the one at an outer edge and the
@@ -2372,9 +2374,9 @@ again, as `ae solve --stale` does, the answer holds another digest of it and the
 A wall can stand right beside a road, with its footing under the edge of the deck. An earthwork that
 fits both gives the ground there the height the road asks for. Leave one column free between the
 front of the wall and the deck: a batter that starts at the deck has blocks in its way, and the
-solve stops. Where the road lies below the ground, build it with its earthwork first and add the wall
-after that. In one plan the footing stands level with the ground the road asks for, and the
-earthwork stops.
+solve stops. Where the road lies deeper or higher than the ground, build it with its earthwork first
+and add the wall after that. In one plan the footing stands level with the ground the road asks for,
+and the earthwork stops.
 
 A wall declares a box: the columns of its stretch, widened by how far its thickness, batter,
 footing, coping, returns and added shape reach, from the bottom of the world to the top of the site.

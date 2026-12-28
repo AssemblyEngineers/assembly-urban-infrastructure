@@ -28,7 +28,7 @@ tasks.named('javadoc', Javadoc) {
 // that have no line of their own, which the types here explain in words, so its output is read.
 def commentCheck = tasks.register('commentCheck', Exec) {
     group = 'verification'
-    description = 'Checks that every public type, constructor, method and constant has a comment.'
+    description = 'Checks that every package and every public type, constructor, method and constant has a comment.'
     def sources = sourceSets.main.allJava
     def libraries = tasks.named('javadoc', Javadoc).get().classpath
     def tool = javaToolchains.javadocToolFor(java.toolchain)
@@ -47,7 +47,11 @@ def commentCheck = tasks.register('commentCheck', Exec) {
     }
     doLast {
         def said = output.toString('UTF-8').readLines()
-        def found = said.findAll { it =~ /warning: (no comment|use of default constructor)/ }
+        def found = said.findAll { it =~ /warning: (no comment|empty comment|use of default constructor)/ }
+        // Doclint says nothing of a package without a file for its comment.
+        def packages = sources.files.collect { it.parentFile }.toSet().sort()
+        found += packages.findAll { !new File(it, 'package-info.java').isFile() }
+            .collect { "$it: no package-info.java" }
         report.get().asFile.text = found.join('\n')
         // Without a parameter's warning the tool's words have changed, and this check reads nothing.
         if (!said.any { it.contains('warning: no @param') }) {
