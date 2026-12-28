@@ -528,7 +528,7 @@ class RunTest(unittest.TestCase):
         self.run_.answers["apply"] = {"event": "refused", "findings": [{"cause": answer}]}
         return self.go(house=(AT, AT), **changes)
 
-    def age(self, *later, growing=None, fresh=(), again=((), ()), taken_out=("post",), box=None):
+    def age(self, *later, growing=None, fresh=(), again=((), ()), taken_out=("post",), **changes):
         """A run of a case that is left to the game and then has its post taken out. `again` holds
         the cells of the two plans before that."""
         self.run_.site = self.root / "aged-site"
@@ -542,7 +542,6 @@ class RunTest(unittest.TestCase):
         self.run_.later = [list(one) for one in (*again, *(later or ([OUT], [])))]
         self.run_.fresh = list(fresh)
         ages = Ageing(400, 3600, (8, 8, 8), (design,), taken_out)
-        changes = {"box": box} if box else {}
         with patch.object(gate_run, "Player") as player:
             result = self.go(designs=(self.run_.site / "post.ae",), ages=ages, **changes)
         player.return_value.close.assert_called_once_with()
@@ -566,6 +565,44 @@ class RunTest(unittest.TestCase):
         self.assertEqual(2, result["grown"]["count"])
         for key in ("worn", "left_behind", "changed_unlike", "restored"):
             self.assertEqual(0, result[key]["count"], key)
+
+    def age_over_water(self, fresh):
+        """A run in which water runs into two cells after the first apply, and drains with the
+        rollback."""
+        self.run_.waiting = {BESIDE: FLOWING, FAR: FLOWING}
+        rollback = self.run_.rollback
+
+        def drained(receipt):
+            self.run_.waiting = {}
+            for at in (BESIDE, FAR):
+                self.run_.physics.pop(at, None)
+            return rollback(receipt)
+
+        self.run_.rollback = drained
+        return self.age(fresh=fresh, taken_out=(), expect=FLOWS)
+
+    def test_a_site_with_running_water_ages_and_the_water_may_stay_where_it_ran(self):
+        result = self.age_over_water([written(BESIDE, AIR)])
+
+        self.assertEqual([], result["failures"])
+        self.assertEqual({"unplanned_water"}, self.kinds(result))
+
+    def test_a_site_that_ages_fails_when_water_stands_where_a_block_belongs(self):
+        self.assert_failed(
+            self.age_over_water([written(BESIDE, SAND)]), "1 cells are not as the changed designs"
+        )
+
+    def test_a_site_that_ages_fails_over_water_that_comes_after_a_later_change(self):
+        self.run_.after_move = {FAR: FLOWING}
+
+        result = self.age([OUT], [])
+
+        self.assert_failed(result, "left 1 cells not as planned", "1 cells are neither")
+
+    def test_an_element_that_writes_nothing_needs_no_cell_in_the_changed_designs(self):
+        self.run_.elements = ["post", "pond"]
+
+        self.assertEqual([], self.age(writes_nothing=("pond",))["failures"])
 
     def test_a_site_that_ages_fails_when_the_game_covers_no_grass(self):
         for growing in ({FAR: LEAF}, {TURF: DIRT}):

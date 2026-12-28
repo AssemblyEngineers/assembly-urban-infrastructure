@@ -330,9 +330,19 @@ def age(session, sandbox, case, before, built, grown, result, interruptions):
     reference = session.fresh_plan("overgrown", designs, interruptions.held_off)
     require_inside(case, reference)
     owners = {owner(cell) for cell in reference.cells} - {None}
-    if owners != set(reference.elements) - set(ages.taken_out):
+    if owners != set(reference.elements) - set(ages.taken_out) - set(case.writes_nothing):
         raise GateFailure(f"The changed designs give cells to {', '.join(sorted(owners))}")
-    left, wrong = strays(ground, world, planned_contents(reference.cells))
+    # No plan says where water runs, so where it ran after the first apply it may still stand.
+    ran = {tuple(one["at"]) for one in result["water"]["unplanned"]}
+    later_planned, dry = planned_contents(reference.cells), canonical(AIR)
+    left, wrong = (
+        [
+            one for one in cells
+            if not (one[0] in ran and one[2]["block"] == "minecraft:water"
+                    and later_planned.get(one[0], dry) == dry)
+        ]
+        for cells in strays(ground, world, later_planned)
+    )
     result["left_behind"], result["changed_unlike"] = listed(left), listed(wrong)
     if left:
         find(result, "ageing", f"{len(left)} cells are neither built, as before nor grown")
