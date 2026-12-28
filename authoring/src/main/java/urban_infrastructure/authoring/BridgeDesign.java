@@ -110,7 +110,12 @@ record BridgeDesign(
       requireWidth(structure, line, asked, own);
     }
     var survey =
-        StructureCrossings.survey(problem, Bridge.CROSSES, line, world, Tunnel.KIND,
+        StructureCrossings.survey(
+            problem,
+            Bridge.CROSSES,
+            line,
+            world,
+            Tunnel.KIND,
             " A bridge keeps clear of water without naming it.");
     return new BridgeDesign(
         problem,

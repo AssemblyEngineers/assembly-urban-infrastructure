@@ -28,17 +28,21 @@ final class StructureCrossings {
   /// What a structure sees below it. Only the elements that it names can supply solved blocks.
   record Survey(List<Supports.Below> below, SnapshotWorld world) {}
 
-  /// The peer query identifies a component's kind, even when the element carries a road. It
-  /// gives the names. The digest read of crosses makes each named element's files available.
-  static Survey survey(Problem problem, Member crosses, StructureLine line, SnapshotWorld world,
-      Name builtKind, String advice) {
+  /// The peer query identifies a component's kind, even when the element carries a road. It gives
+  /// the names. The digest read of crosses makes each named element's files available.
+  static Survey survey(
+      Problem problem,
+      Member crosses,
+      StructureLine line,
+      SnapshotWorld world,
+      Name builtKind,
+      String advice) {
     var shown = new TreeMap<Position, BlockState>();
     var structures = new LinkedHashSet<Name>();
     if (problem.element().has(crosses.name())) {
       problem.peers(builtKind).forEach(peer -> structures.add(peer.name()));
     }
-    List<Supports.Below> below =
-        read(problem, crosses, line, advice, structures, shown);
+    List<Supports.Below> below = read(problem, crosses, line, advice, structures, shown);
     return new Survey(below, shown.isEmpty() ? world : new Reread.Shown(world, shown));
   }
 
@@ -121,11 +125,7 @@ final class StructureCrossings {
       // A missing or unreadable file gives no answer for the ground below the structure.
     }
     throw new Refusal(
-            "Cannot read the blocks of "
-                + name.text()
-                + ". Solve "
-                + name.text()
-                + " again.",
+            "Cannot read the blocks of " + name.text() + ". Solve " + name.text() + " again.",
             StructureBlocks.around(line.stations()))
         .at(subject);
   }
