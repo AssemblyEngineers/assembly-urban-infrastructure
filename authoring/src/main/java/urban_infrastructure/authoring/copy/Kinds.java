@@ -83,8 +83,13 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
     var piece = new Scene(wall, scene.world(), scene.usual(), scene.drawn());
     if (!longEnough(piece)
         || wall.keySet().stream().noneMatch(scene.drawn())
-        || KindFinder.find(piece) != KindFinder.Kind.WALL
-        || WallLine.find(read.with(piece), watch) == null) {
+        || KindFinder.find(piece) != KindFinder.Kind.WALL) {
+      return false;
+    }
+    // The end of a footing can project past its own top. A wall at a corner runs across
+    // the span, with a length of its own in that direction.
+    var line = WallLine.find(read.with(piece), watch);
+    if (line == null || line.alongX() == x) {
       return false;
     }
     choices.add(new Kinds(KindFinder.Kind.WALL, read.with(piece), ""));
