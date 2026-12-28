@@ -109,7 +109,7 @@ final class StructureProfile implements ProfileSource {
       var floor = steps(drawing, run, station -> drawing.height("clear_bottom", station).orElse(0));
       lines.add(new Line(label, top, shown.color("text-primary")));
       bands.add(new Band("Lining depth", top, under, shown.color("text-secondary")));
-      lines.add(new Line("Floor", floor, shown.color("text-primary")));
+      lines.add(new Line("Floor", floor, shown.color("cad-role-2")));
     }
   }
 
@@ -128,7 +128,7 @@ final class StructureProfile implements ProfileSource {
       var footing = steps(drawing, run, station -> drawing.height("footing", station).orElse(0));
       lines.add(new Line(label, top, shown.color("text-primary")));
       bands.add(new Band("Wall depth", top, footing, shown.color("text-secondary")));
-      lines.add(new Line("Footing", footing, shown.color("text-primary")));
+      lines.add(new Line("Footing", footing, shown.color("cad-role-2")));
     }
   }
 

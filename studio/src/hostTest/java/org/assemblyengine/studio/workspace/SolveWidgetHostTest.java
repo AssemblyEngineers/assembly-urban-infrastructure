@@ -88,7 +88,7 @@ class SolveWidgetHostTest {
           "fixtures_1",
           """
           fixtures fixtures_1 {
-            path = [[2, -46, 27], [29, -46, 27]]
+            path = [[2, -58, 27], [29, -58, 27]]
             every = 8
             part = lamp_single
           }

@@ -68,7 +68,7 @@ class KindDrawingScreenshotTest {
       new Painted(SolveWidgetHostTest.WEIR, new Point(12, -58, 16), List.of("faces"));
 
   private static final Painted FIXTURES =
-      new Painted(SolveWidgetHostTest.FIXTURES, new Point(15, -46, 27), List.of("fixture-places"));
+      new Painted(SolveWidgetHostTest.FIXTURES, new Point(15, -58, 27), List.of("fixture-places"));
 
   static Stream<Arguments> pictures() {
     return Stream.of(TUNNEL, CONDUIT, WALL, CULVERT, LOCK, WEIR, FIXTURES)

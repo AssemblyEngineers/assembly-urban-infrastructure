@@ -227,7 +227,7 @@ final class StructureDrawingTest {
     assertEquals(2, overlay("faces").primitives().size());
     assertEquals(List.of("cad-dimension"), colors(overlay("clearance")));
     assertEquals(List.of("cad-plan-held", "cad-role-1"), colors(overlay("supports")));
-    assertEquals(List.of("cad-role-3"), colors(overlay("faces")));
+    assertEquals(List.of("cad-role-6"), colors(overlay("faces")));
     assertEquals("", overlay("clearance").caption());
   }
 

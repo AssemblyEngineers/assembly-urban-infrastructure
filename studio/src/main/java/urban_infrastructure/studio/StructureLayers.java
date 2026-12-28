@@ -17,7 +17,8 @@ final class StructureLayers {
   private static final String TOO_LOW = "cad-conflict";
   private static final String SUPPORT = "cad-role-1";
   private static final String LEFT_OUT = "cad-plan-held";
-  private static final String FACE = "cad-role-3";
+  // Not the third role color, which high contrast cannot tell from what a plan writes.
+  private static final String FACE = "cad-role-6";
   private static final String OPENING = "cad-role-2";
   private static final String COVER = "cad-role-4";
   private static final String THIN = "cad-role-5";
