@@ -757,7 +757,7 @@ def stop_for_a_protection(ae, site, inputs):
         inputs,
         "ramp",
         "The site protects the box from [20, -58, 24] to [20, -58, 24], which the structure ramp"
-        " would touch.",
+        " would touch. If ramp belongs there, it can be listed in the allows of that protection.",
         None,
     )
 
