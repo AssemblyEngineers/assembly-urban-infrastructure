@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -212,6 +214,64 @@ final class JoinedEndsTest {
         assertEquals(Set.of(), open, turn + " " + lower);
       }
     }
+  }
+
+  /// Each structure asks about the columns in its own order, so the answer for a column must not
+  /// depend on which were asked before it.
+  @Test
+  void theOrderOfTheQuestionsChangesNoAnswer() {
+    for (long turn = 0; turn <= 50; turn++) {
+      List<Position> corners = List.of(at(0, 0), at(50, turn));
+      Position face = TypeSite.line(corners, List.of(0L, 0L)).stations().get(LOW);
+      var near = new ArrayList<Position>();
+      for (long x = face.x() - 20; x <= face.x() + 20; x++) {
+        for (long z = face.z() - 20; z <= face.z() + 20; z++) {
+          near.add(at(x, z));
+        }
+      }
+      near.sort(
+          Comparator.comparingDouble(at -> Math.hypot(at.x() - face.x(), at.z() - face.z())));
+      for (boolean lower : new boolean[] {true, false}) {
+        JoinedEnds nearestFirst = side(corners, lower, true, false);
+        JoinedEnds farthestFirst = side(corners, lower, true, false);
+
+        var expected = new HashMap<Position, Boolean>();
+        near.forEach(at -> expected.put(at, nearestFirst.theirs(at)));
+
+        assertEquals(
+            List.of(),
+            near.reversed().stream()
+                .filter(at -> farthestFirst.theirs(at) != expected.get(at))
+                .toList(),
+            turn + " " + lower);
+      }
+    }
+  }
+
+  @Test
+  void aTunnelAndAnArchBridgeOnASlantShareNoCell() {
+    List<Position> corners = List.of(at(0, 0), at(50, 44));
+    for (String tunnel : List.of("std_covered", "std_bored")) {
+      var taken = new HashSet<Position>();
+      laid(tunnel, StructureType.Kind.TUNNEL, request(corners, true, true, false))
+          .cells()
+          .forEach(cell -> taken.add(cell.at()));
+
+      assertEquals(
+          List.of(),
+          laid("std_arch", StructureType.Kind.BRIDGE, request(corners, false, false, true))
+              .cells()
+              .stream()
+              .map(SolvedCell::at)
+              .filter(taken::contains)
+              .toList(),
+          tunnel);
+    }
+  }
+
+  private static TypeLayout laid(String name, StructureType.Kind kind, TypeRequest request) {
+    var library = TypeSite.problem(TypeText.read(TypeSources.library()));
+    return TypeLayout.lay(StructureType.read(library, new Name(name), kind), request);
   }
 
   /// The covered tunnel of the library with another slot.

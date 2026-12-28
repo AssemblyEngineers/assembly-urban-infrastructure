@@ -280,15 +280,17 @@ final class JoinedEnds {
         .holds(column, Math.min(NEAR, (long) Math.ceil(out) + 1));
   }
 
-  /// The columns at a tunnel's end, as far to either side of its line as has been asked. A line is
-  /// read no farther out than that, since one that leaves the site cannot be read.
+  /// The columns at a tunnel's end. Each is kept with the narrowest reach to either side of the line
+  /// that takes it in, so the answer for a column is the same whichever columns were asked before
+  /// it. A line is read no farther out than a question needs, since one that leaves the site cannot
+  /// be read.
   private final class End {
     private final int face;
     private final int sign;
     private final int first;
     private final int last;
     private final Walk walk;
-    private final Set<Position> columns = new HashSet<>();
+    private final Map<Position, Long> narrowest = new HashMap<>();
     private long reach = -1;
     private long left;
     private long right;
@@ -303,24 +305,29 @@ final class JoinedEnds {
     }
 
     private boolean holds(Position column, long out) {
-      if (out > reach) {
-        for (long across = reach + 1; across <= out; across++) {
-          add(across);
-          add(-across);
-        }
-        reach = out;
-        TunnelFace.gaps(walk, face, sign, 0, 0, left, right)
-            .keySet()
-            .forEach(between -> columns.add(new Position(between.x(), 0, between.z())));
+      while (reach < out) {
+        widen();
       }
-      return columns.contains(column);
+      Long taken = narrowest.get(column);
+      return taken != null && taken <= out;
+    }
+
+    /// One block farther to each side, with the face that a tunnel that wide would form: it fills
+    /// rows that no single line reaches.
+    private void widen() {
+      reach++;
+      add(reach);
+      add(-reach);
+      TunnelFace.columns(walk, face, sign, 0, 0, left, right)
+          .keySet()
+          .forEach(column -> narrowest.putIfAbsent(column, reach));
     }
 
     private void add(long across) {
       if (walk.fitsAt(across)) {
         for (int station = first; station <= last; station++) {
           for (Position at : walk.stretch(across, station)) {
-            columns.add(new Position(at.x(), 0, at.z()));
+            narrowest.putIfAbsent(new Position(at.x(), 0, at.z()), reach);
           }
         }
         left = Math.min(left, across);
