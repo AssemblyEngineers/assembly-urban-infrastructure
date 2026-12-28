@@ -279,10 +279,10 @@ final class JoinedEndsTest {
     }
   }
 
-  /// The site ends twelve blocks beside this road. A line that far out cannot be read, so none is
-  /// read for a column that only lies far along the road from the tunnel's end.
+  /// The site ends twelve blocks beside this road. A column near that edge is far enough from the
+  /// tunnel's face that a line past the edge would be read for it, and the bridge must not stop.
   @Test
-  void aColumnFarAlongTheRoadReadsNoLineBesideIt() {
+  void aColumnAtTheSitesEdgeIsStillTheBridges() {
     List<Position> corners = List.of(at(0, -500), at(60, -500));
     // As the Engine does, this one refuses a line that leaves the site.
     Function<List<Form>, Lowering> inside =
@@ -300,6 +300,7 @@ final class JoinedEndsTest {
 
     for (long x = LOW + 1; x <= LOW + 28; x++) {
       assertFalse(bridge.theirs(at(x, -500)), "X " + x);
+      assertFalse(bridge.theirs(at(x, -511)), "X " + x);
     }
   }
 

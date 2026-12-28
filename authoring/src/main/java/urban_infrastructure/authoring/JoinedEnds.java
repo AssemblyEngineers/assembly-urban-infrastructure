@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -289,8 +290,8 @@ final class JoinedEnds {
 
   /// The columns at a tunnel's end. Each is kept with the narrowest reach to either side of the
   /// line that takes it in, so the answer for a column is the same whichever columns were asked
-  /// before it. A line is read no farther out than a question needs, since one that leaves the site
-  /// cannot be read.
+  /// before it. A line that leaves the site cannot be read and takes in no column. A tunnel that
+  /// wide stops when it lays its own lines, so the one that meets it must not stop for it here.
   private final class End {
     private final int face;
     private final int sign;
@@ -331,15 +332,20 @@ final class JoinedEnds {
     }
 
     private void add(long across) {
-      if (walk.fitsAt(across)) {
+      if (!walk.fitsAt(across)) {
+        return;
+      }
+      try {
         for (int station = first; station <= last; station++) {
           for (Position at : walk.stretch(across, station)) {
             narrowest.putIfAbsent(new Position(at.x(), 0, at.z()), reach);
           }
         }
-        left = Math.min(left, across);
-        right = Math.max(right, across);
+      } catch (Refusal _) {
+        return;
       }
+      left = Math.min(left, across);
+      right = Math.max(right, across);
     }
   }
 
