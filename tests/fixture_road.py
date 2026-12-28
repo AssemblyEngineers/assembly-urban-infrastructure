@@ -85,8 +85,9 @@ def check_deck(cells):
 
 def formation_rows(data):
     """The rows of an Earthworks formation: x, z, top y, clear cells above and faces. The file is
-    of version 3 where it claims cells, with no opening, and of version 1 where it claims none."""
-    assert data[:5] in (b"AEFM\1", b"AEFM\3"), data[:5]
+    of version 4 where it claims cleared cells, of version 3 where it claims others, with no opening,
+    and of version 1 where it claims none."""
+    assert data[:5] in (b"AEFM\1", b"AEFM\3", b"AEFM\4"), data[:5]
     (count,) = struct.unpack_from(">i", data, 5)
     end = 9 + 20 * count
     if data[4] == 1:

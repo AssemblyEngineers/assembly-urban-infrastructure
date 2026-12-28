@@ -1314,7 +1314,13 @@ final class StructureRecord {
         claimed.add(at);
         BlockState original = countedAs(at, claim.original());
         switch (claim.holding()) {
-          case HELD -> formation.hold(claim.x(), claim.z(), y, y, original);
+          case HELD -> {
+            if (claim.cleared()) {
+              formation.clear(claim.x(), claim.z(), y, y, original);
+            } else {
+              formation.hold(claim.x(), claim.z(), y, y, original);
+            }
+          }
           case GIVING_BACK -> formation.giveBack(claim.x(), claim.z(), y, y, original);
           case OWED -> formation.owe(claim.x(), claim.z(), y, y, original);
         }
