@@ -22,6 +22,7 @@ final class StructureLayers {
   private static final String COVER = "cad-role-4";
   private static final String THIN = "cad-role-5";
   private static final String PROTECTION = "cad-protection";
+  private static final String FIXTURE = "cad-role-1";
 
   private static final String STROKE = "stroke-selection";
   private static final String CAPTION = "ui-caption";
@@ -46,7 +47,8 @@ final class StructureLayers {
           new Layer("faces", (shown, _) -> faces(shown)),
           new Layer("openings", (shown, _) -> openings(shown)),
           new Layer("cover", StructureLayers::cover),
-          new Layer("protection", (shown, _) -> protection(shown)));
+          new Layer("protection", (shown, _) -> protection(shown)),
+          new Layer("fixture-places", StructureLayers::fixtures));
 
   private StructureLayers() {}
 
@@ -221,6 +223,48 @@ final class StructureLayers {
       drawn.primitives.add(new Viewport.Label(over(box), "Protection", color, CAPTION));
     }
     return drawn.overlay();
+  }
+
+  // Fixtures
+
+  /// Around each part, from its lowest block to its highest, the edges of a diamond one column
+  /// wide, so that it is not taken for a box. A click marks its station.
+  private static Viewport.Overlay fixtures(ShownStructure shown, Picker picker) {
+    var drawn = new Drawn();
+    String color = shown.color(FIXTURE);
+    for (List<Drawing.Position> part : shown.drawing().lines("fixture")) {
+      drawn.legend.put("Fixture", color);
+      int station = shown.drawing().nearestStation(part.getFirst());
+      drawn.primitives.add(
+          new Viewport.Pickable(
+              diamond(part.getFirst(), part.getLast(), color),
+              "Mark station " + station + " in the profile, fixture",
+              () -> picker.pick(station, Optional.empty())));
+    }
+    return drawn.overlay();
+  }
+
+  private static List<Viewport.Primitive> diamond(
+      Drawing.Position low, Drawing.Position high, String color) {
+    double x = low.x() + 0.5;
+    double z = low.z() + 0.5;
+    double middle = (low.y() + high.y() + 1) / 2.0;
+    var foot = new Point(x, low.y(), z);
+    var head = new Point(x, high.y() + 1.0, z);
+    List<Point> ring =
+        List.of(
+            new Point(x - 0.5, middle, z),
+            new Point(x, middle, z - 0.5),
+            new Point(x + 0.5, middle, z),
+            new Point(x, middle, z + 0.5));
+    var edges = new ArrayList<Viewport.Primitive>();
+    for (int i = 0; i < ring.size(); i++) {
+      Point corner = ring.get(i);
+      edges.add(new Viewport.Line(foot, corner, color, STROKE));
+      edges.add(new Viewport.Line(corner, ring.get((i + 1) % ring.size()), color, STROKE));
+      edges.add(new Viewport.Line(corner, head, color, STROKE));
+    }
+    return edges;
   }
 
   private static Viewport.Outline outline(

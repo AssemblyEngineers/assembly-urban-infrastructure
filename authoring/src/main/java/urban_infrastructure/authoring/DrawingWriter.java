@@ -47,7 +47,7 @@ final class DrawingWriter {
   /// The kinds of line by how much they tell, the least first. Where there are too many lines, a
   /// kind that stands later here stays longer, and one that is not here is left out first.
   private static final List<String> LINES_KEPT =
-      List.of("rib", "opening", "face", "junction", "shaft", "portal", "protection");
+      List.of("fixture", "rib", "opening", "face", "junction", "shaft", "portal", "protection");
 
   /// The bands with the least room to spare come first.
   private static final Comparator<SolvedDrawing.Band> BANDS_KEPT =

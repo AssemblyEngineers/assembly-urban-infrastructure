@@ -82,7 +82,7 @@ class SolveWidgetHostTest {
           }
           """);
 
-  private static final Structure FIXTURES =
+  static final Structure FIXTURES =
       new Structure(
           "fixtures",
           "fixtures_1",

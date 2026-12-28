@@ -52,6 +52,7 @@ import urban_infrastructure.StructureRoles;
 /// @param corners the corners of the line, all at one height
 /// @param radii the radius at each corner
 /// @param stations how many stations the line has
+/// @param centre the cell of each of those stations on the line
 /// @param first the first station of the stretch
 /// @param last the last station of the stretch
 /// @param spots the places, in order of their station and then their side
@@ -68,6 +69,7 @@ record FixtureSpots(
     List<Position> corners,
     List<Long> radii,
     int stations,
+    List<Path.Cell> centre,
     int first,
     int last,
     List<FixtureSpots.Spot> spots,
@@ -198,6 +200,7 @@ record FixtureSpots(
         flat(line.corners()),
         line.radii(),
         walk.stations(),
+        walk.centre(),
         line.first(),
         line.last(),
         List.copyOf(spots),
@@ -387,7 +390,7 @@ record FixtureSpots(
     var still = new TreeSet<>(cleared);
     still.removeAll(given);
     return new FixtureSpots(
-        corners, radii, stations, first, last, spots, host, still, roadway, source);
+        corners, radii, stations, centre, first, last, spots, host, still, roadway, source);
   }
 
   /// What the solved file of the host writes, a block or air at each cell, so that fixtures which
@@ -492,6 +495,7 @@ record FixtureSpots(
         List.copyOf(corners),
         line.sweep().radii(),
         line.stations(),
+        walk.centre(),
         from,
         to,
         List.copyOf(spots),

@@ -19,7 +19,7 @@ import java.util.zip.CRC32;
 final class DrawingFile {
   /// The kinds of line that this module draws.
   private static final Set<String> LINES =
-      Set.of("face", "opening", "protection", "portal", "rib", "shaft", "junction");
+      Set.of("face", "opening", "protection", "portal", "rib", "shaft", "junction", "fixture");
 
   private static final byte[] ENVELOPE = "AEJOBDAT".getBytes(StandardCharsets.US_ASCII);
   private static final int MAGIC = 0x41455549;

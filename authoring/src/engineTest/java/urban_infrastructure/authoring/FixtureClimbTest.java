@@ -170,6 +170,7 @@ final class FixtureClimbTest {
             List.of(),
             List.of(),
             0,
+            List.of(),
             0,
             0,
             deck.spots(),

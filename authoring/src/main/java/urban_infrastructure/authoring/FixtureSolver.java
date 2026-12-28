@@ -346,9 +346,7 @@ final class FixtureSolver implements Solver {
             + StructureBlocks.unsupported(Reread.captured(problem), changes.unsupported());
 
     ByteBuffer formation = FixtureFormation.of(layout, world, record, problem.bounds().max().y());
-    ByteBuffer file =
-        SolvedWriter.write(
-            REVISION, Fixtures.inputs(element), formation, line(problem, layout), cells, List.of());
+    ByteBuffer file = file(problem, formation, layout, cells);
     return new Solution(
         StructureMembers.SOLVED.name(),
         file,
@@ -357,6 +355,18 @@ final class FixtureSolver implements Solver {
         List.of(record.encode(file)),
         List.of(),
         List.of(new SolvedMember(StructureMembers.FORMATION.name(), formation)));
+  }
+
+  private static ByteBuffer file(
+      Problem problem, ByteBuffer formation, Layout layout, List<SolvedCell> cells) {
+    return SolvedWriter.write(
+        REVISION,
+        Fixtures.inputs(problem.element()),
+        formation,
+        line(problem, layout),
+        cells,
+        List.of(),
+        FixtureDrawing.of(layout.spots(), layout.places()));
   }
 
   /// The cells that the check counts as the element's own: those it lays or takes away where the

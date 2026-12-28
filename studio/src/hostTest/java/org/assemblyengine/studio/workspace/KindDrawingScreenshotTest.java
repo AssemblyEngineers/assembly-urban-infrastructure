@@ -67,8 +67,11 @@ class KindDrawingScreenshotTest {
   private static final Painted WEIR =
       new Painted(SolveWidgetHostTest.WEIR, new Point(12, -58, 16), List.of("faces"));
 
+  private static final Painted FIXTURES =
+      new Painted(SolveWidgetHostTest.FIXTURES, new Point(15, -46, 27), List.of("fixture-places"));
+
   static Stream<Arguments> pictures() {
-    return Stream.of(TUNNEL, CONDUIT, WALL, CULVERT, LOCK, WEIR)
+    return Stream.of(TUNNEL, CONDUIT, WALL, CULVERT, LOCK, WEIR, FIXTURES)
         .flatMap(
             painted -> Arrays.stream(Theme.values()).map(theme -> Arguments.of(painted, theme)));
   }

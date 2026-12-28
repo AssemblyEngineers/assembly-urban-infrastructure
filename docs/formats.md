@@ -560,9 +560,10 @@ is upright, from a lower block to a higher one of one column.
 | `rib` | A rib of a tunnel or conduit, at the station in its middle |
 | `shaft` | A shaft of a conduit, in its middle column, from the floor to the highest block it keeps clear |
 | `junction` | A stretch where a conduit's passage is open to another's, at the station in its middle |
+| `fixture` | A part of fixtures, in the column of its place, from the lowest block of the part to the highest. A part of one block in height gives that block twice. A place that was skipped has none |
 
-Where a structure has more lines than a list holds, `rib` lines are left out first, then `opening`,
-`face`, `junction`, `shaft`, `portal` and `protection`.
+Where a structure has more lines than a list holds, `fixture` lines are left out first, then `rib`,
+`opening`, `face`, `junction`, `shaft`, `portal` and `protection`.
 
 #### What Studio reads
 
@@ -579,8 +580,9 @@ line's first and last station, what became of each support and which stations ha
 a cap's sections by their part's tag: `t`, then 600 less the support's entry, then `c`, with `x`
 after it in the key of an odd station. A support whose legs the ground takes is saved as left out,
 and the cap is what shows that it stands. Studio passes the rest of the header, the tables and the
-line, and reads no cell or carried box. Fixtures have no drawing, so their places and
-runs that were left out are told from the support records, which give a station and no position.
+line, and reads no cell or carried box. The drawing of fixtures has only the parts that
+stand, so their places and runs that were left out are told from the support records, which give a
+station and no position.
 
 It checks no digest, and whether the solve is stale comes from Studio's API. Of the inputs it
 compares only the kit's digest, with the SHA-256 of the kit file's bytes, to say that the kit is

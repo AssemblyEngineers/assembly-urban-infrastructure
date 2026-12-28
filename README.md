@@ -3487,14 +3487,15 @@ another version.
 | Openings | The outline of each box that the earthwork keeps empty | Tunnels, conduits, culverts |
 | Cover | A line on the ground over the lining, with the figure where there is least. A stretch with no block to spare over `min_cover` is dashed and has its own figure | Tunnels, conduits |
 | Protection | The dashed outline of the box that is proposed for a bore | Tunnels and conduits with `guard = bore` |
+| Fixtures | A diamond around each part that stands, from its lowest block to its highest | Fixtures |
 
 Of a tunnel or conduit the profile shows the lining, the floor, the ground over it, the least ground
 it is to have, and a marker for each thin stretch, portal, rib, shaft and junction. Of a wall it
 shows the top, the footing and the ground in front and behind, at the height at which the wall
 holds it, so a side that the wall holds nothing on has no ground line. Of a culvert, lock or
-weir it shows the top of the floor or sill and the water along the line. See into tunnel,
-in the toolbar, opens the profile and lets the preview see through the ground to the selected one,
-until another structure is shown.
+weir it shows the top of the floor or sill and the water along the line. Of fixtures it has a
+marker for each part that stands. See into tunnel, in the toolbar, opens the profile and lets the
+preview see through the ground to the selected one, until another structure is shown.
 
 A new bridge takes either form. Placing points gives it a `path`. Picking a road gives it `carries`,
 and two stations narrow it to the stretch between them. Studio does not finish a new bridge with

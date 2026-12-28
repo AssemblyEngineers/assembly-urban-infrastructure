@@ -13,10 +13,10 @@ import org.assemblyengine.studio.api.Registration;
 
 /// The structure along its line: its deck, the ground, the roads and water below with the clear
 /// height over each, and its supports, of a tunnel or conduit its lining, the ground over it and
-/// what stands along it, of a wall its top, its footing and the ground at both sides, or of a
-/// culvert, lock or weir its floor and the water along it. Distances are blocks from the
-/// structure's first station, so that a station covers the block from its number less the first
-/// one.
+/// what stands along it, of a wall its top, its footing and the ground at both sides, of a culvert,
+/// lock or weir its floor and the water along it, or of fixtures where their parts stand. Distances
+/// are blocks from the structure's first station, so that a station covers the block from its
+/// number less the first one.
 ///
 /// Studio reads and subscribes on the event thread, where every change is made.
 final class StructureProfile implements ProfileSource {
@@ -173,6 +173,7 @@ final class StructureProfile implements ProfileSource {
             case "rib" -> "Rib";
             case "shaft" -> "Shaft";
             case "junction" -> "Junction";
+            case "fixture" -> "Fixture";
             default -> null;
           };
       if (label == null) continue;
