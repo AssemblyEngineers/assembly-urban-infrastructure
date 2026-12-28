@@ -17,7 +17,7 @@ from fixture_bridge import tree
 from fixture_capture import AIR, planned_cells
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
-from fixture_tunnels import Ground, block, differences, earthwork
+from fixture_tunnels import ROADS, Ground, block, differences, earthwork, flat
 from gate_cases import CASES, sewer_ground
 from gate_engine import Plan, planned_elements
 from gate_run import check_plan
@@ -935,6 +935,33 @@ def a_shaft_taken_away(main, branch, ae_runtime, target):
     print("took the shaft of", branch, "away beside", main)
 
 
+def one_that_carries_a_road(method, ae_runtime, target):
+    """A conduit along a road under the ground holds the road's deck up, so the plan does not say
+    that nothing carries it. The deck is the floor of a passage that is lined all round."""
+    road = ('road road {\n  line = [[4, -42, 24], [59, -42, 24]]\n  width = 5\n'
+            '  kit = "kits/road.aekit"\n}\n')
+    wide = kind("wide", "clear_width = 5", "clear_height = 5", f"method = {method}",
+                "min_cover = 2", LAYERS)
+    with private_site(target) as directory:
+        ground = Applied(ae_runtime, directory, flat, uses=ROADS)
+        ground.write(road, "road.ae")
+        ground.write(wide, "types.ae")
+        ground.write("conduit first {\n  carries = road\n  type = wide\n}\n", "first.ae")
+        ground.write(earthwork(fits=("first", "road")), "grade.ae")
+        ground.settle()
+        now = ground.now()
+        for x in range(4, 60):
+            for z in range(22, 27):
+                assert now[x, -42, z]["block"] not in BARE, ("no deck", x, z)
+                column = {now.get((x, y, z), AIR)["block"] for y in range(-41, -36)}
+                assert column == {"minecraft:air"}, ("not clear", x, z, column)
+        passage = {(x, y, z) for x in range(4, 60) for y in range(-41, -36) for z in range(22, 27)}
+        around = {at for inside in passage for at in sides(inside)} - passage
+        open_at = {at for at in around if now.get(at, AIR)["block"] in BARE | PASSABLE}
+        assert open_at == set(), sorted(open_at)[:8]
+    print(f"carried a road through a {method} conduit")
+
+
 def the_gate_case_of_a_sewer_network(ae_runtime, target):
     """The gate case `sewer-network`, planned and settled: it stays in its box, every element has
     a cell, the branch is joined to the main and the others are not, and once built nothing
@@ -1006,6 +1033,7 @@ CONDUIT_CHECKS = (
     a_shaft_under_a_tree,
     *(functools.partial(an_end_in_the_open, what) for what in OUT_OF),
     under_a_covered_tunnel,
+    *(functools.partial(one_that_carries_a_road, method) for method in ("bored", "covered")),
     a_crossing_with_ground_between,
     cover_of_an_open_end,
     *(functools.partial(a_network_with_a_shaft, beside) for beside in BESIDE_A_SHAFT),

@@ -524,6 +524,17 @@ final class ConduitStructure extends StructureDesign {
     return TypeLayout.ofCells(solved, cells, List.copyOf(empty));
   }
 
+  /// A conduit gives its cells one by one, so its layout has no boxes of the deck that it carries.
+  @Override
+  List<Box> carried(TypeLayout layout) {
+    if (carried.whole().isEmpty()) {
+      return List.of();
+    }
+    long width =
+        CarriedDeck.width(problem, problem.element().element(StructureMembers.CARRIES.name()));
+    return CarriedDeck.boxes(design.line(), design.line().line().cells(width), 1);
+  }
+
   @Override
   List<Position> emptied() {
     return List.copyOf(empty);
