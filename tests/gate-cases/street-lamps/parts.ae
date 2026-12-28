@@ -1,0 +1,27 @@
+# The parts of both shipped kits that the street leaves out, each in a row of its own.
+fixtures plaza_lamps {
+  path = [[4, 0, 42], [60, 0, 42]]
+  part = lamp_double
+  every = 8
+}
+# Fence posts with a rail between them.
+fixtures fence {
+  path = [[4, 0, 8], [28, 0, 8]]
+  part = bollard
+  every = 4
+  link = lamp_post
+}
+fixtures bollards {
+  path = [[36, 0, 8], [60, 0, 8]]
+  part = bollard
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+  every = 3
+}
+# The shipped kits have no pylon, so this one is the fixture kit's.
+fixtures pylons {
+  path = [[4, 0, 3], [60, 0, 3]]
+  part = pylon
+  kit = "kits/fixtures.aekit"
+  every = 14
+  link = cable
+}

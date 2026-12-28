@@ -3586,8 +3586,10 @@ python3 -E -B tests/gate.py run post
 | `truss` | Applies a bridge of the type `std_truss` over a channel 60 wide, and rolls it back | Passes with an empty water diff |
 | `suspension` | Applies a bridge of the type `std_suspension` over the strait, with its two towers in the water, and rolls it back | Passes when the cells of the towers' legs and footings alone lose their water, no water moves and the rollback gives back every cell |
 | `climbing-curve` | Applies a bridge that climbs 1 in 6 around a curve, with lamps on its parapets, and rolls it back | Passes with an empty water diff |
-| `moved-bridge` | Applies the viaduct of `portal-bents`, moves it 12 blocks along the road, plans before and after solving it again, applies that too, and rolls both back | Passes when the first plan after the move is blocked as stale, no block of the old place is left, one more plan writes nothing and the rollback gives back every cell |
+| `moved-bridge` | Applies the viaduct of `portal-bents`, moves it 12 blocks along the road, plans before and after solving it again, applies that too, and rolls both back | Passes when the first plan after the move is blocked as stale, the world is as if the moved design had been built from the start, one more plan writes nothing and the rollback gives back every cell |
+| `moved-lamps` | Applies a bridge with lamps, moves it two blocks to the side, so that the arms of the old and the new lamps meet, applies that too, and rolls both back | Passes as `moved-bridge` does |
 | `built-since-solving` | Solves the same viaduct with a capture that lacks a house, in a world where the house stands, and tries to apply the plan | Passes when a plan from the capture with the house is blocked as stale, the world refuses the other one, and no cell changes |
+| `street-lamps` | Applies every part of both shipped kits: lamps on the median and the edges of a street and in a plaza, bollards, and fence posts with a rail. The fixture kit adds pylons with a wire. Rolls it back | Passes with an empty water diff |
 | `lamps-taken-out` | Applies the bridge and lamps of `climbing-curve`, takes the bridge out with `remove = yes`, applies that too, and rolls both back | Passes when every cell is as at the start after the take-out and one more plan writes nothing |
 | `piers-taken-out` | Does the same with a bridge whose footings take the place of a pool's water | Passes as above, with the pool's water back |
 | `hollow-wall` | Applies a wall along the front of a cut, over a pocket of soil that does not bear it, with returns that close the hollow behind it, and rolls it back | Passes with an empty water diff |
@@ -3600,9 +3602,9 @@ The cases from `portal-bents` to `deleted-bridge` are the gate of the viaduct. E
 ground of a [proof case](tests/proof/README.md#solved-cases), and `planTest` measures what their
 plans build. `through-arch`, `truss`, `suspension` and `piers-in-water` are the gate of the long
 spans, and `planTest` measures the first three too: the arch's ribs, the web of the truss, the
-hangers and beams of each, and that both sides are alike. `climbing-curve` belongs to the gate of
-the fixtures, and `planTest` holds the steps of its deck and the place of every lamp on the same
-line. The cases from `hollow-wall` to `wall-types` are the gate of the walls, and `planTest` measures
+hangers and beams of each, and that both sides are alike. `climbing-curve`,
+`moved-lamps` and `street-lamps` belong to the gate of the fixtures. `planTest` holds the steps of
+the deck of `climbing-curve` and the place of every lamp on the same line. The cases from `hollow-wall` to `wall-types` are the gate of the walls, and `planTest` measures
 what each builds.
 
 `bank-leak` is the harness's own control. It shows that the diff catches a leak and that fluid

@@ -4,6 +4,7 @@
 """
 
 from contextlib import contextmanager
+from copy import copy
 from dataclasses import dataclass
 import json
 import os
@@ -291,6 +292,20 @@ class Session:
         }
         elements = planned_elements(self.site, manifest)
         return Plan(event["plan_id"], planned_cells(directory), files, elements)
+
+    def fresh_plan(self, snapshot, designs):
+        """The plan of these designs over a named capture in a site where nothing was solved or
+        built, so what they come to on that ground."""
+        with tempfile.TemporaryDirectory(dir=self.site.parent) as folder:
+            directory = Path(folder)
+            prepare_site(directory / "site", designs)
+            other = copy(self)
+            other.site = (directory / "site").resolve()
+            for kind, name in (("registry", self.registry), ("snapshots", self.snapshots[snapshot])):
+                kept = other.site / ".ae" / kind
+                kept.mkdir(parents=True)
+                shutil.copyfile(self.site / ".ae" / kind / f"{name}.json", kept / f"{name}.json")
+            return other.plan(snapshot)
 
     def solve(self, inputs):
         """Solve whatever has no current solution and accept each one, as an editor would."""

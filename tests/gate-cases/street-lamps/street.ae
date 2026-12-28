@@ -1,0 +1,39 @@
+# A road that runs out along one carriageway and back along the other, with a median between them.
+road avenue {
+  line = [[0, 0, 17], [60, 0, 17], [60, 0, 29], [0, 0, 29]]
+  radius = [0, 0]
+  width = 7
+  kit = "kits/brick.aekit"
+}
+
+# Each asks for lamps with two heads. The median has a roadway on both sides and gets them. An outer
+# edge has one on one side, and gets lamps with one head.
+fixtures median_lamps {
+  carries = avenue
+  to = 48
+  side = right
+  offset = 6
+  part = lamp_double
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+  faces = road
+  every = 8
+}
+fixtures near_lamps {
+  carries = avenue
+  to = 48
+  side = left
+  offset = 6
+  part = lamp_double
+  faces = road
+  every = 8
+}
+fixtures far_lamps {
+  carries = avenue
+  to = 48
+  side = right
+  offset = 18
+  part = lamp_double
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+  faces = road
+  every = 8
+}

@@ -1,0 +1,13 @@
+# A lit footbridge, before it moves two blocks to the side.
+bridge footbridge {
+  path = [[8, 12, 40], [55, 12, 40]]
+  width = 5
+  type = std_bents
+}
+fixtures lamps {
+  carries = footbridge
+  slot = parapet
+  part = lamp_single
+  faces = road
+  every = 8
+}

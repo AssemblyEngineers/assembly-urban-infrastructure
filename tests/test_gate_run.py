@@ -91,6 +91,8 @@ class FakeRun:
         self.after_move = {}
         # The cells of the plans after the first, in order, for a case that takes its design out.
         self.later = []
+        # What a build of the moved design comes to on the ground from before the first.
+        self.fresh = [written(FAR)]
 
     def call(self, *name):
         self.calls.append(" ".join(map(str, name)))
@@ -154,6 +156,10 @@ class FakeRun:
         if snapshot not in ("before", "before_the_house"):
             self.cells = self.later.pop(0)
         return Plan("p-1", self.cells, {}, self.elements)
+
+    def fresh_plan(self, snapshot, designs):
+        self.call("fresh_plan", snapshot, *(design.name for design in designs))
+        return Plan("p-3", self.fresh, {}, self.elements)
 
     def without(self, name, _snapshot, _positions):
         self.call("without", name)
@@ -411,18 +417,31 @@ class RunTest(unittest.TestCase):
         calls = self.run_.calls
         self.assertEqual(
             ["unsolved_plan after", "plan after", "require_own", "apply p-1", "wait 200",
-             "capture moved", "plan moved"],
+             "capture moved", "fresh_plan before bridge.ae", "plan moved"],
             calls[calls.index("unsolved_plan after") : calls.index("plan moved") + 1],
         )
 
-    def test_a_move_keeps_what_an_element_that_did_not_move_built(self):
-        self.run_.cells = [written(), written(FAR, element="road")]
-
+    def test_a_move_keeps_cells_that_the_moved_design_shares_with_the_first(self):
+        self.run_.cells = [written(), written(FAR)]
         self.assertEqual([], self.move([written(state=AIR)], [])["failures"])
 
         self.setUp()
         self.run_.cells = [written(), written(FAR)]
-        self.assert_failed(self.move([written(state=AIR)], []), "1 cells of the old place")
+        self.assert_failed(self.move([], []), "1 cells of the old place")
+
+    def test_a_move_fails_over_a_cell_that_is_not_as_a_fresh_build_makes_it(self):
+        fence = {"block": "minecraft:oak_fence", "properties": {"north": "true"}}
+        turned = {"block": "minecraft:oak_fence", "properties": {"north": "false"}}
+        self.run_.fresh = [written(FAR, turned)]
+        result = self.move([written(state=AIR), written(FAR, fence)], [])
+        self.assert_failed(result, "1 cells are not as a build at the new place")
+        self.assertEqual(
+            [{"at": list(FAR), "before": turned, "after": fence}], result["move_unlike"]["first"]
+        )
+
+        self.setUp()
+        result = self.move([written(state=AIR)], [])
+        self.assert_failed(result, "1 cells are not as a build at the new place")
 
     def test_a_move_fails_over_a_block_left_a_plan_not_stale_or_a_second_plan(self):
         self.run_.after_move = {AT: STONE}

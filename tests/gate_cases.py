@@ -575,6 +575,21 @@ CLIMBING_CURVE = Case(
     ),
 )
 
+# Every part of both shipped kits: lamps on the median and the edges of a street, a plaza's lamps,
+# bollards, fence posts with a rail, and the fixture kit's pylons with a wire.
+STREET_LAMPS = Case(
+    name="street-lamps",
+    designs=tuple(DESIGNS / "street-lamps" / name for name in ("site.ae", "street.ae", "parts.ae")),
+    world=proof_world("lamps"),
+    box=PROOF_CASES["lamps"].box,
+    water_diff_must_be_empty=True,
+    wait_ticks=200,
+    cameras=(
+        Camera("along the median", (2, 6, 23), -90.0, 10.0),
+        Camera("the fence and the pylons", (2, 4, 6), -100.0, 10.0),
+    ),
+)
+
 # The viaduct moved sideways once it is built, and one with a house where a bent goes, which was
 # built after the solve.
 MOVED_BRIDGE = viaduct(
@@ -582,6 +597,19 @@ MOVED_BRIDGE = viaduct(
     (Camera("the moved bents and the ground of the old ones", (64, 10, 12), 0.0, 10.0),),
     moves_to=DESIGNS / "moved-bridge/moved/bridge.ae",
 )
+# A lit bridge moved by two blocks. The arms of the old lamps stood beside those of the new ones, so
+# the game has to turn the fences between them, which no plan writes.
+MOVED_LAMPS = Case(
+    name="moved-lamps",
+    designs=tuple(DESIGNS / "moved-lamps" / name for name in ("site.ae", "bridge.ae")),
+    world=proof_world("lamps"),
+    box=PROOF_CASES["lamps"].box,
+    water_diff_must_be_empty=True,
+    wait_ticks=200,
+    cameras=(Camera("the lamps on the moved deck", (4, 16, 42), -90.0, 5.0),),
+    moves_to=DESIGNS / "moved-lamps/moved/bridge.ae",
+)
+
 HOUSE = PROOF_CASES["built-since-solving"].points["house_box"]
 PLANKS = block_state("minecraft:oak_planks")
 BUILT_SINCE_SOLVING = replace(
@@ -738,7 +766,9 @@ CASES = {
         TRUSS,
         SUSPENSION,
         CLIMBING_CURVE,
+        STREET_LAMPS,
         MOVED_BRIDGE,
+        MOVED_LAMPS,
         BUILT_SINCE_SOLVING,
         LAMPS_TAKEN_OUT,
         PIERS_TAKEN_OUT,

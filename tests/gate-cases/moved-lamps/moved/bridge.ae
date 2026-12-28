@@ -1,0 +1,14 @@
+# The footbridge two blocks further. The arms of the lamps that go were beside those that come, so
+# the fences between the two rows turn around.
+bridge footbridge {
+  path = [[8, 12, 42], [55, 12, 42]]
+  width = 5
+  type = std_bents
+}
+fixtures lamps {
+  carries = footbridge
+  slot = parapet
+  part = lamp_single
+  faces = road
+  every = 8
+}

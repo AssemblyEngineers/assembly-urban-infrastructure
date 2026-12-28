@@ -6,6 +6,7 @@ what it finds, and the case's expectation decides at the end which findings fail
 """
 
 from contextlib import contextmanager
+import json
 import os
 import shutil
 import signal
@@ -266,18 +267,13 @@ def apply_and_compare(session, sandbox, case, before, plan, planned, result, int
     if case.takes_out:
         take_out(session, sandbox, case, before, result, interruptions)
     if case.moves_to:
-        move(session, sandbox, case, before, plan, result, interruptions)
+        move(session, sandbox, case, before, result, interruptions)
 
 
-def owner(cell):
-    return (cell.get("owner") or {}).get("element")
-
-
-def move(session, sandbox, case, before, built, result, interruptions):
+def move(session, sandbox, case, before, result, interruptions):
     """Put the design in which the structure stands elsewhere in place of the first, and build it.
-    The old answer may not plan, and what the second plan doesn't write has to be as `before` saw
-    it, so nothing of the old place is left. An element that the second plan writes nothing for,
-    such as the road below, keeps what the plan `built` gave it."""
+    The old answer may not plan. Afterwards the world has to be as if the moved design had been
+    built on the ground of `before`, so nothing of the old place is left."""
     shutil.copyfile(case.moves_to, session.site / case.moves_to.name)
     require_stale(session.unsolved_plan("after"), result)
     plan = session.plan("after")
@@ -288,19 +284,35 @@ def move(session, sandbox, case, before, built, result, interruptions):
 
     sandbox.wait_ticks(result["wait_ticks"])
     moved = session.capture("moved")
-    changed = {owner(cell) for cell in plan.cells}
-    kept = [cell for cell in built.cells if owner(cell) not in changed]
-    planned = planned_contents([*kept, *plan.cells])
-    joined = connection_updates(before, moved, planned)
-    left = [
-        one for one in differences(before, moved) if one[0] not in planned and one[0] not in joined
-    ]
+    designs = [case.moves_to if one.name == case.moves_to.name else one for one in case.designs]
+    fresh = planned_contents(session.fresh_plan("before", designs).cells)
+    joined = connection_updates(before, moved, fresh)
+    changes = differences(before, moved)
+    left = [one for one in changes if one[0] not in fresh and one[0] not in joined]
     result["move_changes"] = listed(left)
     if left:
         find(result, "move", f"{len(left)} cells of the old place are not as they were")
+    # Listed with what the build would give as `before` and what the world holds as `after`.
+    wrong = unlike(before, changes, fresh)
+    result["move_unlike"] = listed(wrong)
+    if wrong:
+        find(result, "move", f"{len(wrong)} cells are not as a build at the new place makes them")
     again = session.plan("moved")
     if again.cells:
         find(result, "move", f"The plan after the move writes {len(again.cells)} cells")
+
+
+def unlike(before, changes, fresh):
+    """The cells that hold something else than a build from the start would give them, as
+    `(position, wanted, held)`. That includes how fences and walls connect."""
+    now = {position: held for position, _, held in changes}
+    found = []
+    for position, content in fresh.items():
+        wanted = json.loads(content)
+        held = now[position] if position in now else before.state(position)
+        if held != wanted:
+            found.append((position, wanted, held))
+    return found
 
 
 def require_stale(stopped, result):
