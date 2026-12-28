@@ -3675,7 +3675,7 @@ structure are solved again after it.
 | --- | --- | --- | --- |
 | The carried element: its members and the bytes of its files, its kit and solved files included | `carries` | `Read.OfDigest` | The structure and the earthworks that fit it |
 | The type | `type` | `Read.OfDigest` | The structure and the earthworks that fit it |
-| Each element a bridge, a tunnel or a culvert crosses: its members and the bytes of its files | `crosses` | `Read.OfDigest` | The structure and the earthworks that fit it |
+| Each element a bridge, a tunnel, a conduit or a culvert crosses: its members and the bytes of its files | `crosses` | `Read.OfDigest` | The structure and the earthworks that fit it |
 | The water body a culvert serves: its members and the bytes of its files | `channel` | `Read.OfDigest` | The culvert and the earthworks that fit it |
 | The type of a culvert's headwalls | `headwall` | `Read.OfDigest` | The culvert and the earthworks that fit it |
 | The water body at the upper end of a lock or a weir: its members and the bytes of its files | `upper` | `Read.OfDigest` | The structure and the earthworks that fit it |

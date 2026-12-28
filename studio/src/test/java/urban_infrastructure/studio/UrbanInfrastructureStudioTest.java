@@ -148,7 +148,7 @@ class UrbanInfrastructureStudioTest {
             "solve-stale"),
         group.actionIds());
     assertEquals(
-        List.of("bridge", "wall", "tunnel", "fixtures", "lock", "culvert", "weir", "conduit"),
+        List.of("bridge", "wall", "tunnel", "conduit", "fixtures", "lock", "culvert", "weir"),
         List.copyOf(tools.keySet()));
     assertEquals(
         List.of("new-kit", "copy-style", "new-section", "solve", "solve-stale"),
@@ -158,7 +158,7 @@ class UrbanInfrastructureStudioTest {
   @Test
   void drawsWithAWorkerToolUnderTheSameActionAndEditsTheDesign() {
     for (var id :
-        List.of("bridge", "wall", "tunnel", "fixtures", "lock", "culvert", "weir", "conduit")) {
+        List.of("bridge", "wall", "tunnel", "conduit", "fixtures", "lock", "culvert", "weir")) {
       var tool = tools.get(id);
 
       assertEquals(List.of(id, id), List.of(tool.workerToolId(), tool.actionId()));

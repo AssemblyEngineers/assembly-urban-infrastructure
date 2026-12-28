@@ -185,7 +185,7 @@ class SolveWidgetHostTest {
 
   /// One for each kind that the module draws, which a kind added to the toolbar has to join.
   static Stream<Structure> kinds() {
-    return Stream.of(BRIDGE, WALL, TUNNEL, FIXTURES, LOCK, CULVERT, WEIR, CONDUIT);
+    return Stream.of(BRIDGE, WALL, TUNNEL, CONDUIT, FIXTURES, LOCK, CULVERT, WEIR);
   }
 
   @Test
