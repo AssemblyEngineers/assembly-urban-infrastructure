@@ -2,11 +2,11 @@
 
 import functools
 import json
+import shutil
 import struct
 
 from fixture_acceptance import solved_payload
 from fixture_capture import family, save_capture
-from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_tunnels import FILLED, ROADS, Ground, block, differences, rock
 
@@ -162,18 +162,16 @@ def moved_and_removed(runtime, target):
         ground.write(tunnel(8, 19))
         old, _ = settle(ground)
         ground.write(tunnel(32, 43))
-        moved, _ = settle(ground)
+        settle(ground)
         now = ground.now()
         for at in old:
             assert now.get(at) == before.get(at), at
-        # Removing a design alone leaves its blocks. Return the two plans' predecessors
-        # in reverse order, as in the offline rollback check for a wall.
-        for cells in (moved, old):
-            ground.inputs = with_hand_built(
-                site, ground.inputs, {at: previous for at, (previous, _) in cells.items()})
+        ground.write(tunnel(32, 43).replace("{\n", "{\n  remove = yes\n", 1))
+        settle(ground)
         (site / "tunnel.ae").unlink()
         for file in (site / "data/solved").glob("tube.*"):
             file.unlink()
+        shutil.rmtree(site / "data/stores/urban_infrastructure/tube")
         assert ground.now() == before, differences(ground.now(), before)[:8]
         ground.accept()
         assert not ground.plan(notices=FILLED)
