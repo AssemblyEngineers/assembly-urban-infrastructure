@@ -1212,6 +1212,20 @@ final class StructureRecord {
     return originals.get(at);
   }
 
+  /// A stream runs back into an opening on its own. Both the notch and the history giving back the
+  /// earlier dam block must name air there, as the spillway does.
+  BlockState notchOriginal(Position at) {
+    BlockState first = originals.get(at);
+    if (first == null) {
+      first = now(at).orElse(AIR);
+    }
+    if (flows(first)) {
+      followed.put(at, AIR);
+      return AIR;
+    }
+    return first;
+  }
+
   /// Whether this is the very block, states and all, that the cell held before the structure.
   boolean heldBefore(Position at, BlockState there) {
     return there.equals(originals.get(at));

@@ -68,10 +68,7 @@ public final class StructureFormation {
   /// A notch is a claim without a write. A block from the earlier dam keeps its own original.
   void clearNotch(Position at) {
     int y = Math.toIntExact(at.y());
-    BlockState first = record.claimedAt(at);
-    if (first == null) {
-      first = record.now(at).orElseGet(() -> new BlockState("minecraft:air", Map.of()));
-    }
+    BlockState first = record.notchOriginal(at);
     formation.clear(Math.toIntExact(at.x()), Math.toIntExact(at.z()), y, y, first);
   }
 
