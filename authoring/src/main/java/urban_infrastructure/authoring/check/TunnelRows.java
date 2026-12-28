@@ -261,6 +261,11 @@ final class TunnelRows {
         continue;
       }
       long station = nearest(road, deck);
+      // A walk or a sign in the way in is the road's, but the height reserved over the road
+      // past the mouth still starts at the deck.
+      if (deck.y() > road.stations().get(Math.toIntExact(station)).y()) {
+        continue;
+      }
       long beyond = Math.max(road.first() - station, station - road.last());
       if (beyond > 0 && beyond <= road.reach()) {
         for (long y = 1; y <= bore(cells).height(); y++) {

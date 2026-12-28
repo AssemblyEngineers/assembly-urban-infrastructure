@@ -85,7 +85,8 @@ public final class Host {
   /// earlier one when two are as near.
   ///
   /// A host may hold blocks above this layer, such as raised walks or slabs. They remain the host's
-  /// and are outside this list.
+  /// and are outside this list. Use `Formation.Builder.hold` for blocks the host builds above the
+  /// deck and `Formation.Builder.clear` for cells it only clears there.
   ///
   /// Where the line passes over itself at another height, a column can have a second block. A
   /// structure claims only one block of a column, so a host that asks to be carried refuses such a

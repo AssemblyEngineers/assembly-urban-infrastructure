@@ -2115,8 +2115,9 @@ The road may hold blocks above its deck in the bore, such as raised walks, botto
 railings or signs. The tunnel reads the road's formation and leaves those blocks to the road. It
 keeps the roof at the type's height and needs at least two clear blocks above the highest block
 of the road in each column. A claim that only clears a cell, keeps it open or marks a spill leaves
-that cell in the bore. If an older formation holds natural ground there without saying whether the
-road clears it or lays a block, solve the road again first.
+that cell in the bore. The tunnel treats every other held cell as a road block, including in an
+older formation. If the road only clears those cells, solve it again with a version of its extension
+that marks cleared cells.
 
 Past each end the road is the road's own: over its deck there, as high as the clear space, the tunnel
 lays no lining, rib or light, so a road that turns or curves at an end gets out. The mouth looks the

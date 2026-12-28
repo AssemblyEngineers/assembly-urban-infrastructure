@@ -183,14 +183,19 @@ final class RoadSolver implements Solver {
         new BlockState(
             "minecraft:smooth_stone_slab", Map.of("type", "bottom", "waterlogged", "false"));
     var part = Part.of(Engine.EDGE, "edge", slab);
-    for (Position at : List.copyOf(cells.keySet())) {
+    // A slab laid on the lower side of a step must not start another step.
+    var steps = new ArrayList<Position>();
+    for (Position at : cells.keySet()) {
       var above = new Position(at.x(), at.y() + 1, at.z());
       if (cells.containsKey(new Position(at.x() + 1, above.y(), at.z()))
           || cells.containsKey(new Position(at.x() - 1, above.y(), at.z()))
           || cells.containsKey(new Position(at.x(), above.y(), at.z() + 1))
           || cells.containsKey(new Position(at.x(), above.y(), at.z() - 1))) {
-        cells.put(above, new LoweredCell(slab, Optional.of(part)));
+        steps.add(above);
       }
+    }
+    for (Position at : steps) {
+      cells.put(at, new LoweredCell(slab, Optional.of(part)));
     }
   }
 

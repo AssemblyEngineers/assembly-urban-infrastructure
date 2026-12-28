@@ -46,7 +46,7 @@ record StructureContext(
   /// Once the opening is laid, leave the host its blocks above the deck there too. They count as
   /// the host's in the survey and clearing, but add no spans to the stretch it carries.
   StructureContext withHostBlocks(TypeLayout layout) {
-    Set<Position> above = HostBlocks.above(this, layout.clear());
+    Set<Position> above = HostBlocks.above(this, layout);
     if (above.isEmpty()) {
       return this;
     }

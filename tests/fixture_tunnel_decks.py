@@ -46,12 +46,15 @@ def held(site, name):
     return cells
 
 
-def road(runtime, site, street, marked=True):
+def road(runtime, site, street, marked=True, points=None, radius=None):
     ground = Ground(runtime, site, rock, uses=ROADS)
     end = -55 if street == "slabs" else -56
+    if points is None:
+        points = [[5, -56, 24], [59, end, 24]]
+    bend = f"  radius = [{radius}]\n" if radius else ""
     ground.write(f"""road road {{
-  line = [[5, -56, 24], [59, {end}, 24]]
-  width = 5
+  line = {points}
+{bend}  width = 5
   kit = "kits/road.aekit"
   street = {street}
 }}
@@ -68,8 +71,9 @@ def road(runtime, site, street, marked=True):
         ground.inputs = ("--registry", save_capture(directory, registry), *ground.inputs[2:])
     if marked:
         # The road clears the upper half, giving this cut a version 4 formation.
-        ground.place({(5, -56, 24): block("tall_grass", half="lower"),
-                      (5, -55, 24): block("tall_grass", half="upper")})
+        x, y, z = points[0]
+        ground.place({(x, y, z): block("tall_grass", half="lower"),
+                      (x, y + 1, z): block("tall_grass", half="upper")})
     return ground
 
 
@@ -96,12 +100,14 @@ def settle(ground):
 
 def through_a_cut(street, first, runtime, target):
     with private_site(target) as site:
-        ground = road(runtime, site, street, marked=street != "yes")
+        ground = road(runtime, site, street, marked=street == "slabs")
         if first:
             ground.accept()
             ground.build(notices=FILLED, receipts=True)
         ground.write(tunnel())
         cells, owners = settle(ground)
+        if street != "slabs":
+            assert solved_payload(site, "road", "formation")[:5] == b"AEFM\3"
         now = ground.now()
         if street == "raised":
             raised = {(x, -55, z) for x in range(17, 44) for z in (22, 26)}
@@ -109,6 +115,7 @@ def through_a_cut(street, first, runtime, target):
         elif street == "slabs":
             raised = {(31, -55, z) for z in range(22, 27)}
             expected = block("smooth_stone_slab", type="bottom", waterlogged="false")
+            assert {at for at, state in now.items() if state == expected} == raised
         else:
             raised = set()
         for at in raised:
@@ -120,6 +127,30 @@ def through_a_cut(street, first, runtime, target):
                 for y in range(deck + 1, deck + 8):
                     assert (x, y, z) in raised or (x, y, z) not in now, (x, y, z)
         print("carried", street, "built first" if first else "solved together")
+
+
+def raised_at_a_mouth(points, radius, first, last, walks, runtime, target):
+    """The nearest station of a walk in the opening can lie beyond the tunnel's stretch."""
+    with private_site(target) as site:
+        ground = road(runtime, site, "raised", points=points, radius=radius)
+        ground.write(tunnel(first, last))
+        _, owners = settle(ground)
+        now = ground.now()
+        for at in walks:
+            assert owners[at] == "road" and now[at] == block("smooth_stone"), at
+    print("kept the raised walks at the mouth", points)
+
+
+def downhill(runtime, target):
+    with private_site(target) as site:
+        ground = road(runtime, site, "slabs", points=[[5, -55, 24], [59, -56, 24]])
+        ground.write(tunnel(11, 41))
+        _, owners = settle(ground)
+        expected = block("smooth_stone_slab", type="bottom", waterlogged="false")
+        slabs = {at for at, state in ground.now().items() if state == expected}
+        assert slabs == {(33, -55, z) for z in range(22, 27)}, sorted(slabs)
+        assert all(owners[at] == "road" for at in slabs)
+    print("laid just five slabs on the descent")
 
 
 def moved_and_removed(runtime, target):
@@ -151,9 +182,6 @@ def moved_and_removed(runtime, target):
 
 def claims_and_headroom(runtime, target):
     with private_site(target) as site:
-        ground = road(runtime, site, "raised", marked=False)
-        ground.stops(tunnel(), "Solve road again first", "clears ground")
-    with private_site(target) as site:
         ground = road(runtime, site, "raised")
         ground.place({(25, -53, 24): block("oak_planks")})
         ground.stops(tunnel(), "oak_planks", "somebody built")
@@ -166,7 +194,7 @@ def claims_and_headroom(runtime, target):
 }
 """
         ground.stops(short + tunnel(kind="short"), "two clear blocks", "clear_height")
-    print("refused an ambiguous claim, a player's block and a low roof")
+    print("refused a player's block and a low roof")
 
 
 DECK_CHECKS = (
@@ -174,4 +202,9 @@ DECK_CHECKS = (
       for street in ("raised", "slabs", "yes") for first in (False, True)),
     moved_and_removed,
     claims_and_headroom,
+    functools.partial(raised_at_a_mouth, [[3, -56, 10], [59, -56, 36]], None, 10, 36,
+                      ((8, -55, 15), (9, -55, 15), (27, -55, 23), (27, -55, 24))),
+    functools.partial(raised_at_a_mouth, [[4, -56, 39], [35, -56, 39], [35, -56, 4]], 13, 6, 36,
+                      ((36, -55, 33),)),
+    downhill,
 )

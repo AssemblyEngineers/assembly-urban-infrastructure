@@ -1180,8 +1180,9 @@ The roof, ribs and lights follow one section across the road. A raised walk, a s
 another block that the road holds inside the opening takes some of that height. At least two blocks
 must stay clear above the highest such block in each column. The tunnel leaves those blocks to the
 road, as it does the deck. It reads the road's formation and excludes claims that clear a cell, keep
-it open or mark a spill. If a formation without these marks holds natural ground above the deck
-inside the opening, the solver asks for the road to be solved again first.
+it open or mark a spill. The host uses `Formation.Builder.clear` for cells it only clears above its
+deck and `Formation.Builder.hold` for blocks it builds there. The tunnel counts unmarked held cells
+as blocks of the road in every formation version.
 
 The Engine lays each offset along its own line, so a sharp bend can leave a block beside the clear
 space that no layer reaches. Last of all, every block that shares a face with the clear space and is

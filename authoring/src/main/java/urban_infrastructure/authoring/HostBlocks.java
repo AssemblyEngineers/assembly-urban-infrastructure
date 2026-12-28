@@ -1,7 +1,6 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Formation;
-import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StopSubject;
@@ -77,21 +77,23 @@ final class HostBlocks {
 
   /// The blocks that the host holds above its deck inside a tunnel's opening. The opening comes
   /// from the laid section, so an upper storey of the road or a block past a mouth stays out.
-  static Set<Position> above(StructureContext context, List<Position> opening) {
-    if (opening.isEmpty() || context.carried().isEmpty()) {
+  static Set<Position> above(StructureContext context, TypeLayout layout) {
+    if (layout.clear().isEmpty() || context.carried().isEmpty()) {
       return Set.of();
     }
     List<Formation.Claim> claims = holding(formation(context.problem()));
     if (claims.isEmpty()) {
       return Set.of();
     }
-    // A canonical formation is version 4 exactly when it has at least one of these marks.
-    boolean marked = claims.stream().anyMatch(claim -> claim.cleared() || claim.keptOpen());
     var floors = new HashMap<Position, Long>();
-    for (Position at : context.deck().stretch()) {
-      floors.put(new Position(at.x(), 0, at.z()), at.y());
+    // At a slanted or curved mouth the nearest station can be past the end of the stretch.
+    for (Position at : context.deck().whole()) {
+      floors.merge(new Position(at.x(), 0, at.z()), at.y(), Math::min);
     }
-    var space = new HashSet<>(opening);
+    var space = new HashSet<>(layout.clear());
+    // A portal can clear the way in just outside the opening, under its overhang.
+    var way = new HashSet<Position>();
+    layout.mouths().forEach(mouth -> way.addAll(mouth.way()));
     var blocks = new HashSet<Position>();
     for (Formation.Claim claim : claims) {
       Long floor = floors.get(new Position(claim.x(), 0, claim.z()));
@@ -102,11 +104,8 @@ final class HostBlocks {
       long top = Math.min(claim.toY(), context.problem().bounds().max().y());
       for (long y = Math.max(floor + 1, claim.fromY()); y <= top; y++) {
         var at = new Position(claim.x(), y, claim.z());
-        if (!space.contains(at) || context.carried().contains(at)) {
+        if (context.carried().contains(at) || !space.contains(at) && !way.contains(at)) {
           continue;
-        }
-        if (!marked && !claim.sealing() && natural(context.ground(), claim.original())) {
-          throw ambiguous(context.problem(), at);
         }
         blocks.add(at);
       }
@@ -119,41 +118,26 @@ final class HostBlocks {
     return !claim.cleared() && !claim.keptOpen() && !claim.spill();
   }
 
-  private static boolean natural(NaturalGround ground, BlockState original) {
-    var kind = ground.kindOf(original);
-    return kind == NaturalGround.Kind.ROCK || kind == NaturalGround.Kind.SOIL;
-  }
-
-  /// An older formation gives a block and a clearing of the same ground the same claim.
-  private static Refusal ambiguous(Problem problem, Position at) {
-    Name road = problem.element().element(StructureMembers.CARRIES.name());
-    String reason =
-        "The formation of "
-            + road.text()
-            + " does not say whether it clears ground "
-            + "or lays a block at "
-            + StructureBlocks.told(at)
-            + ". Solve "
-            + road.text()
-            + " again first.";
-    return new Refusal(reason, new Box(at, at))
-        .at(new StopSubject(problem.element().name(), StructureMembers.CARRIES.name()));
-  }
-
   /// The roof and ribs follow one section across the road. Keep that section and measure the room
   /// above the highest block of the host in each column.
   private static void requireHeadroom(Problem problem, Set<Position> space, Set<Position> blocks) {
-    for (Position at : blocks.stream().sorted().toList()) {
-      var next = new Position(at.x(), at.y() + 1, at.z());
-      if (blocks.contains(next)) {
+    var highest = new TreeMap<Position, Position>();
+    for (Position at : blocks) {
+      if (!space.contains(at)) {
         continue;
       }
+      highest.merge(new Position(at.x(), 0, at.z()), at, (a, b) -> a.y() > b.y() ? a : b);
+    }
+    for (Position at : highest.values()) {
+      var next = new Position(at.x(), at.y() + 1, at.z());
       var top = new Position(at.x(), at.y() + 2, at.z());
-      if (!space.contains(next) || !space.contains(top) || blocks.contains(top)) {
+      if (!space.contains(next) || !space.contains(top)) {
         String reason =
-            "The tunnel needs two clear blocks above the carried road at "
+            "The road holds blocks up to "
                 + StructureBlocks.told(at)
-                + ". Raise clear_height or lower the road's block.";
+                + ". The tunnel needs two clear blocks above it. Raise clear_height or lower the "
+                + "road's block. If the road only clears these cells, solve it again with a version "
+                + "of its extension that marks cleared cells.";
         throw new Refusal(reason, new Box(at, top))
             .at(new StopSubject(problem.element().name(), StructureMembers.TYPE.name()));
       }

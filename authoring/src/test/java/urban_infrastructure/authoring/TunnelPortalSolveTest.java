@@ -430,6 +430,48 @@ final class TunnelPortalSolveTest {
                 claim.x() == 20 && claim.z() == 0 && claim.fromY() <= 66 && claim.toY() >= 66));
   }
 
+  @Test
+  void asksForMarkedClearsWhenTheRoadHoldsTheWholeOpening() throws IOException {
+    BridgeSite site = tunnel("std_bored");
+    carried(site);
+    var stone = new BlockState("minecraft:stone", Map.of());
+    var old = new ByteArrayOutputStream();
+    Formation.builder().hold(20, 0, 65, 71, stone).writeTo(old);
+    assertEquals(3, old.toByteArray()[4]);
+    site.roadFiles.put("formation", ByteBuffer.wrap(old.toByteArray()));
+
+    assertStops(site, "holds blocks up to [20, 71, 0]", "type");
+    assertStops(site, "extension that marks cleared cells", "type");
+
+    var updated = new ByteArrayOutputStream();
+    Formation.builder().clear(20, 0, 65, 71, stone).writeTo(updated);
+    assertEquals(4, updated.toByteArray()[4]);
+    site.roadFiles.put("formation", ByteBuffer.wrap(updated.toByteArray()));
+    solved(site);
+  }
+
+  @Test
+  void measuresHeadroomAboveTheSignOverARaisedWalk() throws IOException {
+    BridgeSite site = tunnel("std_bored");
+    carried(site);
+    var stone = new BlockState("minecraft:stone", Map.of());
+    var road = Formation.builder();
+    road.hold(20, 0, 64, 65, stone);
+    road.hold(20, 0, 67, 67, stone);
+    road.clear(21, 0, 65, 65, stone);
+    var bytes = new ByteArrayOutputStream();
+    road.writeTo(bytes);
+    site.roadFiles.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+
+    Solution solution = solved(site);
+
+    var claims = Formation.decode(solution.others().getFirst().data()).claims();
+    assertTrue(
+        claims.stream()
+            .anyMatch(claim ->
+                claim.x() == 20 && claim.z() == 0 && claim.fromY() == 66 && claim.toY() == 66));
+  }
+
   /// Gives the tunnel the line of a road 5 wide to carry, in place of its own path.
   private static void carried(BridgeSite site) {
     site.road.put("line", List.of(new Position(0, 64, 0), new Position(END, 64, 0)));
