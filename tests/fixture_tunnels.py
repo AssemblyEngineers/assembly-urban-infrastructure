@@ -1418,6 +1418,37 @@ def a_road_through_a_ridge(runtime, target):
     print("built the portals of a road's tunnels deep in a ridge")
 
 
+def a_road_through_sheer_faces(runtime, target):
+    """A tunnel through a ridge whose faces fall 12 blocks in one column, under an earthwork with
+    slopes of 12 that fits the road and the tunnel. The road's way in lies a block lower before each
+    face, and the earthwork must not cut the face back for that: the next solve of the built tunnel
+    would stop for the ground it needs over its lining."""
+    ridge = lambda x, z: -34 if 24 <= x <= 40 else -46
+    road = ('road road {\n  line = [[4, -46, 24], [52, -46, 24]]\n  width = 5\n'
+            '  kit = "kits/road.aekit"\n}\n')
+    line = "  carries = road\n  from_at = [24, -46, 24]\n  to_at = [40, -46, 24]\n"
+    # The road counts only what stands on the ground before the cut as not to be carried.
+    notices = (*FILLED, "AE4173")
+    for kind in ("std_bored", "std_covered"):
+        with private_site(target) as site:
+            ground = Ground(
+                runtime, site, lambda land: land.ground(ridge, lambda x, z: ridge(x, z) - 3),
+                uses=ROADS)
+            ground.write(road, "road.ae")
+            ground.write(f"tunnel tube {{\n{line}  type = {kind}\n}}\n")
+            ground.write(earthwork(cut=12, fill=12, fits=("road", "tube")), "grade.ae")
+            ground.accept()
+            ground.build(notices=notices)
+            built = ground.now()
+            lower = [
+                (x, z) for x in range(24, 41) for z in range(48)
+                if built.get((x, -34, z), AIR)["block"] == "minecraft:air"]
+            assert lower == [], ("the ridge lost ground over the tunnel", kind, lower[:8])
+            ground.accept()
+            assert ground.plan(notices=notices) == {}, "the same answer over what stands"
+    print("kept the sheer faces over a road's tunnel")
+
+
 def tunnels_that_do_not_meet(runtime, target):
     """Two tunnels of one road with something open between them have a portal each on it: one
     station deep in the hill, and a hollow before a bored one. Where the bored one is written from
@@ -1659,6 +1690,7 @@ TUNNEL_CHECKS = (
     *(functools.partial(portals, shape) for shape in PORTAL_CASES),
     a_road_through_portals,
     a_road_through_a_ridge,
+    a_road_through_sheer_faces,
     tunnels_that_do_not_meet,
     a_built_tunnel_moved,
     a_covered_mouth_over_low_ground,
