@@ -90,6 +90,7 @@ final class BridgeTest {
             "type",
             "kit",
             "section",
+            "remove",
             "width",
             "span",
             "crosses",

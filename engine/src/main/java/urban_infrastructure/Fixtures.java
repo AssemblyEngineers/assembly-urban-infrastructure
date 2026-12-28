@@ -107,6 +107,9 @@ public final class Fixtures {
   /// @param fixtures an element of the kind `fixtures`
   public static SolvedInputs inputs(Element fixtures) {
     var inputs = new SolvedInputs(KIND, fixtures.digest());
+    if (StructureMembers.removed(fixtures)) {
+      return inputs;
+    }
     Name carries = StructureMembers.CARRIES.name();
     if (fixtures.has(carries)) {
       inputs.with(carries, fixtures.digestOf(carries));
@@ -132,6 +135,7 @@ public final class Fixtures {
     StructureMembers.addLimits(declarations);
     StructureMembers.addKit(declarations, StructureMembers.DEFAULT_KIT);
     addPlacing(declarations);
+    StructureMembers.addRemove(declarations);
     List<Read> reads = new ArrayList<Read>();
     reads.add(StructureMembers.CARRIED);
     ElementKind kind =
@@ -241,7 +245,9 @@ public final class Fixtures {
       TreeMap<String, Report> report = new TreeMap<String, Report>();
       List<SolvedSupport> places;
       try {
-        places = solved(fixtures).line().supports();
+        SolvedLine line = solved(fixtures).line();
+        // Fixtures that are taken out, or whose host is, have no places.
+        places = line == null ? List.of() : line.supports();
       } catch (LoweringRefusal unsolved) {
         // The plan calls this after the lowerer read the same file, so there is nothing to refuse.
         return new Report.Obj(report);

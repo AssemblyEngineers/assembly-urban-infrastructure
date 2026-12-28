@@ -54,7 +54,7 @@ final class TunnelStructure extends StructureDesign {
   private static final Comparator<Position> COLUMNS =
       Comparator.comparingLong(Position::x).thenComparingLong(Position::z);
 
-  private static final List<String> ALSO_NATURAL =
+  static final List<String> ALSO_NATURAL =
       Stream.of(
               "ice",
               "packed_ice",

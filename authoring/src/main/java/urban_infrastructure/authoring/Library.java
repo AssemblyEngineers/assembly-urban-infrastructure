@@ -20,18 +20,26 @@ public final class Library implements Authoring {
   public void register(AuthoringRegistry registry) {
     registry.solver(
         new SolverDeclaration(
-            new Name("bridge"), List.of(Bridge.KIND), new StructureSolver(BridgeStructure::read)));
+            new Name("bridge"),
+            List.of(Bridge.KIND),
+            new StructureSolver(Bridge.KIND, BridgeStructure::read)));
     registry.solver(
         new SolverDeclaration(
-            new Name("wall"), List.of(Wall.KIND), new StructureSolver(WallStructure::read)));
+            new Name("wall"),
+            List.of(Wall.KIND),
+            new StructureSolver(Wall.KIND, WallStructure::read)));
     registry.solver(
         new SolverDeclaration(
-            new Name("tunnel"), List.of(Tunnel.KIND), new StructureSolver(TunnelStructure::read)));
+            new Name("tunnel"),
+            List.of(Tunnel.KIND),
+            new StructureSolver(Tunnel.KIND, TunnelStructure::read)));
     registry.solver(
         new SolverDeclaration(new Name("fixtures"), List.of(Fixtures.KIND), new FixtureSolver()));
     registry.solver(
         new SolverDeclaration(
-            new Name("lock"), List.of(Lock.KIND), new StructureSolver(LockStructure::read)));
+            new Name("lock"),
+            List.of(Lock.KIND),
+            new StructureSolver(Lock.KIND, LockStructure::read)));
     BridgeTool.register(registry);
     WallTool.register(registry);
     TunnelTool.register(registry);

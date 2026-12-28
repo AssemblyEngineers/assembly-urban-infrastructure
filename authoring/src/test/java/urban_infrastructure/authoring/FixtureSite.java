@@ -259,6 +259,20 @@ final class FixtureSite {
     return solved;
   }
 
+  /// The blocks of the cells that differ from the world as it was made, by their positions.
+  Map<Position, String> changes() {
+    var changes = new HashMap<Position, String>();
+    var as = new HashMap<>(built);
+    built.clear();
+    as.forEach((at, state) -> {
+      if (!state.block().equals(block(at))) {
+        changes.put(at, state.block());
+      }
+    });
+    built.putAll(as);
+    return changes;
+  }
+
   /// Puts a block at a cell, in place of what a plan or the design of the world had there.
   void put(Position at, BlockState block) {
     built.remove(at);

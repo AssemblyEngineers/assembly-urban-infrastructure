@@ -395,7 +395,9 @@ record StructureChanges(
   }
 
   /// The block at a cell that the plan leaves on nothing, to take with it, or none where somebody
-  /// built it, since the structure takes no block that is not its own.
+  /// built it, since the structure takes no block that is not its own. A structure that
+  /// [spares][StructureDesign#sparesOthers] the blocks of other elements takes none of those
+  /// either.
   private static Optional<BlockState> goingWithItsSupport(
       StructureContext context, StructureRecord record, Position at) {
     BlockState there = context.captured(at).orElseThrow();
@@ -403,7 +405,11 @@ record StructureChanges(
         context.natural().test(there.block())
             && (!VanillaTraits.logs().contains(there.block())
                 || StructureClearing.grew(context, record, at));
-    return natural ? Optional.of(there) : Optional.empty();
+    boolean spared =
+        natural
+            && context.design().sparesOthers()
+            && !context.problem().builders(List.of(at)).isEmpty();
+    return natural && !spared ? Optional.of(there) : Optional.empty();
   }
 
   /// The cells that the plan takes a block from and sets no part of the structure in: those it

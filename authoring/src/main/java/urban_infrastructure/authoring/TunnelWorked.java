@@ -160,6 +160,10 @@ final class TunnelWorked {
       }
       try {
         HostSlots file = HostSlots.read(element.dataFile(solved));
+        // A tunnel that was taken out has no line, and nothing of it says how the next one reaches.
+        if (file.line() == null) {
+          return Optional.empty();
+        }
         boolean same =
             Solved.sameDesign(
                 element.dataFile(solved),

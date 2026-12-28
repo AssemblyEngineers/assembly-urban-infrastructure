@@ -48,6 +48,9 @@ public final class Tunnel {
   /// @param structure an element of the kind `tunnel`
   public static SolvedInputs inputs(Element structure) {
     SolvedInputs inputs = StructureMembers.inputs(KIND, structure);
+    if (StructureMembers.removed(structure)) {
+      return inputs;
+    }
     Name crosses = CROSSES.name();
     if (structure.has(crosses)) {
       for (int i = 0; i < structure.count(crosses); i++) {

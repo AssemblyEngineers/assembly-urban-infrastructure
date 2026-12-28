@@ -30,9 +30,12 @@ import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.authoring.api.StoreFile;
+import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
+import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.authoring.check.CheckReport;
 import urban_infrastructure.authoring.check.CheckRequest;
@@ -44,7 +47,8 @@ import urban_infrastructure.authoring.check.StructureCheck;
 ///
 /// ```java
 /// registry.solver(
-///     new SolverDeclaration(new Name("wall"), List.of(WALL), new StructureSolver(Wall::read)));
+///     new SolverDeclaration(
+///         new Name("wall"), List.of(WALL), new StructureSolver(WALL, Wall::read)));
 /// ```
 ///
 /// The design is read over the ground as it was before the structure, which [StructureRecord] keeps
@@ -52,6 +56,12 @@ import urban_infrastructure.authoring.check.StructureCheck;
 /// kind's own refusals, given its water, and [StructureChanges] plans what is cleared and what is
 /// given back. The independent [check][StructureCheck] then looks at the finished cells. Only a
 /// structure that passes is written, with its formation.
+///
+/// A structure that the design [takes out][StructureMembers#REMOVE] is none of this: nothing is
+/// laid, and every cell that the record holds is given back as it was before the structure. Neither
+/// the design of the kind nor the carried element is read, so that a structure whose type or kit is
+/// broken or gone can still be taken out. A structure that stands and carries an element which is
+/// taken out stops.
 ///
 /// Where the element carries another, the solve itself works out that element's deck and keeps the
 /// structure off it, so that no kind can leave it out. A cell of that deck that the element holds
@@ -61,15 +71,33 @@ import urban_infrastructure.authoring.check.StructureCheck;
 /// its lowerer reads its solved file with that formation. The solve puts ground back where the
 /// structure built before, so the lowerer's roles for `Solved.read` include one of class `EARTH`.
 public final class StructureSolver implements Solver {
-  private static final int REVISION = 1;
+  static final int REVISION = 1;
 
+  private final Optional<Name> kind;
   private final BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read;
 
-  /// A solver of one kind.
+  /// A solver of one kind, which takes a structure out without reading its design.
   ///
+  /// @param kind the name of the kind
   /// @param read reads the design of the solve's target over the world as it was before it, and
   ///   throws `earthworks.authoring.Refusal` where the design cannot be built
+  public StructureSolver(
+      Name kind, BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read) {
+    this(Optional.of(Objects.requireNonNull(kind, "a solver needs the name of its kind")), read);
+  }
+
+  /// A solver of one kind that it does not name. To take a structure out it reads the design, for
+  /// the [inputs][StructureDesign#inputs] that the solved file is bound to, so a design that cannot
+  /// be read keeps the structure in the world.
+  ///
+  /// @param read as in the other constructor
   public StructureSolver(BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read) {
+    this(Optional.empty(), read);
+  }
+
+  private StructureSolver(
+      Optional<Name> kind, BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read) {
+    this.kind = kind;
     this.read = Objects.requireNonNull(read, "a solver needs the design of its kind");
   }
 
@@ -94,6 +122,12 @@ public final class StructureSolver implements Solver {
   private Outcome attempt(Followers followers, Followers.Met met) {
     Problem problem = followers.seen();
     try {
+      if (TakeOut.removed(problem.element())) {
+        return new TakeOut(kind, takenOutInputs(problem), problem).solve(followers, met);
+      }
+      if (TakeOut.carriesRemoved(problem)) {
+        return carriesRemoved(problem);
+      }
       StructureRecord record = StructureRecord.open(problem);
       SnapshotWorld before = HostBlocks.over(problem, record.before());
       StructureDesign design =
@@ -120,6 +154,35 @@ public final class StructureSolver implements Solver {
       Member line = carries ? StructureMembers.CARRIES : StructureMembers.PATH;
       return stopped(problem, unwritable.getMessage(), line);
     }
+  }
+
+  /// What the solved file of a structure that is taken out is bound to.
+  private SolvedInputs takenOutInputs(Problem problem) {
+    if (kind.isPresent()) {
+      return StructureMembers.inputs(kind.get(), problem.element());
+    }
+    StructureDesign design =
+        given(read.apply(problem, problem.world()), "the function that reads the design");
+    return given(design.inputs(), "StructureDesign.inputs()");
+  }
+
+  private Stopped carriesRemoved(Problem problem) {
+    Element structure = problem.element();
+    String word = kind.map(Name::text).orElse("structure");
+    String name = structure.name().text();
+    String reason =
+        "The "
+            + word
+            + " "
+            + name
+            + " carries "
+            + structure.element(StructureMembers.CARRIES.name()).text()
+            + ", which is taken out of the world. Take "
+            + name
+            + " out too, with `"
+            + StructureMembers.REMOVE.name().text()
+            + " = yes`.";
+    return stopped(problem, reason, StructureMembers.CARRIES);
   }
 
   /// A new record of the element, for a design that has been read.
@@ -320,7 +383,7 @@ public final class StructureSolver implements Solver {
 
   /// One answer: the solved file, the formation beside it, the store that is bound to the file and
   /// the edits of the design that the kind wants.
-  private static Solution solution(
+  static Solution solution(
       String summary,
       ByteBuffer file,
       ByteBuffer formation,

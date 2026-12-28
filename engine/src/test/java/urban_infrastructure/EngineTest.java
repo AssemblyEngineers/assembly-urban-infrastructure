@@ -11,6 +11,7 @@ import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.SettingsDeclaration;
+import org.assemblyengine.extension.api.TakeOutDeclaration;
 import org.junit.jupiter.api.Test;
 
 final class EngineTest {
@@ -26,6 +27,23 @@ final class EngineTest {
         settings.members());
     assertFacts(settings, 0, "Clearance over roads", 4);
     assertFacts(settings, 1, "Clearance over water", 6);
+  }
+
+  /// The ground role is what a take-out writes, so listing it would leave the finding for good.
+  @Test
+  void keepsAStructureFromBeingDeletedWhileABlockOfItStillStands() {
+    TakeOutDeclaration takeOut = registered().takeOuts().getFirst();
+
+    assertEquals(new Name("remove"), takeOut.member());
+    assertEquals("yes", takeOut.value());
+    assertEquals(
+        List.of(
+            StructureRoles.BODY,
+            StructureRoles.SURFACE,
+            StructureRoles.EDGE,
+            StructureRoles.OVERLAY,
+            StructureRoles.FIXTURE),
+        takeOut.roles());
   }
 
   private static void assertFacts(
@@ -47,26 +65,9 @@ final class EngineTest {
   }
 
   private static SettingsDeclaration registeredSettings() {
-    var kinds = new ArrayList<String>();
-    var registered = new ArrayList<SettingsDeclaration>();
-    var registry =
-        (Registry)
-            Proxy.newProxyInstance(
-                Registry.class.getClassLoader(),
-                new Class<?>[] {Registry.class},
-                (_, method, arguments) -> {
-                  switch (method.getName()) {
-                    case "settings" -> registered.add((SettingsDeclaration) arguments[0]);
-                    case "elementKind" -> kinds.add(((ElementKind) arguments[0]).name().text());
-                    case "role", "report" -> {}
-                    default -> throw new AssertionError(method);
-                  }
-                  return null;
-                });
+    Registered registered = registered();
 
-    new Engine().register(registry);
-
-    assertEquals(1, registered.size());
+    assertEquals(1, registered.settings().size());
     assertEquals(
         List.of(
             "bridge_type",
@@ -78,7 +79,36 @@ final class EngineTest {
             "fixtures",
             "tunnel",
             "lock"),
-        kinds);
-    return registered.getFirst();
+        registered.kinds());
+    return registered.settings().getFirst();
+  }
+
+  private record Registered(
+      List<String> kinds, List<SettingsDeclaration> settings, List<TakeOutDeclaration> takeOuts) {}
+
+  private static Registered registered() {
+    var kinds = new ArrayList<String>();
+    var settings = new ArrayList<SettingsDeclaration>();
+    var takeOuts = new ArrayList<TakeOutDeclaration>();
+    var registry =
+        (Registry)
+            Proxy.newProxyInstance(
+                Registry.class.getClassLoader(),
+                new Class<?>[] {Registry.class},
+                (_, method, arguments) -> {
+                  switch (method.getName()) {
+                    case "settings" -> settings.add((SettingsDeclaration) arguments[0]);
+                    case "takeOut" -> takeOuts.add((TakeOutDeclaration) arguments[0]);
+                    case "elementKind" -> kinds.add(((ElementKind) arguments[0]).name().text());
+                    case "role", "report" -> {}
+                    default -> throw new AssertionError(method);
+                  }
+                  return null;
+                });
+
+    new Engine().register(registry);
+
+    assertEquals(1, takeOuts.size());
+    return new Registered(kinds, settings, takeOuts);
   }
 }

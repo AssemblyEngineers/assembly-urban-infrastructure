@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
@@ -171,7 +172,7 @@ final class BridgeSite {
   }
 
   Outcome solve() {
-    return new StructureSolver(BridgeStructure::read).solve(problem(), null);
+    return new StructureSolver(Bridge.KIND, BridgeStructure::read).solve(problem(), null);
   }
 
   Solution solved() {
@@ -212,11 +213,25 @@ final class BridgeSite {
 
   /// Writes into the world what the plan of an accepted solve writes.
   void build(Solved solved) {
+    build(solved, _ -> true);
+  }
+
+  /// Writes what a plan writes in the cells that `applied` takes, as a plan applied in part.
+  void build(Solved solved, Predicate<Position> applied) {
     var laid = solved.cells().stream().filter(cell -> cell.expected() == null).toList();
-    var lowered = (Lowered) asLowered(StructureForms.forms(solved.line().sweep(), laid));
-    lowered.cells().forEach((at, cell) -> cell.part().ifPresent(part -> write(at, cell.state())));
+    // A bridge that is taken out has no line, and lays nothing.
+    if (solved.line() != null) {
+      var lowered = (Lowered) asLowered(StructureForms.forms(solved.line().sweep(), laid));
+      lowered
+          .cells()
+          .forEach((at, cell) -> {
+            if (applied.test(at)) {
+              cell.part().ifPresent(part -> write(at, cell.state()));
+            }
+          });
+    }
     for (SolvedCell cell : solved.cells()) {
-      if (cell.expected() == null) {
+      if (cell.expected() == null || !applied.test(cell.at())) {
         continue;
       }
       assert state(cell.at()).block().equals(cell.expected().block()) : cell.at();

@@ -61,6 +61,9 @@ import urban_infrastructure.authoring.check.StructureCheck;
 /// them, [StructureWater] says which of their blocks hold water, [FixtureChanges] plans what else
 /// changes, and the independent [check][StructureCheck] looks at the finished cells. The ground
 /// history is that of every structure, so parts that move give back what they covered.
+///
+/// Fixtures that are [taken out][StructureMembers#REMOVE], and those whose host is, lay nothing and
+/// give back every cell that their history holds.
 final class FixtureSolver implements Solver {
   private static final int REVISION = 1;
 
@@ -76,6 +79,9 @@ final class FixtureSolver implements Solver {
   @Override
   public Outcome solve(Problem problem, Job job) {
     try {
+      if (TakeOut.removed(problem.element()) || TakeOut.carriesRemoved(problem)) {
+        return takeOut(problem);
+      }
       Map<Position, BlockState> held = heldByHost(problem);
       var first = new Reached();
       Outcome outcome = solve(as(problem, held), held.keySet(), first);
@@ -90,6 +96,82 @@ final class FixtureSolver implements Solver {
       Name line = (carries ? StructureMembers.CARRIES : StructureMembers.PATH).name();
       return stopped(problem, unwritable.getMessage(), line);
     }
+  }
+
+  /// Gives back what the fixtures built. The solved file of their host is read only for the cells
+  /// that the host's own plan writes, which are not for the fixtures to write as well.
+  private static Solution takeOut(Problem problem) {
+    Map<Position, BlockState> held = heldByHost(problem);
+    Problem shown = as(problem, held);
+    StructureRecord record = StructureRecord.ofFixtures(shown);
+    SnapshotWorld before = record.before();
+    Map<Position, BlockState> hosts = FixtureSpots.written(shown);
+    hosts.putAll(held);
+    var world =
+        new FixtureWorld(
+            record.beforeItsWater(),
+            NaturalGround.read(shown),
+            hosts,
+            Set.of(),
+            taken -> stranded(shown, record, before, taken),
+            under -> givesWay(shown, record, before, under),
+            new TreeSet<>(FixtureChanges.ORDER));
+
+    var nothing = new Lowered(Map.of(), Map.of());
+    FixtureChanges emptied =
+        FixtureChanges.of(shown, world, StructureRecord.ofFixtures(shown), Map.of(), Set.of());
+    StructureWater.Water water =
+        StructureWater.of(
+            at -> StructureBlocks.block(before, at),
+            record,
+            nothing,
+            emptied.asWaterFindsThem(),
+            Map.of());
+    FixtureChanges changes = FixtureChanges.of(shown, world, record, Map.of(), water.flooded());
+
+    Element element = problem.element();
+    ByteBuffer formation = TakeOut.formation(record);
+    ByteBuffer file =
+        SolvedWriter.write(
+            REVISION,
+            Fixtures.inputs(element),
+            formation,
+            (SolvedLine) null,
+            changes.cells(),
+            List.of());
+    String summary =
+        takenOut(element, changes.cells())
+            + StructureBlocks.unsupported(Reread.captured(shown), changes.unsupported());
+    return new Solution(
+        StructureMembers.SOLVED.name(),
+        file,
+        summary,
+        List.of(),
+        List.of(record.encode(file)),
+        List.of(),
+        List.of(new SolvedMember(StructureMembers.FORMATION.name(), formation)));
+  }
+
+  private static String takenOut(Element element, List<SolvedCell> cells) {
+    boolean itself = TakeOut.removed(element);
+    String why =
+        itself
+            ? ""
+            : " with "
+                + element.element(StructureMembers.CARRIES.name()).text()
+                + ", which is taken out";
+    String taken = "Takes out the fixtures " + element.name().text() + why + ": ";
+    long blocks = TakeOut.goingBack(cells);
+    if (blocks == 0) {
+      return taken + "there is nothing to give back.";
+    }
+    String back = TakeOut.blocksGoing(blocks) + " back to what was there before them.";
+    return itself
+        ? taken
+            + back
+            + " Once the plan is applied and one more solve writes nothing, the element can be"
+            + " deleted."
+        : taken + back;
   }
 
   /// What a solve has placed.

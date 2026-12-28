@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import org.assemblyengine.authoring.api.DesignEdit;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.lowering.Form;
@@ -178,6 +179,18 @@ public abstract class StructureDesign {
   ///
   /// @param filled the cells of parts that the game would fill with water
   void requireWater(Lowered lowered, Set<Position> filled) {}
+
+  /// The member that a refusal about the whole structure points at.
+  StopSubject source() {
+    return line().source();
+  }
+
+  /// Whether a block that another element's plan built stays when what it stands on goes, though it
+  /// is natural ground by its name. A structure that keeps a carried road off itself needs no such
+  /// rule.
+  boolean sparesOthers() {
+    return false;
+  }
 
   /// What a person can do about a water source that the structure would let pour out.
   ///

@@ -136,7 +136,7 @@ final class LockSite {
   }
 
   Outcome solve() {
-    return new StructureSolver(LockStructure::read).solve(problem(), null);
+    return new StructureSolver(Lock.KIND, LockStructure::read).solve(problem(), null);
   }
 
   Solution solved() {
@@ -197,6 +197,17 @@ final class LockSite {
   void dig() {
     channels.replaceAll(
         (_, one) -> new Channel(one.points(), one.width(), one.level(), one.depth(), true));
+  }
+
+  /// The block of every cell that differs from the world as the site makes it, by its position.
+  Map<Position, BlockState> changes() {
+    var changes = new LinkedHashMap<Position, BlockState>();
+    built.forEach((at, state) -> {
+      if (!state.equals(made(at))) {
+        changes.put(at, state);
+      }
+    });
+    return changes;
   }
 
   BlockState now(Position at) {

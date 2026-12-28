@@ -24,11 +24,15 @@ public final class LockForms {
 
   private LockForms() {}
 
-  /// @param line the line of the solved file, with the gates' slots and their places
+  /// @param line the line of the solved file, with the gates' slots and their places, or null for a
+  ///   lock that is taken out
   /// @param cells the cells that the lock sets and clears
   public static List<Form> forms(SolvedLine line, List<SolvedCell> cells) {
     List<Form> forms = new ArrayList<Form>();
     StructureForms.add(forms, cells);
+    if (line == null) {
+      return forms;
+    }
     List<Slot> slots = line.sweep().slots();
     for (int i = 0; i < slots.size(); i++) {
       List<SolvedSlotPoint> points = line.points(i);

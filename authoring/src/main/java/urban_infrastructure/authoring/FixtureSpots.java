@@ -390,6 +390,31 @@ record FixtureSpots(
         corners, radii, stations, first, last, spots, host, still, roadway, source);
   }
 
+  /// What the solved file of the host writes, a block or air at each cell, so that fixtures which
+  /// are taken out leave those cells to the host. Empty where the element carries nothing, and
+  /// where the host's file cannot be read.
+  static Map<Position, BlockState> written(Problem problem) {
+    var written = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);
+    Element element = problem.element();
+    if (!element.has(CARRIES)) {
+      return written;
+    }
+    Name host = element.element(CARRIES);
+    try {
+      Optional<HostSlots> saved = saved(problem, host);
+      if (saved.isPresent()) {
+        var air = new BlockState("minecraft:air", Map.of());
+        for (SolvedCell cell : saved.get().cells()) {
+          written.put(cell.at(), cell.part() == null ? air : cell.part().content());
+        }
+        written.putAll(blocks(lowered(problem, host, saved.get())));
+      }
+    } catch (Refusal unreadable) {
+      // Only the cells that the file does give can be left to the host.
+    }
+    return written;
+  }
+
   /// The block that the host of the slot takes out of each cell that it empties one by one.
   static Map<Position, BlockState> taken(Problem problem) {
     var taken = new TreeMap<Position, BlockState>(FixtureChanges.ORDER);

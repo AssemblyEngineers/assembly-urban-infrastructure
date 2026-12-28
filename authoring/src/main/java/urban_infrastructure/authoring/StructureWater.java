@@ -208,7 +208,7 @@ final class StructureWater {
             + StructureBlocks.told(spill.into())
             + ". "
             + context.design().spillAdvice(spill.part());
-    throw new Refusal(reason, new Box(spill.at(), spill.at())).at(context.design().line().source());
+    throw new Refusal(reason, new Box(spill.at(), spill.at())).at(context.design().source());
   }
 
   /// The first cell that a source could pour into: one beside it or under it that holds air,

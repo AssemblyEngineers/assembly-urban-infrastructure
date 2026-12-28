@@ -1,6 +1,7 @@
 package urban_infrastructure;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -45,6 +46,7 @@ final class StructureMembersTest {
             "type",
             "kit",
             "section",
+            "remove",
             "solved"),
         members.stream().map(member -> member.name().text()).toList());
     for (Member member : members) {
@@ -64,10 +66,12 @@ final class StructureMembersTest {
             Member.Type.ELEMENT,
             Member.Type.DATA_FILE,
             Member.Type.NAME,
+            Member.Type.CHOICE,
             Member.Type.DATA_FILE),
         members.stream().map(Member::type).toList());
     assertEquals(Member.DataFileKind.KIT, members.get(10).dataFileKind());
-    assertEquals(Member.DataFileKind.SOLVED, members.get(12).dataFileKind());
+    assertEquals(List.of("no", "yes"), members.get(12).choices());
+    assertEquals(Member.DataFileKind.SOLVED, members.get(13).dataFileKind());
     assertEquals(Member.LocalNames.Use.OPEN, members.get(11).names().orElseThrow().use());
     assertEquals(List.of(new Member(new Name("box"), Member.Type.BOX)), members.get(8).fields());
     assertEquals(new Read.OfDigest(new Name("carries")), StructureMembers.CARRIED);
@@ -145,6 +149,31 @@ final class StructureMembersTest {
     assertEquals(digest(3), inputs.digest(2));
   }
 
+  /// A type, a kit or a carried element that is broken or gone is not asked for, so that it does
+  /// not keep the structure in the world.
+  @Test
+  void solvesAStructureThatIsTakenOutFromItsOwnMembersAlone() {
+    Element removed = structure(true, true);
+
+    for (SolvedInputs inputs :
+        List.of(
+            StructureMembers.inputs(KIND, removed),
+            Bridge.inputs(removed),
+            Tunnel.inputs(removed),
+            Lock.inputs(removed),
+            Fixtures.inputs(removed))) {
+      assertEquals(digest(1), inputs.own(), inputs.kind().text());
+      assertEquals(0, inputs.size(), inputs.kind().text());
+    }
+  }
+
+  @Test
+  void takesOutOnlyAStructureThatSaysYes() {
+    assertTrue(StructureMembers.removed(structure(true, true)));
+    assertFalse(StructureMembers.removed(structure(true, false)));
+    assertFalse(StructureMembers.removed(structure(false, false)));
+  }
+
   @Test
   void theFixturesFormDescribesBothDefaultsAndKeepsRoadWithinAvailable() {
     var declarations = Fixtures.kind().presentation().members();
@@ -214,13 +243,19 @@ final class StructureMembersTest {
 
   /// An element with nothing solved, whose digests are told apart by their bytes.
   private static Element structure(boolean carries) {
+    return structure(carries, false);
+  }
+
+  /// The same element, which writes `remove = yes` where it is removed.
+  private static Element structure(boolean carries, boolean removed) {
     return (Element)
         Proxy.newProxyInstance(
             Element.class.getClassLoader(),
             new Class<?>[] {Element.class},
             (_, method, arguments) ->
                 switch (method.getName()) {
-                  case "has" -> carries;
+                  case "has" -> ((Name) arguments[0]).text().equals("remove") ? removed : carries;
+                  case "choice" -> 1;
                   case "digest" -> digest(1);
                   case "digestOf" -> digest(((Name) arguments[0]).text().equals("type") ? 4 : 2);
                   case "dataFileDigest" -> digest(3);

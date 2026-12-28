@@ -112,6 +112,9 @@ final class StructureRecord {
   /// Whether this is the record [#ofFixtures].
   private final boolean fixtures;
 
+  /// Whether this is the record [#ofTakeOut], which gives ground back where water runs over it.
+  private final boolean takesOut;
+
   /// The water at each cell of the element's own where it took the place of a block, which the
   /// history is shown the first block of.
   private final Map<Position, BlockState> filled = new HashMap<>();
@@ -149,10 +152,11 @@ final class StructureRecord {
   private final Map<Position, BlockState> followed = new HashMap<>();
 
   private StructureRecord(
-      Problem problem, List<String> replaceable, boolean fixtures, boolean runs) {
+      Problem problem, List<String> replaceable, boolean fixtures, boolean runs, boolean takesOut) {
     this.problem = problem;
     this.replaceable = replaceable;
     this.fixtures = fixtures;
+    this.takesOut = takesOut;
     Set<Position> written = claimed(problem);
     Optional<HostSlots> last = lastSolved(problem);
     Optional<Map<Position, Part>> lastParts =
@@ -214,7 +218,7 @@ final class StructureRecord {
     replaceable.addAll(more);
     replaceable.add(SupportBlocks.BEDROCK);
     replaceable.addAll(TwoBlockPlants.DRY);
-    return new StructureRecord(problem, List.copyOf(replaceable), false, false);
+    return new StructureRecord(problem, List.copyOf(replaceable), false, false, false);
   }
 
   /// The record of a structure that water may run through once it is built, and whose slots parts
@@ -223,11 +227,26 @@ final class StructureRecord {
   ///
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
   static StructureRecord ofRunningWater(Problem problem, List<String> more) {
+    return running(problem, more, false);
+  }
+
+  private static StructureRecord running(Problem problem, List<String> more, boolean takesOut) {
     var replaceable = new ArrayList<String>(SupportBlocks.WATER);
     replaceable.addAll(more);
     replaceable.add(SupportBlocks.BEDROCK);
     replaceable.addAll(TwoBlockPlants.DRY);
-    return new StructureRecord(problem, List.copyOf(replaceable), false, true);
+    return new StructureRecord(problem, List.copyOf(replaceable), false, true, takesOut);
+  }
+
+  /// The record of a structure that the design takes out. It is that of [#ofRunningWater], so that
+  /// water which runs in a cell that the structure kept empty stops nothing, and it gives that cell
+  /// back as it was before the structure.
+  ///
+  /// @param more what the kind writes over beside natural ground, as [StructureDesign#replaces]
+  ///   gives
+  /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
+  static StructureRecord ofTakeOut(Problem problem, List<String> more) {
+    return running(problem, more, true);
   }
 
   /// The record of fixtures, whose parts stand in the place of no water. A part that is broken in
@@ -235,7 +254,7 @@ final class StructureRecord {
   ///
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
   static StructureRecord ofFixtures(Problem problem) {
-    return new StructureRecord(problem, List.copyOf(TwoBlockPlants.DRY), true, false);
+    return new StructureRecord(problem, List.copyOf(TwoBlockPlants.DRY), true, false, false);
   }
 
   /// The ground history of any element that this extension solves, in its own store beside its
@@ -579,10 +598,7 @@ final class StructureRecord {
   private void follow(Position at) {
     BlockState bare = filled.get(at);
     if (bare != null) {
-      // Water that flows is not there to give back.
-      if (givesWay(history.originalBlock(at))) {
-        followed.put(at, bare.property("level", "0").equals("0") ? WATER : AIR);
-      }
+      followFilled(at, bare);
       return;
     }
     Optional<BlockState> there = StructureBlocks.block(problem.world(), at);
@@ -604,6 +620,36 @@ final class StructureRecord {
     } else if (moved) {
       followed.put(at, claimed);
     }
+  }
+
+  /// Follows a claimed cell where water took the place of a block. Water that flows is not there to
+  /// give back, and a take-out writes what was there in spite of it.
+  private void followFilled(Position at, BlockState bare) {
+    if (givesWay(history.originalBlock(at)) && !(takesOut && flows(bare))) {
+      followed.put(at, bare.property("level", "0").equals("0") ? WATER : AIR);
+    }
+  }
+
+  /// Whether a block is water that runs from a source, and no source.
+  private static boolean flows(BlockState state) {
+    return state.block().equals(WATER.block()) && !state.property("level", "0").equals("0");
+  }
+
+  /// The air that a take-out writes where water runs in a cell that held air before the structure.
+  /// The history is shown air there already, so it restores nothing and is told of no write, which
+  /// would keep the cell for good.
+  private Stream<GroundHistory.Restoration> airWhereWaterRan(GroundHistory.Changes changes) {
+    Set<Position> given =
+        changes.restorations().stream()
+            .map(GroundHistory.Restoration::cell)
+            .collect(Collectors.toSet());
+    return filled.keySet().stream()
+        .filter(at -> flows(filled.get(at)) && !set.contains(at) && !given.contains(at))
+        .filter(at -> SupportBlocks.AIR.contains(history.originalBlock(at)))
+        .map(at -> {
+          var air = new BlockState(history.originalBlock(at), Map.of());
+          return new GroundHistory.Restoration(at, air, air);
+        });
   }
 
   /// Whether fixtures ask a block for its water though the history accepts it as it is. A post that
@@ -1212,8 +1258,9 @@ final class StructureRecord {
   GroundHistory.Changes finish() {
     List<GroundHistory.Restoration> sunk = writeGroundThatWaterTook();
     GroundHistory.Changes changes = history.finish();
+    Stream<GroundHistory.Restoration> ran = takesOut ? airWhereWaterRan(changes) : Stream.of();
     return new GroundHistory.Changes(
-        Stream.concat(changes.restorations().stream(), sunk.stream())
+        Stream.concat(Stream.concat(changes.restorations().stream(), sunk.stream()), ran)
             .map(back ->
                 new GroundHistory.Restoration(
                     back.cell(),

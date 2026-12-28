@@ -65,6 +65,9 @@ public final class Lock {
   /// @param structure an element of the kind `lock`
   public static SolvedInputs inputs(Element structure) {
     SolvedInputs inputs = StructureMembers.inputs(KIND, structure);
+    if (StructureMembers.removed(structure)) {
+      return inputs;
+    }
     if (structure.has(UPPER.name())) {
       inputs.with(UPPER.name(), structure.digestOf(UPPER.name()));
     }

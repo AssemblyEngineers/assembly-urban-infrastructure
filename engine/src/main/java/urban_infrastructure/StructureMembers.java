@@ -86,6 +86,13 @@ public final class StructureMembers {
   /// [Element#elementOrDefault], since the design can leave it out.
   public static final Member TYPE = Member.optional(new Name("type"), Member.Type.ELEMENT);
 
+  /// Whether the structure is taken out of the world, `yes`, the word at 1, or stands as the design
+  /// says, `no`. The solve of a structure that is taken out lays nothing and gives back what the
+  /// cells of the structure held before it. A component with a solver of its own has to do the same
+  /// for it, and [#inputs] then counts the structure's own members alone. See [#removed].
+  public static final Member REMOVE =
+      Member.optional(Member.choice(new Name("remove"), "no", "yes"));
+
   /// The file the solver saves its answer in. A design cannot write it.
   public static final Member SOLVED = Member.solvedDataFile(new Name("solved"));
 
@@ -134,6 +141,7 @@ public final class StructureMembers {
     addLine(declarations);
     addLimits(declarations);
     addLook(declarations, defaultKit, defaultType);
+    addRemove(declarations);
     return declarations;
   }
 
@@ -178,15 +186,43 @@ public final class StructureMembers {
   /// this gives. The solver and the lowerer both call this, so they cannot disagree about which
   /// inputs count.
   ///
+  /// A structure that is taken out is solved from its own members alone, so that a type or a kit
+  /// that is broken or gone does not keep it in the world.
+  ///
   /// @param kind the name of the structure's kind
   /// @param structure an element of a kind declared with these members, [#CARRIED] and [#TYPED]
   public static SolvedInputs inputs(Name kind, Element structure) {
     var inputs = new SolvedInputs(kind, structure.digest());
+    if (removed(structure)) {
+      return inputs;
+    }
     inputs.with(TYPE.name(), structure.digestOf(TYPE.name()));
     if (structure.has(CARRIES.name())) {
       inputs.with(CARRIES.name(), structure.digestOf(CARRIES.name()));
     }
     return inputs.with(KIT.name(), structure.dataFileDigest(KIT.name()));
+  }
+
+  /// Whether the design asks for the structure to be taken out of the world.
+  ///
+  /// @param structure an element of a kind that declares [#REMOVE]
+  public static boolean removed(Element structure) {
+    return structure.has(REMOVE.name()) && structure.choice(REMOVE.name()) == 1;
+  }
+
+  /// The member that takes the structure out, which the roles of its blocks name in the take-out
+  /// that [Engine] registers.
+  static void addRemove(List<Declaration> declarations) {
+    declarations.add(
+        REMOVE.withPresentation(
+            facts(
+                    "Take out",
+                    "Gives the ground back as it was before the structure. Set it to yes, solve,"
+                        + " plan and apply, and then the element can be deleted.")
+                .choice("no", "No", "The structure is built as the design says.")
+                .choice("yes", "Yes", "The next solve takes the structure out of the world.")
+                .defaultValue("no")
+                .build()));
   }
 
   /// The members that say which line the structure follows.

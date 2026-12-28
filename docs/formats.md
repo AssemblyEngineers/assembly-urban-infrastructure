@@ -199,8 +199,9 @@ data cannot be saved.
 
 ### Line
 
-A flag says whether the structure has a line. The kinds that only set cells of their own have none.
-With the flag come these fields:
+A flag says whether the structure has a line. The kinds that only set cells of their own have none,
+and nor does a structure that is [taken out](../README.md#taking-a-structure-out), whose file holds
+only the cells that are given back. With the flag come these fields:
 
 | Field | Type | Meaning |
 | --- | --- | --- |

@@ -10,6 +10,7 @@ import org.assemblyengine.extension.api.MemberPresentation.Group;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.SettingsDeclaration;
+import org.assemblyengine.extension.api.TakeOutDeclaration;
 
 /// The entry the Engine loads for Urban Infrastructure. It registers the site settings, the kinds
 /// of structure type and the kinds `bridge`, `wall`, `fixtures`, `tunnel` and `lock`.
@@ -33,6 +34,22 @@ public final class Engine implements Component {
     Fixtures.register(registry);
     Tunnel.register(registry);
     Lock.register(registry);
+    registry.takeOut(takeOut());
+  }
+
+  /// Keeps the element of a structure that still stands from being deleted, which would leave its
+  /// blocks in the world with nothing to take them out by. The ground role is not listed: it holds
+  /// the ground that a solve gives back, which is no part of a structure.
+  private static TakeOutDeclaration takeOut() {
+    return new TakeOutDeclaration(
+        StructureMembers.REMOVE.name(),
+        "yes",
+        List.of(
+            StructureRoles.BODY,
+            StructureRoles.SURFACE,
+            StructureRoles.EDGE,
+            StructureRoles.OVERLAY,
+            StructureRoles.FIXTURE));
   }
 
   /// Declares the room a structure leaves over what it crosses, the same for every structure of a

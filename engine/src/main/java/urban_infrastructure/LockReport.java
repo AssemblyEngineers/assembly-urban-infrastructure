@@ -18,6 +18,10 @@ final class LockReport implements ReportContributor {
   public Report contribute(Element lock, Facet planned, Facet replaced) {
     TreeMap<String, Report> report = new TreeMap<String, Report>();
     TakenCells.count(planned, replaced, report);
+    // A lock that is taken out has no gates to speak of.
+    if (StructureMembers.removed(lock)) {
+      return new Report.Obj(report);
+    }
     boolean open = lock.has(Lock.GATES.name()) && lock.choice(Lock.GATES.name()) == 1;
     report.put("gates", new Report.Str(open ? "none" : "solid"));
     if (open) {

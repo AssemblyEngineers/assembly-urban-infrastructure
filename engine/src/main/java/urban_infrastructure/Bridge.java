@@ -88,6 +88,9 @@ public final class Bridge {
   /// @param structure an element of the kind `bridge`
   public static SolvedInputs inputs(Element structure) {
     SolvedInputs inputs = StructureMembers.inputs(KIND, structure);
+    if (StructureMembers.removed(structure)) {
+      return inputs;
+    }
     Name crosses = CROSSES.name();
     if (structure.has(crosses)) {
       for (int i = 0; i < structure.count(crosses); i++) {
@@ -226,7 +229,11 @@ public final class Bridge {
     public Report contribute(Element structure, Facet planned, Facet replaced) {
       TreeMap<String, Report> report = new TreeMap<String, Report>();
       try {
-        supports(solved(structure).line().supports(), report);
+        SolvedLine line = solved(structure).line();
+        // A bridge that is taken out has no supports to count.
+        if (line != null) {
+          supports(line.supports(), report);
+        }
       } catch (LoweringRefusal unsolved) {
         // The plan calls this after the lowerer read the same file, so there is nothing to refuse.
         return new Report.Obj(report);

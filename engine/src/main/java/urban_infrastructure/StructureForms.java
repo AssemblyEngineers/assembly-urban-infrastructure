@@ -45,9 +45,16 @@ public final class StructureForms {
   /// [#forms(Form.Sweep, List)], and a `Form.Carrier` for each box in which the structure holds up
   /// the element its member `carries` names.
   ///
+  /// The file of a structure that is taken out has no line, and its forms are its cells alone.
+  ///
   /// @param structure the element the file was read for
-  /// @param solved its solved file, which has a line
+  /// @param solved its solved file
   public static List<Form> forms(Element structure, Solved solved) {
+    if (solved.line() == null) {
+      var forms = new ArrayList<Form>();
+      add(forms, solved.cells());
+      return forms;
+    }
     List<Form> forms = forms(solved.line().sweep(), solved.cells());
     if (solved.carried().size() > 0) {
       // The reader takes boxes only beside an input of this member, so the structure writes it.

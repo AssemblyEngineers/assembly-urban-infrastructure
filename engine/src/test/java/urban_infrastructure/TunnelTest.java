@@ -83,6 +83,7 @@ final class TunnelTest {
             "type",
             "kit",
             "section",
+            "remove",
             "clear_width",
             "min_cover",
             "crosses",
