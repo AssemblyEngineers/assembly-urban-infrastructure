@@ -76,11 +76,12 @@ def whole(line, kinds, runtime, target, gaps=(0, 0)):
         return ground.now()
 
 
-def end_to_end(kinds, splits, runtime, target, width=5, climb=0, mound=0):
+def end_to_end(kinds, splits, runtime, target, width=5, climb=0, mound=0, line="shallow"):
     """Structures one after the other on a slant, each but the last ending at a station of `splits`,
-    built at once. `mound` raises the ground over the first joint to that many blocks above the
-    deck. A road can't climb on a slant, so one that climbs a block in `climb` runs along x."""
-    (x, z), (far_x, far_z) = LINES["axis" if climb else "shallow"][0]
+    built at once. `mound` raises the ground over the first joint of the shallow line to that many
+    blocks above the deck. A road can't climb on a slant, so one that climbs a block in `climb`
+    runs along x."""
+    (x, z), (far_x, far_z) = LINES["axis" if climb else line][0]
     pair = kinds.split("-")
 
     def deck(station):
@@ -111,7 +112,7 @@ def end_to_end(kinds, splits, runtime, target, width=5, climb=0, mound=0):
         if mound:
             in_the_way = road_blocked(ground.now(), splits[0], (far_x - x, far_z - z))
             assert not in_the_way, in_the_way[:8]
-    print("built end to end:", kinds, splits, f"width {width}, climb {climb}, mound {mound}")
+    print("built end to end:", line, kinds, splits, f"width {width}, climb {climb}, mound {mound}")
 
 
 def road_blocked(now, split, run):
@@ -260,4 +261,6 @@ JOIN_CHECKS = (
     functools.partial(end_to_end, "tunnel-bridge-tunnel", (22, 30)),
     functools.partial(end_to_end, "bridge-tunnel-bridge", (22, 30)),
     functools.partial(end_to_end, "tunnel-tunnel", (28,), mound=7),
+    # A slot of one tunnel has no place left beside the other.
+    functools.partial(end_to_end, "tunnel-tunnel", (24,), width=9, line="slant2"),
 )

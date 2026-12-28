@@ -389,6 +389,9 @@ final class SlotLayout {
     // would be placed from another column than every other.
     List<Spot> spots =
         all.stream().filter(spot -> !gone(spot.column() + move, spot.station())).toList();
+    if (spots.isEmpty()) {
+      return List.of();
+    }
     List<Integer> stations = spots.stream().map(Spot::station).toList();
     List<Long> targets = spots.stream().map(spot -> spot.column() + move).toList();
     Optional<List<Long>> whole = frame.columns.placingEach(targets, stations);
