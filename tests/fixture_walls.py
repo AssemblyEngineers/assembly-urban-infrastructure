@@ -16,6 +16,7 @@ from fixture_capture import AIR, MIN_Y, planned_cells, save_capture
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
+from fixture_tunnels import FILLED, ROADS, Ground, differences, earthwork
 from fixture_wall import cells_of_capture
 from proof import real
 from proof import terrain as t
@@ -808,6 +809,46 @@ def a_wall_follows_a_road_that_curves_and_climbs(runtime, target):
         assert not wrong, sorted(wrong.items())[:8]
 
 
+def a_wall_right_beside_a_road(runtime, target):
+    """A wall on each side of a road, one column off it, so that each footing ends under the edge of
+    the deck. The road, the walls and one earthwork that fits them solve in three orders of building,
+    ask for nothing once built, and leave the same world."""
+    road = (
+        "road road {\n  line = [[4, 0, 32], [28, 0, 32]]\n  width = 9\n"
+        '  kit = "kits/proof_road.aekit"\n}\n'
+    )
+    designs = {
+        "road": road,
+        "south": wall("south", [(8, 8, 26), (24, 8, 26)], "top = line"),
+        "north": wall("north", [(24, 8, 38), (8, 8, 38)], "top = line"),
+    }
+    built = []
+    for first in ((), ("road",), ("south", "north")):
+        with private_site(target) as site:
+            ground = Ground(runtime, site, lambda land: land.ground(lambda _x, _z: 0),
+                            chunks=(4, 4), top=40, uses=ROADS)
+            standing = ()
+            for names in filter(None, (first, tuple(designs))):
+                for name in names:
+                    if name not in standing:
+                        ground.write(designs[name], name + ".ae")
+                standing = names
+                # The bank behind each wall ends beside the road, which takes slopes of 2.
+                fitted = earthwork(low=(0, -40, 0), high=(63, 30, 63), fits=names, cut=2, fill=2)
+                ground.write(fitted, "grade.ae")
+                ground.accept()
+                ground.build(notices=FILLED, receipts=True)
+                ground.accept()
+                assert ground.plan(notices=FILLED) == {}, (first, names, "over what stands")
+            now = ground.now()
+            for z in (28, 36):
+                assert now[16, -2, z]["block"] == "minecraft:cobblestone", ("footing", first, z)
+                assert now[16, 0, z]["block"] == "minecraft:smooth_stone", ("deck", first, z)
+            built.append(now)
+    for other in built[1:]:
+        assert differences(built[0], other) == [], differences(built[0], other)[:8]
+
+
 def kind_of(block):
     """What a block of a real cut is: `ground`, `growing` or `built`."""
     if block in NATURAL or block.endswith("_ore"):
@@ -890,5 +931,6 @@ WALL_KIND_CHECKS = (
     a_wall_that_would_be_all_that_holds_water_stops,
     a_wall_under_a_road_leaves_the_road,
     a_wall_follows_a_road_that_curves_and_climbs,
+    a_wall_right_beside_a_road,
     a_wall_on_a_real_cut,
 )
