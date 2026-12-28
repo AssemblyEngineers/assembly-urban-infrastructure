@@ -1,6 +1,8 @@
 package urban_infrastructure.authoring;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -81,6 +83,24 @@ final class JoinedBridgeTest {
       }
     }
     assertTrue(solved > 120, "solved " + solved);
+  }
+
+  @Test
+  void aGuidePieceThatTheNeighborsColumnsCutOffIsLeftOut() {
+    TypeLayout layout = side("std_truss", 13, true, true).lay();
+
+    List<Position> laid = layout.cells().stream().map(SolvedCell::at).toList();
+    assertFalse(laid.contains(new Position(18, 64, 9)), "a block of the lower chord");
+    assertFalse(laid.contains(new Position(18, 71, 9)), "a block of the upper chord");
+  }
+
+  /// With the places of a slot that lie in the neighbor's columns, the rest of the slot has no one
+  /// distance to be placed from, and the solve stops.
+  @Test
+  void aPlaceOfASlotInTheNeighborsColumnsIsLeftOut() {
+    Side side = side("std_truss", 1, true, false);
+
+    assertDoesNotThrow(side::lay);
   }
 
   @Test
