@@ -491,7 +491,9 @@ def a_dam_solved_before_and_after_its_weir(runtime, target):
             inputs = with_hand_built(site, wet, {at: put})
             result = run(case.ae, site, "solve", "--stale", *inputs, expect=1)[-1]["result"]
             assert result["outcome"] == "stopped" and not result["files"], result
-            assert result["report"]["stops"][0]["box"] == {"min": list(at), "max": list(at)}
+            stops = result["report"]["stops"]
+            assert len(stops) == 1, (put, stops)
+            assert stops[0]["box"] == {"min": list(at), "max": list(at)}
         case.write("dam.ae", both, ("dam", "spill"))
         case.solve()
         applied(case, CUTS)
@@ -578,6 +580,20 @@ def a_spillway_taken_out_closes_its_dam(runtime, target):
             event = run(case.ae, site, "solve", "--stale", *case.inputs, expect=1)[-1]
             stops = event["result"]["report"]["stops"]
             assert [stop["box"]["min"] for stop in stops] == [cell], (put, stops)
+
+
+    with private_site(target) as site:
+        case = start(site)
+        original = case.now()
+        assert build(case, dam + weir, ("dam", "spill")) == {}
+        ran = flooded(case.now(), gate.box)
+        assert ran and 0 not in ran.values(), ran
+        case.inputs = with_hand_built(
+            site, case.inputs, {at: block("water", level=str(level)) for at, level in ran.items()}
+        )
+        both = dam.replace("wall dam {", "wall dam {\n  remove = yes") + gone
+        assert build(case, both, ("dam", "spill")) == {}
+        assert case.now() == original, differences(case.now(), original)
 
 
 BATTERED_DAM = (
@@ -672,20 +688,6 @@ def a_spillway_whose_lake_ends_short_says_it_stays_dry(runtime, target):
             summary = case.solve()["spill"]
             told = "No water reaches the opening now, at [" in summary
             assert told == dry and ("water_as_stated" in summary) != dry, (shore, shelf, summary)
-
-
-    with private_site(target) as site:
-        case = start(site)
-        original = case.now()
-        assert build(case, dam + weir, ("dam", "spill")) == {}
-        ran = flooded(case.now(), gate.box)
-        assert ran and 0 not in ran.values(), ran
-        case.inputs = with_hand_built(
-            site, case.inputs, {at: block("water", level=str(level)) for at, level in ran.items()}
-        )
-        both = dam.replace("wall dam {", "wall dam {\n  remove = yes") + gone
-        assert build(case, both, ("dam", "spill")) == {}
-        assert case.now() == original, differences(case.now(), original)
 
 
 def water_that_has_run_stops_nothing(runtime, target):
