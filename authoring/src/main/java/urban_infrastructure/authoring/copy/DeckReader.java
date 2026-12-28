@@ -105,37 +105,57 @@ final class DeckReader {
 
     int[] stretch = java.util.Arrays.copyOfRange(surface, ends[0], ends[1] + 1);
     Grid grid = grid(scene, course, ends[0], stretch);
-    Deck deck = section(grid, columns);
-    var differing = take(grid, deck);
+    var section = section(grid, columns);
+    // A column can be walked at the ends, as on the walls under them, and hold nothing of the
+    // section: the width that a bridge writes is that of what the section draws.
+    int left = section.firstKey().o();
+    int right = section.lastKey().o();
+    var differing = take(grid, section);
+    var steps = steps(grid, section, left, right);
+    Deck deck = new Deck(left, right, section, bay(grid, section, steps));
     return new Reading(
-        grid, deck, course, ends[0], straight.curved(), differing, steps(grid, deck));
+        grid,
+        deck,
+        course,
+        ends[0],
+        straight.curved(),
+        differing,
+        steps.stream().map(At::t).distinct().toList());
   }
 
   /// An inward step stands only where the original edge is empty at that height. Check the whole
   /// row against the original blocks, including those already taken by the section, before leaving
   /// any of it out of the copy. Even one overlap keeps the whole row for the other readers.
-  private static List<Integer> steps(Grid grid, Deck deck) {
+  private static NavigableSet<At> steps(
+      Grid grid, NavigableMap<Spot, BlockState> section, int left, int right) {
     var rows = new TreeMap<Spot, List<Cell>>();
     for (Cell cell : grid.open()) {
       Spot spot = Spot.of(cell.at());
-      if (spot.dy() > 0 && spot.o() > deck.left() && spot.o() < deck.right()) {
+      if (spot.dy() > 0 && spot.o() > left && spot.o() < right) {
         rows.computeIfAbsent(spot, key -> new ArrayList<>()).add(cell);
       }
     }
 
-    var stations = new TreeSet<Integer>();
+    var filled = new TreeSet<At>();
     rows.forEach((spot, row) -> {
-      int edge = spot.o() - deck.left() <= deck.right() - spot.o() ? deck.left() : deck.right();
-      if (Math.abs(spot.o() - edge) <= 2
-          && deck.section().containsKey(new Spot(edge, spot.dy()))
-          && row.stream().noneMatch(cell -> grid.get(cell.at().t(), edge, spot.dy()) != null)) {
+      // A middle row can be within reach of both edges. Keep it if either has a second row.
+      var edges = new ArrayList<Integer>();
+      for (int edge : new int[] {left, right}) {
+        if (Math.abs(spot.o() - edge) <= 2 && section.containsKey(new Spot(edge, spot.dy()))) {
+          if (row.stream().anyMatch(cell -> grid.get(cell.at().t(), edge, spot.dy()) != null)) {
+            return;
+          }
+          edges.add(edge);
+        }
+      }
+      for (int edge : edges) {
         for (Cell cell : row) {
           grid.leave(cell.at());
-          stations.add(cell.at().t());
+          filled.add(new At(cell.at().t(), edge, spot.dy()));
         }
       }
     });
-    return List.copyOf(stations);
+    return filled;
   }
 
   private static Unreadable nothing(Scene scene, String reason) {
@@ -346,7 +366,7 @@ final class DeckReader {
     return true;
   }
 
-  private static Deck section(Grid grid, int[] columns) {
+  private static NavigableMap<Spot, BlockState> section(Grid grid, int[] columns) {
     var section = new TreeMap<Spot, BlockState>();
     int width = columns[1] - columns[0] + 1;
     for (int dy = 0; dy >= -UNDER; dy--) {
@@ -366,10 +386,7 @@ final class DeckReader {
         section.put(new Spot(across, dy), usual(grid, across, dy));
       }
     }
-    // A column can be walked at the ends, as on the walls under them, and hold nothing of the
-    // section: the width that a bridge writes is that of what the section draws.
-    var across = section.keySet().stream().mapToInt(Spot::o).summaryStatistics();
-    return new Deck(across.getMin(), across.getMax(), section, bay(grid, section));
+    return section;
   }
 
   /// The block that stands at a place at most stations. Count a supported double with the matching
@@ -393,16 +410,20 @@ final class DeckReader {
     return states.get(Tally.most(written));
   }
 
-  /// The smallest number of stations after which nine in ten cross-sections come again.
-  private static int bay(Grid grid, NavigableMap<Spot, BlockState> section) {
+  /// The smallest number of stations after which nine in ten cross-sections come again. Only for
+  /// this comparison, fill the edge at a step with the block the copy draws there.
+  private static int bay(
+      Grid grid, NavigableMap<Spot, BlockState> section, NavigableSet<At> filled) {
     var sections = new ArrayList<String>();
     for (int station = 0; station <= grid.length(); station++) {
       var text = new StringBuilder();
       for (Spot spot : section.keySet()) {
         Cell cell = grid.get(station, spot.o(), spot.dy());
-        text.append(
-                cell == null ? "." : Turned.written(sectionState(grid, cell, section.get(spot))))
-            .append(' ');
+        BlockState state = cell == null ? null : sectionState(grid, cell, section.get(spot));
+        if (cell == null && filled.contains(new At(station, spot.o(), spot.dy()))) {
+          state = section.get(spot);
+        }
+        text.append(state == null ? "." : Turned.written(state)).append(' ');
       }
       sections.add(text.toString());
     }
@@ -439,10 +460,10 @@ final class DeckReader {
 
   /// Takes every block at a place of the cross-section, and gives those that are of another block
   /// than it has there.
-  private static List<Position> take(Grid grid, Deck deck) {
+  private static List<Position> take(Grid grid, NavigableMap<Spot, BlockState> section) {
     var differing = new ArrayList<Position>();
     for (Cell cell : grid.open()) {
-      BlockState held = deck.section().get(Spot.of(cell.at()));
+      BlockState held = section.get(Spot.of(cell.at()));
       if (held != null) {
         grid.claim(cell.at());
         if (!held.equals(sectionState(grid, cell, held))) {

@@ -40,15 +40,16 @@ class CopyEdgeTest {
   /// Build the surveyed type and kit on the same flat ground as the original.
   private static BridgeTrial.Result trial(SurveySite site) {
     var scene = BoxReader.read(site.problem(), SurveySite.job()).scene();
-    var text = BridgeProposal.write(Shape.of(scene, () -> {}), "made", scene.usual());
+    var shape = Shape.of(scene, () -> {});
+    var text = BridgeProposal.write(shape, "made", scene.usual());
     var result =
         BridgeTrial.run(
             new BridgeTrial.Proposal(
                 new Name("made"),
                 text.type(),
                 text.trial(),
-                new Name("deck_9"),
-                37,
+                new Name("deck_" + shape.deck().width()),
+                shape.length(),
                 8,
                 8,
                 new BridgeTrial.Terrain() {
@@ -97,6 +98,44 @@ class CopyEdgeTest {
         List.of("The parapet steps inward at stations 0 to 8. The copy runs the edge straight."),
         summary.lines().filter(line -> line.contains("steps inward")).toList());
     assertFalse(straight.summary().contains("steps inward"), straight.summary());
+  }
+
+  @Test
+  void aRightParapetCanStepIntoTheMiddleOfANarrowDeck() {
+    var control = new SurveySite().fill(box(0, -8, -8, 39, 0, 8), "stone");
+    control.fill(box(0, 8, -2, 39, 8, 2), "smooth_stone");
+    control.fill(box(0, 9, 2, 39, 9, 2), "stone_brick_wall");
+    for (int x : new int[] {8, 30}) {
+      control.fill(box(x, 1, -1, x + 1, 7, 0), "stone_bricks");
+    }
+    control.surveyed(box(0, -8, -8, 39, 16, 8));
+    var straight = copy(control);
+    var cells = trial(control).cells();
+    control.fill(box(31, 9, 2, 39, 9, 2), "air");
+    control.fill(box(31, 9, 0, 39, 9, 0), "stone_brick_wall");
+
+    var stepped = copy(control);
+
+    assertEquals(straight.elements(), stepped.elements());
+    assertEquals(kit(straight), kit(stepped));
+    assertEquals(cells, trial(control).cells());
+    assertTrue(stepped.summary().contains("steps inward at stations 31 to 39."), stepped.summary());
+  }
+
+  @Test
+  void regularStepsDoNotSetTheRepeatOfTheStraightenedSection() {
+    var site = bridge();
+    for (int x = 1; x <= 37; x += 5) {
+      site.fill(box(x, 9, -4, x, 9, -4), "air");
+      site.fill(box(x, 9, -3, x, 9, -3), "stone_brick_wall");
+    }
+
+    var stepped = copy(site);
+
+    assertEquals(kit(copy(bridge())), kit(stepped));
+    assertTrue(stepped.summary().contains("section repeating every 1"), stepped.summary());
+    assertTrue(stepped.summary().contains("Missing,"), stepped.summary());
+    assertTrue(stepped.summary().contains("Added,"), stepped.summary());
   }
 
   @Test
