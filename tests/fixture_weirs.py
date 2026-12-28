@@ -512,6 +512,13 @@ def a_spillway_taken_out_closes_its_dam(runtime, target):
         assert not wrong, (len(wrong), [(at, closed.get(at), now.get(at)) for at in wrong[:8]])
 
 
+BATTERED_DAM = (
+    "wall_type lipped {\n  part = wall\n  thick = 3\n  batter = 1/2\n  batter_back = 0\n"
+    "  top = line\n  coping = coping\n  coping_out = 1\n  footing = footing\n"
+    "  footing_out = 1\n  footing_deep = 2\n  returns = 0\n  holds = water\n}\n"
+)
+
+
 def a_spillway_in_a_standing_lake(runtime, target):
     """A dam and its spillway are built at once, partly in a lake of the world. The first plan leaves
     no source on the crest that the dam cuts off, so once the water has run the next plan writes
@@ -524,12 +531,7 @@ def a_spillway_in_a_standing_lake(runtime, target):
         land.water((31, 45), (19, 29), 4, lambda _x, _z: 0)
 
     capture, _ = shaped((4, 3), valley, lake)
-    battered = (
-        "wall_type lipped {\n  part = wall\n  thick = 3\n  batter = 1/2\n  batter_back = 0\n"
-        "  top = line\n  coping = coping\n  coping_out = 1\n  footing = footing\n"
-        "  footing_out = 1\n  footing_deep = 2\n  returns = 0\n  holds = water\n}\n"
-    )
-    for before, kit in (("", "std_dam"), (battered, "lipped")):
+    for before, kit in (("", "std_dam"), (BATTERED_DAM, "lipped")):
         both = before + (
             "wall dam {\n  path = [[30, 5, 14], [30, 5, 34]]\n"
             f"  type = {kit}\n  water_level = 4\n}}\n"
@@ -567,6 +569,38 @@ def a_spillway_in_a_standing_lake(runtime, target):
                 and not (at in ran and start.get(at, AIR) == AIR)
             )
             assert not wrong, (kit, [(at, start.get(at), now.get(at)) for at in wrong[:8]])
+
+
+def a_spillway_whose_lake_ends_short_says_it_stays_dry(runtime, target):
+    """A lake of the world that ends before the dam solves as done, since it may only stand low. The
+    summary says which cell no water reaches, and not that the water is as stated."""
+    gate = CASES["spillway"]
+    design = BATTERED_DAM + (
+        "wall dam {\n  path = [[30, 5, 14], [30, 5, 34]]\n  type = lipped\n  water_level = 4\n}\n"
+        "weir spill {\n  path = [[40, 4, 24], [24, 0, 24]]\n  dam = dam\n}\n"
+    )
+    for shore, dry in ((34, True), (31, False)):
+
+        def lake(land):
+            land.water((16, 27), (20, 28), 0, lambda _x, _z: -3)
+            land.fill((shore, 46), (-1, 4), (14, 34), block("sand"))
+            land.water((shore, 45), (19, 29), 4, lambda _x, _z: 0)
+
+        capture, _ = shaped((4, 3), valley, lake)
+        with private_site(target) as site:
+            for each in gate.designs:
+                shutil.copyfile(each, site / each.name)
+            case = Wet(runtime / "ae", site, capture, ((0, -64, 0), gate.box[1]))
+            # A lake that ends short runs down the gap before the dam.
+            running = {
+                at: {"block": WATER, "properties": {"level": str(level)}}
+                for at, level in flooded(case.now(), gate.box).items()
+            }
+            case.inputs = with_hand_built(site, case.inputs, running)
+            case.write("dam.ae", design, ("dam", "spill"))
+            summary = case.solve()["spill"]
+            told = "No water reaches the opening now, at [" in summary
+            assert told == dry and ("water_as_stated" in summary) != dry, summary
 
 
 def water_that_has_run_stops_nothing(runtime, target):
@@ -662,6 +696,7 @@ WEIR_CHECKS = (
     a_dam_solved_before_and_after_its_weir,
     a_spillway_taken_out_closes_its_dam,
     a_spillway_in_a_standing_lake,
+    a_spillway_whose_lake_ends_short_says_it_stays_dry,
     water_that_has_run_stops_nothing,
     a_source_beside_the_falling_water_stays_when_the_weir_goes,
 )

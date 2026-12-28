@@ -319,6 +319,12 @@ final class WeirStructure extends StructureDesign {
               .append(" It is the spillway of ")
               .append(dam.name().text())
               .append(", whose solve leaves its opening.");
+          if (weir.dry != null) {
+            summary
+                .append(" No water reaches the opening now, at ")
+                .append(StructureBlocks.told(weir.dry))
+                .append(", and the spillway stays dry until it does.");
+          }
           if (!new HashSet<>(emptied()).containsAll(weir.emptied)) {
             summary
                 .append(" Blocks of ")
@@ -341,6 +347,8 @@ final class WeirStructure extends StructureDesign {
 
   @Override
   protected String checked(CheckReport report) {
-    return " Checked: " + String.join(", ", report.ran()) + ".";
+    boolean dry = laid().dry != null;
+    var rows = report.ran().stream().filter(row -> !dry || !row.equals("water_as_stated")).toList();
+    return " Checked: " + String.join(", ", rows) + ".";
   }
 }

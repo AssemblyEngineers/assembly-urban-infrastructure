@@ -2732,7 +2732,13 @@ These hold for a spillway, and a solve that breaks one stops and says so.
   part of the lake and is not counted. `std_dam` is 4 thick.
 * A pool stands at the foot of the lower face, at every column across the weir. On dry ground the
   solve stops, since the water would spread without end.
-* The upper water reaches the upper face, and stands at the dam's water level.
+* A water_body that the weir names for the upper water stands at the dam's water level and reaches
+  the upper face.
+
+Where the weir names none, the world's water may end short of the upper face or stand lower than the
+dam holds, and the solve does not stop for that, since a lake that dries out later would then lock
+the structure. Where no source stands before the opening at the crest's level, the summary says that
+no water reaches the opening now and at which cell, and the spillway stays dry until it does.
 
 Where the dam's coping reaches out over the lake, the opening takes the coping and none of the lake's
 water under it.

@@ -354,7 +354,7 @@ final class StructureWater {
 
   /// Whether a block is a source of water: water at level 0, a plant or a column that is always
   /// water, or a waterlogged block.
-  private static boolean source(BlockState state) {
+  static boolean source(BlockState state) {
     if (state.block().equals("minecraft:water")) {
       return state.property("level", "0").equals("0");
     }

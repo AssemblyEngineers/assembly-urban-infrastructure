@@ -55,6 +55,10 @@ final class WeirLaid {
   /// Those of `around` that lie past the crest.
   final TreeSet<Position> downstream = new TreeSet<>(ORDER);
 
+  /// The cell before the opening of a dam, where no water_body is named and no source of the world
+  /// feeds the opening at the crest's level. Null otherwise.
+  Position dry;
+
   /// Whether a dam that the weir is the spillway of fills a cell once it is built.
   Predicate<Position> dam = _ -> false;
 
