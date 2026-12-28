@@ -537,6 +537,36 @@ WEIR = Case(
 )
 
 
+def canal_world():
+    """A hill that steps down six blocks to the east of x 48 and six more to the east of x 80, over
+    rock."""
+    land = Land(8, 4)
+    land.ground(lambda x, _z: max(-6, min(0, 48 - x)) + max(-6, min(0, 80 - x)))
+    return land.snapshot()
+
+
+# A canal down a hill through a lock and then a weir, and the earthwork that digs its three
+# channels, in one plan. The lock holds its water. The middle channel runs over the weir into the
+# last one, and none of that water may be outside the walled drop.
+CANAL = Case(
+    name="canal",
+    designs=tuple(DESIGNS / "canal" / name for name in ("site.ae", "canal.ae", "ground.ae")),
+    world=canal_world,
+    box=((16, -30, 16), (111, 16, 47)),
+    water_diff_must_be_empty=False,
+    wait_ticks=12000,
+    writes_nothing=("head_water", "middle_water", "tail_water"),
+    cameras=(
+        Camera("the canal from above the lock", (40, 14, 32), -90.0, 30.0),
+        Camera("the lock's lower gate", (70, 0, 32), 90.0, 10.0),
+        Camera("the weir from the side", (84, -2, 24), 0.0, 30.0),
+        Camera("the canal from its lower end", (106, 2, 32), 90.0, 15.0),
+    ),
+    expect=FLOWS,
+    water_within=((80, -11, 31), (81, -6, 33)),
+)
+
+
 def spillway_world():
     """The valley over rock, with a pool in its floor below the line of the dam, as far as the
     lowest step of its face."""
@@ -937,6 +967,7 @@ CASES = {
         LOCK,
         OPEN_LOCK,
         WEIR,
+        CANAL,
         SPILLWAY,
         PORTAL_BENTS,
         ROAD_BELOW,

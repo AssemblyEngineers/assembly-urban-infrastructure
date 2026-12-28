@@ -1,0 +1,11 @@
+lock step {
+  path = [[48, 0, 32], [58, 0, 32]]
+  upper = head_water
+  lower = middle_water
+}
+
+weir spill {
+  path = [[80, 0, 32], [86, 0, 32]]
+  upper = middle_water
+  lower = tail_water
+}

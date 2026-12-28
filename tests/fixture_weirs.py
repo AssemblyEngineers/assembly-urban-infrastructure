@@ -15,6 +15,7 @@ from fixture_capture import AIR, planned_cells
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_tunnels import block
+from fixture_wall_gate import answers, solve_by_name
 from fixture_wall_water import CUTS, WATER, Wet, applied, water_of
 from fixture_walls import differences, shaped
 from gate_cases import CASES
@@ -126,6 +127,46 @@ def the_gate_case_of_a_weir(runtime, target):
         _, _, _, ran = runs_where_the_case_says(case, "weir")
         # The fall reaches the lower water.
         assert (49, -5, 32) in ran, sorted(ran)[:8]
+
+
+def the_gate_case_of_a_canal(runtime, target):
+    """The gate case `canal`, planned: a lock and a weir on one canal, solved with its earthwork in
+    one run. The weir's water falls between its walls. Solved again by name, all three answer byte
+    for byte as before.
+
+    The earthwork goes first in that second solve. The Engine's record in the file of a structure
+    is longer after the structure's first solve than after any later one, and the earthwork answers
+    with a digest of those files. Once more, and every file is the same."""
+    with private_site(target) as site:
+        case, summaries = planned_gate(
+            runtime,
+            site,
+            "canal",
+            {
+                "step": ("canal.ae", STRUCTURE_FILES),
+                "spill": ("canal.ae", STRUCTURE_FILES),
+                "grade": ("ground.ae", "solved"),
+            },
+        )
+        assert set(summaries) == {"step", "spill", "grade"}, summaries
+        solvers = {
+            "grade": ("earthworks", "earthwork"),
+            "step": ("urban_infrastructure", "lock"),
+            "spill": ("urban_infrastructure", "weir"),
+        }
+
+        def again():
+            solve_by_name(case.ae, site, case.inputs, solvers)
+            files = sorted((site / "data/solved").iterdir())
+            return answers(site), {file.name: file.read_bytes() for file in files}
+
+        first = answers(site)
+        assert again()[0] == first, "the second solve gave another answer"
+        settled = again()
+        assert again() == settled, "the solves do not settle"
+        _, _, _, ran = runs_where_the_case_says(case, "canal")
+        # The fall reaches the last water.
+        assert (81, -11, 32) in ran, sorted(ran)[:8]
 
 
 def the_gate_case_of_a_spillway(runtime, target):
@@ -900,6 +941,7 @@ def same_waterway(dry, wet, kind):
 WEIR_CHECKS = (
     a_waterway_given_back,
     the_gate_case_of_a_weir,
+    the_gate_case_of_a_canal,
     the_gate_case_of_a_spillway,
     a_weir_that_moves_and_goes,
     a_river_beside_the_fall,
