@@ -592,17 +592,20 @@ def a_spillway_in_a_standing_lake(runtime, target):
 
 def a_spillway_whose_lake_ends_short_says_it_stays_dry(runtime, target):
     """A lake of the world that ends before the dam solves as done, since it may only stand low. The
-    summary says which cell no water reaches, and not that the water is as stated."""
+    summary says which cell no water reaches, and not that the water is as stated. Over a shelf before
+    the dam the lake runs to the opening, and the summary does not call that dry."""
     gate = CASES["spillway"]
     design = BATTERED_DAM + (
         "wall dam {\n  path = [[30, 5, 14], [30, 5, 34]]\n  type = lipped\n  water_level = 4\n}\n"
         "weir spill {\n  path = [[40, 4, 24], [24, 0, 24]]\n  dam = dam\n}\n"
     )
-    for shore, dry in ((34, True), (31, False)):
+    for shore, shelf, dry in ((34, False, True), (31, False, False), (34, True, False)):
 
         def lake(land):
             land.water((16, 27), (20, 28), 0, lambda _x, _z: -3)
-            land.fill((shore, 46), (-1, 4), (14, 34), block("sand"))
+            land.fill((31 if shelf else shore, 46), (-1, 4), (14, 34), block("sand"))
+            if shelf:
+                land.fill((31, shore - 1), (4, 4), (19, 29), AIR)
             land.water((shore, 45), (19, 29), 4, lambda _x, _z: 0)
 
         capture, _ = shaped((4, 3), valley, lake)
@@ -610,7 +613,7 @@ def a_spillway_whose_lake_ends_short_says_it_stays_dry(runtime, target):
             for each in gate.designs:
                 shutil.copyfile(each, site / each.name)
             case = Wet(runtime / "ae", site, capture, ((0, -64, 0), gate.box[1]))
-            # A lake that ends short runs down the gap before the dam.
+            # A lake that ends short runs down the gap before the dam, or over the shelf to it.
             running = {
                 at: {"block": WATER, "properties": {"level": str(level)}}
                 for at, level in flooded(case.now(), gate.box).items()
@@ -619,7 +622,7 @@ def a_spillway_whose_lake_ends_short_says_it_stays_dry(runtime, target):
             case.write("dam.ae", design, ("dam", "spill"))
             summary = case.solve()["spill"]
             told = "No water reaches the opening now, at [" in summary
-            assert told == dry and ("water_as_stated" in summary) != dry, summary
+            assert told == dry and ("water_as_stated" in summary) != dry, (shore, shelf, summary)
 
 
 def water_that_has_run_stops_nothing(runtime, target):

@@ -192,7 +192,7 @@ final class WeirDamPlan {
 
   private void requireFed() {
     boolean fed = false;
-    boolean source = false;
+    boolean arrives = false;
     for (long v = 0; v < spillway.width(); v++) {
       Position at = at(column(-before - 1, v), level);
       boolean wet = design.ends().upper().holds(design.world(), at);
@@ -201,12 +201,11 @@ final class WeirDamPlan {
       if (wet) {
         laid.upstream.add(at);
       }
-      source |=
-          StructureBlocks.block(design.world(), at).filter(StructureWater::source).isPresent();
+      arrives |= StructureWater.runsOn(design.world(), at);
     }
     // The world's water may stand lower than the dam holds, or end short of its face. Stopping
     // would lock a spillway whose lake dries out later, so the summary says it.
-    if (!source && design.ends().upper().body().isEmpty()) {
+    if (!arrives && design.ends().upper().body().isEmpty()) {
       laid.dry = at(column(-before - 1, 0), level);
     }
     if (!fed) {

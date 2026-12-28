@@ -16,6 +16,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
@@ -359,6 +360,22 @@ final class StructureWater {
       return state.property("level", "0").equals("0");
     }
     return SupportBlocks.holdsWater(state);
+  }
+
+  /// Whether water in a cell runs on to the cells beside it: a source does, and so does flowing
+  /// water that stands on something solid or on a source. Other water falls, and water at level 7
+  /// ends where it is.
+  static boolean runsOn(SnapshotWorld world, Position at) {
+    Optional<BlockState> held = StructureBlocks.block(world, at);
+    if (held.filter(StructureWater::source).isPresent()) {
+      return true;
+    }
+    return held.filter(water -> water.block().equals("minecraft:water"))
+            .filter(water -> !water.property("level", "0").equals("7"))
+            .isPresent()
+        && StructureBlocks.block(world, new Position(at.x(), at.y() - 1, at.z()))
+            .filter(below -> source(below) || solid(below))
+            .isPresent();
   }
 
   /// Whether a block holds up the water that would form on it.
