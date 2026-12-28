@@ -385,8 +385,8 @@ class Sandbox:
         player.require_present()
         self._told(("gamemode", "creative", player.name), "Creative Mode")
         self._told(("tp", player.name, str(x), str(y), str(z)), "Teleported")
-        self._told(("gamerule", "randomTickSpeed", str(speed)), f": {speed}")
         try:
+            self._told(("gamerule", "randomTickSpeed", str(speed)), f": {speed}")
             yield
             player.require_present()
         finally:

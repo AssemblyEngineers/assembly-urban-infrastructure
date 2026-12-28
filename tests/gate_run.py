@@ -45,8 +45,6 @@ WORK = ROOT / "build/gate"
 RUNS = WORK / "runs"
 # Long enough for flowing water that has lost its source to drain away.
 SETTLE_TICKS = 400
-# What a tree is made of in the ground of a case that ages.
-FELLED = frozenset({"minecraft:oak_leaves", "minecraft:oak_log"})
 LISTED_CELLS = 1000
 # What a leak case has to find, and what follows from it.
 LEAK_FINDINGS = frozenset({"unplanned_water", "rollback_refused"})
@@ -285,75 +283,101 @@ def apply_and_compare(
 def age(session, sandbox, case, before, built, grown, result, interruptions):
     """Leave the finished site to the game, and then change it as a person would.
 
-    `grown` takes what each cell holds that the game changed, by position. The rollback at the end
-    of the run gives back neither those cells nor what grew."""
-    ages = case.ages
+    `grown` takes what each cell holds that the game changed, by position. What was built has to
+    outlast that. In the end the world has to be as if the changed designs had been built on the
+    ground of `before` with what grew on it."""
+    ages, planned = case.ages, planned_contents(built.cells)
     young = session.capture("young")
     with closing(Player(sandbox.game_port)) as player:
         with sandbox.grown_by(player, ages.speed, ages.position):
             result["aged_for"] = sandbox.wait_ticks(ages.ticks)
     aged = session.capture("aged")
     changes = differences(young, aged)
-    grown.update((at, aged.content(at)) for at, _, _ in changes)
+    grown.update((at, new) for at, _, new in changes if at not in planned)
     result["grown"] = listed(changes)
-    if not any(GRASS == old and DIRT == new for _, old, new in changes):
+    lost = [change for change in changes if change[0] in planned]
+    result["worn"] = listed(lost)
+    if lost:
+        find(result, "ageing", f"The game changed {len(lost)} cells that were built")
+    if not any(covered(change, planned) for change in changes):
         find(result, "ageing", "The game turned no covered grass to dirt, so the run shows nothing")
-    still = session.plan("aged")
-    if still.cells:
-        find(result, "ageing", f"The plan after the ageing writes {len(still.cells)} cells")
+    result["aged_check"] = session.check(result["apply"]["receipt_id"], "aged")
+    if result["aged_check"].get("verdict") != "landed":
+        find(result, "ageing", "ae check does not find the build as it was applied")
+    for turn in ("first", "second"):
+        still = session.plan("aged")
+        if still.cells:
+            find(result, "ageing", f"The {turn} plan after it writes {len(still.cells)} cells")
 
-    last = {tuple(cell["at"]): cell for cell in built.cells}
     result["changes"] = []
-    now, name = aged, "aged"
+    world, name = aged, "aged"
     for design in ages.designs:
-        shutil.copyfile(design, session.site / design.name)
-        plan = session.plan(name)
-        answer = apply(session, sandbox, plan, result, f"{design.stem}_apply", interruptions)
-        if answer["event"] != "finished":
-            raise GateFailure(f"ae apply did not finish {design.name}, see `{design.stem}_apply`")
-        last.update((tuple(cell["at"]), cell) for cell in plan.cells)
-        sandbox.wait_ticks(result["wait_ticks"])
-        name = f"changed_{design.stem}"
-        now = session.capture(name)
-        again = session.plan(name)
-        result["changes"].append(
-            {"design": design.name, "id": plan.id, "cells": plan.cells, "again": again.cells}
-        )
-        if not plan.cells or again.cells:
-            find(
-                result,
-                "ageing",
-                f"{design.name} planned {len(plan.cells)} cells and then {len(again.cells)}",
-            )
+        world, name = change(session, sandbox, case, design, world, name, result, interruptions)
 
-    left = left_behind(before, now, last, grown, ages)
-    result["left_behind"] = listed(left)
+    ground = session.placed("overgrown", "before", grown)
+    later = {design.name: design for design in ages.designs}
+    designs = [later.get(design.name, design) for design in case.designs]
+    reference = session.fresh_plan("overgrown", designs, interruptions.held_off)
+    require_inside(case, reference)
+    owners = {owner(cell) for cell in reference.cells} - {None}
+    if owners != set(reference.elements) - set(ages.taken_out):
+        raise GateFailure(f"The changed designs give cells to {', '.join(sorted(owners))}")
+    left, wrong = strays(ground, world, planned_contents(reference.cells))
+    result["left_behind"], result["changed_unlike"] = listed(left), listed(wrong)
     if left:
         find(result, "ageing", f"{len(left)} cells are neither built, as before nor grown")
+    if wrong:
+        find(result, "ageing", f"{len(wrong)} cells are not as the changed designs make them")
+
+
+def change(session, sandbox, case, design, world, name, result, interruptions):
+    """Put a changed design in place of the case's and build it over the capture `world`, called
+    `name`. Nothing but the plan may change, and one more plan writes nothing. Returns the capture
+    from after it and its name."""
+    shutil.copyfile(design, session.site / design.name)
+    plan = session.plan(name)
+    require_inside(case, plan)
+    answer = apply(session, sandbox, plan, result, f"{design.stem}_apply", interruptions)
+    if answer["event"] != "finished":
+        raise GateFailure(f"ae apply did not finish {design.name}, see `{design.stem}_apply`")
+    sandbox.wait_ticks(result["wait_ticks"])
+    name = f"changed_{design.stem}"
+    now = session.capture(name)
+    left, wrong = strays(world, now, planned_contents(plan.cells))
+    again = session.plan(name)
+    result["changes"].append({
+        "design": design.name,
+        "id": plan.id,
+        "cells": plan.cells,
+        "other_changes": listed(left + wrong),
+        "again": again.cells,
+    })
+    if left or wrong:
+        find(result, "ageing", f"{design.name} left {len(left + wrong)} cells not as planned")
+    if not plan.cells or again.cells:
+        counts = f"{len(plan.cells)} cells and then {len(again.cells)}"
+        find(result, "ageing", f"{design.name} planned {counts}")
+    return now, name
+
+
+def covered(change, planned):
+    """Whether the game turned grass to dirt under a block that was built."""
+    (x, y, z), old, new = change
+    above = planned.get((x, y + 1, z), canonical(AIR))
+    return (old, new) == (GRASS, DIRT) and above != canonical(AIR)
 
 
 def owner(cell):
     return (cell.get("owner") or {}).get("element")
 
 
-def left_behind(before, now, last, grown, ages):
-    """The cells that differ from the start though nothing standing wrote them last and the game
-    didn't make them what they are. `last` is the last planned cell at each position."""
-    standing = {
-        at: cell
-        for at, cell in last.items()
-        if owner(cell) is not None and owner(cell) not in ages.taken_out
-    }
-    cut = {at for box in ages.cut_again for at in box_positions(box)}
-    joined = connection_updates(before, now, planned_contents(last.values()))
-    return [
-        change
-        for change in differences(before, now)
-        if change[0] not in standing
-        and change[0] not in joined
-        and grown.get(change[0]) != now.content(change[0])
-        and not (change[2] == AIR and (change[0] in cut or change[1]["block"] in FELLED))
-    ]
+def strays(start, now, planned):
+    """The cells that aren't as the plan makes them from `start`: those that it doesn't name, and
+    those that hold something else than it says, as `(position, wanted, held)`."""
+    changes = differences(start, now)
+    joined = connection_updates(start, now, planned)
+    left = [one for one in changes if one[0] not in planned and one[0] not in joined]
+    return left, unlike(start, changes, planned)
 
 
 def move(session, sandbox, case, before, result, interruptions):
@@ -377,15 +401,11 @@ def move(session, sandbox, case, before, result, interruptions):
     designs = [case.moves_to if one.name == case.moves_to.name else one for one in case.designs]
     reference = session.fresh_plan("before", designs, interruptions.held_off)
     check_plan(case, reference)
-    fresh = planned_contents(reference.cells)
-    joined = connection_updates(before, moved, fresh)
-    changes = differences(before, moved)
-    left = [one for one in changes if one[0] not in fresh and one[0] not in joined]
+    left, wrong = strays(before, moved, planned_contents(reference.cells))
     result["move_changes"] = listed(left)
     if left:
         find(result, "move", f"{len(left)} cells of the old place are not as they were")
     # Listed with what the build would give as `before` and what the world holds as `after`.
-    wrong = unlike(before, changes, fresh)
     result["move_unlike"] = listed(wrong)
     if wrong:
         find(result, "move", f"{len(wrong)} cells are not as a build at the new place makes them")
@@ -425,7 +445,7 @@ def require_stale(stopped, result):
 def refuse_over_house(session, sandbox, case, before, result, interruptions):
     """Solve with a capture that lacks the house, and try to build. The plan from the capture with
     the house has to be stale, and the world has to refuse the plan made without it."""
-    session.without("before_the_house", "before", box_positions(case.house))
+    session.placed("before_the_house", "before", dict.fromkeys(box_positions(case.house), AIR))
     plan = session.plan("before_the_house")
     result["plan"] = {"id": plan.id, "elements": plan.elements, "cells": plan.cells}
     inside = {tuple(cell["at"]) for cell in plan.cells} & set(box_positions(case.house))
@@ -505,7 +525,8 @@ def delete_and_plan(session, sandbox, deletion, after, result, interruptions):
 
 
 def restore(session, sandbox, case, before, planned, grown, result):
-    """Roll back every apply that may still stand, then hold the world to what it was before."""
+    """Roll back every apply that may still stand, then hold the world to what it was before, with
+    what `grown` says the game made of it since."""
     result["rollbacks"] = []
     for receipt in session.outstanding():
         sandbox.require_own()
@@ -526,29 +547,28 @@ def restore(session, sandbox, case, before, planned, grown, result):
 
     sandbox.wait_ticks(SETTLE_TICKS)
     restored = session.capture("restored")
-    changed = differences(before, restored)
+    ground = session.placed("ground", "before", grown) if grown else before
+    changed = differences(ground, restored)
     result["restored"] = {"cells_compared": before.cell_count(), **listed(changed)}
-    judge_restored(case, before, restored, planned, grown, changed, result)
+    judge_restored(case, ground, restored, planned, changed, result)
 
 
-def judge_restored(case, before, restored, planned, grown, changed, result):
-    """Record the cells that are not as they were before the apply.
+def judge_restored(case, ground, restored, planned, changed, result):
+    """Record the cells that are not as in `ground`, which is what the rollback has to give back.
 
     A case's allowance covers only a cell the plan does not write and that held no water or lava
-    before and holds none now. So does what the game grew, while the cell still holds it.
+    before and holds none now.
     """
     allowed = dict(case.allowed_changes)
     wet = {
         position
         for position, _, _ in changed
-        if holds_fluid(before.content(position)) or holds_fluid(restored.content(position))
+        if holds_fluid(ground.content(position)) or holds_fluid(restored.content(position))
     }
     left = [
         position
         for position, _, _ in changed
-        if (position not in allowed and grown.get(position) != restored.content(position))
-        or position in planned
-        or position in wet
+        if position not in allowed or position in planned or position in wet
     ]
     if left:
         # A leak leaves behind cells the plan wrote and cells of its water, and nothing else.

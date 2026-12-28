@@ -3593,7 +3593,7 @@ python3 -E -B tests/gate.py run post
 | `ridge-tunnel` | Applies a tunnel bored through a ridge past its cave, with a portal and an earthwork at each face and a protection around it, and one covered over beyond the ridge. Rolls them back | Passes with an empty water diff |
 | `lamps-taken-out` | Applies the bridge and lamps of `climbing-curve`, takes the bridge out with `remove = yes`, applies that too, and rolls both back | Passes when every cell is as at the start after the take-out and one more plan writes nothing |
 | `piers-taken-out` | Does the same with a bridge whose footings take the place of a pool's water | Passes as above, with the pool's water back |
-| `aged-city` | Applies every kind on one site between trees, saplings and snow, lets the game change it for eight hours of its time, moves lamps, takes the bridge and then the tunnel out, and rolls everything back | Passes when covered grass has turned to dirt, the plan after that writes nothing, each change settles, nothing is left of what was taken out, and the rollback gives back every cell but those that the game changed |
+| `aged-city` | Applies a road, a bridge, lamps, a wall, a tunnel and their earthwork on one site between trees, saplings and snow. The game changes it for as many random ticks as in six hours and forty minutes. Then the lamps move, the bridge and the tunnel are taken out, and everything is rolled back | Passes when grass under something built has turned to dirt, nothing built has changed, the next two plans write nothing, each change settles, the world is then as a plan of the changed designs over the overgrown ground makes it, and the rollback gives back that ground |
 | `hollow-wall` | Applies a wall along the front of a cut, over a pocket of soil that does not bear it, with returns that close the hollow behind it, and rolls it back | Passes with an empty water diff |
 | `wall-and-earthwork` | Applies a wall in front of a steep cut and the earthwork that brings the ground behind it up to its top, and rolls them back | Passes with an empty water diff |
 | `wall-and-fill` | Applies a wall on flat ground and the earthwork that makes the ground behind it, held at its top and sloping down to the field, and rolls them back | Passes with an empty water diff |
@@ -3645,9 +3645,12 @@ Each run goes through these steps:
    every element as in step 4, and the world has to be as it says. Cells that the case names in
    `stands_after_move` are compared with what the case says.
 8. For a case with an `ages`, log a stand-in player in, turn random ticks up and wait, since the
-   game ticks blocks at random only near a player who is not a spectator. Turn them off, plan
-   again, and then solve, plan and apply each of the case's later designs.
-9. Roll back, let water settle, capture again and compare with the start.
+   game ticks blocks at random only near a player who is not a spectator. Turn them off, check the
+   receipt again and plan twice. Then solve, plan and apply each of the case's later designs, and
+   compare the world with a plan of them in an empty site over the first ground and what grew on
+   it.
+9. Roll back, let water settle, capture again and compare with the start, and with what grew
+   since for a case with an `ages`.
 
 `--wait-ticks 12000` waits ten minutes of game time. It must be at least 60, because lava takes 30
 ticks for a step. `--timeout` bounds the whole run in seconds. A run that fails, is interrupted or

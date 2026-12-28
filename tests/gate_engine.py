@@ -17,7 +17,7 @@ import time
 from urllib.parse import unquote, urlsplit
 
 from fixture_acceptance import accept_solution
-from fixture_capture import AIR, planned_cells, save_capture
+from fixture_capture import planned_cells, save_capture
 from fixture_publication import private_site
 from fixture_runtime import ROOT, sha
 from gate_capture import DIMENSION, Capture, with_blocks
@@ -323,12 +323,13 @@ class Session:
         self.solve(self.selectors(snapshot))
         return self.unsolved_plan(snapshot)
 
-    def without(self, name, snapshot, positions):
-        """Name a copy of a capture in which these positions hold air."""
+    def placed(self, name, snapshot, contents):
+        """Name a copy of a capture that holds these contents at their positions, and return it."""
         directory = self.site / ".ae/snapshots"
         read = json.loads((directory / (self.snapshots[snapshot] + ".json")).read_bytes())
-        emptied = with_blocks(read, dict.fromkeys(positions, AIR))
-        self.snapshots[name] = save_capture(directory, emptied)
+        changed = with_blocks(read, contents)
+        self.snapshots[name] = save_capture(directory, changed)
+        return Capture(changed)
 
     def unsolved_plan(self, snapshot):
         """Plan against a named capture with the solutions as they are. One that is refused

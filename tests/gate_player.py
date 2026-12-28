@@ -5,6 +5,7 @@ anything. This logs in to a server in offline mode, answers what keeps the conne
 nothing else. It speaks protocol 763, which is Minecraft 1.20.1.
 """
 
+from contextlib import suppress
 import socket
 import struct
 import threading
@@ -56,11 +57,14 @@ class Player:
         self.joined = threading.Event()
         self.ended = None
         self.closing = False
-        self.send(0x00, varint(PROTOCOL) + text(LOOPBACK) + struct.pack(">H", port) + varint(2))
-        self.send(0x00, text(name) + b"\x01" + uuid.uuid3(uuid.NAMESPACE_DNS, name).bytes)
-        self._login()
-        self.thread = threading.Thread(target=self._stay, daemon=True)
-        self.thread.start()
+        self.thread = None
+        try:
+            self._login(port)
+            self.thread = threading.Thread(target=self._stay, daemon=True)
+            self.thread.start()
+        except BaseException:
+            self.close()
+            raise
 
     def send(self, kind, data):
         body = varint(kind) + data
@@ -88,7 +92,10 @@ class Player:
         kind, at = read_varint(body, 0)
         return kind, body[at:]
 
-    def _login(self):
+    def _login(self, port):
+        self.send(0x00, varint(PROTOCOL) + text(LOOPBACK) + struct.pack(">H", port) + varint(2))
+        player = text(self.name) + b"\x01" + uuid.uuid3(uuid.NAMESPACE_DNS, self.name).bytes
+        self.send(0x00, player)
         while True:
             kind, data = self.receive()
             if kind == COMPRESSION:
@@ -124,5 +131,11 @@ class Player:
             raise ConnectionError(f"The stand-in player is not on the server: {self.ended}")
 
     def close(self):
+        """Leave the server. The connection only ends once the reader has let go of it too."""
         self.closing = True
+        with suppress(OSError):
+            self.socket.shutdown(socket.SHUT_RDWR)
+        if self.thread:
+            self.thread.join(JOIN_TIMEOUT_SECONDS)
+        self.stream.close()
         self.socket.close()

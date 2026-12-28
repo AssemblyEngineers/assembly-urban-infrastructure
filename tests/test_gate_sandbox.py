@@ -202,6 +202,24 @@ class SandboxTest(unittest.TestCase):
 
         self.assertEqual([], docker.changes)
 
+    def test_random_ticks_are_off_again_when_turning_them_on_is_interrupted(self):
+        told = []
+
+        def console(*command):
+            told.append(command)
+            if command[-1] == "400":
+                raise KeyboardInterrupt
+            return "Creative Mode Teleported : 0"
+
+        sandbox = gate_sandbox.Sandbox(1, 2)
+        player = SimpleNamespace(name="somebody", require_present=lambda: None)
+        with patch.object(sandbox, "console", console):
+            with self.assertRaises(KeyboardInterrupt):
+                with sandbox.grown_by(player, 400, (1, 2, 3)):
+                    self.fail("The game was left to grow things")
+
+        self.assertEqual(("gamerule", "randomTickSpeed", "0"), told[-1])
+
     def test_refuses_a_server_with_random_ticks_or_a_chunk_that_is_not_kept_loaded(self):
         box = {"cx": 0, "cz": 0, "count_x": 2, "count_z": 1}
         forced = {"minecraft:overworld": [[0, 0], [1, 0]]}
