@@ -33,6 +33,13 @@ CONCRETE = 'kit = "kits/modern_concrete.aekit"'
 IRON = "minecraft:iron_block"
 
 
+# Parts of another component for the two gate slots of the lock `step`.
+TOP_LEAF, LOW_LEAF = (
+    f"shutter {name} {{\n  on = step\n  slot = {slot}\n  high = {high}\n}}\n"
+    for name, slot, high in (("top_leaf", "upper_gate", 1), ("low_leaf", "lower_gate", 8))
+)
+
+
 def channel(name, points, level, depth, width=3):
     corners = ", ".join(f"[{x}, 0, {z}]" for x, z in points)
     return (
@@ -410,16 +417,23 @@ def water_flowing_in_an_open_lock(runtime, target):
         assert_holds_sources(canal.now())
 
 
+def use_pennants(site):
+    """Let the design name the parts of the pennant fixture."""
+    settings = site / "site.ae"
+    uses = settings.read_text()
+    settings.write_text(
+        uses.replace('"urban_infrastructure"', '"urban_infrastructure", "pennantfixture"')
+    )
+    assert "pennantfixture" in settings.read_text(), uses
+
+
 def parts_in_the_gate_slots(runtime, target):
     """A part of another component takes the cells of each gate, whether it is bound before the
     lock is built or after. Its plan is applied, so the Engine says who built each block: the lock
     solves again over them and stays settled. A block of the same kind that somebody places beside
     them stops it, and so do the blocks of a part that is taken out of the design, until the lock's
     own stand there again."""
-    top, low = (
-        f"shutter {name} {{\n  on = step\n  slot = {slot}\n  high = {high}\n}}\n"
-        for name, slot, high in (("top_leaf", "upper_gate", 1), ("low_leaf", "lower_gate", 8))
-    )
+    top, low = TOP_LEAF, LOW_LEAF
     # The upper part leaves the upper row of its gate to the lock.
     beside = (24, 0, 16)
     lower = [(34, y, w) for y in range(-7, 1) for w in range(14, 19)]
@@ -431,12 +445,7 @@ def parts_in_the_gate_slots(runtime, target):
                 lines = ("upper = head_water", "lower = tail_water", f"gates = {gates}")
                 design = canal.waters() + lock("step", canal.path(), *lines)
                 canal.write(design + (top + low if before else ""))
-                settings = site / "site.ae"
-                uses = settings.read_text()
-                settings.write_text(
-                    uses.replace('"urban_infrastructure"', '"urban_infrastructure", "pennantfixture"')
-                )
-                assert "pennantfixture" in settings.read_text(), uses
+                use_pennants(site)
                 print("parts, gates", gates, "bound before", before, flush=True)
                 if not before:
                     canal.build()
@@ -468,6 +477,33 @@ def parts_in_the_gate_slots(runtime, target):
                     water = gates == "none" and at[1] <= -canal.drop
                     canal.put({at: SOURCE if water else block_state(above)})
                 assert_settled(canal)
+
+
+def parts_in_a_file_of_their_own(runtime, target):
+    """A part that is bound to a gate slot from another file than the lock's takes no cell of the
+    lock, and the plan stops at it: in both gates of a solid lock, and in an open one in the gate
+    where the lock writes water. The summary of the open lock says where such a part has to be."""
+    needed = "A part that fills one has to be in the lock's file, below the lock."
+    for gates, stopped in (("solid", {"top_leaf", "low_leaf"}), ("none", {"low_leaf"})):
+        with private_site(target) as site:
+            canal = Canal(runtime, site)
+            lines = ("upper = head_water", "lower = tail_water", f"gates = {gates}")
+            canal.write(canal.waters() + lock("step", canal.path(), *lines))
+            (site / "parts.ae").write_text(TOP_LEAF + LOW_LEAF)
+            use_pennants(site)
+            print("parts in a file of their own, gates", gates, flush=True)
+
+            summaries = canal.case.solve()
+            event = run(canal.case.ae, site, "plan", *canal.case.inputs)[-1]
+
+            # A solid lock does not ask what is bound to it, so its summary says nothing of parts.
+            if gates == "none":
+                assert needed in summaries["step"], summaries["step"]
+            found = {one["name"] for one in event["findings"] if one["code"] == "AE3004"}
+            assert found == {"step", *stopped}, event["findings"]
+            cells = planned_cells(site / event["path"])
+            owners = {cell["owner"]["element"] for cell in cells if cell.get("owner")}
+            assert not owners & found, (owners, found)
 
 
 def assert_settled(canal):
@@ -637,6 +673,7 @@ LOCK_CHECKS = (
     water_that_only_the_world_holds,
     water_flowing_in_an_open_lock,
     parts_in_the_gate_slots,
+    parts_in_a_file_of_their_own,
     a_lock_moved_changed_opened_closed_and_deleted,
     two_locks_with_a_pound_between,
     a_cave_sand_and_a_tree_in_the_way,
