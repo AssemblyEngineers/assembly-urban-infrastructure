@@ -504,7 +504,13 @@ final class FixtureSite {
               case "parts" -> PARTS.keySet().stream().sorted().map(Name::new).toList();
               case "hasPart" -> PARTS.containsKey(((Name) arguments[0]).text());
               case "part" -> part((Name) arguments[0], (KitPainter) arguments[1]);
-              case "hasElse" -> ELSE.containsKey(((Name) arguments[0]).text());
+              case "hasElse" -> {
+                String part = ((Name) arguments[0]).text();
+                if (!PARTS.containsKey(part)) {
+                  throw new IllegalStateException("no part " + part);
+                }
+                yield ELSE.containsKey(part);
+              }
               case "elsePart" -> new Name(ELSE.get(((Name) arguments[0]).text()));
               case "hasRole" -> ((Name) arguments[0]).text().equals("cable");
               case "role" -> new BlockState("minecraft:iron_bars", Map.of());

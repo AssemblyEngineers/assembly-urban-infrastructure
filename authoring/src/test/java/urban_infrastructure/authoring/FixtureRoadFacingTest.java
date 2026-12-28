@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
 import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Role;
@@ -217,6 +218,27 @@ final class FixtureRoadFacingTest {
 
     assertEquals(List.of(-9L, -7L), boards(left.solvedFile(), -8));
     assertEquals(List.of(25L), boards(line.solvedFile(), 24));
+  }
+
+  @Test
+  void anUnknownPartStopsBeforeTheKitIsAskedForItsElse() {
+    var omitted = parapets(structure(Optional.empty()), "lamp_typo");
+    omitted.lamps.remove("faces");
+    var road = parapets(structure(Optional.empty()), "lamp_typo");
+
+    for (var site : List.of(omitted, road)) {
+      Stopped stopped = site.stopped();
+
+      assertEquals(1, stopped.stops().size());
+      var stop = stopped.stops().getFirst();
+      assertEquals(FixtureSite.BOUNDS, stop.box());
+      assertEquals(
+          new StopSubject(new Name("lamps"), Fixtures.PART.name()), stop.subject().orElseThrow());
+      assertTrue(
+          stopped.summary().contains("The kit test has no part lamp_typo, which lamps places."),
+          stopped.summary());
+      assertTrue(stopped.summary().contains("Its parts are arms, bollard,"), stopped.summary());
+    }
   }
 
   @Test

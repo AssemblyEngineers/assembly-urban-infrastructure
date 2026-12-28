@@ -786,6 +786,10 @@ record FixtureSpots(
       }
     });
 
+    if (columns.isEmpty()) {
+      return Set.of();
+    }
+
     var reached = new HashSet<Position>();
     for (int station = 0; station < walk.stations(); station++) {
       for (int side : new int[] {-1, 1}) {

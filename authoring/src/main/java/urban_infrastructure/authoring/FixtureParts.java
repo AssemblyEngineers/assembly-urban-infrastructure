@@ -40,15 +40,16 @@ final class FixtureParts {
   ///   road_within is out of its range
   static FixtureParts read(Problem problem, Kit kit, FixtureSpots spots) {
     Element element = problem.element();
-    Name member = Fixtures.PART.name();
+    // The kit can only answer about the else of a part it has.
+    Name wanted = element.name(Fixtures.PART.name());
+    FixturePart first = FixturePart.read(problem, kit, wanted);
     if (!spots.facesRoad(element)) {
-      FixturePart first = FixturePart.read(problem, kit, element.name(member));
       return new FixtureParts(List.of(first), Optional.empty(), false);
     }
 
     List<FixturePart> chain =
-        FixtureFacing.chain(element.name(member), name -> otherwise(kit, name)).stream()
-            .map(name -> FixturePart.read(problem, kit, name))
+        FixtureFacing.chain(wanted, name -> otherwise(kit, name)).stream()
+            .map(name -> name.equals(wanted) ? first : FixturePart.read(problem, kit, name))
             .toList();
     var roadway = new FixtureFacing.Roadway(spots.roadway(), within(problem));
     return new FixtureParts(chain, Optional.of(roadway), !element.has(Fixtures.FACES.name()));
