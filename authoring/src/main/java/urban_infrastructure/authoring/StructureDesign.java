@@ -205,6 +205,12 @@ public abstract class StructureDesign {
     return "Move the " + word() + (part ? ", or use a kit of full blocks." : ".");
   }
 
+  /// Whether water from a new source of the plan may run into a cell, as it may where the structure
+  /// is there to carry it.
+  boolean carries(Position into) {
+    return false;
+  }
+
   /// What the check is told of the laid structure.
   CheckMembers members(TypeLayout layout) {
     return layout.members();

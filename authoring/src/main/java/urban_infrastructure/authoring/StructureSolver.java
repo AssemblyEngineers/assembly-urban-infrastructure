@@ -281,7 +281,10 @@ public final class StructureSolver implements Solver {
 
     // Before the check, which finds the same cells and does not say what to change.
     design.requireWater(lowered, water.filledParts());
-    water.spill().ifPresent(spill -> StructureWater.refuseSpill(context, spill));
+    water.spills().stream()
+        .filter(spill -> !design.carries(spill.into()))
+        .findFirst()
+        .ifPresent(spill -> StructureWater.refuseSpill(context, spill));
     design.protect(lowered);
     CheckReport report =
         StructureCheck.run(

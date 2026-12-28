@@ -77,9 +77,10 @@ record CulvertWater(long width, long first, long last, List<Long> floors, List<L
       levels.add(water.level());
     });
     // The path may run beside the middle of its channel, so the banks are found in its footprint.
+    Search search = Search.about(design.line());
     Sample banks =
         sample(
-                CulvertColumn.band(design.line(), SEARCHED),
+                search.columns(),
                 stations.size() / 2,
                 at -> Optional.of(water.level()).filter(_ -> water.covers(at)),
                 (at, _) -> water.covers(at))
@@ -89,17 +90,21 @@ record CulvertWater(long width, long first, long last, List<Long> floors, List<L
 
   private static CulvertWater measured(CulvertDesign design) {
     List<Position> stations = design.line().stations();
-    var wide = CulvertColumn.band(design.line(), SEARCHED);
+    Search search = Search.about(design.line());
     Sample narrowest = null;
     long reference = 0;
     for (int station : new int[] {0, stations.size() - 1, stations.size() / 2}) {
       boolean end = station == 0 || station == stations.size() - 1;
       long height = stations.get(station).y();
+      // Water under the dam that the culvert is to open says less than the water at the ends.
       Optional<Sample> found =
           sample(
-              wide,
+              search.columns(),
               station,
-              at -> run(design, at, height).map(WaterAt.Column::level),
+              at ->
+                  run(design, at, height)
+                      .filter(water -> end || !covered(design, at, water.level()))
+                      .map(WaterAt.Column::level),
               (at, level) -> holds(design, new Position(at.x(), level, at.z())));
       if (found.isEmpty()) {
         if (end) {
@@ -111,7 +116,8 @@ record CulvertWater(long width, long first, long last, List<Long> floors, List<L
       if (station == 0) {
         reference = here.level();
       }
-      boolean open = here.first() <= -(SEARCHED / 2) || here.last() >= SEARCHED / 2;
+      long half = search.width() / 2;
+      boolean open = here.first() <= -half || here.last() >= half;
       if (!open && (narrowest == null || here.centered() < narrowest.centered())) {
         narrowest = here;
       }
@@ -122,7 +128,7 @@ record CulvertWater(long width, long first, long last, List<Long> floors, List<L
           "The water across the path of "
               + design.name()
               + " is more than "
-              + (SEARCHED - 1)
+              + (search.width() - 1)
               + " blocks wide at every place that was measured. A culvert serves a channel.");
     }
     return beds(design, narrowest, reference);
@@ -208,7 +214,9 @@ record CulvertWater(long width, long first, long last, List<Long> floors, List<L
           continue;
         }
         Optional<WaterAt.Column> water = run(design, column.at(), level);
-        if (water.isPresent() && Math.abs(water.get().level() - level) <= 4) {
+        if (water.isPresent()
+            && Math.abs(water.get().level() - level) <= 4
+            && !covered(design, column.at(), water.get().level())) {
           floor = Math.min(floor, water.get().bed());
           highest = Math.max(highest, water.get().level());
         }
@@ -225,16 +233,44 @@ record CulvertWater(long width, long first, long last, List<Long> floors, List<L
     return new CulvertWater(width, channel.first(), channel.last(), floors, levels);
   }
 
-  /// Gives each station without a value that of the one before it, and those before the first value
-  /// that one.
-  private static void fill(List<Long> values, long none) {
-    long last = values.stream().filter(value -> value != none).findFirst().orElse(0L);
-    for (int i = 0; i < values.size(); i++) {
-      if (values.get(i) == none) {
-        values.set(i, last);
-      } else {
-        last = values.get(i);
+  /// Whether something lies on the water of a column, as a dam does where it was built into the top
+  /// of a channel. Such water says nothing of the channel.
+  private static boolean covered(CulvertDesign design, Position column, long level) {
+    return StructureBlocks.block(design.world(), new Position(column.x(), level + 1, column.z()))
+        .filter(state -> !StructureWater.air(state) && !SupportBlocks.WATER.contains(state.block()))
+        .isPresent();
+  }
+
+  /// The columns about a path that are searched for water, as wide as its bends leave room for.
+  private record Search(Map<Position, CulvertColumn> columns, long width) {
+    static Search about(StructureLine line) {
+      for (long width = SEARCHED; width > 8; width -= 8) {
+        try {
+          return new Search(CulvertColumn.band(line, width), width);
+        } catch (IllegalArgumentException _) {
+          // A bend too sharp for a band this wide. A narrower one is searched.
+        }
       }
+      return new Search(CulvertColumn.band(line, 1), 1);
+    }
+  }
+
+  /// Gives each station without a value one in line with those on either side of it, so that a bed
+  /// that falls under a dam falls a block at a time. Stations before the first value take that one,
+  /// as those after the last take the last.
+  private static void fill(List<Long> values, long none) {
+    int before = -1;
+    for (int i = 0; i <= values.size(); i++) {
+      if (i < values.size() && values.get(i) == none) {
+        continue;
+      }
+      long high = i < values.size() ? values.get(i) : before < 0 ? 0 : values.get(before);
+      long low = before < 0 ? high : values.get(before);
+      long gap = i - before;
+      for (int j = before + 1; j < i; j++) {
+        values.set(j, low + Math.floorDiv(2 * (high - low) * (j - before) + gap, 2 * gap));
+      }
+      before = i;
     }
   }
 }

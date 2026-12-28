@@ -191,7 +191,7 @@ final class CheckBlocks {
         wrong = !formed.contains(at) && !CheckWater.kept(cells, at);
       } else {
         wrong =
-            formed.contains(at)
+            formed.contains(at) && !CheckWater.carried(cells, at)
                 || !cells.request().own().contains(at)
                     && !cells.request().kind().displacesWater()
                     && cells.block(at).filter(CheckCells::holdsWater).isPresent();

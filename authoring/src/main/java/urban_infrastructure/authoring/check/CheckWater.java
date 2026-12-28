@@ -130,15 +130,21 @@ final class CheckWater {
     Optional<Position> beside =
         CheckCells.beside(at).stream()
             .filter(next ->
-                after(cells, after, next)
-                    .filter(there -> washes(there) && passes(source, at, there, next))
-                    .isPresent())
+                !carried(cells, next)
+                    && after(cells, after, next)
+                        .filter(there -> washes(there) && passes(source, at, there, next))
+                        .isPresent())
             .findFirst();
     Position under = CheckCells.up(at, -1);
     return beside.or(() ->
         Optional.of(under)
-            .filter(_ -> !closesUnder(source))
+            .filter(_ -> !closesUnder(source) && !carried(cells, under))
             .filter(_ -> after(cells, after, under).filter(CheckWater::washes).isPresent()));
+  }
+
+  /// Whether a culvert is there to take water into a cell.
+  static boolean carried(CheckCells cells, Position at) {
+    return cells.members().culvert().filter(culvert -> culvert.wet().contains(at)).isPresent();
   }
 
   private static boolean washes(BlockState state) {

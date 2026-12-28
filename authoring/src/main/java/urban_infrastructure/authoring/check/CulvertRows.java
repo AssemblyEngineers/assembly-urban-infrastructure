@@ -23,7 +23,8 @@ final class CulvertRows {
               CulvertRows::uneven),
           new CheckRow(
               "water_runs",
-              "Water stands in the barrel in one run from one end to the other.",
+              "Under the water's level the barrel is one run from end to end, which water stands"
+                  + " in or can run into.",
               CulvertRows::dry),
           new CheckRow(
               "water_off_fill",
@@ -94,10 +95,13 @@ final class CulvertRows {
     return failing;
   }
 
-  /// The wet cells that hold no water, and those that water from the first end does not reach.
+  /// The wet cells that water from the first end does not reach, through cells that hold water or
+  /// are empty for it to run into.
   private static List<Position> dry(CheckCells cells) {
     CheckCulvert culvert = culvert(cells);
-    Set<Position> reached = reached(culvert.start(), culvert.wet(), at -> water(cells, at));
+    Set<Position> reached =
+        reached(
+            culvert.start(), culvert.wet(), at -> culvert.planned().test(at) || open(cells, at));
     var failing = new ArrayList<Position>();
     culvert.wet().stream().filter(at -> !reached.contains(at)).forEach(failing::add);
     return failing;

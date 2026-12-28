@@ -65,7 +65,7 @@ record CulvertPlan(
     requireFall(design, water.floors());
     long width = width(design, water);
     long height = height(design, water.deepest());
-    var columns = joined(design.line(), CulvertColumn.band(design.line(), width));
+    var columns = joined(design.line(), band(design, width));
     var space = new Space();
     var plan =
         new CulvertPlan(
@@ -190,6 +190,20 @@ record CulvertPlan(
                 + where
                 + " Water would stand behind it. Dig the channel so that its bed only falls.");
       }
+    }
+  }
+
+  private static Map<Position, CulvertColumn> band(CulvertDesign design, long width) {
+    try {
+      return CulvertColumn.band(design.line(), width);
+    } catch (IllegalArgumentException _) {
+      throw design.refuse(
+          StructureMembers.PATH.name(),
+          "The path of "
+              + design.name()
+              + " bends too sharply for a barrel "
+              + width
+              + " wide. Make its bends wider.");
     }
   }
 

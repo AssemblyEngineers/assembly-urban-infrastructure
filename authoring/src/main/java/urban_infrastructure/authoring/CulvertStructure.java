@@ -170,6 +170,12 @@ final class CulvertStructure extends StructureDesign {
     CulvertFormation.claim(design, laid(), formation);
   }
 
+  /// A source that the barrel's water forms runs on through the barrel.
+  @Override
+  boolean carries(Position into) {
+    return laid().wet().contains(into);
+  }
+
   @Override
   String spillAdvice(boolean part) {
     return "Move the culvert.";

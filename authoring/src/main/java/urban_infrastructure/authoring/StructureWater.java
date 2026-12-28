@@ -344,7 +344,7 @@ final class StructureWater {
         && (!VanillaTraits.foliage().contains(block) || SOLID_PLANTS.contains(block));
   }
 
-  private static boolean air(BlockState state) {
+  static boolean air(BlockState state) {
     return SupportBlocks.AIR.contains(state.block());
   }
 
