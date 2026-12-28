@@ -387,6 +387,22 @@ final class CarriedSlantTest {
     assertSameAnswer(first, site.solved());
   }
 
+  /// An intermediate waypoint on a straight climb does not turn the curb beside an abutment into a
+  /// return. Its nearest station can lie past the walked band of the bridge.
+  @Test
+  void aStraightClimbWithAnIntermediateWaypointHasNoReturn() {
+    var line =
+        List.of(new Position(0, 64, 0), new Position(67, 66, 63), new Position(134, 68, 126));
+    var site = new Carried("std_piers", line, 9, (x, z) -> BED, GRAY);
+    site.site.bridge.put("from", 5L);
+    site.site.bridge.put("to", 64L);
+
+    Solution first = site.solved();
+    site.road.forEach(site::put);
+
+    assertSameAnswer(first, site.solved());
+  }
+
   /// A corner near either end of the bridge belongs to the approach even where the inside edge of
   /// the bend and the abutment stand in the same column.
   @ParameterizedTest

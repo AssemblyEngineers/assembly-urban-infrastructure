@@ -14,10 +14,8 @@ final class BridgeApproach {
   /// The deck outside the stretch and its two approaches, including both heights at a crossing.
   static List<Position> returns(TypeRequest request, CarriedDeck.Cells deck, long width) {
     StructureLine line = request.line();
-    // A single straight leg cannot return. Its slant can put a curb past an end in the same
-    // column as the abutment even where the nearest station lies outside the walked band.
-    if (line.corners().size() == 2
-        || line.first() == 0 && line.last() == line.stations().size() - 1) {
+    if (line.first() == 0 && line.last() == line.stations().size() - 1
+        || straightInPlan(line.corners())) {
       return List.of();
     }
     var whole =
@@ -43,6 +41,18 @@ final class BridgeApproach {
     return HostLine.roadwayOutside(laid, width, first, last).stream()
         .filter(at -> !deck.stretch().contains(at))
         .toList();
+  }
+
+  /// A straight road cannot return. Its slant can put a curb past an end in the same column as the
+  /// abutment. An intermediate waypoint or a change of grade leaves this true. The host's line has
+  /// already refused a leg that folds straight back.
+  private static boolean straightInPlan(List<Position> corners) {
+    for (int i = 1; i < corners.size() - 1; i++) {
+      if (LaidLine.turns(corners, i)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// The last station still on the approach, or the end of the bridge if there is none.
