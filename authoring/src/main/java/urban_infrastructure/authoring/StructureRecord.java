@@ -1384,7 +1384,12 @@ final class StructureRecord {
   ///
   /// @throws earthworks.authoring.Refusal when a cell to give back changed since the last solve
   GroundHistory.Changes finish() {
-    List<GroundHistory.Restoration> sunk = writeGroundThatWaterTook();
+    return finish(_ -> false);
+  }
+
+  /// A channel that takes over a cell needs the structure to release it in this plan.
+  GroundHistory.Changes finish(Predicate<Position> takenByChannel) {
+    List<GroundHistory.Restoration> sunk = writeGroundThatWaterTook(takenByChannel);
     GroundHistory.Changes changes = history.finish();
     Stream<GroundHistory.Restoration> ran = takesOut ? airWhereWaterRan(changes) : Stream.of();
     return new GroundHistory.Changes(
@@ -1406,14 +1411,16 @@ final class StructureRecord {
   /// history is shown that ground, so it would take the cell for restored already. Over a source
   /// the earthwork cannot write over running water. Clear it first, keeping the original ground for
   /// the next solve, which gives it back as it would in the dry.
-  private List<GroundHistory.Restoration> writeGroundThatWaterTook() {
+  private List<GroundHistory.Restoration> writeGroundThatWaterTook(
+      Predicate<Position> takenByChannel) {
     Set<Position> path = new HashSet<>(lastWaterway);
     return filled.keySet().stream()
         .filter(at -> !clearedNotch.contains(at))
         .filter(at -> !set.containsKey(at) && !givesWay(history.originalBlock(at)))
         .map(at -> {
           BlockState first = originals.get(at);
-          BlockState back = path.contains(at) && overSource(at) ? AIR : first;
+          boolean defer = path.contains(at) && overSource(at) && !takenByChannel.test(at);
+          BlockState back = defer ? AIR : first;
           history.write(at, back);
           return new GroundHistory.Restoration(at, back, back);
         })

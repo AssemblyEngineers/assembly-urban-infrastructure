@@ -1212,8 +1212,76 @@ earthwork grade {
         assert not wrong, (take_out, [(at, dry[at], wet[at]) for at in wrong[:8]])
 
 
+def dug_channels(runtime, site, level, tail):
+    """A step on mixed soil, with the lower canal dug before the weir stands."""
+    from fixture_capture import save_capture
+    from fixture_locks import Canal, channel
+    from fixture_take_out import Standing
+    from fixture_turned import MYCELIUM, mixed_surface
+    from proof.terrain import GRASS
+
+    def height(x, z):
+        return max(-6, min(0, 24 - x))
+
+    canal = Canal(runtime, site, shape=mixed_surface(height))
+    case = canal.case
+    folder = site / ".ae/registry"
+    registry = json.loads((folder / (case.inputs[1] + ".json")).read_bytes())
+    registry["blocks"][MYCELIUM["block"]] = registry["blocks"][GRASS["block"]]
+    case.inputs = (case.inputs[0], save_capture(folder, registry), *case.inputs[2:])
+    built = Standing(case, "grade", ((0, -20, 0), (63, 12, 31)), ("step",))
+    weir = """weir step {
+  path = [[24, 0, 16], [30, 0, 16]]
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+  upper = head_water
+  lower = tail_water
+}
+"""
+
+    def waters(rise, start):
+        return channel("head_water", [(8, 16), (23, 16)], level + rise, 2) + channel(
+            "tail_water", [(start, 16), (55, 16)], level + rise - 6, 2
+        )
+
+    canal.write(waters(0, tail), locks=())
+    case.solve()
+    assert built.deliver()
+    return built, canal, waters, weir
+
+
+def build_and_run(built):
+    """Apply with receipts, let the water run and check the next plan is empty."""
+    built.case.solve()
+    assert built.deliver()
+    flow = flooded(built.now(), built.area)
+    built.put({at: block("water", level=str(level)) for at, level in flow.items()})
+    built.case.solve()
+    event, codes, again = built.compile()
+    assert event["event"] == "finished" and not again, (codes, sorted(again.items())[:8])
+
+
+def a_weir_raised_and_lowered_between_dug_channels(runtime, target):
+    """The new lower channel puts a source in the old fall. It must be free to do so."""
+    from fixture_take_out import assert_world
+
+    with private_site(target) as site:
+        built, canal, waters, weir = dug_channels(runtime, site, -1, 26)
+        canal.write(waters(0, 25) + weir)
+        build_and_run(built)
+        first = built.now()
+        at = (25, -6, 15)
+        assert first[at] == block("water", level="8"), first[at]
+        canal.write(waters(1, 25) + weir)
+        build_and_run(built)
+        assert built.now()[at] == SOURCE
+        canal.write(waters(0, 25) + weir)
+        build_and_run(built)
+        assert_world(built.now(), first)
+
+
 WEIR_CHECKS = (
     a_weir_with_a_floor,
+    a_weir_raised_and_lowered_between_dug_channels,
     a_spillway_over_a_dug_pool,
     a_waterway_given_back,
     the_gate_case_of_a_weir,

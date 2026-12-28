@@ -167,6 +167,13 @@ final class WeirStructure extends StructureDesign {
     return laid().dam.test(at);
   }
 
+  /// Raising the lower channel can put a source where water used to run above it.
+  @Override
+  boolean takenByChannel(Position at) {
+    WeirEnds.Water lower = design.ends().lower();
+    return lower.body().isPresent() && lower.holds(design.world(), at);
+  }
+
   /// The crest, the fall, the floor and the last row over the lower channel.
   @Override
   boolean waterway(Position at) {
