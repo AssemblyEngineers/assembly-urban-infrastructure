@@ -1,5 +1,6 @@
 package urban_infrastructure.authoring;
 
+import earthworks.authoring.GroundHistory;
 import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
@@ -76,6 +77,9 @@ final class ConduitStructure extends StructureDesign {
   private List<ConduitDesign> others = List.of();
 
   private ConduitNetwork network;
+
+  /// The cells whose first block only the records of the others hold, while this one reads none.
+  private Set<Position> unread = Set.of();
 
   /// The shapes of this conduit and of the others.
   private final List<ConduitShape> shapes = new ArrayList<>();
@@ -665,10 +669,11 @@ final class ConduitStructure extends StructureDesign {
   }
 
   /// Where another conduit left air or its own lining and this one builds, what stood there first
-  /// is not in this one's record. A claim that named what stands there now would deny the other's
-  /// claim, and an earthwork that fits both would stop for good. So such a cell is claimed with
-  /// what stood there before the design built, where the Engine's receipts tell it. Natural ground
-  /// that the record holds comes before all else.
+  /// is in that one's record alone. A claim that named what stands there now would deny the other's
+  /// claim, and an earthwork that fits both would stop for good. So such a cell is claimed with the
+  /// first block that a record of the others holds, natural ground before all else. A conduit that
+  /// has no solved file yet cannot read them, and claims such a cell as owed, which gives way to
+  /// the claim that the other has.
   @Override
   Optional<UnaryOperator<Map<Position, BlockState>>> firstBlocks() {
     return Optional.of(this::first);
@@ -678,15 +683,50 @@ final class ConduitStructure extends StructureDesign {
     Predicate<String> natural = natural();
     List<Position> doubtful =
         claimed.keySet().stream()
+            .filter(at -> !claimed.get(at).block().equals("minecraft:cave_air"))
             .filter(at -> !natural.test(claimed.get(at).block()))
             .sorted(ConduitShape.ORDER)
             .toList();
-    if (doubtful.isEmpty()) {
+    // A conduit that the design takes out is among them: its record still holds what it replaced.
+    List<Element> peers = problem.peers(Conduit.KIND);
+    if (doubtful.isEmpty() || peers.isEmpty()) {
+      return claimed;
+    }
+    if (!problem.element().has(StructureMembers.SOLVED.name())) {
+      unread = new LinkedHashSet<>(doubtful);
       return claimed;
     }
     var told = new LinkedHashMap<>(claimed);
-    told.putAll(problem.firstBlocks(doubtful));
+    for (Element peer : peers) {
+      StructureRecord.recordOf(problem, peer.name())
+          .ifPresent(record -> learn(record, doubtful, natural, told));
+    }
     return told;
+  }
+
+  @Override
+  boolean owes(Position at) {
+    return unread.contains(at);
+  }
+
+  /// Takes for each cell what a record holds where it is not what stands there now, which a record
+  /// that does not track the cell would give, and where nothing better is known.
+  private void learn(
+      GroundHistory record,
+      List<Position> cells,
+      Predicate<String> natural,
+      Map<Position, BlockState> told) {
+    for (Position at : cells) {
+      String first = record.originalBlock(at);
+      boolean tracked =
+          StructureBlocks.block(problem.world(), at)
+              .filter(there -> !there.block().equals(first))
+              .isPresent();
+      String known = told.get(at).block();
+      if (tracked && !natural.test(known) && !known.equals(first)) {
+        told.put(at, new BlockState(first, Map.of()));
+      }
+    }
   }
 
   /// The cover that the conduit needs, but for the stations that run out into the air at an open
@@ -940,9 +980,13 @@ final class ConduitStructure extends StructureDesign {
   @Override
   protected void claim(StructureFormation formation, TypeLayout layout, Lowered lowered) {
     cover.claim(formation);
+  }
+
+  @Override
+  void keepOpen(StructureFormation formation, Lowered lowered) {
     for (Position at : empty) {
       var cell = lowered.cells().get(at);
-      if (cell == null || cell.part().isEmpty()) {
+      if ((cell == null || cell.part().isEmpty()) && !owes(at)) {
         formation.keepOpen(at);
       }
     }

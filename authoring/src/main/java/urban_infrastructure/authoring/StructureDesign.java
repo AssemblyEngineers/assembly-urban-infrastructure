@@ -164,6 +164,16 @@ public abstract class StructureDesign {
     return Optional.empty();
   }
 
+  /// Marks what the structure keeps empty as kept open, for a kind that may claim such a cell as
+  /// owed. It is asked after the claims, since only a held cell can be kept open.
+  void keepOpen(StructureFormation formation, Lowered lowered) {}
+
+  /// Whether to claim a cell as owed, which gives way to any other structure that holds the cell or
+  /// gives it back. It is asked after [#firstBlocks] has told the blocks.
+  boolean owes(Position at) {
+    return false;
+  }
+
   /// The blocks of other elements of the site that the structure may write over as its own, such as
   /// those of a conduit that it joins.
   Set<Position> shared() {

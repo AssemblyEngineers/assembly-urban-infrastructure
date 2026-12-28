@@ -455,8 +455,10 @@ public final class StructureSolver implements Solver {
   private static ByteBuffer formation(
       StructureDesign design, StructureRecord record, TypeLayout layout, Lowered lowered) {
     var formation = Formation.builder();
-    design.claim(new StructureFormation(formation, record), layout, lowered);
-    record.claim(formation, design.firstBlocks());
+    var asked = new StructureFormation(formation, record);
+    design.claim(asked, layout, lowered);
+    record.claim(formation, design.firstBlocks(), design::owes);
+    design.keepOpen(asked, lowered);
     var payload = new ByteArrayOutputStream();
     try {
       formation.writeTo(payload);

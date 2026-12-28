@@ -750,7 +750,40 @@ def a_shaft_beside_a_built_junction(main, branch, ae_runtime, target):
     print("solved a shaft of", branch, "beside its junction with", main)
 
 
+def a_joined_conduit_taken_out(main, branch, ae_runtime, target):
+    """A joined conduit with a shaft is taken out. What stays closes where the two met, and every
+    other cell gets back what stood there."""
+    def one(*more):
+        return conduit(main, FIRST, "shafts = [0]", *more)
+
+    def two(*more):
+        return conduit(branch, SECOND, "shafts = [24]", *more)
+
+    with private_site(target) as directory:
+        ground = Applied(
+            ae_runtime, directory, terrain.sewers, chunks=(4, 4), top=15, uses=USES)
+        write(ground, **{main: one()})
+        ground.settle()
+        alone = ground.now()
+        write(ground, **{branch: two()})
+        ground.settle()
+        assert over(SECOND[1]) in walk(finished(ground, {}), over(FIRST[0]))
+
+        write(ground, **{branch: two("remove = yes")})
+        ground.settle()
+        left = differences(alone, ground.now())
+        assert left == [], ("as before the branch", len(left), left[:12])
+
+        write(ground, **{main: one("remove = yes")})
+        ground.settle()
+        left = differences(ground.start, ground.now())
+        assert left == [], ("as before both", len(left), left[:12])
+    print("took out", branch, "from its junction with", main, "and then", main)
+
+
 CONDUIT_CHECKS = (
+    functools.partial(a_joined_conduit_taken_out, "first", "second"),
+    functools.partial(a_joined_conduit_taken_out, "second", "first"),
     sewer_network,
     a_conduit_moved_away,
     functools.partial(a_network_built_and_moved, "first", "second"),

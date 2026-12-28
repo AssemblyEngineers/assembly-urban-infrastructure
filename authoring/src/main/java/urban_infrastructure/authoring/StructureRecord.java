@@ -317,6 +317,24 @@ final class StructureRecord {
         : GroundHistory.open(problem, solved, store, replaceable);
   }
 
+  /// The ground history of another element of this extension, to read what stood where it built.
+  /// Empty where it has none that reads. The caller has a solved file, without which Earthworks
+  /// takes no store.
+  static Optional<GroundHistory> recordOf(Problem problem, Name element) {
+    var store = new StoreName(Optional.of(element), FILE);
+    if (problem.storeFile(store).isEmpty()) {
+      return Optional.empty();
+    }
+    try {
+      // The store belongs to another solved file, so no digest of this one can match it.
+      return Optional.of(
+          GroundHistory.openWithoutDigestCheck(
+              problem, StructureMembers.SOLVED.name(), store, List.of()));
+    } catch (Refusal unreadable) {
+      return Optional.empty();
+    }
+  }
+
   /// The claimed cells whose block the history takes for changed as it stands, and would not with
   /// its waterlogging turned over.
   private Map<Position, BlockState> rewatered(GroundHistory read) {
@@ -1401,18 +1419,23 @@ final class StructureRecord {
 
   /// Claims every cell the record holds, for an earthwork that fits the element.
   void claim(Formation.Builder formation) {
-    claim(formation, Optional.empty());
+    claim(formation, Optional.empty(), _ -> false);
   }
 
   /// [#claim], with the first blocks that a structure tells where its record does not hold them.
   ///
   /// @param told gives the first block to name at each cell, from what the record would name
-  void claim(Formation.Builder formation, Optional<UnaryOperator<Map<Position, BlockState>>> told) {
+  /// @param owes picks the cells to claim as owed, which gives way to any other structure that
+  ///   holds the cell or gives it back
+  void claim(
+      Formation.Builder formation,
+      Optional<UnaryOperator<Map<Position, BlockState>>> told,
+      Predicate<Position> owes) {
     felledUnder.removeAll(sharedWithHost());
     if (followed.isEmpty() && felledUnder.isEmpty() && told.isEmpty()) {
       history.addClaimsTo(formation);
     } else {
-      claimAsItCounts(formation, told.orElse(UnaryOperator.identity()));
+      claimAsItCounts(formation, told.orElse(UnaryOperator.identity()), owes);
     }
     giveBackWaterway(formation);
     // Owing a cell counts over giving it back, so an earthwork that saved the block puts it back
@@ -1545,7 +1568,9 @@ final class StructureRecord {
   /// formation takes one original for a cell, so the history's claims are gathered and then
   /// declared again.
   private void claimAsItCounts(
-      Formation.Builder formation, UnaryOperator<Map<Position, BlockState>> told) {
+      Formation.Builder formation,
+      UnaryOperator<Map<Position, BlockState>> told,
+      Predicate<Position> owes) {
     var gathered = Formation.builder();
     history.addClaimsTo(gathered);
     var claimed = new HashSet<Position>();
@@ -1569,7 +1594,7 @@ final class StructureRecord {
       for (int y = claim.fromY(); y <= claim.toY(); y++) {
         var at = new Position(claim.x(), y, claim.z());
         BlockState original = named.get(at);
-        switch (claim.holding()) {
+        switch (owes.test(at) ? Formation.Holding.OWED : claim.holding()) {
           case HELD -> {
             if (claim.cleared()) {
               formation.clear(claim.x(), claim.z(), y, y, original);
