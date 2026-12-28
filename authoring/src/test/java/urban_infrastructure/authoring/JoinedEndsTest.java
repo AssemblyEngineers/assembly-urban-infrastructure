@@ -307,13 +307,17 @@ final class JoinedEndsTest {
   /// tunnel's end, on a slant and most of all on a bend. They are still the face's.
   @Test
   void theColumnsOfATunnelsFaceAreItsOwnOnASlantAndOnABend() {
-    for (Road road : ROADS) {
+    var roads = new ArrayList<>(ROADS);
+    for (long turn = 0; turn <= 50; turn++) {
+      roads.add(new Road(List.of(at(0, 0), at(50, turn)), List.of(0L, 0L)));
+    }
+    for (Road road : roads) {
       for (int width : new int[] {3, 5, 9, 13}) {
         for (boolean lower : new boolean[] {true, false}) {
           TypeRequest mine = request(road, width, lower, true, false);
           var tunnel = new JoinedEnds(mine);
           var bridge = new JoinedEnds(request(road, width, !lower, false, true));
-          List<Position> face = face(mine, lower ? LOW : LOW + 1, width / 2 + 4);
+          Set<Position> face = face(mine, lower ? LOW : LOW + 1, width / 2 + 4);
           String which = road.corners() + " " + width + " " + lower;
 
           assertEquals(List.of(), face.stream().filter(tunnel::theirs).toList(), which);
@@ -323,16 +327,11 @@ final class JoinedEndsTest {
     }
   }
 
-  /// The blocks that the lines of a tunnel reach at its end station, this far to either side.
-  private static List<Position> face(TypeRequest request, int station, int side) {
+  /// The columns of the face that a tunnel this far to either side of its line has at its end
+  /// station, with those that no single line reaches.
+  private static Set<Position> face(TypeRequest request, int station, int side) {
     var walk = Walk.of(request.line(), request.lower(), request.roles());
-    var blocks = new ArrayList<Position>();
-    for (long across = -side; across <= side; across++) {
-      if (walk.fitsAt(across)) {
-        blocks.addAll(walk.stretch(across, station));
-      }
-    }
-    return blocks;
+    return TunnelFace.columns(walk, station, station == LOW ? 1 : -1, 0, 0, -side, side).keySet();
   }
 
   @Test
