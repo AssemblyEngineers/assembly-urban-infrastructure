@@ -3558,9 +3558,11 @@ structure are solved again after it.
 | --- | --- | --- | --- |
 | The carried element: its members and the bytes of its files, its kit and solved files included | `carries` | `Read.OfDigest` | The structure and the earthworks that fit it |
 | The type | `type` | `Read.OfDigest` | The structure and the earthworks that fit it |
-| Each element a bridge crosses: its members and the bytes of its files | `crosses` | `Read.OfDigest` | The bridge and the earthworks that fit it |
-| The water body at a lock's upper end: its members and the bytes of its files | `upper` | `Read.OfDigest` | The lock and the earthworks that fit it |
-| The water body at its lower end | `lower` | `Read.OfDigest` | The lock and the earthworks that fit it |
+| Each element a bridge, a tunnel or a culvert crosses: its members and the bytes of its files | `crosses` | `Read.OfDigest` | The structure and the earthworks that fit it |
+| The water body a culvert serves: its members and the bytes of its files | `channel` | `Read.OfDigest` | The culvert and the earthworks that fit it |
+| The type of a culvert's headwalls | `headwall` | `Read.OfDigest` | The culvert and the earthworks that fit it |
+| The water body at the upper end of a lock or a weir: its members and the bytes of its files | `upper` | `Read.OfDigest` | The structure and the earthworks that fit it |
+| The water body at its lower end | `lower` | `Read.OfDigest` | The structure and the earthworks that fit it |
 | The bytes of the structure's kit | `kit` | none | The structure and the earthworks that fit it |
 | The site's settings | | none | Every element |
 | The site's bounds | | none | Every element. After a change of height the earthwork, the road and a bridge stop, since each keeps the old one with its saved ground |
