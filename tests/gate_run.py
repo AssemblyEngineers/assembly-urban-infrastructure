@@ -5,7 +5,7 @@ into its result and stops its containers, unless it was asked to leave them up. 
 what it finds, and the case's expectation decides at the end which findings fail the run.
 """
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import json
 import os
 import shutil
@@ -14,7 +14,7 @@ import traceback
 
 from fixture_capture import canonical
 from fixture_runtime import PIN, ROOT, sha
-from gate_capture import Capture, box_positions
+from gate_capture import DIRT, GRASS, Capture, box_positions
 from gate_cases import PASS, require_margin
 from gate_diff import (
     connection_updates,
@@ -36,6 +36,7 @@ from gate_engine import (
 )
 from gate_evidence import new_run_directory, timestamp, write_result
 from gate_mod import git, sync_mod
+from gate_player import Player
 from gate_rules import LOOPBACK
 from gate_save import world_archive
 from gate_sandbox import IMAGE, Sandbox, remove_owned
@@ -243,7 +244,9 @@ def apply(session, sandbox, plan, result, name, interruptions):
     return result[name]
 
 
-def apply_and_compare(session, sandbox, case, before, plan, planned, result, interruptions):
+def apply_and_compare(
+    session, sandbox, case, before, plan, planned, grown, result, interruptions
+):
     """Apply the plan, wait in game time and compare the world with what the plan says."""
     answer = apply(session, sandbox, plan, result, "apply", interruptions)
     if answer["event"] != "finished":
@@ -273,6 +276,76 @@ def apply_and_compare(session, sandbox, case, before, plan, planned, result, int
         take_out(session, sandbox, case, before, result, interruptions)
     if case.moves_to:
         move(session, sandbox, case, before, result, interruptions)
+    if case.ages:
+        age(session, sandbox, case, before, plan, grown, result, interruptions)
+
+
+def age(session, sandbox, case, before, built, grown, result, interruptions):
+    """Leave the finished site to the game, and then change it as a person would.
+
+    `grown` takes what each cell holds that the game changed, by position. The rollback at the end
+    of the run gives back neither those cells nor what grew."""
+    ages = case.ages
+    young = session.capture("young")
+    with closing(Player(sandbox.game_port)) as player:
+        with sandbox.grown_by(player, ages.speed, ages.position):
+            result["aged_for"] = sandbox.wait_ticks(ages.ticks)
+    aged = session.capture("aged")
+    changes = differences(young, aged)
+    grown.update((at, aged.content(at)) for at, _, _ in changes)
+    result["grown"] = listed(changes)
+    if not any(GRASS == old and DIRT == new for _, old, new in changes):
+        find(result, "ageing", "The game turned no covered grass to dirt, so the run shows nothing")
+    still = session.plan("aged")
+    if still.cells:
+        find(result, "ageing", f"The plan after the ageing writes {len(still.cells)} cells")
+
+    last = {tuple(cell["at"]): cell for cell in built.cells}
+    result["changes"] = []
+    now, name = aged, "aged"
+    for design in ages.designs:
+        shutil.copyfile(design, session.site / design.name)
+        plan = session.plan(name)
+        answer = apply(session, sandbox, plan, result, f"{design.stem}_apply", interruptions)
+        if answer["event"] != "finished":
+            raise GateFailure(f"ae apply did not finish {design.name}, see `{design.stem}_apply`")
+        last.update((tuple(cell["at"]), cell) for cell in plan.cells)
+        sandbox.wait_ticks(result["wait_ticks"])
+        name = f"changed_{design.stem}"
+        now = session.capture(name)
+        again = session.plan(name)
+        result["changes"].append(
+            {"design": design.name, "id": plan.id, "cells": plan.cells, "again": again.cells}
+        )
+        if not plan.cells or again.cells:
+            find(
+                result,
+                "ageing",
+                f"{design.name} planned {len(plan.cells)} cells and then {len(again.cells)}",
+            )
+
+    left = left_behind(before, now, last, grown, ages.taken_out)
+    result["left_behind"] = listed(left)
+    if left:
+        find(result, "ageing", f"{len(left)} cells are neither built, as before nor grown")
+
+
+def left_behind(before, now, last, grown, taken_out):
+    """The cells that differ from the start though nothing standing wrote them last and the game
+    didn't make them what they are. `last` is the last planned cell at each position."""
+    standing = {
+        at: cell
+        for at, cell in last.items()
+        if owner(cell) is not None and owner(cell) not in taken_out
+    }
+    joined = connection_updates(before, now, planned_contents(last.values()))
+    return [
+        change
+        for change in differences(before, now)
+        if change[0] not in standing
+        and change[0] not in joined
+        and grown.get(change[0]) != now.content(change[0])
+    ]
 
 
 def move(session, sandbox, case, before, result, interruptions):
@@ -425,7 +498,7 @@ def delete_and_plan(session, sandbox, deletion, after, result, interruptions):
         find(result, "stop", f"{len(changed)} cells changed while the plan was stopped")
 
 
-def restore(session, sandbox, case, before, planned, result):
+def restore(session, sandbox, case, before, planned, grown, result):
     """Roll back every apply that may still stand, then hold the world to what it was before."""
     result["rollbacks"] = []
     for receipt in session.outstanding():
@@ -449,14 +522,14 @@ def restore(session, sandbox, case, before, planned, result):
     restored = session.capture("restored")
     changed = differences(before, restored)
     result["restored"] = {"cells_compared": before.cell_count(), **listed(changed)}
-    judge_restored(case, before, restored, planned, changed, result)
+    judge_restored(case, before, restored, planned, grown, changed, result)
 
 
-def judge_restored(case, before, restored, planned, changed, result):
+def judge_restored(case, before, restored, planned, grown, changed, result):
     """Record the cells that are not as they were before the apply.
 
     A case's allowance covers only a cell the plan does not write and that held no water or lava
-    before and holds none now.
+    before and holds none now. So does what the game grew, while the cell still holds it.
     """
     allowed = dict(case.allowed_changes)
     wet = {
@@ -467,7 +540,9 @@ def judge_restored(case, before, restored, planned, changed, result):
     left = [
         position
         for position, _, _ in changed
-        if position not in allowed or position in planned or position in wet
+        if (position not in allowed and grown.get(position) != restored.content(position))
+        or position in planned
+        or position in wet
     ]
     if left:
         # A leak leaves behind cells the plan wrote and cells of its water, and nothing else.
@@ -479,6 +554,8 @@ def judge_restored(case, before, restored, planned, changed, result):
 def exercise(session, sandbox, case, world, result, interruptions):
     """Capture, plan, apply, compare and roll back. The rollback is attempted whatever happens."""
     applying = False
+    # What the game changed by itself in a case that ages, by position.
+    grown = {}
     try:
         with interruptions.interruptible():
             session.fetch_registry()
@@ -501,7 +578,7 @@ def exercise(session, sandbox, case, world, result, interruptions):
             planned = planned_contents(plan.cells)
             applying = True
             apply_and_compare(
-                session, sandbox, case, before, plan, planned, result, interruptions
+                session, sandbox, case, before, plan, planned, grown, result, interruptions
             )
     finally:
         if applying:
@@ -515,6 +592,7 @@ def exercise(session, sandbox, case, world, result, interruptions):
                 case,
                 before,
                 planned,
+                grown,
                 result,
             )
     return plan

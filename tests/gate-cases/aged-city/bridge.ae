@@ -1,0 +1,9 @@
+# The bridge taken out. The road stays, and spans the valley with nothing below it.
+downgrade street { code = "AE4173" reason = "The bridge is taken out and the road stays." }
+bridge crossing {
+  carries = street
+  from_at = [73, 4, 32]
+  to_at = [102, 4, 32]
+  type = std_truss
+  remove = yes
+}

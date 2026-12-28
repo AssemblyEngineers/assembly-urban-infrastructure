@@ -17,6 +17,7 @@ def block_state(block, **properties):
 
 BEDROCK = block_state("minecraft:bedrock")
 DIRT = block_state("minecraft:dirt")
+GRASS = block_state("minecraft:grass_block", snowy="false")
 STONE = block_state("minecraft:stone")
 SAND = block_state("minecraft:sand")
 SOURCE = block_state("minecraft:water", level="0")

@@ -1,0 +1,7 @@
+# The tunnel taken out, with the rock back around the road.
+tunnel passage {
+  carries = street
+  from_at = [120, 4, 32]
+  to_at = [184, 4, 32]
+  remove = yes
+}

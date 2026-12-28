@@ -1,0 +1,21 @@
+# The lamps of the proof site, those beside the road a block further out.
+# Lamps on the top chords of the bridge.
+fixtures deck_lamps {
+  carries = crossing
+  slot = chord
+  part = lamp_single
+  faces = road
+  every = 8
+}
+
+# Lamps beside the open road in the cut, across from the wall.
+fixtures street_lamps {
+  carries = street
+  from_at = [36, 4, 32]
+  to_at = [64, 4, 32]
+  part = lamp_single
+  side = right
+  offset = 7
+  faces = road
+  every = 8
+}

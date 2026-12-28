@@ -4,6 +4,7 @@ It is created for a run and removed after it. Every command that changes Docker 
 gate's own resources, and only after the rules in `gate_rules` have accepted what is there.
 """
 
+from contextlib import contextmanager
 import http.client
 import json
 import os
@@ -73,6 +74,8 @@ SERVER_SETTINGS = {
     "ENABLE_AUTOPAUSE": "FALSE",
     "MAX_TICK_TIME": "-1",
     "ENABLE_RCON": "true",
+    # The ports are open on this machine alone, and a stand-in player has no account.
+    "ONLINE_MODE": "FALSE",
 }
 # Nothing but the plan may change a block. Fluid ticks are not a game rule and stay on.
 GAME_RULES = {
@@ -372,6 +375,27 @@ class Sandbox:
         if settings["random_tick_speed"] != 0 or missing:
             raise RuntimeError(f"Unexpected server settings, chunks not forced {missing}")
         return settings
+
+    @contextmanager
+    def grown_by(self, player, speed, position):
+        """Have the game tick blocks at random while the block runs, `speed` in each chunk section
+        and tick, around a player at `position`. The game does so only near a player who isn't a
+        spectator."""
+        x, y, z = position
+        player.require_present()
+        self._told(("gamemode", "creative", player.name), "Creative Mode")
+        self._told(("tp", player.name, str(x), str(y), str(z)), "Teleported")
+        self._told(("gamerule", "randomTickSpeed", str(speed)), f": {speed}")
+        try:
+            yield
+            player.require_present()
+        finally:
+            self._told(("gamerule", "randomTickSpeed", "0"), ": 0")
+
+    def _told(self, command, expected):
+        answer = self.console(*command)
+        if expected not in answer:
+            raise RuntimeError(f"The server did not take {' '.join(command)}: {answer}")
 
     def wait_ticks(self, count):
         """Wait until the server's game time has advanced by `count` ticks."""

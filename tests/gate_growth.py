@@ -1,0 +1,61 @@
+"""Plants beside a proof case's structures, for a run in which the game ticks blocks at random."""
+
+from gate_capture import block_state, with_blocks
+from proof.terrain import city_surface
+
+TREES = ((30, 14), (68, 50), (44, 54), (110, 12), (112, 52), (194, 14), (194, 52), (108, 26))
+ROWS = (15, 18, 24, 41, 46, 51)
+
+
+def leaf(distance):
+    return block_state(
+        "minecraft:oak_leaves", distance=str(distance), persistent="false", waterlogged="false"
+    )
+
+
+def oak(x, z, top):
+    """An oak of four logs on the ground at `top`, each leaf with its true way to a log."""
+    cells = {}
+    for y, reach in ((3, 2), (4, 2), (5, 1)):
+        for dx in range(-reach, reach + 1):
+            for dz in range(-reach, reach + 1):
+                away = abs(dx) + abs(dz) + max(0, y - 4)
+                if 0 < away < 4:
+                    cells[x + dx, top + y, z + dz] = leaf(away)
+    for y in range(1, 5):
+        cells[x, top + y, z] = block_state("minecraft:oak_log", axis="y")
+    return cells
+
+
+def plant(x, z, top):
+    """Saplings, flowers, tall grass and thin snow, by turns."""
+    turn = (x // 5 + z) % 4
+    if turn == 0:
+        return {(x, top + 1, z): block_state("minecraft:grass")}
+    if turn == 1 and x % 10:
+        return {(x, top + 1, z): block_state("minecraft:oak_sapling", stage="0")}
+    if turn == 1:
+        return {(x, top + 1, z): block_state("minecraft:poppy")}
+    if turn == 2:
+        return {
+            (x, top + 1, z): block_state("minecraft:tall_grass", half="lower"),
+            (x, top + 2, z): block_state("minecraft:tall_grass", half="upper"),
+        }
+    return {
+        (x, top, z): block_state("minecraft:grass_block", snowy="true"),
+        (x, top + 1, z): block_state("minecraft:snow", layers="1"),
+    }
+
+
+def overgrown_city(world):
+    """The ground of `everything-together` with trees and plants on both sides of the road. The
+    valley stays bare, where the bridge stands."""
+    placed = {}
+    for x, z in TREES:
+        placed.update(oak(x, z, city_surface(x, z)))
+    taken = {(x, z) for x, _, z in placed}
+    for x in range(28, 200, 5):
+        for z in ROWS:
+            if (x, z) not in taken and not 66 < x < 106:
+                placed.update(plant(x, z, city_surface(x, z)))
+    return with_blocks(world, placed)

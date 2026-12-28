@@ -17,6 +17,7 @@ from gate_capture import (
     flat_capture,
     with_blocks,
 )
+from gate_growth import overgrown_city
 from proof.catalog import CASES as PROOF_CASES
 from proof.terrain import Land
 import type_cases
@@ -56,6 +57,27 @@ class Deletion:
 
 
 @dataclass(frozen=True)
+class Ageing:
+    """What the game does to a finished site in time, and what a person changes afterwards.
+
+    The run has the game tick `speed` blocks at random in each chunk section for `ticks` ticks,
+    around a player at `position`, where a normal game ticks 3. Covered grass has to turn to dirt
+    in that time, or the run shows nothing. The next solve and plan may write nothing.
+
+    Then each of `designs`, a design file with the name of one of the case's, takes that one's
+    place in turn, and is solved, planned and applied. After each, one more plan writes nothing. At
+    the end every cell that nothing built any more has to be as it was before the first apply, or
+    as the game made it. `taken_out` names the elements that `designs` take out.
+    """
+
+    speed: int
+    ticks: int
+    position: tuple
+    designs: tuple
+    taken_out: tuple
+
+
+@dataclass(frozen=True)
 class Case:
     """One gate.
 
@@ -92,6 +114,8 @@ class Case:
     built since. The run applies nothing: the plan has to be stale, a plan made without the house
     has to be refused by the world, and no cell may change.
 
+    `ages` is an `Ageing` that the run goes through between the apply and the rollback.
+
     `water_within`, with `expect = LEAK`, is the inclusive box that the water may run in: a water
     cell that changed outside it without the plan fails the case.
     """
@@ -113,6 +137,7 @@ class Case:
     moves_to: Path = None
     stands_after_move: tuple = ()
     house: tuple = None
+    ages: Ageing = None
     water_within: tuple = None
 
     def __post_init__(self):
@@ -129,7 +154,8 @@ class Case:
                 raise ValueError(f"Case {self.name} deletes a design it does not have")
         if self.stands_after_move and not self.moves_to:
             raise ValueError(f"Case {self.name} says what stands after a move and has none")
-        for later in filter(None, (self.takes_out, self.moves_to)):
+        aged = self.ages.designs if self.ages else ()
+        for later in filter(None, (self.takes_out, self.moves_to, *aged)):
             if later.name not in {design.name for design in self.designs}:
                 raise ValueError(f"Case {self.name} changes a design it does not have")
 
@@ -777,6 +803,28 @@ WALL_TYPES = Case(
     ),
 )
 
+# Every kind on one site between trees, saplings and snow, left to the game for eight hours of its
+# time. Then lamps are moved and the bridge and the tunnel are taken out.
+AGED_CITY = Case(
+    name="aged-city",
+    designs=tuple(sorted((ROOT / "tests/proof/everything").glob("*.ae"))),
+    world=lambda: overgrown_city(PROOF_CASES["everything-together"].world()),
+    box=PROOF_CASES["everything-together"].box,
+    water_diff_must_be_empty=True,
+    wait_ticks=200,
+    cameras=(
+        Camera("the road from the west", (30, 20, 50), -120.0, 25.0),
+        Camera("the ridge over the tunnel", (112, 30, 32), -90.0, 25.0),
+    ),
+    ages=Ageing(
+        speed=400,
+        ticks=3600,
+        position=(112, 60, 32),
+        designs=tuple(DESIGNS / "aged-city" / name for name in ("lamps.ae", "bridge.ae", "tunnel.ae")),
+        taken_out=("crossing", "deck_lamps", "passage"),
+    ),
+)
+
 CASES = {
     case.name: case
     for case in (
@@ -805,6 +853,7 @@ CASES = {
         BUILT_SINCE_SOLVING,
         LAMPS_TAKEN_OUT,
         PIERS_TAKEN_OUT,
+        AGED_CITY,
         HOLLOW_WALL,
         WALL_AND_EARTHWORK,
         WALL_AND_FILL,

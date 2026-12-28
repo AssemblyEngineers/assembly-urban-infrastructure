@@ -18,8 +18,18 @@ from unittest.mock import call, patch
 
 from fixture_capture import AIR
 import gate
-from gate_capture import DIRT, SAND, SOURCE, STONE, Capture, block_state, flat_capture
-from gate_cases import CASES, CHANNEL, LEAK, Camera, Case, Deletion, captured, require_margin
+from gate_capture import DIRT, GRASS, SAND, SOURCE, STONE, Capture, block_state, flat_capture
+from gate_cases import (
+    CASES,
+    CHANNEL,
+    LEAK,
+    Ageing,
+    Camera,
+    Case,
+    Deletion,
+    captured,
+    require_margin,
+)
 from gate_engine import GateFailure, Plan, Session, Stopped
 from gate_evidence import REDACTED, RESULT, new_run_directory, write_result
 from gate_rules import Refused
@@ -36,6 +46,8 @@ FLOWING = block_state("minecraft:water", level="1")
 LAVA = block_state("minecraft:lava", level="0")
 SLAB = block_state("minecraft:stone_slab", type="bottom", waterlogged="true")
 DRY = (2, -61, 2)
+TURF = (3, -61, 3)
+LEAF = block_state("minecraft:oak_leaves", distance="1")
 
 
 @lru_cache(maxsize=None)
@@ -89,6 +101,8 @@ class FakeRun:
         # What an apply changes that its plan doesn't say: any apply, and one after the first.
         self.after_apply = {}
         self.after_move = {}
+        # What the game changes while it ticks blocks at random.
+        self.growing = {}
         # The cells of the plans after the first, in order, for a case that takes its design out.
         self.later = []
         # What a build of the moved design comes to on the ground from before the first.
@@ -132,6 +146,13 @@ class FakeRun:
         self.call("wait", count)
         self.physics.update(self.waiting)
         return {"asked": count}
+
+    @contextlib.contextmanager
+    def grown_by(self, _player, speed, position):
+        self.call("grown_by", speed, position)
+        self.physics.update(self.growing)
+        yield
+        self.call("still")
 
     def log(self):
         self.call("log")
@@ -492,6 +513,64 @@ class RunTest(unittest.TestCase):
         self.run_.stopped = Stopped(None, True, [finding((stale, "arch", "Stale."))], [])
         self.run_.answers["apply"] = {"event": "refused", "findings": [{"cause": answer}]}
         return self.go(house=(AT, AT), **changes)
+
+    def age(self, *later, growing, grass=True):
+        """A run of a case that is left to the game and then has its post taken out."""
+        self.run_.site = self.root / "aged-site"
+        self.run_.site.mkdir(exist_ok=True)
+        design = self.root / "post.ae"
+        design.write_text("post post {\n  remove = yes\n}\n")
+        self.run_.loaded = {}
+        self.world = world_with(((TURF, json.dumps(GRASS)),) if grass else ())
+        self.run_.loaded = {TURF: GRASS} if grass else {}
+        self.run_.growing = growing
+        self.run_.later = list(later)
+        ages = Ageing(400, 3600, (8, 8, 8), (design,), ("post",))
+        with patch.object(gate_run, "Player") as player:
+            result = self.go(designs=(self.run_.site / "post.ae",), ages=ages)
+        player.return_value.close.assert_called_once_with()
+        return result
+
+    def test_a_site_ages_settles_and_is_changed_before_the_rollback(self):
+        result = self.age([], [written(state=AIR)], [], growing={TURF: DIRT, FAR: LEAF})
+
+        self.assertEqual([], result["failures"])
+        calls = self.run_.calls
+        self.assertEqual(
+            [
+                "capture young", "grown_by 400 (8, 8, 8)", "wait 3600", "still", "capture aged",
+                "plan aged", "plan aged", "require_own", "apply p-1", "wait 200",
+                "capture changed_post", "plan changed_post",
+            ],
+            calls[calls.index("capture young") : calls.index("plan changed_post") + 1],
+        )
+        self.assertEqual(2, result["grown"]["count"])
+        self.assertEqual(0, result["left_behind"]["count"])
+
+    def test_a_site_that_ages_fails_when_the_game_covers_no_grass(self):
+        self.assert_failed(
+            self.age([], [written(state=AIR)], [], growing={FAR: LEAF}), "covered grass"
+        )
+
+    def test_a_site_that_ages_fails_when_a_plan_writes_what_it_should_not_or_nothing(self):
+        turned = {TURF: DIRT}
+        out = [written(state=AIR)]
+        self.assert_failed(self.age([written()], out, [], growing=turned), "after the ageing writes")
+        self.setUp()
+        self.assert_failed(self.age([], out, out, growing=turned), "1 cells and then 1")
+        self.setUp()
+        self.assert_failed(self.age([], [], [], growing=turned), "0 cells and then 0")
+
+    def test_a_site_that_ages_fails_over_a_block_left_of_what_was_taken_out(self):
+        result = self.age([], [written(state=SAND)], [], growing={TURF: DIRT})
+
+        self.assert_failed(result, "1 cells are neither")
+
+    def test_a_site_that_ages_fails_when_the_rollback_leaves_more_than_what_grew(self):
+        self.run_.after_move = {BESIDE: SAND}
+        result = self.age([], [written(state=AIR)], [], growing={TURF: DIRT})
+
+        self.assert_failed(result, "1 cells are neither", "1 cells differ from the start")
 
     def test_a_house_in_the_way_refuses_the_plan_and_nothing_is_rolled_back(self):
         result = self.over_a_house()
