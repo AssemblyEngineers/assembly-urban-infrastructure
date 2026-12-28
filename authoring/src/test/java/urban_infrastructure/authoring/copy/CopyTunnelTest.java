@@ -342,7 +342,8 @@ final class CopyTunnelTest {
             .fill(box(-8, -8, 0, 8, -1, 40), "stone")
             .fill(box(-3, 0, 0, 3, 5, 40), "stone_bricks")
             .fill(box(-2, 1, 0, 2, 4, 40), "air")
-            .fill(box(-3, 3, 0, -3, 3, 40), "oak_stairs", Map.of("facing", "east"));
+            .fill(box(-3, 3, 0, -3, 3, 40), "oak_stairs", Map.of("facing", "east"))
+            .fill(box(0, 5, 11, 0, 5, 11), "glowstone");
 
     var copy = assertInstanceOf(SurveyProposal.class, site.survey());
     var kit =
