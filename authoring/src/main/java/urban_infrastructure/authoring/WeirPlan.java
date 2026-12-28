@@ -127,6 +127,13 @@ final class WeirPlan {
     for (long v = from; v <= to; v++) {
       if (!pooled(end, v)) {
         wall(end, v);
+      } else if (design.ends().lower().body().isPresent()
+          && v >= shape.left(end - 1)
+          && v <= shape.right(end - 1)) {
+        // Water runs one block past the floor, over the first source of the lower channel.
+        Position column = shape.column(end, v);
+        laid.outlet.add(at(column, lower + 1));
+        laid.empty(column, lower + 1, lower + 1);
       }
     }
   }

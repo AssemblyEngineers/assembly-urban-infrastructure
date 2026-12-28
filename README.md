@@ -1457,9 +1457,10 @@ Where an earthwork digs the water beside a weir, the earthwork can stop the take
   water. If the dam would also move or grow into water outside the opening, close the opening first,
   apply the plan, then change the dam.
 
-After water has run, an earthwork can also line its own water where the structure was. Let the
-old flow drain, capture again and solve. The next plan may lay the lining, and the one after it
-writes nothing.
+After water has run, an earthwork can also line its own water where the structure was. For example,
+taking a weir with a floor out from between two dug channels can give the banks their old ground
+in the first plan. Apply it, let the old flow drain, capture again and solve. The next plan lays
+the bank lining. Apply it and solve again. The plan after that writes nothing.
 
 A take-out reads the element's members and its store, and neither its type, its kit nor its line.
 A conduit's take-out also checks the receipts for its blocks in other conduits' passages and
@@ -2709,8 +2710,10 @@ Deleting a weir leaves its blocks standing, and they go on letting water over.
 in the world, moving a weir or changing its levels takes its old blocks away as for any structure.
 
 After water has run, the weir gives back the cells of its old waterway that held air before the
-build and now hold flowing water. The earthwork can then put its bed or bank back. A source or a
-block put in the waterway still stops the solve.
+build and now hold flowing water. Where a floor leads to a dug lower channel the waterway includes
+the row just over its first sources, across the width of the passage. The weir clears the running
+water there and remembers what stood there before. The earthwork can then put its bed or bank back.
+A source or a block put in the waterway still stops the solve.
 
 * Between two channels, a narrower or wider weir, a longer floor, and an upper or lower level one
   block down apply as before.

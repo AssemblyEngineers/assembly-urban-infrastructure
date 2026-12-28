@@ -33,6 +33,10 @@ final class WeirLaid {
   /// The cells that water may be in once it is built, the crest's among them.
   final TreeSet<Position> path = new TreeSet<>(ORDER);
 
+  /// The last cells of the waterway over the first sources of a dug channel. Water stops here,
+  /// beyond the walls of the drop, so these cells need no walls of their own.
+  final TreeSet<Position> outlet = new TreeSet<>(ORDER);
+
   /// The water cells of the crest, over its sill.
   final TreeSet<Position> crest = new TreeSet<>(ORDER);
 

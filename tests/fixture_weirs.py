@@ -11,6 +11,7 @@ import shutil
 
 from fixture_acceptance import STRUCTURE_FILES
 from fixture_ae import run
+from fixture_apply import apply, rollback
 from fixture_capture import AIR, planned_cells
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
@@ -1076,7 +1077,143 @@ weir spill {
         settle(case, 0)
 
 
+def a_weir_with_a_floor(runtime, target):
+    """Water runs over the floor and onto the first row of the dug lower channel, across its full
+    width. A change or a take-out must settle with that water present just as it does without it.
+    """
+    def ground(x, z):
+        return -4 if (x, z) == (29, 33) else 0
+
+    capture, box = shaped((4, 4), ground)
+    area = ((19, -23, 2), (47, 17, 48))
+    design = """weir spill {
+  path = [[32, 1, 26], [32, -3, 36]]
+  upper = head
+  lower = tail
+  clear_width = 5
+}
+"""
+    earth = """water_body head {
+  shape = channel
+  points = [[32, 0, 7], [32, 0, 25]]
+  width = 7
+  level = 0
+  depth = 3
+}
+water_body tail {
+  shape = channel
+  points = [[32, 0, 33], [32, 0, 45]]
+  width = 7
+  level = -4
+  depth = 3
+}
+earthwork grade {
+  areas = [{ box = { min = [19, -23, 2] max = [47, 17, 48] } }]
+  cut_slope = 6
+  fill_slope = 6
+  fits = [spill, head, tail]
+}
+"""
+    landing = {(x, -3, 33) for x in range(30, 35)}
+    banks = {(x, y, z) for x in range(30, 35) for y, z in ((0, 26), (-3, 32))}
+
+    def deliver(case, receipts):
+        """Keep the original contents for the rollback of each applied plan."""
+        event = run(case.ae, case.site, "plan", *case.inputs)[-1]
+        assert event["event"] == "finished", event
+        assert {found["code"] for found in event["findings"]} <= {"AE5007", CUTS}, event
+        cells = planned_cells(case.site / event["path"])
+        placed = {tuple(cell["at"]): cell.get("to", AIR) for cell in cells}
+        before = case.now()
+        receipts.append((apply(case, event["plan_id"]), {at: before[at] for at in placed}))
+        case.inputs = with_hand_built(case.site, case.inputs, placed)
+        return placed
+
+    def change(take_out, wet):
+        with private_site(target) as site:
+            case = Wet(runtime / "ae", site, capture, box)
+            case.write("weir.ae", design, ("spill",))
+            keep = "keep = [{ box = { min = [29, -3, 33] max = [29, -3, 33] } }]"
+            first_grade = earth.replace("  fits =", f"  {keep}\n  fits =") if take_out else earth
+            case.write("grade.ae", first_grade, ("grade",), "solved")
+            case.solve()
+            applied(case, CUTS)
+            ran = flooded(case.now(), area)
+            assert {at for at in ran if at[2] >= 33} == landing, ran
+            assert all(ran[at] == 6 for at in landing), ran
+            if wet:
+                case.inputs = with_hand_built(site, case.inputs, {
+                    at: block("water", level=str(level)) for at, level in ran.items()
+                })
+            case.solve()
+            assert not case.planned(CUTS)
+            if wet and take_out:
+                built = case.inputs
+                at = min(landing)
+                for put in (SOURCE, block("bricks")):
+                    case.inputs = with_hand_built(site, built, {at: put})
+                    event = run(case.ae, site, "solve", "--stale", *case.inputs, expect=1)[-1]
+                    stop = event["result"]["report"]["stops"][0]
+                    assert stop["box"] == {"min": list(at), "max": list(at)}, (put, stop)
+                case.inputs = built
+            if not wet and take_out:
+                # A real block beyond the passage is someone else's. Leave it as it stands.
+                neighbor = (29, -3, 33)
+                assert case.now()[neighbor] == AIR
+                case.inputs = with_hand_built(site, case.inputs, {neighbor: block("bricks")})
+            if take_out:
+                removed = design.replace("{\n", "{\n  remove = yes\n")
+                case.write("weir.ae", removed, ("spill",))
+            else:
+                moved = earth.replace("[32, 0, 33]", "[32, 0, 34]")
+                case.write("grade.ae", moved, ("grade",), "solved")
+            case.solve()
+            receipts = []
+            deliver(case, receipts)
+            if take_out:
+                first = case.now()
+                assert all(first[at] == (case.start[at] if wet else block("clay")) for at in banks)
+                assert all(first[at] == AIR for at in landing)
+            if wet and take_out:
+                # As for the gate weir, the last water drains before the earthwork lines the banks.
+                now = case.now()
+                drained = {at: AIR for at in ran if now[at]["block"] == WATER and now[at] != SOURCE}
+                case.inputs = with_hand_built(site, case.inputs, drained)
+                case.solve()
+                lining = deliver(case, receipts)
+                assert lining == {at: block("clay") for at in banks}, lining
+            case.solve()
+            again = case.planned(CUTS)
+            assert not again, (take_out, wet, sorted(again.items())[:8])
+            final = case.now()
+            if not wet and take_out:
+                assert final[neighbor] == block("bricks")
+            for receipt, before in reversed(receipts):
+                cells = rollback(case, receipt)
+                restored = {tuple(cell["at"]): cell["write"] for cell in cells}
+                wrong = [at for at in sorted(before) if before[at] != restored.get(at)]
+                assert restored == before, wrong[:5]
+                case.inputs = with_hand_built(site, case.inputs, restored)
+            return final
+
+    for take_out in (True, False):
+        dry = change(take_out, False)
+        wet = change(take_out, True)
+        if take_out:
+            assert dry.pop((29, -3, 33)) == block("bricks")
+            dry[29, -3, 33] = AIR
+        expected = flooded(dry, area)
+        wrong = [
+            at for at in wet if wet[at] != dry[at] and not (
+                at in expected and dry[at] == AIR
+                and wet[at] == block("water", level=str(expected[at]))
+            )
+        ]
+        assert not wrong, (take_out, [(at, dry[at], wet[at]) for at in wrong[:8]])
+
+
 WEIR_CHECKS = (
+    a_weir_with_a_floor,
     a_spillway_over_a_dug_pool,
     a_waterway_given_back,
     the_gate_case_of_a_weir,

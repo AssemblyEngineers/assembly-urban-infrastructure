@@ -167,10 +167,10 @@ final class WeirStructure extends StructureDesign {
     return laid().dam.test(at);
   }
 
-  /// The crest, the fall and the floor. The upper water pours into them over the crest.
+  /// The crest, the fall, the floor and the last row over the lower channel.
   @Override
   boolean waterway(Position at) {
-    return laid().path.contains(at);
+    return laid().path.contains(at) || laid().outlet.contains(at);
   }
 
   @Override

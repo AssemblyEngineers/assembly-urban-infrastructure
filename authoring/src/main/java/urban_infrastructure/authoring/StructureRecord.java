@@ -1403,17 +1403,31 @@ final class StructureRecord {
   }
 
   /// Writes back the ground of each cell that water has taken and this solve leaves alone. The
-  /// history is shown that ground, so it would take the cell for restored already.
+  /// history is shown that ground, so it would take the cell for restored already. Over a source
+  /// the earthwork cannot write over running water. Clear it first, keeping the original ground for
+  /// the next solve, which gives it back as it would in the dry.
   private List<GroundHistory.Restoration> writeGroundThatWaterTook() {
+    Set<Position> path = new HashSet<>(lastWaterway);
     return filled.keySet().stream()
         .filter(at -> !clearedNotch.contains(at))
         .filter(at -> !set.containsKey(at) && !givesWay(history.originalBlock(at)))
         .map(at -> {
           BlockState first = originals.get(at);
-          history.write(at, first);
-          return new GroundHistory.Restoration(at, first, first);
+          BlockState back = path.contains(at) && overSource(at) ? AIR : first;
+          history.write(at, back);
+          return new GroundHistory.Restoration(at, back, back);
         })
         .toList();
+  }
+
+  /// A former waterway cell of running water just over a source of the canal, as at the end of a
+  /// weir's floor. A source that the structure itself holds, as in a lock, goes with it.
+  private boolean overSource(Position at) {
+    Position below = new Position(at.x(), at.y() - 1, at.z());
+    return AIR.equals(shown.get(at))
+        && flows(filled.get(at))
+        && !originals.containsKey(below)
+        && now(below).filter(StructureWater::source).isPresent();
   }
 
   /// The captured block at a cell, where the history was shown another.

@@ -51,6 +51,7 @@ class Mod(BaseHTTPRequestHandler):
     def do_POST(self):
         sent = self.rfile.read(int(self.headers["Content-Length"]))
         asked = json.loads(sent)
+        self.server.cells = [cell for unit in asked["units"] for cell in unit]
         cells = sum(len(unit) for unit in asked["units"])
         key = asked["key"]
         done = {
@@ -79,8 +80,17 @@ def scripted_mod():
 
 
 def apply(case, plan_id):
-    """Apply a plan of the site of a `Cased`, which leaves the receipt and the ownership that an
-    apply on a server would. The capture is not changed."""
+    """Apply a plan of the site of a `Cased` and return its receipt ID. The capture is not changed."""
+    return transact(case, "apply", plan_id)[0]
+
+
+def rollback(case, receipt):
+    """Roll back the apply receipt against the scripted mod and give the cells it was sent."""
+    return transact(case, "rollback", receipt)[1]
+
+
+def transact(case, command, identifier):
+    """Send the transaction to the mod, returning the receipt ID and its cells."""
     site = case.site.resolve()
     with scripted_mod() as mod:
         mod.registry = site / ".ae/registry" / (case.inputs[1] + ".json")
@@ -94,4 +104,7 @@ def apply(case, plan_id):
             }
         }
         (site / "servers.json").write_text(json.dumps(servers))
-        run(case.ae, site, "apply", plan_id, "--server", SERVER, "--servers", "servers.json")
+        args = (command, identifier, "--server", SERVER, "--servers", "servers.json")
+        event = run(case.ae, site, *args)[-1]
+        assert event["event"] == "finished", event
+        return event["receipt_id"], mod.cells
