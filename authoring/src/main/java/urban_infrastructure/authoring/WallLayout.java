@@ -600,9 +600,8 @@ final class WallLayout {
     settle(waiting, floorsOfColumns, parts);
   }
 
-  /// The footing can lie under the ground for several columns and come out again at its edge. Find
-  /// the ground that leads out of the wall's footprint, then bring only the enclosed columns up to
-  /// the surface. The walk is over the columns the wall actually has, even at a bend.
+  /// Bring short buried stretches of the footing up to the ground, even at the edge. Read all
+  /// stretches against the original outline, then close any notches they leave.
   private void fillPockets(Parts parts, ArrayDeque<Position> raised) {
     if (straight()) {
       return;
@@ -617,9 +616,40 @@ final class WallLayout {
       }
     }
 
-    while (!buried.isEmpty()) {
-      fillPocket(buried, parts, raised);
+    buried.forEach((column, surface) -> {
+      if (shortStretch(column, buried) && raise(column, stacks.get(column), surface, parts)) {
+        raised.add(column);
+      }
+    });
+  }
+
+  /// A buried run along the wall can open at the edge. Read both ends against the same outline,
+  /// before any column comes up, so the end of a long hump cannot shorten it for the next column.
+  private boolean shortStretch(Position column, Map<Position, Long> buried) {
+    Stack stack = stacks.get(column);
+    // Behind a retaining face an earthwork can cover the footing. That ground is what the wall
+    // holds, and solving over it must leave the footing as it was.
+    if (wall.facesBack() && stack.across() < frame.left) {
+      return false;
     }
+    Position along = Walk.step(frame.walk.facing(stack.station()));
+    var back = new Position(-along.x(), 0, -along.z());
+    Position before = neighbor(column, back);
+    Position after = neighbor(column, along);
+    if (buried.containsKey(before) && buried.containsKey(after)) {
+      return false;
+    }
+    if (buried.containsKey(before)) {
+      before = neighbor(before, back);
+    }
+    if (buried.containsKey(after)) {
+      after = neighbor(after, along);
+    }
+    return stacks.containsKey(before)
+        && stacks.containsKey(after)
+        && !buried.containsKey(before)
+        && !buried.containsKey(after)
+        && (returnsOf.getOrDefault(before, 0) | returnsOf.getOrDefault(after, 0)) != 3;
   }
 
   /// A wall along a single row or column keeps its original profile.
@@ -633,38 +663,6 @@ final class WallLayout {
       sameZ &= at.z() == first.z();
     }
     return sameX || sameZ;
-  }
-
-  /// Follow a patch of ground to its edge. The ground held between the two returns is open, even
-  /// where the returns together with the footing happen to enclose it.
-  private void fillPocket(Map<Position, Long> buried, Parts parts, ArrayDeque<Position> raised) {
-    var patch = new LinkedHashMap<Position, Long>();
-    var waiting = new ArrayDeque<Position>();
-    Position first = buried.keySet().iterator().next();
-    patch.put(first, buried.remove(first));
-    waiting.add(first);
-    boolean open = false;
-    int returns = 0;
-    while (!waiting.isEmpty()) {
-      Position column = waiting.removeFirst();
-      for (Position step : BESIDE) {
-        Position next = neighbor(column, step);
-        if (!stacks.containsKey(next)) {
-          open = true;
-        } else if (buried.containsKey(next)) {
-          patch.put(next, buried.remove(next));
-          waiting.add(next);
-        }
-        returns |= returnsOf.getOrDefault(next, 0);
-      }
-    }
-    if (!open && returns != 3) {
-      patch.forEach((column, surface) -> {
-        if (raise(column, stacks.get(column), surface, parts)) {
-          raised.add(column);
-        }
-      });
-    }
   }
 
   private static Position neighbor(Position column, Position step) {

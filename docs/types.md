@@ -1043,11 +1043,12 @@ the two returns of a short wall, which is the ground that they hold. A wall with
 laid as its stations ask, so a quay or a barrier on a slant can keep such a notch. On broken ground the
 columns beside one another can stand at very different heights, and those steps stay.
 
-On a slant or bend the footing can go under the ground and come out again at its edge. Where
-the face and the footing enclose a patch of ground over the footing, its columns come up to the
-surface, at most to the top of their own stations. A patch can be any number of columns wide.
-Ground that leads out past the edge by way of columns that share a side stays open, as does the
-ground between the two returns.
+On a slant or bend the footing can go under the ground and come out again at its edge. In each row
+along the wall, including the outermost, a buried stretch one or two columns wide between two
+exposed columns of the footing comes up to the surface, at most to the top of its own stations.
+The footing stays buried under a longer hump, beyond the last exposed column at either end and under the
+ground held behind a retaining face. Ground outside the footing and between the two returns stays
+open. The wall closes any new notch among the raised columns by the same rule as before.
 
 The blocks that join and close are checked as the rest of the wall is. Where somebody has put
 something in the place of one of them, a torch, a chest or a rail say, the solve stops at

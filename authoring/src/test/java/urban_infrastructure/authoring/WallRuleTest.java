@@ -524,8 +524,41 @@ final class WallRuleTest {
     assertEquals("-7..-5 footing", TypeCells.lowered(layout, 5, 8));
     assertEquals("-7..-5 footing", TypeCells.lowered(layout, 5, 9));
     assertEquals("-7..-5 footing", TypeCells.lowered(layout, 5, 10));
-    assertEquals("-5..-4 footing", TypeCells.lowered(layout, 3, 8));
-    assertEquals("-5..-4 footing", TypeCells.lowered(layout, 3, 9));
+    assertEquals("-5..-3 footing", TypeCells.lowered(layout, 3, 8));
+    assertEquals("-5..-3 footing", TypeCells.lowered(layout, 3, 9));
+  }
+
+  @Test
+  void aBentDamKeepsItsFootingBuriedUnderLongHumpsAndPastTheLastExposedColumn() {
+    StructureLine line =
+        TypeSite.line(
+            List.of(new Position(0, 64, 4), new Position(8, 64, 0), new Position(36, 64, 0)),
+            List.of(0L, 0L, 0L));
+    for (int width : List.of(3, 6, 12)) {
+      Ground hump =
+          new TypeCells.Uneven(
+              (_, _) -> LINE - 11,
+              (x, z) ->
+                  z == 6 && x >= 14 && x < 14 + width || z >= 6 && x >= 35 ? LINE - 7 : LINE - 8,
+              0,
+              false);
+      TypeLayout layout =
+          TypeCells.on(
+                  line,
+                  WALL,
+                  "part = stone " + WIDE_FOOT + " returns = 0",
+                  TypeDeck.none(),
+                  hump,
+                  TypeRequest.Choices.none())
+              .layout;
+
+      for (int x = 13; x <= 14 + width; x++) {
+        assertEquals("-10..-8 footing", TypeCells.lowered(layout, x, 6), "width " + width);
+        assertEquals("-10..-8 footing", TypeCells.lowered(layout, x, 7), "width " + width);
+      }
+      assertEquals("-10..-8 footing", TypeCells.lowered(layout, 35, 7));
+      assertEquals("-10..-8 footing", TypeCells.lowered(layout, 36, 7));
+    }
   }
 
   @Test

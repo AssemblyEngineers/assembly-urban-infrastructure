@@ -469,11 +469,15 @@ def holds_a_reservoir(bay, built, own, water):
                 y = wall_type_cases.surface(x, z)
                 assert (x, y, z) in own, (x, y, z)
                 assert (x, z, y, 0, 15) in held, (x, z, y)
-        # The grass at the outer edge of the footing still runs out onto the valley side.
+        # The footing comes up through the slits, including at its outermost edge.
         for x in (125, 147):
             for z in (80, 81, 82):
                 at = (x, wall_type_cases.surface(x, z), z)
-                assert built.now[at] == built.before[at], (at, built.now[at])
+                assert at in own, (at, built.now[at])
+                assert (x, z, at[1], 0, 15) in held, at
+        for x in range(134, 139):
+            at = (x, wall_type_cases.surface(x, 82), 82)
+            assert built.now[at] == built.before[at], (at, built.now[at])
     for x in range(bay.center - 6, bay.center + 7):
         front = bay.front(x)
         behind = max(z for z in range(bay.z, front) if (x, level, z) in water)

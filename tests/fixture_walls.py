@@ -18,6 +18,7 @@ from fixture_publication import private_site
 from fixture_road import ROAD_FILES
 from fixture_wall import cells_of_capture
 from proof import real
+from proof import terrain as t
 from proof.catalog import REAL_CUTS
 from proof.terrain import SOIL_DEPTH, TERRAINS, Land, block_state, registry
 
@@ -508,9 +509,21 @@ WIDE_DAM = """wall_type deep_dam {
 
 
 def assert_no_ground_pockets(placed, surface):
-    """Read the wall from above. From every patch of ground over its footing there must be a
-    way out along the ground, without crossing the wall or a column of exposed footing."""
+    """Read the wall from above. A patch of ground over the footing must lead out, and even
+    where it leads out there must be no short slit along the wall."""
     tops = {column: heights[-1] for column, heights in columns_of(placed).items()}
+    for x, z in sorted(tops):
+        if tops[x, z] < surface(x, z):
+            continue
+        gap = []
+        for along in (x + 1, x + 2, x + 3):
+            if (along, z) not in tops:
+                break
+            if tops[along, z] >= surface(along, z):
+                assert not gap, ("short slit in the footing", gap)
+                break
+            gap.append((along, z))
+
     xs, zs = zip(*tops)
     ground = {
         (x, z)
@@ -595,6 +608,34 @@ def dams_across_stepped_valleys(runtime, target):
             }
             assert any(at[1] == 0 and at[2] >= 13 for at in wet & built.keys()), step
             assert all(now[at] == case.start[at] for at in wet - built.keys()), step
+
+
+def a_bent_dam_over_humps(runtime, target):
+    """The outer row of a dam's footing crosses humps of three, six and twelve columns and
+    runs under the ground again at the end. Only the short stretch inside the row comes up."""
+    humps = (range(17, 20), range(24, 30), range(35, 47), range(52, 54))
+    short = range(14, 16)
+
+    def shape(land):
+        for run in (*humps, short):
+            land.fill((run.start, run.stop - 1), (0, 0), (20, 21), t.DIRT)
+            land.fill((run.start, run.stop - 1), (1, 1), (20, 21), t.GRASS)
+
+    capture, box = shaped((4, 2), lambda _x, _z: 0, shape)
+    with private_site(target) as site:
+        case = Cased(runtime / "ae", site, capture, box)
+        path = [(4, 8, 20), (12, 8, 14), (53, 8, 14)]
+        case.write("walls.ae", wall("dam", path, "type = std_dam", "holds = nothing"), ("dam",))
+        _, placed = case.build()
+        built = built_cells(placed)
+        now = case.now()
+        assert_stands(now, built)
+        for run in humps:
+            for x in run:
+                assert (x, 0, 21) in built, x
+                assert now[x, 1, 21] == case.start[x, 1, 21], x
+        for x in short:
+            assert (x, 1, 21) in built, x
 
 
 def a_wall_through_a_pond_and_a_tree(runtime, target):
@@ -844,6 +885,7 @@ WALL_KIND_CHECKS = (
     each_type_with_each_shipped_kit,
     a_footing_is_one_body_with_the_foot_of_its_wall,
     dams_across_stepped_valleys,
+    a_bent_dam_over_humps,
     a_wall_through_a_pond_and_a_tree,
     a_wall_that_would_be_all_that_holds_water_stops,
     a_wall_under_a_road_leaves_the_road,
