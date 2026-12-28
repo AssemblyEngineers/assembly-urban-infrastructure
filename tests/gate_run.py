@@ -198,8 +198,8 @@ def judge_displaced(expected, filled, water):
     )]
 
 
-def check_plan(case, plan):
-    """Refuse a plan the run could not judge, or one that leaves an element of the case out."""
+def require_inside(case, plan):
+    """Refuse a plan with a cell that the run doesn't compare."""
     low, high = case.box
     outside = [
         cell["at"]
@@ -210,6 +210,11 @@ def check_plan(case, plan):
         raise GateFailure(
             f"{len(outside)} planned cells lie outside the compared box, such as {outside[0]}"
         )
+
+
+def check_plan(case, plan):
+    """Refuse a plan the run could not judge, or one that leaves an element of the case out."""
+    require_inside(case, plan)
     owners = {cell["owner"]["element"] for cell in plan.cells if cell.get("owner")}
     empty = sorted(set(plan.elements) - owners - set(case.writes_nothing))
     if empty:
@@ -273,11 +278,15 @@ def apply_and_compare(session, sandbox, case, before, plan, planned, result, int
 def move(session, sandbox, case, before, result, interruptions):
     """Put the design in which the structure stands elsewhere in place of the first, and build it.
     The old answer may not plan. Afterwards the world has to be as if the moved design had been
-    built on the ground of `before`, so nothing of the old place is left."""
+    built on the ground of `before`, so nothing of the old place is left.
+
+    What a fresh build comes to is the planner's answer, as the move is. So that plan has to hold
+    every element, and `case.stands_after_move` says of some cells what no planner is asked for."""
     shutil.copyfile(case.moves_to, session.site / case.moves_to.name)
     require_stale(session.unsolved_plan("after"), result)
     plan = session.plan("after")
     result["move"] = {"id": plan.id, "cells": plan.cells}
+    require_inside(case, plan)
     answer = apply(session, sandbox, plan, result, "move_apply", interruptions)
     if answer["event"] != "finished":
         raise GateFailure("ae apply did not finish the move, see `move_apply`")
@@ -285,7 +294,11 @@ def move(session, sandbox, case, before, result, interruptions):
     sandbox.wait_ticks(result["wait_ticks"])
     moved = session.capture("moved")
     designs = [case.moves_to if one.name == case.moves_to.name else one for one in case.designs]
-    fresh = planned_contents(session.fresh_plan("before", designs).cells)
+    # A signal waits until the site that this plan is made in is gone again.
+    with interruptions.held_off():
+        reference = session.fresh_plan("before", designs)
+    check_plan(case, reference)
+    fresh = planned_contents(reference.cells)
     joined = connection_updates(before, moved, fresh)
     changes = differences(before, moved)
     left = [one for one in changes if one[0] not in fresh and one[0] not in joined]
@@ -297,6 +310,14 @@ def move(session, sandbox, case, before, result, interruptions):
     result["move_unlike"] = listed(wrong)
     if wrong:
         find(result, "move", f"{len(wrong)} cells are not as a build at the new place makes them")
+    named = [
+        (at, state, moved.state(at))
+        for at, state in case.stands_after_move
+        if moved.state(at) != state
+    ]
+    result["move_named"] = listed(named)
+    if named:
+        find(result, "move", f"{len(named)} cells are not as the case says the move leaves them")
     again = session.plan("moved")
     if again.cells:
         find(result, "move", f"The plan after the move writes {len(again.cells)} cells")
@@ -533,7 +554,10 @@ def walk(case, sandbox, left_up, holds):
 
 
 def finish(directory, sandbox, case, result, interruptions, leave_up):
-    """Save the server's log, stop the sandbox unless it stays up, and write the result."""
+    """Save the server's log, stop the sandbox unless it stays up, and write the result.
+
+    A signal counts against the run until `interrupted_by` is read. By then everything is done and
+    cleaned up, and a later one changes neither the result nor the exit code."""
     holds = result.pop("holds", "the world as the run left it")
     if sandbox.claimed:
         log = directory / "server.log"

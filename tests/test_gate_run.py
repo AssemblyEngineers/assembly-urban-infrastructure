@@ -159,6 +159,7 @@ class FakeRun:
 
     def fresh_plan(self, snapshot, designs):
         self.call("fresh_plan", snapshot, *(design.name for design in designs))
+        self.fresh_designs = [design.read_text() for design in designs]
         return Plan("p-3", self.fresh, {}, self.elements)
 
     def without(self, name, _snapshot, _positions):
@@ -391,6 +392,10 @@ class RunTest(unittest.TestCase):
         self.assertIn("remove = yes", (self.run_.site / "bridge.ae").read_text())
         self.assertEqual(0, result["take_out_changes"]["count"])
 
+    def test_only_a_case_that_moves_says_what_stands_after_a_move(self):
+        with self.assertRaisesRegex(ValueError, "has none"):
+            self.case(stands_after_move=((AT, STONE),))
+
     def test_a_take_out_fails_when_a_block_is_left_or_the_next_plan_still_writes(self):
         self.assert_failed(self.take_out([written()], []), "1 cells differ")
         self.setUp()
@@ -399,15 +404,21 @@ class RunTest(unittest.TestCase):
             "The plan after the take-out writes 1",
         )
 
-    def move(self, *later, stale=("AE3005", "arch", "The solved data for arch is stale.")):
+    def move(self, *later, stands=(),
+             stale=("AE3005", "arch", "The solved data for arch is stale.")):
         """A run of a case that moves its structure, whose later plans hold these cells."""
         self.run_.site = self.root / "move-site"
         self.run_.site.mkdir(exist_ok=True)
+        first = self.root / "first"
+        first.mkdir(exist_ok=True)
+        (first / "bridge.ae").write_text("bridge arch {\n}\n")
+        (first / "road.ae").write_text("road lower {\n}\n")
         design = self.root / "bridge.ae"
-        design.write_text("bridge arch {\n}\n")
+        design.write_text("bridge arch {\n  moved = yes\n}\n")
         self.run_.later = list(later)
         self.run_.stopped = Stopped(None, True, [finding(stale)], [])
-        return self.go(designs=(self.run_.site / "bridge.ae",), moves_to=design)
+        designs = (first / "bridge.ae", first / "road.ae")
+        return self.go(designs=designs, moves_to=design, stands_after_move=stands)
 
     def test_a_move_is_stale_first_and_then_leaves_nothing_of_the_old_place(self):
         cells = [written(state=AIR), written(FAR)]
@@ -417,9 +428,33 @@ class RunTest(unittest.TestCase):
         calls = self.run_.calls
         self.assertEqual(
             ["unsolved_plan after", "plan after", "require_own", "apply p-1", "wait 200",
-             "capture moved", "fresh_plan before bridge.ae", "plan moved"],
+             "capture moved", "fresh_plan before bridge.ae road.ae", "plan moved"],
             calls[calls.index("unsolved_plan after") : calls.index("plan moved") + 1],
         )
+        self.assertEqual(
+            ["bridge arch {\n  moved = yes\n}\n", "road lower {\n}\n"], self.run_.fresh_designs
+        )
+        self.assertIn("moved = yes", (self.run_.site / "bridge.ae").read_text())
+
+    def test_a_move_needs_every_element_in_the_plan_it_is_compared_with(self):
+        self.run_.fresh = []
+        self.assert_failed(self.move([written(state=AIR)], []), "No planned cell belongs to post")
+        self.assertEqual({}, self.run_.applied)
+
+    def test_a_move_out_of_the_compared_box_is_not_applied(self):
+        outside = written((500, -60, 7))
+        self.assert_failed(self.move([written(state=AIR), outside], []), "outside the compared box")
+        self.assertNotIn("capture moved", self.run_.calls)
+
+    def test_a_move_fails_over_a_named_cell_that_both_plans_get_wrong(self):
+        moved = [written(state=AIR), written(FAR)]
+        result = self.move(moved, [], stands=((FAR, SAND),))
+        self.assert_failed(result, "1 cells are not as the case says the move leaves them")
+        self.assertEqual(
+            [{"at": list(FAR), "before": SAND, "after": STONE}], result["move_named"]["first"]
+        )
+        self.setUp()
+        self.assertEqual([], self.move(moved, [], stands=((FAR, STONE),))["failures"])
 
     def test_a_move_keeps_cells_that_the_moved_design_shares_with_the_first(self):
         self.run_.cells = [written(), written(FAR)]
@@ -885,6 +920,7 @@ class RunTest(unittest.TestCase):
                     self.assertIn("remove_owned", self.run_.calls)
                 if result["interrupted_by"]:
                     interrupted += 1
+                    self.assertTrue(result["failures"])
         self.assertGreater(interrupted, 100)
 
 

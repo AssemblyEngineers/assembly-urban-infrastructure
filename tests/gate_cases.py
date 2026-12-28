@@ -84,8 +84,9 @@ class Case:
 
     `moves_to` is a design file with the name of one of `designs`, in which a structure stands
     elsewhere. The run puts it in place of that one between the apply and the rollback. The plan has
-    to be stale until it is solved again, and every cell that the second plan doesn't write has to
-    be as it was before the first.
+    to be stale until it is solved again. Afterwards every cell has to be as a build of the moved
+    design on the ground from before the first would leave it. `stands_after_move` adds what cells
+    have to hold then, as `(position, state)`, for what that build and the move could both get wrong.
 
     `house` is the inclusive box of a building in the world that the solve doesn't see, as if it was
     built since. The run applies nothing: the plan has to be stale, a plan made without the house
@@ -110,6 +111,7 @@ class Case:
     deletes: Deletion = None
     takes_out: Path = None
     moves_to: Path = None
+    stands_after_move: tuple = ()
     house: tuple = None
     water_within: tuple = None
 
@@ -125,6 +127,8 @@ class Case:
                 raise ValueError(f"Case {self.name} deletes a design and expects nothing of it")
             if self.deletes.design not in {design.name for design in self.designs}:
                 raise ValueError(f"Case {self.name} deletes a design it does not have")
+        if self.stands_after_move and not self.moves_to:
+            raise ValueError(f"Case {self.name} says what stands after a move and has none")
         for later in filter(None, (self.takes_out, self.moves_to)):
             if later.name not in {design.name for design in self.designs}:
                 raise ValueError(f"Case {self.name} changes a design it does not have")
@@ -598,7 +602,13 @@ MOVED_BRIDGE = viaduct(
     moves_to=DESIGNS / "moved-bridge/moved/bridge.ae",
 )
 # A lit bridge moved by two blocks. The arms of the old lamps stood beside those of the new ones, so
-# the game has to turn the fences between them, which no plan writes.
+# the game has to turn the fences between them, which no plan writes: from their old post in the
+# south to the new one in the north.
+SHARED_FENCES = tuple(
+    ((x, 17, 41), block_state("minecraft:dark_oak_fence", east="false", north="true", south="false",
+                              waterlogged="false", west="false"))
+    for x in range(8, 56, 8)
+)
 MOVED_LAMPS = Case(
     name="moved-lamps",
     designs=tuple(DESIGNS / "moved-lamps" / name for name in ("site.ae", "bridge.ae")),
@@ -608,6 +618,7 @@ MOVED_LAMPS = Case(
     wait_ticks=200,
     cameras=(Camera("the lamps on the moved deck", (4, 16, 42), -90.0, 5.0),),
     moves_to=DESIGNS / "moved-lamps/moved/bridge.ae",
+    stands_after_move=SHARED_FENCES,
 )
 
 # Both ways to build a tunnel: one bored through the ridge past its cave, with a portal and an

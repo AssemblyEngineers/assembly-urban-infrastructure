@@ -3631,14 +3631,19 @@ Each run goes through these steps:
    chunks. Fluid ticks stay on.
 3. Capture, then solve and accept whatever has no current solution, and plan.
 4. Refuse a plan with a cell outside the case's box, or with an element of its designs that holds
-   no planned cell.
+   no planned cell and that the case doesn't name in `writes_nothing`.
 5. Apply, wait the case's time in game ticks and capture again.
 6. For a case with a `deletes`, take that design file and the solved files of its elements out of
    the site, solve and plan again, try to apply the plan and capture. The plan has to be blocked
    with the findings the case names, the apply refused and every cell as after step 5. A finding
    that only says that an element has nothing to write does not count. The design and every
    solution file are then as they were.
-7. Roll back, let water settle, capture again and compare with the start.
+7. For a case with a `moves_to`, put that design in place of the first and plan, which has to be
+   refused as stale. Then solve, plan, apply, wait and capture again. The same designs are planned
+   once more in an empty site over the ground from before the first apply. That plan has to hold
+   every element as in step 4, and the world has to be as it says. Cells that the case names in
+   `stands_after_move` are compared with what the case says.
+8. Roll back, let water settle, capture again and compare with the start.
 
 `--wait-ticks 12000` waits ten minutes of game time. It must be at least 60, because lava takes 30
 ticks for a step. `--timeout` bounds the whole run in seconds. A run that fails, is interrupted or

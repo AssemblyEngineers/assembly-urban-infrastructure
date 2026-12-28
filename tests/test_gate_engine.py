@@ -28,6 +28,14 @@ earthwork grade {
 """
 
 
+def files_of(site):
+    return {
+        path.relative_to(site).as_posix(): path.read_text()
+        for path in site.rglob("*")
+        if path.is_file()
+    }
+
+
 class SiteTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -94,6 +102,59 @@ class SiteTest(unittest.TestCase):
         lock["components"]["urban_infrastructure"] = "sha256:" + sha(b"built now")
         (fixture / "ae.lock").write_text(json.dumps(lock))
         self.assertEqual(lock["components"], prepare_site(self.root / "site", (), fixture, jar))
+
+    def test_a_fresh_plan_sees_the_named_designs_over_the_first_ground_and_nothing_built(self):
+        fixture = self.root / "fixture"
+        fixture.mkdir()
+        (fixture / OWNERSHIP_MARKER).touch()
+        jar = self.root / "component.jar"
+        jar.write_bytes(b"built now")
+        lock = {"components": {"urban_infrastructure": "sha256:" + sha(b"built now")}}
+        (fixture / "ae.lock").write_text(json.dumps(lock))
+        live, later = self.root / "run/site", self.root / "later"
+        for name in (".ae/registry", ".ae/snapshots", "data/solved", "receipts"):
+            (live / name).mkdir(parents=True)
+        later.mkdir()
+        (live / "bridge.ae").write_text("at the old place")
+        (live / "road.ae").write_text("a road")
+        (later / "bridge.ae").write_text("at the new place")
+        (live / ".ae/registry/blocks.json").write_text("the registry")
+        (live / ".ae/snapshots/first.json").write_text("the first ground")
+        (live / ".ae/snapshots/built.json").write_text("the built world")
+        (live / "data/solved/arch.solved").write_text("solved")
+        (live / "receipts/r-1.json").write_text("built")
+        before = files_of(live)
+        session = Session(self.root, live.parent, self.root / "servers.json", {})
+        session.registry = "blocks"
+        session.snapshots = {"before": "first", "after": "built"}
+        seen = []
+
+        def plan(asked, snapshot):
+            seen.append((asked.site, snapshot, files_of(asked.site)))
+            return "the plan"
+
+        def prepare(directory, designs):
+            return prepare_site(directory, designs, fixture, jar)
+
+        with patch.object(gate_engine, "prepare_site", prepare), patch.object(Session, "plan", plan):
+            answer = session.fresh_plan("before", (later / "bridge.ae", live / "road.ae"))
+
+        self.assertEqual("the plan", answer)
+        ((site, snapshot, files),) = seen
+        self.assertEqual("before", snapshot)
+        self.assertNotEqual(live, site)
+        self.assertEqual(
+            {
+                "bridge.ae": "at the new place",
+                "road.ae": "a road",
+                ".ae/registry/blocks.json": "the registry",
+                ".ae/snapshots/first.json": "the first ground",
+            },
+            {name: text for name, text in files.items() if name not in (OWNERSHIP_MARKER, "ae.lock")},
+        )
+        self.assertFalse(site.exists())
+        self.assertEqual(live, session.site)
+        self.assertEqual(before, files_of(live))
 
     def test_a_run_builds_the_fixture_site_itself_and_stops_if_that_fails(self):
         wrapper = self.root / "gradlew"
