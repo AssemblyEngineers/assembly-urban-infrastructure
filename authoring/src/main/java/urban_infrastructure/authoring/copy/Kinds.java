@@ -15,11 +15,15 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
     var left = Scene.positions();
     left.addAll(scene.built().keySet());
     var choices = new ArrayList<Kinds>();
-    boolean tunnel = takeTunnel(read, watch, left, choices);
+    var tunnel = takeTunnel(read, watch, left, choices);
     while (!left.isEmpty()) {
       watch.run();
       var piece = joined(scene, left);
       if (longEnough(piece) && piece.built().keySet().stream().anyMatch(scene.drawn())) {
+        if (tunnel != null && continues(tunnel, piece)) {
+          choices.add(new Kinds(KindFinder.Kind.TUNNEL, read.with(piece), ""));
+          continue;
+        }
         var kind = KindFinder.find(piece);
         if (kind == KindFinder.Kind.BRIDGE
             && (corner(read, piece, choices, watch)
@@ -30,7 +34,7 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
       }
     }
     if (choices.stream().map(Kinds::kind).distinct().count() < 2) {
-      if (asked == null && tunnel) {
+      if (asked == null && tunnel != null) {
         return new Kinds(KindFinder.Kind.TUNNEL, read, "");
       }
       return new Kinds(asked == null ? KindFinder.find(scene) : asked, read, "");
@@ -62,7 +66,7 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
   }
 
   /// Count the lining separately from a span overhead, even when it touches the roof.
-  private static boolean takeTunnel(
+  private static TunnelLine takeTunnel(
       BoxReader.Read read, Runnable watch, NavigableSet<Position> left, ArrayList<Kinds> choices) {
     var scene = read.scene();
     var tunnel = TunnelLine.find(read, watch);
@@ -80,7 +84,16 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
       var piece = new Scene(inside, scene.world(), scene.usual(), scene.drawn());
       choices.add(new Kinds(KindFinder.Kind.TUNNEL, read.with(piece), ""));
     }
-    return tunnel != null;
+    return tunnel;
+  }
+
+  /// A bend can leave a longer piece outside the straight stretch. Count it with the tunnel where
+  /// the roof continues into that piece, instead of guessing a bridge from its top.
+  private static boolean continues(TunnelLine tunnel, Scene piece) {
+    int last = tunnel.rows().size() - 1;
+    return piece.built().containsKey(tunnel.beyondRoof(0, -1)) && tunnel.continues(piece, 0, -1)
+        || piece.built().containsKey(tunnel.beyondRoof(last, 1))
+            && tunnel.continues(piece, last, 1);
   }
 
   /// A wall can touch a bridge at one corner without sharing any of its stations. A long grounded

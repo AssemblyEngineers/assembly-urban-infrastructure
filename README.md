@@ -2610,9 +2610,10 @@ another state.
 For a tunnel, include the floor, roof and both sides of a straight stretch of at least 12
 stations along x or z. A mouth is optional. The survey takes the most common clear width and
 height. It reads the layers of the lining, regular ribs and lights, and a portal where it sees
-a built face around a mouth. It leaves out niches and side rooms. Where the cross section needs
-a drawing, the summary gives the `section` to set on the tunnel. Use the path in the summary
-with the new type and kit.
+a built face around a mouth open to the outside. Where a bend cuts the run of ribs short, the
+copy can use kit sections to keep the rings it sees. Rings may sit elsewhere on a different
+stretch. It leaves out niches and side rooms. Where the lining needs a drawing, the summary
+gives the `section` to set on the tunnel. Use the path in the summary with the new type and kit.
 
 The survey chooses `covered` when most stations lack the ground a bored tunnel needs over its
 roof. You can change the method. The survey tries the layout and checks the tunnel before

@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import urban_infrastructure.authoring.Places;
 
 /// Repeated rings and fittings. The layout spaces rings between the portal faces and lights over
@@ -13,9 +14,12 @@ import urban_infrastructure.authoring.Places;
 final class TunnelParts {
   private TunnelParts() {}
 
+  /// A cut through a run of rings can leave a pattern that the rib rule cannot lay.
+  record Rings(Set<Integer> stations, Set<String> sectionBlocks) {}
+
   /// A ring has one material on the two sides, the roof and the floor. The pattern has to be one
   /// that the layout can repeat. Prefer the usual spacing when several values give the same places.
-  static Set<Integer> rings(
+  static Rings rings(
       List<Map<Spot, String>> rows,
       int from,
       int to,
@@ -31,6 +35,7 @@ final class TunnelParts {
         byBlock.computeIfAbsent(block, key -> new ArrayList<>()).add(i);
       }
     }
+    var sectionBlocks = new TreeSet<String>();
     for (var group : byBlock.entrySet()) {
       var stations = group.getValue();
       if (stations.size() < 2 || stations.size() == to - from + 1) {
@@ -40,10 +45,11 @@ final class TunnelParts {
       if (every > 0) {
         type.put("rib", roles.of("rib", Turned.read(group.getKey())));
         type.put("rib_every", Integer.toString(every));
-        return new TreeSet<>(stations);
+        return new Rings(new TreeSet<>(stations), Set.of());
       }
+      sectionBlocks.add(group.getKey());
     }
-    return Set.of();
+    return new Rings(Set.of(), sectionBlocks);
   }
 
   private static String ring(Map<Spot, String> row, int left, int right, int height) {
@@ -83,30 +89,36 @@ final class TunnelParts {
 
   /// Small changes to the settled section are fittings. Group identical blocks at one offset and
   /// height. A single lamp is a part, a row of lamps gets the spacing of its stations.
-  static void lights(
+  static boolean lights(
       List<Map<Spot, String>> rows,
       Map<Spot, String> lining,
-      Set<Integer> rings,
+      Rings rings,
       int from,
       int to,
       int left,
       int right,
-      int height,
+      Predicate<Spot> onRing,
       KitText kit,
       Map<String, String> type) {
     var places = new TreeMap<Spot, Map<String, List<Integer>>>();
+    var shapes = new TreeMap<Integer, Map<Spot, String>>();
     for (int i = from; i <= to; i++) {
       for (var entry : rows.get(i).entrySet()) {
         var at = entry.getKey();
         if (entry.getValue().equals(lining.get(at))) {
           continue;
         }
-        if (rings.contains(i)
+        if (rings.sectionBlocks().contains(entry.getValue()) && onRing.test(at)) {
+          shapes
+              .computeIfAbsent(i, key -> new TreeMap<>())
+              .put(
+                  new Spot(at.o(), at.dy() - 1),
+                  kit.roles().of("ring", Turned.read(entry.getValue())));
+          continue;
+        }
+        if (rings.stations().contains(i)
             && entry.getValue().equals(kit.roles().all().get(type.get("rib")))
-            && at.o() >= left - 1
-            && at.o() <= right + 1
-            && at.dy() >= 0
-            && at.dy() <= height + 1) {
+            && onRing.test(at)) {
           continue;
         }
         if (!lining.containsKey(at) && (at.o() < left - 1 || at.o() > right + 1)) {
@@ -135,15 +147,51 @@ final class TunnelParts {
                     + " }");
           }
         }));
+    ringSections(shapes, sections, kit, rows.size() - 1, from, to);
     if (!sections.isEmpty()) {
       type.put("guides", "[{ name = center base = floor }]");
       type.put("sections", "[" + String.join(", ", sections) + "]");
     }
+    return !shapes.isEmpty();
+  }
+
+  /// A bend can spread the sides of a ring across neighboring stations. Keep each distinct cross
+  /// section together so a tall ring needs just one entry at each place it stands.
+  private static void ringSections(
+      Map<Integer, Map<Spot, String>> shapes,
+      List<String> sections,
+      KitText kit,
+      int last,
+      int from,
+      int to) {
+    var names = new java.util.LinkedHashMap<String, Map<Spot, String>>();
+    var places = new TreeMap<String, List<Integer>>();
+    shapes.forEach((station, cells) -> {
+      String name = Roles.named(names, "ring", cells);
+      places.computeIfAbsent(name, key -> new ArrayList<>()).add(station);
+    });
+    names.forEach((name, cells) -> {
+      kit.section(name, cells, 1);
+      var stations = places.get(name);
+      String prefix = "{ section = " + name + " follows = center";
+      String spacing = spacing(stations, last, from, to);
+      if (spacing != null) {
+        sections.add(prefix + spacing + " }");
+      } else {
+        for (int station : stations) {
+          sections.add(prefix + single(last, station) + " }");
+        }
+      }
+    });
+  }
+
+  private static String single(int last, int station) {
+    return " every = " + (last + 1) + " spacing = fixed start = " + station;
   }
 
   private static String spacing(List<Integer> stations, int last, int from, int to) {
     if (stations.size() == 1) {
-      return " every = " + (last + 1) + " spacing = fixed start = " + stations.getFirst();
+      return single(last, stations.getFirst());
     }
     int step = stations.get(1) - stations.getFirst();
     if (step <= 4096

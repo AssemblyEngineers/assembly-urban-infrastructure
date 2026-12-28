@@ -202,6 +202,20 @@ record TunnelLine(boolean east, long along, long center, List<Opening> rows) {
     return true;
   }
 
+  /// A passage can run on past the straight stretch. Its roof there belongs to the same tunnel,
+  /// even where a change of heading puts the next center to one side.
+  Position beyondRoof(int station, int sign) {
+    var row = rows.get(station);
+    return world(new Position(station + sign, row.floor + row.height + 1, 0));
+  }
+
+  /// A tunnel that continues under its roof has no mouth at the cut.
+  boolean continues(Scene scene, int station, int sign) {
+    var roof = beyondRoof(station, sign);
+    var under = new Position(roof.x(), roof.y() - 1, roof.z());
+    return scene.world().apply(roof) == Ground.BUILT && scene.world().apply(under) == Ground.OPEN;
+  }
+
   /// At each end keep only the face connected to the opening in that plane. A bridge above the
   /// tunnel can touch it elsewhere without being part of the mouth.
   java.util.Set<Position> face(Scene scene, int station) {

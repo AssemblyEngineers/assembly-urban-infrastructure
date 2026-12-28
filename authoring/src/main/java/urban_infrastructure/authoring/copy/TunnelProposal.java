@@ -210,7 +210,7 @@ final class TunnelProposal {
     for (Spot spot : spots) {
       var blocks = new ArrayList<String>();
       for (int i = from; i <= to; i++) {
-        if (!rings.contains(i) || !ring(spot)) {
+        if (!rings.stations().contains(i) || !ring(spot)) {
           String block = rows.get(i).get(spot);
           if (block != null) {
             blocks.add(block);
@@ -218,7 +218,7 @@ final class TunnelProposal {
         }
       }
       if (!blocks.isEmpty()
-          && blocks.size() * 2 > to - from + 1 - (ring(spot) ? rings.size() : 0)) {
+          && blocks.size() * 2 > to - from + 1 - (ring(spot) ? rings.stations().size() : 0)) {
         lining.put(spot, Tally.most(blocks));
       }
     }
@@ -229,7 +229,10 @@ final class TunnelProposal {
     var layers = new TunnelLayers(lining, left, right, height, kit, type);
     section = layers.write(read.scene(), line.east());
     portals(first, end, layers);
-    TunnelParts.lights(rows, lining, rings, from, to, left, right, height, kit, type);
+    if (TunnelParts.lights(rows, lining, rings, from, to, left, right, this::ring, kit, type)) {
+      notes.add(
+          "The copy uses sections for the rings. Rings may sit elsewhere on a different stretch.");
+    }
     method(layers);
   }
 
@@ -251,7 +254,8 @@ final class TunnelProposal {
     var beyond = line.world(new Position(station + sign, floors[station] + 1, 0));
     var above = new Position(beyond.x(), beyond.y() + 1, beyond.z());
     if (read.scene().world().apply(beyond) != Ground.OPEN
-        || read.scene().world().apply(above) != Ground.OPEN) {
+        || read.scene().world().apply(above) != Ground.OPEN
+        || read.scene().world().apply(line.beyondRoof(station, sign)) != Ground.OPEN) {
       return null;
     }
     var row = rows.get(station);

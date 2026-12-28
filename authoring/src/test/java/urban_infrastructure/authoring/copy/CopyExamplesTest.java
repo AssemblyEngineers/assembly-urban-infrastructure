@@ -54,16 +54,25 @@ final class CopyExamplesTest {
     var site = example("infra-tunnel");
     var result = site.survey();
 
-    if (result instanceof SurveyProposal copy) {
-      assertTrue(copy.summary().contains("tunnel type"), copy.summary());
-    } else {
-      var reason = ((Stopped) result).summary();
-      assertTrue(reason.contains("looks like a tunnel"), reason);
-    }
+    var guessed = assertInstanceOf(SurveyProposal.class, result, result::toString);
+    assertTrue(guessed.summary().contains("tunnel type"), guessed.summary());
+    assertFalse(guessed.summary().contains("also holds a bridge"), guessed.summary());
+    assertFalse(guessed.summary().contains("other portal"), guessed.summary());
+    assertTrue(
+        guessed.summary().contains("leaves out 22, draws 14 more and draws 7 in another state"),
+        guessed.summary());
 
+    assertTrue(guessed.summary().contains("Rings may sit elsewhere"), guessed.summary());
+    assertTrue(
+        guessed.summary().contains("Changed blocks include 7 of minecraft:stone_bricks"),
+        guessed.summary());
+    assertTrue(
+        guessed.elements().getFirst().members().toString().contains("section = ring"),
+        guessed.summary());
     var forced = site.setting("kind", "tunnel").survey();
     var tunnel = assertInstanceOf(SurveyProposal.class, forced, forced::toString);
     assertTrue(tunnel.summary().contains("path = [[28, 70, 12], [55, 70, 12]]"), tunnel.summary());
+    org.junit.jupiter.api.Assertions.assertEquals(tunnel, guessed);
   }
 
   @Test
