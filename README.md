@@ -1448,10 +1448,10 @@ Whether another road can be moved is up to the component that lays it.
 ### Fixtures deleted while they stand
 
 Take lamps out before you delete them. Where they are deleted already and their blocks stand,
-`ae plan` names them with `AE5009`. Other solves can stop at those blocks, and neither of these stops
-says which element built them. A tunnel with lamps in its bore becomes stale, and its solve stops
+`ae plan` names them with `AE5009`. Another solve can stop at those blocks without saying which
+element built them. A tunnel with lamps in its bore becomes stale, and its solve stops
 with `This block changed since the Saved solution was accepted`. An earthwork that had them in
-`fits` stops at a lamp as at any block that somebody built.
+`fits` solves around them.
 
 Where you can bring back their solved files and store, from version control for instance:
 
@@ -3259,15 +3259,17 @@ the cells its solver read, so a solver that read cells the applied plan then cha
 the next `ae solve --stale` runs it again.
 
 In the test site, building the plan makes all three stale, the structure too, since the check of its
-finished cells reads the blocks where they go. The road and the structure can be solved again over
-what stands. The earthwork cannot: it surveys no built block that it did not write itself and that
-nothing in its `fits` claims, and blocks of the road, which it does not fit, are in its areas.
-`ae solve --stale` stops there, saying that the survey found a built or unknown block, and proposes
-nothing. The road and the structure can still be solved and accepted by name, as in
-`ae solve road --component roadfixture --solver formation`, but `ae plan` stays refused while the
-earthwork is stale. So before changing a built site of this shape, roll back the applied plan. The
-answers from before the build are then current again, and nothing solves until something changes.
-Where answers were accepted over the built site, all three solve again, in order.
+finished cells reads the blocks where they go. All three can be solved again over what stands. The
+earthwork reads what stood there before under
+[blocks that the design built](https://github.com/AssemblyEngineers/assembly-earthworks#build-on-an-earthworks-ground),
+such as those of the road, which it does not fit. The Engine knows them from the receipt of the
+applied plan.
+
+Without that receipt the earthwork stops at them, saying that the survey found a built or unknown
+block, and `ae solve --stale` proposes nothing. The road and the structure can still be solved and
+accepted by name, as in `ae solve road --component roadfixture --solver formation`, but `ae plan`
+stays refused while the earthwork is stale. Going back to the blocks from before the build makes
+the first answers current again.
 
 A road, a bridge and fixtures claim the cells they fill, so an earthwork that lists each of them
 that stands in its areas in `fits` is solved again over them as built, and nothing needs rolling

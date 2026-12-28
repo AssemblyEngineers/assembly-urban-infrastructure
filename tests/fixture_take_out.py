@@ -803,11 +803,9 @@ def lamps_deleted_while_they_stand(host, runtime, target):
     if host == "tube":
         under = VERGED + tunnel(((6, -56, 16), (41, -56, 16)), "type = verged")
         carried = ("carries = tube", "slot = verge", "part = bollard")
-        stopped_at = "This block changed since the Saved solution was accepted"
     else:
         under = bridge((KIT,))
         carried = ("carries = span", "slot = parapet", "part = lamp_single")
-        stopped_at = "The survey found a built or unknown block"
     lamps = fixtures("lamps", *carried, "every = 8")
     one, both = (host,), (host, "lamps")
 
@@ -830,9 +828,15 @@ def lamps_deleted_while_they_stand(host, runtime, target):
         saved = forgotten(built, "lamps", under, one)
         event, codes, _ = built.compile(expect=1)
         assert event["event"] == "refused" and {"AE5009", "AE3005"} <= codes, event
-        event = run(built.ae, built.site, "solve", "--stale", *built.case.inputs, expect=1)[-1]
-        (stop,) = event["result"]["report"]["stops"]
-        assert stopped_at in stop["reason"], stop
+        if host == "tube":
+            event = run(built.ae, built.site, "solve", "--stale", *built.case.inputs, expect=1)[-1]
+            (stop,) = event["result"]["report"]["stops"]
+            assert "This block changed since the Saved solution was accepted" in stop["reason"], stop
+        else:
+            # The earthwork knows them for blocks of the design and solves around them.
+            built.case.solve()
+            event, codes, changed = built.compile()
+            assert "AE5009" in codes and not changed, (event["findings"], changed)
 
         # Written again without its solved files, the take-out of lamps in a bore finds nothing to
         # give back.
