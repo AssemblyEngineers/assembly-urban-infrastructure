@@ -4,8 +4,10 @@ from concurrent.futures import ProcessPoolExecutor
 import contextlib
 import functools
 import io
+import json
 import multiprocessing
 import os
+from pathlib import Path
 import sys
 import time
 import traceback
@@ -40,14 +42,29 @@ def worker_count():
 
 
 def part_of(checks, part):
-    """Every check without a part, or for "2/3" the second, fifth, eighth and so on. The parts from
-    1/n to n/n hold every check once between them."""
+    """Every check without a part, or for "2/3" the second of three parts that take about as long.
+    The parts from 1/n to n/n hold every check once between them.
+
+    The longest check comes first and goes to the part with the least to do so far, and so on down.
+    How long each takes stands in plan_seconds.json, which plan_seconds.py writes. A check that is
+    missing there counts like a short one, so an old table costs time but never a check.
+    """
     if not part:
         return list(checks)
     number, count = map(int, part.split("/"))
     if not 1 <= number <= count:
         raise ValueError(f"no such part: {part}")
-    return list(checks)[number - 1 :: count]
+    known = json.loads(Path(__file__).with_name("plan_seconds.json").read_text(encoding="utf-8"))
+
+    def seconds(check):
+        return known["checks"].get(name_of(check), known["others"])
+
+    parts, busy = [[] for _ in range(count)], [0] * count
+    for check in sorted(checks, key=seconds, reverse=True):
+        least = busy.index(min(busy))
+        parts[least].append(check)
+        busy[least] += seconds(check)
+    return parts[number - 1]
 
 
 def _captured(check):
