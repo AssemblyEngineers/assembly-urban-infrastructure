@@ -75,9 +75,10 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
       }
     }
     long length = span(x ? xs : zs);
-    long width = span(x ? zs : xs);
+    var across = x ? zs : xs;
+    long width = span(across);
     var full = columns.keySet().stream().filter(v -> columns.get(v) == length).toList();
-    if (full.size() < 2) {
+    if (full.isEmpty()) {
       return false;
     }
     if (full.getLast() - full.getFirst() + 1 > full.size()) {
@@ -88,7 +89,7 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
       }
       return false;
     }
-    if (width - full.size() < 2) {
+    if (width - full.size() < 2 || interiorStrip(full, across)) {
       return false;
     }
     var wall = Scene.<BlockState>byPosition();
@@ -110,6 +111,14 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
             read.with(new Scene(bridge, scene.world(), scene.usual(), scene.drawn())),
             ""));
     return true;
+  }
+
+  /// A single column down the middle can be part of the deck's own support.
+  private static boolean interiorStrip(
+      java.util.List<Long> full, java.util.LongSummaryStatistics across) {
+    return full.size() == 1
+        && full.getFirst() != across.getMin()
+        && full.getFirst() != across.getMax();
   }
 
   private static long span(java.util.LongSummaryStatistics axis) {

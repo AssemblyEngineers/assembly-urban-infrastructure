@@ -327,6 +327,38 @@ final class CopyWallTest {
   }
 
   @Test
+  void aOneBlockWallCanOutweighTheDeckItTouches() {
+    var site =
+        new SurveySite()
+            .fill(box(0, -8, -8, 40, 0, 8), "stone")
+            .fill(box(0, 1, 0, 40, 10, 0), "stone_bricks")
+            .fill(box(0, 10, 1, 40, 10, 5), "smooth_stone");
+    for (int x : List.of(9, 19, 29)) {
+      site.fill(box(x, 1, 3, x + 1, 9, 4), "stone_bricks");
+    }
+
+    var copy = exact(site);
+    var bridge = (SurveyProposal) site.setting("kind", "bridge").survey();
+
+    assertEquals("1", members(copy).get("thick"));
+    assertTrue(copy.summary().contains("Of 410 blocks found"), copy.summary());
+    assertTrue(copy.summary().contains("also holds a bridge"), copy.summary());
+    assertTrue(bridge.summary().contains("313 blocks found"), bridge.summary());
+    assertTrue(bridge.summary().contains("also holds a wall"), bridge.summary());
+  }
+
+  @Test
+  void projectingCopingHasGroundUnderTheBodyAtEveryStation() {
+    var site = plainWall().fill(box(0, 11, -2, 40, 11, 1), "smooth_stone");
+    var scene = BoxReader.read(site.problem(), SurveySite.job()).scene();
+
+    var kind = KindFinder.find(scene);
+
+    assertEquals(KindFinder.Kind.WALL, kind);
+    assertEquals("1", members(exact(site)).get("coping_out"));
+  }
+
+  @Test
   void aLineTopKeepsTheReturns() {
     var site =
         plainWall()
