@@ -22,6 +22,7 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.StructureMembers;
+import urban_infrastructure.Tunnel;
 
 /// What a bridge's design asks for, read and checked before anything is laid.
 ///
@@ -34,7 +35,7 @@ import urban_infrastructure.StructureMembers;
 /// @param inWater whether a support may stand in water
 /// @param clearOverRoad the blocks that stay clear over a road
 /// @param clearOverWater the blocks that stay clear over water
-/// @param crossed the roadways of what `crosses` names
+/// @param crossed the roadways and built blocks of what `crosses` names
 /// @param carried the surface blocks of the whole deck of the carried element, or none: one for
 ///   each column at the height of its nearest station, and both where the line passes over itself
 /// @param stretch those of `carried` along the bridge's own stations
@@ -108,6 +109,9 @@ record BridgeDesign(
     if (deck instanceof TypeDeck.Own own) {
       requireWidth(structure, line, asked, own);
     }
+    var survey =
+        StructureCrossings.survey(problem, Bridge.CROSSES, line, world, Tunnel.KIND,
+            " A bridge keeps clear of water without naming it.");
     return new BridgeDesign(
         problem,
         line,
@@ -118,13 +122,17 @@ record BridgeDesign(
         structure.has(Bridge.IN_WATER.name()) && structure.choice(Bridge.IN_WATER.name()) == 1,
         StructureSettings.clearance(problem, "clear_over_road"),
         StructureSettings.clearance(problem, "clear_over_water"),
-        StructureCrossings.read(
-            problem, Bridge.CROSSES, line, " A bridge keeps clear of water without naming it."),
+        survey.below(),
         carried,
         HostBlocks.held(problem, carried.whole()),
         NaturalGround.read(problem),
         declared(problem, line, asked),
-        world);
+        survey.world());
+  }
+
+  /// Only a roadway has a clear height or a band in the drawing.
+  List<Supports.Below> roadways() {
+    return crossed.stream().filter(below -> below.kind() == Supports.Below.Kind.ROADWAY).toList();
   }
 
   /// The highest block of ground that the host's formation asks for in each of its columns, where

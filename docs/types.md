@@ -421,6 +421,9 @@ over what stands in the open, and stops only where it would take a built block o
 Natural ground here is rock, soil, sand, gravel and bedrock, with what the site lists in
 `extra_natural`, and plants, leaves, snow and water are not.
 
+Name a tunnel in the bridge's `crosses` to keep the legs and footings clear of its lining from the
+first solve. If a pier has no place clear of that tunnel, the solve stops and names it.
+
 A column that a leg, a footing or an abutment stands in lets nothing be, whatever the support's
 `bearing`, wherever its own blocks end and whether the deck covers it or not. A cap whose place would
 reach down to a built block cannot stand there either. A support moves off such a place where it has

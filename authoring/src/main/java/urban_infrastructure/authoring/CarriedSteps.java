@@ -284,7 +284,7 @@ final class CarriedSteps {
   }
 
   private boolean overRoad(Position at) {
-    return design.crossed().stream()
+    return design.roadways().stream()
         .flatMap(road -> road.cells().stream())
         .anyMatch(deck ->
             deck.x() == at.x()

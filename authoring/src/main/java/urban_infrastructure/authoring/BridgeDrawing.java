@@ -50,7 +50,7 @@ final class BridgeDrawing {
     var bands =
         new ArrayList<SolvedDrawing.Band>(
             drawn.roads(
-                design.crossed(),
+                design.roadways(),
                 design.clearOverRoad(),
                 lowered,
                 design.carried().stretch(),

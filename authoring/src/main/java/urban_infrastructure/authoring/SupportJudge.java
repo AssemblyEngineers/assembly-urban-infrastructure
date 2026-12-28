@@ -30,7 +30,8 @@ final class SupportJudge {
       List.of("keep", "protected", "over_road", "built", "in_water", "over_water");
 
   /// The reasons that refuse a question where no place is free, the one to report first.
-  static final List<String> FAULTS = List.of("no_bearing", "over_water", "loose_cap", "on_ground");
+  static final List<String> FAULTS =
+      List.of("built", "no_bearing", "over_water", "loose_cap", "on_ground");
 
   /// What a place comes to.
   sealed interface Verdict {}
@@ -398,7 +399,11 @@ final class SupportJudge {
           }
         }
         case BUILT -> {
-          if (height >= bottom && height <= top) {
+          // A footing above a tunnel is still over its lining. A pier with no place clear
+          // of the tunnel must stop, so this is a fault even for a repeated support.
+          if (!cap && height <= top && underground.structures().contains(one.below().name())) {
+            trial.fault("built", name);
+          } else if (height >= bottom && height <= top) {
             trial.bar("built", name);
           }
         }

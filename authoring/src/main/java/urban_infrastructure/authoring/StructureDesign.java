@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import org.assemblyengine.authoring.api.DesignEdit;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.SnapshotWorld;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
 import org.assemblyengine.extension.api.Element;
@@ -90,6 +91,11 @@ public abstract class StructureDesign {
   }
 
   // The rest no kind of another component can say yet.
+
+  /// The world to survey, including anything the kind reads as already built.
+  SnapshotWorld survey(SnapshotWorld before) {
+    return before;
+  }
 
   /// What the kind finds out about the ground before anything is laid, where that changes what it
   /// covers. The solve asks once, and a kind that answers true has its deck worked out again.

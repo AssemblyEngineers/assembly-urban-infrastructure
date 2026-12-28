@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Stop;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.Stopped;
@@ -14,6 +15,7 @@ import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Bridge;
 import urban_infrastructure.SolvedSupport;
 import urban_infrastructure.StructureMembers;
+import urban_infrastructure.Tunnel;
 import urban_infrastructure.words.ReasonWords;
 import urban_infrastructure.words.SupportWords;
 
@@ -207,6 +209,31 @@ final class BridgeWords {
     }
     StructureWords.tellFelled(text, trees);
     return text.toString();
+  }
+
+  /// A peer gives only a name, so ask who built the blocks that kept a support out before
+  /// suggesting a tunnel. A cellar in the same column is no evidence of a tunnel.
+  static String crossingAdvice(BridgeDesign design, SupportRounds.Outcome placed) {
+    if (placed.taken().isEmpty()
+        || !(placed.answer() instanceof Supports.Answer.Placed answer)
+        || answer.places().stream().noneMatch(place -> place.move() != 0)) {
+      return "";
+    }
+    var problem = design.problem();
+    var builders = problem.builders(placed.taken());
+    if (builders.isEmpty()) {
+      return "";
+    }
+    var tunnels = problem.peers(Tunnel.KIND).stream().map(element -> element.name()).toList();
+    for (Position at : placed.taken()) {
+      Builder builder = builders.get(at);
+      if (builder != null && tunnels.contains(builder.element())) {
+        return " Name "
+            + builder.element().text()
+            + " in crosses to keep the supports clear of the tunnel from the first solve.";
+      }
+    }
+    return "";
   }
 
   private static void tellSpans(StringBuilder text, int spans, long longest) {

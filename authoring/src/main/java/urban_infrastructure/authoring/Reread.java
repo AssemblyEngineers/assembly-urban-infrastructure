@@ -82,6 +82,11 @@ record Reread(Problem problem, Map<Position, BlockState> shown) implements Probl
   }
 
   @Override
+  public List<Element> peers(Name kind) {
+    return problem.peers(kind);
+  }
+
+  @Override
   public List<Name> namedBy(Name member) {
     return problem.namedBy(member);
   }
@@ -131,8 +136,8 @@ record Reread(Problem problem, Map<Position, BlockState> shown) implements Probl
     return problem.storeFile(name);
   }
 
-  private record Shown(SnapshotWorld now, Map<Position, BlockState> shown)
-      implements SnapshotWorld {
+  /// A world with the supplied blocks in place of the captured ones.
+  record Shown(SnapshotWorld now, Map<Position, BlockState> shown) implements SnapshotWorld {
     @Override
     public String block(int x, int y, int z) {
       BlockState other = shown.get(new Position(x, y, z));

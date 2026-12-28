@@ -904,13 +904,17 @@ heights as follows.
   the heights are those of [the steps of a climbing line](#steps-of-a-climbing-line). The columns
   are those of `Line.cells(width)`, each with its nearest station.
 
-A structure that crosses an element reads its roadway footprint, which comes from the same three
+A structure that crosses a road reads its roadway footprint, which comes from the same three
 members. The footprint is the columns of `Line.cells(width)`, each with the height of the
 station nearest to it in plan, or of the earlier one when two are as near. Where the line passes over
 itself, a column under both decks has both heights. For that, the band of each run between two
 corners that lie on stations is also laid by itself, so beside a sharp corner a column can have the
 heights of both legs. A host does not lay the footprint: it lays its deck, which has one block in
 each of these columns. `Host.surface` gives the footprint and `Host.deck` the deck.
+
+A bridge can also name a tunnel in `crosses`. It reads the blocks the tunnel sets and clears from
+its solved file, as if the tunnel stood already. The bridge places its supports clear of the tunnel
+and asks for no clear height above it. A tunnel that carries a road still counts as a tunnel here.
 
 A host whose width is more than its lanes, such as a street with sidewalks or a median, saves the
 lanes, so that [lamps and signs](#parts-that-face-the-road) know which columns to keep clear and
@@ -1487,7 +1491,7 @@ carries. It takes [the members of a structure](#the-members-of-a-structure) and 
 | --- | --- | --- |
 | `width` | Integer | For `path`: the width of the deck, an odd number from 1 to 33. It may be left out when `section` draws the deck |
 | `span` | Integer | The stations from one repeated support to the next, 1 or more, in place of the type's `every`. Only a type with a repeated support takes it, so `std_beam` does not |
-| `crosses` | Elements | Elements with the [members of a host](#members-of-a-host) that the bridge passes over |
+| `crosses` | Elements | Roads with the [members of a host](#members-of-a-host) and tunnels that the bridge passes over |
 | `in_water` | Word | `no`, the default, or `yes`: whether legs, footings and abutments may stand in water |
 | `gaps` | Records | Stretches of stations where the bridge builds no deck, each with `from` and `to`, both counted in, such as `gaps = [{ from = 10 to = 12 }]`. Stations are the line's, as for `from` and `to` of a bridge. Not with `carries` |
 | `max_step` | Integer | The most blocks the deck may step between two columns that share a side, 1 to 384, 1 by default |
@@ -1649,6 +1653,10 @@ than that a brace may pass over the road, as a stay of a fan can. A truss with i
 from the deck stops on many bends, so `std_truss` has them two out, which leaves a slot one block
 wide open between each parapet and its truss. The towers of a suspension bridge stand out beside its
 girders, so on a bend the inner leg of one reaches well toward the middle of the turn.
+
+When you design a bridge and a tunnel under it in one go, name the tunnel in the bridge's
+`crosses`, for example `crosses = [tube]`. This solves the tunnel first. Left unnamed, the tunnel
+can move the bridge's piers at the next solve after the build.
 
 Water needs no entry in `crosses`: the bridge finds it under the deck and holds
 `clear_over_water` above it. Roadways are read from the elements `crosses` names, and anything built
@@ -3311,7 +3319,7 @@ A design that puts an earthwork in one of those two is still a loop, such as `ca
 a structure that `grade` fits. The run then stops before its first job, so it solves nothing else
 either, with `AE3003` `cycle` at each of the two and `AE8029` `cycle`, which names both.
 
-`crosses` reads the line of what it names, so it must not name an earthwork that lists the bridge
+`crosses` reads what it names, so it must not name an earthwork that lists the bridge
 in `fits`. A design that does is a loop of the same kind: `ae solve`, by name or with `--stale`,
 reports `AE3003` `cycle` at both and `AE8029` `cycle` and runs neither, and `ae plan` reports the
 two `AE3003`.

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.function.Function;
+import org.assemblyengine.extension.api.space.Position;
 
 /// Places the supports of a bridge, as many times as it takes for each to be judged where it is
 /// built. A support that moves takes the ends of guides with it, and a guide that changes across
@@ -21,7 +22,8 @@ final class SupportRounds {
       Supports.Question question,
       Supports.Answer answer,
       List<SupportPlacement.Stopping> stops,
-      OptionalLong widest) {}
+      OptionalLong widest,
+      List<Position> taken) {}
 
   private SupportRounds() {}
 
@@ -57,7 +59,7 @@ final class SupportRounds {
       if (!settled && stops.isEmpty()) {
         stops = List.of(placement.unsettled(moving(asked, known, found)));
       }
-      return new Outcome(asked, answer, stops, placement.widest());
+      return new Outcome(asked, answer, stops, placement.widest(), placement.taken());
     }
   }
 

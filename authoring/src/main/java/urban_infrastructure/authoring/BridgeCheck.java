@@ -171,6 +171,37 @@ final class BridgeCheck {
     return StructureBlocks.block(design.world(), at);
   }
 
+  /// An abutment's column may not stand over a tunnel. A brace may pass over it, but must leave its
+  /// blocks alone. Check the finished layout, including the parts outside the deck.
+  static void requireOffStructures(BridgeDesign design, Lowered lowered) {
+    var abutments = new HashSet<Position>();
+    lowered
+        .cells()
+        .forEach((at, cell) -> {
+          if (cell.part().filter(BridgeCheck::abutment).isPresent()) {
+            abutments.add(SupportJudge.column(at));
+          }
+        });
+    for (int i = 0; i < design.crossed().size(); i++) {
+      Supports.Below below = design.crossed().get(i);
+      if (below.kind() != Supports.Below.Kind.BUILT) {
+        continue;
+      }
+      for (Position at : below.cells()) {
+        if (lowered.cells().containsKey(at) || abutments.contains(SupportJudge.column(at))) {
+          String reason =
+              "The bridge would stand in the way of "
+                  + below.name().text()
+                  + " at "
+                  + told(at)
+                  + ". Move the bridge or raise its line.";
+          throw new Refusal(reason, new Box(at, at))
+              .at(new StopSubject(design.problem().element().name(), Bridge.CROSSES.name(), i));
+        }
+      }
+    }
+  }
+
   /// Refuses an abutment in a roadway that `crosses` names, or in the clear height over it. The
   /// check would refuse its cells without saying what they are of.
   ///
@@ -187,6 +218,9 @@ final class BridgeCheck {
     for (Position at : abutments) {
       for (int i = 0; i < design.crossed().size(); i++) {
         Supports.Below road = design.crossed().get(i);
+        if (road.kind() != Supports.Below.Kind.ROADWAY) {
+          continue;
+        }
         for (Position deck : road.cells()) {
           if (deck.x() != at.x()
               || deck.z() != at.z()

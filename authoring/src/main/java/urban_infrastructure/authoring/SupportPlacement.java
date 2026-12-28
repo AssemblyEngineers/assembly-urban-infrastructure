@@ -53,8 +53,9 @@ final class SupportPlacement {
   /// @param ground whether the block at a cell is natural ground itself, which buries what is under
   ///   it
   /// @param abutments the columns, at height 0, that the abutments stand in
-  record Underground(Predicate<Position> ground, Set<Position> abutments) {
-    static final Underground UNKNOWN = new Underground(_ -> false, Set.of());
+  /// @param structures the named structures that a leg or footing must stand clear of
+  record Underground(Predicate<Position> ground, Set<Position> abutments, Set<Name> structures) {
+    static final Underground UNKNOWN = new Underground(_ -> false, Set.of(), Set.of());
 
     /// Of the heights of a column that hold something built, the highest first, those with no
     /// natural ground between them and the block at `low`: all of those at it or above it, and
@@ -147,6 +148,11 @@ final class SupportPlacement {
   /// `max_span`.
   OptionalLong widest() {
     return widest;
+  }
+
+  /// The built blocks that took a place from a support, in the order in which they are told.
+  List<Position> taken() {
+    return List.copyOf(taken);
   }
 
   /// Why a bridge stops, once [#answer] has run, and empty when it does not. These are the

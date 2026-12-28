@@ -55,7 +55,13 @@ final class BridgeStructure extends StructureDesign {
     Set<Position> resting = resting(ungapped, at -> grounded(design, at));
     Set<Integer> lying = lying(design.line(), asked, walk, ungapped, resting);
     this.underground =
-        new SupportPlacement.Underground(at -> buries(design, at), abutted(design, walk));
+        new SupportPlacement.Underground(
+            at -> buries(design, at),
+            abutted(design, walk),
+            design.crossed().stream()
+                .filter(below -> below.kind() == Supports.Below.Kind.BUILT)
+                .map(Supports.Below::name)
+                .collect(Collectors.toSet()));
     this.placed =
         SupportRounds.place(
             moves -> question(design, walk, asked.rows(moves), lying, resting),
@@ -68,6 +74,11 @@ final class BridgeStructure extends StructureDesign {
   /// @throws earthworks.authoring.Refusal when the design cannot be built from
   static BridgeStructure read(Problem problem, SnapshotWorld before) {
     return new BridgeStructure(BridgeDesign.read(problem, before));
+  }
+
+  @Override
+  SnapshotWorld survey(SnapshotWorld before) {
+    return design.world();
   }
 
   @Override
@@ -147,6 +158,7 @@ final class BridgeStructure extends StructureDesign {
   @Override
   protected void require(TypeLayout layout, Lowered lowered) {
     BridgeCheck.requireAbutmentsOffRoads(design, lowered);
+    BridgeCheck.requireOffStructures(design, lowered);
   }
 
   @Override
@@ -173,7 +185,7 @@ final class BridgeStructure extends StructureDesign {
   @Override
   List<CheckClearance> roads() {
     var roads = new ArrayList<CheckClearance>();
-    for (Supports.Below road : design.crossed()) {
+    for (Supports.Below road : design.roadways()) {
       roads.add(new CheckClearance(new TreeSet<>(road.cells()), design.clearOverRoad()));
     }
     return roads;
@@ -287,11 +299,12 @@ final class BridgeStructure extends StructureDesign {
   @Override
   protected String summary(TypeLayout layout, List<Position> felled) {
     return BridgeWords.summary(
-        design,
-        (Supports.Answer.Placed) placed.answer(),
-        layout,
-        felled,
-        placed.question().grounded());
+            design,
+            (Supports.Answer.Placed) placed.answer(),
+            layout,
+            felled,
+            placed.question().grounded())
+        + BridgeWords.crossingAdvice(design, placed);
   }
 
   @Override

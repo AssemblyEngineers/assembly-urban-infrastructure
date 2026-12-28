@@ -135,6 +135,7 @@ public final class StructureSolver implements Solver {
       // Nothing but a reason asks these two, so a solve that passes would never come to them.
       given(design.word(), "StructureDesign.word()");
       given(design.line(), "StructureDesign.line()");
+      before = design.survey(before);
       var context = new StructureContext(problem, before, NaturalGround.read(problem), design);
       if (design.prepare(context)) {
         context = new StructureContext(problem, before, context.ground(), design);

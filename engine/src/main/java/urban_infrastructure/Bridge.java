@@ -152,8 +152,8 @@ public final class Bridge {
             MemberPresentation.builder()
                 .label("Crosses")
                 .description(
-                    "Elements the bridge passes over. No support stands on their roadways, and the"
-                        + " height over them stays clear.")
+                    "Roads and tunnels the bridge passes over. It keeps the height above each"
+                        + " roadway clear and places its supports clear of each tunnel.")
                 .build()));
     declarations.add(
         IN_WATER.withPresentation(

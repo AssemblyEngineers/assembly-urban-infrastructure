@@ -10,7 +10,7 @@ import functools
 from fixture_acceptance import STRUCTURE_FILES, accept_solution
 from fixture_ae import run
 from fixture_publication import private_site
-from fixture_tunnels import Ground, block
+from fixture_tunnels import Ground, block, earthwork, with_hand_built
 
 # The two plateaus and the floor of the valley between them, which is stone under three blocks of
 # soil like the ground around it.
@@ -159,7 +159,91 @@ def a_wall_over_a_tunnel(first, runtime, target):
     print(f"solved a wall over a tunnel twice, the {first} first")
 
 
+def wide_valley(shaped):
+    shaped.ground(lambda x, _z: FLOOR if 11 <= x <= 49 else PLATEAU)
+
+
+def piers(named=True):
+    """Two of the footings would reach into the columns of the tunnel at x 30."""
+    design = bridge("std_piers").replace("[19,", "[10,").replace("[37,", "[50,")
+    return design.replace("  width", "  crosses = [tube]\n  width") if named else design
+
+
+def piers_across_a_tunnel(method, order, runtime, target):
+    """The first answer moves both piers, whether or not the tunnel already stands."""
+    with private_site(target) as site:
+        ground = Ground(runtime, site, wide_valley)
+        below = tunnel(4, method, x=30)
+        if order == "guard":
+            ground.write("settings urban_infrastructure {\n  clear_over_road = 16\n}\n", "settings.ae")
+            below = below.replace("  clear_width", "  guard = bore\n  clear_width")
+        ground.write(below)
+        if order == "tunnel":
+            ground.accept()
+            ground.build(receipts=True)
+        if order == "fits":
+            grade = earthwork(low=(18, -62, 0), high=(42, -12, 47), fits=("tube", "over"))
+            ground.write(grade, "grade.ae")
+        ground.write(piers(), "over.ae")
+        first = ground.accept()
+        if order != "tunnel":
+            assert list(first).index("tube") < list(first).index("over"), first
+        assert "station 17 stands at station 15: tube is in the way" in first["over"], first
+        assert "station 23 stands at station 25: tube is in the way" in first["over"], first
+        if order == "bridge":
+            # The design orders the solves, but the bridge can be built first. Put the two
+            # elements' cells of the one plan into the capture in that order.
+            cells = ground.plan()
+            for name in ("over", "tube"):
+                # The tunnel's clears have no owner.
+                changes = {
+                    at: to for at, (_, to) in cells.items()
+                    if ground.owners.get(at, "tube") == name}
+
+                assert changes
+                ground.inputs = with_hand_built(site, ground.inputs, changes)
+        else:
+            ground.build(receipts=True)
+        ground.accept()
+        assert ground.plan() == {}
+    print(f"kept the piers clear of a {method} tunnel, {order}")
+
+
+def no_place_for_a_pier(runtime, target):
+    """The tunnel is still only a design when the fixed pier runs out of places."""
+    with private_site(target) as site:
+        ground = Ground(runtime, site, land)
+        ground.write(tunnel(4))
+        fixed = (
+            "bridge_type fixed {\n"
+            "  supports = [{ part = pier at = 1/2 within = 0 footing = footing }]\n}\n")
+        design = bridge("fixed").replace("  width", "  crosses = [tube]\n  width")
+        ground.stops(fixed + design, "tube is in the way", name="over.ae")
+    print("named the unbuilt tunnel that bars a fixed pier")
+
+
+def advice_for_an_unnamed_tunnel(runtime, target):
+    """With a receipt the second solve can tell which element built the blocks in the way."""
+    with private_site(target) as site:
+        ground = Ground(runtime, site, wide_valley)
+        ground.write(tunnel(4, x=30))
+        ground.write(piers(named=False), "over.ae")
+        ground.accept()
+        ground.build(receipts=True)
+        second = ground.accept()["over"]
+        assert "Name tube in crosses" in second, second
+        assert ground.plan()
+    print("named the tunnel that moved the piers")
+
+
 BURIED_CHECKS = (
+    *(
+        functools.partial(piers_across_a_tunnel, method, order)
+        for method in ("bored", "covered")
+        for order in ("both", "bridge", "tunnel", "fits")),
+    functools.partial(piers_across_a_tunnel, "bored", "guard"),
+    no_place_for_a_pier,
+    advice_for_an_unnamed_tunnel,
     *(
         functools.partial(a_beam_over_a_tunnel, method, first)
         for method in ("bored", "covered")
