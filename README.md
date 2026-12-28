@@ -128,7 +128,7 @@ Start with Git, a Java 25 JDK and Python 3.10 or newer as `python3`. The build u
 
 | Package repository | Modules |
 | --- | --- |
-| Assembly Engine | `extension-api:0.5.26`, `authoring-api:0.2.12` |
+| Assembly Engine | `extension-api:0.5.27`, `authoring-api:0.2.12` |
 | Assembly Studio | `studio-api:2.2.1`, `studio-testkit:2.2.1` (tests only) |
 | Earthworks | `earthworks-authoring:0.1.4`, `earthworks:0.1.4` (the component jar, for the offline site) |
 
@@ -3639,7 +3639,7 @@ go last.
 
 Urban Infrastructure requires Earthworks, which requires the `vanilla_1_20_1` physics pack.
 The command below uses shell variables that the build does not read. Set `ENGINE` to an Engine
-installation that accepts extension API 0.5.26 and authoring API 0.2.12, `AE_VANILLA_PACK` to the
+installation that accepts extension API 0.5.27 and authoring API 0.2.12, `AE_VANILLA_PACK` to the
 pack's jar (the pinned runtime has it at `packs/vanilla-1.20.1/vanilla-1.20.1.jar`), and
 `EARTHWORKS_JAR` and `URBAN_INFRASTRUCTURE_JAR` to the absolute paths of the two component jars.
 Run this from the site directory.

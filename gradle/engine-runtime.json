@@ -1,7 +1,7 @@
 {
-  "path": ".config/assembly-studio/runtimes/e5450da1360ecf7d63f7d951e5db5b5c65450079",
-  "vanillaSha256": "2b98ee173a5c1de4a0265a8ee321a9fa5bab2b2874884aee89d5e952c1814373",
-  "revision": "e5450da1360ecf7d63f7d951e5db5b5c65450079",
-  "studioInstaller": "7300f7974394fc252f6b57dd9d38bf5e4415302c",
+  "path": ".config/assembly-studio/runtimes/3065746e057dc471004a91a263f7be1edbefc003",
+  "vanillaSha256": "c140e2966d51e5c839a7793946e91b021df1e9f60479a6660e48207b706a7160",
+  "revision": "3065746e057dc471004a91a263f7be1edbefc003",
+  "studioInstaller": "432f16c983e017802e5fe69db145dae57859df51",
   "earthworks": "0.1.4"
 }

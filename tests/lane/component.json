@@ -1,6 +1,6 @@
 {
   "id": "lanefixture",
-  "api": "0.5.26",
+  "api": "0.5.27",
   "entry": "fixture.lane.Engine",
   "exports": [],
   "requires": ["urban_infrastructure"],
