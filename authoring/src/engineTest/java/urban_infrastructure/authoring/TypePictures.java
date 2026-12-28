@@ -75,7 +75,10 @@ final class TypePictures {
     TUNNEL,
     /// A lock cut along, with the upper water on the left. No solve gives its cells, which follow a
     /// world's water, so they are drawn from the type's margin and gate.
-    LOCK
+    LOCK,
+    /// A culvert cut along, with its water running through and the bank over it, drawn from the
+    /// type's clear height as a lock is.
+    CULVERT
   }
 
   private static final Map<String, View> VIEWS = views();
@@ -121,6 +124,7 @@ final class TypePictures {
     views.put("std_bored", View.TUNNEL);
     views.put("std_covered", View.TUNNEL);
     views.put("std_lock", View.LOCK);
+    views.put("std_culvert", View.CULVERT);
     return views;
   }
 
@@ -133,6 +137,7 @@ final class TypePictures {
           case HEAD_WALL -> face(name);
           case TUNNEL -> tunnel(name);
           case LOCK -> lock(name);
+          case CULVERT -> culvert(name);
         };
     return canvas.text(name);
   }
@@ -331,6 +336,43 @@ final class TypePictures {
     water(canvas, 0, past * 2 - 1, low + fall * 2);
     water(canvas, (past + gate) * 2 + 1, (past + gate + chamber) * 2 - 1, low);
     water(canvas, (past + gate * 2 + chamber) * 2 + 1, columns * 2, low);
+    return canvas;
+  }
+
+  /// A culvert cut along: the floor, the roof and the two headwalls, the bank between them and the
+  /// water from one side to the other.
+  private PictureCanvas culvert(String name) {
+    int clear = (int) types.get(name).integer(new Name("clear_height"));
+    // In blocks: the channel past each headwall, the barrel, and the headwalls over its roof.
+    int past = 5;
+    int barrel = 14;
+    int over = 2;
+    int columns = past * 2 + barrel;
+    int roof = 1 + clear;
+    int bank = 5;
+
+    var canvas = new PictureCanvas(columns * 2, (roof + bank + 1) * 2);
+    var lining = new HashSet<Dot>();
+    var bed = new HashSet<Dot>();
+    for (int x = 0; x < columns; x++) {
+      int u = x - past;
+      boolean inside = u >= 0 && u < barrel;
+      (inside ? lining : bed).addAll(square(x * 2, 0));
+      if (inside) {
+        int top = u == 0 || u == barrel - 1 ? roof + over : roof;
+        for (int y = roof; y <= top; y++) {
+          lining.addAll(square(x * 2, y * 2));
+        }
+      }
+    }
+    canvas.fill(PictureCanvas.MUTED, bed);
+    canvas.fill(PictureCanvas.INK, lining);
+    int left = (past + 1) * 2;
+    int right = (past + barrel - 1) * 2;
+    int foot = (roof + over) * 2;
+    int crown = (roof + bank) * 2;
+    canvas.line(left, foot, left + 6, crown, right - 6, crown, right, foot);
+    water(canvas, 0, columns * 2, clear * 2);
     return canvas;
   }
 
