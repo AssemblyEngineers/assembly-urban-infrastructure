@@ -28,11 +28,13 @@ record TunnelNeighbors(List<StretchEnds.Stations> stretches) {
     return new TunnelNeighbors(
         problem.peers(Tunnel.KIND).stream()
             .filter(other -> other.has(carries) && other.element(carries).equals(road))
+            .filter(other -> !TakeOut.removed(other))
             .flatMap(other -> StretchEnds.asked(other, line.stations()).stream())
             .toList());
   }
 
-  /// Whether another tunnel is to take a station. One whose own solve refuses its ends is not.
+  /// Whether another tunnel is to take a station. One whose own solve refuses its ends is not, nor
+  /// is one that the design takes out.
   boolean cover(int station) {
     return stretches.stream().anyMatch(stretch -> stretch.cover(station));
   }

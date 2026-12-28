@@ -1438,7 +1438,10 @@ A road that stays while the bridge or tunnel that carries it is taken out stands
 plan is blocked with `AE4173` at the road. Write
 `downgrade road { code = "AE4173" reason = "..." }`, then plan and apply. The road's blocks get no
 write, and in a tunnel the rock comes back over them. Change the road, set `remove` back to `no`,
-delete the downgrade, and the carrier is built on the road as it then stands. The checks do this with
+delete the downgrade, and the carrier is built on the road as it then stands. The downgrade covers the
+whole road, so no finding tells of a second carrier of the same road that is lost in the meantime.
+Look at the road's other spans before you write it, and read a plan without it at the end. The checks
+do this with
 [the stand-in road](#the-stand-in-road), which can be widened and cannot be moved once it is built.
 Whether another road can be moved is up to the component that lays it.
 
@@ -2224,8 +2227,10 @@ protection stops before it comes to the tunnel, so then solve the tunnel by its 
 protection's `allows` no longer names the tunnel. Delete the block by hand then. Leaving `guard` out
 of the tunnel removes nothing: the protection stays as it is, and no solve brings it up to date.
 
-The protection is a part of the design, so it stays when the tunnel or another element that it lists
-is deleted, and a plan then stops with `AE2490`. Delete the protection too, or take the name out of
+A tunnel with `guard` that is [taken out](#taking-a-structure-out) with `remove = yes` offers to
+remove its protection with that solve. Deleting the element alone does not: the protection is a part
+of the design, so it stays when the tunnel or another element that it lists is deleted, and a plan
+then stops with `AE2490`. Delete the protection too, or take the name out of
 `allows`, and take `allows` itself out when no name is left. A solve only adds names, so it does not
 do that. Where a tunnel is renamed, rename its protection to match, or the next solve sets a second
 one beside it.

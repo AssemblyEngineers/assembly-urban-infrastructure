@@ -527,8 +527,9 @@ final class TunnelPortalSolveTest {
   }
 
   @Test
-  void aTunnelFurtherOnOrOfAnotherRoadLeavesThePortal() {
-    for (var change : Map.<String, Object>of("from", 30L, "carries", "lane").entrySet()) {
+  void aTunnelFurtherOnOrOfAnotherRoadOrTakenOutLeavesThePortal() {
+    for (var change :
+        Map.<String, Object>of("from", 30L, "carries", "lane", "remove", 1).entrySet()) {
       BridgeSite site = runningOn("std_covered");
       Map<String, Object> next = next(false);
       next.put(change.getKey(), change.getValue());

@@ -15,6 +15,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import urban_infrastructure.Tunnel;
 
 /// The protection that a tunnel's solve proposes, over the site of the tunnel's solver test: a
 /// level line from x 0 to 40 at y 64, clear 5 wide from y 65 to 71 in a lining one block thick.
@@ -157,6 +158,17 @@ final class TunnelGuardTest {
   }
 
   @Test
+  void takesTheProtectionOutWithTheTunnelAndLeavesItWithoutGuard() {
+    BridgeSite site = tunnel();
+    site.bridge.put("remove", 1);
+
+    assertEquals(List.of(new DesignEdit.RemoveGuard(GUARD)), solved(site).edits());
+
+    site.bridge.remove("guard");
+    assertEquals(List.of(), solved(site).edits());
+  }
+
+  @Test
   void stopsWhereTheNameOfTheProtectionIsThatOfAnElement() {
     BridgeSite site = tunnel();
     site.namers.put("fits", List.of(GUARD));
@@ -182,7 +194,8 @@ final class TunnelGuardTest {
   }
 
   private static Solution solved(BridgeSite site) {
-    return switch (new StructureSolver(TunnelStructure::read).solve(site.problem(), null)) {
+    return switch (new StructureSolver(Tunnel.KIND, TunnelStructure::read)
+        .solve(site.problem(), null)) {
       case Solution solution -> solution;
       case Stopped stopped -> throw new AssertionError(stopped.summary());
       default -> throw new AssertionError("neither solved nor stopped");
@@ -190,7 +203,8 @@ final class TunnelGuardTest {
   }
 
   private static Stopped stopped(BridgeSite site) {
-    return switch (new StructureSolver(TunnelStructure::read).solve(site.problem(), null)) {
+    return switch (new StructureSolver(Tunnel.KIND, TunnelStructure::read)
+        .solve(site.problem(), null)) {
       case Stopped stopped -> stopped;
       default -> throw new AssertionError("solved");
     };
