@@ -2594,6 +2594,9 @@ place while it holds air or flowing water. Once the water has run, the next plan
 `ae check` lists no drift there, and `ae rollback` expects the water that it finds. A source block
 or any other block in such a cell is a change. A solid lock has no open waterway.
 
+Where a weir or an open lock moves or is taken out, a water source that somebody set and that then
+hangs on nothing stays, as a block does. Flowing water that loses its support goes.
+
 Two limits remain for a rollback.
 
 * Water that drains or changes its level while the rollback runs can fail it.

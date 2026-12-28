@@ -262,6 +262,9 @@ final class WeirSite {
         });
   }
 
+  /// What the Engine says loses its support, whatever a plan takes.
+  List<Position> stranded = List.of();
+
   /// Puts a block in a cell of the world as it now is, as the game or a player does.
   void put(Position at, BlockState state) {
     built.put(at, state);
@@ -340,7 +343,7 @@ final class WeirSite {
               case "peers" -> peers(((Name) arguments[0]).text(), named);
               case "namedBy" -> List.of();
               case "bounds" -> bounds;
-              case "stranded" -> List.of();
+              case "stranded" -> stranded;
               case "builders" -> builtBy((List<?>) arguments[0]);
               case "storeFile" ->
                   Optional.ofNullable(subject.stores.get(((StoreName) arguments[0]).filename()))

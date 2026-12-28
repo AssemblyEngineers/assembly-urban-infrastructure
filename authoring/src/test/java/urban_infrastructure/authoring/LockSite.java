@@ -188,6 +188,9 @@ final class LockSite {
     built.putAll(planned(solved));
   }
 
+  /// What the Engine says loses its support, whatever a plan takes.
+  List<Position> stranded = List.of();
+
   /// Puts a block in a cell of the world as it now is, as the game or a player does.
   void put(Position at, BlockState state) {
     built.put(at, state);
@@ -253,7 +256,7 @@ final class LockSite {
                 yield bound.stream().map(Name::new).toList();
               }
               case "bounds" -> bounds;
-              case "stranded" -> List.of();
+              case "stranded" -> stranded;
               case "builders" -> answered((List<?>) arguments[0]);
               case "storeFile" ->
                   Optional.ofNullable(stores.get(((StoreName) arguments[0]).filename()))

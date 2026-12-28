@@ -27,6 +27,7 @@ import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.SolvedLine;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.Tunnel;
+import urban_infrastructure.Weir;
 
 /// A structure that the design [takes out][StructureMembers#REMOVE]. It lays nothing, and its
 /// [record][StructureRecord#ofTakeOut] gives back what every cell of the structure held before it,
@@ -163,6 +164,14 @@ final class TakeOut extends StructureDesign {
       throw new UncheckedIOException("Unable to encode the structure's formation", impossible);
     }
     return ByteBuffer.wrap(payload.toByteArray());
+  }
+
+  /// As the structure that it takes out, of which only its own members are read.
+  @Override
+  boolean hasWaterway() {
+    Element taken = problem.element();
+    return is(Weir.KIND)
+        || is(Lock.KIND) && taken.has(Lock.GATES.name()) && taken.choice(Lock.GATES.name()) == 1;
   }
 
   private boolean is(Name other) {

@@ -398,12 +398,18 @@ record StructureChanges(
   /// The block at a cell that the plan leaves on nothing, to take with it, or none where somebody
   /// built it, since the structure takes no block that is not its own. A structure that
   /// [spares][StructureDesign#sparesOthers] the blocks of other elements takes none of those
-  /// either.
+  /// either. Where water is meant to run through the structure, a source is one that somebody
+  /// placed, and stays as a block that they built does. Only water that flows ran there.
   private static Optional<BlockState> goingWithItsSupport(
       StructureContext context, StructureRecord record, Position at) {
     BlockState there = context.captured(at).orElseThrow();
+    boolean placed =
+        context.design().hasWaterway()
+            && there.block().equals(WATER.block())
+            && there.property("level", "0").equals("0");
     boolean natural =
-        context.natural().test(there.block())
+        !placed
+            && context.natural().test(there.block())
             && (!VanillaTraits.logs().contains(there.block())
                 || StructureClearing.grew(context, record, at));
     boolean spared =

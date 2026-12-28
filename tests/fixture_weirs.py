@@ -555,6 +555,43 @@ def water_that_has_run_stops_nothing(runtime, target):
                 assert stop["box"] == {"min": list(at), "max": list(at)}, (name, put, stop)
 
 
+def a_source_beside_the_falling_water_stays_when_the_weir_goes(runtime, target):
+    """A weir between two rivers is built and its water runs. Somebody sets a water source in the
+    air above the lower river, and water runs from it to the fall. Taking the weir out leaves the
+    source and what runs from it, as it leaves a brick there."""
+
+    def rivers(land):
+        land.water((8, 31), (31, 33), 0, lambda _x, _z: -3)
+        land.water((33, 56), (31, 33), -6, lambda _x, _z: -9)
+
+    capture, box = shaped((4, 4), terraces, rivers)
+    for put in (SOURCE, {"block": "minecraft:bricks", "properties": {}}):
+        with private_site(target) as site:
+            case = Wet(runtime / "ae", site, capture, box)
+            case.write("weirs.ae", weir_design(32), ("spill",))
+            case.solve()
+            applied(case)
+            case.solve()
+            ran = flooded(case.now(), box)
+            # The last cell of the fall at the height of the crest.
+            x = max(at[0] for at in ran if at[1:] == (0, 31))
+            now = {
+                at: {"block": WATER, "properties": {"level": str(level)}}
+                for at, level in ran.items()
+            }
+            for n in (1, 2, 3):
+                now[x + n, 0, 31] = {"block": WATER, "properties": {"level": str(4 - n)}}
+            now[x + 4, 0, 31] = put
+            design = site / "weirs.ae"
+            design.write_text(design.read_text().replace("{\n", "{\n  remove = yes\n", 1))
+            case.inputs = with_hand_built(site, case.inputs, now)
+            case.solve()
+            # The Engine warns of what it leaves in the air, the source as the brick.
+            plan = case.plan(CUTS, "AE4090")
+            left = [(x + n, 0, 31) for n in (1, 2, 3, 4)]
+            assert plan and not set(left) & set(plan), (put, {a: plan[a] for a in left if a in plan})
+
+
 WEIR_CHECKS = (
     the_gate_case_of_a_weir,
     the_gate_case_of_a_spillway,
@@ -568,4 +605,5 @@ WEIR_CHECKS = (
     a_dam_solved_before_and_after_its_weir,
     a_spillway_taken_out_closes_its_dam,
     water_that_has_run_stops_nothing,
+    a_source_beside_the_falling_water_stays_when_the_weir_goes,
 )

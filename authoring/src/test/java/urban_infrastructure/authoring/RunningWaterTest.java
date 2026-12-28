@@ -259,6 +259,42 @@ final class RunningWaterTest {
     assertEquals(List.of(), site.accept(site.solved()).cells());
   }
 
+  /// The Engine counts water as losing its support with the water that a plan takes. A source is
+  /// one that somebody placed and stays, as a block does. Water that flows goes.
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void aSourceLeftOnNothingStaysWhenTheStructureMovesOrGoes(boolean takenOut) {
+    var flowing = new BlockState("minecraft:water", Map.of("level", "1"));
+    var over = at(2, 70, 0);
+    for (BlockState put : List.of(WeirSite.WATER, flowing)) {
+      var weir = WeirSite.straight();
+      weir.dig();
+      weir.build(weir.accept(weir.solved()));
+      var lock = LockSite.straight();
+      lock.lock.put("gates", 1);
+      lock.dig();
+      lock.build(lock.accept(lock.solved()));
+      if (takenOut) {
+        weir.weir.put("remove", 1);
+        lock.lock.put("remove", 1);
+      } else {
+        weir.weir.put("path", List.of(at(-2, 64, 0), at(4, 64, 0)));
+        lock.lock.put("path", List.of(at(0, 64, 1), at(10, 64, 1)));
+      }
+      weir.put(over, put);
+      weir.stranded = List.of(over);
+      lock.put(over, put);
+      lock.stranded = List.of(over);
+
+      weir.build(weir.accept(weir.solved()));
+      lock.build(lock.accept(lock.solved()));
+
+      var stays = put.equals(flowing) ? WeirSite.AIR : put;
+      assertEquals(stays, weir.now(over));
+      assertEquals(stays, lock.now(over));
+    }
+  }
+
   /// The weir moves 2 toward the upper water while the water runs where it stood.
   @Test
   void aWeirMovedUnderRunningWaterSettlesAndComesOutWhole() {
