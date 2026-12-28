@@ -441,13 +441,29 @@ final class TunnelPortalSolveTest {
     site.roadFiles.put("formation", ByteBuffer.wrap(old.toByteArray()));
 
     assertStops(site, "holds blocks up to [20, 71, 0]", "type");
-    assertStops(site, "extension that marks cleared cells", "type");
+    assertStops(
+        site,
+        "If the road only clears these cells, solve it again with a version of its extension that"
+            + " marks cleared cells",
+        "type");
 
     var updated = new ByteArrayOutputStream();
     Formation.builder().clear(20, 0, 65, 71, stone).writeTo(updated);
     assertEquals(4, updated.toByteArray()[4]);
     site.roadFiles.put("formation", ByteBuffer.wrap(updated.toByteArray()));
     solved(site);
+  }
+
+  @Test
+  void stopsAtASignTooHighAboveARaisedWalk() throws IOException {
+    BridgeSite site = tunnel("std_bored");
+    carried(site);
+    var stone = new BlockState("minecraft:stone", Map.of());
+    var bytes = new ByteArrayOutputStream();
+    Formation.builder().hold(20, 0, 64, 65, stone).hold(20, 0, 70, 70, stone).writeTo(bytes);
+    site.roadFiles.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+
+    assertStops(site, "holds blocks up to [20, 70, 0]", "type");
   }
 
   @Test
