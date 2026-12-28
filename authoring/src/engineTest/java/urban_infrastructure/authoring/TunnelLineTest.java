@@ -407,6 +407,29 @@ final class TunnelLineTest {
   }
 
   @Test
+  void aStraightMouthLeavesTheSpaceUnderARiseEmpty() {
+    var line =
+        EngineSite.line(
+            List.of(at(0, 100, 0), at(6, 101, 0), at(12, 100, 0), at(36, 100, 0)),
+            List.of(0L, 0L, 0L, 0L));
+    var type =
+        EngineSite.builtIn("std_covered")
+            .replace("clear_height = 7", "clear_height = 7 clear_width = 11");
+
+    var cells =
+        blocks(
+            EngineSite.lay(
+                type, TUNNEL, line, TypeDeck.none(), LOW, ShippedKitTest.shipped("plain_stone")));
+
+    for (long z = -5; z <= 5; z++) {
+      for (long x = 3; x <= 9; x++) {
+        assertFalse(cells.containsKey(at(x, 99, z)));
+        assertTrue(cells.containsKey(at(x, 100, z)));
+      }
+    }
+  }
+
+  @Test
   void theSillTakesOnlyTheFrontRowOfAnOwnFloor() {
     var line = EngineSite.straight(40, 0, 0);
     var type = "tunnel_type t { clear_width = 4 lining = [{ part = one }] portal = two }";

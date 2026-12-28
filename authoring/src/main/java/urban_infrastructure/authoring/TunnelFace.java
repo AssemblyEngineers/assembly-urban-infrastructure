@@ -14,8 +14,8 @@ final class TunnelFace {
 
   private TunnelFace() {}
 
-  /// The columns of a formed portal, including the intervals between two blocks of a row. Bring
-  /// a single projecting or recessed column within one block of its nearer neighbor.
+  /// The columns of a formed portal, including the intervals between two blocks of a row. Bring a
+  /// single projecting or recessed column within one block of its nearer neighbor.
   static Map<Position, Boolean> columns(
       Supports.Walked walk, int station, int sign, long left, long right, long from, long to) {
     var face = new LinkedHashMap<Position, Boolean>();

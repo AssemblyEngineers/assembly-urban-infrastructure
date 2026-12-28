@@ -598,13 +598,7 @@ final class TunnelLayout {
     long top = line + portal.top();
     var columns =
         TunnelFace.columns(
-            frame.walk,
-            station,
-            sign,
-            frame.left,
-            frame.right,
-            portal.left(),
-            portal.right());
+            frame.walk, station, sign, frame.left, frame.right, portal.left(), portal.right());
     var swept = new HashSet<Position>();
     for (long across = portal.left(); across <= portal.right(); across++) {
       var stretch = frame.walk.stretch(across, station);
@@ -686,6 +680,10 @@ final class TunnelLayout {
   void closeFace(Closing closing) {
     if (!gaps.isEmpty()) {
       closeGaps(closing);
+    }
+    // On an axis each station has its own row. A break in a course can be a change of grade.
+    if (sills.isEmpty() || straight()) {
+      return;
     }
     for (Sill sill : sills) {
       closeBehind(sill, closing);
