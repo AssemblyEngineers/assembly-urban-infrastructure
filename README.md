@@ -2043,8 +2043,7 @@ moves off them.
 
 Deleting a lock from the design leaves its blocks in the world, and an earthwork over them then stops
 at them as at anything built. [Take a built lock out](#taking-a-structure-out) before you delete it.
-That works for an open lock that water already runs through, where `ae rollback` fails, as
-[below](#gate-slots).
+That works for an open lock that water runs through too.
 
 The walls, sills and gates seal in the formation, so an earthwork that lists the lock and both bodies
 in `fits` takes them as the banks between the two waters. The check reads `chamber_closed`,
@@ -2063,10 +2062,8 @@ Create, can bind working ones to the slots. With nothing bound, both openings ar
 water runs into the chamber and out into the lower water. With `chamber = upper` the chamber's water
 then has nothing to hold it, and runs out of the lower end once the lock is built. The lock still
 solves, and its summary and the plan report say so and name the empty slots. The two gate rows are
-skipped. The earthwork takes the openings as spills. Once water has run into an open lock, `ae
-rollback` of its plan on a sandbox fails with `expectation_failed` at the cells the water reached,
-and changes nothing. The next plan of a lock without gates keeps listing these cells, to write air
-over the water, and applying it changes nothing for good, since the water runs in again.
+skipped. The earthwork takes the openings as spills. The openings and the chamber, up to the upper
+water, are the lock's [open waterway](#open-waterways).
 
 Where an opening goes below the surface of the lower water, the lock writes water there, since the
 game would make sources of those cells, and a rollback would leave them behind. The cells above are
@@ -2571,6 +2568,22 @@ What Earthworks limits, it limits here:
 * Trees over the box go by
   [Earthworks' rules](https://github.com/AssemblyEngineers/assembly-earthworks#landscape-work).
 
+## Open waterways
+
+A built open lock and a built weir have water running through cells that their plans emptied: the
+gate openings and the chamber of the lock, up to the upper water, and the crest and the fall of the
+weir. The plan sets these cells to air under a role that admits running water, so such a cell is in
+place while it holds air or flowing water. Once the water has run, the next plan writes nothing,
+`ae check` lists no drift there, and `ae rollback` expects the water that it finds. A source block
+or any other block in such a cell is a change. A solid lock has no open waterway.
+
+Two limits remain for a rollback.
+
+* Water that drains or changes its level while the rollback runs can fail it.
+* A plan that was applied before the structure had an open waterway can't be rolled back over
+  running water. Solving the structure again by name gives it the waterway for the plans that
+  follow, and does not change what was applied.
+
 ## Weirs
 
 A `weir` lets water fall from one level to the next through a walled drop. Its path is two points,
@@ -2634,20 +2647,7 @@ hand, and solve. The dam is then as it would be had there never been a weir. For
 move, no way was found in the design. A block that a change leaves behind counts as built by hand,
 so a person has to break it.
 
-Where water runs through cells that the plan wrote, as in a fall cut into ground, `ae rollback`
-refuses the plan with `expectation_failed`. Where the fall is through open air, as down the face of a
-dam, the rollback is accepted.
-
-Once water runs, `ae plan` writes air over the flowing water again each time, and `ae check` lists
-that water. Applying such a plan changes nothing for good: the water runs back, and the next plan has
-the same cells.
-
-To roll back a weir whose upper water was there before the plan, put blocks across that water one
-cell before the crest, in its top layer, and wait for the fall to run dry (45 seconds were enough in
-the sandbox). Then roll back and take the blocks out. This does not work where the same plan dug the
-upper water: those cells are the plan's too, so the rollback is refused for the blocks. No way to
-roll such a plan back has been found. A change of the design that applies with water running, as
-listed above, does not help: afterwards the receipts of both plans are still refused.
+A weir whose water runs rolls back within the [limits of its waterway](#open-waterways).
 
 ### Limits of the water
 
@@ -3532,8 +3532,9 @@ declares a read that this table does not list, or lacks one that it does.
 An edit of the road reaches a structure whose own kit and type did not change, since the digest of
 the carried element covers the road's files.
 
-A release can change the [solved file](docs/formats.md) itself. It is now of version 5, and a solved
-file of version 4 or earlier is stale, so `ae solve --stale` solves each such element again, the
+A release can change the [solved file](docs/formats.md) itself. It is now of version 6 for a structure
+with an [open waterway](#open-waterways) and of version 5 for one without, and a solved file of
+version 4 or earlier is stale, so `ae solve --stale` solves each such element again, the
 hosts of other extensions that write the format included.
 
 ### Accepting and building
@@ -3854,7 +3855,7 @@ python3 -E -B tests/gate.py run post
 | `dammed-valley` | Applies a dam across a valley and the lake behind it, over a pool that the dam takes, and rolls them back | Passes when the pool's cells alone lose their water, only the lake's cells come to hold it, no water moves and the rollback gives back every cell |
 | `culvert-through` | Applies a road on an embankment across a stream and the culvert that lets the stream through it, waits 1200 ticks and rolls them back | Passes with an empty water diff, so the embankment dams nothing |
 | `lock` | Applies a lock and the two channels it stands between, waits 12000 ticks and rolls them back | Passes when only the channels and the chamber come to hold water, no water moves and the rollback gives back every cell |
-| `open-lock` | The same lock with `gates = none` and nothing bound, so the upper water runs into the chamber | Passes when water runs, none of it changes outside the lock between its walls and the Engine refuses the rollback |
+| `open-lock` | The same lock with `gates = none` and nothing bound, so the upper water runs into the chamber | Passes when water runs, none of it changes outside the lock between its walls and the rollback gives back every planned cell |
 | `portal-bents` | Applies a viaduct on portal bents over the road and river of a valley, and rolls it back | Passes with an empty water diff |
 | `road-below` | Applies a viaduct that leaves out the bent that would stand in a wide road, and rolls it back | Passes with an empty water diff |
 | `low-soffit`, `low-soffit-setting` | Applies a low viaduct over a road that the line one block higher, or a site that asks for 3 clear blocks, lets through, and rolls it back | Passes with an empty water diff |
@@ -3876,7 +3877,7 @@ python3 -E -B tests/gate.py run post
 | `wall-and-fill` | Applies a wall on flat ground and the earthwork that makes the ground behind it, held at its top and sloping down to the field, and rolls them back | Passes with an empty water diff |
 | `quay-and-dam` | Applies a quay along a lake and a dam in place of the earth bank of a reservoir, and rolls them back | Passes when the water under the back of the dam alone goes, no other cell gains or loses water, no water moves and the rollback gives back every cell |
 | `wall-types` | Applies the five built-in wall types, each as a straight wall in plain stone and a slanted or bent one in modern concrete, on ground that gives each its job, with an earthwork behind each retaining wall, and rolls them back. `walk.txt` beside [the design](tests/gate-cases/wall-types/) says where each stands and what to look at | Passes with an empty water diff |
-| `weir` | Applies a weir and the two channels it stands between, waits 12000 ticks and rolls them back | Passes when water runs, none of it changes outside the walled drop and the Engine refuses the rollback |
+| `weir` | Applies a weir and the two channels it stands between, waits 12000 ticks and rolls them back | Passes when water runs, none of it changes outside the walled drop and the rollback gives back every planned cell |
 | `spillway` | Applies a dam with a weir in it, the lake behind it and the pool below, waits 12000 ticks and rolls them back | Passes when water runs, none of it changes outside the dam's opening and the walled face, and the rollback gives back every planned cell |
 
 The cases from `portal-bents` to `deleted-bridge` are the gate of the viaduct. Each stands on the

@@ -139,7 +139,7 @@ def slots(data):
 def line_up_to_braces(data):
     """Read a solved file up to the braces of its line. Give the reader there and the slots."""
     file = Bytes(data)
-    assert file.take(5) == b"AEUI\5", data[:5]
+    assert file.take(5) in (b"AEUI\5", b"AEUI\6"), data[:5]
     file.integer()
     file.token()
     file.take(32)

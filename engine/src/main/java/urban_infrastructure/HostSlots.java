@@ -45,7 +45,21 @@ public final class HostSlots {
   ///   file of this version, and with a sentence when such a file breaks the format
   public static HostSlots read(ByteBuffer file) throws LoweringRefusal {
     Solved solved = Solved.open(file, StructureRoles.ALL);
-    return new HostSlots(solved.line(), solved.cells(), solved.carried());
+    return new HostSlots(solved.line(), withoutOpenWater(solved.cells()), solved.carried());
+  }
+
+  /// The cells with the host's open water given as what it is to the element reading the host: a
+  /// cell that the host clears, or nothing where no block has to go.
+  private static List<SolvedCell> withoutOpenWater(List<SolvedCell> cells) {
+    var dry = new ArrayList<SolvedCell>();
+    for (SolvedCell cell : cells) {
+      if (!StructureForms.openWater(cell)) {
+        dry.add(cell);
+      } else if (cell.expected() != null) {
+        dry.add(new SolvedCell(cell.at(), cell.expected(), null));
+      }
+    }
+    return dry;
   }
 
   /// @return the host's line and what is laid along it, or null for a host without one, which has

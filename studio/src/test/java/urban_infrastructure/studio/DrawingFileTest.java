@@ -125,12 +125,18 @@ final class DrawingFileTest {
     assertEquals(DAMAGED, why(EXAMPLE), "a payload without its envelope");
   }
 
+  /// Version 6 differs only by a class of part, which the drawing section does not name.
+  @Test
+  void drawsAFileOfVersion6() {
+    assertEquals(example(), drawn(SolvedFiles.saved(SolvedFiles.payload("aeui-v6"))));
+  }
+
   @Test
   void saysWhetherAnotherVersionIsOlderOrNewer() {
     byte[] older = EXAMPLE.clone();
     older[4] = 4;
     byte[] newer = EXAMPLE.clone();
-    newer[4] = 6;
+    newer[4] = 7;
     String old =
         "This solve cannot be drawn: its solved file is of an older version, so solve it again.";
 

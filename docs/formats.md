@@ -40,7 +40,7 @@ its own element kind, and `HostSlots` reads a file of any kind.
 
 `SolvedWriter` in the authoring part writes it and `Solved` in the engine part reads it. The Studio
 part reads one section of it, the [drawing section](#drawing-section), and nothing else.
-[`tests/formats/aeui-v5.hex`](../tests/formats/aeui-v5.hex) is an example of version 5, the one
+[`tests/formats/aeui-v6.hex`](../tests/formats/aeui-v6.hex) is an example of version 6, the one
 described here, and [the last section](#an-example-byte-by-byte) explains each of its bytes.
 
 | Version | What changed | Example |
@@ -50,8 +50,11 @@ described here, and [the last section](#an-example-byte-by-byte) explains each o
 | 3 | After the cells comes the list of [carried boxes](#carried-boxes) | [`aeui-v3.hex`](../tests/formats/aeui-v3.hex) |
 | 4 | Before the checksum come the [drawing section](#drawing-section) and its length | [`aeui-v4.hex`](../tests/formats/aeui-v4.hex) |
 | 5 | After the supports of a [line](#line) come its lanes, and a slot may follow no section | [`aeui-v5.hex`](../tests/formats/aeui-v5.hex) |
+| 6 | A [part](#tables) may be of class 6, for the air that water runs through | [`aeui-v6.hex`](../tests/formats/aeui-v6.hex) |
 
-A reader reads version 5 alone. A file of an earlier version is solved again.
+A reader reads versions 5 and 6, which differ only by class 6. A writer writes version 6 when a part
+of the file is of that class and version 5 when none is, so a structure without open water has the
+bytes that it had before version 6. A file of version 4 or earlier is solved again.
 
 ### Encoding
 
@@ -119,7 +122,7 @@ read, so a damaged file cannot ask for more memory than its size accounts for.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | magic | 4 bytes | `AEUI` in ASCII |
-| version | byte | 5 |
+| version | byte | 6, or 5 in a file without a part of class 6 |
 | solver revision | integer, from 1 | Raised when a solver gives another answer to the same question. Nothing is refused for it. It tells a person why two files differ |
 | kind | name | The kind of the structure, which its own digest does not cover |
 | own digest | digest | The structure's own members, from `Element.digest()` |
@@ -188,10 +191,13 @@ another. The intact ground names the digest of its solved file in its own format
 | 3 | overlay | Markings |
 | 4 | fixture | The parts and links of a [fixtures](../README.md#fixtures) element. A light that a structure's type sets into it is of class 0 |
 | 5 | earth, yielding | Ground that a moved structure gives back |
+| 6 | envelope | Air that water is meant to run through: the chamber and the gate openings of an open [lock](../README.md#locks), and the cells over the crest and the fall of a [weir](../README.md#weirs). Only in a file of version 6 |
 
 The roles themselves are not in the file. The lowerer gives the reader those its kind uses, at most
 one for each class, in any order, and each is taken for the class it was declared with. A file with a
-part of a class that has no role is refused. A support's cap has its support's tag followed by
+part of a class that has no role is refused. The role of class 6 is declared with `running_water`,
+so a cell that sets air under it is in place while it holds air or flowing water. Source water,
+water without a level and a solid block there are changes. A support's cap has its support's tag followed by
 `c`, which the [check](../README.md#check) reads. Tags order the parts of one class, as
 [structure types](types.md#what-reaches-the-lowerer) says.
 
@@ -353,6 +359,7 @@ twice, so no cell can be both cleared and set.
 | Use | Expected | Part |
 | --- | --- | --- |
 | A tree, or the natural blocks in a tunnel's clear space, removed | The block | -1 |
+| Air that water runs through, whether or not the cell was air before | The block, or -1 | Air, of class 6 |
 | Ground given back where a pier stood | The pier's block | The recorded ground, of class 5 |
 | Air given back where a pier stood | The pier's block | -1 |
 | A part at a slot, or the shaft of a conduit | The block, or -1 | The part |
@@ -364,7 +371,10 @@ twice, so no cell can be both cleared and set.
 The file keeps the whole block state it expects. The Engine's guards compare the block's id only.
 The lowerer returns a cell that expects a block as a `Form.Removal` over it where the cell has no part,
 and as a `Form.GuardedSolid` where it has one, so a plan never overwrites a block that the solve did
-not see.
+not see. A part of class 6 is the exception: it is a plain cell whatever it expects, like the blocks
+that the structure builds. Once the structure is built the cell no longer holds what the solve saw,
+and a guard would skip it, which leaves the water there to no element. A change of the world between
+the solve and the plan is still caught by the Engine, which refuses a file whose reads have changed.
 
 ### Carried boxes
 
@@ -552,18 +562,19 @@ name.
 
 ## An example, byte by byte
 
-[`tests/formats/aeui-v5.hex`](../tests/formats/aeui-v5.hex) is a bridge under the middle of a road
+[`tests/formats/aeui-v6.hex`](../tests/formats/aeui-v6.hex) is a bridge under the middle of a road
 that turns three times. It covers stations 4 to 34 of the road's 37, and has two supports in their
 place, one moved and one left out on both sides, two slots of which the second has no place left, two
 braces of which the second has joints, three runs of lanes, two of them in one row with a gap, a
-formation, four cells and three carried boxes. It uses each spatial class and each facing. Its
+formation, five cells and three carried boxes. It uses each spatial class and each facing. Its
 drawing has three tracks, a mark for each support, a road, water and two face lines. Its digests, its
-boxes, its lanes and what it draws are not real ones: a bridge saves no lanes of its own.
+boxes, its lanes, its open water and what it draws are not real ones: a bridge saves no lanes of its
+own and lets no water through.
 The bytes are on the left, in order and complete.
 
 ```text
 41455549                                      magic, AEUI
-05                                            version: 5
+06                                            version: 6
 00000003                                      solver revision: 3
 06 627269646765                               kind: 6 characters, bridge
 1111111111111111111111111111111111111111111111111111111111111111  digest of the structure's own members
@@ -593,7 +604,7 @@ e7e0bf22                                      its CRC-32
 05 7369676e73                                 name 3: 5 characters, signs
 04 70696572                                   name 4: 4 characters, pier
 05 746f776572                                 name 5: 5 characters, tower
-00000006                                      block states: 6
+00000007                                      block states: 7
 16 6d696e6563726166743a73746f6e655f627269636b73  block 0: 22 characters, minecraft:stone_bricks
 00000000                                      properties: 0
 0f 6d696e6563726166743a73746f6e65             block 1: 15 characters, minecraft:stone
@@ -608,11 +619,13 @@ e7e0bf22                                      its CRC-32
 03 746f70                                     value: 3 characters, top
 11 6d696e6563726166743a6c616e7465726e         block 4: 17 characters, minecraft:lantern
 00000000                                      properties: 0
-14 6d696e6563726166743a6f616b5f6c6561766573   block 5: 20 characters, minecraft:oak_leaves
+0d 6d696e6563726166743a616972                 block 5: 13 characters, minecraft:air
+00000000                                      properties: 0
+14 6d696e6563726166743a6f616b5f6c6561766573   block 6: 20 characters, minecraft:oak_leaves
 00000001                                      properties: 1
 0a 70657273697374656e74                       property: 10 characters, persistent
 05 66616c7365                                 value: 5 characters, false
-00000006                                      parts: 6
+00000007                                      parts: 7
 00                                            part 0, spatial class: 0, body
 02 6230                                       tag: 2 characters, b0
 00000000                                      its block state: 0
@@ -631,6 +644,9 @@ e7e0bf22                                      its CRC-32
 05                                            part 5, spatial class: 5, earth
 02 6130                                       tag: 2 characters, a0
 00000001                                      its block state: 1
+06                                            part 6, spatial class: 6, envelope
+05 7761746572                                 tag: 5 characters, water
+00000005                                      its block state: 5
 01                                            line, 1 for yes: 1
 00000046                                      height of the line: 70
 00000005                                      corners: 5
@@ -710,11 +726,12 @@ fffffffd 00000004 00000007                    step, every, start: -3, 4, 7
 ffffffeb 00000065 0000006f 00000046           lane 0, z, first x, last x, y: -21, 101, 111, 70
 ffffffed 00000065 00000069 00000046           lane 1, z, first x, last x, y: -19, 101, 105, 70
 ffffffed 0000006b 0000006f 00000046           lane 2, z, first x, last x, y: -19, 107, 111, 70
-00000004                                      cells: 4
+00000005                                      cells: 5
 00000065 ffffffe9 00000045 ffffffff 00000004  cell 0, x, z, y, expected, part: 101, -23, 69, -1, 4
-00000067 ffffffec 00000042 00000005 ffffffff  cell 1, x, z, y, expected, part: 103, -20, 66, 5, -1
+00000067 ffffffec 00000042 00000006 ffffffff  cell 1, x, z, y, expected, part: 103, -20, 66, 6, -1
 00000067 ffffffed 0000003c 00000000 ffffffff  cell 2, x, z, y, expected, part: 103, -19, 60, 0, -1
 00000067 ffffffed 0000003d 00000000 00000005  cell 3, x, z, y, expected, part: 103, -19, 61, 0, 5
+00000069 ffffffed 0000003e ffffffff 00000006  cell 4, x, z, y, expected, part: 105, -19, 62, -1, 6
 00000003                                      carried boxes: 3
 00000068 ffffffeb 00000046 00000070 ffffffed 00000046  box 0, lowest x, z, y, highest x, z, y: 104, -21, 70, 112, -19, 70
 00000068 fffffff5 00000046 00000068 fffffff7 00000046  box 1, lowest x, z, y, highest x, z, y: 104, -11, 70, 104, -9, 70
@@ -818,5 +835,5 @@ ffffffff                                        name: none
 00000069 ffffffea 00000044                      x, z, y: 105, -22, 68
 00000069 ffffffef 00000044                      x, z, y: 105, -17, 68
 0000041f                                        length of the drawing section: 1055
-cb7ed553                                        CRC-32 of everything above
+4c16c02d                                        CRC-32 of everything above
 ```

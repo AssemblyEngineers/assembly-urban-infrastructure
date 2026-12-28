@@ -425,7 +425,7 @@ record StructureChanges(
     return removed;
   }
 
-  private static boolean air(BlockState state) {
+  static boolean air(BlockState state) {
     return SupportBlocks.AIR.contains(state.block());
   }
 

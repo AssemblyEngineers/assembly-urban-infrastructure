@@ -208,8 +208,9 @@ final class LockSolveTest {
     assertEquals("air", block(planned, 0, 63, 0));
     assertEquals("water", block(planned, 10, 59, 0));
     assertEquals("water", block(planned, 10, 60, 0));
-    // That cell was empty already, so the plan says nothing of it.
-    assertEquals(null, block(planned, 10, 61, 0));
+    // That cell was empty already. Water runs through it, so the solve names it all the same, and
+    // the Engine writes nothing to a cell that holds what it is set to.
+    assertEquals("air", block(planned, 10, 61, 0));
   }
 
   @Test

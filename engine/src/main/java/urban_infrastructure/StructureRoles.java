@@ -33,8 +33,18 @@ public final class StructureRoles {
   /// structure and it yields, so an earthwork's own ground wins where the two differ.
   public static final Role GROUND = role("ground", SpatialClass.EARTH);
 
+  /// The air of a waterway, which game water is meant to run through once it is built: a cell of it
+  /// is in place while it holds air or flowing water. Source water and a solid block are changes.
+  public static final Role WATERWAY =
+      new Role(
+          new RoleName("urban_infrastructure:waterway"),
+          SpatialClass.ENVELOPE,
+          Scope.UNSCOPED,
+          true);
+
   /// The roles a solved file of this component's kinds places its parts in.
-  public static final List<Role> ALL = List.of(BODY, SURFACE, EDGE, OVERLAY, FIXTURE, GROUND);
+  public static final List<Role> ALL =
+      List.of(BODY, SURFACE, EDGE, OVERLAY, FIXTURE, GROUND, WATERWAY);
 
   private StructureRoles() {}
 
@@ -45,6 +55,7 @@ public final class StructureRoles {
     declare(registry, "overlay", OVERLAY);
     declare(registry, "fixture", FIXTURE);
     declare(registry, "ground", GROUND);
+    declare(registry, "waterway", WATERWAY);
   }
 
   private static Role role(String name, SpatialClass spatial) {
@@ -52,6 +63,8 @@ public final class StructureRoles {
   }
 
   private static void declare(Registry registry, String name, Role role) {
-    registry.role(new RoleDeclaration(new Name(name), role.spatialClass(), Scope.UNSCOPED));
+    registry.role(
+        new RoleDeclaration(
+            new Name(name), role.spatialClass(), Scope.UNSCOPED, role.runningWater()));
   }
 }

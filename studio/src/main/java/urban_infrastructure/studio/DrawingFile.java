@@ -18,7 +18,11 @@ import java.util.zip.CRC32;
 final class DrawingFile {
   private static final byte[] ENVELOPE = "AEJOBDAT".getBytes(StandardCharsets.US_ASCII);
   private static final int MAGIC = 0x41455549;
-  private static final int VERSION = 5;
+  private static final int VERSION = 6;
+
+  /// Differs from [#VERSION] in the classes of parts only, which the drawing does not use.
+  private static final int WITHOUT_ENVELOPE = 5;
+
   private static final int UNKNOWN_HEIGHT = 0x80000000;
   private static final int NONE = -1;
 
@@ -93,9 +97,9 @@ final class DrawingFile {
       require(file.remaining() >= 4 * Integer.BYTES + 1);
       require(file.getInt() == MAGIC);
       int version = file.get();
-      if (version != VERSION) {
+      if (version != VERSION && version != WITHOUT_ENVELOPE) {
         throw new Unreadable(
-            version < VERSION
+            version < WITHOUT_ENVELOPE
                 ? "is of an older version, so solve it again."
                 : "is of a newer version than this extension reads.");
       }

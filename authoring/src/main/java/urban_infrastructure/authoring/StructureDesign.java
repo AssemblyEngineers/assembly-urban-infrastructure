@@ -217,6 +217,12 @@ public abstract class StructureDesign {
     return false;
   }
 
+  /// Whether game water is meant to run through a cell of [#emptied] once the structure is built.
+  /// The solved file sets such a cell as air of the waterway role, which water may be in.
+  boolean runsThrough(Position at) {
+    return waterway(at);
+  }
+
   /// What the check is told of the laid structure.
   CheckMembers members(TypeLayout layout) {
     return layout.members();

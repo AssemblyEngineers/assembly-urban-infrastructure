@@ -34,8 +34,13 @@ public final class Solved {
   /// `AEUI` in ASCII.
   public static final int MAGIC = 0x41455549;
 
-  /// The version this reader and the writer share.
-  public static final int VERSION = 5;
+  /// The newest version, which a file with a part of the envelope class has. This reader and the
+  /// writer share it.
+  public static final int VERSION = 6;
+
+  /// The version that differs only by not having that class. A file without such a part is of it,
+  /// so its bytes are those that it had before [#VERSION].
+  public static final int WITHOUT_ENVELOPE = 5;
 
   /// The largest file, 16 MiB.
   public static final int MAX_BYTES = 16_777_216;
@@ -85,7 +90,7 @@ public final class Solved {
   public static final int MAX_CLEAR = 4095;
 
   /// The number of spatial classes a part can have, as `docs/formats.md` numbers them.
-  private static final int CLASSES = 6;
+  private static final int CLASSES = 7;
 
   private static final int NONE = Table.NONE;
   private static final int INPUT_BYTES = 38;
@@ -111,6 +116,7 @@ public final class Solved {
   private final Table<Part> parts;
   private final List<SolvedCell> cells = new ArrayList<SolvedCell>();
   private final List<Box> carried = new ArrayList<Box>();
+  private int version;
   private int revision;
   private SolvedLine line;
 
@@ -131,7 +137,7 @@ public final class Solved {
   ///
   /// @param bytes the file, as the Engine gives it
   /// @param roles the roles the kind uses, in any order and at most one for each spatial class:
-  ///   body, surface, edge, overlay, fixture or earth
+  ///   body, surface, edge, overlay, fixture, earth or envelope
   /// @param inputs what the structure is made from now
   /// @param formation the structure's formation file, or null when it has none
   /// @return the solution
@@ -170,7 +176,7 @@ public final class Solved {
       throws LoweringRefusal {
     var wire = new Wire(bytes, MAX_BYTES);
     if (wire.word("magic") != MAGIC) throw Wire.stale();
-    if (wire.octet("version") != VERSION) throw Wire.stale();
+    version(wire);
     wire.word("solver revision", 1, Wire.MAX_WORD);
     boolean same = wire.name("kind").equals(inputs.kind().text());
     if (!wire.digestIs("own digest", inputs.own())) same = false;
@@ -253,14 +259,21 @@ public final class Solved {
     if (spatialClass == SpatialClass.OVERLAY) return 3;
     if (spatialClass == SpatialClass.FIXTURE) return 4;
     if (spatialClass == SpatialClass.EARTH) return 5;
+    if (spatialClass == SpatialClass.ENVELOPE) return 6;
     throw new IllegalStateException("no structure has a role like " + role.name().text());
   }
 
   // The header
 
+  private static int version(Wire wire) throws LoweringRefusal {
+    int version = wire.octet("version");
+    if (version != VERSION && version != WITHOUT_ENVELOPE) throw Wire.stale();
+    return version;
+  }
+
   private void readHeader(SolvedInputs inputs, ByteBuffer formation) throws LoweringRefusal {
     if (wire.word("magic") != MAGIC) throw Wire.stale();
-    if (wire.octet("version") != VERSION) throw Wire.stale();
+    version = version(wire);
     revision = wire.word("solver revision", 1, Wire.MAX_WORD);
 
     boolean fresh = wire.name("kind").equals(inputs.kind().text());
@@ -273,7 +286,7 @@ public final class Solved {
   /// Passes the header, and says whether an input is the element that `carries` names.
   private boolean passHeader() throws LoweringRefusal {
     if (wire.word("magic") != MAGIC) throw Wire.stale();
-    if (wire.octet("version") != VERSION) throw Wire.stale();
+    version = version(wire);
     revision = wire.word("solver revision", 1, Wire.MAX_WORD);
     wire.name("kind");
     wire.passDigest("own digest");
@@ -365,7 +378,7 @@ public final class Solved {
   }
 
   private void readPart() throws LoweringRefusal {
-    int code = wire.choice("spatial class", CLASSES - 1);
+    int code = wire.choice("spatial class", version == VERSION ? CLASSES - 1 : CLASSES - 2);
     Role role = roles[code];
     // The file is whole, and solving again would write the same, so this does not say to delete it.
     if (role == null) {

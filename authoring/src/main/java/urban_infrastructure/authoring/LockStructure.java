@@ -149,6 +149,20 @@ final class LockStructure extends StructureDesign {
   }
 
   @Override
+  boolean hasWaterway() {
+    return design.open();
+  }
+
+  /// The chamber and the gate openings of an open lock, up to the upper water, which runs down
+  /// through them and never rises above its source. A solid lock holds its water.
+  @Override
+  boolean runsThrough(Position at) {
+    return design.open()
+        && at.y() <= design.ends().upper().level()
+        && laid().emptied().contains(at);
+  }
+
+  @Override
   List<Form> forms(TypeLayout layout, List<SolvedCell> cells) {
     return LockForms.forms(layout.line(), cells);
   }

@@ -453,6 +453,49 @@ def a_dam_solved_before_and_after_its_weir(runtime, target):
         assert case.now()[31, 5, 24] == closed[31, 5, 24]
 
 
+def water_that_has_run_stops_nothing(runtime, target):
+    """A weir, a dam's spillway and an open lock are built, and the water of their worlds runs into
+    them. The next solve stops nothing and its plan writes nothing. A source or a block put where
+    water runs is still a change, and stops the next solve at its cell."""
+    dug = {"grade": ("ground.ae", "solved")}
+    for name, designs in (
+        ("weir", {"spill": ("weir.ae", STRUCTURE_FILES), **dug}),
+        ("spillway", {
+            "dam": ("dam.ae", STRUCTURE_FILES),
+            "spill": ("dam.ae", STRUCTURE_FILES),
+            "grade": ("pond.ae", "solved"),
+        }),
+        ("open-lock", {"step": ("lock.ae", STRUCTURE_FILES), **dug}),
+    ):
+        gate = CASES[name]
+        with private_site(target) as site:
+            case, _ = planned_gate(runtime, site, name, designs)
+            case.plan(CUTS)
+            case.solve()
+            ran = flooded(case.now(), (gate.box[0], gate.box[1]))
+            # A new source would be a change in the cell that it forms in.
+            assert ran and 0 not in ran.values(), (name, sorted(ran.items())[:8])
+            running = {
+                at: {"block": WATER, "properties": {"level": str(level)}}
+                for at, level in ran.items()
+            }
+            # The cells of the walled drop, which the plan emptied or found empty.
+            low, high = gate.water_within
+            held = sorted(at for at in ran if all(a <= b <= c for a, b, c in zip(low, at, high)))
+            assert held, (name, "no water ran in the walled drop")
+            case.inputs = with_hand_built(site, case.inputs, running)
+            case.solve()
+            assert case.plan(CUTS) == {}, name
+
+            built, at = case.inputs, held[0]
+            # Bricks, since the ground that was taken from the cell would stand there again unasked.
+            for put in (SOURCE, {"block": "minecraft:bricks", "properties": {}}):
+                case.inputs = with_hand_built(site, built, {at: put})
+                event = run(case.ae, site, "solve", "--stale", *case.inputs, expect=1)[-1]
+                stop = event["result"]["report"]["stops"][0]
+                assert stop["box"] == {"min": list(at), "max": list(at)}, (name, put, stop)
+
+
 WEIR_CHECKS = (
     the_gate_case_of_a_weir,
     the_gate_case_of_a_spillway,
@@ -464,4 +507,5 @@ WEIR_CHECKS = (
     a_spillway_beside_sandy_banks_passes_its_check,
     a_weir_on_a_slant,
     a_dam_solved_before_and_after_its_weir,
+    water_that_has_run_stops_nothing,
 )

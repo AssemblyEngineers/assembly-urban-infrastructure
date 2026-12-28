@@ -100,7 +100,8 @@ class Case:
     refused for it, and nothing else went wrong.
 
     With `expect = FLOWS` the run succeeds only when unplanned water is found and nothing else went
-    wrong: the water ran through cells that the plan does not write, so the rollback is accepted.
+    wrong: the water ran through cells that the plan does not write, or through cells that the
+    component lets running water be in, so the rollback is accepted.
 
     `water_displaced` lists the cells that held water before the apply and hold none after it. A
     case that gives it fails when other cells do so, or when the cells that come to hold water are
@@ -505,18 +506,19 @@ LOCK = lock_case(
     ),
 )
 # The same lock without gates. The upper water runs through the upper opening into the chamber, so
-# the run has water that the plan does not write and is refused its rollback. None of it may leave
-# the lock between its walls.
+# the run has water that the plan does not write. It runs in the open waterway, whose cells stay the
+# lock's own with it, and the rollback gives back every planned cell. None of it may leave the lock
+# between its walls.
 OPEN_LOCK = lock_case(
-    "open-lock", LOCK_CAMERAS, expect=LEAK, water_within=((48, -8, 30), (58, 0, 34))
+    "open-lock", LOCK_CAMERAS, expect=FLOWS, water_within=((48, -8, 30), (58, 0, 34))
 )
 
 
 # A weir between two channels six blocks apart in level, and the earthwork that digs them, in one
 # plan. The plan writes no water for the weir, so the upper water runs over its crest and falls once
-# the blocks stand. The run then holds water that the plan does not write, which refuses its
-# rollback, and none of it may be outside the walled drop. The fixture check holds the plan of the
-# same world and design to these cells.
+# the blocks stand. The run then holds water that the plan does not write, in the open waterway, and
+# the rollback still gives back every planned cell. None of it may be outside the walled drop. The
+# fixture check holds the plan of the same world and design to these cells.
 WEIR = Case(
     name="weir",
     designs=tuple(DESIGNS / "weir" / name for name in ("site.ae", "weir.ae", "ground.ae")),
@@ -530,7 +532,7 @@ WEIR = Case(
         Camera("the fall from the side", (52, 3, 24), 0.0, 25.0),
         Camera("the fall from the lower channel", (60, -2, 32), 90.0, 0.0),
     ),
-    expect=LEAK,
+    expect=FLOWS,
     water_within=((48, -5, 31), (49, 0, 33)),
 )
 

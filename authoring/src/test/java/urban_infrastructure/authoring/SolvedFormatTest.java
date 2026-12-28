@@ -16,6 +16,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -110,6 +112,23 @@ final class SolvedFormatTest {
         "The bytes of version "
             + Solved.VERSION
             + " are fixed. Give a changed format a new version and an example of its own.");
+  }
+
+  /// A structure without open water has the bytes that it had before version 6.
+  @Test
+  void writesAFileWithoutAPartOfTheEnvelopeClassAsBefore() throws Exception {
+    byte[] before = hex(Files.readString(example(Solved.WITHOUT_ENVELOPE)));
+
+    assertArrayEquals(before, bytes(SolvedExample.writeDry()));
+    assertEquals(SolvedExample.dryCells().size(), read(before).cells().size());
+  }
+
+  @Test
+  void aFileOfVersion5HasNoPartOfTheEnvelopeClass() {
+    byte[] file = bytes(SolvedExample.write());
+    file[4] = Solved.WITHOUT_ENVELOPE;
+
+    assertTrue(refusal(sealed(file)).contains("the spatial class is 6, which is not from 0 to 5"));
   }
 
   @Test
@@ -219,7 +238,8 @@ final class SolvedFormatTest {
             new Position(101, 69, -23),
             new Position(103, 66, -20),
             new Position(103, 60, -19),
-            new Position(103, 61, -19)),
+            new Position(103, 61, -19),
+            new Position(105, 62, -19)),
         cells.stream().map(SolvedCell::at).toList());
     assertEquals(SolvedExample.LAMP, cells.get(0).part());
     assertNull(cells.get(0).expected());
@@ -227,6 +247,8 @@ final class SolvedFormatTest {
     assertNull(cells.get(1).part());
     assertEquals(SolvedExample.GROUND, cells.get(3).part());
     assertEquals(SolvedExample.BRICKS, cells.get(3).expected());
+    assertEquals(SolvedExample.WATER, cells.get(4).part());
+    assertNull(cells.get(4).expected());
     assertEquals(SolvedExample.carried(), solved.carried());
 
     // The slot with no place left has its name, and the lowerer lays the other one alone.
@@ -293,7 +315,7 @@ final class SolvedFormatTest {
 
     Solved solved = Solved.read(file, SolvedExample.ROLES, inputs, null);
     assertNull(solved.line());
-    assertEquals(4, solved.cells().size());
+    assertEquals(SolvedExample.cells().size(), solved.cells().size());
   }
 
   @Test
@@ -380,13 +402,13 @@ final class SolvedFormatTest {
   }
 
   @Test
-  void refusesARoleOfAClassThatNoStructureHas() {
-    var roles = List.of(SolvedExample.role("air", SpatialClass.ENVELOPE));
+  void refusesOpenWaterForAKindThatOwnsNoRoleForIt() {
+    var roles = new ArrayList<Role>(SolvedExample.ROLES);
+    roles.remove(6);
 
-    var mistake =
-        assertThrows(IllegalStateException.class, () -> readWith(SolvedExample.write(), roles));
+    var refusal = assertThrows(LoweringRefusal.class, () -> readWith(SolvedExample.write(), roles));
 
-    assertEquals("no structure has a role like urban_infrastructure:air", mistake.getMessage());
+    assertTrue(refusal.getMessage().startsWith("The Saved solution has a part of class 6,"));
   }
 
   private static Solved readWith(ByteBuffer file, List<Role> roles) throws LoweringRefusal {
@@ -612,7 +634,7 @@ final class SolvedFormatTest {
     var cases =
         Map.of(
             "formation, 1 for yes", 2,
-            "part 0, spatial class", 6,
+            "part 0, spatial class", 7,
             "line, 1 for yes", 2,
             "lanes, 1 for yes", 2,
             "facing: 1", 4,
@@ -757,7 +779,7 @@ final class SolvedFormatTest {
     byte[] otherMagic = bytes(SolvedExample.write());
     otherMagic[3] = 'X';
     byte[] newer = bytes(SolvedExample.write());
-    newer[4] = 6;
+    newer[4] = Solved.VERSION + 1;
     // Without a look at its size, this one would be refused for the data after its last cell.
     byte[] tooLarge = Arrays.copyOf(bytes(SolvedExample.write()), Solved.MAX_BYTES + 1);
 
@@ -768,7 +790,7 @@ final class SolvedFormatTest {
 
   @Test
   void aFileOfAnEarlierVersionIsSolvedAgain() throws IOException {
-    for (int version = 1; version < Solved.VERSION; version++) {
+    for (int version = 1; version < Solved.WITHOUT_ENVELOPE; version++) {
       assertEquals("stale_solution", refusal(hex(Files.readString(example(version)))));
     }
   }
@@ -803,7 +825,7 @@ final class SolvedFormatTest {
 
     Solved solved = read(sealed(file));
 
-    assertEquals(4, solved.cells().size());
+    assertEquals(SolvedExample.cells().size(), solved.cells().size());
   }
 
   private static SolvedDrawing reversed(SolvedDrawing drawing) {
@@ -906,7 +928,7 @@ final class SolvedFormatTest {
 
     Solved solved = read(withBytes(row, 1, name));
 
-    assertEquals(4, solved.cells().size());
+    assertEquals(SolvedExample.cells().size(), solved.cells().size());
   }
 
   @Test
@@ -917,7 +939,7 @@ final class SolvedFormatTest {
     assertEquals(drawingEnd() - 1055 + 8, file.length);
     assertEquals(0, ByteBuffer.wrap(file).getInt(file.length - 8));
     assertArrayEquals(Arrays.copyOf(drawn, file.length - 8), Arrays.copyOf(file, file.length - 8));
-    assertEquals(4, read(file).cells().size());
+    assertEquals(SolvedExample.cells().size(), read(file).cells().size());
   }
 
   /// A section of seven empty lists, which should have no bytes instead.
@@ -1162,6 +1184,33 @@ final class SolvedFormatTest {
         Solved.read(ByteBuffer.wrap(file), SolvedExample.ROLES, SolvedExample.inputs(), null);
     assertEquals(List.of(), solved.line().sweep().slots());
     assertEquals(List.of(), solved.line().sweep().keys().getFirst().sections());
+  }
+
+  /// An element that reads a host lowers none of its open water: a cell that the host digs for it
+  /// is a cell the host clears, and a cell that the host only found empty is not there.
+  @Test
+  void anElementThatReadsAHostSeesNoOpenWater() throws LoweringRefusal {
+    var dug = new Position(105, 61, -19);
+    var cells = new ArrayList<>(SolvedExample.cells());
+    cells.add(new SolvedCell(dug, SolvedExample.BRICKS, SolvedExample.WATER));
+    ByteBuffer file =
+        SolvedWriter.write(
+            SolvedExample.REVISION,
+            SolvedExample.inputs(),
+            SolvedExample.formation(),
+            SolvedExample.line(),
+            cells,
+            SolvedExample.carried(),
+            SolvedExample.drawing());
+
+    var told = new HashMap<Position, SolvedCell>();
+    HostSlots.read(file).cells().forEach(cell -> told.put(cell.at(), cell));
+
+    var expected = new HashSet<>(SolvedExample.dryCells().stream().map(SolvedCell::at).toList());
+    expected.add(dug);
+    assertEquals(expected, told.keySet());
+    assertNull(told.get(dug).part());
+    assertEquals(SolvedExample.BRICKS, told.get(dug).expected());
   }
 
   @Test

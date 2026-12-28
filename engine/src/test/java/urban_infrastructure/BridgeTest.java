@@ -107,7 +107,7 @@ final class BridgeTest {
     bridge();
 
     assertEquals(
-        List.of("body", "surface", "edge", "overlay", "fixture", "ground"),
+        List.of("body", "surface", "edge", "overlay", "fixture", "ground", "waterway"),
         roles.stream().map(role -> role.name().text()).toList());
     assertEquals(
         List.of(
@@ -116,8 +116,16 @@ final class BridgeTest {
             SpatialClass.EDGE,
             SpatialClass.OVERLAY,
             SpatialClass.FIXTURE,
-            SpatialClass.EARTH),
+            SpatialClass.EARTH,
+            SpatialClass.ENVELOPE),
         roles.stream().map(RoleDeclaration::spatialClass).toList());
+    // Only a cell of the waterway may hold the game's water once it is built.
+    assertEquals(
+        List.of("waterway"),
+        roles.stream()
+            .filter(RoleDeclaration::runningWater)
+            .map(role -> role.name().text())
+            .toList());
     // The solved file names a role by its place in this list.
     assertEquals(
         List.of(
@@ -126,7 +134,8 @@ final class BridgeTest {
             Bridge.EDGE,
             Bridge.OVERLAY,
             Bridge.FIXTURE,
-            Bridge.GROUND),
+            Bridge.GROUND,
+            StructureRoles.WATERWAY),
         StructureRoles.ALL);
   }
 

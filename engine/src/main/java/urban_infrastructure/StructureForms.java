@@ -7,6 +7,7 @@ import java.util.Map;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
@@ -67,9 +68,11 @@ public final class StructureForms {
   }
 
   /// The forms of a sweep and of the cells set one by one beside it. A cell without a part removes
-  /// the block it expects, and a cell with both writes its part over that block alone. What the
-  /// structure carries has no form here. A solver gives these to the Engine's lowering, and a
-  /// lowerer returns [#forms(Element, Solved)].
+  /// the block it expects, and a cell with both writes its part over that block alone. Open water,
+  /// a part of the envelope class, is laid whatever the cell expects: once the cell is built, the
+  /// block to expect is gone and the cell still needs its owner. What the structure carries has no
+  /// form here. A solver gives these to the Engine's lowering, and a lowerer returns
+  /// [#forms(Element, Solved)].
   ///
   /// @param sweep the structure's one walked sweep
   /// @param cells the solved file's cells, each block once
@@ -87,7 +90,7 @@ public final class StructureForms {
     var exact = new ArrayList<Form>();
     for (SolvedCell cell : cells) {
       BlockState expected = cell.expected();
-      if (expected == null) {
+      if (expected == null || openWater(cell)) {
         parts.add(cell);
       } else if (cell.part() == null) {
         exact.add(new Form.Removal(box(cell), List.of(expected.block())));
@@ -101,6 +104,10 @@ public final class StructureForms {
     for (Form form : exact) {
       forms.add(form);
     }
+  }
+
+  static boolean openWater(SolvedCell cell) {
+    return cell.part() != null && cell.part().role().spatialClass() == SpatialClass.ENVELOPE;
   }
 
   private static Box box(SolvedCell cell) {

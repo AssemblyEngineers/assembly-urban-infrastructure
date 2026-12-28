@@ -201,9 +201,8 @@ final class WeirDamTest {
     site.build(weir);
     site.flooded(at(-20, 55, -12), at(20, 68, 12)).changed().forEach(site::put);
     Map<Position, BlockState> again = WeirSite.planned(site.accept(site.solved()));
-    // The plan takes the running water out of the crest and the fall, and none of the lake.
+    // The solve names the open water of the crest and the fall again, and none of the lake.
     assertTrue(again.keySet().stream().allMatch(cell -> cell.x() >= 0), again.toString());
-    again.values().removeIf(WeirSite.AIR::equals);
     assertEquals(planned, again);
   }
 
@@ -243,7 +242,6 @@ final class WeirDamTest {
       site.flooded(at(-20, 55, -12), at(20, 68, 12)).changed().forEach(site::put);
       Map<Position, BlockState> again = WeirSite.planned(site.accept(site.solved()));
       assertTrue(again.keySet().stream().allMatch(cell -> cell.x() >= 0), again.toString());
-      again.values().removeIf(WeirSite.AIR::equals);
       assertEquals(planned, again);
     }
   }

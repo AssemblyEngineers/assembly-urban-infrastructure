@@ -15,7 +15,6 @@ import java.util.Set;
 import java.util.zip.CRC32;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Role;
-import org.assemblyengine.extension.api.SpatialClass;
 import org.assemblyengine.extension.api.lowering.Anchor;
 import org.assemblyengine.extension.api.lowering.Brace;
 import org.assemblyengine.extension.api.lowering.Firmness;
@@ -424,11 +423,7 @@ public final class SolvedWriter {
         require(part.firmness().equals(Optional.of(Firmness.YIELDING)), "earth yields");
         yield 5;
       }
-      case ENVELOPE ->
-          throw new IllegalArgumentException(
-              "This cannot be saved: a structure has no part of class "
-                  + SpatialClass.ENVELOPE.text()
-                  + ".");
+      case ENVELOPE -> 6;
     };
   }
 
@@ -436,7 +431,8 @@ public final class SolvedWriter {
 
   private void header(int revision, SolvedInputs inputs, ByteBuffer formation) throws IOException {
     data.writeInt(Solved.MAGIC);
-    data.writeByte(Solved.VERSION);
+    // The tables are collected, so the classes of the parts are known.
+    data.writeByte(roles.containsKey(6) ? Solved.VERSION : Solved.WITHOUT_ENVELOPE);
     data.writeInt(revision);
     token(inputs.kind().text());
     digest(inputs.own());

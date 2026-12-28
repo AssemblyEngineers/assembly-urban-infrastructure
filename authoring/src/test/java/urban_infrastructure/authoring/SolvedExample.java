@@ -35,12 +35,14 @@ import urban_infrastructure.SolvedLine;
 import urban_infrastructure.SolvedSlotPoint;
 import urban_infrastructure.SolvedSupport;
 
-/// The solution in `tests/formats/aeui-v5.hex`: a bridge on the middle of a road that turns three
+/// The solution in `tests/formats/aeui-v6.hex`: a bridge on the middle of a road that turns three
 /// times, with a pair of legs of which one was moved and one left out, a lamp slot, a slot with no
 /// place left, lanes, and a former pier's cells that are given back. It uses every section, every
 /// class and every facing of the format, and stands for no real design: a bridge saves no lanes of
 /// its own. Its drawing section has heights, supports, a road, water and faces that the structure
-/// above does not work out: it shows their layout and nothing else.
+/// above does not work out: it shows their layout and nothing else. One cell of open water, which
+/// no bridge has, makes the file one of version 6. Without it the solution is that of
+/// `tests/formats/aeui-v5.hex`.
 final class SolvedExample {
   static final int REVISION = 3;
 
@@ -52,7 +54,8 @@ final class SolvedExample {
           role("edge", SpatialClass.EDGE),
           role("overlay", SpatialClass.OVERLAY),
           role("fixture", SpatialClass.FIXTURE),
-          role("ground", SpatialClass.EARTH));
+          role("ground", SpatialClass.EARTH),
+          role("waterway", SpatialClass.ENVELOPE));
 
   static final BlockState STONE = state("minecraft:stone");
   static final BlockState BRICKS = state("minecraft:stone_bricks");
@@ -65,6 +68,7 @@ final class SolvedExample {
   static final Part STRIPE = Part.of(ROLES.get(3), "d0", state("minecraft:white_carpet"));
   static final Part LAMP = Part.of(ROLES.get(4), "e0", state("minecraft:lantern"));
   static final Part GROUND = Part.earth(ROLES.get(5), "a0", STONE, Firmness.YIELDING);
+  static final Part WATER = Part.of(ROLES.get(6), "water", state("minecraft:air"));
 
   private static final Name CHORD = new Name("chord");
   static final Name RAILING = new Name("railing");
@@ -231,6 +235,13 @@ final class SolvedExample {
   }
 
   static List<SolvedCell> cells() {
+    var cells = new ArrayList<>(dryCells());
+    cells.add(new SolvedCell(new Position(105, 62, -19), null, WATER));
+    return List.copyOf(cells);
+  }
+
+  /// The cells without the one of open water.
+  static List<SolvedCell> dryCells() {
     return List.of(
         new SolvedCell(new Position(103, 61, -19), BRICKS, GROUND),
         new SolvedCell(new Position(103, 60, -19), BRICKS, null),
@@ -314,5 +325,11 @@ final class SolvedExample {
   /// The example with another drawing.
   static ByteBuffer write(SolvedDrawing drawing) {
     return SolvedWriter.write(REVISION, inputs(), formation(), line(), cells(), carried(), drawing);
+  }
+
+  /// The example without its open water.
+  static ByteBuffer writeDry() {
+    return SolvedWriter.write(
+        REVISION, inputs(), formation(), line(), dryCells(), carried(), drawing());
   }
 }

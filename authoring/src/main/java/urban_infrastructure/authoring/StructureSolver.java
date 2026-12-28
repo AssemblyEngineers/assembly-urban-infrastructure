@@ -9,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,10 +34,13 @@ import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.StructureMembers;
+import urban_infrastructure.StructureRoles;
 import urban_infrastructure.authoring.check.CheckReport;
 import urban_infrastructure.authoring.check.CheckRequest;
 import urban_infrastructure.authoring.check.CheckWorld;
@@ -69,11 +73,16 @@ import urban_infrastructure.authoring.check.StructureCheck;
 ///
 /// A kind solved here declares [StructureMembers#FORMATION] beside [StructureMembers#members], and
 /// its lowerer reads its solved file with that formation. The solve puts ground back where the
-/// structure built before, so the lowerer's roles for `Solved.read` include one of class `EARTH`.
+/// structure built before, so the lowerer's roles for `Solved.read` include one of class `EARTH`,
+/// and for a kind that water runs through, one of class `ENVELOPE` with running water.
 public final class StructureSolver implements Solver {
   static final int REVISION = 1;
 
+  private static final Part OPEN_WATER =
+      Part.of(StructureRoles.WATERWAY, "water", new BlockState("minecraft:air", Map.of()));
+
   private final Optional<Name> kind;
+
   private final BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read;
 
   /// Whether every structure of the kind has a waterway, so that its design is read over the record
@@ -322,7 +331,7 @@ public final class StructureSolver implements Solver {
             given(design.inputs(), "StructureDesign.inputs()"),
             formation,
             layout.line(),
-            cells,
+            withOpenWater(context, cells),
             given(design.carried(layout), "StructureDesign.carried()"),
             given(design.drawing(layout, lowered), "StructureDesign.drawing()"));
     // Positions are of every carried structure, so the solve names their stations for each kind.
@@ -333,6 +342,34 @@ public final class StructureSolver implements Solver {
             + StructureBlocks.unsupported(Reread.captured(problem), changes.unsupported())
             + StructureBlocks.kept(problem.world(), changes.kept());
     return solution(summary, file, formation, record.encode(file), design.edits());
+  }
+
+  /// The cells of the solved file with air of the waterway role in each cell that water is meant to
+  /// run through, whether the plan clears it or finds it empty. The check, the formation and the
+  /// record are told nothing new: to them the cell is kept empty.
+  private static List<SolvedCell> withOpenWater(StructureContext context, List<SolvedCell> cells) {
+    var open = new LinkedHashSet<Position>(context.design().emptied());
+    open.removeIf(at -> context.carried().contains(at) || !context.design().runsThrough(at));
+    var written = new ArrayList<SolvedCell>();
+    for (SolvedCell cell : cells) {
+      if (open.remove(cell.at()) && cell.part() == null) {
+        written.add(new SolvedCell(cell.at(), cell.expected(), OPEN_WATER));
+      } else {
+        written.add(cell);
+      }
+    }
+    open.stream()
+        .filter(at -> context.captured(at).filter(StructureSolver::waterMayStay).isPresent())
+        .forEach(at -> written.add(new SolvedCell(at, null, OPEN_WATER)));
+    return written;
+  }
+
+  /// Whether a cell of the waterway that the plan writes nothing to can be named open water: it
+  /// holds air or running water. It is the captured block that counts. A cell that was dug out of
+  /// the ground is empty now and was not before.
+  private static boolean waterMayStay(BlockState state) {
+    return StructureChanges.air(state)
+        || state.block().equals("minecraft:water") && !state.property("level", "0").equals("0");
   }
 
   /// What the check is asked about the finished cells.
