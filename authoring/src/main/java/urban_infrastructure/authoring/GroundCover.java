@@ -75,6 +75,10 @@ final class GroundCover {
           "minecraft:seagrass",
           "minecraft:tall_seagrass");
 
+  /// The plants that stand in water or on land and lean on the block under them.
+  private static final Set<String> SHORE_PLANTS =
+      Set.of("minecraft:big_dripleaf", "minecraft:big_dripleaf_stem", "minecraft:small_dripleaf");
+
   private static final Set<String> HANGING =
       Set.of(
           "minecraft:cave_vines",
@@ -156,7 +160,7 @@ final class GroundCover {
       Map<Position, BlockState> written,
       Predicate<Position> stays) {
     Predicate<Position> plant =
-        at -> before.apply(at).filter(there -> WATER_PLANTS.contains(there.block())).isPresent();
+        at -> before.apply(at).filter(GroundCover::growsInWater).isPresent();
     var losing = new TreeSet<Position>(FixtureChanges.ORDER);
     written.forEach((bed, put) -> {
       if (before.apply(bed).filter(there -> !there.block().equals(put.block())).isEmpty()) {
@@ -169,6 +173,11 @@ final class GroundCover {
       }
     });
     return losing;
+  }
+
+  private static boolean growsInWater(BlockState there) {
+    return WATER_PLANTS.contains(there.block())
+        || SHORE_PLANTS.contains(there.block()) && SupportBlocks.holdsWater(there);
   }
 
   /// The snow and plants that a plan would leave without the block they lean on, by their cells.
