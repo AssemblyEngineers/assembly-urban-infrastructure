@@ -301,6 +301,13 @@ final class TunnelApproach {
     return OptionalLong.of(pin.kept() ? pin.top() : Long.MIN_VALUE);
   }
 
+  /// A collar can clear the surveyed surface of a pinned column. Earthworks permits a kept passage
+  /// directly below that surface, but the surface itself must stay outside the keep.
+  boolean pinsSurface(Position at) {
+    Pin pin = pins.get(new Position(at.x(), 0, at.z()));
+    return pin != null && pin.kept() && pin.top() == at.y();
+  }
+
   /// Asks the earthwork for each column.
   void claim(StructureFormation formation) {
     pins.forEach((column, pin) -> {

@@ -1345,6 +1345,33 @@ def portals(shape, runtime, target):
     print(f"built the portals of a tunnel, {shape}")
 
 
+def a_collar_at_the_surveyed_surface(runtime, target):
+    """The collar clears a low shoulder whose surveyed surface the approach pins."""
+    def shoulder(land):
+        def surface(x, z):
+            if x in (29, 98):
+                return -54
+            return -30 if 30 <= x <= 97 else -56
+
+        land.ground(surface, lambda x, z: surface(x, z) - 3)
+
+    with private_site(target) as site:
+        ground = Ground(runtime, site, shoulder, chunks=(8, 4))
+        path = ((4, -56, 24), (123, -56, 24))
+        ground.write(FORMED.replace("FORM", "collar") + tunnel(path, "type = formed"))
+        ground.write(earthwork(high=(127, -12, 63), cut=32, fill=32), "grade.ae")
+        ground.accept()
+        cells = ground.build(notices=FILLED)
+        assert len(cells) == 5524, len(cells)
+        built = ground.now()
+        for x in (29, 98):
+            for z in range(22, 27):
+                for y in range(-55, -48):
+                    assert (x, y, z) not in built, (x, y, z)
+        ground.accept()
+        assert ground.plan(notices=FILLED) == {}
+
+
 def a_road_through_portals(runtime, target):
     """A tunnel that carries a road through the hill takes its portals where the cover starts, and
     an earthwork at each cuts the approach to the road's deck, so that nothing stands over the road
@@ -1701,6 +1728,7 @@ def a_wall_slot_at_a_portal(runtime, target):
 TUNNEL_CHECKS = (
     a_wall_slot_at_a_portal,
     *(functools.partial(portals, shape) for shape in PORTAL_CASES),
+    a_collar_at_the_surveyed_surface,
     a_road_through_portals,
     a_road_through_a_ridge,
     a_road_through_sheer_faces,

@@ -711,7 +711,7 @@ final class TunnelStructure extends StructureDesign {
     cover.claim(formation);
     for (Position at : bore) {
       var cell = lowered.cells().get(at);
-      if (cell == null || cell.part().isEmpty()) {
+      if ((cell == null || cell.part().isEmpty()) && !approach.pinsSurface(at)) {
         formation.keepOpen(at);
       }
     }

@@ -2165,7 +2165,7 @@ A solve stops for these, and names the block or the stations:
   of the lining or the clear space stops the solve, since a structure may not replace it
 * a falling block that would be left with nothing under it. One that rests on the lining stays
 * a line that passes over itself with no block between the two clear spaces. Passes at one level
-  join into one wider room. A covered stretch may not pass over itself at all
+  join into one wider room
 * a covered column that needs ground above the top of the site
 
 The solver records what it cuts in
@@ -2421,8 +2421,8 @@ down from it.
 A road in `crosses` asks for the ground under itself in each column where it stands on the ground,
 whether or not it is built. There a covered station asks for the same height, directly under the
 deck. A bored column repeats that height where at most 15 blocks separate the lining and the deck.
-The passage stays open at any depth. The road and tunnel can be built in either order or solved
-together. The tunnel reads the road's saved `formation`, and a road that has none counts as one
+The passage stays open at any depth. A bored tunnel and the road can be built in either order or
+solved together. The tunnel reads the road's saved `formation`, and a road that has none counts as one
 with air under it. Under such a deck, and under one that a bridge carries, a column asks as one with
 no road over it does, so that it keeps what it asked once its ground is there. It never asks for
 ground up to the deck.
@@ -2437,7 +2437,9 @@ that, or with `method = bored`.
 What Earthworks limits, it limits here:
 
 * The earthwork stops where its surface would be in a kept cell or rest directly on one without a
-  block between them. The approach beyond the mouth belongs to the earthwork.
+  block between them. Where a collar clears the surveyed surface pinned by a face, the tunnel
+  clears that cell without marking it as kept open. The approach beyond the mouth belongs to the
+  earthwork.
 * A row on an outer column of the areas has to be at the height of the ground there. To fit a tunnel
   [at its ends only](https://github.com/AssemblyEngineers/assembly-earthworks#fit-a-structure-longer-than-its-earthworks),
   give each end its own earthwork, whose edge lies where the tunnel is bored or asks for no more
