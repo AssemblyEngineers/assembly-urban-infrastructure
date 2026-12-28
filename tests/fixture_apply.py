@@ -51,8 +51,9 @@ class Mod(BaseHTTPRequestHandler):
     def do_POST(self):
         sent = self.rfile.read(int(self.headers["Content-Length"]))
         asked = json.loads(sent)
-        self.server.cells = [cell for unit in asked["units"] for cell in unit]
-        cells = sum(len(unit) for unit in asked["units"])
+        batch = [cell for unit in asked["units"] for cell in unit]
+        self.server.cells.extend(batch)
+        cells = len(batch)
         key = asked["key"]
         done = {
             "cells": cells,
@@ -69,6 +70,7 @@ class Mod(BaseHTTPRequestHandler):
 @contextmanager
 def scripted_mod():
     server = ThreadingHTTPServer(("127.0.0.1", 0), Mod)
+    server.cells = []
     thread = threading.Thread(target=server.serve_forever)
     thread.start()
     try:
