@@ -215,10 +215,10 @@ the banks are too uneven for the slopes, or that a box of the earthwork reaches 
 `clear over water`, means that an end of the arch is too close to the water. Move the ends of the
 path back onto dry ground.
 
-A proposal changes nothing until someone accepts it. Studio does this; `ae` has no command for it yet.
-Open the site folder in Studio. It asks you once to allow the module of this extension. Run `Solve everything out of date`
-from the command palette, press Solve, then press Accept in Review. Studio writes what the solver
-saved under `data/`.
+A proposal changes nothing until someone accepts it. Studio does this; `ae` has no
+command for it yet. Open the site folder in Studio. It asks you once to allow the module of this
+extension. Run `Solve everything out of date` from the command palette, press Solve, then press
+Accept in Review. Studio writes what the solver saved under `data/`.
 
 ### Plan it and look
 
@@ -562,6 +562,23 @@ against the result.
 ./gradlew -PapiRepository=/absolute/path/to/maven spotlessCheck javaQuality build
 ```
 
+### Publish a release
+
+GitHub Packages accepts each version once, so set a new `version` in `build.gradle` and in the file
+name of [Your first bridge](#your-first-bridge), and merge it to `main` first. Then run the [Publish
+API workflow](.github/workflows/publish-api.yml) on `main` from the repository's Actions page. It has
+no Engine runtime, so it stops unless Verify has passed on the same commit. It runs the checks that
+need only the published APIs, stages both packages, compares the staged jars with the assembled ones
+byte for byte and publishes them.
+
+If one package uploads and the other fails, choose Re-run failed jobs on the same run. The rerun
+uploads the missing package and still ends in failure, because GitHub Packages refuses the one it
+already has. Check that both packages list the version.
+
+Tag the commit, and attach the component jar to the GitHub release as
+`urban-infrastructure-<version>.jar`. Builders download it there, because GitHub Packages asks for an
+account.
+
 ## Provision the Engine runtime
 
 [`gradle/engine-runtime.json`](gradle/engine-runtime.json) pins the Engine revision, the Studio
@@ -657,12 +674,14 @@ A test runs the libraries, so it names each of them itself: `urban-infrastructur
 `urban-infrastructure`, `earthworks-authoring`, `authoring-api` and `extension-api`. The POM asks
 for the last four for compiling only, since a site supplies them when the component runs.
 
-`./gradlew publishAllPublicationsToStagingRepository` writes both packages under
-`build/api-repository`, each with its sources and Javadoc. Nothing is published to GitHub Packages
-yet, and the build sets no version, so the packages are `unspecified` until a release passes
-`-Pversion`. A build that is given one records it as `Implementation-Version` in
-`META-INF/MANIFEST.MF` of each jar, since `component.json` has no field for it. A site's `ae.lock`
-names the installed component's digest, which locates the jar.
+Both packages are on GitHub Packages, each with its sources and Javadoc. Reading from there needs
+`githubPackagesUsername` and `githubPackagesPassword`, set as in [Build and
+check](#build-and-check). `./gradlew publishAllPublicationsToStagingRepository` writes both under
+`build/api-repository` of a checkout instead.
+
+The build's version stands as `Implementation-Version` in `META-INF/MANIFEST.MF` of each jar, since
+`component.json` has no field for it. A site's `ae.lock` names the installed component's digest,
+which locates the jar.
 
 ```sh
 digest=$(python3 -c 'import json; print(json.load(open("ae.lock"))["components"]["urban_infrastructure"][7:])')
