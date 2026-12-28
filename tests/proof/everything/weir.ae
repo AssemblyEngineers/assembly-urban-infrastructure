@@ -1,0 +1,7 @@
+# The weir that lets the middle reach fall to the tail. The tail starts under the fall, so the
+# water lands in it and the weir lays no floor.
+weir spill {
+  path = [[56, 0, 48], [60, 0, 48]]
+  upper = middle_water
+  lower = tail_water
+}

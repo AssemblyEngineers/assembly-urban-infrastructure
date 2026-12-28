@@ -1,7 +1,14 @@
 # The road that runs through the whole site: past the cut, over the valley and through the ridge.
-# The case's line starts at x 4, west of the channel at x 22 to 24. It starts at x 28 here, since
-# nothing yet carries a road over that channel: the road would hang there, and a bridge stops for
-# the 6 clear blocks that water needs. A culvert is to carry it.
+# The case's line starts at x 4. From there to x 27 it is a road of its own, `approach`, which the
+# culvert carries over the stream at x 22 to 24: its stations stand with up to 8 cells of earthwork
+# under them. `street` cannot ask for that, since its stations near the two ends of the valley would
+# then stand too, and the earthwork would fill the ground under the bridge.
+road approach {
+  line = [[4, 4, 32], [27, 4, 32]]
+  width = 9
+  fill = 8
+  kit = "kits/proof_road.aekit"
+}
 road street {
   line = [[28, 4, 32], [200, 4, 32]]
   width = 9

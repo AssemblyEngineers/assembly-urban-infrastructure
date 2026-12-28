@@ -85,23 +85,24 @@ the road. It does not say how many blocks are missing.
 ## Everything on one site
 
 The case `everything-together` has its designs in [`everything`](everything/), one file for each
-kind: a road, two structures that carry it, a wall, lamps, a sewer that passes under the road and an
+kind: two roads end to end, three structures that carry them (a culvert, a bridge and a tunnel), a
+wall, lamps, a sewer that passes under the road, a short canal with a lock and a weir, and an
 earthwork that fits them all.
 `planTest` solves them with one `ae solve --stale`, plans them, builds the plan into the capture,
 solves and plans again, and looks at the built blocks, in
 [`fixture_everything.py`](../fixture_everything.py). A comment in a design says where it leaves the
 line of the case and why.
 
-To add the next kind, such as culverts, locks or weirs:
+To add the next kind:
 
 1. Write its elements in a `.ae` file of their own there, and name each in `fits` of `grade.ae`. A
    `water_body` is declared and never solved, so the check counts it neither in the order of the
    solve nor among the owners of cells. The check's capture says that it lies in plains, so that
    Earthworks can dig one.
-2. Make room. The road's line in `road.ae` starts at x 28 because nothing carries a road over the
-   channel; with something there, start it at x 4 again. The area in `grade.ae` starts at x 26, and
-   the earthwork stops unless its areas hold every row of what it fits, so widen it to match. The
-   check takes the road's ends from `road.ae`.
+2. Make room. West of x 27 the road is `approach`, whose stations may stand on 8 cells of earthwork,
+   and the canal runs south of the road on ground that steps down. The earthwork stops unless its
+   areas hold every row of what it fits, so widen the area in `grade.ae` to match. The check takes
+   the road's ends from `road.ae`.
 3. Add to `fixture_everything.py` what the new kind's built blocks have to show, and change there
    what the site now has differently, such as how many lamps stand or where the bank is.
 

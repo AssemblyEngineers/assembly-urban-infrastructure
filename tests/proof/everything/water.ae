@@ -1,0 +1,22 @@
+# The three reaches of a short canal beside the road, where the ground steps down to the valley.
+water_body head_water {
+  shape = channel
+  width = 3
+  points = [[31, 0, 48], [37, 0, 48]]
+  level = 4
+  depth = 2
+}
+water_body middle_water {
+  shape = channel
+  width = 3
+  points = [[48, 0, 48], [55, 0, 48]]
+  level = 1
+  depth = 2
+}
+water_body tail_water {
+  shape = channel
+  width = 3
+  points = [[57, 0, 48], [66, 0, 48]]
+  level = -2
+  depth = 2
+}

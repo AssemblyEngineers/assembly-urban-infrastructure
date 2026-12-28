@@ -1,0 +1,6 @@
+# The culvert that takes the stream under the road. The water is the world's own, so no channel is
+# named. The earthwork raises the road's bank over it.
+culvert brook {
+  path = [[23, -2, 26], [23, -2, 38]]
+  crosses = [approach]
+}

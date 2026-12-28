@@ -4,14 +4,20 @@
 # The faces of the ridge are sheer, 12 blocks in one column, so a slope below 12 stops the solve. The
 # road's way in is a block lower still before each portal. The tunnel holds the ground behind its
 # portals and sets it off from the way in, so the earthwork leaves the faces as they are.
+#
+# It also digs the canal and raises the road's bank over the culvert, down to the stream.
 earthwork grade {
   areas = [
-    { box = { min = [26, -16, 8] max = [204, 36, 56] } }
+    { box = { min = [0, -16, 8] max = [204, 36, 56] } }
   ]
   pads = [
     { box = { min = [38, -16, 20] max = [62, 36, 22] } level = 16 }
   ]
   cut_slope = 12
   fill_slope = 12
-  fits = [street, crossing, passage, cut_face, deck_lamps, street_lamps, sewer]
+  shoreline = change
+  fits = [
+    approach, street, crossing, passage, cut_face, deck_lamps, street_lamps, sewer, brook, step, spill,
+    head_water, middle_water, tail_water
+  ]
 }

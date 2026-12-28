@@ -22,17 +22,17 @@ from proof.catalog import CASES
 
 PROOF = CASES["everything-together"]
 DESIGNS = ROOT / "tests/proof/everything"
-ROAD, EARTHWORK = "street", "grade"
+ROADS, EARTHWORK = ("approach", "street"), "grade"
 # A block of a design file, and the names that its `carries`, `crosses` and `fits` read.
 ELEMENT = re.compile(r"^(\w+) (\w+) \{\n(.*?)^\}", re.MULTILINE | re.DOTALL)
 READS = re.compile(r"^  (?:carries|crosses|fits) = (\[[^\]]*\]|\w+)", re.MULTILINE)
 
-# The road, 9 wide, from the first x of its line in road.ae to the last, and the blocks over it
+# The road, 9 wide, from the first x of the lines in road.ae to the last, and the blocks over it
 # that stay free in the open and in the tunnel.
 LINE_Y, LINE_Z = PROOF.points["road"][0][1:]
 ROAD_LINE = re.compile(r"^  line = \[\[(\d+), .*\[(\d+), \d+, \d+\]\]$", re.MULTILINE)
-ENDS = ROAD_LINE.search((DESIGNS / "road.ae").read_text())
-ROAD_X = range(int(ENDS[1]), int(ENDS[2]) + 1)
+ENDS = [int(x) for line in ROAD_LINE.findall((DESIGNS / "road.ae").read_text()) for x in line]
+ROAD_X = range(min(ENDS), max(ENDS) + 1)
 ROAD_Z = range(LINE_Z - 4, LINE_Z + 5)
 TUNNEL_X = range(PROOF.points["tunnel"][0][0], PROOF.points["tunnel"][1][0] + 1)
 CLEAR_OVER_ROAD, CLEAR_IN_TUNNEL = 4, 7
@@ -43,7 +43,15 @@ SEWER_X, SEWER_FLOOR, SEWER_Z = 110, -8, (14, 50)
 HATCH = "minecraft:spruce_trapdoor"
 # The bank that the earthwork raises between the wall's returns, up to the wall's top.
 BANK = {(x, 16, z) for x in range(38, 63) for z in range(20, 23)}
-AIR = "minecraft:air"
+AIR, WATER = "minecraft:air", "minecraft:water"
+# The stream in its culvert under the road, as the terrain and culvert.ae give it.
+STREAM_X, STREAM_Z, STREAM_FLOOR = range(22, 25), range(26, 39), -4
+# The top water of each reach of the canal and of the lock's chamber, and where the gates and the
+# weir's sill stand between them, as water.ae, lock.ae and weir.ae give them.
+HEAD, MIDDLE, TAIL = 4, 1, -2
+REACHES = ((HEAD, range(31, 38)), (MIDDLE, range(39, 47)), (MIDDLE, range(48, 56)),
+           (TAIL, range(57, 67)))
+CANAL_Z, GATES_X, SILL_X = range(47, 50), (38, 47), 56
 
 
 def prepare(site):
@@ -141,7 +149,7 @@ def assert_formations_clear(finished, site, elements):
     """What a formation asks to have cleared holds no block, but for the element's own and the
     road's deck."""
     for name in elements:
-        own = finished.of(name) | finished.of(ROAD)
+        own = finished.of(name).union(*(finished.of(road) for road in ROADS))
         for x, z, top, clear, _ in formation_rows(solved_payload(site, name, "formation")):
             for at in ((x, y, z) for y in range(top + 1, top + clear + 1)):
                 assert at in own or finished.block(at) == AIR, (name, at, finished.block(at))
@@ -204,6 +212,39 @@ def assert_way_under_the_road(finished):
     assert all(finished.block((SEWER_X, LINE_Y, z)) in ROAD_BLOCKS for z in ROAD_Z)
 
 
+def assert_stream_passes(finished):
+    """The stream runs between the culvert's floor and roof with air over it, and the earthwork
+    carries the road over the roof."""
+    culvert, fill = finished.of("brook"), finished.of(EARTHWORK)
+    for x in STREAM_X:
+        for z in STREAM_Z:
+            column = [finished.block((x, y, z)) for y in range(STREAM_FLOOR + 1, 0)]
+            assert column == [WATER, WATER, AIR], ((x, z), column)
+            assert {(x, STREAM_FLOOR, z), (x, 0, z)} <= culvert, (x, z)
+        for z in ROAD_Z:
+            assert all((x, y, z) in fill for y in range(1, LINE_Y)), ("no ground", x, z)
+
+
+def assert_canal_holds(finished):
+    """Each reach and the closed lock hold water at their levels, the gates are shut and the weir
+    stands at the fall, with no water of its own."""
+    for level, columns in REACHES:
+        for x in columns:
+            for z in CANAL_Z:
+                column = [finished.block((x, y, z)) for y in (level - 1, level, level + 1)]
+                assert column == [WATER, WATER, AIR], ((x, z), column)
+    lock, weir = finished.of("step"), finished.of("spill")
+    for z in CANAL_Z:
+        for x in GATES_X:
+            for at in ((x, y, z) for y in range(MIDDLE, HEAD + 1)):
+                assert at in lock and finished.block(at) not in (AIR, WATER), ("open", at)
+        # The sill is one block under the middle reach's top water, which runs over it.
+        sill, over = (SILL_X, MIDDLE - 1, z), (SILL_X, MIDDLE, z)
+        assert sill in weir and finished.block(sill) not in (AIR, WATER), sill
+        assert finished.block(over) == AIR, (over, finished.block(over))
+    assert not [at for at in weir if finished.block(at) == WATER], "the weir writes water"
+
+
 def everything_on_one_site(runtime, target):
     ae = runtime / "ae"
     with private_site(target) as site, private_site(target) as again:
@@ -235,6 +276,8 @@ def everything_on_one_site(runtime, target):
         assert_formations_clear(finished, site, sorted(set(reads) - {EARTHWORK}))
         assert_lamps_stand(finished)
         assert_way_under_the_road(finished)
+        assert_stream_passes(finished)
+        assert_canal_holds(finished)
         assert BANK <= finished.of(EARTHWORK), sorted(BANK - finished.of(EARTHWORK))[:8]
     print("solved, planned and built every kind on one site")
 

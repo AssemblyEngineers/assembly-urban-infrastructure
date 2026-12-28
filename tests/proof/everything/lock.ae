@@ -1,0 +1,6 @@
+# A closed lock from the head of the canal to its middle reach.
+lock step {
+  path = [[38, 0, 48], [47, 0, 48]]
+  upper = head_water
+  lower = middle_water
+}

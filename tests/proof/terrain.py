@@ -618,7 +618,11 @@ CITY_ROAD_Y = 4
 CITY_Z = 32
 CITY_LINE = (4, 200)
 CITY_CHANNEL = (22, 24)
-CITY_CHANNEL_LEVEL = 1
+# Low enough for a culvert under the road: its roof and 2 blocks of ground fit under the deck.
+CITY_CHANNEL_LEVEL = -2
+# South of this z the ground steps down along x, for a canal from x 31 to 66: 4 west of the lock,
+# 1 between the lock and the weir, -2 below the weir.
+CITY_BASIN_Z = 39
 CITY_CUT = (36, 64)
 CITY_WALL_Z = 26
 CITY_CUT_CREST = 14
@@ -628,6 +632,13 @@ CITY_FACES = (120, 184)
 
 
 def city_surface(x, z):
+    out = max(CITY_CHANNEL[0] - x, x - CITY_CHANNEL[1], 0)
+    if 0 < out < CITY_ROAD_Y - CITY_CHANNEL_LEVEL:
+        return CITY_CHANNEL_LEVEL + out
+    if z > CITY_BASIN_Z and CITY_CUT[0] < x < CITY_VALLEY[0]:
+        step = max(1, 42 - x) if x <= 56 else max(-2, 57 - x)
+        # A bank from the road's side, and the way up to the valley's edge.
+        return min(CITY_ROAD_Y, max(step, x - 68, CITY_ROAD_Y - (z - CITY_BASIN_Z)))
     if CITY_CUT[0] <= x <= CITY_CUT[1] and z < CITY_WALL_Z:
         return min(CITY_CUT_CREST, CITY_ROAD_Y + 4 * (CITY_WALL_Z - z))
     if CITY_VALLEY[0] <= x <= CITY_VALLEY[1]:
@@ -641,7 +652,7 @@ def city_surface(x, z):
 
 def city(land):
     land.ground(city_surface)
-    land.water(CITY_CHANNEL, (0, 63), CITY_CHANNEL_LEVEL, lambda x, z: -1)
+    land.water(CITY_CHANNEL, (0, 63), CITY_CHANNEL_LEVEL, lambda x, z: CITY_CHANNEL_LEVEL - 2)
 
 
 # Three strips: a stream in a gully, flat ground, and a wide dry valley.
