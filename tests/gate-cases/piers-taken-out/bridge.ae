@@ -1,0 +1,8 @@
+# The bridge taken out again, which gives the pool back the water that it took.
+bridge arch {
+  path = [[1, -46, 8], [30, -46, 8]]
+  width = 5
+  in_water = yes
+  kit = "kits/wall_piers.aekit"
+  remove = yes
+}

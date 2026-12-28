@@ -3583,6 +3583,8 @@ python3 -E -B tests/gate.py run post
 | `truss` | Applies a bridge of the type `std_truss` over a channel 60 wide, and rolls it back | Passes with an empty water diff |
 | `suspension` | Applies a bridge of the type `std_suspension` over the strait, with its two towers in the water, and rolls it back | Passes when the cells of the towers' legs and footings alone lose their water, no water moves and the rollback gives back every cell |
 | `climbing-curve` | Applies a bridge that climbs 1 in 6 around a curve, with lamps on its parapets, and rolls it back | Passes with an empty water diff |
+| `lamps-taken-out` | Applies the bridge and lamps of `climbing-curve`, takes the bridge out with `remove = yes`, applies that too, and rolls both back | Passes when every cell is as at the start after the take-out and one more plan writes nothing |
+| `piers-taken-out` | Does the same with a bridge whose footings take the place of a pool's water | Passes as above, with the pool's water back |
 | `hollow-wall` | Applies a wall along the front of a cut, over a pocket of soil that does not bear it, with returns that close the hollow behind it, and rolls it back | Passes with an empty water diff |
 | `wall-and-earthwork` | Applies a wall in front of a steep cut and the earthwork that brings the ground behind it up to its top, and rolls them back | Passes with an empty water diff |
 | `wall-and-fill` | Applies a wall on flat ground and the earthwork that makes the ground behind it, held at its top and sloping down to the field, and rolls them back | Passes with an empty water diff |

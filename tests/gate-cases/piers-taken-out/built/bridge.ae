@@ -1,0 +1,8 @@
+# The bridge of `piers-in-water` over its even pool. The footings of its piers take the place of
+# water.
+bridge arch {
+  path = [[1, -46, 8], [30, -46, 8]]
+  width = 5
+  in_water = yes
+  kit = "kits/wall_piers.aekit"
+}

@@ -86,6 +86,8 @@ class FakeRun:
         self.stopped = Stopped("p-2", True, [finding(UNCARRIED)], [])
         # What changes once the second plan is made, and once somebody tries to apply it.
         self.after_stop = {}
+        # The cells of the plans after the first, in order, for a case that takes its design out.
+        self.later = []
 
     def call(self, *name):
         self.calls.append(" ".join(map(str, name)))
@@ -146,6 +148,8 @@ class FakeRun:
 
     def plan(self, snapshot):
         self.call("plan", snapshot)
+        if snapshot != "before":
+            self.cells = self.later.pop(0)
         return Plan("p-1", self.cells, {}, self.elements)
 
     def stopped_plan(self, snapshot):
@@ -343,6 +347,41 @@ class RunTest(unittest.TestCase):
         self.run_.after_stop = {FAR: STONE}
 
         self.assert_failed(self.delete(), "1 cells changed while the plan was stopped")
+
+    def take_out(self, *later):
+        """A run of a case that takes its design out, whose later plans hold these cells."""
+        self.run_.site = self.root / "take-out-site"
+        self.run_.site.mkdir(exist_ok=True)
+        design = self.root / "bridge.ae"
+        design.write_text("bridge arch {\n  remove = yes\n}\n")
+        self.run_.later = list(later)
+        return self.go(designs=(self.run_.site / "bridge.ae",), takes_out=design)
+
+    def test_a_take_out_is_planned_and_applied_between_the_check_and_the_rollback(self):
+        result = self.take_out([written(state=AIR)], [])
+
+        self.assertEqual([], result["failures"])
+        calls = self.run_.calls
+        self.assertEqual(
+            [
+                "capture after", "check after", "plan after", "require_own", "apply p-1",
+                "wait 200", "capture taken_out", "plan taken_out",
+            ],
+            calls[calls.index("capture after") : calls.index("plan taken_out") + 1],
+        )
+        self.assertIn("remove = yes", (self.run_.site / "bridge.ae").read_text())
+        self.assertEqual(0, result["take_out_changes"]["count"])
+
+    def test_a_take_out_fails_when_a_block_is_left_or_the_next_plan_still_writes(self):
+        self.assert_failed(self.take_out([written()], []), "1 cells differ")
+        self.setUp()
+        self.assert_failed(
+            self.take_out([written(state=AIR)], [written(state=AIR)]), "The plan after the take-out writes 1"
+        )
+
+    def test_a_case_cannot_take_out_a_design_it_has_not(self):
+        with self.assertRaisesRegex(ValueError, "does not have"):
+            self.case(takes_out=Path("bridge.ae"))
 
     def test_a_case_cannot_delete_a_design_it_has_not_or_expect_nothing_of_it(self):
         with self.assertRaisesRegex(ValueError, "does not have"):
@@ -983,6 +1022,7 @@ class CaseTest(unittest.TestCase):
             ("through-arch", "through-arch"),
             ("suspension", "through-arch"),
             ("climbing-curve", "climbing-curve"),
+            ("lamps-taken-out", "climbing-curve"),
             ("hollow-wall", "hollow-wall"),
             ("wall-and-earthwork", "wall-and-earthwork"),
             ("quay-and-dam", "quay-and-dam"),

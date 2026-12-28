@@ -1,6 +1,6 @@
 """The cases the gate can run. A case is a declaration; `gate_run` does the same steps for each."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 from pathlib import Path
 from typing import Callable
@@ -77,6 +77,10 @@ class Case:
 
     `deletes` is a `Deletion` that the run makes between the apply and the rollback.
 
+    `takes_out` is a design file with the name of one of `designs`, in which the elements say
+    `remove = yes`. The run puts it in place of that one between the apply and the rollback, and
+    solves, plans and applies again. Every cell has to be as it was before the first apply.
+
     `water_within`, with `expect = LEAK`, is the inclusive box that the water may run in: a water
     cell that changed outside it without the plan fails the case.
     """
@@ -94,6 +98,7 @@ class Case:
     water_displaced: tuple = None
     water_filled: tuple = ()
     deletes: Deletion = None
+    takes_out: Path = None
     water_within: tuple = None
 
     def __post_init__(self):
@@ -108,6 +113,9 @@ class Case:
                 raise ValueError(f"Case {self.name} deletes a design and expects nothing of it")
             if self.deletes.design not in {design.name for design in self.designs}:
                 raise ValueError(f"Case {self.name} deletes a design it does not have")
+        if self.takes_out:
+            if self.takes_out.name not in {design.name for design in self.designs}:
+                raise ValueError(f"Case {self.name} takes out a design it does not have")
 
 
 def proof_world(name):
@@ -555,6 +563,26 @@ CLIMBING_CURVE = Case(
     ),
 )
 
+# Both of these are built, taken out with `remove = yes` and rolled back. The first has lamps, which
+# go with their bridge, and the second gives a pool its water back.
+LAMPS_TAKEN_OUT = replace(
+    CLIMBING_CURVE,
+    name="lamps-taken-out",
+    takes_out=DESIGNS / "lamps-taken-out/bridge.ae",
+)
+PIERS_TAKEN_OUT = replace(
+    PIERS_IN_WATER,
+    name="piers-taken-out",
+    designs=(
+        DESIGNS / "piers-in-water/site.ae",
+        DESIGNS / "piers-taken-out/built/bridge.ae",
+    ),
+    water_displaced=footings((7, 14, 21)),
+    water_filled=(),
+    takes_out=DESIGNS / "piers-taken-out/bridge.ae",
+)
+
+
 def wall_case(name, designs, cameras, **changes):
     """A case of the wall gate, on the ground of the proof case of that name. Each waits a
     minute of game time, long enough for water that the plan let loose to run."""
@@ -682,6 +710,8 @@ CASES = {
         TRUSS,
         SUSPENSION,
         CLIMBING_CURVE,
+        LAMPS_TAKEN_OUT,
+        PIERS_TAKEN_OUT,
         HOLLOW_WALL,
         WALL_AND_EARTHWORK,
         WALL_AND_FILL,

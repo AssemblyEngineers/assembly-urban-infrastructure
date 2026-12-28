@@ -7,6 +7,7 @@ what it finds, and the case's expectation decides at the end which findings fail
 
 from contextlib import contextmanager
 import os
+import shutil
 import signal
 import traceback
 
@@ -262,6 +263,30 @@ def apply_and_compare(session, sandbox, case, before, plan, planned, result, int
         find(result, kind, message)
     if case.deletes:
         delete_and_plan(session, sandbox, case.deletes, after, result, interruptions)
+    if case.takes_out:
+        take_out(session, sandbox, case, before, result, interruptions)
+
+
+def take_out(session, sandbox, case, before, result, interruptions):
+    """Put the design that takes the structures out in place of theirs, and solve, plan and apply
+    with what the first plan built still standing. The world has to be as `before` saw it, and one
+    more solve and plan may write nothing."""
+    shutil.copyfile(case.takes_out, session.site / case.takes_out.name)
+    plan = session.plan("after")
+    result["take_out"] = {"id": plan.id, "cells": plan.cells}
+    answer = apply(session, sandbox, plan, result, "take_out_apply", interruptions)
+    if answer["event"] != "finished":
+        raise GateFailure("ae apply did not finish the take-out, see `take_out_apply`")
+
+    sandbox.wait_ticks(result["wait_ticks"])
+    left = differences(before, session.capture("taken_out"))
+    result["take_out_changes"] = listed(left)
+    if left:
+        find(result, "take_out", f"{len(left)} cells differ from the start after the take-out")
+    again = session.plan("taken_out")
+    result["take_out_again"] = again.cells
+    if again.cells:
+        find(result, "take_out", f"The plan after the take-out writes {len(again.cells)} cells")
 
 
 def delete_and_plan(session, sandbox, deletion, after, result, interruptions):
