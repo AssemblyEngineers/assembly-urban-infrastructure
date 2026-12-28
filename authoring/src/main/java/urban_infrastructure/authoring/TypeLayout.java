@@ -507,7 +507,11 @@ public final class TypeLayout {
       TunnelLayout tunnel,
       List<Position> clear,
       Map<GuideRun, GuideLayout.Built> drawn) {
+    if (tunnel != null) {
+      clear = frame.joined.clear(frame, tunnel, clear);
+    }
     frame.reserved.addAll(clear);
+    frame.joined.takeUp(frame);
     Form.Sweep whole = beforeGivingUp(frame);
     var spare = new Spare(frame);
     release(frame, spare);
@@ -548,6 +552,8 @@ public final class TypeLayout {
     if (tunnel != null) {
       tunnel.finishRibs(line.sweep(), cells, clear);
     }
+    cells.removeIf(frame.joined::leaves);
+    joins = joins.stream().filter(cell -> !frame.joined.leaves(cell)).toList();
     CheckMembers members =
         switch (frame.spec.kind()) {
           case BRIDGE -> Members.of(frame, drawn, supports, braces);
@@ -639,6 +645,7 @@ public final class TypeLayout {
     boolean givesUp =
         !frame.reserved.isEmpty()
             || !frame.loose.isEmpty()
+            || !frame.joined.isEmpty()
             || !frame.request.choices().gaps().isEmpty();
     return givesUp ? Emitter.sweep(frame, frame.columns, List.of(), List.of()) : null;
   }
@@ -701,7 +708,7 @@ public final class TypeLayout {
   }
 
   private static void release(Frame frame, Spare spare) {
-    if (frame.reserved.isEmpty() && frame.loose.isEmpty()) {
+    if (frame.reserved.isEmpty() && frame.loose.isEmpty() && frame.joined.isEmpty()) {
       return;
     }
     for (long across : frame.columns.offsets()) {
@@ -716,13 +723,15 @@ public final class TypeLayout {
     }
   }
 
-  /// Whether a stretch reaches a block that is not the structure's to set, or one that a single
-  /// block of a higher rank is set in by itself.
+  /// Whether a stretch reaches a block that is not the structure's to set, one in a column of a
+  /// structure it meets, or one that a single block of a higher rank is set in by itself. A portal
+  /// stands whole across the line, so it keeps the columns of the structure it meets.
   private static boolean givenUp(Frame frame, long across, int station, int height) {
     int rank = frame.columns.rank(across, station, height);
     return frame.blocks(across, station, height).stream()
         .anyMatch(block ->
             frame.reserved.contains(block)
+                || rank != PartClasses.PORTAL && frame.joined.gives(block)
                 || frame.loose.containsKey(block) && frame.loose.get(block).rank() > rank);
   }
 

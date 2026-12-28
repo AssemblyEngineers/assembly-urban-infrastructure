@@ -101,7 +101,8 @@ record WallDesign(
     KeepOut keepOut = KeepOut.read(problem);
     var request =
         new TypeRequest(line, problem::lower, kit, terrain, roles, deck, choices, kitPath)
-            .keeping(keepOut);
+            .keeping(keepOut)
+            .beside(JoinedEnds.of(problem, line));
     return new WallDesign(
         problem,
         line,

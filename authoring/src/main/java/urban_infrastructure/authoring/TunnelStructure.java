@@ -232,7 +232,8 @@ final class TunnelStructure extends StructureDesign {
                 deck,
                 choices,
                 kitPath)
-            .keeping(keepOut);
+            .keeping(keepOut)
+            .beside(JoinedEnds.of(problem, line));
     return new TunnelStructure(
         problem,
         line,
@@ -464,7 +465,7 @@ final class TunnelStructure extends StructureDesign {
     long width =
         tunnel.clearWidth().orElse(request.deck() instanceof TypeDeck.Carried c ? c.width() : 1);
     Map<Position, List<Long>> laid = new TreeMap<>(COLUMNS);
-    for (Position at : bore) {
+    for (Position at : JoinedEnds.own(request, bore)) {
       laid.computeIfAbsent(new Position(at.x(), 0, at.z()), _ -> new ArrayList<>()).add(at.y());
     }
     Map<Position, List<Integer>> along = new HashMap<>();
@@ -594,6 +595,8 @@ final class TunnelStructure extends StructureDesign {
             .findFirst()
             .map(TunnelMouth::way)
             .orElse(Set.of());
+    way = new LinkedHashSet<>(way);
+    way.addAll(JoinedEnds.beyond(request, station, out, bore));
     return new CheckBore.Mouth(end.at(), end.dx(), end.dz(), way);
   }
 
@@ -609,7 +612,8 @@ final class TunnelStructure extends StructureDesign {
   void requireSite(
       StructureContext context, StructureRecord record, TypeLayout layout, Lowered lowered) {
     bore = bore.stream().filter(at -> !context.carried().contains(at)).toList();
-    var survey = new TunnelSurvey(context, record, crossed, bore, lowered);
+    var survey =
+        new TunnelSurvey(context, record, crossed, JoinedEnds.own(request, bore), lowered);
     survey.onGround(StructureCrossings.onGround(problem, crossed));
     survey.requireClear(context.subject());
     TunnelProfile natural = survey.profile(minCover);
@@ -642,8 +646,8 @@ final class TunnelStructure extends StructureDesign {
             new HashSet<>(bore),
             approach,
             cover);
-    survey.requireUnbuilt(context.subject(), wayIn);
     emptied = Stream.concat(bore.stream(), wayIn.stream()).distinct().toList();
+    survey.requireUnbuilt(context.subject(), emptied);
   }
 
   /// The stations left to the approach with air under the carried road's deck. The tunnel answers

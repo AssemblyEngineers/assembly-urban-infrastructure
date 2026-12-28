@@ -72,6 +72,9 @@ final class Frame {
   /// column at height 0.
   final Map<Position, Long> deckFloors = new HashMap<>();
 
+  /// The structures of the road that this one shares the columns at its ends with.
+  final JoinedEnds joined;
+
   private final Box site;
 
   /// The shapes of the legs, once a support asks for them.
@@ -107,6 +110,7 @@ final class Frame {
     this.length = line.last() - line.first();
     this.walk = Walk.of(line, request.lower(), request.roles());
     this.site = around(line.stations());
+    this.joined = new JoinedEnds(request.joints(), line.stations());
   }
 
   private static Box around(List<Position> cells) {

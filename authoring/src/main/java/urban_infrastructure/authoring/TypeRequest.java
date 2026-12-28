@@ -38,6 +38,8 @@ import org.assemblyengine.extension.api.lowering.Form;
 ///   stops that name it. A solver knows the path of its kind's default kit and passes it when the
 ///   structure leaves `kit` out. The Engine gives no component the path a design wrote, so it is
 ///   empty then
+/// @param joints where another structure of the road begins or ends beside this one, which the
+///   solver gives with [#beside]
 /// @param keepOut the boxes the structure may not touch, when the solver gives them with [#keeping]
 public record TypeRequest(
     StructureLine line,
@@ -48,7 +50,8 @@ public record TypeRequest(
     TypeDeck deck,
     Choices choices,
     Optional<String> kitPath,
-    Optional<KeepOut> keepOut) {
+    Optional<KeepOut> keepOut,
+    List<Joint> joints) {
   /// Checks the parts.
   public TypeRequest {
     Objects.requireNonNull(line, "a layout needs a line");
@@ -60,6 +63,7 @@ public record TypeRequest(
     Objects.requireNonNull(choices, "a layout needs the structure's choices, which may be none");
     Objects.requireNonNull(kitPath, "a layout needs the kit's path, which may be empty");
     Objects.requireNonNull(keepOut, "a layout needs the boxes to keep off, which may be empty");
+    joints = List.copyOf(joints);
   }
 
   /// A request that gives no boxes to keep off.
@@ -72,7 +76,7 @@ public record TypeRequest(
       TypeDeck deck,
       Choices choices,
       Optional<String> kitPath) {
-    this(line, lower, kit, ground, roles, deck, choices, kitPath, Optional.empty());
+    this(line, lower, kit, ground, roles, deck, choices, kitPath, Optional.empty(), List.of());
   }
 
   /// This request for a structure that may not touch some boxes. Where the layout has a choice of
@@ -80,7 +84,13 @@ public record TypeRequest(
   /// [KeepOut#met] about everything the layout sets.
   public TypeRequest keeping(KeepOut boxes) {
     return new TypeRequest(
-        line, lower, kit, ground, roles, deck, choices, kitPath, Optional.of(boxes));
+        line, lower, kit, ground, roles, deck, choices, kitPath, Optional.of(boxes), joints);
+  }
+
+  /// This request for a structure that meets others of its road end to end. It shares the columns
+  /// at each joint with the other, as [JoinedEnds] says.
+  TypeRequest beside(List<Joint> met) {
+    return new TypeRequest(line, lower, kit, ground, roles, deck, choices, kitPath, keepOut, met);
   }
 
   /// This request with no gap, for the bridge that a gapped deck is held to.
@@ -95,12 +105,14 @@ public record TypeRequest(
             choices.lining(),
             choices.maxStep(),
             List.of());
-    return new TypeRequest(line, lower, kit, ground, roles, deck, without, kitPath, keepOut);
+    return new TypeRequest(
+        line, lower, kit, ground, roles, deck, without, kitPath, keepOut, joints);
   }
 
   /// This request along another line, such as the one [StructureLine#stepped] gives.
   TypeRequest along(StructureLine other) {
-    return new TypeRequest(other, lower, kit, ground, roles, deck, choices, kitPath, keepOut);
+    return new TypeRequest(
+        other, lower, kit, ground, roles, deck, choices, kitPath, keepOut, joints);
   }
 
   /// A request whose kit a stop names by the member that names its file.
@@ -125,6 +137,16 @@ public record TypeRequest(
       TypeDeck deck) {
     this(line, lower, kit, ground, roles, deck, Choices.none());
   }
+
+  /// A joint between this structure and another of its road, which begins at the station after this
+  /// one's last or ends at the station before its first.
+  ///
+  /// @param from the first station of the two structures that is compared
+  /// @param low the last station before the joint
+  /// @param to the last station that is compared
+  /// @param lower whether this structure is the one before the joint
+  /// @param tunnel whether the other is a tunnel
+  record Joint(int from, int low, int to, boolean lower, boolean tunnel) {}
 
   /// A stretch of stations of the line where a bridge builds no deck, both ends included.
   public record Gap(int from, int to) {

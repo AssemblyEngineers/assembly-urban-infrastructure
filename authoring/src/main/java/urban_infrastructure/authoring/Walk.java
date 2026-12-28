@@ -131,6 +131,22 @@ final class Walk implements Supports.Walked {
     return cells;
   }
 
+  /// Up to `count` cells of the line of an offset past one end of a stretch, the nearest first.
+  ///
+  /// @param station the last station of the stretch, or its first
+  /// @param after whether the cells are those after the last station
+  List<Position> past(long across, int station, boolean after, int count) {
+    Lane lane = lane(across);
+    int here = lane.at()[station];
+    int next = after ? here + stretch(across, station).size() : here - 1;
+    var cells = new ArrayList<Position>(count);
+    while (cells.size() < count && next >= 0 && next < lane.cells().size()) {
+      cells.add(lane.cells().get(next).at());
+      next += after ? 1 : -1;
+    }
+    return cells;
+  }
+
   /// The cell a block's offset from a station's cell on a lane, moved toward the station's right,
   /// at the height of the path. The Engine places the end of a brace or a slot this way.
   Position beside(long lane, long across, int station) {

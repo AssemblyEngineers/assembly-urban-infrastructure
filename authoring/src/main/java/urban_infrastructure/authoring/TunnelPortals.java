@@ -198,7 +198,8 @@ final class TunnelPortals {
       if (!(context.problem().lower(layout.forms()) instanceof Lowered lowered)) {
         return Optional.empty();
       }
-      var survey = new TunnelSurvey(context, stretch, null, crossed, layout.clear(), lowered);
+      var own = JoinedEnds.own(request, layout.clear());
+      var survey = new TunnelSurvey(context, stretch, null, crossed, own, lowered);
       return Optional.of(survey.profile(minCover).cover());
     }
   }
