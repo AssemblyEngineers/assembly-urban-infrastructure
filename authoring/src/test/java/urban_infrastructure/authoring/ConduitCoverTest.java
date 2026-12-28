@@ -1,11 +1,15 @@
 package urban_infrastructure.authoring;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import earthworks.authoring.Formation;
 import earthworks.authoring.NaturalGround;
+import java.io.IOException;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Solution;
@@ -45,6 +49,24 @@ final class ConduitCoverTest {
         new StructureSolver(Conduit.KIND, ConduitStructure::read).solve(site.problem(), null);
 
     assertTrue(outcome instanceof Solution, outcome.toString());
+  }
+
+  /// An earthwork that fits the conduit reads this from its formation and keeps the passage empty.
+  @Test
+  void theFormationKeepsThePassageOpenButNotItsLining() throws IOException {
+    var solution =
+        (Solution)
+            new StructureSolver(Conduit.KIND, ConduitStructure::read)
+                .solve(sewerUnderARoad().problem(), null);
+
+    List<Formation.Claim> open =
+        Formation.decode(solution.others().getFirst().data()).claims().stream()
+            .filter(claim -> claim.x() == 10 && claim.keptOpen())
+            .toList();
+
+    assertEquals(
+        Set.of(-1, 0, 1), open.stream().map(Formation.Claim::z).collect(Collectors.toSet()));
+    assertTrue(open.stream().allMatch(claim -> claim.fromY() == 65), open.toString());
   }
 
   @Test
