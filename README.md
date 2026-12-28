@@ -3483,7 +3483,7 @@ another version.
 | --- | --- | --- |
 | Clearance | The clear height over each road and water below, in the conflict color where it is less than the `clear_over_road` or `clear_over_water` that the design writes now, or, where it writes none, than the one the last solve used | Bridges |
 | Supports | A box on each leg. Moved and left out ones are told apart, and a click on one that was left out takes the camera to it | Bridges |
-| Faces | The line that an earthwork slopes away from | Bridges, tunnels, conduits, walls, culverts, locks, weirs |
+| Faces | The dashed line that an earthwork slopes away from | Bridges, tunnels, conduits, walls, culverts, locks, weirs |
 | Openings | The outline of each box that the earthwork keeps empty | Tunnels, conduits, culverts |
 | Cover | A line on the ground over the lining, with the figure where there is least. A stretch with no block to spare over `min_cover` is dashed and has its own figure | Tunnels, conduits |
 | Protection | The dashed outline of the box that is proposed for a bore | Tunnels and conduits with `guard = bore` |

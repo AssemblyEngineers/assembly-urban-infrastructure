@@ -17,7 +17,9 @@ final class StructureLayers {
   private static final String TOO_LOW = "cad-conflict";
   private static final String SUPPORT = "cad-role-1";
   private static final String LEFT_OUT = "cad-plan-held";
-  // Not the third role color, which high contrast cannot tell from what a plan writes.
+  // Not the third role color, which high contrast cannot tell from what a plan writes. Its lines
+  // are
+  // dashed, since a selected path has a solid one of a similar color.
   private static final String FACE = "cad-role-6";
   private static final String OPENING = "cad-role-2";
   private static final String COVER = "cad-role-4";
@@ -191,8 +193,7 @@ final class StructureLayers {
     for (List<Drawing.Position> face : shown.drawing().lines("face")) {
       drawn.legend.put("Earthwork face", color);
       for (int i = 1; i < face.size(); i++) {
-        drawn.primitives.add(
-            new Viewport.Line(corner(face.get(i - 1)), corner(face.get(i)), color, STROKE));
+        drawn.primitives.add(dashed(corner(face.get(i - 1)), corner(face.get(i)), color));
       }
     }
     return drawn.overlay();
