@@ -178,7 +178,7 @@ class FakeRun:
             self.cells = self.later.pop(0)
         return Plan("p-1", self.cells, {}, self.elements)
 
-    def fresh_plan(self, snapshot, designs):
+    def fresh_plan(self, snapshot, designs, _undisturbed):
         self.call("fresh_plan", snapshot, *(design.name for design in designs))
         self.fresh_designs = [design.read_text() for design in designs]
         return Plan("p-3", self.fresh, {}, self.elements)

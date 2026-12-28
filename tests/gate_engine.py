@@ -3,7 +3,7 @@
 `ae apply` and `ae rollback` are the only commands here that change a block.
 """
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from copy import copy
 from dataclasses import dataclass
 import json
@@ -293,11 +293,11 @@ class Session:
         elements = planned_elements(self.site, manifest)
         return Plan(event["plan_id"], planned_cells(directory), files, elements)
 
-    def fresh_plan(self, snapshot, designs):
+    def fresh_plan(self, snapshot, designs, undisturbed=nullcontext):
         """The plan of these designs over a named capture in a site where nothing was solved or
-        built, so what they come to on that ground."""
-        with tempfile.TemporaryDirectory(dir=self.site.parent) as folder:
-            directory = Path(folder)
+        built, so what they come to on that ground. The site is removed inside `undisturbed`."""
+        directory = Path(tempfile.mkdtemp(dir=self.site.parent))
+        try:
             prepare_site(directory / "site", designs)
             other = copy(self)
             other.site = (directory / "site").resolve()
@@ -306,6 +306,9 @@ class Session:
                 kept.mkdir(parents=True)
                 shutil.copyfile(self.site / ".ae" / kind / f"{name}.json", kept / f"{name}.json")
             return other.plan(snapshot)
+        finally:
+            with undisturbed():
+                shutil.rmtree(directory)
 
     def solve(self, inputs):
         """Solve whatever has no current solution and accept each one, as an editor would."""

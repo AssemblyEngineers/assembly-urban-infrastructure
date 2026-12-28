@@ -375,9 +375,7 @@ def move(session, sandbox, case, before, result, interruptions):
     sandbox.wait_ticks(result["wait_ticks"])
     moved = session.capture("moved")
     designs = [case.moves_to if one.name == case.moves_to.name else one for one in case.designs]
-    # A signal waits until the site that this plan is made in is gone again.
-    with interruptions.held_off():
-        reference = session.fresh_plan("before", designs)
+    reference = session.fresh_plan("before", designs, interruptions.held_off)
     check_plan(case, reference)
     fresh = planned_contents(reference.cells)
     joined = connection_updates(before, moved, fresh)
@@ -655,10 +653,10 @@ def finish(directory, sandbox, case, result, interruptions, leave_up):
         attempt(result, "error", "removal of the sandbox", remove_owned)
 
     result["walk"] = walk(case, sandbox, sandbox.claimed and leave_up, holds)
-    result["interrupted_by"] = interruptions.received
+    received = result["interrupted_by"] = interruptions.received
     # One that arrived during cleanup stopped nothing, and still counts against the run.
-    if interruptions.received and not interruptions.raised:
-        find(result, "error", f"Interrupted by {interruptions.received}")
+    if received and not interruptions.raised:
+        find(result, "error", f"Interrupted by {received}")
     result["failures"] = verdict(case.expect, result["findings"])
     result["finished"] = timestamp()
     result["passed"] = not result["failures"]
