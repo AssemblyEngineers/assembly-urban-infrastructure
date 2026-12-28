@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -10,8 +11,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import org.assemblyengine.authoring.api.Lowered;
+import org.assemblyengine.authoring.api.Lowering;
+import org.assemblyengine.authoring.api.LoweringRefused;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import urban_infrastructure.SolvedCell;
@@ -51,6 +57,16 @@ final class JoinedEndsTest {
 
   private static TypeRequest request(
       Road road, int width, boolean lower, boolean bored, boolean otherTunnel) {
+    return request(road, width, lower, bored, otherTunnel, TypeSite.engine());
+  }
+
+  private static TypeRequest request(
+      Road road,
+      int width,
+      boolean lower,
+      boolean bored,
+      boolean otherTunnel,
+      Function<List<Form>, Lowering> engine) {
     StructureLine whole = TypeSite.line(road.corners(), road.radii());
     int last = whole.stations().size() - 1;
     var line =
@@ -65,7 +81,7 @@ final class JoinedEndsTest {
     var request =
         new TypeRequest(
             line,
-            TypeSite.engine(),
+            engine,
             TypeSite.kit(),
             TypeCells.BED,
             TypeSite.ROLES,
@@ -260,6 +276,30 @@ final class JoinedEndsTest {
                 .toList(),
             turn + " " + lower);
       }
+    }
+  }
+
+  /// The site ends twelve blocks beside this road. A line that far out cannot be read, so none is
+  /// read for a column that only lies far along the road from the tunnel's end.
+  @Test
+  void aColumnFarAlongTheRoadReadsNoLineBesideIt() {
+    List<Position> corners = List.of(at(0, -500), at(60, -500));
+    // As the Engine does, this one refuses a line that leaves the site.
+    Function<List<Form>, Lowering> inside =
+        forms -> {
+          Lowering laid = TypeSite.engine().apply(forms);
+          boolean out =
+              laid instanceof Lowered lowered
+                  && lowered.slots().values().stream()
+                      .flatMap(slot -> slot.points().stream())
+                      .anyMatch(point -> !HostLine.contains(TypeSite.BOUNDS, point.at()));
+          return out ? new LoweringRefused(List.of("outside_bounds")) : laid;
+        };
+    var road = new Road(corners, List.of(0L, 0L));
+    var bridge = new JoinedEnds(request(road, 5, false, false, true, inside));
+
+    for (long x = LOW + 1; x <= LOW + 28; x++) {
+      assertFalse(bridge.theirs(at(x, -500)), "X " + x);
     }
   }
 

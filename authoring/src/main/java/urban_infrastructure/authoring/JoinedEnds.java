@@ -43,8 +43,9 @@ final class JoinedEnds {
 
   /// How many stations before a tunnel's end its lines are read at. A column that they reach can be
   /// nearest to a station past the end: this many past it, and one more for each block that the
-  /// column is from the face, since on a slant or a bend the nearest station moves along the line
-  /// with that distance. A column on a far leg of a road that turns back is left out.
+  /// column is from the line, since on a slant or a bend the nearest station moves along the line
+  /// with that distance. A column farther along the line is not asked about, so no line is read for
+  /// it.
   private static final int ABREAST = 4;
 
   private final List<TypeRequest.Joint> joints;
@@ -266,7 +267,7 @@ final class JoinedEnds {
     // Only a column that the nearest station gives to the one that is no tunnel is in question.
     if (met.mouth()
         && goes == met.bored()
-        && Math.abs(nearest - met.face()) <= ABREAST + Math.ceil(fromFace(met, column))
+        && Math.abs(nearest - met.face()) <= ABREAST + Math.ceil(apart(column, nearest))
         && reached(joint, column)) {
       return !met.bored();
     }
@@ -277,12 +278,12 @@ final class JoinedEnds {
   private boolean reached(int joint, Position column) {
     TypeRequest.Joint met = joints.get(joint);
     return ends.computeIfAbsent(joint, _ -> new End(met))
-        .holds(column, Math.min(NEAR, (long) Math.ceil(fromFace(met, column)) + 1));
+        .holds(column, Math.min(NEAR, (long) Math.ceil(apart(column, met.face())) + 1));
   }
 
-  /// How far a column is from the station of a tunnel's face.
-  private double fromFace(TypeRequest.Joint joint, Position column) {
-    Position at = stations.get(joint.face());
+  /// How far a column is from a station.
+  private double apart(Position column, int station) {
+    Position at = stations.get(station);
     return Math.hypot(column.x() - at.x(), column.z() - at.z());
   }
 
