@@ -48,9 +48,9 @@ class Shape:
     ground: int | None = None
 
 
-# A lock stands on a straight path between two waters, so it has no case on the flat site. The gate
-# cases `lock` and `open-lock` build it.
-NO_CASE = {"std_lock"}
+# A lock stands on a straight path between two waters and a culvert stands in the water that it lets
+# through, so neither has a case on the flat site. The gate cases build them.
+NO_CASE = {"std_culvert", "std_lock"}
 # The straight length and the curved leg are in blocks, `up` is the height of the line above the
 # bed and `reach` the room to each side of it. A number here is picked so that a field of the type
 # shows.

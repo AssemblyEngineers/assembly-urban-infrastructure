@@ -1,8 +1,13 @@
-// The stock culvert type. A culvert names no kit of it: it takes the barrel's blocks from the
-// section "culvert" of its own kit, and its headwalls from a wall type.
-
-// Three blocks of clear space each way, wider and higher where the channel asks for more.
+# The built-in culvert type, in the contract of docs/types.md. A site names one in `type`, and a
+# culvert that names none is a std_culvert.
+#
+# The std_ prefix is there because library elements share the site's names. To change the type, copy
+# it into a design file of the site, give it another name and edit the copy.
+#
+# The default. A barrel 3 blocks wide and 3 high at the least, wider and higher where the channel
+# asks for more. Its blocks come from the section `culvert` of the culvert's kit, and its headwalls
+# from a wall type.
 culvert_type std_culvert {
-    clear_width = 3
-    clear_height = 3
+  clear_width = 3
+  clear_height = 3
 }

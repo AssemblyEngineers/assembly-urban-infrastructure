@@ -31,10 +31,11 @@ import urban_infrastructure.SolvedSlotPoint;
 final class TypeLayoutTest {
   private static final long FLOOR = 40;
 
-  /// The built-in types and the three of the fixture, by name. The built-in types that lay a
-  /// structure out. A lock lays its own cells, and its tests solve `std_lock`.
+  /// The built-in types that lay a structure out and the three of the fixture, by name. A lock and
+  /// a culvert lay their own cells, and their tests solve `std_lock` and `std_culvert`.
   static Map<String, Element> builtIn() {
     var types = new LinkedHashMap<>(TypeText.read(TypeSources.all()));
+    types.remove("std_culvert");
     types.remove("std_lock");
     return types;
   }

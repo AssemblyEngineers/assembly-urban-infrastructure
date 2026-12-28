@@ -41,7 +41,12 @@ final class CulvertFormation {
   static void claim(CulvertDesign design, CulvertPlan plan, StructureFormation formation) {
     var claim = new CulvertFormation(design, plan, formation);
     var tops = new TreeMap<Position, Long>(LockPlan.ORDER);
-    plan.set().keySet().forEach(at -> tops.merge(column(at), at.y(), Math::max));
+    // A coping or a footing that reaches in front of a headwall is claimed with the other writes,
+    // and asks no ground there: earth up to it would lie in the channel.
+    var ends = new CulvertEnds(design.line());
+    plan.set().keySet().stream()
+        .filter(at -> !ends.past(column(at)))
+        .forEach(at -> tops.merge(column(at), at.y(), Math::max));
     plan.columns().values().forEach(at -> tops.merge(at.at(), plan.ceiling(at) + 2, Math::max));
     tops.forEach(claim::hold);
     plan.columns().values().forEach(claim::keep);

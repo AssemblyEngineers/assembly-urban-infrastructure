@@ -57,5 +57,14 @@ record StructureTool(
                   + " on the lower water.",
               "canal-lock",
               "lock",
-              "lock"));
+              "lock"),
+          new StructureTool(
+              "culvert",
+              "Culvert",
+              "Draw a culvert point by point along the water that it lets through, from one side of"
+                  + " the embankment to the other. The floor comes from the water, not the heights of"
+                  + " the points. A saved culvert keeps its form.",
+              "water",
+              "culvert",
+              "culvert"));
 }

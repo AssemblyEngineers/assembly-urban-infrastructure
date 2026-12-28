@@ -138,6 +138,7 @@ class UrbanInfrastructureStudioTest {
             "tunnel",
             "fixtures",
             "lock",
+            "culvert",
             "new-kit",
             "copy-style",
             "new-section",
@@ -145,7 +146,8 @@ class UrbanInfrastructureStudioTest {
             "solve-stale"),
         group.actionIds());
     assertEquals(
-        List.of("bridge", "wall", "tunnel", "fixtures", "lock"), List.copyOf(tools.keySet()));
+        List.of("bridge", "wall", "tunnel", "fixtures", "lock", "culvert"),
+        List.copyOf(tools.keySet()));
     assertEquals(
         List.of("new-kit", "copy-style", "new-section", "solve", "solve-stale"),
         onUi(() -> context.actions().stream().map(Contributions.Action::id).toList()));
@@ -153,7 +155,7 @@ class UrbanInfrastructureStudioTest {
 
   @Test
   void drawsWithAWorkerToolUnderTheSameActionAndEditsTheDesign() {
-    for (var id : List.of("bridge", "wall", "tunnel", "fixtures", "lock")) {
+    for (var id : List.of("bridge", "wall", "tunnel", "fixtures", "lock", "culvert")) {
       var tool = tools.get(id);
 
       assertEquals(List.of(id, id), List.of(tool.workerToolId(), tool.actionId()));

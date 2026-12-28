@@ -134,12 +134,10 @@ public record StructureLine(
     }
 
     requireMembersOfItsLine(problem, own);
-    Rational limit = maxGrade(problem);
+    Optional<Rational> limit = graded ? Optional.of(maxGrade(problem)) : Optional.empty();
 
     Stretch stretch = own ? own(problem) : carried(problem);
-    if (graded) {
-      requireGrades(structure, own, stretch, limit);
-    }
+    limit.ifPresent(most -> requireGrades(structure, own, stretch, most));
 
     LaidLine laid = stretch.laid();
     return new StructureLine(
