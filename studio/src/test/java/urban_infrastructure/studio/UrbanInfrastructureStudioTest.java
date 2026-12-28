@@ -157,7 +157,8 @@ class UrbanInfrastructureStudioTest {
 
   @Test
   void drawsWithAWorkerToolUnderTheSameActionAndEditsTheDesign() {
-    for (var id : List.of("bridge", "wall", "tunnel", "fixtures", "lock", "culvert", "weir", "conduit")) {
+    for (var id :
+        List.of("bridge", "wall", "tunnel", "fixtures", "lock", "culvert", "weir", "conduit")) {
       var tool = tools.get(id);
 
       assertEquals(List.of(id, id), List.of(tool.workerToolId(), tool.actionId()));
