@@ -42,6 +42,17 @@ record WeirDam(
     Element dam =
         named(problem.peers(Wall.KIND), name)
             .orElseThrow(() -> refuse(problem, name.text() + ", named in dam, is not a wall."));
+    if (TakeOut.removed(dam)) {
+      throw refuse(
+          problem,
+          "The dam "
+              + name.text()
+              + ", named in dam, is taken out of the world. Take "
+              + weir.name().text()
+              + " out too, with `"
+              + StructureMembers.REMOVE.name().text()
+              + " = yes`.");
+    }
     TypeSpec.Wall type = type(problem, dam);
     boolean holds =
         dam.has(Wall.HOLDS.name()) ? dam.choice(Wall.HOLDS.name()) == 1 : type.holdsWater();

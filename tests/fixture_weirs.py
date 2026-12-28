@@ -168,8 +168,9 @@ def weir_design(z, path=None, kit="plain_stone"):
 
 
 def a_weir_that_moves_and_goes(runtime, target):
-    """A weir between two rivers of the world is built, moved, moved back and taken out of the
-    design. Moving it back gives the first world again, and a design without it plans nothing."""
+    """A weir between two rivers of the world is built, moved, moved back and taken out. Moving it
+    back gives the first world again, taking it out gives the rivers back, and a design without it
+    then plans nothing."""
 
     def rivers(land):
         for z in (32, 40):
@@ -179,6 +180,7 @@ def a_weir_that_moves_and_goes(runtime, target):
     capture, box = shaped((4, 4), terraces, rivers)
     with private_site(target) as site:
         case = Wet(runtime / "ae", site, capture, box)
+        before = case.now()
         case.write("weirs.ae", weir_design(32), ("spill",))
         case.solve()
         first = applied(case)
@@ -198,13 +200,19 @@ def a_weir_that_moves_and_goes(runtime, target):
         applied(case)
         assert case.now() == built, differences(case.now(), built)
 
+        removed = weir_design(32).replace("{\n", "{\n  remove = yes\n", 1)
+        case.write("weirs.ae", removed, ("spill",))
+        case.solve()
+        applied(case)
+        assert case.now() == before, differences(case.now(), before)
+
         (site / "weirs.ae").unlink()
         for file in (site / "data").glob("*/spill.*"):
             file.unlink()
         for folder in (site / "data/stores").glob("*/spill"):
             shutil.rmtree(folder)
         assert case.plan() == {}
-        assert case.now() == built
+        assert case.now() == before
 
 
 def a_block_put_in_the_waterway_stops_the_next_solve(runtime, target):
@@ -412,7 +420,7 @@ def a_weir_on_a_slant(runtime, target):
 
 def a_dam_solved_before_and_after_its_weir(runtime, target):
     """A dam is built first. The weir then solves and takes nothing of it, and the dam's next solve
-    leaves the opening. Once the weir has left the design the dam closes again."""
+    leaves the opening. Once the weir is taken out the dam closes again."""
     gate = CASES["spillway"]
     dam_alone = "wall dam {\n  path = [[30, 5, 14], [30, 5, 34]]\n  type = std_dam\n}\n"
     with private_site(target) as site:
@@ -440,17 +448,68 @@ def a_dam_solved_before_and_after_its_weir(runtime, target):
         opened = case.now()
         assert opened[31, 5, 24]["block"] == "minecraft:air", opened[31, 5, 24]
 
-        case.write("dam.ae", dam_alone, ("dam",))
-        for file in (site / "data").glob("*/spill.*"):
-            file.unlink()
-        for folder in (site / "data/stores").glob("*/spill"):
-            shutil.rmtree(folder)
-        (site / "pond.ae").unlink()
-        for file in (site / "data").glob("*/grade.*"):
-            file.unlink()
+        removed = both.replace("upper = pond\n", "upper = pond\n  remove = yes\n")
+        case.write("dam.ae", removed, ("dam", "spill"))
         case.solve()
         applied(case, CUTS)
         assert case.now()[31, 5, 24] == closed[31, 5, 24]
+
+
+def a_spillway_taken_out_closes_its_dam(runtime, target):
+    """A dam that holds a lake of the world and its spillway are built, and the water runs. Taking
+    the weir out leaves what the dam built without it leaves, but for the water that ran into
+    air."""
+    gate = CASES["spillway"]
+
+    def lake(land):
+        land.water((16, 27), (20, 28), 0, lambda _x, _z: -3)
+        land.fill((31, 46), (-1, 4), (14, 34), block("sand"))
+        land.water((30, 45), (23, 25), 4, lambda _x, _z: 0)
+
+    capture, _ = shaped((4, 3), valley, lake)
+    dam = (
+        "wall dam {\n  path = [[30, 5, 34], [30, 5, 14]]\n"
+        "  type = std_dam\n  water_level = 4\n}\n"
+    )
+    weir = "weir spill {\n  path = [[40, 4, 24], [24, 0, 24]]\n  dam = dam\n}\n"
+    gone = weir.replace("\n}\n", "\n  remove = yes\n}\n")
+
+    def build(case, text, names):
+        case.write("dam.ae", text, names)
+        case.solve()
+        applied(case, CUTS)
+        case.solve()
+        return applied(case, CUTS)
+
+    def start(site):
+        for each in gate.designs:
+            shutil.copyfile(each, site / each.name)
+        return Wet(runtime / "ae", site, capture, ((0, -64, 0), gate.box[1]))
+
+    with private_site(target) as site:
+        case = start(site)
+        build(case, dam, ("dam",))
+        closed = case.now()
+
+    with private_site(target) as site:
+        case = start(site)
+        build(case, dam + weir, ("dam", "spill"))
+        ran = flooded(case.now(), gate.box)
+        assert ran, "no water fell"
+        running = {
+            at: {"block": WATER, "properties": {"level": str(level)}} for at, level in ran.items()
+        }
+        case.inputs = with_hand_built(site, case.inputs, running)
+
+        assert build(case, dam + gone, ("dam", "spill")) == {}
+        now = case.now()
+        wrong = sorted(
+            at
+            for at in set(now) | set(closed)
+            if now.get(at, AIR) != closed.get(at, AIR)
+            and not (at in ran and closed.get(at, AIR) == AIR)
+        )
+        assert not wrong, (len(wrong), [(at, closed.get(at), now.get(at)) for at in wrong[:8]])
 
 
 def water_that_has_run_stops_nothing(runtime, target):
@@ -507,5 +566,6 @@ WEIR_CHECKS = (
     a_spillway_beside_sandy_banks_passes_its_check,
     a_weir_on_a_slant,
     a_dam_solved_before_and_after_its_weir,
+    a_spillway_taken_out_closes_its_dam,
     water_that_has_run_stops_nothing,
 )

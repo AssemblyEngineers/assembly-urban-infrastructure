@@ -278,6 +278,17 @@ final class WeirSite {
     return GameWater.run(this::now, from, to);
   }
 
+  /// The block of every cell that differs from the world as the site makes it, by its position.
+  Map<Position, BlockState> changes() {
+    var changes = new LinkedHashMap<Position, BlockState>();
+    built.forEach((at, state) -> {
+      if (!state.equals(made(at))) {
+        changes.put(at, state);
+      }
+    });
+    return changes;
+  }
+
   BlockState now(Position at) {
     BlockState written = built.get(at);
     return written != null ? written : made(at);

@@ -54,7 +54,8 @@ public final class Engine implements Component {
             StructureRoles.SURFACE,
             StructureRoles.EDGE,
             StructureRoles.OVERLAY,
-            StructureRoles.FIXTURE));
+            StructureRoles.FIXTURE,
+            StructureRoles.WATERWAY));
   }
 
   /// Declares the room a structure leaves over what it crosses, the same for every structure of a

@@ -42,7 +42,8 @@ final class EngineTest {
             StructureRoles.SURFACE,
             StructureRoles.EDGE,
             StructureRoles.OVERLAY,
-            StructureRoles.FIXTURE),
+            StructureRoles.FIXTURE,
+            StructureRoles.WATERWAY),
         takeOut.roles());
   }
 

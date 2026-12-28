@@ -39,12 +39,15 @@ record Spillway(Name weir, boolean alongX, long first, long last, long from, lon
   /// @param end its other end
   record Crossing(long line, long right, Position start, Position end) {}
 
-  /// The spillways of a dam, in name order: that of each weir of the component that names it.
+  /// The spillways of a dam, in name order: that of each weir of the component that names it and is
+  /// not taken out.
   static List<Spillway> of(Problem problem, Name dam) {
     var spillways = new ArrayList<Spillway>();
     List<Element> types = null;
     for (Element weir : problem.peers(Weir.KIND)) {
-      if (!weir.has(Weir.DAM.name()) || !weir.element(Weir.DAM.name()).equals(dam)) {
+      if (!weir.has(Weir.DAM.name())
+          || !weir.element(Weir.DAM.name()).equals(dam)
+          || TakeOut.removed(weir)) {
         continue;
       }
       if (types == null) {

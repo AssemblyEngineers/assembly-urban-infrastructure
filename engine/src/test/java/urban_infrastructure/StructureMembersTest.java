@@ -163,6 +163,7 @@ final class StructureMembersTest {
             Bridge.inputs(removed),
             Tunnel.inputs(removed),
             Lock.inputs(removed),
+            Weir.inputs(removed),
             Fixtures.inputs(removed))) {
       assertEquals(digest(1), inputs.own(), inputs.kind().text());
       assertEquals(0, inputs.size(), inputs.kind().text());

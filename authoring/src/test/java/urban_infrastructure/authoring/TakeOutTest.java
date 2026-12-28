@@ -531,6 +531,7 @@ final class TakeOutTest {
     site.put(emptied, FLOWING);
     var first = LockSite.planned(site.accept(site.solved()));
 
+    assertNotEquals(LockSite.WATER, first.get(emptied));
     assertEquals(first, LockSite.planned(site.accept(site.solved())));
   }
 

@@ -1431,10 +1431,27 @@ solve, which names it. Blocks beside the structure stay, and the summary tells w
 hold. A solve without the store, or with that of another element, stops: what was there before is
 never guessed. A structure that was never built writes nothing.
 
-Water that flows into a cell which the structure kept empty, as in an open lock, stops nothing: the
-take-out writes what was there before, a source of water too, however often it is solved before its
+Water that flows into a cell which the structure kept empty, as in an open lock or a weir, stops
+nothing: the take-out writes what was there before, a source of water too, however often it is solved before its
 plan is applied. Where that was air, the water may run there again, as it did
 before the structure. A source that somebody set in such a cell stops the solve.
+
+A [weir](#weirs) comes out in the same way, also after its water has run. One with `dam` comes out on
+its own: the dam closes its opening when it is solved again, in the same `ae solve --stale`. A dam
+with a spillway does not come out on its own, since the weir stops and says so. Set `remove = yes` on
+both.
+
+Where an earthwork digs the water beside a weir, the earthwork can stop the take-out.
+
+* Two waters that only the weir keeps apart may not share a bank without it. Move one of them in the
+  same solve.
+* After water has run, an earthwork that keeps the shore can stop at the bed it has to set. Between
+  two dug channels `shoreline = change` let the take-out through.
+* A dam's spillway beside a dug lake stops at the water in its opening once water has run, and no way
+  through was found in the design.
+
+After water has run, an earthwork can also line its own water where the structure was. The plan of
+step 4 then writes that lining, and the one after it writes nothing.
 
 A take-out reads the element's members and its store, and neither its type, its kit nor its line.
 `ae` itself still reads the whole design, and refuses it where `type` or `kit` names something that
@@ -2583,6 +2600,12 @@ Two limits remain for a rollback.
 * A plan that was applied before the structure had an open waterway can't be rolled back over
   running water. Solving the structure again by name gives it the waterway for the plans that
   follow, and does not change what was applied.
+  [Taking the structure out](#taking-a-structure-out) works over running water all the same.
+
+An open lock or a weir that was solved before it had a waterway is not stale for that reason, so
+`ae solve --stale` leaves it as it is. Solve it by name and plan, for a weir `spill` with
+`ae solve spill --component urban_infrastructure --solver weir`, and for a lock with
+`--solver lock`.
 
 ## Weirs
 
@@ -2627,7 +2650,8 @@ weir: it reads as ground that was never cleared, and the weir clears it again.
 Grass, flowers and snow where the weir goes are taken with it, a plant of two blocks whole, and come
 back once it has moved away.
 
-Deleting a weir leaves its blocks standing, and they go on letting water over. Before water has run
+Deleting a weir leaves its blocks standing, and they go on letting water over.
+[Take a built weir out](#taking-a-structure-out) before you delete it. Before water has run
 in the world, moving a weir or changing its levels takes its old blocks away as for any structure.
 
 After water has run, the earthwork takes the water in the old channel for water of the world. With
@@ -2638,12 +2662,11 @@ waters that are water bodies dug by Earthworks, a change then does this.
 * Between two channels, a weir moved upstream or sideways stops in the earthwork, with
   `shoreline = change` too.
 * A spillway can be made wider. Moving or narrowing it stops in the earthwork.
-* A spillway taken out of the design stops, whether water has run or not, since the survey finds the
+* A spillway deleted from the design stops, whether water has run or not, since the survey finds the
   weir's walls on the dam's face.
 
-Nothing can be applied while the earthwork is stopped. To take a spillway out of a dam, fill its
-opening by hand, wait for the fall to run dry, break the weir's walls and their smooth stone caps by
-hand, and solve. The dam is then as it would be had there never been a weir. For a weir that has to
+Nothing can be applied while the earthwork is stopped. A spillway comes out of a dam by
+[taking the weir out](#taking-a-structure-out), within the limits named there. For a weir that has to
 move, no way was found in the design. A block that a change leaves behind counts as built by hand,
 so a person has to break it.
 
@@ -2690,8 +2713,8 @@ weir spill {
 Solve and apply the two together. The dam asks for the weirs that name it, so its solve is stale when
 one is added, removed or changed, and the weir takes the dam's levels from its design and type, so
 either can be solved first. Without the weir, water at the dam's level runs out through the opening.
-A dam whose weir was deleted closes it again at its next solve. The earthwork can still stop the
-plan, as said [above](#weirs).
+A dam whose weir was taken out or deleted closes it again at its next solve. The earthwork can still
+stop the plan, as said [above](#weirs).
 
 These hold for a spillway, and a solve that breaks one stops and says so.
 

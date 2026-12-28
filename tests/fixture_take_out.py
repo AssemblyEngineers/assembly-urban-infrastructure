@@ -14,6 +14,7 @@ import fixture_apply
 import fixture_bridge
 import fixture_culverts
 import fixture_locks
+import fixture_weirs
 from fixture_acceptance import STRUCTURE_FILES
 from fixture_ae import run
 from fixture_capture import AIR, planned_cells
@@ -22,7 +23,7 @@ from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_road import ROAD_FILES
 from fixture_tunnels import ROADS, Ground, earthwork, tunnel
-from fixture_wall_water import water_of
+from fixture_wall_water import WATER, Wet, water_of
 from fixture_walls import Cased, shaped, wall
 
 KIT = 'kit = "urban_infrastructure:kits/modern_concrete.aekit"'
@@ -1067,6 +1068,72 @@ def a_culvert_under_a_road(runtime, target):
 
 KINDS = ("bridge", "wall", "tunnel", "posts")
 
+def run_water(built, box):
+    """Stand in the world the water that has run in the box, and give its cells."""
+    ran = fixture_weirs.flooded(built.now(), box)
+    built.put(
+        {at: {"block": WATER, "properties": {"level": str(level)}} for at, level in ran.items()}
+    )
+    return set(ran)
+
+
+def assert_given_back(built, start, ran):
+    """Everything is as at the start, but for the water that ran into cells that held air."""
+    now = built.now()
+    kept = {
+        at
+        for at in set(now) | set(start)
+        if now.get(at, AIR) != start.get(at, AIR)
+    }
+    wrong = sorted(at for at in kept if at not in ran or start.get(at, AIR) != AIR)
+    assert not wrong, [(at, start.get(at, AIR), now.get(at, AIR)) for at in wrong[:8]]
+
+
+def an_open_lock_taken_out_with_water_running(runtime, target):
+    """An open lock is built and its water runs. The take-out gives the ground and the sources
+    back, writes nothing after that, and the element can then be deleted."""
+    with private_site(target) as site:
+        canal, built = dug_canal(runtime, site)
+        start = built.now()
+        declare_lock(built, locked(canal, members=("gates = none",)))
+        built.settle()
+        ran = run_water(built, ((0, -20, 0), (63, 12, 31)))
+        assert ran, "no water ran"
+        built.case.solve()
+        assert not built.deliver()
+
+        declare_lock(built, locked(canal, members=("gates = none",)), remove=True)
+        built.settle()
+        assert_given_back(built, start, ran)
+        assert "AE5009" not in built.deleted()
+
+
+def a_weir_taken_out_with_water_running(runtime, target):
+    """The same for a weir between two rivers of the world."""
+
+    def rivers(land):
+        land.water((8, 31), (30, 34), 0, lambda _x, _z: -3)
+        land.water((33, 56), (30, 34), -6, lambda _x, _z: -9)
+
+    capture, box = shaped((4, 4), fixture_weirs.terraces, rivers)
+    with private_site(target) as site:
+        built = Standing(Wet(runtime / "ae", site, capture, box), "grade", None, ())
+        start = built.now()
+        design = fixture_weirs.weir_design(32)
+        built.declare(design, ("spill",))
+        built.settle()
+        ran = run_water(built, ((0, -12, 0), (63, 2, 63)))
+        assert ran, "no water ran"
+        built.case.solve()
+        assert not built.deliver()
+
+        built.declare(removed(design), ("spill",))
+        assert "AE5009" in built.deleted()
+        built.settle()
+        assert_given_back(built, start, ran)
+        assert "AE5009" not in built.deleted()
+
+
 TAKE_OUT_CHECKS = (
     *(functools.partial(changed_and_taken_out, name) for name in KINDS),
     functools.partial(changed_without_an_earthwork, "tunnel", "retyped"),
@@ -1075,6 +1142,8 @@ TAKE_OUT_CHECKS = (
     a_bridge_with_lamps_in_one_plan,
     a_lock_on_a_canal,
     what_holds_up_a_lock,
+    an_open_lock_taken_out_with_water_running,
+    a_weir_taken_out_with_water_running,
     beside_a_lock,
     a_culvert_in_its_channel,
     a_culvert_under_a_road,

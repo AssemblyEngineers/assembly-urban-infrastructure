@@ -12,6 +12,8 @@ import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.StructureRoles;
@@ -195,5 +197,110 @@ final class RunningWaterTest {
     assertFalse(open.isEmpty());
     // Nothing over the upper water is one of them: no water comes there.
     assertTrue(open.keySet().stream().allMatch(cell -> cell.y() <= 64), open.keySet().toString());
+  }
+
+  /// What a take-out has to give back and has not: every block that differs from the world as it
+  /// was, but for running water where there was air, which the game takes away by itself.
+  private static Map<Position, BlockState> left(
+      Map<Position, BlockState> changes, Function<Position, BlockState> before) {
+    var left = new LinkedHashMap<>(changes);
+    changes.forEach((at, state) -> {
+      if (running(state) && before.apply(at).equals(WeirSite.AIR)) {
+        left.remove(at);
+      }
+    });
+    return left;
+  }
+
+  private static Map<Position, BlockState> left(WeirSite site) {
+    var before = WeirSite.straight();
+    before.dig();
+    return left(site.changes(), before::now);
+  }
+
+  private static Map<Position, BlockState> left(LockSite site) {
+    var before = LockSite.straight();
+    before.dig();
+    return left(site.changes(), before::now);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void takingAWeirOutGivesItsGroundAndSourcesBack(boolean ran) {
+    var site = WeirSite.straight();
+    site.dig();
+    site.build(site.accept(site.solved()));
+    if (ran) {
+      flood(site);
+    }
+    site.weir.put("remove", 1);
+
+    site.build(site.accept(site.solved()));
+
+    assertEquals(Map.of(), left(site));
+    assertEquals(List.of(), site.accept(site.solved()).cells());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void takingAnOpenLockOutGivesItsGroundAndSourcesBack(boolean ran) {
+    var site = LockSite.straight();
+    site.lock.put("gates", 1);
+    site.dig();
+    site.build(site.accept(site.solved()));
+    if (ran) {
+      flood(site);
+    }
+    site.lock.put("remove", 1);
+
+    site.build(site.accept(site.solved()));
+
+    assertEquals(Map.of(), left(site));
+    assertEquals(List.of(), site.accept(site.solved()).cells());
+  }
+
+  /// The weir moves 2 toward the upper water while the water runs where it stood.
+  @Test
+  void aWeirMovedUnderRunningWaterSettlesAndComesOutWhole() {
+    var site = WeirSite.straight();
+    site.dig();
+    site.build(site.accept(site.solved()));
+    flood(site);
+    site.weir.put("path", List.of(at(-2, 64, 0), at(4, 64, 0)));
+
+    site.build(site.accept(site.solved()));
+    flood(site);
+    Solved settled = site.accept(site.solved());
+
+    assertEquals(Map.of(), changes(settled, site::now));
+
+    site.weir.put("remove", 1);
+    site.build(site.accept(site.solved()));
+
+    assertEquals(Map.of(), left(site));
+    assertEquals(List.of(), site.accept(site.solved()).cells());
+  }
+
+  /// The lock moves 1 sideways while the water runs where it stood.
+  @Test
+  void anOpenLockMovedUnderRunningWaterSettlesAndComesOutWhole() {
+    var site = LockSite.straight();
+    site.lock.put("gates", 1);
+    site.dig();
+    site.build(site.accept(site.solved()));
+    flood(site);
+    site.lock.put("path", List.of(at(0, 64, 1), at(10, 64, 1)));
+
+    site.build(site.accept(site.solved()));
+    flood(site);
+    Solved settled = site.accept(site.solved());
+
+    assertEquals(Map.of(), changes(settled, site::now));
+
+    site.lock.put("remove", 1);
+    site.build(site.accept(site.solved()));
+
+    assertEquals(Map.of(), left(site));
+    assertEquals(List.of(), site.accept(site.solved()).cells());
   }
 }

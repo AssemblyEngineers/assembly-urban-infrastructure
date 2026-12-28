@@ -259,6 +259,54 @@ final class WeirDamTest {
     }
   }
 
+  /// Both structures are built, and the receipts name their blocks.
+  private static WeirSite dammedAndBuilt() {
+    var site = WeirSite.dammed();
+    Solved weir = site.accept(site.solved());
+    site.buildDam(site.acceptDam(site.solvedDam()));
+    site.build(weir);
+    WeirSite.planned(weir)
+        .forEach((at, state) -> {
+          if (!state.equals(WeirSite.AIR)) {
+            site.builders.put(at, new Builder(WeirSite.SPILL, false));
+          }
+        });
+    return site;
+  }
+
+  @Test
+  void aWeirTakenOutLeavesTheDamToCloseItsOpening() {
+    var alone = WeirSite.dammed();
+    alone.weir.clear();
+    alone.buildDam(alone.acceptDam(alone.solvedDam()));
+    var site = dammedAndBuilt();
+    site.weir.put("remove", 1);
+
+    site.build(site.accept(site.solved()));
+    site.buildDam(site.acceptDam(site.solvedDam()));
+
+    assertEquals(alone.changes(), site.changes());
+    assertEquals(List.of(), site.accept(site.solved()).cells());
+    dam(site).forEach((at, state) -> assertEquals(site.now(at), state, at.toString()));
+  }
+
+  @Test
+  void aDamTakenOutUnderAStandingSpillwaySaysWhatToDo() {
+    var site = dammedAndBuilt();
+    site.dam.put("remove", 1);
+
+    assertEquals(
+        "The dam dyke, named in dam, is taken out of the world. Take spill out too, with"
+            + " `remove = yes`.",
+        stopped(site));
+
+    site.weir.put("remove", 1);
+    site.build(site.accept(site.solved()));
+    site.build(site.acceptDam(site.solvedDam()));
+
+    assertEquals(Map.of(), site.changes());
+  }
+
   @Test
   void aDamWhoseWeirIsGoneClosesAgain() {
     var site = WeirSite.dammed();
