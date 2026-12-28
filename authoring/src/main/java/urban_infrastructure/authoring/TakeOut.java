@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.DesignEdit;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
@@ -40,6 +41,8 @@ import urban_infrastructure.Weir;
 /// The kind still decides what the record may write over and whether the blocks of an element that
 /// follows are taken over, as it does for a structure that is laid.
 final class TakeOut extends StructureDesign {
+  private static final Name FITS = new Name("fits");
+
   private final Optional<Name> kind;
   private final SolvedInputs inputs;
   private final Problem problem;
@@ -199,6 +202,17 @@ final class TakeOut extends StructureDesign {
 
   private boolean is(Name other) {
     return kind.filter(other::equals).isPresent();
+  }
+
+  /// The lower channel may have moved in this solve. The applied receipt says who built the
+  /// source beneath the old fall, even where the new channel no longer reaches.
+  @Override
+  boolean dugChannelSource(Position at) {
+    if (!is(Weir.KIND) || !problem.element().has(Weir.LOWER.name())) {
+      return false;
+    }
+    Builder builder = problem.builders(List.of(at)).get(at);
+    return builder != null && problem.namedBy(FITS).contains(builder.element());
   }
 
   @Override

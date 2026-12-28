@@ -1260,28 +1260,102 @@ def build_and_run(built):
     assert event["event"] == "finished" and not again, (codes, sorted(again.items())[:8])
 
 
-def a_weir_raised_and_lowered_between_dug_channels(runtime, target):
+def raise_and_return(built, canal, waters, weir):
     """The new lower channel puts a source in the old fall. It must be free to do so."""
     from fixture_take_out import assert_world
 
+    first = built.now()
+    at = (25, -6, 15)
+    assert first[at] == block("water", level="8"), first[at]
+    canal.write(waters(1, 25) + weir)
+    build_and_run(built)
+    assert built.now()[at] == SOURCE
+    canal.write(waters(0, 25) + weir)
+    build_and_run(built)
+    assert_world(built.now(), first)
+
+
+def a_weir_raised_and_lowered_between_dug_channels(runtime, target):
     with private_site(target) as site:
         built, canal, waters, weir = dug_channels(runtime, site, -1, 26)
         canal.write(waters(0, 25) + weir)
         build_and_run(built)
-        first = built.now()
-        at = (25, -6, 15)
-        assert first[at] == block("water", level="8"), first[at]
-        canal.write(waters(1, 25) + weir)
-        build_and_run(built)
-        assert built.now()[at] == SOURCE
-        canal.write(waters(0, 25) + weir)
-        build_and_run(built)
-        assert_world(built.now(), first)
+        raise_and_return(built, canal, waters, weir)
+
+
+def a_weir_taken_out_after_raising_and_returning(runtime, target):
+    """The same fall gives the same plans whether the channel has been raised or not."""
+    from fixture_take_out import assert_world, removed
+
+    def take_out(moved):
+        with private_site(target) as site:
+            built, canal, waters, weir = dug_channels(runtime, site, -1, 26)
+            start = built.now()
+            canal.write(waters(0, 25) + weir)
+            build_and_run(built)
+            if moved:
+                raise_and_return(built, canal, waters, weir)
+
+            canal.write(waters(0, 26) + removed(weir))
+            ground = site / "ground.ae"
+            ground.write_text(
+                ground.read_text().replace("replant = none", "replant = none\n  shoreline = change")
+            )
+            at = (25, -6, 15)
+            before = built.case.inputs
+            built.put({at: SOURCE})
+            event = run(built.ae, site, "solve", "--stale", *built.case.inputs, expect=1)[-1]
+            stop = event["result"]["report"]["stops"][0]
+            assert stop["box"] == {"min": list(at), "max": list(at)}, stop
+            built.case.inputs = before
+
+            built.case.solve()
+            cleared = built.deliver()
+            assert cleared[at] == (block("water", level="8"), AIR), cleared[at]
+            built.case.solve()
+            lining = built.deliver()
+            assert lining == {(25, -6, z): (AIR, block("clay")) for z in range(15, 18)}, lining
+            built.case.solve()
+            assert not built.deliver()
+            assert_world(built.now(), start)
+            return cleared, lining
+
+    assert take_out(False) == take_out(True)
+
+
+def a_weir_taken_out_over_a_dug_channel(runtime, target):
+    """The floor reaches the lower channel. Water runs one block past the floor onto its sources."""
+    from fixture_take_out import assert_world, removed
+
+    for change_shore in (False, True):
+        with private_site(target) as site:
+            built, canal, waters, weir = dug_channels(runtime, site, -3, 31)
+            start = built.now()
+            canal.write(waters(0, 31) + weir)
+            build_and_run(built)
+            landing = {(31, -8, z) for z in range(15, 18)}
+            now = built.now()
+            flow = block("water", level="6")
+            assert all(now[at] == flow for at in landing)
+            canal.write(waters(0, 31) + removed(weir))
+            if change_shore:
+                ground = site / "ground.ae"
+                ground.write_text(
+                    ground.read_text().replace("replant = none", "replant = none\n  shoreline = change")
+                )
+            built.case.solve()
+            cleared = built.deliver()
+            assert all(cleared[at] == (flow, AIR) for at in landing)
+            built.case.solve()
+            assert not built.deliver()
+            assert_world(built.now(), start)
 
 
 WEIR_CHECKS = (
     a_weir_with_a_floor,
     a_weir_raised_and_lowered_between_dug_channels,
+    a_weir_taken_out_after_raising_and_returning,
+    a_weir_taken_out_over_a_dug_channel,
     a_spillway_over_a_dug_pool,
     a_waterway_given_back,
     the_gate_case_of_a_weir,

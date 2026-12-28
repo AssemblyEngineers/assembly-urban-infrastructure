@@ -1451,16 +1451,17 @@ Where an earthwork digs the water beside a weir, the earthwork can stop the take
 
 * Two waters that only the weir keeps apart may not share a bank without it. Move one of them in the
   same solve.
-* After water has run, an earthwork that keeps the shore can stop at the bed it has to set. Between
-  two dug channels `shoreline = change` let the take-out through.
+* After water has run, an earthwork that keeps the shore can stop at the bed it has to set. Where
+  the take-out moves a bank between two dug channels, `shoreline = change` can let it through.
 * A dam remembers the blocks it left out for its spillway. It can close that opening over running
   water. If the dam would also move or grow into water outside the opening, close the opening first,
   apply the plan, then change the dam.
 
-After water has run, an earthwork can also line its own water where the structure was. For example,
-taking a weir with a floor out from between two dug channels can give the banks their old ground
-in the first plan. Apply it, let the old flow drain, capture again and solve. The next plan lays
-the bank lining. Apply it and solve again. The plan after that writes nothing.
+The take-out clears running water over the first sources of a dug lower channel. Where the bank
+stays in place this can finish in one plan, with or without `shoreline = change`. Where the lower
+channel moves back, the first plan can leave the old fall clear for the earthwork to line the bank.
+Apply it, let the old flow drain, capture again and solve. Apply the lining if the next plan lays
+it, then solve again. The plan after that writes nothing.
 
 A take-out reads the element's members and its store, and neither its type, its kit nor its line.
 A conduit's take-out also checks the receipts for its blocks in other conduits' passages and

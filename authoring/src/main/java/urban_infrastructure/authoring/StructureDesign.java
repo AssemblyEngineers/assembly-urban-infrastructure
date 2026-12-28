@@ -257,6 +257,11 @@ public abstract class StructureDesign {
     return false;
   }
 
+  /// Whether a source under a released waterway was built by a fitting earthwork.
+  boolean dugChannelSource(Position at) {
+    return false;
+  }
+
   /// Whether game water is meant to run through the structure once it is built. A source that stood
   /// before it in a cell where water now flows is then given back.
   boolean hasWaterway() {
