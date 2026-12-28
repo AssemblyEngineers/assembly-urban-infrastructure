@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Formation;
+import org.assemblyengine.extension.api.space.Position;
 
 /// What the kind of a structure asks of an earthwork that fits it, as [StructureDesign#claim]
 /// writes it into the structure's formation. Each call asks something of the earthwork's ground,
@@ -14,9 +15,20 @@ import earthworks.authoring.Formation;
 /// or two openings are a mistake in the kind and throw `IllegalArgumentException`.
 public final class StructureFormation {
   private final Formation.Builder formation;
+  private final StructureRecord record;
 
-  StructureFormation(Formation.Builder formation) {
+  StructureFormation(Formation.Builder formation, StructureRecord record) {
     this.formation = formation;
+    this.record = record;
+  }
+
+  /// Keeps a passage cell free of ground where the solve writes it. A removal without a write has
+  /// no hold.
+  void keepOpen(Position at) {
+    if (record.holds(at)) {
+      int y = Math.toIntExact(at.y());
+      formation.keepOpen(Math.toIntExact(at.x()), Math.toIntExact(at.z()), y, y);
+    }
   }
 
   /// Pins the ground of a column at `topY` and asks for the `clearAbove` blocks over it to be

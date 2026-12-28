@@ -2405,26 +2405,27 @@ earthwork cover {
 }
 ```
 
-The tunnel's `formation` asks the earthwork for two things in each column of a covered stretch:
+The tunnel's `formation` keeps the cells of its passage open wherever it holds them. This includes
+a bored stretch, a covered stretch and the space under a carried deck. The road's own cells belong
+to the road. An earthwork that lists the tunnel in `fits` neither clears nor fills the kept cells,
+even under an embankment beside a road. A column can have several separate runs of kept cells, so
+two tunnels can cross at different depths and one line can pass over itself.
 
-* The height of the ground. It is the column's natural ground, where the cover over the roof is
-  `min_cover` already, and else as much over the highest block of its station as makes up the cover.
-  It is counted from the roof up, so that logs, leaves and plants are no ground. A column that asks
-  for its ground as it is has a face on each side, so the earthwork changes nothing beside it. One
-  that asks for more has none, so the fill slopes down from it.
-* An opening over the clear space, which the earthwork keeps empty, so that solving it again over the
-  built tunnel gives the same answer.
+Keeping a cell open needs no height. In each column of a covered stretch the tunnel also asks for
+the natural ground where the cover over the roof is `min_cover` already, and else as much over the
+highest block of its station as makes up the cover. It is counted from the roof up, so that logs,
+leaves and plants are no ground. A column that asks for its ground as it is has a face on each side,
+so the earthwork changes nothing beside it. One that asks for more has none, so the fill slopes
+down from it.
 
 A road in `crosses` asks for the ground under itself in each column where it stands on the ground,
-whether or not it is built. In such a column of a covered station the tunnel asks for the same, the
-ground directly under the deck, and states its opening there, also before the road is built. So does
-a bored column with at most 15 blocks between its lining and the deck, since an earthwork lays soil
-and rock down from a height that it holds. So an earthwork that lists both in `fits` keeps the road's
-ground out of the box, and the road may be built before the tunnel or solved together with it. The
-tunnel reads the road's saved `formation`, and a road that has none counts as one with air under it.
-Under such a deck, and under one that a bridge carries, a column asks as one with no road over it
-does, so that it keeps what it asked once its ground is there. It never asks for ground up to the
-deck.
+whether or not it is built. There a covered station asks for the same height, directly under the
+deck. A bored column repeats that height where at most 15 blocks separate the lining and the deck.
+The passage stays open at any depth. The road and tunnel can be built in either order or solved
+together. The tunnel reads the road's saved `formation`, and a road that has none counts as one
+with air under it. Under such a deck, and under one that a bridge carries, a column asks as one with
+no road over it does, so that it keeps what it asked once its ground is there. It never asks for
+ground up to the deck.
 
 The ground that an earthwork put over a box reads as ground from then on, since the tunnel can't tell
 it from any other. So a column that was raised keeps its height while the tunnel still stands on it,
@@ -2435,12 +2436,8 @@ that, or with `method = bored`.
 
 What Earthworks limits, it limits here:
 
-* A column has one opening. A second tunnel that crosses over a covered one in the same columns
-  stops an earthwork that fits both. A tunnel cannot yet name another in `crosses`, so its own solve
-  does not see the other. A bored tunnel with at most 15 blocks under a road states openings too, so
-  another tunnel above or below it in those columns, or anything else with an opening there, stops
-  the earthwork with "conflicts with an earlier opening", and a second pass of its own line stops its
-  solve with "is clear twice in the column".
+* The earthwork stops where its surface would be in a kept cell or rest directly on one without a
+  block between them. The approach beyond the mouth belongs to the earthwork.
 * A row on an outer column of the areas has to be at the height of the ground there. To fit a tunnel
   [at its ends only](https://github.com/AssemblyEngineers/assembly-earthworks#fit-a-structure-longer-than-its-earthworks),
   give each end its own earthwork, whose edge lies where the tunnel is bored or asks for no more
@@ -2464,22 +2461,11 @@ What Earthworks limits, it limits here:
   first, with an earthwork that lists it alone in `fits`, and add the tunnel to `fits` after.
 * With `method = either`, the ground that a road was built on counts as cover, so a station under a
   road that was built first can be bored where it is covered when the two are solved together.
-* A bored tunnel, `std_bored` as much as `either_way`, can get an earthwork's ground into its bore
-  where a road raises or cuts the ground, also by a single block. Its columns under the road keep the
-  earthwork out, with at most 15 blocks between lining and deck. Those beside the road, under its
-  slopes, and those farther down ask for nothing. What decides it is the depth of the soil beside the
-  road: under a roof of two blocks, the natural ground over the lining, or what a cut leaves of it,
-  has to be at least the soil's depth less 2, and where the clear space reaches above the original
-  ground it is never safe. No
-  check sees such a block: the row `opening_kept` judges the tunnel's own plan only, where a cell
-  that the tunnel clears is air whatever an earthwork plans into it. The second solve can stop for
-  good at the changed block. A covered type is the way out when it is chosen before the tunnel is
-  first built.
 * A road that holds its ground at another height than directly under its deck stops the earthwork
   with "conflicts with ground already fixed". The stop's box is at the column.
 * Water over a box stops nothing in the tunnel's solve, which stops for water that would run into the
   clear space. An earthwork stops where it would have to fill standing water over a thin roof, since
-  it keeps the shore by default, and where water touches an opening.
+  it keeps the shore by default, and where water touches a kept cell.
 * Trees over the box go by
   [Earthworks' rules](https://github.com/AssemblyEngineers/assembly-earthworks#landscape-work).
 

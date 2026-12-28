@@ -375,25 +375,16 @@ final class TunnelRows {
     return thin;
   }
 
-  /// The cells of a listed column that an earthwork could not keep as its opening: a clear cell
-  /// outside the opening, an opening or a roof under two blocks high, and, of a column that asks
-  /// for nothing too, anything that the tunnel's own plan leaves in the clear space that is no air
-  /// and none of the tunnel's. A cell that the tunnel clears counts as air, whatever an earthwork
-  /// plans into it.
+  /// Checks the uppermost room of each listed column. The clear space check already looks at all
+  /// passes, including those beneath the upper room.
   private static List<Position> unopened(CheckCells cells) {
     Map<Position, CheckBore.Covered> asks = asks(cells);
     var unopened = new TreeSet<Position>();
-    for (Position at : clear(cells)) {
-      CheckBore.Covered ask = asks.get(new Position(at.x(), 0, at.z()));
-      if (ask != null && ask.asks() && (at.y() < ask.from() || at.y() > ask.to())) {
-        unopened.add(at);
-      }
-    }
     for (CheckBore.Covered ask : asks.values()) {
       if (ask.from() > ask.to()) {
         continue;
       }
-      if (ask.asks() && (ask.to() - ask.from() < 1 || ask.top() - ask.to() < 2)) {
+      if (ask.asks() && (ask.top() - ask.to() < 2)) {
         unopened.add(new Position(ask.at().x(), ask.from(), ask.at().z()));
       }
       for (long y = ask.from(); y <= ask.to(); y++) {

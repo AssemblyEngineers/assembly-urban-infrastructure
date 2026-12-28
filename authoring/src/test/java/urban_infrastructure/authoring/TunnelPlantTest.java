@@ -12,7 +12,6 @@ import static urban_infrastructure.authoring.TunnelCoverTest.tunnel;
 
 import earthworks.authoring.Formation;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -371,12 +370,7 @@ final class TunnelPlantTest {
         }
       }
       filled.clear();
-      var open = new HashSet<Position>();
-      for (Formation.Opening opening : asked.openings()) {
-        for (long y = opening.fromY(); y <= opening.toY(); y++) {
-          open.add(new Position(opening.x(), y, opening.z()));
-        }
-      }
+      var open = TunnelCoverTest.kept(asked);
       for (Formation.Row row : asked.rows()) {
         long first = Math.max(row.topY(), site.ground.applyAsLong(row.x(), row.z()));
         for (long y = first + 1; y < first + 30; y++) {

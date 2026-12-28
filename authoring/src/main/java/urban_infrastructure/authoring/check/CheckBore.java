@@ -180,15 +180,15 @@ public record CheckBore(
   }
 
   /// One column that asks something of an earthwork or is judged as one that could: every column of
-  /// a covered station, and a column of a bored one close under a road.
+  /// a covered station, and a column of a bored one under a road.
   ///
   /// @param at the column, at height 0
   /// @param top the height of the ground it asks for
-  /// @param from the lowest cell of the opening, above `to` where it asks for none
-  /// @param to the highest cell of the opening
+  /// @param from the lowest cell of the uppermost room, above `to` where there is none
+  /// @param to the highest cell of that room
   /// @param refilled the heights under the ground of the column that the earthwork fills again
   /// @param asks whether it asks for anything. One that does not, such as one whose cover a road
-  ///   completes, has no ground cut over it and no opening.
+  ///   completes, has no ground cut over it.
   /// @param bored whether the station is bored, so that cover which stands there now counts
   public record Covered(
       Position at, long top, long from, long to, List<Long> refilled, boolean asks, boolean bored) {

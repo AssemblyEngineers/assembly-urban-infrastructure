@@ -125,7 +125,8 @@ final class TunnelStructure extends StructureDesign {
   /// The least ground over the lining.
   private final long minCover;
 
-  /// The clear space, empty until the layout is laid.
+  /// The clear space, empty until the layout is laid. Once the site is known, it leaves out the
+  /// blocks of the road that the tunnel carries.
   private List<Position> bore = List.of();
 
   /// The bore, and once the site is known what [TunnelWayIn] finds of the way in at each mouth.
@@ -408,6 +409,13 @@ final class TunnelStructure extends StructureDesign {
     return emptied;
   }
 
+  /// The passage has to stay empty even where it was air before the tunnel came. The earthwork can
+  /// fill that air, so the record holds it too.
+  @Override
+  List<Position> heldEmpty() {
+    return bore;
+  }
+
   /// What the game makes and hardly anybody builds with. The tunnel takes these as it takes rock,
   /// and none of them bears a support.
   @Override
@@ -669,7 +677,7 @@ final class TunnelStructure extends StructureDesign {
     int all = (1 << Formation.Side.values().length) - 1;
     var rows = new HashMap<>(asked.rows());
     rows.values().removeIf(row -> row.faceMask() == all);
-    return new TunnelCover.Asked(rows, asked.openings());
+    return new TunnelCover.Asked(rows, asked.open());
   }
 
   private TunnelApproach.Site site(StructureContext context, TunnelSurvey survey) {
@@ -701,6 +709,12 @@ final class TunnelStructure extends StructureDesign {
   @Override
   protected void claim(StructureFormation formation, TypeLayout layout, Lowered lowered) {
     cover.claim(formation);
+    for (Position at : bore) {
+      var cell = lowered.cells().get(at);
+      if (cell == null || cell.part().isEmpty()) {
+        formation.keepOpen(at);
+      }
+    }
     approach.claim(formation);
   }
 

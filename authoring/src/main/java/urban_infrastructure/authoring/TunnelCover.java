@@ -5,6 +5,7 @@ import earthworks.authoring.Refusal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -17,9 +18,9 @@ import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.StructureMembers;
 
 /// Which stations of a tunnel are covered, and what the columns of those stretches ask of an
-/// earthwork: the height of the ground over each, and the opening over its clear space. A covered
-/// stretch is a box in the ground. The tunnel sets the box, and the earthwork that fits it puts the
-/// ground over the roof.
+/// earthwork: the height of the ground over each, and the cells it keeps open. A covered stretch is
+/// a box in the ground. The tunnel sets the box, and the earthwork that fits it puts the ground
+/// over the roof.
 ///
 /// A column whose cover is there already asks for its ground as it is, and has a face on each side,
 /// so that the earthwork changes nothing beside it. One that lacks cover asks for as much over the
@@ -31,16 +32,14 @@ import urban_infrastructure.StructureMembers;
 /// nothing is said of the ground: a column asks as one with no roadway over it does, but never for
 /// ground that would reach the deck.
 ///
-/// A bored column asks nothing, unless it lies close enough under such a road for the earthwork to
-/// write into it. There it states the ground under the deck and its opening, as the road's ground
-/// is laid with soil and rock that reach down past the roof.
+/// A bored column states no height unless a crossed road asks for the ground there. Every held cell
+/// of the passage stays open, including those beneath the slopes beside a road.
 final class TunnelCover {
   private static final String COVERED = "covered";
 
-  /// How far over the highest cell of a bored column the deck of a road may lie, 15 blocks between
-  /// them, for the column to ask for its ground. The earthwork that lays that ground may write this
-  /// far down: the soil that it lays under a height, and what it raised the ground by.
-  private static final long REACH = 16;
+  /// The existing limit for repeating a road's ground row, measured from the roof to the deck.
+  /// Keeping the passage open does not depend on this distance.
+  private static final long ROAD_ROW_REACH = 16;
 
   private static final String EITHER = "either";
 
@@ -49,8 +48,7 @@ final class TunnelCover {
   /// @param at the column, at height 0
   /// @param top the height of the ground it asks for
   /// @param faced whether the column is cut off from those beside it
-  /// @param from the lowest clear cell, above `to` where the column has none. The check looks at
-  ///   these cells of every column, whether or not it asks anything.
+  /// @param from the lowest cell of the uppermost clear run, above `to` where there is none.
   /// @param to the highest clear cell
   /// @param refilled the heights over the roof that the earthwork fills again, as
   ///   [TunnelSurvey#refills] tells
@@ -66,11 +64,7 @@ final class TunnelCover {
       long to,
       List<Long> refilled,
       boolean asks,
-      boolean bored) {
-    boolean open() {
-      return from <= to;
-    }
-  }
+      boolean bored) {}
 
   /// What one column of a covered stretch comes to.
   ///
@@ -109,31 +103,45 @@ final class TunnelCover {
   /// What the tunnel's last solve asked of an earthwork, by the column at height 0.
   ///
   /// @param rows the height of the ground at each column
-  /// @param openings the cells that the earthwork was to keep empty
-  record Asked(Map<Position, Formation.Row> rows, Map<Position, Formation.Opening> openings) {}
+  /// @param open the cells that the earthwork was to keep empty
+  record Asked(Map<Position, Formation.Row> rows, Map<Position, Set<Long>> open) {}
 
   /// What the formation that the tunnel's last solve saved asks, nothing where there is no
   /// formation that reads.
   static Asked before(Element tunnel) {
     var rows = new HashMap<Position, Formation.Row>();
-    var openings = new HashMap<Position, Formation.Opening>();
+    var open = new HashMap<Position, Set<Long>>();
     var member = StructureMembers.FORMATION.name();
     if (!tunnel.has(member)) {
-      return new Asked(rows, openings);
+      return new Asked(rows, open);
     }
     Formation.Decoded last;
     try {
       last = Formation.decode(tunnel.dataFile(member));
     } catch (IllegalArgumentException damaged) {
-      return new Asked(rows, openings);
+      return new Asked(rows, open);
     }
     for (Formation.Row row : last.rows()) {
       rows.put(new Position(row.x(), 0, row.z()), row);
     }
     for (Formation.Opening opening : last.openings()) {
-      openings.put(new Position(opening.x(), 0, opening.z()), opening);
+      addOpen(open, opening.x(), opening.z(), opening.fromY(), opening.toY());
     }
-    return new Asked(rows, openings);
+    for (Formation.Claim claim : last.claims()) {
+      if (claim.keptOpen()) {
+        addOpen(open, claim.x(), claim.z(), claim.fromY(), claim.toY());
+      }
+    }
+    return new Asked(rows, open);
+  }
+
+  /// A saved opening spans one room. Kept cells may have different originals or belong to separate
+  /// rooms, so retain each height without filling the gap between runs.
+  private static void addOpen(Map<Position, Set<Long>> open, int x, int z, int from, int to) {
+    var heights = open.computeIfAbsent(new Position(x, 0, z), _ -> new HashSet<>());
+    for (long y = from; y <= to; y++) {
+      heights.add(y);
+    }
   }
 
   /// Sorts the stations of a tunnel into bored and covered ones and works out what each covered
@@ -143,7 +151,7 @@ final class TunnelCover {
   /// earthwork put there reads as ground.
   static TunnelCover of(
       TunnelSurvey survey, TunnelProfile natural, String method, long minCover, Asked before) {
-    survey.opened(before.openings());
+    survey.opened(before.open());
     var covered = new boolean[natural.cover().length];
     if (method.equals(COVERED) || method.equals(EITHER)) {
       for (int station = 0; station < covered.length; station++) {
@@ -163,7 +171,7 @@ final class TunnelCover {
         .columns()
         .forEach((column, ends) -> {
           Formation.Row row = before.rows().get(column);
-          if (row == null || ofABoredColumn(survey, row, ends[1], before.openings())) {
+          if (row == null || ofABoredColumn(survey, row, ends[1], before.open())) {
             return;
           }
           int station = survey.stationFromFirst(column);
@@ -226,16 +234,15 @@ final class TunnelCover {
     return new TunnelCover(covered, columns, roofs.keySet(), tops, fitted);
   }
 
-  /// What a bored column asks, with its highest cell: the ground under a road's deck and its
-  /// opening where a road that asks for its ground there lies within [#REACH] over it.
+  /// A bored column asks for the ground under a crossed road's deck where the road stands on its
+  /// ground and the column has a roof over its passage.
   private static Optional<Column> reached(TunnelSurvey survey, Position roof) {
     var column = new Position(roof.x(), 0, roof.z());
     OptionalLong deck = survey.deckOver(column, roof.y());
     List<Long> clear = survey.clearAt(column);
     if (deck.isEmpty()
         || !survey.onGround(column, deck.getAsLong())
-        || deck.getAsLong() - roof.y() > REACH
-        // An earthwork keeps no opening of one block.
+        || deck.getAsLong() - roof.y() > ROAD_ROW_REACH
         || clear.size() < 2
         || clear.getLast() == roof.y()) {
       return Optional.empty();
@@ -244,16 +251,13 @@ final class TunnelCover {
     return Optional.of(column(survey, roof, top, false, refilled(survey, roof, top), true, true));
   }
 
-  /// Whether a row may be of a column that was bored: it has an opening and states the ground under
-  /// a road's deck. A covered station has a row without an opening too, over its walls.
+  /// Whether a row may be of a column that was bored: it has a passage and states the ground under
+  /// a road's deck. A covered station has a row without a passage too, over its walls.
   private static boolean ofABoredColumn(
-      TunnelSurvey survey,
-      Formation.Row row,
-      long roof,
-      Map<Position, Formation.Opening> openings) {
+      TunnelSurvey survey, Formation.Row row, long roof, Map<Position, Set<Long>> open) {
     var column = new Position(row.x(), 0, row.z());
     OptionalLong deck = survey.deckOver(column, roof);
-    return openings.containsKey(column)
+    return open.containsKey(column)
         && deck.isPresent()
         && survey.onGround(column, deck.getAsLong())
         && row.topY() == deck.getAsLong() - 1;
@@ -319,26 +323,19 @@ final class TunnelCover {
       boolean bored) {
     var at = new Position(roof.x(), 0, roof.z());
     List<Long> clear = survey.clearAt(at);
-    long from = clear.isEmpty() ? 1 : clear.getFirst();
-    long to = clear.isEmpty() ? 0 : clear.getLast();
-    return new Column(at, top, faced, from, to, refilled, asks, bored);
-  }
-
-  /// A column that asks nothing, with what an earthwork refills of the cover that it needs.
-  private static Column silent(TunnelSurvey survey, Position roof, long minCover) {
-    var at = new Position(roof.x(), 0, roof.z());
-    List<Long> refilled = refilled(survey, roof, roof.y() + minCover);
-    // Of a column that is clear twice the check gets the upper room, since what lies between the
-    // two
-    // is ground.
-    List<Long> clear = survey.clearAt(at);
     int low = clear.size() - 1;
     while (low > 0 && clear.get(low - 1) == clear.get(low) - 1) {
       low--;
     }
     long from = clear.isEmpty() ? 1 : clear.get(low);
     long to = clear.isEmpty() ? 0 : clear.getLast();
-    return new Column(at, roof.y(), false, from, to, refilled, false, false);
+    return new Column(at, top, faced, from, to, refilled, asks, bored);
+  }
+
+  /// A column that asks nothing, with what an earthwork refills of the cover that it needs.
+  private static Column silent(TunnelSurvey survey, Position roof, long minCover) {
+    return column(
+        survey, roof, roof.y(), false, refilled(survey, roof, roof.y() + minCover), false, false);
   }
 
   /// The heights over a roof, up to a height, that an earthwork fills again.
@@ -368,7 +365,7 @@ final class TunnelCover {
   /// Whether the tunnel gives up the plant that has a half in a cell which it does not set, as it
   /// does in every column of a covered station. A half over the roof or under the floor is where an
   /// earthwork puts the ground. A half in the clear space has the other one in the floor or the
-  /// roof, and an earthwork takes no plant into an opening of which the tunnel claims a part.
+  /// roof, and an earthwork takes no plant into a passage of which the tunnel claims a part.
   boolean givesUp(Position half) {
     return footprint.contains(new Position(half.x(), 0, half.z()));
   }
@@ -394,23 +391,11 @@ final class TunnelCover {
     return new TunnelProfile(cover, at, under);
   }
 
-  /// Stops where a column needs more than one opening, which Earthworks does not keep, or ground
-  /// above the top of the site.
+  /// Stops where a column needs ground above the top of the site.
   ///
   /// @throws Refusal naming the column
   void require(String subject, TunnelSurvey survey, StructureLine line) {
     for (Column column : columns) {
-      List<Long> clear = survey.clearAt(column.at());
-      if (column.asks() && column.open() && clear.size() != column.to() - column.from() + 1) {
-        var at = new Position(column.at().x(), column.from(), column.at().z());
-        String reason =
-            subject
-                + " is clear twice in the column at "
-                + StructureBlocks.told(at)
-                + ", with something of its own between the two, and an earthwork keeps one opening"
-                + " in a column. Move the line so that it does not pass over itself.";
-        throw new Refusal(reason, new Box(at, at)).at(line.source());
-      }
       if (column.top() > survey.top()) {
         var at = new Position(column.at().x(), survey.top(), column.at().z());
         String reason =
@@ -437,9 +422,6 @@ final class TunnelCover {
         formation.face(x, z, top, Formation.Side.EAST);
         formation.face(x, z, top, Formation.Side.NORTH);
         formation.face(x, z, top, Formation.Side.SOUTH);
-      }
-      if (column.open()) {
-        formation.opening(x, z, Math.toIntExact(column.from()), Math.toIntExact(column.to()));
       }
     }
   }

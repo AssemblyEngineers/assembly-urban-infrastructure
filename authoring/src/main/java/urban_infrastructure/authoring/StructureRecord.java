@@ -138,8 +138,8 @@ final class StructureRecord {
   /// read. The cells of its runs are not among them.
   private final Set<Position> partCells;
 
-  /// The cells that this solve sets a block in or clears.
-  private final Set<Position> set = new HashSet<>();
+  /// The cells this solve writes or removes. Only writes hold the cell for the earthwork.
+  private final Map<Position, Boolean> set = new HashMap<>();
 
   /// The cells that held a half of a plant which this solve or an earlier one gave up.
   private final Set<Position> halvesGivenUp = new HashSet<>();
@@ -644,7 +644,7 @@ final class StructureRecord {
             .map(GroundHistory.Restoration::cell)
             .collect(Collectors.toSet());
     return filled.keySet().stream()
-        .filter(at -> flows(filled.get(at)) && !set.contains(at) && !given.contains(at))
+        .filter(at -> flows(filled.get(at)) && !set.containsKey(at) && !given.contains(at))
         .filter(at -> SupportBlocks.AIR.contains(history.originalBlock(at)))
         .map(at -> {
           var air = new BlockState(history.originalBlock(at), Map.of());
@@ -1065,6 +1065,10 @@ final class StructureRecord {
       for (long y = claim.fromY(); y <= claim.toY(); y++) {
         var at = new Position(claim.x(), y, claim.z());
         originals.put(at, claim.original());
+        // A passage already empty before the build gives no evidence of an unfinished plan.
+        if (claim.keptOpen() && SupportBlocks.AIR.contains(claim.original().block())) {
+          continue;
+        }
         if (claim.holding() == Formation.Holding.HELD) {
           cells.add(at);
         }
@@ -1236,7 +1240,7 @@ final class StructureRecord {
   ///
   /// @throws earthworks.authoring.Refusal when the cell may not be written
   void write(Position at, BlockState state) {
-    set.add(at);
+    set.put(at, true);
     // Shown the ground, the history would take the water still here at the next solve for a change.
     if (recalled.contains(at)) {
       shown.remove(at);
@@ -1248,9 +1252,14 @@ final class StructureRecord {
     }
   }
 
+  /// Whether this solve holds the cell, including a write of air.
+  boolean holds(Position at) {
+    return set.getOrDefault(at, false);
+  }
+
   /// Tells the record that the plan clears a cell, which it does not give back.
   void remove(Position at) {
-    set.add(at);
+    set.putIfAbsent(at, false);
     history.noteRemoval(at);
   }
 
@@ -1286,7 +1295,7 @@ final class StructureRecord {
   /// history is shown that ground, so it would take the cell for restored already.
   private List<GroundHistory.Restoration> writeGroundThatWaterTook() {
     return filled.keySet().stream()
-        .filter(at -> !set.contains(at) && !givesWay(history.originalBlock(at)))
+        .filter(at -> !set.containsKey(at) && !givesWay(history.originalBlock(at)))
         .map(at -> {
           BlockState first = originals.get(at);
           history.write(at, first);

@@ -1,6 +1,5 @@
 package urban_infrastructure.authoring;
 
-import earthworks.authoring.Formation;
 import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
 import java.util.ArrayList;
@@ -58,7 +57,7 @@ final class TunnelSurvey {
   private final Map<Position, Integer> stations;
 
   /// The cells of each column that the last solve asked an earthwork to keep empty.
-  private Map<Position, Formation.Opening> opened = Map.of();
+  private Map<Position, Set<Long>> opened = Map.of();
 
   /// The blocks of each crossed roadway's surface, built or not.
   private final Set<Position> planned = new HashSet<>();
@@ -163,7 +162,7 @@ final class TunnelSurvey {
   }
 
   /// Tells what the last solve asked an earthwork to keep empty.
-  void opened(Map<Position, Formation.Opening> last) {
+  void opened(Map<Position, Set<Long>> last) {
     opened = last;
   }
 
@@ -209,8 +208,7 @@ final class TunnelSurvey {
     if (context.block(at).filter(CheckBore::loose).isEmpty()) {
       return false;
     }
-    Formation.Opening last = opened.get(column(at));
-    return record.owns(at) || last != null && last.fromY() <= at.y() && at.y() <= last.toY();
+    return record.owns(at) || opened.getOrDefault(column(at), Set.of()).contains(at.y());
   }
 
   /// How many solid blocks lie on each other directly over a height in a column once an earthwork

@@ -480,18 +480,18 @@ final class TunnelRowsTest {
   }
 
   @Test
-  void aClearCellOutsideTheOpeningFailsIt() {
+  void theCheckLooksAtEachRoomIndependently() {
     TunnelRowsTest test = tunnel().ground(16).cover(16);
     test.covered.put(at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 16, 10, 11));
 
-    assertOnly(test.check(), "opening_kept", at(5, 12, 0));
+    assertFalse(failed(test.check()).containsKey("opening_kept"));
   }
 
   @Test
-  void anOpeningOfOneBlockOrARoofOfOneFailsIt() {
+  void aSingleClearCellIsAllowedButARoofOfOneFailsIt() {
     TunnelRowsTest low = tunnel().ground(16).cover(16);
     low.covered.put(at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 16, 12, 12));
-    assertEquals(Set.of("opening_kept"), failed(low.check()).keySet());
+    assertFalse(failed(low.check()).containsKey("opening_kept"));
 
     TunnelRowsTest roof = tunnel().ground(16).cover(16);
     roof.covered.put(at(5, 0, 0), new CheckBore.Covered(at(5, 0, 0), 13, 10, 12));

@@ -698,7 +698,11 @@ final class TunnelSolverTest {
     site.bridge.put("from", 10L);
     site.bridge.put("to", 45L);
 
-    solved(site);
+    var open = TunnelCoverTest.kept(TunnelCoverTest.formation(solved(site)));
+
+    assertTrue(open.contains(new Position(25, 57, 3)));
+    assertTrue(!open.contains(new Position(25, 53, 3)));
+    assertTrue(!open.contains(new Position(39, 56, 7)));
   }
 
   /// The clear space at this mouth is a stair, some of whose blocks lie behind the end.

@@ -1038,23 +1038,36 @@ def bored_between_two_covered_ends(runtime, target):
     print("covered both ends of a tunnel that is bored under a hill, with an earthwork at each")
 
 
-def one_opening_in_a_column(runtime, target):
-    """An earthwork that fits a covered tunnel and a second that crosses over it stops at
-    Earthworks' one opening in a column."""
-    def deep(land):
-        land.ground(lambda x, z: -22, lambda x, z: -30)
+def stacked_tunnels(with_road, runtime, target):
+    """One earthwork fits two crossing bores. Neither fills the ground between the rooms."""
+    from fixture_tunnel_roads import road
 
-    lower = tunnel(((4, -50, 24), (59, -50, 24)), "type = std_covered")
-    over = tunnel(((30, -36, 4), (30, -36, 44)), "type = std_covered").replace("tube", "over")
+    def deep(land):
+        land.ground(lambda x, z: -27, lambda x, z: -32)
+
+    crosses = ("crosses = [road]",) if with_road else ()
+    lower = tunnel(((4, -55, 24), (59, -55, 24)), "type = std_covered", *crosses)
+    upper = tunnel(((30, -39, 4), (30, -39, 44)), "type = std_covered", *crosses)
     with private_site(target) as site:
-        ground = Ground(runtime, site, deep)
+        ground = Ground(runtime, site, deep, uses=ROADS)
+        fits = ("tube", "over")
+        if with_road:
+            ground.write(road().replace("-29", "-26"), "road.ae")
+            fits += ("road",)
         ground.write(lower)
+        ground.write(upper.replace("tube", "over"), "over.ae")
+        ground.write(earthwork(fits=fits), "grade.ae")
         ground.accept()
-        ground.write(over, "over.ae")
+        ground.build(notices=FILLED)
+        now = ground.now()
+        for x in range(28, 33):
+            for z in range(22, 27):
+                for line in (-55, -39):
+                    assert not any((x, line + up, z) in now for up in range(1, 8)), (x, z, line)
+                assert (x, -43, z) in now
         ground.accept()
-        ground.stops(earthwork(fits=("tube", "over")), "conflicts with an earlier opening",
-                     name="grade.ae")
-    print("stopped a second tunnel over a first at Earthworks' one opening in a column")
+        assert ground.plan(notices=FILLED) == {}
+    print("built two crossing tunnels", "under a road" if with_road else "on their own")
 
 
 def a_covered_road(runtime, target):
@@ -1701,7 +1714,8 @@ TUNNEL_CHECKS = (
     hillside_of_tall_plants,
     bored_between_two_covered_ends,
     parts_in_a_bore_leave_its_tunnel_solvable,
-    one_opening_in_a_column,
+    functools.partial(stacked_tunnels, False),
+    functools.partial(stacked_tunnels, True),
     a_covered_road,
     water_over_a_box,
     *(functools.partial(a_bored_line, shape) for shape in LINES),

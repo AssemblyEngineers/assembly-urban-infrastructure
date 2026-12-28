@@ -1146,7 +1146,7 @@ and floor of two, with a rib every 6 blocks and a light set into the roof every 
 | `guides`, `points`, `sections`, `braces`, `slots` | Records | None | As for a bridge, with the differences below |
 
 A tunnel can give `min_cover` itself, and its own value wins. Neither may be below 2, since
-Earthworks stops on a thinner roof over an opening. A tunnel can give `clear_width` the same way.
+the tunnel checks for at least two blocks above the passage where it asks for ground. A tunnel can give `clear_width` the same way.
 
 The ground over the roof of a bore is the first run of at least `min_cover` solid blocks on each
 other over its lining, or the longest run where none is that long. Air, plants and what grows in a dry

@@ -111,9 +111,52 @@ def under_a_bridge(runtime, target):
     print("covered a tunnel under a bridge")
 
 
-# README.md says what these leave out: an embankment solved together with its tunnel, and the slopes
-# beside a road over an `either_way` tunnel.
+def embankment(case, order, runtime, target):
+    """Check both orders of construction and one solve of the whole site. At the base, the raised
+    roads put 20 and 10 stones into the bore. The fill over the gully put 220 there."""
+    rise, soil, line, slope = {
+        "one": (1, 5, -42, "1/3"),
+        "two": (2, 6, -43, 1),
+        "gully": (1, 5, -47, "1/3"),
+    }[case]
+
+    def surface(x, z):
+        dip = 0
+        if case == "gully":
+            dip = min(5, max(0, (27 - abs(x - ROAD_X)) // 3), min(z, 47 - z) // 3)
+        return DECK - 1 - rise - dip
+
+    def rock(x, z):
+        distance = abs(x - ROAD_X)
+        extra = 0
+        if case == "one" and distance > 2:
+            extra = 1
+        if case == "gully" and 3 <= distance <= 8:
+            extra = 2
+        return surface(x, z) - soil - extra
+
+    with private_site(target) as site:
+        ground = Ground(runtime, site, lambda land: land.ground(surface, rock), uses=ROADS)
+        bore = design(line, "std_bored")
+        if order == "tunnel first":
+            ground.write(bore.replace("  crosses = [road]\n", ""))
+            ground.accept()
+            ground.build()
+        ground.write(road("fill = 10"), "road.ae")
+        if order == "road first":
+            ground.write(earthwork(fits=("road",), fill=slope), "grade.ae")
+            ground.accept()
+            ground.build(notices=FILLED)
+        ground.write(bore)
+        ground.write(earthwork(fits=("tube", "road"), fill=slope), "grade.ae")
+        settle(ground, (case, order), line)
+    print("kept the bore clear under an embankment", case, order)
+
+
 ROAD_TUNNEL_CHECKS = (
+    *(functools.partial(embankment, case, order)
+      for case in ("one", "two", "gully")
+      for order in ("tunnel first", "road first", "together")),
     functools.partial(under_a_road, "std_covered"),
     functools.partial(under_a_road, "either_way"),
     under_a_bridge,

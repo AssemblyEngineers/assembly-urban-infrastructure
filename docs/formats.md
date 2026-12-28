@@ -26,7 +26,9 @@ both.
 The published Earthworks 0.1.6 reads AEFM versions 1 to 4. Version 3 is for claims, and version 4 for
 claims on cells that are cleared or kept open. A bridge claims the cells it fills, those it clears
 and those it gives back, so its formation is version 4 where it clears a cell of the ground and
-version 3 elsewhere. A formation without a claim is version 1, or 2 when it has an opening.
+version 3 elsewhere. A tunnel writes version 4 for the cells it keeps open, and reads the openings
+of earlier formations when it works out the cover of its last build. A formation without a claim is
+version 1, or 2 when it has an opening.
 
 A bridge also keeps the ground it covered, in Earthworks' store format. The store is bound to the
 solved file by digest, so the two are accepted, restored and removed together.

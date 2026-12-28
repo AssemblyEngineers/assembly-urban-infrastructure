@@ -108,6 +108,8 @@ final class TunnelPortalSolveTest {
       site.ground = (x, _) -> Math.clamp(64 + x, 64, 90);
       Solution first = solved(site);
       assertTrue(first.summary().contains("The near portal stands at station"), first.summary());
+      var open = TunnelCoverTest.kept(formation(first));
+      assertTrue(open.stream().noneMatch(at -> at.x() == 0));
       site.build(accept(site, first));
       cut(site, formation(first));
       Map<Position, String> built = site.changes();
@@ -906,7 +908,7 @@ final class TunnelPortalSolveTest {
 
   private static String asked(Solution solution) {
     Formation.Decoded asked = formation(solution);
-    return asked.rows() + " " + asked.openings();
+    return asked.rows() + " " + TunnelCoverTest.kept(asked).stream().sorted().toList();
   }
 
   private static Solution solved(BridgeSite site) {

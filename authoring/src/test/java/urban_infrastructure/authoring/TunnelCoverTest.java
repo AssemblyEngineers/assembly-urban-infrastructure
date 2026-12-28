@@ -9,9 +9,11 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.assemblyengine.authoring.api.Outcome;
 import org.assemblyengine.authoring.api.Solution;
@@ -51,10 +53,10 @@ final class TunnelCoverTest {
     assertEquals((END + 1) * 7, asked.rows().size());
     assertTrue(asked.rows().stream().allMatch(row -> row.topY() == 75 && row.faceMask() == 0));
     assertTrue(asked.rows().stream().allMatch(row -> row.clearAbove() == 0));
-    assertEquals((END + 1) * 5, asked.openings().size());
-    assertTrue(
-        asked.openings().stream()
-            .allMatch(opening -> opening.fromY() == 65 && opening.toY() == 71));
+    assertEquals(List.of(), asked.openings());
+    assertEquals(4, solution.others().getFirst().data().get(4));
+    assertEquals((END + 1) * 5 * 7, kept(asked).size());
+    assertTrue(kept(asked).stream().allMatch(at -> at.y() >= 65 && at.y() <= 71));
     assertTrue(
         solution.summary().startsWith("A covered tunnel of std_covered, 41 blocks long."),
         solution.summary());
@@ -108,7 +110,7 @@ final class TunnelCoverTest {
     Formation.Decoded asked = formation(solution);
     assertTrue(asked.rows().stream().allMatch(row -> row.x() < 20 && row.topY() == 75));
     assertEquals(20 * 7, asked.rows().size());
-    assertEquals(20 * 5, asked.openings().size());
+    assertEquals((END + 1) * 5 * 7, kept(asked).size());
   }
 
   @Test
@@ -117,6 +119,7 @@ final class TunnelCoverTest {
 
     assertTrue(solution.summary().startsWith("A bored tunnel of both"), solution.summary());
     assertEquals(List.of(), formation(solution).rows());
+    assertEquals((END + 1) * 5 * 7, kept(formation(solution)).size());
   }
 
   @Test
@@ -302,7 +305,7 @@ final class TunnelCoverTest {
     files.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
   }
 
-  /// The tunnel states what the road states, with its own opening, before the ground under the road
+  /// The tunnel states what the road states, with its own passage, before the ground under the road
   /// is there and after, so that no earthwork lays the road's ground into its clear space.
   @Test
   void aColumnUnderARoadThatStandsAsksTheSameBeforeAndAfterTheGroundIsThere() {
@@ -316,9 +319,9 @@ final class TunnelCoverTest {
     assertTrue(
         before.rows().stream().filter(row -> row.x() == 30).allMatch(row -> row.faceMask() == 0));
     assertEquals(
-        5,
-        before.openings().stream()
-            .filter(opening -> opening.x() == 30 && opening.fromY() == 65 && opening.toY() == 71)
+        5 * 7,
+        kept(before).stream()
+            .filter(opening -> opening.x() == 30 && opening.y() >= 65 && opening.y() <= 71)
             .count());
 
     site.ground = (_, _) -> 74;
@@ -327,8 +330,8 @@ final class TunnelCoverTest {
         before.rows().stream().filter(row -> row.x() == 30).toList(),
         after.rows().stream().filter(row -> row.x() == 30).toList());
     assertEquals(
-        before.openings().stream().filter(opening -> opening.x() == 30).toList(),
-        after.openings().stream().filter(opening -> opening.x() == 30).toList());
+        kept(before).stream().filter(opening -> opening.x() == 30).sorted().toList(),
+        kept(after).stream().filter(opening -> opening.x() == 30).sorted().toList());
 
     crossing(site, 74);
     standing(site, 74);
@@ -413,13 +416,13 @@ final class TunnelCoverTest {
     site.ground = (_, _) -> 75;
     Formation.Decoded after = formation(solved(site));
     assertEquals(before.rows(), after.rows());
-    assertEquals(before.openings(), after.openings());
+    assertEquals(kept(before), kept(after));
 
     // Ground that reaches the deck is not asked for, whoever put it there.
     crossing(site, 76);
     after = formation(solved(site));
     assertTrue(after.rows().stream().noneMatch(row -> row.x() == 30));
-    assertTrue(after.openings().stream().noneMatch(opening -> opening.x() == 30));
+    assertTrue(kept(after).stream().anyMatch(at -> at.x() == 30));
 
     // Here the least cover would reach the deck, so it cannot be made up.
     crossing(site, 75);
@@ -427,8 +430,7 @@ final class TunnelCoverTest {
     assertStops(site, "has 0 blocks of ground over its lining at station 30", "path");
   }
 
-  /// The earthwork that lays a road's ground writes under it, so a bored column close under the
-  /// road states the ground there and its opening, and stays bored. One far under it asks nothing.
+  /// The road row has its original reach. The passage stays open at any depth.
   @Test
   void aBoredColumnCloseUnderARoadThatStandsKeepsItsGroundOutOfTheClearSpace() {
     BridgeSite site = either(tunnel("both", 88));
@@ -441,9 +443,9 @@ final class TunnelCoverTest {
     assertEquals(Map.of(88, 5L), tops(asked));
     assertTrue(asked.rows().stream().allMatch(row -> row.x() == 30 && row.faceMask() == 0));
     assertEquals(
-        5,
-        asked.openings().stream()
-            .filter(opening -> opening.fromY() == 65 && opening.toY() == 71)
+        5 * 7,
+        kept(asked).stream()
+            .filter(opening -> opening.x() == 30 && opening.y() >= 65 && opening.y() <= 71)
             .count());
     site.build(accept(site, first));
     assertEquals(asked(first), asked(solved(site)));
@@ -451,7 +453,42 @@ final class TunnelCoverTest {
     BridgeSite deeper = either(tunnel("both", 89));
     crossing(deeper, 90);
     standing(deeper, 90);
-    assertEquals(List.of(), formation(solved(deeper)).rows());
+    Formation.Decoded deep = formation(solved(deeper));
+    assertEquals(List.of(), deep.rows());
+    assertEquals((END + 1) * 5 * 7, kept(deep).size());
+  }
+
+  /// Rebuilds a saved formation with the openings an older tunnel wrote. Its store and solved file
+  /// still describe the same built tunnel.
+  @Test
+  void anEarlierOpeningUnderARoadStillReadsAsBored() throws IOException {
+    BridgeSite site = either(tunnel("both", 88));
+    crossing(site, 89);
+    standing(site, 89);
+    Solution first = solved(site);
+    site.build(accept(site, first));
+    var old = Formation.builder();
+    for (Formation.Row row : formation(first).rows()) {
+      old.column(row.x(), row.z(), row.topY(), row.clearAbove());
+      old.opening(row.x(), row.z(), 65, 71);
+    }
+    for (Formation.Claim claim : formation(first).claims()) {
+      if (claim.keptOpen()) {
+        old.clear(claim.x(), claim.z(), claim.fromY(), claim.toY(), claim.original());
+      } else {
+        old.hold(claim.x(), claim.z(), claim.fromY(), claim.toY(), claim.original());
+      }
+    }
+    var bytes = new ByteArrayOutputStream();
+    old.writeTo(bytes);
+    site.files.put("formation", ByteBuffer.wrap(bytes.toByteArray()));
+
+    Solution next = solved(site);
+
+    assertTrue(next.summary().startsWith("A bored tunnel of both"), next.summary());
+    assertEquals(asked(first), asked(next));
+    assertTrue(formation(next).openings().isEmpty());
+    assertEquals(List.of(), accept(site, next).cells());
   }
 
   /// A road over a bore makes its columns ask for the ground, which takes nothing from the cover
@@ -472,7 +509,7 @@ final class TunnelCoverTest {
       }
 
       Solution first = solved(site);
-      assertEquals(5, formation(first).openings().size(), cave.toString());
+      assertTrue(formation(first).openings().isEmpty(), cave.toString());
       site.build(accept(site, first));
       earthwork(site, formation(first));
       assertEquals(asked(first), asked(solved(site)), cave.toString());
@@ -666,7 +703,7 @@ final class TunnelCoverTest {
   }
 
   @Test
-  void aLineThatPassesOverItselfStops() {
+  void aLineThatPassesOverItselfKeepsBothRoomsOpen() {
     // Without lamps, which the roof of a climbing line cannot take.
     BridgeSite site = tunnel("unlit", 120);
     site.types += type("unlit", "covered", "");
@@ -680,7 +717,11 @@ final class TunnelCoverTest {
             new Position(20, 60, -20)));
     site.bridge.put("max_grade", new Rational(1, 1));
 
-    assertStops(site, "an earthwork keeps one opening in a column", "path");
+    var open = kept(formation(solved(site)));
+
+    assertTrue(open.contains(new Position(20, 41, 0)));
+    assertTrue(open.contains(new Position(20, 61, 0)));
+    assertTrue(!open.contains(new Position(20, 50, 0)));
   }
 
   /// Tunnels over rough ground with holes under its surface, each with its own method, cover and
@@ -802,8 +843,8 @@ final class TunnelCoverTest {
     site.ground = (x, z) -> heights.getOrDefault(new Position(x, 0, z), base);
   }
 
-  /// Holds the rows and openings of a solve against the blocks of the site: a covered station has a
-  /// row in each column of the box, its height is no less than the ground and makes up the cover,
+  /// Holds the rows and kept cells of a solve against the blocks of the site: a covered station has
+  /// a row in each column of the box, its height is no less than the ground and makes up the cover,
   /// and a bored station has the cover that stands there.
   private static void requireAsked(
       BridgeSite site,
@@ -814,8 +855,7 @@ final class TunnelCoverTest {
       String told) {
     var rows = new HashMap<Position, Formation.Row>();
     asked.rows().forEach(row -> rows.put(new Position(row.x(), 0, row.z()), row));
-    var open = new HashMap<Position, Formation.Opening>();
-    asked.openings().forEach(one -> open.put(new Position(one.x(), 0, one.z()), one));
+    var open = kept(asked);
     for (long x = 0; x <= END; x++) {
       boolean station = rows.containsKey(new Position(x, 0, 0));
       assertEquals(coveredAt(site, x, half, minCover, covered), station, told + " at " + x);
@@ -829,10 +869,11 @@ final class TunnelCoverTest {
         long top = rows.get(column).topY();
         assertTrue(top >= surface(site, x, z), told + " at " + column);
         assertTrue(run >= minCover || top - 73 >= minCover, told + " at " + column);
-        assertEquals(Math.abs(z) <= half, open.containsKey(column), told);
         if (Math.abs(z) <= half) {
-          assertEquals(65, open.get(column).fromY(), told);
-          assertEquals(71, open.get(column).toY(), told);
+          for (long y = 65; y <= 71; y++) {
+            var at = new Position(x, y, z);
+            assertTrue(open.contains(at), told);
+          }
         }
       }
     }
@@ -884,10 +925,23 @@ final class TunnelCoverTest {
     return Formation.decode(solution.others().getFirst().data());
   }
 
-  /// The rows and openings of a solve's formation, without its claims, which a build changes.
+  /// The cells kept open, regardless of how the original blocks split the claims into runs.
+  static Set<Position> kept(Formation.Decoded asked) {
+    var open = new HashSet<Position>();
+    for (Formation.Claim claim : asked.claims()) {
+      if (claim.keptOpen()) {
+        for (long y = claim.fromY(); y <= claim.toY(); y++) {
+          open.add(new Position(claim.x(), y, claim.z()));
+        }
+      }
+    }
+    return open;
+  }
+
+  /// The rows and kept cells of a solve, without the other claims.
   static String asked(Solution solution) {
     Formation.Decoded asked = formation(solution);
-    return asked.rows() + " " + asked.openings();
+    return asked.rows() + " " + kept(asked).stream().sorted().toList();
   }
 
   private static Solution solved(BridgeSite site) {
