@@ -183,7 +183,7 @@ final class CopyExamplesTest {
   void distantRidgesDoNotEncloseTheSpan() {
     var site = new SurveySite().fill(box(0, -8, -8, 40, 0, 8), "stone")
         .fill(box(0, 8, -2, 40, 8, 2), "smooth_stone");
-    for (int x : List.of(13, 26)) {
+    for (int x : List.of(0, 13, 26, 39)) {
       site.fill(box(x, 1, -1, x + 1, 7, 0), "stone_bricks");
     }
     for (int z : List.of(-7, 7)) {
@@ -194,5 +194,21 @@ final class CopyExamplesTest {
 
     assertInstanceOf(SurveyProposal.class, guessed, guessed::toString);
     org.junit.jupiter.api.Assertions.assertEquals(site.setting("kind", "bridge").survey(), guessed);
+  }
+
+  @Test
+  void aStopAtAnEnclosedRoofGivesTheFloorHintOnce() throws IOException {
+    var site = example("tools-earth-cabin")
+        .fill(box(32, 67, 138, 32, 68, 138), "cobblestone")
+        .bounded(box(0, 69, 120, 60, 100, 160))
+        .surveyed(box(30, 69, 136, 42, 85, 148));
+
+    var result = site.survey();
+
+    var reason = assertInstanceOf(Stopped.class, result, result::toString).summary();
+    assertTrue(reason.contains("enclosed building"), reason);
+    assertTrue(reason.contains("The floor of the box cuts"), reason);
+    org.junit.jupiter.api.Assertions.assertEquals(reason.indexOf("The floor of the box cuts"),
+        reason.lastIndexOf("The floor of the box cuts"), reason);
   }
 }

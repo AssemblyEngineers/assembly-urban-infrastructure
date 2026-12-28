@@ -13,8 +13,7 @@ final class BridgeEvidence {
 
   /// A room or a bore can be covered by a layer much wider than the space under it. Look from the
   /// center, below the built roof, along both sides of the space, rather than from its overhang.
-  static boolean enclosed(Shape shape, BoxReader.Read read, Box box) {
-    var scene = read.scene();
+  static boolean enclosed(Shape shape, Scene scene, Box box) {
     var reading = shape.reading();
     int enclosed = 0;
     int buried = 0;
@@ -31,10 +30,12 @@ final class BridgeEvidence {
       int width = Math.max(8, shape.deck().width());
       var left = side(scene, below, reading.course().eastward(), -1, width);
       var right = side(scene, below, reading.course().eastward(), 1, width);
-      if (left != Ground.OPEN && right != Ground.OPEN) {
+      var above = new Position(center.x(), center.y() + 1, center.z());
+      boolean covered = ground(scene.world().apply(above));
+      // A ridge beyond a deck's edge is a boundary only where the ground covers the roof.
+      if (left != Ground.OPEN && right != Ground.OPEN && (covered || !ground(left) && !ground(right))) {
         enclosed++;
-        var above = new Position(center.x(), center.y() + 1, center.z());
-        if (ground(scene.world().apply(above))) {
+        if (covered) {
           buried++;
         }
       }
@@ -46,13 +47,13 @@ final class BridgeEvidence {
       throw new Unreadable(
           "The box holds what looks like a tunnel. The space under the roof"
               + " is enclosed in the ground. Copy style copies bridges and walls so far."
-              + " To read a bridge here, give kind = bridge." + read.hints(),
+              + " To read a bridge here, give kind = bridge.",
           box);
     }
     if (closed(scene, reading, 0, -1) && closed(scene, reading, shape.length(), 1)) {
       throw new Unreadable(
           "The box holds an enclosed building. Look for a bridge, wall or tunnel."
-              + " If the roof is a deck, give kind = bridge." + read.hints(),
+              + " If the roof is a deck, give kind = bridge.",
           box);
     }
     return true;

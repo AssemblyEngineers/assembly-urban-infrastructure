@@ -109,9 +109,11 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
     long left = Tally.most(rows.values().stream().map(row -> row.getMin()).toList());
     long right = Tally.most(rows.values().stream().map(row -> row.getMax()).toList());
     long center = left + (right - left) / 2;
-    var along = rows.entrySet().stream()
-        .filter(row -> row.getValue().getMin() <= center && row.getValue().getMax() >= center)
-        .mapToLong(java.util.Map.Entry::getKey).summaryStatistics();
+    var along =
+        rows.entrySet().stream()
+            .filter(row -> row.getValue().getMin() <= center && row.getValue().getMax() >= center)
+            .mapToLong(java.util.Map.Entry::getKey)
+            .summaryStatistics();
     return new Span(along.getMin(), along.getMax(), left, right);
   }
 

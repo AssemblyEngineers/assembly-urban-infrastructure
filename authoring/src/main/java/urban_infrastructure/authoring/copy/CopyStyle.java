@@ -102,7 +102,7 @@ public final class CopyStyle {
       shape = Shape.of(scene, watch);
       enclosed =
           !problem.settings().has(KIND)
-              && BridgeEvidence.enclosed(shape, read, problem.boxes().getFirst());
+              && BridgeEvidence.enclosed(shape, scene, problem.boxes().getFirst());
       text = BridgeProposal.write(shape, name, scene.usual());
     } catch (Unreadable unreadable) {
       if (!problem.settings().has(KIND) && unreadable.getMessage().contains("lies on the ground")) {
