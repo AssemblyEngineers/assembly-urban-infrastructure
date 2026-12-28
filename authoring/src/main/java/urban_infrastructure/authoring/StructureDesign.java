@@ -205,6 +205,12 @@ public abstract class StructureDesign {
     return "Move the " + word() + (part ? ", or use a kit of full blocks." : ".");
   }
 
+  /// Whether an element that is applied with the structure fills a cell, as a dam fills the cells
+  /// beside its spillway.
+  boolean filledByAnother(Position at) {
+    return false;
+  }
+
   /// Whether game water is meant to run through the structure once it is built. A source that stood
   /// before it in a cell where water now flows is then given back.
   boolean hasWaterway() {

@@ -512,6 +512,63 @@ def a_spillway_taken_out_closes_its_dam(runtime, target):
         assert not wrong, (len(wrong), [(at, closed.get(at), now.get(at)) for at in wrong[:8]])
 
 
+def a_spillway_in_a_standing_lake(runtime, target):
+    """A dam and its spillway are built at once, partly in a lake of the world. The first plan leaves
+    no source on the crest that the dam cuts off, so once the water has run the next plan writes
+    nothing. Taking both out gives the lake back."""
+    gate = CASES["spillway"]
+
+    def lake(land):
+        land.water((16, 27), (20, 28), 0, lambda _x, _z: -3)
+        land.fill((31, 46), (-1, 4), (14, 34), block("sand"))
+        land.water((31, 45), (19, 29), 4, lambda _x, _z: 0)
+
+    capture, _ = shaped((4, 3), valley, lake)
+    battered = (
+        "wall_type lipped {\n  part = wall\n  thick = 3\n  batter = 1/2\n  batter_back = 0\n"
+        "  top = line\n  coping = coping\n  coping_out = 1\n  footing = footing\n"
+        "  footing_out = 1\n  footing_deep = 2\n  returns = 0\n  holds = water\n}\n"
+    )
+    for before, kit in (("", "std_dam"), (battered, "lipped")):
+        both = before + (
+            "wall dam {\n  path = [[30, 5, 14], [30, 5, 34]]\n"
+            f"  type = {kit}\n  water_level = 4\n}}\n"
+            "weir spill {\n  path = [[40, 4, 24], [24, 0, 24]]\n  dam = dam\n}\n"
+        )
+        with private_site(target) as site:
+            for each in gate.designs:
+                shutil.copyfile(each, site / each.name)
+            case = Wet(runtime / "ae", site, capture, ((0, -64, 0), gate.box[1]))
+            start = case.now()
+            case.write("dam.ae", both, ("dam", "spill"))
+            case.solve()
+            applied(case, CUTS)
+            ran = flooded(case.now(), gate.box)
+            assert ran and 0 not in ran.values(), (kit, sorted(ran.items())[:8])
+            running = {
+                at: {"block": WATER, "properties": {"level": str(level)}}
+                for at, level in ran.items()
+            }
+            case.inputs = with_hand_built(site, case.inputs, running)
+            case.solve()
+            assert case.plan(CUTS) == {}, kit
+
+            gone = both
+            for element in ("wall dam {\n", "weir spill {\n"):
+                gone = gone.replace(element, element + "  remove = yes\n")
+            case.write("dam.ae", gone, ("dam", "spill"))
+            case.solve()
+            applied(case, CUTS)
+            now = case.now()
+            wrong = sorted(
+                at
+                for at in set(now) | set(start)
+                if now.get(at, AIR) != start.get(at, AIR)
+                and not (at in ran and start.get(at, AIR) == AIR)
+            )
+            assert not wrong, (kit, [(at, start.get(at), now.get(at)) for at in wrong[:8]])
+
+
 def water_that_has_run_stops_nothing(runtime, target):
     """A weir, a dam's spillway and an open lock are built, and the water of their worlds runs into
     them. The next solve stops nothing and its plan writes nothing. A source or a block put where
@@ -604,6 +661,7 @@ WEIR_CHECKS = (
     a_weir_on_a_slant,
     a_dam_solved_before_and_after_its_weir,
     a_spillway_taken_out_closes_its_dam,
+    a_spillway_in_a_standing_lake,
     water_that_has_run_stops_nothing,
     a_source_beside_the_falling_water_stays_when_the_weir_goes,
 )

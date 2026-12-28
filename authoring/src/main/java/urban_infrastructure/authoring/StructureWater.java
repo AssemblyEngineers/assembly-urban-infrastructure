@@ -41,6 +41,9 @@ final class StructureWater {
 
   private static final BlockState WATER = new BlockState("minecraft:water", Map.of("level", "0"));
 
+  /// Any full block, for a cell that another element fills.
+  private static final BlockState FULL = new BlockState("minecraft:stone", Map.of());
+
   /// The quarters of a side of a block, as bits: the two of the lower half, then the two of the
   /// upper, each pair from the lower x or z on.
   private static final int LOWER = 0b0011;
@@ -137,6 +140,21 @@ final class StructureWater {
       List<SolvedCell> changes,
       Map<Position, Boolean> standing,
       Predicate<Position> waterway) {
+    return of(before, record, lowered, changes, standing, waterway, _ -> false);
+  }
+
+  /// The water of a plan beside an element that is applied with it.
+  ///
+  /// @param filledToo the cells that the other element fills. The water is judged as it will be
+  ///   with them full, though `before` may not hold them yet
+  static Water of(
+      Function<Position, Optional<BlockState>> before,
+      StructureRecord record,
+      Lowered lowered,
+      List<SolvedCell> changes,
+      Map<Position, Boolean> standing,
+      Predicate<Position> waterway,
+      Predicate<Position> filledToo) {
     // What each cell of the plan holds after it, but for the water still to be found.
     var planned = new HashMap<Position, BlockState>();
     var open = new TreeSet<Position>(ORDER);
@@ -171,7 +189,9 @@ final class StructureWater {
         });
 
     Function<Position, Optional<BlockState>> after =
-        at -> Optional.ofNullable(planned.get(at)).or(() -> before.apply(at));
+        at ->
+            Optional.ofNullable(planned.get(at))
+                .or(() -> filledToo.test(at) ? Optional.of(FULL) : before.apply(at));
     Set<Position> filled = fill(planned, open, after);
 
     var flooded = new HashSet<Position>();

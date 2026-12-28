@@ -300,7 +300,14 @@ public final class StructureSolver implements Solver {
         .filter(at -> !context.carried().contains(at))
         .forEach(at -> planned.add(new SolvedCell(at, null, null)));
     StructureWater.Water water =
-        StructureWater.of(context::block, record, lowered, planned, Map.of(), design::waterway);
+        StructureWater.of(
+            context::block,
+            record,
+            lowered,
+            planned,
+            Map.of(),
+            design::waterway,
+            design::filledByAnother);
     List<SolvedCell> laid = StructureWater.with(layout.cells(), water.wet());
     if (!water.wet().isEmpty()) {
       // The same forms with these cells on top, which lower as the ones without them did.

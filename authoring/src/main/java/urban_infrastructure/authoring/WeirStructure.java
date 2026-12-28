@@ -153,6 +153,13 @@ final class WeirStructure extends StructureDesign {
     return true;
   }
 
+  /// The dam's body. A first solve of the two, before the dam stands, still finds the lake's
+  /// sources there, and would leave sources on the crest that the dam takes the feed from.
+  @Override
+  boolean filledByAnother(Position at) {
+    return laid().dam.test(at);
+  }
+
   /// The crest, the fall and the floor. The upper water pours into them over the crest.
   @Override
   boolean waterway(Position at) {

@@ -26,13 +26,27 @@ final class StructureWaterTest {
 
     assertEquals(
         List.of(new StructureWater.Spill(cleared, ahead, false)),
-        water(cleared, ahead, _ -> false).spills());
-    assertEquals(List.of(), water(cleared, ahead, ahead::equals).spills());
-    assertEquals(Set.of(cleared), water(cleared, ahead, ahead::equals).flooded());
+        water(cleared, ahead, _ -> false, _ -> false).spills());
+    assertEquals(List.of(), water(cleared, ahead, ahead::equals, _ -> false).spills());
+    assertEquals(Set.of(cleared), water(cleared, ahead, ahead::equals, _ -> false).flooded());
+  }
+
+  /// A dam fills one of the two sources beside a cell of its spillway, though the lake still stands
+  /// there when the weir is solved.
+  @Test
+  void aCellBecomesNoSourceWhereAnotherElementFillsOneBesideIt() {
+    var cleared = new Position(1, 64, 0);
+    var ahead = new Position(2, 64, 0);
+    var beside = new Position(0, 64, 0);
+
+    assertEquals(Set.of(), water(cleared, ahead, ahead::equals, beside::equals).flooded());
   }
 
   private static StructureWater.Water water(
-      Position cleared, Position ahead, Predicate<Position> waterway) {
+      Position cleared,
+      Position ahead,
+      Predicate<Position> waterway,
+      Predicate<Position> filledToo) {
     var sources = Set.of(new Position(0, 64, 0), new Position(1, 64, 1));
     Function<Position, Optional<BlockState>> before =
         at ->
@@ -44,6 +58,7 @@ final class StructureWaterTest {
         new Lowered(Map.of(), Map.of()),
         List.of(new SolvedCell(cleared, null, null)),
         Map.of(),
-        waterway);
+        waterway,
+        filledToo);
   }
 }
