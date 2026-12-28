@@ -329,7 +329,7 @@ final class TunnelRows {
   /// place, as it does in the lining.
   private static List<Position> rim(CheckCells cells) {
     return bore(cells).portals().stream()
-        .flatMap(portal -> portal.cover().stream())
+        .flatMap(portal -> Stream.concat(portal.cover().stream(), portal.threshold().stream()))
         .filter(cells::ribOrLight)
         .distinct()
         .toList();

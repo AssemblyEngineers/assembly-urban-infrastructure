@@ -316,15 +316,63 @@ final class TunnelLineTest {
         """
             .formatted(form);
 
-    Map<Position, Part> cells = blocks(EngineSite.lay(type, TUNNEL, line, TypeDeck.none(), LOW));
+    TypeLayout layout = EngineSite.lay(type, TUNNEL, line, TypeDeck.none(), LOW);
+    Map<Position, Part> cells = blocks(layout);
+    var spec =
+        StructureType.read(TypeSite.problem(TypeText.read(type)), new Name("t"), TUNNEL)
+            .spec()
+            .tunnel();
+    var near =
+        TunnelPortalCover.of(layout.mouths().getFirst(), spec, line, walk(line), Set.of(), 7);
+    var far = TunnelPortalCover.of(layout.mouths().getLast(), spec, line, walk(line), Set.of(), 7);
+
+    assertTrue(near.threshold().contains(at(37, 100, 392)));
+    assertTrue(far.threshold().contains(at(96, 100, 410)));
+    if (form.equals("headwall")) {
+      assertTrue(
+          near.wall().orElseThrow().stations().getFirst().columns().contains(at(37, 0, 390)));
+    } else {
+      assertTrue(near.wall().isEmpty());
+    }
 
     for (long y = 100; y <= 108; y++) {
       assertEquals("test:two", cells.get(at(37, y, 390)).content().block());
     }
-    for (Position p : List.of(at(35, 108, 394), at(95, 108, 408), at(38, 104, 391))) {
+    for (long y = 91; y < 100; y++) {
+      Position at = at(37, y, 390);
+      if (form.equals("headwall")) {
+        assertEquals("test:two", cells.get(at).content().block(), at.toString());
+      } else {
+        assertFalse(cells.containsKey(at), at.toString());
+      }
+    }
+    for (Position p :
+        List.of(
+            at(35, 108, 394),
+            at(95, 108, 408),
+            at(38, 104, 391),
+            at(37, 100, 392),
+            at(96, 100, 410))) {
       assertTrue(cells.containsKey(p), p.toString());
       assertEquals("test:one", cells.get(p).content().block(), p.toString());
     }
+  }
+
+  @Test
+  void aHeadwallNeedsRockUnderTheColumnBetweenOffsets() {
+    StructureLine line =
+        EngineSite.part(
+            List.of(at(6, 100, 384), at(88, 100, 412), at(130, 100, 392)),
+            List.of(0L, 40L, 0L),
+            39,
+            115);
+    var ground = new TypeCells.Uneven((x, z) -> x == 37 && z == 390 ? 87 : 90, 90, 0, false);
+    String type = "tunnel_type t { clear_width = 7 lining = [{ part = one }] portal = two }";
+
+    Map<Position, Part> cells = blocks(EngineSite.lay(type, TUNNEL, line, TypeDeck.none(), ground));
+
+    assertEquals("test:two", cells.get(at(37, 88, 390)).content().block());
+    assertFalse(cells.containsKey(at(37, 87, 390)));
   }
 
   @Test

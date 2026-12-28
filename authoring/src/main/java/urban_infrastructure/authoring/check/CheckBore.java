@@ -159,12 +159,23 @@ public record CheckBore(
   /// @param cover the cells that a headwall or a collar has to fill, none for another portal
   /// @param mouth the cells of the clear space at the portal and one step out of it, none of which
   ///   the portal may take
-  public record Portal(Optional<CheckMembers.Wall> wall, Set<Position> cover, Set<Position> mouth) {
+  /// @param threshold the floor of the opening, where the host's deck may stand
+  public record Portal(
+      Optional<CheckMembers.Wall> wall,
+      Set<Position> cover,
+      Set<Position> mouth,
+      Set<Position> threshold) {
+    /// A portal with no separate threshold to check.
+    public Portal(Optional<CheckMembers.Wall> wall, Set<Position> cover, Set<Position> mouth) {
+      this(wall, cover, mouth, Set.of());
+    }
+
     /// Copies the sets, in order.
     public Portal {
       Objects.requireNonNull(wall, "a portal has a wall or none");
       cover = Collections.unmodifiableSet(new LinkedHashSet<>(cover));
       mouth = Collections.unmodifiableSet(new LinkedHashSet<>(mouth));
+      threshold = Collections.unmodifiableSet(new LinkedHashSet<>(threshold));
     }
   }
 

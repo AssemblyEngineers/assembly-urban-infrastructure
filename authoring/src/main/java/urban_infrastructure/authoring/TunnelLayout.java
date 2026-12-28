@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +33,10 @@ final class TunnelLayout {
   /// The portal face and the cells of it that no section of the sweep reaches on a slant.
   private final Set<Position> rim = new HashSet<>();
 
-  private final Map<Position, Part> gaps = new LinkedHashMap<>();
+  private final List<Gap> gaps = new ArrayList<>();
+
+  /// A column skipped by the sweep. A wing needs bearing only where the opening leaves it free.
+  private record Gap(Position column, int station, boolean over, long top, Part part) {}
 
   /// The portals that were built, in the order of their ends.
   private final List<Built> built = new ArrayList<>();
@@ -552,7 +554,11 @@ final class TunnelLayout {
         bottom = founded(across, station, bottom, "the headwall");
       }
       face(across, station, bottom, top, part);
-      long from = across >= frame.left && across <= frame.right ? crown(station) + 1 : line;
+      boolean over = across >= frame.left && across <= frame.right;
+      if (over) {
+        rim.addAll(frame.blocks(across, station, line));
+      }
+      long from = over ? crown(station) + 1 : line;
       for (long up = from; up <= top; up++) {
         rim.addAll(frame.blocks(across, station, up));
       }
@@ -560,22 +566,41 @@ final class TunnelLayout {
     TunnelFace.gaps(
             frame.walk, station, sign, frame.left, frame.right, portal.left(), portal.right())
         .forEach((column, over) -> {
+          gaps.add(new Gap(column, station, over, top, part));
           long from = over ? crown(station) + 1 : line;
           for (long up = from; up <= top; up++) {
-            var at = new Position(column.x(), frame.world(up), column.z());
-            rim.add(at);
-            gaps.put(at, part);
+            rim.add(new Position(column.x(), frame.world(up), column.z()));
           }
         });
   }
 
   /// The cells between offsets are single blocks, since no section of the sweep reaches them.
   void closeFace(Closing closing) {
-    if (!gaps.isEmpty()) {
-      for (TunnelMouth mouth : mouths()) {
-        gaps.keySet().removeAll(mouth.mouth());
+    if (gaps.isEmpty()) {
+      return;
+    }
+    var openings = new HashSet<Position>();
+    mouths().forEach(mouth -> openings.addAll(mouth.mouth()));
+    var taken = new HashSet<Position>();
+    for (Position at : frame.reserved) {
+      taken.add(new Position(at.x(), 0, at.z()));
+    }
+    for (Position at : openings) {
+      taken.add(new Position(at.x(), 0, at.z()));
+    }
+    for (Gap gap : gaps) {
+      long bottom = gap.over() ? crown(gap.station()) + 1 : frame.line(gap.station());
+      if (!gap.over()
+          && !taken.contains(gap.column())
+          && tunnel.portalForm() == TypeSpec.Portal.HEADWALL) {
+        bottom = founded(gap.column(), gap.station(), bottom, "the headwall");
       }
-      gaps.forEach(closing::fillGap);
+      for (long up = bottom; up <= gap.top(); up++) {
+        var at = new Position(gap.column().x(), frame.world(up), gap.column().z());
+        if (!openings.contains(at)) {
+          closing.fillGap(at, gap.part());
+        }
+      }
     }
   }
 
@@ -706,17 +731,22 @@ final class TunnelLayout {
   private long founded(long across, int station, long bottom, String what) {
     long lowest = bottom;
     for (Position at : frame.walk.stretch(across, station)) {
-      OptionalLong found =
-          frame
-              .request
-              .ground()
-              .bearing(at.x(), at.z(), Supports.Bearing.ROCK, frame.world(bottom) - 1);
-      if (found.isEmpty()) {
-        throw frame.ground(what, station);
-      }
-      lowest = Math.min(lowest, found.getAsLong() - frame.base + 1);
+      lowest = Math.min(lowest, founded(at, station, bottom, what));
     }
     return lowest;
+  }
+
+  /// The bearing under a single column, including one which lies between walked offsets.
+  private long founded(Position at, int station, long bottom, String what) {
+    OptionalLong found =
+        frame
+            .request
+            .ground()
+            .bearing(at.x(), at.z(), Supports.Bearing.ROCK, frame.world(bottom) - 1);
+    if (found.isEmpty()) {
+      throw frame.ground(what, station);
+    }
+    return Math.min(bottom, found.getAsLong() - frame.base + 1);
   }
 
   /// Gives a portal the cells of a column between two heights that are not of the clear space.

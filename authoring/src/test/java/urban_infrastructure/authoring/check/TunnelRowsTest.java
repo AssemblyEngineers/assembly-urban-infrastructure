@@ -663,6 +663,20 @@ final class TunnelRowsTest {
   }
 
   @Test
+  void aRibOrLightOnTheThresholdFailsPortalRim() {
+    for (String tag : List.of("t290", "t700")) {
+      TunnelRowsTest test = tunnel().headwall();
+      var portal = test.portals.getFirst();
+      Position floor = at(0, 9, 0);
+      test.portals.set(
+          0, new CheckBore.Portal(portal.wall(), portal.cover(), portal.mouth(), Set.of(floor)));
+      test.lining.put(floor, HandBuilt.part(tag));
+
+      assertOnly(test.check(), "portal_rim", floor);
+    }
+  }
+
+  @Test
   void aBlockInTheMouthFailsMouthOpen() {
     TunnelRowsTest test = tunnel().headwall();
     test.lining.put(at(-1, 10, 0), HandBuilt.part("t200"));
