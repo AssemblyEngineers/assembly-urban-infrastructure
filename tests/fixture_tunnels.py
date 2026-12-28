@@ -1449,12 +1449,12 @@ def tunnels_that_do_not_meet(runtime, target):
                     "grade.ae")
             else:
                 told = solve_stale(ground.ae, site, ground.inputs)["next"]["report"]["summary"]
-                assert "The tunnel beside it ends at station 59 without a portal" in told, told
-                (start,) = re.findall(r"Write from = (\d+) for", told)
+                assert "another tunnel meets it at station 59. " in told, told
+                (start,) = re.findall(r"Write from = (\d+) here", told)
                 ground.write(second % int(start), "next.ae")
             summaries = ground.accept()
             for name in ("tube", "next"):
-                assert "without a portal" not in summaries[name], summaries[name]
+                assert "another tunnel meets it" not in summaries[name], summaries[name]
                 assert "gets no portal" not in summaries[name], summaries[name]
             assert "The far portal stands at station 59" in summaries["tube"], summaries["tube"]
             ground.build(notices=notices)

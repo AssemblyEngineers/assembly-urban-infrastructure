@@ -787,16 +787,17 @@ final class TunnelStructure extends StructureDesign {
   }
 
   /// What to change where this tunnel leaves stations to its approach right beside another one.
-  /// That one goes by the design, so it has no portal on the open stations between them.
+  /// That one goes by the design, so where it is built up to this one it has no portal on the open
+  /// stations between them. Whether it is cannot be read here.
   private String neighborTold(String member, int built, int asked, int sign) {
     return built != asked && neighbors.cover(asked + sign)
-        ? " The tunnel beside it ends at station "
+        ? " By the design another tunnel meets it at station "
             + (asked + sign)
-            + " without a portal, since this one is to take the road on from there. Write "
+            + ". Where that one is built up to there, it has no portal. Write "
             + member
             + " = "
             + built
-            + " for that one to have its portal."
+            + " here to give it one."
         : "";
   }
 

@@ -577,10 +577,50 @@ final class TunnelPortalSolveTest {
       assertEquals(
           beside,
           summary.contains(
-              "The tunnel beside it ends at station 11 without a portal, since this one is to take"
-                  + " the road on from there. Write from = 16 for"),
+              "By the design another tunnel meets it at station 11. Where that one is built up to"
+                  + " there, it has no portal. Write from = 16 here"),
           summary);
     }
+  }
+
+  /// The near end goes by the last station of the tunnel before it.
+  @Test
+  void aTunnelThatComesUpToTheNearEndTakesItsPortal() {
+    for (var ends :
+        Map.<Map<String, Object>, Boolean>of(
+                Map.of("from", 4L, "to", 11L), true,
+                Map.of("from", 4L, "to", 10L), false,
+                Map.of("from", 4L, "to_at", List.of(11L, 64L, 1L)), true,
+                Map.of("from_at", List.of(4L, 64L, 1L), "to_at", List.of(10L, 64L, 1L)), false)
+            .entrySet()) {
+      BridgeSite site = runningOn("std_covered");
+      Map<String, Object> before = next(false);
+      before.remove("from");
+      before.remove("to");
+      before.putAll(ends.getKey());
+      site.peers.put("before", before);
+
+      String summary = solved(site).summary();
+
+      assertTrue(
+          summary.contains(
+              ends.getValue()
+                  ? "The near end, at station 12 of the line, gets no portal"
+                  : "The near portal stands at station 12 of the line."),
+          ends + summary);
+      assertTrue(summary.contains("The far portal stands at station 28 of the line."), summary);
+    }
+  }
+
+  /// One station of the road past the end is enough for it to run on.
+  @Test
+  void aRoadThatRunsOnForOneStationPutsAPortalInTheHill() {
+    BridgeSite site = runningOn("std_covered");
+    site.bridge.put("to", 39L);
+
+    String summary = solved(site).summary();
+
+    assertTrue(summary.contains("The far portal stands at station 39 of the line."), summary);
   }
 
   /// A tunnel that takes the road on from station 29.

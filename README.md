@@ -2224,8 +2224,8 @@ A tunnel over a part of a road has a portal at each end that the road runs on fr
 the hill that end is, so the first solve gives what the cutting of the road will need. Such a tunnel
 is solved again when another tunnel of the site is added, changed or taken away, since one that takes
 the road on from the next station leaves no portal between the two. That goes by the design of the
-other tunnel. Where that one is bored and leaves its first stations to its approach, its summary says
-so and gives the `from` or `to` with which the first one gets its portal. The end of a `path`, and one at
+other tunnel. Where that one is bored and leaves its first stations to its approach, its summary gives
+the `from` or `to` to write in it, so that the first one gets its portal. The end of a `path`, and one at
 the end of its road, goes by the ground before it. Where it faces rock that something else cuts away
 later, the next solve gives it a portal.
 
