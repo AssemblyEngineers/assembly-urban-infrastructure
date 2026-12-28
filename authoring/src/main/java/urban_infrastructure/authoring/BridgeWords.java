@@ -43,7 +43,7 @@ final class BridgeWords {
               .or(() -> tooLow(stopping))
               .orElseGet(() -> why(design, rejection.reason(), rejection.crossed()));
       if (rejection.crossed().filter(design::carries).isPresent()) {
-        cause += " at " + BridgeCheck.told(rejection.box().min());
+        cause += " at " + BridgeCheck.told(stopping.obstruction().orElseThrow());
       }
       String span =
           rejection.reason().equals("max_span") && widest.isPresent()
@@ -103,7 +103,7 @@ final class BridgeWords {
       return Optional.empty();
     }
     return stopping
-        .built()
+        .obstruction()
         .map(at ->
             "the " + blockAt(design, at) + " is neither known natural ground nor named in crosses");
   }
@@ -118,11 +118,11 @@ final class BridgeWords {
       String opening,
       String span) {
     String word = stopping.rejection().reason();
-    if (stopping.built().isEmpty() || !word.equals("spacing") && !word.equals("max_span")) {
+    if (stopping.obstruction().isEmpty() || !word.equals("spacing") && !word.equals("max_span")) {
       return reason;
     }
 
-    String block = " In the way: " + blockAt(design, stopping.built().get()) + ".";
+    String block = " In the way: " + blockAt(design, stopping.obstruction().get()) + ".";
     String told = reason + block;
     return word.equals("max_span") && told.codePointCount(0, told.length()) > LONGEST
         ? opening + ReasonWords.support(word) + span + "." + block

@@ -50,9 +50,14 @@ final class SupportJudge {
   /// The support cannot stand there.
   ///
   /// @param leaves whether a repeated support can be left out for it
-  /// @param built the first of the built blocks in its way, for the reason `unnamed`
+  /// @param obstruction the first built block in its way for `unnamed`, or the roadway cell that
+  ///   barred it for `over_road`
   record Barred(
-      String reason, Optional<Name> crossed, boolean leaves, Box box, Optional<Position> built)
+      String reason,
+      Optional<Name> crossed,
+      boolean leaves,
+      Box box,
+      Optional<Position> obstruction)
       implements Verdict {}
 
   /// The order in which one of several built blocks is told.
@@ -394,7 +399,7 @@ final class SupportJudge {
         case ROADWAY -> {
           // What rests on the road stands in it, also where the clear height is 0.
           if (bottom <= height + Math.max(question.clearOverRoad(), 1) && top >= height) {
-            trial.bar("over_road", name);
+            trial.bar("over_road", name, Optional.of(new Position(block.x(), height, block.z())));
           }
         }
         case WATER -> {
@@ -555,6 +560,7 @@ final class SupportJudge {
     private final Set<Position> footprint = new HashSet<>();
     long low;
     private String bar;
+    private Optional<Position> obstruction = Optional.empty();
     private Optional<Name> crossed = Optional.empty();
     private String fault;
     private Optional<Name> faulted = Optional.empty();
@@ -615,9 +621,15 @@ final class SupportJudge {
     }
 
     void bar(String reason, Optional<Name> name) {
+      bar(reason, name, Optional.empty());
+    }
+
+    /// Keep the cell with the reason that won, even if a later column has another obstruction.
+    void bar(String reason, Optional<Name> name, Optional<Position> at) {
       if (bar == null || BARS.indexOf(reason) < BARS.indexOf(bar)) {
         bar = reason;
         crossed = name;
+        obstruction = at;
       }
     }
 
@@ -639,7 +651,7 @@ final class SupportJudge {
         return new Barred(fault, faulted, false, box(), Optional.empty());
       }
       if (bar != null) {
-        return new Barred(bar, crossed, true, box(), Optional.empty());
+        return new Barred(bar, crossed, true, box(), obstruction);
       }
       // Something built that crosses does not name bars the place, and leaves no support out.
       if (!unnamed.isEmpty()) {

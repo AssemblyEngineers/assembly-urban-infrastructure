@@ -3,7 +3,6 @@ package urban_infrastructure.authoring;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.TreeSet;
 import org.assemblyengine.extension.api.space.Position;
 
 /// The approaches are the bands that still touch the carried deck as the road leaves each end. A
@@ -15,7 +14,10 @@ final class BridgeApproach {
   /// The deck outside the stretch and its two approaches, including both heights at a crossing.
   static List<Position> returns(TypeRequest request, CarriedDeck.Cells deck, long width) {
     StructureLine line = request.line();
-    if (line.first() == 0 && line.last() == line.stations().size() - 1) {
+    // A single straight leg cannot return. Its slant can put a curb past an end in the same
+    // column as the abutment even where the nearest station lies outside the walked band.
+    if (line.corners().size() == 2
+        || line.first() == 0 && line.last() == line.stations().size() - 1) {
       return List.of();
     }
     var whole =
@@ -37,22 +39,10 @@ final class BridgeApproach {
 
     int first = endOfApproach(walk, columns, line.first(), -1, width);
     int last = endOfApproach(walk, columns, line.last(), 1, width);
-    var outside = new TreeSet<Position>();
-    for (int station = 0; station < walk.stations(); station++) {
-      if (station >= first && station <= last) {
-        continue;
-      }
-      long height = line.stations().get(station).y();
-      for (long across = -width / 2; across <= width / 2; across++) {
-        for (Position at : walk.stretch(across, station)) {
-          var cell = new Position(at.x(), height, at.z());
-          if (!deck.stretch().contains(cell)) {
-            outside.add(cell);
-          }
-        }
-      }
-    }
-    return List.copyOf(outside);
+    var laid = LaidLine.of(line.corners(), line.radii()).at(line.stations());
+    return HostLine.roadwayOutside(laid, width, first, last).stream()
+        .filter(at -> !deck.stretch().contains(at))
+        .toList();
   }
 
   /// The last station still on the approach, or the end of the bridge if there is none.

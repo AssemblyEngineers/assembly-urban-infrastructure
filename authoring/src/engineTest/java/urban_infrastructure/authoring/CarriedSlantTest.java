@@ -289,10 +289,65 @@ final class CarriedSlantTest {
     assertEquals(first.summary(), built.summary());
     assertTrue(first.summary().contains("station "), first.summary());
     assertTrue(first.summary().contains("road"), first.summary());
-    Position place = first.stops().getFirst().box().min();
-    assertEquals(12, place.z());
-    assertTrue(first.summary().contains(BridgeCheck.told(place)), first.summary());
+    assertNamesRoadwayCell(site, first);
     assertEquals("carries", first.stops().getFirst().subject().orElseThrow().member().text());
+  }
+
+  /// A sloping crossing has filled columns on the inside of the bend. Each column takes the nearest
+  /// station of its own pass, including those between the walked offsets.
+  @Test
+  void theFullBandOfASlopingReturnHasItsOwnHeights() {
+    var line =
+        List.of(
+            new Position(54, 53, -4),
+            new Position(30, 67, 52),
+            new Position(0, 67, 52),
+            new Position(0, 64, 24),
+            new Position(84, 64, 24));
+    var site = approach("std_piers", line, List.of(0L, 0L, 0L), false, 81);
+    var road = HostLine.read(site.site.problem(), new Name("road")).roadway();
+    var lower = site.site.design().roadways().getLast().cells();
+
+    assertEquals(
+        road.stream().filter(CarriedSlantTest::underTheCrossing).toList(),
+        lower.stream().filter(CarriedSlantTest::underTheCrossing).toList());
+  }
+
+  private static boolean underTheCrossing(Position at) {
+    return at.y() < 64 && at.z() >= 22 && at.z() <= 26 && at.x() >= 30 && at.x() <= 54;
+  }
+
+  /// The corner of the box around all the conflicts is not necessarily on the road. Name the cell
+  /// with least clearance, at its own station, even if another cell comes first in plan.
+  @Test
+  void theStopNamesTheRoadwayCellWithLeastClearance() {
+    var line =
+        List.of(
+            new Position(65, 61, -4),
+            new Position(65, 61, 52),
+            new Position(34, 62, 52),
+            new Position(34, 62, 0),
+            new Position(0, 62, 0),
+            new Position(0, 64, 24),
+            new Position(84, 64, 24));
+    var site = approach("std_piers", line, List.of(0L, 0L, 0L, 0L, 0L), false, 81);
+
+    var stopped = assertInstanceOf(Stopped.class, site.site.solve());
+
+    assertTrue(stopped.summary().contains("station 229"), stopped.summary());
+    assertTrue(stopped.summary().contains("at [32, 62, 23]"), stopped.summary());
+    assertNamesRoadwayCell(site, stopped);
+  }
+
+  /// The reported place has to be an actual cell of the lower road inside the stop's box.
+  private static void assertNamesRoadwayCell(Carried site, Stopped stopped) {
+    var roadway = HostLine.read(site.site.problem(), new Name("road")).roadway();
+    Box box = stopped.stops().getFirst().box();
+    assertTrue(
+        roadway.stream()
+            .filter(at -> HostLine.contains(box, at))
+            .anyMatch(at -> stopped.summary().contains("at " + BridgeCheck.told(at))),
+        stopped.summary());
   }
 
   /// The lower pass through the same columns has its own height, even where the earlier pass owns

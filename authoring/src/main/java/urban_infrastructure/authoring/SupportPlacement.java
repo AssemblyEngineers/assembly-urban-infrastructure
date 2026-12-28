@@ -83,10 +83,14 @@ final class SupportPlacement {
   ///
   /// @param still the reason that a support kept out for water could still not stand for with
   ///   `in_water`, empty when it could, and for anything else
-  /// @param built a built block that is at fault: the one that a rejection for `unnamed` is for, or
-  ///   one that took a place from a layout that keeps the least distance or `max_span`
+  /// @param obstruction the roadway or water cell that limits the clearance, a built block that
+  ///   stopped the solve, or one that took a place from a layout that keeps the least distance or
+  ///   `max_span`
   record Stopping(
-      Supports.Rejection rejection, String still, Optional<Room> room, Optional<Position> built) {
+      Supports.Rejection rejection,
+      String still,
+      Optional<Room> room,
+      Optional<Position> obstruction) {
     Stopping(Supports.Rejection rejection, String still) {
       this(rejection, still, Optional.empty(), Optional.empty());
     }
@@ -217,11 +221,11 @@ final class SupportPlacement {
   }
 
   private void reject(
-      String reason, Box box, int station, Optional<Name> crossed, Optional<Position> built) {
+      String reason, Box box, int station, Optional<Name> crossed, Optional<Position> obstruction) {
     var rejection = new Supports.Rejection(reason, box, question.first() + station, crossed);
     if (!rejections.contains(rejection)) {
       rejections.add(rejection);
-      stops.add(new Stopping(rejection, "", Optional.empty(), built));
+      stops.add(new Stopping(rejection, "", Optional.empty(), obstruction));
     }
   }
 
@@ -363,7 +367,7 @@ final class SupportPlacement {
             fault.crossed());
     rejections.add(rejection);
     var room = Optional.of(new Room(clearOver(worst), needed));
-    stops.add(new Stopping(rejection, "", room, Optional.empty()));
+    stops.add(new Stopping(rejection, "", room, Optional.of(worst)));
   }
 
   /// The clear blocks between a block below and the lowest block of the structure in its column,
@@ -467,7 +471,9 @@ final class SupportPlacement {
       switch (verdict) {
         case SupportJudge.Standing standing -> free.put(place, standing);
         case SupportJudge.Barred barred -> {
-          barred.built().ifPresent(taken::add);
+          if (barred.reason().equals("unnamed")) {
+            barred.obstruction().ifPresent(taken::add);
+          }
           if (barred.leaves()) {
             bars.add(barred.reason());
           } else {
@@ -596,7 +602,7 @@ final class SupportPlacement {
     // Something unnamed is reported where it is, which may be beside the support's own station.
     int station =
         barred.reason().equals("unnamed") ? station(barred.box().min()) : middle(support, from);
-    reject(barred.reason(), barred.box(), station, barred.crossed(), barred.built());
+    reject(barred.reason(), barred.box(), station, barred.crossed(), barred.obstruction());
   }
 
   private Supports.Answer layout(List<List<Wanted>> rows) {

@@ -285,12 +285,21 @@ record HostLine(LaidLine laid, List<Position> roadway) {
   ///
   /// @throws IllegalArgumentException when the line or one of its runs cannot carry the width
   private static List<Position> roadway(LaidLine laid, long width) {
+    return roadwayOutside(laid, width, 0, -1);
+  }
+
+  /// The same roadway with the stations from first to last left out. The whole band and each
+  /// separate pass have their own nearest station, so one may count where another does not.
+  static List<Position> roadwayOutside(LaidLine laid, long width, int first, int last) {
     List<Position> stations = laid.stations();
     Set<Position> band = columns(laid.line(), width);
     var cells = new TreeSet<Position>(ROADWAY_ORDER);
     var whole = firstStations(stations, 0, stations.size() - 1);
     for (Position column : band) {
-      cells.add(onSurface(column, stations.get(nearest(column, whole))));
+      int station = nearest(column, whole);
+      if (station < first || station > last) {
+        cells.add(onSurface(column, stations.get(station)));
+      }
     }
 
     int from = 0;
@@ -298,7 +307,10 @@ record HostLine(LaidLine laid, List<Position> roadway) {
       var passed = firstStations(stations, run.start(), run.end());
       for (Position column : columns(runLine(laid, from, run.corner()), width)) {
         if (band.contains(column)) {
-          cells.add(onSurface(column, stations.get(nearest(column, passed))));
+          int station = nearest(column, passed);
+          if (station < first || station > last) {
+            cells.add(onSurface(column, stations.get(station)));
+          }
         }
       }
       from = run.corner();
