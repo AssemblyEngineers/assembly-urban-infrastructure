@@ -272,13 +272,26 @@ record CulvertPlan(
               new Position(at.x() + 1, 0, at.z()),
               new Position(at.x(), 0, at.z() - 1),
               new Position(at.x(), 0, at.z() + 1))) {
-        if (columns.containsKey(beside) || past.past(beside)) {
+        CulvertColumn next = columns.get(beside);
+        if (next != null) {
+          face(design, beside, floor, floor(next));
+          continue;
+        }
+        if (past.past(beside)) {
           continue;
         }
         for (long y = floor; y <= floor + height + 1; y++) {
           set.put(new Position(beside.x(), y, beside.z()), design.wall());
         }
       }
+    }
+  }
+
+  /// Lines the face of the bed that a step leaves open beside a column, under the floor of the
+  /// column that stands higher.
+  private void face(CulvertDesign design, Position column, long low, long high) {
+    for (long y = low + 1; y < high; y++) {
+      set.put(new Position(column.x(), y, column.z()), design.invert());
     }
   }
 

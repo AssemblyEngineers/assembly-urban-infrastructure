@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.BiPredicate;
+import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Culvert;
@@ -77,7 +78,7 @@ record CulvertWater(long width, long first, long last, List<Long> floors, List<L
       levels.add(water.level());
     });
     // The path may run beside the middle of its channel, so the banks are found in its footprint.
-    Search search = Search.about(design.line());
+    Search search = Search.about(design);
     Sample banks =
         sample(
                 search.columns(),
@@ -90,11 +91,16 @@ record CulvertWater(long width, long first, long last, List<Long> floors, List<L
 
   private static CulvertWater measured(CulvertDesign design) {
     List<Position> stations = design.line().stations();
-    Search search = Search.about(design.line());
+    Search search = Search.about(design);
     Sample narrowest = null;
     long reference = 0;
     for (int station : new int[] {0, stations.size() - 1, stations.size() / 2}) {
       boolean end = station == 0 || station == stations.size() - 1;
+      // Under a road a dam may hide part of the channel, which would read as narrow. The water
+      // there is measured only where neither end shows banks.
+      if (!end && narrowest != null) {
+        continue;
+      }
       long height = stations.get(station).y();
       // Water under the dam that the culvert is to open says less than the water at the ends.
       Optional<Sample> found =
@@ -229,6 +235,11 @@ record CulvertWater(long width, long first, long last, List<Long> floors, List<L
     }
     fill(floors, Long.MAX_VALUE);
     fill(levels, Long.MIN_VALUE);
+    if (slants(design.line().stations())) {
+      List<Long> evened = level(level(floors, Math::min), Math::max);
+      floors.clear();
+      floors.addAll(evened);
+    }
     long width = channel.last() - channel.first() + 1;
     return new CulvertWater(width, channel.first(), channel.last(), floors, levels);
   }
@@ -243,16 +254,47 @@ record CulvertWater(long width, long first, long last, List<Long> floors, List<L
 
   /// The columns about a path that are searched for water, as wide as its bends leave room for.
   private record Search(Map<Position, CulvertColumn> columns, long width) {
-    static Search about(StructureLine line) {
-      for (long width = SEARCHED; width > 8; width -= 8) {
+    static Search about(CulvertDesign design) {
+      // A band of 1 has no sides to find banks in, so 3 is the narrowest that says anything.
+      for (long width = SEARCHED; width >= 3; width -= width > 9 ? 8 : 2) {
         try {
-          return new Search(CulvertColumn.band(line, width), width);
+          return new Search(CulvertColumn.band(design.line(), width), width);
         } catch (IllegalArgumentException _) {
           // A bend too sharp for a band this wide. A narrower one is searched.
         }
       }
-      return new Search(CulvertColumn.band(line, 1), 1);
+      throw design.refuse(
+          StructureMembers.PATH.name(),
+          "The path of "
+              + design.name()
+              + " bends too sharply for the channel across it to be measured. Make its bends"
+              + " wider.");
     }
+  }
+
+  private static boolean slants(List<Position> stations) {
+    Position first = stations.getFirst();
+    return stations.stream().anyMatch(at -> at.x() != first.x())
+        && stations.stream().anyMatch(at -> at.z() != first.z());
+  }
+
+  /// Each value with its neighbors taken into it. Across a slanting or a bending path the columns
+  /// of a station are not square to the channel, so a step of the bed can show at a station, be
+  /// gone at the next and show again. The lowest of each three and then the highest of each three
+  /// of those takes out a rise that is one or two stations long and leaves every step where it is.
+  private static List<Long> level(List<Long> values, BinaryOperator<Long> of) {
+    var taken = new ArrayList<Long>();
+    for (int i = 0; i < values.size(); i++) {
+      Long value = values.get(i);
+      if (i > 0) {
+        value = of.apply(value, values.get(i - 1));
+      }
+      if (i + 1 < values.size()) {
+        value = of.apply(value, values.get(i + 1));
+      }
+      taken.add(value);
+    }
+    return taken;
   }
 
   /// Gives each station without a value one in line with those on either side of it, so that a bed

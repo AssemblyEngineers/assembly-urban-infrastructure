@@ -71,7 +71,10 @@ final class CulvertRows {
   private static List<Position> shut(CheckCells cells) {
     CheckCulvert culvert = culvert(cells);
     var failing = new ArrayList<Position>();
-    Set<Position> reached = reached(culvert.start(), culvert.clear(), at -> open(cells, at));
+    // Where a water_body is going to be dug, Earthworks empties the ground that stands now.
+    Set<Position> reached =
+        reached(
+            culvert.start(), culvert.clear(), at -> culvert.planned().test(at) || open(cells, at));
     culvert.clear().stream().filter(at -> !reached.contains(at)).forEach(failing::add);
     return failing;
   }
@@ -95,16 +98,38 @@ final class CulvertRows {
     return failing;
   }
 
-  /// The wet cells that water from the first end does not reach, through cells that hold water or
-  /// are empty for it to run into.
+  /// The wet cells that water from the upstream end does not reach, running sideways and down
+  /// through cells that hold water or are empty for it to run into. Where the bed steps down, water
+  /// a block deep passes to the lower cells through the air over them.
   private static List<Position> dry(CheckCells cells) {
     CheckCulvert culvert = culvert(cells);
-    Set<Position> reached =
-        reached(
-            culvert.start(), culvert.wet(), at -> culvert.planned().test(at) || open(cells, at));
+    List<Position> stations = culvert.stations();
+    boolean backwards = stations.getLast().y() > stations.getFirst().y();
+    var reached = new HashSet<Position>();
+    var next = new ArrayDeque<Position>();
+    for (Position at : backwards ? culvert.end() : culvert.start()) {
+      if (culvert.wet().contains(at) && runs(cells, at) && reached.add(at)) {
+        next.add(at);
+      }
+    }
+    while (!next.isEmpty()) {
+      Position from = next.remove();
+      for (Position at : CheckCells.faces(from)) {
+        if (at.y() <= from.y()
+            && culvert.clear().contains(at)
+            && runs(cells, at)
+            && reached.add(at)) {
+          next.add(at);
+        }
+      }
+    }
     var failing = new ArrayList<Position>();
     culvert.wet().stream().filter(at -> !reached.contains(at)).forEach(failing::add);
     return failing;
+  }
+
+  private static boolean runs(CheckCells cells, Position at) {
+    return culvert(cells).planned().test(at) || open(cells, at);
   }
 
   private static List<Position> touching(CheckCells cells) {
@@ -117,6 +142,7 @@ final class CulvertRows {
         if (!cells.set().containsKey(side)
             && !culvert.wet().contains(side)
             && !culvert.beyond().contains(side)
+            && !(culvert.clear().contains(side) && open(cells, side))
             && !water(cells, side)) {
           failing.add(side);
         }
