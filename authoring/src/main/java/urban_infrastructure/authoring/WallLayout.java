@@ -594,6 +594,74 @@ final class WallLayout {
     columns.forEach(column -> footing(column, floorsOfFootings, parts.footing()));
     sides.forEach(side -> join(side, floorsOfColumns, floorsOfFootings, parts));
     settle(floorsOfColumns, parts);
+    fillPockets(parts);
+  }
+
+  /// The footing can lie under the ground for several columns and come out again at its edge. Find
+  /// the ground that leads out of the wall's footprint, then bring only the enclosed columns up to
+  /// the surface. The walk is over the columns the wall actually has, even at a bend.
+  private void fillPockets(Parts parts) {
+    if (straight()) {
+      return;
+    }
+
+    var buried = new LinkedHashMap<Position, Long>();
+    for (var entry : stacks.entrySet()) {
+      Position column = entry.getKey();
+      long surface = frame.request.ground().surface(column.x(), column.z()) - frame.base;
+      if (entry.getValue().high() < surface) {
+        buried.put(column, surface);
+      }
+    }
+
+    while (!buried.isEmpty()) {
+      fillPocket(buried, parts);
+    }
+  }
+
+  /// A wall along a single row or column keeps its original profile.
+  private boolean straight() {
+    Position first = frame.walk.station(frame.first).at();
+    boolean sameX = true;
+    boolean sameZ = true;
+    for (int station = frame.first + 1; station <= frame.last(); station++) {
+      Position at = frame.walk.station(station).at();
+      sameX &= at.x() == first.x();
+      sameZ &= at.z() == first.z();
+    }
+    return sameX || sameZ;
+  }
+
+  /// Follow a patch of ground to its edge. The ground held between the two returns is open, even
+  /// where the returns together with the footing happen to enclose it.
+  private void fillPocket(Map<Position, Long> buried, Parts parts) {
+    var patch = new LinkedHashMap<Position, Long>();
+    var waiting = new ArrayDeque<Position>();
+    Position first = buried.keySet().iterator().next();
+    patch.put(first, buried.remove(first));
+    waiting.add(first);
+    boolean open = false;
+    int returns = 0;
+    while (!waiting.isEmpty()) {
+      Position column = waiting.removeFirst();
+      for (Position step : BESIDE) {
+        Position next = neighbor(column, step);
+        if (!stacks.containsKey(next)) {
+          open = true;
+        } else if (buried.containsKey(next)) {
+          patch.put(next, buried.remove(next));
+          waiting.add(next);
+        }
+        returns |= returnsOf.getOrDefault(next, 0);
+      }
+    }
+    if (!open && returns != 3) {
+      patch.forEach((column, surface) -> raise(column, stacks.get(column), surface, parts));
+    }
+  }
+
+  private static Position neighbor(Position column, Position step) {
+    return new Position(column.x() + step.x(), 0, column.z() + step.z());
   }
 
   /// Asks for the footing of a column beyond the foot of the wall, where every block of it has

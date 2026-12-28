@@ -507,6 +507,26 @@ WIDE_DAM = """wall_type deep_dam {
 """
 
 
+def assert_no_ground_pockets(placed, surface):
+    """Read the wall from above. From every patch of ground over its footing there must be a
+    way out along the ground, without crossing the wall or a column of exposed footing."""
+    tops = {column: heights[-1] for column, heights in columns_of(placed).items()}
+    xs, zs = zip(*tops)
+    ground = {
+        (x, z)
+        for x in range(min(xs) - 1, max(xs) + 2)
+        for z in range(min(zs) - 1, max(zs) + 2)
+        if tops.get((x, z), MIN_Y) < surface(x, z)
+    }
+    waiting = [(min(xs) - 1, min(zs) - 1)]
+    while waiting:
+        x, z = waiting.pop()
+        if (x, z) in ground:
+            ground.remove((x, z))
+            waiting.extend(((x - 1, z), (x + 1, z), (x, z - 1), (x, z + 1)))
+    assert not ground, ("ground inside the footing", sorted(ground)[:12])
+
+
 def a_footing_is_one_body_with_the_foot_of_its_wall(runtime, target):
     """Across a dam on level ground, in both kits, no column of blocks is lower than both columns
     beside it, so no slot of ground is left between the foot of the wall and its footing."""
@@ -524,6 +544,7 @@ def a_footing_is_one_body_with_the_foot_of_its_wall(runtime, target):
             _, placed = case.build()
             built = built_cells(placed)
             assert_stands(case.now(), built)
+            assert_no_ground_pockets(built, lambda _x, _z: 0)
             tops = {column: heights[-1] for column, heights in columns_of(built).items()}
             for x in range(6, 31):
                 across = sorted(z for column_x, z in tops if column_x == x)
@@ -533,6 +554,47 @@ def a_footing_is_one_body_with_the_foot_of_its_wall(runtime, target):
                     if 24 <= z <= 36:
                         continue
                     assert tops.get((x, z), MIN_Y) >= min(beside), (kit, x, z, beside)
+
+
+def dams_across_stepped_valleys(runtime, target):
+    """A slant, a bend and two bends. Read the whole outline in both kits, on sides that climb
+    one, two and three blocks at a time. The dam on the slant also stands in water."""
+    paths = (
+        ("slant", ((10, 3), (38, -3))),
+        ("bend", ((10, 3), (24, -4), (38, 3))),
+        ("twice", ((10, 3), (20, -2), (28, -2), (38, 3))),
+    )
+    for step in (1, 2, 3):
+
+        def surface(x, _z):
+            return min(10, step * max(0, (abs(x - 24) - 6 + step - 1) // step))
+
+        def river(land):
+            land.water((18, 30), (7, 17), 1, lambda _x, _z: -2)
+
+        capture, box = shaped((3, 5), surface, river)
+        with private_site(target) as site:
+            case = Cased(runtime / "ae", site, capture, box)
+            text = ""
+            for index, (name, points) in enumerate(paths):
+                kit = shipped_kits.NAMES[(step + index) % 2]
+                path = [(x, 8, 12 + 24 * index + z) for x, z in points]
+                text += wall(
+                    name, path, "type = std_dam", f'kit = "urban_infrastructure:kits/{kit}.aekit"'
+                )
+            case.write("walls.ae", text, [name for name, _ in paths])
+            _, placed = case.build()
+            built = built_cells(placed)
+            now = case.now()
+            assert_stands(now, built)
+            for index, _ in enumerate(paths):
+                own = {at: block for at, block in built.items() if at[2] // 24 == index}
+                assert_no_ground_pockets(own, surface)
+            wet = {
+                at for at, content in case.start.items() if content["block"] == "minecraft:water"
+            }
+            assert any(at[1] == 0 and at[2] >= 13 for at in wet & built.keys()), step
+            assert all(now[at] == case.start[at] for at in wet - built.keys()), step
 
 
 def a_wall_through_a_pond_and_a_tree(runtime, target):
@@ -781,6 +843,7 @@ WALL_KIND_CHECKS = (
     walls_that_move_and_go,
     each_type_with_each_shipped_kit,
     a_footing_is_one_body_with_the_foot_of_its_wall,
+    dams_across_stepped_valleys,
     a_wall_through_a_pond_and_a_tree,
     a_wall_that_would_be_all_that_holds_water_stops,
     a_wall_under_a_road_leaves_the_road,

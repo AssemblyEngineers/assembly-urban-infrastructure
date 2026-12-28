@@ -16,8 +16,11 @@ from fixture_acceptance import solved_payload
 from fixture_ae import run
 from fixture_capture import AIR, planned_cells
 from fixture_publication import private_site
+from fixture_road import formation_rows
 from fixture_viaduct import plan, saved, solve
-from fixture_walls import OPEN, Cased, assert_stands, built_cells, columns_of
+from fixture_walls import (
+    OPEN, Cased, assert_no_ground_pockets, assert_stands, built_cells, columns_of,
+)
 from fixture_wall_water import WATER, assert_holds, touching, water_of
 from gate_cases import CASES
 from gate_engine import Plan, accept_offer, planned_elements
@@ -47,6 +50,7 @@ class Built:
     before: dict
     now: dict
     placed: dict
+    formations: dict
 
     def walled(self):
         """The cells that the plan writes a block in."""
@@ -147,7 +151,11 @@ def built_gate(runtime, target, name, elements, warns=()):
         assert ground.plan(*warns) == {}
 
         built = {at: content["block"] for at, content in placed.items()}
-        yield Built(summaries, before, now, built)
+        formations = {
+            name: formation_rows(solved_payload(site, name, "formation"))
+            for name, kind in elements.items() if kind == WALL
+        }
+        yield Built(summaries, before, now, built, formations)
 
 
 def assert_water(case, before, now):
@@ -453,6 +461,19 @@ def holds_a_reservoir(bay, built, own, water):
     """The reservoir stands against the back of the wall, at its full level along the middle of the
     valley, and the front is dry. On a slant a block of its bed may show between them."""
     level = wall_type_cases.RESERVOIR_LEVEL
+    assert_no_ground_pockets(own, wall_type_cases.surface)
+    if bay.shape == "shaped":
+        held = set(built.formations[bay.name])
+        for x in (127, 129, 143, 145):
+            for z in (80, 81):
+                y = wall_type_cases.surface(x, z)
+                assert (x, y, z) in own, (x, y, z)
+                assert (x, z, y, 0, 15) in held, (x, z, y)
+        # The grass at the outer edge of the footing still runs out onto the valley side.
+        for x in (125, 147):
+            for z in (80, 81, 82):
+                at = (x, wall_type_cases.surface(x, z), z)
+                assert built.now[at] == built.before[at], (at, built.now[at])
     for x in range(bay.center - 6, bay.center + 7):
         front = bay.front(x)
         behind = max(z for z in range(bay.z, front) if (x, level, z) in water)

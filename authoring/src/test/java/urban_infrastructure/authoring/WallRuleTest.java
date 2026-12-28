@@ -493,6 +493,55 @@ final class WallRuleTest {
     return new Falling((_, _) -> false, (x, z) -> crest.applyAsLong(x, z) - 2, crest);
   }
 
+  /// A dam bent in the middle of a valley that climbs one block at a time.
+  private static TypeLayout bentDam(String more) {
+    StructureLine line =
+        TypeSite.line(
+            List.of(new Position(0, 64, 7), new Position(14, 64, 0), new Position(28, 64, 7)),
+            List.of(0L, 0L, 0L));
+    LongBinaryOperator surface = (x, _) -> LINE - 8 + Math.max(0, Math.abs(x - 14) - 6);
+    Ground valley = new Falling((_, _) -> false, (x, z) -> surface.applyAsLong(x, z) - 3, surface);
+    return TypeCells.on(
+            line,
+            WALL,
+            "part = stone " + WIDE_FOOT + " returns = 0 " + more,
+            TypeDeck.none(),
+            valley,
+            TypeRequest.Choices.none())
+        .layout;
+  }
+
+  @Test
+  void theFootingComesUpThroughTwoColumnsOfGroundInsideItsEdge() {
+    TypeLayout layout = bentDam("");
+
+    assertEquals("-7..-5 footing", TypeCells.lowered(layout, 5, 8));
+    assertEquals("-7..-5 footing", TypeCells.lowered(layout, 5, 9));
+    assertEquals("-7..-5 footing", TypeCells.lowered(layout, 5, 10));
+    assertEquals("-5..-4 footing", TypeCells.lowered(layout, 3, 8));
+    assertEquals("-5..-4 footing", TypeCells.lowered(layout, 3, 9));
+  }
+
+  @Test
+  void aPierKeepsItsCellsInsideThePocket() {
+    TypeLayout layout =
+        bentDam("supports = [{ part = pier every = 2 long = 2 wide = 2 side = right across = 5 }]");
+
+    assertEquals("-7..-6 footing, -5..0 pier", TypeCells.lowered(layout, 5, 8));
+    assertEquals("-7..0 pier", TypeCells.lowered(layout, 5, 9));
+  }
+
+  @Test
+  void theGroundOverAStraightFootingKeepsItsShape() {
+    Ground rise =
+        new TypeCells.Uneven(
+            (_, _) -> LINE - 11, (x, z) -> x == 8 && z == 6 ? LINE - 7 : LINE - 8, 0, false);
+
+    TypeCells cells = wall(WIDE_FOOT, rise);
+
+    assertEquals("-10..-8 footing", cells.whole(8, 6));
+  }
+
   /// Closing the slot in one column can leave another beside it, which is closed as well.
   @Test
   void aColumnThatIsClosedCanCloseTheNext() {

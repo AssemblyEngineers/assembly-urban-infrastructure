@@ -1043,6 +1043,12 @@ the two returns of a short wall, which is the ground that they hold. A wall with
 laid as its stations ask, so a quay or a barrier on a slant can keep such a notch. On broken ground the
 columns beside one another can stand at very different heights, and those steps stay.
 
+On a slant or bend the footing can go under the ground and come out again at its edge. Where
+the face and the footing enclose a patch of ground over the footing, its columns come up to the
+surface, at most to the top of their own stations. A patch can be any number of columns wide.
+Ground that leads out past the edge by way of columns that share a side stays open, as does the
+ground between the two returns.
+
 The blocks that join and close are checked as the rest of the wall is. Where somebody has put
 something in the place of one of them, a torch, a chest or a rail say, the solve stops at
 `cells_allowed` and names the cell.
@@ -1091,7 +1097,7 @@ wall does. Where two bands meet, the later record wins.
 * A guide has no `over`, and a type has no `max_span`, since a wall stands on the ground along its
   whole length.
 * A wall's own body comes first in [which cell wins](#which-cell-wins), as a bridge's deck does.
-  The blocks that [join its footing to its foot and close its slots](#wall-types) come last, so a
+  The blocks that [join its footing to its foot, close its slots and fill pockets](#wall-types) come last, so a
   support, a guide or a section keeps each cell that it has.
 
 ## Tunnel types
