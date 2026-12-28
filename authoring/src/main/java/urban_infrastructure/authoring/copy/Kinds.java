@@ -15,6 +15,18 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
     var left = Scene.positions();
     left.addAll(scene.built().keySet());
     var choices = new ArrayList<Kinds>();
+    var tunnel = TunnelLine.find(scene, watch);
+    if (tunnel != null) {
+      var inside = Scene.<BlockState>byPosition();
+      for (var at : scene.built().keySet()) {
+        if (tunnel.includes(at)) {
+          inside.put(at, scene.built().get(at));
+          left.remove(at);
+        }
+      }
+      var piece = new Scene(inside, scene.world(), scene.usual(), scene.drawn());
+      choices.add(new Kinds(KindFinder.Kind.TUNNEL, read.with(piece), ""));
+    }
     while (!left.isEmpty()) {
       watch.run();
       var piece = joined(scene, left);
@@ -29,6 +41,9 @@ record Kinds(KindFinder.Kind kind, BoxReader.Read read, String other) {
       }
     }
     if (choices.stream().map(Kinds::kind).distinct().count() < 2) {
+      if (asked == null && tunnel != null) {
+        return new Kinds(KindFinder.Kind.TUNNEL, read, "");
+      }
       return new Kinds(asked == null ? KindFinder.find(scene) : asked, read, "");
     }
 

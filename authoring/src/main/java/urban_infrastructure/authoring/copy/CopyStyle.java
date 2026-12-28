@@ -86,14 +86,7 @@ public final class CopyStyle {
       return WallProposal.of(problem, read, name, watch, selected.other());
     }
     if (kind == KindFinder.Kind.TUNNEL) {
-      String word = "tunnel";
-      return stopped(
-          "The box holds what looks like a "
-              + word
-              + ". Copy style copies bridges and walls so far. If you meant a bridge, draw the box around"
-              + " it alone, with its deck and its supports."
-              + read.depthHint(),
-          problem);
+      return TunnelProposal.of(problem, read, name, watch, selected.other());
     }
     boolean enclosed;
     Shape shape;

@@ -33,6 +33,13 @@ final class ProposedType {
           Map.entry("abutments", List.of("both", "start", "end", "none")),
           Map.entry("abutment_bearing", List.of("rock", "ground")));
 
+  private static final Map<String, List<String>> TUNNEL_WORDS =
+      Map.of(
+          "base", List.of("floor", "crown"),
+          "where", List.of("all", "roof", "walls", "floor"),
+          "method", List.of("bored", "covered", "either"),
+          "portal_form", List.of("headwall", "collar", "flush"));
+
   private ProposedType() {}
 
   /// @param members each member of the type with its value as the design writes it
@@ -46,7 +53,7 @@ final class ProposedType {
         values.put(member, written);
       }
     });
-    return source(values, records);
+    return source(values, records, records.containsKey("lining"));
   }
 
   private static List<Map<String, String>> records(String written) {
@@ -64,7 +71,7 @@ final class ProposedType {
   }
 
   private static TypeSource source(
-      Map<String, String> values, Map<String, List<Map<String, String>>> records) {
+      Map<String, String> values, Map<String, List<Map<String, String>>> records, boolean tunnel) {
     return new TypeSource() {
       @Override
       public boolean has(Name name) {
@@ -85,7 +92,9 @@ final class ProposedType {
 
       @Override
       public int choice(Name name) {
-        int word = WORDS.getOrDefault(name.text(), List.of()).indexOf(value(name));
+        var words = WORDS.getOrDefault(name.text(), List.of());
+        int word =
+            (tunnel ? TUNNEL_WORDS.getOrDefault(name.text(), words) : words).indexOf(value(name));
         if (word < 0) {
           throw new IllegalStateException("a survey writes no " + name.text() + " " + value(name));
         }
@@ -104,7 +113,7 @@ final class ProposedType {
 
       @Override
       public TypeSource record(Name member, int index) {
-        return source(records.get(member.text()).get(index), Map.of());
+        return source(records.get(member.text()).get(index), Map.of(), tunnel);
       }
 
       private String value(Name name) {

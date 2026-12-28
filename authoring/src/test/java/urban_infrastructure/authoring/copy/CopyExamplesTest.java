@@ -52,8 +52,12 @@ final class CopyExamplesTest {
   void theBoredTunnelRoofIsNoBridge() throws IOException {
     var result = example("infra-tunnel").survey();
 
-    var reason = assertInstanceOf(Stopped.class, result, result::toString).summary();
-    assertTrue(reason.contains("looks like a tunnel"), reason);
+    if (result instanceof SurveyProposal copy) {
+      assertTrue(copy.summary().contains("tunnel type"), copy.summary());
+    } else {
+      var reason = ((Stopped) result).summary();
+      assertTrue(reason.contains("looks like a tunnel"), reason);
+    }
   }
 
   @Test

@@ -62,7 +62,9 @@ class CopyStreetTest {
 
     var outcome = site.surveyed(box(0, -8, -8, 40, 16, 8)).survey();
 
-    String reason = ((Stopped) outcome).summary();
-    assertTrue(reason.contains("looks like a tunnel"), reason);
+    var copy =
+        org.junit.jupiter.api.Assertions.assertInstanceOf(
+            SurveyProposal.class, outcome, outcome::toString);
+    assertTrue(copy.summary().contains("tunnel type"), copy.summary());
   }
 }
