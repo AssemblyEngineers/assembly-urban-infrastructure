@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Problem;
@@ -106,8 +107,16 @@ final class CulvertHeadwalls {
   }
 
   static WallTerrain terrain(CulvertDesign design, long above) {
+    // A water body may not be dug yet. Its bed and what stands over it never bear, so the footing
+    // goes where it will have to once the bed is laid, and solving again moves nothing.
+    Predicate<Position> remade =
+        at ->
+            design
+                .channel()
+                .map(body -> body.water().covers(at) && at.y() >= body.water().bed())
+                .orElse(false);
     return new WallTerrain(
-        SupportWorld.of(design.world(), design.natural(), _ -> false, StructureBlocks.WORLD_BOTTOM),
+        SupportWorld.of(design.world(), design.natural(), remade, StructureBlocks.WORLD_BOTTOM),
         design.natural(),
         design.problem().bounds(),
         above,
