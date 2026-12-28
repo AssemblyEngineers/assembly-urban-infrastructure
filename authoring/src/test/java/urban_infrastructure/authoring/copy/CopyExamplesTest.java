@@ -18,7 +18,8 @@ import org.junit.jupiter.api.Test;
 
 /// The published examples from assembly-site. Each file gives the survey box, then the occupied
 /// runs of the finished plan as first x, last x, z, bottom, top and block. The terrace fixture
-/// continues the lowest stone layer down three blocks so it bears the wall.
+/// continues the lowest stone layer down three blocks so it bears the wall. The tunnel fixture
+/// takes its ground from scripts/works-world.mjs, since the viewer omits hidden blocks.
 final class CopyExamplesTest {
   private static SurveySite example(String name) throws IOException {
     var site = new SurveySite().bounded(box(-100, -64, -100, 250, 160, 250));
@@ -50,7 +51,8 @@ final class CopyExamplesTest {
 
   @Test
   void theBoredTunnelRoofIsNoBridge() throws IOException {
-    var result = example("infra-tunnel").survey();
+    var site = example("infra-tunnel");
+    var result = site.survey();
 
     if (result instanceof SurveyProposal copy) {
       assertTrue(copy.summary().contains("tunnel type"), copy.summary());
@@ -58,6 +60,10 @@ final class CopyExamplesTest {
       var reason = ((Stopped) result).summary();
       assertTrue(reason.contains("looks like a tunnel"), reason);
     }
+
+    var forced = site.setting("kind", "tunnel").survey();
+    var tunnel = assertInstanceOf(SurveyProposal.class, forced, forced::toString);
+    assertTrue(tunnel.summary().contains("path = [[28, 70, 12], [55, 70, 12]]"), tunnel.summary());
   }
 
   @Test
