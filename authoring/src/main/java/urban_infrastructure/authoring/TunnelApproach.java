@@ -69,7 +69,8 @@ final class TunnelApproach {
       Ground ground,
       boolean carried,
       Map<Position, Long> deck,
-      long minCover) {
+      long minCover,
+      TunnelNeighbors neighbors) {
     /// The height of the highest natural rock or soil of a column.
     long surface(Position column) {
       return ground.surface(column.x(), column.z());
@@ -179,15 +180,24 @@ final class TunnelApproach {
     int past = station + mouth.sign() * PAST;
     int end = mouth.sign() < 0 ? Math.min(left, past) : Math.max(left, past);
     end = Math.clamp(end, 0, stations - 1);
+    int from = station + mouth.sign();
+    // The next tunnel of the road keeps its own floor and the ground over it.
+    boolean meets = false;
+    for (int next = from; (end - next) * mouth.sign() >= 0; next += mouth.sign()) {
+      if (site.neighbors().cover(next)) {
+        end = next - mouth.sign();
+        meets = true;
+        break;
+      }
+    }
     long wide = half(mouth.portalLeft(), mouth.portalRight());
 
     var columns = new TreeMap<Position, Long>(ORDER);
-    int from = station + mouth.sign();
-    if (from >= 0 && from < stations) {
+    if ((end - from) * mouth.sign() >= 0) {
       add(columns, written, wide, from, end);
     }
     int beyond = PAST - Math.abs(end - station);
-    if (beyond > 0) {
+    if (beyond > 0 && !meets) {
       extend(columns, written, wide, end, mouth.sign(), beyond);
     }
     boolean fills = site.cover().covered(station - site.built().first());

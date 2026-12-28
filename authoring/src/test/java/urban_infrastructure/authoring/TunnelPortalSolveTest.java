@@ -526,6 +526,63 @@ final class TunnelPortalSolveTest {
     }
   }
 
+  /// The neighbor's own solve refuses each of these, so it takes the road nowhere.
+  @Test
+  void aNeighborWhoseEndsCannotBeReadLeavesThePortal() {
+    for (Map<String, Object> ends :
+        List.<Map<String, Object>>of(
+            Map.of("from_at", List.of(29L, 64L)),
+            Map.of("from_at", List.of(29L, 64L, 17L)),
+            Map.of("from", 29L, "from_at", List.of(29L, 64L, 0L)),
+            Map.of("from", 29L, "to", 41L),
+            Map.of("from", 29L, "to", 29L),
+            Map.of("from", -1L))) {
+      BridgeSite site = runningOn("std_covered");
+      Map<String, Object> next = next(false);
+      next.remove("from");
+      next.putAll(ends);
+      site.peers.put("next", next);
+
+      String summary = solved(site).summary();
+
+      assertTrue(
+          summary.contains("The near portal stands at station 12 of the line."), ends + summary);
+      assertTrue(
+          summary.contains("The far portal stands at station 28 of the line."), ends + summary);
+    }
+  }
+
+  /// The other tunnel goes by this one's design, so it is this one that says what to write.
+  @Test
+  void aBoredTunnelThatStartsFurtherOnSaysHowItsNeighborGetsAPortal() {
+    for (boolean beside : new boolean[] {true, false}) {
+      BridgeSite site = runningOn("std_bored");
+      if (beside) {
+        Map<String, Object> next = next(false);
+        next.put("from", 4L);
+        next.put("to", 11L);
+        site.peers.put("next", next);
+      }
+      for (long x = 12; x <= 15; x++) {
+        for (long y = 65; y <= site.bounds.max().y(); y++) {
+          for (long z = site.bounds.min().z(); z <= site.bounds.max().z(); z++) {
+            site.blocks.put(new Position(x, y, z), "minecraft:air");
+          }
+        }
+      }
+
+      String summary = solved(site).summary();
+
+      assertTrue(summary.contains("left to the approach"), summary);
+      assertEquals(
+          beside,
+          summary.contains(
+              "The tunnel beside it ends at station 11 without a portal, since this one is to take"
+                  + " the road on from there. Write from = 16 for"),
+          summary);
+    }
+  }
+
   /// A tunnel that takes the road on from station 29.
   private static Map<String, Object> next(boolean position) {
     var next = new java.util.HashMap<String, Object>();

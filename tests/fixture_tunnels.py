@@ -9,6 +9,7 @@ finding only where the portals hold the tunnel up.
 
 import functools
 import json
+import re
 import math
 import shutil
 from types import SimpleNamespace
@@ -1400,7 +1401,7 @@ def a_road_through_a_ridge(runtime, target):
             told = " ".join(ground.accept().values())
             assert "The near portal stands at station 32" in told, told
             assert "The far portal stands at station 88" in told, told
-            joined = told.count("gets no portal, since another tunnel goes on from there")
+            joined = told.count("gets no portal, since another tunnel is to take the road on from there")
             assert joined == (2 if more else 0), told
             ground.build(notices=notices)
             built = ground.now()
@@ -1413,6 +1414,53 @@ def a_road_through_a_ridge(runtime, target):
             ground.accept()
             assert ground.plan(notices=notices) == {}, "the same answer over what stands"
     print("built the portals of a road's tunnels deep in a ridge")
+
+
+def tunnels_that_do_not_meet(runtime, target):
+    """Two tunnels of one road with something open between them have a portal each on it: one
+    station deep in the hill, and a hollow before a bored one. Where the bored one is written from
+    the start of the hollow, it says from where to write it."""
+    road = ('road road {\n  line = [[4, -46, 24], [123, -46, 24]]\n  width = 5\n'
+            '  kit = "kits/road.aekit"\n}\n')
+    first = "tunnel tube {\n  carries = road\n%s  from = 32\n  to = 59\n}\n"
+    second = "tunnel next {\n  carries = road\n  from = %d\n  to = 88\n}\n"
+    notices = (*FILLED, "AE4173")
+
+    def hollow_ridge(land):
+        ridge = lambda x: -47 + max(0, min(20, x - 23, 104 - x))
+        top = lambda x, z: -47 if 64 <= x <= 77 else ridge(x)
+        land.ground(top, lambda x, z: top(x, z) - 3)
+
+    covered = "  type = std_covered\n"
+    for shape, one, start in (
+            (road_ridge, first % "", 61),
+            (road_ridge, first % covered, 61),
+            (hollow_ridge, first % covered, 60)):
+        with private_site(target) as site:
+            ground = Ground(runtime, site, shape, chunks=(8, 4), uses=ROADS)
+            ground.write(road, "road.ae")
+            ground.write(one)
+            ground.write(second % start, "next.ae")
+            # The sides of the hollow are steeper than an earthwork would lay them, and it is about
+            # the portals.
+            if shape is road_ridge:
+                ground.write(
+                    earthwork(high=(127, -12, 63), fits=("road", "tube", "next"), cut=2, fill=2),
+                    "grade.ae")
+            else:
+                told = solve_stale(ground.ae, site, ground.inputs)["next"]["report"]["summary"]
+                assert "The tunnel beside it ends at station 59 without a portal" in told, told
+                (start,) = re.findall(r"Write from = (\d+) for", told)
+                ground.write(second % int(start), "next.ae")
+            summaries = ground.accept()
+            for name in ("tube", "next"):
+                assert "without a portal" not in summaries[name], summaries[name]
+                assert "gets no portal" not in summaries[name], summaries[name]
+            assert "The far portal stands at station 59" in summaries["tube"], summaries["tube"]
+            ground.build(notices=notices)
+            ground.accept()
+            assert ground.plan(notices=notices) == {}, "the same answer over what stands"
+    print("built two tunnels of one road with an opening between them")
 
 
 def a_built_tunnel_moved(runtime, target):
@@ -1573,6 +1621,7 @@ TUNNEL_CHECKS = (
     *(functools.partial(portals, shape) for shape in PORTAL_CASES),
     a_road_through_portals,
     a_road_through_a_ridge,
+    tunnels_that_do_not_meet,
     a_built_tunnel_moved,
     a_covered_mouth_over_low_ground,
     the_readme_example,

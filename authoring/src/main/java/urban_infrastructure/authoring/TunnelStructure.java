@@ -119,6 +119,9 @@ final class TunnelStructure extends StructureDesign {
 
   private final List<Supports.Below> crossed;
 
+  /// The other tunnels of the carried road, once the site is known.
+  private TunnelNeighbors neighbors;
+
   /// The least ground over the lining.
   private final long minCover;
 
@@ -316,7 +319,8 @@ final class TunnelStructure extends StructureDesign {
     TypeSpec.Tunnel tunnel = type.spec().tunnel();
     TunnelWorked.require(
         problem, request.ground(), written, tunnel, request, type.method().equals("bored"));
-    stretch = TunnelPortals.of(context, written, request, type, minCover, crossed);
+    neighbors = TunnelNeighbors.of(problem, written);
+    stretch = TunnelPortals.of(context, written, request, type, minCover, crossed, neighbors);
     if (stretch.first() == written.first() && stretch.last() == written.last()) {
       return false;
     }
@@ -689,7 +693,8 @@ final class TunnelStructure extends StructureDesign {
         request.ground(),
         carries,
         deck,
-        minCover);
+        minCover,
+        neighbors);
   }
 
   @Override
@@ -776,7 +781,23 @@ final class TunnelStructure extends StructureDesign {
   /// The station of the line at each end, and how many stations past it are left to the approach.
   private String portalsTold() {
     return endTold("near", line.first(), line.first() - written.first(), stretch.ends().near())
-        + endTold("far", line.last(), written.last() - line.last(), stretch.ends().far());
+        + endTold("far", line.last(), written.last() - line.last(), stretch.ends().far())
+        + neighborTold("from", line.first(), written.first(), -1)
+        + neighborTold("to", line.last(), written.last(), 1);
+  }
+
+  /// What to change where this tunnel leaves stations to its approach right beside another one.
+  /// That one goes by the design, so it has no portal on the open stations between them.
+  private String neighborTold(String member, int built, int asked, int sign) {
+    return built != asked && neighbors.cover(asked + sign)
+        ? " The tunnel beside it ends at station "
+            + (asked + sign)
+            + " without a portal, since this one is to take the road on from there. Write "
+            + member
+            + " = "
+            + built
+            + " for that one to have its portal."
+        : "";
   }
 
   private String endTold(String end, int station, int left, boolean portal) {
@@ -800,7 +821,7 @@ final class TunnelStructure extends StructureDesign {
         + station
         + " of the line, "
         + (joined
-            ? "gets no portal, since another tunnel goes on from there."
+            ? "gets no portal, since another tunnel is to take the road on from there."
             : "faces ground and gets no portal.");
   }
 

@@ -5,6 +5,8 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.extension.api.Element;
@@ -88,11 +90,11 @@ final class StretchEnds {
     Element element = problem.element();
     Position at = position(problem, member);
     int station = nearest(at, stations);
-    BigInteger distance = squared(at, stations.get(station));
-    if (distance.compareTo(BigInteger.valueOf(REACH * REACH)) <= 0) {
+    if (within(at, stations.get(station))) {
       return station;
     }
 
+    BigInteger distance = squared(at, stations.get(station));
     throw new Refusal(
             "The "
                 + member.text()
@@ -137,25 +139,49 @@ final class StretchEnds {
     return new Position(numbers.get(0), numbers.get(1), numbers.get(2));
   }
 
-  /// Whether another structure is asked to cover a station of the line that it carries, as its own
-  /// design has it.
-  ///
-  /// @param stations one cell for each station of that line, in station order
-  static boolean covers(Element structure, List<Position> stations, int station) {
-    long from = end(structure, FROM, FROM_AT, 0, stations);
-    long to = end(structure, TO, TO_AT, stations.size() - 1, stations);
-    return from <= station && station <= to;
+  /// The first and the last station of a stretch.
+  record Stations(int first, int last) {
+    boolean cover(int station) {
+      return first <= station && station <= last;
+    }
   }
 
-  private static long end(
-      Element structure, Name member, Name position, long otherwise, List<Position> stations) {
-    if (structure.has(position)) {
-      List<Long> at = structure.integers(position);
-      return at.size() == 3
-          ? nearest(new Position(at.get(0), at.get(1), at.get(2)), stations)
-          : otherwise;
+  /// The stretch that another structure is asked to cover of the line that it carries, as its own
+  /// design has it. Empty where its ends are ones that its own solve refuses.
+  ///
+  /// @param stations one cell for each station of that line, in station order
+  static Optional<Stations> asked(Element structure, List<Position> stations) {
+    int last = stations.size() - 1;
+    OptionalLong from = end(structure, FROM, FROM_AT, 0, stations);
+    OptionalLong to = end(structure, TO, TO_AT, last, stations);
+    if (from.isEmpty()
+        || to.isEmpty()
+        || from.getAsLong() < 0
+        || to.getAsLong() > last
+        || from.getAsLong() >= to.getAsLong()) {
+      return Optional.empty();
     }
-    return structure.has(member) ? structure.integer(member) : otherwise;
+    return Optional.of(
+        new Stations(Math.toIntExact(from.getAsLong()), Math.toIntExact(to.getAsLong())));
+  }
+
+  private static OptionalLong end(
+      Element structure, Name member, Name position, long otherwise, List<Position> stations) {
+    if (!structure.has(position)) {
+      return OptionalLong.of(structure.has(member) ? structure.integer(member) : otherwise);
+    }
+    List<Long> numbers = structure.integers(position);
+    if (structure.has(member) || numbers.size() != 3) {
+      return OptionalLong.empty();
+    }
+    var at = new Position(numbers.get(0), numbers.get(1), numbers.get(2));
+    int station = nearest(at, stations);
+    return within(at, stations.get(station)) ? OptionalLong.of(station) : OptionalLong.empty();
+  }
+
+  /// Whether a position is near enough to its station to stand for it.
+  private static boolean within(Position at, Position station) {
+    return squared(at, station).compareTo(BigInteger.valueOf(REACH * REACH)) <= 0;
   }
 
   /// The refusal for two ends that leave no stretch, where at least one is a position: the first

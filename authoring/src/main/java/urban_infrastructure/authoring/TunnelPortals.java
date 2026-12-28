@@ -4,12 +4,8 @@ import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
-import org.assemblyengine.authoring.api.Problem;
-import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
-import urban_infrastructure.StructureMembers;
-import urban_infrastructure.Tunnel;
 import urban_infrastructure.authoring.check.CheckBore;
 
 /// Where the portals of a tunnel stand. A bored end is left out from the end of the line to the
@@ -70,26 +66,29 @@ final class TunnelPortals {
       TypeRequest request,
       StructureType type,
       long minCover,
-      List<Supports.Below> crossed) {
+      List<Supports.Below> crossed,
+      TunnelNeighbors neighbors) {
     TypeSpec.Tunnel tunnel = type.spec().tunnel();
     int first = written.first();
     int last = written.last();
-    var covered = new Span(first, last);
     // A covered end is the end of the line, since its earthwork gives the cover, and a type that
     // is either covers each station without it.
-    if (type.method().equals("bored")) {
-      var probe = new Probe(context, written, request, type.flush(), minCover, crossed);
-      // A cross-section of a slanted or curved line spans about this many stations, so the edge of
-      // the cover is ragged over them.
-      covered = covered(probe, covered, width(request, tunnel) + 2);
-    }
-    int near = covered.near();
-    int far = covered.far();
+    var covered =
+        type.method().equals("bored")
+            ? covered(
+                new Probe(context, written, request, type.flush(), minCover, crossed),
+                new StretchEnds.Stations(first, last),
+                // A cross-section of a slanted or curved line spans about this many stations, so
+                // the edge of the cover is ragged over them.
+                width(request, tunnel) + 2)
+            : new StretchEnds.Stations(first, last);
+    int near = covered.first();
+    int far = covered.last();
     StructureLine found = along(written, near, far);
     var ends =
         new TunnelEnds(
-            near > first || open(context, found, tunnel, near, -1),
-            far < last || open(context, found, tunnel, far, 1));
+            near > first || open(context, found, tunnel, near, -1, neighbors),
+            far < last || open(context, found, tunnel, far, 1, neighbors));
     boolean nearCollar = tunnel.collar() && near > first;
     boolean farCollar = tunnel.collar() && far < last;
     return new Stretch(
@@ -103,15 +102,15 @@ final class TunnelPortals {
   ///
   /// @param ragged how many stations past one with the cover a thin one still belongs to the
   ///   approach, and past which thin cover stops the tunnel
-  private static Span covered(Probe probe, Span line, long ragged) {
-    Span span = line;
+  private static StretchEnds.Stations covered(Probe probe, StretchEnds.Stations line, long ragged) {
+    StretchEnds.Stations span = line;
     while (true) {
-      Optional<long[]> cover = probe.cover(span.near(), span.far());
+      Optional<long[]> cover = probe.cover(span.first(), span.last());
       if (cover.isEmpty()) {
         return span;
       }
-      Span left = inner(cover.get(), span, probe.minCover(), ragged);
-      if (left.equals(span) || left.near() > left.far()) {
+      StretchEnds.Stations left = inner(cover.get(), span, probe.minCover(), ragged);
+      if (left.equals(span) || left.first() > left.last()) {
         return span;
       }
       span = left;
@@ -119,20 +118,21 @@ final class TunnelPortals {
   }
 
   /// A span without the thin stations at its ends.
-  private static Span inner(long[] cover, Span span, long minCover, long ragged) {
-    int near = span.near();
-    int far = span.far();
+  private static StretchEnds.Stations inner(
+      long[] cover, StretchEnds.Stations span, long minCover, long ragged) {
+    int near = span.first();
+    int far = span.last();
     for (int station = near; station <= far && station <= near + ragged; station++) {
-      if (cover[station - span.near()] < minCover) {
+      if (cover[station - span.first()] < minCover) {
         near = station + 1;
       }
     }
     for (int station = far; station >= near && station >= far - ragged; station--) {
-      if (cover[station - span.near()] < minCover) {
+      if (cover[station - span.first()] < minCover) {
         far = station - 1;
       }
     }
-    return new Span(near, far);
+    return new StretchEnds.Stations(near, far);
   }
 
   /// The clear width of a tunnel, as its layout takes it.
@@ -160,10 +160,15 @@ final class TunnelPortals {
   /// built and air after it, so a portal that went by it would come with the second solve and
   /// rebuild what stands.
   private static boolean open(
-      StructureContext context, StructureLine line, TypeSpec.Tunnel tunnel, int station, int sign) {
+      StructureContext context,
+      StructureLine line,
+      TypeSpec.Tunnel tunnel,
+      int station,
+      int sign,
+      TunnelNeighbors neighbors) {
     int next = station + sign;
     if (next >= 0 && next < line.stations().size()) {
-      return !goesOn(context.problem(), line, next);
+      return !neighbors.cover(next);
     }
     Position out = out(line, station, sign);
     Position end = line.stations().get(station);
@@ -177,18 +182,6 @@ final class TunnelPortals {
     }
     return true;
   }
-
-  /// Whether another tunnel carries the same road over a station. The design answers it, so it
-  /// holds before either tunnel is built.
-  private static boolean goesOn(Problem problem, StructureLine line, int station) {
-    Name carries = StructureMembers.CARRIES.name();
-    Name road = problem.element().element(carries);
-    return problem.peers(Tunnel.KIND).stream()
-        .filter(other -> other.has(carries) && other.element(carries).equals(road))
-        .anyMatch(other -> StretchEnds.covers(other, line.stations(), station));
-  }
-
-  private record Span(int near, int far) {}
 
   /// The cover of a stretch of the line, laid with flush ends.
   private record Probe(
