@@ -8,6 +8,8 @@ import java.util.Map;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class DeckReaderTest {
   @Test
@@ -164,6 +166,35 @@ class DeckReaderTest {
 
     scenes.set(1, 8, 8, doubled);
     assertEquals(1, DeckReader.read(scenes.scene()).differing().size());
+  }
+
+  @Test
+  void aDeckOfDoublesKeepsItsDoubleSlabs() {
+    var doubled = new BlockState("minecraft:stone_slab", Map.of("type", "double"));
+    var scenes = new Scenes(0).deck(0, 39, 8, 10, 2).fill(0, 39, 8, 8, 8, 8, doubled);
+    scenes.fill(0, 29, 1, 7, 8, 8, Scenes.STONE);
+
+    var reading = DeckReader.read(scenes.scene());
+
+    assertEquals(doubled, reading.deck().section().get(new Spot(-2, 0)));
+    assertTrue(reading.differing().isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {20, 26})
+  void supportedDoublesCountWithMatchingTopsAtATieOrAMajority(int contacts) {
+    var top = new BlockState("minecraft:stone_slab", Map.of("type", "top"));
+    var doubled = new BlockState("minecraft:stone_slab", Map.of("type", "double"));
+    var scenes = new Scenes(0).deck(0, 39, 8, 10, 2).fill(0, 39, 8, 8, 8, 8, top);
+    for (int x = 0; x < contacts; x++) {
+      scenes.set(x, 8, 8, doubled).fill(x, x, 1, 7, 8, 8, Scenes.STONE);
+    }
+
+    var reading = DeckReader.read(scenes.scene());
+
+    assertEquals(top, reading.deck().section().get(new Spot(-2, 0)));
+    assertEquals(1, reading.deck().bay());
+    assertTrue(reading.differing().isEmpty());
   }
 
   @Test

@@ -336,16 +336,23 @@ final class DeckReader {
     return new Deck(across.getMin(), across.getMax(), section, bay(grid, section));
   }
 
-  /// The block that stands at a place at most stations.
+  /// The block that stands at a place at most stations. Count a supported double with the matching
+  /// top slabs seen at this place, even where the supports outnumber the open spans.
   private static BlockState usual(Grid grid, int o, int dy) {
-    var written = new ArrayList<String>();
+    var cells = new ArrayList<Cell>();
     var states = new TreeMap<String, BlockState>();
     for (int station = 0; station <= grid.length(); station++) {
       Cell cell = grid.get(station, o, dy);
       if (cell != null) {
-        written.add(Turned.written(cell.state()));
-        states.put(written.getLast(), cell.state());
+        cells.add(cell);
+        states.put(Turned.written(cell.state()), cell.state());
       }
+    }
+
+    var written = new ArrayList<String>();
+    for (Cell cell : cells) {
+      String candidate = Turned.written(asTop(grid, cell));
+      written.add(states.containsKey(candidate) ? candidate : Turned.written(cell.state()));
     }
     return states.get(Tally.most(written));
   }
@@ -375,14 +382,17 @@ final class DeckReader {
     return 1;
   }
 
-  /// A double over a support is drawn from the top slab of the section. Its contact with the
-  /// support is no change of the section's repeat. A double with nothing under it still counts.
+  /// Only a matching top slab in the section explains the double. A deck of doubles keeps them.
   private static BlockState sectionState(Grid grid, Cell cell, BlockState usual) {
+    return usual.equals(asTop(grid, cell)) ? usual : cell.state();
+  }
+
+  /// The top slab that could have made this double at a contact. Keep the other properties and
+  /// leave a double with nothing under it alone.
+  private static BlockState asTop(Grid grid, Cell cell) {
     BlockState found = cell.state();
     At at = cell.at();
-    if (!usual.property("type", "").equals("top")
-        || !found.property("type", "").equals("double")
-        || !usual.block().equals(found.block())
+    if (!found.property("type", "").equals("double")
         || grid.get(at.t(), at.o(), at.dy() - 1) == null) {
       return found;
     }
