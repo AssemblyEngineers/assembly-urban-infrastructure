@@ -60,9 +60,14 @@ final class BridgeCheck {
                     passed.add(column);
                   }
                 }));
-    design
-        .crossed()
-        .forEach(below -> below.cells().forEach(at -> passed.add(new Position(at.x(), 0, at.z()))));
+    var named = new HashSet<Position>();
+    for (Supports.Below below : design.crossed()) {
+      if (below.kind() == Supports.Below.Kind.BUILT) {
+        named.addAll(below.cells());
+      } else {
+        below.cells().forEach(at -> passed.add(SupportJudge.column(at)));
+      }
+    }
 
     var columns =
         new SupportColumns(
@@ -75,9 +80,10 @@ final class BridgeCheck {
     lowest.forEach((column, low) -> {
       long deck = deckOver(question, column);
       if (low < deck && !passed.contains(column)) {
-        columns
-            .baredDownTo(column.x(), column.z(), deck - 1, low, ground, laid::contains)
-            .forEach(y -> found.add(new Position(column.x(), y, column.z())));
+        columns.baredDownTo(column.x(), column.z(), deck - 1, low, ground, laid::contains).stream()
+            .map(y -> new Position(column.x(), y, column.z()))
+            .filter(at -> !named.contains(at))
+            .forEach(found::add);
       }
     });
     found.sort(SupportJudge.FIRST);

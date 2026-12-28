@@ -126,6 +126,21 @@ def a_beam_over_a_street(runtime, target):
     print("stopped a bridge over a street that it does not name")
 
 
+def a_street_over_a_tunnel(named, runtime, target):
+    """A tunnel names its own blocks, leaving the street above it in the bridge's way."""
+    with private_site(target) as site:
+        ground = Ground(runtime, site, land)
+        ground.place({(TUNNEL_X, FLOOR, z): block("cobblestone") for z in range(10, 35)})
+        ground.write(tunnel(8))
+        design = bridge()
+        if named:
+            design = design.replace("  width", "  crosses = [tube]\n  width")
+        ground.stops(
+            design, "minecraft:cobblestone at [28, -36, 19]",
+            "is neither known natural ground nor named in crosses", name="over.ae")
+    print("stopped a bridge over a street above a tunnel", "named" if named else "unnamed")
+
+
 def a_pier_over_a_tunnel(runtime, target):
     """A pier and an abutment that would go down into a tunnel stop, and name its lining: a std_beam
     with the tunnel under its first end, and a pier in the middle that may not move."""
@@ -271,6 +286,8 @@ BURIED_CHECKS = (
     a_beam_over_a_cellar,
     a_beam_over_a_paved_cellar,
     a_beam_over_a_street,
+    functools.partial(a_street_over_a_tunnel, False),
+    functools.partial(a_street_over_a_tunnel, True),
     a_pier_over_a_tunnel,
     functools.partial(a_wall_over_a_tunnel, "tunnel"),
     functools.partial(a_wall_over_a_tunnel, "wall"),

@@ -305,10 +305,14 @@ final class SupportJudge {
     List<Named> there = named.getOrDefault(column(block), List.of());
     for (long y : read.built()) {
       if (y >= bottom && y <= top) {
-        if (there.isEmpty()) {
+        Optional<Named> owner =
+            there.stream()
+                .filter(one -> underground.namesColumn(one.below()) || one.height() == y)
+                .findFirst();
+        if (owner.isEmpty()) {
           trial.unnamed.add(new Position(block.x(), y, block.z()));
         } else {
-          trial.bar("built", Optional.of(there.getFirst().below().name()));
+          trial.bar("built", Optional.of(owner.get().below().name()));
         }
       }
     }
@@ -329,7 +333,7 @@ final class SupportJudge {
   private void underneath(Trial trial, Position block, long bottom, boolean cap) {
     Position column = column(block);
     List<Named> there = named.getOrDefault(column, List.of());
-    if (cap && !there.isEmpty()) {
+    if (cap && there.stream().anyMatch(one -> underground.namesColumn(one.below()))) {
       return;
     }
 

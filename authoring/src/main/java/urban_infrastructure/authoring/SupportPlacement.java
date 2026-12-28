@@ -57,6 +57,11 @@ final class SupportPlacement {
   record Underground(Predicate<Position> ground, Set<Position> abutments, Set<Name> structures) {
     static final Underground UNKNOWN = new Underground(_ -> false, Set.of(), Set.of());
 
+    /// A road names the whole column. A structure read from its solved file names only its cells.
+    boolean namesColumn(Supports.Below below) {
+      return !structures.contains(below.name());
+    }
+
     /// Of the heights of a column that hold something built, the highest first, those with no
     /// natural ground between them and the block at `low`: all of those at it or above it, and
     /// every one below it down to the highest natural ground there.
@@ -284,8 +289,10 @@ final class SupportPlacement {
       for (int i = 0; i < there.size(); i++) {
         clears(there.get(i), heights.get(column).get(i), low, high).ifPresent(here::add);
       }
-      if (there.isEmpty()) {
-        inTheWay(column, low, read.built())
+      if (there.stream().noneMatch(underground::namesColumn)) {
+        List<Long> namedHeights = heights.getOrDefault(column, List.of());
+        inTheWay(column, low, read.built()).stream()
+            .filter(y -> !namedHeights.contains(y))
             .forEach(y -> here.add(Map.entry(new Fault("unnamed", Optional.empty()), y)));
       }
 
