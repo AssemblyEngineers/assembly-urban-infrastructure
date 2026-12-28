@@ -75,7 +75,7 @@ PASSAGES = {
 def built_in_names():
     """The names the built-in types give to things in a kit, read from the types themselves."""
     types = shipped_kits.built_in_types()
-    assert len(types) == 15, [name for name, _ in types]
+    assert len(types) == 16, [name for name, _ in types]
 
     def named(fields):
         pattern = rf"\b(?:{'|'.join(fields)})\s*=\s*([a-z]\w*)"
