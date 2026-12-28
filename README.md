@@ -60,7 +60,7 @@ It prints `ae 0.5.0`. If your shell can't find `ae`, add the folder that the ins
 
 Make a folder for this tutorial with a folder `jars` in it. Download `earthworks-0.1.8.jar` from the
 [Earthworks releases](https://github.com/AssemblyEngineers/assembly-earthworks/releases) and
-`urban_infrastructure.jar` from the [releases of this
+`urban-infrastructure-0.1.0.jar` from the [releases of this
 repository](https://github.com/AssemblyEngineers/assembly-urban-infrastructure/releases) into
 `jars`.
 
@@ -112,7 +112,7 @@ this folder.
 ae component add \
   --file ~/.local/share/assembly-engine/ae-0.5.0-*/packs/vanilla-1.20.1/vanilla-1.20.1.jar \
   --file ../jars/earthworks-0.1.8.jar \
-  --file ../jars/urban_infrastructure.jar
+  --file ../jars/urban-infrastructure-0.1.0.jar
 ```
 
 It prints an `added:` line for `vanilla_1_20_1`, `earthworks` and `urban_infrastructure`, and writes
@@ -178,6 +178,8 @@ earthwork banks {
     { box = { min = [0, 56, 8] max = [13, 88, 24] } },
     { box = { min = [50, 56, 8] max = [63, 88, 24] } }
   ]
+  cut_slope = 1
+  fill_slope = 1
   fits = [river_bridge]
 }
 ```
@@ -185,7 +187,9 @@ earthwork banks {
 `path` runs from one bank to the other, a few blocks onto each. Its Y is the Y of the ground on the
 banks. `width` is the width of the deck. `std_arch` is one of the built-in types. The `earthwork`
 shapes the ground where the bridge lands, because it `fits` the bridge. Its two boxes are the ends of
-the bridge and stop short of the valley.
+the bridge and stop short of the valley. A slope of 1 lets the ground change by one block for each
+column, as the game's own hills do. Leave the two slopes out and Earthworks uses 1 in 3, which often
+can't join uneven banks to the bridge.
 
 ```sh
 ae solve --stale --snapshot $SNAPSHOT --registry $REGISTRY
@@ -206,8 +210,8 @@ same command with `--json` before `solve` and look for `reason`.
 ae --json solve --stale --snapshot $SNAPSHOT --registry $REGISTRY | grep -o '"reason":"[^"]*"'
 ```
 
-`The slopes cannot meet here` most often means that the Y of the path is lower than the ground, or
-that a box of the earthwork reaches into water. `a support would stand in water`, or too few blocks
+`The slopes cannot meet here` most often means that the Y of the path is lower than the ground, that
+the banks are too uneven for the slopes, or that a box of the earthwork reaches into water. `a support would stand in water`, or too few blocks
 `clear over water`, means that an end of the arch is too close to the water. Move the ends of the
 path back onto dry ground.
 
@@ -324,6 +328,8 @@ Lines, curves and grades, for [every structure along a line](#a-structures-line-
 [Bridges](#bridges):
 
 * A deck is an odd width from 1 to 33. The plain stone kit draws 5, 7 and 9.
+* The ends hold the ground beside them as it is. On uneven banks an earthwork with the default slopes
+  can stop, so give it steeper ones.
 * No shipped bridge type paints road markings.
 * A road under the bridge has to be named in `crosses`. Anything else built under the deck stops it.
 * A suspension bridge needs 10 stations and an arch needs 6. Both look [heavy when short](#arch-truss-and-suspension-bridges).
@@ -417,9 +423,8 @@ both, and the site has to rename its own.
 
 A locked library is not edited. To change a type, copy its element into a design file of the site,
 give the copy another name and change that. A copy is an ordinary element, and editing it leaves the
-structures that name the original current. The `bridge`, `wall`, `tunnel` and `conduit` kinds solve a
-copy of
-one of their types as they solve a shipped one. From the site directory, with `DIGEST`
+structures that name the original current. Every kind that takes a type solves a copy as it solves a
+shipped one. From the site directory, with `DIGEST`
 set to what follows `sha256:` in the `libraries` entry of `ae.lock`, the types are in these files.
 
 ```sh
@@ -3434,8 +3439,6 @@ another conduit, its floor there is not below the other's. No water is placed.
   blocks away.
 * A change to any tunnel type of the site makes every conduit stale, since each reads the types of
   the others. A new solve gives the same blocks.
-* Earthworks takes one opening to a column, which a covered conduit asks for. A bored one asks for
-  none.
 * A type with `guides`, `points`, `sections`, `braces` or `slots` stops a conduit.
 
 ## Fixtures

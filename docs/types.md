@@ -1,9 +1,9 @@
 # Structure types
 
-A structure type says what a bridge, a wall, a tunnel, a [conduit](#conduit-types) or a lock is made
-like. It is an ordinary element of one of four kinds, `bridge_type`, `wall_type`, `tunnel_type` and
-`lock_type`. Each kind is data-only: a type
-sets no cells of its own. A structure names one in its `type` member, and a change to the type makes
+A structure type says what a bridge, a wall, a tunnel, a [conduit](#conduit-types), a lock, a
+culvert or a weir is made like. It is an ordinary element of one of six kinds, `bridge_type`,
+`wall_type`, `tunnel_type`, `lock_type`, `culvert_type` and `weir_type`. A conduit takes a
+`tunnel_type`. Each kind is data-only: a type sets no cells of its own. A structure names one in its `type` member, and a change to the type makes
 the structure's saved solution stale.
 
 A type holds the shape and a kit holds the look. A type says that a rib rises 14 blocks and that a
@@ -13,7 +13,7 @@ This page is the contract. A solver reads a type through it, the
 [built-in types](#the-built-in-types) are written in it, and a type of your own goes through the
 same code as a built-in one. [Writing your own](#writing-your-own) has five worked examples.
 
-The Engine knows the three kinds, so a design can hold types and `ae plan` checks the names in them.
+The Engine knows these kinds, so a design can hold types and `ae plan` checks the names in them.
 The authoring part [reads a type and lays it out](../README.md#laying-out-a-structure-type), and the
 kind [`bridge`](../README.md#bridges) builds from any bridge type.
 
@@ -1649,29 +1649,31 @@ changes it in a step between two that do not. Two things follow:
 
 Every built-in type is written in this contract, with nothing added. They are in
 [`library/bridges.ae`](../library/bridges.ae), [`library/walls.ae`](../library/walls.ae),
-[`library/tunnels.ae`](../library/tunnels.ae), [`library/locks.ae`](../library/locks.ae) and
-[`library/culverts.ae`](../library/culverts.ae), which
-make up [the library](../README.md#the-library) together with the kits. [Copy one](../README.md#copy-a-type), rename it and change it.
+[`library/tunnels.ae`](../library/tunnels.ae), [`library/conduits.ae`](../library/conduits.ae),
+[`library/locks.ae`](../library/locks.ae), [`library/culverts.ae`](../library/culverts.ae) and
+[`library/weirs.ae`](../library/weirs.ae), which make up [the library](../README.md#the-library) together with the kits. [Copy one](../README.md#copy-a-type), rename it and change it.
 
 The [`bridge`](../README.md#bridges) kind builds from every bridge type, a copy included, and the
 [`tunnel`](../README.md#tunnels) kind from every tunnel type. The [`wall`](../README.md#walls) kind
 builds from every wall type. One with `holds = water` is built as a [wall that holds
 water](../README.md#walls-that-hold-water). The [`lock`](../README.md#locks) kind builds from every
-lock type, and the [`culvert`](../README.md#culverts) kind from every culvert type.
+lock type, the [`culvert`](../README.md#culverts) kind from every culvert type and the
+[`weir`](../README.md#weirs) kind from every weir type. A [`conduit`](../README.md#conduits) builds
+from a tunnel type that [fits one](#conduit-types).
 
 A bridge on a line with bends is built as on a straight one and [passes the same
 check](../README.md#arch-truss-and-suspension-bridges) or stops with what does not hold. A guide
 that goes along the whole structure follows the line round each bend, and a brace runs straight
 between its two ends.
 
-| Bridge | Wall | Tunnel | Lock | Culvert |
-| --- | --- | --- | --- | --- |
-| `std_piers` | `std_retaining` | `std_bored` | `std_lock` | `std_culvert` |
-| `std_bents` | `std_headwall` | `std_covered` | | |
-| `std_beam` | `std_quay` | | | |
-| `std_arch` | `std_dam` | | | |
-| `std_truss` | `std_barrier` | | | |
-| `std_suspension` | | | | |
+| Bridge | Wall | Tunnel | Conduit | Lock | Culvert | Weir |
+| --- | --- | --- | --- | --- | --- | --- |
+| `std_piers` | `std_retaining` | `std_bored` | `std_sewer` | `std_lock` | `std_culvert` | `std_weir` |
+| `std_bents` | `std_headwall` | `std_covered` | `std_drain` | | | |
+| `std_beam` | `std_quay` | | | | | |
+| `std_arch` | `std_dam` | | | | | |
+| `std_truss` | `std_barrier` | | | | | |
+| `std_suspension` | | | | | | |
 
 No member says which family a type belongs to. `std_arch` is a single span because its supports are
 fixed at the ends, and `std_piers` is a viaduct because its supports repeat. `std_bored` and
@@ -1691,7 +1693,8 @@ Together they use these names, which a kit for them has to define:
 | In the kit | Names |
 | --- | --- |
 | Roles | `pier`, `footing`, `leg`, `cap`, `beam`, `bearing`, `springing`, `rib`, `chord`, `tower`, `anchorage`, `cable`, `wall`, `band`, `plinth`, `coping`, `lining`, `invert`, `tunnel_rib`, `lamp_light`, `portal`, `floor`, `sill`, `gate` |
-| Sections | `lock`, `culvert` |
+| Parts | `shaft_cover`, `rungs` |
+| Sections | `lock`, `culvert`, `weir`, `conduit` |
 | Braces | `hanger`, `post`, `crossbeam`, `web` |
 
 [`fixture/types.ae`](../fixture/types.ae) holds three more types, which the Engine loads and
@@ -1796,8 +1799,8 @@ bridge_type buttressed_walk {
 }
 ```
 
-This is a bridge type whose deck is the walk on top of a wall. No kind builds a
-[wall type](#wall-types) yet. The wall is a repeated support, 9 long every 4 stations, so that
+This is a bridge type whose deck is the walk on top of a wall. For a wall without a walk there are
+[wall types](#wall-types). The wall is a repeated support, 9 long every 4 stations, so that
 neighbors overlap and it has no gap at any length from 9 to 400 stations. Supports go down to bearing
 column by column, so the wall follows the ground, and the two abutments close its ends. A buttress is
 a brace from a support, the pier, to a guide on the face of the wall, and it is as thick along the

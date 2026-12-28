@@ -1,7 +1,8 @@
 """The designs that README.md and docs/your-own-type.md tell a builder to write, as written there.
 
 Each is read out of the page, solved and planned on a small river valley: the first bridge with its
-earthwork, the same bridge after the change that the README makes, each whole type of the page on
+earthwork, the same bridge two blocks wider, which the slopes of the earthwork are there for on the
+uneven banks, the same bridge after the change that the README makes, each whole type of the page on
 it, with the stop that the page quotes for the first of them, and the page's bridges for the three
 structures nobody planned for.
 """
@@ -63,7 +64,11 @@ def changed_type():
 
 def cases():
     """Each design to plan, by name: what goes into types.ae and into bridge.ae."""
-    found = {"first": ("", first_design()), "changed": ("", with_type(changed_type()))}
+    wider = first_design().replace("width = 5", "width = 7")
+    assert wider != first_design(), wider
+    found = {
+        "first": ("", first_design()), "wider": ("", wider),
+        "changed": ("", with_type(changed_type()))}
     for at, types in enumerate(blocks("docs/your-own-type.md", "bridge_type ")):
         name = types.split()[1]
         found[f"{name} {at}"] = (types, with_type(name))
