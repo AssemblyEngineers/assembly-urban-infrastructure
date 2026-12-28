@@ -2087,6 +2087,13 @@ The lock has two [slots](#slots), `upper_gate` and `lower_gate`, with a place in
 opening, over the sill, facing along the path. A part of another kind that fills the opening from its
 place takes the cells that the lock's gate or water has there, since its role is of a higher class.
 
+Declare the part in the lock's design file, below the lock. From another file the plan stops with
+AE3004 at the lock and at the part, and leaves both out: in either gate of a solid lock, and in an
+open one where the part meets the water that the lock writes. Where such a part is added after a
+solid lock is built, `ae solve --stale` is refused with the same finding. Above a solid lock in its
+file there is no finding, yet the lock keeps its gates and the part gets no block. In each of these
+cases, move the part into the lock's file, below the lock.
+
 With `gates = none` the lock leaves its own gates out, so that an extension, for a mod such as
 Create, can bind working ones to the slots. With nothing bound, both openings are open: the upper
 water runs into the chamber and out into the lower water. With `chamber = upper` the chamber's water
@@ -2102,9 +2109,9 @@ later solve.
 
 Whether a bound part closes a gate is not the lock's to judge, and the lock cannot tell which of its
 two gates a part stands in. It warns only where nothing at all is bound to it. With anything bound,
-its summary names what is bound and says that a slot no part fills is open, so look at both gates. A
-solid lock does not become stale when a part is added. An open one does, since its warning asks what
-is bound.
+its summary names what is bound and says that a slot no part fills is open, so look at both gates,
+and that a part which fills one has to be in the lock's file, below the lock. A solid lock does not
+become stale when a part is added. An open one does, since its warning asks what is bound.
 
 Once a bound part's blocks have been applied to the world, the lock solves over them, in its gates
 and in its chamber. It knows them from the receipts of the plans that `ae` applied to the site, so it

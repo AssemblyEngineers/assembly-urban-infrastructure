@@ -199,6 +199,7 @@ final class LockSolveTest {
                 " Warning: gates = none and nothing is bound, so both gates are open and the upper"
                     + " water will run toward the lower. Empty slots: upper_gate, lower_gate."),
         solution.summary());
+    assertTrue(!solution.summary().contains("in the lock's file"), solution.summary());
     assertTrue(
         solution
             .summary()
@@ -225,7 +226,8 @@ final class LockSolveTest {
     assertTrue(
         summary.contains(
             " Its own gates are left out. Bound to it: low_leaf, top_leaf. A gate slot that no"
-                + " part fills is open."),
+                + " part fills is open. A part that fills one has to be in the lock's file, below"
+                + " the lock."),
         summary);
     assertTrue(!summary.contains("Warning"), summary);
   }

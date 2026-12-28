@@ -276,7 +276,9 @@ final class LockStructure extends StructureDesign {
 
   /// The warning of a lock without gates of its own. A part that is bound to a slot closes it or
   /// not as it likes, and the Engine does not let the lock read which slot a part names, so only a
-  /// lock with nothing bound at all is said to be open.
+  /// lock with nothing bound at all is said to be open. From another file a part does not take the
+  /// lock's cells, and no solve reads where a part stands, so where it has to be is told as a
+  /// condition.
   private String openGates() {
     var bound = design.problem().namedBy(ON).stream().map(Name::text).sorted().toList();
     if (bound.isEmpty()) {
@@ -285,7 +287,8 @@ final class LockStructure extends StructureDesign {
     }
     return " Its own gates are left out. Bound to it: "
         + String.join(", ", bound)
-        + ". A gate slot that no part fills is open.";
+        + ". A gate slot that no part fills is open. A part that fills one has to be in the lock's"
+        + " file, below the lock.";
   }
 
   @Override
