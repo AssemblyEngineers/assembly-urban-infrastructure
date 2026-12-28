@@ -1115,6 +1115,11 @@ final class StructureRecord {
     return now == null ? history.originalBlock(at) : now.block();
   }
 
+  /// Whether the record holds what stood at a cell before the element built there.
+  boolean tracks(Position at) {
+    return originals.containsKey(at);
+  }
+
   /// Reads the claims of the last solve's formation: keeps the block that each claimed cell had
   /// before the structure, and gives the cells that the solve wrote, which are those held. None
   /// where there is no formation that reads.

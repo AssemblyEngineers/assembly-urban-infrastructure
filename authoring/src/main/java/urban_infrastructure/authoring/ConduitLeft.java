@@ -1,6 +1,7 @@
 package urban_infrastructure.authoring;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,26 +23,41 @@ import urban_infrastructure.authoring.check.CheckBore;
 /// neighbor is solved, and the ground comes back once that is built. The air and the ladder that it
 /// leaves would else count as a void under the neighbor, or end its cover.
 final class ConduitLeft {
+  /// What a cell reads as where only the lining of another conduit is to come to it.
+  private static final BlockState ROCK = new BlockState("minecraft:stone", Map.of());
+
+  private static final String LADDER = "minecraft:ladder";
+
   private ConduitLeft() {}
+
+  /// @param context the context that the survey reads
+  /// @param stood the columns, at height 0, where it reads a solid block in a cell that is open now
+  record Ground(StructureContext context, Set<Position> stood) {}
 
   /// The context with such cells read as what stood there before the design built, where the
   /// Engine's receipts tell it. They are looked for in the columns of the conduit, from the block
   /// under its lowest cell up to the first run of solid blocks that gives it the least cover.
   ///
+  /// A ladder can also stand where another conduit's lining comes once that one is built: where a
+  /// shaft ran up through the lining of a junction and is given up, the other conduit's solve takes
+  /// the cell first, and the receipts then name nobody for it. It reads as rock.
+  ///
   /// @param own the cells that the conduit sets or keeps empty
   /// @param kept the cells that other conduits keep clear now, which stay as they read
-  static StructureContext read(
+  /// @param lined the cells that other conduits line now
+  static Ground read(
       StructureContext context,
       StructureRecord record,
       List<Position> own,
       Set<Position> kept,
+      Set<Position> lined,
       long minCover) {
     List<Position> open =
         notSolid(context, own, minCover).stream()
             .filter(at -> !kept.contains(at) && !record.owns(at))
             .toList();
     if (open.isEmpty()) {
-      return context;
+      return new Ground(context, Set.of());
     }
     Problem problem = context.problem();
     Set<Name> peers = new LinkedHashSet<>();
@@ -54,15 +70,32 @@ final class ConduitLeft {
         built.add(cell.getKey());
       }
     }
-    if (built.isEmpty()) {
-      return context;
+    var first = new LinkedHashMap<Position, BlockState>();
+    open.stream()
+        .filter(at ->
+            lined.contains(at)
+                && context.block(at).filter(state -> state.block().equals(LADDER)).isPresent())
+        .forEach(at -> first.put(at, ROCK));
+    if (!built.isEmpty()) {
+      first.putAll(problem.firstBlocks(built));
     }
-    return new StructureContext(
-        problem,
-        new Stood(context.before(), problem.firstBlocks(built)),
-        context.ground(),
-        context.design(),
-        context.deck());
+    if (first.isEmpty()) {
+      return new Ground(context, Set.of());
+    }
+    var columns = new LinkedHashSet<Position>();
+    first.forEach((at, block) -> {
+      if (CheckBore.covers(block)) {
+        columns.add(new Position(at.x(), 0, at.z()));
+      }
+    });
+    var stood =
+        new StructureContext(
+            problem,
+            new Stood(context.before(), first),
+            context.ground(),
+            context.design(),
+            context.deck());
+    return new Ground(stood, columns);
   }
 
   private static List<Position> notSolid(

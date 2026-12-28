@@ -1,0 +1,4 @@
+conduit branch {
+  path = [[44, -13, 28], [44, -13, 52]]
+  shafts = [20]
+}

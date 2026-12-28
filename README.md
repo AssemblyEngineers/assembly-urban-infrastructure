@@ -3019,9 +3019,20 @@ another conduit, its floor there is not below the other's. No water is placed.
   `min_cover`.
 * A tunnel and a conduit that meet are not joined. The conduit keeps clear of a tunnel's solved
   blocks as of any built block, and a tunnel that is designed and not yet built is found by the plan.
-* Where conduits that met move apart, each block that they leave gets back what stood there before
-  a conduit built there, as the Engine's receipts tell it. A block of which they don't tell, such as
-  one that was adopted, stays as the conduits last left it.
+* Where conduits that met move apart, a block that one of them leaves gets back what stood there
+  before a conduit built there, as long as the conduit that leaves it has a record of that. It
+  doesn't always have one. A conduit that closes a junction that another has left, or that is laid
+  in part of the place of one that moves away in the same change, takes cells over without knowing
+  what stood there before the network built. When it moves away or is taken out later, those cells
+  stay as air, or as lining, where ground stood. Nothing that anybody placed is changed. The solve
+  that takes such cells over, or the one after it, names how many it can tell of and a place among
+  them, but it can't tell for every one. A block of which the Engine's receipts don't tell, such as one that was
+  adopted, stays as the conduits last left it. To get the ground back, roll the plans back with
+  `ae rollback` instead of taking a joined conduit out, which takes back all else that those plans
+  built too, or fill the place by hand once no conduit stands there.
+* Where a conduit that was laid in the place of one that moved away later moves off in the same
+  change as that one, the first solve, plan and apply leave some of the ground as air. Run them once
+  more to get it back.
 * A conduit laid where another has just moved away, in the same change, can stop as running through
   a void. Build the move first.
 * Deleting a built conduit that is joined to another, or was and has since parted from it, stops

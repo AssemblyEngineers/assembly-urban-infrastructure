@@ -928,6 +928,39 @@ WALL_TYPES = Case(
     ),
 )
 
+def sewer_ground(land):
+    """Flat ground over the sewers, and from z 55 on a fall of 5 blocks to the east that the drain
+    follows."""
+    land.ground(lambda x, z: -min(max(0, min(5, (x - 32) // 6)), max(0, z - 54)))
+
+
+def sewer_world():
+    land = Land(6, 6)
+    sewer_ground(land)
+    return land.snapshot()
+
+
+# A main and a branch that joins it, a third sewer that passes under the main, shafts up to the
+# ground, and a drain of its own that falls with the slope.
+SEWER_NETWORK = Case(
+    name="sewer-network",
+    designs=tuple(
+        DESIGNS / "sewer-network" / name
+        for name in ("site.ae", "main.ae", "branch.ae", "under.ae", "drain.ae")
+    ),
+    world=sewer_world,
+    box=((16, -32, 16), (79, 8, 79)),
+    water_diff_must_be_empty=True,
+    wait_ticks=200,
+    cameras=(
+        Camera("the junction from the main", (37.5, -12, 28.5), -90.0, 5.0),
+        Camera("the hatch of a shaft from the ground", (26.5, 2, 24.5), 40.0, 35.0),
+        Camera("down the drain", (36.5, -8, 68.5), -90.0, 10.0),
+        Camera("the slope over the drain", (48, 6, 82), 180.0, 30.0),
+    ),
+)
+
+
 # A road, a bridge, lamps, a wall, a tunnel and their earthwork between trees, saplings and snow,
 # left to the game for the random ticks of six hours and forty minutes. Then lamps are moved and the
 # bridge and the tunnel are taken out.
@@ -964,6 +997,7 @@ CASES = {
         PIERS_IN_WATER,
         DAMMED_VALLEY,
         CULVERT_THROUGH,
+        SEWER_NETWORK,
         LOCK,
         OPEN_LOCK,
         WEIR,

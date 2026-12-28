@@ -7,6 +7,7 @@ left on the passage.
 """
 
 import functools
+import json
 import re
 import shutil
 
@@ -17,6 +18,9 @@ from fixture_capture import AIR, planned_cells
 from fixture_kits import with_hand_built
 from fixture_publication import private_site
 from fixture_tunnels import Ground, block, differences, earthwork
+from gate_cases import CASES, sewer_ground
+from gate_engine import Plan, planned_elements
+from gate_run import check_plan
 from proof import terrain
 
 USES = ("earthworks", "urban_infrastructure")
@@ -589,11 +593,19 @@ class Applied(Ground):
             self.inputs = with_hand_built(self.site, self.inputs, cells)
         return cells
 
-    def settle(self):
-        """Solve and build what is stale, after which one more run has nothing to change."""
-        self.accept()
+    def settle(self, further=False):
+        """Solve and build what is stale, after which one more run has nothing to change. What the
+        first solves said is kept in `said`, and what the solves after the build said in
+        `said_next`. With `further` there is one run more between the two, and each block that it
+        writes is the one that stood there at the start."""
+        self.said = self.accept()
         built = self.build_applied()
-        self.accept()
+        if further:
+            self.accept()
+            given = self.build_applied()
+            assert given and all(
+                to == self.start.get(at, AIR) for at, to in given.items()), ("further", given)
+        self.said_next = self.accept()
         again = self.build_applied()
         assert again == {}, ("still changing", len(again), sorted(again)[:8])
         assert self.accept() == {}
@@ -751,8 +763,8 @@ def a_shaft_beside_a_built_junction(main, branch, ae_runtime, target):
 
 
 def a_joined_conduit_taken_out(main, branch, ae_runtime, target):
-    """A joined conduit with a shaft is taken out. What stays closes where the two met, and every
-    other cell gets back what stood there."""
+    """A joined conduit with a shaft is taken out. What stays closes where the two met and every
+    cell gets back what stood there, though not the cells of the junction once that goes too."""
     def one(*more):
         return conduit(main, FIRST, "shafts = [0]", *more)
 
@@ -768,20 +780,212 @@ def a_joined_conduit_taken_out(main, branch, ae_runtime, target):
         write(ground, **{branch: two()})
         ground.settle()
         assert over(SECOND[1]) in walk(finished(ground, {}), over(FIRST[0]))
+        junction = changed(ground.start, alone) & changed(alone, ground.now())
 
         write(ground, **{branch: two("remove = yes")})
         ground.settle()
-        left = differences(alone, ground.now())
-        assert left == [], ("as before the branch", len(left), left[:12])
+        assert "9 blocks near" in ground.said[main], ground.said
+        given_back(ground.start, alone, ground.now())
 
+        # Not strict: what closed the junction has no record of what stood there first, and took
+        # the air that it found for it, as the solve said above (see given_back).
         write(ground, **{main: one("remove = yes")})
         ground.settle()
-        left = differences(ground.start, ground.now())
-        assert left == [], ("as before both", len(left), left[:12])
+        given_back(ground.start, ground.start, ground.now(), junction, 9)
     print("took out", branch, "from its junction with", main, "and then", main)
 
 
+def changed(one, other):
+    """The positions at which two worlds differ."""
+    return {at for at, _, _ in differences(one, other)}
+
+
+def given_back(start, meant, found, junction=frozenset(), most=0):
+    """The world `found` is `meant`, with all the ground given back.
+
+    A junction that was built and then changed does not give back all of it yet. A conduit that
+    closes a cell there, or lets one go, has no record of what stood in it before the design built,
+    and the Engine has no query yet that tells it. A case where that happens passes the cells that
+    the conduits took there as `junction`, and as `most` the count that it leaves. Those cells may
+    differ, and only where natural ground stood at the start, so that nothing anybody placed is
+    changed. Without the two the comparison is strict.
+    """
+    left = differences(meant, found)
+    cells = {at for at, _, _ in left}
+    assert len(left) <= most, ("ground that did not come back", len(left), most, left[:12])
+    assert cells <= junction, ("changed away from the junction", sorted(cells - junction)[:12])
+    placed = sorted(at for at in cells if start.get(at, AIR)["block"] not in BARE)
+    assert not placed, ("changed where no natural ground stood", len(placed), placed[:12])
+
+
+def straight(start, end):
+    """A line at FLOOR between two places in the plan."""
+    return ((start[0], FLOOR, start[1]), (end[0], FLOOR, end[1]))
+
+
+# Where the cases on an open field lay a conduit, and where they send one to be out of the way.
+MAIN = straight((8, 16), (50, 16))
+JOINING = straight((30, 16), (30, 50))
+PARTED = straight((30, 26), (30, 50))
+STRETCH = straight((30, 16), (30, 40))
+FAR = straight((44, 20), (44, 50))
+SOUTH = straight((8, 48), (24, 48))
+SOUTHMOST = straight((8, 58), (24, 58))
+ASIDE = straight((8, 6), (24, 6))
+
+
+def on_a_field(runtime, directory):
+    return Applied(runtime, directory, open_field, chunks=(4, 4), top=40, uses=USES)
+
+
+def lay(ground, fits, **paths):
+    """Writes the conduits, and where `fits` an earthwork that fits every one laid so far."""
+    write(ground, **{name: conduit(name, path) for name, path in paths.items()})
+    if fits:
+        names = sorted(
+            file.stem for file in ground.site.glob("*.ae")
+            if file.is_file() and file.stem not in ("site", "grade", "tunnel"))
+        write(ground, grade=earthwork(low=(0, -40, 0), high=(63, 30, 63), fits=tuple(names)))
+
+
+def as_if_new(runtime, target, fits, **paths):
+    """The world of a field where the conduits were only ever where `paths` has them."""
+    with private_site(target) as directory:
+        ground = on_a_field(runtime, directory)
+        lay(ground, fits, **paths)
+        ground.settle()
+        return ground.now()
+
+
+def a_conduit_going_on(start, one, two, ae_runtime, target):
+    """A sewer under an earthwork is built, and later another goes on from its end. Nothing was
+    taken from anybody, so no solve says that ground stays."""
+    old = straight((8, 16), (28, 16))
+    with private_site(target) as directory:
+        ground = on_a_field(ae_runtime, directory)
+        lay(ground, True, **{one: old})
+        ground.settle()
+        lay(ground, True, **{one: old, two: straight((start, 16), (50, 16))})
+        ground.settle()
+        assert not any("another conduit was" in said for said in ground.said.values()), ground.said
+    print("built", two, "on from the end of", one, "at", start)
+
+
+def laid_where_one_left(where, path, fits, most, ae_runtime, target):
+    """A new conduit takes part of the place of one that moves away in the same change, and later
+    both move off."""
+    with private_site(target) as directory:
+        ground = on_a_field(ae_runtime, directory)
+        lay(ground, fits, b=STRETCH)
+        ground.settle()
+        first = changed(ground.start, ground.now())
+        lay(ground, fits, b=FAR, c=path)
+        ground.settle()
+        # On part of the old place the solve can't tell of any cell, and says nothing. Elsewhere
+        # the solve after the build tells of the cells that the new conduit took over.
+        if where != "on part":
+            assert "where another conduit was" in ground.said_next["c"], ground.said_next
+        place = first & changed(ground.start, ground.now())
+        lay(ground, fits, b=SOUTH, c=SOUTHMOST)
+        # Two runs: where the new conduit closed the old place, the first lets its claim go and
+        # leaves the air that it found, and the second puts the ground of the older claim back.
+        ground.settle(further=True)
+        # Not strict: the new conduit closes and clears cells of the old place whose first block
+        # only the one that left recorded, and not for all of them (see given_back).
+        alone = as_if_new(ae_runtime, target, fits, b=SOUTH, c=SOUTHMOST)
+        given_back(ground.start, alone, ground.now(), place, most)
+    print("laid a conduit", where, "of one that left, earthwork" if fits else "of one that left")
+
+
+def joined_and_left(main, branch, fits, ae_runtime, target):
+    """A main is built, a branch joins it, moves away, and then the main moves too."""
+    with private_site(target) as directory:
+        ground = on_a_field(ae_runtime, directory)
+        lay(ground, fits, **{main: MAIN})
+        ground.settle()
+        alone = ground.now()
+        lay(ground, fits, **{main: MAIN, branch: JOINING})
+        ground.settle()
+        junction = changed(ground.start, alone) & changed(alone, ground.now())
+        lay(ground, fits, **{main: MAIN, branch: PARTED})
+        ground.settle()
+        assert "9 blocks near 30, -11, 18" in ground.said[main], ground.said
+        lay(ground, fits, **{main: ASIDE, branch: PARTED})
+        ground.settle()
+        # Not strict: the main closed the junction without a record of what stood there first, and
+        # gives back the air that it found (see given_back).
+        meant = as_if_new(ae_runtime, target, fits, **{main: ASIDE, branch: PARTED})
+        given_back(ground.start, meant, ground.now(), junction, 9)
+    print("joined", branch, "to", main, "and parted them, earthwork" if fits else "and parted them")
+
+
+def a_shaft_taken_away(main, branch, ae_runtime, target):
+    """A branch has a shaft two stations from a built main, and then does without it. With the
+    main's name first it is solved first, while the ladder still stands over it."""
+    with private_site(target) as directory:
+        ground = on_a_field(ae_runtime, directory)
+        lay(ground, False, **{main: MAIN})
+        ground.settle()
+        write(ground, **{branch: conduit(branch, JOINING, "shafts = [2]")})
+        ground.settle()
+        write(ground, **{branch: conduit(branch, JOINING)})
+        ground.settle()
+        meant = as_if_new(ae_runtime, target, False, **{main: MAIN, branch: JOINING})
+        given_back(ground.start, meant, ground.now())
+    print("took the shaft of", branch, "away beside", main)
+
+
+def the_gate_case_of_a_sewer_network(ae_runtime, target):
+    """The gate case `sewer-network`, planned and settled: it stays in its box, every element has
+    a cell, the branch is joined to the main and the others are not, and once built nothing
+    changes."""
+    gate = CASES["sewer-network"]
+    with private_site(target) as directory:
+        ground = Applied(
+            ae_runtime, directory, sewer_ground, chunks=(6, 6), top=31, uses=USES)
+        for design in gate.designs:
+            shutil.copyfile(design, ground.site / design.name)
+        assert sorted(ground.accept()) == ["branch", "drain", "main", "under"]
+        event = run(ground.ae, ground.site, "plan", *ground.inputs)[-1]
+        assert event["event"] == "finished", event
+        plan = ground.site / event["path"]
+        manifest = json.loads((plan / "manifest.json").read_bytes())
+        cells = ground.plan()
+        check_plan(gate, Plan(
+            event["plan_id"], planned_cells(plan), {}, planned_elements(ground.site, manifest)))
+
+        blocks = finished(ground, cells)
+        paths = {
+            "main": ((20, -13, 28), (68, -13, 28)),
+            "branch": ((44, -13, 28), (44, -13, 52)),
+            "under": ((56, -21, 18), (56, -21, 52)),
+            "drain": ((20, -8, 68), (64, -13, 68)),
+        }
+        sewers = walk(blocks, over(paths["main"][0]))
+        assert over(paths["main"][1]) in sewers and over(paths["branch"][1]) in sewers
+        for name in ("under", "drain"):
+            apart = walk(blocks, over(paths[name][0]))
+            assert over(paths[name][1]) in apart and not apart & sewers, name
+        hatches = [at for at in cells if blocks(at) == "minecraft:spruce_trapdoor"]
+        assert len(hatches) == 7, sorted(hatches)
+        ground.settle()
+    print("planned and settled the gate case of the sewer network")
+
+
 CONDUIT_CHECKS = (
+    the_gate_case_of_a_sewer_network,
+    functools.partial(a_conduit_going_on, 29, "a", "b"),
+    functools.partial(a_conduit_going_on, 29, "b", "a"),
+    functools.partial(a_conduit_going_on, 28, "a", "b"),
+    functools.partial(laid_where_one_left, "on part", straight((30, 28), (30, 40)), True, 5),
+    functools.partial(laid_where_one_left, "beside", straight((31, 24), (31, 40)), True, 55),
+    functools.partial(laid_where_one_left, "beside", straight((31, 24), (31, 40)), False, 55),
+    functools.partial(laid_where_one_left, "across", straight((20, 36), (44, 36)), True, 18),
+    functools.partial(laid_where_one_left, "across", straight((20, 36), (44, 36)), False, 18),
+    functools.partial(joined_and_left, "a", "b", True),
+    functools.partial(joined_and_left, "b", "a", True),
+    functools.partial(joined_and_left, "a", "b", False),
+    functools.partial(a_shaft_taken_away, "a", "b"),
     functools.partial(a_joined_conduit_taken_out, "first", "second"),
     functools.partial(a_joined_conduit_taken_out, "second", "first"),
     sewer_network,

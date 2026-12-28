@@ -5,6 +5,7 @@ import earthworks.authoring.NaturalGround;
 import earthworks.authoring.Refusal;
 import earthworks.authoring.VanillaTraits;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,6 +19,7 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.assemblyengine.authoring.api.Builder;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -28,6 +30,7 @@ import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.lowering.Anchor;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.lowering.Key;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.lowering.Place;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -35,6 +38,7 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Path;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.Conduit;
+import urban_infrastructure.Solved;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.SolvedLine;
@@ -80,6 +84,15 @@ final class ConduitStructure extends StructureDesign {
 
   /// The cells whose first block only the records of the others hold, while this one reads none.
   private Set<Position> unread = Set.of();
+
+  /// The cells that this conduit sets or clears where another was, by [ConduitShape#ORDER].
+  private List<Position> anothers = List.of();
+
+  /// The claimed cells for whose first block no record holds natural ground or water.
+  private Set<Position> unknown = Set.of();
+
+  /// The columns, at height 0, where the survey reads ground that does not stand yet.
+  private Set<Position> awaited = Set.of();
 
   /// The shapes of this conduit and of the others.
   private final List<ConduitShape> shapes = new ArrayList<>();
@@ -571,8 +584,11 @@ final class ConduitStructure extends StructureDesign {
   void requireSite(
       StructureContext context, StructureRecord record, TypeLayout layout, Lowered lowered) {
     shared = shared(context, record);
-    StructureContext ground =
-        ConduitLeft.read(context, record, ownCells(), keptByOthers(), minCover);
+    anothers = anothers(record);
+    ConduitLeft.Ground left =
+        ConduitLeft.read(context, record, ownCells(), keptByOthers(), linedByOthers(), minCover);
+    awaited = left.stood();
+    StructureContext ground = left.context();
     var shaftCells = new LinkedHashSet<Position>(shafts.clear());
     shaftCells.addAll(shafts.walls());
     shaftCells.addAll(shafts.parts().keySet());
@@ -614,6 +630,16 @@ final class ConduitStructure extends StructureDesign {
 
   private List<Position> ownCells() {
     return Stream.concat(set.keySet().stream(), empty.stream()).toList();
+  }
+
+  private Set<Position> linedByOthers() {
+    var lined = new LinkedHashSet<Position>();
+    for (ConduitShape other : shapes) {
+      if (!other.name().equals(design.name())) {
+        lined.addAll(other.lining().keySet());
+      }
+    }
+    return lined;
   }
 
   /// The cells that other conduits keep clear now, their shafts among them.
@@ -668,6 +694,52 @@ final class ConduitStructure extends StructureDesign {
     return found;
   }
 
+  /// The cells that this conduit sets or clears where another was. Another was there where it built
+  /// what stands in the cell now. It was there too where this conduit was last solved from the
+  /// design it has now and yet holds no record of the cell: only another takes a cell from a shape
+  /// that has not changed. Without either sign the cell may be a cave. A cell that another conduit
+  /// still takes is left out.
+  private List<Position> anothers(StructureRecord record) {
+    var taken = new HashSet<Position>();
+    for (ConduitShape other : shapes) {
+      if (!other.name().equals(design.name())) {
+        taken.addAll(other.clear());
+        taken.addAll(other.lining().keySet());
+      }
+    }
+    List<Position> own =
+        Stream.concat(set.keySet().stream(), empty.stream())
+            .distinct()
+            .filter(at -> !taken.contains(at))
+            .sorted(ConduitShape.ORDER)
+            .toList();
+    Set<Name> peers =
+        problem.peers(Conduit.KIND).stream().map(Element::name).collect(Collectors.toSet());
+    if (own.isEmpty()) {
+      return own;
+    }
+    Map<Position, Builder> builders = problem.builders(own);
+    boolean unchanged = solvedFromThisDesign();
+    return own.stream()
+        .filter(at ->
+            builders.containsKey(at) && peers.contains(builders.get(at).element())
+                || unchanged && !record.tracks(at))
+        .toList();
+  }
+
+  private boolean solvedFromThisDesign() {
+    var member = StructureMembers.SOLVED.name();
+    if (!problem.element().has(member)) {
+      return false;
+    }
+    try {
+      return Solved.sameDesign(
+          problem.element().dataFile(member), inputs(), StructureMembers.KIT.name());
+    } catch (LoweringRefusal unreadable) {
+      return false;
+    }
+  }
+
   /// Where another conduit left air or its own lining and this one builds, what stood there first
   /// is in that one's record alone. A claim that named what stands there now would deny the other's
   /// claim, and an earthwork that fits both would stop for good. So such a cell is claimed with the
@@ -701,6 +773,11 @@ final class ConduitStructure extends StructureDesign {
       StructureRecord.recordOf(problem, peer.name())
           .ifPresent(record -> learn(record, doubtful, natural, told));
     }
+    unknown =
+        doubtful.stream()
+            .filter(at -> !natural.test(told.get(at).block()))
+            .filter(at -> !SupportBlocks.WATER.contains(told.get(at).block()))
+            .collect(Collectors.toSet());
     return told;
   }
 
@@ -961,10 +1038,12 @@ final class ConduitStructure extends StructureDesign {
     return columns;
   }
 
-  /// The own columns where less than the least cover is meant: those of the shafts, and those of
-  /// the stations near an end that opens into the air.
+  /// The own columns where less than the least cover is meant: those of the shafts, those of the
+  /// stations near an end that opens into the air, and those where ground that another conduit took
+  /// comes back once that one is built. The survey has held the last to the least cover.
   private Set<Position> thinColumns() {
     Set<Position> thin = columns(network.shafts(design.name()));
+    thin.addAll(awaited);
     long reach = design.size().width() + design.size().layers().size();
     for (int station : nearOpenEnds()) {
       Position at = design.line().stations().get(station);
@@ -1024,6 +1103,27 @@ final class ConduitStructure extends StructureDesign {
         + (meets.isEmpty() ? "" : " It meets " + String.join(", ", meets) + ".")
         + (shape.shafts().isEmpty() ? "" : " Shafts: " + shape.shafts().size() + ".")
         + (open.isEmpty() ? "" : " Ends open into the air: " + open.size() + ".")
-        + (felled.isEmpty() ? "" : " Trees felled: " + felled.size() + ".");
+        + (felled.isEmpty() ? "" : " Trees felled: " + felled.size() + ".")
+        + notGivenBack();
+  }
+
+  /// What the summary says of the cells where another conduit was and whose first block this one
+  /// doesn't know, with the middle one of them as the place.
+  private String notGivenBack() {
+    List<Position> lost = anothers.stream().filter(unknown::contains).toList();
+    if (lost.isEmpty()) {
+      return "";
+    }
+    Position near = lost.get(lost.size() / 2);
+    return " "
+        + blocks(lost.size())
+        + " near "
+        + near.x()
+        + ", "
+        + near.y()
+        + ", "
+        + near.z()
+        + ", where another conduit was, won't be given back as ground, since this one has no record"
+        + " of what stood there first.";
   }
 }
