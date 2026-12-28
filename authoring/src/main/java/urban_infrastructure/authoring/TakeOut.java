@@ -204,8 +204,8 @@ final class TakeOut extends StructureDesign {
     return kind.filter(other::equals).isPresent();
   }
 
-  /// The lower channel may have moved in this solve. The applied receipt says who built the
-  /// source beneath the old fall, even where the new channel no longer reaches.
+  /// The lower channel may have moved in this solve. The applied receipt says who built the source
+  /// beneath the old fall, even where the new channel no longer reaches.
   @Override
   boolean dugChannelSource(Position at) {
     if (!is(Weir.KIND) || !problem.element().has(Weir.LOWER.name())) {

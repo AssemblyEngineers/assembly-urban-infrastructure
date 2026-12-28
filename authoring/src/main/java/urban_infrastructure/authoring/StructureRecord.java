@@ -1425,7 +1425,9 @@ final class StructureRecord {
       boolean defer = path.contains(at) && overSource(at, below) && !takenByChannel.test(at);
       if (givesWay(history.originalBlock(at))) {
         // A dug channel may have left air here, or a source before it was lowered again.
-        if (!defer || !(AIR.equals(first) || WATER.equals(first)) || !dugChannelSource.test(below)) {
+        if (!defer
+            || !(AIR.equals(first) || WATER.equals(first))
+            || !dugChannelSource.test(below)) {
           continue;
         }
       }
