@@ -213,7 +213,8 @@ final class FixtureSolver implements Solver {
             taken -> stranded(problem, record, before, taken),
             under -> givesWay(problem, record, before, under),
             reached.refused);
-    FixtureLimits limits = FixtureLimits.read(problem, spots.roadway());
+    Set<Position> roadway = parts.clearance(spots);
+    FixtureLimits limits = FixtureLimits.read(problem, roadway);
     Function<Pouring, Layout> laying =
         pouring -> layout(spots, parts, link, world, limits, pouring);
 
@@ -228,9 +229,7 @@ final class FixtureSolver implements Solver {
 
     Map<Position, LoweredCell> lowered = checked(layout, watered.lowered());
     List<CheckClearance> roads =
-        spots.roadway().isEmpty()
-            ? List.of()
-            : List.of(new CheckClearance(spots.roadway(), limits.clear()));
+        roadway.isEmpty() ? List.of() : List.of(new CheckClearance(roadway, limits.clear()));
     CheckReport report =
         StructureCheck.run(
             new CheckRequest(
@@ -260,7 +259,7 @@ final class FixtureSolver implements Solver {
     }
 
     String summary =
-        summary(element, layout, report)
+        summary(element, parts, layout, report)
             + StructureBlocks.unsupported(Reread.captured(problem), changes.unsupported());
 
     ByteBuffer formation = FixtureFormation.of(layout, world, record, problem.bounds().max().y());
@@ -617,7 +616,9 @@ final class FixtureSolver implements Solver {
         new int[] {(int) heights.getMin(), (int) heights.getMax()});
   }
 
-  private static String summary(Element element, Layout layout, CheckReport report) {
+  /// Names the choice that restores the old slot facing when the default leaves places out.
+  private static String summary(
+      Element element, FixtureParts parts, Layout layout, CheckReport report) {
     long placed = layout.places().stream().filter(place -> place.skip().isEmpty()).count();
     var text = new StringBuilder();
     text.append(placed)
@@ -625,16 +626,17 @@ final class FixtureSolver implements Solver {
         .append(layout.places().size())
         .append(layout.places().size() == 1 ? " place takes" : " places take")
         .append(" a part.");
-    count(
-        text,
-        " Skipped: ",
-        layout.places().stream().flatMap(place -> place.skip().stream()).toList());
+    var skipped = layout.places().stream().flatMap(place -> place.skip().stream()).toList();
+    count(text, " Skipped: ", skipped);
+    if (parts.defaultRoad() && skipped.contains(FixtureSkip.IN_ROADWAY)) {
+      text.append(" The slot faces the road by default. Set faces = line to keep those places.");
+    }
     count(
         text,
         " Runs left out: ",
         layout.runs().stream().flatMap(run -> run.skip().stream()).toList());
     text.append(StretchEnds.told(element, layout.spots().first(), layout.spots().last()));
-    if (element.has(Fixtures.ROAD_WITHIN.name()) && !FixtureSpots.facesRoad(element)) {
+    if (element.has(Fixtures.ROAD_WITHIN.name()) && !parts.facesRoad()) {
       text.append(" road_within is not read, since faces is not road.");
     }
     text.append(" Checked: ").append(String.join(", ", report.ran())).append('.');

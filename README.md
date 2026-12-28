@@ -2536,8 +2536,8 @@ fixtures lamps {
 | `every` | Integer | The stations from one part to the next, counted from the start of the line. Left out, it is 24 along a line and every place of a slot. With `slot` it has to be a multiple of the slot's own `every` |
 | `side` | Word | `left`, `right`, `both` or `center`, the default, seen along the line |
 | `offset` | Integer | How many blocks beside the line the parts stand, 0 or more. It is refused with `center`, and `both` needs 1 or more |
-| `faces` | Word | What the parts face: `road` for [the roadway](#parts-that-face-the-road), or `line`, the default, for the way the line runs |
-| `road_within` | Integer | With `faces = road`, how far from a place a roadway may be to count, 1 to 64 and 8 when left out. Written without `faces = road` it is not read, and the summary says so |
+| `faces` | Word | What the parts face. At a `slot` of a host in `carries` with a roadway, the default is `road` for [the roadway](#parts-that-face-the-road). Elsewhere it is `line` for the way the line runs |
+| `road_within` | Integer | When parts face the road, how far from a place a roadway may be to count, 1 to 64 and 8 when left out. When they face the line it is not read, and the summary says so |
 | `link` | Name | A role of the kit for a run of blocks between neighboring parts, such as a wire. Left out, there is none |
 | `keep` | Boxes | Boxes that no part and no run enters |
 | `solved` | Data file | What the solver saved. The solver writes it |
@@ -2557,10 +2557,18 @@ the parts there face one of two ways. A place beside the line that lies outside 
 is skipped like any other that cannot be used. So is a place on a bend too tight for the offset,
 where no line can be laid past it, and the places away from the bend stand.
 
-At a slot, a part stands in each place that `every` divides, facing the way the slot faces there,
-and moves with the structure. Where the structure's own block fills the place, the part stands in the
-first free block over it, at most 3 up. A slot with `side = both` gives the two slots `_left` and
-`_right`, and `slot` without either uses both.
+At a slot, a part stands in each place that `every` divides and moves with the structure. Where
+the structure's own block fills the place, the part stands in the first free block over it, at most
+3 up. A slot with `side = both` gives the two slots `_left` and `_right`, and `slot` without either
+uses both.
+
+Leave `faces` out at a bridge's parapet to turn the arms of lamps on both sides toward the deck.
+At a slot of a host with a roadway, this is the default. Where neither side has roadway in reach,
+the named part stands facing the way the slot faces. A slot on a wall with no roadway also keeps
+that facing. Write `faces = line` to keep the slot's facing throughout.
+
+This change takes effect when the fixtures are solved again. A site with saved lamps keeps the
+blocks it had until then. A new solve can turn the arms and give back their old cells in one plan.
 
 A solve sees what is built and the structure in `carries`, built or not. Of a road that saved no
 [lanes](#members-of-a-host) it sees beside the line only what is built, and keeps parts and runs out
@@ -2718,7 +2726,9 @@ protections and roadway as the part is.
 | `no_gap` | For a run only: the two tops are side by side at two heights, with no column between them |
 
 Along a line, the roadway is known only where the line is carried by a road, and a `path` is not
-checked against any road. A slot is checked against one only with `faces = road`.
+checked against any road. At a slot, a written `faces = road` checks all parts and runs against
+the roadway. With the default, a part that reaches to neither side, such as a bollard, keeps its
+blocks as with `faces = line`.
 
 Where the host of a slot fills a place, the part stands on top of the host's blocks, up to 3 blocks
 higher. So does a part beside the line of a host that saved [its lanes](#members-of-a-host), such as
@@ -2727,7 +2737,7 @@ and can stand on them, built or not, as over the built host.
 
 ### Parts that face the road
 
-With `faces = road`, what stands in a place depends on the sides of the place that have roadway. The
+When parts face the road, what stands in a place depends on the sides of the place that have roadway. The
 sides that a part reaches to come from its blocks: those left and right of the blocks it stands on,
 seen along its forward. So a lamp with one arm reaches to one side, a lamp with two arms to both, and
 a bollard to neither. The rule reads the blocks and not the part's name, so it holds for a sign, a
@@ -2738,6 +2748,9 @@ signal or a banner in the same way.
 | Neither side | Stands | Stands | Stands |
 | One side | Stands, turned to reach to one of them | Stands, turned to reach to the roadway | Gives way |
 | Both sides | Stands | Gives way | Gives way |
+
+The last column applies when `faces = road` is written. With the default, where neither side has
+roadway, the named part keeps the slot's facing without trying its `else`.
 
 A part that gives way is replaced by the part that the kit names in its `else`, which is judged by
 the same rule, and so on. Where the last of them gives way too, or the `else` leads back to a part
@@ -2773,8 +2786,9 @@ within reach on both sides of it, and so does a place inside a bend or a hairpin
 within reach of. Between two roads, or two bridges, each element of fixtures sees its own one. A
 `path` without `carries` has no roadway, so no part with a side stands beside it.
 
-No block of a part stands in that roadway or in the clear height over it, at a slot either, and such
-a place is skipped as `in_roadway`. An arm counts, so a lamp beside a road stands far enough off for
+A part checked against the roadway is skipped as `in_roadway` if a block would stand in it or in
+the clear height over it. When the default at a slot leaves places out for this reason, the summary
+names `faces = line` as the way to keep them. An arm counts, so a lamp beside a road stands far enough off for
 its arm to end short of the roadway or to pass over the clear height. On a climbing deck a few places
 are skipped so, where the deck under an arm is a step higher than at its post and the arm hangs in
 the clear height.

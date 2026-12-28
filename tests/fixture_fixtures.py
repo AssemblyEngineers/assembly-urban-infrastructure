@@ -229,8 +229,8 @@ def lamps_in_a_parapet(runtime, target):
         return sorted((x, z + side) for x in (2, 10, 18, 26) for side in (-2, 2))
 
     def with_arms(z):
-        # Without `faces`, the arm of each lamp is to the right of the line, which runs east.
-        return sorted((x, z + side) for x, z in lamp_columns(z) for side in (0, 1))
+        # The arms reach inward from both parapets.
+        return sorted((x, z + side) for x in (2, 10, 18, 26) for side in (-2, -1, 1, 2))
 
     with private_site(target) as site:
         fixture_bridge.prepare(site, fixture_bridge.own("arch", 16))
@@ -257,6 +257,25 @@ def lamps_in_a_parapet(runtime, target):
         assert summaries["lamps"] == "8 of 8 places take a part." + CHECKED, summaries
         cells, _ = planned(ae, site, inputs)
         assert columns(cells["lamps"]) == with_arms(14), columns(cells["lamps"])
+
+
+def lamps_between_two_bridges(runtime, target):
+    """Each bridge's lamps face its deck even where the other deck is in reach."""
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, fixture_bridge.own("arch", 12) + fixture_bridge.own("other", 20))
+        second = fixtures("second", "carries = other", *LAMPS[1:])
+        (site / "lamps.ae").write_text(fixtures("lamps", *LAMPS) + second)
+        inputs = fixture_bridge.selectors(site)
+        designs = LAMPS_ON_ARCH | {
+            "other": ("bridge.ae", fixture_bridge.BRIDGE_FILES),
+            "second": ("lamps.ae", STRUCTURE_FILES),
+        }
+        fixture_bridge.solve_and_accept(ae, site, inputs, designs)
+        cells, report = planned(ae, site, inputs)
+        for name, z in (("lamps", 12), ("second", 20)):
+            assert report[name]["parts_placed"] == 8, report
+            assert {at[2] - z for at in cells[name]} == {-2, -1, 1, 2}, cells[name]
 
 
 def lamps_under_a_crown(runtime, target):
@@ -328,11 +347,11 @@ LAMPS_ON_ARCH = {
 }
 
 
-def lamps_built_on_a_bridge(ae, site, inputs=None):
+def lamps_built_on_a_bridge(ae, site, inputs=None, members=LAMPS):
     """Solve and build a bridge along z 16 with a lamp at each place of its parapet slot. Give the
     lamps' cells and the inputs with both built."""
     fixture_bridge.prepare(site, fixture_bridge.own("arch", 16))
-    (site / "lamps.ae").write_text(fixtures("lamps", *LAMPS))
+    (site / "lamps.ae").write_text(fixtures("lamps", *members))
     inputs = inputs or fixture_bridge.selectors(site)
     fixture_bridge.solve_and_accept(ae, site, inputs, LAMPS_ON_ARCH)
     cells, _ = planned(ae, site, inputs)
@@ -410,8 +429,10 @@ def moving_a_built_bridge(runtime, target):
     the snow. What stands then is what a bridge built at the new place alone would have, and the
     move back gives what stood first."""
     ae = runtime / "ae"
+    # Keep the original facing so a move of two blocks never puts one arm over another.
+    members = (*LAMPS, "faces = line")
     with private_site(target) as site:
-        lamps, first = lamps_built_on_a_bridge(ae, site)
+        lamps, first = lamps_built_on_a_bridge(ae, site, members=members)
         stood = cells_of_capture(site, first[3])
         snow = snow_on(lamps)
         snowed = with_hand_built(site, with_snow(site, first), snow)
@@ -428,7 +449,7 @@ def moving_a_built_bridge(runtime, target):
 
         with private_site(target) as alone:
             fixture_bridge.prepare(alone, fixture_bridge.own("arch", 14))
-            (alone / "lamps.ae").write_text(fixtures("lamps", *LAMPS))
+            (alone / "lamps.ae").write_text(fixtures("lamps", *members))
             fresh = fixture_bridge.selectors(alone)
             fixture_bridge.solve_and_accept(ae, alone, fresh, LAMPS_ON_ARCH)
             there = cells_of_capture(alone, build(ae, alone, fresh)[3])
@@ -438,6 +459,24 @@ def moving_a_built_bridge(runtime, target):
         fixture_bridge.solve_and_accept(ae, site, moved, LAMPS_ON_ARCH)
         back = cells_of_capture(site, build(ae, site, moved)[3])
         assert back == stood, differences(back, stood)
+
+
+def turning_built_lamps_inward(runtime, target):
+    """The old facing at a slot gives way to the new default in one plan, with both posts kept."""
+    ae = runtime / "ae"
+    with private_site(target) as site:
+        lamps, built = lamps_built_on_a_bridge(ae, site, members=(*LAMPS, "faces = line"))
+        assert {z for _, _, z in lamps} == {14, 15, 18, 19}
+        (site / "lamps.ae").write_text(fixtures("lamps", *LAMPS))
+        summaries = fixture_bridge.solve_and_accept(ae, site, built, LAMPS_ON_ARCH)
+        assert summaries["lamps"] == "8 of 8 places take a part." + CHECKED, summaries
+        heads = {(x, y, z) for (x, y, z), block in lamps.items() if block == "minecraft:lantern"}
+        expected = {(x, y, 17) for x, y, z in heads if z == 19}
+        assert len(expected) == 4
+        now = cells_of_capture(site, build(ae, site, built, allowed=("nothing_written",))[3])
+        assert all(now[at] == AIR for at in lamps if at[2] == 19)
+        assert all(now[at]["block"] == "minecraft:lantern" for at in expected)
+        assert all(now[at]["block"] == block for at, block in lamps.items() if at[2] != 19)
 
 
 def raising_a_built_bridge(runtime, target):
@@ -795,7 +834,7 @@ def a_carried_road_and_lamps_on_a_widened_bridge(runtime, target):
         road = {at: content for at, content in stood.items() if at[1] == DECK and 14 <= at[2] <= 18}
         assert all(now[at] == content for at, content in road.items()), differences(now, stood)
         posts = [at for at, content in now.items() if content["block"] == BOLLARD]
-        assert {z for _, _, z in posts} == {11, 12, 21, 22}, sorted(posts)
+        assert {z for _, _, z in posts} == {11, 12, 20, 21}, sorted(posts)
 
         (site / "bridge.ae").write_text(narrow)
         fixture_bridge.solve_and_accept(ae, site, moved, LAMPS_ON_ARCH)
@@ -1562,7 +1601,7 @@ def lamps_on_a_climbing_curve(runtime, target):
         "arch", (*fixture_bridge.climbing_line("path"), f"width = {width}")
     )
     lamps = fixtures(
-        "lamps", "carries = arch", "slot = parapet", "part = lamp_double", "faces = road", "every = 8"
+        "lamps", "carries = arch", "slot = parapet", "part = lamp_double", "every = 8"
     )
     kit = shipped_kits.read("plain_stone")
     head, wall_block = (
@@ -2046,7 +2085,7 @@ def lamps_at_slots_that_follow_no_section(runtime, target):
     inside its raised walks: the lamps stand on the walks and face the lanes. A keep box over the
     row takes it out, after which the element can be deleted."""
     ae = runtime / "ae"
-    members = ("carries = road", "slot = lamps", "part = lamp_single", "faces = road")
+    members = ("carries = road", "slot = lamps", "part = lamp_single")
     design = fixtures("lamps", *members)
     corners = ((2, STREET_Y, 16), (30, STREET_Y, 16))
 
@@ -2149,9 +2188,11 @@ FIXTURE_CHECKS = (
     a_built_line_lowered_by_one_keeps_its_parts,
     bollards_along_a_tight_bend,
     lamps_in_a_parapet,
+    lamps_between_two_bridges,
     lamps_under_a_crown,
     two_sets_on_one_parapet,
     moving_a_built_bridge,
+    turning_built_lamps_inward,
     raising_a_built_bridge,
     lamps_solved_after_their_raised_bridge,
     a_bridge_moved_from_under_a_players_blocks,

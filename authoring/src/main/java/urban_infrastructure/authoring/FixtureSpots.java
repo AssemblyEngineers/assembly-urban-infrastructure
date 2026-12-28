@@ -60,9 +60,9 @@ import urban_infrastructure.StructureRoles;
 /// @param cleared the cells that the host empties: at a slot, and beside a line where a place lies
 ///   in a block of the host
 /// @param roadway the surface of the road that the line is carried by, or none. At a slot it is
-///   only read with `faces = road`: that of the road the host carries, or else the host's own deck,
-///   without the columns of the slot's places. A host that saved its lanes has those and nothing
-///   else
+///   read unless `faces = line` is written: that of the road the host carries, or else the host's
+///   own deck, without the columns of the slot's places. A host that saved its lanes has those and
+///   nothing else
 /// @param source the member that gives the places, which a stop about them names
 record FixtureSpots(
     List<Position> corners,
@@ -117,10 +117,13 @@ record FixtureSpots(
     private static final Hosted NONE = new Hosted(Map.of(), Set.of());
   }
 
-  /// Whether the element asks for parts that face the road.
-  static boolean facesRoad(Element element) {
+  /// A written choice wins. Only a slot with a roadway defaults to facing it.
+  boolean facesRoad(Element element) {
     Name faces = Fixtures.FACES.name();
-    return element.has(faces) && element.choice(faces) == Fixtures.FACES_ROAD;
+    if (element.has(faces)) {
+      return element.choice(faces) == Fixtures.FACES_ROAD;
+    }
+    return element.has(CARRIES) && element.has(SLOT) && !roadway.isEmpty();
   }
 
   static FixtureSpots read(Problem problem) {
@@ -420,7 +423,8 @@ record FixtureSpots(
     Walk walk = walk(problem, corners, line.sweep().radii(), from, to, problem::lower);
     Map<Position, LoweredCell> laid = lowered(problem, host, slots);
     Set<Position> roadway = Set.of();
-    if (facesRoad(element)) {
+    Name faces = Fixtures.FACES.name();
+    if (!element.has(faces) || element.choice(faces) == Fixtures.FACES_ROAD) {
       roadway = laneCells(problem, slots.lanes()).orElseGet(() -> roadway(slots, rows, laid, walk));
     }
     Set<Position> columns = columns(roadway);

@@ -3,6 +3,7 @@ package urban_infrastructure.authoring;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Name;
@@ -12,9 +13,8 @@ import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.extension.api.space.Side;
 import urban_infrastructure.Fixtures;
 
-/// What stands at each place: the element's part, facing the way the place does, or with `faces =
-/// road` the part of its `else` chain that the roadway there allows, turned as [FixtureFacing]
-/// says.
+/// What stands at each place: the element's part, facing the way the place does, or the part of its
+/// `else` chain that the roadway there allows, turned as [FixtureFacing] says.
 final class FixtureParts {
   private final List<FixturePart> chain;
   private final List<FixtureFacing.Reach> reaches;
@@ -22,8 +22,13 @@ final class FixtureParts {
   /// The roadway that the parts face, none where they face the way the line runs.
   private final Optional<FixtureFacing.Roadway> roadway;
 
-  private FixtureParts(List<FixturePart> chain, Optional<FixtureFacing.Roadway> roadway) {
+  /// A slot that defaults to facing the road keeps its own facing where neither side has one.
+  private final boolean defaultRoad;
+
+  private FixtureParts(
+      List<FixturePart> chain, Optional<FixtureFacing.Roadway> roadway, boolean defaultRoad) {
     this.chain = chain;
+    this.defaultRoad = defaultRoad;
     this.reaches = chain.stream().map(FixturePart::reach).toList();
     this.roadway = roadway;
   }
@@ -36,9 +41,9 @@ final class FixtureParts {
   static FixtureParts read(Problem problem, Kit kit, FixtureSpots spots) {
     Element element = problem.element();
     Name member = Fixtures.PART.name();
-    FixturePart first = FixturePart.read(problem, kit, element.name(member));
-    if (!FixtureSpots.facesRoad(element)) {
-      return new FixtureParts(List.of(first), Optional.empty());
+    if (!spots.facesRoad(element)) {
+      FixturePart first = FixturePart.read(problem, kit, element.name(member));
+      return new FixtureParts(List.of(first), Optional.empty(), false);
     }
 
     List<FixturePart> chain =
@@ -46,7 +51,24 @@ final class FixtureParts {
             .map(name -> FixturePart.read(problem, kit, name))
             .toList();
     var roadway = new FixtureFacing.Roadway(spots.roadway(), within(problem));
-    return new FixtureParts(chain, Optional.of(roadway));
+    return new FixtureParts(chain, Optional.of(roadway), !element.has(Fixtures.FACES.name()));
+  }
+
+  /// A slot's new default turns arms. Parts without one keep their old clearance, including where a
+  /// host names a lane through a place. An explicit road choice checks every part.
+  Set<Position> clearance(FixtureSpots spots) {
+    if (defaultRoad && reaches.getFirst() == FixtureFacing.Reach.NEITHER) {
+      return Set.of();
+    }
+    return spots.roadway();
+  }
+
+  boolean defaultRoad() {
+    return defaultRoad;
+  }
+
+  boolean facesRoad() {
+    return roadway.isPresent();
   }
 
   /// How far from a place a roadway may be to count.
@@ -81,6 +103,11 @@ final class FixtureParts {
     }
     FixtureFacing.Sides sides =
         roadway.get().beside(spot.at(), spot.facing(), spot.across(), spot.onRoad());
+    if (defaultRoad
+        && sides.left() == FixtureFacing.Sides.NONE
+        && sides.right() == FixtureFacing.Sides.NONE) {
+      return Optional.of(stand(chain.getFirst(), spot.facing()));
+    }
     return FixtureFacing.choose(reaches, sides, spot.facing())
         .map(choice -> stand(chain.get(choice.part()), choice.forward()));
   }

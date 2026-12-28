@@ -889,6 +889,10 @@ it takes only the places at its multiples, and the solve stops where there is no
 A slot that follows a guide with `side = both` becomes two of the Engine's slots, with `_left` and
 `_right` added to its name. A `fixtures` element that names the slot without either uses both.
 
+At a slot of a structure with a roadway, [fixtures](../README.md#parts-that-face-the-road) face
+the roadway by default. At a slot with no roadway, and at a place where neither side has roadway
+in reach, the named part keeps the slot's facing. Write `faces = line` to keep it at every place.
+
 A slot needs cells to stand on. It is left out where its guide is not built and lies on no cell of
 the structure's own, so a bridge that carries a road has no slot along the road's deck. A slot that
 follows a support has a place at each station of it that `every` reaches, so it usually has

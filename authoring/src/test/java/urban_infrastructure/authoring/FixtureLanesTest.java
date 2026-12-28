@@ -2,6 +2,7 @@ package urban_infrastructure.authoring;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.ByteBuffer;
@@ -158,6 +159,55 @@ final class FixtureLanesTest {
   }
 
   /// The columns of a slot's places are lanes where the host says so.
+  @Test
+  void theDefaultUsesRoadWithinAndKeepsTheSlotFacingWhereNeitherSideHasALane() {
+    var lanes = lanes(-9, -8);
+    lanes.removeIf(at -> at.x() == 8);
+    var host = hostWithSlots(lanes, true);
+    var omitted = atSlot(host, "arms");
+    omitted.lamps.remove("faces");
+    omitted.lamps.put("road_within", 3L);
+    var shorter = atSlot(host, "arms");
+    shorter.lamps.remove("faces");
+    shorter.lamps.put("road_within", 2L);
+
+    Solved solved = omitted.solvedFile();
+
+    assertEquals(List.of(), FixtureSite.skips(solved, Fixtures.PART_ENTRY));
+    assertEquals(List.of("sign", "arms", "arms", "arms", "sign", "arms"), parts(solved));
+    assertTrue(FixtureSite.set(solved, Fixtures.PART_TAG).contains(new Position(8, 45, -4)));
+    assertTrue(parts(shorter.solvedFile()).stream().allMatch("arms"::equals));
+    assertFalse(omitted.solved().summary().contains("road_within"));
+    shorter.lamps.put("road_within", 0L);
+    assertEquals("road_within", member((Stopped) shorter.solve()));
+  }
+
+  @Test
+  void aHostWithAnEmptyLaneTableDefaultsToLineEvenWithADeck() {
+    var site = atSlot(hostWithSlots(Set.of(), true), "sign");
+    site.lamps.remove("faces");
+    site.lamps.put("road_within", 0L);
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(List.of(6L), boards(solved, 5));
+    assertTrue(site.solved().summary().contains("road_within is not read"));
+  }
+
+  @Test
+  void aBollardKeepsItsBlocksEvenWhenTheSlotIsInALane() {
+    var host = hostWithSlots(lanes(-5, -5), true);
+    var omitted = atSlot(host, "bollard");
+    omitted.lamps.remove("faces");
+    var line = atSlot(host, "bollard");
+    line.lamps.put("faces", Fixtures.FACES_LINE);
+
+    assertEquals(
+        FixtureSite.set(line.solvedFile(), Fixtures.PART_TAG),
+        FixtureSite.set(omitted.solvedFile(), Fixtures.PART_TAG));
+    assertEquals(List.of(), FixtureSite.skips(omitted.solvedFile(), Fixtures.PART_ENTRY));
+  }
+
   @Test
   void aSlotInALaneIsInTheRoadway() {
     var site = atSlot(hostWithSlots(lanes(-5, -5), true), "bollard");

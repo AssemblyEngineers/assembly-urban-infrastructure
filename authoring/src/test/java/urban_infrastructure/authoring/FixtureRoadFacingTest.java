@@ -220,6 +220,47 @@ final class FixtureRoadFacingTest {
   }
 
   @Test
+  void omittedFacesTurnsArmsInwardAndUsesElseAtADeckButWrittenLineKeepsBothArms() {
+    var omitted = parapets(structure(Optional.empty()), "arms");
+    omitted.lamps.remove("faces");
+    var line = parapets(structure(Optional.empty()), "arms");
+    line.lamps.put("faces", Fixtures.FACES_LINE);
+
+    Solved inward = omitted.solvedFile();
+    Solved along = line.solvedFile();
+
+    assertEquals(List.of(-1L), boards(inward, -2));
+    assertEquals(List.of(1L), boards(inward, 2));
+    assertTrue(parts(inward).stream().allMatch("sign"::equals));
+    assertEquals(List.of(1L, 3L), boards(along, 2));
+    assertTrue(parts(along).stream().allMatch("arms"::equals));
+  }
+
+  @Test
+  void theDefaultFacesTheCarriedRoadRatherThanTheDeck() {
+    var road = new Box(new Position(0, 40, 6), new Position(LENGTH, 40, 8));
+    var site = parapets(structure(Optional.of(road)), "sign");
+    site.lamps.remove("faces");
+
+    Solved solved = site.solvedFile();
+
+    assertEquals(List.of(3L), boards(solved, 2));
+  }
+
+  @Test
+  void theDefaultReportsClearanceSkipsAndNamesTheLineChoice() {
+    var site = parapets(drawn(".s...", "s.sss"), "arms");
+    site.lamps.remove("faces");
+
+    String summary = summary(site);
+
+    assertTrue(summary.contains("Skipped: in_roadway 4."), summary);
+    assertTrue(summary.contains("faces = line"), summary);
+    assertFalse(summary(parapets(drawn(".s...", "s.sss"), "arms")).contains("faces = line"));
+    assertFalse(summary(parapets(structure(Optional.empty()), "arms")).contains("faces = line"));
+  }
+
+  @Test
   void aSlotOfAStructureOnItsOwnPathFacesTheDeckBetweenItsEdges() {
     var site = parapets(structure(Optional.empty()), "arms");
 
@@ -260,7 +301,7 @@ final class FixtureRoadFacingTest {
     facing.lamps.put("slot", "middle");
     var line = parapets(structure(Optional.empty()), "nose");
     line.lamps.put("slot", "middle");
-    line.lamps.remove("faces");
+    line.lamps.put("faces", Fixtures.FACES_LINE);
     var post = parapets(structure(Optional.empty()), "bollard");
     post.lamps.put("slot", "middle");
 

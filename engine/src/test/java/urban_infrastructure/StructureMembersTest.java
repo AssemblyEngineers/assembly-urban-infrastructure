@@ -146,6 +146,29 @@ final class StructureMembersTest {
   }
 
   @Test
+  void theFixturesFormDescribesBothDefaultsAndKeepsRoadWithinAvailable() {
+    var declarations = Fixtures.kind().presentation().members();
+    MemberPresentation faces =
+        declarations.stream()
+            .filter(declaration -> declaration.member().equals(Fixtures.FACES))
+            .findFirst()
+            .orElseThrow()
+            .facts();
+    MemberPresentation within =
+        declarations.stream()
+            .filter(declaration -> declaration.member().equals(Fixtures.ROAD_WITHIN))
+            .findFirst()
+            .orElseThrow()
+            .facts();
+
+    assertTrue(faces.defaultValue().isEmpty());
+    String description = faces.description().orElseThrow();
+    assertTrue(description.contains("road at a slot of a host with a roadway"), description);
+    assertTrue(description.contains("line elsewhere"), description);
+    assertTrue(within.appliesWhen().isEmpty());
+  }
+
+  @Test
   void saysThatAWallDoesNotReadItsSection() {
     var section =
         Wall.kind().presentation().members().stream()

@@ -55,11 +55,12 @@ public final class Fixtures {
   /// The value of [#FACES] for `road`: parts that reach to a side face the roadway.
   public static final int FACES_ROAD = 0;
 
-  /// The value of [#FACES] for `line`, which it is when left out: parts face the way the line runs.
+  /// The value of [#FACES] for `line`: parts face the way the line runs. This is the default except
+  /// at a slot of a host with a roadway.
   public static final int FACES_LINE = 1;
 
-  /// How far from a place a roadway may be to count for `faces = road`, across the line and as much
-  /// higher or lower.
+  /// How far from a place a roadway may be to count when parts face the road, across the line and
+  /// as much higher or lower.
   public static final Member ROAD_WITHIN =
       Member.optional(new Name("road_within"), Member.Type.INTEGER);
 
@@ -124,7 +125,7 @@ public final class Fixtures {
     registry.report(new ReportDeclaration(KIND, REPORT, new Counts()));
   }
 
-  private static ElementKind kind() {
+  static ElementKind kind() {
     var declarations = new ArrayList<Declaration>();
     StructureMembers.addLine(declarations);
     addSlot(declarations);
@@ -190,23 +191,22 @@ public final class Fixtures {
         FACES.withPresentation(
             StructureMembers.facts(
                     "Faces",
-                    "What the parts face. With road, a part that reaches to a side faces the"
-                        + " roadway, and a place with none for it is skipped.")
+                    "Left out, parts face the road at a slot of a host with a roadway, and the"
+                        + " line elsewhere. A place with no road in reach keeps its slot facing."
+                        + " Writing road skips a place where no part fits the roadway.")
                 .choice("road", "Road", "Toward the roadway.")
                 .choice("line", "Line", "The way the line runs.")
-                .defaultValue("line")
                 .build()));
     declarations.add(
         ROAD_WITHIN.withPresentation(
             StructureMembers.facts(
                     "Road within",
-                    "How far from a place a roadway may be to count, straight across the line, and"
-                        + " as much higher or lower. The road of the line itself always counts.")
+                    "When parts face the road, how far across the line a roadway may be to count,"
+                        + " and as much higher or lower. The road of the line itself always counts.")
                 .unit("blocks")
                 .minimum(1)
                 .maximum(MAX_ROAD_WITHIN)
                 .defaultValue(DEFAULT_ROAD_WITHIN)
-                .appliesWhen(FACES.name(), "road")
                 .build()));
     declarations.add(
         LINK.withPresentation(
