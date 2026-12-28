@@ -62,8 +62,9 @@ class Ageing:
 
     The run has the game tick `speed` blocks at random in each chunk section for `ticks` ticks,
     around a player at `position`, where a normal game ticks 3. Covered grass has to turn to dirt
-    under something built in that time, or the run shows nothing. Nothing built may change, and the
-    next two rounds of solving and planning may write nothing.
+    under something built in that time, or the run shows nothing. Nothing built may change, and
+    nothing else but plants, snow and turf may. No water may come or go. The next two rounds of
+    solving and planning may write nothing.
 
     Then each of `designs`, a design file with the name of one of the case's, takes that one's
     place in turn, and is solved, planned and applied. After each, one more plan writes nothing. At
@@ -805,8 +806,9 @@ WALL_TYPES = Case(
     ),
 )
 
-# Every kind on one site between trees, saplings and snow, left to the game for eight hours of its
-# time. Then lamps are moved and the bridge and the tunnel are taken out.
+# A road, a bridge, lamps, a wall, a tunnel and their earthwork between trees, saplings and snow,
+# left to the game for the random ticks of six hours and forty minutes. Then lamps are moved and the
+# bridge and the tunnel are taken out.
 AGED_CITY = Case(
     name="aged-city",
     designs=tuple(sorted((ROOT / "tests/proof/everything").glob("*.ae"))),

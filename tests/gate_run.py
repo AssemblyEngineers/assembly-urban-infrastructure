@@ -35,6 +35,7 @@ from gate_engine import (
     told_findings,
 )
 from gate_evidence import new_run_directory, timestamp, write_result
+from gate_growth import grows
 from gate_mod import git, sync_mod
 from gate_player import Player
 from gate_rules import LOOPBACK
@@ -293,8 +294,12 @@ def age(session, sandbox, case, before, built, grown, result, interruptions):
             result["aged_for"] = sandbox.wait_ticks(ages.ticks)
     aged = session.capture("aged")
     changes = differences(young, aged)
-    grown.update((at, new) for at, _, new in changes if at not in planned)
+    grown.update((at, new) for at, old, new in changes if at not in planned and grows(old, new))
     result["grown"] = listed(changes)
+    odd = [change for change in changes if not grows(*change[1:])]
+    result["not_grown"] = listed(odd)
+    if odd:
+        find(result, "ageing", f"{len(odd)} cells changed in a way that nothing grows")
     lost = [change for change in changes if change[0] in planned]
     result["worn"] = listed(lost)
     if lost:

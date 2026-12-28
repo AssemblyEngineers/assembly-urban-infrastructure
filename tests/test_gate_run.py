@@ -580,6 +580,16 @@ class RunTest(unittest.TestCase):
         self.run_.aged_verdict = "differs"
         self.assert_failed(self.age(), "ae check does not find")
 
+    def test_a_site_that_ages_fails_over_a_change_that_nothing_grows(self):
+        """None of these becomes ground that the rest of the run is held to."""
+        wet = block_state("minecraft:oak_leaves", distance="1", waterlogged="true")
+        for stray in ({FAR: SOURCE}, {FAR: FLOWING}, {FAR: STONE}, {FAR: wet}, {TURF: AIR}):
+            with self.subTest(stray=stray):
+                self.setUp()
+                result = self.age(growing={UNDER: DIRT, **stray})
+                self.assert_failed(result, "1 cells changed in a way", "1 cells are neither")
+                self.assertEqual(1, result["restored"]["count"])
+
     def test_a_site_that_ages_fails_when_a_plan_writes_what_it_should_not_or_nothing(self):
         cases = (
             ({"again": ((written(),), ())}, "The first plan after it writes 1"),

@@ -5,6 +5,22 @@ from proof.terrain import city_surface
 
 TREES = ((30, 14), (68, 50), (44, 54), (110, 12), (112, 52), (194, 14), (194, 52), (108, 26))
 ROWS = (15, 18, 24, 41, 46, 51)
+# What random ticks may turn into one another on this ground: plants, snow and open air, and turf.
+PLANTS = frozenset(
+    f"minecraft:{name}"
+    for name in (
+        "air", "grass", "oak_leaves", "oak_log", "oak_sapling", "poppy", "snow", "tall_grass"
+    )
+)
+TURF = frozenset({"minecraft:dirt", "minecraft:grass_block"})
+
+
+def grows(old, new):
+    """Whether the game can make this of a cell by growing, covering or withering what is there.
+    Water never comes or goes that way."""
+    if any(state.get("properties", {}).get("waterlogged") == "true" for state in (old, new)):
+        return False
+    return any({old["block"], new["block"]} <= kinds for kinds in (PLANTS, TURF))
 
 
 def leaf(distance):
