@@ -158,7 +158,9 @@ final class CopyExamplesTest {
     var failure =
         assertThrows(
             Unreadable.class,
-            () -> BridgeEvidence.requireFit(comparison, box(0, 0, 0, 30, 20, 10), " The floor cuts a support."));
+            () ->
+                BridgeEvidence.requireFit(
+                    comparison, box(0, 0, 0, 30, 20, 10), " The floor cuts a support."));
 
     assertTrue(failure.getMessage().contains("84 of 100"), failure.getMessage());
     assertTrue(failure.getMessage().contains("kind = bridge"), failure.getMessage());
@@ -167,22 +169,27 @@ final class CopyExamplesTest {
 
   @Test
   void aFootingBelowTheBoxCannotBeASeparateWall() {
-    var site = new SurveySite().surveyed(box(-5, 6, -5, 42, 12, 16))
-        .fill(box(-5, -8, -5, 42, 0, 16), "stone")
-        .fill(box(0, 8, -2, 40, 8, 2), "smooth_stone")
-        .fill(box(0, 1, 0, 0, 7, 2), "stone_bricks")
-        .fill(box(-1, 1, 2, -1, 4, 15), "stone_bricks");
+    var site =
+        new SurveySite()
+            .surveyed(box(-5, 6, -5, 42, 12, 16))
+            .fill(box(-5, -8, -5, 42, 0, 16), "stone")
+            .fill(box(0, 8, -2, 40, 8, 2), "smooth_stone")
+            .fill(box(0, 1, 0, 0, 7, 2), "stone_bricks")
+            .fill(box(-1, 1, 2, -1, 4, 15), "stone_bricks");
 
     var result = site.survey();
 
-    var summary = result instanceof SurveyProposal copy ? copy.summary() : ((Stopped) result).summary();
+    var summary =
+        result instanceof SurveyProposal copy ? copy.summary() : ((Stopped) result).summary();
     assertFalse(summary.contains("also holds a wall"), summary);
   }
 
   @Test
   void distantRidgesDoNotEncloseTheSpan() {
-    var site = new SurveySite().fill(box(0, -8, -8, 40, 0, 8), "stone")
-        .fill(box(0, 8, -2, 40, 8, 2), "smooth_stone");
+    var site =
+        new SurveySite()
+            .fill(box(0, -8, -8, 40, 0, 8), "stone")
+            .fill(box(0, 8, -2, 40, 8, 2), "smooth_stone");
     for (int x : List.of(0, 13, 26, 39)) {
       site.fill(box(x, 1, -1, x + 1, 7, 0), "stone_bricks");
     }
@@ -198,17 +205,20 @@ final class CopyExamplesTest {
 
   @Test
   void aStopAtAnEnclosedRoofGivesTheFloorHintOnce() throws IOException {
-    var site = example("tools-earth-cabin")
-        .fill(box(32, 67, 138, 32, 68, 138), "cobblestone")
-        .bounded(box(0, 69, 120, 60, 100, 160))
-        .surveyed(box(30, 69, 136, 42, 85, 148));
+    var site =
+        example("tools-earth-cabin")
+            .fill(box(32, 67, 138, 32, 68, 138), "cobblestone")
+            .bounded(box(0, 69, 120, 60, 100, 160))
+            .surveyed(box(30, 69, 136, 42, 85, 148));
 
     var result = site.survey();
 
     var reason = assertInstanceOf(Stopped.class, result, result::toString).summary();
     assertTrue(reason.contains("enclosed building"), reason);
     assertTrue(reason.contains("The floor of the box cuts"), reason);
-    org.junit.jupiter.api.Assertions.assertEquals(reason.indexOf("The floor of the box cuts"),
-        reason.lastIndexOf("The floor of the box cuts"), reason);
+    org.junit.jupiter.api.Assertions.assertEquals(
+        reason.indexOf("The floor of the box cuts"),
+        reason.lastIndexOf("The floor of the box cuts"),
+        reason);
   }
 }

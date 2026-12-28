@@ -33,7 +33,9 @@ final class BridgeEvidence {
       var above = new Position(center.x(), center.y() + 1, center.z());
       boolean covered = ground(scene.world().apply(above));
       // A ridge beyond a deck's edge is a boundary only where the ground covers the roof.
-      if (left != Ground.OPEN && right != Ground.OPEN && (covered || !ground(left) && !ground(right))) {
+      if (left != Ground.OPEN
+          && right != Ground.OPEN
+          && (covered || !ground(left) && !ground(right))) {
         enclosed++;
         if (covered) {
           buried++;
@@ -127,7 +129,8 @@ final class BridgeEvidence {
               + " blocks as they are, leaving "
               + (compared.found() - matched)
               + " unexplained. Give kind = bridge to copy the bridge, or draw the box around"
-              + " the structure alone." + hints,
+              + " the structure alone."
+              + hints,
           box);
     }
   }
