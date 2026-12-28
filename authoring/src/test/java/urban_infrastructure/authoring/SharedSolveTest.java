@@ -53,7 +53,8 @@ final class SharedSolveTest {
           "SupportRows",
           "Supports");
 
-  /// What Copy style reads and writes of a bridge, including how it tells one from a wall.
+  /// What Copy style reads and writes of a bridge, including how it tells one from a wall or a
+  /// tunnel.
   private static final Set<String> COPIED =
       Set.of(
           "Aside",
@@ -67,6 +68,8 @@ final class SharedSolveTest {
           "Shape",
           "Siting",
           "Summary",
+          "TunnelLine",
+          "TunnelProposal",
           "TypeBraces",
           "TypeSupports",
           "Walkable",

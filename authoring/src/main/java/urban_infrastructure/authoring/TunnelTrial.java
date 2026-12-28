@@ -27,8 +27,8 @@ import urban_infrastructure.authoring.check.CheckRequest;
 import urban_infrastructure.authoring.check.CheckWorld;
 import urban_infrastructure.authoring.check.StructureCheck;
 
-/// Lay and check a tunnel on the survey's straight line. The trial uses the same local coordinates
-/// as the bridge trial, with the line running east and the offset to the right increasing south.
+/// Lay and check a tunnel on the survey's straight line. In the trial's own coordinates the line
+/// runs east and the offset to the right increases south.
 public final class TunnelTrial {
   private TunnelTrial() {}
 
