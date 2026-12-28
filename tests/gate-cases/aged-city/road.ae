@@ -1,0 +1,13 @@
+# The road before its culvert goes: `approach` no longer asks for ground, since the earthwork would
+# have to dam the stream. It spans the gully with nothing below it, as `street` spans the valley.
+downgrade approach { code = "AE4173" reason = "The culvert is taken out and the road stays." }
+road approach {
+  line = [[4, 4, 32], [27, 4, 32]]
+  width = 9
+  kit = "kits/proof_road.aekit"
+}
+road street {
+  line = [[28, 4, 32], [200, 4, 32]]
+  width = 9
+  kit = "kits/proof_road.aekit"
+}

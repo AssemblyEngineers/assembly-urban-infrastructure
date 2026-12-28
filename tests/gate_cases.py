@@ -961,28 +961,39 @@ SEWER_NETWORK = Case(
 )
 
 
-# A road, a bridge, lamps, a wall, a tunnel and their earthwork between trees, saplings and snow,
-# left to the game for the random ticks of six hours and forty minutes. Then lamps are moved and the
-# bridge and the tunnel are taken out.
+# A road, a bridge, lamps, a wall, a tunnel, a conduit, a culvert, a lock, a weir and their earthwork
+# between trees, saplings and snow, left to the game for the random ticks of six hours and forty
+# minutes. The water over the weir runs throughout, and only in the drop below it. Then lamps are
+# moved, and the bridge, the tunnel, the culvert and the conduit are taken out.
 AGED_CITY = Case(
     name="aged-city",
     designs=tuple(sorted((ROOT / "tests/proof/everything").glob("*.ae"))),
     world=lambda: overgrown_city(PROOF_CASES["everything-together"].world()),
     box=PROOF_CASES["everything-together"].box,
-    water_diff_must_be_empty=True,
+    water_diff_must_be_empty=False,
     wait_ticks=200,
+    writes_nothing=("head_water", "middle_water", "tail_water"),
     cameras=(
         Camera("the road from the west", (30, 20, 50), -120.0, 25.0),
         Camera("the ridge over the tunnel", (112, 30, 32), -90.0, 25.0),
+        Camera("the culvert from the south", (23, 1, 46), 180.0, 15.0),
+        Camera("the lock and the weir from beside them", (47, 9, 60), 180.0, 35.0),
+        Camera("the canal from its lower end", (65, 1, 48), 90.0, 15.0),
     ),
+    expect=FLOWS,
+    water_within=((56, -1, 47), (57, 1, 49)),
     ages=Ageing(
         speed=400,
         ticks=3600,
         position=(112, 60, 32),
         designs=tuple(
-            DESIGNS / "aged-city" / name for name in ("lamps.ae", "bridge.ae", "tunnel.ae")
+            DESIGNS / "aged-city" / name
+            for name in (
+                # The road gives up its fill before the culvert under it goes.
+                "lamps.ae", "bridge.ae", "tunnel.ae", "road.ae", "culvert.ae", "conduit.ae"
+            )
         ),
-        taken_out=("crossing", "deck_lamps", "passage"),
+        taken_out=("crossing", "deck_lamps", "passage", "brook", "sewer"),
     ),
 )
 

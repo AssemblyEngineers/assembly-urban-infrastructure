@@ -1,0 +1,6 @@
+# The culvert taken out, after the road over it has given up its bank. The stream stays open.
+culvert brook {
+  path = [[23, -2, 26], [23, -2, 38]]
+  crosses = [approach]
+  remove = yes
+}

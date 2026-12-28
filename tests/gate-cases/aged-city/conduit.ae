@@ -1,0 +1,7 @@
+# The sewer taken out, with the ground back under the road.
+conduit sewer {
+  path = [[110, -8, 14], [110, -8, 50]]
+  shafts = [0, 36]
+  crosses = [street]
+  remove = yes
+}
