@@ -3,10 +3,10 @@
 Urban Infrastructure is an Assembly Engine extension for the things a city needs that aren't
 buildings, such as bridges, tunnels, retaining walls and sewers. It builds on
 [Earthworks](https://github.com/AssemblyEngineers/assembly-earthworks), which shapes the
-ground around them. A design can hold structure types today (`bridge_type`, `wall_type` and
-`tunnel_type`), and [the library](#the-library) has 13 of them. Three kinds of structure
-build from them so far: the [`bridge`](#bridges), on piers, bents or a beam, on an arch,
-between trusses or hung from cables, the [`wall`](#walls), which holds a cut, closes around
+ground around them. A design can hold structure types today (`bridge_type`, `wall_type`,
+`tunnel_type`, `lock_type` and `culvert_type`), and [the library](#the-library) has 15 of them.
+The kinds of structure that build from them include the [`bridge`](#bridges), on piers, bents
+or a beam, on an arch, between trusses or hung from cables, the [`wall`](#walls), which holds a cut, closes around
 the end of a passage, stands free or, as a quay or a dam, [holds
 water](#walls-that-hold-water), and the [`tunnel`](#tunnels), bored through rock or built as
 a covered box, and lined. The Engine part also holds [the members every kind of structure
@@ -27,7 +27,7 @@ in.
 
 ## The library
 
-The component's jar carries a library with the 13 [built-in types](docs/types.md#the-built-in-types)
+The component's jar carries a library with the 15 [built-in types](docs/types.md#the-built-in-types)
 and [two kits](#the-shipped-kits). `ae component add` installs it with the component and locks it in
 `ae.lock` under `urban_infrastructure`. With `"urban_infrastructure"` in `uses`, a design can name a
 type, such as `type = std_bents`.
@@ -38,6 +38,7 @@ A structure that names no type has the default of its kind.
 | --- | --- |
 | Bridge | `std_piers`, which can be built at any length. A line too short for a pier gets the abutments alone |
 | Wall | `std_retaining` |
+| Culvert | `std_culvert`, whose barrel grows to its channel |
 | Tunnel | `std_bored`, which is as wide as what it carries. A [tunnel](#tunnels) with a path of its own needs `clear_width`, on the tunnel or on a [copy](#copy-a-type) of the type |
 
 A kind declares its default on its `type` member, so the
@@ -2095,6 +2096,74 @@ water up to the surface of the lower water and nothing above it. Or roll back th
 the part with `ae rollback`. That takes back all else that the plan built too, and the next plan
 builds what is still in the design again. Either way the lock then solves.
 
+## Culverts
+
+The kind `culvert` builds a short lined passage that lets water through an embankment. It has a
+barrel with a roof, walls and a floor, and a headwall at each end.
+
+```
+culvert pipe {
+  path = [[31, 0, 14], [31, 0, 34]]
+  crosses = [street]
+}
+earthwork grade {
+  areas = [{ box = { min = [0, -16, 0] max = [63, 31, 47] } }]
+  cut_slope = 3
+  fill_slope = 3
+  shoreline = change
+  replant = none
+  fits = [street, pipe]
+}
+```
+
+Here `street` is a road that crosses a channel 3 wide, whose bed lies 3 below the ground around it.
+One `ae solve --stale` solves the road, the culvert and the earthwork before anything is built.
+
+| Member | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `path` | Two positions or more | Required | A line along the water, which may bend. The headwalls stand at its two ends |
+| `channel` | A `water_body` | The world's water | The water the culvert serves, a body with `shape = channel` |
+| `crosses` | Roads | None | The roads over it, whose decks the barrel stays under |
+| `headwall` | A `wall_type` | `std_headwall` | The walls at the two ends |
+| `clear_width` | Integer, 1 to 64 | The type's, 3 | The fewest blocks between the barrel's walls |
+| `clear_height` | Integer, 2 to 32 | The type's, 3 | The fewest blocks from the floor to the roof |
+| `type` | A `culvert_type` | `std_culvert` | [Its sizes](docs/types.md#culvert-types) |
+| `kit`, `section` | As other structures | `plain_stone`, `culvert` | Its blocks, of the roles `wall` and `invert` |
+
+The path runs along the water. Its X and Z place the barrel, and the floor comes from the channel:
+it replaces the top of the bed, so that the first clear block is the lowest block of water. The
+height of a point only picks the water where one lies above another. The summary says at which Y the
+floor lies. Both ends of the path have to be in water.
+
+The barrel takes the channel's size. It is at least as wide as the channel and at least as high as
+the water is deep, with one block of air over it, and never less than the type asks. A `clear_width`
+or `clear_height` written on the culvert that is too small for the water stops the solve with both
+numbers. Under a bed that falls, the floor steps down with it, a block at a time. A step of more
+than one block stops the solve, as does a bed that rises along the flow, since water would stand
+behind it. Under a slanted or bent path a sill one or two blocks long is dug out and not refused,
+because the rasterized line passes over the bed in the same way.
+
+A road in `crosses` needs 2 blocks of ground between the barrel's roof and the ground under its deck.
+A road that is too low stops the solve, which says how much is missing. The culvert carries nothing:
+the earthwork carries the road over it, and lists the culvert in `fits` with the road.
+
+Where the culvert serves water that is already in the world, leave `channel` out, and give the
+earthwork `shoreline = change` and slopes that reach down to the water, as above. The culvert writes
+no water: the water that is there stays, and the game lets it run into the barrel once the
+embankment is open. Don't declare a `water_body` over water that is already there. The earthwork then
+stops, since it would change that water. Where the culvert cuts through a long embankment that already
+stands across the channel, the game may leave the middle of the barrel dry, since water does not run
+on forever.
+
+Name a `water_body` in `channel` where the same plan, or an earlier one, digs it. The culvert then
+reads the channel's width, level, depth and line from the design, and the earthwork lists the culvert,
+the road and the body in `fits`.
+
+The check reads `clear_space_open`, `invert_level`, `water_runs`, `water_off_fill` and
+`water_unchanged`. Ground that another structure of the design puts in the barrel is named by the
+solve. To remove a built culvert, [take it out](#taking-a-structure-out) before deleting it, which
+gives back the ground and the water it displaced.
+
 ## Tunnels
 
 A `tunnel` is a lined passage under a line. It is bored through rock with the ground above left
@@ -3018,6 +3087,7 @@ The Studio module adds one toolbar group, and each item is also an action in the
 | Bridge | Draws the path of a bridge, or picks a road for it to carry and the stations it spans |
 | Wall | Draws the path of a [wall](#walls), or picks a road for it to carry and the stations it spans |
 | Tunnel | Draws the path of a [tunnel](#tunnels), or picks a road for it to carry and the stations it covers |
+| Culvert | Draws the path of a [culvert](#culverts) along the water. It picks no road |
 | Fixtures | Draws a line for [fixtures](#fixtures), or picks a bridge or a road to put them on, and the stations they span |
 | Kit | Opens the kit of the selected structure or fixtures. With none selected, it runs Studio's New kit |
 | Copy style | Surveys a built bridge or wall into a kit and a type of the site, as [Copy style](#copy-style) says |
@@ -3614,6 +3684,7 @@ python3 -E -B tests/gate.py run post
 | `types` | Applies the 52 structures of [the golden results](#the-golden-results-of-the-built-in-types), side by side on flat ground, and rolls them back | Passes with an empty water diff |
 | `piers-in-water` | Applies two bridges whose piers of walls stand on full footings, one in a pool over bare rock and one over a bed soft with sand, beside a trunk in the water, and rolls them back | Passes when the footings' cells alone lose their water, only the named walls and trunk cells come to hold it, no water moves and the rollback gives back every cell |
 | `dammed-valley` | Applies a dam across a valley and the lake behind it, over a pool that the dam takes, and rolls them back | Passes when the pool's cells alone lose their water, only the lake's cells come to hold it, no water moves and the rollback gives back every cell |
+| `culvert-through` | Applies a road on an embankment across a stream and the culvert that lets the stream through it, waits 1200 ticks and rolls them back | Passes with an empty water diff, so the embankment dams nothing |
 | `lock` | Applies a lock and the two channels it stands between, waits 12000 ticks and rolls them back | Passes when only the channels and the chamber come to hold water, no water moves and the rollback gives back every cell |
 | `open-lock` | The same lock with `gates = none` and nothing bound, so the upper water runs into the chamber | Passes when water runs, none of it changes outside the lock between its walls and the Engine refuses the rollback |
 | `portal-bents` | Applies a viaduct on portal bents over the road and river of a valley, and rolls it back | Passes with an empty water diff |

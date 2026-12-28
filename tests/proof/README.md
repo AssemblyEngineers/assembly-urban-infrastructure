@@ -4,6 +4,7 @@ Urban Infrastructure is to be proven by 22 cases, and each has ground to stand o
 are [solved](#solved-cases) with the kind `bridge`, three with the kind `wall`, and one puts [every
 kind on one site](#everything-on-one-site). `planTest` also solves on ground made for other cases:
 bridges on that of `piers-in-water` and `climbing-curve`, in [`fixture_bridge.py`](../fixture_bridge.py),
+a culvert on that of `culvert`, in [`fixture_culverts.py`](../fixture_culverts.py),
 fixtures on that of `lamps`, in [`fixture_fixtures.py`](../fixture_fixtures.py), the structures of
 [`fixture/unplanned`](../../fixture/unplanned/) on that of `unplanned-structures`, in
 [`fixture_unplanned.py`](../fixture_unplanned.py), walls on the terrain `cut`, in

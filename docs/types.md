@@ -1365,14 +1365,36 @@ names.
 The [`lock`](../README.md#locks) kind builds from any lock type, and from `std_lock` when it names
 none.
 
+## Culvert types
+
+```text
+culvert_type wide_culvert {
+  clear_width = 5
+  clear_height = 4
+}
+```
+
+A culvert with this type has a barrel at least 5 wide and 4 high. A culvert type holds sizes alone:
+the blocks are those of the kit's `culvert` section, or of the section that the culvert names, and the
+headwalls are of the `wall_type` that the culvert names in `headwall`.
+
+| Member | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `clear_width` | Integer, 1 to 64 | 3 | The fewest blocks between the barrel's walls. A culvert can give its own, which wins |
+| `clear_height` | Integer, 1 to 32 | 3 | The fewest blocks from the floor to the roof. A culvert can give its own, which wins |
+
+The solver builds a barrel wider or higher where the channel needs it. The
+[`culvert`](../README.md#culverts) kind builds from any culvert type, and from `std_culvert` when it
+names none.
+
 ## The structure and its type
 
-A structure without a `type` uses `std_piers` for a bridge, `std_retaining` for a wall and
-`std_bored` for a tunnel.
+A structure without a `type` uses `std_piers` for a bridge, `std_retaining` for a wall,
+`std_bored` for a tunnel and `std_culvert` for a culvert.
 
 A solver does not pick the default. Each kind of structure declares it on its `type` member, with
-`StructureMembers.declarations` and one of `BRIDGE_TYPE`, `WALL_TYPE` and `TUNNEL_TYPE`, and the
-solver reads the element that `elementOrDefault(StructureMembers.TYPE)` names. The Engine looks for
+`StructureMembers.declarations` and one of `BRIDGE_TYPE`, `WALL_TYPE`, `TUNNEL_TYPE` and
+`Culvert.CULVERT_TYPE`, and the solver reads the element that `elementOrDefault(StructureMembers.TYPE)` names. The Engine looks for
 it among the elements of the site and of the libraries that `ae.lock` locks, so a site that never
 names a type still has one. A default that no locked library has is `AE2344` with the cause
 `unknown_element`.
@@ -1474,28 +1496,29 @@ changes it in a step between two that do not. Two things follow:
 
 Every built-in type is written in this contract, with nothing added. They are in
 [`library/bridges.ae`](../library/bridges.ae), [`library/walls.ae`](../library/walls.ae),
-[`library/tunnels.ae`](../library/tunnels.ae) and [`library/locks.ae`](../library/locks.ae), which
+[`library/tunnels.ae`](../library/tunnels.ae), [`library/locks.ae`](../library/locks.ae) and
+[`library/culverts.ae`](../library/culverts.ae), which
 make up [the library](../README.md#the-library) together with the kits. [Copy one](../README.md#copy-a-type), rename it and change it.
 
 The [`bridge`](../README.md#bridges) kind builds from every bridge type, a copy included, and the
 [`tunnel`](../README.md#tunnels) kind from every tunnel type. The [`wall`](../README.md#walls) kind
 builds from every wall type. One with `holds = water` is built as a [wall that holds
 water](../README.md#walls-that-hold-water). The [`lock`](../README.md#locks) kind builds from every
-lock type.
+lock type, and the [`culvert`](../README.md#culverts) kind from every culvert type.
 
 A bridge on a line with bends is built as on a straight one and [passes the same
 check](../README.md#arch-truss-and-suspension-bridges) or stops with what does not hold. A guide
 that goes along the whole structure follows the line round each bend, and a brace runs straight
 between its two ends.
 
-| Bridge | Wall | Tunnel | Lock |
-| --- | --- | --- | --- |
-| `std_piers` | `std_retaining` | `std_bored` | `std_lock` |
-| `std_bents` | `std_headwall` | `std_covered` | |
-| `std_beam` | `std_quay` | | |
-| `std_arch` | `std_dam` | | |
-| `std_truss` | `std_barrier` | | |
-| `std_suspension` | | | |
+| Bridge | Wall | Tunnel | Lock | Culvert |
+| --- | --- | --- | --- | --- |
+| `std_piers` | `std_retaining` | `std_bored` | `std_lock` | `std_culvert` |
+| `std_bents` | `std_headwall` | `std_covered` | | |
+| `std_beam` | `std_quay` | | | |
+| `std_arch` | `std_dam` | | | |
+| `std_truss` | `std_barrier` | | | |
+| `std_suspension` | | | | |
 
 No member says which family a type belongs to. `std_arch` is a single span because its supports are
 fixed at the ends, and `std_piers` is a viaduct because its supports repeat. `std_bored` and
@@ -1515,7 +1538,7 @@ Together they use these names, which a kit for them has to define:
 | In the kit | Names |
 | --- | --- |
 | Roles | `pier`, `footing`, `leg`, `cap`, `beam`, `bearing`, `springing`, `rib`, `chord`, `tower`, `anchorage`, `cable`, `wall`, `band`, `plinth`, `coping`, `lining`, `invert`, `tunnel_rib`, `lamp_light`, `portal`, `floor`, `sill`, `gate` |
-| Sections | `lock` |
+| Sections | `lock`, `culvert` |
 | Braces | `hanger`, `post`, `crossbeam`, `web` |
 
 [`fixture/types.ae`](../fixture/types.ae) holds three more types, which the Engine loads and
