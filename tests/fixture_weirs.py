@@ -215,6 +215,41 @@ def a_weir_that_moves_and_goes(runtime, target):
         assert case.now() == before
 
 
+def a_river_beside_the_fall(runtime, target):
+    """Water with its own feed beside the weir and at the foot of the fall stays in the world."""
+
+    def rivers(land):
+        land.water((8, 31), (31, 33), 0, lambda _x, _z: -3)
+        land.water((33, 56), (31, 33), -6, lambda _x, _z: -9)
+
+    capture, box = shaped((4, 4), terraces, rivers)
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, capture, box)
+        design = weir_design(32)
+        case.write("weirs.ae", design, ("spill",))
+        case.solve()
+        applied(case)
+        case.solve()
+        before = case.now()
+        ran = flooded(before, box)
+        assert ran[33, 0, 31] == 2 and ran[33, -5, 31] == 8
+        river = {(33 + level, -5, 31): block("water", level=str(level)) for level in range(1, 8)}
+        assert all(before[at] == AIR and at not in ran for at in river)
+        assert before[34, -6, 31] == SOURCE
+        running = {at: block("water", level=str(level)) for at, level in ran.items()}
+        case.inputs = with_hand_built(site, case.inputs, {**running, **river})
+        case.write("weirs.ae", design.replace("{\n", "{\n  remove = yes\n", 1), ("spill",))
+        case.solve()
+        applied(case)
+        case.solve()
+        assert not case.planned()
+        now = case.now()
+        assert all(now[at] == state for at, state in river.items()), {
+            at: now[at] for at, state in river.items() if now[at] != state
+        }
+        assert now[34, -6, 31] == SOURCE
+
+
 def a_block_put_in_the_waterway_stops_the_next_solve(runtime, target):
     """A weir is built, and blocks are put into its waterway by hand: one of the weir's own kind
     and natural ground, in a cell of the old bank and in one that was empty. Each stops the next
@@ -625,6 +660,20 @@ def a_spillway_whose_lake_ends_short_says_it_stays_dry(runtime, target):
             assert told == dry and ("water_as_stated" in summary) != dry, (shore, shelf, summary)
 
 
+    with private_site(target) as site:
+        case = start(site)
+        original = case.now()
+        assert build(case, dam + weir, ("dam", "spill")) == {}
+        ran = flooded(case.now(), gate.box)
+        assert ran and 0 not in ran.values(), ran
+        case.inputs = with_hand_built(
+            site, case.inputs, {at: block("water", level=str(level)) for at, level in ran.items()}
+        )
+        both = dam.replace("wall dam {", "wall dam {\n  remove = yes") + gone
+        assert build(case, both, ("dam", "spill")) == {}
+        assert case.now() == original, differences(case.now(), original)
+
+
 def water_that_has_run_stops_nothing(runtime, target):
     """A weir, a dam's spillway and an open lock are built, and the water of their worlds runs into
     them. The next solve stops nothing and its plan writes nothing. A source or a block put where
@@ -705,10 +754,139 @@ def a_source_beside_the_falling_water_stays_when_the_weir_goes(runtime, target):
             assert plan and not set(left) & set(plan), (put, {a: plan[a] for a in left if a in plan})
 
 
+def check_waterway_change(runtime, target, kind, change, wet, ground=False):
+    """Change a settled structure in one solve, with the same design over dry and wet captures."""
+    lake = kind == "spillway"
+    design = "dam.ae" if lake else "weir.ae"
+    grade = "pond.ae" if lake else "ground.ae"
+    gate = CASES[kind]
+    with private_site(target) as site:
+        case = Wet(runtime / "ae", site, gate.world(), ((0, -64, 0), gate.box[1]))
+        for file in gate.designs:
+            shutil.copyfile(file, site / file.name)
+        case.designs = {"spill": (design, STRUCTURE_FILES), "grade": (grade, "solved")}
+        if lake:
+            case.designs["dam"] = (design, STRUCTURE_FILES)
+
+        def settle():
+            case.solve()
+            placed = applied(case, CUTS)
+            case.solve()
+            again = case.planned(CUTS)
+            assert not again, sorted(again.items())[:5]
+            return placed
+
+        if ground:
+            case.inputs = with_hand_built(site, case.inputs, {(31, 5, 24): block("dirt")})
+        assert settle(), "the first build planned nothing"
+        before = case.now()
+        ran = flooded(before, gate.box)
+        assert len(ran) == (33 if lake else 21) and 0 not in ran.values(), ran
+        assert not outside(ran, gate.water_within)
+        if lake:
+            assert all(before[x, 5, z] == SOURCE for x in range(34, 41) for z in (23, 24, 25))
+        if wet:
+            case.inputs = with_hand_built(site, case.inputs, {
+                at: block("water", level=str(level)) for at, level in ran.items()
+            })
+            if lake and change == "close" and not ground:
+                normal = case.inputs
+                broken = (30, 5, 20)
+                assert before[broken]["block"] != "minecraft:air"
+                case.inputs = with_hand_built(site, normal, {broken: block("water", level="4")})
+                reason = case.stopped()
+                assert "changed" in reason, reason
+                case.inputs = normal
+                case.inputs = with_hand_built(site, normal, {(26, 2, 24): block("water", level="2")})
+                case.solve()
+                # The earthwork still clears this cell on an unchanged solve.
+                assert case.planned(CUTS) == {(26, 2, 24): AIR}
+                case.inputs = normal
+        text = (site / design).read_text()
+        earth = (site / grade).read_text()
+        if change == "move":
+            text = text.replace(", 24]", ", 25]") if lake else text.replace(", 32]", ", 33]")
+            if not lake:
+                earth = earth.replace(", 32]", ", 33]")
+        else:
+            text = text.replace("weir spill {", "weir spill {\n  remove = yes")
+            if change == "larger":
+                text = text.replace("[30, 5,", "[29, 5,")
+            if not lake:
+                earth = earth.replace("[49, 0, 32]", "[50, 0, 32]")
+                earth = earth.replace("  replant = none", "  replant = none\n  shoreline = change")
+        (site / design).write_text(text)
+        (site / grade).write_text(earth)
+        if wet and not ground and change in ("close", "move", "remove"):
+            if lake:
+                spread = {(26, 2, 23): 2, (26, 2, 24): 2}
+            else:
+                spread = {(50, 0, 31): 3}
+            assert all(before[at] == AIR and at not in ran for at in spread)
+            # With a gap beside the path, a change must stop even if the new wall takes that edge.
+            case.inputs = with_hand_built(site, case.inputs, {
+                at: block("water", level=str(level)) for at, level in spread.items()
+            })
+            reason = case.stopped()
+            assert "beside the waterway of spill" in reason, reason
+            assert f"in {len(spread)} cell" in reason, reason
+            assert str(list(min(spread))) in reason, reason
+            assert "Close the gap in the world, wait until the water has drained" in reason, reason
+            # In the repaired capture the water outside the path has drained.
+            case.inputs = with_hand_built(site, case.inputs, {at: AIR for at in spread})
+        if change == "larger" and wet:
+            reason = case.stopped()
+            assert "Close the opening first" in reason, reason
+            (site / design).write_text(text.replace("[29, 5,", "[30, 5,"))
+            settle()
+            (site / design).write_text(text)
+            (site / grade).write_text(earth.replace("[34, 0,", "[33, 0,"))
+        case.solve()
+        placed = applied(case, CUTS)
+        if wet and not lake and change == "remove":
+            now = case.now()
+            drained = {at: AIR for at in ran if now[at]["block"] == WATER and now[at] != SOURCE}
+            case.inputs = with_hand_built(site, case.inputs, drained)
+            case.solve()
+            lining = applied(case, CUTS)
+            assert 3 <= len(lining) <= 12, lining
+            assert all(state == block("clay") for state in lining.values()), lining
+        case.solve()
+        again = case.planned(CUTS)
+        assert not again, sorted(again.items())[:5]
+        assert placed, (kind, change, "the change planned nothing")
+        return case.now()
+
+
+def a_waterway_given_back(runtime, target):
+    check_waterway_change(runtime, target, "spillway", "larger", True)
+    for change in ("close", "move"):
+        dry = check_waterway_change(runtime, target, "spillway", change, False, ground=True)
+        wet = check_waterway_change(runtime, target, "spillway", change, True, ground=True)
+        assert same_waterway(dry, wet, "spillway"), differences(wet, dry)
+    for kind, changes in (("spillway", ("close", "move")), ("weir", ("remove", "move"))):
+        for change in changes:
+            dry = check_waterway_change(runtime, target, kind, change, False)
+            wet = check_waterway_change(runtime, target, kind, change, True)
+            assert same_waterway(dry, wet, kind), differences(wet, dry)
+
+
+def same_waterway(dry, wet, kind):
+    """A moved path may still hold the water in the part it shares with its previous path."""
+    expected = flooded(dry, CASES[kind].box)
+    return all(
+        state == dry[at]
+        or at in expected and dry[at] == AIR and state == block("water", level=str(expected[at]))
+        for at, state in wet.items()
+    )
+
+
 WEIR_CHECKS = (
+    a_waterway_given_back,
     the_gate_case_of_a_weir,
     the_gate_case_of_a_spillway,
     a_weir_that_moves_and_goes,
+    a_river_beside_the_fall,
     a_block_put_in_the_waterway_stops_the_next_solve,
     plants_in_a_weirs_way_are_cleared_and_come_back,
     snow_on_a_dams_face_is_cleared_for_its_spillway,

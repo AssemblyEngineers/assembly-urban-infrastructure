@@ -29,6 +29,7 @@ import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.authoring.api.LoweredCell;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.SnapshotWorld;
+import org.assemblyengine.authoring.api.StopSubject;
 import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.authoring.api.StoreName;
 import org.assemblyengine.extension.api.Element;
@@ -142,6 +143,11 @@ final class StructureRecord {
   /// read. The cells of its runs are not among them.
   private final Set<Position> partCells;
 
+  /// The last solved waterway includes the cells the plan found empty and wrote nothing to.
+  private final List<Position> lastWaterway;
+
+  private final Set<Position> clearedNotch = new LinkedHashSet<>();
+
   /// The cells this solve writes or removes. Only writes hold the cell for the earthwork.
   private final Map<Position, Boolean> set = new HashMap<>();
 
@@ -161,14 +167,16 @@ final class StructureRecord {
       boolean fixtures,
       boolean runs,
       boolean waterway,
-      boolean takesOut) {
+      boolean takesOut,
+      boolean wall) {
     this.problem = problem;
     this.replaceable = replaceable;
     this.fixtures = fixtures;
     this.takesOut = takesOut;
     this.waterway = waterway;
-    Set<Position> written = claimed(problem);
+    Set<Position> written = claimed(problem, wall);
     Optional<HostSlots> last = lastSolved(problem);
+    lastWaterway = last.map(HostSlots::waterway).orElse(List.of());
     Optional<Map<Position, Part>> lastParts =
         fixtures ? last.map(StructureRecord::parts) : Optional.empty();
     writtenWet = lastParts.map(cells -> where(cells, part -> waterlogged(part.content())));
@@ -186,7 +194,14 @@ final class StructureRecord {
     if (!fixtures) {
       showBuiltWhereEmptied(read, written, last);
     }
-    if (runs) {
+    if (wall) {
+      showAirWhereWaterRuns(clearedNotch);
+      for (Position at : clearedNotch) {
+        if (filled.containsKey(at)) {
+          shown.put(at, originals.get(at));
+        }
+      }
+    } else if (runs) {
       showAirWhereWaterRuns(written);
       showAuthoredWherePartsStand(seen(read), last);
     }
@@ -224,11 +239,16 @@ final class StructureRecord {
   /// @param more what it writes over beside it, as [StructureDesign#replaces] gives
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
   static StructureRecord open(Problem problem, List<String> more) {
+    return open(problem, more, false);
+  }
+
+  /// Only a wall can close an opening that its own formation marked as cleared.
+  static StructureRecord open(Problem problem, List<String> more, boolean wall) {
     var replaceable = new ArrayList<String>(SupportBlocks.WATER);
     replaceable.addAll(more);
     replaceable.add(SupportBlocks.BEDROCK);
     replaceable.addAll(TwoBlockPlants.DRY);
-    return new StructureRecord(problem, List.copyOf(replaceable), false, false, false, false);
+    return new StructureRecord(problem, List.copyOf(replaceable), false, false, false, false, wall);
   }
 
   /// The record of a structure that water may run through once it is built, and whose slots parts
@@ -246,7 +266,8 @@ final class StructureRecord {
     replaceable.addAll(more);
     replaceable.add(SupportBlocks.BEDROCK);
     replaceable.addAll(TwoBlockPlants.DRY);
-    return new StructureRecord(problem, List.copyOf(replaceable), false, true, waterway, takesOut);
+    return new StructureRecord(
+        problem, List.copyOf(replaceable), false, true, waterway, takesOut, false);
   }
 
   /// The record of a structure that the design takes out. It is that of [#ofRunningWater], so that
@@ -256,7 +277,10 @@ final class StructureRecord {
   /// @param more what the kind writes over beside natural ground, as [StructureDesign#replaces]
   ///   gives
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
-  static StructureRecord ofTakeOut(Problem problem, List<String> more) {
+  static StructureRecord ofTakeOut(Problem problem, List<String> more, boolean wall) {
+    if (wall) {
+      return open(problem, more, true);
+    }
     return running(problem, more, false, true);
   }
 
@@ -265,7 +289,8 @@ final class StructureRecord {
   ///
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
   static StructureRecord ofFixtures(Problem problem) {
-    return new StructureRecord(problem, List.copyOf(TwoBlockPlants.DRY), true, false, false, false);
+    return new StructureRecord(
+        problem, List.copyOf(TwoBlockPlants.DRY), true, false, false, false, false);
   }
 
   /// The ground history of any element that this extension solves, in its own store beside its
@@ -1065,7 +1090,7 @@ final class StructureRecord {
   /// Reads the claims of the last solve's formation: keeps the block that each claimed cell had
   /// before the structure, and gives the cells that the solve wrote, which are those held. None
   /// where there is no formation that reads.
-  private Set<Position> claimed(Problem of) {
+  private Set<Position> claimed(Problem of, boolean wall) {
     Element structure = of.element();
     var member = StructureMembers.FORMATION.name();
     if (!structure.has(member)) {
@@ -1082,6 +1107,9 @@ final class StructureRecord {
       for (long y = claim.fromY(); y <= claim.toY(); y++) {
         var at = new Position(claim.x(), y, claim.z());
         originals.put(at, claim.original());
+        if (wall && claim.cleared() && !claim.original().block().equals(WATER.block())) {
+          clearedNotch.add(at);
+        }
         // A passage already empty before the build gives no evidence of an unfinished plan.
         if (claim.keptOpen() && SupportBlocks.AIR.contains(claim.original().block())) {
           continue;
@@ -1257,6 +1285,15 @@ final class StructureRecord {
   ///
   /// @throws earthworks.authoring.Refusal when the cell may not be written
   void write(Position at, BlockState state) {
+    if (!clearedNotch.isEmpty()
+        && !originals.containsKey(at)
+        && now(at).filter(StructureRecord::flows).isPresent()) {
+      throw new Refusal(
+              "The dam would build over running water outside its previous opening. Close the opening"
+                  + " first, apply the plan, then change the dam.",
+              new Box(at, at))
+          .at(new StopSubject(problem.element().name(), StructureMembers.PATH.name()));
+    }
     set.put(at, true);
     // Shown the ground, the history would take the water still here at the next solve for a change.
     if (recalled.contains(at)) {
@@ -1312,6 +1349,7 @@ final class StructureRecord {
   /// history is shown that ground, so it would take the cell for restored already.
   private List<GroundHistory.Restoration> writeGroundThatWaterTook() {
     return filled.keySet().stream()
+        .filter(at -> !clearedNotch.contains(at))
         .filter(at -> !set.containsKey(at) && !givesWay(history.originalBlock(at)))
         .map(at -> {
           BlockState first = originals.get(at);
@@ -1335,12 +1373,98 @@ final class StructureRecord {
     } else {
       claimAsItCounts(formation);
     }
+    giveBackWaterway(formation);
     // Owing a cell counts over giving it back, so an earthwork that saved the block puts it back
     // itself instead of leaving it to the element.
     owed.forEach((at, original) -> {
       int y = Math.toIntExact(at.y());
       formation.owe(Math.toIntExact(at.x()), Math.toIntExact(at.z()), y, y, original);
     });
+  }
+
+  /// The history releases a cell that was air before the structure and sees air there again. Where
+  /// it sees air in place of flowing water, the earthwork still needs that original.
+  private void giveBackWaterway(Formation.Builder formation) {
+    for (Position at : lastWaterway) {
+      BlockState first = originals.get(at);
+      if (holds(at) || first == null || !SupportBlocks.AIR.contains(first.block())) {
+        continue;
+      }
+      if (now(at).filter(StructureRecord::flows).isPresent()) {
+        int y = Math.toIntExact(at.y());
+        formation.giveBack(Math.toIntExact(at.x()), Math.toIntExact(at.z()), y, y, first);
+      }
+    }
+  }
+
+  /// A change can cover the old edge with a new wall. Check the whole former path before the
+  /// earthwork sees the cells that the weir gives back.
+  void checkSpread(Set<Position> open) {
+    if (open.containsAll(lastWaterway)) {
+      return;
+    }
+    var path = new HashSet<>(lastWaterway);
+    var spread = new LinkedHashSet<Position>();
+    for (Position at : lastWaterway) {
+      var water = now(at).filter(StructureRecord::flows);
+      if (water.isEmpty()) {
+        continue;
+      }
+      int from = level(water.get());
+      for (Position other : beside(at)) {
+        if (path.contains(other) || originals.containsKey(other) || spread.contains(other)) {
+          continue;
+        }
+        var wet = now(other).filter(StructureRecord::flows);
+        if (wet.isPresent()
+            && feeds(at, from, other, level(wet.get()))
+            && !fedOutside(other, level(wet.get()), path)) {
+          spread.add(other);
+        }
+      }
+    }
+    if (!spread.isEmpty()) {
+      Position first = spread.getFirst();
+      throw new Refusal(
+              "Water runs beside the waterway of "
+                  + problem.element().name().text()
+                  + " in "
+                  + spread.size()
+                  + (spread.size() == 1 ? " cell" : " cells")
+                  + ", first at ["
+                  + first.x()
+                  + ", "
+                  + first.y()
+                  + ", "
+                  + first.z()
+                  + "]. Close the gap in the world, wait until the water has drained, capture again"
+                  + " and solve again.",
+              new Box(first, first))
+          .at(new StopSubject(problem.element().name(), StructureMembers.SOLVED.name()));
+    }
+  }
+
+  private static int level(BlockState water) {
+    return Integer.parseInt(water.property("level", "0"));
+  }
+
+  /// Water falls at level 8 and starts again at level 1 where it runs out across a floor.
+  private static boolean feeds(Position from, int level, Position into, int next) {
+    return into.y() == from.y() - 1 && next >= 8
+        || into.y() == from.y() && next == (level >= 8 ? 1 : level + 1) && next < 8;
+  }
+
+  /// The river may flow beside the weir or meet it at the foot of the fall.
+  private boolean fedOutside(Position at, int level, Set<Position> path) {
+    for (Position other : beside(at)) {
+      if (!path.contains(other)
+          && now(other)
+              .filter(state -> StructureWater.source(state) || flows(state) && level(state) < level)
+              .isPresent()) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// The cells of [#felledUnder] that are part of a tree of which the host of a carried deck claims

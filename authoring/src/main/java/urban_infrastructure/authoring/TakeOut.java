@@ -27,6 +27,7 @@ import urban_infrastructure.SolvedInputs;
 import urban_infrastructure.SolvedLine;
 import urban_infrastructure.StructureMembers;
 import urban_infrastructure.Tunnel;
+import urban_infrastructure.Wall;
 import urban_infrastructure.Weir;
 
 /// A structure that the design [takes out][StructureMembers#REMOVE]. It lays nothing, and its
@@ -79,7 +80,10 @@ final class TakeOut extends StructureDesign {
   /// @param reached takes what [StructureSolver] has to know to find those elements
   /// @throws earthworks.authoring.Refusal where the ground cannot be given back
   Solution solve(Followers followers, Followers.Met reached) {
-    StructureRecord record = StructureRecord.ofTakeOut(problem, replaces());
+    StructureRecord record = StructureRecord.ofTakeOut(problem, replaces(), is(Wall.KIND));
+    if (is(Weir.KIND)) {
+      record.checkSpread(Set.of());
+    }
     var context = new StructureContext(problem, record.before(), NaturalGround.read(problem), this);
     reached.problem = problem;
     reached.replaces = replaces();
@@ -90,7 +94,10 @@ final class TakeOut extends StructureDesign {
     // for that. A record of its own takes what this finds.
     StructureChanges dry =
         StructureChanges.of(
-            context, StructureRecord.ofTakeOut(problem, replaces()), nothing, Set.of());
+            context,
+            StructureRecord.ofTakeOut(problem, replaces(), is(Wall.KIND)),
+            nothing,
+            Set.of());
     StructureWater.Water water =
         StructureWater.of(context::block, record, nothing, dry.cells(), Map.of(), _ -> false);
     StructureChanges changes = StructureChanges.of(context, record, nothing, water.flooded());

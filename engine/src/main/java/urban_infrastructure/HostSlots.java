@@ -31,11 +31,18 @@ public final class HostSlots {
   private final SolvedLine line;
   private final List<SolvedCell> cells;
   private final List<Box> carried;
+  private final List<Position> waterway;
 
-  private HostSlots(SolvedLine line, List<SolvedCell> cells, List<Box> carried) {
-    this.line = line;
-    this.cells = cells;
-    this.carried = carried;
+  private HostSlots(Solved solved) {
+    line = solved.line();
+    cells = withoutOpenWater(solved.cells());
+    carried = solved.carried();
+    waterway = new ArrayList<>();
+    for (SolvedCell cell : solved.cells()) {
+      if (StructureForms.openWater(cell)) {
+        waterway.add(cell.at());
+      }
+    }
   }
 
   /// Reads a host's solved file.
@@ -45,7 +52,18 @@ public final class HostSlots {
   ///   file of this version, and with a sentence when such a file breaks the format
   public static HostSlots read(ByteBuffer file) throws LoweringRefusal {
     Solved solved = Solved.open(file, StructureRoles.ALL);
-    return new HostSlots(solved.line(), withoutOpenWater(solved.cells()), solved.carried());
+    return new HostSlots(solved);
+  }
+
+  /// The open waterway in the saved file, including the cells the plan found empty.
+  ///
+  /// @return the positions in file order, including those omitted from [#cells]
+  public List<Position> waterway() {
+    var result = new ArrayList<Position>();
+    for (Position at : waterway) {
+      result.add(at);
+    }
+    return result;
   }
 
   /// The cells with the host's open water given as what it is to the element reading the host: a

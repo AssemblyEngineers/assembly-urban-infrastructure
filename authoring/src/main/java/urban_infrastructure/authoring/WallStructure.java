@@ -36,6 +36,8 @@ final class WallStructure extends StructureDesign {
   /// The columns of the wall's spillways, set when the wall is laid.
   private DamNotch notch = new DamNotch(List.of(), 0, Set.of());
 
+  private TypeLayout whole;
+
   WallStructure(WallDesign design) {
     this.design = design;
   }
@@ -74,7 +76,7 @@ final class WallStructure extends StructureDesign {
 
   @Override
   protected TypeLayout lay() {
-    TypeLayout whole = TypeLayout.lay(design.type(), design.request());
+    whole = TypeLayout.lay(design.type(), design.request());
     if (!design.holds()) {
       return whole;
     }
@@ -170,6 +172,14 @@ final class WallStructure extends StructureDesign {
   @Override
   protected void claim(StructureFormation formation, TypeLayout layout, Lowered lowered) {
     WallFormation.claim(design, layout, lowered, formation);
+    if (!notch.cells().isEmpty()) {
+      var uncut = design.problem().lower(forms(whole, whole.cells()));
+      if (!(uncut instanceof Lowered closed)) {
+        throw design.refuse(
+            StructureMembers.PATH, "The dam cannot be planned without its opening.");
+      }
+      notch.claim(formation, closed, lowered);
+    }
     seal.ifPresent(held ->
         held.runs()
             .forEach((column, bottom) ->

@@ -1447,11 +1447,13 @@ Where an earthwork digs the water beside a weir, the earthwork can stop the take
   same solve.
 * After water has run, an earthwork that keeps the shore can stop at the bed it has to set. Between
   two dug channels `shoreline = change` let the take-out through.
-* A dam's spillway beside a dug lake stops at the water in its opening once water has run, and no way
-  through was found in the design.
+* A dam remembers the blocks it left out for its spillway. It can close that opening over running
+  water. If the dam would also move or grow into water outside the opening, close the opening first,
+  apply the plan, then change the dam.
 
-After water has run, an earthwork can also line its own water where the structure was. The plan of
-step 4 then writes that lining, and the one after it writes nothing.
+After water has run, an earthwork can also line its own water where the structure was. Let the
+old flow drain, capture again and solve. The next plan may lay the lining, and the one after it
+writes nothing.
 
 A take-out reads the element's members and its store, and neither its type, its kit nor its line.
 `ae` itself still reads the whole design, and refuses it where `type` or `kit` names something that
@@ -2665,23 +2667,23 @@ Deleting a weir leaves its blocks standing, and they go on letting water over.
 [Take a built weir out](#taking-a-structure-out) before you delete it. Before water has run
 in the world, moving a weir or changing its levels takes its old blocks away as for any structure.
 
-After water has run, the earthwork takes the water in the old channel for water of the world. With
-waters that are water bodies dug by Earthworks, a change then does this.
+After water has run, the weir gives back the cells of its old waterway that held air before the
+build and now hold flowing water. The earthwork can then put its bed or bank back. A source or a
+block put in the waterway still stops the solve.
 
 * Between two channels, a narrower or wider weir, a longer floor, and an upper or lower level one
   block down apply as before.
-* Between two channels, a weir moved downstream takes a second solve and plan, and is dry until then:
-  the first plan puts ground back in the upper channel where the crest was, and the second opens it.
-* Between two channels, a weir moved upstream or sideways stops in the earthwork, with
-  `shoreline = change` too.
-* A spillway can be made wider. Moving or narrowing it stops in the earthwork.
+* A weir can move sideways between two dug channels, and a spillway can move along its dam.
+* If a weir or an open lock moves downstream with the upper channel after water has run, the first
+  plan can leave ground across the channel where the crest stood. Apply, solve again and apply the
+  second plan to open the channel.
 * A spillway deleted from the design stops, whether water has run or not, since the survey finds the
-  weir's walls on the dam's face.
-
-Nothing can be applied while the earthwork is stopped. A spillway comes out of a dam by
-[taking the weir out](#taking-a-structure-out), within the limits named there. For a weir that has to
-move, no way was found in the design. A block that a change leaves behind counts as built by hand,
-so a person has to break it.
+  weir's walls on the dam's face. [Take the weir out](#taking-a-structure-out) first.
+* If the flow has spread into unclaimed cells beside the old path, moving or taking out the weir
+  stops. Close the gap in the world, wait for the water there to drain, capture again and solve
+  again. The check looks for water one level farther along or falling from the path. Where a source
+  or a lower level of flowing water outside the path can also feed a cell, as in a river, the
+  levels alone cannot tell where the water came from. The solve lets that water stand.
 
 A weir whose water runs rolls back within the [limits of its waterway](#open-waterways).
 

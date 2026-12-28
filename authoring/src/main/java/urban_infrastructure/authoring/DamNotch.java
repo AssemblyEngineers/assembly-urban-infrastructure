@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.StructureMembers;
@@ -83,6 +84,17 @@ record DamNotch(List<Spillway> spillways, long level, Set<Position> cells) {
       }
     }
     return new DamNotch(spillways, level, Collections.unmodifiableSet(cells));
+  }
+
+  /// The dam omits its opening from the plan. Remember it in the formation so a later closure knows
+  /// where the water ran, including cells that were empty to begin with.
+  void claim(StructureFormation formation, Lowered whole, Lowered lowered) {
+    // The clipping prism reaches into the lake. Only the dam's omitted blocks are its opening.
+    for (Position at : cells) {
+      if (whole.cells().containsKey(at) && !lowered.cells().containsKey(at)) {
+        formation.clearNotch(at);
+      }
+    }
   }
 
   /// The columns, at height 0, of the openings.

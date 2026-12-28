@@ -157,7 +157,10 @@ public final class StructureSolver implements Solver {
       StructureRecord record =
           runsWater
               ? StructureRecord.ofRunningWater(problem, List.of(), true)
-              : StructureRecord.open(problem);
+              : StructureRecord.open(
+                  problem,
+                  List.of(),
+                  kind.filter(urban_infrastructure.Wall.KIND::equals).isPresent());
       SnapshotWorld before = HostBlocks.over(problem, record.before());
       StructureDesign design =
           given(read.apply(problem, before), "the function that reads the design");
@@ -219,7 +222,7 @@ public final class StructureSolver implements Solver {
   private static StructureRecord record(Problem problem, StructureDesign design) {
     return design.runsWater()
         ? StructureRecord.ofRunningWater(problem, design.replaces(), design.hasWaterway())
-        : StructureRecord.open(problem, design.replaces());
+        : StructureRecord.open(problem, design.replaces(), design instanceof WallStructure);
   }
 
   /// What a kind's design answered. A null deeper in would not say which method gave it.
@@ -332,13 +335,23 @@ public final class StructureSolver implements Solver {
     ByteBuffer formation = formation(design, record, layout, lowered);
     var cells = new ArrayList<SolvedCell>(laid);
     changes.cells().forEach(cell -> cells.add(followers.guarded(cell)));
+    List<SolvedCell> open = withOpenWater(context, cells);
+    if (design instanceof WeirStructure) {
+      var path = new HashSet<Position>();
+      for (SolvedCell cell : open) {
+        if (cell.part() == OPEN_WATER) {
+          path.add(cell.at());
+        }
+      }
+      record.checkSpread(path);
+    }
     ByteBuffer file =
         SolvedWriter.write(
             REVISION,
             given(design.inputs(), "StructureDesign.inputs()"),
             formation,
             layout.line(),
-            withOpenWater(context, cells),
+            open,
             given(design.carried(layout), "StructureDesign.carried()"),
             given(design.drawing(layout, lowered), "StructureDesign.drawing()"));
     // Positions are of every carried structure, so the solve names their stations for each kind.

@@ -9,9 +9,9 @@ import org.assemblyengine.extension.api.space.Position;
 /// writes it into the structure's formation. Each call asks something of the earthwork's ground,
 /// and none changes what the structure sets.
 ///
-/// No call but [#holdAir] claims a cell. The solve itself claims every cell that the structure
-/// holds or gives back. A claim on any other cell would have a later solve take what stands there
-/// for the structure's own and remove it.
+/// Only [#holdAir] and [#clearNotch] claim cells here. The solve claims every cell that the
+/// structure holds or gives back. A claim on any other cell would have a later solve take what
+/// stands there for the structure's own and remove it.
 ///
 /// A column is pinned at one height. Two calls that ask one column for two heights, two clearances
 /// or two openings are a mistake in the kind and throw `IllegalArgumentException`.
@@ -63,6 +63,16 @@ public final class StructureFormation {
   StructureFormation spill(int x, int z, int fromY, int toY) {
     formation.spill(x, z, fromY, toY);
     return this;
+  }
+
+  /// A notch is a claim without a write. A block from the earlier dam keeps its own original.
+  void clearNotch(Position at) {
+    int y = Math.toIntExact(at.y());
+    BlockState first = record.claimedAt(at);
+    if (first == null) {
+      first = record.now(at).orElseGet(() -> new BlockState("minecraft:air", Map.of()));
+    }
+    formation.clear(Math.toIntExact(at.x()), Math.toIntExact(at.z()), y, y, first);
   }
 
   /// Holds a cell as one that was empty before the structure, which a spill over it needs. It is

@@ -163,7 +163,7 @@ final class WeirSite {
   }
 
   Outcome solveDam() {
-    return new StructureSolver(WallStructure::read).solve(problem(damSubject), null);
+    return new StructureSolver(Wall.KIND, WallStructure::read).solve(problem(damSubject), null);
   }
 
   Solution solved() {

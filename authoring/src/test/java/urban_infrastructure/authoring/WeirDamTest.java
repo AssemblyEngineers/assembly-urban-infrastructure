@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import earthworks.authoring.Formation;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import org.assemblyengine.authoring.api.Builder;
@@ -129,6 +130,30 @@ final class WeirDamTest {
     assertFalse(open(after, -2));
     // The sill is the dam's own.
     assertTrue(after.containsKey(at(1, 63, 0)));
+  }
+
+  @Test
+  void theDamClaimsOnlyTheBlocksItsOpeningTakesOut() {
+    var closed = WeirSite.dammed();
+    closed.weir.put("remove", 1);
+    var body = dam(closed);
+    var open = WeirSite.dammed();
+    var solution = open.solvedDam();
+    var omitted = open.plannedDam(open.acceptDam(solution));
+    var claims = Formation.decode(solution.others().getFirst().data()).claims();
+
+    var cleared = new HashSet<Position>();
+    for (var claim : claims) {
+      if (claim.cleared()) {
+        for (long y = claim.fromY(); y <= claim.toY(); y++) {
+          cleared.add(at(claim.x(), y, claim.z()));
+        }
+      }
+    }
+    assertFalse(cleared.isEmpty());
+    assertTrue(body.keySet().containsAll(cleared));
+    assertTrue(cleared.stream().noneMatch(omitted::containsKey));
+    assertFalse(cleared.contains(at(-1, 64, 0)));
   }
 
   @Test
