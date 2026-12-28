@@ -2641,6 +2641,8 @@ hangs on nothing stays, as a block does. Flowing water that loses its support go
 
 Three limits remain for a rollback.
 
+* Let the water settle before you roll a change back. While it still drains or finds its level, a
+  rollback can fail with `AE6007`. Wait a few hundred ticks and try again.
 * A rollback that takes more than one game tick fails over running water, since the water moves on
   between two ticks. The Engine puts at most 4,096 cells into a tick. `ae rollback` then ends with
   `AE6007`, puts back what it had taken away and can be tried again, but the water runs again too and
