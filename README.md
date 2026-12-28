@@ -1418,7 +1418,8 @@ hold. A solve without the store, or with that of another element, stops: what wa
 never guessed. A structure that was never built writes nothing.
 
 Water that flows into a cell which the structure kept empty, as in an open lock, stops nothing: the
-take-out writes what was there before. Where that was air, the water may run there again, as it did
+take-out writes what was there before, a source of water too, however often it is solved before its
+plan is applied. Where that was air, the water may run there again, as it did
 before the structure. A source that somebody set in such a cell stops the solve.
 
 A take-out reads the element's members and its store, and neither its type, its kit nor its line.
@@ -1433,6 +1434,11 @@ built in its gate slots.
 
 Setting `remove` back to `no`, before the plan is applied or after it, builds the structure as it is
 designed.
+
+Two structures that set the same cells in one plan, which warns of them with `AE3006`, cannot be
+taken out this way. Once it is applied, the one that lost cells to the other stops at every solve,
+with `remove = yes` too. Roll that plan back and move one of them. Built one after the other, the
+second stops before it takes a cell of the first.
 
 A road that stays while the bridge or tunnel that carries it is taken out stands on nothing, so the
 plan is blocked with `AE4173` at the road. Write

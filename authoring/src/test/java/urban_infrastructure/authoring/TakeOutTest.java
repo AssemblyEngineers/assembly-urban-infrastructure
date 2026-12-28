@@ -27,6 +27,8 @@ import org.assemblyengine.extension.api.report.Report;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import urban_infrastructure.Engine;
 import urban_infrastructure.Fixtures;
 import urban_infrastructure.Solved;
@@ -316,6 +318,14 @@ final class TakeOutTest {
   /// Solves a wall or a tunnel of the site, and applies the plan.
   private static Solved build(
       BridgeSite site, StructureSolver solver, Function<Element, SolvedInputs> inputs) {
+    Solved solved = accept(site, solver, inputs);
+    site.build(solved);
+    return solved;
+  }
+
+  /// Solves a wall or a tunnel of the site and accepts the answer, and applies no plan.
+  private static Solved accept(
+      BridgeSite site, StructureSolver solver, Function<Element, SolvedInputs> inputs) {
     Outcome outcome = solver.solve(site.problem(), null);
     if (outcome instanceof Stopped stopped) {
       throw new AssertionError(stopped.summary());
@@ -333,7 +343,6 @@ final class TakeOutTest {
       for (var store : solution.storeFiles()) {
         site.stores.put(store.name().filename(), store.data());
       }
-      site.build(solved);
       return solved;
     } catch (LoweringRefusal refused) {
       throw new AssertionError(refused);
@@ -474,8 +483,9 @@ final class TakeOutTest {
     assertEquals(Map.of(), site.changes(), solution.summary());
   }
 
-  @Test
-  void givesAWaterSourceBackWhereItClearedOneAndWaterRunsNow() {
+  @ParameterizedTest
+  @ValueSource(ints = {1, 2, 3})
+  void givesAWaterSourceBackHoweverOftenItIsSolvedBeforeThePlan(int solves) {
     var site = new BridgeSite();
     site.bridge.put("path", List.of(new Position(0, 64, 0), new Position(40, 64, 0)));
     site.bridge.put("clear_width", 5L);
@@ -488,9 +498,13 @@ final class TakeOutTest {
     site.put(pocket, FLOWING);
 
     site.bridge.put("remove", 1);
+    for (int solve = 1; solve < solves; solve++) {
+      accept(site, TUNNELS, Tunnel::inputs);
+    }
     build(site, TUNNELS, Tunnel::inputs);
 
     assertEquals(Map.of(), site.changes());
+    assertEquals("0", site.now(pocket).property("level", "0"));
   }
 
   @Test
