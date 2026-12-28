@@ -1217,6 +1217,9 @@ Ribs are spaced [evenly](#spacing) over the stations left after taking out each 
 A headwall or collar takes one station, a drawn portal takes `portal_long`, and a flush or buried end
 takes none. Where too few stations remain for a whole rib, there are no ribs. A rib never takes
 clear space.
+Each station of a rib gives one line across the floor and the same line across the roof, with a
+column up each wall. On a slant or bend the line follows the lining one block at a time, with
+successive blocks touching at least at a corner. A rib keeps out of the face of a headwall or collar.
 Where a rib and a block of `sections` meet, that block stays.
 
 ### Lights

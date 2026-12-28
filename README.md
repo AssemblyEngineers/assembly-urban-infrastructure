@@ -2110,7 +2110,8 @@ The clear space starts one block over the line, so a path gives the floor that t
 a tunnel that carries a road takes the road's heights. The lining goes round it in the layers of
 `lining`, or as the kit section that `section` names draws it. Ribs and lights are the records of the
 type's `rib` and `sections`. A portal takes its stations out of both rows. Ribs are spaced evenly
-over the stations left to them. A carried road's deck stays the road's, and the
+over the stations left to them. Each station of a rib gives a line one block thick across the floor
+and the roof, joined up the walls. A carried road's deck stays the road's, and the
 lining is built round it. The clear space stands over every block of that deck, also where a slanted
 or curved end of the road steps past the width, so no lining stands on the road inside the tunnel.
 

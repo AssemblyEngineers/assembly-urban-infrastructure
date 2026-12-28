@@ -29,6 +29,8 @@ final class TunnelLayout {
   private final TunnelEnds ends;
   private final int firstInside;
   private final int lastInside;
+  private final List<Integer> rings = new ArrayList<>();
+  private Part rib;
 
   /// The portal face and the cells of it that no section of the sweep reaches on a slant.
   private final Set<Position> rim = new HashSet<>();
@@ -507,7 +509,7 @@ final class TunnelLayout {
     if (tunnel.rib().isEmpty()) {
       return;
     }
-    Part part = frame.structural(tunnel.rib().get(), PartClasses.RIB, "rib", -1, "rib");
+    rib = frame.structural(tunnel.rib().get(), PartClasses.RIB, "rib", -1, "rib");
     Around box = inner();
     long thick = tunnel.ribLong();
     requireRoom(thick);
@@ -515,24 +517,50 @@ final class TunnelLayout {
     if (thick > length + 1) {
       return;
     }
+    boolean straight = straight();
     for (long from : Places.even(length, tunnel.ribEvery(), thick)) {
       for (long k = from; k < from + thick; k++) {
         int station = firstInside + (int) k;
+        if (!straight) {
+          rings.add(station);
+          if (frame.request.choices().lining().isEmpty()) {
+            continue;
+          }
+        }
         for (long across = box.left() - 1; across <= box.right() + 1; across++) {
-          ribCell(across, station, box.bottom() - 1, part);
-          ribCell(across, station, box.top() + 1, part);
+          ribCell(across, station, box.bottom() - 1, TypeSpec.Sides.FLOOR, straight);
+          ribCell(across, station, box.top() + 1, TypeSpec.Sides.ROOF, straight);
         }
         for (long up = box.bottom(); up <= box.top(); up++) {
-          ribCell(box.left() - 1, station, up, part);
-          ribCell(box.right() + 1, station, up, part);
+          ribCell(box.left() - 1, station, up, TypeSpec.Sides.WALLS, straight);
+          ribCell(box.right() + 1, station, up, TypeSpec.Sides.WALLS, straight);
         }
       }
     }
   }
 
-  private void ribCell(long across, int station, long up, Part part) {
-    if (!shared(across, station, frame.line(station) + up, part, PartClasses.RIB)) {
-      column(station, across, up, up, part, PartClasses.RIB);
+  /// A straight run along either axis already has a single row per station.
+  private boolean straight() {
+    var stations = frame.request.line().stations();
+    Position first = stations.get(frame.first);
+    var built = stations.subList(frame.first, frame.last() + 1);
+    return built.stream().allMatch(at -> at.x() == first.x())
+        || built.stream().allMatch(at -> at.z() == first.z());
+  }
+
+  /// A drawn section can leave room for a rib beyond its own cells. Keep those cells as lining.
+  private void ribCell(long across, int station, long up, TypeSpec.Sides side, boolean straight) {
+    Part part = straight ? rib : closing(side, station);
+    int rank = straight ? PartClasses.RIB : PartClasses.LINING;
+    if (!shared(across, station, frame.line(station) + up, part, rank)) {
+      column(station, across, up, up, part, rank);
+    }
+  }
+
+  /// Put the ribs of a slant or bend on the finished lining, after the Engine fills its holes.
+  void finishRibs(List<Position> clear) {
+    if (!rings.isEmpty()) {
+      TunnelRibs.lay(frame, clear, rim, rings, rib, deep);
     }
   }
 

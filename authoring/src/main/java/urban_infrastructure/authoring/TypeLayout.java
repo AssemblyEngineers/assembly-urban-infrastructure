@@ -395,6 +395,7 @@ public final class TypeLayout {
     leaveTheRoad(frame, clear);
     tunnel.leaveTheWayIn(clear);
     new SectionLayout(frame, guides, tunnel, new TreeSet<>(clear)).lay();
+    tunnel.finishRibs(clear);
     return finish(frame, guides, List.of(), null, null, tunnel, clear, Map.of());
   }
 

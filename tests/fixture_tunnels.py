@@ -1725,7 +1725,33 @@ def a_wall_slot_at_a_portal(runtime, target):
     print("planned lamps on a tunnel's wall slots at a portal")
 
 
+def rings_on_a_bend(runtime, target):
+    """Read both faces of a ring at a bend and solve the tunnel again over its own blocks."""
+    from fixture_tunnel_moves import solve_tunnel
+
+    with private_site(target) as site:
+        ground = Ground(runtime, site, rock)
+        path = ((6, -56, 36), (30, -56, 36), (30, -56, 8))
+        ground.write(tunnel(path, CONCRETE, radius=(12,), width=7))
+        ground.accept()
+        cells = ground.build(receipts=True)
+
+        def ribs(y):
+            return {(x, z) for (x, height, z), (_, to) in cells.items()
+                    if height == y and to["block"] == "minecraft:white_concrete"}
+
+        floor, roof = ribs(-56), ribs(-48)
+        assert floor
+        assert roof <= floor, roof - floor
+        assert all(cells[x, -48, z][1]["block"] == "minecraft:sea_lantern"
+                   for x, z in floor - roof)
+        solve_tunnel(ground)
+        assert ground.plan() == {}
+    print("built and solved again a tunnel with ribs around a bend")
+
+
 TUNNEL_CHECKS = (
+    rings_on_a_bend,
     a_wall_slot_at_a_portal,
     *(functools.partial(portals, shape) for shape in PORTAL_CASES),
     a_collar_at_the_surveyed_surface,
