@@ -426,6 +426,38 @@ DAMMED_VALLEY = Case(
 )
 
 
+def culvert_world():
+    """Flat ground over rock with a stream 3 wide and 2 deep in it, which runs along z."""
+    land = Land(6, 5)
+    land.ground(lambda _x, _z: 0)
+    land.water((46, 48), (0, 79), -1, lambda _x, _z: -3)
+    return land.snapshot()
+
+
+# A road on an embankment across a stream, with the culvert that lets the stream through, in one
+# plan. The stream's water is in the world before, and the plan writes none of it: no water may
+# change, neither by the plan nor however long it stands, so the embankment dams nothing.
+# `planTest` holds the plan of the same world and designs to that, and to water that runs from one
+# end of the stream to the other.
+CULVERT_THROUGH = Case(
+    name="culvert-through",
+    designs=tuple(
+        DESIGNS / "culvert-through" / name
+        for name in ("site.ae", "road.ae", "pipe.ae", "ground.ae")
+    ),
+    world=culvert_world,
+    box=((16, -16, 16), (79, 16, 63)),
+    water_diff_must_be_empty=True,
+    wait_ticks=1200,
+    cameras=(
+        Camera("the upstream mouth", (47.5, 1, 22.5), 0.0, 20.0),
+        Camera("the downstream mouth", (47.5, 1, 58.5), 180.0, 20.0),
+        Camera("along the barrel", (47.5, -1.5, 33.5), 0.0, 0.0),
+        Camera("the embankment from above", (28, 26, 20), -45.0, 40.0),
+    ),
+)
+
+
 def lock_world():
     """Flat ground that steps down six blocks to the east of x 48, over rock."""
     land = Land(6, 4)
@@ -841,6 +873,7 @@ CASES = {
         TYPES,
         PIERS_IN_WATER,
         DAMMED_VALLEY,
+        CULVERT_THROUGH,
         LOCK,
         OPEN_LOCK,
         PORTAL_BENTS,

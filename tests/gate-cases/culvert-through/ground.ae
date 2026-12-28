@@ -1,0 +1,8 @@
+earthwork grade {
+  areas = [{ box = { min = [16, -16, 16] max = [79, 31, 63] } }]
+  cut_slope = 3
+  fill_slope = 3
+  replant = none
+  shoreline = change
+  fits = [street, pipe]
+}

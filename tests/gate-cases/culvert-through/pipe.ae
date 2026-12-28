@@ -1,0 +1,4 @@
+culvert pipe {
+  path = [[47, 0, 30], [47, 0, 50]]
+  crosses = [street]
+}

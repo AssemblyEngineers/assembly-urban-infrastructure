@@ -1,0 +1,6 @@
+road street {
+  line = [[20, 5, 40], [75, 5, 40]]
+  width = 9
+  fill = 12
+  kit = "kits/proof_road.aekit"
+}
