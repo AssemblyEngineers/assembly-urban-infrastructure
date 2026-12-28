@@ -1,0 +1,7 @@
+# The viaduct 12 blocks further along the road. None of its bents stands where one stood before.
+bridge viaduct {
+  path = [[10, 14, 36], [117, 14, 36]]
+  width = 7
+  type = std_bents
+  crosses = [street]
+}

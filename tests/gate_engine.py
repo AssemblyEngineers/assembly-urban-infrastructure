@@ -16,10 +16,10 @@ import time
 from urllib.parse import unquote, urlsplit
 
 from fixture_acceptance import accept_solution
-from fixture_capture import planned_cells
+from fixture_capture import AIR, planned_cells, save_capture
 from fixture_publication import private_site
 from fixture_runtime import ROOT, sha
-from gate_capture import DIMENSION, Capture
+from gate_capture import DIMENSION, Capture, with_blocks
 
 SERVER_NAME = "gate"
 COMMAND_TIMEOUT_SECONDS = 1800
@@ -302,9 +302,22 @@ class Session:
 
     def stopped_plan(self, snapshot):
         """Solve and plan against a named capture, for a plan that may be blocked."""
-        inputs = self.selectors(snapshot)
-        self.solve(inputs)
-        event = self.run("plan", *inputs)
+        self.solve(self.selectors(snapshot))
+        return self.unsolved_plan(snapshot)
+
+    def without(self, name, snapshot, positions):
+        """Name a copy of a capture in which these positions hold air."""
+        directory = self.site / ".ae/snapshots"
+        read = json.loads((directory / (self.snapshots[snapshot] + ".json")).read_bytes())
+        emptied = with_blocks(read, dict.fromkeys(positions, AIR))
+        self.snapshots[name] = save_capture(directory, emptied)
+
+    def unsolved_plan(self, snapshot):
+        """Plan against a named capture with the solutions as they are. One that is refused
+        outright, as over a stale answer, has no plan to apply."""
+        event = self.run("plan", *self.selectors(snapshot))
+        if event["event"] == "refused":
+            return Stopped(None, True, event["findings"], [])
         if event["event"] != "finished":
             raise GateFailure(f"ae plan did not finish: {json.dumps(event)}")
         directory = self.site / event["path"]

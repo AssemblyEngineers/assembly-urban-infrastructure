@@ -1,0 +1,7 @@
+# The viaduct of `portal-bents`, before it moves.
+bridge viaduct {
+  path = [[10, 14, 24], [117, 14, 24]]
+  width = 7
+  type = std_bents
+  crosses = [street]
+}

@@ -56,6 +56,19 @@ def compress(values):
     return list(places), runs
 
 
+def with_blocks(snapshot, placed):
+    """The snapshot with the contents of `placed` at their positions."""
+    chunks = []
+    for chunk in snapshot["chunks"]:
+        cells = expand([canonical(content) for content in chunk["palette"]], chunk["runs"])
+        for (x, y, z), content in placed.items():
+            if [x // 16, z // 16] == list(chunk["chunk"]):
+                cells[cell_index(x, y, z)] = canonical(content)
+        palette, runs = compress(cells)
+        chunks.append({**chunk, "palette": [json.loads(one) for one in palette], "runs": runs})
+    return {**snapshot, "chunks": chunks}
+
+
 class Capture:
     """The cells of one snapshot, each held as the canonical bytes of its content."""
 

@@ -13,7 +13,7 @@ import traceback
 
 from fixture_capture import canonical
 from fixture_runtime import PIN, ROOT, sha
-from gate_capture import Capture
+from gate_capture import Capture, box_positions
 from gate_cases import PASS, require_margin
 from gate_diff import (
     connection_updates,
@@ -265,6 +265,71 @@ def apply_and_compare(session, sandbox, case, before, plan, planned, result, int
         delete_and_plan(session, sandbox, case.deletes, after, result, interruptions)
     if case.takes_out:
         take_out(session, sandbox, case, before, result, interruptions)
+    if case.moves_to:
+        move(session, sandbox, case, before, plan, result, interruptions)
+
+
+def owner(cell):
+    return (cell.get("owner") or {}).get("element")
+
+
+def move(session, sandbox, case, before, built, result, interruptions):
+    """Put the design in which the structure stands elsewhere in place of the first, and build it.
+    The old answer may not plan, and what the second plan doesn't write has to be as `before` saw
+    it, so nothing of the old place is left. An element that the second plan writes nothing for,
+    such as the road below, keeps what the plan `built` gave it."""
+    shutil.copyfile(case.moves_to, session.site / case.moves_to.name)
+    require_stale(session.unsolved_plan("after"), result)
+    plan = session.plan("after")
+    result["move"] = {"id": plan.id, "cells": plan.cells}
+    answer = apply(session, sandbox, plan, result, "move_apply", interruptions)
+    if answer["event"] != "finished":
+        raise GateFailure("ae apply did not finish the move, see `move_apply`")
+
+    sandbox.wait_ticks(result["wait_ticks"])
+    moved = session.capture("moved")
+    changed = {owner(cell) for cell in plan.cells}
+    kept = [cell for cell in built.cells if owner(cell) not in changed]
+    planned = planned_contents([*kept, *plan.cells])
+    joined = connection_updates(before, moved, planned)
+    left = [
+        one for one in differences(before, moved) if one[0] not in planned and one[0] not in joined
+    ]
+    result["move_changes"] = listed(left)
+    if left:
+        find(result, "move", f"{len(left)} cells of the old place are not as they were")
+    again = session.plan("moved")
+    if again.cells:
+        find(result, "move", f"The plan after the move writes {len(again.cells)} cells")
+
+
+def require_stale(stopped, result):
+    """Record a plan from an answer that is out of date, which has to be blocked for that."""
+    result["stale"] = {"blocking": stopped.blocking, "findings": stopped.findings}
+    if not stopped.blocking or "AE3005" not in {one["code"] for one in stopped.findings}:
+        find(result, "stale", "The plan from the old answer was not blocked as stale")
+
+
+def refuse_over_house(session, sandbox, case, before, result, interruptions):
+    """Solve with a capture that lacks the house, and try to build. The plan from the capture with
+    the house has to be stale, and the world has to refuse the plan made without it."""
+    session.without("before_the_house", "before", box_positions(case.house))
+    plan = session.plan("before_the_house")
+    result["plan"] = {"id": plan.id, "elements": plan.elements, "cells": plan.cells}
+    inside = {tuple(cell["at"]) for cell in plan.cells} & set(box_positions(case.house))
+    if not inside:
+        raise GateFailure("The plan sets no cell of the house, so the run shows nothing")
+    require_stale(session.unsolved_plan("before"), result)
+
+    answer = apply(session, sandbox, plan, result, "apply", interruptions)
+    causes = [one.get("cause") for one in answer.get("findings", ())]
+    if answer["event"] != "refused" or "expectation_failed" not in causes:
+        find(result, "house", f"ae apply did not refuse: {answer['event']} with {causes}")
+    changed = differences(before, session.capture("after"))
+    result["house_changes"] = listed(changed)
+    if changed:
+        find(result, "house", f"{len(changed)} cells changed though the house was in the way")
+    return plan
 
 
 def take_out(session, sandbox, case, before, result, interruptions):
@@ -390,6 +455,8 @@ def exercise(session, sandbox, case, world, result, interruptions):
             if loaded:
                 raise GateFailure(f"The server loaded {len(loaded)} cells other than the capture's")
 
+            if case.house:
+                return refuse_over_house(session, sandbox, case, before, result, interruptions)
             plan = session.plan("before")
             result["plan"] = {
                 "id": plan.id,

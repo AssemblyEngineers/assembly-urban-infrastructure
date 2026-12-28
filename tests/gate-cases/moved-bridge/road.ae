@@ -1,0 +1,7 @@
+# The road along the floor of the valley, which the terrain has as built blocks at x 48 to 55. It
+# is a block higher from z 27 on.
+road street {
+  line = [[51, 0, 6], [51, 1, 47]]
+  width = 9
+  kit = "kits/proof_road.aekit"
+}

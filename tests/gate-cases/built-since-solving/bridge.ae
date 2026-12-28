@@ -1,0 +1,7 @@
+# The viaduct of `portal-bents`. Once it is solved, a house stands where the bent at x 82 goes.
+bridge viaduct {
+  path = [[10, 14, 24], [117, 14, 24]]
+  width = 7
+  type = std_bents
+  crosses = [street]
+}

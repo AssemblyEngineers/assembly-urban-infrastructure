@@ -15,10 +15,11 @@ import zipfile
 
 from fixture_acceptance import STRUCTURE_FILES, accept_solution
 from fixture_ae import run, solve_stale
-from fixture_capture import GROUND_Y, MIN_Y, PLANE, RISE, planned_cells, save_capture, world
+from fixture_capture import GROUND_Y, RISE, planned_cells, save_capture, world
 from fixture_parallel import on_private_site
 from fixture_road import ROAD_FILES
 from fixture_runtime import ROOT, validate_runtime
+from gate_capture import with_blocks
 import shipped_kits
 
 # Where each section and part is laid: its first x and first z, over flat ground, a cell or more
@@ -316,26 +317,7 @@ def with_hand_built(site, inputs, placed):
     """The inputs with a capture in which the blocks of `placed` stand, owned by no element."""
     directory = site / ".ae/snapshots"
     snapshot = json.loads((directory / (inputs[3] + ".json")).read_bytes())
-    for chunk in snapshot["chunks"]:
-        runs, held = chunk["runs"], chunk["palette"]
-        lengths = zip(runs[::2], runs[1::2])
-        blocks = [held[value] for value, length in lengths for _ in range(length)]
-        for (x, y, z), content in placed.items():
-            if [x // 16, z // 16] == chunk["chunk"]:
-                blocks[(y - MIN_Y) * PLANE + z % 16 * 16 + x % 16] = content
-
-        # The Engine reads a palette in the order in which its blocks first appear.
-        palette, runs = [], []
-        for block in blocks:
-            if block not in palette:
-                palette.append(block)
-            value = palette.index(block)
-            if runs and runs[-2] == value:
-                runs[-1] += 1
-            else:
-                runs += [value, 1]
-        chunk |= {"palette": palette, "runs": runs}
-    return (*inputs[:3], save_capture(directory, snapshot))
+    return (*inputs[:3], save_capture(directory, with_blocks(snapshot, placed)))
 
 
 def hand_built(block):

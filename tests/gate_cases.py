@@ -15,6 +15,7 @@ from gate_capture import (
     block_state,
     box_positions,
     flat_capture,
+    with_blocks,
 )
 from proof.catalog import CASES as PROOF_CASES
 from proof.terrain import Land
@@ -81,6 +82,15 @@ class Case:
     `remove = yes`. The run puts it in place of that one between the apply and the rollback, and
     solves, plans and applies again. Every cell has to be as it was before the first apply.
 
+    `moves_to` is a design file with the name of one of `designs`, in which a structure stands
+    elsewhere. The run puts it in place of that one between the apply and the rollback. The plan has
+    to be stale until it is solved again, and every cell that the second plan doesn't write has to
+    be as it was before the first.
+
+    `house` is the inclusive box of a building in the world that the solve doesn't see, as if it was
+    built since. The run applies nothing: the plan has to be stale, a plan made without the house
+    has to be refused by the world, and no cell may change.
+
     `water_within`, with `expect = LEAK`, is the inclusive box that the water may run in: a water
     cell that changed outside it without the plan fails the case.
     """
@@ -99,6 +109,8 @@ class Case:
     water_filled: tuple = ()
     deletes: Deletion = None
     takes_out: Path = None
+    moves_to: Path = None
+    house: tuple = None
     water_within: tuple = None
 
     def __post_init__(self):
@@ -113,9 +125,9 @@ class Case:
                 raise ValueError(f"Case {self.name} deletes a design and expects nothing of it")
             if self.deletes.design not in {design.name for design in self.designs}:
                 raise ValueError(f"Case {self.name} deletes a design it does not have")
-        if self.takes_out:
-            if self.takes_out.name not in {design.name for design in self.designs}:
-                raise ValueError(f"Case {self.name} takes out a design it does not have")
+        for later in filter(None, (self.takes_out, self.moves_to)):
+            if later.name not in {design.name for design in self.designs}:
+                raise ValueError(f"Case {self.name} changes a design it does not have")
 
 
 def proof_world(name):
@@ -563,6 +575,22 @@ CLIMBING_CURVE = Case(
     ),
 )
 
+# The viaduct moved sideways once it is built, and one with a house where a bent goes, which was
+# built after the solve.
+MOVED_BRIDGE = viaduct(
+    "moved-bridge",
+    (Camera("the moved bents and the ground of the old ones", (64, 10, 12), 0.0, 10.0),),
+    moves_to=DESIGNS / "moved-bridge/moved/bridge.ae",
+)
+HOUSE = PROOF_CASES["built-since-solving"].points["house_box"]
+PLANKS = block_state("minecraft:oak_planks")
+BUILT_SINCE_SOLVING = replace(
+    viaduct("built-since-solving", (Camera("the house", (90, 4, 14), 45.0, 0.0),), house=HOUSE),
+    world=lambda: with_blocks(
+        PROOF_CASES["built-since-solving"].world(), dict.fromkeys(box_positions(HOUSE), PLANKS)
+    ),
+)
+
 # Both of these are built, taken out with `remove = yes` and rolled back. The first has lamps, which
 # go with their bridge, and the second gives a pool its water back.
 LAMPS_TAKEN_OUT = replace(
@@ -710,6 +738,8 @@ CASES = {
         TRUSS,
         SUSPENSION,
         CLIMBING_CURVE,
+        MOVED_BRIDGE,
+        BUILT_SINCE_SOLVING,
         LAMPS_TAKEN_OUT,
         PIERS_TAKEN_OUT,
         HOLLOW_WALL,

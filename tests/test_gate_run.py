@@ -86,6 +86,9 @@ class FakeRun:
         self.stopped = Stopped("p-2", True, [finding(UNCARRIED)], [])
         # What changes once the second plan is made, and once somebody tries to apply it.
         self.after_stop = {}
+        # What an apply changes that its plan doesn't say: any apply, and one after the first.
+        self.after_apply = {}
+        self.after_move = {}
         # The cells of the plans after the first, in order, for a case that takes its design out.
         self.later = []
 
@@ -148,9 +151,16 @@ class FakeRun:
 
     def plan(self, snapshot):
         self.call("plan", snapshot)
-        if snapshot != "before":
+        if snapshot not in ("before", "before_the_house"):
             self.cells = self.later.pop(0)
         return Plan("p-1", self.cells, {}, self.elements)
+
+    def without(self, name, _snapshot, _positions):
+        self.call("without", name)
+
+    def unsolved_plan(self, snapshot):
+        self.call("unsolved_plan", snapshot)
+        return self.stopped
 
     def stopped_plan(self, snapshot):
         self.call("stopped_plan", snapshot)
@@ -169,11 +179,14 @@ class FakeRun:
             return self.answers.get("stopped_apply", refused)
         answer = self.answers.get("apply", {"event": "finished", "receipt_id": "r-1"})
         if answer["event"] == "finished":
-            self.applied = {
+            self.applied |= {
                 tuple(cell["at"]): cell.get("to", AIR)
                 for cell in self.cells
                 if cell["kind"] != "confirm"
             }
+            if len([one for one in self.calls if one.startswith("apply")]) > 1:
+                self.physics.update(self.after_move)
+        self.physics.update(self.after_apply)
         return answer
 
     def check(self, _receipt, snapshot):
@@ -376,8 +389,78 @@ class RunTest(unittest.TestCase):
         self.assert_failed(self.take_out([written()], []), "1 cells differ")
         self.setUp()
         self.assert_failed(
-            self.take_out([written(state=AIR)], [written(state=AIR)]), "The plan after the take-out writes 1"
+            self.take_out([written(state=AIR)], [written(state=AIR)]),
+            "The plan after the take-out writes 1",
         )
+
+    def move(self, *later, stale=("AE3005", "arch", "The solved data for arch is stale.")):
+        """A run of a case that moves its structure, whose later plans hold these cells."""
+        self.run_.site = self.root / "move-site"
+        self.run_.site.mkdir(exist_ok=True)
+        design = self.root / "bridge.ae"
+        design.write_text("bridge arch {\n}\n")
+        self.run_.later = list(later)
+        self.run_.stopped = Stopped(None, True, [finding(stale)], [])
+        return self.go(designs=(self.run_.site / "bridge.ae",), moves_to=design)
+
+    def test_a_move_is_stale_first_and_then_leaves_nothing_of_the_old_place(self):
+        cells = [written(state=AIR), written(FAR)]
+        result = self.move(cells, [])
+
+        self.assertEqual([], result["failures"])
+        calls = self.run_.calls
+        self.assertEqual(
+            ["unsolved_plan after", "plan after", "require_own", "apply p-1", "wait 200",
+             "capture moved", "plan moved"],
+            calls[calls.index("unsolved_plan after") : calls.index("plan moved") + 1],
+        )
+
+    def test_a_move_keeps_what_an_element_that_did_not_move_built(self):
+        self.run_.cells = [written(), written(FAR, element="road")]
+
+        self.assertEqual([], self.move([written(state=AIR)], [])["failures"])
+
+        self.setUp()
+        self.run_.cells = [written(), written(FAR)]
+        self.assert_failed(self.move([written(state=AIR)], []), "1 cells of the old place")
+
+    def test_a_move_fails_over_a_block_left_a_plan_not_stale_or_a_second_plan(self):
+        self.run_.after_move = {AT: STONE}
+        self.assert_failed(self.move([written(FAR)], []), "1 cells of the old place")
+        self.setUp()
+        self.assert_failed(self.move([written(FAR)], [], stale=UNCARRIED), "not blocked as stale")
+        self.setUp()
+        self.assert_failed(
+            self.move([written(state=AIR)], [written(FAR)]), "after the move writes 1"
+        )
+
+    def over_a_house(self, answer="expectation_failed", stale="AE3005", **changes):
+        self.run_.stopped = Stopped(None, True, [finding((stale, "arch", "Stale."))], [])
+        self.run_.answers["apply"] = {"event": "refused", "findings": [{"cause": answer}]}
+        return self.go(house=(AT, AT), **changes)
+
+    def test_a_house_in_the_way_refuses_the_plan_and_nothing_is_rolled_back(self):
+        result = self.over_a_house()
+
+        self.assertEqual([], result["failures"])
+        calls = self.run_.calls
+        self.assertEqual(
+            ["without before_the_house", "plan before_the_house", "unsolved_plan before",
+             "require_own", "apply p-1", "capture after"],
+            calls[calls.index("without before_the_house") : calls.index("capture after") + 1],
+        )
+        self.assertFalse([call for call in calls if call.startswith("rollback")])
+
+    def test_a_house_fails_the_run_that_changes_a_cell_applies_or_misses_it(self):
+        self.run_.after_apply = {FAR: STONE}
+        self.assert_failed(self.over_a_house(), "1 cells changed though")
+        self.setUp()
+        self.assert_failed(self.over_a_house(answer="blocking"), "did not refuse")
+        self.setUp()
+        self.assert_failed(self.over_a_house(stale="AE4173"), "not blocked as stale")
+        self.setUp()
+        self.run_.cells = [written(FAR)]
+        self.assert_failed(self.over_a_house(), "sets no cell of the house")
 
     def test_a_case_cannot_take_out_a_design_it_has_not(self):
         with self.assertRaisesRegex(ValueError, "does not have"):
@@ -1019,6 +1102,7 @@ class CaseTest(unittest.TestCase):
             ("low-soffit", "low-soffit"),
             ("low-soffit-setting", "low-soffit"),
             ("deleted-bridge", "deleted-bridge"),
+            ("moved-bridge", "moved-bridge"),
             ("through-arch", "through-arch"),
             ("suspension", "through-arch"),
             ("climbing-curve", "climbing-curve"),
