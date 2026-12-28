@@ -32,7 +32,7 @@ your own to start.
 
 ## Your first bridge
 
-This section takes you from nothing to a stone arch over a valley in your own world, then changes
+This section takes you from nothing to a stone arch over a small river, then changes
 it, takes it out and rolls that back. `ae` is the Engine's command line program. The sync mod is what
 lets `ae` read and change a running server. A site is a folder of design files that describe one
 part of a world.
@@ -40,10 +40,9 @@ part of a world.
 You need:
 
 * a Minecraft 1.20.1 server on your own computer, with Fabric Loader 0.16.10 or newer
-* a world you can afford to break, such as a copy of your own
+* a new flat world on it, which this section digs a practice valley in
 * [Assembly Studio](https://github.com/AssemblyEngineers/assembly-studio), to accept what the solver
   proposes. It has an app for Macs with Apple silicon. On other computers you run it from its source
-* a valley or a dry ditch with flat banks at the same height on both sides
 
 ### Install ae and the sync mod
 
@@ -76,13 +75,25 @@ Choose a key of your own from letters, digits, `-` and `_`. `backup_schedule` is
 when the world is backed up. The mod does not start without both lines. Start the server. Players
 need no mod.
 
+The mod listens on port 28741, unless the file has a line such as `port = 28742`. It only answers
+programs on the same machine. For a server in a container, publishing the port is not enough: run
+`ae` inside the container, or a forwarder that passes the port on.
+
 ### Make a site
 
-Find your place first. In the game, press F3. `Block` shows the block your feet are in, so the
-ground under you is one lower in Y. This section uses a valley with its banks at Y 72, so you would
-stand at Y 73. The valley runs from X 14 to X 49, it is about 14 blocks deep, it may have water in
-the bottom, and the bridge crosses it along X at Z 16. Your place has other numbers. Change them
-everywhere as you go.
+The numbers of this section fit a practice valley in a flat world. Make a new world with
+`level-type=minecraft:flat` in `server.properties`, stand near X 32, Z 16 as an operator in creative
+mode, and give these commands in the chat. They raise two banks with a river between them. To build
+in a world of your own instead, read [A place of your own](#a-place-of-your-own) first.
+
+```text
+/fill 0 -60 0 63 -56 31 minecraft:stone
+/fill 24 -56 1 39 -56 30 minecraft:water
+/fill 0 -55 0 15 -41 31 minecraft:stone
+/fill 0 -40 0 15 -40 31 minecraft:grass_block
+/fill 48 -55 0 63 -41 31 minecraft:stone
+/fill 48 -40 0 63 -40 31 minecraft:grass_block
+```
 
 Next to `jars`, make a folder for the site.
 
@@ -135,7 +146,7 @@ Make the file `servers.json` in the site folder.
 }
 ```
 
-Use the key of your server, and for `sites` what `pwd` prints. `"sandbox": true` says that this is a
+Use the port and key of your server, and for `sites` what `pwd` prints. `"sandbox": true` says that this is a
 world for trying things, so `ae apply` does not first ask what you looked at. The file holds your
 key, so don't share it.
 
@@ -168,15 +179,15 @@ Make the file `bridge.ae`.
 
 ```text
 bridge river_bridge {
-  path = [[6, 72, 16], [57, 72, 16]]
+  path = [[6, -40, 16], [57, -40, 16]]
   width = 5
   type = std_arch
 }
 
 earthwork banks {
   areas = [
-    { box = { min = [0, 56, 8] max = [13, 88, 24] } },
-    { box = { min = [50, 56, 8] max = [63, 88, 24] } }
+    { box = { min = [0, -56, 8] max = [13, -24, 24] } },
+    { box = { min = [50, -56, 8] max = [63, -24, 24] } }
   ]
   cut_slope = 1
   fill_slope = 1
@@ -184,8 +195,8 @@ earthwork banks {
 }
 ```
 
-`path` runs from one bank to the other, a few blocks onto each. Its Y is the Y of the ground on the
-banks. `width` is the width of the deck. `std_arch` is one of the built-in types. The `earthwork`
+`path` runs from one bank to the other, a few blocks onto each. Its Y is the Y of the top block of
+the banks. F3 shows the block your feet are in, which is one higher. `width` is the width of the deck. `std_arch` is one of the built-in types. The `earthwork`
 shapes the ground where the bridge lands, because it `fits` the bridge. Its two boxes are the ends of
 the bridge and stop short of the valley. A slope of 1 lets the ground change by one block for each
 column, as the game's own hills do. Leave the two slopes out and Earthworks uses 1 in 3, which often
@@ -203,17 +214,8 @@ review set: accept or refuse these proposals together in a client
 
 Give both `--snapshot` and `--registry`. Without them the command prints `nothing to solve`.
 
-If it stops with `The solve for banks cannot finish: stopped`, the output does not say why. Run the
-same command with `--json` before `solve` and look for `reason`.
-
-```sh
-ae --json solve --stale --snapshot $SNAPSHOT --registry $REGISTRY | grep -o '"reason":"[^"]*"'
-```
-
-`The slopes cannot meet here` most often means that the Y of the path is lower than the ground, that
-the banks are too uneven for the slopes, or that a box of the earthwork reaches into water. `a support would stand in water`, or too few blocks
-`clear over water`, means that an end of the arch is too close to the water. Move the ends of the
-path back onto dry ground.
+If a solve stops, `ae` prints `cannot finish: stopped` and not why. [When a solve stops](#when-a-solve-stops)
+shows how to get the reason.
 
 A proposal changes nothing until someone accepts it. Studio does this; `ae` has no
 command for it yet. Open the site folder in Studio. It asks you once to allow the module of this
@@ -280,7 +282,8 @@ In `bridge.ae`, add `remove = yes` to the bridge.
   remove = yes
 ```
 
-Solve, accept, plan and apply. The solve says how many blocks go back to what was there before.
+Solve, accept, plan and apply. Review in Studio says how many blocks go back to what was there
+before.
 
 After that, fetch, solve, accept and plan once more. It writes nothing, and only then is it safe to
 delete the element. [Taking a structure out](#taking-a-structure-out) says what else to delete.
@@ -299,20 +302,62 @@ ae rollback r-000000000003 --servers servers.json --server sandbox
 It prints `rolled back: receipts/r-000000000004`. Give the receipt as `r-` and its number, without
 `receipts/`.
 
-A rollback gives back blocks, not files. Put your copy back, so that the design says again what
-stands in the world.
+A rollback gives back blocks, not files. Put your copy back before you do anything else, so that the
+design says again what stands in the world.
 
 ```sh
 cp -R ../before/. .
 ```
 
-Without it the next solve stops, because it finds a bridge that the files say was taken out. With
-it, fetch, solve, accept and plan again: the plan says `AE5007 nothing_written`, so the files and the
-world agree. Instead of copies you can keep the site folder under version control, without
+Nothing reminds you of this. Without the copy, a solve can say that there is nothing to give back and
+that the element can be deleted, while the bridge stands in the world. If you delete it then, the
+plan stops with `AE5009 blocks_stand`, and the copy puts that right too.
+
+With the copy in place, fetch, solve, accept and plan again: the plan says `AE5007 nothing_written`,
+so the files and the world agree. Instead of copies you can keep the site folder under version control, without
 `servers.json`.
 
 A rollback only takes back blocks that are still as the apply wrote them. In a sandbox one changed
 block stops all of it.
+
+### A place of your own
+
+In a world with hills and trees, look for this:
+
+* Banks at about the same height on both sides, level within a block or so for 8 blocks to each side
+  of the bridge.
+* At least 6 clear blocks between the deck and any water. A river at sea level with low banks is too
+  low for that. Moving the ends of the bridge doesn't help, so raise the whole path or find higher
+  banks.
+* No trees near the ends. An earthwork clears a tree only where the snapshot has all of it, so cut
+  those that stand in the boxes or lean over them.
+
+These numbers change with the place:
+
+* `bounds` in `site.ae`, on whole chunks
+* `--cx`, `--cz`, `--count-x` and `--count-z` of `ae fetch snapshot`
+* the two ends of `path`
+* both boxes of the earthwork. If the bridge runs along Z, turn them round too
+
+Each box covers one end of the bridge, about 5 blocks past the deck to each side, and 16 blocks up
+and down. Its edges have to lie on gentle ground. An edge on a steep drop stops the solve, and moving
+that edge by a few blocks is the first thing to try.
+
+### When a solve stops
+
+Run the same command with `--json` before `solve`. Each stop has a `reason`, and a `box` with the
+corners of the place it is about.
+
+```sh
+ae --json solve --stale --snapshot $SNAPSHOT --registry $REGISTRY | grep -o '"stops":.*'
+```
+
+| The reason says | What to do |
+| --- | --- |
+| `The slopes cannot meet here`, or `The terrain exceeds the Fill slope` | Move the edge of the earthwork's box off the steep ground. Check that the Y of the path is the Y of the banks, and that no box reaches into water. |
+| too few blocks `clear over water` | The deck is too low. Raise the path. |
+| `a support would stand in water` | Move the ends of the path away from the water, or set `in_water = yes` on the bridge. |
+| `This tree cannot be cleared`, or too few `clear blocks above` | Cut the trees at the place in `box`. |
 
 ## Limits
 
@@ -331,6 +376,7 @@ Lines, curves and grades, for [every structure along a line](#a-structures-line-
 * The ends hold the ground beside them as it is. On uneven banks an earthwork with the default slopes
   can stop, so give it steeper ones.
 * No shipped bridge type paints road markings.
+* A deck needs 6 clear blocks over water and 4 over a road, unless the site [sets other heights](#bridges).
 * A road under the bridge has to be named in `crosses`. Anything else built under the deck stops it.
 * A suspension bridge needs 10 stations and an arch needs 6. Both look [heavy when short](#arch-truss-and-suspension-bridges).
 * [Some bends](#arch-truss-and-suspension-bridges) stop a type whose supports or hangers can't go round them.

@@ -56,8 +56,8 @@ This type has a `guide`, a line along the bridge: `edge` runs along both edges o
 `support` that repeats every 8 stations (a station is one block along the line) and goes down to rock.
 The `slot` is a row of places on top of the edge where lamps can stand.
 
-With water under the bridge, this solve may stop with `AE8026`. In a valley with a river 20 blocks
-wide in it, [the reason](#when-a-solve-stops) is:
+Over the river of the practice valley, which is 16 blocks wide, this solve stops with `AE8026`.
+[The reason](#when-a-solve-stops) is:
 
 ```text
 The bridge river_bridge has no layout: at station 25, a support would stand in water, and in_water is not yes. Set in_water = yes, or give a type or path that needs no support there.
@@ -93,14 +93,14 @@ block. A `brace` is a straight run of blocks from one guide to another, here a p
 This one solves. Over water, it prints a warning that two piers moved:
 
 ```text
-river_bridge done 3 spans, the longest 16 stations. The support wanted at station 18 stands at station 17: a support would stand in water, and in_water is not yes. ...
+river_bridge done 3 spans, the longest 18 stations. The support wanted at station 18 stands at station 16: a support would stand in water, and in_water is not yes. ...
 ```
 
 `ae` moves a pier a few blocks to keep it out of the river. Set `in_water = yes` on the bridge if it
 may stand there.
 
 A change to a type makes every structure that uses it out of date. If you plan without solving again,
-you get `AE3005 stale`.
+you get `AE3005 stale` and `Planning is waiting for a solve`.
 
 ## Write one from nothing
 
@@ -172,7 +172,7 @@ site, and make the bridge:
 
 ```text
 bridge river_bridge {
-  path = [[6, 72, 16], [57, 72, 16]]
+  path = [[6, -40, 16], [57, -40, 16]]
   width = 7
   type = covered_rafters
   kit = "kits/timber.aekit"
@@ -186,7 +186,7 @@ the way along, and cables fan out from it:
 
 ```text
 bridge river_bridge {
-  path = [[6, 72, 16], [57, 72, 16]]
+  path = [[6, -40, 16], [57, -40, 16]]
   width = 7
   type = stayed_fan
 }
@@ -200,7 +200,7 @@ a walk along the west bank, 10 blocks over the ground:
 
 ```text
 bridge bank_walk {
-  path = [[6, 82, 29], [6, 82, 2]]
+  path = [[6, -30, 29], [6, -30, 2]]
   width = 5
   type = buttressed_walk
 }
@@ -213,10 +213,10 @@ bridge that floats and a broken one.
 
 ## When a solve stops
 
-`ae solve` prints `AE8026` and no reason. The reason is in the JSON:
+`ae solve` prints `AE8026` and no reason. The reason is in the JSON, with a `box` that says where:
 
 ```sh
-ae --json solve --stale --snapshot $SNAPSHOT --registry $REGISTRY | grep -o '"reason":"[^"]*"'
+ae --json solve --stale --snapshot $SNAPSHOT --registry $REGISTRY | grep -o '"stops":.*'
 ```
 
 A reason names the problem, such as a role your kit does not have or a support that would stand in

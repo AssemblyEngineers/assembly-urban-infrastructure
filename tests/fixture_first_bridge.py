@@ -1,8 +1,7 @@
 """The designs that README.md and docs/your-own-type.md tell a builder to write, as written there.
 
-Each is read out of the page, solved and planned on a small river valley: the first bridge with its
-earthwork, the same bridge two blocks wider, which the slopes of the earthwork are there for on the
-uneven banks, the same bridge after the change that the README makes, each whole type of the page on
+Each is read out of the page, solved and planned on the practice valley that the README's commands
+make: the first bridge with its earthwork, the same bridge two blocks wider, the same bridge after the change that the README makes, each whole type of the page on
 it, with the stop that the page quotes for the first of them, and the page's bridges for the three
 structures nobody planned for.
 """
@@ -24,6 +23,8 @@ import shipped_kits
 UNPLANNED = ROOT / "fixture/unplanned"
 # The copy of std_piers, which the page says does not stand in this river.
 STOPS = "wide_piers 0"
+# The one after it, whose warning the page quotes.
+WARNS = "wide_piers 1"
 
 
 def blocks(page, start):
@@ -80,9 +81,22 @@ def cases():
     return found
 
 
-def valley(x, z):
-    bank = 72 + (1 if (x * 7 + z * 3) % 23 == 0 else 0)
-    return max(bank - min(max(x - 14, 0), max(49 - x, 0)), 58)
+def practice_valley():
+    """A flat world after the README's commands: bedrock, two layers of dirt, one of grass, and
+    what each command fills."""
+    land = terrain.Land(4, 2)
+    for x, z in land.columns():
+        land.column(x, z, -64, -64, terrain.BEDROCK)
+        land.column(x, z, -63, -62, terrain.DIRT)
+        land.column(x, z, -61, -61, terrain.GRASS)
+    contents = {
+        "stone": terrain.STONE, "grass_block": terrain.GRASS, "water": terrain.SOURCE}
+    commands = blocks("README.md", "/fill ")[0].splitlines()
+    for command in commands:
+        _, *numbers, block = command.split()
+        x, y, z, to_x, to_y, to_z = map(int, numbers)
+        land.fill((x, to_x), (y, to_y), (z, to_z), contents[block.removeprefix("minecraft:")])
+    return land
 
 
 def prepare(site, types, design):
@@ -97,10 +111,7 @@ def prepare(site, types, design):
     (site / "bridge.ae").write_text(design)
     (site / "data/kits").mkdir(parents=True, exist_ok=True)
     shutil.copy(UNPLANNED / "data/kits/timber.aekit", site / "data/kits/timber.aekit")
-    land = terrain.Land(4, 2)
-    land.ground(valley)
-    land.water((22, 41), (-16, 47), 62, valley)
-    snapshot = land.snapshot()
+    snapshot = practice_valley().snapshot()
     registry = terrain.registry(snapshot)
     registry["blocks"] |= shipped_kits.registry()
     return (
@@ -121,6 +132,11 @@ def plans(name, ae, site):
     declared = re.findall(r"^(bridge|earthwork) (\w+) \{", design, re.MULTILINE)
     assert sorted(results) == sorted(element for _, element in declared), results
     kinds = {element: kind for kind, element in declared}
+    if name == WARNS:
+        said, = blocks("docs/your-own-type.md", "river_bridge done ")
+        quoted = said.removeprefix("river_bridge done ").removesuffix(" ...\n")
+        summary = results["river_bridge"]["report"]["summary"]
+        assert summary.startswith(quoted), summary
     # In the order the jobs ran, which is the order the bridge's store takes its files.
     for element, result in results.items():
         assert result["outcome"] == "done", (name, element, result)
