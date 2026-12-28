@@ -108,8 +108,10 @@ final class DeckReader {
     var section = section(grid, columns);
     // A column can be walked at the ends, as on the walls under them, and hold nothing of the
     // section: the width that a bridge writes is that of what the section draws.
-    int left = section.firstKey().o();
-    int right = section.lastKey().o();
+    // An empty section has no edge keys. Let the bridge check report the discontinuous deck.
+    var across = section.keySet().stream().mapToInt(Spot::o).summaryStatistics();
+    int left = across.getMin();
+    int right = across.getMax();
     var differing = take(grid, section);
     var steps = steps(grid, section, left, right);
     Deck deck = new Deck(left, right, section, bay(grid, section, steps));

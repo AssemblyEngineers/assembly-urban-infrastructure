@@ -117,6 +117,20 @@ class CopyStyleTest {
   }
 
   @Test
+  void anAlternatingRowWithNoCommonColumnStopsAtTheUnreadableDeck() {
+    var site = ground().surveyed(box(0, -8, -8, 39, 16, 8));
+    for (int x = 0; x < 40; x++) {
+      int z = x % 2;
+      site.fill(box(x, 8, z, x, 8, z), "smooth_stone");
+    }
+
+    var stopped = (Stopped) site.survey();
+
+    assertTrue(stopped.summary().contains("deck_is_continuous"), stopped.summary());
+    assertEquals(List.of(box(0, 8, 0, 38, 8, 0)), stopped.stops().stream().map(Stop::box).toList());
+  }
+
+  @Test
   void aWallStopsAndSaysThatOnlyBridgesAreCopied() {
     var site = ground().fill(box(0, 1, 0, 30, 6, 1), "stone_bricks");
 
