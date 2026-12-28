@@ -44,12 +44,15 @@ final class WallMembers {
         List.of(), List.of(), supports.members(), CheckMembers.Asked.DEFAULT, Optional.of(asked));
   }
 
-  /// The columns, at height 0, of one station's stretch from one offset to another.
+  /// The columns, at height 0, of one station's stretch from one offset to another, but for those
+  /// of a structure that the wall meets.
   private static Set<Position> columns(Frame frame, int station, long from, long to) {
     var columns = new LinkedHashSet<Position>();
     for (long across = from; across <= to; across++) {
       for (Position at : frame.walk.stretch(across, station)) {
-        columns.add(new Position(at.x(), 0, at.z()));
+        if (!frame.joined.theirs(at)) {
+          columns.add(new Position(at.x(), 0, at.z()));
+        }
       }
     }
     return columns;
@@ -83,13 +86,18 @@ final class WallMembers {
     for (boolean start : new boolean[] {true, false}) {
       int end = start ? frame.first : frame.last();
       Position cell = frame.walk.cell(left - 1, end);
+      if (frame.joined.theirs(cell)) {
+        continue;
+      }
       var behind = new Position(cell.x(), frame.world(layout.top(end)) - above, cell.z());
       var returns = new LinkedHashSet<Position>();
       int[] stations = layout.returnStations(start);
       for (int station = stations[0]; station <= stations[1]; station++) {
         for (long across = left - reach; across < left; across++) {
           for (Position at : frame.walk.stretch(across, station)) {
-            returns.add(new Position(at.x(), frame.world(layout.top(at, station)), at.z()));
+            if (!frame.joined.theirs(at)) {
+              returns.add(new Position(at.x(), frame.world(layout.top(at, station)), at.z()));
+            }
           }
         }
       }

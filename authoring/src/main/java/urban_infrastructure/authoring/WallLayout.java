@@ -616,7 +616,8 @@ final class WallLayout {
     for (var entry : stacks.entrySet()) {
       Position column = entry.getKey();
       long surface = frame.request.ground().surface(column.x(), column.z()) - frame.base;
-      if (entry.getValue().high() < surface) {
+      // The ground in a column of a structure that the wall meets is what that one has left there.
+      if (entry.getValue().high() < surface && !frame.joined.theirs(column)) {
         buried.put(column, surface);
       }
     }
@@ -968,12 +969,14 @@ final class WallLayout {
   }
 
   /// Turns the wall back at an end where the ground behind it falls away. A return is as thick as
-  /// the wall.
+  /// the wall. Where a structure that the wall meets stands behind the end, there is none, and what
+  /// that one has dug there is not read.
   private void turnBack(boolean start, List<Column> columns, List<Coping> copings) {
     long reach = returns();
     int end = start ? frame.first : frame.last();
     Position behind = frame.walk.cell(frame.left - 1, end);
     if (reach == 0
+        || frame.joined.theirs(behind)
         || !frame.request.ground().fallsAway(behind.x(), behind.z(), frame.world(top(end)))) {
       return;
     }

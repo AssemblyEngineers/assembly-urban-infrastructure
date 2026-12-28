@@ -147,7 +147,7 @@ public record TypeRequest(
   /// @param lower whether this structure is the one before the joint
   /// @param tunnel whether the other is a tunnel
   /// @param bored whether this structure is one
-  record Joint(int from, int low, int to, boolean lower, boolean tunnel, boolean bored) {
+  public record Joint(int from, int low, int to, boolean lower, boolean tunnel, boolean bored) {
     /// Whether one of the two is a tunnel and the other is not, so that the tunnel has an end here.
     boolean mouth() {
       return tunnel != bored;

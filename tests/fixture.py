@@ -25,6 +25,7 @@ from fixture_fixtures_earthwork import FIXTURE_EARTHWORK_CHECKS
 from fixture_first_bridge import FIRST_BRIDGE_CHECKS
 from fixture_guides import GUIDE_CHECKS
 from fixture_java import light_runtime
+from fixture_joins import JOIN_CHECKS
 from fixture_kits import KIT_CHECKS, no_kit_block_falls
 from fixture_library import LIBRARY_CHECKS, check_the_library_alone
 from fixture_locks import LOCK_CHECKS
@@ -323,6 +324,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *WALL_GATE_CHECKS,
         *WEIR_CHECKS,
         *CONDUIT_CHECKS,
+        *JOIN_CHECKS,
         *LIBRARY_CHECKS,
         *DEPENDENT_CHECKS,
         *UNPLANNED_CHECKS,

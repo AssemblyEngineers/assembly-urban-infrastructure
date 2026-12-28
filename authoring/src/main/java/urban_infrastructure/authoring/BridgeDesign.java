@@ -70,6 +70,19 @@ record BridgeDesign(
   /// The largest `max_step` that a bridge may write.
   private static final long MOST_STEP = 384;
 
+  /// The world as the supports see it. What the carried element holds of its deck is its block, and
+  /// what is built in a column of a structure that meets this one is that one's: neither bears nor
+  /// stands in a support's way.
+  SupportWorld supportWorld() {
+    var joined = new JoinedEnds(request);
+    SupportWorld all = SupportWorld.of(world, ground, _ -> false, StructureBlocks.WORLD_BOTTOM);
+    return SupportWorld.of(
+        world,
+        ground,
+        at -> hostSet.contains(at) || joined.theirs(at) && !all.natural(at),
+        StructureBlocks.WORLD_BOTTOM);
+  }
+
   /// Reads the design of the solve's target.
   ///
   /// @throws Refusal when a member or a setting holds what a bridge cannot be built from

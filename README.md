@@ -1761,6 +1761,32 @@ Each stop gives its reason, a box and, where one is at fault, the member and its
 deck that cannot be laid is traced to one corner, or two neighboring ones, that fail by themselves.
 Where none does, the stop says so of the line.
 
+### Structures that meet on one road
+
+Bridges, tunnels and walls that carry one element can follow each other along it, one ending at a
+station and the next starting at the station after. On a slanted or curved line the cross sections
+of two stations in a row reach some of the same columns, so each column near the joint goes to one
+of the two structures: the one whose station lies nearest, and the one with the lower stations where
+both are as near. Neither sets, clears or takes up a block in a column of the other, and its supports
+do not count what the other built there. Along x or z the joint is straight across the line.
+
+A tunnel beside a bridge or a wall keeps its end face whole. The columns that its cross section
+reaches at its end station are the tunnel's, so on a slant the bridge or wall starts a little
+further on along one side of the road. Nothing is written in the design for any of this: each
+structure finds the other from the road that both carry.
+
+* On a slant or a curve, a `std_arch` or `std_truss` bridge that meets another structure mostly
+  stops, and a `std_beam` or `std_piers` bridge sometimes does: a support, brace or slot loses the
+  blocks that stand in the other's columns, and the bridge's check refuses what is left. Use
+  `std_bents` for a bridge that ends at a joint there. Along x or z the joint takes no blocks from
+  any type.
+* Only the 48 stations on each side of the joint, and the columns within 32 blocks of it, are shared
+  out. A [lock](#locks) takes no part.
+* A structure cannot take over blocks that another has built. A structure added beside one that
+  stands already on a slant or a curve, or a joint moved between two that stand, can stop the solve
+  on those blocks, which it takes for somebody's own. [Take the built structures
+  out](#taking-a-structure-out) and build both in one plan.
+
 ## The members of a structure
 
 Every kind of structure declares the same members, from `StructureMembers` in the Engine part:

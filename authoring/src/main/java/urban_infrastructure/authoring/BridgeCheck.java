@@ -69,13 +69,7 @@ final class BridgeCheck {
       }
     }
 
-    var columns =
-        new SupportColumns(
-            SupportWorld.of(
-                design.world(),
-                design.ground(),
-                design.hostSet()::contains,
-                StructureBlocks.WORLD_BOTTOM));
+    var columns = new SupportColumns(design.supportWorld());
     var found = new ArrayList<Position>();
     lowest.forEach((column, low) -> {
       long deck = deckOver(question, column);

@@ -439,13 +439,8 @@ final class BridgeStructure extends StructureDesign {
         design.inWater(),
         design.crossed(),
         design.keepOut(),
-        // The world is that before the bridge, so nothing in it is the bridge's own. What the
-        // carried element holds of its deck is its block, and in no support's way.
-        SupportWorld.of(
-            design.world(),
-            design.ground(),
-            design.hostSet()::contains,
-            StructureBlocks.WORLD_BOTTOM),
+        // The world is that before the bridge, so nothing in it is the bridge's own.
+        design.supportWorld(),
         lying,
         resting);
   }

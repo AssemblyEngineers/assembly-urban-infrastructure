@@ -79,7 +79,14 @@ final class SharedSolveTest {
 
   /// What lists the kinds one by one, and the fixtures tool, whose picks are of a bridge's slots.
   private static final Set<String> LISTS =
-      Set.of("CheckKind", "Engine", "FixturesTool", "Library", "StructureEdit", "StructureMembers");
+      Set.of(
+          "CheckKind",
+          "Engine",
+          "FixturesTool",
+          "JoinedEnds",
+          "Library",
+          "StructureEdit",
+          "StructureMembers");
 
   /// The steps of a carried road that a bridge closes.
   private static final Set<String> CARRIED = Set.of("CarriedSteps");

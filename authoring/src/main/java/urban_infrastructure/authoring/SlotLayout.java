@@ -201,7 +201,7 @@ final class SlotLayout {
   private String mark(List<Placed> named, Placed one) {
     String follows = prefix + "_" + slots.size();
     for (Placed p : named) {
-      if (p.across() == one.across() && p.up() == one.up()) {
+      if (p.across() == one.across() && p.up() == one.up() && !frame.joined.theirs(at(p))) {
         int cell = Math.toIntExact(p.cell());
         frame.columns.anchor(p.column(), p.station(), cell, cell, follows);
       }
@@ -439,7 +439,8 @@ final class SlotLayout {
             new Name(name), one.across(), one.up(), row.every(), Optional.of(new Name(follows))));
     var places = new ArrayList<SolvedSlotPoint>();
     for (Placed p : placed) {
-      if (p.station() % row.every() == 0) {
+      // A place in a column of a structure that this one meets is that one's.
+      if (p.station() % row.every() == 0 && !frame.joined.theirs(at(p))) {
         Position at = at(p);
         places.add(
             new SolvedSlotPoint(
