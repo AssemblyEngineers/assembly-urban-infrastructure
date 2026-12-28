@@ -167,7 +167,7 @@ def follow_the_site(ae, site, inputs):
     edit(site / "site.ae", "max = [31, 8, 31]", "max = [31, 8, 30]")
     settle(ae, site, inputs, ALL)
 
-    # Earthworks 0.1.6 keeps the height of the site with its saved ground, so a change of it stops
+    # Earthworks 0.1.7 keeps the height of the site with its saved ground, so a change of it stops
     # the earthwork. Putting it back leaves nothing to solve.
     edit(site / "site.ae", "max = [31, 8, 30]", "max = [31, 9, 30]")
     stopped = run(ae, site, "solve", "--stale", *inputs, expect=1)[-1]["result"]
