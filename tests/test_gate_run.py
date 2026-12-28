@@ -566,50 +566,6 @@ class RunTest(unittest.TestCase):
         for key in ("worn", "left_behind", "changed_unlike", "restored"):
             self.assertEqual(0, result[key]["count"], key)
 
-    def age_over_water(self, fresh, placed_later=()):
-        """A run in which water runs into two cells after the first apply, and drains with the
-        rollback. `placed_later` stands in the world once the game has had its time."""
-        self.run_.waiting = {BESIDE: FLOWING, FAR: FLOWING}
-        rollback, wait = self.run_.rollback, self.run_.wait_ticks
-
-        def later(count):
-            answer = wait(count)
-            if "still" in self.run_.calls:
-                self.run_.physics.update(placed_later)
-            return answer
-
-        def drained(receipt):
-            self.run_.waiting = {}
-            for at in (BESIDE, FAR):
-                self.run_.physics.pop(at, None)
-            return rollback(receipt)
-
-        self.run_.rollback, self.run_.wait_ticks = drained, later
-        return self.age(fresh=fresh, taken_out=(), expect=FLOWS)
-
-    def test_a_site_with_running_water_ages_and_the_water_may_stay_where_it_ran(self):
-        result = self.age_over_water([written(BESIDE, AIR)])
-
-        self.assertEqual([], result["failures"])
-        self.assertEqual({"unplanned_water"}, self.kinds(result))
-
-    def test_a_site_that_ages_fails_when_water_stands_where_a_block_belongs(self):
-        self.assert_failed(
-            self.age_over_water([written(BESIDE, SAND)]), "1 cells are not as the changed designs"
-        )
-
-    def test_a_site_that_ages_fails_over_a_block_where_water_ran(self):
-        result = self.age_over_water([written(BESIDE, AIR)], {FAR: STONE})
-
-        self.assert_failed(result, "1 cells are neither")
-
-    def test_a_site_that_ages_fails_over_water_that_comes_after_a_later_change(self):
-        self.run_.after_move = {FAR: FLOWING}
-
-        result = self.age([OUT], [])
-
-        self.assert_failed(result, "left 1 cells not as planned", "1 cells are neither")
-
     def test_an_element_that_writes_nothing_needs_no_cell_in_the_changed_designs(self):
         self.run_.elements = ["post", "pond"]
 

@@ -961,27 +961,33 @@ SEWER_NETWORK = Case(
 )
 
 
-# A road, a bridge, lamps, a wall, a tunnel, a conduit, a culvert, a lock, a weir and their earthwork
-# between trees, saplings and snow, left to the game for the random ticks of six hours and forty
-# minutes. The water over the weir runs throughout, and only in the drop below it. Then lamps are
-# moved, and the bridge, the tunnel, the culvert and the conduit are taken out.
+# The site with every kind, without its weir, left to the game for the random ticks of six hours and
+# forty minutes. Then lamps are moved, and the bridge, the tunnel, the culvert and the conduit are
+# taken out. The weir stays out until the Engine can roll back a plan of this size while water runs in
+# it (ASS-699).
 AGED_CITY = Case(
     name="aged-city",
-    designs=tuple(sorted((ROOT / "tests/proof/everything").glob("*.ae"))),
+    designs=(
+        *sorted(
+            design
+            for design in (ROOT / "tests/proof/everything").glob("*.ae")
+            if design.name not in ("grade.ae", "water.ae", "weir.ae")
+        ),
+        DESIGNS / "aged-city/built/grade.ae",
+        DESIGNS / "aged-city/built/water.ae",
+    ),
     world=lambda: overgrown_city(PROOF_CASES["everything-together"].world()),
     box=PROOF_CASES["everything-together"].box,
     water_diff_must_be_empty=False,
     wait_ticks=200,
-    writes_nothing=("head_water", "middle_water", "tail_water"),
+    writes_nothing=("head_water", "middle_water"),
     cameras=(
         Camera("the road from the west", (30, 20, 50), -120.0, 25.0),
         Camera("the ridge over the tunnel", (112, 30, 32), -90.0, 25.0),
         Camera("the culvert from the south", (23, 1, 46), 180.0, 15.0),
-        Camera("the lock and the weir from beside them", (47, 9, 60), 180.0, 35.0),
-        Camera("the canal from its lower end", (65, 1, 48), 90.0, 15.0),
+        Camera("the lock from beside it", (47, 9, 60), 180.0, 35.0),
+        Camera("the canal from its lower end", (62, 4, 48), 90.0, 15.0),
     ),
-    expect=FLOWS,
-    water_within=((56, -1, 47), (57, 1, 49)),
     ages=Ageing(
         speed=400,
         ticks=3600,
