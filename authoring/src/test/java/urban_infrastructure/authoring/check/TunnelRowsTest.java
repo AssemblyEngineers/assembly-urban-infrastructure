@@ -653,6 +653,16 @@ final class TunnelRowsTest {
   }
 
   @Test
+  void aRibOrLightInTheFaceFailsPortalRim() {
+    for (String tag : List.of("t290", "t700", "t637x")) {
+      TunnelRowsTest test = tunnel().headwall();
+      test.lining.put(at(0, 14, 3), HandBuilt.part(tag));
+
+      assertOnly(test.check(), "portal_rim", at(0, 14, 3));
+    }
+  }
+
+  @Test
   void aBlockInTheMouthFailsMouthOpen() {
     TunnelRowsTest test = tunnel().headwall();
     test.lining.put(at(-1, 10, 0), HandBuilt.part("t200"));

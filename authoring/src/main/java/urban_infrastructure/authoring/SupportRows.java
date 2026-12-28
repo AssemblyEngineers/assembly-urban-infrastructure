@@ -62,7 +62,7 @@ final class SupportRows {
     for (int i = 0; i < frame.spec.guides().size(); i++) {
       built.addAll(guides.runs(i, Map.of()));
     }
-    new SectionLayout(frame, built, (_, _, _) -> false, Set.of()).lay();
+    new SectionLayout(frame, built, null, Set.of()).lay();
   }
 
   /// Lays the deck of a request, which the rows are measured from.

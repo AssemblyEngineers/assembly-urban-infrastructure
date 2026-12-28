@@ -117,6 +117,13 @@ final class Closing {
     open.forEach((at, side) -> add(at, tunnel.closing(side, HostLine.nearest(at, stations))));
   }
 
+  /// Fills a missed column of a portal without taking the clear space, the way in or the road.
+  void fillGap(Position at, Part part) {
+    if (!frame.reserved.contains(at) && !built(at)) {
+      add(at, part);
+    }
+  }
+
   /// Whether something other than a brace sets a block. It goes after [#fills].
   boolean unlined(Position at) {
     return unlined.contains(at);

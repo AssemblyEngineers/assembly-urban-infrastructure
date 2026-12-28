@@ -80,6 +80,20 @@ final class TunnelPortalSolveTest {
   }
 
   @Test
+  void onlyTheOpenEndTakesAStationFromTheRibsAndLights() {
+    BridgeSite site = cliff();
+
+    Solved solved = accept(site, solved(site));
+    Map<Position, String> cells = LaidCells.of(solved.line().sweep(), END + 1);
+
+    assertEquals("BODY test:lining", cells.get(new Position(10, 68, 3)));
+    assertEquals("BODY test:tunnel_rib", cells.get(new Position(11, 68, 3)));
+    assertEquals("BODY test:tunnel_rib", cells.get(new Position(40, 68, 3)));
+    assertEquals("BODY test:lining", cells.get(new Position(10, 72, 0)));
+    assertEquals("BODY test:lamp_light", cells.get(new Position(40, 72, 0)));
+  }
+
+  @Test
   void theStationStaysOnceTheApproachIsCut() {
     List<List<Position>> paths =
         List.of(

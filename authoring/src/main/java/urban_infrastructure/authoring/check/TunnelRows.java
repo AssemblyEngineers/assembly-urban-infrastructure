@@ -73,6 +73,10 @@ final class TunnelRows {
                   + " rock, as a wall does.",
               TunnelRows::headwalls),
           new CheckRow(
+              "portal_rim",
+              "The face of a headwall or collar has no rib or light in it.",
+              TunnelRows::rim),
+          new CheckRow(
               "mouth_open",
               "Each portal leaves the mouth as wide and as high as the clear space.",
               TunnelRows::narrowed),
@@ -319,6 +323,16 @@ final class TunnelRows {
       failing.addAll(WallRows.unfounded(cells, wall, columns));
     }
     return List.copyOf(failing);
+  }
+
+  /// The parts of a rib or of a record of sections that reach the face. A built guide keeps its own
+  /// place, as it does in the lining.
+  private static List<Position> rim(CheckCells cells) {
+    return bore(cells).portals().stream()
+        .flatMap(portal -> portal.cover().stream())
+        .filter(cells::ribOrLight)
+        .distinct()
+        .toList();
   }
 
   /// The blocks of a portal that stand in the mouth.

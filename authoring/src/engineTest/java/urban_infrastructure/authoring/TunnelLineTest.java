@@ -294,6 +294,39 @@ final class TunnelLineTest {
     assertEquals(Set.of(), named(blocks(layout), "test:lamp"));
   }
 
+  @ParameterizedTest
+  @CsvSource({"headwall", "collar"})
+  void aPortalClosesTheRowMissingBetweenItsWingAndTheLining(String form) {
+    StructureLine line =
+        EngineSite.part(
+            List.of(at(6, 100, 384), at(88, 100, 412), at(130, 100, 392)),
+            List.of(0L, 40L, 0L),
+            39,
+            115);
+    String type =
+        """
+        tunnel_type t {
+          clear_width = 7 clear_height = 7
+          lining = [ { part = one }, { part = one where = roof } ]
+          portal_form = %s portal = two
+          rib = rib rib_every = 6
+          guides = [ { name = roof base = crown up = 1 } ]
+          sections = [ { part = lamp follows = roof every = 8 } ]
+        }
+        """
+            .formatted(form);
+
+    Map<Position, Part> cells = blocks(EngineSite.lay(type, TUNNEL, line, TypeDeck.none(), LOW));
+
+    for (long y = 100; y <= 108; y++) {
+      assertEquals("test:two", cells.get(at(37, y, 390)).content().block());
+    }
+    for (Position p : List.of(at(35, 108, 394), at(95, 108, 408), at(38, 104, 391))) {
+      assertTrue(cells.containsKey(p), p.toString());
+      assertEquals("test:one", cells.get(p).content().block(), p.toString());
+    }
+  }
+
   @Test
   void aTunnelWithoutALightSavesNoBlockThatItsSweepSets() {
     TypeLayout layout =

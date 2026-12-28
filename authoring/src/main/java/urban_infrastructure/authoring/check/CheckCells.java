@@ -174,6 +174,12 @@ final class CheckCells {
     return rank.isPresent() && rank.getAsInt() == PORTAL;
   }
 
+  /// The body tags of a rib and the records of sections, numbered down from 700 for up to 64 rows.
+  boolean ribOrLight(Position at) {
+    int rank = rank(at).orElse(0);
+    return rank == RIB || rank >= 637 && rank <= 700;
+  }
+
   /// Whether the cell set at a place is one of a tunnel's lining or ribs.
   boolean lining(Position at) {
     OptionalInt rank = rank(at);

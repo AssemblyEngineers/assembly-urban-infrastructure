@@ -2014,7 +2014,8 @@ tunnel adit {
 The clear space starts one block over the line, so a path gives the floor that traffic stands on, and
 a tunnel that carries a road takes the road's heights. The lining goes round it in the layers of
 `lining`, or as the kit section that `section` names draws it. Ribs and lights are the records of the
-type's `rib` and `sections`, spaced from both ends. A carried road's deck stays the road's, and the
+type's `rib` and `sections`. A portal takes its stations out of both rows. Ribs are spaced evenly
+over the stations left to them. A carried road's deck stays the road's, and the
 lining is built round it. The clear space stands over every block of that deck, also where a slanted
 or curved end of the road steps past the width, so no lining stands on the road inside the tunnel.
 Past each end the road is the road's own: over its deck there, as high as the clear space, the tunnel
@@ -2164,7 +2165,8 @@ nothing for `flush`. [Types](docs/types.md#portals) says where a portal stands a
 of. The review names the station of the line at each portal and how many stations are left to the
 approach. A bored line may run well past the hill at both ends: what it leaves out there is the cut.
 A headwall or a collar reaches `portal_out` further to each side than the lining, so a line near the
-edge of the site needs that room.
+edge of the site needs that room. On a slant or a bend the face fills the gaps between neighboring
+columns of the sweep, so that the wings meet the lining on both sides.
 
 Here a tunnel goes through a ridge 16 blocks high that rises a block for every three, with one
 earthwork over the whole of it:

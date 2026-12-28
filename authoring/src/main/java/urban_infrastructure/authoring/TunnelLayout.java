@@ -5,10 +5,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import org.assemblyengine.authoring.api.Lowered;
@@ -26,6 +28,13 @@ final class TunnelLayout {
   private final long height;
   private final long deep;
   private final TunnelEnds ends;
+  private final int firstInside;
+  private final int lastInside;
+
+  /// The portal face and the cells of it that no section of the sweep reaches on a slant.
+  private final Set<Position> rim = new HashSet<>();
+
+  private final Map<Position, Part> gaps = new LinkedHashMap<>();
 
   /// The portals that were built, in the order of their ends.
   private final List<Built> built = new ArrayList<>();
@@ -53,6 +62,9 @@ final class TunnelLayout {
     this.height = height;
     this.deep = deep;
     this.ends = ends;
+    int thick = tunnel.portals() ? Math.toIntExact(tunnel.portalLong()) : 0;
+    firstInside = frame.first + (ends.near() ? thick : 0);
+    lastInside = frame.last() - (ends.far() ? thick : 0);
   }
 
   /// Sets the outermost columns of the structure to those of the clear space, which holds the whole
@@ -178,8 +190,8 @@ final class TunnelLayout {
         frame.request.choices().lining().isPresent()
             ? section(frame.request.choices().lining().get())
             : layers();
-    ribs();
     if (!ends.near() && !ends.far()) {
+      ribs();
       return;
     }
     if (tunnel.portalSection().isPresent()) {
@@ -201,14 +213,47 @@ final class TunnelLayout {
               outer.bottom(),
               outer.top() + tunnel.portalUp());
       if (ends.near()) {
-        portal(frame.first, outer, across, part);
+        portal(frame.first, -1, outer, across, part);
         built.add(new Built(frame.first, -1, outer, across, across.top()));
       }
       if (ends.far()) {
-        portal(frame.last(), outer, across, part);
+        portal(frame.last(), 1, outer, across, part);
         built.add(new Built(frame.last(), 1, outer, across, across.top()));
       }
     }
+    ribs();
+  }
+
+  /// A portal takes its own stations out of the row of ribs and lights. A flush end takes none.
+  boolean inside(int station) {
+    return station >= firstInside && station <= lastInside;
+  }
+
+  boolean hasRim() {
+    return !rim.isEmpty();
+  }
+
+  boolean onRim(Position at) {
+    return rim.contains(at);
+  }
+
+  /// A slant or a bend can give two stations the same block. The portal keeps the rim even where an
+  /// interior station reaches it. Set the free blocks of a shared stretch alone.
+  boolean shared(long across, int station, long height, Part part, int rank) {
+    if (rim.isEmpty()) {
+      return false;
+    }
+    List<Position> blocks = frame.blocks(across, station, height);
+    if (blocks.stream().noneMatch(rim::contains)) {
+      return false;
+    }
+    var held = new Spare.Held(rank, across, part);
+    for (Position at : blocks) {
+      if (!rim.contains(at)) {
+        frame.loose.merge(at, held, Spare::winner);
+      }
+    }
+    return true;
   }
 
   /// Takes note of the open ends of a flush type, which builds nothing there but has an approach.
@@ -464,14 +509,28 @@ final class TunnelLayout {
     Around box = inner();
     long thick = tunnel.ribLong();
     requireRoom(thick);
-    for (long from : Places.even(frame.length, tunnel.ribEvery(), thick)) {
+    int length = lastInside - firstInside;
+    if (thick > length + 1) {
+      return;
+    }
+    for (long from : Places.even(length, tunnel.ribEvery(), thick)) {
       for (long k = from; k < from + thick; k++) {
-        int station = frame.first + (int) k;
-        row(station, box.left() - 1, box.right() + 1, box.top() + 1, part, PartClasses.RIB);
-        row(station, box.left() - 1, box.right() + 1, box.bottom() - 1, part, PartClasses.RIB);
-        column(station, box.left() - 1, box.bottom(), box.top(), part, PartClasses.RIB);
-        column(station, box.right() + 1, box.bottom(), box.top(), part, PartClasses.RIB);
+        int station = firstInside + (int) k;
+        for (long across = box.left() - 1; across <= box.right() + 1; across++) {
+          ribCell(across, station, box.bottom() - 1, part);
+          ribCell(across, station, box.top() + 1, part);
+        }
+        for (long up = box.bottom(); up <= box.top(); up++) {
+          ribCell(box.left() - 1, station, up, part);
+          ribCell(box.right() + 1, station, up, part);
+        }
       }
+    }
+  }
+
+  private void ribCell(long across, int station, long up, Part part) {
+    if (!shared(across, station, frame.line(station) + up, part, PartClasses.RIB)) {
+      column(station, across, up, up, part, PartClasses.RIB);
     }
   }
 
@@ -484,7 +543,7 @@ final class TunnelLayout {
 
   /// A headwall or a collar across the mouth, everywhere but the clear space and the lining. A
   /// headwall goes down to bearing and a collar stops at the underside of the lining.
-  private void portal(int station, Around outer, Around portal, Part part) {
+  private void portal(int station, int sign, Around outer, Around portal, Part part) {
     long line = frame.line(station);
     long top = line + portal.top();
     for (long across = portal.left(); across <= portal.right(); across++) {
@@ -493,6 +552,30 @@ final class TunnelLayout {
         bottom = founded(across, station, bottom, "the headwall");
       }
       face(across, station, bottom, top, part);
+      long from = across >= frame.left && across <= frame.right ? crown(station) + 1 : line;
+      for (long up = from; up <= top; up++) {
+        rim.addAll(frame.blocks(across, station, up));
+      }
+    }
+    TunnelFace.gaps(
+            frame.walk, station, sign, frame.left, frame.right, portal.left(), portal.right())
+        .forEach((column, over) -> {
+          long from = over ? crown(station) + 1 : line;
+          for (long up = from; up <= top; up++) {
+            var at = new Position(column.x(), frame.world(up), column.z());
+            rim.add(at);
+            gaps.put(at, part);
+          }
+        });
+  }
+
+  /// The cells between offsets are single blocks, since no section of the sweep reaches them.
+  void closeFace(Closing closing) {
+    if (!gaps.isEmpty()) {
+      for (TunnelMouth mouth : mouths()) {
+        gaps.keySet().removeAll(mouth.mouth());
+      }
+      gaps.forEach(closing::fillGap);
     }
   }
 
@@ -570,8 +653,8 @@ final class TunnelLayout {
 
   /// The columns of a drawn portal to found, with the part of each: those of its lowest filled row
   /// that stand outside the lining. When that row is over the clear space, a run of columns side by
-  /// side of which one stands on the lining or a rib, or is level with them, has none: they carry
-  /// the run.
+  /// side of which one stands on the lining or is level with it, has none: the lining carries the
+  /// run.
   private SortedMap<Long, Part> feet(List<Section> grid, int station, long row) {
     var filled = new TreeMap<Long, Part>();
     for (Section cell : grid) {
@@ -612,10 +695,10 @@ final class TunnelLayout {
                 && Closing.air(cell.part()));
   }
 
-  /// Whether the lining or a rib holds the block of a column at a height.
+  /// Whether the lining holds the block of a column at a height.
   private boolean lined(long across, int station, long height) {
     int rank = frame.columns.rank(across, station, height);
-    return rank > PartClasses.PORTAL && rank <= PartClasses.RIB;
+    return rank > PartClasses.PORTAL && rank <= PartClasses.LINING;
   }
 
   /// The lowest height of a column that goes down to bearing, as a wall's does: `bottom`, or the

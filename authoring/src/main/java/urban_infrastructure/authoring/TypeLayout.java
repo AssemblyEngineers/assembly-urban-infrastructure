@@ -352,7 +352,7 @@ public final class TypeLayout {
     var layout = new GuideLayout(frame, frame::line, deck::soffit, (_, _, _) -> false);
     SupportPlaces places = SupportPlaces.of(frame, layout, deck::soffit);
     var guides = layout.lay(places.spans(), places.moved());
-    new SectionLayout(frame, guides, (_, _, _) -> false, Set.of()).lay();
+    new SectionLayout(frame, guides, null, Set.of()).lay();
     var supports = new SupportLayout(frame, places, guides, deck::soffit);
     supports.lay();
     new AbutmentLayout(frame, deck::soffit).lay(places.all());
@@ -366,7 +366,7 @@ public final class TypeLayout {
     SupportPlaces places = SupportPlaces.of(frame, layout, top);
     var guides = layout.lay(places.spans(), places.moved());
     wall.build();
-    new SectionLayout(frame, guides, (_, _, _) -> false, Set.of()).lay();
+    new SectionLayout(frame, guides, null, Set.of()).lay();
     var supports = new SupportLayout(frame, places, guides, top);
     supports.lay();
     return finish(frame, guides, supports.legs(), supports, wall, null, List.of(), Map.of());
@@ -381,7 +381,7 @@ public final class TypeLayout {
     List<Position> clear = withTheDeck(frame, tunnel.space());
     leaveTheRoad(frame, clear);
     tunnel.leaveTheWayIn(clear);
-    new SectionLayout(frame, guides, tunnel::clear, new TreeSet<>(clear)).lay();
+    new SectionLayout(frame, guides, tunnel, new TreeSet<>(clear)).lay();
     return finish(frame, guides, List.of(), null, null, tunnel, clear, Map.of());
   }
 
@@ -476,6 +476,7 @@ public final class TypeLayout {
             && closing.fills(line.sweep(), spare.isEmpty() ? null : whole);
     if (lowered && tunnel != null) {
       closing.clearSpace(clear, tunnel);
+      tunnel.closeFace(closing);
     }
     // Only beside a host's deck, a clear space or the rim of a gap is anything saved that a joint
     // could take.

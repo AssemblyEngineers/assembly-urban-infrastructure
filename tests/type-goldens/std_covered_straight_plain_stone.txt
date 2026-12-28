@@ -37,13 +37,13 @@ layer y -59
   2 ........d.............................d
   3 ........d.............................d
   4 ........d.............................d
-  5 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
-  6 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
-  7 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
-  8 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
-  9 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
- 10 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
- 11 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
+  5 ........eceeeeeceeeeceeeeeceeeeceeeeece
+  6 ........eceeeeeceeeeceeeeeceeeeceeeeece
+  7 ........eceeeeeceeeeceeeeeceeeeceeeeece
+  8 ........eceeeeeceeeeceeeeeceeeeceeeeece
+  9 ........eceeeeeceeeeceeeeeceeeeceeeeece
+ 10 ........eceeeeeceeeeceeeeeceeeeceeeeece
+ 11 ........eceeeeeceeeeceeeeeceeeeceeeeece
  12 ........d.............................d
  13 ........d.............................d
  14 ........d.............................d
@@ -51,8 +51,8 @@ layer y -58
   2 ........d.............................d
   3 ........d.............................d
   4 ........d.............................d
-  5 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
- 11 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
+  5 ........eceeeeeceeeeceeeeeceeeeceeeeece
+ 11 ........eceeeeeceeeeceeeeeceeeeceeeeece
  12 ........d.............................d
  13 ........d.............................d
  14 ........d.............................d
@@ -60,8 +60,8 @@ layer y -57
   2 ........d.............................d
   3 ........d.............................d
   4 ........d.............................d
-  5 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
- 11 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
+  5 ........eceeeeeceeeeceeeeeceeeeceeeeece
+ 11 ........eceeeeeceeeeceeeeeceeeeceeeeece
  12 ........d.............................d
  13 ........d.............................d
  14 ........d.............................d
@@ -69,8 +69,8 @@ layer y -56
   2 ........d.............................d
   3 ........d.............................d
   4 ........d.............................d
-  5 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
- 11 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
+  5 ........eceeeeeceeeeceeeeeceeeeceeeeece
+ 11 ........eceeeeeceeeeceeeeeceeeeceeeeece
  12 ........d.............................d
  13 ........d.............................d
  14 ........d.............................d
@@ -78,8 +78,8 @@ layer y -55
   2 ........d.............................d
   3 ........d.............................d
   4 ........d.............................d
-  5 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
- 11 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
+  5 ........eceeeeeceeeeceeeeeceeeeceeeeece
+ 11 ........eceeeeeceeeeceeeeeceeeeceeeeece
  12 ........d.............................d
  13 ........d.............................d
  14 ........d.............................d
@@ -87,8 +87,8 @@ layer y -54
   2 ........d.............................d
   3 ........d.............................d
   4 ........d.............................d
-  5 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
- 11 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
+  5 ........eceeeeeceeeeceeeeeceeeeceeeeece
+ 11 ........eceeeeeceeeeceeeeeceeeeceeeeece
  12 ........d.............................d
  13 ........d.............................d
  14 ........d.............................d
@@ -96,8 +96,8 @@ layer y -53
   2 ........d.............................d
   3 ........d.............................d
   4 ........d.............................d
-  5 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
- 11 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
+  5 ........eceeeeeceeeeceeeeeceeeeceeeeece
+ 11 ........eceeeeeceeeeceeeeeceeeeceeeeece
  12 ........d.............................d
  13 ........d.............................d
  14 ........d.............................d
@@ -105,8 +105,8 @@ layer y -52
   2 ........d.............................d
   3 ........d.............................d
   4 ........d.............................d
-  5 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
- 11 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
+  5 ........eceeeeeceeeeceeeeeceeeeceeeeece
+ 11 ........eceeeeeceeeeceeeeeceeeeceeeeece
  12 ........d.............................d
  13 ........d.............................d
  14 ........d.............................d
@@ -114,8 +114,8 @@ layer y -51
   2 ........d.............................d
   3 ........d.............................d
   4 ........d.............................d
-  5 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
- 11 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
+  5 ........eceeeeeceeeeceeeeeceeeeceeeeece
+ 11 ........eceeeeeceeeeceeeeeceeeeceeeeece
  12 ........d.............................d
  13 ........d.............................d
  14 ........d.............................d
@@ -123,13 +123,13 @@ layer y -50
   2 ........d.............................d
   3 ........d.............................d
   4 ........d.............................d
-  5 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
-  6 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
-  7 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
-  8 ........beeeeecebeeeceebeeceeebeceeeeeb
-  9 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
- 10 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
- 11 ........ceeeeeceeeeeceeeeeceeeeeceeeeec
+  5 ........eceeeeeceeeeceeeeeceeeeceeeeece
+  6 ........eceeeeeceeeeceeeeeceeeeceeeeece
+  7 ........eceeeeeceeeeceeeeeceeeeceeeeece
+  8 ........eceeeeecbeeeceebeeceeebceeeeece
+  9 ........eceeeeeceeeeceeeeeceeeeceeeeece
+ 10 ........eceeeeeceeeeceeeeeceeeeceeeeece
+ 11 ........eceeeeeceeeeceeeeeceeeeceeeeece
  12 ........d.............................d
  13 ........d.............................d
  14 ........d.............................d

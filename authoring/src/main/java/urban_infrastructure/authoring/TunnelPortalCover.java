@@ -58,6 +58,23 @@ final class TunnelPortalCover {
         }
       }
     }
+    TunnelFace.gaps(
+            walk,
+            mouth.station(),
+            mouth.sign(),
+            -((width - 1) / 2),
+            width / 2,
+            mouth.left() - tunnel.portalOut(),
+            mouth.right() + tunnel.portalOut())
+        .forEach((column, over) -> {
+          long from = over ? floor + tunnel.clearHeight() + 1 : floor;
+          for (long y = from; y <= top; y++) {
+            var at = new Position(column.x(), y, column.z());
+            if (!mouth.mouth().contains(at)) {
+              cover.add(at);
+            }
+          }
+        });
     cover.removeAll(mouth.way());
     Optional<CheckMembers.Wall> wall =
         headwall

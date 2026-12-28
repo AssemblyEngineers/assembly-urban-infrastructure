@@ -121,7 +121,7 @@ final class TunnelPortalTest {
   }
 
   @Test
-  void aCorniceOnARibIsCarriedByIt() {
+  void aCorniceOverTheLiningIsCarriedByIt() {
     TypeCells cells = tunnel("portal_section = cornice rib = two rib_every = 16");
 
     assertEquals("5 cornice", cells.column(0, 4));
@@ -204,10 +204,11 @@ final class TunnelPortalTest {
   }
 
   @Test
-  void aFootThatARibHoldsIsNotFounded() {
+  void aFootOnTheLiningLeavesTheRibInsideThePortal() {
     TypeCells cells = tunnel("portal_section = inlay rib = two rib_every = 16");
 
-    assertEquals("0..4 two", cells.column(0, -2));
+    assertEquals("0..4 one", cells.column(0, -2));
+    assertEquals(List.of(1L, 15L), cells.stations(16, 2, -2, "two"));
   }
 
   @Test
@@ -243,13 +244,45 @@ final class TunnelPortalTest {
   }
 
   @Test
-  void aLightAtAMouthKeepsItsBlockFromADrawnPortal() {
+  void aDrawnPortalKeepsItsBlockAtTheMouth() {
     TypeCells cells =
         tunnel(
             "portal_section = gable guides = [ { name = roof base = crown up = 2 } ]"
                 + " sections = [ { part = lamp follows = roof every = 16 } ]");
 
-    assertEquals("-9..-1 gable, 0 one, 4 one, 5 lamp, 6 gable", cells.column(0, 0));
+    assertEquals("-9..-1 gable, 0 one, 4 one, 5..6 gable", cells.column(0, 0));
+  }
+
+  @Test
+  void aDrawnPortalTakesAllItsStationsOutOfTheRibsAndLights() {
+    TypeCells cells =
+        tunnel(
+            "portal_section = gable portal_long = 2 rib = two rib_every = 6 "
+                + "guides = [ { name = roof base = crown up = 1 } ] "
+                + "sections = [ { part = lamp follows = roof every = 8 long = 3 } ]");
+
+    assertEquals(List.of(2L, 8L, 14L), cells.stations(16, 2, -2, "two"));
+    assertEquals(List.of(2L, 7L, 8L, 9L, 14L), cells.stations(16, 4, 0, "lamp"));
+  }
+
+  @Test
+  void aRibThatWouldReachIntoThePortalsIsLeftOut() {
+    TypeCells cells =
+        tunnel("portal_section = gable portal_long = 8 rib = two rib_every = 6 rib_long = 2");
+
+    assertEquals(List.of(), cells.stations(16, 2, -2, "two"));
+  }
+
+  @Test
+  void aHeadwallKeepsTheRibsInsideItAndTheLightsAtTheirInteriorPlaces() {
+    TypeCells cells =
+        tunnel(
+            "rib = two rib_every = 6 "
+                + "guides = [ { name = roof base = crown up = 1 } ] "
+                + "sections = [ { part = lamp follows = roof every = 8 } ]");
+
+    assertEquals(List.of(1L, 8L, 15L), cells.stations(16, 2, -2, "two"));
+    assertEquals(List.of(8L), cells.stations(16, 4, 0, "lamp"));
   }
 
   @Test

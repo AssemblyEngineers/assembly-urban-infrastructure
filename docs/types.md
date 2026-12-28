@@ -1176,10 +1176,16 @@ A tunnel whose `section` names a section of the kit draws its lining from that i
 type's `lining` is not used. The section's empty cells have to hold the clear width and height,
 and so the deck of anything the tunnel carries.
 
-Ribs are spaced [evenly](#spacing) from one portal to the other. A rib never takes clear space.
+Ribs are spaced [evenly](#spacing) over the stations left after taking out each portal's stations.
+A headwall or collar takes one station, a drawn portal takes `portal_long`, and a flush or buried end
+takes none. Where too few stations remain for a whole rib, there are no ribs. A rib never takes
+clear space.
 Where a rib and a block of `sections` meet, that block stays.
 
 ### Lights
+
+The records of `sections` keep their spacing over the built stretch. They leave out the stations of
+each portal, including any part of a light that would fall there. Guides and slots keep their places.
 
 A light of one block is a record of [`sections`](#sections) with `part`, on a guide that stands where
 the light goes. One in the roof follows a guide with `base = crown` and `up = 1`, as in the example
@@ -1238,7 +1244,9 @@ A headwall reaches `portal_out` past the lining on each side and `portal_up` ove
 columns beside the clear space go down to [bearing](#words) on `rock` with three courses or more, as
 the columns of a wall do, and its lintel lies on them. The mouth stays as wide and as high as the
 clear space. Past an end that carries a road, nothing of a portal stands over the deck up to the
-clear height.
+clear height. Where the offsets of a slanted or bent mouth skip a column seen from the front, the
+portal fills it from the floor to the top of its face, or over the clear height alone above the
+opening. The lining keeps the rim even where another station shares a block with it.
 
 These three are short ways to write common portals. A type with `portal_section` draws any other from
 a section of the kit, and gives no `portal`, `portal_form`, `portal_up` or `portal_out`.
@@ -1249,7 +1257,7 @@ a section of the kit, and gives no `portal`, `portal_form`, `portal_up` or `port
 * It may reach outside the lining on every side. Its cells over the clear space have to be empty, or
   the solve stops and names `portal_section`.
 * Portals come last in [which cell wins](#which-cell-wins), so where the section reaches a block of
-  the lining, of a rib or of `sections`, that block stays.
+  the lining, that block stays.
 * What stands outside the lining is met by an earthwork by the same rule as a headwall.
 * The feet of a portal are what its section draws in its lowest filled row. Each column with a block
   in that row outside the lining goes down from it to [bearing](#words), in the role of that block,
@@ -1258,7 +1266,7 @@ a section of the kit, and gives no `portal`, `portal_form`, `portal_up` or `port
   side arch hangs as it is written. A portal with no block in its lowest filled row outside the
   lining is not founded at all.
 * When that row is over the clear space, each unbroken piece of it is taken by itself. Where one of
-  its columns stands on the lining or a rib, or is level with them, they carry the piece and none of
+  its columns stands on the lining or is level with it, the lining carries the piece and none of
   it is founded. So a portal that is only a cornice hangs from the lining. A piece that nothing
   carries is founded as above.
 * A block of air is not founded and fills no row. Air that the section draws directly under a foot is

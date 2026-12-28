@@ -10,15 +10,15 @@ import org.assemblyengine.extension.api.space.Position;
 final class SectionLayout {
   private final Frame frame;
   private final List<GuideRun> runs;
-  private final GuideLayout.Clear clear;
+  private final TunnelLayout tunnel;
 
   /// The blocks of a tunnel's clear space, empty for a bridge and a wall.
   private final Set<Position> space;
 
-  SectionLayout(Frame frame, List<GuideRun> runs, GuideLayout.Clear clear, Set<Position> space) {
+  SectionLayout(Frame frame, List<GuideRun> runs, TunnelLayout tunnel, Set<Position> space) {
     this.frame = frame;
     this.runs = runs;
-    this.clear = clear;
+    this.tunnel = tunnel;
     this.space = space;
   }
 
@@ -123,7 +123,7 @@ final class SectionLayout {
       long bottom = height + cell.up();
       long top = height + cell.toUp();
       for (long h = bottom; h <= top; h++) {
-        if (clear.at(across, station, h)) {
+        if (tunnel != null && tunnel.clear(across, station, h)) {
           String field = frame.spec.sections().get(row).section().isPresent() ? "section" : "part";
           throw frame.stop(
               "sections",
@@ -132,11 +132,20 @@ final class SectionLayout {
               "it would take a cell of the clear space at station " + station);
         }
       }
+      if (tunnel != null && !tunnel.inside(station)) {
+        continue;
+      }
       if (frame.spec.sections().get(row).part().isPresent()
           && meetsTaken(across, station, bottom)) {
         beside(across, station, bottom, new Spare.Held(PartClasses.SECTION - row, at, cell.part()));
-      } else {
+      } else if (tunnel == null || !tunnel.hasRim()) {
         shape.add(across, station, bottom, top, cell.part());
+      } else {
+        for (long h = bottom; h <= top; h++) {
+          if (!tunnel.shared(across, station, h, cell.part(), PartClasses.SECTION - row)) {
+            shape.add(across, station, h, h, cell.part());
+          }
+        }
       }
     }
   }
@@ -168,7 +177,9 @@ final class SectionLayout {
     if (blocks.isEmpty()) {
       blocks = own.stream().map(block -> outward(block, across, station, height)).toList();
     }
-    blocks.forEach(block -> frame.loose.merge(block, light, Spare::winner));
+    blocks.stream()
+        .filter(block -> !tunnel.onRim(block))
+        .forEach(block -> frame.loose.merge(block, light, Spare::winner));
   }
 
   /// The block next to another, away from the line.

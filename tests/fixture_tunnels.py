@@ -133,7 +133,7 @@ def check_lights(cells):
             for (x, y, z), block in cells.items()
             if (y, z) == (LINE + 4, LIT_Z + across) and block == "body minecraft:glowstone"
         }
-        assert lit == {FIRST, FIRST + 8, LAST}, (across, sorted(lit))
+        assert lit == {FIRST + 8}, (across, sorted(lit))
         assert cells[FIRST + 1, LINE + 4, LIT_Z + across] == "body minecraft:stone_bricks"
 
 
@@ -508,9 +508,11 @@ def check_ridge_lining(ground, width):
                 if now.get((x, y, z), AIR)["block"] == "minecraft:" + name]
 
     for found, bays in (
-            (stations(3, terrain.RIDGE_Z + half + 1, "polished_andesite"), {5, 6}),
+            (stations(3, terrain.RIDGE_Z + half + 1, "polished_andesite"), {6, 7}),
             (stations(CLEAR + 1, terrain.RIDGE_Z, "glowstone"), {8, 9})):
-        assert found[:1] == [x0] and found[-1:] == [x1], found
+        assert x0 < found[0] and found[-1] < x1, found
+        if 6 in bays:
+            assert found[0] == x0 + 1 and found[-1] == x1 - 1, found
         assert {b - a for a, b in zip(found, found[1:])} == bays, found
     above = [at for at, _, _ in differences(ground.start, now) if at[1] > CLEAR + 2]
     assert {at[0] for at in above} == {x0, x1}, ("only the headwalls rise over the roof", above[:4])
@@ -1617,7 +1619,43 @@ def parts_in_a_bore_leave_its_tunnel_solvable(runtime, target):
     print("solved a tunnel again with posts built in its bore")
 
 
+def a_wall_slot_at_a_portal(runtime, target):
+    """The wall guides reach the two headwalls. A fixture can still use each wall slot there."""
+    with private_site(target) as site:
+        ground = Ground(runtime, site, saddle, chunks=(8, 7))
+        # Set the slot one block above the floor so each lamp has a bearing.
+        lit = FORMED.replace("FORM", "headwall\n  portal = portal").replace(
+            "rib = tunnel_rib", """rib = tunnel_rib
+  guides = [{ name = wall side = both across = 1 up = 0 }]
+  slots = [{ name = wall follows = wall across = -1 }]""")
+        ground.write(lit + tunnel(((4, -56, 24), (123, -56, 24)), "type = formed"))
+        told = ground.accept()["tube"]
+        assert "The near portal stands at station" in told, told
+        built = ground.build(notices=FILLED)
+        plain = (ROOT / "library/data/kits/plain_stone.aekit").read_text()
+        kits = site / "data/kits"
+        kits.mkdir(parents=True, exist_ok=True)
+        (kits / "sconce.aekit").write_text(
+            plain.replace("kit plain_stone {", "kit sconce {")
+            + "\npart sconce { cells = [{ at = [0, 0, 0] role = lamp_head }] }\n")
+        ground.write(
+            'fixtures lamps {\n  carries = tube\n  slot = wall\n  part = sconce\n'
+            '  kit = "kits/sconce.aekit"\n  every = 1\n}\n', "lamps.ae")
+        told = ground.accept()
+        cells = ground.plan(notices=FILLED)
+        lamps = {(x, z) for x, y, z in cells if ground.owners.get((x, y, z)) == "lamps"}
+        assert lamps, told["lamps"]
+        near = min(x for (x, y, z), (_, to) in built.items()
+                   if to["block"] == "minecraft:smooth_stone")
+        assert {(near, 22), (near, 26)} <= lamps, sorted(lamps)
+        for z in (21, 27):
+            assert built[near, -51, z][1]["block"] == "minecraft:stone_bricks"
+            assert built[near + 1, -51, z][1]["block"] == "minecraft:polished_andesite"
+    print("planned lamps on a tunnel's wall slots at a portal")
+
+
 TUNNEL_CHECKS = (
+    a_wall_slot_at_a_portal,
     *(functools.partial(portals, shape) for shape in PORTAL_CASES),
     a_road_through_portals,
     a_road_through_a_ridge,
