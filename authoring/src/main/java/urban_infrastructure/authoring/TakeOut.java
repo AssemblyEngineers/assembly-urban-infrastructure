@@ -91,7 +91,7 @@ final class TakeOut extends StructureDesign {
         StructureChanges.of(
             context, StructureRecord.ofTakeOut(problem, replaces()), nothing, Set.of());
     StructureWater.Water water =
-        StructureWater.of(context::block, record, nothing, dry.cells(), Map.of());
+        StructureWater.of(context::block, record, nothing, dry.cells(), Map.of(), _ -> false);
     StructureChanges changes = StructureChanges.of(context, record, nothing, water.flooded());
     water.spill().ifPresent(spill -> StructureWater.refuseSpill(context, spill));
 

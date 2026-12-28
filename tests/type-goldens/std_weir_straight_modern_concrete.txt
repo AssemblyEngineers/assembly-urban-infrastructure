@@ -1,0 +1,48 @@
+std_weir_straight_modern_concrete
+solve: Planned weir std_weir_straight_modern_concrete: water goes from Y -55 (water_body std_weir_straight_modern_concrete_upper) over a crest 3 wide and 1 long and down to Y -58 (water_body std_weir_straight_modern_concrete_lower). Its sill is at Y -56 and its walls reach Y -54. A floor 9 long leads to the lower water, in 2 steps. Checked: clearance_below, cells_allowed, inside_declared_box, removals_allowed, drop_walled, drop_floored, walls_whole, crest_only_spill, water_as_stated.
+a = body minecraft:gray_concrete
+b = body minecraft:light_gray_concrete
+c = body minecraft:smooth_stone
+d = body minecraft:white_concrete
+layer y -61
+  6 ........bbbbbbbbbb
+  7 ........bbbbbbbbbb
+  8 ........bbbbbbbbbb
+  9 ........bbbbbbbbbb
+ 10 ........bbbbbbbbbb
+layer y -60
+  6 ........bbbbbbbbbb
+  7 ........bbbbbbbbbb
+  8 ........bbbbbbbbbb
+  9 ........bbbbbbbbbb
+ 10 ........bbbbbbbbbb
+layer y -59
+  6 ........bbbbbbbbbb
+  7 ........bbbbbbbbbb
+  8 ........bbbbbbbbbb
+  9 ........bbbbbbbbbb
+ 10 ........bbbbbbbbbb
+layer y -58
+  6 ........bbbbbbbbbb
+  7 ........bbbbbbaaaa
+  8 ........bbbbbbaaaa
+  9 ........bbbbbbaaaa
+ 10 ........bbbbbbbbbb
+layer y -57
+  6 ........bbbbbbbbbb
+  7 ........baaaaa
+  8 ........baaaaa
+  9 ........baaaaa
+ 10 ........bbbbbbbbbb
+layer y -56
+  6 ........bbbbbbbbbb
+  7 ........c
+  8 ........c
+  9 ........c
+ 10 ........bbbbbbbbbb
+layer y -55
+  6 ........bbbbbbbbbb
+ 10 ........bbbbbbbbbb
+layer y -54
+  6 ........dddddddddd
+ 10 ........dddddddddd

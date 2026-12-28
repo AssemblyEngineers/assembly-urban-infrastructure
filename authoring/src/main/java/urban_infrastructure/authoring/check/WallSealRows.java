@@ -55,7 +55,8 @@ final class WallSealRows {
         failing.add(up(column, seal.level()));
         continue;
       }
-      for (long y = bottom; y <= seal.level(); y++) {
+      long upTo = seal.open().contains(column) ? seal.level() - 1 : seal.level();
+      for (long y = bottom; y <= upTo; y++) {
         Position at = up(column, y);
         LoweredCell cell = cells.set().get(at);
         if (cell == null || !seal.seals().test(cell.state())) {

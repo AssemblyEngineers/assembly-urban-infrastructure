@@ -19,7 +19,8 @@ final class TypeText {
   private static final Pattern TOKEN =
       Pattern.compile("#[^\n]*|-?\\d+(?:/\\d+)?|[a-z_][a-z0-9_]*|[{}\\[\\]=,]|\\s+");
 
-  /// The member that only one kind of type declares. A `lock_type` also has `thick`.
+  /// The member that only one kind of type declares. A `lock_type` and a `weir_type` also have
+  /// `thick`.
   private static final Map<String, String> MARKERS =
       Map.of(
           "bridge_type",
@@ -29,7 +30,9 @@ final class TypeText {
           "tunnel_type",
           "rib",
           "lock_type",
-          "gate_thick");
+          "gate_thick",
+          "weir_type",
+          "crest");
 
   /// The words of every choice, by their places. No word has two but `floor`, which is read by its
   /// field, and those of the fields in [#FIELD_CHOICES].
@@ -157,7 +160,8 @@ final class TypeText {
               if (method.getName().equals("has")
                   && MARKERS.containsValue(member)
                   && !member.equals(marker)
-                  && !(kind.equals("lock_type") && member.equals("thick"))) {
+                  && !((kind.equals("lock_type") || kind.equals("weir_type"))
+                      && member.equals("thick"))) {
                 throw new IllegalArgumentException(kind + " declares no " + member);
               }
               return answer(method.getName(), members, member, arguments);

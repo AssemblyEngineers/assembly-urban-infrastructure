@@ -20,7 +20,6 @@ import org.assemblyengine.extension.api.space.Position;
 import urban_infrastructure.SolvedCell;
 import urban_infrastructure.SolvedSlotPoint;
 import urban_infrastructure.StructureMembers;
-import urban_infrastructure.authoring.check.EndWater;
 import urban_infrastructure.authoring.check.Tight;
 
 /// The blocks of a lock over its ground.
@@ -35,12 +34,6 @@ final class LockPlan {
       Comparator.comparingLong(Position::y)
           .thenComparingLong(Position::x)
           .thenComparingLong(Position::z);
-
-  /// The farthest a head wall runs out from the chamber's walls to be tied in.
-  private static final long HEAD_REACH = 64;
-
-  /// How many columns past the end of a head wall the water is followed, as past a wall's end.
-  private static final int PAST = 4;
 
   /// What a column of the lock is.
   enum Kind {
@@ -174,81 +167,22 @@ final class LockPlan {
 
   /// Takes the head wall of one gate on one side out until the water cannot get past its end.
   private void head(boolean upper, int side) {
-    long plane = upper ? 0 : shape.length();
-    long inward = upper ? 1 : -1;
-    long rows = shape.headRows();
-    long edge = shape.wallLeft(plane);
-    for (long row = 0; row < rows; row++) {
-      long u = plane + inward * row;
-      edge = side < 0 ? Math.min(edge, shape.wallLeft(u)) : Math.max(edge, shape.wallRight(u));
-    }
-    for (long row = 0; row < rows; row++) {
-      long u = plane + inward * row;
-      long from = side < 0 ? shape.wallLeft(u) : shape.wallRight(u);
-      for (long v = from; v != edge; v += side) {
-        wall(u, v + side);
-      }
-    }
-    for (long reached = 0; reached <= HEAD_REACH; reached++) {
-      List<Position> open = untied(upper, side, edge);
-      if (open.isEmpty()) {
-        return;
-      }
-      if (reached == HEAD_REACH) {
-        throw untiedStop(upper, HEAD_REACH + " blocks out", open);
-      }
-      edge += side;
-      for (long row = 0; row < rows; row++) {
-        Position next = shape.column(plane + inward * row, edge);
-        Box site = design.problem().bounds();
-        if (!HostLine.contains(site, new Position(next.x(), site.min().y(), next.z()))) {
-          throw untiedStop(upper, "at the edge of the site", open);
-        }
-      }
-      for (long row = 0; row < rows; row++) {
-        wall(plane + inward * row, edge);
-      }
-    }
-  }
-
-  /// The cells past the end of a head wall through which water gets past it, none where it is tied.
-  /// A head wall is also not at its end while the water of its side still lies before the next
-  /// column.
-  private List<Position> untied(boolean upper, int side, long edge) {
-    long plane = upper ? 0 : shape.length();
-    long inward = upper ? 1 : -1;
     LockEnds.Water water = upper ? design.ends().upper() : design.ends().lower();
-    Position before = shape.column(plane - inward, edge + side);
-    if (water.body().filter(body -> body.covers(before)).isPresent()) {
-      return List.of(new Position(before.x(), water.level(), before.z()));
-    }
-    var inside = new TreeSet<Position>(ORDER);
-    var past = new LinkedHashMap<Position, Integer>();
-    var front = new TreeSet<Position>(ORDER);
-    var back = new TreeSet<Position>(ORDER);
-    long bottom = Long.MAX_VALUE;
-    for (long row = 0; row < shape.headRows(); row++) {
-      long u = plane + inward * row;
-      Position end = shape.column(u, edge);
-      inside.add(end);
-      bottom = Math.min(bottom, columns.get(end).bottom());
-      for (int step = 1; step <= PAST; step++) {
-        Position column = shape.column(u, edge + (long) side * step);
-        past.put(column, step);
-        if (row == 0) {
-          front.add(column);
-        }
-        if (row == shape.headRows() - 1) {
-          back.add(column);
-        }
-      }
-    }
-    return EndWater.around(
-        new EndWater.End(inside, past, front, back),
-        bottom,
-        water.level(),
-        at -> columns.containsKey(new Position(at.x(), 0, at.z())) && at.y() <= design.top(),
-        this::tight);
+    var run =
+        new HeadWall.Run(
+            upper ? 0 : shape.length(),
+            upper ? 1 : -1,
+            shape.headRows(),
+            water.level(),
+            at -> water.body().filter(body -> body.covers(at)).isPresent());
+    var host =
+        new HeadWall.Host(
+            this::wall,
+            at -> columns.get(at).bottom(),
+            at -> columns.containsKey(new Position(at.x(), 0, at.z())) && at.y() <= design.top(),
+            this::tight,
+            (where, open) -> untiedStop(upper, where, open));
+    HeadWall.tieIn(host, shape, design.problem().bounds(), run, side);
   }
 
   private Refusal untiedStop(boolean upper, String where, List<Position> open) {

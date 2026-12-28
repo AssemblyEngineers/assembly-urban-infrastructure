@@ -127,6 +127,7 @@ final class StructureMembersTest {
     assertLibraryHas("tunnels.ae", "tunnel_type std_bored");
     assertLibraryHas("locks.ae", "lock_type " + Lock.LOCK_TYPE);
     assertLibraryHas("culverts.ae", "culvert_type " + Culvert.CULVERT_TYPE);
+    assertLibraryHas("weirs.ae", "weir_type " + Weir.WEIR_TYPE);
   }
 
   private static void assertLibraryHas(String file, String heading) throws IOException {

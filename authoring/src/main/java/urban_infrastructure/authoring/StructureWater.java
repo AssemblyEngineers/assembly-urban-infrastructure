@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.assemblyengine.authoring.api.Lowered;
 import org.assemblyengine.extension.api.lowering.Part;
@@ -127,12 +128,15 @@ final class StructureWater {
   /// @param changes what the plan changes beside those cells, with every block of a part dry
   /// @param standing the cells of parts that keep the water they stand with, and whether each is
   ///   waterlogged. No such cell is a new source
+  /// @param waterway the cells that water is meant to run into once the plan is built, so a new
+  ///   source may pour into them
   static Water of(
       Function<Position, Optional<BlockState>> before,
       StructureRecord record,
       Lowered lowered,
       List<SolvedCell> changes,
-      Map<Position, Boolean> standing) {
+      Map<Position, Boolean> standing,
+      Predicate<Position> waterway) {
     // What each cell of the plan holds after it, but for the water still to be found.
     var planned = new HashMap<Position, BlockState>();
     var open = new TreeSet<Position>(ORDER);
@@ -182,13 +186,15 @@ final class StructureWater {
     }
     List<SolvedCell> cells =
         wet.stream().map(at -> new SolvedCell(at, null, waterlogged(parts.get(at)))).toList();
+    Function<Position, Optional<BlockState>> unmeant =
+        at -> waterway.test(at) ? Optional.empty() : after.apply(at);
     // The fill takes no cell that held a source before the structure, so each of these is a new
     // one.
     List<Spill> spills =
         filled.stream()
             .sorted(ORDER)
             .flatMap(at ->
-                wayOut(at, planned.get(at), after)
+                wayOut(at, planned.get(at), unmeant)
                     .map(into -> new Spill(at, into, parts.containsKey(at)))
                     .stream())
             .toList();

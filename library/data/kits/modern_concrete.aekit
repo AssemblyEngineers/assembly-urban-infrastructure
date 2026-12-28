@@ -38,7 +38,8 @@ kit modern_concrete {
     tunnel_rib = "minecraft:white_concrete"
     lamp_light = "minecraft:sea_lantern"
     portal = "minecraft:smooth_stone"
-    # Locks. Their walls and coping are those of walls, and their gates the gate above.
+    # Locks and weirs. Their walls and coping are those of walls, and the gates of a lock the gate
+    # above.
     floor = "minecraft:gray_concrete"
     sill = "minecraft:smooth_stone"
     # Street lamps and bollards.
@@ -217,6 +218,19 @@ section lock {
   at = [1, 1]
   rows = [
     "kgk",
+    "wsw",
+    ".o."
+  ]
+}
+
+# The blocks of a weir. A weir does not draw this as it stands: its walls are the wall beside the
+# middle with the coping over it, its landing is the floor under the middle, and over the floor in
+# the middle is the sill of the crest.
+section weir {
+  bay = 1
+  at = [1, 1]
+  rows = [
+    "k.k",
     "wsw",
     ".o."
   ]

@@ -1,0 +1,48 @@
+std_weir_straight_plain_stone
+solve: Planned weir std_weir_straight_plain_stone: water goes from Y -55 (water_body std_weir_straight_plain_stone_upper) over a crest 3 wide and 1 long and down to Y -58 (water_body std_weir_straight_plain_stone_lower). Its sill is at Y -56 and its walls reach Y -54. A floor 9 long leads to the lower water, in 2 steps. Checked: clearance_below, cells_allowed, inside_declared_box, removals_allowed, drop_walled, drop_floored, walls_whole, crest_only_spill, water_as_stated.
+a = body minecraft:cobblestone
+b = body minecraft:polished_andesite
+c = body minecraft:smooth_stone
+d = body minecraft:stone_bricks
+layer y -61
+  6 ........dddddddddd
+  7 ........dddddddddd
+  8 ........dddddddddd
+  9 ........dddddddddd
+ 10 ........dddddddddd
+layer y -60
+  6 ........dddddddddd
+  7 ........dddddddddd
+  8 ........dddddddddd
+  9 ........dddddddddd
+ 10 ........dddddddddd
+layer y -59
+  6 ........dddddddddd
+  7 ........dddddddddd
+  8 ........dddddddddd
+  9 ........dddddddddd
+ 10 ........dddddddddd
+layer y -58
+  6 ........dddddddddd
+  7 ........ddddddaaaa
+  8 ........ddddddaaaa
+  9 ........ddddddaaaa
+ 10 ........dddddddddd
+layer y -57
+  6 ........dddddddddd
+  7 ........daaaaa
+  8 ........daaaaa
+  9 ........daaaaa
+ 10 ........dddddddddd
+layer y -56
+  6 ........dddddddddd
+  7 ........b
+  8 ........b
+  9 ........b
+ 10 ........dddddddddd
+layer y -55
+  6 ........dddddddddd
+ 10 ........dddddddddd
+layer y -54
+  6 ........cccccccccc
+ 10 ........cccccccccc

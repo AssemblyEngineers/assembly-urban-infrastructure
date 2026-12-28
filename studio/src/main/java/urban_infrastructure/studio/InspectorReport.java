@@ -58,6 +58,7 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<Fi
   /// @param facts what was read of the last solve, or null
   /// @param kit what was read of the kit that it uses now, or null
   /// @param gates the word that a lock writes for its gates, empty when it writes none
+  /// @param dam the wall that a weir names as its dam, empty when it names none
   record Subject(
       String kind,
       Optional<String> carries,
@@ -65,7 +66,20 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<Fi
       Workspace.SolveState state,
       SolvedFacts facts,
       KitFacts kit,
-      Optional<String> gates) {
+      Optional<String> gates,
+      Optional<String> dam) {
+    /// A subject whose design names no dam.
+    Subject(
+        String kind,
+        Optional<String> carries,
+        boolean readable,
+        Workspace.SolveState state,
+        SolvedFacts facts,
+        KitFacts kit,
+        Optional<String> gates) {
+      this(kind, carries, readable, state, facts, kit, gates, Optional.empty());
+    }
+
     /// A subject whose design says nothing of gates.
     Subject(
         String kind,
@@ -84,6 +98,8 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<Fi
     SolvedFacts facts = subject.facts();
     if (subject.kind().equals("lock")) {
       if (subject.readable()) gates(subject.gates(), findings, result);
+    } else if (subject.kind().equals("weir")) {
+      if (subject.readable()) spillway(subject.dam(), result);
     } else if (facts != null && subject.kind().equals("fixtures")) {
       facts.records().line().ifPresent(line -> fixtures(line, findings, result));
     } else if (facts != null && facts.drawing() != null) {
@@ -160,6 +176,17 @@ record InspectorReport(Optional<String> changed, List<Finding> findings, List<Fi
     } else {
       result.add(new Finding("A solid gate at each end."));
     }
+  }
+
+  // Weirs
+
+  /// Which dam a weir is the spillway of, as its design says, solved or not. A weir has no supports
+  /// to tell of.
+  private static void spillway(Optional<String> dam, List<Finding> result) {
+    result.add(
+        new Finding(
+            dam.map(name -> "The spillway of " + name + ". Apply the two together.")
+                .orElse("Water falls from one water to the next.")));
   }
 
   // Fixtures

@@ -320,7 +320,7 @@ final class WallLayout {
 
   /// The highest block of the column `out` blocks past the top's edge on a side with a batter: the
   /// first at whose depth the face stands that far out.
-  private static long under(long top, long out, Ratio batter) {
+  static long under(long top, long out, Ratio batter) {
     return top
         + new Ratio(batter.den().multiply(java.math.BigInteger.valueOf(-out)), batter.num())
             .floor();

@@ -81,6 +81,12 @@ A site writes `"urban_infrastructure:kits/modern_concrete.aekit"`.
 
 ![lock of modern_concrete](kits/modern_concrete/lock.svg)
 
+#### `weir`
+
+3 wide and 3 high, with a bay of 1. The blocks of a weir. A weir does not draw this as it stands: its walls are the wall beside the middle with the coping over it, its landing is the floor under the middle, and over the floor in the middle is the sill of the crest.
+
+![weir of modern_concrete](kits/modern_concrete/weir.svg)
+
 ### Braces
 
 From left to right, the block for a line that is flat, gentle, diagonal and steep.
@@ -223,6 +229,12 @@ A site writes `"urban_infrastructure:kits/plain_stone.aekit"`.
 3 wide and 3 high, with a bay of 1. The blocks of a lock. A lock does not draw this as it stands: its walls are the wall beside the middle with the coping over it, its floor is under the middle, and over the floor in the middle are the sill and then the gate.
 
 ![lock of plain_stone](kits/plain_stone/lock.svg)
+
+#### `weir`
+
+3 wide and 3 high, with a bay of 1. The blocks of a weir. A weir does not draw this as it stands: its walls are the wall beside the middle with the coping over it, its landing is the floor under the middle, and over the floor in the middle is the sill of the crest.
+
+![weir of plain_stone](kits/plain_stone/weir.svg)
 
 ### Braces
 

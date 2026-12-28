@@ -1392,6 +1392,30 @@ The solver builds a barrel wider or higher where the channel needs it. The
 [`culvert`](../README.md#culverts) kind builds from any culvert type, and from `std_culvert` when it
 names none.
 
+## Weir types
+
+```text
+weir_type broad_weir {
+  clear_width = 9
+  crest = 2
+}
+```
+
+A weir with this type lets water over a crest 9 blocks wide and 2 long. A weir type holds sizes
+alone: the blocks are those of the kit's `weir` section, or of the section that the weir names.
+
+| Member | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `clear_width` | Integer, 1 to 64 | 3 | The blocks of water between the walls, the width of the crest. A weir can give its own, which wins |
+| `crest` | Integer, 1 to 3 | 1 | How many blocks long the crest is, along the path |
+| `thick` | Integer, 1 to 8 | 1 | How thick the side walls and the head walls are |
+| `margin` | Integer, 1 to 16 | 1 | How far the walls stand above the upper water |
+| `bearing` | `rock`, `ground` | `rock` | What the walls, sill and floor go down to |
+
+The [`weir`](../README.md#weirs) kind builds from any weir type, and from `std_weir` when it names
+none. A weir that is the [spillway of a dam](../README.md#a-dams-spillway) takes its crest from the
+dam, so `crest` and `bearing` do nothing there.
+
 ## The structure and its type
 
 A structure without a `type` uses `std_piers` for a bridge, `std_retaining` for a wall,

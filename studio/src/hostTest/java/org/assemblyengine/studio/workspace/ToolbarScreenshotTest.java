@@ -41,6 +41,7 @@ class ToolbarScreenshotTest {
           "fixtures",
           "lock",
           "culvert",
+          "weir",
           "new-kit",
           "copy-style",
           "new-section",

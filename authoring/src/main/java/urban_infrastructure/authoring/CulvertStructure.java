@@ -177,7 +177,7 @@ final class CulvertStructure extends StructureDesign {
 
   /// A source that the barrel's water forms runs on through the barrel.
   @Override
-  boolean carries(Position into) {
+  boolean waterway(Position into) {
     return laid().wet().contains(into);
   }
 

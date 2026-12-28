@@ -1,0 +1,25 @@
+earthwork grade {
+  areas = [
+    { box = { min = [24, -20, 20] max = [79, 12, 44] } }
+  ]
+  cut_slope = 1
+  fill_slope = 1
+  replant = none
+  fits = [spill, head_water, tail_water]
+}
+
+water_body head_water {
+  shape = channel
+  width = 3
+  points = [[32, 0, 32], [47, 0, 32]]
+  level = 0
+  depth = 2
+}
+
+water_body tail_water {
+  shape = channel
+  width = 3
+  points = [[49, 0, 32], [72, 0, 32]]
+  level = -6
+  depth = 2
+}

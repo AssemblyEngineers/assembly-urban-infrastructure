@@ -76,6 +76,10 @@ public final class StructureSolver implements Solver {
   private final Optional<Name> kind;
   private final BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read;
 
+  /// Whether every structure of the kind has a waterway, so that its design is read over the record
+  /// that knows that.
+  private final boolean runsWater;
+
   /// A solver of one kind, which takes a structure out without reading its design.
   ///
   /// @param kind the name of the kind
@@ -83,7 +87,10 @@ public final class StructureSolver implements Solver {
   ///   throws `earthworks.authoring.Refusal` where the design cannot be built
   public StructureSolver(
       Name kind, BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read) {
-    this(Optional.of(Objects.requireNonNull(kind, "a solver needs the name of its kind")), read);
+    this(
+        Optional.of(Objects.requireNonNull(kind, "a solver needs the name of its kind")),
+        read,
+        false);
   }
 
   /// A solver of one kind that it does not name. To take a structure out it reads the design, for
@@ -92,13 +99,23 @@ public final class StructureSolver implements Solver {
   ///
   /// @param read as in the other constructor
   public StructureSolver(BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read) {
-    this(Optional.empty(), read);
+    this(Optional.empty(), read, false);
   }
 
   private StructureSolver(
-      Optional<Name> kind, BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read) {
+      Optional<Name> kind,
+      BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read,
+      boolean runsWater) {
     this.kind = kind;
     this.read = Objects.requireNonNull(read, "a solver needs the design of its kind");
+    this.runsWater = runsWater;
+  }
+
+  /// A solver of a kind whose every structure has a waterway, such as a weir. Its design reads the
+  /// water as it stood before the structure also where the structure's own water runs there now.
+  static StructureSolver ofRunningWater(
+      Name kind, BiFunction<Problem, SnapshotWorld, ? extends StructureDesign> read) {
+    return new StructureSolver(Optional.of(kind), read, true);
   }
 
   @Override
@@ -128,7 +145,10 @@ public final class StructureSolver implements Solver {
       if (TakeOut.carriesRemoved(problem)) {
         return carriesRemoved(problem);
       }
-      StructureRecord record = StructureRecord.open(problem);
+      StructureRecord record =
+          runsWater
+              ? StructureRecord.ofRunningWater(problem, List.of(), true)
+              : StructureRecord.open(problem);
       SnapshotWorld before = HostBlocks.over(problem, record.before());
       StructureDesign design =
           given(read.apply(problem, before), "the function that reads the design");
@@ -189,7 +209,7 @@ public final class StructureSolver implements Solver {
   /// A new record of the element, for a design that has been read.
   private static StructureRecord record(Problem problem, StructureDesign design) {
     return design.runsWater()
-        ? StructureRecord.ofRunningWater(problem, design.replaces())
+        ? StructureRecord.ofRunningWater(problem, design.replaces(), design.hasWaterway())
         : StructureRecord.open(problem, design.replaces());
   }
 
@@ -271,7 +291,7 @@ public final class StructureSolver implements Solver {
         .filter(at -> !context.carried().contains(at))
         .forEach(at -> planned.add(new SolvedCell(at, null, null)));
     StructureWater.Water water =
-        StructureWater.of(context::block, record, lowered, planned, Map.of());
+        StructureWater.of(context::block, record, lowered, planned, Map.of(), design::waterway);
     List<SolvedCell> laid = StructureWater.with(layout.cells(), water.wet());
     if (!water.wet().isEmpty()) {
       // The same forms with these cells on top, which lower as the ones without them did.
@@ -282,7 +302,6 @@ public final class StructureSolver implements Solver {
     // Before the check, which finds the same cells and does not say what to change.
     design.requireWater(lowered, water.filledParts());
     water.spills().stream()
-        .filter(spill -> !design.carries(spill.into()))
         .findFirst()
         .ifPresent(spill -> StructureWater.refuseSpill(context, spill));
     design.protect(lowered);

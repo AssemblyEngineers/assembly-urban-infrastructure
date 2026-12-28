@@ -66,5 +66,13 @@ record StructureTool(
                   + " the points. A saved culvert keeps its form.",
               "water",
               "culvert",
-              "culvert"));
+              "culvert"),
+          new StructureTool(
+              "weir",
+              "Weir",
+              "Draw a weir with two points, where its crest starts and in the lower water, or"
+                  + " across a dam for its spillway.",
+              "weir",
+              "weir",
+              "weir"));
 }

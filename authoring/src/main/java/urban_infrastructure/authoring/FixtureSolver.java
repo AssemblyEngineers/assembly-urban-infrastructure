@@ -126,7 +126,8 @@ final class FixtureSolver implements Solver {
             record,
             nothing,
             emptied.asWaterFindsThem(),
-            Map.of());
+            Map.of(),
+            _ -> false);
     FixtureChanges changes = FixtureChanges.of(shown, world, record, Map.of(), water.flooded());
 
     Element element = problem.element();
@@ -418,7 +419,8 @@ final class FixtureSolver implements Solver {
               record,
               lowered,
               emptied.asWaterFindsThem(),
-              standing);
+              standing,
+              _ -> false);
       List<Position> sources =
           water.spills().stream()
               .filter(StructureWater.Spill::part)

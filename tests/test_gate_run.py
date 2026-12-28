@@ -22,6 +22,7 @@ from gate_capture import DIRT, GRASS, SAND, SOURCE, STONE, Capture, block_state,
 from gate_cases import (
     CASES,
     CHANNEL,
+    FLOWS,
     LEAK,
     Ageing,
     Camera,
@@ -892,6 +893,31 @@ class RunTest(unittest.TestCase):
         self.run_.waiting = {BESIDE: FLOWING}
         self.run_.answers["rollback"] = REFUSED_ROLLBACK
         self.run_.answers["check"] = {"event": "finished", "verdict": "differs"}
+
+    def test_a_flow_case_passes_on_water_that_the_rollback_takes_away(self):
+        self.run_.cells = [written(state=STONE)]
+        self.run_.waiting = {BESIDE: FLOWING}
+        rollback = self.run_.rollback
+
+        def drained(receipt):
+            """Water that has lost its source runs dry."""
+            self.run_.physics = self.run_.waiting = {}
+            return rollback(receipt)
+
+        self.run_.rollback = drained
+
+        result = self.go(expect=FLOWS)
+
+        self.assertEqual([], result["failures"])
+        self.assertEqual({"unplanned_water"}, self.kinds(result))
+
+    def test_a_flow_case_fails_without_water_or_with_a_refused_rollback(self):
+        self.run_.cells = [written(state=STONE)]
+        self.assert_failed(self.go(expect=FLOWS), "had none")
+
+        self.setUp()
+        self.leak()
+        self.assert_failed(self.go(expect=FLOWS), "Rolling back")
 
     def test_a_leak_case_passes_on_unplanned_water_and_a_refused_rollback(self):
         self.leak()

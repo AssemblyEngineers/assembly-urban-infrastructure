@@ -75,12 +75,14 @@ final class EngineTest {
             "tunnel_type",
             "lock_type",
             "culvert_type",
+            "weir_type",
             "bridge",
             "wall",
             "fixtures",
             "tunnel",
             "lock",
-            "culvert"),
+            "culvert",
+            "weir"),
         registered.kinds());
     return registered.settings().getFirst();
   }

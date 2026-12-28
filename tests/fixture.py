@@ -47,6 +47,7 @@ from fixture_wall import WALL_CHECKS
 from fixture_wall_gate import WALL_GATE_CHECKS
 from fixture_wall_water import WALL_WATER_CHECKS
 from fixture_walls import WALL_KIND_CHECKS
+from fixture_weirs import WEIR_CHECKS
 from type_goldens import TYPE_CHECKS
 
 FIXTURE = ROOT / "fixture"
@@ -318,6 +319,7 @@ def verify(runtime, target, component, earthworks, forbidden):
         *TAKE_OUT_CHECKS,
         *TURNED_CHECKS,
         *WALL_GATE_CHECKS,
+        *WEIR_CHECKS,
         *LIBRARY_CHECKS,
         *DEPENDENT_CHECKS,
         *UNPLANNED_CHECKS,

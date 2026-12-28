@@ -1,15 +1,17 @@
 package urban_infrastructure.authoring;
 
 import earthworks.authoring.Formation;
+import java.util.Map;
+import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 
 /// What the kind of a structure asks of an earthwork that fits it, as [StructureDesign#claim]
 /// writes it into the structure's formation. Each call asks something of the earthwork's ground,
 /// and none changes what the structure sets.
 ///
-/// No call claims a cell. The solve itself claims every cell that the structure holds or gives
-/// back. A claim on any other cell would have a later solve take what stands there for the
-/// structure's own and remove it.
+/// No call but [#holdAir] claims a cell. The solve itself claims every cell that the structure
+/// holds or gives back. A claim on any other cell would have a later solve take what stands there
+/// for the structure's own and remove it.
 ///
 /// A column is pinned at one height. Two calls that ask one column for two heights, two clearances
 /// or two openings are a mistake in the kind and throw `IllegalArgumentException`.
@@ -60,6 +62,15 @@ public final class StructureFormation {
   /// them.
   StructureFormation spill(int x, int z, int fromY, int toY) {
     formation.spill(x, z, fromY, toY);
+    return this;
+  }
+
+  /// Holds a cell as one that was empty before the structure, which a spill over it needs. It is
+  /// for a cell that the record does not hold yet and that the structure keeps empty once another
+  /// element has taken its block out of it, as in the opening of a dam. A cell that is free now is
+  /// for [StructureDesign#heldEmpty].
+  StructureFormation holdAir(int x, int z, int y) {
+    formation.hold(x, z, y, y, new BlockState("minecraft:air", Map.of()));
     return this;
   }
 

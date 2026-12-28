@@ -115,6 +115,10 @@ final class StructureRecord {
   /// Whether this is the record [#ofTakeOut], which gives ground back where water runs over it.
   private final boolean takesOut;
 
+  /// Whether game water is meant to run through the structure, as [StructureDesign#hasWaterway]
+  /// says.
+  private final boolean waterway;
+
   /// The water at each cell of the element's own where it took the place of a block, which the
   /// history is shown the first block of.
   private final Map<Position, BlockState> filled = new HashMap<>();
@@ -152,11 +156,17 @@ final class StructureRecord {
   private final Map<Position, BlockState> followed = new HashMap<>();
 
   private StructureRecord(
-      Problem problem, List<String> replaceable, boolean fixtures, boolean runs, boolean takesOut) {
+      Problem problem,
+      List<String> replaceable,
+      boolean fixtures,
+      boolean runs,
+      boolean waterway,
+      boolean takesOut) {
     this.problem = problem;
     this.replaceable = replaceable;
     this.fixtures = fixtures;
     this.takesOut = takesOut;
+    this.waterway = waterway;
     Set<Position> written = claimed(problem);
     Optional<HostSlots> last = lastSolved(problem);
     Optional<Map<Position, Part>> lastParts =
@@ -218,7 +228,7 @@ final class StructureRecord {
     replaceable.addAll(more);
     replaceable.add(SupportBlocks.BEDROCK);
     replaceable.addAll(TwoBlockPlants.DRY);
-    return new StructureRecord(problem, List.copyOf(replaceable), false, false, false);
+    return new StructureRecord(problem, List.copyOf(replaceable), false, false, false, false);
   }
 
   /// The record of a structure that water may run through once it is built, and whose slots parts
@@ -226,16 +236,17 @@ final class StructureRecord {
   /// there. A block that a bound part built in the waterway is as what the structure set there.
   ///
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
-  static StructureRecord ofRunningWater(Problem problem, List<String> more) {
-    return running(problem, more, false);
+  static StructureRecord ofRunningWater(Problem problem, List<String> more, boolean waterway) {
+    return running(problem, more, waterway, false);
   }
 
-  private static StructureRecord running(Problem problem, List<String> more, boolean takesOut) {
+  private static StructureRecord running(
+      Problem problem, List<String> more, boolean waterway, boolean takesOut) {
     var replaceable = new ArrayList<String>(SupportBlocks.WATER);
     replaceable.addAll(more);
     replaceable.add(SupportBlocks.BEDROCK);
     replaceable.addAll(TwoBlockPlants.DRY);
-    return new StructureRecord(problem, List.copyOf(replaceable), false, true, takesOut);
+    return new StructureRecord(problem, List.copyOf(replaceable), false, true, waterway, takesOut);
   }
 
   /// The record of a structure that the design takes out. It is that of [#ofRunningWater], so that
@@ -246,7 +257,7 @@ final class StructureRecord {
   ///   gives
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
   static StructureRecord ofTakeOut(Problem problem, List<String> more) {
-    return running(problem, more, true);
+    return running(problem, more, false, true);
   }
 
   /// The record of fixtures, whose parts stand in the place of no water. A part that is broken in
@@ -254,7 +265,7 @@ final class StructureRecord {
   ///
   /// @throws earthworks.authoring.Refusal when the solved file and the store are not a pair
   static StructureRecord ofFixtures(Problem problem) {
-    return new StructureRecord(problem, List.copyOf(TwoBlockPlants.DRY), true, false, false);
+    return new StructureRecord(problem, List.copyOf(TwoBlockPlants.DRY), true, false, false, false);
   }
 
   /// The ground history of any element that this extension solves, in its own store beside its
@@ -623,10 +634,14 @@ final class StructureRecord {
   }
 
   /// Follows a claimed cell where water took the place of a block. Water that flows is not there to
-  /// give back, and a take-out writes what was there in spite of it.
+  /// give back, and a take-out writes what was there in spite of it. Where the structure has a
+  /// waterway, a cell that held a source before it still did: what flows there now is the
+  /// structure's own.
   private void followFilled(Position at, BlockState bare) {
     if (givesWay(history.originalBlock(at)) && !(takesOut && flows(bare))) {
-      followed.put(at, bare.property("level", "0").equals("0") ? WATER : AIR);
+      boolean source =
+          bare.property("level", "0").equals("0") || waterway && WATER.equals(originals.get(at));
+      followed.put(at, source ? WATER : AIR);
     }
   }
 

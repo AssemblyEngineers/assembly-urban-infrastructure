@@ -241,6 +241,26 @@ final class InspectorReportTest {
   }
 
   @Test
+  void saysWhichDamAWeirIsTheSpillwayOf() {
+    var between = of("weir", Optional.empty(), Workspace.SolveState.CURRENT, null);
+    var dammed =
+        InspectorReport.of(
+            new InspectorReport.Subject(
+                "weir",
+                Optional.empty(),
+                true,
+                Workspace.SolveState.CURRENT,
+                null,
+                null,
+                Optional.empty(),
+                Optional.of("dyke")));
+
+    assertEquals(List.of("Water falls from one water to the next."), sentences(between.result()));
+    assertEquals(
+        List.of("The spillway of dyke. Apply the two together."), sentences(dammed.result()));
+  }
+
+  @Test
   void saysThatASavedSolveCannotBeUsed() {
     assertEquals(
         Optional.of("The saved solve can’t be used."),

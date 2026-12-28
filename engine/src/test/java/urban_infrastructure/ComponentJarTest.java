@@ -49,7 +49,8 @@ final class ComponentJarTest {
                 LIBRARY + "library.json",
                 LIBRARY + "locks.ae",
                 LIBRARY + "tunnels.ae",
-                LIBRARY + "walls.ae")
+                LIBRARY + "walls.ae",
+                LIBRARY + "weirs.ae")
             .stream()
             .sorted()
             .toList(),

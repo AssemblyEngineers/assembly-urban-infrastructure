@@ -1977,6 +1977,8 @@ A wall with `faces = none` holds its footing at the ground, and with `top = cres
 beside its top too, so water reaches its face only where it stands higher than that ground, as
 behind a dam. A dam has a solid crest.
 
+A [weir](#a-dams-spillway) that names the wall in `dam` takes an opening out of it for a spillway.
+
 The review gives the level the wall holds, and how many cells held flowing water where it stands.
 Deleting a wall that holds water from the design leaves its blocks standing, so they go on holding
 the water. [Taking it out](#taking-a-structure-out) removes them. When you move such a wall, move
@@ -2569,6 +2571,149 @@ What Earthworks limits, it limits here:
 * Trees over the box go by
   [Earthworks' rules](https://github.com/AssemblyEngineers/assembly-earthworks#landscape-work).
 
+## Weirs
+
+A `weir` lets water fall from one level to the next through a walled drop. Its path is two points,
+straight, along x, along z or on a slant: one where the crest starts, with the upper water just
+behind it, and one in the lower water. The Y of a point only picks the water, so a path drawn from
+the lower water solves the same way. `upper` and `lower` name water bodies, and without them the
+water of the world at each point counts.
+
+```text
+weir spill {
+  path = [[0, 64, 0], [6, 64, 0]]
+  upper = head_water
+  lower = tail_water
+}
+```
+
+The solve sets a crest sill one block under the upper surface, so the top layer of the upper water
+runs over it, and lays the crest as long as the [weir type](docs/types.md#weir-types) says (1) and as
+wide as its `clear_width` (3), which the weir can set for itself. Side walls stand `margin` (1)
+blocks over the upper water, along the crest, the fall and whatever follows. Head walls on both sides
+close what the canal has more in width, into ground or blocks that hold the upper water.
+
+Where the lower water starts under the fall, the water lands in it and the weir lays no floor. The
+crest stands on ground, also where lower water reaches under it, which it then replaces. Where it
+starts further on, a walled floor at the lower level leads to it, up to 7 blocks long. A longer way
+takes a stair of steps one down each, as long as the drop has room for them. Water spends one of its
+7 blocks on every step aside as well, so a slant takes its steps sooner. A way that no stair reaches
+stops the solve, which gives the length and the cure. A drop of 1 has no fall, so the water runs
+from the upper water to the lower one in one go, and the lower one has to start within 6 blocks of
+the first point, less what a slant spends aside.
+
+The weir writes no water. The game makes the falling and flowing water from the upper water's
+sources once the blocks are placed, and the check allows for it inside the walls and nowhere else.
+The solved file declares the crest a spill, so an earthwork that lists the weir in `fits` lets water
+leave the upper body there and nowhere else.
+
+A block that somebody places in the channel of a built weir stops the next solve at its cell, and
+water that flows there stops nothing. The exception is the block that stood in that cell before the
+weir: it reads as ground that was never cleared, and the weir clears it again.
+
+Grass, flowers and snow where the weir goes are taken with it, a plant of two blocks whole, and come
+back once it has moved away.
+
+Deleting a weir leaves its blocks standing, and they go on letting water over. Before water has run
+in the world, moving a weir or changing its levels takes its old blocks away as for any structure.
+
+After water has run, the earthwork takes the water in the old channel for water of the world. With
+waters that are water bodies dug by Earthworks, a change then does this.
+
+* Between two channels, a narrower or wider weir, a longer floor, and an upper or lower level one
+  block down apply as before.
+* Between two channels, a weir moved upstream or sideways stops in the earthwork, with
+  `shoreline = change` too.
+* A spillway can be made wider. Moving or narrowing it stops in the earthwork.
+* A spillway taken out of the design stops, whether water has run or not, since the survey finds the
+  weir's walls on the dam's face.
+
+Nothing can be applied while the earthwork is stopped. To take a spillway out of a dam, fill its
+opening by hand, wait for the fall to run dry, break the weir's walls and their smooth stone caps by
+hand, and solve. The dam is then as it would be had there never been a weir. For a weir that has to
+move, no way was found in the design. A block that a change leaves behind counts as built by hand,
+so a person has to break it.
+
+Where water runs through cells that the plan wrote, as in a fall cut into ground, `ae rollback`
+refuses the plan with `expectation_failed`. Where the fall is through open air, as down the face of a
+dam, the rollback is accepted.
+
+Once water runs, `ae plan` writes air over the flowing water again each time, and `ae check` lists
+that water. Applying such a plan changes nothing for good: the water runs back, and the next plan has
+the same cells.
+
+To roll back a weir whose upper water was there before the plan, put blocks across that water one
+cell before the crest, in its top layer, and wait for the fall to run dry (45 seconds were enough in
+the sandbox). Then roll back and take the blocks out. This does not work where the same plan dug the
+upper water: those cells are the plan's too, so the rollback is refused for the blocks. No way to
+roll such a plan back has been found. A change of the design that applies with water running, as
+listed above, does not help: afterwards the receipts of both plans are still refused.
+
+### Limits of the water
+
+The measurements are from Minecraft 1.20.1, taken over a source pool.
+
+* The first cell past the pool's sources holds water level 1, the next 2, up to 7. Water gets over
+  a dry crest of 1 to 3 blocks and not over one of 7 or more. Lengths of 4 to 6 were not measured, and
+  by the levels water gets over them too.
+* At the first column with nothing under it the water goes down and stays in that one row across the
+  crest's width for the whole drop, measured to 24 blocks, with side walls or without. The walls
+  therefore stand one block over the upper water and no higher.
+* On a source pool the fall stops at its surface and spreads nowhere. On stone it spreads up to 7
+  blocks, which is the longest floor and the longest step.
+* A sill under the lower pool's surface has a source on both sides, and the game makes sources of the
+  cells beside it, which a rollback leaves behind. The crest is therefore always higher than the
+  lower level, and no weir cell at or under it is open.
+* After a rollback a fall takes over 400 ticks to run dry.
+
+A weir is straight and takes no line of a road or bridge. It has no gate, so it can't stop the water.
+
+### A dam's spillway
+
+A weir that names a [wall that holds water](#walls-that-hold-water) in `dam` is its spillway. The dam
+leaves an opening from its water level up, as wide as the weir, and the weir lets water over the dam's
+own blocks under it, down the lower face into a pool.
+
+```text
+wall dyke {
+  path = [[0, 64, -12], [0, 64, 12]]
+  type = std_dam
+}
+weir spill {
+  path = [[-14, 64, 0], [14, 64, 0]]
+  dam = dyke
+  upper = lake
+  lower = pool
+}
+```
+
+Solve and apply the two together. The dam asks for the weirs that name it, so its solve is stale when
+one is added, removed or changed, and the weir takes the dam's levels from its design and type, so
+either can be solved first. Without the weir, water at the dam's level runs out through the opening.
+A dam whose weir was deleted closes it again at its next solve. The earthwork can still stop the
+plan, as said [above](#weirs).
+
+These hold for a spillway, and a solve that breaks one stops and says so.
+
+* The weir's path crosses the dam once, square to it, along x or z, with both points clear of the
+  dam's blocks.
+* Where it crosses, the dam's line is level, straight and along x or z. The opening is at least
+  `thick` blocks from an end or a bend of the dam, and two openings are two blocks apart or more.
+* The dam's top follows its line: `top = line` or `top_height`. A dam that stands on the ground at
+  its top could not be read before it is solved.
+* The dam's thickness and the columns of its faces that reach the sill add up to 6 at the most, since
+  water gets over no more. A step of the upper face with the upper water over it and beside it is
+  part of the lake and is not counted. `std_dam` is 4 thick.
+* A pool stands at the foot of the lower face, at every column across the weir. On dry ground the
+  solve stops, since the water would spread without end.
+* The upper water reaches the upper face, and stands at the dam's water level.
+
+Where the dam's coping reaches out over the lake, the opening takes the coping and none of the lake's
+water under it.
+
+The `crest` and `bearing` of the weir's type do nothing here. A guide or a slot point of the dam that
+stood over the opening stays where it was, so a part on it would hang in the air.
+
 ## Copy style
 
 The authoring part offers one survey, `copy_style`. It reads a box around something built and
@@ -3110,6 +3255,7 @@ The Studio module adds one toolbar group, and each item is also an action in the
 | Wall | Draws the path of a [wall](#walls), or picks a road for it to carry and the stations it spans |
 | Tunnel | Draws the path of a [tunnel](#tunnels), or picks a road for it to carry and the stations it covers |
 | Culvert | Draws the path of a [culvert](#culverts) along the water. It picks no road |
+| Weir | Draws the path of a [weir](#weirs), between two waters or over a dam |
 | Fixtures | Draws a line for [fixtures](#fixtures), or picks a bridge or a road to put them on, and the stations they span |
 | Kit | Opens the kit of the selected structure or fixtures. With none selected, it runs Studio's New kit |
 | Copy style | Surveys a built bridge, wall or tunnel into a kit and a type of the site, as [Copy style](#copy-style) says |
@@ -3730,6 +3876,8 @@ python3 -E -B tests/gate.py run post
 | `wall-and-fill` | Applies a wall on flat ground and the earthwork that makes the ground behind it, held at its top and sloping down to the field, and rolls them back | Passes with an empty water diff |
 | `quay-and-dam` | Applies a quay along a lake and a dam in place of the earth bank of a reservoir, and rolls them back | Passes when the water under the back of the dam alone goes, no other cell gains or loses water, no water moves and the rollback gives back every cell |
 | `wall-types` | Applies the five built-in wall types, each as a straight wall in plain stone and a slanted or bent one in modern concrete, on ground that gives each its job, with an earthwork behind each retaining wall, and rolls them back. `walk.txt` beside [the design](tests/gate-cases/wall-types/) says where each stands and what to look at | Passes with an empty water diff |
+| `weir` | Applies a weir and the two channels it stands between, waits 12000 ticks and rolls them back | Passes when water runs, none of it changes outside the walled drop and the Engine refuses the rollback |
+| `spillway` | Applies a dam with a weir in it, the lake behind it and the pool below, waits 12000 ticks and rolls them back | Passes when water runs, none of it changes outside the dam's opening and the walled face, and the rollback gives back every planned cell |
 
 The cases from `portal-bents` to `deleted-bridge` are the gate of the viaduct. Each stands on the
 ground of a [proof case](tests/proof/README.md#solved-cases), and `planTest` measures what their

@@ -52,3 +52,7 @@ std_covered_straight_modern_concrete: x 0 to 45, z 208 to 223, tp @s 23 -45 232 
 std_covered_straight_plain_stone: x 0 to 45, z 226 to 241, tp @s 23 -45 250 180.0 30.0
 std_covered_curved_modern_concrete: x 48 to 80, z 208 to 240, tp @s 64 -45 249 180.0 30.0
 std_covered_curved_plain_stone: x 83 to 115, z 208 to 240, tp @s 99 -45 249 180.0 30.0
+std_weir_straight_modern_concrete: x 118 to 147, z 208 to 223, tp @s 133 -43 232 180.0 30.0
+std_weir_straight_plain_stone: x 118 to 147, z 226 to 241, tp @s 133 -43 250 180.0 30.0
+std_weir_curved_modern_concrete: x 150 to 179, z 208 to 237, tp @s 165 -43 246 180.0 30.0
+std_weir_curved_plain_stone: x 182 to 211, z 208 to 237, tp @s 197 -43 246 180.0 30.0

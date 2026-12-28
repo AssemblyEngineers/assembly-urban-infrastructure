@@ -67,7 +67,16 @@ final class WallSeal {
 
   private final java.util.function.Function<BlockState, NaturalGround.Kind> natural;
 
-  private WallSeal(WallSite design, TypeLayout layout, Lowered lowered, BooleanSupplier dryStands) {
+  /// The columns, at height 0, of the wall's spillways, which are open at the level.
+  private final Set<Position> open;
+
+  private WallSeal(
+      WallSite design,
+      TypeLayout layout,
+      Lowered lowered,
+      BooleanSupplier dryStands,
+      Set<Position> open) {
+    this.open = open;
     this.design = design;
     this.dryStands = dryStands;
     this.lowered = lowered;
@@ -101,8 +110,12 @@ final class WallSeal {
   ///   only for what a stop offers
   /// @throws Refusal where the wall cannot hold water to its level
   static WallSeal of(
-      WallSite design, TypeLayout layout, Lowered lowered, BooleanSupplier dryStands) {
-    var seal = new WallSeal(design, layout, lowered, dryStands);
+      WallSite design,
+      TypeLayout layout,
+      Lowered lowered,
+      BooleanSupplier dryStands,
+      Set<Position> open) {
+    var seal = new WallSeal(design, layout, lowered, dryStands, open);
     seal.requireSealed();
     seal.requireTightUnder();
     seal.requireTied();
@@ -114,11 +127,17 @@ final class WallSeal {
     return level;
   }
 
+  /// The height of the highest block that seals in a column: the level, and under it in the opening
+  /// of a spillway.
+  long upTo(Position column) {
+    return open.contains(column) ? level - 1 : level;
+  }
+
   /// The runs of the sealed layer: each column under the top from its lowest block to the level.
   Map<Position, Long> runs() {
     var runs = new LinkedHashMap<Position, Long>();
     for (Position column : layer.keySet()) {
-      if (lowest.get(column) <= level) {
+      if (lowest.get(column) <= upTo(column)) {
         runs.put(column, lowest.get(column));
       }
     }
@@ -155,16 +174,40 @@ final class WallSeal {
             ends,
             followed,
             state -> WallSealBlocks.full(state) && !WallSealBlocks.falls(state),
-            tight);
+            tight,
+            open);
     return new CheckMembers(
         laid.guides(),
         laid.braces(),
         laid.supports(),
         laid.asked(),
-        laid.wall().map(wall -> wall.sealed(seal)));
+        laid.wall().map(wall -> opened(wall).sealed(seal)));
   }
 
-  private static long level(WallSite design, List<Long> tops) {
+  /// What is asked of the wall, with the columns of its spillways lower by their openings.
+  private CheckMembers.Wall opened(CheckMembers.Wall asked) {
+    if (open.isEmpty()) {
+      return asked;
+    }
+    var stations = new ArrayList<CheckMembers.Station>();
+    for (CheckMembers.Station station : asked.stations()) {
+      var held = new HashMap<Position, Long>(station.held());
+      station.columns().stream().filter(open::contains).forEach(at -> held.put(at, level - 1));
+      var coped = new LinkedHashSet<>(station.coped());
+      coped.removeAll(open);
+      stations.add(new CheckMembers.Station(station.columns(), station.top(), coped, held));
+    }
+    return new CheckMembers.Wall(
+        stations,
+        asked.ends(),
+        asked.bearing(),
+        asked.leastCourses(),
+        asked.maxStep(),
+        asked.coping(),
+        asked.copingOut());
+  }
+
+  static long level(WallSite design, List<Long> tops) {
     int lowest =
         IntStream.range(0, tops.size())
             .boxed()
@@ -197,7 +240,7 @@ final class WallSeal {
   /// Every cell of a column of the layer is a block of the wall that water does not pass.
   private void requireSealed() {
     layer.forEach((column, station) -> {
-      for (long y = lowest.get(column); y <= level; y++) {
+      for (long y = lowest.get(column); y <= upTo(column); y++) {
         var at = new Position(column.x(), y, column.z());
         Optional<BlockState> held =
             Optional.ofNullable(lowered.cells().get(at))

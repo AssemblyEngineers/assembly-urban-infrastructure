@@ -1,0 +1,11 @@
+# The built-in weir type, in the contract of docs/types.md. A site names one in `type`, and a weir
+# that names none is a std_weir.
+#
+# The std_ prefix is there because library elements share the site's names. To change the type, copy
+# it into a design file of the site, give it another name and edit the copy.
+#
+# The default. A crest 3 blocks wide and 1 long between walls 1 thick that stand a block over the
+# upper water and go down to rock.
+weir_type std_weir {
+  clear_width = 3
+}

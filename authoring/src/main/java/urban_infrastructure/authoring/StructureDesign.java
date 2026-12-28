@@ -205,9 +205,15 @@ public abstract class StructureDesign {
     return "Move the " + word() + (part ? ", or use a kit of full blocks." : ".");
   }
 
-  /// Whether water from a new source of the plan may run into a cell, as it may where the structure
-  /// is there to carry it.
-  boolean carries(Position into) {
+  /// Whether game water is meant to run through the structure once it is built. A source that stood
+  /// before it in a cell where water now flows is then given back.
+  boolean hasWaterway() {
+    return false;
+  }
+
+  /// Whether water is meant to run into a cell once the structure is built, so that a new source
+  /// beside it is no spill.
+  boolean waterway(Position at) {
     return false;
   }
 

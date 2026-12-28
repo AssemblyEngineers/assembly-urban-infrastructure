@@ -78,7 +78,10 @@ final class TypePictures {
     LOCK,
     /// A culvert cut along, with its water running through and the bank over it, drawn from the
     /// type's clear height as a lock is.
-    CULVERT
+    CULVERT,
+    /// A weir cut along, with the upper water on the left, drawn from the type's crest and margin
+    /// as a lock is.
+    WEIR
   }
 
   private static final Map<String, View> VIEWS = views();
@@ -125,6 +128,7 @@ final class TypePictures {
     views.put("std_covered", View.TUNNEL);
     views.put("std_lock", View.LOCK);
     views.put("std_culvert", View.CULVERT);
+    views.put("std_weir", View.WEIR);
     return views;
   }
 
@@ -138,6 +142,7 @@ final class TypePictures {
           case TUNNEL -> tunnel(name);
           case LOCK -> lock(name);
           case CULVERT -> culvert(name);
+          case WEIR -> weir(name);
         };
     return canvas.text(name);
   }
@@ -373,6 +378,46 @@ final class TypePictures {
     int crown = (roof + bank) * 2;
     canvas.line(left, foot, left + 6, crown, right - 6, crown, right, foot);
     water(canvas, 0, columns * 2, clear * 2);
+    return canvas;
+  }
+
+  /// A weir cut along: the upper water, the sill of its crest, the fall and the lower water, with
+  /// the top of the wall behind them.
+  private PictureCanvas weir(String name) {
+    Element type = types.get(name);
+    int crest = (int) (type.has(new Name("crest")) ? type.integer(new Name("crest")) : 1);
+    int margin = (int) (type.has(new Name("margin")) ? type.integer(new Name("margin")) : 1);
+    // In blocks: the water at each side of the crest, its depth and the fall.
+    int past = 8;
+    int depth = 2;
+    int fall = 6;
+    int columns = past * 2 + crest;
+    int top = 1 + depth + fall + margin;
+
+    var canvas = new PictureCanvas(columns * 2, (top + 1) * 2);
+    var sill = new HashSet<Dot>();
+    var bed = new HashSet<Dot>();
+    for (int x = 0; x < columns; x++) {
+      int u = x - past;
+      if (u >= 0 && u < crest) {
+        for (int y = 0; y < depth + fall; y++) {
+          sill.addAll(square(x * 2, y * 2));
+        }
+      } else {
+        for (int y = 0; y <= (u < 0 ? fall : 0); y++) {
+          bed.addAll(square(x * 2, y * 2));
+        }
+      }
+    }
+    canvas.fill(PictureCanvas.MUTED, bed);
+    canvas.fill(PictureCanvas.INK, sill);
+    int low = (1 + depth) * 2;
+    int high = low + fall * 2;
+    int foot = (past + crest) * 2 + 1;
+    water(canvas, 0, foot - 1, high);
+    canvas.line(foot - 1, high, foot, high - 2, foot, low);
+    water(canvas, foot, columns * 2, low);
+    canvas.line(past * 2, top * 2, columns * 2, top * 2);
     return canvas;
   }
 

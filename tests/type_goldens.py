@@ -68,8 +68,9 @@ def prepare(site, found, extra=""):
 
 def solve(ae, site, inputs):
     """Solve what is stale, accept each answer and give what each solver said, by element."""
-    # Bridges and walls are solved the shared way, which writes a formation too.
-    shared = {case.name for case in type_cases.cases() if case.shape.kind in ("bridge", "wall")}
+    # Bridges, walls and weirs are solved the shared way, which writes a formation too.
+    kinds = ("bridge", "wall", "weir")
+    shared = {case.name for case in type_cases.cases() if case.shape.kind in kinds}
     said = {}
     for name, result in solve_stale(ae, site, inputs, timeout=TIMEOUT).items():
         assert result["outcome"] == "done" and result["refused"] is None, (name, result)

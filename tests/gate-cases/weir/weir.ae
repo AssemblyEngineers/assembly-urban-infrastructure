@@ -1,0 +1,5 @@
+weir spill {
+  path = [[48, 0, 32], [54, 0, 32]]
+  upper = head_water
+  lower = tail_water
+}

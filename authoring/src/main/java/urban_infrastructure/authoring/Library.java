@@ -11,6 +11,7 @@ import urban_infrastructure.Fixtures;
 import urban_infrastructure.Lock;
 import urban_infrastructure.Tunnel;
 import urban_infrastructure.Wall;
+import urban_infrastructure.Weir;
 import urban_infrastructure.authoring.copy.CopyStyle;
 
 /// The entry the isolated authoring worker loads. It offers the solvers of a bridge, of a wall, of
@@ -46,12 +47,18 @@ public final class Library implements Authoring {
             new Name("culvert"),
             List.of(Culvert.KIND),
             new StructureSolver(Culvert.KIND, CulvertStructure::read)));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("weir"),
+            List.of(Weir.KIND),
+            StructureSolver.ofRunningWater(Weir.KIND, WeirStructure::read)));
     BridgeTool.register(registry);
     WallTool.register(registry);
     TunnelTool.register(registry);
     FixturesTool.register(registry);
     LockTool.register(registry);
     CulvertTool.register(registry);
+    WeirTool.register(registry);
     CopyStyle.register(registry);
   }
 }

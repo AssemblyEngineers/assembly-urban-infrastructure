@@ -22,7 +22,9 @@ public enum CheckKind {
   CULVERT(List.of(), CulvertRows.ROWS),
   /// A lock, whose own rows stand in place of the one that no water changes, one of them under its
   /// name.
-  LOCK(List.of(), LockRows.ROWS);
+  LOCK(List.of(), LockRows.ROWS),
+  /// A weir, whose own rows stand in place of that one too.
+  WEIR(List.of(), WeirRows.ROWS);
 
   private final List<CheckRow> rows;
 
@@ -35,11 +37,12 @@ public enum CheckKind {
     boolean guarded = request.bore().flatMap(CheckBore::guard).isPresent();
     return rows.stream()
         .filter(row -> guarded || !row.name().equals(TunnelRows.GUARD_ROW))
-        .filter(row -> this != LOCK || supersedes(row))
+        .filter(row -> this != LOCK && this != WEIR || supersedes(row))
         .toList();
   }
 
-  /// Whether a lock runs a row: of the two of one name it runs its own.
+  /// Whether a lock or a weir runs a row: of the two of one name a lock runs its own, and a weir
+  /// has none.
   private static boolean supersedes(CheckRow row) {
     return !row.name().equals("water_unchanged") || LockRows.ROWS.contains(row);
   }

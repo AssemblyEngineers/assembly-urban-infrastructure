@@ -219,6 +219,15 @@ public final class TypeLayout {
     return mouths;
   }
 
+  /// As [#lay(StructureType, TypeRequest)] for a wall that leaves some blocks out, such as the
+  /// opening of its spillway.
+  static TypeLayout lay(StructureType type, TypeRequest request, Set<Position> left) {
+    var frame = new Frame(type.spec(), request);
+    KitNames.require(frame);
+    frame.reserved.addAll(left);
+    return wall(frame);
+  }
+
   /// The line, with its one sweep, the points of its slots and what became of its supports.
   public SolvedLine line() {
     return line;

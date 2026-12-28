@@ -33,6 +33,9 @@ final class WallStructure extends StructureDesign {
   /// What holds the water of the laid wall, empty before it is laid and for a wall that holds none.
   private Optional<WallSeal> seal = Optional.empty();
 
+  /// The columns of the wall's spillways, set when the wall is laid.
+  private DamNotch notch = new DamNotch(List.of(), 0, Set.of());
+
   WallStructure(WallDesign design) {
     this.design = design;
   }
@@ -71,7 +74,15 @@ final class WallStructure extends StructureDesign {
 
   @Override
   protected TypeLayout lay() {
-    return TypeLayout.lay(design.type(), design.request());
+    TypeLayout whole = TypeLayout.lay(design.type(), design.request());
+    if (!design.holds()) {
+      return whole;
+    }
+    // Asked only of a wall that holds water, since a solve records what it asks about.
+    notch = DamNotch.of(design, whole);
+    return notch.cells().isEmpty()
+        ? whole
+        : TypeLayout.lay(design.type(), design.request(), notch.cells());
   }
 
   @Override
@@ -118,7 +129,9 @@ final class WallStructure extends StructureDesign {
   protected void require(TypeLayout layout, Lowered lowered) {
     if (design.holds()) {
       seal =
-          Optional.of(WallSeal.of(WallSite.of(design), layout, lowered, () -> dryStands(lowered)));
+          Optional.of(
+              WallSeal.of(
+                  WallSite.of(design), layout, lowered, () -> dryStands(lowered), notch.columns()));
     }
   }
 
@@ -164,7 +177,7 @@ final class WallStructure extends StructureDesign {
                     Math.toIntExact(column.x()),
                     Math.toIntExact(column.z()),
                     Math.toIntExact(bottom),
-                    Math.toIntExact(held.level()))));
+                    Math.toIntExact(held.upTo(column)))));
   }
 
   @Override
@@ -182,6 +195,7 @@ final class WallStructure extends StructureDesign {
         .append(lowest == highest ? "at Y " + lowest : "from Y " + lowest + " to Y " + highest)
         .append('.');
     seal.ifPresent(held -> summary.append(held.told()));
+    summary.append(notch.told());
     for (String hollow : hollows(tops)) {
       summary.append(' ').append(hollow);
     }

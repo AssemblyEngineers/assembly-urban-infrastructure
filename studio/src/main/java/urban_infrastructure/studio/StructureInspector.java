@@ -46,6 +46,7 @@ final class StructureInspector implements Registration {
   /// @param state the state of its solved file, or null while Studio does not know it
   /// @param kit its kit as the design writes it
   /// @param gates the word that a lock writes for its gates
+  /// @param dam the wall that a weir names as its dam
   record Selected(
       String name,
       String kind,
@@ -53,7 +54,20 @@ final class StructureInspector implements Registration {
       boolean readable,
       Workspace.SolveState state,
       Optional<String> kit,
-      Optional<String> gates) {
+      Optional<String> gates,
+      Optional<String> dam) {
+    /// A selection whose design names no dam.
+    Selected(
+        String name,
+        String kind,
+        Optional<String> carries,
+        boolean readable,
+        Workspace.SolveState state,
+        Optional<String> kit,
+        Optional<String> gates) {
+      this(name, kind, carries, readable, state, kit, gates, Optional.empty());
+    }
+
     /// A selection whose design says nothing of gates.
     Selected(
         String name,
@@ -154,7 +168,8 @@ final class StructureInspector implements Registration {
             selected.state(),
             own,
             kit,
-            selected.gates()));
+            selected.gates(),
+            selected.dam()));
   }
 
   private void renderState(InspectorReport report) {

@@ -16,7 +16,16 @@ final class KitFactsTest {
       byte[] file = Files.readAllBytes(Path.of("library/data/kits/" + kit + ".aekit"));
 
       assertEquals(
-          List.of("deck_5", "deck_7", "deck_9", "wall_face", "bore", "culvert", "conduit", "lock"),
+          List.of(
+              "deck_5",
+              "deck_7",
+              "deck_9",
+              "wall_face",
+              "bore",
+              "culvert",
+              "conduit",
+              "lock",
+              "weir"),
           KitFacts.of(file).sections(),
           kit);
     }

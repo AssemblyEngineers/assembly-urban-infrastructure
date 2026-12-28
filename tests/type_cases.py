@@ -5,12 +5,13 @@ here, so what a golden file holds is what stands on the sandbox. `tests/gate-cas
 design as written, and `walk.txt` beside it says where each structure stands.
 
 A bridge is a `test_structure`, a wall a `test_wall` and a tunnel a `test_tunnel` that carries a
-stand-in road of its own.
+stand-in road of its own. A weir is a `weir` between two water bodies of its own, over a step in the
+ground. Nothing here digs the water bodies, so no water runs on the sandbox.
 """
 
 from dataclasses import dataclass, replace
 
-from fixture_capture import GROUND_Y
+from fixture_capture import AIR, GROUND_Y
 from fixture_runtime import ROOT
 from gate_capture import BEDROCK, STONE, block_state, flat_capture
 import shipped_kits
@@ -36,6 +37,10 @@ class Shape:
     and `radius` its corner. `up` is the height of the path above the bed. `reach` is the most that
     anything stands to a side of the line. `members` are written to the structure as they are, and
     `ground` is the height above the bed of the surface a wall's crest follows.
+
+    A weir's path is two points, so its curved case is a slant, the one other line it can take: it
+    steps `radius` blocks aside over `leg`. Its `up` is the upper water's level above the bed, and
+    `ground` the lower one's.
     """
 
     kind: str
@@ -75,7 +80,11 @@ TYPES = {
     # 30 stations of length take five bays of lamps 8 apart and three 9 apart.
     "std_bored": Shape("tunnel", 30, 17, 8, 3, 8),
     "std_covered": Shape("tunnel", 30, 17, 8, 3, 8),
+    # A drop of 3 whose lower water starts 10 blocks past the crest: a floor in two steps.
+    "std_weir": Shape("weir", 14, 14, 4, 6, 8, ground=3),
 }
+# How far past the first point of a weir its lower water starts.
+WEIR_POOL = 10
 
 
 @dataclass(frozen=True)
@@ -101,6 +110,8 @@ class Case:
         if self.line == "straight":
             return [(x, y, z), (x + self.shape.length, y, z)]
         leg = self.shape.leg
+        if self.shape.kind == "weir":
+            return [(x, y, z), (x + leg, y, z + self.shape.radius)]
         return [(x, y, z), (x + leg, y, z), (x + leg, y, z + leg)]
 
 
@@ -148,9 +159,45 @@ def positions(corners):
     return "[" + ", ".join(f"[{x}, {y}, {z}]" for x, y, z in corners) + "]"
 
 
+def weir_design(case, type_name):
+    """A weir and the two water bodies it lets water fall between: the upper one behind its first
+    point, and the lower one from `WEIR_POOL` blocks past it, wide enough for the second point."""
+    corners = case.corners()
+    (x, _, z), (end_x, _, end_z) = corners
+    aside = end_z - z
+    waters = (
+        ("upper", [(x - case.shape.reach + 1, 0, z), (x - 1, 0, z)], 3, case.shape.up),
+        ("lower", [(x + WEIR_POOL, 0, z + aside), (end_x + 2, 0, z + aside)], 3 + 2 * aside,
+         case.shape.ground),
+    )
+    lines = []
+    for word, points, width, level in waters:
+        lines += [
+            f"water_body {case.name}_{word} {{",
+            "  shape = channel",
+            f"  width = {width}",
+            f"  points = {positions(points)}",
+            f"  level = {BED + level}",
+            "  depth = 2",
+            "}",
+        ]
+    lines += [
+        f"weir {case.name} {{",
+        f"  type = {type_name or case.type}",
+        f"  path = {positions(corners)}",
+        f"  upper = {case.name}_upper",
+        f"  lower = {case.name}_lower",
+        f'  kit = "urban_infrastructure:kits/{case.kit}.aekit"',
+        "}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def design(case, type_name=None):
     """The elements of a case as a design writes them: the structure, and the road a tunnel
     carries. `type_name` names another type than the case's, such as a changed copy of it."""
+    if case.shape.kind == "weir":
+        return weir_design(case, type_name)
     corners = case.corners()
     radius = [f"  radius = [{case.shape.radius}]"] if len(corners) > 2 else []
     kit = f'  kit = "urban_infrastructure:kits/{case.kit}.aekit"'
@@ -201,13 +248,28 @@ def box():
     return ((0, BED, 0), (x, TOP, z))
 
 
+def steps(case):
+    """The ground that a weir stands over: stone to the upper water's level up to its first point,
+    where the head walls tie in, and one block under the lower water's past it. The crest's own
+    three columns are as low as the ground past it, so that the plan has nothing to take away."""
+    (first_x, _, first_z), _ = case.corners()
+    (x, z), (width, depth) = case.origin, case.size
+    top, low = BED + case.shape.up, BED + case.shape.ground - 1
+    return [
+        (((x, BED + 1, z), (first_x, top, z + depth - 1)), STONE),
+        (((first_x + 1, BED + 1, z), (x + width - 1, low, z + depth - 1)), STONE),
+        (((first_x, low + 1, first_z - 1), (first_x, top, first_z + 1)), AIR),
+    ]
+
+
 def world():
     """Flat stone with a chunk of it on every side of the site. The structure check wants rock that
     bears under every support, with two more blocks of it below."""
     x, z = extent(cases())
     wide, deep = x // 16 + 3, z // 16 + 3
     rock = ((-16, BED - 2, -16), ((wide - 1) * 16 - 1, BED, (deep - 1) * 16 - 1))
-    return flat_capture(-1, -1, wide, deep, [(rock, STONE)])
+    banks = [fill for case in cases() if case.shape.kind == "weir" for fill in steps(case)]
+    return flat_capture(-1, -1, wide, deep, [(rock, STONE), *banks])
 
 
 def registry():

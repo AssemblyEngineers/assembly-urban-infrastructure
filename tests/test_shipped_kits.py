@@ -16,7 +16,15 @@ OWN_NAMES = {
     # Only the fan of the fixture slopes its hangers.
     "braces": {"hanger_joint"},
     "sections": {
-        "deck_5", "deck_7", "deck_9", "wall_face", "bore", "culvert", "conduit", "lock"
+        "deck_5",
+        "deck_7",
+        "deck_9",
+        "wall_face",
+        "bore",
+        "culvert",
+        "conduit",
+        "lock",
+        "weir",
     },
     "parts": {"lamp_single", "lamp_double", "bollard"},
 }

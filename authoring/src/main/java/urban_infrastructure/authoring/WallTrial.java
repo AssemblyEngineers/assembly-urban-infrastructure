@@ -156,7 +156,8 @@ public final class WallTrial {
                 } catch (Refusal refusal) {
                   return false;
                 }
-              });
+              },
+              Set.of());
       members = seal.checked(members);
       kind = CheckKind.HOLDING_WALL;
     } else {

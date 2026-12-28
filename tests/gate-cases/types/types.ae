@@ -416,3 +416,91 @@ test_tunnel std_covered_curved_plain_stone {
   carries = std_covered_curved_plain_stone_road
   kit = "urban_infrastructure:kits/plain_stone.aekit"
 }
+
+water_body std_weir_straight_modern_concrete_upper {
+  shape = channel
+  width = 3
+  points = [[119, 0, 216], [125, 0, 216]]
+  level = -55
+  depth = 2
+}
+water_body std_weir_straight_modern_concrete_lower {
+  shape = channel
+  width = 3
+  points = [[136, 0, 216], [142, 0, 216]]
+  level = -58
+  depth = 2
+}
+weir std_weir_straight_modern_concrete {
+  type = std_weir
+  path = [[126, -55, 216], [140, -55, 216]]
+  upper = std_weir_straight_modern_concrete_upper
+  lower = std_weir_straight_modern_concrete_lower
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+water_body std_weir_straight_plain_stone_upper {
+  shape = channel
+  width = 3
+  points = [[119, 0, 234], [125, 0, 234]]
+  level = -55
+  depth = 2
+}
+water_body std_weir_straight_plain_stone_lower {
+  shape = channel
+  width = 3
+  points = [[136, 0, 234], [142, 0, 234]]
+  level = -58
+  depth = 2
+}
+weir std_weir_straight_plain_stone {
+  type = std_weir
+  path = [[126, -55, 234], [140, -55, 234]]
+  upper = std_weir_straight_plain_stone_upper
+  lower = std_weir_straight_plain_stone_lower
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}
+
+water_body std_weir_curved_modern_concrete_upper {
+  shape = channel
+  width = 3
+  points = [[151, 0, 216], [157, 0, 216]]
+  level = -55
+  depth = 2
+}
+water_body std_weir_curved_modern_concrete_lower {
+  shape = channel
+  width = 11
+  points = [[168, 0, 220], [174, 0, 220]]
+  level = -58
+  depth = 2
+}
+weir std_weir_curved_modern_concrete {
+  type = std_weir
+  path = [[158, -55, 216], [172, -55, 220]]
+  upper = std_weir_curved_modern_concrete_upper
+  lower = std_weir_curved_modern_concrete_lower
+  kit = "urban_infrastructure:kits/modern_concrete.aekit"
+}
+
+water_body std_weir_curved_plain_stone_upper {
+  shape = channel
+  width = 3
+  points = [[183, 0, 216], [189, 0, 216]]
+  level = -55
+  depth = 2
+}
+water_body std_weir_curved_plain_stone_lower {
+  shape = channel
+  width = 11
+  points = [[200, 0, 220], [206, 0, 220]]
+  level = -58
+  depth = 2
+}
+weir std_weir_curved_plain_stone {
+  type = std_weir
+  path = [[190, -55, 216], [204, -55, 220]]
+  upper = std_weir_curved_plain_stone_upper
+  lower = std_weir_curved_plain_stone_lower
+  kit = "urban_infrastructure:kits/plain_stone.aekit"
+}

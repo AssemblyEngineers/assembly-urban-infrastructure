@@ -15,7 +15,7 @@ import traceback
 from fixture_capture import AIR, canonical
 from fixture_runtime import PIN, ROOT, sha
 from gate_capture import DIRT, GRASS, Capture, box_positions
-from gate_cases import PASS, require_margin
+from gate_cases import FLOWS, PASS, require_margin
 from gate_diff import (
     connection_updates,
     differences,
@@ -120,6 +120,11 @@ def verdict(expect, findings):
     if expect == PASS:
         return messages
     kinds = {one["kind"] for one in findings}
+    if expect == FLOWS:
+        if kinds == {"unplanned_water"}:
+            return []
+        dry = [] if "unplanned_water" in kinds else ["The case expects running water and had none"]
+        return messages + dry
     if LEAK_FINDINGS <= kinds <= LEAK_FINDINGS | LEAK_CONSEQUENCES:
         return []
     needed = {"unplanned_water": "unplanned water", "rollback_refused": "refused rollback"}

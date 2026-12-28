@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="116" height="116" viewBox="0 0 116 116">
+<title>modern_concrete weir</title>
+<g stroke-width="1" stroke-linejoin="round">
+<polygon fill="#4b5054" stroke="#2d3032" points="34,114 66,114 66,82 34,82"/>
+<polygon fill="#727679" stroke="#444648" points="34,82 66,82 82,66 50,66"/>
+<polygon fill="#383c3f" stroke="#212425" points="66,114 82,98 82,66 66,82"/>
+<polygon fill="#96978f" stroke="#5a5a55" points="2,82 34,82 34,50 2,50"/>
+<polygon fill="#adada7" stroke="#676764" points="2,50 34,50 50,34 18,34"/>
+<polygon fill="#70716b" stroke="#434340" points="34,82 50,66 50,34 34,50"/>
+<polygon fill="#bdbdbd" stroke="#717171" points="34,82 66,82 66,50 34,50"/>
+<polygon fill="#cbcbcb" stroke="#797979" points="34,50 66,50 82,34 50,34"/>
+<polygon fill="#8d8d8d" stroke="#545454" points="66,82 82,66 82,34 66,50"/>
+<polygon fill="#96978f" stroke="#5a5a55" points="66,82 98,82 98,50 66,50"/>
+<polygon fill="#adada7" stroke="#676764" points="66,50 98,50 114,34 82,34"/>
+<polygon fill="#70716b" stroke="#434340" points="98,82 114,66 114,34 98,50"/>
+<polygon fill="#e4e7e8" stroke="#888a8b" points="2,50 34,50 34,18 2,18"/>
+<polygon fill="#e9eced" stroke="#8b8d8e" points="2,18 34,18 50,2 18,2"/>
+<polygon fill="#abadae" stroke="#666768" points="34,50 50,34 50,2 34,18"/>
+<polygon fill="#e4e7e8" stroke="#888a8b" points="66,50 98,50 98,18 66,18"/>
+<polygon fill="#e9eced" stroke="#8b8d8e" points="66,18 98,18 114,2 82,2"/>
+<polygon fill="#abadae" stroke="#666768" points="98,50 114,34 114,2 98,18"/>
+</g>
+</svg>

@@ -76,6 +76,11 @@ final class TypeKindsTest {
   }
 
   @Test
+  void weirTypeIsAsItsTableSays() throws IOException {
+    assertKind(WeirType.kind(), "weir_type", table("Weir types"));
+  }
+
+  @Test
   void tunnelHelpNeverSpeaksOfTheSupportsATunnelCannotHave() {
     for (Declaration declaration : TypeKinds.tunnel().presentation().members()) {
       assertNoSupport(declaration);

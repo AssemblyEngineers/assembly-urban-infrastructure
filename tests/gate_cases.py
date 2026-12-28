@@ -24,9 +24,11 @@ import type_cases
 import wall_type_cases
 
 DESIGNS = ROOT / "tests/gate-cases"
-# What a case expects of its run: to pass every check, or to leak and be refused its rollback.
+# What a case expects of its run: to pass every check, to leak and be refused its rollback, or to
+# run water that leaves the rollback free to take the build away.
 PASS = "pass"
 LEAK = "leak"
+FLOWS = "flows"
 # Lava takes 30 ticks for a step. A shorter wait could end before a leak of it shows.
 MIN_WAIT_TICKS = 60
 
@@ -97,6 +99,9 @@ class Case:
     With `expect = LEAK` the run succeeds only when unplanned water is found and the rollback is
     refused for it, and nothing else went wrong.
 
+    With `expect = FLOWS` the run succeeds only when unplanned water is found and nothing else went
+    wrong: the water ran through cells that the plan does not write, so the rollback is accepted.
+
     `water_displaced` lists the cells that held water before the apply and hold none after it. A
     case that gives it fails when other cells do so, or when the cells that come to hold water are
     not those `water_filled` lists.
@@ -119,8 +124,8 @@ class Case:
 
     `ages` is an `Ageing` that the run goes through between the apply and the rollback.
 
-    `water_within`, with `expect = LEAK`, is the inclusive box that the water may run in: a water
-    cell that changed outside it without the plan fails the case.
+    `water_within`, with `expect = LEAK` or `FLOWS`, is the inclusive box that the water may run
+    in: a water cell that changed outside it without the plan fails the case.
     """
 
     name: str
@@ -144,8 +149,8 @@ class Case:
     water_within: tuple = None
 
     def __post_init__(self):
-        if self.expect not in (PASS, LEAK):
-            raise ValueError(f"Case {self.name} expects {self.expect}, neither a pass nor a leak")
+        if self.expect not in (PASS, LEAK, FLOWS):
+            raise ValueError(f"Case {self.name} expects {self.expect}, not a pass, a leak or a flow")
         if self.wait_ticks < MIN_WAIT_TICKS:
             raise ValueError(f"Case {self.name} waits fewer than {MIN_WAIT_TICKS} ticks")
         if not all(reason.strip() for _, reason in self.allowed_changes):
@@ -504,6 +509,59 @@ LOCK = lock_case(
 # the lock between its walls.
 OPEN_LOCK = lock_case(
     "open-lock", LOCK_CAMERAS, expect=LEAK, water_within=((48, -8, 30), (58, 0, 34))
+)
+
+
+# A weir between two channels six blocks apart in level, and the earthwork that digs them, in one
+# plan. The plan writes no water for the weir, so the upper water runs over its crest and falls once
+# the blocks stand. The run then holds water that the plan does not write, which refuses its
+# rollback, and none of it may be outside the walled drop. The fixture check holds the plan of the
+# same world and design to these cells.
+WEIR = Case(
+    name="weir",
+    designs=tuple(DESIGNS / "weir" / name for name in ("site.ae", "weir.ae", "ground.ae")),
+    world=lock_world,
+    box=((16, -24, 16), (79, 16, 47)),
+    water_diff_must_be_empty=False,
+    wait_ticks=12000,
+    writes_nothing=("head_water", "tail_water"),
+    cameras=(
+        Camera("the crest from the upper channel", (40, 6, 32), -90.0, 35.0),
+        Camera("the fall from the side", (52, 3, 24), 0.0, 25.0),
+        Camera("the fall from the lower channel", (60, -2, 32), 90.0, 0.0),
+    ),
+    expect=LEAK,
+    water_within=((48, -5, 31), (49, 0, 33)),
+)
+
+
+def spillway_world():
+    """The valley over rock, with a pool in its floor below the line of the dam, as far as the
+    lowest step of its face."""
+    land = Land(4, 3)
+    land.ground(valley)
+    land.water((16, 27), (20, 28), 0, lambda _x, _z: -3)
+    return land.snapshot()
+
+
+# A dam with a spillway and the lake behind it, in one plan. The water that leaves the lake runs
+# over the dam's sill and down the steps of its face into the pool, and none of it may be anywhere
+# else: beside the opening the dam still holds the lake.
+SPILLWAY = Case(
+    name="spillway",
+    designs=tuple(DESIGNS / "spillway" / name for name in ("site.ae", "dam.ae", "pond.ae")),
+    world=spillway_world,
+    box=((16, -10, 6), (54, 14, 42)),
+    water_diff_must_be_empty=False,
+    wait_ticks=12000,
+    writes_nothing=("pond",),
+    cameras=(
+        Camera("the lake and the opening", (48, 14, 24), 90.0, 35.0),
+        Camera("the fall on the face of the dam", (14, 8, 24), -90.0, 15.0),
+        Camera("the spillway from the side", (28, 8, 8), 0.0, 25.0),
+    ),
+    expect=FLOWS,
+    water_within=((27, 1, 23), (33, 5, 25)),
 )
 
 
@@ -876,6 +934,8 @@ CASES = {
         CULVERT_THROUGH,
         LOCK,
         OPEN_LOCK,
+        WEIR,
+        SPILLWAY,
         PORTAL_BENTS,
         ROAD_BELOW,
         LOW_SOFFIT,

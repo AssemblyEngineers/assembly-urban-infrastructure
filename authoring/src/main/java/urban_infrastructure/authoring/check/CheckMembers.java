@@ -28,7 +28,8 @@ public record CheckMembers(
     Asked asked,
     Optional<Wall> wall,
     Optional<CheckLock> lock,
-    Optional<CheckCulvert> culvert) {
+    Optional<CheckCulvert> culvert,
+    Optional<CheckWeir> weir) {
   /// Copies the lists.
   public CheckMembers {
     guides = List.copyOf(guides);
@@ -38,6 +39,20 @@ public record CheckMembers(
     Objects.requireNonNull(wall, "a check needs a wall or none");
     Objects.requireNonNull(lock, "a check needs a lock or none");
     Objects.requireNonNull(culvert, "a check needs a culvert or none");
+    Objects.requireNonNull(weir, "a check needs a weir or none");
+  }
+
+  /// What the check is told of a weir, which has none of the rest.
+  public static CheckMembers of(CheckWeir weir) {
+    return new CheckMembers(
+        List.of(),
+        List.of(),
+        List.of(),
+        Asked.DEFAULT,
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.of(weir));
   }
 
   public CheckMembers(
@@ -46,7 +61,15 @@ public record CheckMembers(
       List<Support> supports,
       Asked asked,
       Optional<Wall> wall) {
-    this(guides, braces, supports, asked, wall, Optional.empty(), Optional.empty());
+    this(
+        guides,
+        braces,
+        supports,
+        asked,
+        wall,
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty());
   }
 
   /// What the check is told of a lock, which has none of the rest.
@@ -58,6 +81,7 @@ public record CheckMembers(
         Asked.DEFAULT,
         Optional.empty(),
         Optional.of(lock),
+        Optional.empty(),
         Optional.empty());
   }
 
@@ -70,7 +94,8 @@ public record CheckMembers(
         Asked.DEFAULT,
         Optional.empty(),
         Optional.empty(),
-        Optional.of(culvert));
+        Optional.of(culvert),
+        Optional.empty());
   }
 
   /// The members of a structure that is no wall.
@@ -144,18 +169,31 @@ public record CheckMembers(
   ///   open an end
   /// @param seals whether a block of the wall holds water back
   /// @param tight whether water gets no further at a cell past the wall or under it
+  /// @param open the columns, at height 0, of the wall's spillways, which are open at the level
   public record Seal(
       long level,
       List<EndWater.End> ends,
       Set<Position> followed,
       Predicate<BlockState> seals,
-      Tight tight) {
-    /// Copies the list and the set.
+      Tight tight,
+      Set<Position> open) {
+    /// Copies the list and the sets.
     public Seal {
       ends = List.copyOf(ends);
       followed = Collections.unmodifiableSet(new TreeSet<>(followed));
       Objects.requireNonNull(seals, "a seal needs its blocks");
       Objects.requireNonNull(tight, "a seal needs what is tight");
+      open = Collections.unmodifiableSet(new TreeSet<>(open));
+    }
+
+    /// The seal of a wall with no spillway.
+    public Seal(
+        long level,
+        List<EndWater.End> ends,
+        Set<Position> followed,
+        Predicate<BlockState> seals,
+        Tight tight) {
+      this(level, ends, followed, seals, tight, Set.of());
     }
   }
 

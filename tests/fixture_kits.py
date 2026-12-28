@@ -34,6 +34,7 @@ SECTIONS = {
     "culvert": (5, 12),
     "conduit": (5, 18),
     "lock": (5, 24),
+    "weir": (5, 28),
 }
 PARTS = {"lamp_single": (9, 1), "lamp_double": (9, 5), "bollard": (9, 9)}
 LENGTH = 3

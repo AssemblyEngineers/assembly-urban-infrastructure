@@ -315,6 +315,10 @@ public final class UrbanInfrastructureStudio implements StudioModule {
     Optional<String> gates() {
       return members.flatMap(element -> element.fields().word("gates"));
     }
+
+    Optional<String> dam() {
+      return members.flatMap(element -> element.fields().word("dam"));
+    }
   }
 
   private static Block block(String text, String name) {
@@ -383,7 +387,8 @@ public final class UrbanInfrastructureStudio implements StudioModule {
               block.members().isPresent(),
               state,
               context.selection().dataFile(name, KIT),
-              block.gates()));
+              block.gates(),
+              block.dam()));
       view.follow(name, state);
     }
   }
