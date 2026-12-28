@@ -593,14 +593,17 @@ final class WallLayout {
     }
     columns.forEach(column -> footing(column, floorsOfFootings, parts.footing()));
     sides.forEach(side -> join(side, floorsOfColumns, floorsOfFootings, parts));
-    settle(floorsOfColumns, parts);
-    fillPockets(parts);
+    var waiting = new ArrayDeque<>(stacks.keySet());
+    settle(waiting, floorsOfColumns, parts);
+    // A pocket that rises with a step of the ground can leave a new notch between two columns.
+    fillPockets(parts, waiting);
+    settle(waiting, floorsOfColumns, parts);
   }
 
   /// The footing can lie under the ground for several columns and come out again at its edge. Find
   /// the ground that leads out of the wall's footprint, then bring only the enclosed columns up to
   /// the surface. The walk is over the columns the wall actually has, even at a bend.
-  private void fillPockets(Parts parts) {
+  private void fillPockets(Parts parts, ArrayDeque<Position> raised) {
     if (straight()) {
       return;
     }
@@ -615,7 +618,7 @@ final class WallLayout {
     }
 
     while (!buried.isEmpty()) {
-      fillPocket(buried, parts);
+      fillPocket(buried, parts, raised);
     }
   }
 
@@ -634,7 +637,7 @@ final class WallLayout {
 
   /// Follow a patch of ground to its edge. The ground held between the two returns is open, even
   /// where the returns together with the footing happen to enclose it.
-  private void fillPocket(Map<Position, Long> buried, Parts parts) {
+  private void fillPocket(Map<Position, Long> buried, Parts parts, ArrayDeque<Position> raised) {
     var patch = new LinkedHashMap<Position, Long>();
     var waiting = new ArrayDeque<Position>();
     Position first = buried.keySet().iterator().next();
@@ -656,7 +659,11 @@ final class WallLayout {
       }
     }
     if (!open && returns != 3) {
-      patch.forEach((column, surface) -> raise(column, stacks.get(column), surface, parts));
+      patch.forEach((column, surface) -> {
+        if (raise(column, stacks.get(column), surface, parts)) {
+          raised.add(column);
+        }
+      });
     }
   }
 
@@ -759,8 +766,8 @@ final class WallLayout {
   /// What lies between a column of one return and a column of the other is not a slot. The ground
   /// does not come into it: a wall is solved again over what an earthwork has made around it, and
   /// has to come out the same.
-  private void settle(Map<Position, Long> floorsOfColumns, Parts parts) {
-    var waiting = new ArrayDeque<Position>(stacks.keySet());
+  private void settle(
+      ArrayDeque<Position> waiting, Map<Position, Long> floorsOfColumns, Parts parts) {
     while (!waiting.isEmpty()) {
       Position one = waiting.removeFirst();
       for (Position step : BESIDE) {

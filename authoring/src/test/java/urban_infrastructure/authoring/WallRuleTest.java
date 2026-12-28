@@ -495,12 +495,18 @@ final class WallRuleTest {
 
   /// A dam bent in the middle of a valley that climbs one block at a time.
   private static TypeLayout bentDam(String more) {
+    return bentDam(more, false);
+  }
+
+  private static TypeLayout bentDam(String more, boolean hillside) {
     StructureLine line =
         TypeSite.line(
             List.of(new Position(0, 64, 7), new Position(14, 64, 0), new Position(28, 64, 7)),
             List.of(0L, 0L, 0L));
-    LongBinaryOperator surface = (x, _) -> LINE - 8 + Math.max(0, Math.abs(x - 14) - 6);
-    Ground valley = new Falling((_, _) -> false, (x, z) -> surface.applyAsLong(x, z) - 3, surface);
+    LongBinaryOperator ground = (x, _) -> LINE - 8 + Math.max(0, Math.abs(x - 14) - 6);
+    LongBinaryOperator surface =
+        (x, z) -> ground.applyAsLong(x, z) + (hillside && x == 5 && z == 9 ? 1 : 0);
+    Ground valley = new Falling((_, _) -> false, (x, z) -> ground.applyAsLong(x, z) - 3, surface);
     return TypeCells.on(
             line,
             WALL,
@@ -520,6 +526,15 @@ final class WallRuleTest {
     assertEquals("-7..-5 footing", TypeCells.lowered(layout, 5, 10));
     assertEquals("-5..-4 footing", TypeCells.lowered(layout, 3, 8));
     assertEquals("-5..-4 footing", TypeCells.lowered(layout, 3, 9));
+  }
+
+  @Test
+  void aFilledPocketClosesTheNotchBesideItsHigherEnd() {
+    TypeLayout layout = bentDam("", true);
+
+    assertTrue(TypeCells.lowered(layout, 5, 7).endsWith("-4 stone"));
+    assertEquals("-7..-5 footing, -4 stone", TypeCells.lowered(layout, 5, 8));
+    assertEquals("-7..-5 footing, -4 stone", TypeCells.lowered(layout, 5, 9));
   }
 
   @Test
