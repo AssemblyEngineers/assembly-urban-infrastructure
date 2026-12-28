@@ -41,8 +41,10 @@ final class JoinedEnds {
   /// turns back on itself does not count.
   private static final long NEAR = 32;
 
-  /// How many stations before a tunnel's end its lines are read at, and how many past it a column's
-  /// nearest station can be for the column still to be one that they reach.
+  /// How many stations before a tunnel's end its lines are read at. A column that they reach can be
+  /// nearest to a station past the end: this many past it, and one more for each block that the
+  /// column is from the face, since on a slant or a bend the nearest station moves along the line
+  /// with that distance. A column on a far leg of a road that turns back is left out.
   private static final int ABREAST = 4;
 
   private final List<TypeRequest.Joint> joints;
@@ -264,7 +266,7 @@ final class JoinedEnds {
     // Only a column that the nearest station gives to the one that is no tunnel is in question.
     if (met.mouth()
         && goes == met.bored()
-        && Math.abs(nearest - met.face()) <= ABREAST
+        && Math.abs(nearest - met.face()) <= ABREAST + Math.ceil(fromFace(met, column))
         && reached(joint, column)) {
       return !met.bored();
     }
@@ -274,16 +276,20 @@ final class JoinedEnds {
   /// Whether the lines of a tunnel reach a column at its end.
   private boolean reached(int joint, Position column) {
     TypeRequest.Joint met = joints.get(joint);
-    Position at = stations.get(met.face());
-    double out = Math.hypot(column.x() - at.x(), column.z() - at.z());
     return ends.computeIfAbsent(joint, _ -> new End(met))
-        .holds(column, Math.min(NEAR, (long) Math.ceil(out) + 1));
+        .holds(column, Math.min(NEAR, (long) Math.ceil(fromFace(met, column)) + 1));
   }
 
-  /// The columns at a tunnel's end. Each is kept with the narrowest reach to either side of the line
-  /// that takes it in, so the answer for a column is the same whichever columns were asked before
-  /// it. A line is read no farther out than a question needs, since one that leaves the site cannot
-  /// be read.
+  /// How far a column is from the station of a tunnel's face.
+  private double fromFace(TypeRequest.Joint joint, Position column) {
+    Position at = stations.get(joint.face());
+    return Math.hypot(column.x() - at.x(), column.z() - at.z());
+  }
+
+  /// The columns at a tunnel's end. Each is kept with the narrowest reach to either side of the
+  /// line that takes it in, so the answer for a column is the same whichever columns were asked
+  /// before it. A line is read no farther out than a question needs, since one that leaves the site
+  /// cannot be read.
   private final class End {
     private final int face;
     private final int sign;

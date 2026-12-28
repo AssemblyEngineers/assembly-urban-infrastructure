@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,15 @@ final class JoinedEndsTest {
     return new Position(x, 64, z);
   }
 
+  private record Road(List<Position> corners, List<Long> radii) {}
+
+  /// A slight slant, a steep one and a tight bend that begins before the joint.
+  private static final List<Road> ROADS =
+      List.of(
+          new Road(List.of(at(0, 0), at(50, 4)), List.of(0L, 0L)),
+          new Road(List.of(at(0, 0), at(50, 44)), List.of(0L, 0L)),
+          new Road(List.of(at(0, 0), at(26, 0), at(26, -40)), List.of(0L, 14L, 0L)));
+
   /// One of the two structures: the first of them when `lower`.
   private static JoinedEnds side(
       List<Position> corners, boolean lower, boolean bored, boolean otherTunnel) {
@@ -35,7 +45,13 @@ final class JoinedEndsTest {
 
   private static TypeRequest request(
       List<Position> corners, boolean lower, boolean bored, boolean otherTunnel) {
-    StructureLine whole = TypeSite.line(corners, corners.stream().map(_ -> 0L).toList());
+    var road = new Road(corners, corners.stream().map(_ -> 0L).toList());
+    return request(road, 5, lower, bored, otherTunnel);
+  }
+
+  private static TypeRequest request(
+      Road road, int width, boolean lower, boolean bored, boolean otherTunnel) {
+    StructureLine whole = TypeSite.line(road.corners(), road.radii());
     int last = whole.stations().size() - 1;
     var line =
         new StructureLine(
@@ -53,7 +69,7 @@ final class JoinedEndsTest {
             TypeSite.kit(),
             TypeCells.BED,
             TypeSite.ROLES,
-            TypeDeck.carried(5, 1),
+            TypeDeck.carried(width, 1),
             TypeRequest.Choices.none(),
             Optional.empty());
     var joint = new TypeRequest.Joint(0, LOW, last, lower, otherTunnel, bored, "bridge other");
@@ -229,8 +245,7 @@ final class JoinedEndsTest {
           near.add(at(x, z));
         }
       }
-      near.sort(
-          Comparator.comparingDouble(at -> Math.hypot(at.x() - face.x(), at.z() - face.z())));
+      near.sort(Comparator.comparingDouble(at -> Math.hypot(at.x() - face.x(), at.z() - face.z())));
       for (boolean lower : new boolean[] {true, false}) {
         JoinedEnds nearestFirst = side(corners, lower, true, false);
         JoinedEnds farthestFirst = side(corners, lower, true, false);
@@ -248,30 +263,75 @@ final class JoinedEndsTest {
     }
   }
 
+  /// The lines of a wide face can reach columns that are nearest to a station well past the
+  /// tunnel's end, on a slant and most of all on a bend. They are still the face's.
   @Test
-  void aTunnelAndAnArchBridgeOnASlantShareNoCell() {
-    List<Position> corners = List.of(at(0, 0), at(50, 44));
-    for (String tunnel : List.of("std_covered", "std_bored")) {
-      var taken = new HashSet<Position>();
-      laid(tunnel, StructureType.Kind.TUNNEL, request(corners, true, true, false))
-          .cells()
-          .forEach(cell -> taken.add(cell.at()));
+  void theColumnsOfATunnelsFaceAreItsOwnOnASlantAndOnABend() {
+    for (Road road : ROADS) {
+      for (int width : new int[] {3, 5, 9, 13}) {
+        for (boolean lower : new boolean[] {true, false}) {
+          TypeRequest mine = request(road, width, lower, true, false);
+          var tunnel = new JoinedEnds(mine);
+          var bridge = new JoinedEnds(request(road, width, !lower, false, true));
+          List<Position> face = face(mine, lower ? LOW : LOW + 1, width / 2 + 4);
+          String which = road.corners() + " " + width + " " + lower;
 
-      assertEquals(
-          List.of(),
-          laid("std_arch", StructureType.Kind.BRIDGE, request(corners, false, false, true))
-              .cells()
-              .stream()
-              .map(SolvedCell::at)
-              .filter(taken::contains)
-              .toList(),
-          tunnel);
+          assertEquals(List.of(), face.stream().filter(tunnel::theirs).toList(), which);
+          assertEquals(List.of(), face.stream().filter(at -> !bridge.theirs(at)).toList(), which);
+        }
+      }
     }
   }
 
-  private static TypeLayout laid(String name, StructureType.Kind kind, TypeRequest request) {
-    var library = TypeSite.problem(TypeText.read(TypeSources.library()));
-    return TypeLayout.lay(StructureType.read(library, new Name(name), kind), request);
+  /// The blocks that the lines of a tunnel reach at its end station, this far to either side.
+  private static List<Position> face(TypeRequest request, int station, int side) {
+    var walk = Walk.of(request.line(), request.lower(), request.roles());
+    var blocks = new ArrayList<Position>();
+    for (long across = -side; across <= side; across++) {
+      if (walk.fitsAt(across)) {
+        blocks.addAll(walk.stretch(across, station));
+      }
+    }
+    return blocks;
+  }
+
+  @Test
+  void aTunnelAndAnArchBridgeShareNoCell() {
+    String source = TypeSources.library();
+    String portal = "  portal = portal\n";
+    for (String library :
+        List.of(
+            source,
+            source.replace(portal, portal + "  portal_form = collar\n"),
+            source.replace(portal, "  portal_form = flush\n"))) {
+      var types = TypeSite.problem(TypeText.read(library));
+      for (Road road : ROADS) {
+        for (int width : new int[] {5, 13}) {
+          for (boolean lower : new boolean[] {true, false}) {
+            var bridge = request(road, width, !lower, false, true);
+            var other = laid(types, "std_arch", StructureType.Kind.BRIDGE, bridge);
+            for (String tunnel : List.of("std_covered", "std_bored")) {
+              var mine = request(road, width, lower, true, false);
+              assertEquals(
+                  List.of(),
+                  shared(laid(types, tunnel, StructureType.Kind.TUNNEL, mine), other),
+                  road.corners() + " " + width + " " + lower + " " + tunnel);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private static List<Position> shared(TypeLayout first, TypeLayout second) {
+    var taken = new HashSet<Position>();
+    first.cells().forEach(cell -> taken.add(cell.at()));
+    return second.cells().stream().map(SolvedCell::at).filter(taken::contains).toList();
+  }
+
+  private static TypeLayout laid(
+      Problem types, String name, StructureType.Kind kind, TypeRequest request) {
+    return TypeLayout.lay(StructureType.read(types, new Name(name), kind), request);
   }
 
   /// The covered tunnel of the library with another slot.
