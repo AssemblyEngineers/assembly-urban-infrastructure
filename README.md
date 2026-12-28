@@ -2130,10 +2130,13 @@ One `ae solve --stale` solves the road, the culvert and the earthwork before any
 | `type` | A `culvert_type` | `std_culvert` | [Its sizes](docs/types.md#culvert-types) |
 | `kit`, `section` | As other structures | `plain_stone`, `culvert` | Its blocks, of the roles `wall` and `invert` |
 
-The path runs along the water. Its X and Z place the barrel, and the floor comes from the channel:
-it replaces the top of the bed, so that the first clear block is the lowest block of water. The
-height of a point only picks the water where one lies above another. The summary says at which Y the
-floor lies. Both ends of the path have to be in water.
+The path runs along the water. Without `channel`, its X and Z place the barrel. With `channel`, the
+body's own line places the barrel, so that the barrel's columns are the channel's on a slant and round
+a bend too, and the path says only where the culvert begins and ends. Such a path stays in the
+channel's water and runs along it: it may not run across the channel or turn back. The floor comes
+from the channel: it replaces the top of the bed, so that the first clear block is the lowest block of
+water. The height of a point only picks the water where one lies above another. The summary says at
+which Y the floor lies. Both ends of the path have to be in water.
 
 The barrel takes the channel's size. It is at least as wide as the channel and at least as high as
 the water is deep, with one block of air over it, and never less than the type asks. A `clear_width`
@@ -2148,12 +2151,16 @@ A road that is too low stops the solve, which says how much is missing. The culv
 the earthwork carries the road over it, and lists the culvert in `fits` with the road.
 
 Where the culvert serves water that is already in the world, leave `channel` out, and give the
-earthwork `shoreline = change` and slopes that reach down to the water, as above. The culvert writes
-no water: the water that is there stays, and the game lets it run into the barrel once the
-embankment is open. Don't declare a `water_body` over water that is already there. The earthwork then
-stops, since it would change that water. Where the culvert cuts through a long embankment that already
-stands across the channel, the game may leave the middle of the barrel dry, since water does not run
-on forever.
+earthwork `shoreline = change` and slopes that reach down to the water, as above. The water that is
+there stays, and the game lets it run into the barrel once the embankment is open. The plan writes
+water only in cells that the barrel takes in below the water and that held something else, such as
+ground or a water plant, as on a slant or under a step of the bed, and taking the culvert out gives
+back what stood there. Don't declare a
+`water_body` over water that is already there. The earthwork then stops, since it would change that
+water. Where the culvert cuts through a long embankment that already stands across the channel, the
+game may leave the middle of the barrel dry, since water does not run on forever. After water has run
+into a barrel cut through a standing dam, the next plan lists those cells as `water>air`, and applying
+it changes nothing for long, since the water runs back.
 
 Name a `water_body` in `channel` where the same plan, or an earlier one, digs it. The culvert then
 reads the channel's width, level, depth and line from the design, and the earthwork lists the culvert,
