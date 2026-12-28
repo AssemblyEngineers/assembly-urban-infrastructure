@@ -2634,7 +2634,11 @@ hangs on nothing stays, as a block does. Flowing water that loses its support go
 
 Three limits remain for a rollback.
 
-* Water that drains or changes its level while the rollback runs can fail it.
+* A rollback that takes more than one game tick fails over running water, since the water moves on
+  between two ticks. The Engine puts at most 4,096 cells into a tick. `ae rollback` then ends with
+  `AE6007`, puts back what it had taken away and can be tried again, but the water runs again too and
+  the next try ends the same way. [Take the weir or the lock out](#taking-a-structure-out) in the
+  design first and apply that plan.
 * A plan that cuts a spillway's opening through a dam that already stands, as moving the spillway
   does, can't be rolled back once water runs in the opening. The rollback is refused and changes
   nothing. Move the spillway back or [take it out](#taking-a-structure-out) in the design.
