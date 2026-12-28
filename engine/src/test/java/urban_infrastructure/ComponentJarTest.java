@@ -64,7 +64,7 @@ final class ComponentJarTest {
   }
 
   @Test
-  void carriesTheLicenseAndTheVersionThatTheBuildWasGiven() throws IOException {
+  void carriesTheLicenseAndTheVersionOfTheBuild() throws IOException {
     Map<String, Entry> entries = entries(Files.readAllBytes(JAR));
     String version = System.getProperty("urban_infrastructure.version");
 
@@ -72,9 +72,7 @@ final class ComponentJarTest {
         Files.readAllBytes(Path.of("LICENSE")), entries.get("META-INF/LICENSE").content());
     var manifest =
         new Manifest(new ByteArrayInputStream(entries.get("META-INF/MANIFEST.MF").content()));
-    assertEquals(
-        version.equals("unspecified") ? null : version,
-        manifest.getMainAttributes().getValue("Implementation-Version"));
+    assertEquals(version, manifest.getMainAttributes().getValue("Implementation-Version"));
   }
 
   @Test

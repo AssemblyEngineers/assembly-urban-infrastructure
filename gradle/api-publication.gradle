@@ -1,9 +1,8 @@
-// Publish what another extension builds against, into build/api-repository:
+// Stage what another extension builds against, in build/api-repository:
 //
 //   ./gradlew publishAllPublicationsToStagingRepository
 //
-// A folder is the only repository here. The version is the build's, so a release passes its own with
-// -Pversion.
+// The Publish API workflow sends the same packages to GitHub Packages.
 apply plugin: 'maven-publish'
 
 group = 'org.assemblyengine'
@@ -27,15 +26,12 @@ tasks.named('javadoc', Javadoc) {
 }
 tasks.named('check') { dependsOn tasks.named('javadoc') }
 
-// Every jar carries the license, and the version when the build is given one, since component.json
-// has no field for it.
+// Every jar carries the license, and the version, since component.json has no field for it.
 tasks.withType(Jar).configureEach {
     from(rootProject.file('LICENSE')) {
         into 'META-INF'
     }
-    if (rootProject.version.toString() != Project.DEFAULT_VERSION) {
-        manifest { attributes('Implementation-Version': rootProject.version) }
-    }
+    manifest { attributes('Implementation-Version': rootProject.version) }
 }
 
 publishing {
@@ -56,6 +52,11 @@ publishing {
         maven {
             name = 'staging'
             url = rootProject.layout.buildDirectory.dir('api-repository')
+        }
+        maven {
+            name = 'githubPackages'
+            url = uri("https://maven.pkg.github.com/assemblyengineers/${rootProject.name}")
+            credentials(PasswordCredentials)
         }
     }
 }

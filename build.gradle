@@ -3,6 +3,9 @@ plugins {
     id 'com.diffplug.spotless' version '8.12.0'
 }
 
+// The one version of both published packages.
+version = '0.1.0'
+
 def apiRepository = providers.gradleProperty('apiRepository')
 if (apiRepository.isPresent()) {
     def directory = new File(apiRepository.get())
@@ -277,8 +280,19 @@ tasks.register('proofTest', Exec) {
     } as CommandLineArgumentProvider)
 }
 
+def apiStaging = layout.buildDirectory.dir('api-repository')
+tasks.register('publicationTest', Exec) {
+    group = 'verification'
+    description = 'Checks that the staged packages hold the assembled jars byte for byte.'
+    dependsOn ':engine:publishAllPublicationsToStagingRepository',
+        ':authoring:publishAllPublicationsToStagingRepository'
+    commandLine python + ['tests/publication.py', apiStaging.get().asFile, version,
+        componentJar.get().asFile, authoringJar.get().asFile]
+}
+
 tasks.assemble { dependsOn urbanInfrastructureJar }
 tasks.check {
-    dependsOn 'validateRuntimePin', 'fixtureTests', 'fixtureSite', 'planTest', 'proofTest'
+    dependsOn 'validateRuntimePin', 'fixtureTests', 'fixtureSite', 'planTest', 'proofTest',
+        'publicationTest'
     dependsOn subprojects.collect { it.tasks.named('check') }
 }
