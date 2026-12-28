@@ -2072,9 +2072,11 @@ The solver records what it cuts in
 rollback. Deleting a tunnel leaves its blocks. Move it elsewhere first, which gives back the ground,
 or roll back the plans that built it.
 
-The tunnel keeps the cells of its clear space, so a part that a [fixtures](#fixtures) element places
-inside the bore is a change to them. The tunnel is stale as soon as the part is built, and the parts
-have to be rolled back before anything on the site can be planned again.
+The tunnel keeps the cells of its clear space. A part that a [fixtures](#fixtures) element places
+inside the bore belongs there when the element names the tunnel in `carries`: one more solve of the
+tunnel settles it, and the parts move with it. A part of an element that does not name the tunnel is a
+change to those cells. The tunnel is stale as soon as the part is built, and the parts have to be
+rolled back before anything on the site can be planned again.
 
 An earthwork that fits a tunnel is not told to keep the ground over it. A pad or a cut that goes over
 the tunnel can leave less than `min_cover`, and the tunnel's next solve then stops at that station.
@@ -2113,11 +2115,12 @@ The solve lists the tunnel, the elements that it names or that name it (`carries
 earthwork's `fits`, fixtures and whatever stands `on` it) and every element with a built block in the
 box, so accepting a tunnel does not stop what stands there. Any other element that has to build in
 the box goes into `allows` by hand. That goes for an element that only starts there and runs on
-outside, which the box of a slanted or curved line can take in past the mouth or beside the bore,
-and for a part that was solved into the box and is not built yet. The stop gives the corners of the
-box and not the name of the protection, so look for the protection with that `box`. Listing a
-[fixtures](#fixtures) element does not help with parts inside the bore: they make the built tunnel
-stale, as said above.
+outside, which the box of a slanted or curved line can take in past the mouth or beside the bore.
+The stop gives the corners of the box and not the name of the protection, so look for the protection
+with that `box`. A [fixtures](#fixtures) element that is not listed does not stop. It leaves out the
+places in the box and reports them as `protected`, and listing it brings them back. New lamps of the
+tunnel itself come with `ae solve --stale`, which solves the tunnel too. Solved by themselves they
+place nothing until the tunnel has listed them.
 
 The next solve of the tunnel finds the block by its name. It sets `box` again, keeps every name that
 `allows` has and adds the new ones, so a moved line moves the protection and never adds a second one.
@@ -2139,7 +2142,9 @@ of the tunnel removes nothing: the protection stays as it is, and no solve bring
 
 The protection is a part of the design, so it stays when the tunnel or another element that it lists
 is deleted, and a plan then stops with `AE2490`. Delete the protection too, or take the name out of
-`allows`, and take `allows` itself out when no name is left.
+`allows`, and take `allows` itself out when no name is left. A solve only adds names, so it does not
+do that. Where a tunnel is renamed, rename its protection to match, or the next solve sets a second
+one beside it.
 
 A new or changed box leaves stale every other solve on the site that does not stand in its `allows`
 and asks for the protections, as structures, fixtures and earthworks do. Solve them again. Those

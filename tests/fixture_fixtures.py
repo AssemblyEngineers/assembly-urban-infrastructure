@@ -476,6 +476,55 @@ def raising_a_built_bridge(runtime, target):
         assert now == there, differences(now, there)
 
 
+def lamps_solved_after_their_raised_bridge(runtime, target):
+    """A built bridge that climbs is raised, solved and accepted by itself. Its lamps then still
+    stand in cells that the bridge takes, which the plan stops at and a solve of the lamps does
+    not."""
+    ae = runtime / "ae"
+
+    def climbing(up):
+        deck = DECK + up
+        path = f"path = [[2, {deck}, 16], [20, {deck + 3}, 16], [29, {deck + 3}, 16]]"
+        return fixture_bridge.bridge("arch", (path, "width = 5"))
+
+    def accept(name, result):
+        assert result["outcome"] == "done", (name, result)
+        design, members = LAMPS_ON_ARCH[name]
+        accept_solution(site, result, name, members, design)
+
+    def settle(inputs):
+        """Accepts what is still to be solved, which is nothing where both were just accepted."""
+        for name, result in fixture_bridge.solve_stale(ae, site, inputs).items():
+            accept(name, result)
+        event = run(ae, site, "plan", *inputs)[-1]
+        assert event["event"] == "finished", event
+        return event, planned_cells(site / event["path"])
+
+    def built(inputs):
+        event, cells = settle(inputs)
+        assert cells
+        fixture_apply.apply(SimpleNamespace(ae=ae, site=site, inputs=inputs), event["plan_id"])
+        inputs = with_hand_built(
+            site, inputs, {tuple(cell["at"]): cell.get("to", AIR) for cell in cells})
+        assert settle(inputs)[1] == [], "a built bridge and its lamps settle"
+        return inputs
+
+    def one(name, solver):
+        result = run(ae, site, "solve", name, "--component", "urban_infrastructure",
+                     "--solver", solver, *inputs)[-1]["result"]
+        accept(name, result)
+
+    with private_site(target) as site:
+        fixture_bridge.prepare(site, climbing(0))
+        (site / "lamps.ae").write_text(fixtures("lamps", *LAMPS, "faces = road"))
+        inputs = built(fixture_bridge.selectors(site))
+        (site / "bridge.ae").write_text(climbing(1))
+        one("arch", "bridge")
+        one("lamps", "fixtures")
+        built(inputs)
+    print("solved the lamps of a raised bridge after the bridge alone")
+
+
 def a_shelf_between_lamps_that_move(runtime, target):
     """Planks that somebody put between two lamps carry dirt and a flower. The bridge moves so that
     new lamps come to hold them. Nothing of the shelf goes, the natural blocks neither, since they
@@ -2104,6 +2153,7 @@ FIXTURE_CHECKS = (
     two_sets_on_one_parapet,
     moving_a_built_bridge,
     raising_a_built_bridge,
+    lamps_solved_after_their_raised_bridge,
     a_bridge_moved_from_under_a_players_blocks,
     a_shelf_between_lamps_that_move,
     a_plank_that_the_raised_deck_will_hold,
